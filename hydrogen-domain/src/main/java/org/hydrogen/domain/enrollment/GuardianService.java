@@ -72,6 +72,9 @@ public final class GuardianService {
                 .list();
     }
 
+    private static final int MAX_SEARCH_CHARS = 200;
+    private static final int MAX_SEARCH_WORDS = 10;
+
     /**
      * Guardians already on file whose name, email or phone starts with every word typed (a phone matches
      * anywhere), for linking one to another student. At most 20, and none for a blank search.
@@ -81,9 +84,15 @@ public final class GuardianService {
         if (typed == null) {
             return List.of();
         }
+        if (typed.length() > MAX_SEARCH_CHARS) {
+            typed = typed.substring(0, MAX_SEARCH_CHARS);
+        }
+        String[] words = typed.split("\\s+");
+        int limit = Math.min(words.length, MAX_SEARCH_WORDS);
         List<String> clauses = new ArrayList<>();
         List<Object> params = new ArrayList<>();
-        for (String word : typed.split("\\s+")) {
+        for (int i = 0; i < limit; i++) {
+            String word = words[i];
             String prefix = Db.likeLiteral(word) + "%";
             clauses.add("(g.first_name LIKE ? ESCAPE '\\' OR g.last_name LIKE ? ESCAPE '\\' OR g.email LIKE ? ESCAPE '\\' "
                     + "OR g.phone_mobile LIKE ? ESCAPE '\\' OR g.phone_home LIKE ? ESCAPE '\\' OR g.phone_work LIKE ? ESCAPE '\\')");

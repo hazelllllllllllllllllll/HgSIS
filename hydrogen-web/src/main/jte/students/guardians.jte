@@ -218,17 +218,18 @@
                     <tr><th scope="row">Lives here</th><td>@for(var member : home.members())<span data-pii-blur>${member.displayName()}</span>@if(!member.isStudent()) (guardian)@endif; @endfor</td></tr>
                 </tbody>
             </table>
-            <details class="sx-details" open="${activeForm.equals("household") && form.is("householdId", Long.toString(home.id()))}">
+            !{boolean editingThisHome = activeForm.equals("household") && form.is("householdId", Long.toString(home.id()));}
+            <details class="sx-details" open="${editingThisHome}">
                 <summary>Edit this address</summary>
                 <form method="post" action="/students/${frame.student().id()}/household/${home.id()}" class="sx-form" autocomplete="off">
                     <input type="hidden" name="q" value="${frame.q()}">
                     <input type="hidden" name="householdId" value="${home.id()}">
                     <p class="sx-hint" style="grid-column: 1 / -1">This changes the address for everyone in this household, and clears the residency check.</p>
-                    <div class="sx-field"><label for="h${home.id()}-street1">Street <span class="sx-req">(required)</span></label><input id="h${home.id()}-street1" name="street1" value="${home.street1() == null ? "" : home.street1()}" required data-pii-blur></div>
-                    <div class="sx-field"><label for="h${home.id()}-street2">Street line 2</label><input id="h${home.id()}-street2" name="street2" value="${home.street2() == null ? "" : home.street2()}" data-pii-blur></div>
-                    <div class="sx-field"><label for="h${home.id()}-city">City</label><input id="h${home.id()}-city" name="city" value="${home.city() == null ? "" : home.city()}"></div>
-                    <div class="sx-field"><label for="h${home.id()}-state">State</label><input id="h${home.id()}-state" name="stateCode" value="${home.stateCode() == null ? "" : home.stateCode()}" maxlength="2"></div>
-                    <div class="sx-field"><label for="h${home.id()}-postal">Postal code</label><input id="h${home.id()}-postal" name="postalCode" value="${home.postalCode() == null ? "" : home.postalCode()}" maxlength="10"></div>
+                    <div class="sx-field"><label for="h${home.id()}-street1">Street <span class="sx-req">(required)</span></label><input id="h${home.id()}-street1" name="street1" value="${editingThisHome ? form.v("street1") : (home.street1() == null ? "" : home.street1())}" required data-pii-blur></div>
+                    <div class="sx-field"><label for="h${home.id()}-street2">Street line 2</label><input id="h${home.id()}-street2" name="street2" value="${editingThisHome ? form.v("street2") : (home.street2() == null ? "" : home.street2())}" data-pii-blur></div>
+                    <div class="sx-field"><label for="h${home.id()}-city">City</label><input id="h${home.id()}-city" name="city" value="${editingThisHome ? form.v("city") : (home.city() == null ? "" : home.city())}" data-pii-blur></div>
+                    <div class="sx-field"><label for="h${home.id()}-state">State</label><input id="h${home.id()}-state" name="stateCode" value="${editingThisHome ? form.v("stateCode") : (home.stateCode() == null ? "" : home.stateCode())}" maxlength="2"></div>
+                    <div class="sx-field"><label for="h${home.id()}-postal">Postal code</label><input id="h${home.id()}-postal" name="postalCode" value="${editingThisHome ? form.v("postalCode") : (home.postalCode() == null ? "" : home.postalCode())}" maxlength="10" data-pii-blur></div>
                     <div class="sx-actions"><button type="submit" class="sx-button" disabled="${!frame.canEdit()}">Save address</button></div>
                 </form>
             </details>

@@ -122,8 +122,13 @@ public final class EdlinkOneWayImporter {
         TransactionTemplate transaction = new TransactionTemplate(new DataSourceTransactionManager(ds));
         for (Map<String, Object> student : list(roster, "students")) {
             String edlinkId = text(student, "id");
+            Stats delta = new Stats();
             try {
-                transaction.executeWithoutResult(status -> importStudent(ds, jdbc, actor, student, schools, yearStart, stats));
+                transaction.executeWithoutResult(status -> importStudent(ds, jdbc, actor, student, schools, yearStart, delta));
+                stats.studentsCreated += delta.studentsCreated;
+                stats.enrollmentsCreated += delta.enrollmentsCreated;
+                stats.skipped += delta.skipped;
+                stats.errors.addAll(delta.errors);
             } catch (RowRejected rejected) {
                 stats.errors.add(label(edlinkId) + ": " + rejected.getMessage());
             } catch (RuntimeException e) {
@@ -186,6 +191,9 @@ public final class EdlinkOneWayImporter {
         locks.withTransactionLock(ds, EnrollmentService.lockKey(studentId), LOCK_SECONDS, locked -> {
             for (Map<String, Object> row : rows) {
                 String rowId = text(row, "id");
+                if (rowId == null) {
+                    throw new RowRejected("every enrollment row needs an id.");
+                }
                 long already = locked.sql("SELECT COUNT(*) FROM dbo.enrollments WHERE edlink_id = ?").param(rowId)
                         .query(Long.class).single();
                 if (already > 0) {
@@ -285,8 +293,14 @@ public final class EdlinkOneWayImporter {
         LocalDate start = date(row, "start_date");
         LocalDate end = date(row, "end_date");
         Object fte = row.get("fte");
+        BigDecimal parsedFte;
+        try {
+            parsedFte = fte == null ? null : new BigDecimal(fte.toString().trim());
+        } catch (NumberFormatException e) {
+            throw new RowRejected("fte must be a valid decimal number.");
+        }
         return EnrollmentRequest.at(school == null ? 0 : school, text(row, "grade"), start)
-                .fte(fte == null ? null : new BigDecimal(fte.toString()))
+                .fte(parsedFte)
                 .entryCode(text(row, "entry_code"))
                 .endDate(end)
                 .exitCode(text(row, "exit_code"))

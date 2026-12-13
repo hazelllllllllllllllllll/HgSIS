@@ -21,14 +21,18 @@ import org.springframework.jdbc.core.simple.JdbcClient;
  */
 final class ManualAudit {
 
+    private static final Set<String> ALLOWED_TABLES = Set.of("student_guardians", "emergency_contacts", "household_members");
     private static final Set<String> NEVER = Set.of("id", "created_at", "updated_at");
     private static final DateTimeFormatter TIMESTAMP = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss.SSS");
     private static final int MAX_VALUE = 4000;
 
     private ManualAudit() {}
 
-    /** The row as it is now, column to value; empty when there is no such row. {@code table} is a constant. */
+    /** The row as it is now, column to value; empty when there is no such row. {@code table} is allowlisted. */
     static Map<String, Object> snapshot(JdbcClient jdbc, String table, long id) {
+        if (!ALLOWED_TABLES.contains(table)) {
+            throw new IllegalArgumentException("ManualAudit table not allowlisted: " + table);
+        }
         var rows = jdbc.sql("SELECT * FROM dbo." + table + " WHERE id = ?").param(id).query().listOfRows();
         if (rows.isEmpty()) {
             return Map.of();
