@@ -10,15 +10,17 @@ import java.util.Set;
  *
  * <p>In order:
  * <ol>
- *   <li>A 3xx whose {@code Location} points at the sign-in page is {@link
+ *   <li>A 3xx whose {@code Location} points at the sign-in page (after stripping {@code ;} path
+ *       parameters such as {@code ;jsessionid=}) is {@link
  *       LatencyHistogram.ErrorCategory#AUTH_REDIRECT AUTH_REDIRECT}, whatever the endpoint expects:
  *       the run is not signed in, so nothing it measured is real.</li>
  *   <li>A body with a {@code Content-Encoding} other than {@code identity} is {@code UNEXPECTED_ENCODING}:
  *       the harness asks for {@code identity} and cannot leak-check a compressed body.</li>
  *   <li>A status outside the endpoint's expected set is an error: {@code UNEXPECTED_PROBE_STATUS}
  *       for a probe, otherwise {@code HTTP_5XX}, {@code HTTP_4XX} or {@code UNEXPECTED_STATUS}.</li>
- *   <li>An expected 3xx must carry a {@code Location} on the requested district's own host (a relative
- *       reference, or an absolute one naming the district hostname) and, when the endpoint has a
+ *   <li>An expected 3xx must carry a {@code Location} on the requested district's own origin (a relative
+ *       reference, or an absolute one with the district hostname, the base URL's scheme and the port the
+ *       district is reached on) and, when the endpoint has a
  *       redirect prefix, a path equal to it or below it; otherwise {@code BAD_REDIRECT}. Paths are taken
  *       relative to the base URL's context path, so with {@code --base-url http://host/app} the
  *       quick-jump redirect must be under {@code /app/students} and {@code /app/sign-in} is a sign-in.</li>
@@ -38,19 +40,22 @@ final class ResponseClassifier {
         boolean redirect = status >= 300 && status < 400;
         URI location = null;
         boolean badLocation = false;
+        boolean absolute = false;
         if (redirect) {
             String raw = headers == null ? null : headers.firstValue("Location").orElse(null);
             if (raw == null || raw.isBlank()) {
                 badLocation = true;
             } else {
                 try {
+                    URI given = URI.create(raw.strip());
+                    absolute = given.getRawAuthority() != null;
                     URI requested = URI.create("http://" + spec.targetDistrict().hostname() + spec.pathAndQuery());
-                    location = requested.resolve(raw.strip());
+                    location = requested.resolve(given);
                 } catch (IllegalArgumentException malformed) {
                     badLocation = true;
                 }
             }
-            if (location != null && isSignInPath(withoutContextPath(config, location.getRawPath()))) {
+            if (location != null && isSignInPath(withoutContextPath(config, stripPathParameters(location.getRawPath())))) {
                 return LatencyHistogram.ErrorCategory.AUTH_REDIRECT;
             }
         }
@@ -76,11 +81,12 @@ final class ResponseClassifier {
         if (!redirect) {
             return null;
         }
-        if (badLocation || location == null || !sameHost(location, spec.targetDistrict().hostname())) {
+        if (badLocation || location == null
+                || (absolute && !sameOrigin(config, location, spec.targetDistrict().hostname()))) {
             return LatencyHistogram.ErrorCategory.BAD_REDIRECT;
         }
         String prefix = config.expectedLocationPrefix(kind);
-        if (prefix != null && !underPrefix(contextRelative(config, location.getRawPath()), prefix)) {
+        if (prefix != null && !underPrefix(contextRelative(config, stripPathParameters(location.getRawPath())), prefix)) {
             return LatencyHistogram.ErrorCategory.BAD_REDIRECT;
         }
         return null;
@@ -126,6 +132,31 @@ final class ResponseClassifier {
         }
         String p = path.toLowerCase(Locale.ROOT);
         return p.equals(SIGN_IN) || p.startsWith(SIGN_IN + "/");
+    }
+
+    /** Removes {@code ;name=value} path parameters, such as {@code ;jsessionid=...}, from every segment. */
+    static String stripPathParameters(String path) {
+        return path == null ? null : path.replaceAll(";[^/]*", "");
+    }
+
+    /**
+     * An absolute redirect must name the district host, the base URL's scheme, and the port requests
+     * actually reach the district on: the base URL's port in subdomain mode, otherwise the scheme's default
+     * (host-header and forwarded-host routing send the hostname without a port).
+     */
+    private static boolean sameOrigin(LoadTestConfig config, URI location, String districtHost) {
+        String scheme = config.baseUri().getScheme().toLowerCase(Locale.ROOT);
+        if (location.getScheme() == null || !location.getScheme().toLowerCase(Locale.ROOT).equals(scheme)) {
+            return false;
+        }
+        int expectedPort = config.hostRoutingMode() == HostRoutingMode.SUBDOMAIN_URI
+                ? effectivePort(config.baseUri().getPort(), scheme)
+                : effectivePort(-1, scheme);
+        return effectivePort(location.getPort(), scheme) == expectedPort && sameHost(location, districtHost);
+    }
+
+    private static int effectivePort(int port, String scheme) {
+        return port >= 0 ? port : ("https".equals(scheme) ? 443 : 80);
     }
 
     private static boolean sameHost(URI location, String districtHost) {

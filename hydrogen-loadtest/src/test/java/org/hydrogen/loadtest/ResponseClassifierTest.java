@@ -39,7 +39,7 @@ class ResponseClassifierTest {
         assertThat(classify(CONFIG, q, 303, location("/students?q=Adams"))).isNull();
         assertThat(classify(CONFIG, q, 303, location("/students"))).isNull();
         assertThat(classify(CONFIG, q, 303, location("http://district-01.localtest.me/students/1/record"))).isNull();
-        assertThat(classify(CONFIG, q, 303, location("HTTPS://District-01.LocalTest.Me./students/1/record"))).isNull();
+        assertThat(classify(CONFIG, q, 303, location("HTTP://District-01.LocalTest.Me./students/1/record"))).isNull();
 
         assertThat(classify(CONFIG, q, 303, none())).isEqualTo(LatencyHistogram.ErrorCategory.BAD_REDIRECT);
         assertThat(classify(CONFIG, q, 303, location("/studentsx"))).isEqualTo(LatencyHistogram.ErrorCategory.BAD_REDIRECT);
@@ -99,5 +99,33 @@ class ResponseClassifierTest {
         assertThat(classify(underApp, q, 303, location("/sign-in"))).isEqualTo(LatencyHistogram.ErrorCategory.AUTH_REDIRECT);
         assertThat(classify(underApp, q, 303, location("/app/attendance"))).isEqualTo(LatencyHistogram.ErrorCategory.BAD_REDIRECT);
         assertThat(classify(underApp, q, 303, location("/other/students/1"))).isEqualTo(LatencyHistogram.ErrorCategory.BAD_REDIRECT);
+    }
+
+    @Test
+    void pathParametersAreStrippedBeforeTheSignInAndPrefixChecks() {
+        EndpointKind q = EndpointKind.QUICK_JUMP_SEARCH;
+        assertThat(classify(CONFIG, q, 303, location("/sign-in;jsessionid=ABC123")))
+                .isEqualTo(LatencyHistogram.ErrorCategory.AUTH_REDIRECT);
+        assertThat(classify(CONFIG, q, 303, location("/sign-in;x=1/email"))).isEqualTo(LatencyHistogram.ErrorCategory.AUTH_REDIRECT);
+        assertThat(classify(CONFIG, q, 303, location("/students;jsessionid=ABC/1/record"))).isNull();
+        assertThat(classify(CONFIG, q, 303, location("/studentsx;a=b"))).isEqualTo(LatencyHistogram.ErrorCategory.BAD_REDIRECT);
+    }
+
+    @Test
+    void sameHostAlsoMeansTheSameSchemeAndPort() {
+        EndpointKind q = EndpointKind.QUICK_JUMP_SEARCH;
+        // host-header routing sends a port-less Host, so an absolute redirect uses the scheme's default port
+        assertThat(classify(CONFIG, q, 303, location("http://district-01.localtest.me:80/students/1/record"))).isNull();
+        assertThat(classify(CONFIG, q, 303, location("https://district-01.localtest.me/students/1/record")))
+                .isEqualTo(LatencyHistogram.ErrorCategory.BAD_REDIRECT);
+        assertThat(classify(CONFIG, q, 303, location("http://district-01.localtest.me:8443/students/1/record")))
+                .isEqualTo(LatencyHistogram.ErrorCategory.BAD_REDIRECT);
+        // subdomain routing keeps the base URL's port
+        LoadTestConfig subdomain = LoadTestConfig.builder(java.net.URI.create("http://127.0.0.1:8080"))
+                .districtCount(2).totalStudents(400).hostRoutingMode(HostRoutingMode.SUBDOMAIN_URI).build();
+        assertThat(classify(subdomain, q, 303, location("http://district-01.localtest.me:8080/students"))).isNull();
+        assertThat(classify(subdomain, q, 303, location("http://district-01.localtest.me/students")))
+                .isEqualTo(LatencyHistogram.ErrorCategory.BAD_REDIRECT);
+        assertThat(classify(subdomain, q, 303, location("/students"))).isNull();
     }
 }
