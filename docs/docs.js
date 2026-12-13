@@ -374,7 +374,11 @@
       else if (img.getAttribute('src')) missing();
     }
     function zoom() {
-      if (fig.classList.contains('is-captured')) openLightbox(img, caption ? caption.textContent.replace(/\s+/g, ' ').trim() : '');
+      if (!fig.classList.contains('is-captured')) return;
+      var parts = caption ? Array.prototype.map.call(caption.children, function (c) {
+        return c.textContent.replace(/\s+/g, ' ').trim();
+      }) : [];
+      openLightbox(img, parts.join(' · '));
     }
     img.addEventListener('click', zoom);
     img.addEventListener('keydown', function (event) {

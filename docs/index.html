@@ -637,7 +637,7 @@ docker run -p 8080:8080 \
         <p><code>TenantContext</code> holds the current district in a Java <code>ScopedValue</code>. The binding lasts exactly as long as the action passed to <code>runAs</code> and has no setter. Rebinding the same slug is allowed; binding a different one while bound throws <code>TenantSwitchProhibitedException</code>. A thread started inside the action does not inherit the binding and must call <code>runAs</code> itself.</p>
         <div class="codeblock"><div class="codeblock-head">Java</div><pre>TenantContext.runAs(district, () -&gt; {
     TenantDescriptor current = TenantContext.requireCurrent();  <span class="c">// IllegalStateException if unbound</span>
-    return students.find(pools.primary(current.slug()), id);
+    return students.find(pools.primaryFor(current), id);   <span class="c">// or replicaOrPrimaryFor(current)</span>
 });</pre></div>
         <p><code>TenantPoolManager</code> opens one HikariCP pool per district database on first use and keeps every pool inside <code>hydrogen.db.max-total-connections</code>:</p>
         <ul>
@@ -1172,7 +1172,7 @@ jarsigner -verify -verbose -certs hydrogen-district-pack-1.0.jar</pre></div>
             <tr><td><code>hydrogen-ai-bedrock</code></td><td>Optional AI provider: SQL-provenance chat and "Why?" explanations</td><td>Hard zero-data-retention gate: a student-data request is sent only when the region is <code>us-east-1</code>, <code>us-east-2</code> or <code>us-west-2</code>, the verified invocation-logging mode is exactly <code>none</code>, and the verification is less than 25 hours old; anything else (<code>s3</code>, <code>cloudwatch</code>, <code>both</code>, blank, probe failure) fails closed. Per-district budgets and per-user rate limits. Omit the JAR and discovery returns nothing, with no class-loading errors.</td><td><span class="badge badge-planned">Planned (M4)</span></td></tr>
             <tr><td><code>hydrogen-hub</code></td><td>County dashboard of aggregates (<a href="#county-hub">6.5</a>)</td><td>PII-free; small-cell and complementary suppression</td><td><span class="badge badge-planned">Planned (M5)</span></td></tr>
             <tr><td><code>hydrogen-voice-twilio</code></td><td>SMS, voice and email outreach; telephony WebSocket at <code>/webhooks/twilio/conversation-relay</code></td><td>Inbound webhooks verified with HMAC-SHA1 <code>X-Twilio-Signature</code> and a constant-time compare. <code>STOP</code>/<code>START</code>/<code>HELP</code> handled per district; an active <code>STOP</code> blocks <b>every</b> SMS to that number, emergency SMS included, while emergency voice and email still go. Quiet hours in the district's time zone (emergencies bypass them). Voice nodes report <code>DRAINING</code> with <code>503</code> on <code>/healthz/ready</code> so a load balancer stops sending calls while live ones finish.</td><td><span class="badge badge-planned">Planned (M5)</span></td></tr>
-            <tr><td><code>hydrogen-documents</code></td><td>PDF transcripts, report cards, IEP / 504 plans and tabular reports with OpenHTMLtoPDF</td><td>Every network and file protocol (<code>http</code>, <code>https</code>, <code>file</code>, <code>ftp</code>, <code>jar</code>, <code>jrt</code>, <code>data</code>, …) is blocked at four layers and XXE is disabled; only template-pack CSS and whitelisted classpath resources resolve. Embeds Liberation Sans (SIL Open Font License) and refuses a character it cannot draw rather than printing <code>#</code> on a legal record. PDF Creator/Producer are always "Hydrogen SIS". District branding through <code>DocumentTemplatePack</code>.</td><td><span class="badge badge-planned">Planned (M3)</span></td></tr>
+            <tr><td><code>hydrogen-documents</code></td><td>PDF transcripts, report cards, IEP / 504 plans and tabular reports with OpenHTMLtoPDF</td><td>Every network and file protocol (<code>http</code>, <code>https</code>, <code>file</code>, <code>ftp</code>, <code>jar</code>, <code>jrt</code>, <code>data</code>, …) is blocked at four layers and XXE is disabled; only template-pack CSS and whitelisted classpath resources resolve. Embeds the Liberation Sans font and refuses a character it cannot draw rather than printing <code>#</code> on a legal record. PDF Creator/Producer are always "Hydrogen SIS". District branding through <code>DocumentTemplatePack</code>.</td><td><span class="badge badge-planned">Planned (M3)</span></td></tr>
             <tr><td><code>hydrogen-state-mi</code></td><td>Michigan state pack (<a href="#state-packs">6.3</a>)</td><td>Exact decimal arithmetic; conformance vectors</td><td>CLI today; screens <span class="badge badge-progress">In Progress (M2)</span></td></tr>
           </tbody>
         </table></div>
@@ -1210,7 +1210,10 @@ jarsigner -verify -verbose -certs hydrogen-district-pack-1.0.jar</pre></div>
         <div class="codeblock"><div class="codeblock-head">Shell · build the self-contained JAR</div><pre>./gradlew :hydrogen-cli:standaloneJar
 <span class="c"># -&gt; hydrogen-cli/build/libs/hydrogen-cli-0.1.0-SNAPSHOT-standalone.jar</span>
 java -jar hydrogen-cli/build/libs/hydrogen-cli-0.1.0-SNAPSHOT-standalone.jar --help</pre></div>
-        <p>The standalone JAR merges every module's <code>META-INF/services</code> files, so <code>ServiceLoader</code> finds every state pack. The examples below write <code>hydrogen-cli</code> for <code>java -jar hydrogen-cli-…-standalone.jar</code>. Every command takes <code>-h</code>/<code>--help</code> and accepts <code>--name value</code> or <code>--name=value</code>.</p>
+        <p>The standalone JAR merges every module's <code>META-INF/services</code> files, so <code>ServiceLoader</code> finds every state pack. The examples below write <code>hydrogen-cli</code>; define it once per shell:</p>
+        <div class="codeblock"><div class="codeblock-head">PowerShell · define hydrogen-cli</div><pre>function hydrogen-cli { &amp; java -jar C:\Tools\hydrogen-cli-0.1.0-SNAPSHOT-standalone.jar @args; $global:LASTEXITCODE = $LASTEXITCODE }</pre></div>
+        <div class="codeblock"><div class="codeblock-head">Shell · define hydrogen-cli</div><pre>hydrogen-cli() { java -jar "$HOME/tools/hydrogen-cli-0.1.0-SNAPSHOT-standalone.jar" "$@"; }</pre></div>
+        <p>Point the path at wherever you keep the JAR. Every command takes <code>-h</code>/<code>--help</code> and accepts <code>--name value</code> or <code>--name=value</code>.</p>
         <div class="codeblock"><div class="codeblock-head">Usage (printed by --help)</div><pre>Usage: hydrogen-cli &lt;command&gt; [options]
 
   lint-sql [--allow-restricted] [--json] (--file &lt;path&gt; | --sql &lt;query&gt;)
@@ -1235,6 +1238,7 @@ echo $?   <span class="c"># 0</span>
 
 hydrogen-cli lint-sql --json --sql "SELECT * FROM dbo.students"
 echo $?   <span class="c"># 1, errorCode SCHEMA_NOT_ALLOWED</span></pre></div>
+        <p>The linter checks the statement's shape and which schemas it names (<code>reporting.*</code> and <code>reporting_plans.*</code>, plus <code>restricted.*</code> with <code>--allow-restricted</code>); it does not connect to a database, so it cannot tell whether a view such as <code>reporting.students_v</code> exists or has a given column. The report engine checks that against SQL Server before running anything.</p>
         <p>Rejection codes include <code>EMPTY_QUERY</code>, <code>QUERY_TOO_COMPLEX</code>, <code>SYNTAX_ERROR</code>, <code>MULTIPLE_STATEMENTS</code>, <code>FORBIDDEN_STATEMENT</code>, <code>SELECT_INTO</code>, <code>ROWSET_FUNCTION</code>, <code>UNQUALIFIED_TABLE</code>, <code>CROSS_DATABASE_REFERENCE</code>, <code>SCHEMA_NOT_ALLOWED</code>, <code>RESTRICTED_SCHEMA_DENIED</code>, <code>TEMP_TABLE</code>, <code>TABLE_VARIABLE</code>, <code>TABLE_FUNCTION_NOT_ALLOWED</code>, <code>TABLE_HINT_NOT_ALLOWED</code>, <code>FORBIDDEN_FUNCTION</code>, <code>VARIABLE_NOT_ALLOWED</code> and <code>QUERY_HINT_NOT_ALLOWED</code>. When a query breaks several rules, the code comes from the first check that fails, in a fixed order, so every implementation gives the same answer.</p>
       </section>
 
@@ -1256,9 +1260,12 @@ hydrogen-cli audit-count-day --state MI --year 2025 --input - --json &lt; count-
       <section class="sub" id="verify-plugins" data-persona="dev admin">
         <h3>7.5 <code>verify-plugins</code></h3>
         <p>Verifies every JAR in a folder with the same fail-closed rules as <code>SignedPluginLoader</code> (<a href="#signed-loader">6.2</a>), without loading any class from them.</p>
-        <div class="codeblock"><div class="codeblock-head">PowerShell · trust a signing certificate</div><pre>$env:HYDROGEN_TRUSTSTORE_PASS = Read-Host -AsSecureString | ConvertFrom-SecureString -AsPlainText
+        <div class="codeblock"><div class="codeblock-head">PowerShell · trust a signing certificate</div><pre><span class="c"># Works in Windows PowerShell 5.1 and PowerShell 7. The truststore is a JKS/PKCS12 file of trusted</span>
+<span class="c"># signing certificates; keep it somewhere only administrators can read, e.g. a folder you create in ProgramData.</span>
+$env:HYDROGEN_TRUSTSTORE_PASS = (New-Object PSCredential 'x', (Read-Host -AsSecureString 'Truststore password')).GetNetworkCredential().Password
 hydrogen-cli verify-plugins --dir C:\ProgramData\HydrogenSIS\plugins `
-    --truststore C:\ProgramData\HydrogenSIS\trust\plugins.jks --storepass-env HYDROGEN_TRUSTSTORE_PASS --json</pre></div>
+    --truststore C:\ProgramData\HydrogenSIS\plugin-trust.jks --storepass-env HYDROGEN_TRUSTSTORE_PASS --json
+Remove-Item Env:HYDROGEN_TRUSTSTORE_PASS</pre></div>
         <div class="codeblock"><div class="codeblock-head">Shell · pin one exact build by SHA-256</div><pre>sha256sum hydrogen-district-pack-1.0.jar
 hydrogen-cli verify-plugins --dir ./plugins --sha256 3f9a…c21e</pre></div>
         <div class="callout alert"><span class="callout-title">Security invariant: the truststore password never goes on the command line</span><code>--storepass-env</code> takes the <em>name</em> of an environment variable, not the password, so the password never appears in shell history, process listings or logs. <code>--truststore</code> requires <code>--storepass-env</code> and vice versa; an unset or empty variable is a usage error (exit <code>2</code>). <code>--sha256</code> may be repeated.</div>

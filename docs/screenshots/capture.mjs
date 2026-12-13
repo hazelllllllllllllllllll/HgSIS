@@ -124,10 +124,13 @@ for (const shot of queue) {
       await ctx.addCookies(shot.cookies.map((c) => ({ name: c.name, value: String(c.value), url: BASE_URL })));
     }
     const page = await ctx.newPage();
-    const resp = await page.goto(`${BASE_URL}${shot.route}`, { waitUntil: 'networkidle' });
+    const resp = await page.goto(`${BASE_URL}${shot.route}`, { waitUntil: 'load' });
     const status = resp?.status() ?? 0;
     if (status >= 400) throw new Error(`GET ${shot.route} answered ${status}`);
     if (shot.persona !== 'anonymous' && page.url().includes('/sign-in')) throw new Error('was sent back to /sign-in');
+    // 'load' rather than 'networkidle': a page holding an /events/stream connection never goes idle.
+    await page.evaluate(() => document.fonts?.ready);
+    await page.waitForTimeout(250);
     await page.screenshot({ path: out, fullPage: false });
     console.log(`saved   ${shot.id.padEnd(22)} -> docs/screenshots/${shot.id}.png`);
   } catch (e) {
