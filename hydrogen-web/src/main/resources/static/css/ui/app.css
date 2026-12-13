@@ -1,0 +1,3273 @@
+/* The bridge: Material Components Web (vendored in vendor/assets/stylesheets/mdc)
+   and the app's older variables, pointed at the design tokens in foundation/tokens.css
+   until the components that read them are replaced. App-specific layout and fixes follow.
+
+   These follow the accent or the grays. A custom property inherits the value worked
+   out where it was set, so they're set again wherever the accent or the grays change
+   (the same scopes as the derived roles in tokens.css). Otherwise a course card would
+   keep the page's colors, and a dark page the light ones. */
+:root,
+[class*="course-color--"],
+[class*="school-color--"],
+.dark-mode,
+.ui-preview--dark,
+.ui-preview--dark-phone {
+  --mdc-theme-primary: var(--accent);
+  --mdc-theme-secondary: var(--accent);
+  --mdc-theme-background: var(--ui-page);
+  --mdc-theme-surface: var(--ui-box);
+  --mdc-theme-on-surface: var(--ui-text);
+  --mdc-theme-text-primary-on-background: var(--ui-text);
+  --mdc-theme-text-secondary-on-background: var(--ui-quiet);
+
+  --app-background: var(--ui-page);
+  --app-primary-dark: var(--accent-text);
+  --app-primary-tint: var(--accent-surface);
+  --app-secondary-text: var(--ui-quiet);
+  --app-divider: var(--ui-line);
+  --app-focus: var(--focus);
+  /* design has no gradients: the old two-color fills become the accent and its dark shade. */
+  --app-grad-a: var(--accent);
+  --app-grad-c: var(--accent-dark);
+
+  --course-color: var(--accent);
+  --course-dark: var(--accent-text);
+  --course-tint: var(--accent-surface);
+}
+
+/* These never change, so they're set once. Setting the font again on a colored card
+   would undo the reading tools' font inside it (accessibility.css sets it on <body>). */
+:root {
+  color-scheme: light;
+  --mdc-theme-error: var(--ui-red); /* a fill under white text; text uses --ui-red-text */
+  --mdc-theme-on-primary: var(--ui-on-color);
+  --mdc-theme-on-secondary: var(--ui-on-color);
+  --mdc-theme-on-error: var(--ui-on-color);
+
+  /* MDC's type styles on the design type scale, with no capitals or extra spacing. */
+  --mdc-typography-font-family: var(--type-family);
+  --mdc-typography-headline1-font-size: var(--type-number);
+  --mdc-typography-headline1-font-weight: var(--type-light);
+  --mdc-typography-headline1-letter-spacing: normal;
+  --mdc-typography-headline2-font-size: var(--type-number);
+  --mdc-typography-headline2-font-weight: var(--type-light);
+  --mdc-typography-headline2-letter-spacing: normal;
+  --mdc-typography-headline3-font-size: var(--type-number);
+  --mdc-typography-headline3-font-weight: var(--type-light);
+  --mdc-typography-headline3-letter-spacing: normal;
+  --mdc-typography-headline4-font-size: var(--type-title);
+  --mdc-typography-headline4-font-weight: var(--type-light);
+  --mdc-typography-headline4-letter-spacing: normal;
+  --mdc-typography-headline5-font-size: var(--type-hub);
+  --mdc-typography-headline5-font-weight: var(--type-light);
+  --mdc-typography-headline5-letter-spacing: normal;
+  /* Dialog titles and the top bar's title: Regular, since the bar is colored. */
+  --mdc-typography-headline6-font-size: var(--type-heading);
+  --mdc-typography-headline6-font-weight: var(--type-regular);
+  --mdc-typography-headline6-letter-spacing: normal;
+  --mdc-typography-subtitle1-font-size: var(--type-subheading);
+  --mdc-typography-subtitle1-font-weight: var(--type-regular);
+  --mdc-typography-subtitle1-letter-spacing: normal;
+  --mdc-typography-subtitle2-font-size: var(--type-body);
+  --mdc-typography-subtitle2-font-weight: var(--type-semibold);
+  --mdc-typography-subtitle2-letter-spacing: normal;
+  --mdc-typography-body1-font-size: var(--type-body);
+  --mdc-typography-body1-font-weight: var(--type-regular);
+  --mdc-typography-body1-letter-spacing: normal;
+  --mdc-typography-body2-font-size: var(--type-body);
+  --mdc-typography-body2-font-weight: var(--type-regular);
+  --mdc-typography-body2-letter-spacing: normal;
+  --mdc-typography-caption-font-size: var(--type-small);
+  --mdc-typography-caption-font-weight: var(--type-regular);
+  --mdc-typography-caption-letter-spacing: normal;
+  --mdc-typography-button-font-size: var(--type-body);
+  --mdc-typography-button-font-weight: var(--type-regular);
+  --mdc-typography-button-letter-spacing: normal;
+  --mdc-typography-button-text-transform: none;
+  --mdc-typography-overline-font-size: var(--type-caps);
+  --mdc-typography-overline-font-weight: var(--type-regular);
+  --mdc-typography-overline-letter-spacing: normal;
+
+  /* Square corners on every MDC component. In px, not a bare 0: MDC puts them in
+     calc() and max() with lengths (text field padding), where a bare 0 is invalid. */
+  --mdc-shape-small: 0px;
+  --mdc-shape-medium: 0px;
+  --mdc-shape-large: 0px;
+  --mdc-filled-button-container-shape: 0px;
+  --mdc-outlined-button-container-shape: 0px;
+  --mdc-protected-button-container-shape: 0px;
+  --mdc-text-button-container-shape: 0px;
+
+  font-family: var(--type-family);
+  line-height: 1.5;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+#main-content {
+  max-width: none;
+  padding-bottom: 3rem;
+}
+
+
+/* Cards, headings, text */
+.app-card {
+  max-width: none;
+}
+
+.wide-card {
+  max-width: none;
+}
+
+.mdc-card {
+  box-shadow: none;
+}
+
+.page-shell {
+  display: grid;
+  gap: 1.5rem;
+}
+
+/* A wide table scrolls inside its card instead of widening the card and the page. */
+.page-shell > * {
+  min-width: 0;
+}
+
+.eyebrow {
+  margin: 0 0 0.5rem;
+  color: var(--mdc-theme-primary);
+  font-size: var(--type-small);
+  font-weight: var(--type-regular);
+  letter-spacing: 0.089em;
+  line-height: 1.25rem;
+  text-transform: uppercase;
+}
+
+.intro {
+  max-width: 42rem;
+  margin: 1rem 0 0;
+  color: var(--app-secondary-text);
+  line-height: 1.6;
+}
+
+.checklist ul,
+.card-list {
+  margin: 0.75rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.checklist li {
+  position: relative;
+  padding: 0.75rem 0 0.75rem 1.75rem;
+  border-bottom: 1px solid var(--app-divider);
+}
+
+.checklist li:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+
+.checklist li::before {
+  position: absolute;
+  top: 1.15rem;
+  left: 0.25rem;
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: var(--mdc-theme-primary);
+  content: "";
+}
+
+.card-list li {
+  padding: 1rem 0;
+  border-bottom: 1px solid var(--app-divider);
+}
+
+/* Forms */
+.account-form {
+  display: grid;
+  gap: 1.25rem;
+  max-width: 32rem;
+  margin-top: 1.5rem;
+}
+
+.account-form :is(.app-button, .mdc-button) {
+  justify-self: start;
+}
+
+/* Native controls look like Material ones wherever nothing more specific styles
+   them (:where keeps these at zero specificity): outlined dropdowns, outlined
+   file picker buttons, raised submit inputs and text-style .button-link. */
+:where(select:not([multiple])) {
+  min-height: 2.5rem;
+  padding: 0 0.75rem;
+  border: 1px solid var(--ui-control-border);
+  border-radius: 0;
+  background-color: var(--mdc-theme-surface);
+  color: var(--mdc-theme-on-surface);
+  font: inherit;
+}
+
+:where(.account-form, .field) :where(select:not([multiple])) {
+  min-height: 3.5rem;
+}
+
+:where(select:not([multiple])):hover {
+  border-color: var(--mdc-theme-on-surface);
+}
+
+:where(input[type="file"])::file-selector-button {
+  height: 36px;
+  margin-right: 0.75rem;
+  padding: 0 1rem;
+  border: 1px solid var(--ui-line);
+  border-radius: 0;
+  background: transparent;
+  color: var(--mdc-theme-primary);
+  font: inherit;
+  font-size: var(--type-body);
+  font-weight: var(--type-regular);
+  cursor: pointer;
+}
+
+:where(input[type="file"])::file-selector-button:hover {
+  background: var(--accent-hover);
+}
+
+:where(input[type="submit"]:not(:is(.app-button, .mdc-button))) {
+  height: 36px;
+  padding: 0 1rem;
+  border: 0;
+  border-radius: 0;
+  background: var(--mdc-theme-primary);
+  color: var(--mdc-theme-on-primary);
+  font: inherit;
+  font-size: var(--type-body);
+  font-weight: var(--type-regular);
+  box-shadow: none;
+  cursor: pointer;
+}
+
+:where(.button-link) {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--mdc-theme-primary);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+:where(.button-link):hover,
+:where(.button-link):focus-visible {
+  text-decoration: underline;
+}
+
+.app-select {
+  display: grid;
+  gap: 0.4rem;
+}
+
+.app-select label {
+  color: var(--app-secondary-text);
+  font-size: var(--type-body);
+  font-weight: var(--type-regular);
+}
+
+.app-select select {
+  min-height: 3.5rem;
+  padding: 0.625rem 0.75rem;
+  border: 1px solid var(--ui-control-border);
+  border-radius: 0;
+  background: var(--mdc-theme-surface);
+  color: var(--mdc-theme-on-surface);
+  font: inherit;
+}
+
+.app-select select:hover {
+  border-color: var(--mdc-theme-on-surface);
+}
+
+.app-select select:focus {
+  border-color: var(--mdc-theme-primary);
+  outline: 2px solid var(--mdc-theme-primary);
+  outline-offset: 0;
+}
+
+.form-help {
+  margin: 1.25rem 0 0;
+}
+
+/* Error messages not yet made with app_notice keep their own class, in the
+   notice colors (foundation/tokens.css). */
+.form-errors:not(.app-notice) {
+  margin: 1rem 0;
+  padding: 1rem;
+  border-radius: 0;
+  background: var(--app-notice-error-surface);
+  color: var(--app-notice-error-text);
+}
+
+.form-errors h2 {
+  margin-top: 0;
+  font-size: var(--type-subheading);
+  font-weight: var(--type-regular);
+}
+
+.form-errors ul {
+  margin-bottom: 0;
+}
+
+.inline-form {
+  display: inline-flex;
+}
+
+.row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.section-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 1rem;
+}
+
+.section-heading h1,
+.section-heading h2,
+.section-heading h3 {
+  margin-bottom: 0;
+}
+
+/* Data tables written by hand (foundation/controls.css draws them). */
+.mdc-data-table__table-container {
+  /* Positioned so absolutely positioned descendants (visually hidden text) are
+     clipped by this scroll box instead of widening the whole page. */
+  position: relative;
+  overflow-x: auto;
+}
+
+/* Profile, course content */
+.profile-details {
+  margin: 1.5rem 0;
+}
+
+.profile-details div {
+  padding: 0.75rem 0;
+  border-bottom: 1px solid var(--app-divider);
+}
+
+.profile-details dt {
+  color: var(--app-secondary-text);
+  font-size: var(--type-body);
+}
+
+.profile-details dd {
+  margin: 0.25rem 0 0;
+}
+
+.manage-list {
+  margin: 0;
+  padding-left: 1.25rem;
+}
+
+.manage-list > li {
+  margin-bottom: 1.5rem;
+}
+
+.manage-list ol li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.25rem 0;
+}
+
+.status-badge {
+  padding: 0.25rem 0.75rem;
+  border: 1px solid var(--app-secondary-text);
+  border-radius: 0;
+  color: var(--app-secondary-text);
+  font-size: var(--type-small);
+}
+
+@media (max-width: 839px) {
+  .section-heading {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .manage-list ol li {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+}
+
+/* Equipment's views column (equipment/_sidebar), in the old admin hub sidebar's look.
+   The admin hub itself is foundation/admin_hub.css (design step 9a). */
+.admin-hub-sidebar {
+  flex: 0 0 var(--admin-hub-sidebar-width, clamp(17rem, 25vw, 22rem));
+  align-self: stretch;
+  overflow-y: auto;
+  padding: 0.5rem 0;
+  border-right: 1px solid var(--app-divider);
+  background: var(--mdc-theme-surface);
+  color: var(--mdc-theme-on-surface);
+}
+
+.admin-hub-sidebar .mdc-list {
+  padding: 0;
+}
+
+/* Splits the sidebar into core sections, packages and About. */
+.admin-hub-sidebar__divider {
+  margin: 0.5rem 0;
+}
+
+.admin-hub-sidebar__label {
+  margin: 0.25rem 0 0.25rem 1rem;
+  color: var(--app-secondary-text);
+  font-size: var(--type-small);
+  font-weight: var(--type-regular);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+/* Doubled class to beat MDC's .mdc-list-item--with-leading-icon.mdc-list-item,
+   which zeroes the left padding and leaves the icons flush with the card edge. */
+.app-hub-nav-item.mdc-list-item {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 3.5rem;
+  height: auto;
+  padding: 0.5rem 1rem;
+  color: inherit;
+  text-decoration: none;
+}
+
+.app-hub-nav-item .mdc-list-item__start {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 2.5rem;
+  width: 2.5rem;
+  height: 2.5rem;
+  margin: 0;
+  font-size: var(--icon-24);
+  line-height: 1;
+  color: var(--mdc-theme-primary);
+}
+
+.app-hub-nav-item .mdc-list-item__content {
+  min-width: 0;
+}
+
+/* Summaries wrap rather than cut off: the counts in them grow with the school. */
+.app-hub-nav-item .mdc-list-item__secondary-text {
+  overflow: visible;
+  color: var(--app-secondary-text);
+  white-space: normal;
+}
+
+/* MDC's two-line list sets each line on a fixed baseline with a 20px spacer
+   before the summary, leaving it far below its title. Stack them instead. */
+.app-hub-nav-item .mdc-list-item__primary-text::before,
+.app-hub-nav-item .mdc-list-item__primary-text::after,
+.app-hub-nav-item .mdc-list-item__secondary-text::before,
+.app-hub-item .mdc-list-item__primary-text::before,
+.app-hub-item .mdc-list-item__primary-text::after,
+.app-hub-item .mdc-list-item__secondary-text::before {
+  display: none;
+}
+
+.app-hub-nav-item .mdc-list-item__primary-text,
+.app-hub-item .mdc-list-item__primary-text {
+  line-height: 1.5rem;
+}
+
+.app-hub-nav-item .mdc-list-item__secondary-text,
+.app-hub-item .mdc-list-item__secondary-text {
+  margin-top: 0.125rem;
+  line-height: 1.25rem;
+}
+
+.app-hub-nav-item.mdc-list-item--activated .mdc-list-item__primary-text {
+  font-weight: var(--type-semibold);
+}
+
+@media (max-width: 839px) {
+  /* A card above Equipment's tables on phones. */
+  .admin-hub-sidebar {
+    flex-basis: auto;
+    margin: 0 0 1.5rem;
+    border-right: 0;
+    border-radius: 0;
+    box-shadow: none;
+  }
+}
+
+.app-hub-heading {
+  margin: 0 0 0.25rem;
+}
+
+.app-hub-summary {
+  margin: 0 0 0.5rem;
+  color: var(--app-secondary-text);
+}
+
+.app-hub-item {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 4.5rem;
+  height: auto;
+  padding: 0.75rem 1rem;
+  color: inherit;
+  text-decoration: none;
+}
+
+.app-hub-item .app-hub-item__start,
+.app-hub-item .app-hub-item__end {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 2.5rem;
+  width: 2.5rem;
+  height: 2.5rem;
+  margin: 0;
+  color: var(--accent-text);
+  font-size: var(--icon-24);
+  line-height: 1;
+}
+
+.app-hub-item .app-hub-item__content {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.app-hub-item .app-hub-item__primary {
+  color: var(--ui-strong);
+  font-weight: var(--type-semibold);
+}
+
+.app-hub-item .app-hub-item__secondary {
+  color: var(--app-secondary-text);
+  font-size: var(--type-small);
+}
+
+.quiz-question {
+  margin: 0;
+  padding: 1rem;
+  border: 1px solid var(--app-divider, var(--ui-line));
+  border-radius: 0;
+}
+
+.quiz-question legend {
+  padding: 0 0.5rem;
+  font-weight: var(--type-regular);
+}
+
+.option-row {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin: 0.5rem 0;
+}
+
+.option-row input[type="text"] {
+  flex: 1;
+  min-height: 2.5rem;
+  padding: 0 0.75rem;
+}
+
+.quiz-question textarea {
+  width: 100%;
+}
+
+/* Video */
+.video-frame {
+  margin: 1.5rem 0;
+}
+
+.video-frame video {
+  display: block;
+  width: 100%;
+  max-height: 70vh;
+  background: var(--ui-black);
+}
+
+.subtitle-track-editor {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.subtitle-track-fields {
+  display: grid;
+  gap: 0.5rem;
+  padding: 0.75rem;
+  border: 1px solid var(--app-divider);
+  border-radius: 0;
+}
+
+/* Dashboard filters */
+.filter-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 1rem;
+  margin: 1rem 0;
+}
+
+.filter-field {
+  display: grid;
+  gap: 0.25rem;
+}
+.filter-field label {
+  font-size: var(--type-body);
+  color: var(--app-secondary-text);
+}
+
+.filter-field input,
+.filter-field select {
+  min-height: 2.5rem;
+  padding: 0 0.75rem;
+  border: 1px solid var(--ui-control-border);
+  border-radius: 0;
+  font: inherit;
+}
+
+/* Filters that update in place (filters.js): the parts being refreshed dim while
+   they load, and the Apply button hides once the script runs. */
+[data-filter-region][aria-busy="true"] {
+  opacity: 0.6;
+  transition: opacity 120ms linear;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-filter-region][aria-busy="true"] {
+    transition: none;
+  }
+}
+
+[data-filter-apply][hidden] {
+  display: none !important;
+}
+
+/* A wrapper that adds no box of its own (filter regions around inline things). */
+.app-contents {
+  display: contents;
+}
+
+.pagination {
+  display: flex;
+  gap: 1.5rem;
+  margin: 1rem 0;
+}
+
+/* Wide screens: the page scrolls as a whole, bar and all, and pages with two
+   cards place them side by side. Only the admin hub keeps the fit-to-screen
+   layout, where the page never scrolls and each of its columns scrolls on its own. */
+@media (min-width: 840px) {
+  #main-content {
+    display: flex;
+    flex-direction: column;
+    max-width: none;
+    padding-bottom: 1rem;
+  }
+
+  /* Two cards horizontally */
+  .page-shell {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+    gap: 1rem;
+  }
+
+  .page-shell > :is(.app-card, .mdc-card) {
+    max-width: none;
+    min-height: 0;
+  }
+
+  /* A single list inside a card flows into two columns */
+  .app-card > :is(.app-list, .mdc-list) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 1rem;
+  }
+
+  .page-shell .app-card > .mdc-list {
+    grid-template-columns: 1fr;
+  }
+
+  .video-frame {
+    margin: 0.75rem 0;
+  }
+
+  /* The whole video and its controls fit in the window. */
+  .video-frame video,
+  .video-player__stage video {
+    max-height: calc(100vh - 12rem);
+  }
+}
+
+/* Short screens: tighten vertical rhythm further */
+@media (min-width: 840px) and (max-height: 700px) {
+  .app-hub-item {
+    min-height: 3.5rem;
+    padding-top: 0.375rem;
+    padding-bottom: 0.375rem;
+  }
+
+  .intro {
+    margin-top: 0.5rem;
+  }
+}
+
+@media (min-width: 840px) {
+  .card-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1rem;
+  }
+
+  .card-grid > li {
+    padding: 1rem;
+    border: 1px solid var(--app-divider);
+    border-radius: 0;
+  }
+}
+
+/* Course management */
+.app-page {
+  display: grid;
+  /* minmax(0, 1fr), not the implicit auto column, so a wide table scrolls inside
+     its card instead of stretching the whole page past a narrow screen. */
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+  max-width: none;
+}
+
+/* Page tabs: a Material Design 1 tab bar of links, the open tab underlined. It
+   scrolls sideways on narrow screens instead of wrapping. */
+.app-tab-panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+}
+
+.app-page-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.app-page-header h1 {
+  margin: 0;
+}
+
+.app-page-subtitle {
+  margin: 0.25rem 0 0;
+  color: var(--app-secondary-text);
+}
+
+.app-breadcrumb a {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  text-decoration: none;
+}
+
+.app-breadcrumb .icon {
+  font-size: var(--icon-18);
+}
+
+.app-muted {
+  color: var(--app-secondary-text);
+}
+
+.app-toolbar-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.75rem 1rem;
+}
+
+.app-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.app-search {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 16rem;
+  padding: 0 0.75rem;
+  border: 1px solid var(--app-divider);
+  border-radius: 0;
+  background: var(--mdc-theme-background);
+}
+
+.app-search:focus-within {
+  border-color: var(--mdc-theme-primary);
+  outline: 2px solid var(--mdc-theme-primary);
+}
+
+.app-search__input {
+  flex: 1;
+  height: 2.5rem;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  outline: 0;
+}
+
+.app-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.app-filter {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  min-height: 2rem;
+  padding: 0 0.75rem;
+  border: 1px solid var(--app-divider);
+  border-radius: 0;
+  color: var(--mdc-theme-on-surface);
+  font-size: var(--type-body);
+  text-decoration: none;
+}
+
+.app-filter--selected {
+  border-color: transparent;
+  background: var(--app-primary-tint);
+  color: var(--app-primary-dark);
+  font-weight: var(--type-semibold);
+}
+
+.app-filter__count {
+  color: var(--app-secondary-text);
+}
+
+.app-course-list {
+  display: grid;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.app-course-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1rem 1.25rem;
+}
+
+.app-course-card__main {
+  flex: 1 1 20rem;
+  min-width: 0;
+}
+
+.app-course-card__title {
+  margin: 0;
+  font-size: var(--type-heading);
+}
+
+.app-course-card__description {
+  margin: 0.25rem 0 0.5rem;
+  color: var(--app-secondary-text);
+}
+
+.app-course-card__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+  margin: 0;
+  color: var(--app-secondary-text);
+  font-size: var(--type-small);
+}
+
+.app-chip--published {
+  color: var(--ui-green-text);
+}
+
+.app-chip--draft {
+  color: var(--ui-orange-text);
+}
+
+.app-empty {
+  display: grid;
+  justify-items: center;
+  gap: 0.5rem;
+  padding: 2rem 1rem;
+  color: var(--app-secondary-text);
+  text-align: center;
+}
+
+.app-empty .icon {
+  font-size: var(--icon-48);
+}
+
+.app-edit-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 20rem;
+  gap: 1rem;
+  align-items: start;
+}
+
+.app-edit-main {
+  display: grid;
+  gap: 1rem;
+  min-width: 0;
+}
+
+.app-edit-main .app-card,
+.app-edit-side .app-card {
+  max-width: none;
+}
+
+/* Sticks to the top of the page section, which is the scroll container on wide
+   screens (see the fit-to-screen layout). */
+.app-edit-side {
+  position: sticky;
+  top: 0;
+  display: grid;
+  gap: 1rem;
+}
+
+.app-side-actions {
+  display: grid;
+  gap: 0.75rem;
+  margin-top: 1rem;
+}
+
+.app-ready {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--ui-green-text);
+  font-weight: var(--type-regular);
+}
+
+.app-issue-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.app-issue-list li {
+  display: flex;
+  gap: 0.5rem;
+  padding: 0.375rem 0;
+}
+
+.app-issue-list .icon {
+  color: var(--ui-red-text);
+  font-size: var(--icon-20);
+}
+
+.app-lesson-icon {
+  color: var(--app-secondary-text);
+}
+
+.app-icon-danger {
+  color: var(--ui-red-text);
+}
+
+@media (max-width: 839px) {
+  .app-edit-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .app-edit-side {
+    position: static;
+    order: -1;
+  }
+
+  .app-search {
+    min-width: 0;
+    flex: 1;
+  }
+
+  .app-toolbar {
+    width: 100%;
+  }
+}
+
+/* Dashboard course overview */
+.app-stat-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  gap: 1rem;
+}
+
+/* Stat cards are fully colored: the stat color fills the card and the text is
+   white (every --stat-color is checked for 4.5:1 with white in AccessibilityTest). */
+.app-stat {
+  position: relative;
+  --stat-color: var(--accent);
+  display: grid;
+  gap: 0.125rem;
+  padding: 1.25rem 1.5rem;
+  background: var(--stat-color);
+}
+
+.app-stat .icon {
+  color: var(--ui-on-color);
+}
+
+.app-stat__value {
+  margin: 0;
+  color: var(--ui-on-color);
+  font-size: var(--type-number);
+  font-weight: var(--type-light);
+  line-height: 1.05;
+  letter-spacing: -0.02em;
+}
+
+.app-stat__value a {
+  color: inherit;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 0.15em;
+}
+
+/* Home cards: an open-in-new icon instead of the underline. */
+.app-stat__value a.app-stat__link {
+  text-decoration: none;
+}
+
+.app-stat__link-icon {
+  position: absolute;
+  right: 0.75rem;
+  bottom: 0.75rem;
+  padding: 0.25rem;
+  font-size: var(--icon-24);
+}
+
+.app-stat__label {
+  margin: 0;
+  color: var(--ui-on-color);
+  font-size: var(--type-body);
+  font-weight: var(--type-regular);
+}
+
+.app-stat--blue { --stat-color: var(--ui-blue); }
+.app-stat--indigo { --stat-color: var(--ui-indigo); }
+.app-stat--blue-grey { --stat-color: var(--ui-blue-grey); }
+.app-stat--teal-dark { --stat-color: var(--ui-teal-dark); }
+.app-stat--red { --stat-color: var(--ui-red); }
+.app-stat--red-dark { --stat-color: var(--ui-red-dark); }
+.app-stat--deep-purple { --stat-color: var(--ui-deep-purple); }
+.app-stat--brown { --stat-color: var(--ui-brown); }
+.app-stat--teal { --stat-color: var(--ui-teal); }
+.app-stat--green { --stat-color: var(--ui-green); }
+.app-stat--pink { --stat-color: var(--ui-pink); }
+.app-stat--purple { --stat-color: var(--ui-purple); }
+.app-stat--deep-orange { --stat-color: var(--ui-deep-orange); }
+.app-stat--orange { --stat-color: var(--ui-orange); }
+/* The course color: a course-color--x class on the tile or around it sets --accent. */
+.app-stat--accent { --stat-color: var(--accent); }
+.app-stat--school { --stat-color: var(--school-color); }
+
+.app-stat--alert {
+  --stat-color: var(--ui-deep-orange);
+}
+
+.app-segments {
+  display: flex;
+  height: 0.75rem;
+  overflow: hidden;
+  border-radius: 0;
+  background: var(--ui-page-alt);
+}
+
+.app-segment--completed { background: var(--ui-green); }
+.app-segment--in_progress { background: var(--mdc-theme-primary); }
+.app-segment--not_started { background: var(--ui-orange); }
+
+.app-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1.25rem;
+  margin: 0.75rem 0 0;
+  color: var(--app-secondary-text);
+  font-size: var(--type-small);
+}
+
+.app-dot {
+  display: inline-block;
+  width: 0.625rem;
+  height: 0.625rem;
+  margin-right: 0.375rem;
+  border-radius: 50%;
+}
+
+.app-chip--completed { color: var(--ui-green-text); }
+.app-chip--in_progress { color: var(--accent-text); }
+.app-chip--not_started { color: var(--ui-orange-text); }
+.app-chip--view { color: var(--ui-blue-grey-text); }
+
+/* Unbulleted list of people or groups with inline actions (student profile). */
+.app-plain-list {
+  margin: 0 0 1rem;
+  padding: 0;
+  list-style: none;
+}
+
+.app-plain-list li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+  padding: 0.25rem 0;
+}
+
+/* Charts inside a profile card. */
+.learning-charts {
+  display: grid;
+  /* Charts are at least 30rem wide (.chart); narrower columns would make them scroll. */
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 34rem), 1fr));
+  gap: 1rem;
+  margin: 1rem 0;
+}
+
+.learning-charts .chart-box--full {
+  grid-column: 1 / -1;
+}
+
+/* A chart alone in its row keeps one column's width instead of stretching. */
+.learning-charts--fill {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 34rem), 1fr));
+}
+
+/* A full-width horizontal chart scales its text with the card; cap it so labels stay normal size. */
+.learning-charts .chart-box--full .chart,
+.question-stats .chart {
+  max-width: 48rem;
+}
+
+/* Quiz statistics: flags and figures for one question. */
+.question-stats__flags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+/* Admin alert rules. */
+.alert-rule__switch {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+/* Not .filter-field's 2.5rem text-box height: that left a gap under each
+   switch's label, between it and its help text. */
+.alert-rule__switch input[type="checkbox"] {
+  min-height: 0;
+  margin: 0;
+}
+
+.alert-rules-form {
+  display: grid;
+  gap: 1rem;
+  justify-items: start;
+}
+
+/* Alerts inbox. */
+.alert-list {
+  display: grid;
+  gap: 1rem;
+}
+
+.alert-card h3,
+.alert-card p {
+  margin: 0 0 0.5rem;
+}
+
+.alert-card__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: center;
+  margin-top: 0.75rem;
+}
+
+.alert-card__checkin .field {
+  display: grid;
+  gap: 0.25rem;
+  max-width: 32rem;
+  margin: 0.75rem 0;
+}
+
+.alert-card__checkin textarea,
+.alert-card__checkin select {
+  width: 100%;
+  padding: 0.5rem;
+  font: inherit;
+}
+
+.alert-card__checkin summary {
+  cursor: pointer;
+  color: var(--mdc-theme-primary);
+  font-weight: var(--type-regular);
+}
+
+/* Notes and check-ins on the student profile. */
+.app-radio-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+/* Live page: one fully colored card per student, colored by state (stuck wins). */
+.live-controls {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.live-controls__buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: center;
+}
+
+/* Shown to a student while a mentor's Live page is showing them. */
+.watch-chip {
+  position: sticky;
+  top: calc(var(--frame-bar-height, 0px) + var(--space-2)); /* just under the bar (foundation/frame.css) */
+  z-index: 2;
+  display: inline-flex;
+  gap: 0.375rem;
+  align-items: center;
+  justify-self: start;
+  min-height: 2rem;
+  margin: 0 0 1rem;
+  padding: 0 1rem;
+  border-radius: 0;
+  background: var(--ui-indigo);
+  color: var(--ui-on-color);
+  font-weight: var(--type-regular);
+}
+
+.watch-chip[hidden] {
+  display: none;
+}
+
+/* Activity-recording notice on a student's first lesson and quiz pages. */
+.activity-notice h2 {
+  margin-top: 0;
+}
+
+.activity-notice__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  align-items: center;
+}
+.app-chip--change { color: var(--ui-teal-text); }
+/* Pace chips (text) and pace bars (charts); color always comes with an icon and label. */
+.app-chip--pace-completed { color: var(--ui-indigo-text); }
+.app-chip--pace-ahead { color: var(--ui-teal-text); }
+.app-chip--pace-on_track { color: var(--ui-green-text); }
+.app-chip--pace-behind { color: var(--ui-orange-text); }
+.app-chip--pace-far_behind { color: var(--ui-red-text); }
+.app-chip--pace-no_target { color: var(--ui-blue-grey-text); }
+.chart-choice-correct { --series: var(--ui-green-text); }
+.chart-choice-other { --series: var(--ui-blue-grey-text); }
+.chart-pace-completed { --series: var(--ui-indigo-text); }
+.chart-pace-ahead { --series: var(--ui-teal-text); }
+.chart-pace-on_track { --series: var(--ui-green-text); }
+.chart-pace-behind { --series: var(--ui-orange-text); }
+.chart-pace-far_behind { --series: var(--ui-red-text); }
+.chart-pace-no_target { --series: var(--ui-blue-grey-text); }
+.app-chip--term-current { color: var(--ui-green-text); }
+.app-chip--term-upcoming { color: var(--ui-indigo-text); }
+.app-chip--term-past { color: var(--ui-blue-grey-text); }
+
+/* .app-stat--solid is kept in views as an alias: every stat card is fully colored now. */
+
+/* Manage courses: dense table */
+.app-page--fill {
+  max-width: none;
+}
+
+.app-table-card {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.app-table-card .app-toolbar {
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.75rem 1rem;
+  padding: 0.75rem 1rem;
+  border-bottom: 1px solid var(--app-divider);
+}
+
+.app-table-card .app-search {
+  align-self: flex-end;
+  min-width: 14rem;
+  height: 3.5rem;
+}
+
+.app-toolbar__count {
+  margin: 0 0 0.5rem auto;
+  color: var(--app-secondary-text);
+  font-size: var(--type-small);
+}
+
+.app-table-scroll {
+  overflow: auto;
+}
+
+/* The Courses table. MDC defaults tables to table-layout: fixed, which gives every
+   column the same width; let the browser size columns to their content instead. */
+.courses-table {
+  table-layout: auto;
+  width: 100%;
+}
+
+.courses-table td:last-child,
+.courses-table th:last-child {
+  width: 1%;
+  padding-left: 0.5rem;
+  padding-right: 0.5rem;
+}
+
+.app-table__title {
+  width: 40%;
+}
+
+.courses-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--mdc-theme-surface);
+  white-space: nowrap;
+}
+
+.courses-table td {
+  vertical-align: middle;
+}
+
+.app-table__title a {
+  font-weight: var(--type-regular);
+}
+
+.app-table__title small {
+  display: block;
+  max-width: 32rem;
+  color: var(--app-secondary-text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.app-table__actions-row {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.25rem;
+}
+
+.app-table-card {
+  min-height: 24rem;
+}
+
+.app-table-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.app-table__actions :is(.app-icon-button, .mdc-icon-button) {
+  width: 36px;
+  height: 36px;
+  font-size: var(--icon-20);
+}
+
+.app-sort {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.125rem;
+  color: inherit;
+  text-decoration: none;
+}
+
+.app-sort .icon {
+  font-size: var(--icon-16);
+  opacity: 0.6;
+}
+
+.app-pagination {
+  padding: 0 1rem;
+}
+
+@media (min-width: 840px) {
+  .app-page--fill {
+    flex: 1 1 auto;
+    min-height: 0;
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+}
+
+/* Color accents: each admin/home list icon gets its own palette color. */
+.app-hub-item:nth-child(5n + 1) .app-hub-item__start { color: var(--accent-text); }
+.app-hub-item:nth-child(5n + 2) .app-hub-item__start { color: var(--ui-teal-text); }
+.app-hub-item:nth-child(5n + 3) .app-hub-item__start { color: var(--ui-pink-text); }
+.app-hub-item:nth-child(5n + 4) .app-hub-item__start { color: var(--ui-blue-text); }
+.app-hub-item:nth-child(5n + 5) .app-hub-item__start { color: var(--ui-orange-text); }
+
+.course-dot {
+  display: inline-block;
+  width: 0.75rem;
+  height: 0.75rem;
+  margin-right: 0.5rem;
+  border-radius: 50%;
+  background: var(--course-color);
+}
+
+.color-picker {
+  display: grid;
+  grid-template-columns: repeat(6, 2.5rem);
+  gap: 0.625rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.color-picker legend {
+  grid-column: 1 / -1;
+  margin-bottom: 0.5rem;
+  padding: 0;
+  font-weight: var(--type-regular);
+}
+
+.color-picker__option {
+  position: relative;
+  display: grid;
+  place-items: center;
+}
+
+.color-picker__input {
+  position: absolute;
+  clip-path: inset(50%);
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  opacity: 0;
+  white-space: nowrap;
+}
+
+.color-picker__swatch {
+  display: grid;
+  width: 2.5rem;
+  height: 2.5rem;
+  place-items: center;
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+.color-picker__dot {
+  position: relative;
+  display: block;
+  width: 1.75rem;
+  height: 1.75rem;
+  border: 2px solid var(--ui-box);
+  border-radius: 50%;
+  background: var(--course-color);
+  box-shadow: 0 0 0 1px var(--ui-control-border);
+}
+
+.color-picker__input:checked + .color-picker__swatch .color-picker__dot {
+  box-shadow: 0 0 0 2px var(--ui-strong), 0 0 0 4px var(--ui-box);
+}
+
+.color-picker__input:checked + .color-picker__swatch .color-picker__dot::after {
+  position: absolute;
+  top: 0.35rem;
+  left: 0.48rem;
+  width: 0.36rem;
+  height: 0.62rem;
+  transform: rotate(45deg);
+  border-right: 2px solid var(--ui-on-color);
+  border-bottom: 2px solid var(--ui-on-color);
+  content: "";
+}
+
+.color-picker__input:focus-visible + .color-picker__swatch {
+  outline: 3px solid var(--app-focus);
+  outline-offset: 2px;
+}
+
+/* Branding's school colors: each dot with its name beside it, as the names are what people pick by. */
+.color-picker--named {
+  grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));
+  gap: var(--space-1) var(--space-3);
+  margin-top: var(--space-3);
+}
+
+.color-picker--named .color-picker__option {
+  place-items: stretch;
+}
+
+.color-picker--named .color-picker__swatch {
+  display: flex;
+  width: auto;
+  height: auto;
+  min-height: 2.5rem;
+  align-items: center;
+  gap: var(--space-2);
+  border-radius: 0;
+}
+
+.color-picker--named .color-picker__dot {
+  flex: none;
+}
+
+/* Custom's dot before a color is chosen: the palette round a circle. */
+.color-picker__dot--custom {
+  background: conic-gradient(var(--ui-red), var(--ui-orange), var(--ui-green), var(--ui-teal),
+    var(--ui-blue), var(--ui-deep-purple), var(--ui-pink), var(--ui-red));
+}
+
+/* The custom color's well, code and sample bar, under the colors across the whole list. */
+.custom-color {
+  display: grid;
+  grid-column: 1 / -1;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+
+/* Shown only while Custom is chosen: CSS, so it works without scripts and after Undo changes. */
+.color-picker:not(:has([data-custom-color-choice]:checked)) .custom-color {
+  display: none;
+}
+
+.custom-color__fields {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--space-3);
+}
+
+.custom-color__fields .app-field {
+  width: 10rem;
+}
+
+.custom-color__well {
+  flex: none;
+  width: 2.5rem;
+  height: 2.25rem;
+  padding: 0;
+  border: 2px solid var(--ui-control-border);
+  background: var(--ui-box);
+  cursor: pointer;
+}
+
+/* What the bar will look like: the color with white words, as the bar has them. */
+.custom-color__sample {
+  padding: var(--space-2) var(--space-3);
+  overflow: hidden;
+  background: var(--ui-control-border);
+  color: var(--ui-on-color);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.custom-color__error {
+  margin: 0;
+  color: var(--field-error);
+}
+
+.custom-color__error:empty {
+  display: none;
+}
+
+/* Branding's menu choice: a small picture of each frame beside its radio button. */
+.branding-frame-form {
+  display: grid;
+  gap: var(--space-2);
+  margin-top: var(--space-4);
+}
+
+.branding-frame-pick {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.branding-frame-pick legend {
+  margin-bottom: var(--space-2);
+  padding: 0;
+}
+
+.branding-frame-pick__option {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.branding-frame-pick__picture {
+  position: relative;
+  flex: none;
+  box-sizing: border-box;
+  width: 48px;
+  height: 32px;
+  border: 1px solid var(--ui-box-border);
+  background: var(--ui-box);
+}
+
+.branding-frame-pick__picture::before,
+.branding-frame-pick__picture::after {
+  position: absolute;
+  content: "";
+}
+
+/* The side frame: a thin bar in the school color, and quick launch down the left. */
+.branding-frame-pick__picture--side::before {
+  inset: 0 0 auto;
+  height: 5px;
+  background: var(--school-color);
+}
+
+.branding-frame-pick__picture--side::after {
+  top: 5px;
+  bottom: 0;
+  left: 0;
+  width: 12px;
+  border-right: 1px solid var(--ui-line);
+}
+
+/* The top frame: a dark bar, with the current section in the school color. */
+.branding-frame-pick__picture--top::before {
+  inset: 0 0 auto;
+  height: 8px;
+  background: var(--ui-bar);
+}
+
+.branding-frame-pick__picture--top::after {
+  top: 0;
+  left: 8px;
+  width: 10px;
+  height: 8px;
+  background: var(--school-color);
+}
+
+/* The sign-in looks (Branding): split, a school-color part; full color, all of it; quiet column, a thin line. */
+.branding-sign-in-pick__picture--split::before {
+  inset: 0 auto 0 0;
+  width: 45%;
+  background: var(--school-color);
+}
+
+.branding-sign-in-pick__picture--color::before {
+  inset: 0;
+  background: var(--school-color);
+}
+
+.branding-sign-in-pick__picture--column::before {
+  inset: 0 0 auto;
+  height: 3px;
+  background: var(--school-color);
+}
+
+/* Form lines: centered on the color and column pictures, at the right on split. */
+.branding-sign-in-pick__picture--color::after,
+.branding-sign-in-pick__picture--column::after,
+.branding-sign-in-pick__picture--split::after {
+  top: 9px;
+  left: 17px;
+  width: 12px;
+  height: 14px;
+  border-block: 4px solid var(--ui-box);
+  background: var(--ui-line);
+}
+
+.branding-sign-in-pick__picture--split::after {
+  left: auto;
+  right: 6px;
+}
+
+.branding-sign-in-pick__preview {
+  margin-inline-start: auto;
+}
+
+.course-form {
+  width: 100%;
+  max-width: none;
+  flex: 1;
+  grid-template-rows: auto minmax(16rem, 1fr) auto auto;
+}
+
+.course-description-field,
+.course-description-field .app-field {
+  height: 100%;
+}
+
+.course-description-field .app-field__input {
+  flex: 1;
+  min-height: 16rem;
+}
+
+
+.chart-series-1 { --series: var(--chart-series-1); }
+.chart-series-2 { --series: var(--chart-series-2); }
+.chart-series-3 { --series: var(--chart-series-3); }
+.chart-series-4 { --series: var(--chart-series-4); }
+.chart-series-5 { --series: var(--chart-series-5); }
+.chart-series-6 { --series: var(--chart-series-6); }
+.chart-series-7 { --series: var(--chart-series-7); }
+.chart-series-8 { --series: var(--chart-series-8); }
+
+.chart-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+}
+
+@media (max-width: 839px) {
+  .chart-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.chart-footnote {
+  margin: 0;
+  color: var(--app-secondary-text);
+  font-size: var(--type-small);
+}
+
+.chart-empty {
+  margin: 0;
+  padding: 2rem 0;
+  color: var(--app-secondary-text);
+  text-align: center;
+}
+
+.chart-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  margin: 0;
+  padding: 0;
+  font-size: var(--type-small);
+  list-style: none;
+}
+
+.chart-swatch {
+  display: inline-block;
+  width: 0.75rem;
+  height: 0.75rem;
+  margin-right: 0.5rem;
+  border-radius: 0;
+  background: var(--series);
+}
+
+/* Narrow screens scroll the chart inside its card instead of shrinking the text. */
+.chart-scroll {
+  overflow-x: auto;
+}
+
+.chart {
+  display: block;
+  width: 100%;
+  min-width: 30rem;
+  height: auto;
+}
+
+.chart text {
+  fill: var(--app-secondary-text);
+  font-family: inherit;
+  font-size: var(--type-body);
+}
+
+.chart .chart-label,
+.chart .chart-value-label {
+  fill: var(--mdc-theme-on-surface);
+}
+
+.chart .chart-value-label {
+  font-weight: var(--type-regular);
+}
+
+.chart-gridline {
+  stroke: var(--app-divider);
+  stroke-width: 1;
+}
+
+.chart-baseline {
+  stroke: var(--ui-control-border);
+}
+
+.chart-mark {
+  fill: var(--series);
+  stroke: var(--chart-surface);
+  stroke-width: 2;
+}
+
+.chart-line {
+  stroke: var(--series);
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+
+.chart-crosshair {
+  display: none;
+  stroke: var(--ui-quiet);
+  stroke-dasharray: 4 3;
+}
+
+.chart-crosshair.is-visible {
+  display: inline;
+}
+
+.chart-hit {
+  fill: transparent;
+}
+
+.chart-hit:hover,
+.chart-hit:focus {
+  fill: var(--accent-hover);
+  outline: none;
+}
+
+.chart-hit:focus-visible {
+  stroke: var(--app-focus);
+  stroke-width: 2;
+}
+
+.chart-tooltip {
+  position: absolute;
+  z-index: 1000;
+  max-width: 20rem;
+  padding: 0.375rem 0.625rem;
+  border-radius: 0;
+  background: var(--ui-bar);
+  color: var(--ui-on-color);
+  font-size: var(--type-body);
+  pointer-events: none;
+}
+
+.chart-table table {
+  width: 100%;
+  margin-top: 0.5rem;
+  border-collapse: collapse;
+  font-size: var(--type-body);
+}
+
+.chart-table caption {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+}
+
+.chart-table th,
+.chart-table td {
+  padding: 0.25rem 0.5rem;
+  border-bottom: 1px solid var(--app-divider);
+  text-align: left;
+}
+
+@media (forced-colors: active) {
+  .chart-mark,
+  .chart-line {
+    stroke: CanvasText;
+  }
+}
+
+/* Chart section on the admin Home: spans the page shell and scrolls with it. */
+.page-shell > .admin-charts {
+  display: grid;
+  grid-column: 1 / -1;
+  gap: 0.75rem;
+  align-self: start;
+}
+
+.page-shell:has(> .admin-charts) {
+  align-content: start;
+}
+
+.admin-charts__header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.75rem 1rem;
+}
+
+.admin-charts__header h2 {
+  margin: 0 auto 0 0;
+  font-size: var(--type-heading);
+}
+
+.admin-charts__range {
+  display: flex;
+  align-items: flex-end;
+  gap: 0.5rem;
+}
+
+.chart-none {
+  margin: 0;
+  color: var(--app-secondary-text);
+}
+
+/* Home's frame: its tab panels and the toolbar above the hub. */
+.admin-dashboard {
+  display: grid;
+  grid-column: 1 / -1;
+  gap: 1rem;
+  min-width: 0;
+}
+
+.admin-dashboard__toolbar {
+  display: flex;
+  justify-content: flex-end;
+}
+
+@media (max-width: 839px) {
+  .admin-dashboard__toolbar {
+    justify-content: flex-start;
+  }
+}
+
+/* Active filter shown as a chip with a clear (x) link, e.g. "Pace: Far behind". */
+.app-filter-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 0.5rem 0 1rem;
+}
+
+.app-filter-chips .app-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.app-filter-chips__clear {
+  display: inline-flex;
+  color: inherit;
+}
+
+.app-filter-chips__clear .icon {
+  font-size: var(--icon-18);
+}
+
+/* Home caseload cards (mentor Home). */
+.app-stat__detail {
+  margin: 0;
+  color: var(--ui-blue-grey-text);
+  font-size: var(--type-small);
+}
+
+.app-stat .app-stat__detail,
+.app-stat .app-stat__detail a,
+.app-stat .home-live-row a {
+  color: var(--ui-on-color);
+}
+
+.home-behind-list {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0 0 1rem;
+  padding-left: 1.5rem;
+}
+
+.home-behind-list__gap {
+  display: block;
+  color: var(--ui-red-text);
+  font-size: var(--type-small);
+}
+
+/* Needs help on Home: one row per student, a chip per reason. */
+.needs-help__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.needs-help__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+  min-height: 48px;
+  padding: 0.5rem 0;
+  border-top: 1px solid var(--app-divider);
+}
+
+.needs-help__name {
+  font-weight: var(--type-regular);
+}
+
+.needs-help__reasons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+a.needs-help__chip {
+  text-decoration: none;
+}
+
+a.needs-help__chip:hover {
+  text-decoration: underline;
+}
+
+.needs-help__more summary {
+  display: flex;
+  align-items: center;
+  min-height: 48px;
+  color: var(--mdc-theme-primary);
+  font-weight: var(--type-regular);
+  cursor: pointer;
+}
+
+.needs-help__more summary:focus-visible {
+  outline: 3px solid var(--app-focus);
+  outline-offset: 2px;
+}
+
+.needs-help__empty {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--app-secondary-text);
+}
+
+.needs-help__empty .icon {
+  color: var(--ui-green-text);
+}
+
+.needs-help__none {
+  margin: 0;
+}
+
+/* The Pace card on Home: four counts in one solid card. */
+.pace-card h3 {
+  margin: 0 0 0.5rem;
+}
+
+.pace-card__counts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem 1rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+a.pace-card__count {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  column-gap: 0.5rem;
+  color: var(--ui-on-color);
+  text-decoration: none;
+}
+
+a.pace-card__count:hover .pace-card__label {
+  text-decoration: underline;
+}
+
+a.pace-card__count:focus-visible {
+  outline: 3px solid var(--ui-on-color);
+  outline-offset: 2px;
+}
+
+.pace-card__value {
+  font-size: var(--type-number);
+  font-weight: var(--type-light);
+  line-height: 1.1;
+}
+
+.pace-card__label {
+  grid-column: 1 / -1;
+  font-size: var(--type-body);
+  font-weight: var(--type-regular);
+}
+
+.home-live-list {
+  display: grid;
+  gap: 0.375rem;
+  margin: 0.75rem 0 0.25rem;
+  padding: 0;
+  list-style: none;
+}
+
+.home-live-row {
+  display: grid;
+  min-width: 0;
+}
+
+.home-live-row[hidden] {
+  display: none;
+}
+
+.home-live-row__name {
+  font-weight: var(--type-regular);
+}
+
+.home-live-row__where,
+.home-live-row__stuck {
+  overflow: hidden;
+  color: var(--ui-on-color);
+  font-size: var(--type-body);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.home-live-row__stuck .icon {
+  font-size: var(--icon-16);
+}
+
+.home-live__dot {
+  display: inline-block;
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: var(--ui-on-color);
+}
+
+.home-live--reconnecting .home-live__dot {
+  background: transparent;
+  box-shadow: inset 0 0 0 2px var(--ui-on-color);
+}
+
+.admin-dashboard__toolbar {
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 1rem;
+}
+
+.admin-dashboard__toolbar .app-scope-switch {
+  margin-right: auto;
+}
+
+.school-settings {
+  margin-top: 0.75rem;
+}
+
+.school-setting {
+  margin-bottom: 1rem;
+}
+
+.school-setting .form-help {
+  max-width: 48rem;
+  margin: 0.25rem 0 0;
+  color: var(--ui-blue-grey-text);
+  font-size: var(--type-small);
+}
+
+.school-settings__group {
+  margin: 1.5rem 0 0.75rem;
+  font-size: var(--type-subheading);
+  font-weight: var(--type-regular);
+}
+
+/* Admin AI card: key status, Test connection / Remove key, then the settings form. */
+.ai-status {
+  margin: 0.75rem 0 0.25rem;
+}
+
+/* This month's spending reads with the key status above it. */
+.ai-status + .form-help {
+  margin-top: 0;
+}
+
+.ai-key-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 0.75rem 0 1rem;
+}
+
+.ai-key-actions form {
+  margin: 0;
+}
+
+/* AI panels on authoring pages (AiHelper#ai_panel, ai_panel.js). */
+.ai-panel {
+  margin: 1rem 0;
+  padding: 1rem;
+  border: 1px solid var(--ui-indigo-text);
+  border-radius: 0;
+  background: var(--ui-indigo-surface);
+}
+
+.ai-panel h3 {
+  margin: 0 0 0.5rem;
+  font-size: var(--type-subheading);
+  font-weight: var(--type-regular);
+}
+
+.ai-panel__result {
+  margin-top: 0.75rem;
+}
+
+.ai-suggestion {
+  margin: 0 0 0.75rem;
+}
+
+.ai-suggestion ul {
+  margin: 0.25rem 0 0 2rem;
+}
+
+.ai-suggestions fieldset {
+  margin: 0 0 0.75rem;
+  padding: 0;
+  border: 0;
+}
+
+.ai-draft-preview {
+  max-height: 24rem;
+  overflow-y: auto;
+  padding: 0.75rem;
+  border: 1px solid var(--ui-line);
+  border-radius: 0;
+  background: var(--ui-box);
+  white-space: pre-wrap;
+}
+
+.school-days {
+  margin: 0 0 1rem;
+  padding: 0;
+  border: 0;
+}
+
+.school-days legend {
+  margin-bottom: 0.5rem;
+  font-size: var(--type-subheading);
+  font-weight: var(--type-regular);
+}
+
+.school-days__options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.25rem;
+}
+
+.school-days__day {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+}
+
+.school-days .form-help {
+  margin: 0.5rem 0 0;
+  color: var(--ui-blue-grey-text);
+  font-size: var(--type-small);
+}
+
+/* Staff profile: Motivation card. */
+.motivation-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(16rem, 100%), 1fr));
+  gap: 1rem 1.5rem;
+}
+
+.motivation-part h3 {
+  margin: 0 0 0.5rem;
+  font-size: var(--type-subheading);
+  font-weight: var(--type-regular);
+}
+
+.motivation-list {
+  display: grid;
+  gap: 0.375rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.motivation-list .icon,
+.motivation-part p .icon {
+  font-size: var(--icon-18);
+}
+
+/* Reports (the rest moved to foundation/reports.css in design step 7f). */
+.report-small {
+  margin-left: 0.5rem;
+}
+
+.report-delta {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.125rem;
+  color: var(--ui-blue-grey-text);
+  font-size: var(--type-body);
+  white-space: nowrap;
+}
+
+.report-delta .icon {
+  font-size: var(--icon-16);
+}
+
+.report-delta--better { color: var(--ui-green-text); }
+.report-delta--worse { color: var(--ui-red-text); }
+
+.app-stat .report-delta,
+.app-stat .report-delta--better,
+.app-stat .report-delta--worse {
+  color: var(--ui-on-color);
+}
+
+/* Quiz and question editor (manage/quizzes, manage/quiz_questions). Colors come
+   from the course theme, so each course's editor wears its own color. */
+.app-stat--course {
+  --stat-color: var(--accent);
+}
+
+[data-question-type][hidden] {
+  display: none;
+}
+
+.app-side-form {
+  max-width: none;
+  margin-top: 1rem;
+}
+
+.app-side-form :is(.app-button, .mdc-button) {
+  justify-self: stretch;
+}
+
+.quiz-question-list {
+  display: grid;
+  gap: 0.75rem;
+  margin: 1.25rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.quiz-question-card {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 1rem;
+  padding: 1rem;
+  border: 1px solid var(--app-divider);
+  border-radius: 0;
+  background: var(--mdc-theme-surface);
+  transition: box-shadow 150ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.quiz-question-card:hover,
+.quiz-question-card:focus-within {
+  box-shadow: none;
+}
+
+.quiz-question-card__number {
+  min-width: 2.5rem;
+  color: var(--mdc-theme-primary);
+  font-size: var(--type-title);
+  font-weight: var(--type-light);
+  line-height: 1;
+  text-align: center;
+}
+
+.quiz-question-card__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 0 0 0.5rem;
+}
+
+.quiz-question-card__prompt {
+  font-size: var(--type-subheading);
+}
+
+.quiz-question-card__prompt p {
+  margin: 0 0 0.5rem;
+}
+
+.quiz-question-card__actions {
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+/* A question open for editing in place (question_editor.js): the editor takes the body
+   and action columns, with its type, points and pool on top and its status bar below. */
+.quiz-question-card--editing .question-editor {
+  grid-column: 2 / -1;
+  min-width: 0;
+}
+
+.question-editor__form {
+  display: grid;
+  gap: 1rem;
+}
+
+/* Material buttons and boxes set their own display, which would show hidden ones. */
+.question-editor [hidden] {
+  display: none;
+}
+
+.question-editor__top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 1rem;
+}
+
+.question-editor__top .app-field:has(.app-field__select) {
+  min-width: 14rem;
+}
+
+.question-editor__top .app-field {
+  width: 8rem;
+}
+
+.question-editor__problems ul {
+  margin: 0;
+  padding-left: 1.25rem;
+}
+
+.question-editor__bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.5rem;
+}
+
+.question-editor__status {
+  margin: 0 auto 0 0;
+  color: var(--app-secondary-text);
+}
+
+@media (max-width: 599px) {
+  .question-editor__top > * {
+    flex: 1 1 100%;
+  }
+
+  .question-editor__top .app-field {
+    width: 100%;
+  }
+}
+
+.choice-summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
+  gap: 0.5rem;
+  margin: 0.5rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.choice-summary li {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.5rem 0.75rem;
+  border-radius: 0;
+  background: var(--ui-page-alt);
+}
+
+.choice-summary .icon {
+  flex: none;
+  color: var(--app-secondary-text);
+  font-size: var(--icon-20);
+}
+
+.choice-summary li.choice-summary__correct {
+  background: var(--ui-green-surface);
+  color: var(--ui-green-text);
+  font-weight: var(--type-semibold);
+}
+
+.choice-summary__correct .icon {
+  color: var(--ui-green-text);
+}
+
+.question-sample {
+  margin: 0.5rem 0 0;
+  padding: 0.75rem 1rem;
+  border-radius: 0;
+  background: var(--ui-page-alt);
+}
+
+.question-sample__label {
+  display: block;
+  color: var(--app-secondary-text);
+  font-size: var(--type-small);
+  font-weight: var(--type-regular);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.quiz-add-heading {
+  margin: 1.75rem 0 0.75rem;
+  font-size: var(--type-subheading);
+  font-weight: var(--type-regular);
+}
+
+/* Tiles: "add" links (quiz page, course editor) and radio choices (question form). */
+.app-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  gap: 0.75rem;
+  min-width: 0;
+  margin: 1rem 0 0;
+  padding: 0;
+  border: 0;
+}
+
+.app-tile {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 4.5rem;
+  padding: 1rem 1.25rem;
+  border: 1px solid transparent;
+  border-radius: 0;
+  background: var(--app-primary-tint);
+  color: var(--app-primary-dark);
+  font-weight: var(--type-regular);
+  text-decoration: none;
+  cursor: pointer;
+  transition: background-color 150ms, color 150ms, box-shadow 150ms;
+}
+
+.app-tile > .icon {
+  flex: none;
+  font-size: var(--icon-32);
+}
+
+.app-tile__add,
+.app-tile__check {
+  margin-left: auto;
+}
+
+a.app-tile:hover,
+a.app-tile:focus-visible {
+  background: var(--mdc-theme-primary);
+  color: var(--mdc-theme-on-primary);
+  box-shadow: none;
+}
+
+.app-tile--choice {
+  border-color: var(--app-divider);
+  background: var(--mdc-theme-surface);
+  color: var(--mdc-theme-on-surface);
+}
+
+.app-tile--choice > .icon:first-of-type {
+  color: var(--mdc-theme-primary);
+}
+
+.app-tile--choice:hover {
+  border-color: var(--mdc-theme-primary);
+}
+
+.app-tile__input {
+  position: absolute;
+  clip-path: inset(50%);
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  opacity: 0;
+  white-space: nowrap;
+}
+
+.app-tile__check {
+  visibility: hidden;
+}
+
+.app-tile--choice:has(:checked) {
+  border-color: var(--mdc-theme-primary);
+  background: var(--mdc-theme-primary);
+  color: var(--mdc-theme-on-primary);
+  box-shadow: none;
+}
+
+.app-tile--choice:has(:checked) > .icon:first-of-type,
+.app-tile--choice:has(:checked) .app-tile__check {
+  visibility: visible;
+  color: var(--mdc-theme-on-primary);
+}
+
+.app-tile--choice:has(:focus-visible) {
+  outline: 3px solid var(--app-focus);
+  outline-offset: 2px;
+}
+
+/* The lesson form: four type cards in a row, then one panel of fields per type.
+   Only the chosen type's panel shows; lesson_form.js also switches the rest off. */
+.lesson-kinds {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin: 0;
+}
+
+.lesson-kinds > legend {
+  margin-bottom: 0.5rem;
+  font-weight: var(--type-regular);
+}
+
+.lesson-kinds .app-tile {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.25rem;
+  min-height: 0;
+  padding: 0.75rem 2.25rem 0.75rem 1rem;
+}
+
+.lesson-kinds .app-tile__check {
+  position: absolute;
+  top: 0.5rem;
+  right: 0.5rem;
+  margin: 0;
+}
+
+.app-tile__hint {
+  font-size: var(--type-body);
+  font-weight: var(--type-regular);
+}
+
+.lesson-kind-fields {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.lesson-form [data-lesson-kind-panel] {
+  display: none;
+}
+
+/* An empty panel (Text without AI drafting) stays hidden, so it adds no gap. */
+.lesson-form:has(input[name="lesson[kind]"][value="text"]:checked) [data-lesson-kind-panel="text"]:has(*),
+.lesson-form:has(input[name="lesson[kind]"][value="link"]:checked) [data-lesson-kind-panel="link"]:has(*),
+.lesson-form:has(input[name="lesson[kind]"][value="video"]:checked) [data-lesson-kind-panel="video"]:has(*),
+.lesson-form:has(input[name="lesson[kind]"][value="test"]:checked) [data-lesson-kind-panel="test"]:has(*) {
+  display: block;
+}
+
+@media (max-width: 599px) {
+  .lesson-kinds {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.question-prompt-field {
+  margin-top: 1rem;
+}
+
+.question-prompt-field .app-field__input {
+  font-size: var(--type-heading);
+  line-height: 1.5;
+}
+
+.question-form-help {
+  margin: 0.75rem 0 1rem;
+}
+
+.question-editor .ai-panel {
+  margin-bottom: 0;
+}
+
+/* Multiple choice answers on the question form. */
+.choice-editor {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.choice-editor legend {
+  padding: 0;
+  font-size: var(--type-heading);
+  letter-spacing: 0.009em;
+}
+
+.choice-editor .form-help {
+  margin: 0.75rem 0 1rem;
+}
+
+.choice-editor__list {
+  display: grid;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.choice-editor__row {
+  display: grid;
+  grid-template-columns: 2.5rem minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--app-divider);
+  border-radius: 0;
+  transition: background-color 150ms, border-color 150ms;
+}
+
+.choice-editor__row:has(:checked) {
+  border-color: var(--ui-green-text);
+  background: var(--ui-green-surface);
+}
+
+.choice-editor__letter {
+  display: grid;
+  place-items: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: 50%;
+  background: var(--app-primary-tint);
+  color: var(--app-primary-dark);
+  font-size: var(--type-subheading);
+  font-weight: var(--type-semibold);
+}
+
+.choice-editor__row:has(:checked) .choice-editor__letter {
+  background: var(--ui-green);
+  color: var(--ui-on-color);
+}
+
+.choice-editor__input {
+  width: 100%;
+  min-height: 3rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--ui-control-border);
+  border-radius: 0;
+  background: var(--mdc-theme-surface);
+  color: var(--mdc-theme-on-surface);
+  font: inherit;
+}
+
+.choice-editor__input:hover {
+  border-color: var(--mdc-theme-on-surface);
+}
+
+.choice-editor__input:focus {
+  border-color: var(--mdc-theme-primary);
+  outline: 2px solid var(--mdc-theme-primary);
+  outline-offset: 0;
+}
+
+.choice-editor__correct {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0.375rem 0.75rem;
+  border-radius: 0;
+  color: var(--app-secondary-text);
+  font-size: var(--type-body);
+  font-weight: var(--type-regular);
+  cursor: pointer;
+}
+
+.choice-editor__correct input {
+  width: 1.25rem;
+  height: 1.25rem;
+  margin: 0;
+  accent-color: var(--ui-green);
+}
+
+.choice-editor__row:has(:checked) .choice-editor__correct {
+  color: var(--ui-green-text);
+}
+
+/* AI tools in their own card (quiz page, objectives, review tags), with the cyan AI accent. */
+.quiz-ai-card .ai-panel,
+.ai-card .ai-panel {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.quiz-ai-card .ai-panel h3,
+.ai-card .ai-panel h3,
+.ai-card > h2 {
+  margin: 0 0 0.5rem;
+  font-size: var(--type-heading);
+  font-weight: var(--type-regular);
+}
+
+/* Add a quiz: a fully colored card in the course color. */
+.quiz-hero {
+  position: relative;
+  min-height: 24rem;
+  overflow: hidden;
+  padding: 2rem;
+  background: var(--mdc-theme-primary);
+  color: var(--mdc-theme-on-primary);
+}
+
+.quiz-hero__icon {
+  position: absolute;
+  right: -1.5rem;
+  bottom: -2.5rem;
+  font-size: var(--type-display-xl);
+  opacity: 0.15;
+}
+
+.quiz-hero__eyebrow {
+  position: relative;
+  margin: 0;
+  font-size: var(--type-small);
+  font-weight: var(--type-regular);
+  letter-spacing: 0.089em;
+  text-transform: uppercase;
+}
+
+.quiz-hero__title {
+  position: relative;
+  margin: 0.25rem 0 2rem;
+  font-size: var(--type-title);
+  font-weight: var(--type-regular);
+  line-height: 1.1;
+}
+
+.quiz-hero__steps {
+  position: relative;
+  display: grid;
+  gap: 1.25rem;
+  max-width: 40rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.quiz-hero__steps li {
+  display: flex;
+  align-items: flex-start;
+  gap: 1rem;
+  font-size: var(--type-subheading);
+}
+
+.quiz-hero__step-number {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  border: 2px solid currentColor;
+  border-radius: 50%;
+  font-size: var(--type-heading);
+  font-weight: var(--type-regular);
+}
+
+@media (max-width: 839px) {
+  .app-edit-layout--main-first .app-edit-side {
+    order: 0;
+  }
+
+  .quiz-question-card {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .quiz-question-card__number {
+    min-width: 2rem;
+    font-size: var(--type-hub);
+  }
+
+  .quiz-question-card__actions {
+    grid-column: 1 / -1;
+    justify-content: flex-end;
+  }
+
+  .choice-editor__row {
+    grid-template-columns: 2.5rem minmax(0, 1fr);
+  }
+
+  .choice-editor__correct {
+    grid-column: 2;
+    justify-self: start;
+  }
+
+  .quiz-hero {
+    min-height: 0;
+    padding: 1.5rem;
+  }
+}
+
+/* The course editor's own rules (its page, layout, outline rows and forms) are all in
+   course_editor.css. */
+.app-tile--compact {
+  min-height: 3rem;
+  margin-top: 0.75rem;
+  padding: 0.5rem 1rem;
+}
+
+.app-tile--compact > .icon {
+  font-size: var(--icon-24);
+}
+
+/* Keeping your place: saving returns to the item's #anchor (clear of the top bar), and the
+   item (or one just moved in place, .app-flash) is briefly highlighted. The course editor's
+   modules and lessons keep the same margin, in course_editor.css. */
+.quiz-question-card {
+  scroll-margin-top: 5rem;
+}
+
+/* Tables whose rows have a … menu (enrolled students, accounts). The menu drops
+   below its row, so the table can't clip it: instead of scrolling sideways, cells
+   wrap and the secondary columns go on narrow screens. */
+.row-menu-table,
+.row-menu-table .mdc-data-table__table-container,
+.row-menu-table .mdc-data-table__cell {
+  overflow: visible;
+}
+
+.row-menu-table :is(table, .mdc-data-table__table) {
+  table-layout: auto;
+  white-space: normal;
+}
+
+.row-menu-table .mdc-data-table__cell {
+  padding-top: 0.5rem;
+  padding-bottom: 0.5rem;
+}
+
+.row-menu-table .row-menu-table__menu {
+  width: 1%;
+  padding: 0 0.25rem;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.account-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+}
+
+.account-you {
+  padding: 0 0.75rem;
+  color: var(--app-secondary-text);
+}
+
+@media (max-width: 599px) {
+  .row-menu-table .row-menu-table__secondary {
+    display: none;
+  }
+
+  .row-menu-table .mdc-data-table__cell,
+  .row-menu-table .mdc-data-table__header-cell {
+    padding-right: 0.5rem;
+    padding-left: 0.5rem;
+  }
+}
+
+/* Enrollments: the term and group, a search, and a box of students to tick. */
+.enroll-picker {
+  display: grid;
+  gap: 1rem;
+}
+
+.enroll-picker__choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+}
+
+.enroll-picker__search input {
+  width: min(24rem, 100%);
+}
+
+.enroll-picker__students {
+  max-height: 20rem;
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+  border: 1px solid var(--app-divider);
+  border-radius: 0;
+}
+
+.enroll-picker__students legend {
+  padding: 0 0.5rem;
+  margin-left: 0.75rem;
+  font-weight: var(--type-regular);
+}
+
+.enroll-picker__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.enroll-picker__student {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: 0.75rem;
+  align-items: center;
+  min-height: 48px;
+  padding: 0.25rem 1rem;
+  cursor: pointer;
+}
+
+.enroll-picker__student:hover {
+  background: var(--accent-hover);
+}
+
+.enroll-picker__student input {
+  grid-row: span 2;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--mdc-theme-primary);
+}
+
+.enroll-picker__detail {
+  color: var(--app-secondary-text);
+  font-size: var(--type-small);
+  overflow-wrap: anywhere;
+}
+
+.enroll-picker__count {
+  margin: 0;
+}
+
+.enroll-picker > :is(.app-button, .mdc-button) {
+  justify-self: start;
+}
+
+.enroll-picker [hidden] {
+  display: none;
+}
+
+.matching-editor__row {
+  gap: 0.5rem;
+}
+
+/* Quiz pools */
+.quiz-pools {
+  margin: 0 0 1rem;
+  padding: 0;
+  list-style: none;
+}
+
+.quiz-pool {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.5rem 0;
+  border-bottom: 1px solid var(--ui-line);
+}
+
+.quiz-pool__text {
+  flex: 1;
+}
+
+/* Learning objectives */
+.objective-list {
+  margin: 0 0 1rem;
+  padding: 0;
+  list-style: none;
+}
+
+.objective-list__item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 0.75rem;
+  padding: 0.75rem 0;
+  border-bottom: 1px solid var(--ui-line);
+}
+
+.objective-list__number {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 50%;
+  background: var(--ui-indigo);
+  color: var(--ui-on-color);
+  font-weight: var(--type-semibold);
+}
+
+.objective-list__main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-width: 12rem;
+}
+
+.objective-list__standard {
+  color: var(--ui-quiet);
+  font-size: var(--type-small);
+}
+
+.objective-list__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.objective-tags__list {
+  margin: 0 0 1rem;
+  padding: 0;
+  border: 0;
+}
+
+/* Variant questions */
+.variant-fields {
+  margin-top: 1rem;
+}
+
+.variant-fields__table th,
+.variant-fields__table td {
+  padding: 0.25rem 0.5rem 0.25rem 0;
+  text-align: left;
+}
+
+.variant-fields__number {
+  width: 6rem;
+  min-height: 2.5rem;
+  padding: 0 0.5rem;
+  font: inherit;
+}
+
+.variant-fields__formula {
+  width: 100%;
+  max-width: 24rem;
+  min-height: 2.75rem;
+  padding: 0 0.75rem;
+  font-family: ui-monospace, monospace;
+}
+
+.variant-example {
+  margin-top: 0.75rem;
+  padding: 0.5rem 0.75rem;
+  border-radius: 0;
+  background: var(--accent-hover);
+}
+
+.variant-fields [hidden] {
+  display: none !important;
+}
+
+.question-type-fields {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+/* Mastery levels: a chip is the level's word in its color; a grid cell is filled with it. */
+.mastery-chip--green { color: var(--ui-green-text); }
+.mastery-chip--teal-dark { color: var(--ui-teal-text); }
+.mastery-chip--deep-orange { color: var(--ui-deep-orange-text); }
+.mastery-chip--blue-grey { color: var(--ui-blue-grey-text); }
+.mastery-cell--green { background: var(--ui-green); }
+.mastery-cell--teal-dark { background: var(--ui-teal-dark); }
+.mastery-cell--deep-orange { background: var(--ui-deep-orange); }
+.mastery-cell--blue-grey { background: var(--ui-blue-grey); }
+
+
+/* More types and the Show advanced options link */
+.quiz-more-types { margin: 0.75rem 0 0; }
+.quiz-more-types > summary { cursor: pointer; font-weight: var(--type-regular); color: var(--ui-indigo-text); padding: 0.25rem 0; }
+.quiz-more-types > .app-tiles { margin-top: 0.5rem; }
+.advanced-options-link { margin: 0.5rem 0; }
+
+/* Review tags */
+.objective-review__record { margin: 0 0 1rem; padding: 0.75rem 0 0; border: 0; border-top: 1px solid var(--ui-line); }
+.objective-review__record legend { font-weight: var(--type-regular); display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+.objective-review__boxes { display: flex; flex-wrap: wrap; gap: 0 1.5rem; }
+.ai-tag-chip { color: var(--ui-teal-text); }
+
+/* AI "working" lines: the small loading dots (foundation/controls.css) beside the text. */
+.ai-working { display: flex; align-items: center; gap: 0.5rem; }
+
+/* Per-account dark mode. The design dark grays come from tokens.css, and the bridge at
+   the top of this file follows them. */
+.dark-mode {
+  color-scheme: dark;
+}
+
+.dark-mode .frame-body,
+.dark-mode #main-content {
+  background-color: var(--mdc-theme-background);
+}
+
+/* --accent-link, not the light shade, so links on a colored card stay white. Chips, row
+   menu items, sort links, pivots, Students' views list and the breadcrumb keep their own colors. */
+.dark-mode a:not(:is(.app-button, .mdc-button, .app-chip, .row-menu__item, .app-sort, .app-pivot, .students-views__link, .app-views__link, .live-card__link, .app-bar__command, .frame-today__fact)):not(.frame-menu-item):not(.frame-callout__item):not(.frame-phone-menu__item):not(.frame-tile):not(.frame-breadcrumb a) {
+  color: var(--accent-link);
+}
+
+.dark-mode .app-card,
+.dark-mode .mdc-card,
+.dark-mode .mdc-dialog .mdc-dialog__surface,
+.dark-mode .app-select select {
+  background-color: var(--mdc-theme-surface);
+  color: var(--mdc-theme-on-surface);
+}
+
+.dark-mode .ai-draft-preview {
+  border-color: var(--app-divider);
+  background-color: var(--mdc-theme-surface);
+  color: var(--mdc-theme-on-surface);
+}
+
+.dark-mode .choice-summary,
+.dark-mode .choice-summary .icon {
+  background-color: var(--ui-page-alt);
+}
+
+.dark-mode .school-setting .form-help,
+.dark-mode .school-days .form-help,
+.dark-mode .report-table .report-delta {
+  color: var(--app-secondary-text);
+}
+
+.dark-mode .admin-hub label,
+.dark-mode .admin-hub .school-settings__group,
+.dark-mode .admin-hub .school-days,
+.dark-mode .admin-hub :is(.app-check, .app-toggle) {
+  color: var(--mdc-theme-on-surface);
+}
+
+.dark-mode .quiz-more-types > summary {
+  color: var(--app-primary-dark);
+}
+
+.dark-mode .question-sample {
+  background: var(--mdc-theme-surface);
+  color: var(--mdc-theme-on-surface);
+}
+
+.dark-mode .choice-summary li.choice-summary__correct {
+  background: var(--ui-green-surface);
+  color: var(--ui-green-text);
+}

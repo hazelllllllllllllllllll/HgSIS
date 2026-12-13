@@ -1,34 +1,105 @@
-/* B3-C Crisp Folder-Tab Ribbon stylesheet for the PII-free County Superintendent Hub.
-   Standalone asset so stripped DMZ hub builds render identically without hydrogen-web. */
+/* The County Superintendent Hub in the design system the Rails SIS and hydrogen-web use (the l24-ui tokens and side
+   frame). The stripped hub build has no hydrogen-web on its classpath, so this one file carries what the hub needs:
+   the type, the light tokens (same names and values as hydrogen-web's css/ui/tokens.css), the frame, and the hub's
+   own pieces. Fonts are served from this origin (fonts/, SIL Open Font License 1.1); nothing reaches the network. */
+
+/* ---- the type ------------------------------------------------------------------------------------------------- */
+
+@font-face {
+  font-family: "Selawik";
+  font-style: normal;
+  font-weight: 300;
+  font-display: swap;
+  src: url("fonts/selawik-300.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Selawik";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("fonts/selawik-400.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Selawik";
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url("fonts/selawik-600.woff2") format("woff2");
+}
+
+/* ---- tokens: the same names and light values as hydrogen-web's css/ui/tokens.css ------------------------------ */
 
 :root {
-  --b3c-brand-top: #0067b8;
-  --b3c-brand-bottom: #005091;
-  --b3c-brand-deep: #003e73;
-  --b3c-on-brand: #ffffff;
-  --b3c-on-brand-soft: #e8f3fc;
-  --b3c-brand-ink: #004c8c;
-  --b3c-brand-tint: #e8f3fc;
-  --b3c-brand-edge: #0067b8;
-  --b3c-link: #005091;
-  --b3c-ink: #111827;
-  --b3c-ink-muted: #4b5563;
-  --b3c-surface: #ffffff;
-  --b3c-surface-cool: #f3f3f3;
-  --b3c-surface-head: #eaeaea;
-  --b3c-surface-table-head: #f7f7f7;
-  --b3c-surface-zebra: #f9fafb;
-  --b3c-line: #cccccc;
-  --b3c-line-soft: #e5e5e5;
-  --b3c-flag-ink: #374151;
-  --b3c-flag-bg: #f3f4f6;
-  --b3c-alert-ink: #991b1b;
-  --b3c-alert-bg: #fdf4f4;
-  --b3c-warn-ink: #9a3412;
-  --b3c-warn-bg: #fff7ed;
-  --b3c-info-ink: #004c8c;
-  --b3c-info-bg: #e8f3fc;
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 1rem;
+  --space-4: 1.5rem;
+  --space-5: 2rem;
+  --page-margin: var(--space-3);
+  --control-height: 1.875rem;
+
+  --ui-blue: #0072C6;
+  --ui-blue-dark: #005B9E;
+  --ui-blue-light: #4C9CD7;
+  --ui-blue-tint: #E0EEF8;
+  --ui-red: #E51400;
+  --ui-red-dark: #B71000;
+  --ui-red-tint: #FCE3E0;
+  --ui-orange: #B35900;
+  --ui-orange-dark: #8F4700;
+  --ui-orange-tint: #F6EBE0;
+  --ui-green: #217346;
+  --ui-green-dark: #1A5C38;
+  --ui-green-tint: #E4EEE9;
+
+  --ui-page: #FFFFFF;
+  --ui-page-alt: #F4F4F4;
+  --ui-box: #FFFFFF;
+  --ui-box-border: #DADADA;
+  --ui-line: #E1E1E1;
+  --ui-text: #444444;
+  --ui-strong: #262626;
+  --ui-quiet: #666666;
+  --ui-control-border: #8D8D8D;
+  --ui-control-face: #FDFDFD;
+  --ui-on-color: #FFFFFF;
+  --ui-on-color-fill: rgba(255, 255, 255, 0.16);
+  --ui-on-color-line: rgba(255, 255, 255, 0.4);
+  --ui-callout-shadow: 0 0 8px rgba(0, 0, 0, 0.18);
+
+  --school-color: var(--ui-blue);
+  --accent: var(--ui-blue);
+  --accent-dark: var(--ui-blue-dark);
+  --accent-light: var(--ui-blue-light);
+  --accent-link: var(--accent);
+  --accent-hover: color-mix(in srgb, var(--accent) 10%, var(--ui-box));
+  --accent-selected: color-mix(in srgb, var(--accent) 20%, var(--ui-box));
+  --focus: var(--ui-strong);
+
+  --type-family: "Selawik", "Segoe UI", sans-serif;
+  --type-light: 300;
+  --type-regular: 400;
+  --type-semibold: 600;
+  --type-title: 1.9375rem;
+  --type-hub: 1.4375rem;
+  --type-heading: 1.1875rem;
+  --type-pivot-small: 1.1875rem;
+  --type-subheading: 0.9375rem;
+  --type-body: 0.8125rem;
+  --type-small: 0.75rem;
+  --type-caps: 0.6875rem;
+  --type-number-small: 1.75rem;
 }
+
+@media (min-width: 840px) {
+  :root {
+    --page-margin: var(--space-4);
+  }
+}
+
+/* ---- base (base.css) ------------------------------------------------------------------------------------------ */
 
 *,
 *::before,
@@ -36,188 +107,269 @@
   box-sizing: border-box;
 }
 
-html,
 body {
+  min-width: 20rem;
+  min-height: 100vh;
   margin: 0;
-  padding: 0;
-  font-family: Tahoma, Geneva, Verdana, sans-serif;
-  font-size: 12px;
-  line-height: 1.35;
-  color: var(--b3c-ink);
-  background: var(--b3c-surface);
+  background: var(--ui-page);
+  color: var(--ui-text);
+  font-family: var(--type-family);
+  font-size: var(--type-body);
 }
 
 a {
-  color: var(--b3c-link);
+  color: var(--accent-link);
 }
 
-:focus-visible {
-  outline: 2px solid var(--b3c-surface);
-  outline-offset: 0;
-  box-shadow: 0 0 0 4px var(--b3c-ink);
+a:focus-visible,
+button:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
 }
 
-.b3c-skip {
+.skip-link {
   position: absolute;
-  left: 8px;
-  top: -80px;
-  z-index: 10;
-  padding: 8px 12px;
-  background: var(--b3c-surface);
-  color: var(--b3c-link);
-  border: 1px solid var(--b3c-line);
+  z-index: 20;
+  top: 0.5rem;
+  left: 0.5rem;
+  padding: var(--space-2) var(--space-3);
+  transform: translateY(-150%);
+  border-radius: 0;
+  background: var(--ui-box);
+  box-shadow: var(--ui-callout-shadow);
 }
 
-.b3c-skip:focus {
-  top: 8px;
+.skip-link:focus {
+  transform: translateY(0);
+}
+
+h1,
+h2 {
+  color: var(--ui-strong);
 }
 
 .b3c-num {
   font-variant-numeric: tabular-nums;
-  text-align: right;
 }
+
+/* ---- the frame (frame.css): the bar, quick launch, the page header -------------------------------------------- */
 
 .b3c-shell {
   min-width: 0;
-  min-height: 100vh;
-  display: flex;
-  flex-direction: column;
-  background: var(--b3c-surface);
 }
 
-/* ---- Row 1: flat cobalt command bar -------------------------------------------------------------- */
-
-.b3c-header {
-  min-height: 36px;
+.frame-bar {
+  position: sticky;
+  top: 0;
+  z-index: 10;
   display: flex;
-  align-items: center;
+  align-items: stretch;
   justify-content: space-between;
-  gap: 10px;
-  padding: 4px 12px;
-  color: var(--b3c-on-brand);
-  background: var(--b3c-brand-top);
+  gap: var(--space-2);
+  min-height: 30px;
+  padding-inline: var(--space-1);
+  background: var(--school-color);
+  color: var(--ui-on-color);
 }
 
-.b3c-brand {
+.frame-bar__name {
   min-width: 0;
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  white-space: nowrap;
-}
-
-.b3c-brand-name {
-  font-size: 13px;
-  font-weight: 700;
-}
-
-.b3c-brand-scope {
-  font-size: 11px;
-  color: var(--b3c-on-brand-soft);
+  padding-inline: var(--space-2);
   overflow: hidden;
+  font-size: var(--type-subheading);
+  line-height: 30px;
   text-overflow: ellipsis;
-}
-
-.b3c-header-meta {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 11px;
-  color: var(--b3c-on-brand);
   white-space: nowrap;
 }
 
-.b3c-dmz-pill {
-  display: inline-block;
-  padding: 2px 7px;
-  font-size: 10.5px;
-  font-weight: 700;
-  color: var(--b3c-on-brand);
-  background: var(--b3c-brand-deep);
-  border: 1px solid #6fb2e8;
-  border-radius: 0;
-}
-
-/* ---- Row 2: connected folder-tab ribbon ---------------------------------------------------------- */
-
-.b3c-tabstrip {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 0 10px;
-  background: var(--b3c-brand-bottom);
-  border-bottom: 1px solid var(--b3c-line);
-}
-
-.b3c-modules {
-  min-width: 0;
-}
-
-.b3c-tabs {
+.frame-suite {
   display: flex;
   flex-wrap: wrap;
-  gap: 2px;
+  align-items: stretch;
+  margin-inline-start: auto;
+}
+
+.frame-suite__item {
+  display: inline-flex;
+  align-items: center;
+  padding-inline: var(--space-2);
+  color: var(--ui-on-color);
+  font-size: var(--type-body);
+  white-space: nowrap;
+}
+
+.hub-dmz {
+  font-weight: var(--type-semibold);
+}
+
+.frame-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-height: calc(100vh - 30px);
+}
+
+@media (min-width: 600px) {
+  .frame-body {
+    grid-template-columns: 180px minmax(0, 1fr);
+  }
+}
+
+.frame-quick-launch {
+  padding: var(--space-3) var(--space-2) var(--space-3) var(--space-3);
+  border-inline-end: 1px solid var(--ui-line);
+  background: var(--ui-page-alt);
+}
+
+.frame-group {
   margin: 0;
-  padding: 0;
+  padding: var(--space-2) 0;
   list-style: none;
 }
 
-.b3c-tab {
+.frame-menu-item {
   display: block;
-  padding: 5px 11px;
-  font-size: 11.5px;
-  color: var(--b3c-on-brand);
+  padding: var(--space-1) var(--space-2);
+  color: var(--ui-text);
+  font-size: var(--type-subheading);
+  line-height: 1.3;
   text-decoration: none;
-  border: 1px solid transparent;
-  border-bottom: none;
-  border-radius: 0;
 }
 
-.b3c-tab:hover {
-  background: var(--b3c-brand-deep);
+.frame-menu-item:hover {
+  background: var(--accent-hover);
 }
 
-.b3c-tab.is-active {
-  padding-bottom: 6px;
-  margin-bottom: -1px;
-  font-weight: 700;
-  color: var(--b3c-brand-ink);
-  background: var(--b3c-surface);
-  border-color: var(--b3c-brand-deep);
+.frame-menu-item[aria-current="page"] {
+  color: var(--accent-link);
+  font-weight: var(--type-semibold);
 }
 
-.b3c-tab-meta {
-  padding-bottom: 5px;
-  font-size: 11px;
-  color: var(--b3c-on-brand-soft);
-  white-space: nowrap;
+.frame-menu-item:focus-visible,
+.b3c-tree-item:focus-visible,
+.b3c-act-link:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
 }
 
-/* ---- 3-column workstation body (neutral workspace) ----------------------------------------------- */
+.frame-bar :is(a, button):focus-visible {
+  outline: 2px solid var(--ui-on-color);
+  outline-offset: -2px;
+}
+
+#county-main {
+  min-width: 0;
+  padding-inline: var(--page-margin);
+}
+
+#county-main:focus {
+  outline: none;
+}
+
+.frame-page-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+  padding-block: var(--space-3) var(--space-3);
+}
+
+.frame-page-header__text {
+  flex: 1 1 20rem;
+  min-width: 0;
+}
+
+.frame-breadcrumb ol {
+  display: flex;
+  flex-wrap: wrap;
+  margin: 0 0 var(--space-2);
+  padding: 0;
+  list-style: none;
+  color: var(--ui-text);
+  font-size: var(--type-hub);
+  font-weight: var(--type-light);
+}
+
+.app-header-title {
+  margin: 0;
+  font-size: var(--type-title);
+  font-weight: var(--type-light);
+  line-height: 2.25rem;
+  overflow-wrap: anywhere;
+}
+
+.app-header-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.hub-meta {
+  color: var(--ui-quiet);
+  font-size: var(--type-body);
+}
+
+.hub-lede {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  margin: 0 0 var(--space-4);
+  color: var(--ui-quiet);
+}
+
+/* ---- the page: views list and actions beside the sheet (hydrogen-web's b3c.css) -------------------------------- */
 
 .b3c-body {
-  flex: 1;
   display: grid;
-  grid-template-columns: 172px minmax(0, 1fr) 168px;
-  min-height: 360px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+  align-items: start;
+  padding-bottom: var(--space-5);
 }
 
-.b3c-tree {
+@media (min-width: 62rem) {
+  .b3c-body {
+    grid-template-columns: 12rem minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
+    grid-template-areas:
+      "tree sheet"
+      "actions sheet";
+  }
+
+  .b3c-tree {
+    grid-area: tree;
+  }
+
+  .b3c-sheet {
+    grid-area: sheet;
+  }
+
+  .b3c-actions {
+    grid-area: actions;
+  }
+}
+
+.b3c-tree,
+.b3c-sheet,
+.b3c-actions {
   min-width: 0;
-  padding: 8px 0;
-  background: var(--b3c-surface-cool);
-  border-right: 1px solid var(--b3c-line);
 }
 
-.b3c-tree-head {
-  margin: 0 0 4px;
-  padding: 0 10px;
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--b3c-ink-muted);
+.b3c-tree-head,
+.b3c-act-head {
+  margin: var(--space-3) 0 var(--space-1);
+  color: var(--ui-strong);
+  font-size: var(--type-pivot-small);
+  font-weight: var(--type-light);
+  line-height: 1.3;
+  text-transform: lowercase;
+}
+
+.b3c-tree-head:first-child,
+.b3c-act-head:first-child {
+  margin-top: 0;
 }
 
 .b3c-tree-list,
@@ -230,318 +382,248 @@ a {
 .b3c-tree-item {
   display: flex;
   justify-content: space-between;
-  align-items: center;
-  gap: 6px;
-  padding: 4px 10px;
-  font-size: 11.5px;
-  color: var(--b3c-ink);
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-2);
+  color: var(--ui-text);
+  font-size: var(--type-body);
   text-decoration: none;
-  border-left: 3px solid transparent;
+}
+
+.b3c-tree-item:hover {
+  background: var(--accent-hover);
 }
 
 .b3c-tree-item.is-active {
-  font-weight: 700;
-  color: var(--b3c-brand-ink);
-  background: var(--b3c-brand-tint);
-  border-left-color: var(--b3c-brand-edge);
+  background: var(--accent-selected);
+  color: var(--ui-strong);
+  font-weight: var(--type-semibold);
 }
 
 .b3c-tree-count {
-  font-size: 10.5px;
+  color: var(--ui-quiet);
   font-variant-numeric: tabular-nums;
-  color: var(--b3c-ink-muted);
 }
 
-.b3c-sheet {
-  min-width: 0;
-  padding: 10px 14px;
-  background: var(--b3c-surface);
-  border-right: 1px solid var(--b3c-line);
-  overflow-wrap: anywhere;
+.b3c-tree-item.is-active .b3c-tree-count {
+  color: var(--ui-text);
 }
 
-.b3c-strip {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 10px;
-  padding: 7px 10px;
-  background: var(--b3c-surface);
-  border: 1px solid var(--b3c-line);
-  border-left: 3px solid var(--b3c-brand-edge);
-}
-
-.b3c-title {
-  margin: 0;
-  font-size: 14px;
-  font-weight: 700;
-  color: var(--b3c-ink);
-}
-
-.b3c-subtitle {
-  margin: 2px 0 0;
-  font-size: 11px;
-  color: var(--b3c-ink-muted);
-}
-
-.b3c-kpi-grid {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 8px;
-  margin-bottom: 10px;
-}
-
-.b3c-kpi {
-  padding: 7px 9px;
-  background: var(--b3c-surface-cool);
-  border: 1px solid var(--b3c-line);
-}
-
-.b3c-kpi-label {
-  font-size: 10.5px;
-  font-weight: 600;
-  color: var(--b3c-ink-muted);
-}
-
-.b3c-kpi-value {
-  margin-top: 2px;
-  font-size: 16px;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-  color: var(--b3c-ink);
-}
-
-.b3c-sec-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 8px;
-  padding: 4px 8px;
-  font-size: 11px;
-  font-weight: 700;
-  color: var(--b3c-ink);
-  background: var(--b3c-surface-head);
-  border: 1px solid var(--b3c-line);
-  border-bottom: none;
-}
-
-.b3c-sec-meta {
-  font-weight: 500;
-  color: var(--b3c-ink-muted);
-}
-
-.b3c-table-wrap {
-  width: 100%;
-  overflow-x: auto;
-  margin-bottom: 12px;
-  border: 1px solid var(--b3c-line);
-}
-
-.b3c-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 11.5px;
-}
-
-.b3c-table th,
-.b3c-table td {
-  padding: 5px 8px;
-  text-align: left;
-  border-bottom: 1px solid var(--b3c-line-soft);
-  border-right: 1px solid var(--b3c-line-soft);
-  vertical-align: middle;
-}
-
-.b3c-table th {
-  font-weight: 700;
-  color: var(--b3c-ink-muted);
-  background: var(--b3c-surface-table-head);
-  white-space: nowrap;
-}
-
-.b3c-table th.b3c-num,
-.b3c-table td.b3c-num {
-  text-align: right;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-
-.b3c-table tbody tr:nth-child(even) {
-  background: var(--b3c-surface-zebra);
-}
-
-.b3c-suppressed {
-  display: inline-block;
-  padding: 1px 5px;
-  font-size: 10.5px;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-  color: var(--b3c-flag-ink);
-  background: var(--b3c-flag-bg);
-  border: 1px solid var(--b3c-line);
-  border-radius: 0;
-}
-
-/* Badges always carry explicit text labels (never color-dot-only). */
-.b3c-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 1px 6px;
-  font-size: 10.5px;
-  font-weight: 700;
-  border-radius: 0;
-  border: 1px solid var(--b3c-line);
-  color: var(--b3c-flag-ink);
-  background: var(--b3c-flag-bg);
-}
-
-.b3c-badge-critical {
-  color: var(--b3c-alert-ink);
-  background: var(--b3c-alert-bg);
-  border-color: #f5c2c7;
-}
-
-.b3c-badge-warning {
-  color: var(--b3c-warn-ink);
-  background: var(--b3c-warn-bg);
-  border-color: #fed7aa;
-}
-
-.b3c-badge-info {
-  color: var(--b3c-info-ink);
-  background: var(--b3c-info-bg);
-  border-color: #bfdbfe;
-}
-
-.b3c-note {
-  margin: 0 0 10px;
-  padding: 6px 8px;
-  font-size: 11px;
-  color: var(--b3c-ink-muted);
-  background: var(--b3c-surface-table-head);
-  border: 1px solid var(--b3c-line);
-}
-
-/* ---- Right contextual rail ----------------------------------------------------------------------- */
-
-.b3c-actions {
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: 8px 10px;
-  background: var(--b3c-surface-cool);
-}
-
+/* The main action (controls.css .app-button--main). */
 .b3c-primary {
-  display: block;
-  margin-bottom: 6px;
-  min-height: 28px;
-  padding: 5px 8px;
-  font-size: 11.5px;
-  font-weight: 700;
-  text-align: center;
-  text-decoration: none;
-  color: var(--b3c-on-brand);
-  background: var(--b3c-brand-top);
-  border: 1px solid var(--b3c-brand-deep);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--control-height);
+  margin: 0 0 var(--space-3);
+  padding: 0 calc(3 * var(--space-1));
+  border: 1px solid var(--accent);
   border-radius: 0;
+  background: var(--accent);
+  color: var(--ui-on-color);
+  text-decoration: none;
 }
 
-.b3c-act-head {
-  margin: 6px 0 2px;
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--b3c-ink-muted);
+.b3c-primary:hover {
+  border-color: var(--accent-dark);
+  background: var(--accent-dark);
 }
 
 .b3c-act-link {
   display: block;
-  padding: 4px 4px;
-  font-size: 11.5px;
-  color: var(--b3c-link);
+  padding: var(--space-1) var(--space-2);
+  color: var(--accent-link);
+  text-decoration: none;
+}
+
+.b3c-act-link:hover {
+  background: var(--accent-hover);
   text-decoration: underline;
-  border-bottom: 1px solid var(--b3c-line-soft);
 }
 
 .b3c-rail-card {
-  margin-top: 6px;
-  padding: 6px 7px;
-  font-size: 11px;
-  color: var(--b3c-ink-muted);
-  background: var(--b3c-surface);
-  border: 1px solid var(--b3c-line);
+  margin: 0 0 var(--space-2);
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--ui-line);
+  color: var(--ui-quiet);
 }
 
-/* ---- 390px mobile responsive collapse ------------------------------------------------------------ */
+/* ---- county totals: tiles in the school color with big Light numbers (tiles.css) ------------------------------- */
 
-@media (max-width: 767px) {
-  .b3c-header {
+.b3c-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(14rem, 100%), 1fr));
+  gap: 0.625rem;
+  margin: 0 0 var(--space-4);
+}
+
+.b3c-kpi {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  min-height: 7rem;
+  padding: var(--space-2) var(--space-3) var(--space-3);
+  background: var(--accent);
+  color: var(--ui-on-color);
+}
+
+.b3c-kpi-label {
+  font-size: var(--type-body);
+}
+
+.b3c-kpi-value {
+  font-size: var(--type-number-small);
+  font-weight: var(--type-light);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+}
+
+/* ---- sections, tables and chips ------------------------------------------------------------------------------- */
+
+.b3c-sec-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-3);
+  margin: var(--space-4) 0 var(--space-2);
+  color: var(--ui-strong);
+  font-size: var(--type-heading);
+  font-weight: var(--type-light);
+}
+
+.b3c-sec-meta {
+  color: var(--ui-quiet);
+  font-size: var(--type-small);
+  font-weight: var(--type-regular);
+}
+
+.b3c-table-wrap {
+  overflow-x: auto;
+  margin-bottom: var(--space-3);
+}
+
+/* admin_hub.css .admin-list__table: quiet heads over a line, lighter lines between rows. */
+.b3c-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--type-subheading);
+}
+
+.b3c-table th,
+.b3c-table td {
+  padding: var(--space-2);
+  border-bottom: 1px solid var(--ui-line);
+  text-align: start;
+  vertical-align: middle;
+}
+
+.b3c-table th {
+  color: var(--ui-quiet);
+  font-size: var(--type-body);
+  font-weight: var(--type-regular);
+  white-space: nowrap;
+}
+
+.b3c-table td {
+  color: var(--ui-text);
+}
+
+.b3c-table th.b3c-num,
+.b3c-table td.b3c-num {
+  text-align: end;
+}
+
+/* A withheld cell says so in words ("<10"); the dotted underline only repeats it. */
+.b3c-suppressed {
+  color: var(--ui-quiet);
+  text-decoration: underline dotted;
+  cursor: help;
+}
+
+/* Chips (controls.css .app-chip): words in their own color with a thin line, no fill but the warning tints. */
+.b3c-badge {
+  display: inline-flex;
+  align-items: center;
+  min-height: 1.375rem;
+  padding: 0 var(--space-2);
+  border: 1px solid currentColor;
+  border-radius: 0;
+  color: var(--ui-text);
+  font-size: var(--type-small);
+  white-space: nowrap;
+}
+
+.b3c-badge-critical {
+  background: var(--ui-red-tint);
+  color: var(--ui-red-dark);
+  font-weight: var(--type-semibold);
+}
+
+.b3c-badge-warning {
+  background: var(--ui-orange-tint);
+  color: var(--ui-orange-dark);
+}
+
+.b3c-badge-info {
+  color: var(--ui-blue-dark);
+}
+
+.b3c-note {
+  margin: 0 0 var(--space-3);
+  color: var(--ui-quiet);
+}
+
+/* ---- phones: quick launch becomes a row of 44px links over the page; nothing wider than the screen ------------- */
+
+@media (max-width: 599px) {
+  .frame-bar {
+    position: static;
     flex-wrap: wrap;
-    padding: 6px 10px;
+    padding-block: var(--space-1);
   }
 
-  .b3c-brand,
-  .b3c-header-meta {
-    width: 100%;
-    white-space: normal;
+  .frame-suite {
+    margin: 0;
   }
 
-  .b3c-tabstrip {
-    flex-direction: column;
-    align-items: stretch;
-    padding-top: 4px;
+  .frame-quick-launch {
+    padding: var(--space-1) var(--space-3);
+    border-inline-end: 0;
+    border-bottom: 1px solid var(--ui-line);
   }
 
-  .b3c-tab {
+  .frame-quick-launch .frame-group {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 var(--space-3);
+    padding: 0;
+  }
+
+  .frame-menu-item,
+  .b3c-tree-item,
+  .b3c-act-link,
+  .b3c-primary {
     min-height: 44px;
     display: flex;
     align-items: center;
-    font-size: 13px;
-  }
-
-  .b3c-body {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .b3c-tree {
-    border-right: none;
-    border-bottom: 1px solid var(--b3c-line);
-  }
-
-  .b3c-tree-list {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .b3c-tree-item {
-    min-height: 44px;
-    font-size: 13px;
+    justify-content: space-between;
   }
 
-  .b3c-sheet {
-    border-right: none;
+  .frame-breadcrumb ol {
+    font-size: var(--type-caps);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
   }
 
-  .b3c-kpi-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+  .app-header-title {
+    font-size: var(--type-hub);
+    line-height: 1.75rem;
   }
 
-  .b3c-primary,
-  .b3c-act-link {
-    min-height: 44px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-size: 13px;
-  }
-
-  .b3c-act-link {
-    justify-content: flex-start;
+  .b3c-table {
+    font-size: var(--type-body);
   }
 }

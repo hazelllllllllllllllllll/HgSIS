@@ -32,34 +32,42 @@
                 </div>
             </form>
         @else
-            <div class="b3c-sec-head"><span>Student Summary</span><span class="b3c-sec-meta">From the ${frame.districtName()} record</span></div>
-            <table class="b3c-table">
-                <caption class="b3c-sr-only">Student summary</caption>
-                <tbody>
-                    <tr><th scope="row">Legal name</th><td><span data-pii-blur>${frame.student().firstName()}@if(frame.student().middleName() != null) ${frame.student().middleName()}@endif ${frame.student().lastName()}@if(frame.student().generationCode() != null) ${frame.student().generationCode()}@endif</span></td></tr>
-                    <tr><th scope="row">Preferred first name</th><td>@if(frame.student().preferredFirstName() != null)<span data-pii-blur>${frame.student().preferredFirstName()}</span>@else Not on file@endif</td></tr>
-                    <tr><th scope="row">Birth date</th><td class="b3c-num">@if(frame.student().birthDate() != null)<span data-pii-blur>${frame.student().birthDate().toString()}</span>@else Not on file@endif</td></tr>
-                    <tr><th scope="row">Gender</th><td>@if(frame.student().gender() != null)${frame.student().gender()}@else Not on file@endif</td></tr>
-                    <tr><th scope="row">Multiple-birth order</th><td class="b3c-num">@if(frame.student().multipleBirthOrder() != null)${frame.student().multipleBirthOrder()}@else Not on file@endif</td></tr>
-                    <tr><th scope="row">Graduation cohort year</th><td class="b3c-num">@if(frame.student().graduationCohortYear() != null)${frame.student().graduationCohortYear()}@else Not on file@endif</td></tr>
-                    <tr><th scope="row">Student number</th><td class="b3c-num"><span data-pii-blur>${frame.student().sisId()}</span></td></tr>
-                    <tr><th scope="row">State student ID</th><td class="b3c-num">@if(frame.student().stateStudentId() != null)<span data-pii-blur>${frame.student().stateStudentId()}</span>@else Not on file@endif</td></tr>
-                    <tr><th scope="row">Status</th><td>${frame.student().statusLabel()}</td></tr>
-                </tbody>
-            </table>
-            <div class="b3c-sec-head"><span>Current Enrollment</span><span class="b3c-sec-meta"><a href="${frame.href("enrollments")}">Enrollment &amp; FTE</a></span></div>
-            @if(open.isEmpty())
-                <p class="b3c-note">This student has no open enrollment. The record, attendance and grades are kept; enroll the student again from Enrollment &amp; FTE.</p>
-            @else
-                <table class="b3c-table">
-                    <caption class="b3c-sr-only">Open enrollments</caption>
-                    <tbody>
+            <div class="app-flat-boxes">
+                <section class="app-flat-box app-flat-box--wide" aria-labelledby="student-summary-title">
+                    <h2 class="app-flat-box__title" id="student-summary-title">Student summary</h2>
+                    <div class="sis-profile-grid">
+                        @template.students.profile_field(label = "Legal name", value = @`<span data-pii-blur>${frame.student().firstName()}@if(frame.student().middleName() != null) ${frame.student().middleName()}@endif ${frame.student().lastName()}@if(frame.student().generationCode() != null) ${frame.student().generationCode()}@endif</span>`)
+                        @template.students.profile_field(label = "Preferred first name", value = @`@if(frame.student().preferredFirstName() != null)<span data-pii-blur>${frame.student().preferredFirstName()}</span>@else Not on file@endif`)
+                        @template.students.profile_field(label = "Birth date", numeric = true, value = @`@if(frame.student().birthDate() != null)<span data-pii-blur>${frame.student().birthDate().toString()}</span>@else Not on file@endif`)
+                        @template.students.profile_field(label = "Gender", value = @`@if(frame.student().gender() != null)${frame.student().gender()}@else Not on file@endif`)
+                        @template.students.profile_field(label = "Multiple-birth order", numeric = true, value = @`@if(frame.student().multipleBirthOrder() != null)${frame.student().multipleBirthOrder()}@else Not on file@endif`)
+                        @template.students.profile_field(label = "Graduation cohort year", numeric = true, value = @`@if(frame.student().graduationCohortYear() != null)${frame.student().graduationCohortYear()}@else Not on file@endif`)
+                        @template.students.profile_field(label = "Student number", numeric = true, value = @`<span class="app-code" data-pii-blur>${frame.student().sisId()}</span>`)
+                        @template.students.profile_field(label = "State student ID", numeric = true, value = @`@if(frame.student().stateStudentId() != null)<span class="app-code" data-pii-blur>${frame.student().stateStudentId()}</span>@else Not on file@endif`)
+                        @template.students.profile_field(label = "Status", value = @`${frame.student().statusLabel()}`)
+                    </div>
+                </section>
+                <section class="app-flat-box" aria-labelledby="student-enrollment-title">
+                    <h2 class="app-flat-box__title" id="student-enrollment-title">Current enrollment</h2>
+                    @if(open.isEmpty())
+                        <p class="admin-list__empty">This student has no open enrollment. The record, attendance and grades are kept; enroll the student again from <a href="${frame.href("enrollments")}">Enrollment &amp; FTE</a>.</p>
+                    @else
                         @for (var enrollment : open)
-                            <tr><th scope="row">${enrollment.schoolName()}</th><td>Grade <span class="b3c-num">${enrollment.gradeLevel()}</span> · FTE <span class="b3c-num">${enrollment.fte().toPlainString()}</span> · since <span class="b3c-num">${enrollment.startDate().toString()}</span>@if(enrollment.primary()) · primary@endif</td></tr>
+                            <dl class="sis-kv">
+                                <dt>School</dt>
+                                <dd>${enrollment.schoolName()}@if(enrollment.primary()) · primary@endif</dd>
+                                <dt>Grade</dt>
+                                <dd class="b3c-num">${enrollment.gradeLevel()}</dd>
+                                <dt>Entry date</dt>
+                                <dd class="b3c-num">${enrollment.startDate().toString()}</dd>
+                                <dt>FTE</dt>
+                                <dd class="b3c-num">${enrollment.fte().toPlainString()}</dd>
+                            </dl>
                         @endfor
-                    </tbody>
-                </table>
-            @endif
+                        <p class="sis-field__note"><a href="${frame.href("enrollments")}">Enrollment &amp; FTE</a></p>
+                    @endif
+                </section>
+            </div>
         @endif
     `,
     rail = @`

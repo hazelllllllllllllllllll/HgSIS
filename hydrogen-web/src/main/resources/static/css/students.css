@@ -1,91 +1,141 @@
-/* Student record screens: forms, lists and notices on top of b3c.css. Uses only b3c.css colour tokens. */
+/* Student record screens on the design system: forms, lists and notices. Every rule copies a design piece, named
+   beside it, and uses only the tokens in ui/tokens.css. The sx-* names are unchanged, so pages written against
+   them keep working. */
 
+/* Notices (controls.css .app-notice): solid strips, the same in every mode. Info in the accent with white words,
+   errors red with white words, warnings yellow with dark words. Each says what happened in words. */
 .sx-notice,
-.sx-problems {
-  margin: 0 0 8px;
-  padding: 5px 8px;
-  font-size: 11.5px;
-  border: 1px solid var(--b3c-line);
+.sx-problems,
+.sx-warn {
+  margin: 0 0 var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border-radius: 0;
+  font-size: var(--type-body);
+  outline: 1px solid transparent; /* forced colors paints it, so the strip keeps an edge */
+  outline-offset: -1px;
 }
 
 .sx-notice {
-  color: var(--b3c-ink);
-  background: var(--b3c-brand-tint);
-  border-left: 3px solid var(--b3c-brand-edge);
+  background: var(--app-notice-info-surface);
+  color: var(--app-notice-info-text);
 }
 
 .sx-problems {
-  color: var(--b3c-alert-ink);
-  background: var(--b3c-alert-bg);
-  border-left: 3px solid var(--b3c-alert-ink);
-}
-
-.sx-problems ul {
-  margin: 2px 0 0;
-  padding-left: 16px;
+  background: var(--app-notice-error-surface);
+  color: var(--app-notice-error-text);
 }
 
 .sx-warn {
-  margin: 0 0 8px;
-  padding: 5px 8px;
-  font-size: 11.5px;
-  color: var(--b3c-warn-ink);
-  background: var(--b3c-warn-bg);
-  border: 1px solid var(--b3c-line);
-  border-left: 3px solid var(--b3c-warn-ink);
+  background: var(--app-notice-warning-surface);
+  color: var(--app-notice-warning-text);
 }
 
+.sx-notice a,
+.sx-problems a,
+.sx-warn a {
+  color: inherit;
+}
+
+.sx-problems ul {
+  margin: var(--space-1) 0 0;
+  padding-left: var(--space-3);
+}
+
+/* Forms (controls.css .app-field): label over a 30px field, fields in a grid that wraps. */
 .sx-form {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
-  gap: 6px 10px;
-  margin: 0 0 8px;
-  padding: 8px;
-  background: var(--b3c-surface-cool);
-  border: 1px solid var(--b3c-line);
+  grid-template-columns: repeat(auto-fill, minmax(min(14rem, 100%), 1fr));
+  gap: var(--space-3);
+  margin: 0 0 var(--space-4);
 }
 
 .sx-field {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: var(--space-1);
   min-width: 0;
 }
 
 .sx-field label,
 .sx-legend {
-  font-size: 11px;
-  font-weight: 600;
-  color: var(--b3c-ink-muted);
+  color: var(--ui-text);
+  font-size: var(--type-body);
+  font-weight: var(--type-regular);
 }
 
 .sx-req {
-  font-weight: 500;
+  color: var(--ui-quiet);
+  font-weight: var(--type-regular);
 }
 
 .sx-field input,
 .sx-field select,
 .sx-field textarea,
 .sx-search input {
+  box-sizing: border-box;
+  width: 100%;
   min-width: 0;
-  min-height: 24px;
-  padding: 3px 5px;
-  font: inherit;
-  font-size: 11.5px;
-  color: var(--b3c-ink);
-  background: var(--b3c-surface);
-  border: 1px solid var(--b3c-line);
+  height: var(--control-height);
+  margin: 0;
+  padding: 0 var(--space-2);
+  border: 1px solid var(--ui-control-border);
   border-radius: 0;
+  background: var(--ui-box);
+  color: var(--ui-strong);
+  font-family: inherit;
+  font-size: var(--type-body);
+}
+
+.sx-field textarea {
+  height: auto;
+  min-height: 5rem;
+  padding-block: var(--space-1);
+}
+
+.sx-field input:hover,
+.sx-field select:hover,
+.sx-field textarea:hover,
+.sx-search input:hover {
+  border-color: var(--accent-light);
+}
+
+.sx-field input:focus,
+.sx-field select:focus,
+.sx-field textarea:focus,
+.sx-search input:focus {
+  border-color: var(--field-focus);
+  outline: 1px solid var(--field-focus);
+  outline-offset: -2px;
+}
+
+.sx-field input[aria-invalid="true"] {
+  border-color: var(--field-error);
+  outline: 1px solid var(--field-error);
+  outline-offset: -2px;
+}
+
+.sx-field input:disabled,
+.sx-field select:disabled {
+  border-color: var(--control-disabled-border);
+  background: var(--control-disabled-face);
+  color: var(--ui-quiet);
+}
+
+.sx-field input::placeholder,
+.sx-search input::placeholder {
+  color: var(--ui-quiet);
+  opacity: 1;
 }
 
 .sx-field input[type="checkbox"] {
-  min-height: 0;
+  width: auto;
+  height: auto;
   align-self: flex-start;
 }
 
 .sx-hint {
-  font-size: 10.5px;
-  color: var(--b3c-ink-muted);
+  color: var(--ui-quiet);
+  font-size: var(--type-small);
 }
 
 .sx-span {
@@ -93,81 +143,106 @@
 }
 
 .sx-error {
-  font-size: 10.5px;
-  font-weight: 600;
-  color: var(--b3c-alert-ink);
+  color: var(--ui-red-text);
+  font-size: var(--type-small);
+  font-weight: var(--type-semibold);
 }
 
 .sx-actions {
   grid-column: 1 / -1;
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: var(--space-2);
   align-items: center;
 }
 
+/* Buttons (controls.css .app-button): the main action filled with the accent, the quiet one the standard gray. */
 .sx-button,
 a.sx-button {
-  display: inline-block;
-  min-height: 24px;
-  padding: 3px 10px;
-  font: inherit;
-  font-size: 11.5px;
-  font-weight: 600;
-  text-decoration: none;
-  color: var(--b3c-on-brand);
-  background: var(--b3c-brand-top);
-  border: 1px solid var(--b3c-brand-deep);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  min-width: 5rem;
+  height: var(--control-height);
+  margin: 0;
+  padding: 0 calc(3 * var(--space-1));
+  border: 1px solid var(--accent);
   border-radius: 0;
+  background: var(--accent);
+  color: var(--ui-on-color);
+  font-family: inherit;
+  font-size: var(--type-body);
+  font-weight: var(--type-regular);
+  text-decoration: none;
+  white-space: nowrap;
   cursor: pointer;
+}
+
+.sx-button:hover,
+a.sx-button:hover {
+  border-color: var(--accent-dark);
+  background: var(--accent-dark);
+}
+
+.sx-button:disabled {
+  border-color: var(--control-disabled-border);
+  background: var(--control-disabled-face);
+  color: var(--ui-quiet);
+  cursor: default;
 }
 
 .sx-button-quiet,
 a.sx-button-quiet {
-  color: var(--b3c-link);
-  background: var(--b3c-surface);
-  border-color: var(--b3c-line);
+  border-color: var(--ui-control-border);
+  background: var(--ui-control-face);
+  color: var(--ui-text);
+}
+
+.sx-button-quiet:hover,
+a.sx-button-quiet:hover {
+  border-color: var(--accent-light);
+  background: var(--accent-hover);
 }
 
 a.sx-rail-primary {
-  display: block;
   text-decoration: none;
 }
 
+/* The search (sis.css .sis-search-form): the field takes the room, the button sits at its end. */
 .sx-search {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
-  align-items: center;
-  margin: 0 0 8px;
+  gap: var(--space-2);
+  align-items: flex-end;
+  margin: 0 0 var(--space-2);
 }
 
 .sx-search input[type="search"] {
-  flex: 1 1 220px;
+  flex: 1 1 16rem;
+  width: auto;
 }
 
 .sx-help {
-  margin: 0 0 8px;
-  font-size: 11px;
-  color: var(--b3c-ink-muted);
+  margin: 0 0 var(--space-3);
+  color: var(--ui-quiet);
+  font-size: var(--type-body);
 }
 
 .sx-help summary {
+  color: var(--accent-link);
   cursor: pointer;
-  color: var(--b3c-link);
 }
 
 .sx-help ul {
-  margin: 3px 0 0;
-  padding-left: 16px;
+  margin: var(--space-1) 0 0;
+  padding-left: var(--space-3);
 }
 
 a.sx-link,
 .b3c-table a,
-a.b3c-tree-item,
-a.b3c-act-link,
 .sx-page a {
-  color: var(--b3c-link);
+  color: var(--accent-link);
 }
 
 a.b3c-tree-item,
@@ -176,13 +251,9 @@ a.b3c-step {
   text-decoration: none;
 }
 
-a.b3c-step {
-  color: var(--b3c-on-brand);
-}
-
 .sx-table-wrap {
   overflow-x: auto;
-  margin-bottom: 8px;
+  margin-bottom: var(--space-3);
 }
 
 .sx-table-wrap .b3c-table th {
@@ -191,46 +262,49 @@ a.b3c-step {
 
 .sx-pager {
   display: flex;
-  gap: 10px;
+  flex-wrap: wrap;
+  gap: var(--space-3);
   align-items: center;
-  margin: 0 0 8px;
-  font-size: 11.5px;
+  margin: 0 0 var(--space-3);
+  font-size: var(--type-body);
 }
 
+/* A change in the history (controls.css .app-list): a line between items, the time quiet, the summary strong. */
 .sx-event {
-  margin: 0 0 6px;
-  padding: 4px 8px;
-  font-size: 11.5px;
-  background: var(--b3c-surface);
-  border: 1px solid var(--b3c-line);
-  border-left: 3px solid var(--b3c-brand-edge);
+  margin: 0;
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--ui-line);
+  color: var(--ui-strong);
+  font-size: var(--type-body);
 }
 
 .sx-event-when {
-  font-size: 10.5px;
-  color: var(--b3c-ink-muted);
+  color: var(--ui-quiet);
+  font-size: var(--type-small);
+  font-variant-numeric: tabular-nums;
 }
 
 .sx-event-detail {
-  margin: 2px 0 0;
-  color: var(--b3c-ink-muted);
+  margin: var(--space-1) 0 0;
+  color: var(--ui-quiet);
 }
 
 details.sx-details {
-  margin: 0 0 6px;
+  margin: 0 0 var(--space-2);
 }
 
 details.sx-details > summary {
+  color: var(--accent-link);
+  font-size: var(--type-body);
   cursor: pointer;
-  font-size: 11.5px;
-  color: var(--b3c-link);
 }
 
 .sx-inline {
   display: inline;
 }
 
-@media (max-width: 767px) {
+/* Phones: 44px fields and buttons, bigger words. */
+@media (max-width: 599px) {
   .sx-form {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -242,7 +316,13 @@ details.sx-details > summary {
   .sx-button,
   a.sx-button {
     min-height: 44px;
-    font-size: 14px;
+    font-size: var(--type-subheading);
+  }
+
+  details.sx-details > summary,
+  .sx-help summary {
+    min-height: 44px;
+    padding-block: 0.75rem;
   }
 
   .sx-notice,
@@ -250,6 +330,6 @@ details.sx-details > summary {
   .sx-warn,
   .sx-event,
   .sx-pager {
-    font-size: 13px;
+    font-size: var(--type-subheading);
   }
 }
