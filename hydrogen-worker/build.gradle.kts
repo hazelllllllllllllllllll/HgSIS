@@ -2,6 +2,8 @@ dependencies {
     api(project(":hydrogen-core"))
     api(project(":hydrogen-db"))
     api(project(":hydrogen-domain"))
+    implementation(project(":hydrogen-spi"))
+    implementation(project(":hydrogen-webhooks"))
 
     // Persistent job scheduler. Task data is stored as UTF-8 JSON through a Jackson 3 serializer, never
     // as Java-serialized bytes.

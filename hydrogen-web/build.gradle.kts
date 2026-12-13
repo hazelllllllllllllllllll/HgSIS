@@ -9,6 +9,7 @@ dependencies {
     api("gg.jte:jte:3.2.5")
     api("gg.jte:jte-spring-boot-starter-4:3.2.5")
     implementation(project(":hydrogen-db"))
+    implementation(project(":hydrogen-spi"))
     implementation("tools.jackson.core:jackson-databind")
     // Sign-in: Spring Security (form posts, CSRF, headers), per-district OIDC login, and HTTP sessions in
     // SQL Server through Spring Session JDBC. Boot's own security and session auto-configuration is
