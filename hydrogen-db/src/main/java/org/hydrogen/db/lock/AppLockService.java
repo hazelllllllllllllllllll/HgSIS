@@ -27,11 +27,13 @@ public final class AppLockService {
     // statement that reads or writes a table. EXEC is not one, so without the read sp_getapplock would
     // find no transaction to own the lock and return -999. An explicit BEGIN TRANSACTION would be
     // worse: it nests, and the driver's single COMMIT would then leave a transaction open.
-    private static final String GET_APP_LOCK = "DECLARE @rc INT; "
+    private static final String GET_APP_LOCK = "SET NOCOUNT ON; DECLARE @rc INT; "
             + "IF @@TRANCOUNT = 0 SELECT TOP (1) @rc = 0 FROM sys.objects; "
             + "EXEC @rc = sys.sp_getapplock @Resource = ?, @LockMode = 'Exclusive', "
             + "@LockOwner = 'Transaction', @LockTimeout = ?; "
             + "SELECT @rc";
+
+    private record LockOutcome<T>(boolean acquired, int returnCode, T value) {}
 
     /**
      * Opens a transaction on {@code ds}, takes the lock named {@code resourceKey} in it, runs
@@ -67,20 +69,25 @@ public final class AppLockService {
         int timeoutMillis = timeoutSeconds * 1000;
 
         // Both are built on the same DataSource object, so the client's statements run on the
-        // transaction's connection.
+        // transaction's connection. Throw LockNotAcquiredException outside execute() so a caught
+        // try-lock timeout does not poison a joined outer transaction as rollback-only.
         TransactionTemplate transaction = new TransactionTemplate(new DataSourceTransactionManager(ds));
         JdbcClient jdbc = JdbcClient.create(ds);
-        return transaction.execute(status -> {
+        LockOutcome<T> outcome = transaction.execute(status -> {
             int returnCode = jdbc.sql(GET_APP_LOCK)
                     .param(resourceKey)
                     .param(timeoutMillis)
                     .query(Integer.class)
                     .single();
             if (returnCode < 0) {
-                throw new LockNotAcquiredException(resourceKey, timeoutSeconds, returnCode);
+                return new LockOutcome<>(false, returnCode, null);
             }
-            return work.apply(jdbc);
+            return new LockOutcome<>(true, returnCode, work.apply(jdbc));
         });
+        if (outcome == null || !outcome.acquired()) {
+            throw new LockNotAcquiredException(resourceKey, timeoutSeconds, outcome == null ? -999 : outcome.returnCode());
+        }
+        return outcome.value();
     }
 
     /** The lock was not granted, so the work did not run. */
