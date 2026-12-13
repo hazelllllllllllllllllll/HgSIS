@@ -20,6 +20,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
+import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 
@@ -83,10 +84,17 @@ class MigrateBoundaryArchitectureTest {
             .because("FTE and credit arithmetic must use BigDecimal only")
             .allowEmptyShould(true);
 
-    /** Competitor SIS names, lower-case. Generic words such as "office" are left out to avoid false positives. */
+    /**
+     * Competitor and vendor names, matched case-insensitively on whole words (any run of whitespace between the
+     * words of a name), so generic words in identifiers such as "officer" do not trip it but "Office" does.
+     */
     private static final List<String> BANNED_TRADEMARKS = List.of(
             "powerschool", "mistar", "skyward", "infinite campus", "infinitecampus", "synergy", "edupoint",
-            "aeries", "eschoolplus", "focus sis", "tyler sis");
+            "aeries", "eschoolplus", "focus sis", "tyler sis", "metro", "sharepoint", "office", "windows");
+    private static final List<Pattern> BANNED_PATTERNS = BANNED_TRADEMARKS.stream()
+            .map(n -> Pattern.compile("\\b" + n.replace(" ", "\\s+") + "\\b",
+                    Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE))
+            .toList();
 
     @Test
     void mainClassesHaveNoSpringJdbcJpaJackson2OrHostInternalDependencies() throws URISyntaxException {
@@ -151,27 +159,62 @@ class MigrateBoundaryArchitectureTest {
     }
 
     @Test
-    void shippedSourcesAndResourcesNameNoCompetitorTrademarks() throws IOException {
+    void shippedSourcesResourcesAndReadmeNameNoCompetitorTrademarks() throws IOException {
         Path main = Path.of("src", "main");
         assertThat(main).as("tests run from the hydrogen-migrate module directory").isDirectory();
         List<Path> files;
         try (Stream<Path> walk = Files.walk(main)) {
-            files = walk.filter(Files::isRegularFile).toList();
+            files = new ArrayList<>(walk.filter(Files::isRegularFile).toList());
         }
         assertThat(files).as("trademark scan must actually read files").hasSizeGreaterThan(10);
+        Path readme = Path.of("README.md");
+        assertThat(readme).isRegularFile();
+        files.add(readme);
 
         List<String> hits = new ArrayList<>();
         for (Path f : files) {
             String text = f.toString() + "\n" + Files.readString(f, StandardCharsets.UTF_8);
-            bannedIn(text).forEach(b -> hits.add(main.relativize(f) + ": " + b));
+            bannedIn(text).forEach(b -> hits.add(f + ": " + b));
         }
         assertThat(hits).isEmpty();
-        assertThat(bannedIn("Imported from POWERSCHOOL and Infinite  Campus")).as("negative control").hasSize(2);
+        assertThat(bannedIn("Imported from POWERSCHOOL and Infinite  Campus via SharePoint on Windows"))
+                .as("negative control").containsExactlyInAnyOrder("powerschool", "infinite campus", "sharepoint",
+                        "windows");
+        assertThat(bannedIn("the officer reviewed metronome windowsill data")).as("whole words only").isEmpty();
+    }
+
+    @Test
+    void runtimeMessagesNameNoCompetitorTrademarks() {
+        // A report full of findings and a few refusals, scanned as an operator would see them.
+        String students = "sis_id,state_student_id,first_name,last_name,birth_date,school_code\n"
+                + "S1,,A,B,bad,999\nS1,,A,B,2010-01-01,100\n";
+        String enrollments = "sis_id,school_code,school_year,entry_date,exit_date,fte,enrollment_type\n"
+                + "S1,100,2026-2027,2026-09-01,,9,primary\nS1,100,2026-2027,2026-09-01,,9,primary\nS9,9,x,x,x,x,x\n";
+        CutoverMappingProfile profile = CutoverMappingProfile.builder("p", "MI", "2026-2027").schools("100").build();
+        List<String> texts = new ArrayList<>();
+        texts.add(new CutoverMigrationPlanner().plan(profile, new CutoverSources(
+                new java.io.ByteArrayInputStream(students.getBytes(StandardCharsets.UTF_8)),
+                new java.io.ByteArrayInputStream(enrollments.getBytes(StandardCharsets.UTF_8)), null, null))
+                .report().summary());
+        for (java.util.Map<String, String> settings : List.of(java.util.Map.of("dir", "\\\\h\\s", "baseDir", "x"),
+                java.util.Map.of("dir", "x"), java.util.Map.<String, String>of())) {
+            try {
+                new OneRosterCsvProvider().fetch(settings);
+            } catch (RuntimeException e) {
+                texts.add(e.getMessage());
+            }
+        }
+        assertThat(texts).hasSize(4).allSatisfy(t -> assertThat(bannedIn(t)).as(t).isEmpty());
     }
 
     private static List<String> bannedIn(String text) {
-        String folded = text.toLowerCase(Locale.ROOT).replaceAll("\\s+", " ");
-        return BANNED_TRADEMARKS.stream().filter(folded::contains).toList();
+        List<String> found = new ArrayList<>();
+        for (int i = 0; i < BANNED_TRADEMARKS.size(); i++) {
+            if (BANNED_PATTERNS.get(i).matcher(text).find()) {
+                found.add(BANNED_TRADEMARKS.get(i));
+            }
+        }
+        return found;
     }
 
     private static JavaClasses mainClasses() throws URISyntaxException {
