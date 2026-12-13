@@ -68,7 +68,7 @@ subprojects {
             if (driverVersion.isPresent) {
                 dependsOn(stageAuthDll)
                 jvmArgumentProviders.add(CommandLineArgumentProvider {
-                    listOf("-Djava.library.path=${authDllDir.get().asFile.absolutePath}")
+                    listOf("-Djava.library.path=${authDllDir.get().asFile.absolutePath}", "--enable-native-access=ALL-UNNAMED")
                 })
             }
         }

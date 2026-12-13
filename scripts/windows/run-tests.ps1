@@ -77,9 +77,9 @@ try {
 $after = Get-Snapshot
 $leaked = @($after | Where-Object { $before -notcontains $_ })
 if ($leaked.Count -eq 0) {
-    Write-Host 'Cleanup check: no databases or logins left behind.'
+    Write-Output 'Cleanup check: no databases or logins left behind.'
 } else {
-    Write-Warning ("Left behind on the server: " + ($leaked -join ', '))
+    Write-Output ("Cleanup check: left behind on the server: " + ($leaked -join ', '))
     if ($CleanLeaks) {
         foreach ($item in $leaked) {
             $name = $item.Substring($item.IndexOf(':') + 1)
@@ -89,9 +89,9 @@ if ($leaked.Count -eq 0) {
             } else {
                 Invoke-Sql "DROP LOGIN [$name]" | Out-Null
             }
-            Write-Host "Dropped $item"
+            Write-Output "Dropped $item"
         }
     }
 }
-Write-Host "Gradle exit code: $gradleExit"
+Write-Output "Gradle exit code: $gradleExit"
 exit $gradleExit
