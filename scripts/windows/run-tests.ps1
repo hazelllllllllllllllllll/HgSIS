@@ -13,7 +13,11 @@
   .\scripts\windows\run-tests.ps1 :hydrogen-db:test :hydrogen-web:test
   .\scripts\windows\run-tests.ps1 :hydrogen-db:test --tests 'org.hydrogen.db.lock.*'
   .\scripts\windows\run-tests.ps1 -CleanLeaks cleanTest test
+
+  Everything that is not one of this script's own parameters goes to Gradle. Quote Gradle
+  options that start with a single dash, e.g. '-Pfoo=bar', so PowerShell passes them on.
 #>
+[CmdletBinding(PositionalBinding = $false)]
 param(
     [int]$Port = 1433,
     [string]$SqlHost = 'localhost',
