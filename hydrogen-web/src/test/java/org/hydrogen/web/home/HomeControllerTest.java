@@ -203,15 +203,15 @@ class HomeControllerTest {
     void anonymousVisitorsGetNothingAndAreSentToSignIn() throws Exception {
         Browser anonymous = new Browser();
 
+        // A browser (Accept: text/html) is sent to sign in; anything else (an API client, a script) gets 401.
         HttpResponse<String> home = anonymous.get("/home");
-        assertThat(home.statusCode()).isIn(302, 401);
-        if (home.statusCode() == 302) {
-            assertThat(home.headers().firstValue("Location")).hasValueSatisfying(l -> assertThat(l).endsWith("/sign-in"));
-        }
+        assertThat(home.statusCode()).isEqualTo(302);
+        assertThat(home.headers().firstValue("Location")).hasValueSatisfying(l -> assertThat(l).endsWith("/sign-in"));
         assertThat(home.body()).doesNotContain("Quillfeather").doesNotContain("To do");
+        assertThat(anonymous.get("/home", "application/json").statusCode()).isEqualTo(401);
+        // A POST without a session or token is stopped by CSRF before it reaches anything.
         HttpResponse<String> dismiss = anonymous.post("/home/todos/missing_state_student_id:s1/dismiss", Map.of());
-        assertThat(dismiss.statusCode()).isIn(302, 401, 403);
-        assertThat(dismiss.statusCode()).isNotEqualTo(303);
+        assertThat(dismiss.statusCode()).isEqualTo(403);
     }
 
     @Test
@@ -450,10 +450,14 @@ class HomeControllerTest {
         }
 
         HttpResponse<String> get(String path) throws Exception {
+            return get(path, "text/html");
+        }
+
+        HttpResponse<String> get(String path, String accept) throws Exception {
             HttpRequest.Builder req = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path))
                     .header("X-Forwarded-Host", "district-a.test")
                     .header("X-Forwarded-For", clientIp)
-                    .header("Accept", "text/html");
+                    .header("Accept", accept);
             addCookies(req);
             HttpResponse<String> resp = http.send(req.build(), HttpResponse.BodyHandlers.ofString());
             storeCookies(resp);

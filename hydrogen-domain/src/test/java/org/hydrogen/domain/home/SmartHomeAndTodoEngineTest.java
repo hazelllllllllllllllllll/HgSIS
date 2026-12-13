@@ -399,7 +399,8 @@ class SmartHomeAndTodoEngineTest {
         assertThat(result.items().getFirst().severity()).isEqualTo(TodoSeverity.CRITICAL);
         assertThat(result.items()).allSatisfy(i -> {
             assertThat(i.severity().label()).isNotBlank();
-            assertThat(i.href()).startsWith("/");
+            // Only items whose target page exists carry a link; the rest show no Open button until it does.
+            assertThat(i.href() == null || i.href().startsWith("/")).isTrue();
             String text = i.title() + i.description();
             assertThat(text).doesNotContain("Ada").doesNotContain("Five").doesNotContain("A1");
         });

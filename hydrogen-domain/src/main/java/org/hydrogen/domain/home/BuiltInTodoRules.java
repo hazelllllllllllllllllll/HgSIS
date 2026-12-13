@@ -24,6 +24,7 @@ final class BuiltInTodoRules {
     static final int STREAK_DAYS = 14;
     static final int STREAK_ABSENCES = 3;
 
+    /** {@code href} is null until the page the item should open exists (Home then shows no Open button). */
     record Rule(String id, String title, String description, TodoSeverity severity, String href) {}
 
     /**
@@ -39,10 +40,10 @@ final class BuiltInTodoRules {
     }
 
     static final Rule UNSUBMITTED_ATTENDANCE = new Rule("unsubmitted_attendance", "Attendance not yet submitted",
-            "Classes that have started and have no attendance submitted today.", TodoSeverity.CRITICAL, "/attendance");
+            "Classes that have started and have no attendance submitted today.", TodoSeverity.CRITICAL, null);
     static final Rule PENDING_ABSENCE_EXCUSES = new Rule("pending_absence_excuses", "Absence excuses waiting for review",
             "Notes from families or staff that the Attendance Desk has not approved or denied.", TodoSeverity.WARNING,
-            "/attendance");
+            null);
     static final Rule UNEXCUSED_ABSENCE_STREAK = new Rule("unexcused_absence_streak", "Repeated unexcused absences",
             "Students with " + STREAK_ABSENCES + " or more unexcused school days in the last " + STREAK_DAYS + " days.",
             TodoSeverity.WARNING, "/students");

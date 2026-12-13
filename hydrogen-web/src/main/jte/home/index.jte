@@ -102,7 +102,7 @@
         @endif
 
         <section id="todos" aria-labelledby="todos-title">
-            <div class="b3c-sec-head"><span id="todos-title">To do</span><span class="b3c-sec-meta">${page.todos().openCount()} open@if(page.todos().dismissedCount() > 0 && !page.showDismissed()) · <a href="/home?showDismissed=true">Show ${page.todos().dismissedCount()} hidden</a>@endif@if(page.showDismissed()) · <a href="/home">Hide dismissed</a>@endif</span></div>
+            <div class="b3c-sec-head"><span id="todos-title">To do</span><span class="b3c-sec-meta">${page.todos().openCount()} open@if(page.todos().dismissedCount() > 0 && !page.showDismissed()) · <a class="sx-button sx-button-quiet" href="/home?showDismissed=true">Show ${page.todos().dismissedCount()} hidden</a>@endif@if(page.showDismissed()) · <a class="sx-button sx-button-quiet" href="/home">Hide dismissed</a>@endif</span></div>
             @if(!page.hasTodos())
                 <p class="b3c-note">Nothing needs your attention right now.</p>
             @else

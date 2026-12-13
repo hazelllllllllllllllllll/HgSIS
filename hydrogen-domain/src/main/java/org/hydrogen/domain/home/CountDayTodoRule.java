@@ -29,7 +29,7 @@ final class CountDayTodoRule {
 
     static final Rule RULE = new Rule("count_day_eligibility_audit", "Count Day eligibility",
             "Students whose Count Day attendance is not yet settled for state funding.", TodoSeverity.CRITICAL,
-            "/attendance/count-day");
+            null);
 
     /** Statuses of {@link CountDayReport.Status} that need someone to act. */
     static final List<String> FLAGGED = List.of(CountDayReport.Status.NEEDS_PRIOR_ATTENDANCE,
