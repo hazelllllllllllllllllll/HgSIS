@@ -10,13 +10,12 @@ import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.HashSet;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 
 /**
  * Streaming RFC 4180 CSV reader with a header row.
@@ -24,20 +23,83 @@ import java.util.Set;
  * <p>Handles quoted fields, embedded commas and line breaks, escaped quotes ({@code ""}), CRLF / LF / CR line
  * endings and a leading UTF-8 byte order mark. Header names are normalized (trimmed, lower-cased) so lookups do
  * not depend on column order or case. Each {@link Row} carries the 1-based physical line on which the record
- * starts. Size caps stop a hostile or broken file (for example one unterminated quote) from consuming the heap.
+ * starts. Size caps stop a hostile or broken file (for example one unterminated quote) from consuming the heap:
+ * a row cap, a per-record character cap, a per-file total cap ({@link Limits#maxTotalChars()}) and an optional
+ * {@link Budget} shared by every file of one run. The total caps charge each character read plus
+ * {@value #CELL_OVERHEAD_CHARS} per cell, so a file of millions of empty cells is bounded too. A budget unit is
+ * roughly two bytes of heap once rows are held in memory.
  *
  * <p>Error messages carry the source name and line number only, never cell contents.
  */
 public final class CsvReader implements AutoCloseable {
 
-    /** Safety caps. */
-    public record Limits(long maxRows, int maxRecordChars, int maxFields) {
-        public static final Limits DEFAULT = new Limits(2_000_000, 1_000_000, 512);
+    /** Characters charged per cell on top of its length, for the map entry and string that hold it. */
+    public static final int CELL_OVERHEAD_CHARS = 32;
+
+    /**
+     * Safety caps for one file.
+     *
+     * @param maxRows        data rows per file (default 2,000,000)
+     * @param maxRecordChars characters in one record (default 1,000,000)
+     * @param maxFields      fields in one record (default 512)
+     * @param maxTotalChars  characters per file, plus {@value CsvReader#CELL_OVERHEAD_CHARS} per cell (default
+     *                       {@value #DEFAULT_MAX_TOTAL_CHARS}, about 1 GB of heap; enough for roughly a million
+     *                       ten-column enrollment rows)
+     */
+    public record Limits(long maxRows, int maxRecordChars, int maxFields, long maxTotalChars) {
+        public static final long DEFAULT_MAX_TOTAL_CHARS = 512L * 1024 * 1024;
+        public static final Limits DEFAULT = new Limits(2_000_000, 1_000_000, 512, DEFAULT_MAX_TOTAL_CHARS);
 
         public Limits {
-            if (maxRows < 1 || maxRecordChars < 1 || maxFields < 1) {
+            if (maxRows < 1 || maxRecordChars < 1 || maxFields < 1 || maxTotalChars < 1) {
                 throw new IllegalArgumentException("CSV limits must be positive");
             }
+        }
+
+        /** Caps with the default per-file total. */
+        public Limits(long maxRows, int maxRecordChars, int maxFields) {
+            this(maxRows, maxRecordChars, maxFields, DEFAULT_MAX_TOTAL_CHARS);
+        }
+    }
+
+    /**
+     * A character budget shared by every file of one run (one OneRoster fetch, one cutover plan), charged the same
+     * way as {@link Limits#maxTotalChars()}. Not thread-safe; a run reads its files one after another.
+     */
+    public static final class Budget {
+        /** Default per-run cap: {@value}, about 2 GB of heap. */
+        public static final long DEFAULT_MAX_RUN_CHARS = 1024L * 1024 * 1024;
+
+        private final long max;
+        private long used;
+
+        public Budget(long max) {
+            if (max < 1) {
+                throw new IllegalArgumentException("budget must be positive");
+            }
+            this.max = max;
+        }
+
+        public static Budget defaultRun() {
+            return new Budget(DEFAULT_MAX_RUN_CHARS);
+        }
+
+        static Budget unbounded() {
+            return new Budget(Long.MAX_VALUE);
+        }
+
+        public long max() {
+            return max;
+        }
+
+        public long used() {
+            return used;
+        }
+
+        /** Adds {@code n}; false once the cap is passed. */
+        boolean charge(long n) {
+            used += n;
+            return used <= max;
         }
     }
 
@@ -47,10 +109,14 @@ public final class CsvReader implements AutoCloseable {
             values = Collections.unmodifiableMap(new LinkedHashMap<>(values));
         }
 
-        /** The trimmed value of {@code column}, or {@code ""} when the column is absent. */
+        /**
+         * The value of {@code column} with leading and trailing Unicode whitespace removed ({@link String#strip()},
+         * as for header names), or {@code ""} when the column is absent. Control characters are kept, so callers
+         * can refuse them rather than have them silently trimmed.
+         */
         public String get(String column) {
             String v = values.get(normalizeHeader(column));
-            return v == null ? "" : v.trim();
+            return v == null ? "" : v.strip();
         }
 
         public boolean has(String column) {
@@ -69,36 +135,52 @@ public final class CsvReader implements AutoCloseable {
     private final Reader in;
     private final String source;
     private final Limits limits;
+    private final Budget budget;
     private final List<String> header;
     private long line = 1;
     private long rows;
+    private long fileChars;
     private int pushback = -2;
+    /** Set by {@link #readRecord()}: the record was an empty physical line (no characters, no quotes). */
+    private boolean blankLine;
 
-    private CsvReader(Reader reader, String source, Limits limits) {
+    private CsvReader(Reader reader, String source, Limits limits, Budget budget) {
         this.in = reader instanceof BufferedReader ? reader : new BufferedReader(reader);
         this.source = Objects.requireNonNull(source, "source");
         this.limits = Objects.requireNonNull(limits, "limits");
+        this.budget = Objects.requireNonNull(budget, "budget");
         this.header = readHeader();
     }
 
-    /** Opens a reader over UTF-8 bytes. Malformed UTF-8 is reported as an error, not silently replaced. */
-    public static CsvReader open(InputStream input, String source, Limits limits) {
+    /**
+     * Opens a reader over UTF-8 bytes, charging {@code budget} as it reads. Malformed UTF-8 is reported as an
+     * error, not silently replaced.
+     */
+    public static CsvReader open(InputStream input, String source, Limits limits, Budget budget) {
         var decoder = StandardCharsets.UTF_8.newDecoder()
                 .onMalformedInput(CodingErrorAction.REPORT)
                 .onUnmappableCharacter(CodingErrorAction.REPORT);
-        return new CsvReader(new InputStreamReader(input, decoder), source, limits);
+        return new CsvReader(new InputStreamReader(input, decoder), source, limits, budget);
+    }
+
+    public static CsvReader open(InputStream input, String source, Limits limits) {
+        return open(input, source, limits, Budget.unbounded());
     }
 
     public static CsvReader open(InputStream input, String source) {
         return open(input, source, Limits.DEFAULT);
     }
 
+    public static CsvReader open(Reader reader, String source, Limits limits, Budget budget) {
+        return new CsvReader(reader, source, limits, budget);
+    }
+
     public static CsvReader open(Reader reader, String source, Limits limits) {
-        return new CsvReader(reader, source, limits);
+        return open(reader, source, limits, Budget.unbounded());
     }
 
     public static CsvReader open(Reader reader, String source) {
-        return new CsvReader(reader, source, Limits.DEFAULT);
+        return open(reader, source, Limits.DEFAULT);
     }
 
     /** Lower-cases and trims a header name, dropping a stray byte order mark. */
@@ -127,7 +209,7 @@ public final class CsvReader implements AutoCloseable {
             if (fields == null) {
                 return null;
             }
-            if (fields.size() == 1 && fields.getFirst().isEmpty()) {
+            if (blankLine) {
                 continue;
             }
             if (fields.size() != header.size()) {
@@ -173,14 +255,17 @@ public final class CsvReader implements AutoCloseable {
             throw new CsvFormatException(source, 1, "file is empty; a header row is required");
         }
         List<String> names = new ArrayList<>(raw.size());
-        Set<String> seen = new HashSet<>();
+        Map<String, Integer> seen = new HashMap<>();
         for (int i = 0; i < raw.size(); i++) {
             String n = normalizeHeader(raw.get(i));
             if (n.isEmpty()) {
                 throw new CsvFormatException(source, 1, "header column " + (i + 1) + " is blank");
             }
-            if (!seen.add(n)) {
-                throw new CsvFormatException(source, 1, "duplicate header column '" + n + "'");
+            // Positions only: a headerless export makes the first data row the header, so its text is student data.
+            Integer earlier = seen.putIfAbsent(n, i + 1);
+            if (earlier != null) {
+                throw new CsvFormatException(source, 1,
+                        "duplicate header: header column " + (i + 1) + " duplicates column " + earlier);
             }
             names.add(n);
         }
@@ -198,11 +283,16 @@ public final class CsvReader implements AutoCloseable {
         int recordChars = 0;
         boolean quoted = false;
         boolean afterQuote = false;
+        boolean sawQuote = false;
+        // Whether the current unquoted field holds anything but whitespace. Tracked as a flag: testing the
+        // builder's contents on every quote made a run of literal quotes quadratic.
+        boolean fieldHasContent = false;
         while (true) {
             if (++recordChars > limits.maxRecordChars()) {
                 throw new CsvFormatException(source, start,
                         "record exceeds " + limits.maxRecordChars() + " characters (unterminated quote?)");
             }
+            charge(1, start);
             if (quoted) {
                 if (c == EOF) {
                     throw new CsvFormatException(source, start, "unterminated quoted field");
@@ -235,9 +325,10 @@ public final class CsvReader implements AutoCloseable {
                 c = read();
                 continue;
             }
-            if (c == ',' ) {
+            if (c == ',') {
                 addField(fields, field, start);
                 afterQuote = false;
+                fieldHasContent = false;
             } else if (c == '\r' || c == '\n' || c == EOF) {
                 if (c == '\r') {
                     int n = read();
@@ -249,16 +340,21 @@ public final class CsvReader implements AutoCloseable {
                     line++;
                 }
                 addField(fields, field, start);
+                blankLine = !sawQuote && fields.size() == 1 && fields.getFirst().isEmpty();
                 return fields;
             } else if (afterQuote) {
                 throw new CsvFormatException(source, start, "unexpected character after closing quote");
-            } else if (c == '"' && field.toString().isBlank()) {
+            } else if (c == '"' && !fieldHasContent) {
                 field.setLength(0);
                 quoted = true;
+                sawQuote = true;
             } else {
                 // A quote in the middle of an unquoted field (e.g. 5'10") is kept literally, as most
                 // legacy exporters write it.
                 field.append((char) c);
+                if (!Character.isWhitespace(c)) {
+                    fieldHasContent = true;
+                }
             }
             c = read();
         }
@@ -268,8 +364,21 @@ public final class CsvReader implements AutoCloseable {
         if (fields.size() >= limits.maxFields()) {
             throw new CsvFormatException(source, start, "more than " + limits.maxFields() + " fields");
         }
+        charge(CELL_OVERHEAD_CHARS, start);
         fields.add(field.toString());
         field.setLength(0);
+    }
+
+    private void charge(long n, long start) {
+        fileChars += n;
+        if (fileChars > limits.maxTotalChars()) {
+            throw new CsvFormatException(source, start,
+                    "file exceeds the per-file size cap of " + limits.maxTotalChars() + " characters");
+        }
+        if (!budget.charge(n)) {
+            throw new CsvFormatException(source, start,
+                    "input exceeds the run size cap of " + budget.max() + " characters across all files");
+        }
     }
 
     private int read() {
