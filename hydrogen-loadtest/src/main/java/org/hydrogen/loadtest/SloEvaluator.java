@@ -11,7 +11,10 @@ import java.util.Objects;
  * Turns a run's measurements into a {@link SloVerdict}. The run fails when any of these hold:
  * <ul>
  *   <li>no measured request completed, or fewer ran than planned;</li>
- *   <li>any district got no measured traffic or, with two or more districts, was never a probe target;</li>
+ *   <li>any district answered no measured request successfully or, with two or more districts, got no
+ *       conclusive probe;</li>
+ *   <li>any response could not be fully leak-checked ({@code BODY_TOO_LARGE} or
+ *       {@code UNEXPECTED_ENCODING}), whatever the error budget;</li>
  *   <li>any endpoint had no measured requests (the probe is exempt only with one district);</li>
  *   <li>only one district was configured and the run was not offline, because cross-district
  *       isolation was not exercised (offline single-district runs pass with a warning);</li>
@@ -65,6 +68,13 @@ public final class SloEvaluator {
         if (completion.warmupLeaks() > 0L) {
             violations.add(fmt("%d of those leaks happened during warm-up.", completion.warmupLeaks()));
         }
+        long unscanned = Math.max(completion.unscannedResponses(),
+                overall.errorBreakdown().getOrDefault(LatencyHistogram.ErrorCategory.BODY_TOO_LARGE.name(), 0L)
+                        + overall.errorBreakdown().getOrDefault(LatencyHistogram.ErrorCategory.UNEXPECTED_ENCODING.name(), 0L));
+        if (unscanned > 0L) {
+            violations.add(fmt("%d response(s) could not be fully leak-checked (a body over the cap, or a compressed "
+                    + "body); any one fails the run, whatever the error budget.", unscanned));
+        }
         if (completion.warmup5xx() > 0L) {
             violations.add(fmt("%d warm-up request(s) got a 5xx; the server was failing before the measured rush.",
                     completion.warmup5xx()));
@@ -91,17 +101,19 @@ public final class SloEvaluator {
                     + "positive control will fail and the probes are inconclusive. Pass --student-ids <file>.");
         }
         boolean ranAll = completion.executedMeasured() >= completion.plannedMeasured();
-        if (ranAll && completion.measuredPerDistrict() != null) {
-            completion.measuredPerDistrict().forEach((district, n) -> {
+        if (ranAll && completion.successfulPerDistrict() != null) {
+            completion.successfulPerDistrict().forEach((district, n) -> {
                 if (n == 0L) {
-                    violations.add(fmt("%s: no measured traffic reached this district.", district));
+                    violations.add(fmt("%s: no successful measured requests, so the district was not shown to work.",
+                            district));
                 }
             });
         }
-        if (ranAll && !singleDistrict && completion.probeTargetsPerDistrict() != null) {
-            completion.probeTargetsPerDistrict().forEach((district, n) -> {
+        if (ranAll && !singleDistrict && completion.conclusiveProbesPerDistrict() != null) {
+            completion.conclusiveProbesPerDistrict().forEach((district, n) -> {
                 if (n == 0L) {
-                    violations.add(fmt("%s: never the target of a probe, so its isolation was not tested.", district));
+                    violations.add(fmt("%s: no conclusive probe (an expected 403/404 with a passing positive control), "
+                            + "so its isolation was not shown.", district));
                 }
             });
         }

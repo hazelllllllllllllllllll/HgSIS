@@ -103,8 +103,9 @@ public final class EightAmRushWorkload {
                     warm.controlLeaks.get() + rush.controlLeaks.get(),
                     warm.errors.get(),
                     warm.serverErrors.get(),
-                    rush.perDistrict(rush.measuredByDistrict),
-                    rush.perDistrict(rush.probesByDistrict));
+                    rush.perDistrict(rush.successfulByDistrict),
+                    rush.perDistrict(rush.conclusiveProbesByDistrict),
+                    warm.unscanned.get() + rush.unscanned.get());
             SloVerdict verdict = SloEvaluator.evaluate(config, completion, overallSnapshot, endpointSnapshots);
             return new LoadRunResult(
                     LoadRunResult.ConfigSummary.from(config, plan),
@@ -113,6 +114,82 @@ public final class EightAmRushWorkload {
                     endpointSnapshots,
                     verdict,
                     diagnostics.snapshot());
+        }
+    }
+
+    /** True when {@code failure}, or anything in its cause chain, is a timeout. */
+    static boolean isTimeout(Throwable failure) {
+        for (Throwable t = failure; t != null; t = t.getCause()) {
+            if (t instanceof HttpTimeoutException || t instanceof java.net.SocketTimeoutException
+                    || t instanceof java.util.concurrent.TimeoutException) {
+                return true;
+            }
+            if (t.getCause() == t) {
+                break;
+            }
+        }
+        return false;
+    }
+
+    /** A body read up to the cap. */
+    private record CappedBody(String text, boolean tooLarge) {}
+
+    /**
+     * Collects at most {@code cap + 1} bytes and then cancels the subscription, so an oversized body is
+     * never read in full.
+     */
+    private static final class CappedBodySubscriber implements HttpResponse.BodySubscriber<CappedBody> {
+        private final int cap;
+        private final java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream();
+        private final java.util.concurrent.CompletableFuture<CappedBody> result = new java.util.concurrent.CompletableFuture<>();
+        private java.util.concurrent.Flow.Subscription subscription;
+
+        CappedBodySubscriber(int cap) {
+            this.cap = cap;
+        }
+
+        @Override
+        public java.util.concurrent.CompletionStage<CappedBody> getBody() {
+            return result;
+        }
+
+        @Override
+        public void onSubscribe(java.util.concurrent.Flow.Subscription s) {
+            subscription = s;
+            s.request(Long.MAX_VALUE);
+        }
+
+        @Override
+        public void onNext(java.util.List<java.nio.ByteBuffer> items) {
+            if (result.isDone()) {
+                return;
+            }
+            for (java.nio.ByteBuffer item : items) {
+                int take = Math.min(item.remaining(), cap + 1 - bytes.size());
+                byte[] chunk = new byte[take];
+                item.get(chunk);
+                bytes.write(chunk, 0, take);
+                if (bytes.size() > cap) {
+                    subscription.cancel();
+                    complete(true);
+                    return;
+                }
+            }
+        }
+
+        @Override
+        public void onError(Throwable error) {
+            result.completeExceptionally(error);
+        }
+
+        @Override
+        public void onComplete() {
+            complete(false);
+        }
+
+        private void complete(boolean tooLarge) {
+            byte[] all = bytes.toByteArray();
+            result.complete(new CappedBody(new String(all, 0, Math.min(all.length, cap), StandardCharsets.UTF_8), tooLarge));
         }
     }
 
@@ -160,8 +237,12 @@ public final class EightAmRushWorkload {
         final AtomicLong probeControlFailures = new AtomicLong();
         final AtomicLong controlLeaks = new AtomicLong();
         final AtomicLong errors = new AtomicLong();
-        final java.util.concurrent.atomic.AtomicLongArray measuredByDistrict;
-        final java.util.concurrent.atomic.AtomicLongArray probesByDistrict;
+        /** Normal requests each district answered with the endpoint's expected success. */
+        final java.util.concurrent.atomic.AtomicLongArray successfulByDistrict;
+        /** Probes aimed at each district that got an expected refusal with a passing positive control. */
+        final java.util.concurrent.atomic.AtomicLongArray conclusiveProbesByDistrict;
+        /** Responses that could not be fully leak-checked (over the body cap, or compressed). */
+        final AtomicLong unscanned = new AtomicLong();
         final AtomicLong serverErrors = new AtomicLong();
 
         Phase(LoadTestConfig config, SyntheticDistrictPlan plan, HttpClient client, CrossTenantLeakVerifier verifier, Diagnostics diagnostics,
@@ -169,8 +250,8 @@ public final class EightAmRushWorkload {
                 EnumMap<EndpointKind, LatencyHistogram> perEndpoint) {
             this.config = config;
             this.plan = plan;
-            this.measuredByDistrict = new java.util.concurrent.atomic.AtomicLongArray(plan.districts().size());
-            this.probesByDistrict = new java.util.concurrent.atomic.AtomicLongArray(plan.districts().size());
+            this.successfulByDistrict = new java.util.concurrent.atomic.AtomicLongArray(plan.districts().size());
+            this.conclusiveProbesByDistrict = new java.util.concurrent.atomic.AtomicLongArray(plan.districts().size());
             this.client = client;
             this.verifier = verifier;
             this.diagnostics = diagnostics;
@@ -208,12 +289,13 @@ public final class EightAmRushWorkload {
                             SyntheticDistrictPlan.LoadRequestSpec spec = schedule.get(index);
                             String failedControl = spec.endpointKind() == EndpointKind.CROSS_TENANT_PROBE
                                     ? sendControl(spec) : null;
-                            send(spec, failedControl);
+                            boolean succeeded = send(spec, failedControl);
                             executed.incrementAndGet();
-                            int d = spec.targetDistrict().districtNumber() - 1;
-                            measuredByDistrict.incrementAndGet(d);
-                            if (spec.endpointKind() == EndpointKind.CROSS_TENANT_PROBE) {
-                                probesByDistrict.incrementAndGet(d);
+                            if (succeeded) {
+                                // count outcomes, not sends: a district that is down must not look covered
+                                int d = spec.targetDistrict().districtNumber() - 1;
+                                (spec.endpointKind() == EndpointKind.CROSS_TENANT_PROBE
+                                        ? conclusiveProbesByDistrict : successfulByDistrict).incrementAndGet(d);
                             }
                         }
                     });
@@ -278,22 +360,36 @@ public final class EightAmRushWorkload {
         }
 
         /**
-         * Sends a request and reads at most {@code maxBodyBytes + 1} bytes of the body, closing the stream
-         * there, so an enormous response can neither exhaust memory nor stall the leak scan.
+         * Sends a request and reads at most {@code maxBodyBytes + 1} bytes of the body, then stops reading,
+         * so an enormous response can neither exhaust memory nor stall the leak scan. The whole exchange,
+         * body included, must finish within the request timeout, or it is abandoned with a timeout.
          */
         private Fetched fetch(HttpRequest request) throws IOException, InterruptedException {
-            HttpResponse<java.io.InputStream> response = client.send(request, HttpResponse.BodyHandlers.ofInputStream());
             int cap = config.maxBodyBytes();
-            byte[] bytes;
-            try (java.io.InputStream in = response.body()) {
-                bytes = in.readNBytes(cap + 1);
+            java.util.concurrent.CompletableFuture<HttpResponse<CappedBody>> future =
+                    client.sendAsync(request, info -> new CappedBodySubscriber(cap));
+            HttpResponse<CappedBody> response;
+            try {
+                response = future.get(config.requestTimeout().toNanos(), java.util.concurrent.TimeUnit.NANOSECONDS);
+            } catch (java.util.concurrent.TimeoutException slow) {
+                future.cancel(true);
+                throw new HttpTimeoutException("no complete response within " + config.requestTimeout().toMillis() + " ms");
+            } catch (java.util.concurrent.ExecutionException failed) {
+                Throwable cause = failed.getCause() == null ? failed : failed.getCause();
+                if (cause instanceof IOException io) {
+                    throw io;
+                }
+                throw new IOException(cause);
+            } catch (InterruptedException interrupted) {
+                future.cancel(true);
+                throw interrupted;
             }
-            boolean tooLarge = bytes.length > cap;
-            String body = new String(bytes, 0, Math.min(bytes.length, cap), StandardCharsets.UTF_8);
-            return new Fetched(response.statusCode(), response.headers(), body, tooLarge);
+            CappedBody body = response.body();
+            return new Fetched(response.statusCode(), response.headers(), body.text(), body.tooLarge());
         }
 
-        private void send(SyntheticDistrictPlan.LoadRequestSpec spec, String failedControl) {
+        /** Sends one scheduled request; true when it succeeded cleanly (no error, no leak). */
+        private boolean send(SyntheticDistrictPlan.LoadRequestSpec spec, String failedControl) {
             long start = System.nanoTime();
             try {
                 HttpRequest request = buildRequest(spec);
@@ -320,6 +416,10 @@ public final class EightAmRushWorkload {
                     diagnostics.add(error.name(), (overall == null ? "[warm-up] " : "") + "HTTP " + status + " on " + spec.method()
                             + " " + spec.pathAndQuery() + " for " + spec.targetDistrict().slug());
                 }
+                if (error == LatencyHistogram.ErrorCategory.BODY_TOO_LARGE
+                        || error == LatencyHistogram.ErrorCategory.UNEXPECTED_ENCODING) {
+                    unscanned.incrementAndGet();
+                }
                 if (error != null) {
                     errors.incrementAndGet();
                     if (status >= 500) {
@@ -331,15 +431,15 @@ public final class EightAmRushWorkload {
                     overall.record(latency, status, error, leak != null, timed);
                     perEndpoint.get(spec.endpointKind()).record(latency, status, error, leak != null, timed);
                 }
+                return leak == null && error == null;
             } catch (InterruptedException interrupted) {
                 Thread.currentThread().interrupt();
                 recordFailure(spec, start, LatencyHistogram.ErrorCategory.TRANSPORT, interrupted);
             } catch (Exception failure) {
-                LatencyHistogram.ErrorCategory category = failure instanceof HttpTimeoutException
-                        ? LatencyHistogram.ErrorCategory.TIMEOUT
-                        : LatencyHistogram.ErrorCategory.TRANSPORT;
-                recordFailure(spec, start, category, failure);
+                recordFailure(spec, start, isTimeout(failure)
+                        ? LatencyHistogram.ErrorCategory.TIMEOUT : LatencyHistogram.ErrorCategory.TRANSPORT, failure);
             }
+            return false;
         }
 
         private void recordFailure(SyntheticDistrictPlan.LoadRequestSpec spec, long start,

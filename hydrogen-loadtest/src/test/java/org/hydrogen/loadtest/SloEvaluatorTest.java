@@ -283,10 +283,29 @@ class SloEvaluatorTest {
             probed.put(String.format("district-%02d", d), d == 9 ? 0L : 1L);
         }
         LoadRunResult.RunCompletion c = new LoadRunResult.RunCompletion(0, 0, 500, 500, 0, false, false,
-                0, 0, 0, 0, 0, served, probed);
+                0, 0, 0, 0, 0, served, probed, 0);
         SloVerdict v = SloEvaluator.evaluate(CONFIG, c, uniform(500, MS, 0), allFast());
         assertThat(v.passed()).isFalse();
-        assertThat(v.violations()).anyMatch(s -> s.contains("district-07") && s.contains("no measured traffic"))
-                .anyMatch(s -> s.contains("district-09") && s.contains("never the target of a probe"));
+        assertThat(v.violations()).anyMatch(s -> s.contains("district-07") && s.contains("no successful measured requests"))
+                .anyMatch(s -> s.contains("district-09") && s.contains("no conclusive probe"));
+    }
+
+    @Test
+    void responsesThatCouldNotBeFullyLeakCheckedFailWhateverTheErrorBudget() {
+        LoadTestConfig half = LoadTestConfig.builder().maxErrorRate(0.5).build();
+        for (LatencyHistogram.ErrorCategory unscanned : new LatencyHistogram.ErrorCategory[] {
+                LatencyHistogram.ErrorCategory.BODY_TOO_LARGE, LatencyHistogram.ErrorCategory.UNEXPECTED_ENCODING}) {
+            LatencyHistogram h = new LatencyHistogram(100);
+            for (int i = 0; i < 99; i++) {
+                h.recordSuccess(MS, 200);
+            }
+            h.record(MS, 200, unscanned, false);
+            SloVerdict v = SloEvaluator.evaluate(half, complete(100), h.snapshot(MS), all(h.snapshot(MS)));
+            assertThat(v.passed()).as(unscanned.name()).isFalse();
+            assertThat(v.violations()).anyMatch(s -> s.contains("could not be fully leak-checked"));
+        }
+        LoadRunResult.RunCompletion warmUnscanned = new LoadRunResult.RunCompletion(10, 10, 100, 100, 0, false, false,
+                0, 0, 0, 1, 0, null, null, 1);
+        assertThat(SloEvaluator.evaluate(half, warmUnscanned, uniform(100, MS, 0), allFast()).passed()).isFalse();
     }
 }

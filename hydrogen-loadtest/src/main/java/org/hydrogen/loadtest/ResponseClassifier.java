@@ -50,7 +50,8 @@ final class ResponseClassifier {
                     URI given = URI.create(raw.strip());
                     absolute = given.getRawAuthority() != null;
                     URI requested = URI.create("http://" + spec.targetDistrict().hostname() + spec.pathAndQuery());
-                    location = requested.resolve(given);
+                    // normalize, so /students/../sign-in is judged as /sign-in
+                    location = requested.resolve(given).normalize();
                 } catch (IllegalArgumentException malformed) {
                     badLocation = true;
                 }

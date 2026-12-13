@@ -34,8 +34,8 @@ class EightAmRushWorkloadIntegrationTest {
             assertThat(result.verdict().violations()).isEmpty();
             assertThat(result.verdict().passed()).isTrue();
             assertThat(result.overall().totalRequests()).isEqualTo(2_000);
-            assertThat(result.completion().measuredPerDistrict()).hasSize(20).allSatisfy((d, n) -> assertThat(n).isPositive());
-            assertThat(result.completion().probeTargetsPerDistrict()).hasSize(20).allSatisfy((d, n) -> assertThat(n).isPositive());
+            assertThat(result.completion().successfulPerDistrict()).hasSize(20).allSatisfy((d, n) -> assertThat(n).isPositive());
+            assertThat(result.completion().conclusiveProbesPerDistrict()).hasSize(20).allSatisfy((d, n) -> assertThat(n).isPositive());
             assertThat(result.overall().errorCount()).isZero();
             assertThat(result.overall().crossTenantLeakCount()).isZero();
             assertThat(result.completion().executedWarmup()).isEqualTo(100);
@@ -426,6 +426,50 @@ class EightAmRushWorkloadIntegrationTest {
             LoadRunResult result = new EightAmRushWorkload().run(config.withBaseUri(server.baseUri()), plan);
             assertThat(result.overall().errorBreakdown()).containsKey("BODY_TOO_LARGE");
             assertThat(result.verdict().passed()).isFalse();
+        }
+    }
+
+    @Test
+    void aDistrictThatFailsEveryRequestFailsEvenInsideTheErrorBudget() {
+        LoadTestConfig config = generous(URI.create("http://127.0.0.1:1")).warmupRequests(0).measuredRequests(2_000)
+                .maxErrorRate(0.06).build();
+        SyntheticDistrictPlan plan = SyntheticDistrictPlan.generate(config);
+        try (OfflineDistrictServer server = new OfflineDistrictServer(plan).failDistrict("district-07.localtest.me")) {
+            LoadRunResult result = new EightAmRushWorkload().run(config.withBaseUri(server.baseUri()), plan);
+            assertThat(result.verdict().passed()).isFalse();
+            assertThat(result.completion().successfulPerDistrict()).containsEntry("district-07", 0L);
+            assertThat(result.completion().conclusiveProbesPerDistrict()).containsEntry("district-07", 0L);
+            assertThat(result.verdict().violations())
+                    .anyMatch(v -> v.startsWith("district-07: no successful measured requests"))
+                    .anyMatch(v -> v.startsWith("district-07: no conclusive probe"));
+        }
+    }
+
+    @Test
+    void aSiblingMarkerBeyondTheBodyCapFailsEvenWithAHalfErrorBudget() {
+        LoadTestConfig config = generous(URI.create("http://127.0.0.1:1")).warmupRequests(0).measuredRequests(200)
+                .maxErrorRate(0.5).build(); // default 2 MB cap
+        SyntheticDistrictPlan plan = SyntheticDistrictPlan.generate(config);
+        try (OfflineDistrictServer server = new OfflineDistrictServer(plan).hideSiblingMarkerAfter(2_500_000, 1)) {
+            LoadRunResult result = new EightAmRushWorkload().run(config.withBaseUri(server.baseUri()), plan);
+            assertThat(result.overall().errorBreakdown()).containsEntry("BODY_TOO_LARGE", 1L);
+            assertThat(result.verdict().passed()).isFalse();
+            assertThat(result.verdict().violations()).anyMatch(v -> v.contains("could not be fully leak-checked"));
+        }
+    }
+
+    @Test
+    void aBodyThatStallsPastTheTimeoutIsATimeout() {
+        LoadTestConfig config = LoadTestConfig.builder(URI.create("http://127.0.0.1:1"))
+                .districtCount(2).totalStudents(400).concurrency(10).warmupRequests(0).measuredRequests(10)
+                .requestTimeout(Duration.ofMillis(300)).maxErrorRate(0.99).build();
+        SyntheticDistrictPlan plan = SyntheticDistrictPlan.generate(config);
+        try (OfflineDistrictServer server = new OfflineDistrictServer(plan).stallBodyMillis(1_500)) {
+            long start = System.nanoTime();
+            LoadRunResult result = new EightAmRushWorkload().run(config.withBaseUri(server.baseUri()), plan);
+            assertThat(result.overall().errorBreakdown()).containsKey("TIMEOUT").doesNotContainKey("TRANSPORT");
+            assertThat(result.verdict().passed()).isFalse();
+            assertThat((System.nanoTime() - start) / 1_000_000L).as("the stalled bodies were abandoned").isLessThan(1_500L);
         }
     }
 }

@@ -404,4 +404,18 @@ class LoadTestCliTest {
         assertThat(duration.exit()).isEqualTo(LoadTestCli.EXIT_USAGE_ERROR);
         assertThat(duration.err()).contains("maxDuration must be at most");
     }
+
+    @Test
+    void aCredentialsEntryThatIsNotAnEnvironmentVariableNameIsRefusedWithoutEchoingIt() throws Exception {
+        Path creds = tempDir.resolve("pasted.csv");
+        Files.writeString(creds, "district-01.localtest.me,C1,\ndistrict-02.localtest.me,eyJhbGci.pasted-secret==,\n");
+        Run r = run(List.of("--offline", "--districts", "2", "--students", "400", "--credentials", creds.toString()),
+                Map.of("C1", "x"));
+        assertThat(r.exit()).isEqualTo(LoadTestCli.EXIT_USAGE_ERROR);
+        assertThat(r.err()).contains("line 2: not a valid environment variable name").doesNotContain("pasted-secret");
+        Files.writeString(creds, "district-01.localtest.me,C1,1bad\n");
+        Run csrf = run(List.of("--offline", "--districts", "2", "--students", "400", "--credentials", creds.toString()),
+                Map.of("C1", "x"));
+        assertThat(csrf.err()).contains("line 1: not a valid environment variable name").doesNotContain("1bad");
+    }
 }

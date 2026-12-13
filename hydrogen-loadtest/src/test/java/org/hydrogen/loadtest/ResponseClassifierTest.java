@@ -128,4 +128,12 @@ class ResponseClassifierTest {
                 .isEqualTo(LatencyHistogram.ErrorCategory.BAD_REDIRECT);
         assertThat(classify(subdomain, q, 303, location("/students"))).isNull();
     }
+
+    @Test
+    void dotSegmentsAreNormalizedBeforeTheSignInAndPrefixChecks() {
+        EndpointKind q = EndpointKind.QUICK_JUMP_SEARCH;
+        assertThat(classify(CONFIG, q, 303, location("/students/../sign-in"))).isEqualTo(LatencyHistogram.ErrorCategory.AUTH_REDIRECT);
+        assertThat(classify(CONFIG, q, 303, location("/students/../attendance"))).isEqualTo(LatencyHistogram.ErrorCategory.BAD_REDIRECT);
+        assertThat(classify(CONFIG, q, 303, location("/x/../students/./1/record"))).isNull();
+    }
 }

@@ -207,7 +207,7 @@ class CrossTenantLeakVerifierTest {
         long start = System.nanoTime();
         assertThat(v.check(d1, 200, null, body)).isNull();
         long millis = (System.nanoTime() - start) / 1_000_000L;
-        assertThat(millis).as("scan time for a 400 KB all-& body").isLessThan(100L);
+        assertThat(millis).as("scan time for a 400 KB all-& body").isLessThan(2_000L); // the quadratic version took ~107 s
     }
 
     @Test

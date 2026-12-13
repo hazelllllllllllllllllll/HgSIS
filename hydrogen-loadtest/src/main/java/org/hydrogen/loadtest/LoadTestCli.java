@@ -42,6 +42,8 @@ public final class LoadTestCli {
             "token", "bearer-token", "bearer", "password", "secret", "api-key", "cookie", "session-cookie", "csrf-token",
             "csrf");
 
+    private static final java.util.regex.Pattern ENV_VAR_NAME = java.util.regex.Pattern.compile("[A-Za-z_][A-Za-z0-9_]*");
+
     private LoadTestCli() {}
 
     public static void main(String[] args) {
@@ -343,6 +345,13 @@ public final class LoadTestCli {
                         + " must be <district hostname>,<cookie env var>,<csrf env var (optional)>.");
             }
             String host = parts[0].strip().toLowerCase(Locale.ROOT);
+            for (int col = 1; col < parts.length; col++) {
+                String name = parts[col].strip();
+                if (!(col == 2 && name.isEmpty()) && !ENV_VAR_NAME.matcher(name).matches()) {
+                    // never echo it: someone may have pasted the secret itself here
+                    throw new UsageException("--credentials line " + lineNo + ": not a valid environment variable name.");
+                }
+            }
             CredentialProvider provider;
             try {
                 provider = CredentialProvider.sessionCookie(cookieName, secretFromEnv(env, parts[1]));

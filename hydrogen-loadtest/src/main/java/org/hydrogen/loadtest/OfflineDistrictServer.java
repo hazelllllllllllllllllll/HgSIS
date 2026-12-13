@@ -48,6 +48,10 @@ public final class OfflineDistrictServer implements AutoCloseable {
     private final AtomicLong failuresLeft = new AtomicLong();
     private volatile String contentEncoding;
     private volatile int bodyPadding;
+    private final Set<String> failedDistricts = ConcurrentHashMap.newKeySet();
+    private volatile int hiddenMarkerPadding;
+    private final AtomicLong hiddenMarkersLeft = new AtomicLong();
+    private volatile long stallBodyMillis;
     private final Set<String> acceptEncodingsSeen = ConcurrentHashMap.newKeySet();
     private final Set<String> csrfSeen = ConcurrentHashMap.newKeySet();
     private final Map<String, String> districtCookies = new ConcurrentHashMap<>();
@@ -136,6 +140,28 @@ public final class OfflineDistrictServer implements AutoCloseable {
         return this;
     }
 
+    /** Answers every request routed to this district with 503, as if it were down. */
+    public OfflineDistrictServer failDistrict(String hostname) {
+        failedDistricts.add(hostname);
+        return this;
+    }
+
+    /**
+     * The next {@code count} 2xx bodies get {@code padding} spaces and then a sibling district's marker, so
+     * the leak sits beyond a body cap smaller than the padding.
+     */
+    public OfflineDistrictServer hideSiblingMarkerAfter(int padding, long count) {
+        this.hiddenMarkerPadding = padding;
+        this.hiddenMarkersLeft.set(count);
+        return this;
+    }
+
+    /** Sends the headers of every response with a body, then waits this long before sending the body. */
+    public OfflineDistrictServer stallBodyMillis(long millis) {
+        this.stallBodyMillis = millis;
+        return this;
+    }
+
     /** {@code Accept-Encoding} values received. */
     public Set<String> acceptEncodingsSeen() {
         return Set.copyOf(acceptEncodingsSeen);
@@ -216,6 +242,10 @@ public final class OfflineDistrictServer implements AutoCloseable {
                 return;
             }
             hostsSeen.add(tenant.hostname());
+            if (failedDistricts.contains(tenant.hostname())) {
+                send(exchange, 503, "{\"error\":\"district down\"}");
+                return;
+            }
 
             if (cookie != null) {
                 cookiesByHost.computeIfAbsent(tenant.hostname(), h -> ConcurrentHashMap.newKeySet()).add(cookie);
@@ -363,13 +393,27 @@ public final class OfflineDistrictServer implements AutoCloseable {
 
     private void send(HttpExchange exchange, int status, String body) throws IOException {
         String padded = body.isEmpty() || bodyPadding <= 0 ? body : body + " ".repeat(bodyPadding);
+        if (status >= 200 && status < 300 && !padded.isEmpty() && hiddenMarkerPadding > 0
+                && hiddenMarkersLeft.getAndUpdate(n -> n > 0 ? n - 1 : 0) > 0) {
+            padded = padded + " ".repeat(hiddenMarkerPadding) + plan.districts().getLast().markerToken();
+        }
         byte[] bytes = padded.getBytes(StandardCharsets.UTF_8);
         exchange.getResponseHeaders().set("Content-Type",
                 body.startsWith("<") ? "text/html; charset=utf-8" : "application/json; charset=utf-8");
         exchange.sendResponseHeaders(status, bytes.length == 0 ? -1 : bytes.length);
         if (bytes.length > 0) {
             try (OutputStream os = exchange.getResponseBody()) {
+                if (stallBodyMillis > 0L) {
+                    os.flush(); // the headers go out now; the body comes late
+                    try {
+                        Thread.sleep(stallBodyMillis);
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                    }
+                }
                 os.write(bytes);
+            } catch (IOException clientGaveUp) {
+                // the harness abandoned a stalled or oversized body; nothing to do
             }
         }
     }
