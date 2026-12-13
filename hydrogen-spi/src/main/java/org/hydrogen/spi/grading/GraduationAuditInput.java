@@ -10,7 +10,7 @@ import java.util.List;
  * @param gradeLevel   current grade (single digits are zero-padded), or {@code null} when unknown
  */
 public record GraduationAuditInput(List<Requirement> requirements, List<TranscriptEntry> entries,
-                                   List<Override> overrides, String gradeLevel) {
+                                   List<CurriculumOverride> overrides, String gradeLevel) {
 
     public GraduationAuditInput {
         requirements = List.copyOf(requirements);
@@ -20,5 +20,5 @@ public record GraduationAuditInput(List<Requirement> requirements, List<Transcri
 
     public record Requirement(String area, String label, BigDecimal requiredCredits) {}
 
-    public record Override(String area, BigDecimal requiredCredits) {}
+    public record CurriculumOverride(String area, BigDecimal requiredCredits) {}
 }

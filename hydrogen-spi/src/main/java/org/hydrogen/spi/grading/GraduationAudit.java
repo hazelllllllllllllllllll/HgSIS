@@ -27,7 +27,7 @@ public record GraduationAudit(String status, BigDecimal totalEarned, BigDecimal 
     /** {@code personalCurriculumOverride} is the override that replaced the required credits, or {@code null}. */
     public record AreaProgress(String area, String label, BigDecimal earned, BigDecimal required,
                                BigDecimal remaining, boolean met,
-                               GraduationAuditInput.Override personalCurriculumOverride) {}
+                               GraduationAuditInput.CurriculumOverride personalCurriculumOverride) {}
 
     /** A course attempt with no earned credit that was never recovered by a passing attempt of the same code. */
     public record FailedCourse(long entryId, String courseCode, String courseTitle, String mark) {}
