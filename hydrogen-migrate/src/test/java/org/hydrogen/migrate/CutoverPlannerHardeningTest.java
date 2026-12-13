@@ -84,14 +84,43 @@ class CutoverPlannerHardeningTest {
     }
 
     @Test
-    void foldedIdsKeyTheOrphanAndFteChecksToo() {
-        // The enrollment spells the id in lower case: it is the same student, so it is not an orphan, and its FTE
-        // is added to the other row's.
+    void crossFileReferencesMustMatchExactlyAndVariantsAreFlagged() {
+        // The enrollment spells the id differently. A loader joining on the stored value would not find the
+        // student, so it is refused with its own code, and its FTE still counts against the same student.
         String enrollments = ENR
                 + "S1,100,2026-2027,2026-09-01,,1.00,primary\n"
-                + "s1,100,2026-2027,2026-09-01,,0.50,secondary\n";
+                + "s1,100,2026-2027,2026-09-01,,0.50,secondary\n"
+                + "\uFF33\uFF11,100,2025-2026,2025-09-01,2026-06-01,1.00,primary\n"
+                + "S404,100,2025-2026,2025-09-01,2026-06-01,1.00,primary\n";
         ReconciliationReport report = plan(PROFILE, ONE_STUDENT, enrollments).report();
-        assertThat(report.errors()).extracting(Finding::code).containsOnly("FTE_TOTAL_EXCEEDED");
+        assertThat(report.errors()).extracting(f -> f.lineNumber() + ":" + f.code())
+                .containsExactly("2:FTE_TOTAL_EXCEEDED", "3:FTE_TOTAL_EXCEEDED", "3:STUDENT_ID_VARIANT",
+                        "4:STUDENT_ID_VARIANT", "5:ORPHAN_STUDENT");
+        assertThat(report.errors()).filteredOn(f -> f.code().equals("STUDENT_ID_VARIANT")).first()
+                .extracting(Finding::message)
+                .isEqualTo("sis_id matches the student on line 2 only when case, width and spacing are ignored");
+        assertNoPii(report);
+    }
+
+    // The line lists in duplicate and FTE messages are built once per group, not once per row.
+    @Test
+    void hugeDuplicateAndFteGroupsStayLinear() {
+        int n = 60_000;
+        StringBuilder students = new StringBuilder(STU);
+        StringBuilder enrollments = new StringBuilder(ENR);
+        for (int i = 0; i < n; i++) {
+            students.append("S1,,Zelphinia,Quartermaine,2010-01-01,100\n");
+            enrollments.append("S1,100,2026-2027,2026-09-01,,0.5,secondary\n");
+        }
+        ReconciliationReport report = assertTimeoutPreemptively(Duration.ofSeconds(10),
+                () -> plan(PROFILE, students.toString(), enrollments.toString()).report());
+        assertThat(report.errors()).filteredOn(f -> f.code().equals("DUPLICATE_SIS_ID")).hasSize(n).first()
+                .extracting(Finding::message)
+                .isEqualTo("sis_id is also used on lines 3, 4, 5, 6, 7, 8, 9, 10, 11, 12 and " + (n - 11) + " more");
+        assertThat(report.errors()).filteredOn(f -> f.code().equals("FTE_TOTAL_EXCEEDED")).hasSize(n).first()
+                .extracting(Finding::message)
+                .isEqualTo("open FTE for this student in 2026-2027 totals 30000.0, above the 1.00 limit "
+                        + "(lines 2, 3, 4, 5, 6, 7, 8, 9, 10, 11 and " + (n - 10) + " more)");
     }
 
     @Test

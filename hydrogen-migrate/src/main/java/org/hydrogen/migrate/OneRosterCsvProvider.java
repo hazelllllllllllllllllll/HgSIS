@@ -37,7 +37,7 @@ import org.hydrogen.spi.RosterImportProvider;
  *
  * <p>Each CSV file is opened without following symbolic links: a file that is a symlink, or is not a regular
  * file, is refused, and its real path must also lie inside {@code baseDir}. Input is capped per file
- * ({@link CsvReader.Limits#maxTotalChars()}) and per fetch ({@link CsvReader.Budget#DEFAULT_MAX_RUN_CHARS}).
+ * ({@link CsvReader.Limits#maxTotalChars()}) and per fetch ({@link CsvReader.Budget#defaultRunChars()}).
  *
  * <p>Every file is optional ({@code orgs.csv}, {@code users.csv}, {@code roles.csv}, {@code courses.csv},
  * {@code classes.csv}, {@code enrollments.csv}, {@code demographics.csv}), but at least one must be present.
@@ -96,7 +96,7 @@ public final class OneRosterCsvProvider implements RosterImportProvider {
     private final long maxRunChars;
 
     public OneRosterCsvProvider() {
-        this(CsvReader.Limits.DEFAULT, CsvReader.Budget.DEFAULT_MAX_RUN_CHARS);
+        this(CsvReader.Limits.DEFAULT, CsvReader.Budget.defaultRunChars());
     }
 
     OneRosterCsvProvider(CsvReader.Limits limits, long maxRunChars) {

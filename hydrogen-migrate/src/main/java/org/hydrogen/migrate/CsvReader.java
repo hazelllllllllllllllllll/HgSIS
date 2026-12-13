@@ -26,8 +26,9 @@ import java.util.Objects;
  * starts. Size caps stop a hostile or broken file (for example one unterminated quote) from consuming the heap:
  * a row cap, a per-record character cap, a per-file total cap ({@link Limits#maxTotalChars()}) and an optional
  * {@link Budget} shared by every file of one run. The total caps charge each character read plus
- * {@value #CELL_OVERHEAD_CHARS} per cell, so a file of millions of empty cells is bounded too. A budget unit is
- * roughly two bytes of heap once rows are held in memory.
+ * {@value #CELL_OVERHEAD_CHARS} per cell, so a file of millions of empty cells is bounded too. Held in memory, a
+ * budget unit costs roughly two bytes of heap, and up to three once the planner has built its canonical text,
+ * which is why the default run cap is a quarter of the maximum heap.
  *
  * <p>Error messages carry the source name and line number only, never cell contents.
  */
@@ -43,11 +44,11 @@ public final class CsvReader implements AutoCloseable {
      * @param maxRecordChars characters in one record (default 1,000,000)
      * @param maxFields      fields in one record (default 512)
      * @param maxTotalChars  characters per file, plus {@value CsvReader#CELL_OVERHEAD_CHARS} per cell (default
-     *                       {@value #DEFAULT_MAX_TOTAL_CHARS}, about 1 GB of heap; enough for roughly a million
-     *                       ten-column enrollment rows)
+     *                       {@value #DEFAULT_MAX_TOTAL_CHARS}: about half a million ten-column enrollment rows,
+     *                       a large district's OneRoster export, and roughly 0.5 to 0.75 GB of heap)
      */
     public record Limits(long maxRows, int maxRecordChars, int maxFields, long maxTotalChars) {
-        public static final long DEFAULT_MAX_TOTAL_CHARS = 512L * 1024 * 1024;
+        public static final long DEFAULT_MAX_TOTAL_CHARS = 256L * 1024 * 1024;
         public static final Limits DEFAULT = new Limits(2_000_000, 1_000_000, 512, DEFAULT_MAX_TOTAL_CHARS);
 
         public Limits {
@@ -67,8 +68,10 @@ public final class CsvReader implements AutoCloseable {
      * way as {@link Limits#maxTotalChars()}. Not thread-safe; a run reads its files one after another.
      */
     public static final class Budget {
-        /** Default per-run cap: {@value}, about 2 GB of heap. */
-        public static final long DEFAULT_MAX_RUN_CHARS = 1024L * 1024 * 1024;
+        /** Upper bound of the default per-run cap: {@value}, about 1 to 1.5 GB of heap. */
+        public static final long DEFAULT_MAX_RUN_CHARS = 512L * 1024 * 1024;
+        /** Lower bound of the default per-run cap, so a tiny heap still reads small files: {@value}. */
+        public static final long MIN_RUN_CHARS = 16L * 1024 * 1024;
 
         private final long max;
         private long used;
@@ -80,8 +83,22 @@ public final class CsvReader implements AutoCloseable {
             this.max = max;
         }
 
+        /** A budget with {@link #defaultRunChars()}. */
         public static Budget defaultRun() {
-            return new Budget(DEFAULT_MAX_RUN_CHARS);
+            return new Budget(defaultRunChars());
+        }
+
+        /**
+         * The default per-run cap for this JVM: a quarter of {@link Runtime#maxMemory()}, at most
+         * {@link #DEFAULT_MAX_RUN_CHARS} and at least {@link #MIN_RUN_CHARS}. With three bytes of heap per unit at
+         * worst, a run refused at the cap has used about three quarters of the heap, not all of it.
+         */
+        public static long defaultRunChars() {
+            return defaultRunChars(Runtime.getRuntime().maxMemory());
+        }
+
+        static long defaultRunChars(long maxHeapBytes) {
+            return Math.max(MIN_RUN_CHARS, Math.min(DEFAULT_MAX_RUN_CHARS, maxHeapBytes / 4));
         }
 
         static Budget unbounded() {

@@ -40,9 +40,11 @@ import java.util.stream.Collectors;
  *   <li>{@code DUPLICATE_SIS_ID} / {@code DUPLICATE_STATE_STUDENT_ID}: every row sharing the value is rejected,
  *       so the outcome does not depend on row order. Identifiers are compared under a fold (NFKC, then spacing,
  *       format and control characters removed, then case-folded), so {@code S1}, {@code s1}, {@code S1} plus a
- *       no-break or zero-width space, and full-width {@code Ｓ１} are one id. The same fold matches enrollment,
- *       guardian and transcript rows to students and groups FTE. It is a comparison key only: accepted records
- *       and the digest keep the cleaned source value;</li>
+ *       no-break or zero-width space, and full-width {@code Ｓ１} are one id. The same fold groups FTE. It is a
+ *       comparison key only: accepted records and the digest keep the cleaned source value;</li>
+ *   <li>{@code STUDENT_ID_VARIANT}: an enrollment, guardian or transcript {@code sis_id} matches a student only
+ *       under that fold. A loader joining on the stored value would miss the student, so the row is rejected;
+ *       {@code ORPHAN_STUDENT} when it matches no student at all;</li>
  *   <li>{@code FUZZY_DUPLICATE_STUDENT} (warning): different sis_id but the same birth date, last name and first
  *       initial, compared without accents or case;</li>
  *   <li>per student and school year, over open enrollments (see {@link CutoverMappingProfile} for what counts as
@@ -81,13 +83,13 @@ public final class CutoverMigrationPlanner {
     private final CsvReader.Limits limits;
     private final long maxRunChars;
 
-    /** Default caps: {@link CsvReader.Limits#DEFAULT} per file, {@link CsvReader.Budget#DEFAULT_MAX_RUN_CHARS} per plan. */
+    /** Default caps: {@link CsvReader.Limits#DEFAULT} per file, {@link CsvReader.Budget#defaultRunChars()} per plan. */
     public CutoverMigrationPlanner() {
         this(CsvReader.Limits.DEFAULT);
     }
 
     public CutoverMigrationPlanner(CsvReader.Limits limits) {
-        this(limits, CsvReader.Budget.DEFAULT_MAX_RUN_CHARS);
+        this(limits, CsvReader.Budget.defaultRunChars());
     }
 
     /** {@code maxRunChars} caps all four files of one {@link #plan} together. */
@@ -171,14 +173,27 @@ public final class CutoverMigrationPlanner {
         }
 
         checkStudents(rows.get(CutoverEntity.STUDENT));
-        Set<String> studentIds = rows.get(CutoverEntity.STUDENT).stream()
-                .map(r -> idKey(r.get("sis_id")))
-                .filter(s -> !s.isEmpty())
-                .collect(Collectors.toSet());
+        // References must match a stored sis_id exactly; a match under the fold alone is a separate error.
+        Set<String> exactIds = new HashSet<>();
+        Map<String, Row> byKey = new LinkedHashMap<>();
+        for (Row s : rows.get(CutoverEntity.STUDENT)) {
+            String id = s.get("sis_id");
+            if (!id.isEmpty()) {
+                exactIds.add(id);
+                byKey.putIfAbsent(idKey(id), s);
+            }
+        }
         for (CutoverEntity e : List.of(CutoverEntity.ENROLLMENT, CutoverEntity.GUARDIAN, CutoverEntity.TRANSCRIPT)) {
             for (Row r : rows.get(e)) {
-                String id = idKey(r.get("sis_id"));
-                if (!id.isEmpty() && !studentIds.contains(id)) {
+                String id = r.get("sis_id");
+                if (id.isEmpty() || exactIds.contains(id)) {
+                    continue;
+                }
+                Row variant = byKey.get(idKey(id));
+                if (variant != null) {
+                    r.error("STUDENT_ID_VARIANT", "sis_id matches the student on line " + variant.line
+                            + " only when case, width and spacing are ignored");
+                } else {
                     r.error("ORPHAN_STUDENT", "sis_id does not match any row in the student file");
                 }
             }
@@ -398,8 +413,9 @@ public final class CutoverMigrationPlanner {
             Set<String> ids = new HashSet<>();
             group.forEach(r -> ids.add(r.get("sis_id")));
             if (group.size() > 1 && ids.size() > 1) {
+                List<Long> sorted = sortedLines(group);
                 for (Row r : group) {
-                    r.warn("FUZZY_DUPLICATE_STUDENT", "possible duplicate of the student on " + others(group, r)
+                    r.warn("FUZZY_DUPLICATE_STUDENT", "possible duplicate of the student on " + others(sorted, r.line)
                             + ": same birth date, last name and first initial under a different sis_id");
                 }
             }
@@ -416,8 +432,9 @@ public final class CutoverMigrationPlanner {
         }
         for (List<Row> group : byValue.values()) {
             if (group.size() > 1) {
+                List<Long> sorted = sortedLines(group);
                 for (Row r : group) {
-                    r.error(code, field + " is also used on " + others(group, r));
+                    r.error(code, field + " is also used on " + others(sorted, r.line));
                 }
             }
         }
@@ -439,26 +456,31 @@ public final class CutoverMigrationPlanner {
         }
         for (List<Row> group : groups.values()) {
             String year = group.getFirst().get("school_year");
+            // Each message is built once per group and shared by its rows, so a huge group stays linear.
             Peak total = peak(group, r -> r.fte, rules.maxTotalOpen(), overlap);
-            for (Row r : total.flagged()) {
-                r.error("FTE_TOTAL_EXCEEDED", "open FTE for this student in " + year + " totals "
-                        + total.value().toPlainString() + ", above the " + rules.maxTotalOpen().toPlainString()
-                        + " limit (" + lines(total.flagged()) + ")");
-            }
+            flag(total, "FTE_TOTAL_EXCEEDED", "open FTE for this student in " + year + " totals "
+                    + total.value().toPlainString() + ", above the " + rules.maxTotalOpen().toPlainString()
+                    + " limit");
             List<Row> nonpublic = group.stream().filter(r -> r.type == EnrollmentType.NONPUBLIC_SHARED).toList();
             Peak shared = peak(nonpublic, r -> r.fte, rules.maxNonpublicShared(), overlap);
-            for (Row r : shared.flagged()) {
-                r.error("NONPUBLIC_FTE_EXCEEDED", "open nonpublic shared-time FTE for this student in " + year
-                        + " totals " + shared.value().toPlainString() + ", above the "
-                        + rules.maxNonpublicShared().toPlainString() + " limit (" + lines(shared.flagged()) + ")");
-            }
+            flag(shared, "NONPUBLIC_FTE_EXCEEDED", "open nonpublic shared-time FTE for this student in " + year
+                    + " totals " + shared.value().toPlainString() + ", above the "
+                    + rules.maxNonpublicShared().toPlainString() + " limit");
             List<Row> primary = group.stream().filter(r -> r.type == EnrollmentType.PRIMARY).toList();
             Peak primaries = peak(primary, r -> BigDecimal.ONE, BigDecimal.valueOf(rules.maxOpenPrimary()), overlap);
-            for (Row r : primaries.flagged()) {
-                r.error("MULTIPLE_OPEN_PRIMARY", primaries.value().toPlainString()
-                        + " open primary enrollments for this student in " + year + ", at most "
-                        + rules.maxOpenPrimary() + " allowed (" + lines(primaries.flagged()) + ")");
-            }
+            flag(primaries, "MULTIPLE_OPEN_PRIMARY", primaries.value().toPlainString()
+                    + " open primary enrollments for this student in " + year + ", at most "
+                    + rules.maxOpenPrimary() + " allowed");
+        }
+    }
+
+    private static void flag(Peak peak, String code, String message) {
+        if (peak.flagged().isEmpty()) {
+            return;
+        }
+        String full = message + " (lines " + listLines(sortedLines(peak.flagged())) + ")";
+        for (Row r : peak.flagged()) {
+            r.error(code, full);
         }
     }
 
@@ -623,19 +645,33 @@ public final class CutoverMigrationPlanner {
         return NON_LETTERS.matcher(d.toLowerCase(Locale.ROOT)).replaceAll("");
     }
 
-    private static String others(List<Row> group, Row self) {
-        List<Long> l = group.stream().filter(r -> r != self).map(r -> r.line).sorted().toList();
-        return (l.size() == 1 ? "line " : "lines ") + listLines(l);
+    private static List<Long> sortedLines(List<Row> group) {
+        return group.stream().map(r -> r.line).sorted().toList();
     }
 
-    private static String lines(List<Row> group) {
-        return "lines " + listLines(group.stream().map(r -> r.line).sorted().toList());
+    /**
+     * The other lines of a group, given its lines sorted once. Reads at most {@value #MAX_LISTED_LINES} + 1
+     * entries, so building every row's message stays linear in the group size.
+     */
+    private static String others(List<Long> sorted, long self) {
+        List<Long> shown = new ArrayList<>(MAX_LISTED_LINES);
+        for (int i = 0; i < sorted.size() && shown.size() < MAX_LISTED_LINES; i++) {
+            if (sorted.get(i) != self) {
+                shown.add(sorted.get(i));
+            }
+        }
+        int total = sorted.size() - 1;
+        return (total == 1 ? "line " : "lines ") + format(shown, total);
     }
 
     /** At most {@value #MAX_LISTED_LINES} line numbers, so a huge group cannot make every message huge. */
     private static String listLines(List<Long> sorted) {
-        String shown = sorted.stream().limit(MAX_LISTED_LINES).map(String::valueOf).collect(Collectors.joining(", "));
-        return sorted.size() > MAX_LISTED_LINES ? shown + " and " + (sorted.size() - MAX_LISTED_LINES) + " more" : shown;
+        return format(sorted.subList(0, Math.min(sorted.size(), MAX_LISTED_LINES)), sorted.size());
+    }
+
+    private static String format(List<Long> shown, int total) {
+        String text = shown.stream().map(String::valueOf).collect(Collectors.joining(", "));
+        return total > shown.size() ? text + " and " + (total - shown.size()) + " more" : text;
     }
 
     private static void closeAll(CutoverSources sources) {
