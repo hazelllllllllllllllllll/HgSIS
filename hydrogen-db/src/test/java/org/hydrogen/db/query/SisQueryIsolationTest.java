@@ -17,6 +17,10 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import org.hydrogen.core.tenant.TenantDescriptor;
 import org.hydrogen.db.migration.HydrogenMigrator;
 import org.hydrogen.db.query.SisQueryRunner.SisQueryException;
@@ -49,6 +53,7 @@ class SisQueryIsolationTest {
     private static final int CANNOT_IMPERSONATE = 15517;
     private static final int CANNOT_IMPERSONATE_LOGIN = 15406;
     private static final int CANNOT_REVERT = 15196;
+    private static final int SYNTAX_ERROR_NEAR_KEYWORD = 156;
 
     private static final Duration TIMEOUT = Duration.ofSeconds(30);
     private static final String ALL_STUDENTS = "SELECT sis_id FROM reporting.students_v ORDER BY sis_id";
@@ -276,6 +281,40 @@ class SisQueryIsolationTest {
     }
 
     @Test
+    void theSqlThatReachesSqlServerCarriesTheMaxdopHint() throws Exception {
+        String app = "sisq-hint-sent";
+        try (ExecutorService threads = Executors.newVirtualThreadPerTaskExecutor()) {
+            Future<SisQueryResult> running = threads.submit(() -> RUNNER.queryAsUser(
+                    district(A, app), 42, "WAITFOR DELAY '00:00:03'; " + ALL_STUDENTS + ";", TIMEOUT));
+
+            String sent = null;
+            for (int attempt = 0; attempt < 100 && sent == null; attempt++) {
+                Thread.sleep(50);
+                try (Connection connection = connect("master");
+                        Statement sql = connection.createStatement();
+                        ResultSet rows = sql.executeQuery("SELECT t.text FROM sys.dm_exec_sessions AS s "
+                                + "JOIN sys.dm_exec_requests AS r ON r.session_id = s.session_id "
+                                + "CROSS APPLY sys.dm_exec_sql_text(r.sql_handle) AS t "
+                                + "WHERE s.program_name = N'" + app + "' AND t.text LIKE N'WAITFOR%'")) {
+                    if (rows.next()) {
+                        sent = rows.getString(1);
+                    }
+                }
+            }
+
+            assertThat(sent).isEqualTo("WAITFOR DELAY '00:00:03'; " + ALL_STUDENTS + "\nOPTION (MAXDOP 1)");
+            assertThat(column(running.get(30, TimeUnit.SECONDS), "sis_id")).containsExactly("A-N-1", "A-N-2");
+        }
+    }
+
+    @Test
+    void anOptionClauseTheRunnerCannotAddToIsRefusedBySqlServerRatherThanRunUnhinted() {
+        // The hint is appended as a second OPTION clause, which SQL Server will not parse.
+        assertThat(errorCode(A, "SELECT sis_id FROM reporting.students_v "
+                + "OPTION (USE HINT('DISABLE_OPTIMIZER_ROWGOAL'))")).isEqualTo(SYNTAX_ERROR_NEAR_KEYWORD);
+    }
+
+    @Test
     void aStatementThatReturnsNoRowsetIsRefused() {
         assertThatThrownBy(() -> RUNNER.queryAsUser(district(A), 42, "IF 1 = 0 SELECT 1 AS n", TIMEOUT))
                 .isInstanceOf(SisQueryException.class)
@@ -377,6 +416,21 @@ class SisQueryIsolationTest {
             // The script rolls its fixture rows back.
             assertThat(scalar(db, "SELECT COUNT(*) FROM dbo.students WHERE sis_id LIKE N'CONF-%'")).isEqualTo(0);
             assertThat(scalar(db, "SELECT COUNT(*) FROM dbo.users WHERE email LIKE N'conformance-%'")).isEqualTo(0);
+        }
+    }
+
+    @Test
+    void conformanceScriptPassesOnASessionWithSqlcmdsDefaultSettings() throws Exception {
+        String script = Files.readString(conformanceScript());
+
+        // sqlcmd, unlike JDBC, connects with QUOTED_IDENTIFIER off, and dbo.students has a filtered
+        // index, which refuses inserts from a session in that state.
+        try (Connection connection = connect(A);
+                Statement sql = connection.createStatement()) {
+            sql.execute("SET QUOTED_IDENTIFIER OFF");
+            List<String> outcomes = drain(sql, script);
+
+            assertThat(outcomes).hasSizeGreaterThanOrEqualTo(15).allMatch(line -> line.startsWith("PASS "));
         }
     }
 

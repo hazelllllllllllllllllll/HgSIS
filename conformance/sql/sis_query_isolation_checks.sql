@@ -18,9 +18,10 @@
 --         sqlcmd -S <server> -d <district_db> -U <owner> -b -i sis_query_isolation_checks.sql
 --
 -- WHAT IT CHANGES
---   Nothing. It inserts its own fixture rows (two schools, two users, two students) inside a
---   transaction and rolls it back before it probes for writes. Every write probe is "WHERE 1 = 0", so
---   even if a permission were wrongly granted no row would change.
+--   No rows. It inserts its own fixture rows (a district, two schools, two users, two students)
+--   inside a transaction and rolls it back before it probes for writes; the rolled-back inserts do
+--   use up identity values, so later ids in those tables skip a few. Every write probe is
+--   "WHERE 1 = 0", so even if a permission were wrongly granted no row would change.
 --
 -- WHAT IT RETURNS
 --   One result set: seq, check_name, outcome (PASS, FAIL or SKIP), detail. After it, error 51000 is
@@ -40,6 +41,10 @@
 
 SET NOCOUNT ON;
 SET XACT_ABORT OFF;
+-- dbo.students has a filtered index, and SQL Server refuses inserts into such a table unless the
+-- session has these settings. Drivers turn them on; sqlcmd leaves QUOTED_IDENTIFIER off.
+SET ANSI_NULLS, ANSI_PADDING, ANSI_WARNINGS, ARITHABORT, CONCAT_NULL_YIELDS_NULL, QUOTED_IDENTIFIER ON;
+SET NUMERIC_ROUNDABORT OFF;
 
 DECLARE @results TABLE (
     seq         INT IDENTITY(1,1) NOT NULL,
