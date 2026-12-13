@@ -37,7 +37,7 @@ class DnsPinningTest {
         server.start();
         int port = server.getAddress().getPort();
         String host = "once.pinning.test";
-        ScriptedResolverProvider.script(host, List.of(InetAddress.ofLiteral("127.0.0.1")));
+        ScriptedResolverProvider.script(host, List.of(List.of(InetAddress.ofLiteral("127.0.0.1"))));
         try (HttpWebhookDispatcher dispatcher = new HttpWebhookDispatcher(
                 new WebhookUrlGuard(TestEgressPolicies.loopbackHttpForTests(port), DnsResolver.system()), CLOCK,
                 new HttpWebhookDispatcher.Config(Duration.ofSeconds(2), Duration.ofSeconds(2), Duration.ofSeconds(3)))) {

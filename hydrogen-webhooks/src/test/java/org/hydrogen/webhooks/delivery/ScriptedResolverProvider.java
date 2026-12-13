@@ -24,9 +24,8 @@ public final class ScriptedResolverProvider extends InetAddressResolverProvider 
     private static final Map<String, AtomicInteger> LOOKUPS = new ConcurrentHashMap<>();
 
     /** Each lookup of {@code host} takes the next answer; the last answer repeats. */
-    @SafeVarargs
-    static void script(String host, List<InetAddress>... answers) {
-        SCRIPTS.put(host, new ArrayDeque<>(List.of(answers)));
+    static void script(String host, List<List<InetAddress>> answers) {
+        SCRIPTS.put(host, new ArrayDeque<>(answers));
         LOOKUPS.put(host, new AtomicInteger());
     }
 

@@ -158,7 +158,7 @@ class PinnedTlsDeliveryTest {
     @Test
     void aJvmLevelRebindingResolverIsConsultedOnceAndLoopbackIsNeverDialled() throws Exception {
         String host = "rebind.pinning.test";
-        ScriptedResolverProvider.script(host, List.of(PUBLIC), List.of(InetAddress.ofLiteral("127.0.0.1")));
+        ScriptedResolverProvider.script(host, List.of(List.of(PUBLIC), List.of(InetAddress.ofLiteral("127.0.0.1"))));
         try (HttpWebhookDispatcher d = dispatcher(DnsResolver.system(), TestServers.clientTrusting(store))) {
             assertThat(d.deliver(hook("https://" + host + "/hook")).errorCode()).isEqualTo(ErrorCode.NONE);
         }
