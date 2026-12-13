@@ -13,3 +13,10 @@ dependencies {
     testImplementation("org.testcontainers:testcontainers-mssqlserver")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
+
+// The language-agnostic SQL conformance scripts live outside this module; SisQueryIsolationTest runs them.
+tasks.test {
+    val conformanceSql = rootProject.layout.projectDirectory.dir("conformance/sql")
+    inputs.dir(conformanceSql).withPathSensitivity(PathSensitivity.RELATIVE)
+    systemProperty("hydrogen.conformance.sql.dir", conformanceSql.asFile.absolutePath)
+}
