@@ -50,11 +50,11 @@ input {
   font: inherit;
 }
 
-/* One ring that shows on both the blue bars and the white sheet. */
+/* A two-tone ring: the white band stands out on the blue bars, the dark band on the white sheet. */
 :focus-visible {
-  outline: 3px solid var(--b3c-ink);
-  outline-offset: 1px;
-  box-shadow: 0 0 0 2px var(--b3c-surface);
+  outline: 2px solid var(--b3c-surface);
+  outline-offset: 0;
+  box-shadow: 0 0 0 4px var(--b3c-ink);
 }
 
 .b3c-sr-only {
