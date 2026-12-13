@@ -4,7 +4,7 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.sql.Date;
 import java.time.LocalDate;
-import java.time.ZoneOffset;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -12,8 +12,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.ServiceLoader;
+import java.util.function.Supplier;
 import javax.sql.DataSource;
 import org.hydrogen.documents.DistrictHeader;
+import org.hydrogen.documents.DocumentRenderException;
 import org.hydrogen.documents.HydrogenDocumentTemplatePack;
 import org.hydrogen.documents.PdfDocumentRenderer;
 import org.hydrogen.documents.ReportCardDocument;
@@ -24,6 +26,8 @@ import org.hydrogen.spi.grading.GradeBand;
 import org.hydrogen.spi.grading.TranscriptEntry;
 import org.hydrogen.state.mi.grading.GpaCalculator;
 import org.hydrogen.state.mi.grading.MarkResolver;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
 /**
@@ -33,6 +37,14 @@ import org.springframework.jdbc.core.simple.JdbcClient;
  * {@link DocumentTemplatePack} SPI.
  */
 public class TranscriptPdfService {
+
+    /** The zone "today" is read in for issue dates and footnotes: a late-evening print is still that day. */
+    public static final ZoneId DISTRICT_ZONE = ZoneId.of("America/Detroit");
+
+    /** Shown when the PDF renderer fails; the renderer's own message stays in the logs. */
+    static final String RENDER_FAILURE_MESSAGE = "The document could not be generated. Try again, or ask an administrator.";
+
+    private static final Logger LOG = LoggerFactory.getLogger(TranscriptPdfService.class);
 
     private static final BigDecimal ZERO_CREDITS = new BigDecimal("0.00");
     private static final BigDecimal ONE_DAY = new BigDecimal("1.00");
@@ -78,7 +90,7 @@ public class TranscriptPdfService {
             String registrarName,
             LocalDate issuedDate) {
         Objects.requireNonNull(ds, "ds");
-        LocalDate effectiveDate = issuedDate == null ? LocalDate.now(ZoneOffset.UTC) : issuedDate;
+        LocalDate effectiveDate = issuedDate == null ? LocalDate.now(DISTRICT_ZONE) : issuedDate;
         JdbcClient jdbc = JdbcClient.create(ds);
 
         StudentDocumentContext ctx = loadStudentContext(jdbc, studentId);
@@ -133,7 +145,7 @@ public class TranscriptPdfService {
         int seq = 1;
         for (TranscriptAmendmentRecord am : chronologicalAmendments) {
             LocalDate amendedOn = (am.approvedAt() != null ? am.approvedAt() : am.createdAt())
-                    .atZone(ZoneOffset.UTC)
+                    .atZone(DISTRICT_ZONE)
                     .toLocalDate();
             footnotes.add(new TranscriptDocument.AmendmentFootnote(
                     seq++,
@@ -163,7 +175,16 @@ public class TranscriptPdfService {
                 mmcBlock,
                 footnotes,
                 signatureBlock);
-        return renderer.renderPdf(document);
+        return render(() -> renderer.renderPdf(document));
+    }
+
+    private static byte[] render(Supplier<byte[]> rendering) {
+        try {
+            return rendering.get();
+        } catch (DocumentRenderException e) {
+            LOG.warn("Transcript document render failed", e);
+            throw new TranscriptRenderException(RENDER_FAILURE_MESSAGE, e);
+        }
     }
 
     /** Renders a Term Report Card PDF for {@code studentId} and {@code gradingPeriodId} (or latest period). */
@@ -172,8 +193,21 @@ public class TranscriptPdfService {
             long studentId,
             Long gradingPeriodId,
             LocalDate issuedDate) {
+        ReportCardDocument document = buildReportCardDocument(ds, studentId, gradingPeriodId, issuedDate);
+        return render(() -> renderer.renderPdf(document));
+    }
+
+    /**
+     * Assembles the report card for {@code studentId}. Only {@code posted} and {@code approved} term marks
+     * appear: an unposted {@code draft} grade is still the teacher's working copy and is never printed.
+     */
+    ReportCardDocument buildReportCardDocument(
+            DataSource ds,
+            long studentId,
+            Long gradingPeriodId,
+            LocalDate issuedDate) {
         Objects.requireNonNull(ds, "ds");
-        LocalDate effectiveDate = issuedDate == null ? LocalDate.now(ZoneOffset.UTC) : issuedDate;
+        LocalDate effectiveDate = issuedDate == null ? LocalDate.now(DISTRICT_ZONE) : issuedDate;
         JdbcClient jdbc = JdbcClient.create(ds);
 
         StudentDocumentContext ctx = loadStudentContext(jdbc, studentId);
@@ -214,6 +248,7 @@ public class TranscriptPdfService {
                     JOIN dbo.courses c ON c.id = s.course_id
                     LEFT JOIN dbo.bell_periods bp ON bp.id = s.bell_period_id
                     WHERE tm.student_id = ? AND tm.grading_period_id = ?
+                      AND tm.status IN (N'posted', N'approved')
                     ORDER BY bp.sort_order ASC, c.course_code ASC, tm.id ASC
                     """)
                     .params(studentId, period.id())
@@ -313,7 +348,7 @@ public class TranscriptPdfService {
                 attendance,
                 gpaHonor,
                 "");
-        return renderer.renderPdf(document);
+        return document;
     }
 
     private static BigDecimal computeTermUnweightedGpa(List<TranscriptEntryRecord> rows) {
@@ -437,6 +472,7 @@ public class TranscriptPdfService {
                 JOIN dbo.grading_periods gp ON gp.id = tm.grading_period_id
                 JOIN dbo.school_years sy ON sy.id = gp.school_year_id
                 WHERE tm.student_id = ?
+                  AND tm.status IN (N'posted', N'approved')
                 ORDER BY gp.ends_on DESC, gp.id DESC
                 """)
                 .param(studentId)

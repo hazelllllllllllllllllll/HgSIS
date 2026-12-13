@@ -164,7 +164,10 @@ public class TranscriptSummaryService {
         for (int i = 0; i < rawRows.size(); i++) {
             RawEntryRow raw = rawRows.get(i);
             TranscriptEntry after = applied.get(i);
-            boolean shouldExclude = after.retakeExcludedFromCredit() || after.retakeExcludedFromGpa();
+            // reporting.gpa_summary_v drops every row with retake_excluded = 1 from both GPA and credits, so
+            // the column must track only the GPA exclusion GpaCalculator applies. Under
+            // keep_both_single_credit a duplicate is excluded from credit but still counts in the GPA.
+            boolean shouldExclude = after.retakeExcludedFromGpa();
             if (shouldExclude != raw.retakeExcluded()) {
                 jdbc.sql("""
                         UPDATE dbo.transcript_entries

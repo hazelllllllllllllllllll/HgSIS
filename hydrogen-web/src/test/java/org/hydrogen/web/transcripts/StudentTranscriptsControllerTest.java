@@ -315,6 +315,107 @@ class StudentTranscriptsControllerTest {
                 .anyMatch(r -> r.equals("downloaded_transcript_pdf|200"));
     }
 
+    @Test
+    void postingActionsAuthorizeFirstAndRefuseCrossSchoolAndOverlongInput() throws Exception {
+        // C1: another school's registrar (write scope at schoolOther) cannot unlock a period owned by schoolHome.
+        assertThat(postForm(otherRegistrar, "/transcripts/posting",
+                "action=unlock_period&schoolId=" + schoolOther + "&gradingPeriodId=" + gradingPeriodId
+                        + "&reason=" + encode("Cross-school attempt")).statusCode())
+                .as("cross-school unlock_period").isEqualTo(403);
+        assertThat(postForm(otherRegistrar, "/transcripts/posting",
+                "action=post&schoolId=" + schoolOther + "&gradingPeriodId=" + gradingPeriodId).statusCode())
+                .as("cross-school post").isEqualTo(403);
+
+        // I2: with no posting rights the answer is 403 whatever the input: blank reason, missing id, bad id.
+        for (long unprivileged : List.of(homeTeacher, homeSpedDirector)) {
+            assertThat(postForm(unprivileged, "/transcripts/posting",
+                    "action=unlock&termMarkId=" + termMarkCalcId + "&reason=").statusCode())
+                    .as("blank reason, user " + unprivileged).isEqualTo(403);
+            assertThat(postForm(unprivileged, "/transcripts/posting",
+                    "action=unlock&termMarkId=987654321&reason=").statusCode())
+                    .as("unknown term mark, user " + unprivileged).isEqualTo(403);
+            assertThat(postForm(unprivileged, "/transcripts/posting",
+                    "action=unlock_period&reason=").statusCode())
+                    .as("no school or period, user " + unprivileged).isEqualTo(403);
+            assertThat(postForm(unprivileged, "/transcripts/posting",
+                    "action=post&schoolId=" + schoolHome + "&gradingPeriodId=987654321").statusCode())
+                    .as("unknown period, user " + unprivileged).isEqualTo(403);
+        }
+        // A registrar at another school cannot tell a missing term mark from one at the home school.
+        assertThat(postForm(otherRegistrar, "/transcripts/posting",
+                "action=unlock&termMarkId=987654321&reason=" + encode("Probe")).statusCode()).isEqualTo(403);
+        assertThat(postForm(otherRegistrar, "/transcripts/posting",
+                "action=unlock&termMarkId=" + termMarkCalcId + "&reason=" + encode("Probe")).statusCode()).isEqualTo(403);
+
+        // I7: a reason longer than the 500-character column is a 422, not a database error.
+        assertThat(postForm(homeRegistrar, "/transcripts/posting",
+                "action=unlock_period&schoolId=" + schoolHome + "&gradingPeriodId=" + gradingPeriodId
+                        + "&reason=" + "x".repeat(501)).statusCode())
+                .as("over-long unlock_period reason").isEqualTo(422);
+        assertThat(postForm(homeRegistrar, "/transcripts/posting",
+                "action=unlock&schoolId=" + schoolHome + "&termMarkId=" + termMarkCalcId
+                        + "&reason=" + "x".repeat(501)).statusCode())
+                .as("over-long unlock reason").isEqualTo(422);
+    }
+
+    @Test
+    void amendmentRefusesUnknownGradesAndEarnedAboveAttemptedWithA422() throws Exception {
+        long distId = jdbc.sql("SELECT TOP 1 id FROM dbo.districts").query(Long.class).single();
+        long termId = jdbc.sql("SELECT TOP 1 id FROM dbo.terms").query(Long.class).single();
+        long gp = insert("INSERT INTO dbo.grading_periods (school_year_id, school_id, term_id, code, name, starts_on, ends_on) "
+                + "VALUES (" + schoolYearId + ", " + schoolHome + ", " + termId + ", N'AMD1', N'Amend Audit', '2026-08-25', '2027-01-22')");
+        long course = jdbc.sql("""
+                INSERT INTO dbo.courses (district_id, school_id, course_code, title, sced_code, credits, gpa_weight_tier, mmc_requirement_area, high_school_credit)
+                VALUES (?, ?, N'ENG201', N'English 11', N'01003', 0.50, N'standard', N'ela', 1);
+                SELECT CAST(SCOPE_IDENTITY() AS BIGINT)
+                """).params(distId, schoolHome).query(Long.class).single();
+        long section = jdbc.sql("""
+                INSERT INTO dbo.sections (school_year_id, term_id, school_id, course_id, section_number, active)
+                VALUES (?, ?, ?, ?, N'01', 1);
+                SELECT CAST(SCOPE_IDENTITY() AS BIGINT)
+                """).params(schoolYearId, termId, schoolHome, course).query(Long.class).single();
+        long student = insert("INSERT INTO dbo.students (school_id, sis_id, first_name, last_name, grade_level, status) "
+                + "VALUES (" + schoolHome + ", N'NV-3001', N'Amend', N'Audit', N'11', N'active')");
+        jdbc.sql("INSERT INTO dbo.enrollments (student_id, school_id, school_year_id, grade_level, start_date, fte, enrollment_role, is_primary) "
+                        + "VALUES (?, ?, ?, N'11', '2026-08-25', 1.00, N'home', 1)")
+                .params(student, schoolHome, schoolYearId).update();
+        jdbc.sql("""
+                INSERT INTO dbo.term_marks
+                    (student_id, section_id, grading_period_id, school_year_id, school_id,
+                     percentage, letter_grade, credits_attempted, credits_earned, status)
+                VALUES (?, ?, ?, ?, ?, 85.000, N'B', 0.50, 0.00, N'approved')
+                """).params(student, section, gp, schoolYearId, schoolHome).update();
+
+        assertThat(postForm(homeRegistrar, "/transcripts/posting",
+                "action=post&schoolId=" + schoolHome + "&gradingPeriodId=" + gp).statusCode()).isEqualTo(303);
+        long entryId = jdbc.sql("SELECT id FROM dbo.transcript_entries WHERE student_id = ?")
+                .param(student).query(Long.class).single();
+        String amendPath = "/students/" + student + "/transcript/entries/" + entryId + "/amend";
+
+        // I6: gibberish grades are not on the scale.
+        for (String bad : List.of("AA", "B%2B%2B")) {
+            HttpResponse<String> resp = postForm(homeRegistrar, amendPath,
+                    "letterGrade=" + bad + "&reason=" + encode("Grade audit"));
+            assertThat(resp.statusCode()).as("grade " + bad).isEqualTo(422);
+            assertThat(resp.body()).contains("grading scale");
+        }
+        // I5: credits earned above credits attempted.
+        HttpResponse<String> overEarned = postForm(homeRegistrar, amendPath,
+                "creditsAttempted=0.50&creditsEarned=1.00&reason=" + encode("Credit audit"));
+        assertThat(overEarned.statusCode()).isEqualTo(422);
+        assertThat(overEarned.body()).contains("cannot exceed");
+        assertThat(jdbc.sql("SELECT status FROM dbo.transcript_entries WHERE id = ?")
+                .param(entryId).query(String.class).single()).isEqualTo("posted");
+
+        // I8: the browser tab title never carries the student's name (Privacy Blur does not reach <title>).
+        HttpResponse<String> tab = getHtml(homeRegistrar, "/students/" + student + "/transcript", null);
+        assertThat(tab.statusCode()).isEqualTo(200);
+        java.util.regex.Matcher title = java.util.regex.Pattern
+                .compile("<title>(.*?)</title>", java.util.regex.Pattern.DOTALL).matcher(tab.body());
+        assertThat(title.find()).isTrue();
+        assertThat(title.group(1)).contains("Transcript").doesNotContain("Audit").doesNotContain("Amend");
+    }
+
     // ---- Helpers ------------------------------------------------------------------------------------
 
     private HttpResponse<String> getHtml(long actorId, String path, String cookie) throws Exception {

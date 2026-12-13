@@ -16,7 +16,7 @@
 @param String error = null
 @param Long failedAmendEntryId = null
 @template.layout.b3c_shell(
-    pageTitle = "Transcript · " + student.displayName(),
+    pageTitle = "Transcript",
     districtName = districtName,
     schoolName = student.schoolName(),
     privacyBlurred = privacyBlurred,

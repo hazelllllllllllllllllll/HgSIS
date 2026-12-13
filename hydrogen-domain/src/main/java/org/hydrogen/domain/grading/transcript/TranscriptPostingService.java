@@ -29,6 +29,9 @@ public class TranscriptPostingService {
 
     private static final BigDecimal ZERO_CREDITS = new BigDecimal("0.00");
 
+    /** {@code dbo.grading_periods.unlock_reason} is {@code NVARCHAR(500)}. */
+    static final int MAX_UNLOCK_REASON_LENGTH = 500;
+
     private final TranscriptAccessService access;
     private final TranscriptSummaryService summaryService;
     private final AppLockService appLock;
@@ -64,7 +67,7 @@ public class TranscriptPostingService {
 
     private record ExistingTranscriptEntry(long id, String status) {}
 
-    private record StudentPostCounts(int posted, int updated, int skippedAmended, int skippedNonHs) {}
+    private record StudentPostCounts(int posted, int updated, int skippedAmended, int skippedNonHs, int marksPosted) {}
 
     /**
      * Posts ready ({@code approved} or graded {@code draft}) {@code dbo.term_marks} for
@@ -89,30 +92,11 @@ public class TranscriptPostingService {
         access.requireCanPostOrUnlockAtSchool(ds, actorUserId, schoolId);
 
         JdbcClient readJdbc = JdbcClient.create(ds);
-        GradingPeriodInfo period = readJdbc.sql("""
-                SELECT id, school_year_id, school_id, code, name
-                FROM dbo.grading_periods
-                WHERE id = ?
-                """)
-                .param(gradingPeriodId)
-                .query((rs, n) -> {
-                    long gpSchool = rs.getLong("school_id");
-                    return new GradingPeriodInfo(
-                            rs.getLong("id"),
-                            rs.getLong("school_year_id"),
-                            rs.wasNull() ? null : gpSchool,
-                            rs.getString("code"),
-                            rs.getString("name"));
-                })
-                .optional()
-                .orElseThrow(() -> new TranscriptNotFoundException("Grading period not found: " + gradingPeriodId));
-
-        if (period.schoolId() != null && period.schoolId().longValue() != schoolId) {
-            throw new TranscriptValidationException("Grading period does not belong to the selected school.");
-        }
+        GradingPeriodInfo period = loadPeriod(readJdbc, gradingPeriodId);
+        requirePeriodUsableAtSchool(period, schoolId);
 
         List<GradeBand> scale = GradingScaleLoader.loadDefaultScale(ds, schoolId);
-        List<CandidateTermMark> candidates = loadCandidateMarks(readJdbc, schoolId, gradingPeriodId);
+        List<CandidateTermMark> candidates = loadCandidateMarks(readJdbc, schoolId, gradingPeriodId, null, false);
 
         // Process students in deterministic ascending ID order to avoid lock ordering cycles.
         Map<Long, List<CandidateTermMark>> byStudent = new TreeMap<>();
@@ -124,37 +108,47 @@ public class TranscriptPostingService {
         int totalUpdated = 0;
         int totalSkippedAmended = 0;
         int totalSkippedNonHs = 0;
+        int totalMarksPosted = 0;
         List<Long> affectedStudents = new ArrayList<>();
 
         for (Map.Entry<Long, List<CandidateTermMark>> entry : byStudent.entrySet()) {
             long studentId = entry.getKey();
-            List<CandidateTermMark> studentMarks = entry.getValue();
 
+            // The pre-lock candidate list only decides who to visit; each student's marks are re-read
+            // (and row-locked) inside the lock so a concurrent edit or unlock is never overwritten.
             StudentPostCounts counts = TranscriptDb.withStudentLockAudited(
                     appLock, ds, studentId, actorUserId, jdbc -> postStudentMarks(
-                            jdbc, ds, actorUserId, period, studentId, studentMarks, scale, retakePolicy));
+                            jdbc, ds, actorUserId, period, schoolId, studentId, scale, retakePolicy));
 
             totalPosted += counts.posted();
             totalUpdated += counts.updated();
             totalSkippedAmended += counts.skippedAmended();
             totalSkippedNonHs += counts.skippedNonHs();
-            affectedStudents.add(studentId);
+            totalMarksPosted += counts.marksPosted();
+            if (counts.marksPosted() > 0) {
+                affectedStudents.add(studentId);
+            }
         }
 
-        // Record posting timestamp/status on the grading period itself.
-        TranscriptDb.audited(ds, actorUserId, () -> {
-            JdbcClient.create(ds).sql("""
-                    UPDATE dbo.grading_periods
-                    SET status = N'posted',
-                        posted_at = SYSUTCDATETIME(),
-                        posted_by_user_id = ?,
-                        updated_at = SYSUTCDATETIME()
-                    WHERE id = ?
-                    """)
-                    .params(actorUserId, gradingPeriodId)
-                    .update();
-            return null;
-        });
+        // Record posting timestamp/status on the grading period itself, but only when at least one term mark
+        // was actually posted, and only for a period this school owns. A shared district-wide period
+        // (school_id IS NULL) belongs to every school, so only a district-wide caller may flip it.
+        if (totalMarksPosted > 0) {
+            int districtWide = access.postingWriteScope(ds, actorUserId).districtWide() ? 1 : 0;
+            TranscriptDb.audited(ds, actorUserId, () -> {
+                JdbcClient.create(ds).sql("""
+                        UPDATE dbo.grading_periods
+                        SET status = N'posted',
+                            posted_at = SYSUTCDATETIME(),
+                            posted_by_user_id = ?,
+                            updated_at = SYSUTCDATETIME()
+                        WHERE id = ? AND (school_id = ? OR (school_id IS NULL AND ? = 1))
+                        """)
+                        .params(actorUserId, gradingPeriodId, schoolId, districtWide)
+                        .update();
+                return null;
+            });
+        }
 
         return new PostingResult(
                 schoolId,
@@ -173,10 +167,9 @@ public class TranscriptPostingService {
      */
     public UnlockResult unlockTermMark(DataSource ds, long actorUserId, long termMarkId, String reason) {
         Objects.requireNonNull(ds, "ds");
-        String cleanReason = TranscriptDb.clean(reason);
-        if (cleanReason == null) {
-            throw new TranscriptValidationException("An unlock reason is required.");
-        }
+        // Authorize before looking anything up or validating input, so an unprivileged caller always gets the
+        // same refusal and cannot probe term-mark ids or reason handling.
+        TranscriptAccessService.SchoolScope writeScope = access.requirePostingWriteScope(ds, actorUserId);
 
         record MarkRef(long id, long studentId, long schoolId, long gradingPeriodId, String status) {}
         MarkRef mark = JdbcClient.create(ds).sql("""
@@ -192,9 +185,20 @@ public class TranscriptPostingService {
                         rs.getLong("grading_period_id"),
                         rs.getString("status")))
                 .optional()
-                .orElseThrow(() -> new TranscriptNotFoundException("Term mark not found: " + termMarkId));
+                .orElse(null);
+        if (mark == null) {
+            // Only a district-wide actor may learn that an id does not exist; everyone else gets the same
+            // refusal as for a mark at another school.
+            if (writeScope.districtWide()) {
+                throw new TranscriptNotFoundException("Term mark not found: " + termMarkId);
+            }
+            throw new TranscriptAccessDeniedException(
+                    "You do not have permission to post or unlock term marks for this school.");
+        }
 
         access.requireCanPostOrUnlockAtSchool(ds, actorUserId, mark.schoolId());
+
+        String cleanReason = requireUnlockReason(reason);
 
         if (!"posted".equalsIgnoreCase(mark.status())) {
             throw new TranscriptValidationException(
@@ -238,9 +242,10 @@ public class TranscriptPostingService {
                         unlocked_by_user_id = ?,
                         unlock_reason = ?,
                         updated_at = SYSUTCDATETIME()
-                    WHERE id = ?
+                    WHERE id = ? AND (school_id = ? OR (school_id IS NULL AND ? = 1))
                     """)
-                    .params(actorUserId, cleanReason, mark.gradingPeriodId())
+                    .params(actorUserId, cleanReason, mark.gradingPeriodId(), mark.schoolId(),
+                            writeScope.districtWide() ? 1 : 0)
                     .update();
 
             return new UnlockResult(
@@ -261,11 +266,12 @@ public class TranscriptPostingService {
     public int unlockGradingPeriod(
             DataSource ds, long actorUserId, long schoolId, long gradingPeriodId, String reason) {
         Objects.requireNonNull(ds, "ds");
-        String cleanReason = TranscriptDb.clean(reason);
-        if (cleanReason == null) {
-            throw new TranscriptValidationException("An unlock reason is required.");
-        }
+        // Authorize first, then load the period (404) and refuse one owned by another school (403), and only
+        // then look at the reason.
         access.requireCanPostOrUnlockAtSchool(ds, actorUserId, schoolId);
+        GradingPeriodInfo period = loadPeriod(JdbcClient.create(ds), gradingPeriodId);
+        requirePeriodUsableAtSchool(period, schoolId);
+        String cleanReason = requireUnlockReason(reason);
 
         List<Long> postedIds = JdbcClient.create(ds).sql("""
                 SELECT id
@@ -281,7 +287,9 @@ public class TranscriptPostingService {
             unlockTermMark(ds, actorUserId, id, cleanReason);
         }
 
+        // A shared district-wide period (school_id IS NULL) is only reopened by a district-wide caller.
         if (postedIds.isEmpty()) {
+            int districtWide = access.postingWriteScope(ds, actorUserId).districtWide() ? 1 : 0;
             TranscriptDb.audited(ds, actorUserId, () -> {
                 JdbcClient.create(ds).sql("""
                         UPDATE dbo.grading_periods
@@ -290,14 +298,55 @@ public class TranscriptPostingService {
                             unlocked_by_user_id = ?,
                             unlock_reason = ?,
                             updated_at = SYSUTCDATETIME()
-                        WHERE id = ?
+                        WHERE id = ? AND (school_id = ? OR (school_id IS NULL AND ? = 1))
                         """)
-                        .params(actorUserId, cleanReason, gradingPeriodId)
+                        .params(actorUserId, cleanReason, gradingPeriodId, schoolId, districtWide)
                         .update();
                 return null;
             });
         }
         return postedIds.size();
+    }
+
+    private static String requireUnlockReason(String reason) {
+        String cleanReason = TranscriptDb.clean(reason);
+        if (cleanReason == null) {
+            throw new TranscriptValidationException("An unlock reason is required.");
+        }
+        if (cleanReason.length() > MAX_UNLOCK_REASON_LENGTH) {
+            throw new TranscriptValidationException(
+                    "The unlock reason must be " + MAX_UNLOCK_REASON_LENGTH + " characters or fewer.");
+        }
+        return cleanReason;
+    }
+
+    private static GradingPeriodInfo loadPeriod(JdbcClient jdbc, long gradingPeriodId) {
+        return jdbc.sql("""
+                SELECT id, school_year_id, school_id, code, name
+                FROM dbo.grading_periods
+                WHERE id = ?
+                """)
+                .param(gradingPeriodId)
+                .query((rs, n) -> {
+                    // wasNull() answers for the most recent getXxx only, so read it straight after school_id.
+                    long gpSchool = rs.getLong("school_id");
+                    Long owningSchool = rs.wasNull() ? null : gpSchool;
+                    return new GradingPeriodInfo(
+                            rs.getLong("id"),
+                            rs.getLong("school_year_id"),
+                            owningSchool,
+                            rs.getString("code"),
+                            rs.getString("name"));
+                })
+                .optional()
+                .orElseThrow(() -> new TranscriptNotFoundException("Grading period not found: " + gradingPeriodId));
+    }
+
+    /** A school-owned grading period may only be posted or unlocked by (and for) its own school. */
+    private static void requirePeriodUsableAtSchool(GradingPeriodInfo period, long schoolId) {
+        if (period.schoolId() != null && period.schoolId().longValue() != schoolId) {
+            throw new TranscriptAccessDeniedException("This grading period belongs to a different school.");
+        }
     }
 
     // ---- Queries for the posting desk screen --------------------------------------------------------
@@ -439,6 +488,26 @@ public class TranscriptPostingService {
                 JOIN dbo.grading_periods gp ON gp.id = tm.grading_period_id
                 LEFT JOIN dbo.transcript_entries te ON te.term_mark_id = tm.id
                 WHERE tm.school_id = ?
+                  AND (
+                      -- Home-school students only: a visiting center_program student's marks are not this
+                      -- school's to list. Mirrors TranscriptAccessService's home-school predicate.
+                      EXISTS (
+                          SELECT 1 FROM dbo.enrollments e
+                          WHERE e.student_id = tm.student_id
+                            AND e.school_id = tm.school_id
+                            AND e.is_primary = 1
+                            AND e.enrollment_role <> N'center_program')
+                      OR (
+                          NOT EXISTS (
+                              SELECT 1 FROM dbo.enrollments ep
+                              WHERE ep.student_id = tm.student_id AND ep.is_primary = 1)
+                          AND NOT EXISTS (
+                              SELECT 1 FROM dbo.enrollments ec
+                              WHERE ec.student_id = tm.student_id
+                                AND ec.school_id = tm.school_id
+                                AND ec.enrollment_role = N'center_program')
+                          AND st.school_id = tm.school_id)
+                  )
                 """);
         List<Object> params = new ArrayList<>();
         params.add(schoolId);
@@ -482,15 +551,21 @@ public class TranscriptPostingService {
             DataSource ds,
             long actorUserId,
             GradingPeriodInfo period,
+            long schoolId,
             long studentId,
-            List<CandidateTermMark> marks,
             List<GradeBand> scale,
             String retakePolicy) {
         int posted = 0;
         int updated = 0;
         int skippedAmended = 0;
         int skippedNonHs = 0;
+        int marksPosted = 0;
         boolean touchedTranscript = false;
+
+        // Re-read this student's ready marks now that the lock is held, taking row locks so a gradebook
+        // edit or an unlock cannot slip in between the read and the write. Anything that stopped being
+        // ready since the desk's first read is simply not in this list.
+        List<CandidateTermMark> marks = loadCandidateMarks(jdbc, schoolId, period.id(), studentId, true);
 
         for (CandidateTermMark tm : marks) {
             String courseLevel = GradingScaleLoader.courseLevelFromWeightTier(tm.gpaWeightTier());
@@ -505,7 +580,8 @@ public class TranscriptPostingService {
             String normalizedMark = resolved.mark().isEmpty() ? tm.letterGrade().strip() : resolved.mark();
 
             // Mark term_mark posted inside the audited transaction (fires trg_term_marks_record_changes).
-            jdbc.sql("""
+            // The status predicate is the last line of defence: if the row is no longer ready, write nothing.
+            int marksUpdated = jdbc.sql("""
                     UPDATE dbo.term_marks
                     SET letter_grade = ?,
                         gpa_points = ?,
@@ -515,10 +591,14 @@ public class TranscriptPostingService {
                         posted_by_user_id = ?,
                         posted_at = SYSUTCDATETIME(),
                         updated_at = SYSUTCDATETIME()
-                    WHERE id = ?
+                    WHERE id = ? AND status IN (N'draft', N'approved')
                     """)
                     .params(normalizedMark, resolved.gpaPoints(), creditsAttempted, creditsEarned, actorUserId, tm.id())
                     .update();
+            if (marksUpdated == 0) {
+                continue;
+            }
+            marksPosted++;
 
             if (!tm.highSchoolCredit()) {
                 skippedNonHs++;
@@ -564,7 +644,7 @@ public class TranscriptPostingService {
                                 tm.courseCode(),
                                 tm.courseTitle(),
                                 TranscriptDb.text(tm.scedCode()),
-                                TranscriptDb.text(tm.mmcRequirementArea()),
+                                TranscriptDb.text(normalizeSubjectArea(tm.mmcRequirementArea())),
                                 TranscriptDb.text(tm.gradeLevel()),
                                 period.name(),
                                 normalizedMark,
@@ -599,7 +679,7 @@ public class TranscriptPostingService {
                         tm.courseCode(),
                         tm.courseTitle(),
                         TranscriptDb.text(tm.scedCode()),
-                        TranscriptDb.text(tm.mmcRequirementArea()),
+                        TranscriptDb.text(normalizeSubjectArea(tm.mmcRequirementArea())),
                         TranscriptDb.text(tm.gradeLevel()),
                         period.name(),
                         normalizedMark,
@@ -618,10 +698,27 @@ public class TranscriptPostingService {
         if (touchedTranscript) {
             summaryService.recomputeAndPersistRetakeFlags(jdbc, ds, studentId, retakePolicy);
         }
-        return new StudentPostCounts(posted, updated, skippedAmended, skippedNonHs);
+        return new StudentPostCounts(posted, updated, skippedAmended, skippedNonHs, marksPosted);
     }
 
-    private static List<CandidateTermMark> loadCandidateMarks(JdbcClient jdbc, long schoolId, long gradingPeriodId) {
+    private static String normalizeSubjectArea(String area) {
+        String cleaned = TranscriptDb.clean(area);
+        return cleaned == null ? null : cleaned.toLowerCase(java.util.Locale.ROOT);
+    }
+
+    /**
+     * Ready term marks for {@code (schoolId, gradingPeriodId)}, optionally for a single student. With
+     * {@code lockRows} the term_marks rows are taken with {@code UPDLOCK, ROWLOCK} so they are held until the
+     * caller's transaction ends.
+     */
+    private static List<CandidateTermMark> loadCandidateMarks(
+            JdbcClient jdbc, long schoolId, long gradingPeriodId, Long studentId, boolean lockRows) {
+        String studentFilter = studentId != null ? "AND tm.student_id = ?" : "";
+        String hint = lockRows ? "WITH (UPDLOCK, ROWLOCK)" : "";
+        List<Object> params = new ArrayList<>(List.of(schoolId, gradingPeriodId));
+        if (studentId != null) {
+            params.add(studentId);
+        }
         return jdbc.sql("""
                 SELECT tm.id, tm.student_id, tm.section_id, tm.school_year_id, tm.school_id,
                        c.course_code, c.title AS course_title, c.sced_code,
@@ -636,7 +733,7 @@ public class TranscriptPostingService {
                             ORDER BY CASE WHEN e.end_date IS NULL THEN 0 ELSE 1 END, e.id DESC),
                            st.grade_level
                        ) AS grade_level
-                FROM dbo.term_marks tm
+                FROM dbo.term_marks tm %s
                 JOIN dbo.students st ON st.id = tm.student_id
                 JOIN dbo.sections s ON s.id = tm.section_id
                 JOIN dbo.courses c ON c.id = s.course_id
@@ -645,9 +742,10 @@ public class TranscriptPostingService {
                   AND tm.status IN (N'draft', N'approved')
                   AND tm.letter_grade IS NOT NULL
                   AND LEN(LTRIM(RTRIM(tm.letter_grade))) > 0
+                  %s
                 ORDER BY tm.student_id ASC, tm.id ASC
-                """)
-                .params(schoolId, gradingPeriodId)
+                """.formatted(hint, studentFilter))
+                .params(params)
                 .query((rs, n) -> new CandidateTermMark(
                         rs.getLong("id"),
                         rs.getLong("student_id"),

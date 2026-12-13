@@ -16,6 +16,7 @@ import org.hydrogen.core.tenant.TenantDescriptor;
 import org.hydrogen.db.lock.AppLockService;
 import org.hydrogen.db.migration.HydrogenMigrator;
 import org.hydrogen.db.test.SharedSqlServer;
+import org.hydrogen.documents.ReportCardDocument;
 import org.hydrogen.domain.roles.StudentScopeService;
 import org.hydrogen.spi.grading.GraduationAudit;
 import org.junit.jupiter.api.AfterAll;
@@ -363,6 +364,252 @@ class TranscriptServicesTest {
         assertValidPdf(unofficialPdf, "Unofficial Transcript PDF");
         assertValidPdf(reportCardPdf, "Report Card PDF");
         assertThat(officialPdf).isNotEqualTo(unofficialPdf);
+    }
+
+    // ---- M3-3 audit hardening: C1, I1-I8 ------------------------------------------------------------
+
+    @Test
+    void periodGuardsKeepOneSchoolFromTouchingAnotherSchoolsOrSharedPeriods() {
+        long ownedByHome = insertPeriod(homeSchoolId, "AUD-OWN", "Audit Owned");
+        long shared = insertPeriod(null, "AUD-SHR", "Audit Shared");
+        long course = createCourse(homeSchoolId, "AUD-101", "Audit Course", "01003", "ela", "standard", "0.50", true);
+        long student = createHomeStudent("TX-3001", "Audit", "Pupil");
+
+        // C1: another school's registrar cannot unlock or post a period owned by the home school.
+        assertThatThrownBy(() -> postingService.unlockGradingPeriod(
+                ds, otherRegistrarId, otherSchoolId, ownedByHome, "Cross-school attempt"))
+                .isInstanceOf(TranscriptAccessDeniedException.class);
+        assertThatThrownBy(() -> postingService.postTermMarks(ds, otherRegistrarId, otherSchoolId, ownedByHome))
+                .isInstanceOf(TranscriptAccessDeniedException.class);
+        assertThatThrownBy(() -> postingService.unlockGradingPeriod(
+                ds, homeRegistrarId, homeSchoolId, 9_999_999L, "Missing period"))
+                .isInstanceOf(TranscriptNotFoundException.class);
+
+        // I2: no posting rights means the same refusal whatever the input, even with a blank reason.
+        assertThatThrownBy(() -> postingService.unlockGradingPeriod(ds, homeTeacherId, homeSchoolId, ownedByHome, " "))
+                .isInstanceOf(TranscriptAccessDeniedException.class);
+        assertThatThrownBy(() -> postingService.unlockTermMark(ds, homeTeacherId, 9_999_999L, " "))
+                .isInstanceOf(TranscriptAccessDeniedException.class);
+        // A school-scoped registrar cannot tell a missing mark from another school's; a district-wide admin can.
+        assertThatThrownBy(() -> postingService.unlockTermMark(ds, homeRegistrarId, 9_999_999L, "Reason"))
+                .isInstanceOf(TranscriptAccessDeniedException.class);
+        assertThatThrownBy(() -> postingService.unlockTermMark(ds, districtAdminId, 9_999_999L, "Reason"))
+                .isInstanceOf(TranscriptNotFoundException.class);
+
+        // I1: posting a period that has no ready marks must not mark it posted.
+        postingService.postTermMarks(ds, homeRegistrarId, homeSchoolId, ownedByHome);
+        assertThat(periodStatus(ownedByHome)).isEqualTo("open");
+
+        long ownedMark = createTermMark(student, createSection(homeSchoolId, course, "01"), ownedByHome,
+                homeSchoolId, "88.000", "B+", "0.50", "approved", "Owned");
+        postingService.postTermMarks(ds, homeRegistrarId, homeSchoolId, ownedByHome);
+        assertThat(periodStatus(ownedByHome)).isEqualTo("posted");
+
+        // I7: the unlock reason is capped at the column width, on both unlock paths.
+        String tooLong = "x".repeat(501);
+        assertThatThrownBy(() -> postingService.unlockGradingPeriod(
+                ds, homeRegistrarId, homeSchoolId, ownedByHome, tooLong))
+                .isInstanceOf(TranscriptValidationException.class)
+                .hasMessageContaining("500");
+        assertThatThrownBy(() -> postingService.unlockTermMark(ds, homeRegistrarId, ownedMark, tooLong))
+                .isInstanceOf(TranscriptValidationException.class)
+                .hasMessageContaining("500");
+        assertThat(periodStatus(ownedByHome)).isEqualTo("posted");
+        assertThat(postingService.unlockGradingPeriod(
+                ds, homeRegistrarId, homeSchoolId, ownedByHome, "y".repeat(500))).isEqualTo(1);
+        assertThat(periodStatus(ownedByHome)).isEqualTo("open");
+
+        // I1: a shared district-wide period (school_id IS NULL) is never flipped by one school's post or unlock.
+        long sharedMark = createTermMark(student, createSection(homeSchoolId, course, "02"), shared,
+                homeSchoolId, "91.000", "A-", "0.50", "approved", "Shared");
+        PostingResult sharedPost = postingService.postTermMarks(ds, homeRegistrarId, homeSchoolId, shared);
+        assertThat(sharedPost.postedCount()).isEqualTo(1);
+        assertThat(termMarkStatus(sharedMark)).isEqualTo("posted");
+        assertThat(periodStatus(shared)).isEqualTo("open");
+        assertThat(periodColumnIsNull(shared, "posted_at")).isTrue();
+
+        assertThat(postingService.unlockGradingPeriod(
+                ds, homeRegistrarId, homeSchoolId, shared, "Shared period fix")).isEqualTo(1);
+        assertThat(termMarkStatus(sharedMark)).isEqualTo("draft");
+        assertThat(periodColumnIsNull(shared, "unlock_reason")).isTrue();
+        // An empty shared period is left alone too.
+        postingService.unlockGradingPeriod(ds, homeRegistrarId, homeSchoolId, shared, "Nothing posted now");
+        assertThat(periodColumnIsNull(shared, "unlocked_at")).isTrue();
+
+        // A district-wide caller may move a shared period, but still only once a mark was actually posted.
+        long emptyShared = insertPeriod(null, "AUD-SH2", "Audit Shared Empty");
+        postingService.postTermMarks(ds, districtAdminId, homeSchoolId, emptyShared);
+        assertThat(periodStatus(emptyShared)).isEqualTo("open");
+
+        postingService.postTermMarks(ds, districtAdminId, homeSchoolId, shared);
+        assertThat(termMarkStatus(sharedMark)).isEqualTo("posted");
+        assertThat(periodStatus(shared)).isEqualTo("posted");
+        postingService.unlockGradingPeriod(ds, districtAdminId, homeSchoolId, shared, "District admin reopen");
+        assertThat(periodStatus(shared)).isEqualTo("open");
+        assertThat(periodColumnIsNull(shared, "unlock_reason")).isFalse();
+    }
+
+    @Test
+    void amendmentRejectsUnknownGradesAndEarnedAboveAttemptedAndNormalisesSubjectArea() {
+        long gp = insertPeriod(homeSchoolId, "AUD-AMD", "Audit Amend");
+        long course = createCourse(homeSchoolId, "AUD-201", "Audit Amend Course", "02052", "math", "standard", "0.50", true);
+        long student = createHomeStudent("TX-3002", "Amend", "Pupil");
+        createTermMark(student, createSection(homeSchoolId, course, "01"), gp, homeSchoolId,
+                "85.000", "B", "0.50", "approved", "Amend me");
+        postingService.postTermMarks(ds, homeRegistrarId, homeSchoolId, gp);
+        long entryId = jdbc.sql("SELECT id FROM dbo.transcript_entries WHERE student_id = ?")
+                .param(student).query(Long.class).single();
+
+        // I6: a grade that is neither on the scale nor a recognised special code is refused.
+        for (String bad : List.of("AA", "B++", "Z", "A+")) {
+            assertThatThrownBy(() -> amendmentService.amendEntry(
+                    ds, homeRegistrarId, student, entryId,
+                    AmendEntryCommand.ofGradeChange(bad, new BigDecimal("90.000"), "Bad grade " + bad)))
+                    .as("grade " + bad)
+                    .isInstanceOf(TranscriptValidationException.class)
+                    .hasMessageContaining("grading scale");
+        }
+
+        // I5: credits earned can never exceed credits attempted, whether or not attempted is also supplied.
+        AmendEntryCommand earnedOnly = new AmendEntryCommand(
+                null, null, null, new BigDecimal("0.75"), null, null, null, null, null, null, null, "Too many earned");
+        assertThatThrownBy(() -> amendmentService.amendEntry(ds, homeRegistrarId, student, entryId, earnedOnly))
+                .isInstanceOf(TranscriptValidationException.class)
+                .hasMessageContaining("cannot exceed");
+        AmendEntryCommand both = new AmendEntryCommand(
+                null, null, new BigDecimal("0.50"), new BigDecimal("1.00"), null, null, null, null, null, null, null,
+                "Too many earned");
+        assertThatThrownBy(() -> amendmentService.amendEntry(ds, homeRegistrarId, student, entryId, both))
+                .isInstanceOf(TranscriptValidationException.class)
+                .hasMessageContaining("cannot exceed");
+        assertThat(jdbc.sql("SELECT status FROM dbo.transcript_entries WHERE id = ?")
+                .param(entryId).query(String.class).single()).isEqualTo("posted");
+
+        // A valid special code and a mixed-case subject area go through; the area is stored lower-case.
+        AmendEntryCommand area = new AmendEntryCommand(
+                "b+", null, null, null, null, "  MATH ", null, null, null, null, null, "Fix subject area");
+        amendmentService.amendEntry(ds, homeRegistrarId, student, entryId, area);
+        assertThat(jdbc.sql("SELECT subject_area FROM dbo.transcript_entries WHERE id = ?")
+                .param(entryId).query(String.class).single()).isEqualTo("math");
+        assertThat(jdbc.sql("SELECT letter_grade FROM dbo.transcript_entries WHERE id = ?")
+                .param(entryId).query(String.class).single()).isEqualTo("B+");
+    }
+
+    @Test
+    void retakeExcludedColumnTracksTheGpaExclusionGpaCalculatorApplies() {
+        long gpA = insertPeriod(homeSchoolId, "AUD-RT1", "Audit Retake One");
+        long gpB = insertPeriod(homeSchoolId, "AUD-RT2", "Audit Retake Two");
+        long course = createCourse(homeSchoolId, "AUD-RTK", "Audit Retake Course", "02052", "math", "standard", "0.50", true);
+        long student = createHomeStudent("TX-3003", "Retake", "Pupil");
+        // Two passing attempts of one 0.50-credit course: under keep_both_single_credit the second earns no
+        // extra credit but both still count in the GPA.
+        createTermMark(student, createSection(homeSchoolId, course, "01"), gpA, homeSchoolId,
+                "85.000", "B", "0.50", "approved", "First");
+        createTermMark(student, createSection(homeSchoolId, course, "02"), gpB, homeSchoolId,
+                "95.000", "A", "0.50", "approved", "Second");
+        postingService.postTermMarks(ds, homeRegistrarId, homeSchoolId, gpA);
+        postingService.postTermMarks(ds, homeRegistrarId, homeSchoolId, gpB);
+
+        TranscriptSummary summary = summaryService.summarize(ds, student);
+        assertThat(summary.entries()).hasSize(2);
+        assertThat(summary.entries()).anyMatch(TranscriptEntryRecord::retakeExcludedFromCredit);
+        assertThat(summary.entries()).noneMatch(TranscriptEntryRecord::retakeExcludedFromGpa);
+        assertThat(summary.gpa().unweightedGpa()).isEqualByComparingTo("3.500");
+
+        for (TranscriptEntryRecord entry : summary.entries()) {
+            boolean persisted = jdbc.sql("SELECT retake_excluded FROM dbo.transcript_entries WHERE id = ?")
+                    .param(entry.id()).query(Boolean.class).single();
+            // reporting.gpa_summary_v drops retake_excluded rows from the GPA, so it must match GpaCalculator.
+            assertThat(persisted).as("retake_excluded for entry " + entry.id())
+                    .isEqualTo(entry.retakeExcludedFromGpa());
+        }
+    }
+
+    @Test
+    void reportCardNeverPrintsDraftTeacherGrades() {
+        long gp = insertPeriod(homeSchoolId, "AUD-RC", "Audit Report Card");
+        long approvedCourse = createCourse(homeSchoolId, "RC-APPROVED", "Approved Course", "01003", "ela", "standard", "0.50", true);
+        long draftCourse = createCourse(homeSchoolId, "RC-DRAFT", "Draft Course", "02052", "math", "standard", "0.50", true);
+        long postedCourse = createCourse(homeSchoolId, "RC-POSTED", "Posted Course", "03051", "science", "standard", "0.50", true);
+        long student = createHomeStudent("TX-3004", "Report", "Pupil");
+        createTermMark(student, createSection(homeSchoolId, approvedCourse, "01"), gp, homeSchoolId,
+                "90.000", "A-", "0.50", "approved", "Approved");
+        createTermMark(student, createSection(homeSchoolId, draftCourse, "01"), gp, homeSchoolId,
+                "55.000", "E", "0.50", "draft", "Still a draft");
+        createTermMark(student, createSection(homeSchoolId, postedCourse, "01"), gp, homeSchoolId,
+                "80.000", "B-", "0.50", "posted", "Posted");
+
+        ReportCardDocument forPeriod = pdfService.buildReportCardDocument(ds, student, gp, LocalDate.of(2027, 1, 25));
+        assertThat(forPeriod.courses()).extracting(ReportCardDocument.CourseGradeRow::courseCode)
+                .containsExactlyInAnyOrder("RC-APPROVED", "RC-POSTED");
+
+        // The default (latest-period) lookup applies the same filter.
+        ReportCardDocument latest = pdfService.buildReportCardDocument(ds, student, null, LocalDate.of(2027, 1, 25));
+        assertThat(latest.courses()).extracting(ReportCardDocument.CourseGradeRow::courseCode)
+                .doesNotContain("RC-DRAFT");
+        assertValidPdf(pdfService.renderReportCardPdf(ds, student, gp, LocalDate.of(2027, 1, 25)), "Draft-free Report Card PDF");
+    }
+
+    @Test
+    void postingDeskListsOnlyHomeSchoolStudentsAndNeedsASchoolWidePermission() {
+        long gp = insertPeriod(homeSchoolId, "AUD-DESK", "Audit Desk");
+        long course = createCourse(homeSchoolId, "DESK-101", "Desk Course", "01003", "ela", "standard", "0.50", true);
+        long section = createSection(homeSchoolId, course, "01");
+        long homeStudent = createHomeStudent("TX-3005", "Home", "Pupil");
+        long visitor = insert("INSERT INTO dbo.students (school_id, sis_id, first_name, last_name, grade_level, status) "
+                + "VALUES (" + otherSchoolId + ", N'TX-3006', N'Visiting', N'Pupil', N'11', N'active')");
+        execute("INSERT INTO dbo.enrollments (student_id, school_id, school_year_id, grade_level, start_date, fte, enrollment_role, is_primary) VALUES "
+                + "(" + visitor + ", " + otherSchoolId + ", " + schoolYearId + ", N'11', '2026-08-25', 0.50, N'home', 1), "
+                + "(" + visitor + ", " + homeSchoolId + ", " + schoolYearId + ", N'11', '2026-08-25', 0.50, N'center_program', 0)");
+        createTermMark(homeStudent, section, gp, homeSchoolId, "90.000", "A-", "0.50", "approved", "Home");
+        createTermMark(visitor, section, gp, homeSchoolId, "90.000", "A-", "0.50", "approved", "Visiting");
+
+        List<TermMarkPostingRow> rows = postingService.listTermMarks(ds, homeRegistrarId, homeSchoolId, gp);
+        assertThat(rows).extracting(TermMarkPostingRow::studentId).containsExactly(homeStudent);
+
+        // transcripts.desk alone (a counselor's menu entry) does not open the school-wide list.
+        long counselorId = createUserWithRole("counselor.home@tx.test", "Home Counselor", "counselor", homeSchoolId);
+        assertThat(access.canViewPostingDesk(ds, counselorId)).isFalse();
+        assertThat(postingService.listTermMarks(ds, counselorId, homeSchoolId, gp)).isEmpty();
+        assertThat(access.canViewPostingDesk(ds, homeRegistrarId)).isTrue();
+    }
+
+    // -------------------------------------------------------------------------------------------------
+
+    private static long insertPeriod(Long schoolId, String code, String name) {
+        return jdbc.sql("""
+                INSERT INTO dbo.grading_periods (school_year_id, school_id, term_id, code, name, starts_on, ends_on)
+                VALUES (?, ?, ?, ?, ?, '2026-08-25', '2027-01-22');
+                SELECT CAST(SCOPE_IDENTITY() AS BIGINT)
+                """)
+                .params(schoolYearId, TranscriptDb.bigint(schoolId), termS1Id, code, name)
+                .query(Long.class)
+                .single();
+    }
+
+    private static long createHomeStudent(String sisId, String first, String last) {
+        long id = insert("INSERT INTO dbo.students (school_id, sis_id, first_name, last_name, grade_level, status) "
+                + "VALUES (" + homeSchoolId + ", N'" + sisId + "', N'" + first + "', N'" + last + "', N'11', N'active')");
+        execute("INSERT INTO dbo.enrollments (student_id, school_id, school_year_id, grade_level, start_date, fte, enrollment_role, is_primary) VALUES "
+                + "(" + id + ", " + homeSchoolId + ", " + schoolYearId + ", N'11', '2026-08-25', 1.00, N'home', 1)");
+        return id;
+    }
+
+    private static String periodStatus(long gradingPeriodId) {
+        return jdbc.sql("SELECT status FROM dbo.grading_periods WHERE id = ?")
+                .param(gradingPeriodId).query(String.class).single();
+    }
+
+    /** Whether {@code column} of the grading period is NULL; {@code column} is a literal from this test. */
+    private static boolean periodColumnIsNull(long gradingPeriodId, String column) {
+        Integer n = jdbc.sql("SELECT COUNT(*) FROM dbo.grading_periods WHERE id = ? AND " + column + " IS NULL")
+                .param(gradingPeriodId).query(Integer.class).single();
+        return n != null && n == 1;
+    }
+
+    private static String termMarkStatus(long termMarkId) {
+        return jdbc.sql("SELECT status FROM dbo.term_marks WHERE id = ?")
+                .param(termMarkId).query(String.class).single();
     }
 
     private static void assertValidPdf(byte[] bytes, String label) {

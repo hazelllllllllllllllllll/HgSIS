@@ -10,6 +10,7 @@ import java.util.Map;
 import javax.sql.DataSource;
 import org.hydrogen.core.role.ConditionalOnHydrogenRole;
 import org.hydrogen.core.role.HydrogenRole;
+import org.hydrogen.db.lock.AppLockService.LockNotAcquiredException;
 import org.hydrogen.domain.auth.AuthUser;
 import org.hydrogen.domain.enrollment.Student;
 import org.hydrogen.domain.enrollment.StudentService;
@@ -23,6 +24,7 @@ import org.hydrogen.domain.grading.transcript.TranscriptAmendmentService;
 import org.hydrogen.domain.grading.transcript.TranscriptNotFoundException;
 import org.hydrogen.domain.grading.transcript.TranscriptPdfService;
 import org.hydrogen.domain.grading.transcript.TranscriptPostingService;
+import org.hydrogen.domain.grading.transcript.TranscriptRenderException;
 import org.hydrogen.domain.grading.transcript.TranscriptSummary;
 import org.hydrogen.domain.grading.transcript.TranscriptSummaryService;
 import org.hydrogen.domain.grading.transcript.TranscriptValidationException;
@@ -54,6 +56,9 @@ import org.springframework.web.servlet.ModelAndView;
 @ConditionalOnHydrogenRole(HydrogenRole.WEB)
 @AuditsStudentAccess(action = "viewed_student_transcript")
 public class StudentTranscriptsController {
+
+    private static final String BUSY_MESSAGE =
+            "Another change to this student's transcript is in progress. Try again in a moment.";
 
     private final TranscriptWeb web;
     private final StudentService students;
@@ -155,6 +160,8 @@ public class StudentTranscriptsController {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, e.getMessage());
         } catch (TranscriptAccessDeniedException e) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, e.getMessage());
+        } catch (LockNotAcquiredException e) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, BUSY_MESSAGE);
         } catch (TranscriptValidationException | IllegalArgumentException e) {
             return web.refused(
                     "transcripts/student_tab",
@@ -193,14 +200,21 @@ public class StudentTranscriptsController {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
 
         String registrarName = resolveActorDisplayName(ds, actor);
-        byte[] pdfBytes = pdfService.renderTranscriptPdf(ds, studentId, official, registrarName, LocalDate.now());
-        String filename = "transcript-" + TranscriptWeb.safeFilenamePart(student.sisId(), studentId) + ".pdf";
-        return ResponseEntity.ok()
-                .contentType(MediaType.APPLICATION_PDF)
-                .header(HttpHeaders.CONTENT_DISPOSITION, "inline; filename=\"" + filename + "\"")
-                .header(HttpHeaders.CACHE_CONTROL, "private, no-store")
-                .header(HttpHeaders.VARY, "Cookie")
-                .body(pdfBytes);
+        try {
+            byte[] pdfBytes = pdfService.renderTranscriptPdf(
+                    ds, studentId, official, registrarName, LocalDate.now(TranscriptPdfService.DISTRICT_ZONE));
+            String filename = "transcript-" + TranscriptWeb.safeFilenamePart(student.sisId(), studentId) + ".pdf";
+            return ResponseEntity.ok()
+                    .contentType(MediaType.APPLICATION_PDF)
+                    .header(HttpHeaders.CONTENT_DISPOSITION, "inline; filename=\"" + filename + "\"")
+                    .header(HttpHeaders.CACHE_CONTROL, "private, no-store")
+                    .header(HttpHeaders.VARY, "Cookie")
+                    .body(pdfBytes);
+        } catch (TranscriptNotFoundException e) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, e.getMessage());
+        } catch (TranscriptRenderException e) {
+            throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, e.getMessage());
+        }
     }
 
     // ---- Term Report Card PDF -----------------------------------------------------------------------
@@ -220,7 +234,8 @@ public class StudentTranscriptsController {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
 
         try {
-            byte[] pdfBytes = pdfService.renderReportCardPdf(ds, studentId, gradingPeriodId, LocalDate.now());
+            byte[] pdfBytes = pdfService.renderReportCardPdf(
+                    ds, studentId, gradingPeriodId, LocalDate.now(TranscriptPdfService.DISTRICT_ZONE));
             String filename = "report-card-" + TranscriptWeb.safeFilenamePart(student.sisId(), studentId) + ".pdf";
             return ResponseEntity.ok()
                     .contentType(MediaType.APPLICATION_PDF)
@@ -230,6 +245,8 @@ public class StudentTranscriptsController {
                     .body(pdfBytes);
         } catch (TranscriptNotFoundException e) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, e.getMessage());
+        } catch (TranscriptRenderException e) {
+            throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, e.getMessage());
         }
     }
 
@@ -275,7 +292,15 @@ public class StudentTranscriptsController {
         long actor = TranscriptWeb.actor(request);
         DataSource ds = web.ds();
 
+        // Authorize before parsing, looking anything up or validating the reason, so a caller with no
+        // posting rights always gets 403 and never a 404 or 422 that would reveal what exists.
+        if (!access.postingWriteScope(ds, actor).hasAny()) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        }
         Long schoolId = TranscriptWeb.parseLongOrNull(schoolIdParam);
+        if (schoolId != null && !access.canPostOrUnlockAtSchool(ds, actor, schoolId)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        }
         Long gradingPeriodId = TranscriptWeb.parseLongOrNull(gradingPeriodIdParam);
         Long termMarkId = TranscriptWeb.parseLongOrNull(termMarkIdParam);
         String normalizedAction = action == null ? "post" : action.trim().toLowerCase(Locale.ROOT);
@@ -318,6 +343,8 @@ public class StudentTranscriptsController {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, e.getMessage());
         } catch (TranscriptNotFoundException e) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, e.getMessage());
+        } catch (LockNotAcquiredException e) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, BUSY_MESSAGE);
         } catch (TranscriptValidationException e) {
             return web.refused(
                     "transcripts/posting",

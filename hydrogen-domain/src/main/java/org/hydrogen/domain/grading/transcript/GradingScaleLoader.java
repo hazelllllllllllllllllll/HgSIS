@@ -29,6 +29,12 @@ public final class GradingScaleLoader {
     public static final Set<String> VALID_MMC_AREAS = Set.of(
             "ela", "math", "science", "social_studies", "world_language", "vp_arts", "pe_health", "elective");
 
+    /**
+     * Non-GPA and failing marks accepted on a transcript besides the bands of the active scale
+     * (pass, credit, withdrawn, withdrawn-passing, incomplete, no credit, and the two failing spellings).
+     */
+    public static final Set<String> SPECIAL_MARKS = Set.of("P", "CR", "W", "WP", "I", "NC", "F", "E");
+
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
     private static final List<GradeBand> DEFAULT_MICHIGAN_SCALE = List.of(
@@ -49,6 +55,19 @@ public final class GradingScaleLoader {
 
     public static List<GradeBand> defaultMichiganScale() {
         return DEFAULT_MICHIGAN_SCALE;
+    }
+
+    /** Whether {@code letter} is a band of {@code scale} or one of {@link #SPECIAL_MARKS} (case-insensitive). */
+    public static boolean isRecognizedMark(String letter, List<GradeBand> scale) {
+        if (letter == null) {
+            return false;
+        }
+        String normalised = letter.strip().toUpperCase(Locale.ROOT);
+        if (normalised.isEmpty()) {
+            return false;
+        }
+        return SPECIAL_MARKS.contains(normalised)
+                || scale.stream().anyMatch(b -> b.letter().strip().toUpperCase(Locale.ROOT).equals(normalised));
     }
 
     /**

@@ -87,10 +87,15 @@ public class TranscriptAccessService {
         return canAmendStudentTranscript(ds, userId, studentId);
     }
 
-    /** Schools where {@code userId} may open the Term Marks Posting desk. */
+    /**
+     * Schools where {@code userId} may open the Term Marks Posting desk. The desk lists every student's marks
+     * at a school, so it needs a school-wide permission; the bare {@code transcripts.desk} menu permission
+     * (which only shows the menu entry, e.g. to a counselor with a caseload) is not enough.
+     */
     public SchoolScope postingViewScope(DataSource ds, long userId) {
         return schoolScopeForPermissions(
-                ds, userId, List.of(PERM_TRANSCRIPTS_DESK, PERM_TRANSCRIPTS_DESK_SCHOOL_WIDE, PERM_TRANSCRIPTS_EDIT));
+                ds, userId,
+                List.of(PERM_TRANSCRIPTS_DESK_SCHOOL_WIDE, PERM_TRANSCRIPTS_VIEW_SCHOOL, PERM_TRANSCRIPTS_EDIT));
     }
 
     /** Schools where {@code userId} may post term marks or perform controlled unlocks. */
@@ -118,6 +123,19 @@ public class TranscriptAccessService {
             throw new TranscriptAccessDeniedException(
                     "You do not have permission to amend this student's transcript.");
         }
+    }
+
+    /**
+     * Refuses {@code userId} unless they may post or unlock at <em>some</em> school, and returns that scope.
+     * Run before any lookup or input validation so an unprivileged caller always gets the same refusal.
+     */
+    public SchoolScope requirePostingWriteScope(DataSource ds, long userId) {
+        SchoolScope scope = postingWriteScope(ds, userId);
+        if (!scope.hasAny()) {
+            throw new TranscriptAccessDeniedException(
+                    "You do not have permission to post or unlock term marks.");
+        }
+        return scope;
     }
 
     public void requireCanPostOrUnlockAtSchool(DataSource ds, long userId, long schoolId) {

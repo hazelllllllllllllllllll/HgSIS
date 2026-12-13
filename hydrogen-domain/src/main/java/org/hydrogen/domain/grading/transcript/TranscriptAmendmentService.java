@@ -122,7 +122,10 @@ public class TranscriptAmendmentService {
                 throw new TranscriptValidationException("Course title cannot be blank.");
             }
             String newScedCode = command.scedCode() != null ? TranscriptDb.clean(command.scedCode()) : prior.scedCode();
-            String newSubjectArea = command.subjectArea() != null ? TranscriptDb.clean(command.subjectArea()) : prior.subjectArea();
+            // The MMC area keys are lower-case; normalise before persisting so the audit and views agree.
+            String newSubjectArea = command.subjectArea() != null
+                    ? lowerOrNull(TranscriptDb.clean(command.subjectArea()))
+                    : lowerOrNull(prior.subjectArea());
             String newGradeLevel = command.gradeLevel() != null ? TranscriptDb.clean(command.gradeLevel()) : prior.gradeLevel();
             String newTermLabel = command.termLabel() != null ? TranscriptDb.clean(command.termLabel()) : prior.termLabel();
             if (newTermLabel == null) {
@@ -138,6 +141,13 @@ public class TranscriptAmendmentService {
             if (requestedLetter.isEmpty() || requestedLetter.length() > 10) {
                 throw new TranscriptValidationException("Letter grade must be between 1 and 10 characters.");
             }
+            List<GradeBand> scale = GradingScaleLoader.loadDefaultScale(ds, prior.schoolId());
+            // Only a grade the registrar typed is checked; an unrelated amendment must not trip over a
+            // legacy mark already on the row.
+            if (command.letterGrade() != null && !GradingScaleLoader.isRecognizedMark(requestedLetter, scale)) {
+                throw new TranscriptValidationException(
+                        "Letter grade " + requestedLetter + " is not on this school's grading scale.");
+            }
 
             BigDecimal newPercentage = command.percentage() != null
                     ? command.percentage().setScale(3, RoundingMode.HALF_UP)
@@ -145,6 +155,11 @@ public class TranscriptAmendmentService {
             BigDecimal newAttempted = command.creditsAttempted() != null
                     ? command.creditsAttempted().setScale(2, RoundingMode.HALF_UP)
                     : prior.creditsAttempted().setScale(2, RoundingMode.HALF_UP);
+            // Compare against the attempted credits that will actually be stored, which may be the prior
+            // value when the command only supplies credits earned.
+            if (command.creditsEarned() != null && command.creditsEarned().compareTo(newAttempted) > 0) {
+                throw new TranscriptValidationException("Credits earned cannot exceed credits attempted.");
+            }
 
             boolean gradeOrCreditChanged = !requestedLetter.equalsIgnoreCase(prior.letterGrade())
                     || !newCourseLevel.equalsIgnoreCase(prior.courseLevel())
@@ -157,7 +172,6 @@ public class TranscriptAmendmentService {
             BigDecimal newEarned = prior.creditsEarned().setScale(2, RoundingMode.HALF_UP);
 
             if (gradeOrCreditChanged) {
-                List<GradeBand> scale = GradingScaleLoader.loadDefaultScale(ds, prior.schoolId());
                 String weightTier = GradingScaleLoader.weightTierFromCourseLevel(newCourseLevel);
                 MarkResolver.ResolvedMark resolved = MarkResolver.resolve(
                         requestedLetter, weightTier, "completed", scale, GradingScaleLoader.WEIGHTING);
@@ -266,6 +280,10 @@ public class TranscriptAmendmentService {
         });
     }
 
+    private static String lowerOrNull(String value) {
+        return value == null ? null : value.strip().toLowerCase(Locale.ROOT);
+    }
+
     private static void validateCommandValues(AmendEntryCommand cmd) {
         if (cmd.percentage() != null
                 && (cmd.percentage().signum() < 0 || cmd.percentage().compareTo(MAX_PERCENT) > 0)) {
@@ -278,6 +296,10 @@ public class TranscriptAmendmentService {
         if (cmd.creditsEarned() != null
                 && (cmd.creditsEarned().signum() < 0 || cmd.creditsEarned().compareTo(MAX_CREDITS) > 0)) {
             throw new TranscriptValidationException("Credits earned must be between 0 and 99.99.");
+        }
+        if (cmd.creditsAttempted() != null && cmd.creditsEarned() != null
+                && cmd.creditsEarned().compareTo(cmd.creditsAttempted()) > 0) {
+            throw new TranscriptValidationException("Credits earned cannot exceed credits attempted.");
         }
         if (cmd.courseLevel() != null) {
             String lvl = cmd.courseLevel().strip().toLowerCase(Locale.ROOT);
