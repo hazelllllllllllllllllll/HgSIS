@@ -34,6 +34,7 @@ import org.hydrogen.webhooks.delivery.OutboundWebhook;
 import org.hydrogen.webhooks.delivery.RetryBackoffPolicy;
 import org.hydrogen.webhooks.delivery.RetryBackoffPolicy.Action;
 import org.hydrogen.webhooks.delivery.SigningSecret;
+import org.hydrogen.webhooks.delivery.TestEgressPolicies;
 import org.hydrogen.webhooks.delivery.ValidatedTarget;
 import org.hydrogen.webhooks.delivery.WebhookEgressPolicy;
 import org.hydrogen.webhooks.delivery.WebhookSigner;
@@ -241,7 +242,7 @@ class WebhookSsrfAndSigningTest {
             assertThat(production.isAllowed("http://127.0.0.1:" + port + "/")).isFalse();
             assertThat(production.isAllowed("https://127.0.0.1:" + port + "/")).isFalse();
 
-            WebhookUrlGuard test = new WebhookUrlGuard(WebhookEgressPolicy.loopbackHttpForTests(port), FAKE_DNS);
+            WebhookUrlGuard test = new WebhookUrlGuard(TestEgressPolicies.loopbackHttpForTests(port), FAKE_DNS);
             assertThat(test.validate("http://127.0.0.1:" + port + "/hook").port()).isEqualTo(port);
             assertThat(test.isAllowed("http://[::1]:" + port + "/hook")).isTrue();
             // Only that one port, only loopback, and only loopback: nothing else is relaxed.
@@ -258,8 +259,10 @@ class WebhookSsrfAndSigningTest {
             assertThat(test.isAllowed("https://hooks.example.com:" + port + "/")).isFalse();
             assertThat(test.isAllowed("https://8.8.8.8:" + port + "/")).isFalse();
             assertThat(test.isAllowed("https://mixed.attacker.example:" + port + "/")).isFalse();
-            assertThat(test.isAllowed("https://127.0.0.1:" + port + "/")).isTrue();
-            assertThatThrownBy(() -> WebhookEgressPolicy.loopbackHttpForTests(0)).isInstanceOf(IllegalArgumentException.class);
+            // The opt-in is http-only: https to loopback stays blocked on every port.
+            assertThat(test.isAllowed("https://127.0.0.1:" + port + "/")).isFalse();
+            assertThat(test.isAllowed("https://[::1]:" + port + "/")).isFalse();
+            assertThatThrownBy(() -> TestEgressPolicies.loopbackHttpForTests(0)).isInstanceOf(IllegalArgumentException.class);
         }
     }
 
@@ -520,7 +523,7 @@ class WebhookSsrfAndSigningTest {
         }
 
         private HttpWebhookDispatcher dispatcherFor(int allowedLoopbackPort) {
-            var guard = new WebhookUrlGuard(WebhookEgressPolicy.loopbackHttpForTests(allowedLoopbackPort), FAKE_DNS);
+            var guard = new WebhookUrlGuard(TestEgressPolicies.loopbackHttpForTests(allowedLoopbackPort), FAKE_DNS);
             return new HttpWebhookDispatcher(guard, CLOCK,
                     new HttpWebhookDispatcher.Config(Duration.ofSeconds(2), Duration.ofSeconds(1), Duration.ofSeconds(3)));
         }
@@ -676,7 +679,7 @@ class WebhookSsrfAndSigningTest {
         @Test
         void trickledBodyIsCutOffByOurOwnTotalDeadlineNotTheRequestTimeout() {
             // requestTimeout deliberately far longer than totalTimeout, so only the total deadline can end this.
-            var guard = new WebhookUrlGuard(WebhookEgressPolicy.loopbackHttpForTests(port), FAKE_DNS);
+            var guard = new WebhookUrlGuard(TestEgressPolicies.loopbackHttpForTests(port), FAKE_DNS);
             try (HttpWebhookDispatcher slow = new HttpWebhookDispatcher(guard, CLOCK,
                     new HttpWebhookDispatcher.Config(Duration.ofSeconds(2), Duration.ofSeconds(30), Duration.ofSeconds(2)))) {
                 long started = System.nanoTime();

@@ -6,9 +6,11 @@ import java.util.Set;
 /**
  * Which destinations a webhook may reach. {@link #production()} allows HTTPS on port 443 to public addresses only.
  *
- * <p>The sole relaxation is {@link #loopbackHttpForTests(int)}: it additionally permits plain {@code http} to a
- * <em>loopback</em> address on exactly one port, so a unit test can run a local server. It never relaxes anything
- * for private, link-local, metadata or other ranges, and no factory other than that one enables it.
+ * <p>The sole relaxation is reachable only through the package-private {@link #withLoopbackHttpTestPort(int)}, which
+ * the {@code testFixtures} source set wraps; nothing in the main jar exposes it. It permits plain {@code http} on
+ * exactly one port to a host whose <em>every</em> answer is loopback, so a unit test can run a local server. It
+ * never admits {@code https} to loopback, never admits a mixed loopback/public answer, and never relaxes anything for
+ * private, link-local, metadata or other ranges.
  */
 public final class WebhookEgressPolicy {
 
@@ -24,8 +26,8 @@ public final class WebhookEgressPolicy {
         return new WebhookEgressPolicy(Set.of(443), 0);
     }
 
-    /** TEST ONLY. Allows {@code http://<loopback>:port}; everything else behaves as in production. */
-    public static WebhookEgressPolicy loopbackHttpForTests(int port) {
+    /** TEST ONLY, package-private: wrapped by {@code TestEgressPolicies} in testFixtures. */
+    static WebhookEgressPolicy withLoopbackHttpTestPort(int port) {
         if (port < 1 || port > 65535) {
             throw new IllegalArgumentException("port out of range");
         }
@@ -46,13 +48,9 @@ public final class WebhookEgressPolicy {
         return allowedPorts.contains(port);
     }
 
-    /** True only for the test-only loopback relaxation and only on its single port. */
-    boolean isLoopbackTestTarget(int port) {
+    /** True only for plain {@code http} on the test-only loopback port; {@code https} never qualifies. */
+    boolean admitsLoopbackHttp(int port) {
         return loopbackHttpTestPort != 0 && port == loopbackHttpTestPort;
-    }
-
-    boolean loopbackTestEnabled() {
-        return loopbackHttpTestPort != 0;
     }
 
     @Override

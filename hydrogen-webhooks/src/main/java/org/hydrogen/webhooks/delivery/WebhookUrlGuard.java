@@ -60,11 +60,12 @@ public final class WebhookUrlGuard {
         if (port < 1 || port > 65535) {
             throw reject(WebhookUrlRejectedException.Reason.PORT_NOT_ALLOWED);
         }
-        boolean loopbackTestTarget = policy.isLoopbackTestTarget(port);
-        if (http && !loopbackTestTarget) {
+        // Plain http exists only for the test-only loopback relaxation, and only on its one port.
+        boolean loopbackHttp = http && policy.admitsLoopbackHttp(port);
+        if (http && !loopbackHttp) {
             throw reject(WebhookUrlRejectedException.Reason.SCHEME_NOT_HTTPS);
         }
-        if (!policy.isAllowedPort(port) && !loopbackTestTarget) {
+        if (https && !policy.isAllowedPort(port)) {
             throw reject(WebhookUrlRejectedException.Reason.PORT_NOT_ALLOWED);
         }
 
@@ -74,21 +75,12 @@ public final class WebhookUrlGuard {
         }
         List<InetAddress> addresses = addressesFor(rawHost);
 
-        boolean allLoopback = true;
+        // https: every answer public. Test-only http: every answer loopback. Nothing mixes the two.
+        IpClassifier.Category required = loopbackHttp ? IpClassifier.Category.LOOPBACK : IpClassifier.Category.PUBLIC;
         for (InetAddress address : addresses) {
-            IpClassifier.Category category = IpClassifier.classify(address);
-            if (category == IpClassifier.Category.LOOPBACK && loopbackTestTarget) {
-                continue;
-            }
-            allLoopback = false;
-            if (category != IpClassifier.Category.PUBLIC) {
+            if (IpClassifier.classify(address) != required) {
                 throw reject(WebhookUrlRejectedException.Reason.BLOCKED_ADDRESS);
             }
-        }
-        // The test opt-in may waive the port check and the https requirement only for pure-loopback targets.
-        boolean portOnlyAllowedByTestOptIn = !policy.isAllowedPort(port);
-        if ((http || portOnlyAllowedByTestOptIn) && !allLoopback) {
-            throw reject(WebhookUrlRejectedException.Reason.BLOCKED_ADDRESS);
         }
         return new ValidatedTarget(uri, rawHost, port, addresses);
     }

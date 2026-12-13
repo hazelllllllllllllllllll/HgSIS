@@ -2,6 +2,11 @@
 // HMAC-SHA256-signed outbound webhook dispatcher. ZERO Spring, ZERO JDBC/JPA, ZERO Jackson, ZERO sibling
 // host-module coupling: the host (hydrogen-domain / hydrogen-web / hydrogen-worker) owns persistence and
 // scheduling and calls these pure engines. WebhooksBoundaryArchitectureTest enforces this.
+// testFixtures holds the test-only loopback egress policy, so it never ships in the main jar.
+plugins {
+    `java-test-fixtures`
+}
+
 dependencies {
     testImplementation("org.junit.jupiter:junit-jupiter")
     testImplementation("org.assertj:assertj-core")
