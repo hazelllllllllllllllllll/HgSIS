@@ -1,0 +1,47 @@
+package org.hydrogen.loadtest;
+
+import java.util.List;
+import java.util.Objects;
+
+/**
+ * Pass/fail verdict over every endpoint's p95/p99 budgets, the error-rate budget and the
+ * zero-cross-district-leak rule.
+ */
+public record SloVerdict(
+        boolean passed,
+        boolean leakDetected,
+        double maxErrorRateBudget,
+        double observedErrorRate,
+        long totalRequests,
+        long totalErrors,
+        long totalCrossTenantLeaks,
+        List<EndpointSloResult> endpointResults,
+        List<String> violations) {
+
+    public SloVerdict {
+        endpointResults = List.copyOf(Objects.requireNonNull(endpointResults, "endpointResults"));
+        violations = List.copyOf(Objects.requireNonNull(violations, "violations"));
+    }
+
+    public record EndpointSloResult(
+            EndpointKind endpoint,
+            long requests,
+            long errors,
+            long crossTenantLeaks,
+            double p50Ms,
+            double p95Ms,
+            double p99Ms,
+            double maxMs,
+            double meanMs,
+            double budgetP95Ms,
+            double budgetP99Ms,
+            boolean passed) {
+
+        public String statusLabel() {
+            if (requests == 0L) {
+                return "NOT RUN";
+            }
+            return passed ? "PASS" : "FAIL";
+        }
+    }
+}

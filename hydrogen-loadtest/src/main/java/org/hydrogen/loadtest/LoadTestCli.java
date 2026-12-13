@@ -1,0 +1,456 @@
+package org.hydrogen.loadtest;
+
+import java.io.IOException;
+import java.io.PrintStream;
+import java.net.URI;
+import java.nio.file.Path;
+import java.time.Duration;
+import java.util.Arrays;
+import java.util.EnumMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.function.Function;
+
+/**
+ * Command-line entry point. Runs the 8 a.m. rush against a live Hydrogen ({@code --base-url}) or
+ * against a built-in multi-district stand-in ({@code --offline}), then prints a human-readable
+ * SLO report and the same result as JSON.
+ *
+ * <p>Exit codes: {@code 0} every SLO passed with no leak; {@code 1} an SLO failed, a
+ * cross-district leak was seen, or the run could not complete; {@code 2} bad command-line usage.
+ * Secrets are only accepted through environment variables, never as arguments.
+ */
+public final class LoadTestCli {
+
+    public static final int EXIT_OK = 0;
+    public static final int EXIT_SLO_FAILURE = 1;
+    public static final int EXIT_USAGE_ERROR = 2;
+
+    private static final Set<String> VALUE_OPTIONS = Set.of(
+            "base-url", "hosts", "districts", "students", "concurrency", "warmup", "requests", "duration",
+            "timeout-ms", "rate-limit", "seed", "host-mode", "p95-ms", "p99-ms", "max-error-rate", "path",
+            "bearer-token-env", "session-cookie-env", "session-cookie-name", "format", "out-json", "out-md",
+            "offline-delay");
+    private static final Set<String> FLAG_OPTIONS = Set.of(
+            "offline", "offline-leak", "require-own-marker", "no-fail-fast");
+    private static final Set<String> FORBIDDEN_SECRET_OPTIONS = Set.of(
+            "token", "bearer-token", "bearer", "password", "secret", "api-key", "cookie", "session-cookie");
+
+    private LoadTestCli() {}
+
+    public static void main(String[] args) {
+        // Must happen before the JDK HTTP client initializes, so Host-header routing works.
+        if (System.getProperty("jdk.httpclient.allowRestrictedHeaders") == null) {
+            System.setProperty("jdk.httpclient.allowRestrictedHeaders", "host");
+        }
+        System.exit(run(args, System.out, System.err));
+    }
+
+    public static int run(String[] args, PrintStream out, PrintStream err) {
+        return run(args, out, err, System::getenv);
+    }
+
+    public static int run(String[] args, PrintStream out, PrintStream err, Function<String, String> env) {
+        Objects.requireNonNull(out, "out");
+        Objects.requireNonNull(err, "err");
+        Objects.requireNonNull(env, "env");
+        Options options;
+        LoadTestConfig config;
+        try {
+            options = parse(args == null ? new String[0] : args);
+            if (options.help) {
+                printUsage(out);
+                return EXIT_OK;
+            }
+            config = buildConfig(options, env);
+        } catch (UsageException usage) {
+            err.println("Usage error: " + usage.getMessage());
+            err.println("Run with --help for options.");
+            return EXIT_USAGE_ERROR;
+        }
+
+        String format = options.values.getOrDefault("format", "both");
+        LoadRunResult result;
+        try {
+            if (options.flags.contains("offline")) {
+                SyntheticDistrictPlan plan = SyntheticDistrictPlan.generate(config);
+                try (OfflineDistrictServer server = new OfflineDistrictServer(plan)) {
+                    server.injectCrossTenantLeak(options.flags.contains("offline-leak"));
+                    parseOfflineDelays(options.values.get("offline-delay")).forEach(server::delay);
+                    LoadTestConfig live = config.withBaseUri(server.baseUri());
+                    result = new EightAmRushWorkload().run(live, SyntheticDistrictPlan.generate(live));
+                }
+            } else {
+                result = new EightAmRushWorkload().run(config);
+            }
+        } catch (UsageException usage) {
+            err.println("Usage error: " + usage.getMessage());
+            return EXIT_USAGE_ERROR;
+        } catch (IllegalStateException setup) {
+            err.println("Usage error: " + SecretRedactor.redact(setup.getMessage(), config.credentials().currentSecret()));
+            return EXIT_USAGE_ERROR;
+        } catch (RuntimeException failure) {
+            err.println("Run failed: " + SecretRedactor.redact(String.valueOf(failure), config.credentials().currentSecret()));
+            return EXIT_SLO_FAILURE;
+        }
+
+        String json = BenchmarkReportWriter.toJson(result);
+        String markdown = BenchmarkReportWriter.toMarkdown(result);
+        switch (format) {
+            case "json" -> out.println(json);
+            case "text" -> out.print(markdown);
+            default -> {
+                out.print(markdown);
+                out.println();
+                out.println("## JSON");
+                out.println();
+                out.println(json);
+            }
+        }
+        try {
+            String outJson = options.values.get("out-json");
+            if (outJson != null) {
+                BenchmarkReportWriter.writeJson(Path.of(outJson), result);
+            }
+            String outMd = options.values.get("out-md");
+            if (outMd != null) {
+                BenchmarkReportWriter.writeMarkdown(Path.of(outMd), result);
+            }
+        } catch (IOException | RuntimeException io) {
+            err.println("Could not write report file: " + io.getMessage());
+            return EXIT_SLO_FAILURE;
+        }
+        return result.verdict().passed() ? EXIT_OK : EXIT_SLO_FAILURE;
+    }
+
+    private static LoadTestConfig buildConfig(Options o, Function<String, String> env) {
+        Map<String, String> v = o.values;
+        boolean offline = o.flags.contains("offline");
+        if (!offline && !v.containsKey("base-url")) {
+            throw new UsageException("--base-url <http://host:port> is required (or use --offline).");
+        }
+        if (offline && v.containsKey("base-url")) {
+            throw new UsageException("--offline and --base-url cannot be combined.");
+        }
+        if (!offline && (o.flags.contains("offline-leak") || v.containsKey("offline-delay"))) {
+            throw new UsageException("--offline-leak and --offline-delay only apply with --offline.");
+        }
+        URI baseUri = LoadTestConfig.DEFAULT_BASE_URI;
+        if (v.containsKey("base-url")) {
+            try {
+                baseUri = URI.create(v.get("base-url").strip());
+            } catch (IllegalArgumentException bad) {
+                throw new UsageException("--base-url is not a valid URI.");
+            }
+        }
+
+        LoadTestConfig.Builder b = LoadTestConfig.builder(baseUri);
+        if (v.containsKey("hosts")) {
+            if (v.containsKey("districts")) {
+                throw new UsageException("--hosts and --districts cannot be combined; --hosts sets the district count.");
+            }
+            List<String> hosts = Arrays.stream(v.get("hosts").split(",")).map(String::strip).filter(s -> !s.isEmpty()).toList();
+            if (hosts.isEmpty()) {
+                throw new UsageException("--hosts needs at least one hostname.");
+            }
+            if (hosts.size() > LoadTestConfig.MAX_DISTRICTS) {
+                throw new UsageException("--hosts accepts at most " + LoadTestConfig.MAX_DISTRICTS
+                        + " districts, got " + hosts.size() + ".");
+            }
+            b.districtHostnames(hosts);
+        }
+        if (v.containsKey("districts")) {
+            int n = intOption(v, "districts", 1);
+            if (n > LoadTestConfig.MAX_DISTRICTS) {
+                throw new UsageException("--districts must be at most " + LoadTestConfig.MAX_DISTRICTS + ", got " + n + ".");
+            }
+            b.districtCount(n);
+        }
+        if (v.containsKey("students")) {
+            b.totalStudents(intOption(v, "students", 1));
+        }
+        if (v.containsKey("concurrency")) {
+            b.concurrency(intOption(v, "concurrency", 1));
+        }
+        if (v.containsKey("warmup")) {
+            b.warmupRequests(intOption(v, "warmup", 0));
+        }
+        if (v.containsKey("requests")) {
+            b.measuredRequests(intOption(v, "requests", 1));
+        }
+        if (v.containsKey("duration")) {
+            b.maxDuration(Duration.ofSeconds(intOption(v, "duration", 1)));
+        }
+        if (v.containsKey("timeout-ms")) {
+            b.requestTimeout(Duration.ofMillis(intOption(v, "timeout-ms", 1)));
+        }
+        if (v.containsKey("rate-limit")) {
+            b.maxRequestsPerSecond(intOption(v, "rate-limit", 0));
+        }
+        if (v.containsKey("seed")) {
+            try {
+                b.seed(Long.parseLong(v.get("seed").strip()));
+            } catch (NumberFormatException e) {
+                throw new UsageException("--seed must be a whole number.");
+            }
+        }
+        if (v.containsKey("host-mode")) {
+            b.hostRoutingMode(switch (v.get("host-mode").strip().toLowerCase(Locale.ROOT)) {
+                case "host", "host-header" -> HostRoutingMode.HOST_HEADER;
+                case "x-forwarded-host" -> HostRoutingMode.X_FORWARDED_HOST;
+                case "subdomain" -> HostRoutingMode.SUBDOMAIN_URI;
+                default -> throw new UsageException("--host-mode must be host-header, x-forwarded-host or subdomain.");
+            });
+        }
+        if (v.containsKey("p95-ms")) {
+            budgets("p95-ms", v.get("p95-ms")).forEach(b::p95BudgetMs);
+        }
+        if (v.containsKey("p99-ms")) {
+            budgets("p99-ms", v.get("p99-ms")).forEach(b::p99BudgetMs);
+        }
+        if (v.containsKey("max-error-rate")) {
+            try {
+                b.maxErrorRate(Double.parseDouble(v.get("max-error-rate").strip()));
+            } catch (NumberFormatException e) {
+                throw new UsageException("--max-error-rate must be a number between 0 and 1.");
+            }
+        }
+        if (v.containsKey("path")) {
+            for (Map.Entry<EndpointKind, String> e : keyed("path", v.get("path")).entrySet()) {
+                b.pathTemplate(e.getKey(), e.getValue());
+            }
+        }
+        b.requireOwnMarker(o.flags.contains("require-own-marker"));
+        b.failFastOnLeak(!o.flags.contains("no-fail-fast"));
+
+        if (v.containsKey("bearer-token-env") && v.containsKey("session-cookie-env")) {
+            throw new UsageException("Use either --bearer-token-env or --session-cookie-env, not both.");
+        }
+        if (v.containsKey("session-cookie-name") && !v.containsKey("session-cookie-env")) {
+            throw new UsageException("--session-cookie-name needs --session-cookie-env.");
+        }
+        if (v.containsKey("bearer-token-env")) {
+            b.credentials(CredentialProvider.bearer(secretFromEnv(env, v.get("bearer-token-env"))));
+        }
+        if (v.containsKey("session-cookie-env")) {
+            String value = secretFromEnv(env, v.get("session-cookie-env"));
+            try {
+                b.credentials(CredentialProvider.sessionCookie(v.getOrDefault("session-cookie-name", "SESSION"), value));
+            } catch (IllegalArgumentException bad) {
+                throw new UsageException(bad.getMessage() + ".");
+            }
+        }
+        String format = v.getOrDefault("format", "both");
+        if (!Set.of("both", "json", "text").contains(format)) {
+            throw new UsageException("--format must be both, json or text.");
+        }
+        try {
+            return b.build();
+        } catch (IllegalArgumentException invalid) {
+            throw new UsageException(invalid.getMessage() + ".");
+        }
+    }
+
+    private static String secretFromEnv(Function<String, String> env, String variable) {
+        String name = variable.strip();
+        if (name.isEmpty()) {
+            throw new UsageException("an environment variable name is required.");
+        }
+        String value = env.apply(name);
+        if (value == null || value.isBlank()) {
+            throw new UsageException("environment variable " + name + " is not set or is empty.");
+        }
+        if (value.chars().anyMatch(c -> c == '\r' || c == '\n')) {
+            throw new UsageException("environment variable " + name + " must be a single line.");
+        }
+        return value.strip();
+    }
+
+    /** {@code 250} sets every endpoint; {@code attendance_submit=100,smart_home=150} sets some. */
+    private static Map<EndpointKind, Double> budgets(String option, String raw) {
+        Map<EndpointKind, Double> out = new EnumMap<>(EndpointKind.class);
+        if (!raw.contains("=")) {
+            double all = positiveDouble(option, raw);
+            for (EndpointKind kind : EndpointKind.values()) {
+                out.put(kind, all);
+            }
+            return out;
+        }
+        keyed(option, raw).forEach((kind, value) -> out.put(kind, positiveDouble(option, value)));
+        return out;
+    }
+
+    private static Map<EndpointKind, String> keyed(String option, String raw) {
+        Map<EndpointKind, String> out = new EnumMap<>(EndpointKind.class);
+        for (String part : raw.split(",")) {
+            int eq = part.indexOf('=');
+            if (eq <= 0) {
+                throw new UsageException("--" + option + " entries must look like <endpoint>=<value>.");
+            }
+            EndpointKind kind = EndpointKind.fromKey(part.substring(0, eq));
+            if (kind == null) {
+                throw new UsageException("--" + option + ": unknown endpoint '" + part.substring(0, eq).strip()
+                        + "'; expected one of " + Arrays.stream(EndpointKind.values()).map(EndpointKind::key).toList() + ".");
+            }
+            out.put(kind, part.substring(eq + 1).strip());
+        }
+        return out;
+    }
+
+    private static Map<EndpointKind, Long> parseOfflineDelays(String raw) {
+        Map<EndpointKind, Long> out = new EnumMap<>(EndpointKind.class);
+        if (raw == null) {
+            return out;
+        }
+        keyed("offline-delay", raw).forEach((kind, value) -> {
+            try {
+                long ms = Long.parseLong(value);
+                if (ms < 0) {
+                    throw new NumberFormatException();
+                }
+                out.put(kind, ms);
+            } catch (NumberFormatException e) {
+                throw new UsageException("--offline-delay values must be whole milliseconds >= 0.");
+            }
+        });
+        return out;
+    }
+
+    private static double positiveDouble(String option, String raw) {
+        try {
+            double d = Double.parseDouble(raw.strip());
+            if (!(d > 0.0) || Double.isInfinite(d)) {
+                throw new NumberFormatException();
+            }
+            return d;
+        } catch (NumberFormatException e) {
+            throw new UsageException("--" + option + " values must be positive milliseconds.");
+        }
+    }
+
+    private static int intOption(Map<String, String> v, String option, int min) {
+        try {
+            int n = Integer.parseInt(v.get(option).strip());
+            if (n < min) {
+                throw new UsageException("--" + option + " must be >= " + min + ", got " + n + ".");
+            }
+            return n;
+        } catch (NumberFormatException e) {
+            throw new UsageException("--" + option + " must be a whole number.");
+        }
+    }
+
+    private record Options(boolean help, Map<String, String> values, Set<String> flags) {}
+
+    private static Options parse(String[] args) {
+        if (args.length == 0) {
+            throw new UsageException("--base-url <http://host:port> or --offline is required.");
+        }
+        Map<String, String> values = new LinkedHashMap<>();
+        java.util.LinkedHashSet<String> flags = new java.util.LinkedHashSet<>();
+        for (int i = 0; i < args.length; i++) {
+            String token = args[i];
+            if ("-h".equals(token) || "--help".equals(token)) {
+                return new Options(true, Map.of(), Set.of());
+            }
+            if (!token.startsWith("--") || token.length() <= 2) {
+                throw new UsageException("unexpected argument; options start with --.");
+            }
+            int eq = token.indexOf('=');
+            String name = eq >= 0 ? token.substring(2, eq) : token.substring(2);
+            if (FORBIDDEN_SECRET_OPTIONS.contains(name)) {
+                throw new UsageException("--" + name + " is not accepted; pass secrets with --bearer-token-env or "
+                        + "--session-cookie-env <ENV_VAR>.");
+            }
+            if (FLAG_OPTIONS.contains(name)) {
+                if (eq >= 0) {
+                    throw new UsageException("--" + name + " takes no value.");
+                }
+                if (!flags.add(name)) {
+                    throw new UsageException("--" + name + " given more than once.");
+                }
+                continue;
+            }
+            if (!VALUE_OPTIONS.contains(name)) {
+                throw new UsageException("unknown option --" + name + ".");
+            }
+            if (values.containsKey(name)) {
+                throw new UsageException("--" + name + " given more than once.");
+            }
+            String value;
+            if (eq >= 0) {
+                value = token.substring(eq + 1);
+            } else if (i + 1 < args.length) {
+                value = args[++i];
+            } else {
+                throw new UsageException("--" + name + " needs a value.");
+            }
+            if (value.isBlank()) {
+                throw new UsageException("--" + name + " needs a non-empty value.");
+            }
+            values.put(name, value);
+        }
+        return new Options(false, values, flags);
+    }
+
+    private static void printUsage(PrintStream target) {
+        target.println("""
+                Usage: hydrogen-loadtest (--base-url <http://host:port> | --offline) [options]
+
+                Target and districts
+                  --base-url <uri>              Hydrogen to test (connects here; districts picked by Host header)
+                  --offline                     Run against a built-in multi-district stand-in instead
+                  --hosts <h1,h2,...>           District hostnames, at most 20 (default: synthetic district-NN.localtest.me)
+                  --districts <n>               Number of synthetic districts, 1-20 (default 20)
+                  --host-mode <mode>            host-header (default), x-forwarded-host or subdomain
+                  --path <endpoint>=<template>  Override routes, e.g. attendance_submit=/att/{sectionId}
+
+                Load shape
+                  --students <n>                Students across all districts (default 50000)
+                  --concurrency <n>             Virtual-thread users (default 200)
+                  --warmup <n>                  Untimed warm-up requests, still leak-checked (default 40)
+                  --requests <n>                Measured requests (default 1000)
+                  --duration <seconds>          Stop after this long; unfinished requests fail the run (default 300)
+                  --timeout-ms <ms>             Per-request timeout (default 5000)
+                  --rate-limit <n>              Max requests per second, 0 = unlimited (default 0)
+                  --seed <n>                    Seed for the deterministic schedule
+
+                SLOs
+                  --p95-ms <ms | endpoint=ms,...>  p95 budgets (defaults 100-200 ms per endpoint)
+                  --p99-ms <ms | endpoint=ms,...>  p99 budgets (defaults 250-400 ms per endpoint)
+                  --max-error-rate <0..1>       Allowed error rate (default 0: one error fails)
+                  --require-own-marker          Every 2xx body must name its own district
+                  --no-fail-fast                Keep going after the first cross-district leak
+
+                Credentials (read from the environment, never from arguments)
+                  --bearer-token-env <VAR>      Send "Authorization: Bearer $VAR"
+                  --session-cookie-env <VAR>    Send "Cookie: <name>=$VAR"
+                  --session-cookie-name <name>  Cookie name (default SESSION)
+
+                Output
+                  --format <both|json|text>     stdout format (default both)
+                  --out-json <path>             Also write the JSON result here
+                  --out-md <path>               Also write the Markdown report here
+                  --offline-leak                (--offline) make the stand-in leak across districts
+                  --offline-delay <endpoint=ms,...>  (--offline) slow endpoints down
+
+                Endpoints: attendance_submit, quick_jump_search, student_record, smart_home, cross_tenant_probe
+
+                Exit codes
+                  0  every SLO passed and no cross-district leak
+                  1  an SLO failed, a cross-district leak was seen, or the run could not complete
+                  2  bad command-line usage""");
+    }
+
+    private static final class UsageException extends RuntimeException {
+        private static final long serialVersionUID = 1L;
+
+        UsageException(String message) {
+            super(message);
+        }
+    }
+}

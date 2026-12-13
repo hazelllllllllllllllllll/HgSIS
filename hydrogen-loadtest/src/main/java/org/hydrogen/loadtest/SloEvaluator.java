@@ -1,0 +1,109 @@
+package org.hydrogen.loadtest;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
+
+/**
+ * Turns a run's measurements into a {@link SloVerdict}. The run fails when any of these hold:
+ * <ul>
+ *   <li>no measured request completed, or fewer ran than planned;</li>
+ *   <li>any cross-district leak, in warm-up or measured traffic;</li>
+ *   <li>samples overflowed the histogram;</li>
+ *   <li>the error rate, overall or for one endpoint, exceeds {@code maxErrorRate}
+ *       (with the default {@code 0.0}, a single error fails);</li>
+ *   <li>any endpoint's p95 or p99 exceeds its budget.</li>
+ * </ul>
+ */
+public final class SloEvaluator {
+
+    private SloEvaluator() {}
+
+    public static SloVerdict evaluate(
+            LoadTestConfig config,
+            LoadRunResult.RunCompletion completion,
+            LatencyHistogram.Snapshot overall,
+            Map<EndpointKind, LatencyHistogram.Snapshot> perEndpoint) {
+        Objects.requireNonNull(config, "config");
+        Objects.requireNonNull(completion, "completion");
+        Objects.requireNonNull(overall, "overall");
+        Objects.requireNonNull(perEndpoint, "perEndpoint");
+
+        List<String> violations = new ArrayList<>();
+        long totalLeaks = overall.crossTenantLeakCount() + completion.warmupLeaks();
+
+        if (totalLeaks > 0L) {
+            violations.add(fmt("Cross-district leak: %d response(s) exposed another district's data (expected 0)%s.",
+                    totalLeaks, completion.abortedOnLeak() ? "; run stopped at the first leak" : ""));
+        }
+        if (completion.warmupLeaks() > 0L) {
+            violations.add(fmt("%d of those leaks happened during warm-up.", completion.warmupLeaks()));
+        }
+        if (overall.totalRequests() == 0L) {
+            violations.add("No measured requests completed.");
+        }
+        if (completion.executedMeasured() < completion.plannedMeasured() && !completion.abortedOnLeak()) {
+            violations.add(fmt("Only %d of %d measured requests ran%s.",
+                    completion.executedMeasured(), completion.plannedMeasured(),
+                    completion.deadlineReached() ? " before the duration limit" : ""));
+        }
+        if (overall.overflowCount() > 0L) {
+            violations.add(fmt("%d sample(s) overflowed the latency histogram; percentiles would be partial.",
+                    overall.overflowCount()));
+        }
+        if (errorBudgetBreached(config, overall)) {
+            violations.add(fmt("Error rate %.4f (%d of %d requests) exceeds the %.4f budget; breakdown %s.",
+                    overall.errorRate(), overall.errorCount(), overall.totalRequests(), config.maxErrorRate(),
+                    overall.errorBreakdown()));
+        }
+
+        List<SloVerdict.EndpointSloResult> rows = new ArrayList<>();
+        for (EndpointKind kind : EndpointKind.values()) {
+            LatencyHistogram.Snapshot s = perEndpoint.getOrDefault(kind, LatencyHistogram.Snapshot.empty());
+            double p95Budget = config.p95BudgetMs(kind);
+            double p99Budget = config.p99BudgetMs(kind);
+            boolean ok = true;
+            if (s.crossTenantLeakCount() > 0L) {
+                ok = false;
+                violations.add(fmt("%s: %d cross-district leak(s).", kind.key(), s.crossTenantLeakCount()));
+            }
+            if (errorBudgetBreached(config, s)) {
+                ok = false;
+                violations.add(fmt("%s: %d error(s) in %d request(s) %s.",
+                        kind.key(), s.errorCount(), s.totalRequests(), s.errorBreakdown()));
+            }
+            if (s.totalRequests() > 0L && s.p95Ms() > p95Budget) {
+                ok = false;
+                violations.add(fmt("%s: p95 %.2f ms exceeds the %.2f ms budget.", kind.key(), s.p95Ms(), p95Budget));
+            }
+            if (s.totalRequests() > 0L && s.p99Ms() > p99Budget) {
+                ok = false;
+                violations.add(fmt("%s: p99 %.2f ms exceeds the %.2f ms budget.", kind.key(), s.p99Ms(), p99Budget));
+            }
+            rows.add(new SloVerdict.EndpointSloResult(kind, s.totalRequests(), s.errorCount(),
+                    s.crossTenantLeakCount(), s.p50Ms(), s.p95Ms(), s.p99Ms(), s.maxMs(), s.meanMs(),
+                    p95Budget, p99Budget, ok));
+        }
+
+        return new SloVerdict(
+                violations.isEmpty(),
+                totalLeaks > 0L,
+                config.maxErrorRate(),
+                overall.errorRate(),
+                overall.totalRequests(),
+                overall.errorCount(),
+                totalLeaks,
+                rows,
+                violations);
+    }
+
+    private static boolean errorBudgetBreached(LoadTestConfig config, LatencyHistogram.Snapshot s) {
+        return config.maxErrorRate() == 0.0 ? s.errorCount() > 0L : s.errorRate() > config.maxErrorRate();
+    }
+
+    private static String fmt(String format, Object... args) {
+        return String.format(Locale.ROOT, format, args);
+    }
+}

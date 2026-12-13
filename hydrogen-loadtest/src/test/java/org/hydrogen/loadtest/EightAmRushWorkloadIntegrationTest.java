@@ -1,0 +1,192 @@
+package org.hydrogen.loadtest;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.net.URI;
+import java.time.Duration;
+import org.junit.jupiter.api.Test;
+
+/** Runs the real virtual-thread workload against a live local multi-district {@code HttpServer}. */
+class EightAmRushWorkloadIntegrationTest {
+
+    /** Budgets loose enough that a busy CI machine never flakes the happy path. */
+    private static LoadTestConfig.Builder generous(URI baseUri) {
+        return LoadTestConfig.builder(baseUri)
+                .districtCount(20)
+                .totalStudents(50_000)
+                .concurrency(64)
+                .warmupRequests(100)
+                .measuredRequests(2_000)
+                .requireOwnMarker(true)
+                .allP95BudgetsMs(5_000)
+                .allP99BudgetsMs(10_000);
+    }
+
+    @Test
+    void twentyDistrictRushRoutedByHostHeaderPassesWithNoErrorsOrLeaks() {
+        LoadTestConfig config = generous(URI.create("http://127.0.0.1:1")).build();
+        SyntheticDistrictPlan plan = SyntheticDistrictPlan.generate(config);
+        try (OfflineDistrictServer server = new OfflineDistrictServer(plan)) {
+            LoadTestConfig live = config.withBaseUri(server.baseUri());
+
+            LoadRunResult result = new EightAmRushWorkload().run(live, plan);
+
+            assertThat(result.verdict().violations()).isEmpty();
+            assertThat(result.verdict().passed()).isTrue();
+            assertThat(result.overall().totalRequests()).isEqualTo(2_000);
+            assertThat(result.overall().errorCount()).isZero();
+            assertThat(result.overall().crossTenantLeakCount()).isZero();
+            assertThat(result.completion().executedWarmup()).isEqualTo(100);
+            assertThat(result.completion().executedMeasured()).isEqualTo(2_000);
+            assertThat(result.overall().p50Nanos()).isPositive();
+            assertThat(result.overall().p95Nanos()).isGreaterThanOrEqualTo(result.overall().p50Nanos());
+            assertThat(result.overall().p99Nanos()).isGreaterThanOrEqualTo(result.overall().p95Nanos());
+            for (EndpointKind kind : EndpointKind.values()) {
+                assertThat(result.perEndpoint().get(kind).totalRequests()).as(kind.key()).isPositive();
+            }
+            // probes were refused with 404 by every district; everything else 200
+            assertThat(result.overall().statusCounts()).containsOnlyKeys(200, 404);
+            assertThat(result.perEndpoint().get(EndpointKind.CROSS_TENANT_PROBE).statusCounts()).containsOnlyKeys(404);
+            // the server saw all 20 districts through the Host header alone
+            assertThat(server.hostsSeen()).hasSize(20);
+            assertThat(server.handledRequests()).isEqualTo(2_100);
+        }
+    }
+
+    @Test
+    void xForwardedHostModeAlsoRoutesEveryDistrict() {
+        LoadTestConfig config = generous(URI.create("http://127.0.0.1:1"))
+                .hostRoutingMode(HostRoutingMode.X_FORWARDED_HOST)
+                .measuredRequests(300)
+                .warmupRequests(0)
+                .build();
+        SyntheticDistrictPlan plan = SyntheticDistrictPlan.generate(config);
+        try (OfflineDistrictServer server = new OfflineDistrictServer(plan)) {
+            LoadRunResult result = new EightAmRushWorkload().run(config.withBaseUri(server.baseUri()), plan);
+            assertThat(result.verdict().passed()).isTrue();
+            assertThat(server.hostsSeen()).hasSize(20);
+        }
+    }
+
+    @Test
+    void aSingleCrossDistrictLeakFailsClosedAndStopsTheRush() {
+        LoadTestConfig config = generous(URI.create("http://127.0.0.1:1")).warmupRequests(0).build();
+        SyntheticDistrictPlan plan = SyntheticDistrictPlan.generate(config);
+        try (OfflineDistrictServer server = new OfflineDistrictServer(plan).injectCrossTenantLeak(true)) {
+            LoadRunResult result = new EightAmRushWorkload().run(config.withBaseUri(server.baseUri()), plan);
+
+            assertThat(result.verdict().passed()).isFalse();
+            assertThat(result.verdict().leakDetected()).isTrue();
+            assertThat(result.overall().crossTenantLeakCount()).isPositive();
+            assertThat(result.completion().abortedOnLeak()).isTrue();
+            assertThat(result.completion().executedMeasured()).isLessThan(2_000);
+            assertThat(result.verdict().violations()).anyMatch(v -> v.startsWith("Cross-district leak"));
+            assertThat(result.diagnostics()).anyMatch(d -> d.contains("sibling district") || d.contains("probe"));
+        }
+    }
+
+    @Test
+    void withoutFailFastEveryLeakIsCounted() {
+        LoadTestConfig config = generous(URI.create("http://127.0.0.1:1"))
+                .warmupRequests(0).measuredRequests(400).failFastOnLeak(false).build();
+        SyntheticDistrictPlan plan = SyntheticDistrictPlan.generate(config);
+        try (OfflineDistrictServer server = new OfflineDistrictServer(plan).injectCrossTenantLeak(true)) {
+            LoadRunResult result = new EightAmRushWorkload().run(config.withBaseUri(server.baseUri()), plan);
+            assertThat(result.completion().executedMeasured()).isEqualTo(400);
+            assertThat(result.completion().abortedOnLeak()).isFalse();
+            // every probe (400 / 20 = 20) is served a sibling's student
+            assertThat(result.perEndpoint().get(EndpointKind.CROSS_TENANT_PROBE).crossTenantLeakCount()).isEqualTo(20);
+            assertThat(result.verdict().passed()).isFalse();
+        }
+    }
+
+    @Test
+    void leaksDuringWarmUpAreCaughtEvenThoughWarmUpIsNotTimed() {
+        // warm-up has no probes, but quick-jump in district-01 names a sibling while leaking
+        LoadTestConfig config = generous(URI.create("http://127.0.0.1:1")).warmupRequests(1_000).measuredRequests(100).build();
+        SyntheticDistrictPlan plan = SyntheticDistrictPlan.generate(config);
+        try (OfflineDistrictServer server = new OfflineDistrictServer(plan).injectCrossTenantLeak(true)) {
+            LoadRunResult result = new EightAmRushWorkload().run(config.withBaseUri(server.baseUri()), plan);
+            assertThat(result.completion().warmupLeaks()).isPositive();
+            assertThat(result.completion().executedMeasured()).isZero();
+            assertThat(result.verdict().passed()).isFalse();
+            assertThat(result.verdict().violations()).anyMatch(v -> v.contains("warm-up"));
+        }
+    }
+
+    @Test
+    void slowAttendanceSubmitBreachesItsBudgetWhileOtherEndpointsPass() {
+        LoadTestConfig config = LoadTestConfig.builder(URI.create("http://127.0.0.1:1"))
+                .districtCount(20)
+                .totalStudents(10_000)
+                .concurrency(64)
+                .warmupRequests(0)
+                .measuredRequests(200)
+                .allP95BudgetsMs(2_000)
+                .allP99BudgetsMs(4_000)
+                .p95BudgetMs(EndpointKind.ATTENDANCE_SUBMIT, 50)
+                .p99BudgetMs(EndpointKind.ATTENDANCE_SUBMIT, 100)
+                .build();
+        SyntheticDistrictPlan plan = SyntheticDistrictPlan.generate(config);
+        try (OfflineDistrictServer server = new OfflineDistrictServer(plan).delay(EndpointKind.ATTENDANCE_SUBMIT, 150)) {
+            LoadRunResult result = new EightAmRushWorkload().run(config.withBaseUri(server.baseUri()), plan);
+
+            assertThat(result.verdict().passed()).isFalse();
+            assertThat(result.verdict().leakDetected()).isFalse();
+            assertThat(result.perEndpoint().get(EndpointKind.ATTENDANCE_SUBMIT).p95Ms()).isGreaterThanOrEqualTo(150.0);
+            assertThat(result.verdict().violations())
+                    .anyMatch(v -> v.startsWith("attendance_submit: p95"))
+                    .anyMatch(v -> v.startsWith("attendance_submit: p99"))
+                    .noneMatch(v -> v.startsWith("smart_home"));
+        }
+    }
+
+    @Test
+    void credentialsReachTheServerButNeverTheReport() {
+        String token = "h2sis_live_secret_token_99887766";
+        LoadTestConfig config = generous(URI.create("http://127.0.0.1:1"))
+                .warmupRequests(0).measuredRequests(100)
+                .credentials(CredentialProvider.bearer(token))
+                .build();
+        SyntheticDistrictPlan plan = SyntheticDistrictPlan.generate(config);
+        try (OfflineDistrictServer server = new OfflineDistrictServer(plan)) {
+            LoadRunResult result = new EightAmRushWorkload().run(config.withBaseUri(server.baseUri()), plan);
+            assertThat(server.credentialsSeen()).containsExactly("Bearer " + token);
+            assertThat(BenchmarkReportWriter.toJson(result)).doesNotContain(token).contains("bearer [REDACTED]");
+            assertThat(BenchmarkReportWriter.toMarkdown(result)).doesNotContain(token);
+        }
+
+        String cookie = "c00kie-v4lue-abc";
+        LoadTestConfig cookieConfig = generous(URI.create("http://127.0.0.1:1"))
+                .warmupRequests(0).measuredRequests(50)
+                .credentials(CredentialProvider.sessionCookie("HYDROGEN_SESSION", cookie))
+                .build();
+        try (OfflineDistrictServer server = new OfflineDistrictServer(plan)) {
+            LoadRunResult result = new EightAmRushWorkload().run(cookieConfig.withBaseUri(server.baseUri()), plan);
+            assertThat(server.credentialsSeen()).containsExactly("HYDROGEN_SESSION=" + cookie);
+            assertThat(BenchmarkReportWriter.toJson(result)).doesNotContain(cookie);
+        }
+    }
+
+    @Test
+    void unreachableTargetIsRecordedAsTransportErrorsWithSecretsRedacted() {
+        String token = "h2sis_live_secret_token_55554444";
+        LoadTestConfig config = LoadTestConfig.builder(URI.create("http://admin:topSecretPass123@127.0.0.1:1?token=" + token))
+                .districtCount(2)
+                .totalStudents(300)
+                .concurrency(4)
+                .warmupRequests(0)
+                .measuredRequests(6)
+                .requestTimeout(Duration.ofSeconds(2))
+                .credentials(CredentialProvider.bearer(token))
+                .build();
+
+        LoadRunResult result = new EightAmRushWorkload().run(config);
+
+        assertThat(result.verdict().passed()).isFalse();
+        assertThat(result.overall().errorCount()).isEqualTo(6);
+        assertThat(result.overall().errorBreakdown()).containsKey("TRANSPORT");
+        assertThat(BenchmarkReportWriter.toMarkdown(result)).doesNotContain(token).doesNotContain("topSecretPass123");
+        assertThat(BenchmarkReportWriter.toJson(result)).doesNotContain(token).doesNotContain("topSecretPass123");
+    }
+}

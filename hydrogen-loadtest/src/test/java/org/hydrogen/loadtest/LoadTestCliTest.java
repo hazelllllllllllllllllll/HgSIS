@@ -1,0 +1,162 @@
+package org.hydrogen.loadtest;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.io.ByteArrayOutputStream;
+import java.io.PrintStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+class LoadTestCliTest {
+
+    private static final List<String> FAST_OFFLINE = List.of(
+            "--offline", "--districts", "20", "--students", "50000", "--concurrency", "48",
+            "--warmup", "50", "--requests", "600", "--p95-ms", "5000", "--p99-ms", "10000", "--require-own-marker");
+
+    @TempDir
+    Path tempDir;
+
+    private record Run(int exit, String out, String err) {}
+
+    private static Run run(List<String> args, Map<String, String> env) {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        ByteArrayOutputStream err = new ByteArrayOutputStream();
+        int exit = LoadTestCli.run(args.toArray(String[]::new),
+                new PrintStream(out, true, StandardCharsets.UTF_8),
+                new PrintStream(err, true, StandardCharsets.UTF_8),
+                env::get);
+        return new Run(exit, out.toString(StandardCharsets.UTF_8), err.toString(StandardCharsets.UTF_8));
+    }
+
+    private static List<String> with(List<String> base, String... extra) {
+        List<String> all = new ArrayList<>(base);
+        all.addAll(List.of(extra));
+        return all;
+    }
+
+    @Test
+    void offlineRushPassesWithExitZeroAndWritesJsonAndMarkdown() throws Exception {
+        Path json = tempDir.resolve("out/rush.json");
+        Path md = tempDir.resolve("out/rush.md");
+
+        Run r = run(with(FAST_OFFLINE, "--out-json", json.toString(), "--out-md", md.toString()), Map.of());
+
+        assertThat(r.err()).isEmpty();
+        assertThat(r.exit()).as(r.out()).isEqualTo(LoadTestCli.EXIT_OK);
+        assertThat(r.out())
+                .contains("SLO verdict:** PASS")
+                .contains("Attendance Submit").contains("Quick-Jump Search").contains("Student Record")
+                .contains("Smart Home").contains("Cross-District Probe")
+                .contains("## JSON");
+
+        JsonNode root = JsonMapper.builder().build().readTree(Files.readString(json));
+        assertThat(root.path("verdict").path("passed").asBoolean()).isTrue();
+        assertThat(root.path("overall").path("totalRequests").asLong()).isEqualTo(600);
+        assertThat(root.path("overall").path("crossTenantLeakCount").asLong()).isZero();
+        assertThat(root.path("completion").path("executedMeasured").asInt()).isEqualTo(600);
+        assertThat(root.path("config").path("districtHostnames").size()).isEqualTo(20);
+        assertThat(root.path("perEndpoint").path("ATTENDANCE_SUBMIT").path("p99Nanos").asLong()).isPositive();
+        assertThat(Files.readString(md)).contains("| Endpoint |");
+    }
+
+    @Test
+    void jsonFormatPrintsOnlyParseableJson() {
+        Run r = run(with(FAST_OFFLINE, "--format", "json"), Map.of());
+        assertThat(r.exit()).isZero();
+        JsonNode root = JsonMapper.builder().build().readTree(r.out());
+        assertThat(root.path("verdict").path("passed").asBoolean()).isTrue();
+        assertThat(root.path("verdict").path("endpointResults").size()).isEqualTo(EndpointKind.values().length);
+    }
+
+    @Test
+    void crossDistrictLeakExitsOne() {
+        Run r = run(with(FAST_OFFLINE, "--offline-leak", "--format", "text"), Map.of());
+        assertThat(r.exit()).isEqualTo(LoadTestCli.EXIT_SLO_FAILURE);
+        assertThat(r.out()).contains("FAIL (cross-district leak)").contains("stopped at first leak");
+    }
+
+    @Test
+    void slowEndpointExitsOne() {
+        Run breach = run(List.of("--offline", "--districts", "20", "--students", "10000", "--concurrency", "48",
+                "--warmup", "0", "--requests", "150", "--p95-ms", "smart_home=50", "--p99-ms", "smart_home=100",
+                "--offline-delay", "smart_home=150", "--format", "text"), Map.of());
+        assertThat(breach.exit()).isEqualTo(LoadTestCli.EXIT_SLO_FAILURE);
+        assertThat(breach.out()).contains("smart_home: p95").contains("smart_home: p99");
+    }
+
+    @Test
+    void credentialsComeOnlyFromTheEnvironmentAndAreRedacted() {
+        String token = "env-bearer-secret-777";
+        Run r = run(with(FAST_OFFLINE, "--bearer-token-env", "H2_TOKEN", "--requests", "100"),
+                Map.of("H2_TOKEN", token));
+        // --requests given twice is a usage error
+        assertThat(r.exit()).isEqualTo(LoadTestCli.EXIT_USAGE_ERROR);
+
+        Run ok = run(List.of("--offline", "--districts", "3", "--students", "900", "--warmup", "0", "--requests", "60",
+                "--p95-ms", "5000", "--p99-ms", "10000", "--session-cookie-env", "H2_COOKIE",
+                "--session-cookie-name", "HYDROGEN_SESSION"), Map.of("H2_COOKIE", token));
+        assertThat(ok.exit()).as(ok.out() + ok.err()).isZero();
+        assertThat(ok.out()).doesNotContain(token).contains("cookie HYDROGEN_SESSION=[REDACTED]");
+    }
+
+    static List<List<String>> usageErrors() {
+        String twentyOneHosts = IntStream.rangeClosed(1, 21).mapToObj(i -> "d" + i + ".sis.test").collect(Collectors.joining(","));
+        return List.of(
+                List.of(),
+                List.of("--districts", "20"),
+                List.of("--base-url", "http://127.0.0.1:8080", "--unknown", "1"),
+                List.of("--base-url", "http://127.0.0.1:8080", "--districts", "21"),
+                List.of("--base-url", "http://127.0.0.1:8080", "--hosts", twentyOneHosts),
+                List.of("--base-url", "http://127.0.0.1:8080", "--hosts", "a.test", "--districts", "1"),
+                List.of("--base-url", "http://127.0.0.1:8080", "--concurrency", "zero"),
+                List.of("--base-url", "http://127.0.0.1:8080", "--requests", "0"),
+                List.of("--base-url", "http://127.0.0.1:8080", "--host-mode", "dns"),
+                List.of("--base-url", "http://127.0.0.1:8080", "--p95-ms", "nope=5"),
+                List.of("--base-url", "http://127.0.0.1:8080", "--format", "xml"),
+                List.of("--base-url", "http://127.0.0.1:8080", "--p95-ms", "2000,"),
+                List.of("--base-url", "ftp://127.0.0.1"),
+                List.of("--base-url", "http://127.0.0.1:8080", "--offline"),
+                List.of("--base-url", "http://127.0.0.1:8080", "--offline-leak"),
+                List.of("--base-url", "http://127.0.0.1:8080", "--bearer-token-env", "MISSING_VAR"),
+                List.of("--base-url", "http://127.0.0.1:8080", "--bearer-token-env", "A", "--session-cookie-env", "B"),
+                List.of("--base-url", "http://127.0.0.1:8080", "--requests"),
+                List.of("stray"));
+    }
+
+    @ParameterizedTest
+    @MethodSource("usageErrors")
+    void badUsageExitsTwo(List<String> args) {
+        Run r = run(args, Map.of("A", "x", "B", "y"));
+        assertThat(r.exit()).as("args %s -> %s", args, r.err()).isEqualTo(LoadTestCli.EXIT_USAGE_ERROR);
+        assertThat(r.err()).startsWith("Usage error:");
+        assertThat(r.out()).isEmpty();
+    }
+
+    @Test
+    void inlineSecretFlagsAreRefusedWithoutEchoingTheSecret() {
+        for (String flag : List.of("--token", "--bearer-token", "--password", "--cookie")) {
+            Run r = run(List.of("--base-url", "http://127.0.0.1:8080", flag, "super-secret-jwt-value"), Map.of());
+            assertThat(r.exit()).isEqualTo(LoadTestCli.EXIT_USAGE_ERROR);
+            assertThat(r.err()).doesNotContain("super-secret-jwt-value").contains("env");
+        }
+    }
+
+    @Test
+    void helpExitsZero() {
+        Run r = run(List.of("--help"), Map.of());
+        assertThat(r.exit()).isZero();
+        assertThat(r.out()).contains("Exit codes").contains("--hosts");
+    }
+}

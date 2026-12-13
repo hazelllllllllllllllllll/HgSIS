@@ -1,0 +1,366 @@
+package org.hydrogen.loadtest;
+
+import java.net.URI;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.EnumMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.regex.Pattern;
+
+/**
+ * Immutable settings for one 8 a.m. rush run: target, districts, load shape, SLO thresholds and
+ * optional credentials. {@link #toString()} never prints secrets or URI userinfo.
+ *
+ * <p>Districts are either an explicit list of up to {@value #MAX_DISTRICTS} hostnames (one per
+ * district, routed with the {@code Host} header by default) or, when the list is empty,
+ * {@code districtCount} synthetic hostnames {@code district-01.localtest.me}, ...
+ */
+public record LoadTestConfig(
+        URI baseUri,
+        List<String> districtHostnames,
+        int districtCount,
+        int totalStudents,
+        int concurrency,
+        int warmupRequests,
+        int measuredRequests,
+        Duration maxDuration,
+        Duration requestTimeout,
+        int maxRequestsPerSecond,
+        long seed,
+        HostRoutingMode hostRoutingMode,
+        Map<EndpointKind, Double> p95BudgetsMs,
+        Map<EndpointKind, Double> p99BudgetsMs,
+        Map<EndpointKind, String> pathTemplates,
+        double maxErrorRate,
+        boolean requireOwnMarker,
+        boolean failFastOnLeak,
+        CredentialProvider credentials) {
+
+    public static final int MAX_DISTRICTS = 20;
+    public static final URI DEFAULT_BASE_URI = URI.create("http://127.0.0.1:8080");
+    public static final int DEFAULT_DISTRICT_COUNT = 20;
+    public static final int DEFAULT_TOTAL_STUDENTS = 50_000;
+    public static final int DEFAULT_CONCURRENCY = 200;
+    public static final int DEFAULT_WARMUP_REQUESTS = 40;
+    public static final int DEFAULT_MEASURED_REQUESTS = 1_000;
+    public static final long DEFAULT_SEED = 0x4859_4452_4F47_454EL; // "HYDROGEN"
+
+    private static final Pattern HOSTNAME = Pattern.compile(
+            "(?i)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*");
+
+    public LoadTestConfig {
+        Objects.requireNonNull(baseUri, "baseUri");
+        String scheme = baseUri.getScheme() == null ? "" : baseUri.getScheme().toLowerCase(Locale.ROOT);
+        if (!"http".equals(scheme) && !"https".equals(scheme)) {
+            throw new IllegalArgumentException("baseUri must use http or https");
+        }
+        if (baseUri.getHost() == null || baseUri.getHost().isBlank()) {
+            throw new IllegalArgumentException("baseUri must name a host");
+        }
+
+        List<String> hosts = new ArrayList<>();
+        if (districtHostnames != null) {
+            Set<String> seenHosts = new HashSet<>();
+            Set<String> seenSlugs = new HashSet<>();
+            for (String raw : districtHostnames) {
+                String host = Objects.requireNonNull(raw, "district hostname").strip().toLowerCase(Locale.ROOT);
+                if (host.isEmpty() || host.length() > 253 || !HOSTNAME.matcher(host).matches()) {
+                    throw new IllegalArgumentException("invalid district hostname '" + raw + "'");
+                }
+                if (!seenHosts.add(host)) {
+                    throw new IllegalArgumentException("duplicate district hostname '" + host + "'");
+                }
+                if (!seenSlugs.add(slugOf(host))) {
+                    throw new IllegalArgumentException(
+                            "district hostnames must differ in their first label; '" + slugOf(host) + "' repeats");
+                }
+                hosts.add(host);
+            }
+        }
+        districtHostnames = List.copyOf(hosts);
+        if (!districtHostnames.isEmpty()) {
+            districtCount = districtHostnames.size();
+        }
+        if (districtCount < 1 || districtCount > MAX_DISTRICTS) {
+            throw new IllegalArgumentException(
+                    "district count must be between 1 and " + MAX_DISTRICTS + ", got " + districtCount);
+        }
+        if (totalStudents < districtCount) {
+            throw new IllegalArgumentException(
+                    "totalStudents (" + totalStudents + ") must be >= district count (" + districtCount + ")");
+        }
+        if (concurrency < 1) {
+            throw new IllegalArgumentException("concurrency must be >= 1, got " + concurrency);
+        }
+        if (warmupRequests < 0) {
+            throw new IllegalArgumentException("warmupRequests must be >= 0, got " + warmupRequests);
+        }
+        if (measuredRequests < 1) {
+            throw new IllegalArgumentException("measuredRequests must be >= 1, got " + measuredRequests);
+        }
+        requirePositive(maxDuration, "maxDuration");
+        requirePositive(requestTimeout, "requestTimeout");
+        if (maxRequestsPerSecond < 0) {
+            throw new IllegalArgumentException("maxRequestsPerSecond must be >= 0, got " + maxRequestsPerSecond);
+        }
+        Objects.requireNonNull(hostRoutingMode, "hostRoutingMode");
+        if (Double.isNaN(maxErrorRate) || maxErrorRate < 0.0 || maxErrorRate > 1.0) {
+            throw new IllegalArgumentException("maxErrorRate must be within [0.0, 1.0], got " + maxErrorRate);
+        }
+
+        p95BudgetsMs = normalizeBudgets(p95BudgetsMs, true, "p95");
+        p99BudgetsMs = normalizeBudgets(p99BudgetsMs, false, "p99");
+        EnumMap<EndpointKind, String> paths = new EnumMap<>(EndpointKind.class);
+        for (EndpointKind kind : EndpointKind.values()) {
+            paths.put(kind, kind.defaultPathTemplate());
+        }
+        if (pathTemplates != null) {
+            pathTemplates.forEach((kind, template) -> {
+                Objects.requireNonNull(kind, "path endpoint");
+                if (template == null || !template.startsWith("/") || template.chars().anyMatch(Character::isWhitespace)) {
+                    throw new IllegalArgumentException("path for " + kind.key() + " must start with '/' and have no spaces");
+                }
+                paths.put(kind, template);
+            });
+        }
+        pathTemplates = Collections.unmodifiableMap(paths);
+        credentials = credentials == null ? CredentialProvider.none() : credentials;
+    }
+
+    /** The first DNS label of a hostname, used as the district slug. */
+    public static String slugOf(String hostname) {
+        int dot = hostname.indexOf('.');
+        return dot < 0 ? hostname : hostname.substring(0, dot);
+    }
+
+    public double p95BudgetMs(EndpointKind kind) {
+        return p95BudgetsMs.get(Objects.requireNonNull(kind, "kind"));
+    }
+
+    public double p99BudgetMs(EndpointKind kind) {
+        return p99BudgetsMs.get(Objects.requireNonNull(kind, "kind"));
+    }
+
+    public String pathTemplate(EndpointKind kind) {
+        return pathTemplates.get(Objects.requireNonNull(kind, "kind"));
+    }
+
+    public static Builder builder() {
+        return builder(DEFAULT_BASE_URI);
+    }
+
+    public static Builder builder(URI baseUri) {
+        return new Builder(baseUri);
+    }
+
+    /** A copy with a different base URI (used by offline mode once its server is listening). */
+    public LoadTestConfig withBaseUri(URI newBaseUri) {
+        return new LoadTestConfig(newBaseUri, districtHostnames, districtCount, totalStudents, concurrency,
+                warmupRequests, measuredRequests, maxDuration, requestTimeout, maxRequestsPerSecond, seed,
+                hostRoutingMode, p95BudgetsMs, p99BudgetsMs, pathTemplates, maxErrorRate, requireOwnMarker,
+                failFastOnLeak, credentials);
+    }
+
+    @Override
+    public String toString() {
+        return "LoadTestConfig[baseUri=" + SecretRedactor.sanitizeUri(baseUri)
+                + ", districts=" + (districtHostnames.isEmpty() ? districtCount + " synthetic" : districtHostnames)
+                + ", totalStudents=" + totalStudents
+                + ", concurrency=" + concurrency
+                + ", warmupRequests=" + warmupRequests
+                + ", measuredRequests=" + measuredRequests
+                + ", maxDuration=" + maxDuration
+                + ", requestTimeout=" + requestTimeout
+                + ", maxRequestsPerSecond=" + maxRequestsPerSecond
+                + ", hostRoutingMode=" + hostRoutingMode
+                + ", p95BudgetsMs=" + budgetsByKey(p95BudgetsMs)
+                + ", p99BudgetsMs=" + budgetsByKey(p99BudgetsMs)
+                + ", maxErrorRate=" + maxErrorRate
+                + ", requireOwnMarker=" + requireOwnMarker
+                + ", failFastOnLeak=" + failFastOnLeak
+                + ", credentials=" + credentials.describe()
+                + "]";
+    }
+
+    private static Map<String, Double> budgetsByKey(Map<EndpointKind, Double> budgets) {
+        Map<String, Double> byKey = new java.util.LinkedHashMap<>();
+        budgets.forEach((k, v) -> byKey.put(k.key(), v));
+        return byKey;
+    }
+
+    private static Map<EndpointKind, Double> normalizeBudgets(
+            Map<EndpointKind, Double> given, boolean p95, String label) {
+        EnumMap<EndpointKind, Double> out = new EnumMap<>(EndpointKind.class);
+        for (EndpointKind kind : EndpointKind.values()) {
+            out.put(kind, p95 ? kind.defaultP95BudgetMs() : kind.defaultP99BudgetMs());
+        }
+        if (given != null) {
+            given.forEach((kind, value) -> {
+                Objects.requireNonNull(kind, label + " budget endpoint");
+                if (value == null || value.isNaN() || value <= 0.0) {
+                    throw new IllegalArgumentException(label + " budget for " + kind.key() + " must be > 0 ms");
+                }
+                out.put(kind, value);
+            });
+        }
+        return Collections.unmodifiableMap(out);
+    }
+
+    private static void requirePositive(Duration d, String name) {
+        Objects.requireNonNull(d, name);
+        if (d.isZero() || d.isNegative()) {
+            throw new IllegalArgumentException(name + " must be positive");
+        }
+    }
+
+    public static final class Builder {
+        private URI baseUri;
+        private final List<String> districtHostnames = new ArrayList<>();
+        private int districtCount = DEFAULT_DISTRICT_COUNT;
+        private int totalStudents = DEFAULT_TOTAL_STUDENTS;
+        private int concurrency = DEFAULT_CONCURRENCY;
+        private int warmupRequests = DEFAULT_WARMUP_REQUESTS;
+        private int measuredRequests = DEFAULT_MEASURED_REQUESTS;
+        private Duration maxDuration = Duration.ofMinutes(5);
+        private Duration requestTimeout = Duration.ofSeconds(5);
+        private int maxRequestsPerSecond;
+        private long seed = DEFAULT_SEED;
+        private HostRoutingMode hostRoutingMode = HostRoutingMode.HOST_HEADER;
+        private final EnumMap<EndpointKind, Double> p95BudgetsMs = new EnumMap<>(EndpointKind.class);
+        private final EnumMap<EndpointKind, Double> p99BudgetsMs = new EnumMap<>(EndpointKind.class);
+        private final EnumMap<EndpointKind, String> pathTemplates = new EnumMap<>(EndpointKind.class);
+        private double maxErrorRate;
+        private boolean requireOwnMarker;
+        private boolean failFastOnLeak = true;
+        private CredentialProvider credentials = CredentialProvider.none();
+
+        private Builder(URI baseUri) {
+            this.baseUri = Objects.requireNonNull(baseUri, "baseUri");
+        }
+
+        public Builder baseUri(URI value) {
+            this.baseUri = Objects.requireNonNull(value, "baseUri");
+            return this;
+        }
+
+        public Builder districtHostnames(List<String> hostnames) {
+            this.districtHostnames.clear();
+            this.districtHostnames.addAll(hostnames);
+            return this;
+        }
+
+        public Builder districtCount(int value) {
+            this.districtCount = value;
+            return this;
+        }
+
+        public Builder totalStudents(int value) {
+            this.totalStudents = value;
+            return this;
+        }
+
+        public Builder concurrency(int value) {
+            this.concurrency = value;
+            return this;
+        }
+
+        public Builder warmupRequests(int value) {
+            this.warmupRequests = value;
+            return this;
+        }
+
+        public Builder measuredRequests(int value) {
+            this.measuredRequests = value;
+            return this;
+        }
+
+        public Builder maxDuration(Duration value) {
+            this.maxDuration = value;
+            return this;
+        }
+
+        public Builder requestTimeout(Duration value) {
+            this.requestTimeout = value;
+            return this;
+        }
+
+        public Builder maxRequestsPerSecond(int value) {
+            this.maxRequestsPerSecond = value;
+            return this;
+        }
+
+        public Builder seed(long value) {
+            this.seed = value;
+            return this;
+        }
+
+        public Builder hostRoutingMode(HostRoutingMode value) {
+            this.hostRoutingMode = Objects.requireNonNull(value, "hostRoutingMode");
+            return this;
+        }
+
+        public Builder p95BudgetMs(EndpointKind kind, double budgetMs) {
+            this.p95BudgetsMs.put(Objects.requireNonNull(kind, "kind"), budgetMs);
+            return this;
+        }
+
+        public Builder p99BudgetMs(EndpointKind kind, double budgetMs) {
+            this.p99BudgetsMs.put(Objects.requireNonNull(kind, "kind"), budgetMs);
+            return this;
+        }
+
+        /** Sets the same p95 budget on every endpoint. */
+        public Builder allP95BudgetsMs(double budgetMs) {
+            for (EndpointKind kind : EndpointKind.values()) {
+                p95BudgetsMs.put(kind, budgetMs);
+            }
+            return this;
+        }
+
+        /** Sets the same p99 budget on every endpoint. */
+        public Builder allP99BudgetsMs(double budgetMs) {
+            for (EndpointKind kind : EndpointKind.values()) {
+                p99BudgetsMs.put(kind, budgetMs);
+            }
+            return this;
+        }
+
+        public Builder pathTemplate(EndpointKind kind, String template) {
+            this.pathTemplates.put(Objects.requireNonNull(kind, "kind"), template);
+            return this;
+        }
+
+        public Builder maxErrorRate(double value) {
+            this.maxErrorRate = value;
+            return this;
+        }
+
+        public Builder requireOwnMarker(boolean value) {
+            this.requireOwnMarker = value;
+            return this;
+        }
+
+        public Builder failFastOnLeak(boolean value) {
+            this.failFastOnLeak = value;
+            return this;
+        }
+
+        public Builder credentials(CredentialProvider value) {
+            this.credentials = Objects.requireNonNull(value, "credentials");
+            return this;
+        }
+
+        public LoadTestConfig build() {
+            return new LoadTestConfig(baseUri, districtHostnames, districtCount, totalStudents, concurrency,
+                    warmupRequests, measuredRequests, maxDuration, requestTimeout, maxRequestsPerSecond, seed,
+                    hostRoutingMode, p95BudgetsMs, p99BudgetsMs, pathTemplates, maxErrorRate, requireOwnMarker,
+                    failFastOnLeak, credentials);
+        }
+    }
+}

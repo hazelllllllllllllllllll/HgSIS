@@ -1,0 +1,88 @@
+package org.hydrogen.loadtest;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import java.net.URI;
+import java.time.Duration;
+import java.util.List;
+import java.util.stream.IntStream;
+import org.junit.jupiter.api.Test;
+
+class LoadTestConfigTest {
+
+    @Test
+    void defaultsModelTheTwentyDistrictFiftyThousandStudentRushWithHostRouting() {
+        LoadTestConfig c = LoadTestConfig.builder().build();
+        assertThat(c.districtCount()).isEqualTo(20);
+        assertThat(c.totalStudents()).isEqualTo(50_000);
+        assertThat(c.hostRoutingMode()).isEqualTo(HostRoutingMode.HOST_HEADER);
+        assertThat(c.failFastOnLeak()).isTrue();
+        assertThat(c.maxErrorRate()).isZero();
+        assertThat(c.credentials().kind()).isEqualTo(CredentialProvider.Kind.NONE);
+        for (EndpointKind kind : EndpointKind.values()) {
+            assertThat(c.p95BudgetMs(kind)).isEqualTo(kind.defaultP95BudgetMs());
+            assertThat(c.p99BudgetMs(kind)).isEqualTo(kind.defaultP99BudgetMs());
+            assertThat(c.pathTemplate(kind)).isEqualTo(kind.defaultPathTemplate());
+        }
+    }
+
+    @Test
+    void explicitHostnamesSetTheDistrictsAndAreCapped() {
+        LoadTestConfig c = LoadTestConfig.builder()
+                .districtHostnames(List.of("Wayne.example.test", "lincoln.example.test"))
+                .build();
+        assertThat(c.districtHostnames()).containsExactly("wayne.example.test", "lincoln.example.test");
+        assertThat(c.districtCount()).isEqualTo(2);
+
+        List<String> twentyOne = IntStream.rangeClosed(1, 21).mapToObj(i -> "d" + i + ".example.test").toList();
+        assertThatThrownBy(() -> LoadTestConfig.builder().districtHostnames(twentyOne).build())
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("between 1 and 20");
+        assertThatThrownBy(() -> LoadTestConfig.builder().districtCount(21).build())
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> LoadTestConfig.builder().districtHostnames(List.of("a.test", "A.test")).build())
+                .hasMessageContaining("duplicate");
+        assertThatThrownBy(() -> LoadTestConfig.builder().districtHostnames(List.of("x.one.test", "x.two.test")).build())
+                .hasMessageContaining("first label");
+        assertThatThrownBy(() -> LoadTestConfig.builder().districtHostnames(List.of("bad host")).build())
+                .hasMessageContaining("invalid district hostname");
+    }
+
+    @Test
+    void rejectsNonsenseSettings() {
+        assertThatThrownBy(() -> LoadTestConfig.builder(URI.create("ftp://x")).build()).hasMessageContaining("http");
+        assertThatThrownBy(() -> LoadTestConfig.builder().concurrency(0).build()).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> LoadTestConfig.builder().measuredRequests(0).build()).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> LoadTestConfig.builder().maxDuration(Duration.ZERO).build()).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> LoadTestConfig.builder().maxErrorRate(1.5).build()).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> LoadTestConfig.builder().p99BudgetMs(EndpointKind.SMART_HOME, 0).build())
+                .hasMessageContaining("p99");
+        assertThatThrownBy(() -> LoadTestConfig.builder().pathTemplate(EndpointKind.SMART_HOME, "home").build())
+                .hasMessageContaining("start with '/'");
+        assertThatThrownBy(() -> LoadTestConfig.builder().totalStudents(5).districtCount(10).build())
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void toStringRedactsBearerTokensSessionCookiesAndUriSecrets() {
+        String token = "h2sis_live_token_12345";
+        LoadTestConfig bearer = LoadTestConfig.builder(URI.create("https://admin:hunter2@sis.example.test/app?token=" + token))
+                .credentials(CredentialProvider.bearer(token))
+                .build();
+        assertThat(bearer.toString())
+                .doesNotContain(token)
+                .doesNotContain("hunter2")
+                .contains("https://sis.example.test/app")
+                .contains("bearer [REDACTED]");
+
+        String cookie = "s3ss10n-c00kie-value";
+        LoadTestConfig session = LoadTestConfig.builder()
+                .credentials(CredentialProvider.sessionCookie("HYDROGEN_SESSION", cookie))
+                .build();
+        assertThat(session.toString()).doesNotContain(cookie).contains("cookie HYDROGEN_SESSION=[REDACTED]");
+        assertThat(session.credentials().toString()).doesNotContain(cookie);
+        assertThatThrownBy(() -> CredentialProvider.sessionCookie("bad name", "v")).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> CredentialProvider.bearer("two\nlines")).isInstanceOf(IllegalArgumentException.class);
+    }
+}
