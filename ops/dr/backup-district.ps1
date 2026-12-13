@@ -66,7 +66,7 @@ function Get-ServerPathProblem([string] $Path, [bool] $AllowUnc) {
             return "no '.' or '..' segments and no segment ending in '.' or space"
         }
     }
-    if ($drive -and ($Path.Replace('/', '\').ToLowerInvariant() -cmatch '^[a-z]:\\windows(\\.*)?\z')) {
+    if ($drive -and ($Path.Replace('/', '\').ToLowerInvariant() -cmatch '^[a-z]:\\+windows(\\.*)?\z')) {
         return 'nothing under the Windows directory'
     }
     return $null

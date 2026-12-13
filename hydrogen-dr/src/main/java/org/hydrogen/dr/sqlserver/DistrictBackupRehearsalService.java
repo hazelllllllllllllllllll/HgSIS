@@ -61,7 +61,7 @@ public final class DistrictBackupRehearsalService {
     private static final Pattern REHEARSAL_NAME = Pattern.compile("rh_[0-9a-f]{8}_[a-z0-9_]{1,52}");
     private static final int REHEARSAL_SOURCE_CHARS = 52;
     private static final Pattern SAFE_PATH_CHARS = Pattern.compile("[A-Za-z0-9_:\\\\/. -]{1,240}");
-    private static final Pattern WINDOWS_DIR = Pattern.compile("[a-z]:\\\\windows(\\\\.*)?");
+    private static final Pattern WINDOWS_DIR = Pattern.compile("[a-z]:\\\\+windows(\\\\.*)?");
     private static final Set<String> SYSTEM_DBS = Set.of("master", "model", "msdb", "tempdb", "distribution");
     private static final List<String> COMPARED_TABLES = List.of("students", "record_changes", "schools");
     private static final int PERMISSION_DENIED = 229;

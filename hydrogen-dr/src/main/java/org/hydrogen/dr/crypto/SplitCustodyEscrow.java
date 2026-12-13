@@ -46,6 +46,7 @@ public final class SplitCustodyEscrow {
         private final List<EscrowShare> shares;
         private final EscrowAnchor anchor;
         private final byte[] recoveryKey;
+        private boolean closed;
 
         private Issued(List<EscrowShare> shares, byte[] recoveryKey) {
             this.shares = List.copyOf(shares);
@@ -63,12 +64,16 @@ public final class SplitCustodyEscrow {
         }
 
         /** Copy of the recovery key; the caller wipes the copy. */
-        public byte[] recoveryKey() {
+        public synchronized byte[] recoveryKey() {
+            if (closed) {
+                throw new EnvelopeCryptoException("Escrow recovery key has been closed and wiped");
+            }
             return recoveryKey.clone();
         }
 
         @Override
-        public void close() {
+        public synchronized void close() {
+            closed = true;
             KeyMaterialZeroizer.wipe(recoveryKey);
         }
 
@@ -144,6 +149,11 @@ public final class SplitCustodyEscrow {
         }
         if (shares == null || shares.isEmpty()) {
             throw new EnvelopeCryptoException("No escrow shares supplied");
+        }
+        for (EscrowShare share : shares) {
+            if (share == null) {
+                throw new EnvelopeCryptoException("Escrow shares must not contain null entries");
+            }
         }
         EscrowShare first = shares.get(0);
         int k = first.threshold();

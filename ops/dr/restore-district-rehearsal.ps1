@@ -68,7 +68,7 @@ function Get-ServerPathProblem([string] $Path, [bool] $AllowUnc) {
             return "no '.' or '..' segments and no segment ending in '.' or space"
         }
     }
-    if ($drive -and ($Path.Replace('/', '\').ToLowerInvariant() -cmatch '^[a-z]:\\windows(\\.*)?\z')) {
+    if ($drive -and ($Path.Replace('/', '\').ToLowerInvariant() -cmatch '^[a-z]:\\+windows(\\.*)?\z')) {
         return 'nothing under the Windows directory'
     }
     return $null
@@ -120,6 +120,7 @@ function New-SqlConnection([string] $InitialCatalog) {
     $b['Encrypt'] = $true
     if ($TrustServerCertificate) { $b['TrustServerCertificate'] = $true }
     $b['Application Name'] = 'hydrogen-dr-restore-rehearsal'
+    $b['Pooling'] = $false
     if (-not $Credential) { $b['Integrated Security'] = $true }
     $conn = New-Object System.Data.SqlClient.SqlConnection($b.ConnectionString)
     if ($Credential) {
@@ -269,7 +270,12 @@ WHERE d.name = @n AND EXISTS (SELECT 1 FROM sys.master_files f WHERE f.database_
             Invoke-Sql $iso "EXECUTE AS USER = N'sis_query'" | Out-Null
             $denied = $false
             try { Invoke-Sql $iso 'SELECT TOP (1) id FROM dbo.students' | Out-Null }
-            catch { $denied = ($_.Exception.InnerException -is [System.Data.SqlClient.SqlException]) -and ($_.Exception.InnerException.Number -eq 229) }
+            catch {
+                $sqlEx = if ($_.Exception -is [System.Data.SqlClient.SqlException]) { $_.Exception }
+                         elseif ($_.Exception.InnerException -is [System.Data.SqlClient.SqlException]) { $_.Exception.InnerException }
+                         else { $null }
+                $denied = ($null -ne $sqlEx) -and ($sqlEx.Number -eq 229)
+            }
             $viewOk = $true
             try { Invoke-Sql $iso 'SELECT COUNT(*) FROM reporting.students_v' | Out-Null } catch { $viewOk = $false }
             Invoke-Sql $iso 'REVERT' | Out-Null
@@ -282,9 +288,13 @@ WHERE d.name = @n AND EXISTS (SELECT 1 FROM sys.master_files f WHERE f.database_
 }
 finally {
     if ($restoreAttempted) {
-        # Cleanup must survive a killed main session (a DBA's ROLLBACK IMMEDIATE, a network blip): reconnect.
-        if ($conn.State -ne [System.Data.ConnectionState]::Open) {
-            $conn.Dispose()
+        # Cleanup must survive a killed or half-open main session (a DBA's ROLLBACK IMMEDIATE, a network blip): probe and reconnect.
+        $alive = $false
+        if ($null -ne $conn -and $conn.State -eq [System.Data.ConnectionState]::Open) {
+            try { Invoke-Sql $conn 'SELECT 1' | Out-Null; $alive = $true } catch { $alive = $false }
+        }
+        if (-not $alive) {
+            if ($null -ne $conn) { try { $conn.Dispose() } catch { } }
             try { $conn = New-SqlConnection 'master' } catch { Add-Check 'cleanup-connection' 'FAIL' "could not reconnect for cleanup: $($_.Exception.Message)" }
         }
         $result = Remove-RehearsalIfOurs $conn $restoreCompleted $ownership
