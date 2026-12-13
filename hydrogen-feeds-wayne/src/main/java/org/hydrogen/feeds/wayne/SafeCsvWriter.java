@@ -1,6 +1,7 @@
 package org.hydrogen.feeds.wayne;
 
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
 
@@ -61,7 +62,7 @@ public final class SafeCsvWriter {
     }
 
     public SafeCsvWriter row(String... cells) {
-        return row(List.of(cells));
+        return row(Arrays.asList(cells));
     }
 
     public byte[] toBytes() {
@@ -86,7 +87,7 @@ public final class SafeCsvWriter {
             return "";
         }
         String cleaned = stripControls(raw);
-        boolean trigger = isTrigger(raw.charAt(0)) || (!cleaned.isEmpty() && isTrigger(cleaned.charAt(0)));
+        boolean trigger = isTrigger(raw.charAt(0)) || startsWithTriggerAfterSpaces(cleaned);
         String value = trigger ? "'" + cleaned : cleaned;
         boolean quote = value.indexOf('"') >= 0 || value.indexOf(delimiter) >= 0;
         if (!quote) {
@@ -95,11 +96,23 @@ public final class SafeCsvWriter {
         return '"' + value.replace("\"", "\"\"") + '"';
     }
 
+    private static boolean startsWithTriggerAfterSpaces(String cleaned) {
+        for (int i = 0; i < cleaned.length(); ) {
+            int cp = cleaned.codePointAt(i);
+            if (Character.isWhitespace(cp) || Character.isSpaceChar(cp)) {
+                i += Character.charCount(cp);
+                continue;
+            }
+            return cp <= 0xFFFF && isTrigger((char) cp);
+        }
+        return false;
+    }
+
     private static boolean isTrigger(char c) {
         return c == '=' || c == '+' || c == '-' || c == '@' || c == '\t' || c == '\r' || c == '\n';
     }
 
-    private static String stripControls(String raw) {
+    static String stripControls(String raw) {
         StringBuilder sb = new StringBuilder(raw.length());
         boolean pendingSpace = false;
         int i = 0;
@@ -131,6 +144,8 @@ public final class SafeCsvWriter {
     private static boolean isDropped(int c) {
         return c < 0x20
                 || (c >= 0x7F && c <= 0x9F)
+                || c == 0x00AD
+                || c == 0x061C
                 || c == 0x2028
                 || c == 0x2029
                 || (c >= 0x200B && c <= 0x200F)

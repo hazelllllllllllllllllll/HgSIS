@@ -1,9 +1,11 @@
 package org.hydrogen.feeds.wayne;
 
+import java.text.Normalizer;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
@@ -50,17 +52,23 @@ public final class VisitorAuthFeedProvider extends AbstractWayneFeedProvider {
     List<List<String>> project(FeedPayload payload) {
         Map<String, FeedPayload.Student> activeStudents = payload.students().stream()
                 .filter(FeedPayload.Student::active)
-                .collect(Collectors.toMap(s -> nz(s.sisId()), Function.identity()));
+                .collect(Collectors.toMap(
+                        s -> normalizedId(s.sisId()),
+                        Function.identity(),
+                        (a, b) -> {
+                            throw new FeedExportException("Duplicate student identifier after normalization");
+                        }));
 
         Set<String> studentsWithRestrictedGuardian = new HashSet<>();
         for (FeedPayload.Guardian g : payload.guardians()) {
             if (!Boolean.FALSE.equals(g.custodyRestricted())) {
-                studentsWithRestrictedGuardian.add(nz(g.studentSisId()));
+                studentsWithRestrictedGuardian.add(normalizedId(g.studentSisId()));
             }
         }
 
-        // The model has no guardian id, so identity is (student, normalized name). If ANY row for that person is not
-        // explicitly clean, every row for them is dropped: a restricted guardian must not slip through on a clean duplicate.
+        // The model has no guardian id, so identity is (normalized studentId, NFKC normalized name). If ANY row
+        // for that person is not explicitly clean, every row for them is dropped: a restricted guardian must not
+        // slip through on a clean duplicate (even with invisible chars, NBSP, NFD/NFC, or case variants).
         Set<String> blockedPeople = new HashSet<>();
         for (FeedPayload.Guardian g : payload.guardians()) {
             if (!g.mayPickUp()) {
@@ -68,13 +76,16 @@ public final class VisitorAuthFeedProvider extends AbstractWayneFeedProvider {
             }
         }
 
+        Set<String> emittedPeople = new HashSet<>();
         List<List<String>> rows = new ArrayList<>();
         for (FeedPayload.Guardian g : payload.guardians()) {
-            FeedPayload.Student s = activeStudents.get(nz(g.studentSisId()));
-            if (s == null || !g.mayPickUp() || blockedPeople.contains(personKey(g))) {
+            String studentKey = normalizedId(g.studentSisId());
+            String pKey = personKey(g);
+            FeedPayload.Student s = activeStudents.get(studentKey);
+            if (s == null || !g.mayPickUp() || blockedPeople.contains(pKey) || !emittedPeople.add(pKey)) {
                 continue;
             }
-            boolean alert = s.courtOrderAssumed() || studentsWithRestrictedGuardian.contains(nz(s.sisId()));
+            boolean alert = s.courtOrderAssumed() || studentsWithRestrictedGuardian.contains(studentKey);
             rows.add(List.of(
                     nz(s.sisId()),
                     nz(s.lastName()),
@@ -92,8 +103,16 @@ public final class VisitorAuthFeedProvider extends AbstractWayneFeedProvider {
         return rows;
     }
 
+    private static String normalizedId(String raw) {
+        String clean = Normalizer.normalize(SafeCsvWriter.stripControls(nz(raw)), Normalizer.Form.NFKC);
+        return clean.replaceAll("[\\p{Z}\\s]+", "").toLowerCase(Locale.ROOT);
+    }
+
     private static String personKey(FeedPayload.Guardian g) {
-        return nz(g.studentSisId()) + "\u0000"
-                + nz(g.guardianName()).replaceAll("\\s+", " ").toLowerCase(java.util.Locale.ROOT);
+        String cleanName = Normalizer.normalize(SafeCsvWriter.stripControls(nz(g.guardianName())), Normalizer.Form.NFKC)
+                .replaceAll("[\\p{Z}\\s]+", " ")
+                .strip()
+                .toLowerCase(Locale.ROOT);
+        return normalizedId(g.studentSisId()) + "\u0000" + cleanName;
     }
 }

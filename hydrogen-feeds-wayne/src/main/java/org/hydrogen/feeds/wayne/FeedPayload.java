@@ -9,7 +9,10 @@ import java.util.regex.Pattern;
 import tools.jackson.core.StreamReadFeature;
 import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.cfg.CoercionAction;
+import tools.jackson.databind.cfg.CoercionInputShape;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.type.LogicalType;
 
 /**
  * Immutable point-in-time snapshot of the SIS data a feed is projected from, supplied by the host as the JSON
@@ -40,6 +43,11 @@ public record FeedPayload(
             .disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
             .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
             .enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION)
+            .withCoercionConfig(LogicalType.Boolean, cfg -> cfg
+                    .setCoercion(CoercionInputShape.Integer, CoercionAction.Fail)
+                    .setCoercion(CoercionInputShape.Float, CoercionAction.Fail)
+                    .setCoercion(CoercionInputShape.String, CoercionAction.Fail)
+                    .setCoercion(CoercionInputShape.EmptyString, CoercionAction.Fail))
             .build();
 
     public FeedPayload {
@@ -144,7 +152,7 @@ public record FeedPayload(
             if (s.graduationYear() != null && (s.graduationYear() < 1900 || s.graduationYear() > 2200)) {
                 throw invalid("student graduationYear out of range");
             }
-            if (!sisIds.add(s.sisId().strip())) {
+            if (!sisIds.add(cleanKey(s.sisId()))) {
                 throw invalid("duplicate student sisId");
             }
         }
@@ -164,14 +172,18 @@ public record FeedPayload(
             requireText(st.lastName(), "staff lastName");
             requireText(st.firstName(), "staff firstName");
             requireText(st.schoolCode(), "staff schoolCode");
-            if (!staffIds.add(st.staffId().strip())) {
+            if (!staffIds.add(cleanKey(st.staffId()))) {
                 throw invalid("duplicate staff staffId");
             }
         }
     }
 
+    private static String cleanKey(String value) {
+        return SafeCsvWriter.stripControls(value == null ? "" : value).strip().toLowerCase(Locale.ROOT);
+    }
+
     private static void requireText(String value, String what) {
-        if (value == null || value.isBlank()) {
+        if (value == null || SafeCsvWriter.stripControls(value).isBlank()) {
             throw invalid(what + " is required");
         }
     }
