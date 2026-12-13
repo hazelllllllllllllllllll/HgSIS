@@ -35,14 +35,16 @@ public final class HydrogenRoleProperties {
 
     public static HydrogenRoleProperties parse(String value) {
         Set<HydrogenRole> roles = EnumSet.noneOf(HydrogenRole.class);
+        boolean all = false;
         for (String raw : value.split(",", -1)) {
             String token = raw.trim().toLowerCase(Locale.ROOT);
             if (token.equals(ALL)) {
-                return new HydrogenRoleProperties(EnumSet.allOf(HydrogenRole.class));
+                all = true;
+            } else {
+                roles.add(parseRole(token, value));
             }
-            roles.add(parseRole(token, value));
         }
-        return new HydrogenRoleProperties(roles);
+        return new HydrogenRoleProperties(all ? EnumSet.allOf(HydrogenRole.class) : roles);
     }
 
     private static HydrogenRole parseRole(String token, String original) {

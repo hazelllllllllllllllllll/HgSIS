@@ -29,7 +29,39 @@ class HydrogenRoleConditionTest {
     @Test
     void invalidRoleNameFailsFast() {
         runner.withPropertyValues("hydrogen.roles=web,bogus").run(ctx ->
-            assertThat(ctx).hasFailed()
+            assertThat(ctx)
+                .hasFailed()
+                .getFailure()
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("bogus")
+        );
+    }
+
+    @Test
+    void invalidTokenAfterAllStillFailsFast() {
+        runner.withPropertyValues("hydrogen.roles=all,bogus").run(ctx ->
+            assertThat(ctx)
+                .hasFailed()
+                .getFailure()
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("bogus")
+        );
+        runner.withPropertyValues("hydrogen.roles=bogus,all").run(ctx ->
+            assertThat(ctx)
+                .hasFailed()
+                .getFailure()
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("bogus")
+        );
+    }
+
+    @Test
+    void trailingCommaFailsFast() {
+        runner.withPropertyValues("hydrogen.roles=web,").run(ctx ->
+            assertThat(ctx)
+                .hasFailed()
+                .getFailure()
+                .isInstanceOf(IllegalArgumentException.class)
         );
     }
 
