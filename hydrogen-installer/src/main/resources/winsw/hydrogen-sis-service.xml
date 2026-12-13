@@ -10,10 +10,12 @@
 
   %BASE% is the folder holding the exe. %ProgramData% is normally C:\ProgramData.
 
-  The two env values are rewritten at install time from the ROLES and PORT msiexec properties. Values
-  set here beat the same settings in application.yml, so change them by running the .msi again with new
-  ROLES= or PORT= rather than by editing application.yml. Never put a password in this file: it is
-  readable by every local user.
+  The config location ends in "/" on purpose: a backslash right before the closing quote would escape
+  the quote under Windows command-line rules.
+
+  The two env values are written at install time from the ROLES and PORT msiexec properties, and beat
+  the same settings in application.yml. See the README for changing them later. Never put a password in
+  this file: it is readable by every local user.
 -->
 <service>
   <id>HydrogenSisService</id>
@@ -21,7 +23,7 @@
   <description>Hydrogen student information system (web, worker and reporting roles as configured).</description>
 
   <executable>%BASE%\runtime\bin\java.exe</executable>
-  <arguments>-Xms512m -XX:MaxRAMPercentage=60 -XX:+ExitOnOutOfMemoryError -Dfile.encoding=UTF-8 -Djava.library.path="%BASE%\bin" -jar "%BASE%\app\hydrogen-app.jar" --spring.config.additional-location="file:%ProgramData%\HydrogenSIS\config\"</arguments>
+  <arguments>-Xms512m -XX:MaxRAMPercentage=60 -XX:+ExitOnOutOfMemoryError -Dfile.encoding=UTF-8 -Djava.library.path="%BASE%\bin" -jar "%BASE%\app\hydrogen-app.jar" --spring.config.additional-location="file:%ProgramData%\HydrogenSIS\config/"</arguments>
   <workingdirectory>%ProgramData%\HydrogenSIS</workingdirectory>
 
   <env name="HYDROGEN_ROLES" value="all"/>

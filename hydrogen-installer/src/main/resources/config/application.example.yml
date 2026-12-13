@@ -4,13 +4,14 @@
 # you need into application.yml beside it and restart the service (Restart-Service HydrogenSisService).
 # Upgrades replace this file, so it always describes the installed version. They never touch application.yml.
 #
-# ${NAME} reads another setting or an environment variable. A password may also be typed in application.yml
-# itself, because this folder is closed to everyone but Administrators and SYSTEM. Never pass a password to
-# msiexec (Windows Installer logs its properties in plain text).
+# Passwords go in application.yml (or application.properties) itself: this folder is closed to everyone but
+# Administrators and SYSTEM. Better still, use integratedSecurity=true and no password at all. Never pass a
+# password to msiexec (Windows Installer logs its properties in plain text), and never put one in
+# HydrogenSisService.xml or a machine-wide environment variable, which every local user can read.
 
 hydrogen:
   # Which jobs this server does: all, or a comma-separated subset of web, worker, voice, reporting, hub.
-  # Set by the installer's ROLES property, which wins over this line; change it by running the .msi again.
+  # Set by the installer's ROLES property, which wins over this line (see the installer README).
   roles: all
 
   setup:
@@ -42,7 +43,7 @@ hydrogen:
       jdbc-url: jdbc:sqlserver://db.internal:1433;databaseName=lincoln;encrypt=true
       # replica-jdbc-url: jdbc:sqlserver://replica.internal:1433;databaseName=lincoln;encrypt=true
       username: hydrogen_runtime   # db_datareader + db_datawriter + IMPERSONATE on sis_query; never db_owner
-      password: ${HYDROGEN_DB_PASSWORD}
+      password: CHANGE_ME          # omit with integratedSecurity=true
       # allow-any-host: false  # true accepts any Host header; leave off unless you mean it
 
   # tenancy:
@@ -51,15 +52,15 @@ hydrogen:
   #     control:
   #       jdbc-url: jdbc:sqlserver://db.internal:1433;databaseName=hydrogen_control;encrypt=true
   #       username: hydrogen_control
-  #       password: ${HYDROGEN_CONTROL_DB_PASSWORD}
+  #       password: CHANGE_ME
   #     ops:
   #       jdbc-url: jdbc:sqlserver://db.internal:1433;databaseName=hydrogen_ops;encrypt=true
   #       username: hydrogen_ops
-  #       password: ${HYDROGEN_OPS_DB_PASSWORD}
+  #       password: CHANGE_ME
   #     registry-cache-ttl: 30s  # how long a new or suspended district can take to be noticed
 
 server:
-  # Set by the installer's PORT property, which wins over this line; change it by running the .msi again.
+  # Set by the installer's PORT property, which wins over this line (see the installer README).
   port: 8080
   # Behind IIS on this same server, listen on loopback only so nobody can go around IIS.
   # address: 127.0.0.1
@@ -85,5 +86,5 @@ server:
 #       #   hydrogen:
 #       #     keystore:
 #       #       location: file:C:/ProgramData/HydrogenSIS/tls/sis.p12
-#       #       password: ${HYDROGEN_TLS_KEYSTORE_PASSWORD}
+#       #       password: CHANGE_ME
 #       #       type: PKCS12

@@ -50,8 +50,8 @@ The `.msi` is unsigned. Sign it with the district's or vendor's code-signing cer
 1. Run `HydrogenSIS-<version>-x64.msi` as an administrator. It installs and starts `HydrogenSisService` with roles `all` on port 8080.
 2. On a fresh server the service starts in **first-run setup**: there is no database yet, so every page except `/setup` answers 404. Open `http://localhost:8080/setup`.
 3. Paste the token from `C:\ProgramData\HydrogenSIS\setup-token.txt` (only an administrator can open it).
-4. Enter the SQL Server details, test the connection, and initialize. Setup migrates the database and prints the `hydrogen.tenancy.*` lines to add.
-5. Add those lines to `C:\ProgramData\HydrogenSIS\config\application.yml`, together with the runtime login's password (or use `integratedSecurity=true` and no password). Then run `Restart-Service HydrogenSisService`.
+4. Enter the SQL Server details, test the connection, and initialize. Setup migrates the database and prints `hydrogen.tenancy.*` lines in `name=value` form.
+5. Those lines are properties syntax, not YAML, so don't paste them into `application.yml`. Paste them into a new file in the same folder, `C:\ProgramData\HydrogenSIS\config\application.properties` (Hydrogen reads both files). Add `hydrogen.tenancy.single.hostnames`, `.username` and `.password` for the service's own limited login, or use `integratedSecurity=true` and no password. Then run `Restart-Service HydrogenSisService`. `application.example.yml` shows the same settings written as YAML, if you would rather keep everything in one file.
 
 Setup then closes for good. `application.example.yml` in the same folder documents everything else: TLS, trusted proxies and pool sizes.
 
@@ -82,7 +82,12 @@ msiexec /i HydrogenSIS-0.1.0-x64.msi /qn ROLES=worker CONFIG_FILE=\\fileserver\d
 
 `CONFIG_FILE` replaces `config\application.yml` even if one is already there, on upgrades too. Leave it off when upgrading a server whose configuration you edit in place.
 
-`ROLES` and `PORT` are written into `HydrogenSisService.xml` as the `HYDROGEN_ROLES` and `SERVER_PORT` environment variables. These beat `hydrogen.roles` and `server.port` in `application.yml`. To change either, run the `.msi` again with the new value: `msiexec /i HydrogenSIS-0.1.0-x64.msi /qn PORT=9090`. The installer remembers both values in `HKLM\Software\HydrogenSIS`, so later upgrades keep them without being told again.
+`ROLES` and `PORT` are written into `HydrogenSisService.xml` as the `HYDROGEN_ROLES` and `SERVER_PORT` environment variables. These beat `hydrogen.roles` and `server.port` in `application.yml`. The installer remembers both values in `HKLM\Software\HydrogenSIS`, so later upgrades keep them without being told again.
+
+To change one on an installed server, either:
+
+- edit the `value` in `C:\Program Files\HydrogenSIS\HydrogenSisService.xml`, run `Restart-Service HydrogenSisService`, and pass the same `ROLES=`/`PORT=` to the next upgrade (otherwise the remembered old value comes back); or
+- reinstall in place with the new value: `msiexec /i HydrogenSIS-0.1.0-x64.msi /qn REINSTALL=ALL REINSTALLMODE=amus PORT=9090`. *Not yet tried on Windows.* A plain `msiexec /i` of the version already installed only opens maintenance mode and changes nothing.
 
 ## Upgrading
 
@@ -94,7 +99,7 @@ Run the new `.msi`, by hand or with the same silent command. It is a major upgra
 
 `config\application.yml` is never overwritten, even though the new `.msi` carries a fresh first-run copy, unless you pass `CONFIG_FILE`. Database migrations are not run by the installer. Run them with the migration credential as part of the release, before or after the upgrade as that release's notes say.
 
-Installing an older version over a newer one is refused.
+Installing an older version over a newer one is refused. A rebuilt `.msi` with the *same* version is not an upgrade either: every `-SNAPSHOT` build is MSI version `0.1.0`, so on a test server, uninstall before installing a newer snapshot.
 
 Uninstalling removes `C:\Program Files\HydrogenSIS` and the service, and keeps everything in `C:\ProgramData\HydrogenSIS`. Delete that folder by hand if the server is being retired.
 

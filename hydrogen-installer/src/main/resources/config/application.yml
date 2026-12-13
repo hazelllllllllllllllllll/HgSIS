@@ -6,7 +6,10 @@
 # A fresh server has no database yet, so it starts in first-run setup: every page but /setup answers 404.
 #   1. Open https://<this server>/setup (or http://localhost:8080/setup).
 #   2. Paste the token from C:\ProgramData\HydrogenSIS\setup-token.txt.
-#   3. Test the database, initialize, and copy the hydrogen.tenancy lines the wizard prints into this file.
+#   3. Test the database and initialize. The wizard prints hydrogen.tenancy.* lines in name=value form:
+#      paste them into a new file beside this one, config\application.properties (Hydrogen reads both
+#      files), and add hydrogen.tenancy.single.username, .password and .hostnames there too (or write
+#      the same settings here as YAML, as application.example.yml shows).
 #   4. Restart the service: Restart-Service HydrogenSisService
 # Setup then closes for good. application.example.yml beside this file lists every other setting.
 #

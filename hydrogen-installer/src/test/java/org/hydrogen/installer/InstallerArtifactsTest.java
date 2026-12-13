@@ -258,8 +258,10 @@ class InstallerArtifactsTest {
                 .contains("-jar \"%BASE%\\app\\hydrogen-app.jar\"")
                 .contains("-Djava.library.path=\"%BASE%\\bin\"")
                 // additional-location, not location, so the defaults inside the jar still load.
-                .contains("--spring.config.additional-location=\"file:%ProgramData%\\HydrogenSIS\\config\\\"")
-                .doesNotContain("--spring.config.location=");
+                .contains("--spring.config.additional-location=\"file:%ProgramData%\\HydrogenSIS\\config/\"")
+                .doesNotContain("--spring.config.location=")
+                // Windows command-line rules: a backslash right before a quote escapes the quote.
+                .doesNotContain("\\\"");
         assertThat(text(service, "startmode")).isEqualTo("Automatic");
         assertThat(text(service, "logpath")).isEqualTo("%ProgramData%\\HydrogenSIS\\logs");
         Element log = children(service, null, "log").get(0);
@@ -287,11 +289,11 @@ class InstallerArtifactsTest {
     void theExampleConfigKeepsSecretsOutOfTheFile() {
         String example = resource("config/application.example.yml");
         assertThat(example).contains("hydrogen:").contains("tenancy:").contains("mode:");
-        // Every password line points at an environment variable instead of holding the secret.
+        // Every password line is an obvious placeholder, never something that looks like a real secret.
         for (String line : example.lines().toList()) {
             String trimmed = line.replaceFirst("^\\s*#\\s*", "").trim();
             if (trimmed.startsWith("password:")) {
-                assertThat(trimmed).as(line).matches("password: \\$\\{[A-Z_]+}.*");
+                assertThat(trimmed).as(line).matches("password: CHANGE_ME\\b.*");
             }
         }
     }
@@ -339,8 +341,9 @@ class InstallerArtifactsTest {
         ProcessBuilder pb = new ProcessBuilder(
                 linkedRuntime().resolve("bin").resolve(exe("java")).toString(),
                 "-jar", appJar.toString(),
-                // toUri() gives file:///C:/.../config/ on Windows, with the trailing slash that marks a folder.
-                "--spring.config.additional-location=" + config.toUri(),
+                // The same shape as the WinSW descriptor: file:<native path> ending in "/", which on Windows
+                // is file:C:\...\config/.
+                "--spring.config.additional-location=file:" + config + "/",
                 "--hydrogen.setup.token-file=" + token)
                 .redirectErrorStream(true)
                 .redirectOutput(data.resolve("app.log").toFile());
