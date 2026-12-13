@@ -60,7 +60,7 @@ CREATE TABLE dbo.grading_scales (
     CONSTRAINT fk_grading_scales_school FOREIGN KEY (school_id)
         REFERENCES dbo.schools (id) ON DELETE NO ACTION,
     CONSTRAINT ck_grading_scales_scale_type CHECK (scale_type IN (N'letter', N'standards', N'pass_fail', N'custom')),
-    CONSTRAINT ck_grading_scales_rules_json CHECK (rules_json IS NULL OR ISJSON(rules_json) = 1)
+    CONSTRAINT ck_grading_scales_rules_json CHECK (ISJSON(rules_json) = 1)
 );
 
 CREATE UNIQUE INDEX ux_grading_scales_name ON dbo.grading_scales (school_id, name);

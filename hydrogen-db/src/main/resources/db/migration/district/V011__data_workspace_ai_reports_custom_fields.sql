@@ -75,6 +75,8 @@ CREATE TABLE dbo.ai_district_settings (
         REFERENCES dbo.users (id) ON DELETE NO ACTION,
     CONSTRAINT ck_ai_district_settings_zdr_status
         CHECK (zdr_status IN (N'unverified', N'verified_none', N'blocked', N'error')),
+    CONSTRAINT ck_ai_district_settings_zdr_gate
+        CHECK (enabled = 0 OR zdr_status = N'verified_none'),
     CONSTRAINT ck_ai_district_settings_caps CHECK (
         (daily_token_cap IS NULL OR daily_token_cap >= 0)
         AND (monthly_budget_cents IS NULL OR monthly_budget_cents >= 0)
@@ -253,6 +255,7 @@ JOIN dbo.schools AS sc ON sc.id = s.school_id
 WHERE EXISTS (
     SELECT 1
     FROM dbo.user_school_scopes AS uss
+    JOIN dbo.users AS u ON u.id = uss.user_id AND u.status = N'active'
     WHERE uss.school_id = s.school_id
       AND uss.user_id = TRY_CAST(NULLIF(LTRIM(RTRIM(CAST(SESSION_CONTEXT(N'sis_user_id') AS NVARCHAR(32)))), N'') AS BIGINT)
 )
@@ -281,9 +284,9 @@ CROSS APPLY OPENJSON(st.custom_fields_json) AS j
 JOIN dbo.custom_field_definitions AS cfd
   ON cfd.entity_type = N'student'
  AND cfd.active = 1
- AND cfd.field_key = j.[key] COLLATE Latin1_General_100_CI_AS
+ AND cfd.field_key COLLATE Latin1_General_100_BIN2 = j.[key] COLLATE Latin1_General_100_BIN2
 WHERE st.custom_fields_json IS NOT NULL
-  AND LEFT(LTRIM(st.custom_fields_json), 1) = N'{';
+  AND LEFT(LTRIM(REPLACE(REPLACE(REPLACE(st.custom_fields_json, CHAR(9), N' '), CHAR(10), N' '), CHAR(13), N' ')), 1) = N'{';
 GO
 
 GRANT SELECT ON reporting.student_custom_fields_v TO sis_query;

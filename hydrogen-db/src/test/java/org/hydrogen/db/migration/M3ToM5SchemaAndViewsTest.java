@@ -70,6 +70,7 @@ class M3ToM5SchemaAndViewsTest {
     private static long center;
     private static long other;
     private static long schoolYear;
+    private static long term;
     private static long gradingPeriod;
     private static long courseMath;
     private static long courseAuto;
@@ -79,8 +80,11 @@ class M3ToM5SchemaAndViewsTest {
 
     private static long districtAdmin;
     private static long homeSchoolAdmin;
+    private static long hostSchoolAdmin;
     private static long homeRegistrar;
     private static long hostRegistrar;
+    private static long homeAttendanceClerk;
+    private static long hostAttendanceClerk;
     private static long homeTeacher;
     private static long hostTeacher;
     private static long spedDirector;
@@ -110,7 +114,7 @@ class M3ToM5SchemaAndViewsTest {
         other = insert("INSERT INTO dbo.schools (district_id, name) VALUES (" + districtId + ", N'Other High')");
         schoolYear = insert("INSERT INTO dbo.school_years (name, starts_on, ends_on, is_current) "
                 + "VALUES (N'2026-2027', '2026-07-01', '2027-06-30', 1)");
-        long term = insert("INSERT INTO dbo.terms (school_year_id, name, starts_on, ends_on, code, is_current) "
+        term = insert("INSERT INTO dbo.terms (school_year_id, name, starts_on, ends_on, code, is_current) "
                 + "VALUES (" + schoolYear + ", N'Semester 1', '2026-09-01', '2027-01-20', N'S1', 1)");
         gradingPeriod = insert("INSERT INTO dbo.grading_periods "
                 + "(school_year_id, term_id, code, name, starts_on, ends_on) VALUES ("
@@ -131,8 +135,11 @@ class M3ToM5SchemaAndViewsTest {
 
         districtAdmin = user("district-admin");
         homeSchoolAdmin = user("home-school-admin");
+        hostSchoolAdmin = user("host-school-admin");
         homeRegistrar = user("home-registrar");
         hostRegistrar = user("host-registrar");
+        homeAttendanceClerk = user("home-attendance-clerk");
+        hostAttendanceClerk = user("host-attendance-clerk");
         homeTeacher = user("home-teacher");
         hostTeacher = user("host-teacher");
         spedDirector = user("sped-director");
@@ -142,8 +149,11 @@ class M3ToM5SchemaAndViewsTest {
 
         assign(districtAdmin, "district_admin", null);
         assign(homeSchoolAdmin, "school_admin", home);
+        assign(hostSchoolAdmin, "school_admin", center);
         assign(homeRegistrar, "registrar", home);
         assign(hostRegistrar, "registrar", center);
+        assign(homeAttendanceClerk, "attendance_clerk", home);
+        assign(hostAttendanceClerk, "attendance_clerk", center);
         assign(homeTeacher, "teacher", home);
         assign(hostTeacher, "teacher", center);
         assign(spedDirector, "sped_director", null);
@@ -292,15 +302,30 @@ class M3ToM5SchemaAndViewsTest {
                 + visitorTranscriptEntry + ", " + visitor + ", N'Grade correction per teacher rubric audit', "
                 + "N'{\"letter_grade\":\"A-\"}', N'{\"letter_grade\":\"A\"}', "
                 + homeTeacher + ", " + homeRegistrar + ", SYSUTCDATETIME())");
+        long amendmentId2 = insert("INSERT INTO dbo.transcript_amendments "
+                + "(transcript_entry_id, student_id, amendment_reason, prior_snapshot_json, new_snapshot_json, "
+                + "requested_by_user_id, approved_by_user_id, approved_at) VALUES ("
+                + visitorTranscriptEntry + ", " + visitor + ", N'Second audit correction', "
+                + "N'{\"percentage\":94.5}', N'{\"percentage\":95.0}', "
+                + homeTeacher + ", " + homeRegistrar + ", SYSUTCDATETIME())");
 
+        // Single-row UPDATE and DELETE are refused.
         assertThat(errorCode("UPDATE dbo.transcript_amendments SET amendment_reason = N'Tampered' WHERE id = "
                 + amendmentId)).isEqualTo(APPEND_ONLY_VIOLATION);
         assertThat(errorCode("DELETE FROM dbo.transcript_amendments WHERE id = " + amendmentId))
                 .isEqualTo(APPEND_ONLY_VIOLATION);
 
-        // Row survives untouched.
+        // Multi-row UPDATE and DELETE are also refused.
+        assertThat(errorCode("UPDATE dbo.transcript_amendments SET amendment_reason = N'Bulk tamper' WHERE id IN ("
+                + amendmentId + ", " + amendmentId2 + ")")).isEqualTo(APPEND_ONLY_VIOLATION);
+        assertThat(errorCode("DELETE FROM dbo.transcript_amendments WHERE id IN ("
+                + amendmentId + ", " + amendmentId2 + ")")).isEqualTo(APPEND_ONLY_VIOLATION);
+
+        // Both rows survive untouched.
         assertThat(scalar("SELECT amendment_reason FROM dbo.transcript_amendments WHERE id = " + amendmentId))
                 .isEqualTo("Grade correction per teacher rubric audit");
+        assertThat(scalar("SELECT amendment_reason FROM dbo.transcript_amendments WHERE id = " + amendmentId2))
+                .isEqualTo("Second audit correction");
 
         // Blank reason and malformed JSON are refused by CHECK constraints.
         assertThat(errorCode("INSERT INTO dbo.transcript_amendments "
@@ -324,9 +349,20 @@ class M3ToM5SchemaAndViewsTest {
                 + "(N'hash-plain', " + clientId + ", " + homeRegistrar + ", N'familyaccess://signed-in', N'chal', N'plain', SYSUTCDATETIME())"))
                 .isEqualTo(CHECK_OR_FK_VIOLATION);
 
-        // AI settings singleton row exists (id = 1, enabled = 0) and rejects id = 2.
+        // AI settings singleton row exists (id = 1, enabled = 0), rejects id = 2, and refuses enabled = 1
+        // unless zdr_status = N'verified_none' (DB-level ZDR gate).
         assertThat(scalar("SELECT CAST(enabled AS INT) FROM dbo.ai_district_settings WHERE id = 1")).isEqualTo(0);
         assertThat(errorCode("INSERT INTO dbo.ai_district_settings (id) VALUES (2)")).isEqualTo(CHECK_OR_FK_VIOLATION);
+        assertThat(errorCode("UPDATE dbo.ai_district_settings SET enabled = 1 WHERE id = 1"))
+                .isEqualTo(CHECK_OR_FK_VIOLATION);
+        assertThat(errorCode("UPDATE dbo.ai_district_settings SET enabled = 1, zdr_status = N'blocked' WHERE id = 1"))
+                .isEqualTo(CHECK_OR_FK_VIOLATION);
+        try {
+            execute("UPDATE dbo.ai_district_settings SET enabled = 1, zdr_status = N'verified_none' WHERE id = 1");
+            assertThat(scalar("SELECT CAST(enabled AS INT) FROM dbo.ai_district_settings WHERE id = 1")).isEqualTo(1);
+        } finally {
+            execute("UPDATE dbo.ai_district_settings SET enabled = 0, zdr_status = N'unverified' WHERE id = 1");
+        }
 
         // Scheduled reports cannot turn off count_only_verified.
         long reportId = insert("INSERT INTO dbo.custom_reports (title, blocks_json, owner_user_id) VALUES "
@@ -416,12 +452,16 @@ class M3ToM5SchemaAndViewsTest {
             assertThat(denied.sqlErrorCode()).as("dbo." + table).isEqualTo(PERMISSION_DENIED);
         }
 
-        SisQueryException helperDenied = catchThrowableOfType(
-                () -> RUNNER.queryAsUser(district(db), districtAdmin,
-                        "SELECT * FROM sis_internal.student_has_plan_reach(" + visitor + ", N'clinical_notes')", TIMEOUT),
-                SisQueryException.class);
-        assertThat(helperDenied).isNotNull();
-        assertThat(helperDenied.sqlErrorCode()).isEqualTo(PERMISSION_DENIED);
+        for (String helperQuery : List.of(
+                "SELECT * FROM sis_internal.student_has_plan_reach(" + visitorPlan + ", " + visitor + ", N'clinical_notes')",
+                "SELECT * FROM sis_internal.student_transcript_reached(" + visitor + ")",
+                "SELECT * FROM sis_internal.section_accommodation_reached(" + secHome + ")")) {
+            SisQueryException helperDenied = catchThrowableOfType(
+                    () -> RUNNER.queryAsUser(district(db), districtAdmin, helperQuery, TIMEOUT),
+                    SisQueryException.class);
+            assertThat(helperDenied).as(helperQuery).isNotNull();
+            assertThat(helperDenied.sqlErrorCode()).as(helperQuery).isEqualTo(PERMISSION_DENIED);
+        }
     }
 
     @Test
@@ -451,8 +491,9 @@ class M3ToM5SchemaAndViewsTest {
 
     @Test
     void crossCampusHostStaffNeverSeeHomeTranscriptsGpaCustomFieldsOrActivePlansAndOnlySeeHostAccommodations() {
-        for (long hostUser : List.of(hostTeacher, hostRegistrar)) {
-            String label = hostUser == hostTeacher ? "hostTeacher" : "hostRegistrar";
+        for (long hostUser : List.of(hostTeacher, hostSchoolAdmin, hostRegistrar)) {
+            String label = hostUser == hostTeacher ? "hostTeacher"
+                    : hostUser == hostSchoolAdmin ? "hostSchoolAdmin" : "hostRegistrar";
 
             // Term marks: host staff see ONLY the hosted Career Center section mark, NOT Home High's mark.
             assertThat(queryColumn(hostUser, "SELECT course_code FROM reporting.term_marks_v ORDER BY course_code", "course_code"))
@@ -480,11 +521,19 @@ class M3ToM5SchemaAndViewsTest {
                     .as(label + " plan_details_v")
                     .isEmpty();
 
-            // Accommodations: ONLY visitor's active accommodations with applies_to_host_schools = 1!
-            assertThat(queryColumn(hostUser,
-                    "SELECT description FROM reporting_plans.accommodations_v ORDER BY sort_order", "description"))
-                    .as(label + " accommodations_v")
-                    .containsExactly("Extended time 1.5x on assessments");
+            if (hostUser == hostRegistrar) {
+                // Registrar lacks sped.view_accommodations -> 0 rows!
+                assertThat(queryColumn(hostUser,
+                        "SELECT description FROM reporting_plans.accommodations_v ORDER BY sort_order", "description"))
+                        .as(label + " accommodations_v")
+                        .isEmpty();
+            } else {
+                // Host teacher & host school_admin hold sped.view_accommodations -> ONLY applies_to_host_schools = 1!
+                assertThat(queryColumn(hostUser,
+                        "SELECT description FROM reporting_plans.accommodations_v ORDER BY sort_order", "description"))
+                        .as(label + " accommodations_v")
+                        .containsExactly("Extended time 1.5x on assessments");
+            }
         }
     }
 
@@ -579,30 +628,244 @@ class M3ToM5SchemaAndViewsTest {
         assertThat(queryColumn(caseManager, "SELECT sis_id FROM reporting_plans.active_plans_v", "sis_id"))
                 .containsExactly("VIS-1");
 
-        // Explicit clinical_notes grant opens visitor's plan ONLY; revoking immediately closes access.
+        // Explicit clinical_notes grant opens visitor's plan ONLY; AI mode blocks even an explicit grantee;
+        // revoking immediately closes access and allows re-granting later (preserving revoked history).
         long grantId = insert("INSERT INTO dbo.plan_access_grants (support_plan_id, user_id, grant_level, granted_by_user_id) "
                 + "VALUES (" + visitorPlan + ", " + explicitGrantee + ", N'clinical_notes', " + spedDirector + ")");
         try {
             assertThat(queryColumn(explicitGrantee, "SELECT sis_id FROM restricted.plan_details_v", "sis_id"))
                     .containsExactly("VIS-1");
+
+            // AI mode (sis_ai_mode = 1, 'true', or unexpected non-zero token) blocks explicit clinical_notes grantee!
+            for (String aiModeValue : List.of("1", "N'true'", "N'unexpected'")) {
+                assertRestrictedPlanCountWithAiMode(explicitGrantee, aiModeValue, 0);
+                assertRestrictedPlanCountWithAiMode(spedDirector, aiModeValue, 0);
+            }
+            // Explicit sis_ai_mode = '0' still allows access.
+            assertRestrictedPlanCountWithAiMode(explicitGrantee, "N'0'", 1);
+            assertRestrictedPlanCountWithAiMode(spedDirector, "0", 2);
         } finally {
             execute("UPDATE dbo.plan_access_grants SET revoked_at = SYSUTCDATETIME() WHERE id = " + grantId);
         }
         assertThat(queryColumn(explicitGrantee, "SELECT sis_id FROM restricted.plan_details_v", "sis_id")).isEmpty();
 
-        // Defense-in-depth: AI mode (sis_ai_mode = 1) blocks restricted.plan_details_v even for spedDirector!
-        try (Connection c = connect(); Statement s = c.createStatement()) {
-            s.execute("EXEC sp_set_session_context N'sis_user_id', " + spedDirector + ", @read_only = 1");
-            s.execute("EXEC sp_set_session_context N'sis_ai_mode', 1, @read_only = 1");
-            s.execute("EXECUTE AS USER = 'sis_query' WITH NO REVERT");
-            try (ResultSet rs = s.executeQuery("SELECT COUNT(*) FROM restricted.plan_details_v")) {
-                assertThat(rs.next()).isTrue();
-                assertThat(rs.getInt(1)).isEqualTo(0);
+        // Filtered unique index allows re-granting after revoke while preserving the revoked history row.
+        long regrantId = insert("INSERT INTO dbo.plan_access_grants (support_plan_id, user_id, grant_level, granted_by_user_id) "
+                + "VALUES (" + visitorPlan + ", " + explicitGrantee + ", N'accommodations_only', " + spedDirector + ")");
+        try {
+            assertThat(queryColumn(explicitGrantee,
+                    "SELECT description FROM reporting_plans.accommodations_v ORDER BY sort_order", "description"))
+                    .containsExactly("Extended time 1.5x on assessments", "Home-school counselor morning check-in");
+        } finally {
+            execute("DELETE FROM dbo.plan_access_grants WHERE id IN (" + grantId + ", " + regrantId + ")");
+        }
+    }
+
+    @Test
+    void crossPlanGrantAndExitedCaseManagerNeverLeakAnotherPlanForSameStudent() throws SQLException {
+        long oldCaseManager = user("old-case-manager");
+        assign(oldCaseManager, "case_manager", home);
+        long grantee504 = user("grantee-504");
+        assign(grantee504, "teacher", other);
+
+        long exitedIep = insert("INSERT INTO dbo.support_plans "
+                + "(student_id, school_id, plan_type, status, effective_on, case_manager_user_id, primary_disability_code, lre_code) "
+                + "VALUES (" + visitor + ", " + home + ", N'iep', N'exited', '2025-09-01', " + oldCaseManager + ", N'13', N'01')");
+        long active504 = insert("INSERT INTO dbo.support_plans "
+                + "(student_id, school_id, plan_type, status, effective_on, primary_disability_code, lre_code) "
+                + "VALUES (" + visitor + ", " + home + ", N'plan_504', N'active', '2026-09-01', N'20', N'01')");
+        long acc504 = insert("INSERT INTO dbo.plan_accommodations "
+                + "(support_plan_id, category, description, applies_to_host_schools, active, sort_order) "
+                + "VALUES (" + active504 + ", N'environmental', N'504 preferential seating', 1, 1, 5)");
+        long grant504 = insert("INSERT INTO dbo.plan_access_grants (support_plan_id, user_id, grant_level, granted_by_user_id) "
+                + "VALUES (" + active504 + ", " + grantee504 + ", N'clinical_notes', " + spedDirector + ")");
+        try {
+            // Exited IEP's old case manager CANNOT see the active IEP (visitorPlan) or active504 in any view.
+            assertThat(queryColumn(oldCaseManager,
+                    "SELECT support_plan_id FROM restricted.plan_details_v ORDER BY support_plan_id", "support_plan_id"))
+                    .doesNotContain(String.valueOf(visitorPlan), String.valueOf(active504))
+                    .containsExactly(String.valueOf(exitedIep));
+            assertThat(queryColumn(oldCaseManager,
+                    "SELECT support_plan_id FROM reporting_plans.active_plans_v", "support_plan_id"))
+                    .isEmpty();
+            assertThat(queryColumn(oldCaseManager,
+                    "SELECT support_plan_id FROM reporting_plans.accommodations_v", "support_plan_id"))
+                    .isEmpty();
+
+            // 504 clinical_notes grantee sees ONLY active504 — NEVER visitorPlan (the active IEP)!
+            assertThat(queryColumn(grantee504,
+                    "SELECT support_plan_id FROM restricted.plan_details_v ORDER BY support_plan_id", "support_plan_id"))
+                    .containsExactly(String.valueOf(active504));
+            assertThat(queryColumn(grantee504,
+                    "SELECT support_plan_id FROM reporting_plans.active_plans_v ORDER BY support_plan_id", "support_plan_id"))
+                    .containsExactly(String.valueOf(active504));
+            assertThat(queryColumn(grantee504,
+                    "SELECT description FROM reporting_plans.accommodations_v ORDER BY sort_order", "description"))
+                    .containsExactly("504 preferential seating");
+        } finally {
+            execute("DELETE FROM dbo.plan_access_grants WHERE id = " + grant504);
+            execute("DELETE FROM dbo.plan_accommodations WHERE id = " + acc504);
+            execute("DELETE FROM dbo.support_plans WHERE id IN (" + exitedIep + ", " + active504 + ")");
+        }
+    }
+
+    @Test
+    void centerOwnedSectionRestrictsHostSchoolAdminToHostAccommodationsAndBlocksRolesWithoutPermission()
+            throws SQLException {
+        // Roles lacking sped.view_accommodations / sped.view_plans / sped.restricted see 0 accommodations everywhere.
+        long pupilAccountant = user("pupil-accountant");
+        assign(pupilAccountant, "pupil_accountant", home);
+        for (long unpermittedUser : List.of(homeAttendanceClerk, hostAttendanceClerk, homeRegistrar, hostRegistrar, pupilAccountant)) {
+            assertThat(queryColumn(unpermittedUser,
+                    "SELECT description FROM reporting_plans.accommodations_v", "description"))
+                    .as("accommodations_v for unpermitted user " + unpermittedUser)
+                    .isEmpty();
+        }
+
+        // Center-owned section (school_id = center, host_school_id = NULL) enrolling visitor:
+        // hostSchoolAdmin (has sped.view_accommodations) and center teacher must STILL see ONLY applies_to_host_schools = 1!
+        long secCenterOwned = insert("INSERT INTO dbo.sections "
+                + "(school_year_id, term_id, school_id, host_school_id, course_id, section_number) "
+                + "VALUES (" + schoolYear + ", " + term + ", " + center + ", NULL, " + courseAuto + ", N'OWN1')");
+        long centerOwnedTeacher = user("center-owned-teacher");
+        assign(centerOwnedTeacher, "teacher", center);
+        long secTeacherId = insert("INSERT INTO dbo.section_teachers (section_id, user_id) VALUES ("
+                + secCenterOwned + ", " + centerOwnedTeacher + ")");
+        long schedId = insert("INSERT INTO dbo.student_schedules (student_id, section_id, start_date) VALUES ("
+                + visitor + ", " + secCenterOwned + ", '2026-09-01')");
+        try {
+            assertThat(queryColumn(hostSchoolAdmin,
+                    "SELECT description FROM reporting_plans.accommodations_v ORDER BY sort_order", "description"))
+                    .containsExactly("Extended time 1.5x on assessments");
+            assertThat(queryColumn(centerOwnedTeacher,
+                    "SELECT description FROM reporting_plans.accommodations_v ORDER BY sort_order", "description"))
+                    .containsExactly("Extended time 1.5x on assessments");
+            assertThat(queryColumn(hostAttendanceClerk,
+                    "SELECT description FROM reporting_plans.accommodations_v", "description"))
+                    .isEmpty();
+
+            // Deactivating the section immediately removes schedule-based accommodation reach.
+            execute("UPDATE dbo.sections SET active = 0 WHERE id = " + secCenterOwned);
+            assertThat(queryColumn(centerOwnedTeacher,
+                    "SELECT description FROM reporting_plans.accommodations_v", "description"))
+                    .isEmpty();
+        } finally {
+            execute("DELETE FROM dbo.student_schedules WHERE id = " + schedId);
+            execute("DELETE FROM dbo.section_teachers WHERE id = " + secTeacherId);
+            execute("DELETE FROM dbo.sections WHERE id = " + secCenterOwned);
+        }
+    }
+
+    @Test
+    void gpaSummaryReturnsZeroWithoutDivideByZeroErrorForZeroCreditAndAllRetakeStudents() throws SQLException {
+        long zeroCreditStudent = insert("INSERT INTO dbo.students (school_id, sis_id, first_name, last_name, grade_level) "
+                + "VALUES (" + home + ", N'ZERO-1', N'Zara', N'ZeroCredit', N'10')");
+        long allRetakeStudent = insert("INSERT INTO dbo.students (school_id, sis_id, first_name, last_name, grade_level) "
+                + "VALUES (" + home + ", N'RETAKE-1', N'Rory', N'AllRetake', N'10')");
+        long e1 = insert("INSERT INTO dbo.enrollments (student_id, school_id, school_year_id, start_date, fte, enrollment_role, is_primary) "
+                + "VALUES (" + zeroCreditStudent + ", " + home + ", " + schoolYear + ", '2026-09-01', 1.00, N'home', 1)");
+        long e2 = insert("INSERT INTO dbo.enrollments (student_id, school_id, school_year_id, start_date, fte, enrollment_role, is_primary) "
+                + "VALUES (" + allRetakeStudent + ", " + home + ", " + schoolYear + ", '2026-09-01', 1.00, N'home', 1)");
+        long te1 = insert("INSERT INTO dbo.transcript_entries "
+                + "(student_id, school_year_id, school_id, course_code, course_title, term_label, letter_grade, "
+                + "percentage, gpa_points, weighted_gpa_points, credits_attempted, credits_earned, course_level, retake_excluded) VALUES ("
+                + zeroCreditStudent + ", " + schoolYear + ", " + home + ", N'ADV001', N'Advisory', N'S1', "
+                + "N'P', 100.000, 4.000, 4.000, 0.00, 0.00, N'regular', 0)");
+        long te2 = insert("INSERT INTO dbo.transcript_entries "
+                + "(student_id, school_year_id, school_id, course_code, course_title, term_label, letter_grade, "
+                + "percentage, gpa_points, weighted_gpa_points, credits_attempted, credits_earned, course_level, retake_excluded) VALUES ("
+                + allRetakeStudent + ", " + schoolYear + ", " + home + ", N'ENG10', N'English 10', N'S1', "
+                + "N'D', 61.000, 1.000, 1.000, 1.00, 0.00, N'regular', 1)");
+        try {
+            SisQueryResult result = RUNNER.queryAsUser(district(db), homeRegistrar,
+                    "SELECT sis_id, credits_attempted, credits_earned, unweighted_gpa, weighted_gpa "
+                            + "FROM reporting.gpa_summary_v WHERE sis_id IN (N'ZERO-1', N'RETAKE-1') ORDER BY sis_id",
+                    TIMEOUT);
+            assertThat(result.rows()).hasSize(2);
+            for (Map<String, Object> row : result.rows()) {
+                assertThat(new BigDecimal(row.get("credits_attempted").toString())).isEqualByComparingTo("0.00");
+                assertThat(new BigDecimal(row.get("credits_earned").toString())).isEqualByComparingTo("0.00");
+                assertThat(new BigDecimal(row.get("unweighted_gpa").toString())).isEqualByComparingTo("0.000");
+                assertThat(new BigDecimal(row.get("weighted_gpa").toString())).isEqualByComparingTo("0.000");
             }
+        } finally {
+            execute("DELETE FROM dbo.transcript_entries WHERE id IN (" + te1 + ", " + te2 + ")");
+            execute("DELETE FROM dbo.enrollments WHERE id IN (" + e1 + ", " + e2 + ")");
+            execute("DELETE FROM dbo.students WHERE id IN (" + zeroCreditStudent + ", " + allRetakeStudent + ")");
+        }
+    }
+
+    @Test
+    void studentCustomFieldsViewHandlesMixedCaseKeysLeadingWhitespaceAndInactiveLegacyScopedUsers()
+            throws SQLException {
+        long mixedStudent = insert("INSERT INTO dbo.students (school_id, sis_id, first_name, last_name, grade_level, custom_fields_json) "
+                + "VALUES (" + home + ", N'MIX-1', N'Milo', N'MixedCase', N'11', "
+                + "CONCAT(CHAR(9), CHAR(13), CHAR(10), N' {\"Bus_Route\":\"99\",\"bus_route\":\"14\"}'))");
+        long enrollId = insert("INSERT INTO dbo.enrollments (student_id, school_id, school_year_id, start_date, fte, enrollment_role, is_primary) "
+                + "VALUES (" + mixedStudent + ", " + home + ", " + schoolYear + ", '2026-09-01', 1.00, N'home', 1)");
+        long inactiveLegacyUser = insert("INSERT INTO dbo.users (email, display_name, status) "
+                + "VALUES (N'inactive-legacy-" + (++counter) + "@m3m5.test', N'Inactive Legacy', N'disabled')");
+        execute("INSERT INTO dbo.user_school_scopes (user_id, school_id) VALUES (" + inactiveLegacyUser + ", " + home + ")");
+        try {
+            SisQueryResult fields = RUNNER.queryAsUser(district(db), homeRegistrar,
+                    "SELECT sis_id, field_key, field_value FROM reporting.student_custom_fields_v "
+                            + "WHERE sis_id = N'MIX-1'", TIMEOUT);
+            assertThat(fields.rows()).containsExactly(
+                    Map.of("sis_id", "MIX-1", "field_key", "bus_route", "field_value", "14"));
+
+            // Inactive user in legacy user_school_scopes sees 0 rows in reporting.students_v and custom fields.
+            assertThat(queryColumn(inactiveLegacyUser, "SELECT sis_id FROM reporting.students_v", "sis_id")).isEmpty();
+            assertThat(queryColumn(inactiveLegacyUser, "SELECT field_key FROM reporting.student_custom_fields_v", "field_key"))
+                    .isEmpty();
+        } finally {
+            execute("DELETE FROM dbo.user_school_scopes WHERE user_id = " + inactiveLegacyUser);
+            execute("DELETE FROM dbo.enrollments WHERE id = " + enrollId);
+            execute("DELETE FROM dbo.students WHERE id = " + mixedStudent);
+        }
+    }
+
+    @Test
+    void recordChangesTriggersHandleMultiRowInsertUpdateAndDelete() throws SQLException {
+        try (Connection c = connect(); Statement s = c.createStatement()) {
+            s.execute("EXEC sp_set_session_context N'sis_actor_user_id', " + homeRegistrar);
+
+            s.execute("INSERT INTO dbo.sms_opt_outs (phone_e164, opted_out, source, last_keyword) VALUES "
+                    + "(N'+17345550201', 1, N'inbound_stop', N'STOP'), "
+                    + "(N'+17345550202', 1, N'inbound_stop', N'STOP')");
+
+            long id1 = ((Number) scalar("SELECT id FROM dbo.sms_opt_outs WHERE phone_e164 = N'+17345550201'")).longValue();
+            long id2 = ((Number) scalar("SELECT id FROM dbo.sms_opt_outs WHERE phone_e164 = N'+17345550202'")).longValue();
+
+            s.execute("UPDATE dbo.sms_opt_outs SET opted_out = 0, last_keyword = N'START' WHERE id IN (" + id1 + ", " + id2 + ")");
+            s.execute("DELETE FROM dbo.sms_opt_outs WHERE id IN (" + id1 + ", " + id2 + ")");
+
+            assertThat(auditChanges("sms_opt_outs", id1))
+                    .anyMatch(r -> r.equals("INSERT phone_e164 null -> +17345550201 by " + homeRegistrar))
+                    .anyMatch(r -> r.equals("UPDATE opted_out 1 -> 0 by " + homeRegistrar))
+                    .anyMatch(r -> r.equals("DELETE phone_e164 +17345550201 -> null by " + homeRegistrar));
+            assertThat(auditChanges("sms_opt_outs", id2))
+                    .anyMatch(r -> r.equals("INSERT phone_e164 null -> +17345550202 by " + homeRegistrar))
+                    .anyMatch(r -> r.equals("UPDATE opted_out 1 -> 0 by " + homeRegistrar))
+                    .anyMatch(r -> r.equals("DELETE phone_e164 +17345550202 -> null by " + homeRegistrar));
         }
     }
 
     // ---- Helpers ---------------------------------------------------------------------------------------------
+
+    private static void assertRestrictedPlanCountWithAiMode(long userId, String aiModeSqlLiteral, int expectedCount)
+            throws SQLException {
+        try (Connection c = connect(); Statement s = c.createStatement()) {
+            s.execute("EXEC sp_set_session_context N'sis_user_id', " + userId + ", @read_only = 1");
+            s.execute("EXEC sp_set_session_context N'sis_ai_mode', " + aiModeSqlLiteral + ", @read_only = 1");
+            s.execute("EXECUTE AS USER = 'sis_query' WITH NO REVERT");
+            try (ResultSet rs = s.executeQuery("SELECT COUNT(*) FROM restricted.plan_details_v")) {
+                assertThat(rs.next()).isTrue();
+                assertThat(rs.getInt(1))
+                        .as("restricted.plan_details_v for user " + userId + " with sis_ai_mode=" + aiModeSqlLiteral)
+                        .isEqualTo(expectedCount);
+            }
+        }
+    }
 
     private static List<String> queryColumn(long userId, String sql, String column) {
         SisQueryResult result = RUNNER.queryAsUser(district(db), userId, sql, TIMEOUT);

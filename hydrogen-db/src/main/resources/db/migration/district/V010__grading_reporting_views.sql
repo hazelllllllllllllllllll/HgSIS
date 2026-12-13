@@ -65,7 +65,7 @@ JOIN dbo.students AS st ON st.id = tm.student_id
 JOIN dbo.sections AS s ON s.id = tm.section_id
 JOIN dbo.courses AS c ON c.id = s.course_id
 JOIN dbo.grading_periods AS gp ON gp.id = tm.grading_period_id
-WHERE EXISTS (SELECT 1 FROM sis_internal.student_reached_by_enrollment(tm.student_id, NULL, tm.school_year_id))
+WHERE EXISTS (SELECT 1 FROM sis_internal.student_reached_by_enrollment(tm.student_id, NULL, s.school_year_id))
    OR EXISTS (SELECT 1 FROM sis_internal.section_roster_reached(tm.section_id));
 GO
 
@@ -129,9 +129,9 @@ SELECT
                 SUM(CASE WHEN te.retake_excluded = 0
                     THEN CAST(te.gpa_points AS DECIMAL(12,6)) * CAST(te.credits_attempted AS DECIMAL(12,6))
                     ELSE CAST(0.000000 AS DECIMAL(12,6)) END)
-                / SUM(CASE WHEN te.retake_excluded = 0
+                / NULLIF(SUM(CASE WHEN te.retake_excluded = 0
                     THEN CAST(te.credits_attempted AS DECIMAL(12,6))
-                    ELSE CAST(0.000000 AS DECIMAL(12,6)) END),
+                    ELSE CAST(0.000000 AS DECIMAL(12,6)) END), CAST(0.000000 AS DECIMAL(12,6))),
                 3)
             ELSE CAST(0.000 AS DECIMAL(6,3))
         END
@@ -143,9 +143,9 @@ SELECT
                 SUM(CASE WHEN te.retake_excluded = 0
                     THEN CAST(te.weighted_gpa_points AS DECIMAL(12,6)) * CAST(te.credits_attempted AS DECIMAL(12,6))
                     ELSE CAST(0.000000 AS DECIMAL(12,6)) END)
-                / SUM(CASE WHEN te.retake_excluded = 0
+                / NULLIF(SUM(CASE WHEN te.retake_excluded = 0
                     THEN CAST(te.credits_attempted AS DECIMAL(12,6))
-                    ELSE CAST(0.000000 AS DECIMAL(12,6)) END),
+                    ELSE CAST(0.000000 AS DECIMAL(12,6)) END), CAST(0.000000 AS DECIMAL(12,6))),
                 3)
             ELSE CAST(0.000 AS DECIMAL(6,3))
         END

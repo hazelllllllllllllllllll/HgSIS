@@ -260,7 +260,6 @@ CREATE TABLE dbo.plan_access_grants (
     granted_at          DATETIME2(3) NOT NULL CONSTRAINT df_plan_access_grants_granted_at DEFAULT SYSUTCDATETIME(),
     revoked_at          DATETIME2(3) NULL,
     CONSTRAINT pk_plan_access_grants PRIMARY KEY (id),
-    CONSTRAINT uq_plan_access_grants UNIQUE (support_plan_id, user_id),
     CONSTRAINT fk_plan_access_grants_plan FOREIGN KEY (support_plan_id)
         REFERENCES dbo.support_plans (id) ON DELETE NO ACTION,
     CONSTRAINT fk_plan_access_grants_user FOREIGN KEY (user_id)
@@ -271,6 +270,8 @@ CREATE TABLE dbo.plan_access_grants (
         CHECK (grant_level IN (N'accommodations_only', N'full_plan', N'clinical_notes'))
 );
 
+CREATE UNIQUE INDEX ux_plan_access_grants_active
+    ON dbo.plan_access_grants (support_plan_id, user_id) WHERE revoked_at IS NULL;
 CREATE INDEX ix_plan_access_grants_user
     ON dbo.plan_access_grants (user_id, grant_level) WHERE revoked_at IS NULL;
 GO
