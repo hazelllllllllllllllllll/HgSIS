@@ -510,6 +510,62 @@ class HydrogenOfflineCliTest {
                 .contains("hydrogen-state-zz")
                 .contains("2099.1.0")
                 .contains("Hydrogen CLI Release Signer");
+
+        // Also prove ServiceLoader compliance-pack discovery works from the standalone JAR via stdin.
+        ProcessBuilder simPb = new ProcessBuilder(
+                javaBin.toString(),
+                "-jar", standaloneJar.toString(),
+                "simulate-gpa-mmc",
+                "--state", "MI",
+                "--year", "2026",
+                "--input", "-",
+                "--json");
+        Process simProc = simPb.start();
+        String simPayload = """
+                {"gradeLevel":"11","entries":[{"id":1,"courseCode":"MATH201","courseTitle":"Honors Geometry","mark":"B+","gpaWeightTier":"honors","mmcRequirementArea":"math","creditsAttempted":"1.00"}]}
+                """;
+        try (OutputStream stdin = simProc.getOutputStream()) {
+            stdin.write(simPayload.getBytes(StandardCharsets.UTF_8));
+        }
+        String simStdout = new String(simProc.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+        String simStderr = new String(simProc.getErrorStream().readAllBytes(), StandardCharsets.UTF_8);
+        assertThat(simProc.waitFor(30, TimeUnit.SECONDS)).isTrue();
+        assertThat(simProc.exitValue()).as("sim stderr: " + simStderr).isZero();
+        JsonNode simJson = MAPPER.readTree(simStdout);
+        assertThat(simJson.get("state").asString()).isEqualTo("MI");
+        assertThat(simJson.get("year").asInt()).isEqualTo(2026);
+        assertDecimalEquals(simJson.get("gpa").get("weightedGpa"), "3.800");
+    }
+
+    @Test
+    void rejectsNullJsonElementsUnknownRetakePolicyAndUnboundedCreditsCleanly() {
+        CliRun nullCountDay = invokeWithInput(
+                "null", "audit-count-day", "--state", "MI", "--year", "2026", "--input", "-");
+        assertThat(nullCountDay.exitCode()).isEqualTo(2);
+
+        CliRun nullEntry = invokeWithInput(
+                "{\"entries\":[null]}", "simulate-gpa-mmc", "--state", "MI", "--year", "2026", "--input", "-");
+        assertThat(nullEntry.exitCode()).isEqualTo(2);
+
+        CliRun nullScale = invokeWithInput(
+                "{\"scale\":[null],\"entries\":[]}", "simulate-gpa-mmc", "--state", "MI", "--year", "2026", "--input", "-");
+        assertThat(nullScale.exitCode()).isEqualTo(2);
+
+        CliRun bogusPolicy = invokeWithInput(
+                "{\"policy\":\"replace_grad\",\"entries\":[]}",
+                "simulate-gpa-mmc", "--state", "MI", "--year", "2026", "--input", "-");
+        assertThat(bogusPolicy.exitCode()).isEqualTo(2);
+        assertThat(bogusPolicy.err()).contains("replace_grad");
+
+        CliRun negativeCredits = invokeWithInput(
+                "{\"entries\":[{\"id\":1,\"mark\":\"A\",\"creditsAttempted\":-1}]}",
+                "simulate-gpa-mmc", "--state", "MI", "--year", "2026", "--input", "-");
+        assertThat(negativeCredits.exitCode()).isEqualTo(2);
+
+        CliRun hugeExponent = invokeWithInput(
+                "{\"entries\":[{\"id\":1,\"mark\":\"A\",\"creditsAttempted\":1e999999}]}",
+                "simulate-gpa-mmc", "--state", "MI", "--year", "2026", "--input", "-");
+        assertThat(hugeExponent.exitCode()).isEqualTo(2);
     }
 
     // ---------------------------------------------------------------- Invocation & Fixture Helpers

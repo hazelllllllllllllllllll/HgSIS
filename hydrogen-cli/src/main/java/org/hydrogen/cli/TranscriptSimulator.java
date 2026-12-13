@@ -6,6 +6,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.hydrogen.spi.GpaWeightingPolicy;
 import org.hydrogen.spi.StateCompliancePack;
 import org.hydrogen.spi.grading.GradeBand;
@@ -24,6 +25,11 @@ import org.hydrogen.state.mi.grading.RetakePolicy;
 final class TranscriptSimulator {
 
     private static final BigDecimal ZERO_CREDITS = new BigDecimal("0.00");
+    private static final BigDecimal MAX_CREDITS = new BigDecimal("100");
+    private static final BigDecimal MAX_GPA_POINTS = new BigDecimal("10");
+    private static final int MAX_EXPONENT_SCALE = 20;
+    private static final Set<String> SUPPORTED_POLICIES =
+            Set.of("keep_both_single_credit", "replace_grade", "average");
     private static final Instant DEFAULT_RECORDED_AT = Instant.parse("2026-01-01T00:00:00Z");
     private static final GpaWeightingPolicy DEFAULT_WEIGHTING = new DefaultGpaWeightingPolicy();
 
@@ -91,13 +97,27 @@ final class TranscriptSimulator {
             throw new CliArgs.UsageException("Transcript input JSON must define an 'entries' array.");
         }
         List<GradeBand> scale = raw.scale() != null && !raw.scale().isEmpty() ? raw.scale() : DEFAULT_SCALE;
+        for (GradeBand band : scale) {
+            if (band == null) {
+                throw new CliArgs.UsageException("Transcript 'scale' array must not contain null elements.");
+            }
+        }
 
         List<TranscriptEntry> entries = new ArrayList<>(raw.entries().size());
         for (EntrySeed seed : raw.entries()) {
+            if (seed == null) {
+                throw new CliArgs.UsageException("Transcript 'entries' array must not contain null elements.");
+            }
             entries.add(toTranscriptEntry(seed, scale));
         }
         if (raw.policy() != null && !raw.policy().isBlank()) {
-            entries = RetakePolicy.apply(entries, raw.policy(), raw.courseDefaults());
+            String normalizedPolicy = raw.policy().strip();
+            if (!SUPPORTED_POLICIES.contains(normalizedPolicy)) {
+                throw new CliArgs.UsageException(
+                        "Unknown retake policy '" + raw.policy()
+                                + "'; expected one of: keep_both_single_credit, replace_grade, average.");
+            }
+            entries = RetakePolicy.apply(entries, normalizedPolicy, raw.courseDefaults());
         }
 
         GpaCalculator.GpaSummary gpa = GpaCalculator.summarize(entries);
@@ -121,7 +141,7 @@ final class TranscriptSimulator {
         if (seed.creditsAttempted() == null) {
             throw new CliArgs.UsageException("Transcript entry " + seed.id() + " is missing 'creditsAttempted'.");
         }
-        BigDecimal attempted = seed.creditsAttempted().setScale(2, RoundingMode.HALF_UP);
+        BigDecimal attempted = validateBoundedDecimal(seed.creditsAttempted(), "creditsAttempted", MAX_CREDITS, 2);
         boolean hsCredit = seed.highSchoolCredit() == null || seed.highSchoolCredit();
         String tier = seed.gpaWeightTier() == null || seed.gpaWeightTier().isBlank()
                 ? "standard"
@@ -135,9 +155,13 @@ final class TranscriptSimulator {
                 && seed.countsInGpa() != null
                 && seed.gpaPoints() != null
                 && seed.weightedGpaPoints() != null) {
+            BigDecimal earned = validateBoundedDecimal(seed.creditsEarned(), "creditsEarned", MAX_CREDITS, 2);
             BigDecimal gpaCredits = seed.gpaCredits() != null
-                    ? seed.gpaCredits().setScale(2, RoundingMode.HALF_UP)
+                    ? validateBoundedDecimal(seed.gpaCredits(), "gpaCredits", MAX_CREDITS, 2)
                     : (seed.countsInGpa() ? attempted : ZERO_CREDITS);
+            BigDecimal gpaPoints = validateBoundedDecimal(seed.gpaPoints(), "gpaPoints", MAX_GPA_POINTS, 3);
+            BigDecimal weightedPoints =
+                    validateBoundedDecimal(seed.weightedGpaPoints(), "weightedGpaPoints", MAX_GPA_POINTS, 3);
             return new TranscriptEntry(
                     seed.id(),
                     seed.courseCode(),
@@ -147,11 +171,11 @@ final class TranscriptSimulator {
                     hsCredit,
                     seed.mmcRequirementArea(),
                     attempted,
-                    seed.creditsEarned().setScale(2, RoundingMode.HALF_UP),
+                    earned,
                     seed.countsInGpa(),
                     gpaCredits,
-                    seed.gpaPoints().setScale(3, RoundingMode.HALF_UP),
-                    seed.weightedGpaPoints().setScale(3, RoundingMode.HALF_UP),
+                    gpaPoints,
+                    weightedPoints,
                     excludedCredit,
                     excludedGpa,
                     recordedAt);
@@ -180,6 +204,16 @@ final class TranscriptSimulator {
                 excludedCredit,
                 excludedGpa,
                 recordedAt);
+    }
+
+    private static BigDecimal validateBoundedDecimal(BigDecimal value, String field, BigDecimal max, int targetScale) {
+        if (Math.abs(value.scale()) > MAX_EXPONENT_SCALE
+                || value.signum() < 0
+                || value.compareTo(max) > 0) {
+            throw new CliArgs.UsageException(
+                    "Field '" + field + "' must be between 0 and " + max + " (got " + value + ").");
+        }
+        return value.setScale(targetScale, RoundingMode.HALF_UP);
     }
 
     private static GradeBand band(

@@ -9,6 +9,7 @@ import com.tngtech.archunit.lang.ArchRule;
 import com.tngtech.archunit.lang.EvaluationResult;
 import java.io.File;
 import java.net.URISyntaxException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.List;
@@ -114,6 +115,14 @@ class CliBoundaryArchitectureTest {
                             "org/hydrogen/cli/HydrogenOfflineCli.class",
                             "META-INF/services/org.hydrogen.spi.StateCompliancePack");
 
+            String serviceContent = new String(
+                    jar.getInputStream(jar.getJarEntry("META-INF/services/org.hydrogen.spi.StateCompliancePack"))
+                            .readAllBytes(),
+                    StandardCharsets.UTF_8);
+            assertThat(serviceContent)
+                    .contains("org.hydrogen.state.mi.Michigan2025StatePack")
+                    .contains("org.hydrogen.state.mi.Michigan2026StatePack");
+
             assertThat(entries)
                     .noneMatch(e -> e.startsWith("org/springframework/"))
                     .noneMatch(e -> e.startsWith("org/hydrogen/domain/"))
@@ -123,6 +132,12 @@ class CliBoundaryArchitectureTest {
                     .noneMatch(e -> e.startsWith("com/fasterxml/jackson/core/"))
                     .noneMatch(e -> e.startsWith("com/microsoft/sqlserver/"))
                     .noneMatch(e -> e.startsWith("com/zaxxer/hikari/"));
+            // Bytecode-scan all bundled org.hydrogen.* classes inside the shipped standalone JAR itself.
+            JavaClasses bundledHydrogen = new ClassFileImporter()
+                    .importJar(jar)
+                    .that(com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAPackage("org.hydrogen.."));
+            assertThat(bundledHydrogen.size()).as("bundled org.hydrogen.* classes in fat JAR").isGreaterThan(20);
+            NO_FORBIDDEN_DEPENDENCIES.check(bundledHydrogen);
         }
     }
 

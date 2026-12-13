@@ -52,6 +52,7 @@ public final class HydrogenOfflineCli {
 
     private static final JsonMapper JSON = JsonMapper.builder()
             .enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
+            .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
             .enable(StreamWriteFeature.WRITE_BIGDECIMAL_AS_PLAIN)
             .build();
 
@@ -102,6 +103,9 @@ public final class HydrogenOfflineCli {
             };
         } catch (CliArgs.UsageException usage) {
             err.println("Usage error: " + usage.getMessage());
+            return EXIT_USAGE_ERROR;
+        } catch (RuntimeException unexpected) {
+            err.println("Input error: " + (unexpected.getMessage() != null ? unexpected.getMessage() : unexpected.getClass().getSimpleName()));
             return EXIT_USAGE_ERROR;
         }
     }
@@ -187,6 +191,9 @@ public final class HydrogenOfflineCli {
             input = JSON.readValue(rawJson, CountDayInput.class);
         } catch (JacksonException | IllegalArgumentException badJson) {
             throw new CliArgs.UsageException("Invalid Count Day input JSON: " + badJson.getMessage());
+        }
+        if (input == null) {
+            throw new CliArgs.UsageException("Count Day input JSON must be an object, not null.");
         }
 
         StateCompliancePack pack;
