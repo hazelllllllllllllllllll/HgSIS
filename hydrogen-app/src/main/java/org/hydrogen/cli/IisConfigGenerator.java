@@ -59,7 +59,7 @@ public final class IisConfigGenerator {
         StringBuilder xml = new StringBuilder(2048);
         xml.append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
         xml.append("<!--\n");
-        xml.append("  Reverse proxy from IIS to Hydrogen SIS at http://").append(target).append(".\n");
+        xml.append("  Reverse proxy from IIS to Hydrogen SIS.\n");
         xml.append("  Needs the IIS URL Rewrite and Application Request Routing add-ons, and the WebSocket Protocol\n");
         xml.append("  feature. Run the companion PowerShell once as an administrator: IIS only lets a site's\n");
         xml.append("  web.config set the forwarded-host header after the server allows it.\n");
@@ -75,8 +75,9 @@ public final class IisConfigGenerator {
         }
         xml.append("  <system.webServer>\n");
         xml.append("    <webSocket enabled=\"true\" />\n");
-        // The real Host header goes through to Hydrogen, and redirects it writes are not rewritten.
-        xml.append("    <proxy enabled=\"true\" preserveHostHeader=\"true\" reverseRewriteHostInResponseHeaders=\"false\" />\n");
+        // The real Host header goes through to Hydrogen, redirects are left untouched, and a 10m timeout
+        // covers long-running setup migrations and streaming responses.
+        xml.append("    <proxy enabled=\"true\" preserveHostHeader=\"true\" reverseRewriteHostInResponseHeaders=\"false\" timeout=\"00:10:00\" />\n");
         xml.append("    <rewrite>\n");
         xml.append("      <rules>\n");
         xml.append("        <rule name=\"Hydrogen reverse proxy\" stopProcessing=\"true\">\n");
@@ -124,6 +125,7 @@ public final class IisConfigGenerator {
     public static String generateServerSettingsScript() {
         return """
                 # Server-wide IIS settings for the Hydrogen reverse proxy. Run once, as an administrator.
+                # Note: system.webServer/proxy settings below apply server-wide to all ARR-proxied sites on this IIS host.
                 Import-Module WebAdministration
                 $server = 'MACHINE/WEBROOT/APPHOST'
 
@@ -135,10 +137,12 @@ public final class IisConfigGenerator {
                         -Name '.' -Value @{ name = '%1$s' }
                 }
 
-                # Proxy on, the real Host header passed to Hydrogen, redirects left as Hydrogen wrote them.
+                # Proxy on, the real Host header passed to Hydrogen, redirects left as Hydrogen wrote them,
+                # and a 10-minute proxy timeout so /setup migrations and streaming responses are not cut off at 30s.
                 Set-WebConfigurationProperty -PSPath $server -Filter 'system.webServer/proxy' -Name 'enabled' -Value $true
                 Set-WebConfigurationProperty -PSPath $server -Filter 'system.webServer/proxy' -Name 'preserveHostHeader' -Value $true
                 Set-WebConfigurationProperty -PSPath $server -Filter 'system.webServer/proxy' -Name 'reverseRewriteHostInResponseHeaders' -Value $false
+                Set-WebConfigurationProperty -PSPath $server -Filter 'system.webServer/proxy' -Name 'timeout' -Value '00:10:00'
                 # 0 means ARR passes response bytes through as they arrive. The site web.config also sets this
                 # for /events and /ai; setting it here as well covers a site that ignores its own web.config.
                 Set-WebConfigurationProperty -PSPath $server -Filter 'system.webServer/proxy' -Name 'responseBufferLimit' -Value 0

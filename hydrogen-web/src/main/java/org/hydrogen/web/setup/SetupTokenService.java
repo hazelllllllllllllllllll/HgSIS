@@ -7,10 +7,17 @@ import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.AclEntry;
+import java.nio.file.attribute.AclEntryPermission;
+import java.nio.file.attribute.AclEntryType;
+import java.nio.file.attribute.AclFileAttributeView;
 import java.nio.file.attribute.PosixFilePermissions;
+import java.nio.file.attribute.UserPrincipal;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
+import java.util.EnumSet;
 import java.util.HexFormat;
+import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.regex.Pattern;
@@ -174,6 +181,7 @@ public final class SetupTokenService {
                 Files.createFile(tokenFile, PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")));
             } else {
                 Files.createFile(tokenFile);
+                restrictToOwner(tokenFile);
             }
         } catch (FileAlreadyExistsException raced) {
             String winner = Files.readString(tokenFile, StandardCharsets.UTF_8).trim();
@@ -189,7 +197,20 @@ public final class SetupTokenService {
     private static void restrictToOwner(Path file) throws IOException {
         if (POSIX) {
             Files.setPosixFilePermissions(file, PosixFilePermissions.fromString("rw-------"));
+            return;
         }
+        AclFileAttributeView aclView = Files.getFileAttributeView(file, AclFileAttributeView.class);
+        if (aclView == null) {
+            log.warn("Could not restrict ACL on setup token file {}; ensure its parent directory is restricted to Administrators and SYSTEM.", file);
+            return;
+        }
+        UserPrincipal owner = aclView.getOwner();
+        AclEntry ownerOnly = AclEntry.newBuilder()
+                .setType(AclEntryType.ALLOW)
+                .setPrincipal(owner)
+                .setPermissions(EnumSet.allOf(AclEntryPermission.class))
+                .build();
+        aclView.setAcl(List.of(ownerOnly));
     }
 
     @Override

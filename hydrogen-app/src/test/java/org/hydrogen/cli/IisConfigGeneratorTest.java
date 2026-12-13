@@ -74,7 +74,15 @@ class IisConfigGeneratorTest {
     void theRealHostHeaderIsPreservedToTheBackend() throws Exception {
         Document doc = parse(IisConfigGenerator.generateWebConfig(8080, null));
 
-        assertThat(count(doc, "/configuration/system.webServer/proxy[@preserveHostHeader='true']")).isEqualTo(1);
+        assertThat(count(doc, "/configuration/system.webServer/proxy[@preserveHostHeader='true' and @timeout='00:10:00']")).isEqualTo(1);
+        assertThat(IisConfigGenerator.generateServerSettingsScript()).contains("-Name 'timeout' -Value '00:10:00'");
+    }
+
+    @Test
+    void punycodeHostnameWithDoubleHyphenProducesWellFormedXml() throws Exception {
+        Document doc = parse(IisConfigGenerator.generateWebConfig(8080, "xn--bcher-kva.example"));
+
+        assertThat(xpath.evaluate("//rule/action/@url", doc)).isEqualTo("http://xn--bcher-kva.example:8080/{R:1}");
     }
 
     // ---- SSE and AI streams ---------------------------------------------------------------------
