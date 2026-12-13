@@ -44,6 +44,7 @@ public class DailyAttendanceRollupTask {
     /** db-scheduler recurring task name for sweeping all active districts. */
     public static final String RECURRING_TASK_NAME = "daily-attendance-rollup-sweep";
 
+    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(DailyAttendanceRollupTask.class);
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final TypeReference<Map<String, Object>> MAP_TYPE = new TypeReference<>() {};
 
@@ -106,18 +107,35 @@ public class DailyAttendanceRollupTask {
         return rollupService.recomputeDistrictForDate(ds, null, targetDate);
     }
 
-    /** Sweeps every active district through {@link DistrictTaskRunner} for {@code targetDate}. */
+    /**
+     * Sweeps every active district through {@link DistrictTaskRunner} for {@code targetDate}. One district's
+     * failure does not stop the others: each failure is logged, and the sweep throws once at the end, naming the
+     * failed districts, so db-scheduler records the run as failed.
+     */
     public int reconcileAllActiveDistricts(DistrictTaskRunner runner, LocalDate targetDate) {
         Objects.requireNonNull(runner, "runner");
         LocalDate date = targetDate != null ? targetDate : LocalDate.now(clock);
         int total = 0;
+        java.util.List<String> failed = new java.util.ArrayList<>();
+        RuntimeException first = null;
         for (TenantDescriptor tenant : registry.listActive()) {
             if (!tenant.isActive()) {
                 continue;
             }
             int[] count = {0};
-            runner.runUnchecked(payload(tenant.slug(), date), p -> count[0] = reconcileBoundDistrict(p));
-            total += count[0];
+            try {
+                runner.runUnchecked(payload(tenant.slug(), date), p -> count[0] = reconcileBoundDistrict(p));
+                total += count[0];
+            } catch (RuntimeException e) {
+                log.error("Daily attendance rollup failed for district {} on {}", tenant.slug(), date, e);
+                failed.add(tenant.slug());
+                if (first == null) {
+                    first = e;
+                }
+            }
+        }
+        if (first != null) {
+            throw new IllegalStateException("Daily attendance rollup failed for " + failed + " on " + date, first);
         }
         return total;
     }

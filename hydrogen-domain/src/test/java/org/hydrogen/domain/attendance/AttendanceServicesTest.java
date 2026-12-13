@@ -542,24 +542,46 @@ class AttendanceServicesTest {
         } catch (java.sql.SQLException e) {
             System.out.println("Round-trip floor: unavailable (" + e.getMessage() + ")");
         }
+        try {
+            printStatementStats();
+        } catch (RuntimeException e) {
+            System.out.println("Statement stats: unavailable (" + e.getMessage() + ")");
+        }
+    }
+
+    private static void printStatementStats() {
         db.jdbc().sql("""
-                        SELECT qs.plan_generation_num, qs.execution_count,
+                        SELECT (SELECT COUNT(*) FROM sys.dm_exec_cached_plans) AS cached_plans,
+                               m.total_physical_memory_kb / 1024 AS total_mb,
+                               m.available_physical_memory_kb / 1024 AS available_mb,
+                               m.system_memory_state_desc,
+                               (SELECT physical_memory_in_use_kb / 1024 FROM sys.dm_os_process_memory) AS sql_in_use_mb,
+                               (SELECT CAST(value_in_use AS INT) FROM sys.configurations WHERE name = N'max server memory (MB)') AS max_server_mb
+                        FROM sys.dm_os_sys_memory m
+                        """)
+                .query((rs, n) -> String.format(
+                        "SQL Server memory: cached_plans=%d total=%d MB available=%d MB state=%s sql_in_use=%d MB max_server=%d MB",
+                        rs.getLong("cached_plans"), rs.getLong("total_mb"), rs.getLong("available_mb"),
+                        rs.getString("system_memory_state_desc"), rs.getLong("sql_in_use_mb"), rs.getLong("max_server_mb")))
+                .list()
+                .forEach(System.out::println);
+        db.jdbc().sql("""
+                        SELECT TOP (25) qs.plan_generation_num, qs.execution_count,
                                qs.total_worker_time / qs.execution_count / 1000.0 AS avg_cpu_ms,
                                qs.total_elapsed_time / qs.execution_count / 1000.0 AS avg_elapsed_ms,
                                REPLACE(REPLACE(LEFT(LTRIM(SUBSTRING(st.text, qs.statement_start_offset / 2 + 1, 400)), 70),
                                    CHAR(10), N' '), CHAR(13), N' ') AS stmt
                         FROM sys.dm_exec_query_stats qs
                         CROSS APPLY sys.dm_exec_sql_text(qs.sql_handle) st
-                        WHERE qs.execution_count >= 10
-                          AND st.text NOT LIKE N'%dm_exec_query_stats%'
+                        WHERE st.text NOT LIKE N'%dm_exec_query_stats%'
+                          AND (st.text LIKE N'%attendance_records%' OR st.text LIKE N'%daily_attendances%'
+                               OR st.text LIKE N'%attendance_submissions%' OR st.text LIKE N'%record_changes%')
                         ORDER BY qs.total_elapsed_time DESC
                         """)
                 .query((rs, n) -> String.format("  plan_gen=%d runs=%d avg_cpu=%.1f ms avg_elapsed=%.1f ms | %s",
                         rs.getLong("plan_generation_num"), rs.getLong("execution_count"),
                         rs.getDouble("avg_cpu_ms"), rs.getDouble("avg_elapsed_ms"), rs.getString("stmt")))
                 .list()
-                .stream()
-                .limit(15)
                 .forEach(System.out::println);
     }
 }

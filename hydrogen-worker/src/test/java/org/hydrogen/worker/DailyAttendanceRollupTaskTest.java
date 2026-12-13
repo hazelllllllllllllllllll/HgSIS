@@ -208,6 +208,11 @@ class DailyAttendanceRollupTaskTest {
                         assertThat(summary.get().attendanceRatio()).isEqualByComparingTo(new BigDecimal("0.7500"));
                         assertThat(summary.get().dailyStatus()).isEqualTo("present");
                     });
+
+                    // 3. The nightly sweep's body reconciles every active district for the date.
+                    int swept = context.getBean(DailyAttendanceRollupTask.class)
+                            .reconcileAllActiveDistricts(context.getBean(DistrictTaskRunner.class), TARGET_DATE);
+                    assertThat(swept).isGreaterThanOrEqualTo(1);
                 });
     }
 
