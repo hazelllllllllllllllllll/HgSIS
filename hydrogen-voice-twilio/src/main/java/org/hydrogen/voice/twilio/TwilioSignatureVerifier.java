@@ -70,7 +70,12 @@ public final class TwilioSignatureVerifier {
             String url, Map<String, String> formParams, String authToken) {
         StringBuilder payload = new StringBuilder(url == null ? "" : url);
         if (formParams != null && !formParams.isEmpty()) {
-            TreeMap<String, String> sorted = new TreeMap<>(formParams);
+            TreeMap<String, String> sorted = new TreeMap<>();
+            for (Map.Entry<String, String> entry : formParams.entrySet()) {
+                if (entry.getKey() != null) {
+                    sorted.put(entry.getKey(), entry.getValue());
+                }
+            }
             for (Map.Entry<String, String> entry : sorted.entrySet()) {
                 payload.append(entry.getKey());
                 if (entry.getValue() != null) {
@@ -85,7 +90,12 @@ public final class TwilioSignatureVerifier {
             String url, Map<String, List<String>> formParams, String authToken) {
         StringBuilder payload = new StringBuilder(url == null ? "" : url);
         if (formParams != null && !formParams.isEmpty()) {
-            TreeMap<String, List<String>> sorted = new TreeMap<>(formParams);
+            TreeMap<String, List<String>> sorted = new TreeMap<>();
+            for (Map.Entry<String, List<String>> entry : formParams.entrySet()) {
+                if (entry.getKey() != null) {
+                    sorted.put(entry.getKey(), entry.getValue());
+                }
+            }
             for (Map.Entry<String, List<String>> entry : sorted.entrySet()) {
                 List<String> values = entry.getValue();
                 if (values == null || values.isEmpty()) {

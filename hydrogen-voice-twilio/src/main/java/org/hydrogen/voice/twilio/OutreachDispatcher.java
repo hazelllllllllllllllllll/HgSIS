@@ -3,6 +3,7 @@ package org.hydrogen.voice.twilio;
 import java.time.Clock;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.Function;
 import java.util.regex.Pattern;
 
 /**
@@ -18,7 +19,7 @@ public final class OutreachDispatcher {
 
     private static final Pattern BASIC_EMAIL = Pattern.compile("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$");
 
-    private final QuietHoursGuard quietHoursGuard;
+    private final Function<String, QuietHoursGuard> quietHoursResolver;
     private final SmsOptOutStore smsOptOutStore;
     private final OutreachTransport transport;
     private final Clock clock;
@@ -28,7 +29,20 @@ public final class OutreachDispatcher {
             SmsOptOutStore smsOptOutStore,
             OutreachTransport transport,
             Clock clock) {
-        this.quietHoursGuard = Objects.requireNonNull(quietHoursGuard, "quietHoursGuard is required");
+        this(
+                districtSlug -> Objects.requireNonNull(quietHoursGuard, "quietHoursGuard is required"),
+                smsOptOutStore,
+                transport,
+                clock);
+        Objects.requireNonNull(quietHoursGuard, "quietHoursGuard is required");
+    }
+
+    public OutreachDispatcher(
+            Function<String, QuietHoursGuard> quietHoursResolver,
+            SmsOptOutStore smsOptOutStore,
+            OutreachTransport transport,
+            Clock clock) {
+        this.quietHoursResolver = Objects.requireNonNull(quietHoursResolver, "quietHoursResolver is required");
         this.smsOptOutStore = Objects.requireNonNull(smsOptOutStore, "smsOptOutStore is required");
         this.transport = Objects.requireNonNull(transport, "transport is required");
         this.clock = Objects.requireNonNull(clock, "clock is required");
@@ -49,7 +63,10 @@ public final class OutreachDispatcher {
             return DispatchResult.suppressedStopOptOut(destination);
         }
 
-        if (quietHoursGuard.isBlocked(clock.instant(), message.priority())) {
+        QuietHoursGuard guard = Objects.requireNonNull(
+                quietHoursResolver.apply(message.districtSlug()),
+                "quietHoursResolver returned null for district " + message.districtSlug());
+        if (guard.isBlocked(clock.instant(), message.priority())) {
             return DispatchResult.deferredQuietHours(destination);
         }
 

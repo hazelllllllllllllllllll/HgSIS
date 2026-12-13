@@ -1,6 +1,7 @@
 package org.hydrogen.voice.twilio;
 
 import java.time.Instant;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
@@ -36,6 +37,6 @@ public final class InMemorySmsOptOutStore implements SmsOptOutStore {
         if (e164Phone == null || e164Phone.isBlank()) {
             throw new IllegalArgumentException("e164Phone is required");
         }
-        return new OptOutKey(districtSlug.trim(), e164Phone.trim());
+        return new OptOutKey(districtSlug.trim().toLowerCase(Locale.ROOT), e164Phone.trim());
     }
 }

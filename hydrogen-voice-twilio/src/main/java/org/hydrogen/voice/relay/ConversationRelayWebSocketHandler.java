@@ -75,6 +75,11 @@ public class ConversationRelayWebSocketHandler extends TextWebSocketHandler {
         }
 
         activeSessions.put(session.getId(), verified.get());
+        // If the remote side closed while we were validating and acquiring the call slot,
+        // afterConnectionClosed may have already run before activeSessions.put — release cleanly now.
+        if (!session.isOpen()) {
+            releaseSession(session);
+        }
     }
 
     @Override
@@ -101,6 +106,13 @@ public class ConversationRelayWebSocketHandler extends TextWebSocketHandler {
         switch (type) {
             case "setup" -> {
                 String callSid = frame.hasNonNull("callSid") ? frame.get("callSid").asString() : claims.callSid();
+                if (!claims.callSid().equals(callSid)) {
+                    releaseSession(session);
+                    if (session.isOpen()) {
+                        session.close(CloseStatus.POLICY_VIOLATION);
+                    }
+                    return;
+                }
                 listener.onSetup(claims, callSid, frame);
             }
             case "prompt" -> {

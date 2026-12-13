@@ -1,12 +1,14 @@
 package org.hydrogen.voice.relay;
 
 import java.time.Clock;
+import java.time.Duration;
 import org.hydrogen.core.role.ConditionalOnHydrogenRole;
 import org.hydrogen.core.role.HydrogenRole;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
+import org.springframework.context.SmartLifecycle;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.web.socket.config.annotation.EnableWebSocket;
@@ -28,6 +30,42 @@ public class VoiceRelayConfiguration {
     @ConditionalOnMissingBean
     public VoiceDrainCoordinator voiceDrainCoordinator() {
         return new VoiceDrainCoordinator();
+    }
+
+    @Bean
+    SmartLifecycle voiceDrainLifecycle(
+            VoiceDrainCoordinator drainCoordinator,
+            @Value("${hydrogen.voice.drain-timeout-ms:5000}") long drainTimeoutMs) {
+        return new SmartLifecycle() {
+            private volatile boolean running;
+
+            @Override
+            public void start() {
+                running = true;
+            }
+
+            @Override
+            public void stop() {
+                drainCoordinator.beginDrain();
+                try {
+                    drainCoordinator.awaitDrained(Duration.ofMillis(Math.max(0L, drainTimeoutMs)));
+                } catch (InterruptedException ex) {
+                    Thread.currentThread().interrupt();
+                } finally {
+                    running = false;
+                }
+            }
+
+            @Override
+            public boolean isRunning() {
+                return running;
+            }
+
+            @Override
+            public int getPhase() {
+                return Integer.MAX_VALUE;
+            }
+        };
     }
 
     @Bean
