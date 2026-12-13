@@ -84,7 +84,7 @@
 /* The earlier skip link's class, for a page that prints <a class="b3c-skip"> on its own (base.css .skip-link). */
 .b3c-skip {
   position: absolute;
-  z-index: 10;
+  z-index: 50;
   top: 0.5rem;
   left: 0.5rem;
   padding: var(--space-2) var(--space-3);
@@ -163,12 +163,38 @@
   margin: 0;
 }
 
+/* Controls using .b3c-tool outside the header bar (e.g. role-assignment End button inside .b3c-sheet):
+   standard control appearance with visible border and dark ink on the light page. */
+.b3c-tool {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: var(--control-height);
+  margin: 0;
+  padding-inline: var(--space-3);
+  border: 1px solid var(--ui-control-border);
+  border-radius: 0;
+  background: var(--ui-control-face);
+  color: var(--ui-text);
+  font-family: inherit;
+  font-size: var(--type-body);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.b3c-tool:hover {
+  border-color: var(--accent-light);
+  background: var(--accent-hover);
+}
+
 /* The bar's commands (.frame-suite__item): white words on the school color. The pressed one is semibold, and
    its words say On or Off, so the state never rests on weight alone. */
-.b3c-tool,
+.frame-bar .b3c-tool,
+.b3c-header .b3c-tool,
 .b3c-user {
   display: inline-flex;
   align-items: center;
+  height: auto;
   margin: 0;
   padding-inline: var(--space-2);
   border: 0;
@@ -179,11 +205,9 @@
   white-space: nowrap;
 }
 
-.b3c-tool {
-  cursor: pointer;
-}
-
-.b3c-tool:hover {
+.frame-bar .b3c-tool:hover,
+.b3c-header .b3c-tool:hover {
+  border: 0;
   background: var(--ui-on-color-fill);
 }
 
@@ -785,10 +809,21 @@ p.b3c-flag {
   }
 }
 
+/* Attendance mark buttons: 44x44 tap targets on both phones and classroom touch boards. */
+[data-attendance-sheet] [data-code-option] {
+  min-width: 44px;
+  min-height: 44px;
+  justify-content: center;
+}
+
 /* ---- phones: the bar wraps to a second row for Quick Jump and Privacy Blur; 44px targets; nothing wider than
    the screen ------------------------------------------------------------------------------------------------------ */
 
 @media (max-width: 599px) {
+  :root {
+    --control-height: 2.75rem;
+  }
+
   .frame-bar.b3c-header {
     position: static;
     flex-wrap: wrap;
@@ -796,6 +831,21 @@ p.b3c-flag {
     min-height: 44px;
     padding: 0 0 var(--space-2);
     row-gap: var(--space-1);
+  }
+
+  body.frame-phone-open .frame-bar.b3c-header {
+    flex-wrap: nowrap;
+    justify-content: flex-start;
+    height: 44px;
+    padding: 0;
+  }
+
+  body.frame-phone-open .frame-bar__name {
+    line-height: 44px;
+  }
+
+  body.frame-phone-open .frame-phone-menu {
+    top: 44px;
   }
 
   .frame-bar .frame-menu-button {
@@ -832,8 +882,12 @@ p.b3c-flag {
 
   .b3c-tool {
     min-height: 44px;
-    border: 1px solid var(--ui-on-color-line);
     font-size: var(--type-subheading);
+  }
+
+  .frame-bar .b3c-tool,
+  .b3c-header .b3c-tool {
+    border: 1px solid var(--ui-on-color-line);
   }
 
   /* The person's name is in the phone menu; Sign out stays in the bar. */
@@ -842,7 +896,8 @@ p.b3c-flag {
   }
 
   .frame-phone-menu .frame-menu-item,
-  .frame-phone-menu__item {
+  .frame-phone-menu__item,
+  .frame-phone-menu .b3c-tab {
     min-height: 44px;
     display: flex;
     align-items: center;

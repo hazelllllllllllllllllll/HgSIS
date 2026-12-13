@@ -244,9 +244,7 @@ a.sx-rail-primary {
   padding-left: var(--space-3);
 }
 
-a.sx-link,
-.b3c-table a,
-.sx-page a {
+a.sx-link {
   color: var(--accent-link);
 }
 
@@ -306,13 +304,6 @@ details.sx-details > summary {
 
 .sx-inline {
   display: inline;
-}
-
-/* Attendance mark buttons: 44x44 tap targets on both phones and classroom touch boards. */
-[data-attendance-sheet] [data-code-option] {
-  min-width: 44px;
-  min-height: 44px;
-  justify-content: center;
 }
 
 /* Phones: 44px fields and buttons, bigger words. */
