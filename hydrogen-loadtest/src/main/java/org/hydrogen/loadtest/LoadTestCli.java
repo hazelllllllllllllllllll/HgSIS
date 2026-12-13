@@ -36,7 +36,7 @@ public final class LoadTestCli {
             "bearer-token-env", "session-cookie-env", "session-cookie-name", "format", "out-json", "out-md",
             "offline-delay", "expect", "expect-location", "student-ids", "csrf-token-env", "csrf-header-name");
     private static final Set<String> FLAG_OPTIONS = Set.of(
-            "offline", "offline-leak", "require-own-marker", "no-fail-fast");
+            "offline", "offline-leak", "require-own-marker", "no-fail-fast", "unsafe-allow-expect-error-status");
     private static final Set<String> FORBIDDEN_SECRET_OPTIONS = Set.of(
             "token", "bearer-token", "bearer", "password", "secret", "api-key", "cookie", "session-cookie", "csrf-token",
             "csrf");
@@ -243,6 +243,7 @@ public final class LoadTestCli {
         if (v.containsKey("student-ids")) {
             b.studentIdFixtures(readStudentIds(v.get("student-ids").strip()));
         }
+        b.allowExpectErrorStatus(o.flags.contains("unsafe-allow-expect-error-status"));
         b.offline(offline);
         b.requireOwnMarker(o.flags.contains("require-own-marker"));
         b.failFastOnLeak(!o.flags.contains("no-fail-fast"));
@@ -502,6 +503,8 @@ public final class LoadTestCli {
                                                 (defaults: quick_jump_search 303, smart_home 200,
                                                 student_record 200, attendance_submit 200/201/204,
                                                 cross_tenant_probe 403/404)
+                  --unsafe-allow-expect-error-status  Let --expect accept 401/403/404/405/5xx for normal
+                                                endpoints (a missing route could pass; warned loudly)
                   --expect-location <endpoint>=<path>,...  An expected redirect must stay on the
                                                 district host under this path (quick_jump_search: /students).
                                                 A redirect to /sign-in is always an error.

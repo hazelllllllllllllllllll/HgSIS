@@ -41,6 +41,7 @@ public record LoadTestConfig(
         Map<EndpointKind, String> expectedLocationPrefixes,
         double maxErrorRate,
         Map<String, List<Long>> studentIdFixtures,
+        boolean allowExpectErrorStatus,
         boolean requireOwnMarker,
         boolean failFastOnLeak,
         boolean offline,
@@ -157,7 +158,7 @@ public record LoadTestConfig(
             });
         }
         pathTemplates = Collections.unmodifiableMap(paths);
-        expectedStatuses = normalizeExpectedStatuses(expectedStatuses);
+        expectedStatuses = normalizeExpectedStatuses(expectedStatuses, allowExpectErrorStatus);
         studentIdFixtures = normalizeFixtures(studentIdFixtures, districtHostnames, districtCount);
         expectedLocationPrefixes = normalizeLocationPrefixes(expectedLocationPrefixes);
         credentials = credentials == null ? CredentialProvider.none() : credentials;
@@ -224,7 +225,7 @@ public record LoadTestConfig(
         return new LoadTestConfig(newBaseUri, districtHostnames, districtCount, totalStudents, concurrency,
                 warmupRequests, measuredRequests, maxDuration, requestTimeout, maxRequestsPerSecond, seed,
                 hostRoutingMode, p95BudgetsMs, p99BudgetsMs, pathTemplates, expectedStatuses, expectedLocationPrefixes,
-                maxErrorRate, studentIdFixtures, requireOwnMarker,
+                maxErrorRate, studentIdFixtures, allowExpectErrorStatus, requireOwnMarker,
                 failFastOnLeak, offline, credentials);
     }
 
@@ -332,7 +333,28 @@ public record LoadTestConfig(
         return Collections.unmodifiableMap(ordered);
     }
 
-    private static Map<EndpointKind, Set<Integer>> normalizeExpectedStatuses(Map<EndpointKind, Set<Integer>> given) {
+    /** Statuses that mean a route is missing, refused or broken; expecting them can turn a 404 into a pass. */
+    static boolean isErrorStatus(int status) {
+        return status == 401 || status == 403 || status == 404 || status == 405 || status >= 500;
+    }
+
+    /** Non-probe endpoints whose expected statuses include an {@link #isErrorStatus error status}. */
+    public Map<String, List<Integer>> expectedErrorStatuses() {
+        Map<String, List<Integer>> out = new java.util.LinkedHashMap<>();
+        for (EndpointKind kind : EndpointKind.values()) {
+            if (kind == EndpointKind.CROSS_TENANT_PROBE) {
+                continue;
+            }
+            List<Integer> bad = expectedStatuses.get(kind).stream().filter(LoadTestConfig::isErrorStatus).sorted().toList();
+            if (!bad.isEmpty()) {
+                out.put(kind.key(), bad);
+            }
+        }
+        return out;
+    }
+
+    private static Map<EndpointKind, Set<Integer>> normalizeExpectedStatuses(
+            Map<EndpointKind, Set<Integer>> given, boolean allowErrorStatus) {
         EnumMap<EndpointKind, Set<Integer>> out = new EnumMap<>(EndpointKind.class);
         for (EndpointKind kind : EndpointKind.values()) {
             out.put(kind, kind.defaultExpectedStatuses());
@@ -347,6 +369,15 @@ public record LoadTestConfig(
                     if (status == null || status < 100 || status > 599) {
                         throw new IllegalArgumentException("expected statuses for " + kind.key()
                                 + " must be HTTP statuses from 100 to 599, got " + status);
+                    }
+                    if (kind == EndpointKind.CROSS_TENANT_PROBE && status >= 500) {
+                        throw new IllegalArgumentException("cross_tenant_probe cannot expect a 5xx (" + status
+                                + "): a crashing server is not isolation");
+                    }
+                    if (kind != EndpointKind.CROSS_TENANT_PROBE && isErrorStatus(status) && !allowErrorStatus) {
+                        throw new IllegalArgumentException("expected statuses for " + kind.key() + " include " + status
+                                + ", which would count a missing, refused or failing route as success; pass "
+                                + "--unsafe-allow-expect-error-status if you really mean it");
                     }
                 }
                 out.put(kind, Set.copyOf(statuses));
@@ -409,6 +440,7 @@ public record LoadTestConfig(
         private final EnumMap<EndpointKind, String> expectedLocationPrefixes = new EnumMap<>(EndpointKind.class);
         private double maxErrorRate;
         private Map<String, List<Long>> studentIdFixtures = Map.of();
+        private boolean allowExpectErrorStatus;
         private boolean requireOwnMarker;
         private boolean failFastOnLeak = true;
         private boolean offline;
@@ -531,6 +563,12 @@ public record LoadTestConfig(
             return this;
         }
 
+        /** Allows 401/403/404/405/5xx as expected statuses for normal endpoints (the verdict warns loudly). */
+        public Builder allowExpectErrorStatus(boolean value) {
+            this.allowExpectErrorStatus = value;
+            return this;
+        }
+
         public Builder maxErrorRate(double value) {
             this.maxErrorRate = value;
             return this;
@@ -561,7 +599,7 @@ public record LoadTestConfig(
             return new LoadTestConfig(baseUri, districtHostnames, districtCount, totalStudents, concurrency,
                     warmupRequests, measuredRequests, maxDuration, requestTimeout, maxRequestsPerSecond, seed,
                     hostRoutingMode, p95BudgetsMs, p99BudgetsMs, pathTemplates, expectedStatuses, expectedLocationPrefixes,
-                maxErrorRate, studentIdFixtures, requireOwnMarker,
+                maxErrorRate, studentIdFixtures, allowExpectErrorStatus, requireOwnMarker,
                     failFastOnLeak, offline, credentials);
         }
     }

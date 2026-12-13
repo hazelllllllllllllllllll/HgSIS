@@ -265,4 +265,12 @@ class SloEvaluatorTest {
                 LatencyHistogram.ErrorCategory.HTTP_5XX, 2 * MS)).isFalse();
         assertThat(EightAmRushWorkload.countsTowardLatency(c, EndpointKind.SMART_HOME, null, 2 * MS)).isTrue();
     }
+
+    @Test
+    void expectingAnErrorStatusUnderTheUnsafeFlagIsLoudlyWarned() {
+        LoadTestConfig unsafe = LoadTestConfig.builder()
+                .expectedStatuses(EndpointKind.SMART_HOME, java.util.Set.of(404)).allowExpectErrorStatus(true).build();
+        SloVerdict v = SloEvaluator.evaluate(unsafe, complete(500), uniform(500, MS, 0), allFast());
+        assertThat(v.warnings()).anyMatch(s -> s.startsWith("UNSAFE") && s.contains("smart_home") && s.contains("404"));
+    }
 }

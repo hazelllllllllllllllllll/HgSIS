@@ -297,4 +297,20 @@ class LoadTestCliTest {
         assertThat(run(List.of("--offline", "--csrf-header-name", "X-A"), Map.of()).exit()).isEqualTo(LoadTestCli.EXIT_USAGE_ERROR);
         assertThat(run(List.of("--offline", "--csrf-token", "abc"), Map.of()).exit()).isEqualTo(LoadTestCli.EXIT_USAGE_ERROR);
     }
+
+    @Test
+    void expectingAMissingRouteIsAUsageErrorUnlessExplicitlyUnsafe() {
+        Run attendance = run(List.of("--offline", "--path", "attendance_submit=/nope", "--expect", "attendance_submit=404/405"),
+                Map.of());
+        assertThat(attendance.exit()).isEqualTo(LoadTestCli.EXIT_USAGE_ERROR);
+        assertThat(attendance.err()).contains("--unsafe-allow-expect-error-status");
+        Run home = run(List.of("--offline", "--path", "smart_home=/nope", "--expect", "smart_home=404"), Map.of());
+        assertThat(home.exit()).isEqualTo(LoadTestCli.EXIT_USAGE_ERROR);
+
+        Run unsafe = run(List.of("--offline", "--districts", "3", "--students", "900", "--warmup", "0", "--requests", "60",
+                "--p95-ms", "5000", "--p99-ms", "10000", "--path", "smart_home=/nope", "--expect", "smart_home=404",
+                "--unsafe-allow-expect-error-status", "--format", "text"), Map.of());
+        assertThat(unsafe.out()).contains("UNSAFE");
+        assertThat(unsafe.err()).contains("UNSAFE");
+    }
 }

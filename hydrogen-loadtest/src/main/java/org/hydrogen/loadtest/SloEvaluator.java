@@ -43,6 +43,11 @@ public final class SloEvaluator {
         List<String> violations = new ArrayList<>();
         List<String> warnings = new ArrayList<>();
         boolean singleDistrict = config.districtCount() < 2;
+        Map<String, List<Integer>> unsafeExpectations = config.expectedErrorStatuses();
+        if (!unsafeExpectations.isEmpty()) {
+            warnings.add("UNSAFE: --unsafe-allow-expect-error-status let these error statuses count as success: "
+                    + unsafeExpectations + ". A missing or refused route can pass; this is not pilot evidence.");
+        }
         if (singleDistrict) {
             warnings.add("Only one district: cross-district isolation was not exercised (no probes ran).");
             if (!config.offline()) {

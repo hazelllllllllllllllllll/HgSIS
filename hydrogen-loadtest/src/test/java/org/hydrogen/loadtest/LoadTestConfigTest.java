@@ -129,4 +129,26 @@ class LoadTestConfigTest {
         assertThatThrownBy(() -> LoadTestConfig.builder().warmupRequests(LoadTestConfig.MAX_WARMUP_REQUESTS + 1).build())
                 .hasMessageContaining("warmupRequests must be at most");
     }
+
+    @Test
+    void errorStatusesCannotBeExpectedWithoutTheUnsafeFlag() {
+        for (int status : new int[] {401, 403, 404, 405, 500, 503}) {
+            assertThatThrownBy(() -> LoadTestConfig.builder()
+                            .expectedStatuses(EndpointKind.SMART_HOME, java.util.Set.of(200, status)).build())
+                    .as("status %d", status)
+                    .hasMessageContaining("--unsafe-allow-expect-error-status");
+        }
+        LoadTestConfig unsafe = LoadTestConfig.builder()
+                .expectedStatuses(EndpointKind.ATTENDANCE_SUBMIT, java.util.Set.of(404, 405))
+                .allowExpectErrorStatus(true).build();
+        assertThat(unsafe.expectedStatuses(EndpointKind.ATTENDANCE_SUBMIT)).containsExactlyInAnyOrder(404, 405);
+        assertThat(LoadTestConfig.builder().expectedStatuses(EndpointKind.SMART_HOME, java.util.Set.of(200, 302))
+                .build().expectedStatuses(EndpointKind.SMART_HOME)).contains(302);
+        // the probe expects refusals, but never a server error, whatever the flag says
+        assertThat(LoadTestConfig.builder().expectedStatuses(EndpointKind.CROSS_TENANT_PROBE, java.util.Set.of(404))
+                .build().expectedStatuses(EndpointKind.CROSS_TENANT_PROBE)).containsExactly(404);
+        assertThatThrownBy(() -> LoadTestConfig.builder().allowExpectErrorStatus(true)
+                        .expectedStatuses(EndpointKind.CROSS_TENANT_PROBE, java.util.Set.of(404, 500)).build())
+                .hasMessageContaining("cross_tenant_probe").hasMessageContaining("5xx");
+    }
 }

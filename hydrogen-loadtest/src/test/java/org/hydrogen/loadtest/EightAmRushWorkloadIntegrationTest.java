@@ -333,7 +333,7 @@ class EightAmRushWorkloadIntegrationTest {
         // even if student_record is told 404 is fine, a control needs a 2xx to show the student exists
         LoadTestConfig config = generous(URI.create("http://127.0.0.1:1"))
                 .warmupRequests(0).measuredRequests(200)
-                .expectedStatuses(EndpointKind.STUDENT_RECORD, java.util.Set.of(200, 404))
+                .expectedStatuses(EndpointKind.STUDENT_RECORD, java.util.Set.of(200, 404)).allowExpectErrorStatus(true)
                 .build();
         SyntheticDistrictPlan plan = SyntheticDistrictPlan.generate(config);
         try (OfflineDistrictServer server = new OfflineDistrictServer(plan).studentRecordsMissing(true)) {
