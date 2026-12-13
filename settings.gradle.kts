@@ -22,4 +22,5 @@ include(
     "hydrogen-installer",
     "hydrogen-migrate",
     "hydrogen-webhooks",
+    "hydrogen-loadtest",
 )
