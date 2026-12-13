@@ -28,11 +28,13 @@ import java.util.regex.Pattern;
  * {@code exit_date}) unless {@code absentFields} lists it as intentionally absent. Other unmapped optional fields
  * may be absent.
  *
- * <p>Open enrollments: with a {@code cutoverDate}, an enrollment is open when its exit date is blank or on or after
- * that date, and the FTE limits apply to the sum of a student's open enrollments in a school year. Without one,
- * the limits apply to the most FTE (and primary enrollments) a student holds on any single date of the year,
- * taking entry and exit dates as inclusive and a blank exit date as still enrolled. Either way two overlapping
- * full-time primary enrollments are refused, whatever their exit dates.
+ * <p>Open enrollments and overlap: the FTE limits apply to the most FTE (and primary enrollments) a student holds
+ * on any single day of a school year. With a {@code cutoverDate}, only open enrollments take part: those whose
+ * exit date is blank or on or after that date (inclusive). Without one, every enrollment of the year takes part.
+ * When two enrollments are compared, an exit date equal to the other's entry date is a handoff, not an overlap:
+ * a transfer recorded as exit 12/01 and entry 12/01 passes, while exit 12/02 against entry 12/01 overlaps. A blank
+ * exit date means still enrolled, and an enrollment entering and exiting on the same day occupies that day. Either
+ * way two overlapping full-time primary enrollments are refused, whatever their exit dates.
  *
  * @param name                  label shown in the report, e.g. {@code "legacy-export-v3"}
  * @param stateCode             two-letter state code, e.g. {@code MI}

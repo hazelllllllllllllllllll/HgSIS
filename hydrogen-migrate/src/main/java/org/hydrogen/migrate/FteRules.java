@@ -4,9 +4,10 @@ import java.math.BigDecimal;
 import java.util.Objects;
 
 /**
- * Limits on a student's open enrollments within one school year. Which enrollments count is set by the profile:
- * with a cutover date, those whose exit date is blank or on or after it; without one, those enrolled on the same
- * date (see {@link CutoverMappingProfile}). All arithmetic is {@link BigDecimal}.
+ * Limits on a student's enrollments within one school year, applied to what the student holds on any single
+ * day: among open enrollments when the profile has a cutover date, among all of them otherwise. A same-day
+ * handoff (one exit date equal to another's entry date) is not an overlap; see {@link CutoverMappingProfile}.
+ * All arithmetic is {@link BigDecimal}.
  *
  * @param maxTotalOpen        the most total FTE a student's open enrollments may add up to (default 1.00)
  * @param maxNonpublicShared  the most FTE a student's open nonpublic shared-time enrollments may add up to

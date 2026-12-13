@@ -47,8 +47,8 @@ import java.util.stream.Collectors;
  *       {@code ORPHAN_STUDENT} when it matches no student at all;</li>
  *   <li>{@code FUZZY_DUPLICATE_STUDENT} (warning): different sis_id but the same birth date, last name and first
  *       initial, compared without accents or case;</li>
- *   <li>per student and school year, over open enrollments (see {@link CutoverMappingProfile} for what counts as
- *       open with and without a cutover date): total FTE at most {@link FteRules#maxTotalOpen()}, nonpublic
+ *   <li>per student and school year, on any single day (see {@link CutoverMappingProfile} for which enrollments
+ *       take part and how a same-day handoff is treated): total FTE at most {@link FteRules#maxTotalOpen()}, nonpublic
  *       shared time at most {@link FteRules#maxNonpublicShared()}, and at most {@link FteRules#maxOpenPrimary()}
  *       primary enrollments;</li>
  *   <li>orphans: enrollments, guardian links and transcript rows naming an unknown student, and enrollments or
@@ -442,13 +442,14 @@ public final class CutoverMigrationPlanner {
 
     private static void checkFte(CutoverMappingProfile profile, List<Row> enrollments) {
         FteRules rules = profile.fteRules();
-        // With a cutover date the open rows are summed; without one, the peak on any single date is measured.
-        boolean overlap = profile.cutoverDate() == null;
+        // Limits apply to the peak held on any single day. With a cutover date only open rows (exit blank or on or
+        // after it) take part; without one, every row of the year does.
+        boolean cutoverMode = profile.cutoverDate() != null;
         Map<String, List<Row>> groups = new TreeMap<>();
         for (Row r : enrollments) {
-            // Rows with an unreadable school year are already rejected and stay out of the groups, so the raw
-            // year text never reaches a message. In overlap mode rows without readable dates are rejected too.
-            boolean counted = overlap ? r.datesValid : r.open;
+            // Rows with an unreadable school year or unreadable dates are already rejected and stay out of the
+            // groups, so the raw text never reaches a message.
+            boolean counted = r.datesValid && (!cutoverMode || r.open);
             String key = idKey(r.get("sis_id"));
             if (counted && r.yearValid && r.fte != null && r.type != null && !key.isEmpty()) {
                 groups.computeIfAbsent(key + '\u0000' + r.get("school_year"), k -> new ArrayList<>()).add(r);
@@ -457,17 +458,17 @@ public final class CutoverMigrationPlanner {
         for (List<Row> group : groups.values()) {
             String year = group.getFirst().get("school_year");
             // Each message is built once per group and shared by its rows, so a huge group stays linear.
-            Peak total = peak(group, r -> r.fte, rules.maxTotalOpen(), overlap);
+            Peak total = peak(group, r -> r.fte, rules.maxTotalOpen());
             flag(total, "FTE_TOTAL_EXCEEDED", "open FTE for this student in " + year + " totals "
                     + total.value().toPlainString() + ", above the " + rules.maxTotalOpen().toPlainString()
                     + " limit");
             List<Row> nonpublic = group.stream().filter(r -> r.type == EnrollmentType.NONPUBLIC_SHARED).toList();
-            Peak shared = peak(nonpublic, r -> r.fte, rules.maxNonpublicShared(), overlap);
+            Peak shared = peak(nonpublic, r -> r.fte, rules.maxNonpublicShared());
             flag(shared, "NONPUBLIC_FTE_EXCEEDED", "open nonpublic shared-time FTE for this student in " + year
                     + " totals " + shared.value().toPlainString() + ", above the "
                     + rules.maxNonpublicShared().toPlainString() + " limit");
             List<Row> primary = group.stream().filter(r -> r.type == EnrollmentType.PRIMARY).toList();
-            Peak primaries = peak(primary, r -> BigDecimal.ONE, BigDecimal.valueOf(rules.maxOpenPrimary()), overlap);
+            Peak primaries = peak(primary, r -> BigDecimal.ONE, BigDecimal.valueOf(rules.maxOpenPrimary()));
             flag(primaries, "MULTIPLE_OPEN_PRIMARY", primaries.value().toPlainString()
                     + " open primary enrollments for this student in " + year + ", at most "
                     + rules.maxOpenPrimary() + " allowed");
@@ -489,18 +490,15 @@ public final class CutoverMigrationPlanner {
     }
 
     /**
-     * Without {@code overlap}, the plain sum of every row. With it, the most any single date holds, taking entry
-     * and exit dates as inclusive and a blank exit as open-ended; the rows flagged are those enrolled on some date
-     * whose total is above {@code limit}. A sweep over entry and exit dates keeps this O(n log n), so a hostile
-     * file with one huge group cannot make it quadratic.
+     * The most any single day holds; the rows flagged are those enrolled on some day whose total is above
+     * {@code limit}. An enrollment occupies [entry, exit): an exit date equal to another enrollment's entry date is
+     * a handoff, not an overlap, so overlapping needs at least one shared day beyond the handoff day. A blank exit
+     * is open-ended, and an enrollment that enters and exits on the same day occupies that day. A sweep over entry
+     * and exit dates keeps this O(n log n), so a hostile file with one huge group cannot make it quadratic.
      */
-    private static Peak peak(List<Row> rows, Function<Row, BigDecimal> weight, BigDecimal limit, boolean overlap) {
+    private static Peak peak(List<Row> rows, Function<Row, BigDecimal> weight, BigDecimal limit) {
         if (rows.isEmpty()) {
             return new Peak(BigDecimal.ZERO, List.of());
-        }
-        if (!overlap) {
-            BigDecimal total = sum(rows, weight);
-            return new Peak(total, total.compareTo(limit) > 0 ? rows : List.of());
         }
         TreeMap<LocalDate, BigDecimal> delta = new TreeMap<>();
         for (Row r : rows) {
@@ -539,9 +537,18 @@ public final class CutoverMigrationPlanner {
         return new Peak(max, flagged);
     }
 
-    /** The day after the exit date, or {@code null} while the enrollment is open-ended. */
+    /**
+     * The first day the enrollment no longer occupies: its exit date (the handoff day belongs to whoever enters
+     * on it), the day after entry for a same-day enrollment, or {@code null} while it is open-ended.
+     */
     private static LocalDate endExclusive(Row r) {
-        return r.exit == null || r.exit.equals(LocalDate.MAX) ? null : r.exit.plusDays(1);
+        if (r.exit == null) {
+            return null;
+        }
+        if (r.exit.isAfter(r.entry)) {
+            return r.exit;
+        }
+        return r.entry.equals(LocalDate.MAX) ? null : r.entry.plusDays(1);
     }
 
     private static CutoverPlan reconcile(CutoverMappingProfile profile, Map<CutoverEntity, List<Row>> rows) {
@@ -614,14 +621,6 @@ public final class CutoverMigrationPlanner {
     private static BigDecimal atLeastTwoPlaces(BigDecimal v) {
         BigDecimal s = new BigDecimal(canonical(v));
         return s.scale() < 2 ? s.setScale(2) : s;
-    }
-
-    private static BigDecimal sum(List<Row> rows, Function<Row, BigDecimal> value) {
-        BigDecimal total = BigDecimal.ZERO;
-        for (Row r : rows) {
-            total = total.add(value.apply(r));
-        }
-        return total;
     }
 
     /** Trims, applies NFC and collapses runs of whitespace. */

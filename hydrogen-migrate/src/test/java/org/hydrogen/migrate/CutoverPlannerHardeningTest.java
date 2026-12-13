@@ -193,13 +193,49 @@ class CutoverPlannerHardeningTest {
                 .isEqualTo("open FTE for this student in 2026-2027 totals 1.20, above the 1.00 limit (lines 2, 3)");
     }
 
+    // Orchestrator ruling: an exit date equal to another enrollment's entry date is a handoff, not an overlap.
+    private static final String HANDOFF = ENR
+            + "S1,100,2026-2027,2026-09-01,2026-12-01,1.00,primary\n"
+            + "S1,100,2026-2027,2026-12-01,,1.00,primary\n";
+
     @Test
-    void sameDayHandoffCountsAsOverlapBecauseExitDatesAreInclusive() {
-        String handoff = ENR
-                + "S1,100,2026-2027,2026-09-01,2026-12-01,1.00,primary\n"
+    void sameDayHandoffPassesWithoutACutoverDate() {
+        assertThat(plan(PROFILE, ONE_STUDENT, HANDOFF).report().findings()).isEmpty();
+    }
+
+    @Test
+    void sameDayHandoffPassesWithACutoverDateBeforeTheHandoff() {
+        // Both rows are open on 2026-11-15 (the first exits on or after it), but they only meet on the handoff day.
+        CutoverMappingProfile withDate = CutoverMappingProfile.builder("p", "MI", "2026-2027").schools("100")
+                .cutoverDate(LocalDate.of(2026, 11, 15)).build();
+        ReconciliationReport report = plan(withDate, ONE_STUDENT, HANDOFF).report();
+        assertThat(report.findings()).isEmpty();
+        assertThat(report.totalOpenFte()).isEqualTo(new BigDecimal("2.00"));
+    }
+
+    @Test
+    void oneSharedDayBeyondTheHandoffStillOverlaps() {
+        String oneDay = ENR
+                + "S1,100,2026-2027,2026-09-01,2026-12-02,1.00,primary\n"
                 + "S1,100,2026-2027,2026-12-01,,1.00,primary\n";
-        assertThat(plan(PROFILE, ONE_STUDENT, handoff).report().errors()).extracting(Finding::code)
+        CutoverMappingProfile withDate = CutoverMappingProfile.builder("p", "MI", "2026-2027").schools("100")
+                .cutoverDate(LocalDate.of(2026, 11, 15)).build();
+        for (CutoverMappingProfile p : List.of(PROFILE, withDate)) {
+            assertThat(plan(p, ONE_STUDENT, oneDay).report().errors())
+                    .extracting(f -> f.lineNumber() + ":" + f.code())
+                    .containsExactlyInAnyOrder("2:FTE_TOTAL_EXCEEDED", "3:FTE_TOTAL_EXCEEDED",
+                            "2:MULTIPLE_OPEN_PRIMARY", "3:MULTIPLE_OPEN_PRIMARY");
+        }
+    }
+
+    @Test
+    void identicalRangesStillOverlapIncludingSingleDayEnrollments() {
+        String singleDay = ENR
+                + "S1,100,2026-2027,2026-12-01,2026-12-01,1.00,primary\n"
+                + "S1,100,2026-2027,2026-12-01,2026-12-01,1.00,primary\n";
+        assertThat(plan(PROFILE, ONE_STUDENT, singleDay).report().errors()).extracting(Finding::code)
                 .contains("FTE_TOTAL_EXCEEDED", "MULTIPLE_OPEN_PRIMARY");
+        // The full-year identical case is overlappingFutureExitPrimariesTripTheChecks*.
     }
 
     // ---- I-3: optional columns that carry checks ----------------------------------------------------------
