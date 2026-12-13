@@ -47,6 +47,11 @@ public record LoadTestConfig(
         CredentialProvider credentials) {
 
     public static final int MAX_DISTRICTS = 20;
+    /** Virtual users; far above any real bell rush, low enough not to exhaust the client's sockets. */
+    public static final int MAX_CONCURRENCY = 10_000;
+    /** Measured requests; every one keeps an exact latency sample, so this bounds memory (~32 MB). */
+    public static final int MAX_MEASURED_REQUESTS = 2_000_000;
+    public static final int MAX_WARMUP_REQUESTS = 1_000_000;
     public static final URI DEFAULT_BASE_URI = URI.create("http://127.0.0.1:8080");
     public static final int DEFAULT_DISTRICT_COUNT = 20;
     public static final int DEFAULT_TOTAL_STUDENTS = 50_000;
@@ -101,6 +106,17 @@ public record LoadTestConfig(
         }
         if (concurrency < 1) {
             throw new IllegalArgumentException("concurrency must be >= 1, got " + concurrency);
+        }
+        if (concurrency > MAX_CONCURRENCY) {
+            throw new IllegalArgumentException("concurrency must be at most " + MAX_CONCURRENCY + ", got " + concurrency);
+        }
+        if (warmupRequests > MAX_WARMUP_REQUESTS) {
+            throw new IllegalArgumentException(
+                    "warmupRequests must be at most " + MAX_WARMUP_REQUESTS + ", got " + warmupRequests);
+        }
+        if (measuredRequests > MAX_MEASURED_REQUESTS) {
+            throw new IllegalArgumentException(
+                    "measuredRequests must be at most " + MAX_MEASURED_REQUESTS + ", got " + measuredRequests);
         }
         if (warmupRequests < 0) {
             throw new IllegalArgumentException("warmupRequests must be >= 0, got " + warmupRequests);

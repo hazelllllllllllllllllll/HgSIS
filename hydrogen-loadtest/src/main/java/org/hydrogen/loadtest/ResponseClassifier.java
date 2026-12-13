@@ -13,6 +13,8 @@ import java.util.Set;
  *   <li>A 3xx whose {@code Location} points at the sign-in page is {@link
  *       LatencyHistogram.ErrorCategory#AUTH_REDIRECT AUTH_REDIRECT}, whatever the endpoint expects:
  *       the run is not signed in, so nothing it measured is real.</li>
+ *   <li>A body with a {@code Content-Encoding} other than {@code identity} is {@code UNEXPECTED_ENCODING}:
+ *       the harness asks for {@code identity} and cannot leak-check a compressed body.</li>
  *   <li>A status outside the endpoint's expected set is an error: {@code UNEXPECTED_PROBE_STATUS}
  *       for a probe, otherwise {@code HTTP_5XX}, {@code HTTP_4XX} or {@code UNEXPECTED_STATUS}.</li>
  *   <li>An expected 3xx must carry a {@code Location} on the requested district's own host (a relative
@@ -49,6 +51,11 @@ final class ResponseClassifier {
             if (location != null && isSignInPath(location.getRawPath())) {
                 return LatencyHistogram.ErrorCategory.AUTH_REDIRECT;
             }
+        }
+
+        String encoding = headers == null ? null : headers.firstValue("Content-Encoding").orElse(null);
+        if (encoding != null && !encoding.isBlank() && !"identity".equalsIgnoreCase(encoding.strip())) {
+            return LatencyHistogram.ErrorCategory.UNEXPECTED_ENCODING;
         }
 
         Set<Integer> expected = config.expectedStatuses(kind);

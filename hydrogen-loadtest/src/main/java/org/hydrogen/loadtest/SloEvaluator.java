@@ -18,6 +18,7 @@ import java.util.Objects;
  *   <li>any probe whose positive control (the same student fetched from its own district) did not
  *       get the student record's expected status, because its 403/404 proves nothing;</li>
  *   <li>samples overflowed the histogram;</li>
+ *   <li>any warm-up request got a 5xx (other warm-up errors are reported as a warning);</li>
  *   <li>the error rate, overall or for one endpoint, exceeds {@code maxErrorRate}
  *       (with the default {@code 0.0}, a single error fails), compared exactly in decimal;</li>
  *   <li>every request failed, overall or for one endpoint, whatever {@code maxErrorRate} allows
@@ -57,6 +58,14 @@ public final class SloEvaluator {
         }
         if (completion.warmupLeaks() > 0L) {
             violations.add(fmt("%d of those leaks happened during warm-up.", completion.warmupLeaks()));
+        }
+        if (completion.warmup5xx() > 0L) {
+            violations.add(fmt("%d warm-up request(s) got a 5xx; the server was failing before the measured rush.",
+                    completion.warmup5xx()));
+        }
+        if (completion.warmupErrors() > 0L) {
+            warnings.add(fmt("%d warm-up request(s) failed (warm-up is not timed; 5xx there fails the run).",
+                    completion.warmupErrors()));
         }
         if (completion.controlLeaks() > 0L) {
             violations.add(fmt("%d of those leaks happened in probe positive-control responses.", completion.controlLeaks()));

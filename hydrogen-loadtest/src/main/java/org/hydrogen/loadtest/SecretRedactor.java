@@ -36,17 +36,24 @@ public final class SecretRedactor {
                     null);
             return stripped.toString();
         } catch (URISyntaxException e) {
-            return redact(uri.toString(), null);
+            return redact(uri.toString(), (String) null);
         }
     }
 
     public static String redact(String raw, String explicitSecret) {
+        return redact(raw, explicitSecret == null ? java.util.List.of() : java.util.List.of(explicitSecret));
+    }
+
+    /** Redacts each of {@code explicitSecrets} (nulls and blanks ignored) and every known secret pattern. */
+    public static String redact(String raw, java.util.Collection<String> explicitSecrets) {
         if (raw == null || raw.isEmpty()) {
             return "";
         }
         String sanitized = raw;
-        if (explicitSecret != null && !explicitSecret.isBlank()) {
-            sanitized = sanitized.replace(explicitSecret, "[REDACTED]");
+        for (String secret : explicitSecrets) {
+            if (secret != null && !secret.isBlank()) {
+                sanitized = sanitized.replace(secret, "[REDACTED]");
+            }
         }
         sanitized = URI_USERINFO_PATTERN.matcher(sanitized).replaceAll("$1[REDACTED]@");
         sanitized = AUTH_SCHEME_PATTERN.matcher(sanitized).replaceAll("$1 [REDACTED]");

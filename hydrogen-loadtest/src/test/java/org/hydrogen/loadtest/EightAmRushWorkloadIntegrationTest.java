@@ -196,7 +196,8 @@ class EightAmRushWorkloadIntegrationTest {
 
         assertThat(result.verdict().passed()).isFalse();
         assertThat(result.overall().errorCount()).isEqualTo(6);
-        assertThat(result.overall().errorBreakdown()).containsKey("TRANSPORT");
+        // a refused connection is TRANSPORT on most systems, but Windows can report it as a TIMEOUT
+        assertThat(result.overall().errorBreakdown().keySet()).isNotEmpty().isSubsetOf("TRANSPORT", "TIMEOUT");
         assertThat(BenchmarkReportWriter.toMarkdown(result)).doesNotContain(token).doesNotContain("topSecretPass123");
         assertThat(BenchmarkReportWriter.toJson(result)).doesNotContain(token).doesNotContain("topSecretPass123");
     }
@@ -260,5 +261,70 @@ class EightAmRushWorkloadIntegrationTest {
             assertThat(result.overall().totalRequests()).isEqualTo(400);
             assertThat(server.handledRequests()).isEqualTo(400 + probes);
         }
+    }
+
+    @Test
+    void aServerErrorDuringWarmUpFailsTheRunAndIsCounted() {
+        LoadTestConfig config = generous(URI.create("http://127.0.0.1:1")).warmupRequests(50).measuredRequests(200).build();
+        SyntheticDistrictPlan plan = SyntheticDistrictPlan.generate(config);
+        try (OfflineDistrictServer server = new OfflineDistrictServer(plan).failFirst(3)) {
+            LoadRunResult result = new EightAmRushWorkload().run(config.withBaseUri(server.baseUri()), plan);
+            assertThat(result.completion().warmupErrors()).isEqualTo(3);
+            assertThat(result.completion().warmup5xx()).isEqualTo(3);
+            assertThat(result.overall().errorCount()).isZero();
+            assertThat(result.verdict().passed()).isFalse();
+            assertThat(BenchmarkReportWriter.toMarkdown(result)).contains("warm-up 50/50 (3 failed, 3 with 5xx)");
+        }
+    }
+
+    @Test
+    void compressedResponsesAreErrorsBecauseTheyCannotBeLeakChecked() {
+        LoadTestConfig config = generous(URI.create("http://127.0.0.1:1")).warmupRequests(0).measuredRequests(100)
+                .maxErrorRate(0.99).build();
+        SyntheticDistrictPlan plan = SyntheticDistrictPlan.generate(config);
+        try (OfflineDistrictServer server = new OfflineDistrictServer(plan).contentEncoding("gzip")) {
+            LoadRunResult result = new EightAmRushWorkload().run(config.withBaseUri(server.baseUri()), plan);
+            assertThat(result.overall().errorBreakdown()).containsKey("UNEXPECTED_ENCODING");
+            assertThat(result.verdict().passed()).isFalse();
+            assertThat(server.acceptEncodingsSeen()).containsExactly("identity");
+        }
+        try (OfflineDistrictServer server = new OfflineDistrictServer(plan).contentEncoding("identity")) {
+            LoadRunResult result = new EightAmRushWorkload().run(config.withBaseUri(server.baseUri()), plan);
+            assertThat(result.verdict().violations()).isEmpty();
+        }
+    }
+
+    @Test
+    void theCsrfTokenGoesOnPostsOnlyAndNeverIntoTheReport() {
+        String csrf = "csrf-masked-token-abc123";
+        LoadTestConfig withToken = generous(URI.create("http://127.0.0.1:1")).warmupRequests(0).measuredRequests(200)
+                .credentials(CredentialProvider.sessionCookie("HYDROGEN_SESSION", "sess-1").withCsrfToken("X-CSRF-TOKEN", () -> csrf))
+                .build();
+        SyntheticDistrictPlan plan = SyntheticDistrictPlan.generate(withToken);
+        try (OfflineDistrictServer server = new OfflineDistrictServer(plan).requireCsrf(true)) {
+            LoadRunResult result = new EightAmRushWorkload().run(withToken.withBaseUri(server.baseUri()), plan);
+            assertThat(result.verdict().violations()).isEmpty();
+            assertThat(server.csrfSeen()).containsExactly("POST " + csrf);
+            assertThat(BenchmarkReportWriter.toJson(result)).doesNotContain(csrf).contains("csrf X-CSRF-TOKEN=[REDACTED]");
+            assertThat(BenchmarkReportWriter.toMarkdown(result)).doesNotContain(csrf);
+        }
+        LoadTestConfig without = generous(URI.create("http://127.0.0.1:1")).warmupRequests(0).measuredRequests(200).build();
+        try (OfflineDistrictServer server = new OfflineDistrictServer(plan).requireCsrf(true)) {
+            LoadRunResult result = new EightAmRushWorkload().run(without.withBaseUri(server.baseUri()), plan);
+            assertThat(result.perEndpoint().get(EndpointKind.ATTENDANCE_SUBMIT).statusCounts()).containsOnlyKeys(403);
+            assertThat(result.verdict().passed()).isFalse();
+        }
+    }
+
+    @Test
+    void diagnosticsRedactTheSecretAsItIsWhenTheyAreWritten() {
+        java.util.concurrent.atomic.AtomicReference<String> secret = new java.util.concurrent.atomic.AtomicReference<>("first-secret-1111");
+        EightAmRushWorkload.Diagnostics diagnostics = new EightAmRushWorkload.Diagnostics(
+                CredentialProvider.bearer(secret::get).withCsrfToken("X-CSRF-TOKEN", () -> "csrf-value-2222"));
+        diagnostics.add("A", "saw first-secret-1111 and csrf-value-2222");
+        secret.set("rotated-secret-3333");
+        diagnostics.add("B", "saw rotated-secret-3333");
+        assertThat(String.join("\n", diagnostics.snapshot()))
+                .doesNotContain("first-secret-1111").doesNotContain("rotated-secret-3333").doesNotContain("csrf-value-2222");
     }
 }

@@ -256,4 +256,45 @@ class LoadTestCliTest {
                 "--p95-ms", "5000", "--p99-ms", "10000", "--host-mode", "x-forwarded-host", "--format", "text"), Map.of());
         assertThat(r.exit()).as(r.out() + r.err()).isZero();
     }
+
+    @Test
+    void runtimeIllegalStateExitsOneNotTwoAndIsRedacted() {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        ByteArrayOutputStream err = new ByteArrayOutputStream();
+        int exit = LoadTestCli.run(new String[] {"--base-url", "http://127.0.0.1:1", "--bearer-token-env", "T"},
+                new PrintStream(out, true, StandardCharsets.UTF_8), new PrintStream(err, true, StandardCharsets.UTF_8),
+                Map.of("T", "tok-secret-9999")::get,
+                config -> {
+                    throw new IllegalStateException("client closed while sending tok-secret-9999");
+                });
+        assertThat(exit).isEqualTo(LoadTestCli.EXIT_SLO_FAILURE);
+        assertThat(err.toString(StandardCharsets.UTF_8)).startsWith("Run failed:").doesNotContain("tok-secret-9999");
+    }
+
+    @Test
+    void oversizedLoadIsAUsageErrorWithAClearMessage() {
+        Run conc = run(List.of("--offline", "--concurrency", "1000000"), Map.of());
+        assertThat(conc.exit()).isEqualTo(LoadTestCli.EXIT_USAGE_ERROR);
+        assertThat(conc.err()).contains("concurrency must be at most");
+        Run reqs = run(List.of("--offline", "--requests", "999999999"), Map.of());
+        assertThat(reqs.exit()).isEqualTo(LoadTestCli.EXIT_USAGE_ERROR);
+        assertThat(reqs.err()).contains("measuredRequests must be at most");
+    }
+
+    @Test
+    void csrfTokenComesFromTheEnvironmentAndIsRedacted() {
+        String csrf = "csrf-from-env-5555";
+        Run r = run(List.of("--offline", "--districts", "3", "--students", "900", "--warmup", "0", "--requests", "60",
+                "--p95-ms", "5000", "--p99-ms", "10000", "--session-cookie-env", "C", "--csrf-token-env", "X"),
+                Map.of("C", "cookie-v", "X", csrf));
+        assertThat(r.exit()).as(r.out() + r.err()).isZero();
+        assertThat(r.out()).doesNotContain(csrf).contains("csrf X-CSRF-TOKEN=[REDACTED]");
+        Run named = run(List.of("--offline", "--districts", "3", "--students", "900", "--warmup", "0", "--requests", "60",
+                "--p95-ms", "5000", "--p99-ms", "10000", "--csrf-token-env", "X", "--csrf-header-name", "X-XSRF-TOKEN"),
+                Map.of("X", csrf));
+        assertThat(named.exit()).as(named.err()).isZero();
+        assertThat(named.out()).contains("csrf X-XSRF-TOKEN=[REDACTED]");
+        assertThat(run(List.of("--offline", "--csrf-header-name", "X-A"), Map.of()).exit()).isEqualTo(LoadTestCli.EXIT_USAGE_ERROR);
+        assertThat(run(List.of("--offline", "--csrf-token", "abc"), Map.of()).exit()).isEqualTo(LoadTestCli.EXIT_USAGE_ERROR);
+    }
 }

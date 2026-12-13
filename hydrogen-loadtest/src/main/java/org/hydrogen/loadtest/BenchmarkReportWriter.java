@@ -66,8 +66,9 @@ public final class BenchmarkReportWriter {
         sb.append(fmt("- **Students:** %,d | **Virtual users:** %d%n", c.totalStudents(), c.concurrency()));
         sb.append(fmt("- **Probe controls:** %d sent, %d failed (a failed control makes its probe inconclusive)%n",
                 done.probeControls(), done.probeControlFailures()));
-        sb.append(fmt("- **Requests:** warm-up %d/%d, measured %d/%d%s%s%n",
-                done.executedWarmup(), done.plannedWarmup(), done.executedMeasured(), done.plannedMeasured(),
+        sb.append(fmt("- **Requests:** warm-up %d/%d (%d failed, %d with 5xx), measured %d/%d%s%s%n",
+                done.executedWarmup(), done.plannedWarmup(), done.warmupErrors(), done.warmup5xx(),
+                done.executedMeasured(), done.plannedMeasured(),
                 done.abortedOnLeak() ? " (stopped at first leak)" : "",
                 done.deadlineReached() ? " (duration limit reached)" : ""));
         sb.append(fmt("- **Throughput:** %.2f req/s over %.2f ms%n", o.throughputRps(), o.elapsedWallNanos() / 1_000_000.0));

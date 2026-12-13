@@ -211,4 +211,19 @@ class SloEvaluatorTest {
         assertThat(l.warnings()).anyMatch(s -> s.contains("isolation was not exercised"));
         assertThat(l.violations()).anyMatch(s -> s.contains("one district"));
     }
+
+    @Test
+    void warmUpErrorsAreReportedAndAnyWarmUp5xxFails() {
+        LoadRunResult.RunCompletion fourXx = new LoadRunResult.RunCompletion(50, 50, 500, 500, 0, false, false,
+                0, 0, 0, 3, 0);
+        SloVerdict reported = SloEvaluator.evaluate(CONFIG, fourXx, uniform(500, 10 * MS, 0), allFast());
+        assertThat(reported.passed()).isTrue();
+        assertThat(reported.warnings()).anyMatch(s -> s.contains("3 warm-up request(s) failed"));
+
+        LoadRunResult.RunCompletion fiveXx = new LoadRunResult.RunCompletion(50, 50, 500, 500, 0, false, false,
+                0, 0, 0, 4, 2);
+        SloVerdict failed = SloEvaluator.evaluate(CONFIG, fiveXx, uniform(500, 10 * MS, 0), allFast());
+        assertThat(failed.passed()).isFalse();
+        assertThat(failed.violations()).anyMatch(s -> s.contains("2 warm-up request(s) got a 5xx"));
+    }
 }

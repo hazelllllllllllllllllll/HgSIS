@@ -42,6 +42,8 @@ public record LoadRunResult(
      * @param probeControlFailures controls that did not get the student record's expected status, which
      *     makes their probe inconclusive
      * @param controlLeaks leaks seen in control responses (controls are not timed)
+     * @param warmupErrors warm-up requests that failed (reported; they are not timed)
+     * @param warmup5xx warm-up requests that got a 5xx, which fails the run
      */
     public record RunCompletion(
             int plannedWarmup,
@@ -53,13 +55,15 @@ public record LoadRunResult(
             boolean deadlineReached,
             long probeControls,
             long probeControlFailures,
-            long controlLeaks) {
+            long controlLeaks,
+            long warmupErrors,
+            long warmup5xx) {
 
         /** A completion with no probe controls (for runs without probes, and tests). */
         public RunCompletion(int plannedWarmup, int executedWarmup, int plannedMeasured, int executedMeasured,
                 long warmupLeaks, boolean abortedOnLeak, boolean deadlineReached) {
             this(plannedWarmup, executedWarmup, plannedMeasured, executedMeasured, warmupLeaks, abortedOnLeak,
-                    deadlineReached, 0L, 0L, 0L);
+                    deadlineReached, 0L, 0L, 0L, 0L, 0L);
         }
     }
 

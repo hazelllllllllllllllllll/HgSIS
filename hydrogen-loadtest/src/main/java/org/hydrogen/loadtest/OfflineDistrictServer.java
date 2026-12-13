@@ -44,6 +44,11 @@ public final class OfflineDistrictServer implements AutoCloseable {
     private final AtomicBoolean leakMode = new AtomicBoolean();
     private final AtomicBoolean requireSignIn = new AtomicBoolean();
     private final AtomicBoolean studentRecordsMissing = new AtomicBoolean();
+    private final AtomicBoolean requireCsrf = new AtomicBoolean();
+    private final AtomicLong failuresLeft = new AtomicLong();
+    private volatile String contentEncoding;
+    private final Set<String> acceptEncodingsSeen = ConcurrentHashMap.newKeySet();
+    private final Set<String> csrfSeen = ConcurrentHashMap.newKeySet();
     private final EnumMap<EndpointKind, AtomicLong> delayMillis = new EnumMap<>(EndpointKind.class);
     private final AtomicLong handled = new AtomicLong();
     private final Set<String> hostsSeen = ConcurrentHashMap.newKeySet();
@@ -104,6 +109,34 @@ public final class OfflineDistrictServer implements AutoCloseable {
         return this;
     }
 
+    /** When enabled, a POST without an {@code X-CSRF-TOKEN} header is answered 403, as Hydrogen does. */
+    public OfflineDistrictServer requireCsrf(boolean enabled) {
+        requireCsrf.set(enabled);
+        return this;
+    }
+
+    /** Answers the next {@code count} requests with 503, whatever they ask for. */
+    public OfflineDistrictServer failFirst(long count) {
+        failuresLeft.set(count);
+        return this;
+    }
+
+    /** Labels every response with this {@code Content-Encoding} (the body itself stays plain). */
+    public OfflineDistrictServer contentEncoding(String encoding) {
+        this.contentEncoding = encoding;
+        return this;
+    }
+
+    /** {@code Accept-Encoding} values received. */
+    public Set<String> acceptEncodingsSeen() {
+        return Set.copyOf(acceptEncodingsSeen);
+    }
+
+    /** {@code "<method> <X-CSRF-TOKEN value>"} for every request that carried the header. */
+    public Set<String> csrfSeen() {
+        return Set.copyOf(csrfSeen);
+    }
+
     public OfflineDistrictServer delay(EndpointKind kind, long millis) {
         delayMillis.get(kind).set(millis);
         return this;
@@ -135,6 +168,21 @@ public final class OfflineDistrictServer implements AutoCloseable {
             if (cookie != null) {
                 credentialsSeen.add(cookie);
             }
+            String acceptEncoding = exchange.getRequestHeaders().getFirst("Accept-Encoding");
+            if (acceptEncoding != null) {
+                acceptEncodingsSeen.add(acceptEncoding);
+            }
+            String csrf = exchange.getRequestHeaders().getFirst("X-CSRF-TOKEN");
+            if (csrf != null) {
+                csrfSeen.add(exchange.getRequestMethod() + " " + csrf);
+            }
+            if (contentEncoding != null) {
+                exchange.getResponseHeaders().set("Content-Encoding", contentEncoding);
+            }
+            if (failuresLeft.getAndUpdate(n -> n > 0 ? n - 1 : 0) > 0) {
+                send(exchange, 503, "{\"error\":\"unavailable\"}");
+                return;
+            }
 
             String routedHost = normalizeHost(effectiveHostHeader(exchange));
             SyntheticDistrictPlan.SyntheticDistrict tenant = routedHost.isEmpty() ? null : districtsByHost.get(routedHost);
@@ -152,6 +200,10 @@ public final class OfflineDistrictServer implements AutoCloseable {
             String method = exchange.getRequestMethod();
             String path = exchange.getRequestURI().getRawPath();
             String marker = tenant.markerToken();
+            if (requireCsrf.get() && "POST".equals(method) && csrf == null) {
+                send(exchange, 403, "{\"error\":\"csrf\",\"district\":\"" + marker + "\"}");
+                return;
+            }
 
             if ("POST".equals(method) && path.startsWith("/attendance/sections/") && path.endsWith("/submit")) {
                 pause(EndpointKind.ATTENDANCE_SUBMIT);

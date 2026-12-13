@@ -34,11 +34,12 @@ public final class LoadTestCli {
             "base-url", "hosts", "districts", "students", "concurrency", "warmup", "requests", "duration",
             "timeout-ms", "rate-limit", "seed", "host-mode", "p95-ms", "p99-ms", "max-error-rate", "path",
             "bearer-token-env", "session-cookie-env", "session-cookie-name", "format", "out-json", "out-md",
-            "offline-delay", "expect", "expect-location", "student-ids");
+            "offline-delay", "expect", "expect-location", "student-ids", "csrf-token-env", "csrf-header-name");
     private static final Set<String> FLAG_OPTIONS = Set.of(
             "offline", "offline-leak", "require-own-marker", "no-fail-fast");
     private static final Set<String> FORBIDDEN_SECRET_OPTIONS = Set.of(
-            "token", "bearer-token", "bearer", "password", "secret", "api-key", "cookie", "session-cookie");
+            "token", "bearer-token", "bearer", "password", "secret", "api-key", "cookie", "session-cookie", "csrf-token",
+            "csrf");
 
     private LoadTestCli() {}
 
@@ -55,6 +56,12 @@ public final class LoadTestCli {
     }
 
     public static int run(String[] args, PrintStream out, PrintStream err, Function<String, String> env) {
+        return run(args, out, err, env, config -> new EightAmRushWorkload().run(config));
+    }
+
+    /** As {@link #run(String[], PrintStream, PrintStream, Function)}, with the live-run step injectable for tests. */
+    static int run(String[] args, PrintStream out, PrintStream err, Function<String, String> env,
+            Function<LoadTestConfig, LoadRunResult> liveRun) {
         Objects.requireNonNull(out, "out");
         Objects.requireNonNull(err, "err");
         Objects.requireNonNull(env, "env");
@@ -89,16 +96,14 @@ public final class LoadTestCli {
                     result = new EightAmRushWorkload().run(live, SyntheticDistrictPlan.generate(live));
                 }
             } else {
-                result = new EightAmRushWorkload().run(config);
+                result = liveRun.apply(config);
             }
         } catch (UsageException usage) {
             err.println("Usage error: " + usage.getMessage());
             return EXIT_USAGE_ERROR;
-        } catch (IllegalStateException setup) {
-            err.println("Usage error: " + SecretRedactor.redact(setup.getMessage(), config.credentials().currentSecret()));
-            return EXIT_USAGE_ERROR;
         } catch (RuntimeException failure) {
-            err.println("Run failed: " + SecretRedactor.redact(String.valueOf(failure), config.credentials().currentSecret()));
+            // includes IllegalStateException: a runtime failure, not bad usage, so exit 1
+            err.println("Run failed: " + SecretRedactor.redact(String.valueOf(failure), config.credentials().currentSecrets()));
             return EXIT_SLO_FAILURE;
         }
 
@@ -248,17 +253,31 @@ public final class LoadTestCli {
         if (v.containsKey("session-cookie-name") && !v.containsKey("session-cookie-env")) {
             throw new UsageException("--session-cookie-name needs --session-cookie-env.");
         }
+        CredentialProvider credentials = CredentialProvider.none();
         if (v.containsKey("bearer-token-env")) {
-            b.credentials(CredentialProvider.bearer(secretFromEnv(env, v.get("bearer-token-env"))));
+            credentials = CredentialProvider.bearer(secretFromEnv(env, v.get("bearer-token-env")));
         }
         if (v.containsKey("session-cookie-env")) {
             String value = secretFromEnv(env, v.get("session-cookie-env"));
             try {
-                b.credentials(CredentialProvider.sessionCookie(v.getOrDefault("session-cookie-name", "SESSION"), value));
+                credentials = CredentialProvider.sessionCookie(v.getOrDefault("session-cookie-name", "SESSION"), value);
             } catch (IllegalArgumentException bad) {
                 throw new UsageException(bad.getMessage() + ".");
             }
         }
+        if (v.containsKey("csrf-header-name") && !v.containsKey("csrf-token-env")) {
+            throw new UsageException("--csrf-header-name needs --csrf-token-env.");
+        }
+        if (v.containsKey("csrf-token-env")) {
+            String token = secretFromEnv(env, v.get("csrf-token-env"));
+            try {
+                credentials = credentials.withCsrfToken(
+                        v.getOrDefault("csrf-header-name", CredentialProvider.DEFAULT_CSRF_HEADER).strip(), () -> token);
+            } catch (IllegalArgumentException bad) {
+                throw new UsageException(bad.getMessage() + ".");
+            }
+        }
+        b.credentials(credentials);
         String format = v.getOrDefault("format", "both");
         if (!Set.of("both", "json", "text").contains(format)) {
             throw new UsageException("--format must be both, json or text.");
@@ -505,7 +524,10 @@ public final class LoadTestCli {
                 Credentials (read from the environment, never from arguments)
                   --bearer-token-env <VAR>      Send "Authorization: Bearer $VAR"
                   --session-cookie-env <VAR>    Send "Cookie: <name>=$VAR"
-                  --session-cookie-name <name>  Cookie name (default SESSION)
+                  --session-cookie-name <name>  Cookie name (default SESSION; hydrogen-web names it HYDROGEN_SESSION)
+                  --csrf-token-env <VAR>        Send "<header>: $VAR" on POSTs (attendance submit needs it)
+                  --csrf-header-name <name>     CSRF header (default X-CSRF-TOKEN)
+                  The same credential is sent to every district.
 
                 Output
                   --format <both|json|text>     stdout format (default both)
@@ -519,6 +541,7 @@ public final class LoadTestCli {
                 Exit codes
                   0  every SLO passed and no cross-district leak
                   1  an SLO failed, a cross-district leak was seen, or the run could not complete
+                     (including a runtime failure)
                   2  bad command-line usage""");
     }
 

@@ -58,7 +58,7 @@ public final class EightAmRushWorkload {
         List<SyntheticDistrictPlan.LoadRequestSpec> warmup = plan.buildWarmupSchedule(config.warmupRequests());
         List<SyntheticDistrictPlan.LoadRequestSpec> measured = plan.buildMeasuredSchedule(config.measuredRequests());
         CrossTenantLeakVerifier verifier = new CrossTenantLeakVerifier(plan, config.requireOwnMarker());
-        Diagnostics diagnostics = new Diagnostics(config.credentials().currentSecret());
+        Diagnostics diagnostics = new Diagnostics(config.credentials());
         AtomicBoolean leakAbort = new AtomicBoolean(false);
         long deadline = System.nanoTime() + config.maxDuration().toNanos();
 
@@ -98,7 +98,9 @@ public final class EightAmRushWorkload {
                     warm.deadlineHit.get() || rush.deadlineHit.get(),
                     rush.probeControls.get(),
                     rush.probeControlFailures.get(),
-                    warm.controlLeaks.get() + rush.controlLeaks.get());
+                    warm.controlLeaks.get() + rush.controlLeaks.get(),
+                    warm.errors.get(),
+                    warm.serverErrors.get());
             SloVerdict verdict = SloEvaluator.evaluate(config, completion, overallSnapshot, endpointSnapshots);
             return new LoadRunResult(
                     LoadRunResult.ConfigSummary.from(config, plan),
@@ -138,6 +140,8 @@ public final class EightAmRushWorkload {
         final AtomicLong probeControls = new AtomicLong();
         final AtomicLong probeControlFailures = new AtomicLong();
         final AtomicLong controlLeaks = new AtomicLong();
+        final AtomicLong errors = new AtomicLong();
+        final AtomicLong serverErrors = new AtomicLong();
 
         Phase(LoadTestConfig config, SyntheticDistrictPlan plan, HttpClient client, CrossTenantLeakVerifier verifier, Diagnostics diagnostics,
                 AtomicBoolean leakAbort, long deadline, LatencyHistogram overall,
@@ -252,6 +256,12 @@ public final class EightAmRushWorkload {
                     diagnostics.add(error.name(), (overall == null ? "[warm-up] " : "") + "HTTP " + status + " on " + spec.method()
                             + " " + spec.pathAndQuery() + " for " + spec.targetDistrict().slug());
                 }
+                if (error != null) {
+                    errors.incrementAndGet();
+                    if (status >= 500) {
+                        serverErrors.incrementAndGet();
+                    }
+                }
                 if (overall != null) {
                     overall.record(latency, status, error, leak != null);
                     perEndpoint.get(spec.endpointKind()).record(latency, status, error, leak != null);
@@ -270,6 +280,7 @@ public final class EightAmRushWorkload {
         private void recordFailure(SyntheticDistrictPlan.LoadRequestSpec spec, long start,
                 LatencyHistogram.ErrorCategory category, Exception failure) {
             long latency = Math.max(1L, System.nanoTime() - start);
+            errors.incrementAndGet();
             if (overall != null) {
                 overall.record(latency, 0, category, false);
                 perEndpoint.get(spec.endpointKind()).record(latency, 0, category, false);
@@ -285,6 +296,7 @@ public final class EightAmRushWorkload {
             HttpRequest.Builder builder = HttpRequest.newBuilder(target)
                     .timeout(config.requestTimeout())
                     .header("Accept", "application/json, text/html;q=0.9")
+                    .header("Accept-Encoding", "identity")
                     .header("User-Agent", "hydrogen-loadtest/1.0");
             String hostname = spec.targetDistrict().hostname();
             switch (config.hostRoutingMode()) {
@@ -294,7 +306,7 @@ public final class EightAmRushWorkload {
                     // the client derives Host from the rewritten URI
                 }
             }
-            config.credentials().apply(builder);
+            config.credentials().apply(builder, "POST".equals(spec.method()));
             if ("POST".equals(spec.method())) {
                 if (spec.contentType() != null) {
                     builder.header("Content-Type", spec.contentType());
@@ -323,19 +335,20 @@ public final class EightAmRushWorkload {
      * Bounded, redacted list of the first few problems seen: at most {@value #MAX_DIAGNOSTICS_PER_KIND}
      * per kind of problem, so a flood of one error cannot hide the first of another.
      */
-    private static final class Diagnostics {
-        private final String secret;
+    static final class Diagnostics {
+        private final CredentialProvider credentials;
         private final List<String> messages = new ArrayList<>();
         private final java.util.Map<String, Integer> perKind = new java.util.HashMap<>();
 
-        Diagnostics(String secret) {
-            this.secret = secret;
+        Diagnostics(CredentialProvider credentials) {
+            this.credentials = credentials;
         }
 
         synchronized void add(String kind, String message) {
             int seen = perKind.merge(kind, 1, Integer::sum);
             if (messages.size() < MAX_DIAGNOSTICS && seen <= MAX_DIAGNOSTICS_PER_KIND) {
-                messages.add(SecretRedactor.redact(message, secret));
+                // redact against the secrets as they are now, not as they were when the run started
+                messages.add(SecretRedactor.redact(message, credentials.currentSecrets()));
             }
         }
 

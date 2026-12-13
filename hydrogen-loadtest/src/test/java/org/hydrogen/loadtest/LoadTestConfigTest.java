@@ -117,4 +117,16 @@ class LoadTestConfigTest {
         assertThatThrownBy(() -> LoadTestConfig.builder().expectedStatuses(EndpointKind.SMART_HOME, java.util.Set.of(99)).build())
                 .hasMessageContaining("100");
     }
+
+    @Test
+    void concurrencyAndRequestCountsHaveSaneUpperBounds() {
+        assertThat(LoadTestConfig.builder().concurrency(LoadTestConfig.MAX_CONCURRENCY).build().concurrency())
+                .isEqualTo(LoadTestConfig.MAX_CONCURRENCY);
+        assertThatThrownBy(() -> LoadTestConfig.builder().concurrency(LoadTestConfig.MAX_CONCURRENCY + 1).build())
+                .hasMessageContaining("concurrency must be at most " + LoadTestConfig.MAX_CONCURRENCY);
+        assertThatThrownBy(() -> LoadTestConfig.builder().measuredRequests(LoadTestConfig.MAX_MEASURED_REQUESTS + 1).build())
+                .hasMessageContaining("measuredRequests must be at most");
+        assertThatThrownBy(() -> LoadTestConfig.builder().warmupRequests(LoadTestConfig.MAX_WARMUP_REQUESTS + 1).build())
+                .hasMessageContaining("warmupRequests must be at most");
+    }
 }

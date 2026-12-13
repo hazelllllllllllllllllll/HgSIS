@@ -43,6 +43,8 @@ public final class LatencyHistogram {
         UNEXPECTED_PROBE_STATUS,
         /** The probe was refused, but its positive control failed too, so the refusal proves nothing. */
         PROBE_INCONCLUSIVE,
+        /** A compressed (non-identity Content-Encoding) body, which cannot be leak-checked. */
+        UNEXPECTED_ENCODING,
         TIMEOUT,
         TRANSPORT
     }
