@@ -14,6 +14,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -58,6 +59,11 @@ public final class HttpBedrockTransport implements BedrockTransport {
         this.objectMapper = Objects.requireNonNull(objectMapper, "objectMapper");
         this.signer = new AwsSigV4Signer(Objects.requireNonNull(clock, "clock"));
         this.httpClient = HttpClient.newBuilder().connectTimeout(TIMEOUT).build();
+    }
+
+    @Override
+    public Optional<String> region() {
+        return Optional.of(region);
     }
 
     @Override

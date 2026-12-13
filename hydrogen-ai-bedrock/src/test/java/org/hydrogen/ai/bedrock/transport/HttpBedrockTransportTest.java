@@ -202,4 +202,50 @@ class HttpBedrockTransportTest {
         assertThat(headers1.get("Authorization")).matches(
                 "^AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20261213/us-east-1/bedrock/aws4_request, SignedHeaders=[^,]+, Signature=[0-9a-f]{64}$");
     }
+
+    @Test
+    void awsCredentialsToStringRedactsSecrets() {
+        AwsCredentials creds = new AwsCredentials("AKIA_PUBLIC", "TOP_SECRET_VALUE", "SESSION_TOKEN_VALUE");
+        assertThat(creds.toString())
+                .contains("AKIA_PUBLIC")
+                .doesNotContain("TOP_SECRET_VALUE")
+                .doesNotContain("SESSION_TOKEN_VALUE");
+    }
+
+    @Test
+    void sigV4SignerCanonicalizesQueryParametersOrderIndependently() {
+        AwsSigV4Signer signer = new AwsSigV4Signer(FIXED_CLOCK);
+        AwsCredentials creds = new AwsCredentials("AKIDEXAMPLE", "wJalrXUtnFEMI/K7MDENG+bPxRfiCYEXAMPLEKEY", null);
+        URI uriA = URI.create("https://bedrock-runtime.us-east-1.amazonaws.com/models?z=1&a=hello%20world&a=0");
+        URI uriB = URI.create("https://bedrock-runtime.us-east-1.amazonaws.com/models?a=0&a=hello%20world&z=1");
+
+        Map<String, String> headersA = signer.sign("GET", uriA, "", "", "us-east-1", "bedrock", creds);
+        Map<String, String> headersB = signer.sign("GET", uriB, "", "", "us-east-1", "bedrock", creds);
+
+        assertThat(headersA.get("Authorization")).isEqualTo(headersB.get("Authorization"));
+    }
+
+    @Test
+    void providerRejectsTransportRegionMismatchWithZdrGate() {
+        URI baseUri = URI.create("http://127.0.0.1:" + server.getAddress().getPort());
+        HttpBedrockTransport transport = new HttpBedrockTransport(
+                "eu-central-1",
+                baseUri,
+                new AwsCredentials("AKIA_TEST", "SECRET_TEST", null),
+                new ObjectMapper(),
+                FIXED_CLOCK);
+        org.hydrogen.ai.bedrock.zdr.BedrockZdrGate gate =
+                org.hydrogen.ai.bedrock.zdr.BedrockZdrGate.verifiedStatic("us-east-1", "none", FIXED_CLOCK);
+
+        assertThatThrownBy(() -> new org.hydrogen.ai.bedrock.BedrockAiProvider(
+                gate,
+                transport,
+                new org.hydrogen.ai.bedrock.budget.DistrictAiBudgetTracker(),
+                new org.hydrogen.ai.bedrock.budget.UserRateLimiter(),
+                org.hydrogen.ai.bedrock.BedrockAiProvider.DEFAULT_MODEL_ID,
+                512))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("eu-central-1")
+                .hasMessageContaining("us-east-1");
+    }
 }

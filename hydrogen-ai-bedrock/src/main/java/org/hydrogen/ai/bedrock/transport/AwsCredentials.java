@@ -15,4 +15,10 @@ public record AwsCredentials(String accessKeyId, String secretAccessKey, String 
             throw new IllegalArgumentException("AWS accessKeyId and secretAccessKey must not be blank");
         }
     }
+
+    @Override
+    public String toString() {
+        return "AwsCredentials[accessKeyId=" + accessKeyId
+                + ", secretAccessKey=***, sessionToken=" + (sessionToken == null ? "null" : "***") + "]";
+    }
 }

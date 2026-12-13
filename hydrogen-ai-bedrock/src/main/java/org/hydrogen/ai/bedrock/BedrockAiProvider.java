@@ -58,6 +58,13 @@ public final class BedrockAiProvider implements AiProvider {
             int defaultMaxTokens) {
         this.zdrGate = Objects.requireNonNull(zdrGate, "zdrGate");
         this.transport = Objects.requireNonNull(transport, "transport");
+        this.transport.region().ifPresent(transportRegion -> {
+            if (!transportRegion.equalsIgnoreCase(this.zdrGate.region())) {
+                throw new IllegalArgumentException(
+                        "BedrockTransport region '" + transportRegion
+                                + "' does not match BedrockZdrGate region '" + this.zdrGate.region() + "'");
+            }
+        });
         this.budgetTracker = Objects.requireNonNull(budgetTracker, "budgetTracker");
         this.rateLimiter = Objects.requireNonNull(rateLimiter, "rateLimiter");
         this.defaultModelId = Objects.requireNonNull(defaultModelId, "defaultModelId").trim();
@@ -82,6 +89,12 @@ public final class BedrockAiProvider implements AiProvider {
         return budgetTracker;
     }
 
+    /**
+     * Single-tenant {@link AiProvider} SPI entry point (uses {@code "default"} district and {@code "system"} user
+     * buckets). Multi-tenant callers must use {@link #complete(AiRequest, BedrockRequestContext)} or
+     * {@link #converse(ConverseRequest, boolean, BedrockRequestContext)} to enforce per-district budgets and
+     * per-user rate limits.
+     */
     @Override
     public AiResponse complete(AiRequest request) {
         Objects.requireNonNull(request, "request");
@@ -129,7 +142,7 @@ public final class BedrockAiProvider implements AiProvider {
                     request.modelId(), response.inputTokens(), response.outputTokens());
             reservation.commitActual(actualTokens, actualCostCents);
             return response;
-        } catch (RuntimeException ex) {
+        } catch (RuntimeException | Error ex) {
             reservation.rollback();
             throw ex;
         }

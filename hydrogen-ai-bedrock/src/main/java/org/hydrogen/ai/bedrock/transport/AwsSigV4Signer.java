@@ -1,6 +1,7 @@
 package org.hydrogen.ai.bedrock.transport;
 
 import java.net.URI;
+import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.security.MessageDigest;
@@ -8,8 +9,11 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.TreeMap;
@@ -83,7 +87,7 @@ public final class AwsSigV4Signer {
         String signedHeaders = signedHeadersBuf.toString();
 
         String canonicalUri = canonicalizePath(uri.getRawPath());
-        String canonicalQuery = uri.getRawQuery() == null ? "" : uri.getRawQuery();
+        String canonicalQuery = canonicalizeQuery(uri.getRawQuery());
         String canonicalRequest = method.toUpperCase(java.util.Locale.ROOT) + '\n'
                 + canonicalUri + '\n'
                 + canonicalQuery + '\n'
@@ -150,6 +154,51 @@ public final class AwsSigV4Signer {
                 || (c >= 'a' && c <= 'z')
                 || (c >= '0' && c <= '9')
                 || c == '-' || c == '_' || c == '.' || c == '~';
+    }
+
+    /** SigV4 canonical query string: decode, RFC-3986 encode, and sort by (key, value). */
+    private static String canonicalizeQuery(String rawQuery) {
+        if (rawQuery == null || rawQuery.isEmpty()) {
+            return "";
+        }
+        String[] parts = rawQuery.split("&", -1);
+        List<String[]> pairs = new ArrayList<>(parts.length);
+        for (String part : parts) {
+            if (part.isEmpty()) {
+                continue;
+            }
+            int eq = part.indexOf('=');
+            String rawKey = eq >= 0 ? part.substring(0, eq) : part;
+            String rawVal = eq >= 0 ? part.substring(eq + 1) : "";
+            String encKey = rfc3986Encode(URLDecoder.decode(rawKey.replace("+", "%2B"), StandardCharsets.UTF_8));
+            String encVal = rfc3986Encode(URLDecoder.decode(rawVal.replace("+", "%2B"), StandardCharsets.UTF_8));
+            pairs.add(new String[] {encKey, encVal});
+        }
+        pairs.sort(Comparator.comparing((String[] p) -> p[0]).thenComparing(p -> p[1]));
+        StringBuilder out = new StringBuilder(rawQuery.length() + 8);
+        for (int i = 0; i < pairs.size(); i++) {
+            if (i > 0) {
+                out.append('&');
+            }
+            out.append(pairs.get(i)[0]).append('=').append(pairs.get(i)[1]);
+        }
+        return out.toString();
+    }
+
+    private static String rfc3986Encode(String value) {
+        byte[] utf8 = value.getBytes(StandardCharsets.UTF_8);
+        StringBuilder out = new StringBuilder(utf8.length + 8);
+        for (byte b : utf8) {
+            char c = (char) (b & 0xFF);
+            if (isUnreserved(c)) {
+                out.append(c);
+            } else {
+                out.append('%');
+                out.append(Character.toUpperCase(Character.forDigit((b >> 4) & 0xF, 16)));
+                out.append(Character.toUpperCase(Character.forDigit(b & 0xF, 16)));
+            }
+        }
+        return out.toString();
     }
 
     private static byte[] deriveSigningKey(String secretKey, String dateStamp, String region, String service) {
