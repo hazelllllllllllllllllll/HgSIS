@@ -15,6 +15,9 @@ import java.util.Set;
  * @param familyIssuedAt  when the family's first token was issued (anchors the absolute lifetime)
  * @param expiresAt       this token's own expiry
  * @param state           ACTIVE (current), ROTATED (already exchanged once) or REVOKED
+ * @param familyRevokedAt when the whole family was revoked, or {@code null}. Family-level state: the host keeps it on
+ *                        the family row and joins it into every lookup, so a successor inserted after the family was
+ *                        revoked (a lost rotation race) is still dead even though its own row says ACTIVE
  */
 public record RefreshTokenRecord(
         String tokenHash,
@@ -24,7 +27,8 @@ public record RefreshTokenRecord(
         Set<String> scopes,
         Instant familyIssuedAt,
         Instant expiresAt,
-        State state) {
+        State state,
+        Instant familyRevokedAt) {
 
     public enum State { ACTIVE, ROTATED, REVOKED }
 
@@ -42,6 +46,7 @@ public record RefreshTokenRecord(
     @Override
     public String toString() {
         return "RefreshTokenRecord[familyId=" + familyId + ", districtSlug=" + districtSlug
-                + ", clientId=" + clientId + ", state=" + state + ", tokenHash=<redacted>]";
+                + ", clientId=" + clientId + ", state=" + state + ", familyRevokedAt=" + familyRevokedAt
+                + ", tokenHash=<redacted>]";
     }
 }

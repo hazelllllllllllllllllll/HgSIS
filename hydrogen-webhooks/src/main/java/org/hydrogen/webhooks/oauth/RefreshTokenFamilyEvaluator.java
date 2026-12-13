@@ -13,13 +13,18 @@ import java.util.Set;
  * it, so the whole family is revoked ({@link RefreshDecision.Outcome#REVOKE_ENTIRE_FAMILY}). The evaluator works on
  * hashes and records only, never raw tokens, and does no I/O.
  *
- * <p>Check order (first failure wins): unknown token, tenant binding, client binding, reuse, family revocation,
- * expiry, scope. A request whose district or client does not match the stored grant is rejected <em>without</em>
- * touching the family, so a caller in another tenant can neither probe a family nor trigger its revocation.
+ * <p>Check order (first failure wins): unknown token, tenant binding, client binding, family revocation (the
+ * family-level {@code familyRevokedAt} or a REVOKED token), reuse, expiry, scope. A request whose district or client
+ * does not match the stored grant is rejected <em>without</em> touching the family, so a caller in another tenant
+ * can neither probe a family nor trigger its revocation. A revoked family can never yield {@code ROTATE}.
  *
- * <p><b>Host responsibility:</b> applying a {@code ROTATE} decision must be one atomic compare-and-set on the
- * presented token's state (ACTIVE to ROTATED) in the same transaction that inserts the successor; otherwise two
- * concurrent exchanges of the same token could both succeed.
+ * <p><b>Host responsibility:</b> a {@code ROTATE} decision carries a {@link RefreshDecision.RotationCommand}. Apply it
+ * as one compare-and-set (ACTIVE to ROTATED) in the transaction that inserts the successor. <b>A compare-and-set that
+ * updates 0 rows must be handled as {@code REVOKE_ENTIRE_FAMILY}</b>
+ * ({@link RefreshDecision.RotationCommand#lostCompareAndSet()}); otherwise two concurrent exchanges of the same token
+ * could both succeed, or the loser could silently fail while the token is in two hands.
+ *
+ * <p>Reuse has zero grace: a rotated token presented again revokes the family immediately, even a moment later.
  */
 public final class RefreshTokenFamilyEvaluator {
 
@@ -48,11 +53,11 @@ public final class RefreshTokenFamilyEvaluator {
         if (!stored.clientId().equals(clientId)) {
             return RefreshDecision.reject(RefreshDecision.Reason.CLIENT_MISMATCH, null);
         }
+        if (stored.familyRevokedAt() != null || stored.state() == RefreshTokenRecord.State.REVOKED) {
+            return RefreshDecision.reject(RefreshDecision.Reason.FAMILY_REVOKED, stored.familyId());
+        }
         if (stored.state() == RefreshTokenRecord.State.ROTATED) {
             return RefreshDecision.revokeFamily(stored.familyId());
-        }
-        if (stored.state() == RefreshTokenRecord.State.REVOKED) {
-            return RefreshDecision.reject(RefreshDecision.Reason.FAMILY_REVOKED, stored.familyId());
         }
 
         Instant now = clock.instant();
@@ -74,7 +79,7 @@ public final class RefreshTokenFamilyEvaluator {
 
         Instant refreshExpiry = min(now.plus(policy.refreshTokenTtl()), familyDeadline);
         Instant accessExpiry = min(now.plus(policy.accessTokenTtl()), refreshExpiry);
-        return RefreshDecision.rotate(stored.familyId(), granted, refreshExpiry, accessExpiry);
+        return RefreshDecision.rotate(stored.tokenHash(), stored.familyId(), granted, refreshExpiry, accessExpiry);
     }
 
     private static RefreshDecision.Reason scopeReason(ScopeMatcher.Reason reason) {

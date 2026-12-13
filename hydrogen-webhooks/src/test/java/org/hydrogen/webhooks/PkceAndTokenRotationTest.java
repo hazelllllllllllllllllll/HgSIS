@@ -216,7 +216,8 @@ class PkceAndTokenRotationTest {
             IssuedToken issueFirst(String district, String client, Set<String> scopes) {
                 IssuedToken t = generator.issue(TokenType.REFRESH_TOKEN);
                 byHash.put(t.tokenHash(), new RefreshTokenRecord(t.tokenHash(), "fam-1", district, client, scopes,
-                        clock.instant(), clock.instant().plus(policy.refreshTokenTtl()), RefreshTokenRecord.State.ACTIVE));
+                        clock.instant(), clock.instant().plus(policy.refreshTokenTtl()), RefreshTokenRecord.State.ACTIVE,
+                        null));
                 return t;
             }
 
@@ -237,7 +238,7 @@ class PkceAndTokenRotationTest {
                 IssuedToken t = generator.issue(TokenType.REFRESH_TOKEN);
                 byHash.put(t.tokenHash(), new RefreshTokenRecord(t.tokenHash(), parent.familyId(), parent.districtSlug(),
                         parent.clientId(), decision.grantedScopes(), parent.familyIssuedAt(),
-                        decision.newRefreshExpiresAt(), RefreshTokenRecord.State.ACTIVE));
+                        decision.newRefreshExpiresAt(), RefreshTokenRecord.State.ACTIVE, null));
                 return t;
             }
 
@@ -247,7 +248,7 @@ class PkceAndTokenRotationTest {
 
             private RefreshTokenRecord withState(RefreshTokenRecord r, RefreshTokenRecord.State state) {
                 return new RefreshTokenRecord(r.tokenHash(), r.familyId(), r.districtSlug(), r.clientId(), r.scopes(),
-                        r.familyIssuedAt(), r.expiresAt(), state);
+                        r.familyIssuedAt(), r.expiresAt(), state, r.familyRevokedAt());
             }
         }
 
