@@ -5,6 +5,7 @@ package org.hydrogen.hub.suppression;
  */
 public enum SuppressionReason {
     NONE,
+    NOT_REPORTED,
     PRIMARY,
     COMPLEMENTARY,
     RATE_SMALL_DENOMINATOR,

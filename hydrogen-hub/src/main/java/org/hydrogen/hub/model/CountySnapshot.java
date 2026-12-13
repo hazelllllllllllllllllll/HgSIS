@@ -14,6 +14,7 @@ public record CountySnapshot(
         Integer attendanceRateBps,
         Integer chronicAbsentCount,
         boolean chronicAbsentSuppressed,
+        Integer graduationCohortCount,
         Integer graduationRateBps,
         Instant createdAt) {
 

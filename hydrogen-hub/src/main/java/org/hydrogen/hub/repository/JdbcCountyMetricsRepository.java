@@ -38,6 +38,7 @@ public class JdbcCountyMetricsRepository implements CountyMetricsRepository {
                        s.attendance_rate_bps,
                        s.chronic_absent_count,
                        s.chronic_absent_suppressed,
+                       s.graduation_cohort_count,
                        s.graduation_rate_bps,
                        s.created_at,
                        ROW_NUMBER() OVER (
@@ -56,6 +57,7 @@ public class JdbcCountyMetricsRepository implements CountyMetricsRepository {
                    attendance_rate_bps,
                    chronic_absent_count,
                    chronic_absent_suppressed,
+                   graduation_cohort_count,
                    graduation_rate_bps,
                    created_at
             FROM ranked
@@ -128,6 +130,7 @@ public class JdbcCountyMetricsRepository implements CountyMetricsRepository {
                         nullableInt(row, "attendance_rate_bps"),
                         nullableInt(row, "chronic_absent_count"),
                         row.getBoolean("chronic_absent_suppressed"),
+                        nullableInt(row, "graduation_cohort_count"),
                         nullableInt(row, "graduation_rate_bps"),
                         nullableInstant(row, "created_at")))
                 .list();

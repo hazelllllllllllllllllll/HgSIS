@@ -25,6 +25,8 @@ import org.springframework.web.bind.annotation.ResponseBody;
 @ConditionalOnHydrogenRole(HydrogenRole.HUB)
 public class CountyHubController {
 
+    private static final String CSP_HEADER = "default-src 'self'; frame-ancestors 'none'";
+
     private final CountySummaryService summaryService;
 
     public CountyHubController(CountySummaryService summaryService) {
@@ -37,6 +39,8 @@ public class CountyHubController {
             HttpServletResponse response,
             Model model) {
         response.setHeader("Cache-Control", "private, no-store");
+        response.setHeader("X-Content-Type-Options", "nosniff");
+        response.setHeader("Content-Security-Policy", CSP_HEADER);
         CountySummaryView summary = summaryService.buildSummary();
         model.addAttribute("summary", summary);
         model.addAttribute("activeTab", normalizeTab(tab));
@@ -49,6 +53,8 @@ public class CountyHubController {
         CountySummaryView summary = summaryService.buildSummary();
         return ResponseEntity.ok()
                 .header("Cache-Control", "private, no-store")
+                .header("X-Content-Type-Options", "nosniff")
+                .header("Content-Security-Policy", CSP_HEADER)
                 .body(summary);
     }
 

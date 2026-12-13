@@ -7,10 +7,12 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import org.hydrogen.hub.model.CountyAlert;
 import org.hydrogen.hub.model.CountyDistrict;
 import org.hydrogen.hub.model.CountyMetricPoint;
@@ -59,7 +61,9 @@ public class CountySummaryService {
         int suppressedDistrictCount = 0;
 
         int enrollmentSum = 0;
+        int visibleEnrollmentDistricts = 0;
         int chronicAbsentSum = 0;
+        int visibleChronicDistricts = 0;
         long attendanceWeightedBpsSum = 0;
         int attendanceWeightTotal = 0;
         long graduationWeightedBpsSum = 0;
@@ -76,9 +80,9 @@ public class CountySummaryService {
                         null,
                         false,
                         false,
-                        SuppressedCount.visible(0),
+                        SuppressedCount.notReported(),
                         SuppressedRate.notReported(),
-                        SuppressedCount.visible(0),
+                        SuppressedCount.notReported(),
                         SuppressedRate.notReported(),
                         district.lastSnapshotAt()));
                 continue;
@@ -100,8 +104,12 @@ public class CountySummaryService {
 
             SuppressedCount chronicAbsent = suppressChronicAbsent(snapshot, enrollment);
 
-            SuppressedRate graduationRate =
-                    suppressor.suppressStoredRateBps(snapshot.graduationRateBps(), visibleEnrollment, true);
+            // Graduation rate MUST be suppressed against the senior graduation cohort size (NOT total
+            // enrollment), so a large district with <10 graduating seniors never leaks student outcomes.
+            SuppressedRate graduationRate = snapshot.graduationRateBps() == null
+                    ? SuppressedRate.notReported()
+                    : suppressor.suppressStoredRateBps(
+                            snapshot.graduationRateBps(), snapshot.graduationCohortCount(), true);
 
             boolean anySuppressed = enrollment.suppressed()
                     || attendanceRate.suppressed()
@@ -116,17 +124,23 @@ public class CountySummaryService {
             if (!enrollment.suppressed() && enrollment.count() != null) {
                 int weight = enrollment.count();
                 enrollmentSum += weight;
+                visibleEnrollmentDistricts++;
                 if (!attendanceRate.suppressed() && attendanceRate.rateBps() != null && weight > 0) {
                     attendanceWeightedBpsSum += (long) attendanceRate.rateBps() * weight;
                     attendanceWeightTotal += weight;
                 }
-                if (!graduationRate.suppressed() && graduationRate.rateBps() != null && weight > 0) {
-                    graduationWeightedBpsSum += (long) graduationRate.rateBps() * weight;
-                    graduationWeightTotal += weight;
-                }
+            }
+            if (!graduationRate.suppressed()
+                    && graduationRate.rateBps() != null
+                    && snapshot.graduationCohortCount() != null
+                    && snapshot.graduationCohortCount() > 0) {
+                int cohortWeight = snapshot.graduationCohortCount();
+                graduationWeightedBpsSum += (long) graduationRate.rateBps() * cohortWeight;
+                graduationWeightTotal += cohortWeight;
             }
             if (!chronicAbsent.suppressed() && chronicAbsent.count() != null) {
                 chronicAbsentSum += chronicAbsent.count();
+                visibleChronicDistricts++;
             }
 
             rows.add(new DistrictSummaryRow(
@@ -144,8 +158,12 @@ public class CountySummaryService {
                     district.lastSnapshotAt()));
         }
 
-        SuppressedCount countyEnrollment = suppressor.suppressCount(enrollmentSum);
-        SuppressedCount countyChronicAbsent = suppressor.suppressCount(chronicAbsentSum);
+        SuppressedCount countyEnrollment = visibleEnrollmentDistricts == 0
+                ? SuppressedCount.notReported()
+                : suppressor.suppressCount(enrollmentSum);
+        SuppressedCount countyChronicAbsent = visibleChronicDistricts == 0
+                ? SuppressedCount.notReported()
+                : suppressor.suppressCount(chronicAbsentSum);
         SuppressedRate countyAttendance = weightedRate(attendanceWeightedBpsSum, attendanceWeightTotal, false);
         SuppressedRate countyGraduation = weightedRate(graduationWeightedBpsSum, graduationWeightTotal, true);
 
@@ -183,21 +201,20 @@ public class CountySummaryService {
                 .orElseThrow();
 
         Map<String, Integer> rawSubgroups = new LinkedHashMap<>();
-        Map<String, SuppressedCount> forcedSuppressed = new LinkedHashMap<>();
+        Set<String> preSuppressed = new LinkedHashSet<>();
         for (CountyMetricPoint point : series) {
             if (!point.periodDate().equals(latestPeriod)) {
                 continue;
             }
             if (point.suppressed() || point.numerator() == null) {
-                forcedSuppressed.put(point.subgroupKey(), SuppressedCount.primary(suppressor.threshold()));
+                rawSubgroups.put(point.subgroupKey(), null);
+                preSuppressed.add(point.subgroupKey());
             } else {
                 rawSubgroups.put(point.subgroupKey(), point.numerator());
             }
         }
 
-        Map<String, SuppressedCount> suppressed = new LinkedHashMap<>(suppressor.suppressBreakdown(rawSubgroups));
-        suppressed.putAll(forcedSuppressed);
-        return Map.copyOf(suppressed);
+        return suppressor.suppressBreakdown(rawSubgroups, preSuppressed);
     }
 
     private SuppressedCount suppressChronicAbsent(CountySnapshot snapshot, SuppressedCount enrollment) {

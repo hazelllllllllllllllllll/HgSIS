@@ -7,6 +7,7 @@ import org.hydrogen.hub.repository.CountyMetricsRepository;
 import org.hydrogen.hub.repository.JdbcCountyMetricsRepository;
 import org.hydrogen.hub.service.CountySummaryService;
 import org.hydrogen.hub.suppression.SmallCellSuppressor;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
@@ -30,9 +31,9 @@ public class CountyHubConfiguration {
 
     @Bean
     @ConditionalOnMissingBean(CountyMetricsRepository.class)
-    @ConditionalOnBean(DataSource.class)
-    CountyMetricsRepository jdbcCountyMetricsRepository(DataSource dataSource) {
-        return new JdbcCountyMetricsRepository(dataSource);
+    @ConditionalOnBean(name = "countyDataSource")
+    CountyMetricsRepository jdbcCountyMetricsRepository(@Qualifier("countyDataSource") DataSource countyDataSource) {
+        return new JdbcCountyMetricsRepository(countyDataSource);
     }
 
     @Bean

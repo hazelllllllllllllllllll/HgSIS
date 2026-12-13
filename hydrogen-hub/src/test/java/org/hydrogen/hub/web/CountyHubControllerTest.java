@@ -52,6 +52,8 @@ class CountyHubControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.TEXT_HTML))
                 .andExpect(header().string("Cache-Control", "private, no-store"))
+                .andExpect(header().string("X-Content-Type-Options", "nosniff"))
+                .andExpect(header().string("Content-Security-Policy", "default-src 'self'; frame-ancestors 'none'"))
                 .andReturn();
 
         String html = result.getResponse().getContentAsString();
@@ -172,11 +174,11 @@ class CountyHubControllerTest {
             // 9600 bps graduation on 100 students) to prove read-path defense-in-depth suppression.
             List<CountySnapshot> snapshots = List.of(
                     new CountySnapshot(
-                            1L, "plymouth-canton", "2026-27", snapshotDate, 16420, 9340, 1820, false, 9520, now),
+                            1L, "plymouth-canton", "2026-27", snapshotDate, 16420, 9340, 1820, false, 1250, 9520, now),
                     new CountySnapshot(
-                            2L, "oakwood-public", "2026-27", snapshotDate, 100, 8750, 6, false, 9600, now),
+                            2L, "oakwood-public", "2026-27", snapshotDate, 100, 8750, 6, false, 100, 9600, now),
                     new CountySnapshot(
-                            3L, "cedar-creek-academy", "2026-27", snapshotDate, 7, 9100, 4, false, 8500, now));
+                            3L, "cedar-creek-academy", "2026-27", snapshotDate, 7, 9100, 4, false, 7, 8500, now));
 
             List<CountyAlert> alerts = List.of(new CountyAlert(
                     10L,

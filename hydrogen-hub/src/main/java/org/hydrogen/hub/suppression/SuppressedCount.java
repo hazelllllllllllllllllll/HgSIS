@@ -15,13 +15,17 @@ public record SuppressedCount(
         if (suppressed && count != null) {
             throw new IllegalArgumentException("Suppressed count must not expose a raw numeric count");
         }
-        if (!suppressed && count == null) {
+        if (!suppressed && reason != SuppressionReason.NOT_REPORTED && count == null) {
             throw new IllegalArgumentException("Unsuppressed count must carry a numeric count");
         }
     }
 
     public static SuppressedCount visible(int count) {
         return new SuppressedCount(false, count, Integer.toString(count), SuppressionReason.NONE);
+    }
+
+    public static SuppressedCount notReported() {
+        return new SuppressedCount(false, null, "Not reported", SuppressionReason.NOT_REPORTED);
     }
 
     public static SuppressedCount primary(int threshold) {

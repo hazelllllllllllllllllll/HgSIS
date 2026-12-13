@@ -212,7 +212,7 @@ class CopyHygieneTest {
                 @Override
                 public List<CountySnapshot> findLatestSnapshots() {
                     return List.of(new CountySnapshot(
-                            1L, "dearborn", "2026-27", LocalDate.of(2026, 12, 12), 19850, 9240, 2110, false, 9180, now));
+                            1L, "dearborn", "2026-27", LocalDate.of(2026, 12, 12), 19850, 9240, 2110, false, 1520, 9180, now));
                 }
 
                 @Override

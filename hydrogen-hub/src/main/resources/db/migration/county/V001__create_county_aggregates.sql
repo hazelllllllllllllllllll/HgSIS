@@ -30,6 +30,7 @@ CREATE TABLE dbo.county_snapshots (
     attendance_rate_bps        INT          NULL,
     chronic_absent_count       INT          NULL,
     chronic_absent_suppressed  BIT          NOT NULL CONSTRAINT df_county_snapshots_chronic_suppressed DEFAULT 0,
+    graduation_cohort_count    INT          NULL,
     graduation_rate_bps        INT          NULL,
     created_at                 DATETIME2(3) NOT NULL CONSTRAINT df_county_snapshots_created_at DEFAULT SYSUTCDATETIME(),
     CONSTRAINT pk_county_snapshots PRIMARY KEY (id),
@@ -41,6 +42,7 @@ CREATE TABLE dbo.county_snapshots (
     CONSTRAINT ck_county_snapshots_attendance_bps_range CHECK (attendance_rate_bps IS NULL OR attendance_rate_bps BETWEEN 0 AND 10000),
     CONSTRAINT ck_county_snapshots_chronic_non_negative CHECK (chronic_absent_count IS NULL OR chronic_absent_count >= 0),
     CONSTRAINT ck_county_snapshots_chronic_suppressed_null CHECK (chronic_absent_suppressed = 0 OR chronic_absent_count IS NULL),
+    CONSTRAINT ck_county_snapshots_graduation_cohort_non_negative CHECK (graduation_cohort_count IS NULL OR graduation_cohort_count >= 0),
     CONSTRAINT ck_county_snapshots_graduation_bps_range CHECK (graduation_rate_bps IS NULL OR graduation_rate_bps BETWEEN 0 AND 10000)
 );
 

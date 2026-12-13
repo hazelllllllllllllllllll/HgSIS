@@ -6,6 +6,7 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 
 /**
  * FERPA / Michigan CEPI small-cell disclosure avoidance engine.
@@ -74,9 +75,21 @@ public final class SmallCellSuppressor {
      * summing to a total, preserving insertion order.
      */
     public Map<String, SuppressedCount> suppressBreakdown(Map<String, Integer> subgroupCounts) {
-        Objects.requireNonNull(subgroupCounts, "subgroupCounts");
+        return suppressBreakdown(subgroupCounts, Set.of());
+    }
 
-        Map<String, SuppressedCount> result = new LinkedHashMap<>(subgroupCounts.size());
+    /**
+     * Applies primary and complementary (secondary) suppression across a breakdown of subgroups
+     * summing to a total, preserving insertion order. Any key in {@code preSuppressedKeys} is treated
+     * as already primarily suppressed so complementary suppression still protects it against
+     * subtraction from the total.
+     */
+    public Map<String, SuppressedCount> suppressBreakdown(
+            Map<String, Integer> subgroupCounts, Set<String> preSuppressedKeys) {
+        Objects.requireNonNull(subgroupCounts, "subgroupCounts");
+        Objects.requireNonNull(preSuppressedKeys, "preSuppressedKeys");
+
+        Map<String, SuppressedCount> result = new LinkedHashMap<>(subgroupCounts.size() + preSuppressedKeys.size());
         int primarySuppressedCount = 0;
         String complementaryTargetKey = null;
         int complementaryTargetCount = Integer.MAX_VALUE;
@@ -86,6 +99,11 @@ public final class SmallCellSuppressor {
             Integer raw = entry.getValue();
             if (key == null || key.isBlank()) {
                 throw new IllegalArgumentException("Subgroup key must not be null or blank");
+            }
+            if (preSuppressedKeys.contains(key)) {
+                result.put(key, SuppressedCount.primary(threshold));
+                primarySuppressedCount++;
+                continue;
             }
             if (raw == null || raw < 0) {
                 throw new IllegalArgumentException(
@@ -99,6 +117,16 @@ public final class SmallCellSuppressor {
             } else if (raw > 0 && raw < complementaryTargetCount) {
                 complementaryTargetCount = raw;
                 complementaryTargetKey = key;
+            }
+        }
+
+        for (String key : preSuppressedKeys) {
+            if (key == null || key.isBlank()) {
+                throw new IllegalArgumentException("Subgroup key must not be null or blank");
+            }
+            if (!result.containsKey(key)) {
+                result.put(key, SuppressedCount.primary(threshold));
+                primarySuppressedCount++;
             }
         }
 
