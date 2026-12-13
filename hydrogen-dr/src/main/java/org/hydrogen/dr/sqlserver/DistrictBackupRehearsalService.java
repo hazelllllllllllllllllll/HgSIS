@@ -200,28 +200,44 @@ public final class DistrictBackupRehearsalService {
             } catch (SQLException | RuntimeException e) {
                 checks.add(new Check("rehearsal-aborted", Outcome.FAIL, describe(e)));
             } finally {
-                if (restoreAttempted) {
-                    drop = dropIfOurs(server, rehearsalDatabase, nonce, restoreCompleted, ownership);
-                }
-                if (backupOurs && !options.keepBackupFile()) {
-                    String error = deleteBackupFile(server, backupPath);
-                    backupDeleted = error == null;
-                    if (!backupDeleted) {
-                        backupLeftAt = backupPath;
-                        checks.add(new Check("backup-file-deleted", Outcome.FAIL, backupPath + " was NOT deleted ("
-                                + error + "). It holds the district's data (PII)"
-                                + (options.backupEncryptionCertificate() == null ? " unencrypted" : "")
-                                + "; delete it manually or secure it now"));
-                    } else {
-                        checks.add(new Check("backup-file-deleted", Outcome.PASS, backupPath + " deleted"));
+                // Cleanup must survive a killed main session (a DBA's ROLLBACK IMMEDIATE, a network blip).
+                Connection cleanup = server;
+                Connection reopened = null;
+                if ((restoreAttempted || backupOurs) && !usable(server)) {
+                    try {
+                        reopened = connections.open(null);
+                        reopened.setAutoCommit(true);
+                        cleanup = reopened;
+                    } catch (SQLException e) {
+                        checks.add(new Check("cleanup-connection", Outcome.FAIL, "could not reconnect for cleanup: " + describe(e)));
                     }
-                } else if (backupOurs) {
-                    backupLeftAt = backupPath;
-                    checks.add(new Check("backup-file-kept", Outcome.WARN, backupPath + " kept by option; it holds the "
-                            + "district's data (PII); delete or secure it per policy"));
-                } else if (backupLeftAt != null) {
-                    checks.add(new Check("backup-file-deleted", Outcome.FAIL, backupLeftAt + " was left in place "
-                            + "(not provably this run's file alone); inspect it and delete it by hand"));
+                }
+                try {
+                    if (restoreAttempted) {
+                        drop = dropIfOurs(cleanup, rehearsalDatabase, nonce, restoreCompleted, ownership);
+                    }
+                    if (backupOurs && !options.keepBackupFile()) {
+                        String error = deleteBackupFile(cleanup, backupPath);
+                        backupDeleted = error == null;
+                        if (!backupDeleted) {
+                            backupLeftAt = backupPath;
+                            checks.add(new Check("backup-file-deleted", Outcome.FAIL, backupPath + " was NOT deleted ("
+                                    + error + "). It holds the district's data (PII)"
+                                    + (options.backupEncryptionCertificate() == null ? " unencrypted" : "")
+                                    + "; delete it manually or secure it now"));
+                        } else {
+                            checks.add(new Check("backup-file-deleted", Outcome.PASS, backupPath + " deleted"));
+                        }
+                    } else if (backupOurs) {
+                        backupLeftAt = backupPath;
+                        checks.add(new Check("backup-file-kept", Outcome.WARN, backupPath + " kept by option; it holds the "
+                                + "district's data (PII); delete or secure it per policy"));
+                    } else if (backupLeftAt != null) {
+                        checks.add(new Check("backup-file-deleted", Outcome.FAIL, backupLeftAt + " was left in place "
+                                + "(not provably this run's file alone); inspect it and delete it by hand"));
+                    }
+                } finally {
+                    closeQuietly(reopened);
                 }
             }
         } catch (SQLException e) {
@@ -249,6 +265,24 @@ public final class DistrictBackupRehearsalService {
         return new DrRehearsalReport(districtDatabase, rehearsalDatabase, backupPath, backupDeleted, backupLeftAt,
                 status, dropped, leftInPlace, leftReason, started, finished,
                 finished.toEpochMilli() - started.toEpochMilli(), backupInfo, List.copyOf(files), List.copyOf(checks));
+    }
+
+    private static boolean usable(Connection c) {
+        try {
+            return !c.isClosed() && c.isValid(5);
+        } catch (SQLException e) {
+            return false;
+        }
+    }
+
+    private static void closeQuietly(Connection c) {
+        if (c != null) {
+            try {
+                c.close();
+            } catch (SQLException ignored) {
+                // nothing useful to do; the report already says what cleanup achieved
+            }
+        }
     }
 
     private String encryptionClause() {

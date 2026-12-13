@@ -34,6 +34,7 @@ final class InterceptingConnections implements ConnectionFactory {
     private final ConnectionFactory delegate;
     private final List<Rule> rules = new ArrayList<>();
     private final List<Rule> fired = new ArrayList<>();
+    private final List<Connection> opened = new ArrayList<>();
 
     InterceptingConnections(ConnectionFactory delegate) {
         this.delegate = delegate;
@@ -49,6 +50,11 @@ final class InterceptingConnections implements ConnectionFactory {
         return this;
     }
 
+    /** The real connections handed out so far, in order; the first is the service's server connection. */
+    List<Connection> opened() {
+        return opened;
+    }
+
     boolean fired(String marker) {
         return fired.stream().anyMatch(r -> r.marker().equals(marker));
     }
@@ -56,6 +62,7 @@ final class InterceptingConnections implements ConnectionFactory {
     @Override
     public Connection open(String database) throws SQLException {
         Connection real = delegate.open(database);
+        opened.add(real);
         return (Connection) Proxy.newProxyInstance(getClass().getClassLoader(), new Class<?>[] {Connection.class},
                 (proxy, method, args) -> {
                     Object result = invoke(real, method, args);

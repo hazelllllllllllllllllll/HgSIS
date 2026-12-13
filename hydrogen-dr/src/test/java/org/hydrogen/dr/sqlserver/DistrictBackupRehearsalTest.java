@@ -278,6 +278,24 @@ class DistrictBackupRehearsalTest {
     }
 
     @Test
+    void cleanupStillHappensWhenTheServerSessionWasKilled() throws Exception {
+        // A DBA's "ALTER DATABASE ... ROLLBACK IMMEDIATE" (or a network blip) kills the service's main session
+        // mid-rehearsal. The drop and the .bak deletion must not be lost with it: they reopen a connection.
+        InterceptingConnections conns = new InterceptingConnections(connections());
+        conns.before("EXECUTE AS USER", sql -> conns.opened().get(0).close());
+
+        DrRehearsalReport report = new DistrictBackupRehearsalService(conns, RehearsalOptions.defaults()).rehearse(source);
+        BACKUP_FILES.add(report.backupPath());
+
+        assertThat(conns.fired("EXECUTE AS USER")).isTrue();
+        assertThat(report.rehearsalDatabaseDropped()).as(report.toJson()).isTrue();
+        assertThat(report.rehearsalDatabaseLeftInPlace()).isFalse();
+        assertThat(databasesLike(report.rehearsalDatabase())).isEmpty();
+        assertThat(report.backupFileDeleted()).isTrue();
+        assertThat(fileExists(report.backupPath())).isFalse();
+    }
+
+    @Test
     void aNightlyFullBackupLandingMidRehearsalIsReportedAsTheCauseOfAMovedBase() throws Exception {
         InterceptingConnections conns = new InterceptingConnections(connections())
                 .after("BACKUP DATABASE [" + source + "]", sql -> BACKUP_FILES.add(fullBackupOutsideTheService(source)));
