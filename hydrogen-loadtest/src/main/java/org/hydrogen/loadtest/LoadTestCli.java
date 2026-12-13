@@ -371,14 +371,17 @@ public final class LoadTestCli {
         return out;
     }
 
-    /** {@code 303} or {@code 200|304}: the statuses that count as success for one endpoint. */
+    /**
+     * {@code 303} or {@code 200/304}: the statuses that count as success for one endpoint. {@code /} needs
+     * no shell quoting; {@code |} is also accepted when quoted.
+     */
     private static java.util.Set<Integer> statuses(EndpointKind kind, String raw) {
         java.util.Set<Integer> out = new java.util.LinkedHashSet<>();
-        for (String part : raw.split("\\|")) {
+        for (String part : raw.split("[/|]")) {
             try {
                 out.add(Integer.parseInt(part.strip()));
             } catch (NumberFormatException e) {
-                throw new UsageException("--expect " + kind.key() + " needs HTTP statuses such as 303 or 200|304.");
+                throw new UsageException("--expect " + kind.key() + " needs HTTP statuses such as 303 or 200/304.");
             }
         }
         return out;
@@ -495,10 +498,10 @@ public final class LoadTestCli {
                                                 (without it, a live run's probes are inconclusive)
                   --path <endpoint>=<template>  Override routes, e.g. attendance_submit=/att/{sectionId}
                                                 or smart_home=/home (default /students, see README)
-                  --expect <endpoint>=<s|s>,... Statuses that count as success, e.g. quick_jump_search=303
+                  --expect <endpoint>=<s/s>,... Statuses that count as success, e.g. smart_home=200/304
                                                 (defaults: quick_jump_search 303, smart_home 200,
-                                                student_record 200, attendance_submit 200|201|204,
-                                                cross_tenant_probe 403|404)
+                                                student_record 200, attendance_submit 200/201/204,
+                                                cross_tenant_probe 403/404)
                   --expect-location <endpoint>=<path>,...  An expected redirect must stay on the
                                                 district host under this path (quick_jump_search: /students).
                                                 A redirect to /sign-in is always an error.

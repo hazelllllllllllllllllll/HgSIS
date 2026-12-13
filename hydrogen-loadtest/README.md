@@ -74,7 +74,12 @@ which needs DNS for each hostname.
 
 Each endpoint has a set of statuses that count as success. An expected redirect must also carry a
 `Location` on the same district host, optionally under a path. A redirect to `/sign-in` is always an
-error, whatever the endpoint expects, because an unauthenticated run measures nothing real.
+error, whatever the endpoint expects, because an unauthenticated run measures nothing real. Paths are
+judged relative to the `--base-url` path, so with `--base-url http://host/app` the quick-jump redirect
+must be under `/app/students`, and `/app/sign-in` counts as sign-in.
+
+A probe's positive control must get a 2xx that `student_record` also expects. A 404 never counts, even
+if `--expect student_record=...` allows it.
 
 | Endpoint | Default route | Expected | Why |
 | --- | --- | --- | --- |
@@ -87,8 +92,8 @@ error, whatever the endpoint expects, because an unauthenticated run measures no
 To override these:
 
 - `--path <endpoint>=<template>` changes a route. `--path cross_tenant_probe=...` is rejected.
-- `--expect <endpoint>=<status>|<status>,...` replaces the expected statuses, for example
-  `--expect smart_home=200|304`.
+- `--expect <endpoint>=<status>/<status>,...` replaces the expected statuses, for example
+  `--expect smart_home=200/304`. (`|` also works if quoted, but `/` needs no shell quoting.)
 - `--expect-location <endpoint>=<path>` sets the path an expected redirect must stay under. It cannot
   be the sign-in page.
 

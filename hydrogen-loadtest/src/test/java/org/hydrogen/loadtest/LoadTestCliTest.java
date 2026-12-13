@@ -176,7 +176,7 @@ class LoadTestCliTest {
 
     @Test
     void expectedStatusesAndRedirectPrefixesCanBeOverriddenPerEndpoint() {
-        Run r = run(with(FAST_OFFLINE, "--expect", "quick_jump_search=303|302", "--expect-location",
+        Run r = run(with(FAST_OFFLINE, "--expect", "quick_jump_search=303/302", "--expect-location",
                 "quick_jump_search=/students", "--format", "json"), Map.of());
         assertThat(r.exit()).as(r.err()).isZero();
         JsonNode root = JsonMapper.builder().build().readTree(r.out());

@@ -19,7 +19,9 @@ import java.util.Set;
  *       for a probe, otherwise {@code HTTP_5XX}, {@code HTTP_4XX} or {@code UNEXPECTED_STATUS}.</li>
  *   <li>An expected 3xx must carry a {@code Location} on the requested district's own host (a relative
  *       reference, or an absolute one naming the district hostname) and, when the endpoint has a
- *       redirect prefix, a path equal to it or below it; otherwise {@code BAD_REDIRECT}.</li>
+ *       redirect prefix, a path equal to it or below it; otherwise {@code BAD_REDIRECT}. Paths are taken
+ *       relative to the base URL's context path, so with {@code --base-url http://host/app} the
+ *       quick-jump redirect must be under {@code /app/students} and {@code /app/sign-in} is a sign-in.</li>
  * </ol>
  * The {@code Location} header is also scanned for sibling districts by {@link CrossTenantLeakVerifier},
  * like every other header.
@@ -48,7 +50,7 @@ final class ResponseClassifier {
                     badLocation = true;
                 }
             }
-            if (location != null && isSignInPath(location.getRawPath())) {
+            if (location != null && isSignInPath(withoutContextPath(config, location.getRawPath()))) {
                 return LatencyHistogram.ErrorCategory.AUTH_REDIRECT;
             }
         }
@@ -78,10 +80,43 @@ final class ResponseClassifier {
             return LatencyHistogram.ErrorCategory.BAD_REDIRECT;
         }
         String prefix = config.expectedLocationPrefix(kind);
-        if (prefix != null && !underPrefix(location.getRawPath(), prefix)) {
+        if (prefix != null && !underPrefix(contextRelative(config, location.getRawPath()), prefix)) {
             return LatencyHistogram.ErrorCategory.BAD_REDIRECT;
         }
         return null;
+    }
+
+    /** The base URL's path without a trailing slash, e.g. {@code /app}; empty when Hydrogen is at the root. */
+    private static String contextPath(LoadTestConfig config) {
+        String p = config.baseUri().getRawPath();
+        if (p == null) {
+            return "";
+        }
+        while (p.endsWith("/")) {
+            p = p.substring(0, p.length() - 1);
+        }
+        return p;
+    }
+
+    /**
+     * The path relative to the base URL's context path, or {@code null} when it lies outside it (an
+     * expected redirect must stay inside the application).
+     */
+    private static String contextRelative(LoadTestConfig config, String path) {
+        String context = contextPath(config);
+        if (context.isEmpty() || path == null) {
+            return path;
+        }
+        if (path.equals(context)) {
+            return "/";
+        }
+        return path.startsWith(context + "/") ? path.substring(context.length()) : null;
+    }
+
+    /** For the sign-in check: strips the context path when present, and keeps the path otherwise. */
+    private static String withoutContextPath(LoadTestConfig config, String path) {
+        String relative = contextRelative(config, path);
+        return relative == null ? path : relative;
     }
 
     /** True for {@code /sign-in} and anything below it. */

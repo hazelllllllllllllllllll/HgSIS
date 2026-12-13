@@ -87,4 +87,17 @@ class ResponseClassifierTest {
         assertThat(classify(CONFIG, EndpointKind.CROSS_TENANT_PROBE, 500, none()))
                 .isEqualTo(LatencyHistogram.ErrorCategory.UNEXPECTED_PROBE_STATUS);
     }
+
+    @Test
+    void redirectsAreJudgedRelativeToTheBaseUrlContextPath() {
+        LoadTestConfig underApp = LoadTestConfig.builder(java.net.URI.create("http://127.0.0.1:8080/app/"))
+                .districtCount(2).totalStudents(400).build();
+        EndpointKind q = EndpointKind.QUICK_JUMP_SEARCH;
+        assertThat(classify(underApp, q, 303, location("/app/students/1/record"))).isNull();
+        assertThat(classify(underApp, q, 303, location("/app/students?q=Adams"))).isNull();
+        assertThat(classify(underApp, q, 303, location("/app/sign-in"))).isEqualTo(LatencyHistogram.ErrorCategory.AUTH_REDIRECT);
+        assertThat(classify(underApp, q, 303, location("/sign-in"))).isEqualTo(LatencyHistogram.ErrorCategory.AUTH_REDIRECT);
+        assertThat(classify(underApp, q, 303, location("/app/attendance"))).isEqualTo(LatencyHistogram.ErrorCategory.BAD_REDIRECT);
+        assertThat(classify(underApp, q, 303, location("/other/students/1"))).isEqualTo(LatencyHistogram.ErrorCategory.BAD_REDIRECT);
+    }
 }

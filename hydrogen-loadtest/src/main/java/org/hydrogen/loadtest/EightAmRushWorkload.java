@@ -195,7 +195,7 @@ public final class EightAmRushWorkload {
 
         /**
          * The probe's positive control: asks the student's own district for the same path, which must
-         * get the student record's expected status. Untimed, but leak-checked. Returns why it failed,
+         * get a 2xx that is also one of the student record's expected statuses. Untimed, but leak-checked. Returns why it failed,
          * or {@code null} when the control succeeded.
          */
         private String sendControl(SyntheticDistrictPlan.LoadRequestSpec probe) {
@@ -215,9 +215,18 @@ public final class EightAmRushWorkload {
                     diagnostics.add("LEAK", "[probe control] " + leak);
                     failure = "leaked";
                 } else {
+                    int status = response.statusCode();
                     LatencyHistogram.ErrorCategory error =
-                            ResponseClassifier.classify(config, control, response.statusCode(), response.headers());
-                    failure = error == null ? null : "HTTP " + response.statusCode() + " (" + error + ")";
+                            ResponseClassifier.classify(config, control, status, response.headers());
+                    // a control must show the student exists: an expected status that is not 2xx (say a
+                    // 404 someone allowed for student_record) never counts
+                    if (error != null) {
+                        failure = "HTTP " + status + " (" + error + ")";
+                    } else if (status < 200 || status >= 300) {
+                        failure = "HTTP " + status + " (not a 2xx)";
+                    } else {
+                        failure = null;
+                    }
                 }
             } catch (InterruptedException interrupted) {
                 Thread.currentThread().interrupt();
