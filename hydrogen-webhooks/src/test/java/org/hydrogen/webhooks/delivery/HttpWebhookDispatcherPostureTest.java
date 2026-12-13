@@ -1,34 +1,111 @@
 package org.hydrogen.webhooks.delivery;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import java.net.Proxy;
+import java.io.IOException;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.net.ServerSocket;
+import java.net.Socket;
 import java.net.URI;
-import java.net.http.HttpClient;
-import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
-import java.time.ZoneOffset;
+import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
+import javax.net.ssl.SNIHostName;
+import javax.net.ssl.SSLContext;
+import javax.net.ssl.SSLParameters;
 import org.junit.jupiter.api.Test;
 
-/** Locks in the egress posture of the underlying {@code HttpClient} and the small parsing helpers. */
+/** Locks in the egress posture of the pinned client and the small parsing helpers. */
 class HttpWebhookDispatcherPostureTest {
 
     private static final Instant NOW = Instant.parse("2026-12-13T12:00:00Z");
 
     @Test
-    void clientNeverFollowsRedirectsNeverUsesAProxyAndSpeaksHttp11() {
-        try (HttpWebhookDispatcher dispatcher = new HttpWebhookDispatcher(WebhookUrlGuard.production(),
-                Clock.fixed(NOW, ZoneOffset.UTC), HttpWebhookDispatcher.Config.defaults())) {
-            HttpClient client = dispatcher.client();
-            assertThat(client.followRedirects()).isEqualTo(HttpClient.Redirect.NEVER);
-            assertThat(client.version()).isEqualTo(HttpClient.Version.HTTP_1_1);
-            assertThat(client.connectTimeout()).contains(Duration.ofSeconds(5));
-            assertThat(client.authenticator()).isEmpty();
-            assertThat(client.cookieHandler()).isEmpty();
-            assertThat(client.proxy()).isPresent();
-            assertThat(client.proxy().orElseThrow().select(URI.create("https://hooks.example.com/")))
-                    .containsExactly(Proxy.NO_PROXY);
+    void tlsParametersVerifyTheHostnameSendSniAndAllowOnlyTls12OrLater() throws Exception {
+        SSLParameters params = PinnedHttpClient.tlsParameters(SSLContext.getDefault().getDefaultSSLParameters(),
+                "hooks.example.com");
+        assertThat(params.getEndpointIdentificationAlgorithm()).isEqualTo("HTTPS");
+        assertThat(params.getServerNames()).containsExactly(new SNIHostName("hooks.example.com"));
+        assertThat(params.getProtocols()).isNotEmpty().allMatch(PinnedHttpClient.TLS_PROTOCOLS::contains);
+    }
+
+    @Test
+    void ipLiteralHostsAreVerifiedButNeverSentAsSni() throws Exception {
+        for (String host : new String[] {"93.184.216.34", "2606:4700:4700::1111"}) {
+            SSLParameters params = PinnedHttpClient.tlsParameters(SSLContext.getDefault().getDefaultSSLParameters(),
+                    host);
+            assertThat(params.getEndpointIdentificationAlgorithm()).isEqualTo("HTTPS");
+            assertThat(params.getServerNames()).as(host).isEmpty();
+        }
+        assertThat(PinnedHttpClient.tlsHost("[2606:4700:4700::1111]")).isEqualTo("2606:4700:4700::1111");
+        assertThat(PinnedHttpClient.tlsHost("hooks.example.com")).isEqualTo("hooks.example.com");
+    }
+
+    @Test
+    void onlyTls10Or11EnabledIsRefused() {
+        SSLParameters legacy = new SSLParameters(null, new String[] {"TLSv1", "TLSv1.1"});
+        assertThatThrownBy(() -> PinnedHttpClient.tlsParameters(legacy, "hooks.example.com"))
+                .isInstanceOf(javax.net.ssl.SSLException.class);
+    }
+
+    @Test
+    void hostHeaderAndRequestTargetComeFromTheValidatedUrl() {
+        var addresses = List.of(InetAddress.ofLiteral("93.184.216.34"));
+        var plain = new ValidatedTarget(URI.create("https://hooks.example.com/a%20b?x=1&y=%2F"), "hooks.example.com",
+                443, addresses);
+        assertThat(HttpWebhookDispatcher.requestTarget(plain)).isEqualTo("/a%20b?x=1&y=%2F");
+        assertThat(HttpWebhookDispatcher.hostHeader(plain, true)).isEqualTo("hooks.example.com");
+        var bare = new ValidatedTarget(URI.create("https://hooks.example.com"), "hooks.example.com", 443, addresses);
+        assertThat(HttpWebhookDispatcher.requestTarget(bare)).isEqualTo("/");
+        var ported = new ValidatedTarget(URI.create("https://[2606:4700:4700::1111]:8443/h"),
+                "[2606:4700:4700::1111]", 8443, addresses);
+        assertThat(HttpWebhookDispatcher.hostHeader(ported, true)).isEqualTo("[2606:4700:4700::1111]:8443");
+    }
+
+    @Test
+    void directConnectorIgnoresTheSystemSocksProxy() throws IOException {
+        AtomicInteger proxyHits = new AtomicInteger();
+        try (ServerSocket proxy = new ServerSocket(0, 5, InetAddress.getLoopbackAddress());
+             ServerSocket target = new ServerSocket(0, 5, InetAddress.getLoopbackAddress())) {
+            Thread.ofPlatform().daemon().start(() -> {
+                try {
+                    proxy.accept().close();
+                    proxyHits.incrementAndGet();
+                } catch (IOException ignored) {
+                    // closed at the end of the test
+                }
+            });
+            String oldHost = System.getProperty("socksProxyHost");
+            String oldPort = System.getProperty("socksProxyPort");
+            System.setProperty("socksProxyHost", "127.0.0.1");
+            System.setProperty("socksProxyPort", Integer.toString(proxy.getLocalPort()));
+            try (Socket socket = Connector.direct().connect(
+                    new InetSocketAddress(InetAddress.getLoopbackAddress(), target.getLocalPort()), 2000);
+                 Socket accepted = target.accept()) {
+                assertThat(socket.isConnected()).isTrue();
+                assertThat(accepted.getPort()).isEqualTo(socket.getLocalPort());
+            } finally {
+                restore("socksProxyHost", oldHost);
+                restore("socksProxyPort", oldPort);
+            }
+        }
+        assertThat(proxyHits).hasValue(0);
+    }
+
+    @Test
+    void directConnectorRefusesUnresolvedAddresses() {
+        assertThatThrownBy(() -> Connector.direct().connect(InetSocketAddress.createUnresolved("hooks.example.com", 443),
+                1000)).isInstanceOf(IOException.class);
+    }
+
+    private static void restore(String key, String value) {
+        if (value == null) {
+            System.clearProperty(key);
+        } else {
+            System.setProperty(key, value);
         }
     }
 

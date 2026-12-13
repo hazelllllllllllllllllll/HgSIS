@@ -37,7 +37,9 @@ public record DeliveryAttemptResult(
         HTTP_RATE_LIMITED,
         HTTP_CLIENT_ERROR,
         HTTP_SERVER_ERROR,
-        HTTP_UNEXPECTED_STATUS
+        HTTP_UNEXPECTED_STATUS,
+        /** The receiver's response did not parse as strict HTTP/1.1 (bad status line, framing or header limits). */
+        MALFORMED_RESPONSE
     }
 
     public DeliveryAttemptResult {

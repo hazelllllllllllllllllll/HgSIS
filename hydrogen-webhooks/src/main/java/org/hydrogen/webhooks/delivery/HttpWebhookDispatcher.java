@@ -1,15 +1,7 @@
 package org.hydrogen.webhooks.delivery;
 
-import java.io.ByteArrayOutputStream;
-import java.net.ConnectException;
-import java.net.ProxySelector;
-import java.net.http.HttpClient;
-import java.net.http.HttpConnectTimeoutException;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
-import java.net.http.HttpTimeoutException;
-import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
+import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -17,28 +9,37 @@ import java.time.ZoneOffset;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
-import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
-import java.util.concurrent.Flow;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
-import javax.net.ssl.SSLException;
+import javax.net.ssl.SSLContext;
+import javax.net.ssl.SSLSocketFactory;
 
 /**
  * Executes a single signed webhook delivery. It never retries; {@link RetryBackoffPolicy} decides that.
  *
- * <p>Hardening: the URL is validated by {@link WebhookUrlGuard} (including a fresh DNS resolution) immediately
- * before the request is built; redirects are never followed ({@code Redirect.NEVER}) so a public endpoint cannot
- * bounce the worker to {@code 169.254.169.254}; the system proxy is disabled; the response is streamed through a
- * subscriber that cancels the exchange after {@link #MAX_RESPONSE_BYTES}; and a hard total deadline covers slow
- * body trickling (which {@code HttpRequest.timeout} does not).
+ * <p>Hardening:
+ * <ul>
+ *   <li>The URL is validated by {@link WebhookUrlGuard}, including a fresh DNS resolution, immediately before the
+ *       send, and that resolution runs inside the hard total deadline.</li>
+ *   <li>The connection is pinned to the addresses the guard vetted ({@link PinnedHttpClient}): the hostname is never
+ *       resolved a second time, so a DNS answer that changes between the check and the connect (rebinding) cannot
+ *       steer the connection inward. TLS still verifies the certificate against the hostname and sends it as SNI.</li>
+ *   <li>A strict HTTP/1.1 exchange ({@link Http11Exchange}): no redirects are followed, no proxy is used, header and
+ *       body sizes are bounded, and the response body is cut at {@link #MAX_RESPONSE_BYTES}.</li>
+ *   <li>A hard total deadline covers DNS, connect, TLS and the whole exchange; a watchdog closes the socket when it
+ *       passes, so a trickled body cannot outlive it.</li>
+ * </ul>
  *
- * <p><b>Residual gap:</b> {@code java.net.http} resolves the hostname itself when it connects, so DNS rebinding
- * between the guard's lookup and the connect cannot be excluded in-process; the re-check narrows the window (the JVM
- * positive-DNS cache normally makes both lookups agree). Keep a network-level egress deny for private ranges as
- * defence in depth.
+ * <p>Use {@link DnsResolver#system()} in production. Deployment must also deny egress to private ranges at the
+ * network layer (see the module README); that is a stated requirement, not an optional extra.
  */
 public final class HttpWebhookDispatcher implements AutoCloseable {
 
@@ -48,7 +49,10 @@ public final class HttpWebhookDispatcher implements AutoCloseable {
     static final String HEADER_EVENT = "X-Hydrogen-Event";
     static final String HEADER_DELIVERY = "X-Hydrogen-Delivery";
 
-    /** Timeouts. {@code requestTimeout} bounds time to response headers; {@code totalTimeout} bounds everything. */
+    /**
+     * Timeouts. {@code connectTimeout} bounds each TCP connect; {@code requestTimeout} bounds the time from sending
+     * the request to the end of the response headers; {@code totalTimeout} bounds everything, DNS included.
+     */
     public record Config(Duration connectTimeout, Duration requestTimeout, Duration totalTimeout) {
         public Config {
             for (Duration d : List.of(connectTimeout, requestTimeout, totalTimeout)) {
@@ -66,22 +70,41 @@ public final class HttpWebhookDispatcher implements AutoCloseable {
     private final WebhookUrlGuard guard;
     private final Clock clock;
     private final Config config;
-    private final HttpClient client;
+    private final PinnedHttpClient client;
+    private final ExecutorService dnsExecutor;
 
     public HttpWebhookDispatcher(WebhookUrlGuard guard, Clock clock, Config config) {
+        this(guard, clock, config, defaultTlsSocketFactory(), Connector.direct());
+    }
+
+    /** Package-private: tests substitute the trust source and record which address is dialled. */
+    HttpWebhookDispatcher(WebhookUrlGuard guard, Clock clock, Config config, SSLSocketFactory tlsFactory,
+                          Connector connector) {
         this.guard = Objects.requireNonNull(guard, "guard");
         this.clock = Objects.requireNonNull(clock, "clock");
         this.config = Objects.requireNonNull(config, "config");
-        this.client = HttpClient.newBuilder()
-                .followRedirects(HttpClient.Redirect.NEVER)
-                .proxy(ProxySelector.of(null)) // null address means always connect directly, ignoring system proxies
-                .version(HttpClient.Version.HTTP_1_1)
-                .connectTimeout(config.connectTimeout())
-                .build();
+        this.client = new PinnedHttpClient(Objects.requireNonNull(tlsFactory, "tlsFactory"),
+                Objects.requireNonNull(connector, "connector"));
+        // DNS lookups are not interruptible, so a stuck one must not hold up later deliveries: a cached pool of
+        // daemon threads, each lookup abandoned (not awaited) once the deadline passes.
+        this.dnsExecutor = Executors.newCachedThreadPool(runnable -> {
+            Thread thread = new Thread(runnable, "hydrogen-webhook-dns");
+            thread.setDaemon(true);
+            return thread;
+        });
+    }
+
+    static SSLSocketFactory defaultTlsSocketFactory() {
+        try {
+            return SSLContext.getDefault().getSocketFactory();
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException("default TLS context unavailable", e);
+        }
     }
 
     public DeliveryAttemptResult deliver(OutboundWebhook webhook) {
         long started = System.nanoTime();
+        long deadline = started + config.totalTimeout().toNanos();
         Objects.requireNonNull(webhook, "webhook");
         byte[] body = webhook.body().getBytes(StandardCharsets.UTF_8);
         if (!webhook.hasSafeHeaderValues() || body.length > MAX_REQUEST_BYTES) {
@@ -89,63 +112,73 @@ public final class HttpWebhookDispatcher implements AutoCloseable {
         }
 
         ValidatedTarget target;
+        Future<ValidatedTarget> lookup = null;
         try {
-            target = guard.validate(webhook.url());
-        } catch (WebhookUrlRejectedException e) {
-            return DeliveryAttemptResult.urlRejected(e.reason(), elapsed(started));
+            lookup = dnsExecutor.submit(() -> guard.validate(webhook.url()));
+            target = lookup.get(Math.max(0, deadline - System.nanoTime()), TimeUnit.NANOSECONDS);
+        } catch (ExecutionException e) {
+            if (e.getCause() instanceof WebhookUrlRejectedException rejected) {
+                return DeliveryAttemptResult.urlRejected(rejected.reason(), elapsed(started));
+            }
+            return DeliveryAttemptResult.failure(DeliveryAttemptResult.ErrorCode.NETWORK_ERROR, elapsed(started));
+        } catch (TimeoutException e) {
+            lookup.cancel(true);
+            return DeliveryAttemptResult.failure(DeliveryAttemptResult.ErrorCode.TIMEOUT, elapsed(started));
+        } catch (InterruptedException e) {
+            lookup.cancel(true);
+            Thread.currentThread().interrupt();
+            return DeliveryAttemptResult.failure(DeliveryAttemptResult.ErrorCode.INTERRUPTED, elapsed(started));
+        } catch (RejectedExecutionException e) {
+            return DeliveryAttemptResult.failure(DeliveryAttemptResult.ErrorCode.NETWORK_ERROR, elapsed(started));
         }
 
         Instant now = clock.instant();
-        CompletableFuture<HttpResponse<BoundedBody>> future = null;
         try {
             WebhookSigner.SignedHeaders signed = WebhookSigner.sign(webhook.secret(), now.getEpochSecond(), body);
-            HttpRequest request = HttpRequest.newBuilder(target.uri())
-                    .timeout(config.requestTimeout())
-                    .header("Content-Type", "application/json")
-                    .header("User-Agent", USER_AGENT)
-                    .header(HEADER_EVENT, webhook.eventName())
-                    .header(HEADER_DELIVERY, webhook.deliveryId())
-                    .header(WebhookSigner.HEADER_TIMESTAMP, signed.timestamp())
-                    .header(WebhookSigner.HEADER_SIGNATURE, signed.signature())
-                    .POST(HttpRequest.BodyPublishers.ofByteArray(body))
-                    .build();
-            future = client.sendAsync(request, info -> new BoundedBodySubscriber(MAX_RESPONSE_BYTES));
-            HttpResponse<BoundedBody> response = future.get(config.totalTimeout().toMillis(), TimeUnit.MILLISECONDS);
+            boolean tls = "https".equalsIgnoreCase(target.uri().getScheme());
+            List<String[]> headers = new ArrayList<>();
+            headers.add(new String[] {"Content-Type", "application/json"});
+            headers.add(new String[] {"User-Agent", USER_AGENT});
+            headers.add(new String[] {HEADER_EVENT, webhook.eventName()});
+            headers.add(new String[] {HEADER_DELIVERY, webhook.deliveryId()});
+            headers.add(new String[] {WebhookSigner.HEADER_TIMESTAMP, signed.timestamp()});
+            headers.add(new String[] {WebhookSigner.HEADER_SIGNATURE, signed.signature()});
+            byte[] request = Http11Exchange.requestBytes(requestTarget(target), hostHeader(target, tls), headers, body);
+            Http11Exchange.Response response = client.execute(target, tls, request, config.connectTimeout(),
+                    config.requestTimeout(), MAX_RESPONSE_BYTES, deadline);
             return classify(response, now, elapsed(started));
-        } catch (TimeoutException e) {
-            future.cancel(true);
-            return DeliveryAttemptResult.failure(DeliveryAttemptResult.ErrorCode.TIMEOUT, elapsed(started));
-        } catch (InterruptedException e) {
-            future.cancel(true);
-            Thread.currentThread().interrupt();
-            return DeliveryAttemptResult.failure(DeliveryAttemptResult.ErrorCode.INTERRUPTED, elapsed(started));
-        } catch (ExecutionException e) {
-            return DeliveryAttemptResult.failure(errorCodeFor(e), elapsed(started));
+        } catch (DeliveryFailure e) {
+            return DeliveryAttemptResult.failure(e.code(), elapsed(started));
         } catch (RuntimeException e) {
-            // Never let a request-building or client failure escape deliver(); it carries URLs in its message.
-            if (future != null) {
-                future.cancel(true);
-            }
+            // Never let an unexpected failure escape deliver(); its message could carry the URL.
             return DeliveryAttemptResult.failure(DeliveryAttemptResult.ErrorCode.NETWORK_ERROR, elapsed(started));
         }
-    }
-
-    /** The underlying client, for posture tests in this package only. */
-    HttpClient client() {
-        return client;
     }
 
     @Override
     public void close() {
         client.close();
+        dnsExecutor.shutdownNow();
     }
 
-    private static DeliveryAttemptResult classify(HttpResponse<BoundedBody> response, Instant now, long millis) {
-        int status = response.statusCode();
-        BoundedBody body = response.body();
-        String text = new String(body.bytes(), StandardCharsets.UTF_8);
-        Duration retryAfter = response.headers().firstValue("Retry-After")
-                .map(value -> parseRetryAfter(value, now)).orElse(Duration.ZERO);
+    /** Origin-form request target: the raw path (or {@code /}) plus the raw query. */
+    static String requestTarget(ValidatedTarget target) {
+        String path = target.uri().getRawPath();
+        String query = target.uri().getRawQuery();
+        String origin = path == null || path.isEmpty() ? "/" : path;
+        return query == null ? origin : origin + "?" + query;
+    }
+
+    /** The URL's host (IPv6 kept in brackets), with the port only when it is not the scheme default. */
+    static String hostHeader(ValidatedTarget target, boolean tls) {
+        int defaultPort = tls ? 443 : 80;
+        return target.port() == defaultPort ? target.host() : target.host() + ":" + target.port();
+    }
+
+    private static DeliveryAttemptResult classify(Http11Exchange.Response response, Instant now, long millis) {
+        int status = response.status();
+        String text = new String(response.body(), StandardCharsets.UTF_8);
+        Duration retryAfter = response.retryAfter() == null ? Duration.ZERO : parseRetryAfter(response.retryAfter(), now);
         DeliveryAttemptResult.ErrorCode code;
         if (status >= 200 && status < 300) {
             code = DeliveryAttemptResult.ErrorCode.NONE;
@@ -163,7 +196,7 @@ public final class HttpWebhookDispatcher implements AutoCloseable {
             code = DeliveryAttemptResult.ErrorCode.HTTP_UNEXPECTED_STATUS;
         }
         return new DeliveryAttemptResult(code == DeliveryAttemptResult.ErrorCode.NONE, code, status, retryAfter,
-                text, body.truncated(), null, millis);
+                text, response.truncated(), null, millis);
     }
 
     /** Delta-seconds or HTTP-date; anything else (or negative) is treated as absent. */
@@ -184,93 +217,7 @@ public final class HttpWebhookDispatcher implements AutoCloseable {
         }
     }
 
-    private static DeliveryAttemptResult.ErrorCode errorCodeFor(ExecutionException e) {
-        Throwable t = e;
-        for (int depth = 0; t != null && depth < 6; depth++, t = t.getCause()) {
-            if (t instanceof HttpConnectTimeoutException || t instanceof ConnectException) {
-                return DeliveryAttemptResult.ErrorCode.CONNECT_FAILED;
-            }
-            if (t instanceof HttpTimeoutException) {
-                return DeliveryAttemptResult.ErrorCode.TIMEOUT;
-            }
-            if (t instanceof SSLException) {
-                return DeliveryAttemptResult.ErrorCode.TLS_FAILURE;
-            }
-        }
-        return DeliveryAttemptResult.ErrorCode.NETWORK_ERROR;
-    }
-
     private static long elapsed(long startedNanos) {
         return TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedNanos);
-    }
-
-    record BoundedBody(byte[] bytes, boolean truncated) {}
-
-    /** Accumulates at most {@code limit} bytes, then cancels the exchange so the rest is never read. */
-    private static final class BoundedBodySubscriber implements HttpResponse.BodySubscriber<BoundedBody> {
-        private final int limit;
-        private final ByteArrayOutputStream buffer = new ByteArrayOutputStream();
-        private final CompletableFuture<BoundedBody> result = new CompletableFuture<>();
-        private Flow.Subscription subscription;
-        private boolean truncated;
-        private boolean finished;
-
-        BoundedBodySubscriber(int limit) {
-            this.limit = limit;
-        }
-
-        @Override
-        public void onSubscribe(Flow.Subscription subscription) {
-            this.subscription = subscription;
-            subscription.request(Long.MAX_VALUE);
-        }
-
-        @Override
-        public void onNext(List<ByteBuffer> items) {
-            if (finished) {
-                return;
-            }
-            for (ByteBuffer item : items) {
-                int available = item.remaining();
-                int room = limit - buffer.size();
-                if (available > room) {
-                    byte[] part = new byte[room];
-                    item.get(part);
-                    buffer.write(part, 0, room);
-                    truncated = true;
-                    finish();
-                    subscription.cancel();
-                    return;
-                }
-                byte[] part = new byte[available];
-                item.get(part);
-                buffer.write(part, 0, available);
-            }
-        }
-
-        @Override
-        public void onError(Throwable throwable) {
-            if (!finished) {
-                finished = true;
-                result.completeExceptionally(throwable);
-            }
-        }
-
-        @Override
-        public void onComplete() {
-            finish();
-        }
-
-        private void finish() {
-            if (!finished) {
-                finished = true;
-                result.complete(new BoundedBody(buffer.toByteArray(), truncated));
-            }
-        }
-
-        @Override
-        public CompletableFuture<BoundedBody> getBody() {
-            return result;
-        }
     }
 }

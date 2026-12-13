@@ -17,3 +17,10 @@ dependencies {
 tasks.withType<JavaCompile>().configureEach {
     options.compilerArgs.add("-Xlint:all")
 }
+
+// DnsPinningTest counts JVM-level lookups through a test InetAddressResolverProvider. With caching off, as an
+// attacker-friendly deployment might run, a second resolution by the HTTP client would show up as a second lookup.
+tasks.test {
+    systemProperty("sun.net.inetaddr.ttl", "0")
+    systemProperty("sun.net.inetaddr.negative.ttl", "0")
+}

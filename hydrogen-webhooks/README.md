@@ -22,11 +22,23 @@ The evaluator is pure. Apply a `ROTATE` decision with one atomic compare-and-set
 |---|---|
 | `WebhookUrlGuard` | HTTPS, no userinfo or fragment, port 443 unless allowlisted, every A/AAAA answer public. |
 | `WebhookSigner` | `X-Hydrogen-Timestamp` and `X-Hydrogen-Signature-256: sha256=<hex>` over `"<ts>.<raw body>"`. |
-| `HttpWebhookDispatcher` | One signed POST: no redirects, no proxy, 16 KB response cap, hard total deadline. |
+| `HttpWebhookDispatcher` | One signed POST over a connection pinned to the vetted IP: strict HTTP/1.1, no redirects, no proxy, 16 KB response cap, hard total deadline over DNS, connect, TLS and the exchange. |
 | `RetryBackoffPolicy` | Six attempts, 30s to 1h backoff, bounded `Retry-After`, dead-letter rules. |
 
 Call `WebhookUrlGuard.validate` when the endpoint is saved. The dispatcher validates again immediately before every
-send. `java.net.http` still resolves the hostname itself at connect time, so keep a network-level deny for private
-ranges as defence in depth.
+send and then connects only to the addresses that validation approved, as the Rails `DeliverJob` does with
+`http.ipaddr = resolved_ip`. It never resolves the hostname a second time. TLS is layered over that pinned socket,
+sends the hostname as SNI and verifies the certificate against it (TLS 1.2 or later only).
 
-`WebhookEgressPolicy.loopbackHttpForTests(port)` is for tests only. It is off unless that factory is called.
+### Deployment requirements
+
+- **Use `DnsResolver.system()`.** The dispatcher dials exactly what the resolver returned to the guard, so a custom
+  resolver is part of the SSRF boundary and must return every A/AAAA answer unaltered.
+- **Deny egress to private ranges at the network layer.** The webhook worker's host or container must have a firewall
+  rule that blocks outbound connections to loopback, RFC 1918, link-local (including `169.254.169.254`), CGNAT and
+  IPv6 ULA/link-local ranges. This is a requirement, not an option. The in-process guard enforces the same list, but
+  it cannot protect against a JVM, OS or library bug below it.
+
+The loopback http relaxation used by tests is `TestEgressPolicies.loopbackHttpForTests(port)` in the `testFixtures`
+source set. The main jar has no public way to enable it. Even when enabled it never admits `https` to loopback or a
+mixed loopback/public DNS answer.

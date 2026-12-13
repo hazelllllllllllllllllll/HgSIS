@@ -13,7 +13,7 @@ import java.util.function.DoubleSupplier;
  * deterministic, and capped again. A receiver's {@code Retry-After} can only lengthen the delay and is itself
  * clamped to {@code maxRetryAfter}, so a hostile endpoint cannot park a delivery for days.
  *
- * <p>Classification: 2xx is done. Retry on network errors, timeouts, 5xx, 408 and 429. Dead-letter on other 4xx, on
+ * <p>Classification: 2xx is done. Retry on network errors, timeouts, malformed responses, 5xx, 408 and 429. Dead-letter on other 4xx, on
  * 3xx (redirects are never followed and would not change on retry), on URLs the guard rejected, and once
  * {@code maxAttempts} is reached.
  */
@@ -106,7 +106,8 @@ public final class RetryBackoffPolicy {
     private static boolean isRetryable(DeliveryAttemptResult.ErrorCode code) {
         return switch (code) {
             case DNS_FAILURE, CONNECT_FAILED, TLS_FAILURE, TIMEOUT, NETWORK_ERROR, INTERRUPTED,
-                 HTTP_REQUEST_TIMEOUT, HTTP_RATE_LIMITED, HTTP_SERVER_ERROR, HTTP_UNEXPECTED_STATUS -> true;
+                 HTTP_REQUEST_TIMEOUT, HTTP_RATE_LIMITED, HTTP_SERVER_ERROR, HTTP_UNEXPECTED_STATUS,
+                 MALFORMED_RESPONSE -> true;
             case NONE, INVALID_REQUEST, URL_REJECTED, HTTP_REDIRECT_NOT_FOLLOWED, HTTP_CLIENT_ERROR -> false;
         };
     }
