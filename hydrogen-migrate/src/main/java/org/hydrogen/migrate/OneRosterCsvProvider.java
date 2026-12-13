@@ -5,6 +5,7 @@ import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -13,7 +14,10 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
+import java.util.function.Consumer;
+import java.util.regex.Pattern;
 import org.hydrogen.spi.RosterImportProvider;
 
 /**
@@ -21,12 +25,19 @@ import org.hydrogen.spi.RosterImportProvider;
  *
  * <p>Settings:
  * <ul>
- *   <li>{@code dir} (required): the directory holding the CSV files. Any {@code ..} segment is refused before
- *       the filesystem is touched.</li>
- *   <li>{@code baseDir} (optional): when set, {@code dir} is resolved against it and the real path (symlinks
- *       followed) must stay inside it.</li>
- *   <li>{@code maxRows} (optional): per-file row cap, default {@link CsvReader.Limits#DEFAULT}.</li>
+ *   <li>{@code baseDir} (required): the directory every import must stay inside, set by the operator. The
+ *       provider refuses to run without it.</li>
+ *   <li>{@code dir} (required): the directory holding the CSV files, relative to {@code baseDir}. Absolute, UNC,
+ *       drive-letter and rooted paths and any {@code ..} segment are refused lexically, before the filesystem is
+ *       touched (on Windows, merely probing {@code \\host\share} sends the service account's credentials to
+ *       that host). The real path (symlinks followed) must then stay inside {@code baseDir}.</li>
+ *   <li>{@code maxRows} (optional): per-file row cap. It may only lower the built-in cap of
+ *       {@link CsvReader.Limits#DEFAULT}, never raise it.</li>
  * </ul>
+ *
+ * <p>Each CSV file is opened without following symbolic links: a file that is a symlink, or is not a regular
+ * file, is refused, and its real path must also lie inside {@code baseDir}. Input is capped per file
+ * ({@link CsvReader.Limits#maxTotalChars()}) and per fetch ({@link CsvReader.Budget#DEFAULT_MAX_RUN_CHARS}).
  *
  * <p>Every file is optional ({@code orgs.csv}, {@code users.csv}, {@code roles.csv}, {@code courses.csv},
  * {@code classes.csv}, {@code enrollments.csv}, {@code demographics.csv}), but at least one must be present.
@@ -35,7 +46,11 @@ import org.hydrogen.spi.RosterImportProvider;
  * the 1.1 {@code users.csv role} column is used.
  *
  * <p>Rows whose {@code status} is {@code tobedeleted} (any case) are dropped. Enrollments that point at a user or
- * class deleted in the same export are dropped too, so no dangling enrollment reaches the host. Demographics are
+ * class deleted in the same export are dropped too. The export is refused ({@link CutoverRefusedException} with
+ * code {@code ROSTER_INTEGRITY}, listing file and line only) when a user has a blank or unrecognised role
+ * ({@code UNKNOWN_ROLE}), or an enrollment names a user or class that is not in the export
+ * ({@code DANGLING_USER}, {@code DANGLING_CLASS}). An {@code enrollments.csv} without {@code users.csv} or
+ * {@code classes.csv} therefore refuses every enrollment, so no dangling enrollment reaches the host. Demographics are
  * merged into the matching student record. Every record keeps its {@code sourcedId} plus {@code sourceFile} and
  * {@code sourceLine} provenance. Kinds emitted: {@code school}, {@code course}, {@code section}, {@code student},
  * {@code staff}, {@code guardian}, {@code enrollment}.
@@ -72,66 +87,95 @@ public final class OneRosterCsvProvider implements RosterImportProvider {
             "birthDate", "sex", "cityOfBirth", "stateOfBirthAbbreviation", "countryOfBirthCode",
             "publicSchoolResidenceStatus");
 
+    /** Most integrity problems listed in a refusal message. */
+    private static final int MAX_LISTED_PROBLEMS = 20;
+
+    private static final Pattern DRIVE_PREFIX = Pattern.compile("^[A-Za-z]:");
+
+    private final CsvReader.Limits defaultLimits;
+    private final long maxRunChars;
+
+    public OneRosterCsvProvider() {
+        this(CsvReader.Limits.DEFAULT, CsvReader.Budget.DEFAULT_MAX_RUN_CHARS);
+    }
+
+    OneRosterCsvProvider(CsvReader.Limits limits, long maxRunChars) {
+        this.defaultLimits = Objects.requireNonNull(limits, "limits");
+        this.maxRunChars = maxRunChars;
+    }
+
     @Override
     public String providerId() {
         return PROVIDER_ID;
     }
 
+    /** The contained base directory and the import directory inside it, both real paths. */
+    record Root(Path base, Path dir) {
+    }
+
     @Override
     public RosterSnapshot fetch(Map<String, String> settings) {
-        Path dir = resolveDirectory(settings);
+        Root root = resolveDirectory(settings);
         CsvReader.Limits limits = limits(settings);
+        CsvReader.Budget budget = new CsvReader.Budget(maxRunChars);
 
-        boolean any = KNOWN_FILES.stream().anyMatch(f -> Files.isRegularFile(dir.resolve(f)));
+        boolean any = false;
+        for (String f : KNOWN_FILES) {
+            any |= csvFile(root, f) != null;
+        }
         if (!any) {
             throw new IllegalArgumentException("oneroster-csv: no OneRoster CSV files found in the directory");
         }
 
         List<RosterRecord> out = new ArrayList<>();
+        List<String> problems = new ArrayList<>();
 
-        for (CsvReader.Row row : read(dir, "orgs.csv", limits)) {
-            if (isDeleted(row)) {
-                continue;
-            }
-            if ("school".equals(row.get("type").toLowerCase(Locale.ROOT))) {
+        forEachRow(root, "orgs.csv", limits, budget, row -> {
+            if (!isDeleted(row) && "school".equals(row.get("type").toLowerCase(Locale.ROOT))) {
                 out.add(record("school", row, ORG_FIELDS, "orgs.csv"));
             }
-        }
-        for (CsvReader.Row row : read(dir, "courses.csv", limits)) {
+        });
+        forEachRow(root, "courses.csv", limits, budget, row -> {
             if (!isDeleted(row)) {
                 out.add(record("course", row, COURSE_FIELDS, "courses.csv"));
             }
-        }
+        });
         Set<String> deletedClasses = new HashSet<>();
-        for (CsvReader.Row row : read(dir, "classes.csv", limits)) {
+        Set<String> classes = new HashSet<>();
+        forEachRow(root, "classes.csv", limits, budget, row -> {
             if (isDeleted(row)) {
                 deletedClasses.add(row.get("sourcedId"));
             } else {
+                classes.add(row.get("sourcedId"));
                 out.add(record("section", row, CLASS_FIELDS, "classes.csv"));
             }
-        }
+        });
 
-        Map<String, String[]> rolesByUser = rolesFromRolesFile(dir, limits);
+        Map<String, String[]> rolesByUser = rolesFromRolesFile(root, limits, budget);
         Map<String, Map<String, String>> demographics = new HashMap<>();
-        for (CsvReader.Row row : read(dir, "demographics.csv", limits)) {
+        forEachRow(root, "demographics.csv", limits, budget, row -> {
             if (!isDeleted(row)) {
                 demographics.put(row.get("sourcedId"), copy(row, DEMOGRAPHIC_FIELDS));
             }
-        }
+        });
 
         Set<String> deletedUsers = new HashSet<>();
-        for (CsvReader.Row row : read(dir, "users.csv", limits)) {
+        Set<String> users = new HashSet<>();
+        forEachRow(root, "users.csv", limits, budget, row -> {
             String id = row.get("sourcedId");
             if (isDeleted(row)) {
                 deletedUsers.add(id);
-                continue;
+                return;
             }
             String[] fromRoles = rolesByUser.get(id);
             String role = (fromRoles != null ? fromRoles[0] : row.get("role")).toLowerCase(Locale.ROOT);
             String kind = kindForRole(role);
             if (kind == null) {
-                continue;
+                // The role text is vendor data and may be anything; report the line only.
+                problems.add("users.csv line " + row.lineNumber() + " UNKNOWN_ROLE");
+                return;
             }
+            users.add(id);
             Map<String, String> f = copy(row, USER_FIELDS);
             f.put("role", role);
             if (fromRoles != null && !fromRoles[1].isEmpty()) {
@@ -145,26 +189,47 @@ public final class OneRosterCsvProvider implements RosterImportProvider {
             }
             provenance(f, "users.csv", row);
             out.add(new RosterRecord(kind, f));
-        }
+        });
 
-        for (CsvReader.Row row : read(dir, "enrollments.csv", limits)) {
-            if (isDeleted(row)
-                    || deletedUsers.contains(row.get("userSourcedId"))
-                    || deletedClasses.contains(row.get("classSourcedId"))) {
-                continue;
+        forEachRow(root, "enrollments.csv", limits, budget, row -> {
+            String user = row.get("userSourcedId");
+            String section = row.get("classSourcedId");
+            if (isDeleted(row) || deletedUsers.contains(user) || deletedClasses.contains(section)) {
+                return;
             }
-            out.add(record("enrollment", row, ENROLLMENT_FIELDS, "enrollments.csv"));
+            boolean ok = true;
+            if (!users.contains(user)) {
+                problems.add("enrollments.csv line " + row.lineNumber() + " DANGLING_USER");
+                ok = false;
+            }
+            if (!classes.contains(section)) {
+                problems.add("enrollments.csv line " + row.lineNumber() + " DANGLING_CLASS");
+                ok = false;
+            }
+            if (ok) {
+                out.add(record("enrollment", row, ENROLLMENT_FIELDS, "enrollments.csv"));
+            }
+        });
+
+        if (!problems.isEmpty()) {
+            String listed = String.join("; ", problems.subList(0, Math.min(problems.size(), MAX_LISTED_PROBLEMS)));
+            String more = problems.size() > MAX_LISTED_PROBLEMS
+                    ? "; and " + (problems.size() - MAX_LISTED_PROBLEMS) + " more"
+                    : "";
+            throw new CutoverRefusedException("ROSTER_INTEGRITY", "oneroster-csv: export refused, "
+                    + problems.size() + " integrity problem(s): " + listed + more);
         }
         return new RosterSnapshot(out);
     }
 
     /** Returns userSourcedId -> {role, orgSourcedId}; a {@code primary} roleType beats any other. */
-    private static Map<String, String[]> rolesFromRolesFile(Path dir, CsvReader.Limits limits) {
+    private static Map<String, String[]> rolesFromRolesFile(Root root, CsvReader.Limits limits,
+            CsvReader.Budget budget) {
         Map<String, String[]> roles = new HashMap<>();
         Set<String> primary = new HashSet<>();
-        for (CsvReader.Row row : read(dir, "roles.csv", limits)) {
+        forEachRow(root, "roles.csv", limits, budget, row -> {
             if (isDeleted(row)) {
-                continue;
+                return;
             }
             String user = row.get("userSourcedId");
             boolean isPrimary = "primary".equalsIgnoreCase(row.get("roleType"));
@@ -174,7 +239,7 @@ public final class OneRosterCsvProvider implements RosterImportProvider {
                     primary.add(user);
                 }
             }
-        }
+        });
         return roles;
     }
 
@@ -191,69 +256,123 @@ public final class OneRosterCsvProvider implements RosterImportProvider {
         return null;
     }
 
-    static Path resolveDirectory(Map<String, String> settings) {
+    static Root resolveDirectory(Map<String, String> settings) {
         String raw = settings.get("dir");
         if (raw == null || raw.isBlank()) {
             throw new IllegalArgumentException("oneroster-csv: the 'dir' setting is required");
         }
+        String base = settings.get("baseDir");
+        if (base == null || base.isBlank()) {
+            throw new IllegalArgumentException("oneroster-csv: the 'baseDir' setting is required");
+        }
         if (raw.indexOf('\0') >= 0) {
             throw new IllegalArgumentException("oneroster-csv: 'dir' contains a NUL character");
         }
+        // Lexical checks first: nothing below may reach the filesystem with an attacker-chosen root. Leading
+        // separators and drive prefixes are refused on every OS, because on Linux and macOS a UNC string such as
+        // \\host\share is a plain relative file name and Path would not flag it.
+        String trimmed = raw.strip();
+        if (trimmed.startsWith("/") || trimmed.startsWith("\\") || DRIVE_PREFIX.matcher(trimmed).find()) {
+            throw new IllegalArgumentException("oneroster-csv: 'dir' must be a path relative to 'baseDir'");
+        }
         for (String segment : raw.split("[/\\\\]")) {
-            if (segment.equals("..")) {
+            if (segment.strip().equals("..")) {
                 throw new IllegalArgumentException("oneroster-csv: 'dir' must not contain '..' path segments");
             }
         }
+        Path rel;
         try {
-            String base = settings.get("baseDir");
-            Path dir;
-            if (base != null && !base.isBlank()) {
-                Path baseReal = Path.of(base).toRealPath();
-                dir = baseReal.resolve(raw).normalize();
-                if (!Files.isDirectory(dir)) {
-                    throw new IllegalArgumentException("oneroster-csv: 'dir' is not a directory");
-                }
-                Path real = dir.toRealPath();
-                if (!real.startsWith(baseReal)) {
-                    throw new IllegalArgumentException("oneroster-csv: 'dir' resolves outside 'baseDir'");
-                }
-                return real;
+            rel = Path.of(raw);
+        } catch (InvalidPathException e) {
+            throw new IllegalArgumentException("oneroster-csv: 'dir' is not a valid path");
+        }
+        if (rel.isAbsolute() || rel.getRoot() != null) {
+            throw new IllegalArgumentException("oneroster-csv: 'dir' must be a path relative to 'baseDir'");
+        }
+        try {
+            Path baseReal = Path.of(base).toRealPath();
+            Path dir = baseReal.resolve(rel).normalize();
+            if (!dir.startsWith(baseReal)) {
+                throw new IllegalArgumentException("oneroster-csv: 'dir' resolves outside 'baseDir'");
             }
-            dir = Path.of(raw).normalize();
             if (!Files.isDirectory(dir)) {
                 throw new IllegalArgumentException("oneroster-csv: 'dir' is not a directory");
             }
-            return dir.toRealPath();
+            Path real = dir.toRealPath();
+            if (!real.startsWith(baseReal)) {
+                throw new IllegalArgumentException("oneroster-csv: 'dir' resolves outside 'baseDir'");
+            }
+            return new Root(baseReal, real);
         } catch (InvalidPathException e) {
-            throw new IllegalArgumentException("oneroster-csv: 'dir' is not a valid path");
+            throw new IllegalArgumentException("oneroster-csv: 'dir' or 'baseDir' is not a valid path");
         } catch (IOException e) {
             throw new IllegalArgumentException("oneroster-csv: 'dir' or 'baseDir' could not be resolved");
         }
     }
 
-    private static CsvReader.Limits limits(Map<String, String> settings) {
+    private CsvReader.Limits limits(Map<String, String> settings) {
         String max = settings.get("maxRows");
         if (max == null || max.isBlank()) {
-            return CsvReader.Limits.DEFAULT;
+            return defaultLimits;
         }
+        long rows;
         try {
-            CsvReader.Limits d = CsvReader.Limits.DEFAULT;
-            return new CsvReader.Limits(Long.parseLong(max.trim()), d.maxRecordChars(), d.maxFields());
+            rows = Long.parseLong(max.strip());
         } catch (NumberFormatException e) {
             throw new IllegalArgumentException("oneroster-csv: 'maxRows' must be a whole number");
         }
+        if (rows < 1) {
+            throw new IllegalArgumentException("oneroster-csv: 'maxRows' must be positive");
+        }
+        if (rows > defaultLimits.maxRows()) {
+            throw new IllegalArgumentException("oneroster-csv: 'maxRows' may only lower the built-in cap of "
+                    + defaultLimits.maxRows());
+        }
+        return new CsvReader.Limits(rows, defaultLimits.maxRecordChars(), defaultLimits.maxFields(),
+                defaultLimits.maxTotalChars());
     }
 
-    private static List<CsvReader.Row> read(Path dir, String file, CsvReader.Limits limits) {
-        Path p = dir.resolve(file);
-        if (!Files.isRegularFile(p)) {
-            return List.of();
+    /**
+     * The file, or {@code null} when it does not exist. Never follows a symbolic link: a link, or anything that
+     * is not a regular file, is refused, and the real path must stay inside the base directory.
+     */
+    private static Path csvFile(Root root, String file) {
+        Path p = root.dir().resolve(file);
+        if (!Files.exists(p, LinkOption.NOFOLLOW_LINKS)) {
+            return null;
         }
-        try (InputStream in = Files.newInputStream(p);
-                CsvReader reader = CsvReader.open(in, file, limits)) {
-            return reader.readAll();
+        if (Files.isSymbolicLink(p)) {
+            throw new IllegalArgumentException("oneroster-csv: " + file + " is a symbolic link; links are not followed");
+        }
+        if (!Files.isRegularFile(p, LinkOption.NOFOLLOW_LINKS)) {
+            throw new IllegalArgumentException("oneroster-csv: " + file + " is not a regular file");
+        }
+        try {
+            if (!p.toRealPath().startsWith(root.base())) {
+                throw new IllegalArgumentException("oneroster-csv: " + file + " resolves outside 'baseDir'");
+            }
         } catch (IOException e) {
-            throw new UncheckedIOException(file + ": could not be read", e);
+            throw new IllegalArgumentException("oneroster-csv: " + file + " could not be resolved");
+        }
+        return p;
+    }
+
+    /** Streams the rows of {@code file}, if present, opening it with {@link LinkOption#NOFOLLOW_LINKS}. */
+    private static void forEachRow(Root root, String file, CsvReader.Limits limits, CsvReader.Budget budget,
+            Consumer<CsvReader.Row> action) {
+        Path p = csvFile(root, file);
+        if (p == null) {
+            return;
+        }
+        // NOFOLLOW_LINKS on open also closes the window between the checks above and this call: a file swapped
+        // for a link in between fails to open instead of being read.
+        try (InputStream in = Files.newInputStream(p, LinkOption.NOFOLLOW_LINKS);
+                CsvReader reader = CsvReader.open(in, file, limits, budget)) {
+            for (CsvReader.Row row = reader.next(); row != null; row = reader.next()) {
+                action.accept(row);
+            }
+        } catch (IOException e) {
+            throw new UncheckedIOException("oneroster-csv: " + file + " could not be read", e);
         }
     }
 

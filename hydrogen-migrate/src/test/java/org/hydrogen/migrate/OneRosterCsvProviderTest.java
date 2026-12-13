@@ -13,6 +13,7 @@ import java.util.ServiceLoader;
 import org.hydrogen.spi.RosterImportProvider;
 import org.hydrogen.spi.RosterImportProvider.RosterRecord;
 import org.hydrogen.spi.SpiVersion;
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -66,7 +67,7 @@ class OneRosterCsvProviderTest {
         write(dir, "demographics.csv", "sourcedId,status,dateLastModified,birthDate,sex\n"
                 + "u1,active,2026-08-01,2011-03-04,female\n");
 
-        List<RosterRecord> records = new OneRosterCsvProvider().fetch(Map.of("dir", dir.toString())).records();
+        List<RosterRecord> records = fetch("or11");
 
         assertThat(kinds(records, "school")).extracting(r -> r.fields().get("sourcedId")).containsExactly("sch1", "sch2");
         assertThat(kinds(records, "school").getFirst().fields())
@@ -110,7 +111,7 @@ class OneRosterCsvProviderTest {
                 + "r2,active,2026-08-01,u10,primary,student,,,sch9,\n"
                 + "r3,active,2026-08-01,u11,primary,teacher,,,sch9,\n");
 
-        List<RosterRecord> records = new OneRosterCsvProvider().fetch(Map.of("dir", dir.toString())).records();
+        List<RosterRecord> records = fetch("or12");
 
         assertThat(only(records, "student").fields())
                 .containsEntry("sourcedId", "u10")
@@ -130,36 +131,177 @@ class OneRosterCsvProviderTest {
         write(inside, "orgs.csv", "sourcedId,status,name,type\nsch1,active,A,school\n");
         Path outside = Files.createDirectory(tmp.resolve("secret"));
         write(outside, "orgs.csv", "sourcedId,status,name,type\nx,active,X,school\n");
+        String b = base.toString();
 
-        assertThatThrownBy(() -> p.fetch(Map.of("dir", base + "/district42/../../secret")))
+        assertThatThrownBy(() -> p.fetch(Map.of("dir", "district42/../../secret", "baseDir", b)))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("..");
-        assertThatThrownBy(() -> p.fetch(Map.of("dir", "..\\secret", "baseDir", base.toString())))
+        assertThatThrownBy(() -> p.fetch(Map.of("dir", "..\\secret", "baseDir", b)))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("..");
-        assertThatThrownBy(() -> p.fetch(Map.of("dir", outside.toString(), "baseDir", base.toString())))
+        // I-6: an absolute dir is refused outright, even one that names a real directory.
+        assertThatThrownBy(() -> p.fetch(Map.of("dir", outside.toString(), "baseDir", b)))
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("outside");
-        assertThatThrownBy(() -> p.fetch(Map.of())).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("required");
-        assertThatThrownBy(() -> p.fetch(Map.of("dir", tmp.resolve("nope").toString())))
+                .hasMessageContaining("relative");
+        assertThatThrownBy(() -> p.fetch(Map.of("baseDir", b))).isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("'dir' setting is required");
+        assertThatThrownBy(() -> p.fetch(Map.of("dir", "nope", "baseDir", b)))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("not a directory");
-        assertThatThrownBy(() -> p.fetch(Map.of("dir", Files.createDirectory(tmp.resolve("empty")).toString())))
+        Files.createDirectory(base.resolve("empty"));
+        assertThatThrownBy(() -> p.fetch(Map.of("dir", "empty", "baseDir", b)))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("no OneRoster CSV files");
 
         try {
             Files.createSymbolicLink(base.resolve("escape"), outside);
-            assertThatThrownBy(() -> p.fetch(Map.of("dir", "escape", "baseDir", base.toString())))
+            assertThatThrownBy(() -> p.fetch(Map.of("dir", "escape", "baseDir", b)))
                     .isInstanceOf(IllegalArgumentException.class)
                     .hasMessageContaining("outside");
         } catch (UnsupportedOperationException | IOException ignored) {
             // Symlinks need extra rights on some Windows hosts; the '..' checks above still apply.
         }
 
-        assertThat(p.fetch(Map.of("dir", "district42", "baseDir", base.toString())).records())
+        assertThat(p.fetch(Map.of("dir", "district42", "baseDir", b)).records())
                 .extracting(RosterRecord::kind)
                 .containsExactly("school");
+    }
+
+    // I-7: without baseDir any directory the service account can read was reachable.
+    @Test
+    void refusesToRunWithoutBaseDir() throws IOException {
+        Path dir = Files.createDirectory(tmp.resolve("d"));
+        write(dir, "orgs.csv", "sourcedId,status,name,type\nsch1,active,A,school\n");
+        assertThatThrownBy(() -> new OneRosterCsvProvider().fetch(Map.of("dir", dir.toString())))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("'baseDir' setting is required");
+        assertThatThrownBy(() -> new OneRosterCsvProvider().fetch(Map.of("dir", "d", "baseDir", " ")))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("'baseDir' setting is required");
+    }
+
+    // I-6: absolute, UNC and drive-letter inputs are refused lexically, before any filesystem call. On Windows
+    // Server, touching \\host\share would send the service account's NTLM hash to that host. The baseDir here
+    // does not exist, so reaching the filesystem would give "could not be resolved" instead.
+    @Test
+    void absoluteUncAndDriveLetterDirsAreRefusedBeforeTouchingTheFilesystem() {
+        String missingBase = tmp.resolve("does-not-exist").toString();
+        for (String raw : List.of("\\\\attacker\\share", "\\\\?\\UNC\\attacker\\share", "//attacker/share",
+                "/etc", "C:\\Windows", "c:relative", "\\rooted", tmp.toAbsolutePath().toString())) {
+            assertThatThrownBy(() -> new OneRosterCsvProvider().fetch(Map.of("dir", raw, "baseDir", missingBase)))
+                    .as(raw)
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessageContaining("'dir' must be a path relative to 'baseDir'");
+        }
+    }
+
+    // C-2: dir itself is contained, but each file inside it was opened following symlinks.
+    @Test
+    void symlinkedCsvFileIsRefusedWithoutReadingIt() throws IOException {
+        Path base = Files.createDirectory(tmp.resolve("base"));
+        Path inside = Files.createDirectory(base.resolve("inside"));
+        write(inside, "orgs.csv", "sourcedId,status,name,type\nsch1,active,A,school\n");
+        Path outside = Files.createDirectory(tmp.resolve("outside"));
+        write(outside, "users.csv",
+                "sourcedId,status,role,givenName,familyName\nu9,active,student,Zelphinia,Quartermaine\n");
+        try {
+            Files.createSymbolicLink(inside.resolve("users.csv"), Path.of("..", "..", "outside", "users.csv"));
+        } catch (UnsupportedOperationException | IOException | SecurityException e) {
+            Assumptions.abort("this host cannot create symbolic links: " + e.getClass().getSimpleName());
+        }
+        assertThatThrownBy(() -> new OneRosterCsvProvider().fetch(Map.of("dir", "inside", "baseDir", base.toString())))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("users.csv")
+                .hasMessageContaining("symbolic link")
+                .satisfies(e -> assertThat(e.getMessage()).doesNotContain("Zelphinia").doesNotContain("Quartermaine")
+                        .doesNotContain("outside"));
+
+        // A symlink to a file in the same directory is refused too: links are never followed.
+        Files.delete(inside.resolve("users.csv"));
+        write(inside, "real.csv", "sourcedId,status,role,givenName,familyName\n");
+        Files.createSymbolicLink(inside.resolve("users.csv"), Path.of("real.csv"));
+        assertThatThrownBy(() -> new OneRosterCsvProvider().fetch(Map.of("dir", "inside", "baseDir", base.toString())))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("symbolic link");
+    }
+
+    @Test
+    void csvNameThatIsADirectoryIsRefused() throws IOException {
+        Path dir = Files.createDirectory(tmp.resolve("d"));
+        write(dir, "orgs.csv", "sourcedId,status,name,type\nsch1,active,A,school\n");
+        Files.createDirectory(dir.resolve("users.csv"));
+        assertThatThrownBy(() -> fetch("d"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("users.csv is not a regular file");
+    }
+
+    // M-3: maxRows may lower the built-in cap but never raise it.
+    @Test
+    void maxRowsMayOnlyLowerTheBuiltInCap() throws IOException {
+        Path dir = Files.createDirectory(tmp.resolve("d"));
+        write(dir, "orgs.csv", "sourcedId,status,name,type\nsch1,active,A,school\nsch2,active,B,school\n");
+        String b = tmp.toString();
+        assertThatThrownBy(() -> new OneRosterCsvProvider().fetch(Map.of("dir", "d", "baseDir", b,
+                        "maxRows", Long.toString(CsvReader.Limits.DEFAULT.maxRows() + 1))))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("may only lower");
+        assertThatThrownBy(() -> new OneRosterCsvProvider().fetch(Map.of("dir", "d", "baseDir", b, "maxRows", "0")))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new OneRosterCsvProvider().fetch(Map.of("dir", "d", "baseDir", b, "maxRows", "1")))
+                .isInstanceOf(CsvFormatException.class)
+                .hasMessageContaining("row limit of 1");
+        assertThat(new OneRosterCsvProvider().fetch(Map.of("dir", "d", "baseDir", b, "maxRows", "2")).records())
+                .hasSize(2);
+    }
+
+    // M-4: users with an unknown or blank role were dropped silently while their enrollments were still emitted.
+    @Test
+    void unknownRoleUsersAndDanglingEnrollmentsAreRefusedByLine() throws IOException {
+        Path dir = Files.createDirectory(tmp.resolve("d"));
+        write(dir, "users.csv", "sourcedId,status,role,givenName,familyName\n"
+                + "u1,active,student,Jane,Doe\n"
+                + "u2,active,wizard-of-Zelphinia,Zelphinia,Quartermaine\n"
+                + "u3,active,,Blank,Role\n");
+        write(dir, "classes.csv", "sourcedId,status,title\nk1,active,Algebra\n");
+        write(dir, "enrollments.csv", "sourcedId,status,classSourcedId,userSourcedId,role\n"
+                + "e1,active,k1,u1,student\n"
+                + "e2,active,k1,u2,student\n"
+                + "e3,active,k404,u1,student\n"
+                + "e4,active,k1,u404,student\n");
+        assertThatThrownBy(() -> fetch("d"))
+                .isInstanceOf(CutoverRefusedException.class)
+                .hasMessageContaining("users.csv line 3 UNKNOWN_ROLE")
+                .hasMessageContaining("users.csv line 4 UNKNOWN_ROLE")
+                .hasMessageContaining("enrollments.csv line 3 DANGLING_USER")
+                .hasMessageContaining("enrollments.csv line 4 DANGLING_CLASS")
+                .hasMessageContaining("enrollments.csv line 5 DANGLING_USER")
+                .satisfies(e -> assertThat(e.getMessage()).doesNotContain("wizard").doesNotContain("Zelphinia")
+                        .doesNotContain("u404").doesNotContain("k404"))
+                .satisfies(e -> assertThat(((CutoverRefusedException) e).code()).isEqualTo("ROSTER_INTEGRITY"));
+    }
+
+    @Test
+    void enrollmentsWithoutUsersOrClassesFilesAreRefused() throws IOException {
+        Path dir = Files.createDirectory(tmp.resolve("d"));
+        write(dir, "enrollments.csv", "sourcedId,status,classSourcedId,userSourcedId,role\ne1,active,k1,u1,student\n");
+        assertThatThrownBy(() -> fetch("d"))
+                .isInstanceOf(CutoverRefusedException.class)
+                .hasMessageContaining("enrollments.csv line 2 DANGLING_USER");
+    }
+
+    // I-5: one character budget covers every file of a fetch.
+    @Test
+    void runSizeCapCoversAllFiles() throws IOException {
+        Path dir = Files.createDirectory(tmp.resolve("d"));
+        write(dir, "orgs.csv", "sourcedId,status,name,type\n" + "sch,active,A,school\n".repeat(20));
+        write(dir, "courses.csv", "sourcedId,status,title\n" + "c,active,T\n".repeat(20));
+        assertThat(new OneRosterCsvProvider(CsvReader.Limits.DEFAULT, 1_000_000)
+                .fetch(Map.of("dir", "d", "baseDir", tmp.toString())).records()).hasSize(40);
+        OneRosterCsvProvider small = new OneRosterCsvProvider(CsvReader.Limits.DEFAULT, 4_000);
+        assertThatThrownBy(() -> small.fetch(Map.of("dir", "d", "baseDir", tmp.toString())))
+                .isInstanceOf(CsvFormatException.class)
+                .hasMessageContaining("courses.csv")
+                .hasMessageContaining("run size cap");
     }
 
     @Test
@@ -168,10 +310,14 @@ class OneRosterCsvProviderTest {
         write(dir, "users.csv", "sourcedId,status,role,givenName,familyName\n"
                 + "u1,active,student,Jane,Doe\n"
                 + "u2,active,student,Zelphinia,\"Quartermaine\n");
-        assertThatThrownBy(() -> new OneRosterCsvProvider().fetch(Map.of("dir", dir.toString())))
+        assertThatThrownBy(() -> fetch("bad"))
                 .isInstanceOf(CsvFormatException.class)
                 .hasMessageContaining("users.csv line 3")
                 .satisfies(e -> assertThat(e.getMessage()).doesNotContain("Zelphinia").doesNotContain("Quartermaine"));
+    }
+
+    private List<RosterRecord> fetch(String dir) {
+        return new OneRosterCsvProvider().fetch(Map.of("dir", dir, "baseDir", tmp.toString())).records();
     }
 
     private static List<RosterRecord> kinds(List<RosterRecord> records, String kind) {
