@@ -4,22 +4,26 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.Proxy;
 import java.net.ServerSocket;
 import java.net.Socket;
+import java.net.SocketException;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.EnumMap;
 import java.util.Map;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import javax.net.ssl.SSLContext;
 import org.hydrogen.webhooks.delivery.DeliveryAttemptResult.ErrorCode;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 
 /**
  * Findings 1 and 6: the hard total deadline covers DNS, connect, TLS and the exchange, and nothing it abandons keeps
@@ -91,6 +95,85 @@ class DeliveryDeadlineTest {
                 long millis = Duration.ofNanos(System.nanoTime() - started).toMillis();
                 assertThat(result.errorCode()).isEqualTo(ErrorCode.TIMEOUT);
                 assertThat(millis).as("2s deadline, 30s silent server").isBetween(1_800L, 10_000L);
+            }
+        }
+    }
+
+    /**
+     * A real connection whose writes stall until the socket is closed, as a peer that stops reading does once the
+     * kernel buffers fill. No read timeout applies to a blocked write, so only the watchdog can end this delivery.
+     */
+    private static final class StalledWriteSocket extends Socket {
+        private final CountDownLatch closed = new CountDownLatch(1);
+
+        StalledWriteSocket() {
+            super(Proxy.NO_PROXY);
+        }
+
+        @Override
+        public OutputStream getOutputStream() {
+            return new OutputStream() {
+                @Override
+                public void write(int b) throws IOException {
+                    stall();
+                }
+
+                @Override
+                public void write(byte[] b, int off, int len) throws IOException {
+                    stall();
+                }
+            };
+        }
+
+        private void stall() throws IOException {
+            try {
+                closed.await();
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+            throw new SocketException("Socket closed");
+        }
+
+        @Override
+        public synchronized void close() throws IOException {
+            closed.countDown();
+            super.close();
+        }
+    }
+
+    @Test
+    @Timeout(value = 15, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+    void aStalledRequestWriteIsCutOffByTheWatchdog() throws Exception {
+        try (ServerSocket deaf = new ServerSocket(0, 5, InetAddress.getLoopbackAddress())) {
+            Thread.ofPlatform().daemon().start(() -> {
+                try {
+                    Socket s = deaf.accept();
+                    try {
+                        Thread.sleep(60_000); // never reads
+                    } finally {
+                        s.close();
+                    }
+                } catch (IOException | InterruptedException ignored) {
+                    // released at the end of the test
+                }
+            });
+            int port = deaf.getLocalPort();
+            Connector stalling = (address, timeout) -> {
+                Socket socket = new StalledWriteSocket();
+                socket.connect(address, timeout);
+                return socket;
+            };
+            DnsResolver dns = host -> new InetAddress[] {InetAddress.getLoopbackAddress()};
+            try (HttpWebhookDispatcher d = new HttpWebhookDispatcher(
+                    new WebhookUrlGuard(TestEgressPolicies.loopbackHttpForTests(port), dns), CLOCK,
+                    new HttpWebhookDispatcher.Config(Duration.ofSeconds(2), Duration.ofSeconds(30), Duration.ofMillis(1500)),
+                    HttpWebhookDispatcher.defaultTlsSocketFactory(), stalling)) {
+                long started = System.nanoTime();
+                DeliveryAttemptResult result = d.deliver(
+                        new OutboundWebhook("http://127.0.0.1:" + port + "/h", SECRET, "e.x", "d1", "{}"));
+                long millis = Duration.ofNanos(System.nanoTime() - started).toMillis();
+                assertThat(result.errorCode()).isEqualTo(ErrorCode.TIMEOUT);
+                assertThat(millis).as("1.5s deadline, write stalled").isBetween(1_300L, 10_000L);
             }
         }
     }

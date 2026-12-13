@@ -47,7 +47,15 @@ class TestOnlyLoopbackPolicyTest {
         Path fixture = Path.of(TestEgressPolicies.class.getProtectionDomain().getCodeSource().getLocation().toURI());
         assertThat(fixture).isNotEqualTo(main);
         assertThat(fixture.getFileName().toString()).containsAnyOf("testFixtures", "test-fixtures");
-        assertThat(main.resolve("org/hydrogen/webhooks/delivery/TestEgressPolicies.class")).doesNotExist();
+        String entry = "org/hydrogen/webhooks/delivery/TestEgressPolicies.class";
+        if (java.nio.file.Files.isDirectory(main)) {
+            assertThat(main.resolve(entry)).doesNotExist();
+        } else {
+            try (java.util.jar.JarFile jar = new java.util.jar.JarFile(main.toFile())) {
+                assertThat(jar.getEntry(entry)).as("main jar entry " + entry).isNull();
+                assertThat(jar.getEntry("org/hydrogen/webhooks/delivery/WebhookEgressPolicy.class")).isNotNull();
+            }
+        }
     }
 
     @Test

@@ -6,8 +6,11 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import java.io.IOException;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
+import java.net.Proxy;
+import java.net.ProxySelector;
 import java.net.ServerSocket;
 import java.net.Socket;
+import java.net.SocketAddress;
 import java.net.URI;
 import java.time.Duration;
 import java.time.Instant;
@@ -66,8 +69,10 @@ class HttpWebhookDispatcherPostureTest {
     }
 
     @Test
-    void directConnectorIgnoresTheSystemSocksProxy() throws IOException {
+    void directConnectorIgnoresAnySystemProxy() throws IOException {
         AtomicInteger proxyHits = new AtomicInteger();
+        AtomicInteger selectorCalls = new AtomicInteger();
+        ProxySelector previous = ProxySelector.getDefault();
         try (ServerSocket proxy = new ServerSocket(0, 5, InetAddress.getLoopbackAddress());
              ServerSocket target = new ServerSocket(0, 5, InetAddress.getLoopbackAddress())) {
             Thread.ofPlatform().daemon().start(() -> {
@@ -78,20 +83,31 @@ class HttpWebhookDispatcherPostureTest {
                     // closed at the end of the test
                 }
             });
-            String oldHost = System.getProperty("socksProxyHost");
-            String oldPort = System.getProperty("socksProxyPort");
-            System.setProperty("socksProxyHost", "127.0.0.1");
-            System.setProperty("socksProxyPort", Integer.toString(proxy.getLocalPort()));
+            // A JVM-wide selector that would send every plain socket through a SOCKS proxy. A bare new Socket()
+            // consults it (and fails against this fake proxy); Socket(Proxy.NO_PROXY) must not.
+            Proxy socks = new Proxy(Proxy.Type.SOCKS, proxy.getLocalSocketAddress());
+            ProxySelector.setDefault(new ProxySelector() {
+                @Override
+                public List<Proxy> select(URI uri) {
+                    selectorCalls.incrementAndGet();
+                    return List.of(socks);
+                }
+
+                @Override
+                public void connectFailed(URI uri, SocketAddress address, IOException e) {
+                    // nothing to record
+                }
+            });
             try (Socket socket = Connector.direct().connect(
                     new InetSocketAddress(InetAddress.getLoopbackAddress(), target.getLocalPort()), 2000);
                  Socket accepted = target.accept()) {
                 assertThat(socket.isConnected()).isTrue();
                 assertThat(accepted.getPort()).isEqualTo(socket.getLocalPort());
             } finally {
-                restore("socksProxyHost", oldHost);
-                restore("socksProxyPort", oldPort);
+                ProxySelector.setDefault(previous);
             }
         }
+        assertThat(selectorCalls).as("the proxy selector was never consulted").hasValue(0);
         assertThat(proxyHits).hasValue(0);
     }
 
@@ -99,14 +115,6 @@ class HttpWebhookDispatcherPostureTest {
     void directConnectorRefusesUnresolvedAddresses() {
         assertThatThrownBy(() -> Connector.direct().connect(InetSocketAddress.createUnresolved("hooks.example.com", 443),
                 1000)).isInstanceOf(IOException.class);
-    }
-
-    private static void restore(String key, String value) {
-        if (value == null) {
-            System.clearProperty(key);
-        } else {
-            System.setProperty(key, value);
-        }
     }
 
     @Test
