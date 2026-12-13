@@ -20,7 +20,8 @@ import java.util.SplittableRandom;
  * IDs per district, elementary/middle/high schools, section rosters of 28–35 students, and a
  * weighted 8 a.m. bell-rush mix: 45% attendance submit, 20% smart-home load, 20% quick-jump
  * search and 15% student record, plus cross-district isolation probes (about 5% of measured
- * requests).
+ * requests, and at least one per district when there are two or more). A measured schedule of
+ * five or more requests sends every normal endpoint at least once.
  */
 public record SyntheticDistrictPlan(
         long seed,
@@ -45,6 +46,7 @@ public record SyntheticDistrictPlan(
         "ALG-201", "BIO-201", "CHEM-301", "CIVICS-201", "ART-105"
     };
 
+    private static final int NORMAL_KINDS = 4;
     private static final long WARMUP_SCHEDULE_SALT = 0xBF58_476D_1CE4_E5B9L;
     private static final long MEASURED_SCHEDULE_SALT = 0x9E37_79B9_7F4A_7C15L;
 
@@ -241,16 +243,40 @@ public record SyntheticDistrictPlan(
     }
 
     private List<LoadRequestSpec> buildSchedule(int count, boolean includeCrossTenantProbes, SplittableRandom rng) {
+        // About 5% probes, but at least one per district so every district is asked for a sibling's
+        // student, while leaving room for one request of each normal endpoint.
         int probeCount = 0;
-        if (includeCrossTenantProbes && districts.size() >= 2 && count >= 4) {
-            probeCount = Math.max(1, count / 20);
+        if (includeCrossTenantProbes && districts.size() >= 2) {
+            probeCount = Math.min(Math.max(count / 20, districts.size()), Math.max(0, count - NORMAL_KINDS));
         }
 
         int normalCount = count - probeCount;
-        int attendanceCount = (int) Math.round(normalCount * 0.45);
-        int homeCount = (int) Math.round(normalCount * 0.20);
-        int searchCount = (int) Math.round(normalCount * 0.20);
-        int recordCount = normalCount - attendanceCount - homeCount - searchCount;
+        int[] mix = {
+            (int) Math.round(normalCount * 0.45),
+            (int) Math.round(normalCount * 0.20),
+            (int) Math.round(normalCount * 0.20),
+            0
+        };
+        mix[3] = normalCount - mix[0] - mix[1] - mix[2];
+        if (normalCount >= NORMAL_KINDS) {
+            // a small run still sends every normal endpoint at least once
+            for (int k = 0; k < mix.length; k++) {
+                while (mix[k] < 1) {
+                    int largest = 0;
+                    for (int j = 1; j < mix.length; j++) {
+                        if (mix[j] > mix[largest]) {
+                            largest = j;
+                        }
+                    }
+                    mix[largest]--;
+                    mix[k]++;
+                }
+            }
+        }
+        int attendanceCount = mix[0];
+        int homeCount = mix[1];
+        int searchCount = mix[2];
+        int recordCount = mix[3];
 
         EndpointKind[] kinds = new EndpointKind[count];
         int idx = 0;

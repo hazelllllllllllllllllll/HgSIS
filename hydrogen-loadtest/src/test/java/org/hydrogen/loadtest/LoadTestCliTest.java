@@ -187,4 +187,21 @@ class LoadTestCliTest {
         Run wrongSignIn = run(List.of("--offline", "--expect", "smart_home=302", "--expect-location", "smart_home=nope"), Map.of());
         assertThat(wrongSignIn.exit()).isEqualTo(LoadTestCli.EXIT_USAGE_ERROR);
     }
+
+    @Test
+    void reviewersOneRequestSingleDistrictRunFails() {
+        Run r = run(List.of("--offline", "--districts", "1", "--students", "100", "--warmup", "0", "--requests", "1",
+                "--format", "text"), Map.of());
+        assertThat(r.exit()).isEqualTo(LoadTestCli.EXIT_SLO_FAILURE);
+        assertThat(r.out()).contains("no measured requests").contains("isolation was not exercised");
+    }
+
+    @Test
+    void anOfflineSingleDistrictRunCanPassButWarns() {
+        Run r = run(List.of("--offline", "--districts", "1", "--students", "200", "--warmup", "0", "--requests", "100",
+                "--p95-ms", "5000", "--p99-ms", "10000", "--format", "text"), Map.of());
+        assertThat(r.exit()).as(r.out()).isEqualTo(LoadTestCli.EXIT_OK);
+        assertThat(r.out()).contains("isolation was not exercised");
+        assertThat(r.err()).contains("isolation was not exercised");
+    }
 }

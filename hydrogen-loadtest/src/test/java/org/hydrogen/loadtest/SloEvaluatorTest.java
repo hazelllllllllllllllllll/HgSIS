@@ -179,4 +179,36 @@ class SloEvaluatorTest {
         assertThat(SloEvaluator.evaluate(loose, complete(500), uniform(500, MS, 0), m).violations())
                 .anyMatch(v -> v.startsWith("smart_home: p95"));
     }
+
+    @Test
+    void anEndpointWithNoMeasuredRequestsFails() {
+        Map<EndpointKind, LatencyHistogram.Snapshot> m = allFast();
+        m.remove(EndpointKind.SMART_HOME);
+        SloVerdict v = SloEvaluator.evaluate(CONFIG, complete(400), uniform(400, MS, 0), m);
+        assertThat(v.passed()).isFalse();
+        assertThat(v.violations()).anyMatch(s -> s.startsWith("smart_home: no measured requests"));
+
+        Map<EndpointKind, LatencyHistogram.Snapshot> noProbes = allFast();
+        noProbes.remove(EndpointKind.CROSS_TENANT_PROBE);
+        SloVerdict p = SloEvaluator.evaluate(CONFIG, complete(400), uniform(400, MS, 0), noProbes);
+        assertThat(p.passed()).isFalse();
+        assertThat(p.violations()).anyMatch(s -> s.startsWith("cross_tenant_probe: no measured requests"));
+    }
+
+    @Test
+    void aSingleDistrictRunWarnsThatIsolationWasNotExercisedAndPassesOnlyOffline() {
+        Map<EndpointKind, LatencyHistogram.Snapshot> noProbes = allFast();
+        noProbes.remove(EndpointKind.CROSS_TENANT_PROBE);
+
+        LoadTestConfig offline = LoadTestConfig.builder().districtCount(1).totalStudents(200).offline(true).build();
+        SloVerdict o = SloEvaluator.evaluate(offline, complete(400), uniform(400, MS, 0), noProbes);
+        assertThat(o.passed()).as(o.violations().toString()).isTrue();
+        assertThat(o.warnings()).anyMatch(s -> s.contains("isolation was not exercised"));
+
+        LoadTestConfig live = LoadTestConfig.builder().districtCount(1).totalStudents(200).build();
+        SloVerdict l = SloEvaluator.evaluate(live, complete(400), uniform(400, MS, 0), noProbes);
+        assertThat(l.passed()).isFalse();
+        assertThat(l.warnings()).anyMatch(s -> s.contains("isolation was not exercised"));
+        assertThat(l.violations()).anyMatch(s -> s.contains("one district"));
+    }
 }

@@ -42,6 +42,7 @@ public record LoadTestConfig(
         double maxErrorRate,
         boolean requireOwnMarker,
         boolean failFastOnLeak,
+        boolean offline,
         CredentialProvider credentials) {
 
     public static final int MAX_DISTRICTS = 20;
@@ -180,7 +181,7 @@ public record LoadTestConfig(
                 warmupRequests, measuredRequests, maxDuration, requestTimeout, maxRequestsPerSecond, seed,
                 hostRoutingMode, p95BudgetsMs, p99BudgetsMs, pathTemplates, expectedStatuses, expectedLocationPrefixes,
                 maxErrorRate, requireOwnMarker,
-                failFastOnLeak, credentials);
+                failFastOnLeak, offline, credentials);
     }
 
     @Override
@@ -202,6 +203,7 @@ public record LoadTestConfig(
                 + ", maxErrorRate=" + maxErrorRate
                 + ", requireOwnMarker=" + requireOwnMarker
                 + ", failFastOnLeak=" + failFastOnLeak
+                + ", offline=" + offline
                 + ", credentials=" + credentials.describe()
                 + "]";
     }
@@ -326,6 +328,7 @@ public record LoadTestConfig(
         private double maxErrorRate;
         private boolean requireOwnMarker;
         private boolean failFastOnLeak = true;
+        private boolean offline;
         private CredentialProvider credentials = CredentialProvider.none();
 
         private Builder(URI baseUri) {
@@ -451,6 +454,12 @@ public record LoadTestConfig(
             return this;
         }
 
+        /** Marks a run against the built-in offline stand-in rather than a live Hydrogen. */
+        public Builder offline(boolean value) {
+            this.offline = value;
+            return this;
+        }
+
         public Builder credentials(CredentialProvider value) {
             this.credentials = Objects.requireNonNull(value, "credentials");
             return this;
@@ -461,7 +470,7 @@ public record LoadTestConfig(
                     warmupRequests, measuredRequests, maxDuration, requestTimeout, maxRequestsPerSecond, seed,
                     hostRoutingMode, p95BudgetsMs, p99BudgetsMs, pathTemplates, expectedStatuses, expectedLocationPrefixes,
                 maxErrorRate, requireOwnMarker,
-                    failFastOnLeak, credentials);
+                    failFastOnLeak, offline, credentials);
         }
     }
 }

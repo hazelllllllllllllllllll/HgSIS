@@ -98,6 +98,7 @@ public final class LoadTestCli {
             return EXIT_SLO_FAILURE;
         }
 
+        result.verdict().warnings().forEach(w -> err.println("Warning: " + w));
         String json = BenchmarkReportWriter.toJson(result);
         String markdown = BenchmarkReportWriter.toMarkdown(result);
         switch (format) {
@@ -230,6 +231,7 @@ public final class LoadTestCli {
         if (v.containsKey("expect-location")) {
             keyed("expect-location", v.get("expect-location")).forEach(b::expectedLocationPrefix);
         }
+        b.offline(offline);
         b.requireOwnMarker(o.flags.contains("require-own-marker"));
         b.failFastOnLeak(!o.flags.contains("no-fail-fast"));
 

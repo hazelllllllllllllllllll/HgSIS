@@ -81,4 +81,26 @@ class SyntheticDistrictPlanTest {
             }
         }
     }
+
+    @Test
+    void everyDistrictIsProbedAndEveryEndpointRunsEvenInASmallRun() {
+        SyntheticDistrictPlan plan = SyntheticDistrictPlan.generate(DEFAULTS);
+        List<SyntheticDistrictPlan.LoadRequestSpec> small = plan.buildMeasuredSchedule(60);
+        Map<EndpointKind, Integer> counts = new EnumMap<>(EndpointKind.class);
+        Set<String> probedFrom = new HashSet<>();
+        for (SyntheticDistrictPlan.LoadRequestSpec spec : small) {
+            counts.merge(spec.endpointKind(), 1, Integer::sum);
+            if (spec.endpointKind() == EndpointKind.CROSS_TENANT_PROBE) {
+                probedFrom.add(spec.targetDistrict().slug());
+            }
+        }
+        assertThat(counts.keySet()).containsExactlyInAnyOrder(EndpointKind.values());
+        assertThat(probedFrom).hasSize(20);
+
+        // five requests across two districts: one of each normal endpoint plus one probe
+        SyntheticDistrictPlan two = SyntheticDistrictPlan.generate(
+                LoadTestConfig.builder().districtCount(2).totalStudents(400).build());
+        assertThat(two.buildMeasuredSchedule(5)).extracting(SyntheticDistrictPlan.LoadRequestSpec::endpointKind)
+                .containsExactlyInAnyOrder(EndpointKind.values());
+    }
 }

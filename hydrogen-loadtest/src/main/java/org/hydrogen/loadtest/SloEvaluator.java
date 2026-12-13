@@ -11,6 +11,9 @@ import java.util.Objects;
  * Turns a run's measurements into a {@link SloVerdict}. The run fails when any of these hold:
  * <ul>
  *   <li>no measured request completed, or fewer ran than planned;</li>
+ *   <li>any endpoint had no measured requests (the probe is exempt only with one district);</li>
+ *   <li>only one district was configured and the run was not offline, because cross-district
+ *       isolation was not exercised (offline single-district runs pass with a warning);</li>
  *   <li>any cross-district leak, in warm-up or measured traffic;</li>
  *   <li>samples overflowed the histogram;</li>
  *   <li>the error rate, overall or for one endpoint, exceeds {@code maxErrorRate}
@@ -35,6 +38,15 @@ public final class SloEvaluator {
         Objects.requireNonNull(perEndpoint, "perEndpoint");
 
         List<String> violations = new ArrayList<>();
+        List<String> warnings = new ArrayList<>();
+        boolean singleDistrict = config.districtCount() < 2;
+        if (singleDistrict) {
+            warnings.add("Only one district: cross-district isolation was not exercised (no probes ran).");
+            if (!config.offline()) {
+                violations.add("Only one district was configured, so cross-district isolation was not exercised; "
+                        + "a live run needs at least two districts.");
+            }
+        }
         long totalLeaks = overall.crossTenantLeakCount() + completion.warmupLeaks();
 
         if (totalLeaks > 0L) {
@@ -73,6 +85,11 @@ public final class SloEvaluator {
             double p95Budget = config.p95BudgetMs(kind);
             double p99Budget = config.p99BudgetMs(kind);
             boolean ok = true;
+            boolean probeExempt = kind == EndpointKind.CROSS_TENANT_PROBE && singleDistrict;
+            if (s.totalRequests() == 0L && !probeExempt) {
+                ok = false;
+                violations.add(fmt("%s: no measured requests, so it was not tested.", kind.key()));
+            }
             if (s.crossTenantLeakCount() > 0L) {
                 ok = false;
                 violations.add(fmt("%s: %d cross-district leak(s).", kind.key(), s.crossTenantLeakCount()));
@@ -109,7 +126,8 @@ public final class SloEvaluator {
                 overall.errorCount(),
                 totalLeaks,
                 rows,
-                violations);
+                violations,
+                warnings);
     }
 
     /**

@@ -16,9 +16,11 @@ public record SloVerdict(
         long totalErrors,
         long totalCrossTenantLeaks,
         List<EndpointSloResult> endpointResults,
-        List<String> violations) {
+        List<String> violations,
+        List<String> warnings) {
 
     public SloVerdict {
+        warnings = warnings == null ? List.of() : List.copyOf(warnings);
         endpointResults = List.copyOf(Objects.requireNonNull(endpointResults, "endpointResults"));
         violations = List.copyOf(Objects.requireNonNull(violations, "violations"));
     }

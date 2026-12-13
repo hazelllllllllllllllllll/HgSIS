@@ -88,6 +88,10 @@ public final class BenchmarkReportWriter {
                 sb.append("- Error ").append(e.getKey()).append(": ").append(e.getValue()).append('\n');
             }
         }
+        if (!v.warnings().isEmpty()) {
+            sb.append("\n## Warnings\n\n");
+            v.warnings().forEach(line -> sb.append("- ").append(line).append('\n'));
+        }
         if (!v.violations().isEmpty()) {
             sb.append("\n## SLO violations\n\n");
             v.violations().forEach(line -> sb.append("- ").append(line).append('\n'));
