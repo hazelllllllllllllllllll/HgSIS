@@ -19,6 +19,14 @@ import java.util.regex.Pattern;
  * until it has been run.
  *
  * <p>Everything interpolated is validated by a strict pattern first, so no value ever needs escaping.
+ *
+ * <p><b>Not yet loaded by a real IIS.</b> The tests prove the document is well-formed and carries the
+ * header, buffering and WebSocket settings; they cannot prove IIS accepts it. Microsoft documents
+ * {@code <webSocket>} as configurable at site and application level, but its documentation does not say
+ * whether ARR's {@code <proxy>} section may appear in a site {@code web.config}. If a server locks it, IIS
+ * answers 500.19; the server-wide equivalents in {@link #generateServerSettingsScript()} then carry the
+ * settings, and the two {@code <proxy>} elements here should be removed. Try it on a Windows Server with
+ * URL Rewrite and ARR installed before an installer ships it.
  */
 public final class IisConfigGenerator {
 
