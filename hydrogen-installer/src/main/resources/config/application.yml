@@ -1,0 +1,20 @@
+# C:\ProgramData\HydrogenSIS\config\application.yml, as a fresh install leaves it.
+#
+# This file belongs to you from now on: upgrades and repairs never overwrite it, and uninstalling leaves
+# it behind. Only Administrators and SYSTEM can read this folder.
+#
+# A fresh server has no database yet, so it starts in first-run setup: every page but /setup answers 404.
+#   1. Open https://<this server>/setup (or http://localhost:8080/setup).
+#   2. Paste the token from C:\ProgramData\HydrogenSIS\setup-token.txt.
+#   3. Test the database, initialize, and copy the hydrogen.tenancy lines the wizard prints into this file.
+#   4. Restart the service: Restart-Service HydrogenSisService
+# Setup then closes for good. application.example.yml beside this file lists every other setting.
+#
+# The database password belongs in this file (or, better, no password at all: Windows Integrated Auth
+# with a gMSA). This folder is closed to ordinary users. Never pass a password to msiexec, which logs its
+# properties in plain text, and never put one in HydrogenSisService.xml or a machine-wide environment
+# variable, both of which every local user can read.
+
+hydrogen:
+  setup:
+    enabled: true

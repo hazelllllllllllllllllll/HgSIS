@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  WinSW v2.12.0 descriptor for the HydrogenSisService Windows Service.
+
+  The .msi installs this file as C:\Program Files\HydrogenSIS\HydrogenSisService.xml, next to
+  HydrogenSisService.exe (WinSW finds its descriptor by the exe's own base name). The service itself is
+  registered by the .msi (ServiceInstall), not by "HydrogenSisService.exe install", so the Service Control
+  Manager's start mode and failure recovery come from HydrogenSIS.wxs; startmode and onfailure below say
+  the same thing for anyone who reinstalls the service with WinSW by hand.
+
+  %BASE% is the folder holding the exe. %ProgramData% is normally C:\ProgramData.
+
+  The two env values are rewritten at install time from the ROLES and PORT msiexec properties. Values
+  set here beat the same settings in application.yml, so change them by running the .msi again with new
+  ROLES= or PORT= rather than by editing application.yml. Never put a password in this file: it is
+  readable by every local user.
+-->
+<service>
+  <id>HydrogenSisService</id>
+  <name>Hydrogen SIS</name>
+  <description>Hydrogen student information system (web, worker and reporting roles as configured).</description>
+
+  <executable>%BASE%\runtime\bin\java.exe</executable>
+  <arguments>-Xms512m -XX:MaxRAMPercentage=60 -XX:+ExitOnOutOfMemoryError -Dfile.encoding=UTF-8 -Djava.library.path="%BASE%\bin" -jar "%BASE%\app\hydrogen-app.jar" --spring.config.additional-location="file:%ProgramData%\HydrogenSIS\config\"</arguments>
+  <workingdirectory>%ProgramData%\HydrogenSIS</workingdirectory>
+
+  <env name="HYDROGEN_ROLES" value="all"/>
+  <env name="SERVER_PORT" value="8080"/>
+
+  <startmode>Automatic</startmode>
+  <onfailure action="restart" delay="10 sec"/>
+  <onfailure action="restart" delay="30 sec"/>
+  <onfailure action="restart" delay="60 sec"/>
+  <resetfailure>1 hour</resetfailure>
+  <stoptimeout>30 sec</stoptimeout>
+
+  <logpath>%ProgramData%\HydrogenSIS\logs</logpath>
+  <log mode="roll-by-size">
+    <sizeThreshold>10240</sizeThreshold>
+    <keepFiles>8</keepFiles>
+  </log>
+</service>

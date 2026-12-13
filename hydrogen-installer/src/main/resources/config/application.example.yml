@@ -1,0 +1,89 @@
+# C:\ProgramData\HydrogenSIS\config\application.example.yml
+#
+# Every setting an operator usually changes, with safe values. Hydrogen never reads this file; copy the parts
+# you need into application.yml beside it and restart the service (Restart-Service HydrogenSisService).
+# Upgrades replace this file, so it always describes the installed version. They never touch application.yml.
+#
+# ${NAME} reads another setting or an environment variable. A password may also be typed in application.yml
+# itself, because this folder is closed to everyone but Administrators and SYSTEM. Never pass a password to
+# msiexec (Windows Installer logs its properties in plain text).
+
+hydrogen:
+  # Which jobs this server does: all, or a comma-separated subset of web, worker, voice, reporting, hub.
+  # Set by the installer's ROLES property, which wins over this line; change it by running the .msi again.
+  roles: all
+
+  setup:
+    # The first-run wizard at /setup. Leave it on until setup finishes; it then closes itself for good
+    # (it writes setup.lock beside the token), so turning it off afterwards is tidiness, not security.
+    enabled: false
+    # Blank means C:\ProgramData\HydrogenSIS\setup-token.txt.
+    token-file:
+
+  db:
+    # The most connections all district pools on this server may open between them, and each district's share.
+    max-total-connections: 20
+    per-district-max-pool-size: 4
+
+  proxy:
+    # Peers allowed to set X-Forwarded-Host. Loopback covers IIS on this same server; add the address of a
+    # load balancer or a separate IIS box if there is one.
+    trusted-cidrs: 127.0.0.1/32,::1/128
+
+  # Where the district database(s) are. The /setup wizard prints the lines for this section.
+  tenancy:
+    mode: single               # one district, no control database
+    single:
+      slug: lincoln            # lowercase letters, digits and hyphens
+      display-name: Lincoln Public Schools
+      hostnames: sis.lincoln.example
+      # integratedSecurity=true uses the service account (LocalSystem or a gMSA) and needs no password;
+      # the matching mssql-jdbc_auth DLL ships in C:\Program Files\HydrogenSIS\bin.
+      jdbc-url: jdbc:sqlserver://db.internal:1433;databaseName=lincoln;encrypt=true
+      # replica-jdbc-url: jdbc:sqlserver://replica.internal:1433;databaseName=lincoln;encrypt=true
+      username: hydrogen_runtime   # db_datareader + db_datawriter + IMPERSONATE on sis_query; never db_owner
+      password: ${HYDROGEN_DB_PASSWORD}
+      # allow-any-host: false  # true accepts any Host header; leave off unless you mean it
+
+  # tenancy:
+  #   mode: multi                # many districts, listed in the control database
+  #   multi:
+  #     control:
+  #       jdbc-url: jdbc:sqlserver://db.internal:1433;databaseName=hydrogen_control;encrypt=true
+  #       username: hydrogen_control
+  #       password: ${HYDROGEN_CONTROL_DB_PASSWORD}
+  #     ops:
+  #       jdbc-url: jdbc:sqlserver://db.internal:1433;databaseName=hydrogen_ops;encrypt=true
+  #       username: hydrogen_ops
+  #       password: ${HYDROGEN_OPS_DB_PASSWORD}
+  #     registry-cache-ttl: 30s  # how long a new or suspended district can take to be noticed
+
+server:
+  # Set by the installer's PORT property, which wins over this line; change it by running the .msi again.
+  port: 8080
+  # Behind IIS on this same server, listen on loopback only so nobody can go around IIS.
+  # address: 127.0.0.1
+
+# Native TLS without IIS: uncomment one bundle and name it under server.ssl. A bundle with reload-on-update
+# picks up a renewed certificate without a restart.
+#
+# server:
+#   ssl:
+#     bundle: hydrogen
+#   port: 8443
+#
+# spring:
+#   ssl:
+#     bundle:
+#       pem:
+#         hydrogen:
+#           reload-on-update: true
+#           keystore:
+#             certificate: file:C:/ProgramData/HydrogenSIS/tls/sis.crt
+#             private-key: file:C:/ProgramData/HydrogenSIS/tls/sis.key
+#       # jks:                   # or a PKCS12 file instead of PEM
+#       #   hydrogen:
+#       #     keystore:
+#       #       location: file:C:/ProgramData/HydrogenSIS/tls/sis.p12
+#       #       password: ${HYDROGEN_TLS_KEYSTORE_PASSWORD}
+#       #       type: PKCS12

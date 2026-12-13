@@ -1,0 +1,36 @@
+# The Java modules jlink puts in the runtime the .msi ships (C:\Program Files\HydrogenSIS\runtime).
+#
+# One module per line; '#' starts a comment. A 'windows:' prefix means the module exists only in Windows
+# JDKs and is added only when the runtime is linked on Windows. jlink adds every module these require on
+# its own, so this lists only what Hydrogen's code and libraries use directly.
+#
+# InstallerArtifactsTest links this list with the build JDK's real jlink and boots hydrogen-app.jar on the
+# result, so a missing module fails the build rather than a district's first start.
+
+java.base
+java.desktop            # java.beans, used by Spring's bean binding
+java.instrument         # -javaagent, for districts that attach an APM agent
+java.logging            # java.util.logging, bridged into Logback
+java.management         # JMX: HikariCP, Tomcat and Spring Boot register MBeans
+java.naming             # JNDI: Tomcat, Logback and the SQL Server driver look names up
+java.net.http           # java.net.http.HttpClient for outbound webhooks and AI providers
+java.security.jgss      # Kerberos (authenticationScheme=JavaKerberos) to SQL Server
+java.security.sasl
+java.sql                # JDBC
+java.transaction.xa
+java.xml                # Logback configuration, XML parsing in the SQL Server driver
+jdk.charsets            # Windows code pages for non-Unicode SQL Server collations
+jdk.crypto.ec           # elliptic-curve TLS (an empty shim on recent JDKs, kept for older 25.x builds)
+jdk.jcmd                # jcmd, for thread dumps and JFR on a live server
+jdk.jfr
+jdk.localedata          # dates and numbers in families' own languages
+jdk.management          # com.sun.management: heap and CPU figures for System Info
+jdk.management.jfr
+jdk.naming.dns          # DNS SRV lookups for Kerberos realms
+jdk.net                 # extended socket options (keep-alive tuning)
+jdk.security.auth       # Krb5LoginModule, for Windows Integrated Auth and gMSA
+jdk.security.jgss
+jdk.unsupported         # sun.misc.Unsafe, used by several libraries
+jdk.zipfs               # reading signed plugin JARs
+
+windows:jdk.crypto.mscapi   # the Windows certificate store (Windows-MY / Windows-ROOT) for TLS
