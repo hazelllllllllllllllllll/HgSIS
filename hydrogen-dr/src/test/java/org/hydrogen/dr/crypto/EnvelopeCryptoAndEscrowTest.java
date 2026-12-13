@@ -266,6 +266,32 @@ class EnvelopeCryptoAndEscrowTest {
     }
 
     @Test
+    void truncatedOrMalformedSharesFailCleanlyInsteadOfCrashingRecovery() {
+        SplitCustodyEscrow.Issued issued = SplitCustodyEscrow.issue("district-a", List.of("superintendent", "isd-resa"));
+        String encoded = issued.shares().get(0).encode();
+        String[] parts = encoded.split(":", -1);
+        // Drop characters from the share, the commitment and the tag in turn.
+        for (int field : new int[] {5, 6, 7}) {
+            String[] cut = parts.clone();
+            cut[field] = cut[field].substring(0, cut[field].length() - 4);
+            assertThatThrownBy(() -> EscrowShare.parse(String.join(":", cut)))
+                    .as("field %d truncated", field).isInstanceOf(EnvelopeCryptoException.class);
+        }
+        String[] empty = parts.clone();
+        empty[6] = "";
+        assertThatThrownBy(() -> EscrowShare.parse(String.join(":", empty))).isInstanceOf(EnvelopeCryptoException.class);
+        // Whole-string truncation and a bad escrow id / slug.
+        assertThatThrownBy(() -> EscrowShare.parse(encoded.substring(0, encoded.length() - 10)))
+                .isInstanceOf(EnvelopeCryptoException.class);
+        String[] badId = parts.clone();
+        badId[2] = "xyz";
+        assertThatThrownBy(() -> EscrowShare.parse(String.join(":", badId))).isInstanceOf(EnvelopeCryptoException.class);
+        // verify() on whatever parses is a boolean, never an unchecked crash.
+        assertThat(SplitCustodyEscrow.verify(List.of(EscrowShare.parse(encoded), EscrowShare.parse(encoded)))).isFalse();
+        issued.close();
+    }
+
+    @Test
     void sharesFromDifferentEscrowsOrDistrictsDoNotCombine() {
         try (SplitCustodyEscrow.Issued one = SplitCustodyEscrow.issue("district-a", List.of("superintendent", "isd-resa"));
                 SplitCustodyEscrow.Issued two = SplitCustodyEscrow.issue("district-a", List.of("superintendent", "isd-resa"));
@@ -323,7 +349,14 @@ class EnvelopeCryptoAndEscrowTest {
 
         KeyEncryptionKey kek = KeyEncryptionKey.generate("kek-v1");
         kek.destroy();
-        assertThat(kek.sameKeyMaterial(new KeyEncryptionKey("kek-v2", new byte[32]))).isTrue(); // key is all zeros now
+        // A destroyed KEK must refuse to work, not silently act as an all-zero key.
+        assertThat(kek.isDestroyed()).isTrue();
+        assertThat(kek.toString()).contains("destroyed");
+        DistrictEnvelopeCipher dead = new DistrictEnvelopeCipher(KeyRing.of(kek));
+        assertThatThrownBy(() -> dead.generateDek("district-a", "p")).isInstanceOf(EnvelopeCryptoException.class)
+                .hasMessageContaining("destroyed");
+        assertThatThrownBy(() -> kek.sameKeyMaterial(new KeyEncryptionKey("kek-v2", new byte[32])))
+                .isInstanceOf(EnvelopeCryptoException.class);
     }
 
     // ---- redaction ---------------------------------------------------------------------------

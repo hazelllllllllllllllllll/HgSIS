@@ -19,6 +19,9 @@ public final class EscrowShare {
 
     static final String MAGIC = "HYD-ESCROW-1";
     private static final Pattern LABEL = Pattern.compile("[a-z0-9][a-z0-9-]{0,31}");
+    private static final Pattern SLUG = Pattern.compile("[a-z0-9][a-z0-9-]{0,62}");
+    private static final Pattern ESCROW_ID = Pattern.compile("[0-9a-f]{16}");
+    private static final int PART_BYTES = 32;
     private static final Base64.Encoder B64 = Base64.getUrlEncoder().withoutPadding();
 
     private final String districtSlug;
@@ -32,6 +35,16 @@ public final class EscrowShare {
 
     EscrowShare(String districtSlug, String escrowId, int index, int total, String custodian,
             byte[] share, byte[] commitment, byte[] tag) {
+        if (districtSlug == null || !SLUG.matcher(districtSlug).matches()
+                || escrowId == null || !ESCROW_ID.matcher(escrowId).matches()) {
+            throw new EnvelopeCryptoException("Malformed escrow share");
+        }
+        if (share == null || share.length != PART_BYTES
+                || commitment == null || commitment.length != PART_BYTES
+                || tag == null || tag.length != PART_BYTES) {
+            // A share that lost characters in transit must fail cleanly here, never later inside XOR.
+            throw new EnvelopeCryptoException("Malformed escrow share: wrong length");
+        }
         if (custodian == null || !LABEL.matcher(custodian).matches()) {
             throw new EnvelopeCryptoException("Custodian label must be lowercase letters, digits and hyphens");
         }

@@ -53,9 +53,13 @@ class DistrictBackupRehearsalTest {
         for (String file : BACKUP_FILES) {
             deleteBackupFile(file);
         }
-        EXTRA_DATABASES.forEach(SharedSqlServer::dropDatabaseQuietly);
+        List<String> extras = List.copyOf(EXTRA_DATABASES);
+        extras.forEach(SharedSqlServer::dropDatabaseQuietly);
         SharedSqlServer.dropDatabaseQuietly(source);
         SharedSqlServer.dropDatabaseQuietly(sibling);
+        for (String extra : extras) {
+            assertThat(databasesLike(extra)).as("leftover test database " + extra).isEmpty();
+        }
         // No database of ours, including any rehearsal database named after the source, may survive.
         assertThat(databasesLike("%" + source + "%")).isEmpty();
         assertThat(databasesLike("%" + sibling + "%")).isEmpty();
@@ -138,6 +142,32 @@ class DistrictBackupRehearsalTest {
         assertThat(json).doesNotContain(SharedSqlServer.password()).doesNotContain("jdbc:");
 
         // Dispose of the backup on the server host, and prove it is gone.
+        deleteBackupFile(report.backupPath());
+        assertThat(fileExists(report.backupPath())).isFalse();
+    }
+
+    @Test
+    void theRehearsalDatabaseIsStillDroppedWhenAFailureHitsAfterARealRestore() throws Exception {
+        // Fail the moment the service opens the restored database (the sis_query isolation step), i.e.
+        // after the backup, VERIFYONLY and a real RESTORE have all succeeded.
+        ConnectionFactory failsOnRestored = database -> {
+            if (database != null && database.startsWith("rh_")) {
+                throw new SQLException("simulated failure opening the rehearsal database");
+            }
+            return connections().open(database);
+        };
+
+        DrRehearsalReport report = new DistrictBackupRehearsalService(failsOnRestored, RehearsalOptions.defaults())
+                .rehearse(source);
+        BACKUP_FILES.add(report.backupPath());
+
+        assertThat(report.status()).isEqualTo(Status.FAILED);
+        assertThat(report.check("restore-isolated").outcome()).isEqualTo(Outcome.PASS); // the restore really ran
+        assertThat(report.check("rehearsal-aborted").detail()).contains("simulated failure");
+        assertThat(report.check("rehearsal-dropped").outcome()).isEqualTo(Outcome.PASS);
+        assertThat(report.rehearsalDatabaseDropped()).isTrue();
+        assertThat(databasesLike(report.rehearsalDatabase())).isEmpty();
+        assertThat(databasesLike("rh[_]%" + source)).isEmpty();
         deleteBackupFile(report.backupPath());
         assertThat(fileExists(report.backupPath())).isFalse();
     }

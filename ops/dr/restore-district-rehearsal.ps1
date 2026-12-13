@@ -23,6 +23,7 @@ param(
     [Parameter(Mandatory)] [string] $BackupFile,
     [string] $RehearsalDatabase,
     [pscredential] $Credential,
+    [switch] $TrustServerCertificate,
     [int] $CommandTimeoutSeconds = 3600
 )
 
@@ -53,6 +54,7 @@ function New-SqlConnection([string] $InitialCatalog) {
     $b['Data Source'] = $ServerInstance
     $b['Initial Catalog'] = $InitialCatalog
     $b['Encrypt'] = $true
+    if ($TrustServerCertificate) { $b['TrustServerCertificate'] = $true }
     $b['Application Name'] = 'hydrogen-dr-restore-rehearsal'
     if ($Credential) {
         $b['User ID'] = $Credential.UserName

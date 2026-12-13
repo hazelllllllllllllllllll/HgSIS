@@ -18,6 +18,7 @@ public final class KeyEncryptionKey {
 
     private final String version;
     private final byte[] key;
+    private volatile boolean destroyed;
 
     /** Copies {@code keyBytes}; the caller keeps (and should wipe) its own buffer. */
     public KeyEncryptionKey(String version, byte[] keyBytes) {
@@ -57,22 +58,39 @@ public final class KeyEncryptionKey {
     }
 
     SecretKeySpec asSecretKey() {
+        requireUsable();
         return new SecretKeySpec(key, "AES");
     }
 
     /** True when both keys hold the same bytes; constant-time in the key content. */
     public boolean sameKeyMaterial(KeyEncryptionKey other) {
-        return other != null && MessageDigest.isEqual(key, other.key);
+        if (other == null) {
+            return false;
+        }
+        requireUsable();
+        other.requireUsable();
+        return MessageDigest.isEqual(key, other.key);
     }
 
     /** Wipes the raw bytes. The key is unusable afterwards. */
     public void destroy() {
+        destroyed = true;
         KeyMaterialZeroizer.wipe(key);
+    }
+
+    public boolean isDestroyed() {
+        return destroyed;
+    }
+
+    private void requireUsable() {
+        if (destroyed) {
+            throw new EnvelopeCryptoException("KEK " + version + " has been destroyed");
+        }
     }
 
     @Override
     public String toString() {
-        return "KeyEncryptionKey[version=" + version + ", key=<redacted>]";
+        return "KeyEncryptionKey[version=" + version + (destroyed ? ", destroyed" : "") + ", key=<redacted>]";
     }
 
     /** Identity-by-version only; key bytes are never part of equality or hashing. */

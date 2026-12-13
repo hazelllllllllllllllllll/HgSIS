@@ -36,7 +36,9 @@ import org.hydrogen.dr.sqlserver.DrRehearsalReport.Status;
  *   <li>{@code COPY_ONLY} means the production differential and log backup chain is never reset. The
  *       service checks msdb and the source's {@code differential_base_lsn} to prove it.</li>
  *   <li>The restore never uses {@code REPLACE}, never targets the source name, and refuses a rehearsal
- *       name that already exists. Only a database this run itself created is ever dropped.</li>
+ *       name that already exists. The database is dropped only after this run's restore completed, or if
+ *       it is stuck in RESTORING from this run's failed restore; an ONLINE database this run did not
+ *       restore is left alone (random 32-bit name suffix makes a name collision very unlikely).</li>
  *   <li>The service does not delete the {@code .bak}; it lives on the SQL Server host, so the caller
  *       (script or test) disposes of {@link DrRehearsalReport#backupPath()} per its retention policy.</li>
  * </ul>
@@ -93,7 +95,9 @@ public final class DistrictBackupRehearsalService {
         BackupInfo backupInfo = null;
         String backupPath = null;
         boolean createdRehearsal = false;
+        boolean restoreCompleted = false;
         boolean dropped = false;
+        boolean dropRefused = false;
 
         try (Connection server = connections.open(null)) {
             server.setAutoCommit(true); // BACKUP and RESTORE are refused inside a transaction.
@@ -134,6 +138,7 @@ public final class DistrictBackupRehearsalService {
 
                 createdRehearsal = true; // from here the finally block owns dropping it
                 restore(server, rehearsalDatabase, backupPath, fileList, paths);
+                restoreCompleted = true;
                 checks.add(new Check("restore-isolated", Outcome.PASS,
                         "restored as " + rehearsalDatabase + " with MOVE and RECOVERY, no REPLACE"));
 
@@ -142,7 +147,11 @@ public final class DistrictBackupRehearsalService {
                 checks.add(new Check("rehearsal-aborted", Outcome.FAIL, describe(e)));
             } finally {
                 if (createdRehearsal) {
-                    dropped = dropQuietly(server, rehearsalDatabase);
+                    // A failed restore leaves either nothing or a database in RESTORING. If it is ONLINE
+                    // anyway, something else created that name after our existence check: leave it alone.
+                    DropOutcome outcome = dropQuietly(server, rehearsalDatabase, restoreCompleted);
+                    dropped = outcome == DropOutcome.DROPPED;
+                    dropRefused = outcome == DropOutcome.NOT_OURS;
                 }
             }
         } catch (SQLException e) {
@@ -150,8 +159,10 @@ public final class DistrictBackupRehearsalService {
         }
 
         if (createdRehearsal) {
-            checks.add(new Check("rehearsal-dropped", dropped ? Outcome.PASS : Outcome.FAIL,
-                    dropped ? rehearsalDatabase + " dropped" : rehearsalDatabase + " could not be dropped; drop it manually"));
+            String detail = dropped ? rehearsalDatabase + " dropped"
+                    : dropRefused ? rehearsalDatabase + " is online but this run's restore did not create it; left untouched"
+                    : rehearsalDatabase + " could not be dropped; drop it manually";
+            checks.add(new Check("rehearsal-dropped", dropped ? Outcome.PASS : Outcome.FAIL, detail));
         }
 
         Instant finished = Instant.now();
@@ -159,7 +170,7 @@ public final class DistrictBackupRehearsalService {
         boolean anyWarn = checks.stream().anyMatch(c -> c.outcome() == Outcome.WARN);
         Status status = anyFail ? Status.FAILED : anyWarn ? Status.PASSED_WITH_WARNINGS : Status.PASSED;
         return new DrRehearsalReport(districtDatabase, rehearsalDatabase, backupPath, status,
-                !createdRehearsal || dropped, started, finished,
+                !createdRehearsal || dropped || dropRefused, started, finished,
                 finished.toEpochMilli() - started.toEpochMilli(), backupInfo, List.copyOf(files), List.copyOf(checks));
     }
 
@@ -379,12 +390,21 @@ public final class DistrictBackupRehearsalService {
         return path;
     }
 
-    /** Never throws: a failed drop is reported, not allowed to mask the real result. */
-    private boolean dropQuietly(Connection server, String db) {
+    private enum DropOutcome { DROPPED, NOT_OURS, FAILED }
+
+    /**
+     * Never throws: a failed drop is reported, not allowed to mask the real result. After a failed
+     * restore only a database stuck in RESTORING (our partial restore) is dropped.
+     */
+    private DropOutcome dropQuietly(Connection server, String db, boolean restoreCompleted) {
         try {
             requireAllowedName(db, "rehearsalDatabase");
-            if (!databaseExists(server, db)) {
-                return true;
+            String state = databaseState(server, db);
+            if (state == null) {
+                return DropOutcome.DROPPED;
+            }
+            if (!restoreCompleted && !"RESTORING".equals(state)) {
+                return DropOutcome.NOT_OURS;
             }
             try (Statement s = server.createStatement()) {
                 try {
@@ -394,9 +414,18 @@ public final class DistrictBackupRehearsalService {
                 }
                 s.execute("DROP DATABASE " + quote(db));
             }
-            return !databaseExists(server, db);
+            return databaseExists(server, db) ? DropOutcome.FAILED : DropOutcome.DROPPED;
         } catch (SQLException | RuntimeException e) {
-            return false;
+            return DropOutcome.FAILED;
+        }
+    }
+
+    private String databaseState(Connection server, String db) throws SQLException {
+        try (PreparedStatement ps = server.prepareStatement("SELECT state_desc FROM sys.databases WHERE name = ?")) {
+            ps.setString(1, db);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next() ? rs.getString(1) : null;
+            }
         }
     }
 
