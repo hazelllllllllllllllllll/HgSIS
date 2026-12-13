@@ -5,6 +5,8 @@ import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
 import java.sql.Types;
+import java.util.ArrayDeque;
+import java.util.Deque;
 import java.util.Objects;
 import javax.sql.DataSource;
 import org.springframework.jdbc.datasource.DataSourceUtils;
@@ -35,6 +37,10 @@ import org.springframework.jdbc.datasource.DataSourceUtils;
  * <p>Inside a Spring-managed transaction the work runs on the transaction's connection, and the actor is
  * cleared as soon as the work returns; triggers fire per statement, so every write made inside the work is
  * already recorded with the actor. Writes made in the same transaction after the work returns have no actor.
+ *
+ * <p>Nesting: a call made inside another call's work on the same connection (only possible inside one Spring
+ * transaction) restores the outer call's actor when it returns, not {@code NULL}; only the outermost call
+ * clears it. Outside a transaction a nested call borrows a second connection, so on a small pool it waits.
  */
 public final class ActorContextConnection {
 
@@ -56,6 +62,11 @@ public final class ActorContextConnection {
         void doInConnection(Connection connection) throws SQLException;
     }
 
+    /** The calls running on this thread, innermost last, so a nested call can restore its outer actor. */
+    private static final ThreadLocal<Deque<Frame>> FRAMES = ThreadLocal.withInitial(ArrayDeque::new);
+
+    private record Frame(Connection connection, long actorUserId) {}
+
     private final DataSource dataSource;
 
     public ActorContextConnection(DataSource dataSource) {
@@ -71,6 +82,11 @@ public final class ActorContextConnection {
 
         Connection connection = DataSourceUtils.getConnection(dataSource);
         boolean transactional = DataSourceUtils.isConnectionTransactional(connection, dataSource);
+        Deque<Frame> frames = FRAMES.get();
+        Frame outer = frames.peekLast();
+        Long restoreTo = outer != null && outer.connection() == connection ? outer.actorUserId() : null;
+        Frame frame = new Frame(connection, actorUserId);
+        frames.addLast(frame);
         Throwable workFailure = null;
         try {
             setActor(connection, actorUserId);
@@ -79,7 +95,11 @@ public final class ActorContextConnection {
             workFailure = t;
             throw t;
         } finally {
-            SQLException clearFailure = reset(connection, transactional, workFailure);
+            frames.removeLastOccurrence(frame);
+            if (frames.isEmpty()) {
+                FRAMES.remove();
+            }
+            SQLException clearFailure = reset(connection, transactional, workFailure, restoreTo);
             if (clearFailure != null && !transactional) {
                 evict(connection);
             }
@@ -116,16 +136,18 @@ public final class ActorContextConnection {
     }
 
     /**
-     * Rolls back a transaction failed work left open (outside Spring transactions), then clears the actor.
+     * Rolls back a transaction failed work left open (outside Spring transactions), then clears the actor
+     * (or, for a nested call, puts back the outer call's actor).
      * Returns the failure to clear, or null when the session no longer names an actor.
      */
-    private static SQLException reset(Connection connection, boolean transactional, Throwable workFailure) {
+    private static SQLException reset(
+            Connection connection, boolean transactional, Throwable workFailure, Long restoreTo) {
         try {
             if (workFailure != null && !transactional && !connection.getAutoCommit()) {
                 rollbackQuietly(connection, workFailure);
                 connection.setAutoCommit(true);
             }
-            setActor(connection, null);
+            setActor(connection, restoreTo);
             return null;
         } catch (SQLException e) {
             return e;

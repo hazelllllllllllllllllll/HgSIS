@@ -13,6 +13,11 @@ import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import org.flywaydb.core.Flyway;
 import org.hydrogen.core.tenant.TenantDescriptor;
 import org.hydrogen.db.audit.ActorContextConnection;
@@ -20,6 +25,8 @@ import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import org.springframework.jdbc.support.JdbcTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.mssqlserver.MSSQLServerContainer;
@@ -40,6 +47,7 @@ class M1SchemaAndTriggersTest {
     private static final int UNIQUE_CONSTRAINT_VIOLATION = 2627;
     private static final int FTE_OVER_ONE = 51010;
     private static final int NONPUBLIC_FTE_OVER_CAP = 51011;
+    private static final int DEADLOCK_VICTIM = 1205;
 
     @Container
     static final MSSQLServerContainer SQL_SERVER =
@@ -123,6 +131,9 @@ class M1SchemaAndTriggersTest {
         long student = ((Number) scalar(db, "SELECT id FROM dbo.students WHERE sis_id = N'OLD-1'")).longValue();
         execute(db, "INSERT INTO dbo.enrollments (student_id, school_id, start_date) VALUES ("
                 + student + ", " + school + ", '2026-09-01')");
+        long two = ((Number) scalar(db, "SELECT id FROM dbo.students WHERE sis_id = N'OLD-2'")).longValue();
+        execute(db, "INSERT INTO dbo.enrollments (student_id, school_id, start_date) VALUES "
+                + "(" + two + ", " + school + ", '2026-09-03'), (" + two + ", " + school + ", '2026-08-20')");
 
         MIGRATOR.migrateDistrict(district("m1-backfill", db), dataSource(db));
 
@@ -132,6 +143,11 @@ class M1SchemaAndTriggersTest {
         // An M0a enrollment keeps working: a full-time home primary enrollment with no year yet.
         assertThat(scalar(db, "SELECT CONCAT(enrollment_role, ' ', fte, ' ', CAST(is_primary AS INT)) "
                 + "FROM dbo.enrollments WHERE student_id = " + student)).isEqualTo("home 1.00 1");
+        // A student who already had two open enrollments keeps only the earliest as primary.
+        long twice = ((Number) scalar(db, "SELECT id FROM dbo.students WHERE sis_id = N'OLD-2'")).longValue();
+        assertThat(strings(db, "SELECT CONCAT(start_date, ' ', CAST(is_primary AS INT)) FROM dbo.enrollments "
+                + "WHERE student_id = " + twice + " ORDER BY start_date"))
+                .containsExactly("2026-08-20 1", "2026-09-03 0");
     }
 
     // ---- topology, roles, modules ----------------------------------------------------------------
@@ -547,6 +563,78 @@ class M1SchemaAndTriggersTest {
         try (Connection connection = singleConnectionPool.getConnection()) {
             assertThat(sessionActor(connection)).isNull();
             assertThat(connection.getAutoCommit()).isTrue();
+        }
+    }
+
+    @Test
+    void aNestedCallInOneTransactionPutsBackTheOuterActorAndTheOutermostClearsIt() throws SQLException {
+        ActorContextConnection actors = new ActorContextConnection(singleConnectionPool);
+        TransactionTemplate transaction = new TransactionTemplate(new JdbcTransactionManager(singleConnectionPool));
+        long student = newStudent();
+
+        transaction.executeWithoutResult(status -> {
+            try {
+                actors.runAs(50L, outer -> {
+                    actors.runAs(51L, inner -> {
+                        assertThat(inner).isSameAs(outer);
+                        try (Statement sql = inner.createStatement()) {
+                            sql.execute("UPDATE dbo.students SET grade_level = N'10' WHERE id = " + student);
+                        }
+                    });
+                    assertThat(sessionActor(outer)).isEqualTo("50");
+                    try (Statement sql = outer.createStatement()) {
+                        sql.execute("UPDATE dbo.students SET grade_level = N'11' WHERE id = " + student);
+                    }
+                });
+            } catch (SQLException e) {
+                throw new IllegalStateException(e);
+            }
+        });
+
+        try (Connection connection = singleConnectionPool.getConnection()) {
+            assertThat(sessionActor(connection)).isNull();
+        }
+        assertThat(changes("students", student, "UPDATE")).containsExactly(
+                "UPDATE grade_level 09 -> 10 by 51", "UPDATE grade_level 10 -> 11 by 50");
+    }
+
+    @Test
+    void twoTransactionsRacingPastTheFteLimitNeverBothCommit() throws Exception {
+        for (int round = 0; round < 5; round++) {
+            long student = newStudent();
+            CyclicBarrier start = new CyclicBarrier(2);
+            ExecutorService pool = Executors.newFixedThreadPool(2);
+            try {
+                List<Future<Integer>> outcomes = new ArrayList<>();
+                for (boolean primary : new boolean[] {true, false}) {
+                    long school = primary ? schoolOne : schoolTwo;
+                    outcomes.add(pool.submit(() -> {
+                        try (Connection connection = connect(DB); Statement sql = connection.createStatement()) {
+                            connection.setAutoCommit(false);
+                            start.await(10, TimeUnit.SECONDS);
+                            try {
+                                sql.execute(enrollmentInsert(student, school, "0.60", "home", primary));
+                                connection.commit();
+                                return 0;
+                            } catch (SQLException refused) {
+                                connection.rollback();
+                                return refused.getErrorCode();
+                            }
+                        }
+                    }));
+                }
+                List<Integer> codes = new ArrayList<>();
+                for (Future<Integer> outcome : outcomes) {
+                    codes.add(outcome.get(60, TimeUnit.SECONDS));
+                }
+                assertThat(codes).as("round " + round).containsOnlyOnce(0);
+                assertThat(codes.stream().filter(code -> code != 0).toList())
+                        .singleElement().isIn(FTE_OVER_ONE, DEADLOCK_VICTIM);
+                assertThat(((Number) scalar(DB, "SELECT SUM(fte) FROM dbo.enrollments WHERE end_date IS NULL "
+                        + "AND student_id = " + student)).doubleValue()).isEqualTo(0.60);
+            } finally {
+                pool.shutdownNow();
+            }
         }
     }
 

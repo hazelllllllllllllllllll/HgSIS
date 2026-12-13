@@ -194,6 +194,18 @@ ALTER TABLE dbo.enrollments ADD
     CONSTRAINT ck_enrollments_fte CHECK (fte >= 0.00 AND fte <= 1.00),
     CONSTRAINT ck_enrollments_state_fields_json CHECK (ISJSON(state_fields_json) = 1);
 
+-- Existing rows all defaulted to primary. Where a student already has several open enrollments for a year,
+-- the earliest (then lowest id) stays primary and the rest become non-primary, so the index below can be
+-- built. Their FTE is left alone: such a student may already be over 1.00, and the FTE guard will refuse the
+-- next edit to those enrollments until someone fixes the split.
+WITH ranked AS (
+    SELECT is_primary,
+           ROW_NUMBER() OVER (PARTITION BY student_id, school_year_id ORDER BY start_date, id) AS position
+    FROM dbo.enrollments
+    WHERE end_date IS NULL
+)
+UPDATE ranked SET is_primary = 0 WHERE position > 1;
+
 -- At most one open primary enrollment per student and year. (Enrollments with no year count as one year.)
 CREATE UNIQUE INDEX ux_enrollments_one_open_primary
     ON dbo.enrollments (student_id, school_year_id) WHERE is_primary = 1 AND end_date IS NULL;
