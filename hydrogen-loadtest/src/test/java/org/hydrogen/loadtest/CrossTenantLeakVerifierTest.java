@@ -109,4 +109,92 @@ class CrossTenantLeakVerifierTest {
         assertThat(CrossTenantLeakVerifier.containsWord("district-1_x", "district-1")).isFalse();
         assertThat(CrossTenantLeakVerifier.containsWord("\"district-1\"", "district-1")).isTrue();
     }
+
+    // ---- C1: a target name that prefixes or suffixes a sibling must not hide the sibling ----------
+
+    private static SyntheticDistrictPlan namedPlan(String... hosts) {
+        return SyntheticDistrictPlan.generate(LoadTestConfig.builder()
+                .districtHostnames(List.of(hosts)).totalStudents(600).build());
+    }
+
+    @Test
+    void siblingWhoseNameStartsWithTheTargetNameIsStillALeak() {
+        SyntheticDistrictPlan plan = namedPlan("lincoln", "lincoln-park");
+        CrossTenantLeakVerifier v = new CrossTenantLeakVerifier(plan, false);
+        var lincoln = request(plan, 0, EndpointKind.SMART_HOME);
+        var park = request(plan, 1, EndpointKind.SMART_HOME);
+        assertThat(v.check(lincoln, 200, null, "TENANT_MARKER:lincoln-park")).contains("lincoln-park");
+        // reverse direction: lincoln-park's own marker does not name lincoln
+        assertThat(v.check(park, 200, null, "TENANT_MARKER:lincoln-park")).isNull();
+        // the body also carries the target's own marker and host
+        assertThat(v.check(lincoln, 200, null, "TENANT_MARKER:lincoln lincoln TENANT_MARKER:lincoln-park"))
+                .contains("lincoln-park");
+        assertThat(v.check(park, 200, null, "TENANT_MARKER:lincoln-park lincoln-park TENANT_MARKER:lincoln"))
+                .contains("names sibling district lincoln ");
+    }
+
+    @Test
+    void siblingHostnameThatEndsWithTheTargetHostnameIsStillALeak() {
+        SyntheticDistrictPlan plan = namedPlan("d1.example", "xd1.example");
+        CrossTenantLeakVerifier v = new CrossTenantLeakVerifier(plan, false);
+        var d1 = request(plan, 0, EndpointKind.STUDENT_RECORD);
+        var xd1 = request(plan, 1, EndpointKind.STUDENT_RECORD);
+        assertThat(v.check(d1, 200, null, "https://xd1.example/students")).contains("xd1");
+        assertThat(v.check(xd1, 200, null, "https://xd1.example/students")).isNull();
+        assertThat(v.check(d1, 200, null, "TENANT_MARKER:d1 https://d1.example/ https://xd1.example/students"))
+                .contains("xd1");
+        assertThat(v.check(xd1, 200, null, "TENANT_MARKER:xd1 https://xd1.example/ https://d1.example/students"))
+                .contains("sibling district d1 ");
+        assertThat(v.check(d1, 200, headers(Map.of("Location", List.of("https://xd1.example/students/1/record"))), ""))
+                .contains("Header").contains("xd1");
+    }
+
+    // ---- I1: case and encoding ---------------------------------------------------------------------
+
+    @Test
+    void siblingNamesAreMatchedWhateverTheirCase() {
+        SyntheticDistrictPlan plan = namedPlan("lincoln.example", "lincoln-park.example");
+        CrossTenantLeakVerifier v = new CrossTenantLeakVerifier(plan, false);
+        var lincoln = request(plan, 0, EndpointKind.SMART_HOME);
+        assertThat(v.check(lincoln, 200, null, "go to LINCOLN-PARK.example now")).contains("lincoln-park");
+        assertThat(v.check(lincoln, 200, null, "<h1>Lincoln-Park</h1>")).contains("lincoln-park");
+        assertThat(v.check(lincoln, 200, headers(Map.of("Location", List.of("https://Lincoln-Park.Example/x"))), ""))
+                .contains("lincoln-park");
+
+        CrossTenantLeakVerifier t = new CrossTenantLeakVerifier(TWELVE, false);
+        var d1 = request(TWELVE, 0, EndpointKind.SMART_HOME);
+        assertThat(t.check(d1, 200, null, "https://DISTRICT-02.LOCALTEST.ME/home")).contains("district-02");
+        assertThat(t.check(d1, 200, null, "DISTRICT-02")).contains("district-02");
+        assertThat(t.check(d1, 200, null, "District-01 only")).isNull();
+    }
+
+    @Test
+    void encodedSiblingNamesAreDecodedBeforeMatching() {
+        CrossTenantLeakVerifier v = new CrossTenantLeakVerifier(TWELVE, false);
+        var d1 = request(TWELVE, 0, EndpointKind.SMART_HOME);
+        assertThat(v.check(d1, 200, null, "plain district-02")).contains("district-02");
+        assertThat(v.check(d1, 200, null, "<td>district&#45;02</td>")).contains("district-02");
+        assertThat(v.check(d1, 200, null, "<td>district&#x2D;02</td>")).contains("district-02");
+        assertThat(v.check(d1, 200, null, "<td>district&#x2d;02</td>")).contains("district-02");
+        assertThat(v.check(d1, 200, null, "<td>district&hyphen;02</td>")).contains("district-02");
+        assertThat(v.check(d1, 200, null, "<a href=\"https://district-02&period;localtest&period;me/\">")).contains("district-02");
+        assertThat(v.check(d1, 200, null, "/search?q=district%2D02")).contains("district-02");
+        assertThat(v.check(d1, 200, null, "/search?q=district%2d02")).contains("district-02");
+        assertThat(v.check(d1, 200, null, "next=https%3A%2F%2Fdistrict-02.localtest.me%2F")).contains("district-02");
+        assertThat(v.check(d1, 200, null, "{\"d\":\"district\\u002d02\"}")).contains("district-02");
+        assertThat(v.check(d1, 200, null, "{\"d\":\"TENANT_MARKER\\u003adistrict\\u002D02\"}")).contains("district-02");
+        assertThat(v.check(d1, 200, headers(Map.of("Location", List.of("/x?next=district%2D02"))), ""))
+                .contains("Header").contains("district-02");
+        // a stray % or & does not break decoding, and the target's own encoded name is clean
+        assertThat(v.check(d1, 200, null, "100% done & district&#45;01 is fine %zz")).isNull();
+    }
+
+    @Test
+    void hyphenAndUnderscoreAreWordCharactersSoLongerNamesAreDifferentTokens() {
+        CrossTenantLeakVerifier v = new CrossTenantLeakVerifier(TWELVE, false);
+        var d1 = request(TWELVE, 0, EndpointKind.SMART_HOME);
+        assertThat(v.check(d1, 200, null, "district-02-high school")).isNull();
+        assertThat(v.check(d1, 200, null, "district-02_high")).isNull();
+        assertThat(v.check(d1, 200, null, "district-02.high")).contains("district-02");
+    }
 }

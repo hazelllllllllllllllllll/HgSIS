@@ -1,7 +1,9 @@
 package org.hydrogen.loadtest;
 
 import java.net.http.HttpHeaders;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 
@@ -9,10 +11,24 @@ import java.util.Objects;
  * Fail-closed cross-district isolation check run on every response, warm-up included.
  *
  * <p>A response leaks when its body or any header value names a sibling district: its marker
- * ({@code TENANT_MARKER:<slug>}), its hostname, or its slug as a whole word (so
- * {@code district-1} never matches inside {@code district-10}, nor {@code lincoln} inside
- * {@code lincoln-park}). The requested district's own hostname and marker are blanked out first
- * so a hostname such as {@code east.lincoln.example} cannot trip the sibling {@code lincoln}.
+ * ({@code TENANT_MARKER:<slug>}), its hostname, or its slug. Every name is matched as a whole token,
+ * case-insensitively: a hit needs a non-word character (or the start or end of the text) on both
+ * sides, where letters, digits, {@code -} and {@code _} are word characters. So {@code district-1}
+ * never matches inside {@code district-10}, {@code lincoln} never matches inside {@code lincoln-park},
+ * and {@code district-02-high} or {@code district-02_high} is a different token from
+ * {@code district-02}. A {@code .} is not a word character, so a sibling slug or hostname inside a
+ * longer hostname such as {@code district-02.other.example} still counts.
+ *
+ * <p>The requested district's own names are never deleted from the text. A sibling hit is skipped only
+ * when it lies wholly inside a whole-token occurrence of one of the target's own names that is strictly
+ * longer than the hit, so the target {@code east.lincoln.example} does not trip its sibling
+ * {@code lincoln}, while the target {@code lincoln} still sees {@code lincoln-park} and the target
+ * {@code d1.example} still sees {@code xd1.example}.
+ *
+ * <p>Each text is scanned twice: as sent, and as a decoded view in which percent-escapes
+ * ({@code %2D}), HTML character references (named, decimal and hex, such as {@code &#45;},
+ * {@code &#x2D;} and {@code &period;}) and JSON backslash-u escapes ({@code &#92;u002D}) are resolved, repeatedly, so
+ * an encoded sibling name is still found. Offsets are only ever compared within one view.
  *
  * <p>A cross-district probe (one district asked for a sibling's student) leaks when it gets any
  * 2xx answer. With {@code requireOwnMarker}, a 2xx answer to a normal request that does not carry
@@ -75,36 +91,107 @@ public final class CrossTenantLeakVerifier {
         if (text == null || text.isEmpty()) {
             return null;
         }
-        String scrubbed = text.replace(target.markerToken(), " ").replace(target.hostname(), " ");
+        String raw = text.toLowerCase(Locale.ROOT);
+        String found = findSiblingInView(raw, target);
+        if (found != null) {
+            return found;
+        }
+        String decoded = TextDecoding.decode(text).toLowerCase(Locale.ROOT);
+        return decoded.equals(raw) ? null : findSiblingInView(decoded, target);
+    }
+
+    private String findSiblingInView(String view, SyntheticDistrictPlan.SyntheticDistrict target) {
+        List<int[]> targetSpans = null;
         for (SyntheticDistrictPlan.SyntheticDistrict candidate : districts) {
-            if (candidate.districtNumber() != target.districtNumber() && mentions(scrubbed, candidate)) {
-                return candidate.slug();
+            if (candidate.districtNumber() == target.districtNumber()) {
+                continue;
+            }
+            for (String name : namesOf(candidate)) {
+                int from = 0;
+                while (true) {
+                    int idx = indexOfToken(view, name, from);
+                    if (idx < 0) {
+                        break;
+                    }
+                    if (targetSpans == null) {
+                        targetSpans = tokenSpans(view, target);
+                    }
+                    if (!insideLongerSpan(targetSpans, idx, idx + name.length())) {
+                        return candidate.slug();
+                    }
+                    from = idx + 1;
+                }
             }
         }
         return null;
     }
 
+    private static boolean insideLongerSpan(List<int[]> spans, int start, int end) {
+        for (int[] span : spans) {
+            if (span[0] <= start && end <= span[1] && span[1] - span[0] > end - start) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static List<int[]> tokenSpans(String view, SyntheticDistrictPlan.SyntheticDistrict district) {
+        List<int[]> spans = new ArrayList<>();
+        for (String name : namesOf(district)) {
+            int from = 0;
+            while (true) {
+                int idx = indexOfToken(view, name, from);
+                if (idx < 0) {
+                    break;
+                }
+                spans.add(new int[] {idx, idx + name.length()});
+                from = idx + 1;
+            }
+        }
+        return spans;
+    }
+
+    private static List<String> namesOf(SyntheticDistrictPlan.SyntheticDistrict district) {
+        return List.of(
+                district.markerToken().toLowerCase(Locale.ROOT),
+                district.hostname().toLowerCase(Locale.ROOT),
+                district.slug().toLowerCase(Locale.ROOT));
+    }
+
     private static boolean mentions(String text, SyntheticDistrictPlan.SyntheticDistrict district) {
-        return text.contains(district.markerToken())
-                || text.contains(district.hostname())
-                || containsWord(text, district.slug());
+        String raw = text.toLowerCase(Locale.ROOT);
+        String decoded = TextDecoding.decode(text).toLowerCase(Locale.ROOT);
+        for (String name : namesOf(district)) {
+            if (indexOfToken(raw, name, 0) >= 0 || indexOfToken(decoded, name, 0) >= 0) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** True when {@code word} occurs with no letter, digit, '-' or '_' directly on either side. */
     static boolean containsWord(String text, String word) {
-        int from = 0;
+        return indexOfToken(text, word, 0) >= 0;
+    }
+
+    /** Index of the first whole-token occurrence of {@code word} at or after {@code from}, or -1. */
+    static int indexOfToken(String text, String word, int from) {
+        if (word.isEmpty()) {
+            return -1;
+        }
+        int start = from;
         while (true) {
-            int idx = text.indexOf(word, from);
+            int idx = text.indexOf(word, start);
             if (idx < 0) {
-                return false;
+                return -1;
             }
             int after = idx + word.length();
             boolean boundaryBefore = idx == 0 || !isWordChar(text.charAt(idx - 1));
             boolean boundaryAfter = after >= text.length() || !isWordChar(text.charAt(after));
             if (boundaryBefore && boundaryAfter) {
-                return true;
+                return idx;
             }
-            from = idx + 1;
+            start = idx + 1;
         }
     }
 
