@@ -372,4 +372,13 @@ class LoadTestCliTest {
                 "--warmup", "0", "--requests", "4", "--timeout-ms", "1000", "--session-cookie-env", "C"), Map.of("C", "x"));
         assertThat(single.exit()).isEqualTo(LoadTestCli.EXIT_SLO_FAILURE);
     }
+
+    @Test
+    void theBodyCapCanBeSetWithinItsBounds() {
+        assertThat(run(List.of("--offline", "--max-body-bytes", "999999999"), Map.of()).exit())
+                .isEqualTo(LoadTestCli.EXIT_USAGE_ERROR);
+        Run ok = run(with(FAST_OFFLINE, "--max-body-bytes", "65536", "--format", "json"), Map.of());
+        assertThat(ok.exit()).as(ok.err()).isZero();
+        assertThat(JsonMapper.builder().build().readTree(ok.out()).path("config").path("maxBodyBytes").asLong()).isEqualTo(65536);
+    }
 }

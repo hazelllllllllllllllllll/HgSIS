@@ -46,6 +46,8 @@ public final class LatencyHistogram {
         PROBE_INCONCLUSIVE,
         /** A compressed (non-identity Content-Encoding) body, which cannot be leak-checked. */
         UNEXPECTED_ENCODING,
+        /** A body larger than {@code maxBodyBytes}; only the part up to the cap was read and scanned. */
+        BODY_TOO_LARGE,
         TIMEOUT,
         TRANSPORT
     }

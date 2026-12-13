@@ -108,7 +108,8 @@ public record LoadRunResult(
             Map<String, String> expectedLocationPrefixes,
             Map<String, String> pathTemplates,
             String studentIds,
-            boolean offline) {
+            boolean offline,
+            int maxBodyBytes) {
 
         public ConfigSummary {
             districtHostnames = List.copyOf(districtHostnames);
@@ -137,7 +138,8 @@ public record LoadRunResult(
                     LoadTestConfig.pathsByKey(config.expectedLocationPrefixes()),
                     config.pathTemplatesByKey(),
                     config.studentIdSource(),
-                    config.offline());
+                    config.offline(),
+                    config.maxBodyBytes());
         }
     }
 }

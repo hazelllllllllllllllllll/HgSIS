@@ -25,10 +25,12 @@ import java.util.Objects;
  * {@code lincoln}, while the target {@code lincoln} still sees {@code lincoln-park} and the target
  * {@code d1.example} still sees {@code xd1.example}.
  *
- * <p>Each text is scanned twice: as sent, and as a decoded view in which percent-escapes
+ * <p>Each text is scanned as sent and after every decoding pass (at most eight), in which percent-escapes
  * ({@code %2D}), HTML character references (named, decimal and hex, such as {@code &#45;},
  * {@code &#x2D;} and {@code &period;}) and JSON backslash-u escapes ({@code &#92;u002D}) are resolved, repeatedly, so
- * an encoded sibling name is still found. Offsets are only ever compared within one view.
+ * an encoded sibling name is still found, even one only visible half-way through decoding. Offsets
+ * are only ever compared within one view. Text still changing after the last pass cannot be checked,
+ * so it fails closed: it is reported (and counted) as a leak.
  *
  * <p>A cross-district probe (one district asked for a sibling's student) leaks when it gets any
  * 2xx answer. With {@code requireOwnMarker}, a 2xx answer to a normal request that does not carry
@@ -36,6 +38,9 @@ import java.util.Objects;
  * server cannot be shown to have answered for the right district.
  */
 public final class CrossTenantLeakVerifier {
+
+    /** {@link #findSibling} result for text still changing after the last decoding pass. */
+    private static final String UNDECODABLE = "\u0000undecodable";
 
     private final List<SyntheticDistrictPlan.SyntheticDistrict> districts;
     private final boolean requireOwnMarker;
@@ -62,6 +67,9 @@ public final class CrossTenantLeakVerifier {
             for (Map.Entry<String, List<String>> entry : headers.map().entrySet()) {
                 for (String value : entry.getValue()) {
                     String sibling = findSibling(value, target);
+                    if (UNDECODABLE.equals(sibling)) {
+                        return undecodable("Header " + entry.getKey(), target, spec);
+                    }
                     if (sibling != null) {
                         return "Header " + entry.getKey() + " in a " + target.slug() + " response names sibling district "
                                 + sibling + " (" + spec.method() + " " + spec.pathAndQuery() + ")";
@@ -72,6 +80,9 @@ public final class CrossTenantLeakVerifier {
 
         String text = body == null ? "" : body;
         String sibling = findSibling(text, target);
+        if (UNDECODABLE.equals(sibling)) {
+            return undecodable("Body", target, spec);
+        }
         if (sibling != null) {
             return "Body of a " + target.slug() + " response names sibling district " + sibling
                     + " (" + spec.method() + " " + spec.pathAndQuery() + ")";
@@ -91,13 +102,20 @@ public final class CrossTenantLeakVerifier {
         if (text == null || text.isEmpty()) {
             return null;
         }
-        String raw = text.toLowerCase(Locale.ROOT);
-        String found = findSiblingInView(raw, target);
-        if (found != null) {
-            return found;
+        TextDecoding.Views views = TextDecoding.views(text);
+        for (String view : views.texts()) {
+            String found = findSiblingInView(view.toLowerCase(Locale.ROOT), target);
+            if (found != null) {
+                return found;
+            }
         }
-        String decoded = TextDecoding.decode(text).toLowerCase(Locale.ROOT);
-        return decoded.equals(raw) ? null : findSiblingInView(decoded, target);
+        return views.stable() ? null : UNDECODABLE;
+    }
+
+    private static String undecodable(String where, SyntheticDistrictPlan.SyntheticDistrict target,
+            SyntheticDistrictPlan.LoadRequestSpec spec) {
+        return where + " of a " + target.slug() + " response is still changing after " + TextDecoding.MAX_PASSES
+                + " decoding passes, so it cannot be leak-checked (" + spec.method() + " " + spec.pathAndQuery() + ")";
     }
 
     private String findSiblingInView(String view, SyntheticDistrictPlan.SyntheticDistrict target) {
@@ -159,11 +177,12 @@ public final class CrossTenantLeakVerifier {
     }
 
     private static boolean mentions(String text, SyntheticDistrictPlan.SyntheticDistrict district) {
-        String raw = text.toLowerCase(Locale.ROOT);
-        String decoded = TextDecoding.decode(text).toLowerCase(Locale.ROOT);
-        for (String name : namesOf(district)) {
-            if (indexOfToken(raw, name, 0) >= 0 || indexOfToken(decoded, name, 0) >= 0) {
-                return true;
+        for (String view : TextDecoding.views(text).texts()) {
+            String lower = view.toLowerCase(Locale.ROOT);
+            for (String name : namesOf(district)) {
+                if (indexOfToken(lower, name, 0) >= 0) {
+                    return true;
+                }
             }
         }
         return false;

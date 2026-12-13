@@ -42,6 +42,7 @@ public record LoadTestConfig(
         double maxErrorRate,
         Map<String, List<Long>> studentIdFixtures,
         boolean allowExpectErrorStatus,
+        int maxBodyBytes,
         boolean requireOwnMarker,
         boolean failFastOnLeak,
         boolean offline,
@@ -54,6 +55,9 @@ public record LoadTestConfig(
     /** Measured requests; every one keeps an exact latency sample, so this bounds memory (~32 MB). */
     public static final int MAX_MEASURED_REQUESTS = 2_000_000;
     public static final int MAX_WARMUP_REQUESTS = 1_000_000;
+    public static final int DEFAULT_MAX_BODY_BYTES = 2 * 1024 * 1024;
+    public static final int MIN_BODY_BYTES_LIMIT = 1_024;
+    public static final int MAX_BODY_BYTES_LIMIT = 64 * 1024 * 1024;
     public static final URI DEFAULT_BASE_URI = URI.create("http://127.0.0.1:8080");
     public static final int DEFAULT_DISTRICT_COUNT = 20;
     public static final int DEFAULT_TOTAL_STUDENTS = 50_000;
@@ -131,6 +135,10 @@ public record LoadTestConfig(
         }
         if (measuredRequests < 1) {
             throw new IllegalArgumentException("measuredRequests must be >= 1, got " + measuredRequests);
+        }
+        if (maxBodyBytes < MIN_BODY_BYTES_LIMIT || maxBodyBytes > MAX_BODY_BYTES_LIMIT) {
+            throw new IllegalArgumentException("maxBodyBytes must be between " + MIN_BODY_BYTES_LIMIT + " and "
+                    + MAX_BODY_BYTES_LIMIT + ", got " + maxBodyBytes);
         }
         requirePositive(maxDuration, "maxDuration");
         requirePositive(requestTimeout, "requestTimeout");
@@ -269,7 +277,7 @@ public record LoadTestConfig(
         return new LoadTestConfig(newBaseUri, districtHostnames, districtCount, totalStudents, concurrency,
                 warmupRequests, measuredRequests, maxDuration, requestTimeout, maxRequestsPerSecond, seed,
                 hostRoutingMode, p95BudgetsMs, p99BudgetsMs, pathTemplates, expectedStatuses, expectedLocationPrefixes,
-                maxErrorRate, studentIdFixtures, allowExpectErrorStatus, requireOwnMarker,
+                maxErrorRate, studentIdFixtures, allowExpectErrorStatus, maxBodyBytes, requireOwnMarker,
                 failFastOnLeak, offline, credentials, districtCredentials);
     }
 
@@ -519,6 +527,7 @@ public record LoadTestConfig(
         private double maxErrorRate;
         private Map<String, List<Long>> studentIdFixtures = Map.of();
         private boolean allowExpectErrorStatus;
+        private int maxBodyBytes = DEFAULT_MAX_BODY_BYTES;
         private boolean requireOwnMarker;
         private boolean failFastOnLeak = true;
         private boolean offline;
@@ -648,6 +657,12 @@ public record LoadTestConfig(
             return this;
         }
 
+        /** The largest response body read; a larger one is a {@code BODY_TOO_LARGE} error. */
+        public Builder maxBodyBytes(int value) {
+            this.maxBodyBytes = value;
+            return this;
+        }
+
         public Builder maxErrorRate(double value) {
             this.maxErrorRate = value;
             return this;
@@ -684,7 +699,7 @@ public record LoadTestConfig(
             return new LoadTestConfig(baseUri, districtHostnames, districtCount, totalStudents, concurrency,
                     warmupRequests, measuredRequests, maxDuration, requestTimeout, maxRequestsPerSecond, seed,
                     hostRoutingMode, p95BudgetsMs, p99BudgetsMs, pathTemplates, expectedStatuses, expectedLocationPrefixes,
-                maxErrorRate, studentIdFixtures, allowExpectErrorStatus, requireOwnMarker,
+                maxErrorRate, studentIdFixtures, allowExpectErrorStatus, maxBodyBytes, requireOwnMarker,
                     failFastOnLeak, offline, credentials, districtCredentials);
         }
     }

@@ -197,4 +197,33 @@ class CrossTenantLeakVerifierTest {
         assertThat(v.check(d1, 200, null, "district-02_high")).isNull();
         assertThat(v.check(d1, 200, null, "district-02.high")).contains("district-02");
     }
+
+    @Test
+    void aHugeRunOfAmpersandsScansInLinearTime() {
+        CrossTenantLeakVerifier v = new CrossTenantLeakVerifier(TWELVE, false);
+        var d1 = request(TWELVE, 0, EndpointKind.SMART_HOME);
+        String body = "&".repeat(400 * 1024);
+        v.check(d1, 200, null, body); // warm the JIT
+        long start = System.nanoTime();
+        assertThat(v.check(d1, 200, null, body)).isNull();
+        long millis = (System.nanoTime() - start) / 1_000_000L;
+        assertThat(millis).as("scan time for a 400 KB all-& body").isLessThan(100L);
+    }
+
+    @Test
+    void everyIntermediateDecodingPassIsScanned() {
+        CrossTenantLeakVerifier v = new CrossTenantLeakVerifier(TWELVE, false);
+        var d1 = request(TWELVE, 0, EndpointKind.SMART_HOME);
+        // pass 1 gives "district-02%41" (a leak); pass 2 gives "district-02A", a different token
+        assertThat(v.check(d1, 200, null, "district&#45;02%2541")).contains("district-02");
+    }
+
+    @Test
+    void textStillChangingAfterEightDecodingPassesCannotBeLeakCheckedAndFailsClosed() {
+        CrossTenantLeakVerifier v = new CrossTenantLeakVerifier(TWELVE, false);
+        var d1 = request(TWELVE, 0, EndpointKind.SMART_HOME);
+        String nested = "x%" + "25".repeat(9) + "41";
+        assertThat(v.check(d1, 200, null, nested)).contains("cannot be leak-checked");
+        assertThat(v.check(d1, 200, null, "x%" + "25".repeat(5) + "41")).isNull();
+    }
 }

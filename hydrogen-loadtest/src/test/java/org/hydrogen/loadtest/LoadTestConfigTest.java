@@ -180,4 +180,13 @@ class LoadTestConfigTest {
         assertThat(c.credentialsFor("district-02.localtest.me").currentSecret()).isEqualTo("b");
         assertThat(c.allSecrets()).containsExactlyInAnyOrder("a", "b");
     }
+
+    @Test
+    void theResponseBodyCapIsBounded() {
+        assertThat(LoadTestConfig.builder().build().maxBodyBytes()).isEqualTo(2 * 1024 * 1024);
+        assertThatThrownBy(() -> LoadTestConfig.builder().maxBodyBytes(LoadTestConfig.MAX_BODY_BYTES_LIMIT + 1).build())
+                .hasMessageContaining("maxBodyBytes must be between");
+        assertThatThrownBy(() -> LoadTestConfig.builder().maxBodyBytes(10).build())
+                .hasMessageContaining("maxBodyBytes must be between");
+    }
 }

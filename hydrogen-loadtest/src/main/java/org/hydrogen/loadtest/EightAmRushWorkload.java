@@ -1,5 +1,6 @@
 package org.hydrogen.loadtest;
 
+import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -114,6 +115,9 @@ public final class EightAmRushWorkload {
                     diagnostics.snapshot());
         }
     }
+
+    /** A response with its body read up to the cap. */
+    private record Fetched(int statusCode, java.net.http.HttpHeaders headers, String body, boolean tooLarge) {}
 
     /**
      * Whether a request's latency feeds the p50/p95/p99 percentiles: every success, every timeout, and
@@ -238,8 +242,7 @@ public final class EightAmRushWorkload {
                     probe.pathAndQuery(), null, null, null, -1L);
             String failure;
             try {
-                HttpResponse<String> response = client.send(buildRequest(control),
-                        HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+                Fetched response = fetch(buildRequest(control));
                 String leak = verifier.check(control, response.statusCode(), response.headers(), response.body());
                 if (leak != null) {
                     controlLeaks.incrementAndGet();
@@ -252,7 +255,9 @@ public final class EightAmRushWorkload {
                             ResponseClassifier.classify(config, control, status, response.headers());
                     // a control must show the student exists: an expected status that is not 2xx (say a
                     // 404 someone allowed for student_record) never counts
-                    if (error != null) {
+                    if (response.tooLarge()) {
+                        failure = "a body over " + config.maxBodyBytes() + " bytes";
+                    } else if (error != null) {
                         failure = "HTTP " + status + " (" + error + ")";
                     } else if (status < 200 || status >= 300) {
                         failure = "HTTP " + status + " (not a 2xx)";
@@ -272,18 +277,36 @@ public final class EightAmRushWorkload {
             return failure;
         }
 
+        /**
+         * Sends a request and reads at most {@code maxBodyBytes + 1} bytes of the body, closing the stream
+         * there, so an enormous response can neither exhaust memory nor stall the leak scan.
+         */
+        private Fetched fetch(HttpRequest request) throws IOException, InterruptedException {
+            HttpResponse<java.io.InputStream> response = client.send(request, HttpResponse.BodyHandlers.ofInputStream());
+            int cap = config.maxBodyBytes();
+            byte[] bytes;
+            try (java.io.InputStream in = response.body()) {
+                bytes = in.readNBytes(cap + 1);
+            }
+            boolean tooLarge = bytes.length > cap;
+            String body = new String(bytes, 0, Math.min(bytes.length, cap), StandardCharsets.UTF_8);
+            return new Fetched(response.statusCode(), response.headers(), body, tooLarge);
+        }
+
         private void send(SyntheticDistrictPlan.LoadRequestSpec spec, String failedControl) {
             long start = System.nanoTime();
             try {
                 HttpRequest request = buildRequest(spec);
                 start = System.nanoTime();
-                HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+                Fetched response = fetch(request);
                 long latency = Math.max(1L, System.nanoTime() - start);
                 int status = response.statusCode();
 
+                // the part read so far is still leak-checked; an over-cap body is an error either way
                 String leak = verifier.check(spec, status, response.headers(), response.body());
-                LatencyHistogram.ErrorCategory error =
-                        leak == null ? ResponseClassifier.classify(config, spec, status, response.headers()) : null;
+                LatencyHistogram.ErrorCategory error = leak != null ? null
+                        : response.tooLarge() ? LatencyHistogram.ErrorCategory.BODY_TOO_LARGE
+                        : ResponseClassifier.classify(config, spec, status, response.headers());
                 if (leak == null && error == null && failedControl != null) {
                     error = LatencyHistogram.ErrorCategory.PROBE_INCONCLUSIVE;
                     diagnostics.add("PROBE_INCONCLUSIVE", "Probe inconclusive: " + spec.targetDistrict().slug() + " answered HTTP " + status

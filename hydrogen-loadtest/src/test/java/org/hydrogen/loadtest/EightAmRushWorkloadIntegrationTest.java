@@ -410,4 +410,16 @@ class EightAmRushWorkloadIntegrationTest {
         assertThat(config.toString()).doesNotContain("cookie-one-111").doesNotContain("cookie-two-333");
         assertThat(plan.districts()).hasSize(2);
     }
+
+    @Test
+    void aBodyOverTheCapIsAnErrorAndIsNotReadInFull() {
+        LoadTestConfig config = generous(URI.create("http://127.0.0.1:1")).warmupRequests(0).measuredRequests(100)
+                .maxErrorRate(0.99).maxBodyBytes(4_096).build();
+        SyntheticDistrictPlan plan = SyntheticDistrictPlan.generate(config);
+        try (OfflineDistrictServer server = new OfflineDistrictServer(plan).bodyPadding(20_000)) {
+            LoadRunResult result = new EightAmRushWorkload().run(config.withBaseUri(server.baseUri()), plan);
+            assertThat(result.overall().errorBreakdown()).containsKey("BODY_TOO_LARGE");
+            assertThat(result.verdict().passed()).isFalse();
+        }
+    }
 }

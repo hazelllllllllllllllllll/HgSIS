@@ -34,7 +34,7 @@ public final class LoadTestCli {
             "base-url", "hosts", "districts", "students", "concurrency", "warmup", "requests", "duration",
             "timeout-ms", "rate-limit", "seed", "host-mode", "p95-ms", "p99-ms", "max-error-rate", "path",
             "bearer-token-env", "session-cookie-env", "session-cookie-name", "format", "out-json", "out-md",
-            "offline-delay", "expect", "expect-location", "student-ids", "csrf-token-env", "csrf-header-name", "credentials");
+            "offline-delay", "expect", "expect-location", "student-ids", "csrf-token-env", "csrf-header-name", "credentials", "max-body-bytes");
     private static final Set<String> FLAG_OPTIONS = Set.of(
             "offline", "offline-leak", "require-own-marker", "no-fail-fast", "unsafe-allow-expect-error-status",
             "unsafe-shared-credential", "allow-synthetic-ids");
@@ -243,6 +243,9 @@ public final class LoadTestCli {
         }
         if (v.containsKey("student-ids")) {
             b.studentIdFixtures(readStudentIds(v.get("student-ids").strip()));
+        }
+        if (v.containsKey("max-body-bytes")) {
+            b.maxBodyBytes(intOption(v, "max-body-bytes", 1));
         }
         b.allowExpectErrorStatus(o.flags.contains("unsafe-allow-expect-error-status"));
         b.offline(offline);
@@ -586,6 +589,8 @@ public final class LoadTestCli {
                   --requests <n>                Measured requests (default 1000)
                   --duration <seconds>          Stop after this long; unfinished requests fail the run (default 300)
                   --timeout-ms <ms>             Per-request timeout (default 5000)
+                  --max-body-bytes <n>          Largest response body read (default 2097152, 1024-67108864);
+                                                a larger body is a BODY_TOO_LARGE error
                   --rate-limit <n>              Max requests per second, 0 = unlimited (default 0)
                   --seed <n>                    Seed for the deterministic schedule
 

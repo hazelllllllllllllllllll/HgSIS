@@ -47,6 +47,7 @@ public final class OfflineDistrictServer implements AutoCloseable {
     private final AtomicBoolean requireCsrf = new AtomicBoolean();
     private final AtomicLong failuresLeft = new AtomicLong();
     private volatile String contentEncoding;
+    private volatile int bodyPadding;
     private final Set<String> acceptEncodingsSeen = ConcurrentHashMap.newKeySet();
     private final Set<String> csrfSeen = ConcurrentHashMap.newKeySet();
     private final Map<String, String> districtCookies = new ConcurrentHashMap<>();
@@ -126,6 +127,12 @@ public final class OfflineDistrictServer implements AutoCloseable {
     /** Labels every response with this {@code Content-Encoding} (the body itself stays plain). */
     public OfflineDistrictServer contentEncoding(String encoding) {
         this.contentEncoding = encoding;
+        return this;
+    }
+
+    /** Pads every non-empty body with this many spaces (to test the body cap). */
+    public OfflineDistrictServer bodyPadding(int bytes) {
+        this.bodyPadding = bytes;
         return this;
     }
 
@@ -345,17 +352,18 @@ public final class OfflineDistrictServer implements AutoCloseable {
         }
     }
 
-    private static void redirect(HttpExchange exchange, int status, String location) throws IOException {
+    private void redirect(HttpExchange exchange, int status, String location) throws IOException {
         redirect(exchange, status, location, "");
     }
 
-    private static void redirect(HttpExchange exchange, int status, String location, String body) throws IOException {
+    private void redirect(HttpExchange exchange, int status, String location, String body) throws IOException {
         exchange.getResponseHeaders().set("Location", location);
         send(exchange, status, body);
     }
 
-    private static void send(HttpExchange exchange, int status, String body) throws IOException {
-        byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
+    private void send(HttpExchange exchange, int status, String body) throws IOException {
+        String padded = body.isEmpty() || bodyPadding <= 0 ? body : body + " ".repeat(bodyPadding);
+        byte[] bytes = padded.getBytes(StandardCharsets.UTF_8);
         exchange.getResponseHeaders().set("Content-Type",
                 body.startsWith("<") ? "text/html; charset=utf-8" : "application/json; charset=utf-8");
         exchange.sendResponseHeaders(status, bytes.length == 0 ? -1 : bytes.length);

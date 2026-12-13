@@ -7,12 +7,15 @@ import java.util.Map;
  * percent-escapes ({@code %2D}), HTML character references (decimal {@code &#45;}, hex
  * {@code &#x2D;} and a table of named ones) and JSON {@code \}{@code uXXXX} escapes. Malformed escapes
  * (a stray {@code %} or {@code &}) are left as they are; it never throws. {@code +} is left alone.
- * Decoding repeats, a few times at most, until the text stops changing, so double encoding such as
- * {@code %252D} is also undone.
+ * Decoding repeats, at most {@value #MAX_PASSES} times, until the text stops changing, so double
+ * encoding such as {@code %252D} is also undone. {@link #views} returns every intermediate pass, so a
+ * name visible only half-way through decoding is still found.
  */
 final class TextDecoding {
 
-    private static final int MAX_PASSES = 4;
+    static final int MAX_PASSES = 8;
+    /** The longest reference looked for after an {@code &}, so a body of ampersands scans in linear time. */
+    private static final int MAX_REFERENCE = 13;
 
     /**
      * Named references that can spell hostname or slug characters. The Unicode hyphens and minus are
@@ -28,19 +31,32 @@ final class TextDecoding {
 
     private TextDecoding() {}
 
+    /** The fully decoded text (the last of {@link #views}). */
     static String decode(String text) {
-        if (text == null || text.isEmpty()) {
-            return "";
-        }
-        String current = text;
+        Views v = views(text);
+        return v.texts().get(v.texts().size() - 1);
+    }
+
+    /**
+     * The text as sent followed by each decoding pass that changed it.
+     *
+     * @param stable false when the text was still changing after {@value #MAX_PASSES} passes
+     */
+    record Views(java.util.List<String> texts, boolean stable) {}
+
+    static Views views(String text) {
+        java.util.List<String> texts = new java.util.ArrayList<>();
+        String current = text == null ? "" : text;
+        texts.add(current);
         for (int pass = 0; pass < MAX_PASSES; pass++) {
             String next = decodeOnce(current);
             if (next.equals(current)) {
-                return next;
+                return new Views(texts, true);
             }
+            texts.add(next);
             current = next;
         }
-        return current;
+        return new Views(texts, decodeOnce(current).equals(current));
     }
 
     private static String decodeOnce(String s) {
@@ -63,8 +79,15 @@ final class TextDecoding {
                 i += 6;
                 continue;
             } else if (c == '&') {
-                int semi = s.indexOf(';', i + 1);
-                if (semi > i + 1 && semi - i <= 12) {
+                int semi = -1;
+                int limit = Math.min(n, i + MAX_REFERENCE);
+                for (int k = i + 1; k < limit; k++) {
+                    if (s.charAt(k) == ';') {
+                        semi = k;
+                        break;
+                    }
+                }
+                if (semi > i + 1) {
                     String ref = s.substring(i + 1, semi);
                     String replacement = reference(ref);
                     if (replacement != null) {
