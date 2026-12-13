@@ -37,6 +37,11 @@ public class EnrollmentDomainConfig {
     }
 
     @Bean
+    SchoolDirectory schoolDirectory() {
+        return new SchoolDirectory();
+    }
+
+    @Bean
     GuardianService guardianService() {
         return new GuardianService();
     }

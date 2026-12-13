@@ -1,0 +1,251 @@
+/* Student record screens: forms, lists and notices on top of b3c.css. Uses only b3c.css colour tokens. */
+
+.sx-notice,
+.sx-problems {
+  margin: 0 0 8px;
+  padding: 5px 8px;
+  font-size: 11.5px;
+  border: 1px solid var(--b3c-line);
+}
+
+.sx-notice {
+  color: var(--b3c-ink);
+  background: var(--b3c-brand-tint);
+  border-left: 3px solid var(--b3c-brand-edge);
+}
+
+.sx-problems {
+  color: var(--b3c-alert-ink);
+  background: var(--b3c-alert-bg);
+  border-left: 3px solid var(--b3c-alert-ink);
+}
+
+.sx-problems ul {
+  margin: 2px 0 0;
+  padding-left: 16px;
+}
+
+.sx-warn {
+  margin: 0 0 8px;
+  padding: 5px 8px;
+  font-size: 11.5px;
+  color: var(--b3c-warn-ink);
+  background: var(--b3c-warn-bg);
+  border: 1px solid var(--b3c-line);
+  border-left: 3px solid var(--b3c-warn-ink);
+}
+
+.sx-form {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 6px 10px;
+  margin: 0 0 8px;
+  padding: 8px;
+  background: var(--b3c-surface-cool);
+  border: 1px solid var(--b3c-line);
+}
+
+.sx-field {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.sx-field label,
+.sx-legend {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--b3c-ink-muted);
+}
+
+.sx-req {
+  font-weight: 500;
+}
+
+.sx-field input,
+.sx-field select,
+.sx-field textarea,
+.sx-search input {
+  min-width: 0;
+  min-height: 24px;
+  padding: 3px 5px;
+  font: inherit;
+  font-size: 11.5px;
+  color: var(--b3c-ink);
+  background: var(--b3c-surface);
+  border: 1px solid var(--b3c-line);
+  border-radius: 2px;
+}
+
+.sx-field input[type="checkbox"] {
+  min-height: 0;
+  align-self: flex-start;
+}
+
+.sx-hint {
+  font-size: 10.5px;
+  color: var(--b3c-ink-muted);
+}
+
+.sx-error {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--b3c-alert-ink);
+}
+
+.sx-actions {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+.sx-button,
+a.sx-button {
+  display: inline-block;
+  min-height: 24px;
+  padding: 3px 10px;
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+  text-decoration: none;
+  color: var(--b3c-on-brand);
+  background: linear-gradient(180deg, var(--b3c-brand-top) 0%, var(--b3c-brand-bottom) 100%);
+  border: 1px solid var(--b3c-brand-ink);
+  border-radius: 3px;
+  cursor: pointer;
+}
+
+.sx-button-quiet,
+a.sx-button-quiet {
+  color: var(--b3c-link);
+  background: var(--b3c-surface);
+  border-color: var(--b3c-line);
+}
+
+a.sx-rail-primary {
+  display: block;
+  text-decoration: none;
+}
+
+.sx-search {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  margin: 0 0 8px;
+}
+
+.sx-search input[type="search"] {
+  flex: 1 1 220px;
+}
+
+.sx-help {
+  margin: 0 0 8px;
+  font-size: 11px;
+  color: var(--b3c-ink-muted);
+}
+
+.sx-help summary {
+  cursor: pointer;
+  color: var(--b3c-link);
+}
+
+.sx-help ul {
+  margin: 3px 0 0;
+  padding-left: 16px;
+}
+
+a.sx-link,
+.b3c-table a,
+a.b3c-tree-item,
+a.b3c-act-link,
+.sx-page a {
+  color: var(--b3c-link);
+}
+
+a.b3c-tree-item,
+a.b3c-act-link,
+a.b3c-step {
+  text-decoration: none;
+}
+
+a.b3c-step {
+  color: var(--b3c-on-brand);
+}
+
+.sx-table-wrap {
+  overflow-x: auto;
+  margin-bottom: 8px;
+}
+
+.sx-table-wrap .b3c-table th {
+  width: auto;
+}
+
+.sx-pager {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  margin: 0 0 8px;
+  font-size: 11.5px;
+}
+
+.sx-event {
+  margin: 0 0 6px;
+  padding: 4px 8px;
+  font-size: 11.5px;
+  background: var(--b3c-surface);
+  border: 1px solid var(--b3c-line);
+  border-left: 3px solid var(--b3c-brand-edge);
+}
+
+.sx-event-when {
+  font-size: 10.5px;
+  color: var(--b3c-ink-muted);
+}
+
+.sx-event-detail {
+  margin: 2px 0 0;
+  color: var(--b3c-ink-muted);
+}
+
+details.sx-details {
+  margin: 0 0 6px;
+}
+
+details.sx-details > summary {
+  cursor: pointer;
+  font-size: 11.5px;
+  color: var(--b3c-link);
+}
+
+.sx-inline {
+  display: inline;
+}
+
+@media (max-width: 767px) {
+  .sx-form {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .sx-field input,
+  .sx-field select,
+  .sx-field textarea,
+  .sx-search input,
+  .sx-button,
+  a.sx-button {
+    min-height: 44px;
+    font-size: 14px;
+  }
+
+  .sx-notice,
+  .sx-problems,
+  .sx-warn,
+  .sx-event,
+  .sx-pager {
+    font-size: 13px;
+  }
+}

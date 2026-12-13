@@ -92,6 +92,18 @@ class StructuredSearchAndQuickJumpTest {
     }
 
     @Test
+    void anAbsurdlyLongSearchIsCutDownSoItCannotOverflowTheDatabasesParameterLimit() {
+        String huge = "grade=0-99 ".repeat(40) + "word ".repeat(500) + "school=a ".repeat(500);
+
+        SearchQuery query = SearchQuery.parse(huge);
+
+        assertThat(query.text()).hasSize(SearchQuery.MAX_TEXT);
+        assertThat(query.words().size()).isLessThanOrEqualTo(10);
+        assertThat(query.grades().size()).isLessThanOrEqualTo(30);
+        assertThat(search.search(db.ds, query, 5, 0).total()).isGreaterThanOrEqualTo(0); // runs, does not throw
+    }
+
+    @Test
     void theParserKeepsTheOriginalTextSoPrevAndNextCanCarryIt() {
         assertThat(SearchQuery.parse("grade=10;school=canton").text()).isEqualTo("grade=10;school=canton");
     }

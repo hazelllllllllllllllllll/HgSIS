@@ -165,6 +165,45 @@ public final class GuardianService {
         });
     }
 
+    /** Saves the guardian's details and the link's together: both are checked first, and both are saved or neither. */
+    public ServiceResult<Void> updateGuardianAndLink(
+            DataSource ds, long actor, long linkId, GuardianInput guardian, LinkInput link) {
+        Objects.requireNonNull(guardian, "guardian");
+        Objects.requireNonNull(link, "link");
+        List<Problem> problems = new ArrayList<>(guardianProblems(guardian));
+        problems.addAll(linkProblems(link));
+        return write(ds, problems, jdbc -> {
+            Map<String, Object> before = ManualAudit.snapshot(jdbc, "student_guardians", linkId);
+            if (before.isEmpty()) {
+                return ServiceResult.<Void>failed("linkId", "That link was not found.");
+            }
+            if (before.get("ended_at") != null) {
+                return ServiceResult.<Void>failed("linkId", "This link has ended and can't be changed.");
+            }
+            long guardianId = ((Number) before.get("guardian_id")).longValue();
+            Db.audited(ds, actor, () -> {
+                jdbc.sql("""
+                        UPDATE dbo.guardians SET first_name = ?, last_name = ?, email = ?, phone_mobile = ?, phone_home = ?,
+                            phone_work = ?, preferred_phone_kind = ?, preferred_language = ?, interpreter_needed = ?,
+                            updated_at = SYSUTCDATETIME()
+                        WHERE id = ?
+                        """).params(Db.text(Db.clean(guardian.firstName())), Db.clean(guardian.lastName()),
+                                Db.text(Db.clean(guardian.email())), Db.text(Db.clean(guardian.phoneMobile())),
+                                Db.text(Db.clean(guardian.phoneHome())), Db.text(Db.clean(guardian.phoneWork())),
+                                phoneKind(guardian), Db.text(Db.clean(guardian.preferredLanguage())),
+                                guardian.interpreterNeeded(), guardianId).update();
+                jdbc.sql("UPDATE dbo.student_guardians SET relationship = ?, educational_rights = ?, lives_with = ?, "
+                                + "emergency_priority = ?, updated_at = SYSUTCDATETIME() WHERE id = ?")
+                        .params(Db.clean(link.relationship()), Db.bool(link.educationalRights()), link.livesWith(),
+                                Db.integer(link.emergencyPriority()), linkId)
+                        .update();
+                ManualAudit.changed(jdbc, "student_guardians", linkId, before, actor);
+                return null;
+            });
+            return ServiceResult.ok(null);
+        });
+    }
+
     /** Changes a link's relationship, rights, lives-with and emergency priority. */
     public ServiceResult<Void> updateLink(DataSource ds, long actor, long linkId, LinkInput link) {
         Objects.requireNonNull(link, "link");

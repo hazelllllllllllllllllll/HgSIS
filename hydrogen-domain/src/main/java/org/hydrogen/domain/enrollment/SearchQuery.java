@@ -55,8 +55,14 @@ public record SearchQuery(
         ignored = List.copyOf(ignored);
     }
 
+    /** A longer search is cut: nobody types more, and every word and filter becomes a SQL parameter. */
+    public static final int MAX_TEXT = 300;
+    private static final int MAX_WORDS = 10;
+    private static final int MAX_GRADES = 30;
+
     public static SearchQuery parse(String input) {
-        String text = input == null ? "" : input.trim();
+        String trimmed = input == null ? "" : input.trim();
+        String text = trimmed.length() > MAX_TEXT ? trimmed.substring(0, MAX_TEXT) : trimmed;
         List<String> words = new ArrayList<>();
         List<String> grades = new ArrayList<>();
         List<String> schools = new ArrayList<>();
@@ -73,7 +79,7 @@ public record SearchQuery(
             Matcher filter = FILTER.matcher(token);
             if (!filter.matches()) {
                 String word = token.replaceAll("^,+|,+$", "");
-                if (!word.isEmpty()) {
+                if (!word.isEmpty() && words.size() < MAX_WORDS) {
                     words.add(word);
                 }
                 continue;
@@ -106,7 +112,8 @@ public record SearchQuery(
                 ignored.add(token);
             }
         }
-        return new SearchQuery(text, words, grades, schools, ids, stateIds, roles, status, ignored);
+        List<String> limitedGrades = grades.size() > MAX_GRADES ? grades.subList(0, MAX_GRADES) : grades;
+        return new SearchQuery(text, words, limitedGrades, schools, ids, stateIds, roles, status, ignored);
     }
 
     /** {@code 10}, {@code 9,10} or {@code 9-12}, as the list of grades it names. */
