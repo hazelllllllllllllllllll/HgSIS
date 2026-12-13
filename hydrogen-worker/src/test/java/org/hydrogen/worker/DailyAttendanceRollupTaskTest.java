@@ -18,6 +18,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import org.awaitility.Awaitility;
@@ -37,8 +38,6 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.ResolvableType;
 import org.springframework.jdbc.core.simple.JdbcClient;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.mssqlserver.MSSQLServerContainer;
 
 /**
@@ -49,18 +48,24 @@ import org.testcontainers.mssqlserver.MSSQLServerContainer;
  *   <li>Binds the district via {@link DistrictTaskRunner} and reconciles cross-campus daily rollups.</li>
  * </ul>
  */
-@Testcontainers
 class DailyAttendanceRollupTaskTest {
 
-    private static final String OPS_DB = "rollup_ops";
-    private static final String DISTRICT_DB = "rollup_district_a";
+    /** Unique per run: the shared container outlives the run; both are dropped in {@link #closePools()}. */
+    private static final String RUN = String.format("%08x", new java.security.SecureRandom().nextInt());
+    private static final String OPS_DB = "rollup_ops_" + RUN;
+    private static final String DISTRICT_DB = "rollup_district_a_" + RUN;
     private static final LocalDate TARGET_DATE = LocalDate.of(2026, 9, 14);
 
-    @Container
+    /**
+     * The same definition as main's {@code SharedSqlServer} fixture: with reuse enabled every module and build shares
+     * one warm container. Started here, never stopped (no {@code @Container}, which would stop it after the class).
+     */
     static final MSSQLServerContainer SQL_SERVER =
-            new MSSQLServerContainer("mcr.microsoft.com/mssql/server:2022-latest")
-                    .withStartupTimeout(Duration.ofMinutes(5))
-                    .withConnectTimeoutSeconds(300);
+            new MSSQLServerContainer("mcr.microsoft.com/mssql/server:2022-latest").acceptLicense().withReuse(true);
+
+    static {
+        SQL_SERVER.start();
+    }
 
     private static HikariDataSource opsDs;
     private static HikariDataSource districtDs;
@@ -141,6 +146,16 @@ class DailyAttendanceRollupTaskTest {
         if (opsDs != null) {
             opsDs.close();
         }
+        for (String db : List.of(OPS_DB, DISTRICT_DB)) {
+            try (Connection c = DriverManager.getConnection(
+                            SQL_SERVER.getJdbcUrl(), SQL_SERVER.getUsername(), SQL_SERVER.getPassword());
+                    Statement st = c.createStatement()) {
+                st.execute("IF DB_ID(N'" + db + "') IS NOT NULL BEGIN ALTER DATABASE [" + db
+                        + "] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [" + db + "]; END");
+            } catch (SQLException e) {
+                System.err.println("Could not drop test database " + db + ": " + e.getMessage());
+            }
+        }
     }
 
     @Test
@@ -216,8 +231,70 @@ class DailyAttendanceRollupTaskTest {
                 });
     }
 
+    @Test
+    void theSweepCatchesUpFromItsWatermarkSkipsDaysOffAndAFailingDistrictDoesNotStopTheOthers() {
+        TenantDescriptor broken = new TenantDescriptor(
+                "district-broken", "Broken District", Set.of("broken.test"),
+                jdbcUrl("rollup_district_missing"), null, SQL_SERVER.getUsername(), SQL_SERVER.getPassword(),
+                null, null, TenantDescriptor.STATUS_ACTIVE);
+        ACTIVE = List.of(broken, districtA);
+        try {
+            new ApplicationContextRunner()
+                    .withUserConfiguration(
+                            WorkerSchedulerConfig.class,
+                            AttendanceDomainConfig.class,
+                            StudentScopeService.class,
+                            DailyAttendanceRollupTask.class,
+                            TestInfra.class)
+                    .withPropertyValues("hydrogen.roles=worker", "hydrogen.worker.scheduler.polling-interval-ms=60000")
+                    .run(context -> {
+                        assertThat(context).hasBean("dailyAttendanceExcuseTask");
+                        DailyAttendanceRollupTask task = context.getBean(DailyAttendanceRollupTask.class);
+                        JdbcClient.create(districtDs).sql("DELETE FROM dbo.daily_attendances").update();
+
+                        // District A last reconciled Thursday 9/10; the broken district has never run.
+                        var outcome = task.sweep(context.getBean(DistrictTaskRunner.class),
+                                new DailyAttendanceRollupTask.SweepState(Map.of("district-a", "2026-09-10")));
+
+                        assertThat(outcome.failedDistricts()).containsExactly("district-broken");
+                        assertThat(outcome.state().lastReconciled())
+                                .containsEntry("district-a", TARGET_DATE.toString())
+                                .doesNotContainKey("district-broken");
+                        // Friday 9/11 had no marks, Saturday and Sunday are skipped, Monday 9/14 has the student's row.
+                        assertThat(outcome.rowsWritten()).isEqualTo(1);
+                        Long weekendOrEmptyRows = JdbcClient.create(districtDs).sql("""
+                                        SELECT COUNT(*) FROM dbo.daily_attendances
+                                        WHERE attendance_date <> ? OR daily_status = N'not_in_session'
+                                        """)
+                                .param(java.sql.Date.valueOf(TARGET_DATE))
+                                .query(Long.class)
+                                .single();
+                        assertThat(weekendOrEmptyRows).isZero();
+
+                        // A district that failed keeps no mark; one that is up to date runs today again.
+                        assertThat(DailyAttendanceRollupTask.firstDateToReconcile(null, TARGET_DATE)).isEqualTo(TARGET_DATE);
+                        assertThat(DailyAttendanceRollupTask.firstDateToReconcile("2026-09-14", TARGET_DATE))
+                                .isEqualTo(TARGET_DATE);
+                        assertThat(DailyAttendanceRollupTask.firstDateToReconcile("2026-01-01", TARGET_DATE))
+                                .isEqualTo(TARGET_DATE.minusDays(DailyAttendanceRollupTask.MAX_CATCH_UP_DAYS));
+                    });
+        } finally {
+            ACTIVE = null;
+        }
+    }
+
+    /** The districts the test registry lists; null means just district A. */
+    private static volatile List<TenantDescriptor> ACTIVE;
+
     @Configuration(proxyBeanMethods = false)
     static class TestInfra {
+
+        /** "Now" is 23:30 on TARGET_DATE in the district's zone, when the nightly sweep runs. */
+        @Bean
+        java.time.Clock attendanceClock() {
+            java.time.ZoneId zone = java.time.ZoneId.of("America/Detroit");
+            return java.time.Clock.fixed(TARGET_DATE.atTime(23, 30).atZone(zone).toInstant(), zone);
+        }
 
         @Bean
         OpsDataSourceProvider opsDataSourceProvider() {
@@ -239,12 +316,13 @@ class DailyAttendanceRollupTaskTest {
 
                 @Override
                 public Optional<TenantDescriptor> findBySlug(String slug) {
-                    return districtA.slug().equals(slug) ? Optional.of(districtA) : Optional.empty();
+                    return listActive().stream().filter(t -> t.slug().equals(slug)).findFirst();
                 }
 
                 @Override
                 public List<TenantDescriptor> listActive() {
-                    return List.of(districtA);
+                    List<TenantDescriptor> active = ACTIVE;
+                    return active == null ? List.of(districtA) : active;
                 }
             };
         }
