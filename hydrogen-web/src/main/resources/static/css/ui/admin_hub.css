@@ -1,0 +1,641 @@
+/* The admin hub (docs/superpowers/specs/2026-11-10-ui-admin-hub-9a-design.md): a menu of light lower-case
+   words on the left and the section beside it, a light lower-case title over flat boxes of text links.
+   foundation/ loads before application.css, so every rule is scoped under .frame. */
+
+.frame .admin-hub {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-5);
+}
+
+/* --- The menu --- */
+
+.frame .admin-menu {
+  flex: 0 0 12rem;
+}
+
+.frame .admin-menu nav {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.frame .admin-menu__link {
+  padding: var(--space-1) 0;
+  color: var(--ui-text);
+  font-size: var(--type-heading);
+  font-weight: var(--type-light);
+  line-height: 1.3;
+  text-decoration: none;
+  text-transform: lowercase;
+}
+
+.frame .admin-menu__link:hover {
+  color: var(--accent-text);
+}
+
+.frame .admin-menu__link[aria-current="page"] {
+  color: var(--accent-text);
+}
+
+.frame .admin-menu__link--as-written,
+.frame .admin-hub__title--as-written {
+  text-transform: none;
+}
+
+.frame .admin-menu__label {
+  margin: var(--space-3) 0 var(--space-1);
+  color: var(--ui-quiet);
+  font-size: var(--type-small);
+  text-transform: lowercase;
+}
+
+/* --- The section --- */
+
+.frame .admin-hub__main {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.frame .admin-hub__title {
+  margin: 0 0 var(--space-3);
+  color: var(--ui-strong);
+  font-size: var(--type-title);
+  font-weight: var(--type-light);
+  text-transform: lowercase;
+}
+
+.frame .admin-hub__title:focus {
+  outline: none;
+}
+
+.frame .admin-hub__title:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* One link in a box: the title as a text link, its description under it, an action (a CSV button) at the right. */
+.frame .admin-link {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  column-gap: var(--space-3);
+  align-items: center;
+  padding: var(--space-2) 0;
+}
+
+.frame .admin-link__title {
+  justify-self: start;
+  color: var(--accent-text);
+  font-size: var(--type-subheading);
+  text-decoration: none;
+}
+
+.frame .admin-link__title:hover {
+  text-decoration: underline;
+}
+
+.frame .admin-link__description {
+  grid-column: 1;
+  color: var(--ui-quiet);
+  font-size: var(--type-body);
+}
+
+.frame .admin-link__action {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+}
+
+/* --- The overview --- */
+
+.frame .admin-overview__part + .admin-overview__part {
+  margin-top: var(--section-gap);
+}
+
+.frame .admin-overview__heading {
+  margin: 0 0 var(--space-2);
+  color: var(--ui-strong);
+  font-size: var(--type-heading);
+  font-weight: var(--type-light);
+}
+
+.frame .admin-needs {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.frame .admin-needs__item {
+  padding: var(--space-1) 0;
+  color: var(--ui-text);
+  font-size: var(--type-subheading);
+}
+
+.frame .admin-shortcuts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+}
+
+.frame .admin-shortcuts a {
+  color: var(--accent-text);
+  font-size: var(--type-subheading);
+  text-decoration: none;
+}
+
+.frame .admin-shortcuts a:hover {
+  text-decoration: underline;
+}
+
+/* The overview's tiles take the phone grid (foundation/tiles.css) whenever the section is too narrow for four
+   tiles across, which large text causes on screens wider than a phone. The section is the container, so rem
+   here follows the text size. */
+.frame .admin-hub__main {
+  container: admin-section / inline-size;
+}
+
+@container admin-section (max-width: 40rem) {
+  .frame .admin-hub__main .app-stat-group {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-auto-rows: auto;
+    width: auto;
+  }
+
+  .frame .admin-hub__main .app-stat-group > .app-stat {
+    grid-row: auto;
+  }
+
+  .frame .admin-hub__main .app-stat-group > .app-stat:not(.app-stat--wide) {
+    aspect-ratio: 1;
+    min-height: 0;
+  }
+
+  .frame .admin-hub__main .app-stat-group > .app-stat--wide {
+    min-height: var(--tile-medium);
+  }
+}
+
+/* A tile whose front is a name (the current term) has the small tile's number size, and the name wraps. */
+.frame .admin-tile--words .app-stat__value {
+  font-size: var(--type-number-small);
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+
+/* --- The Branding page's rows of a field and its button --- */
+
+.frame .branding-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-2);
+  margin: var(--space-2) 0;
+}
+
+/* --- Phones (spec section 4): under 62rem the menu gives way to pivots, a small upper-case "ADMIN" line over
+   big light lower-case heads (4a's .app-pivot) in a row that runs off the right edge, the shown one first. --- */
+
+.frame .admin-pivots {
+  display: none;
+}
+
+.frame .admin-pivots__app {
+  margin: 0 0 var(--space-1);
+  color: var(--ui-strong);
+  font-size: var(--type-body);
+  font-weight: var(--type-semibold);
+  text-transform: uppercase;
+}
+
+.frame .admin-pivots__heads {
+  margin-bottom: var(--space-2);
+}
+
+.frame .admin-pivots__head--as-written {
+  text-transform: none;
+}
+
+@media (max-width: 61.999rem) {
+  .frame .admin-hub {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0;
+  }
+
+  .frame .admin-menu {
+    display: none;
+  }
+
+  .frame .admin-pivots {
+    display: block;
+    min-width: 0;
+  }
+
+  /* Sideways moves are swipes between pivots; up and down still scrolls, and a wide table still scrolls. */
+  .frame .admin-hub__main {
+    touch-action: pan-y pinch-zoom;
+  }
+
+  /* The phone kind of app bar: lower-case words under the rings. */
+  .frame #admin-settings-bar .app-bar__word {
+    text-transform: lowercase;
+  }
+}
+
+/* --- The settings box (spec section 2a): room for the accent edge a changed setting gets until it's saved --- */
+
+.frame .admin-settings :is(.school-setting, .school-days) {
+  padding-left: var(--space-2);
+}
+
+.frame .admin-settings .admin-setting--changed,
+.frame [data-admin-settings] .admin-setting--changed {
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+/* A changed row in a settings table (Alert rules): the edge goes on its first cell. */
+.frame [data-admin-settings] tr.admin-setting--changed > :first-child {
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+/* --- An opened page (spec section 3): the app surface fills the area under the school bar. Its header has the
+   trail of pages before this one over the title, the page's own actions and the ringed close. --- */
+
+.frame dialog.app-surface--app {
+  inset: var(--frame-bar-height, 0px) 0 0;
+  height: auto;
+}
+
+.frame dialog.app-surface--app .app-surface__panel {
+  width: 100%;
+  height: 100%;
+  max-height: none;
+}
+
+.frame .app-surface--app .app-surface__top {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  grid-template-areas:
+    "trail trail close"
+    "title actions close";
+  align-items: center;
+  column-gap: var(--space-3);
+  padding: var(--space-4) var(--space-5) var(--space-3);
+}
+
+.frame .app-surface--app .app-surface__trail {
+  display: flex;
+  flex-wrap: wrap;
+  grid-area: trail;
+  gap: var(--space-1);
+  font-size: var(--type-body);
+  text-transform: lowercase;
+}
+
+.frame .app-surface--app .app-surface__trail[hidden] {
+  display: none;
+}
+
+.frame .app-surface--app .app-surface__trail a {
+  color: var(--accent-text);
+  text-decoration: none;
+}
+
+.frame .app-surface--app .app-surface__trail a:hover {
+  text-decoration: underline;
+}
+
+.frame .app-surface--app .app-surface__trail-mark {
+  color: var(--ui-quiet);
+}
+
+.frame .app-surface--app .app-surface__title {
+  grid-area: title;
+  margin: 0;
+  color: var(--ui-strong);
+  font-size: var(--type-title);
+  font-weight: var(--type-light);
+  line-height: 1.25;
+}
+
+.frame .app-surface--app .app-surface__title:focus {
+  outline: none;
+}
+
+.frame .app-surface--app .app-surface__title:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.frame .app-surface--app .app-surface__header-actions {
+  display: flex;
+  grid-area: actions;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.frame .app-surface--app .app-surface__close {
+  grid-area: close;
+  align-self: start;
+}
+
+.frame .app-surface--app .app-surface__body {
+  padding: var(--space-2) var(--space-5) var(--space-5);
+}
+
+.frame .app-surface--app .app-surface__actions:empty {
+  display: none;
+}
+
+/* The link's copy that turns over into the page has the section's color, as a tile does. */
+.frame .app-surface--app .app-surface__flip-copy {
+  background: var(--admin-flip-fill, var(--accent));
+  color: var(--ui-on-color);
+}
+
+.frame .app-surface--app .app-surface__flip-copy * {
+  color: inherit;
+}
+
+@media (max-width: 599px) {
+  .frame .app-surface--app .app-surface__top {
+    padding: var(--space-3) var(--space-3) var(--space-2);
+  }
+
+  .frame .app-surface--app .app-surface__body {
+    padding: var(--space-2) var(--space-3) var(--space-3);
+  }
+}
+
+/* ── The admin list (design step 9b): the pages that open from Admin ───────────────────────────── */
+/* An add link above a plain table: gray heads over a line, lighter lines between rows, a "…" menu
+   beside each name. Under 40rem of its own width each row stacks, its cells labeled by their heads. */
+.frame .admin-list {
+  container: admin-list / inline-size;
+  margin: 0 0 var(--space-4);
+}
+
+.frame .admin-list__say {
+  margin: 0 0 var(--space-3);
+  font-size: var(--type-heading);
+  font-weight: var(--type-light);
+  color: var(--ui-strong);
+}
+
+.frame .admin-list__say strong {
+  font-weight: var(--type-semibold);
+}
+
+.frame .admin-list__help {
+  margin: 0 0 var(--space-3);
+  color: var(--ui-quiet);
+}
+
+.frame .admin-list__add {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-2);
+  color: var(--accent-link);
+  font-size: var(--type-subheading);
+  text-decoration: none;
+}
+
+.frame .admin-list__add-label {
+  text-transform: lowercase;
+}
+
+.frame .admin-list__add-ring {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border: 2px solid currentColor;
+  border-radius: 50%;
+  box-sizing: border-box;
+}
+
+.frame .admin-list__add-ring .icon {
+  font-size: var(--icon-16);
+}
+
+.frame .admin-list__add:hover .admin-list__add-label {
+  text-decoration: underline;
+}
+
+.frame .admin-list__empty {
+  margin: 0;
+}
+
+/* No sideways scroll here: it would clip the last row's "…" menu. Cells wrap, and under 40rem rows stack. */
+.frame .admin-list__scroll {
+  max-width: 100%;
+}
+
+.frame .admin-list__table {
+  border-collapse: collapse;
+  font-size: var(--type-subheading);
+}
+
+.frame .admin-list__table th {
+  padding: var(--space-2) var(--space-2);
+  border-bottom: 1px solid var(--ui-line);
+  color: var(--ui-quiet);
+  font-weight: var(--type-regular);
+  text-align: start;
+  white-space: nowrap;
+}
+
+.frame .admin-list__table td {
+  padding: var(--space-2) var(--space-2);
+  border-bottom: 1px solid color-mix(in srgb, var(--ui-line) 55%, var(--ui-box));
+  color: var(--ui-text);
+  vertical-align: middle;
+}
+
+.frame .admin-list__table caption:not(.visually-hidden) {
+  padding: 0 0 var(--space-2);
+  color: var(--ui-strong);
+  font-size: var(--type-heading);
+  font-weight: var(--type-light);
+  text-align: start;
+}
+
+.frame .admin-list__name a {
+  color: var(--accent-link);
+}
+
+.frame .admin-list__menu {
+  width: 1%;
+}
+
+/* A row's own head (AI usage's month) reads as the row's name, not as a column's. */
+.frame .admin-list__table tbody th {
+  border-bottom: 1px solid color-mix(in srgb, var(--ui-line) 55%, var(--ui-box));
+  color: var(--ui-text);
+}
+
+/* A count or an amount, right-aligned so its digits line up (stacked rows put it back at the start). */
+.frame .admin-list__table .admin-list__number {
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+
+.frame .admin-list__status--current {
+  color: var(--ui-green-text);
+  font-weight: var(--type-semibold);
+}
+
+.frame .admin-list__status--past {
+  color: var(--ui-quiet);
+}
+
+/* Ticked rows (design step 9c): a narrow first column of tick boxes; a ticked row takes the selected fill. */
+.frame .admin-list__tick {
+  width: 1%;
+}
+
+.frame .admin-list__row--ticked > td {
+  background: var(--accent-selected);
+}
+
+/* A link in a ticked row (a student's name on a custom kiosk's Out now) keeps AA on the selected fill in every
+   theme: the strongest words' color, underlined so it still reads as a link. */
+.frame .admin-list__row--ticked > td a {
+  --accent-link: var(--ui-strong); /* the dark mode link rule colors links with it and outranks this */
+  color: var(--ui-strong);
+  text-decoration: underline;
+}
+
+/* High contrast has no selected fill (--accent-selected is its black page), so a ticked row is outlined in the theme's
+   yellow instead. The theme class sits on the same <body> as .frame, or on an element around it. */
+:is(.a11y-contrast.frame, .a11y-contrast .frame) .admin-list__row--ticked {
+  outline: 2px solid var(--a11y-contrast-accent);
+  outline-offset: -2px;
+}
+
+/* Each row's own decisions, for when scripts don't run; the app bar stands in for them. */
+.frame [data-admin-ticks-fallback][hidden] {
+  display: none;
+}
+
+@container admin-list (max-width: 40rem) {
+  .frame .admin-list__table tr:has(> .admin-list__tick) {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+
+  .frame .admin-list__table,
+  .frame .admin-list__table tbody,
+  .frame .admin-list__table tr {
+    display: block;
+    width: 100%;
+  }
+
+  .frame .admin-list__table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .frame .admin-list__table tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    padding: var(--space-2) 0;
+    border-bottom: 1px solid var(--ui-line);
+  }
+
+  .frame .admin-list__table td {
+    display: block;
+    padding: 0 var(--space-2);
+    border: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .frame .admin-list__table td:not(.admin-list__name, .admin-list__menu, .admin-list__tick) {
+    grid-column: 1 / -1;
+  }
+
+  /* The tick and the "…" menu fill their columns (not the table's 1%), so a ticked row's fill has no gaps. The
+     menu ends the first line, after the name, wherever it comes in the row. */
+  .frame .admin-list__table :is(.admin-list__tick, .admin-list__menu) {
+    width: auto;
+  }
+
+  .frame .admin-list__table td.admin-list__menu {
+    grid-row: 1;
+    grid-column: -2 / -1;
+  }
+
+  .frame .admin-list__table .admin-list__number {
+    text-align: start;
+  }
+
+  .frame .admin-list__table td[data-head]::before {
+    content: attr(data-head) ": ";
+    color: var(--ui-quiet);
+  }
+}
+
+/* --- Settings saved from the app bar on a page of their own (design step 9b): Alert rules and Letter scale --- */
+
+/* The app bar moves into an opened page's dialog; its body keeps room under its last rows. */
+body.frame.app-bar-up dialog.app-surface--app .app-surface__body {
+  padding-bottom: calc(var(--app-bar-height) + var(--space-4));
+}
+
+/* The form's own Save, for when scripts don't run; the app bar's Save stands in for it. */
+.frame [data-admin-settings-fallback][hidden] {
+  display: none;
+}
+
+.frame .alert-rules__rule strong {
+  display: block;
+  font-weight: var(--type-semibold);
+  color: var(--ui-strong);
+}
+
+.frame .alert-rules__description {
+  display: block;
+  max-width: 34rem;
+  color: var(--ui-quiet);
+}
+
+/* The switch's name is its row's rule (aria-label); On / Off stay visible beside it. */
+.frame .alert-rules .app-toggle label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.frame .alert-rules__number {
+  width: 5.5rem;
+}
+
+.frame .alert-rules__unit {
+  margin-left: var(--space-1);
+  color: var(--ui-quiet);
+}
+
+/* --- Sign-in (design step 9b): a flat box with a list in it takes the page's width, so its table has room --- */
+
+.frame .app-flat-box.app-flat-box--wide {
+  width: 100%;
+}
+
+/* A list's own heading over its say line or add link (a custom kiosk's Fields): an h2, so base.css sizes it. */
+.frame .admin-list__heading {
+  margin: 0 0 var(--space-2);
+  color: var(--ui-strong);
+}
+
+/* The color picker's six fixed columns are wider than a flat box on a phone: inside one, the swatches wrap.
+   Not Branding's named list, whose columns fit a name beside each dot (application.css). */
+.frame .app-flat-box .color-picker:not(.color-picker--named) {
+  grid-template-columns: repeat(auto-fill, 2.5rem);
+}

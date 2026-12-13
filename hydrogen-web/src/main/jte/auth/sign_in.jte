@@ -8,26 +8,29 @@
     <title>Sign in · Hydrogen SIS</title>
     <link rel="stylesheet" href="/css/b3c.css">
     <style nonce="${page.nonce()}">
-        .h-auth { max-width: 380px; margin: 32px auto; padding: 0 12px; }
-        .h-auth-card { background: var(--b3c-surface); border: 1px solid var(--b3c-line); }
-        .h-auth-body { padding: 10px 12px 12px; }
-        .h-auth-body p { margin: 0 0 8px; color: var(--b3c-ink-muted); }
-        .h-auth-field { display: block; margin: 0 0 8px; }
-        .h-auth-field span { display: block; margin-bottom: 2px; font-weight: 700; }
-        .h-auth-field input { width: 100%; min-height: 28px; padding: 3px 6px; border: 1px solid var(--b3c-line); }
-        .h-auth-providers { list-style: none; margin: 0 0 4px; padding: 0; }
-        .h-auth-providers a, .h-auth button { display: block; width: 100%; }
-        .h-auth-error { margin: 0 0 8px; padding: 5px 8px; color: var(--b3c-alert-ink); background: var(--b3c-alert-bg); border: 1px solid #fecaca; }
-        .h-auth-more { margin-top: 8px; }
-        .h-auth-more summary { cursor: pointer; color: var(--b3c-link); }
+        /* The sign-in card on the design system (tokens in /css/ui/tokens.css): a flat white box on the light gray page. */
+        .h-auth-page { background: var(--ui-page-alt); }
+        .h-auth { max-width: 26rem; margin: var(--space-5) auto; padding: 0 var(--space-3); }
+        .h-auth-card { padding: 14px 18px 16px; background: var(--ui-box); border: 1px solid var(--ui-box-border); }
+        .h-auth-card > h1.b3c-sec-head { display: block; margin: 0 0 var(--space-3); font-size: var(--type-title); line-height: 2.25rem; }
+        .h-auth-body p { margin: 0 0 var(--space-3); color: var(--ui-quiet); }
+        .h-auth-body p b { color: var(--ui-strong); }
+        .h-auth-field { display: flex; flex-direction: column; gap: var(--space-1); margin: 0 0 var(--space-3); }
+        .h-auth-field span { color: var(--ui-text); }
+        .h-auth-field input { width: 100%; height: var(--control-height); padding: 0 var(--space-2); border: 1px solid var(--ui-control-border);
+            border-radius: 0; background: var(--ui-box); color: var(--ui-strong); font: inherit; }
+        .h-auth-field input:focus { border-color: var(--field-focus); outline: 1px solid var(--field-focus); outline-offset: -2px; }
+        .h-auth-error { margin: 0 0 var(--space-3); padding: var(--space-2) var(--space-3); color: var(--app-notice-error-text); background: var(--app-notice-error-surface); }
+        @media (max-width: 599px) { .h-auth-field input, .h-auth .b3c-primary { min-height: 44px; font-size: var(--type-subheading); } }
+        .h-auth-providers { list-style: none; margin: 0 0 var(--space-1); padding: 0; }
+        .h-auth-providers a, .h-auth button { display: flex; width: 100%; }
+        .h-auth-more { margin-top: var(--space-3); }
+        .h-auth-more summary { cursor: pointer; color: var(--accent-link); }
     </style>
 </head>
-<body class="b3c-page">
-<header class="b3c-header">
-    <div class="b3c-brand">
-        <strong class="b3c-brand-name">Hydrogen SIS</strong>
-        <span class="b3c-brand-scope">${page.districtName()}</span>
-    </div>
+<body class="frame frame--side school-color--blue b3c-page h-auth-page">
+<header class="frame-bar b3c-header">
+    <span class="frame-bar__name b3c-brand">Hydrogen SIS · ${page.districtName()}</span>
 </header>
 <main class="h-auth" id="b3c-main">
     <div class="h-auth-card">

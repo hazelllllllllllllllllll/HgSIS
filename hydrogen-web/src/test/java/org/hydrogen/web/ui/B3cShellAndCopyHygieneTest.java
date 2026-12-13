@@ -30,12 +30,14 @@ import org.hydrogen.core.tenant.TenantDescriptor;
 import org.hydrogen.db.migration.HydrogenMigrator;
 import org.hydrogen.db.tenancy.TenantPoolManager;
 import org.hydrogen.db.tenancy.TenantRegistry;
+import org.hydrogen.db.test.SharedSqlServer;
 import org.hydrogen.domain.audit.AccessLogRepository;
 import org.hydrogen.domain.student.SmokeStudentRepository;
 import org.hydrogen.web.audit.AccessLogWebConfig;
 import org.hydrogen.web.smoke.SmokeStudentController;
 import org.hydrogen.web.tenancy.DistrictRoutingFilter;
 import org.hydrogen.web.tenancy.TrustedProxyMatcher;
+import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Value;
@@ -44,19 +46,17 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
+import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
-import org.testcontainers.mssqlserver.MSSQLServerContainer;
 
 /**
- * The B3-C workstation shell: structure, the server-rendered Privacy Blur cookie, accessibility and
- * contrast rules, and the copy hygiene scan.
+ * The workstation shell on the design system ported from the Rails SIS (the l24-ui tokens, frame and SIS rules):
+ * structure, the server-rendered Privacy Blur cookie, accessibility and contrast rules, and the copy hygiene scan.
  *
  * <p>Runs the real web stack (Spring MVC, the compiled JTE templates, the district routing filter and the
  * FERPA access log) against a real SQL Server 2022 container holding two districts.
  */
-@Testcontainers
+@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 @ActiveProfiles("conformance") // SmokeStudentController is registered only under this profile
 @SpringBootTest(
         classes = B3cShellAndCopyHygieneTest.TestApp.class,
@@ -64,8 +64,9 @@ import org.testcontainers.mssqlserver.MSSQLServerContainer;
         properties = {"spring.flyway.enabled=false", "spring.main.banner-mode=off"})
 class B3cShellAndCopyHygieneTest {
 
-    private static final String DB_A = "district_a";
-    private static final String DB_B = "district_b";
+    private static String DB_A;
+    private static String DB_B;
+    private static TenantPoolManager testPools;
     private static final String BLUR_COOKIE = "hydrogen_privacy_blur=1";
 
     /** Words the product must never print, in a template, a stylesheet, a script or a page. */
@@ -73,22 +74,13 @@ class B3cShellAndCopyHygieneTest {
             "PowerSchool", "MISTAR", "Skyward", "Infinite Campus", "Synergy", "Aeries", "Metro", "SharePoint",
             "Office", "Windows");
 
-    @Container
-    static final MSSQLServerContainer SQL_SERVER =
-            new MSSQLServerContainer("mcr.microsoft.com/mssql/server:2022-latest");
-
     @Value("${local.server.port}")
     int port;
 
     @BeforeAll
     static void migrateAndSeedBothDistricts() throws SQLException {
-        for (String db : List.of(DB_A, DB_B)) {
-            try (Connection connection = DriverManager.getConnection(
-                            SQL_SERVER.getJdbcUrl(), SQL_SERVER.getUsername(), SQL_SERVER.getPassword());
-                    Statement statement = connection.createStatement()) {
-                statement.execute("CREATE DATABASE " + db);
-            }
-        }
+        DB_A = SharedSqlServer.createDatabase("b3c_a");
+        DB_B = SharedSqlServer.createDatabase("b3c_b");
         new HydrogenMigrator().migrateAllDistricts(List.of(district("district-a", DB_A), district("district-b", DB_B)), 2);
 
         // District A: student 1 has every field, student 2 has no UIC, preferred name or grade, student 3 has
@@ -111,6 +103,16 @@ class B3cShellAndCopyHygieneTest {
                 """);
     }
 
+    @AfterAll
+    static void cleanup() {
+        if (testPools != null) {
+            testPools.close();
+            testPools = null;
+        }
+        SharedSqlServer.dropDatabaseQuietly(DB_A);
+        SharedSqlServer.dropDatabaseQuietly(DB_B);
+    }
+
     // ---- the shell ----------------------------------------------------------------------------------
 
     @Test
@@ -128,6 +130,13 @@ class B3cShellAndCopyHygieneTest {
         assertThat(html).contains("data-b3c-tabstrip").contains("data-b3c-tree").contains("data-b3c-actions");
         assertThat(html).contains("Prev").contains("Next");
         assertThat(html).contains("<link rel=\"stylesheet\" href=\"/css/b3c.css\"");
+        // The design system's side frame, as the Rails SIS draws it: the bar, quick launch, the page header.
+        assertThat(bodyOpeningTag(html)).containsPattern("class=\"[^\"]*\\bframe\\b[^\"]*\\bschool-color--blue\\b");
+        assertThat(html).contains("class=\"frame-bar").contains("class=\"frame-quick-launch").contains("class=\"frame-page-header\"")
+                .contains("class=\"frame-breadcrumb\"").contains("id=\"main-content\"").contains("href=\"#main-content\"");
+        // Exactly one <header> and one <h1>, so "header" and "main h1" each name one element.
+        assertThat(Pattern.compile("<header[\\s>]").matcher(html).results().count()).isEqualTo(1);
+        assertThat(Pattern.compile("<h1[\\s>]").matcher(html).results().count()).isEqualTo(1);
         assertThat(html).contains("/js/hydrogen_shell.js");
         // Quick Jump has a real label tied to its input, not a placeholder alone.
         assertThat(html).containsPattern("<label[^>]*for=\"b3c-quick-jump\"");
@@ -288,29 +297,68 @@ class B3cShellAndCopyHygieneTest {
     // ---- the stylesheet and the script ---------------------------------------------------------------
 
     @Test
-    void theStylesheetAndScriptAreServed() throws Exception {
+    void theStylesheetsFontsAndScriptAreServed() throws Exception {
         HttpResponse<String> css = get("district-a.test", "/css/b3c.css", null);
         HttpResponse<String> js = get("district-a.test", "/js/hydrogen_shell.js", null);
 
         assertThat(css.statusCode()).isEqualTo(200);
         assertThat(js.statusCode()).isEqualTo(200);
-        assertThat(css.body()).isEqualTo(read(Path.of("src/main/resources/static/css/b3c.css")));
+        assertThat(css.body()).isEqualTo(read(STATIC.resolve("css/b3c.css")));
+        // Every stylesheet b3c.css imports, and every font file fonts.css names, is served from this origin.
+        for (String imported : importsOf(read(STATIC.resolve("css/b3c.css")))) {
+            HttpResponse<String> part = get("district-a.test", "/css/" + imported, null);
+            assertThat(part.statusCode()).as(imported).isEqualTo(200);
+            assertThat(part.body()).as(imported).isEqualTo(read(STATIC.resolve("css/" + imported)));
+        }
+        for (String weight : List.of("300", "350", "400", "600", "700")) {
+            HttpResponse<byte[]> font = HttpClient.newHttpClient().send(
+                    HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/css/fonts/selawik-" + weight + ".woff2"))
+                            .header("X-Forwarded-Host", "district-a.test").build(),
+                    HttpResponse.BodyHandlers.ofByteArray());
+            assertThat(font.statusCode()).as(weight).isEqualTo(200);
+            assertThat(font.body()).as(weight).isEqualTo(Files.readAllBytes(STATIC.resolve("css/fonts/selawik-" + weight + ".woff2")));
+        }
     }
 
     @Test
-    void theStylesheetCarriesTheLockedTypefaceBlurRuleAndMobileCollapse() throws IOException {
-        String css = read(Path.of("src/main/resources/static/css/b3c.css"));
+    void theStylesheetsCarryTheTypefaceBlurRuleAndPhoneLayout() throws IOException {
+        String b3c = read(STATIC.resolve("css/b3c.css"));
+        String tokens = read(STATIC.resolve("css/ui/tokens.css"));
+        String fonts = read(STATIC.resolve("css/ui/fonts.css"));
 
-        assertThat(css).contains("font-family: Tahoma, Geneva, Verdana, sans-serif;");
-        assertThat(css).contains("font-variant-numeric: tabular-nums");
-        assertThat(css).containsPattern("\\.is-privacy-blurred\\s+\\[data-pii-blur\\]\\s*\\{[^}]*filter:\\s*blur\\(6px\\);[^}]*user-select:\\s*none;");
-        assertThat(css).contains(":focus-visible");
-        assertThat(css).contains("@media (max-width: 767px)");
-        assertThat(css).contains("min-height: 44px");
+        // The Rails SIS's type: Selawik, served here with its licence, named in the type family the pages use.
+        assertThat(read(STATIC.resolve("css/ui/sis.css"))).contains("--type-family: \"Selawik\", \"Segoe UI\", sans-serif;");
+        assertThat(tokens).contains("--type-family:").contains("\"Selawik\"");
+        for (String weight : List.of("300", "350", "400", "600", "700")) {
+            assertThat(fonts).containsPattern("font-family: \"Selawik\";\\s+font-style: normal;\\s+font-weight: " + weight + ";");
+            assertThat(fonts).contains("url(\"../fonts/selawik-" + weight + ".woff2\")");
+        }
+        assertThat(read(STATIC.resolve("css/fonts/Selawik-LICENSE.txt"))).contains("SIL Open Font License, Version 1.1");
+
+        assertThat(b3c).contains("font-variant-numeric: tabular-nums");
+        assertThat(b3c).containsPattern("\\.is-privacy-blurred\\s+\\[data-pii-blur\\]\\s*\\{[^}]*filter:\\s*blur\\(6px\\);[^}]*user-select:\\s*none;");
+        assertThat(read(STATIC.resolve("css/ui/base.css"))).contains(":focus-visible");
+        assertThat(b3c).contains("@media (max-width: 599px)");
+        assertThat(b3c).contains("min-height: 44px");
         // Grid and flex children may shrink below their content, so nothing pushes the page wider than a phone.
-        assertThat(css).contains("min-width: 0").contains("minmax(0, 1fr)");
-        // No image fonts or remote assets: the page stays one origin.
-        assertThat(css).doesNotContain("http://").doesNotContain("https://").doesNotContain("@import");
+        assertThat(b3c).contains("min-width: 0").contains("minmax(0, 1fr)");
+        // The earlier custom properties still resolve, so pages written for them keep their colors.
+        assertThat(b3c).contains("--b3c-ink: var(--ui-strong);").contains("--b3c-link: var(--accent-link);");
+
+        // Everything stays on this origin: no scheme or protocol-relative address in any stylesheet, and every
+        // @import and url() is a relative path to a file that exists.
+        List<Path> stylesheets = filesUnder(STATIC, ".css");
+        assertThat(stylesheets).hasSizeGreaterThanOrEqualTo(15);
+        for (Path file : stylesheets) {
+            String css = read(file);
+            assertThat(css).as(file.toString()).doesNotContain("http://").doesNotContain("https://").doesNotContain("url(//")
+                    .doesNotContain("url(\"//");
+            Matcher url = Pattern.compile("url\\(\"([^\")]+)\"\\)").matcher(css);
+            while (url.find()) {
+                assertThat(file.getParent().resolve(url.group(1)).normalize()).as(file + " -> " + url.group(1)).isRegularFile();
+            }
+        }
+        assertThat(importsOf(b3c)).contains("ui/fonts.css", "ui/tokens.css", "ui/frame.css", "ui/sis.css");
     }
 
     @Test
@@ -324,44 +372,54 @@ class B3cShellAndCopyHygieneTest {
     }
 
     @Test
-    void everyTextColourPairInTheStylesheetMeetsWcagAa() throws IOException {
+    void everyTextColourPairInTheTokensMeetsWcagAa() throws IOException {
         Map<String, String> palette = new HashMap<>();
-        Matcher token = Pattern.compile("--(b3c-[a-z0-9-]+):\\s*(#[0-9a-fA-F]{6})\\s*;").matcher(read(Path.of("src/main/resources/static/css/b3c.css")));
+        // The light values: dark mode sets the same names again further down, and the first one wins here.
+        Matcher token = Pattern.compile("--(ui-[a-z0-9-]+):\\s*(#[0-9a-fA-F]{6})\\s*;").matcher(read(STATIC.resolve("css/ui/tokens.css")));
         while (token.find()) {
-            palette.put(token.group(1), token.group(2));
+            palette.putIfAbsent(token.group(1), token.group(2).toLowerCase(Locale.ROOT));
         }
-        // text token, background token. The header and primary button gradient run between the two blues.
+        // A rename that leaves the regex matching nothing must fail here, not pass with nothing checked.
+        assertThat(palette).as("design tokens read from ui/tokens.css").hasSizeGreaterThanOrEqualTo(60);
+        // text token, background token
         List<String[]> pairs = List.of(
-                new String[] {"b3c-on-brand", "b3c-brand-top"}, // header, active-less tabs, step buttons
-                new String[] {"b3c-on-brand", "b3c-brand-bottom"},
-                new String[] {"b3c-on-brand", "b3c-brand-deep"}, // Quick Jump field
-                new String[] {"b3c-on-brand-soft", "b3c-brand-deep"}, // Quick Jump hint text
-                new String[] {"b3c-ink", "b3c-surface"},
-                new String[] {"b3c-ink", "b3c-surface-strip"},
-                new String[] {"b3c-ink", "b3c-surface-cool"},
-                new String[] {"b3c-ink", "b3c-surface-head"},
-                new String[] {"b3c-ink-muted", "b3c-surface"},
-                new String[] {"b3c-ink-muted", "b3c-surface-strip"},
-                new String[] {"b3c-ink-muted", "b3c-surface-cool"},
-                new String[] {"b3c-ink-muted", "b3c-surface-head"},
-                new String[] {"b3c-ink-muted", "b3c-surface-table-head"},
-                new String[] {"b3c-brand-ink", "b3c-brand-tint"}, // active tree row
-                new String[] {"b3c-brand-ink", "b3c-surface"}, // active folder tab
-                new String[] {"b3c-link", "b3c-surface-cool"}, // action links
-                new String[] {"b3c-link", "b3c-surface"},
-                new String[] {"b3c-flag-ink", "b3c-flag-bg"},
-                new String[] {"b3c-alert-ink", "b3c-alert-bg"},
-                new String[] {"b3c-warn-ink", "b3c-warn-bg"});
+                new String[] {"ui-text", "ui-page"}, // body text
+                new String[] {"ui-strong", "ui-page"}, // titles, names, values
+                new String[] {"ui-quiet", "ui-page"}, // labels, hints, column heads
+                new String[] {"ui-text", "ui-page-alt"}, // quick launch, the gray page behind flat boxes
+                new String[] {"ui-strong", "ui-page-alt"},
+                new String[] {"ui-quiet", "ui-page-alt"}, // modules this build doesn't have yet
+                new String[] {"ui-quiet", "ui-box"},
+                new String[] {"ui-quiet", "ui-control-face"}, // a Prev or Next with nowhere to go
+                new String[] {"ui-on-color", "ui-blue"}, // the bar, the main button
+                new String[] {"ui-on-color", "ui-blue-dark"}, // the main button's hover, the Quick Jump field
+                new String[] {"ui-blue-tint", "ui-blue-dark"}, // Quick Jump's placeholder and shortcut
+                new String[] {"ui-blue", "ui-page"}, // links
+                new String[] {"ui-blue", "ui-page-alt"},
+                new String[] {"ui-blue-dark", "ui-blue-tint"}, // accent text on the accent surface
+                new String[] {"ui-red-dark", "ui-red-tint"}, // alerts
+                new String[] {"ui-red-dark", "ui-page"}, // field errors
+                new String[] {"ui-orange-dark", "ui-orange-tint"}, // warning flags
+                new String[] {"ui-orange-dark", "ui-page"},
+                new String[] {"ui-green-dark", "ui-green-tint"},
+                new String[] {"ui-ink", "ui-warning"}, // warning notice strip
+                new String[] {"ui-on-color", "ui-red"}, // error notice strip
+                new String[] {"ui-on-color", "ui-green"}); // success notice strip
         for (String[] pair : pairs) {
             assertThat(palette).as("palette defines %s and %s", pair[0], pair[1]).containsKeys(pair[0], pair[1]);
             assertThat(contrast(palette.get(pair[0]), palette.get(pair[1])))
                     .as("%s %s on %s %s", pair[0], palette.get(pair[0]), pair[1], palette.get(pair[1]))
                     .isGreaterThanOrEqualTo(4.5);
         }
-        // The locked values from the approved flat cobalt visual reference.
-        assertThat(palette).containsEntry("b3c-brand-top", "#0067b8").containsEntry("b3c-brand-bottom", "#005091")
-                .containsEntry("b3c-ink", "#111827").containsEntry("b3c-brand-ink", "#004c8c")
-                .containsEntry("b3c-brand-tint", "#e8f3fc");
+        // Control edges are not text, but need 3:1 against what they sit on (WCAG 1.4.11).
+        for (String background : List.of("ui-page", "ui-page-alt", "ui-control-face")) {
+            assertThat(contrast(palette.get("ui-control-border"), palette.get(background))).as("control edge on " + background)
+                    .isGreaterThanOrEqualTo(3.0);
+        }
+        // The values the Rails SIS uses, so the two apps look the same.
+        assertThat(palette).containsEntry("ui-blue", "#0072c6").containsEntry("ui-blue-dark", "#005b9e")
+                .containsEntry("ui-text", "#444444").containsEntry("ui-strong", "#262626").containsEntry("ui-quiet", "#666666")
+                .containsEntry("ui-page-alt", "#f4f4f4").containsEntry("ui-line", "#e1e1e1");
     }
 
     // ---- copy hygiene ---------------------------------------------------------------------------------
@@ -377,6 +435,9 @@ class B3cShellAndCopyHygieneTest {
         assets.addAll(filesUnder(Path.of("src/main/resources/static"), ".css"));
         assets.addAll(filesUnder(Path.of("src/main/resources/static"), ".js"));
         assertThat(assets.size()).isGreaterThanOrEqualTo(4);
+        // The ported design files are in the scan, not just the shell's own.
+        assertThat(assets).extracting(p -> STATIC.relativize(p.toAbsolutePath()).toString().replace('\\', '/'))
+                .contains("css/ui/tokens.css", "css/ui/frame.css", "css/ui/sis.css", "css/b3c.css", "css/students.css");
 
         List<String> hits = new ArrayList<>();
         for (Path file : assets) {
@@ -395,6 +456,18 @@ class B3cShellAndCopyHygieneTest {
     }
 
     // ---- helpers --------------------------------------------------------------------------------------
+
+    private static final Path STATIC = Path.of("src/main/resources/static").toAbsolutePath();
+
+    /** The files a stylesheet @imports, as written. */
+    private static List<String> importsOf(String css) {
+        Matcher m = Pattern.compile("@import url\\(\"([^\"]+)\"\\);").matcher(css);
+        List<String> found = new ArrayList<>();
+        while (m.find()) {
+            found.add(m.group(1));
+        }
+        return found;
+    }
 
     private static List<String> bannedWordsIn(String where, String text) {
         String lower = text.toLowerCase(Locale.ROOT);
@@ -475,7 +548,7 @@ class B3cShellAndCopyHygieneTest {
     }
 
     private static List<String> accessRows(String database, String path) throws SQLException {
-        try (Connection connection = DriverManager.getConnection(jdbcUrl(database), SQL_SERVER.getUsername(), SQL_SERVER.getPassword());
+        try (Connection connection = DriverManager.getConnection(jdbcUrl(database), SharedSqlServer.username(), SharedSqlServer.password());
                 var statement = connection.prepareStatement("SELECT action, http_status FROM dbo.access_log_entries WHERE path = ?")) {
             statement.setString(1, path);
             List<String> rows = new ArrayList<>();
@@ -489,20 +562,19 @@ class B3cShellAndCopyHygieneTest {
     }
 
     private static void execute(String database, String sql) throws SQLException {
-        try (Connection connection = DriverManager.getConnection(jdbcUrl(database), SQL_SERVER.getUsername(), SQL_SERVER.getPassword());
+        try (Connection connection = DriverManager.getConnection(jdbcUrl(database), SharedSqlServer.username(), SharedSqlServer.password());
                 Statement statement = connection.createStatement()) {
             statement.execute(sql);
         }
     }
 
     private static String jdbcUrl(String database) {
-        return "jdbc:sqlserver://" + SQL_SERVER.getHost() + ":" + SQL_SERVER.getMappedPort(1433)
-                + ";databaseName=" + database + ";encrypt=true;trustServerCertificate=true";
+        return SharedSqlServer.jdbcUrl(database);
     }
 
     private static TenantDescriptor district(String slug, String database) {
         return new TenantDescriptor(slug, "District " + slug, Set.of(slug + ".test"), jdbcUrl(database), null,
-                SQL_SERVER.getUsername(), SQL_SERVER.getPassword(), null, null, TenantDescriptor.STATUS_ACTIVE);
+                SharedSqlServer.username(), SharedSqlServer.password(), null, null, TenantDescriptor.STATUS_ACTIVE);
     }
 
     // ---- the application under test --------------------------------------------------------------------
@@ -516,7 +588,8 @@ class B3cShellAndCopyHygieneTest {
 
         @Bean(destroyMethod = "close")
         TenantPoolManager tenantPoolManager() {
-            return new TenantPoolManager(16, 4);
+            testPools = new TenantPoolManager(16, 4);
+            return testPools;
         }
 
         @Bean

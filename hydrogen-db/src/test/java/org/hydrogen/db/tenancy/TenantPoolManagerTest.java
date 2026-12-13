@@ -16,32 +16,38 @@ import javax.sql.DataSource;
 import org.flywaydb.core.Flyway;
 import org.hydrogen.core.tenant.TenantDescriptor;
 import org.hydrogen.db.ops.OpsDataSourceProvider;
+import org.hydrogen.db.test.SharedSqlServer;
+import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
-import org.testcontainers.mssqlserver.MSSQLServerContainer;
 
 /** Runs against a real SQL Server 2022 container: registries, pool budget, and eviction. */
-@Testcontainers
 class TenantPoolManagerTest {
 
-    private static final String CONTROL_DB = "hydrogen_control";
-
-    @Container
-    static final MSSQLServerContainer SQL_SERVER =
-            new MSSQLServerContainer("mcr.microsoft.com/mssql/server:2022-latest");
+    private static String dbA;
+    private static String dbB;
+    private static String dbC;
+    private static String controlDb;
 
     @BeforeAll
-    static void createDistrictDatabases() throws SQLException {
-        for (String db : new String[] {"district_a", "district_b", "district_c"}) {
-            executeOnMaster("CREATE DATABASE " + db);
-        }
+    static void createDistrictDatabases() {
+        dbA = SharedSqlServer.createDatabase("district_a");
+        dbB = SharedSqlServer.createDatabase("district_b");
+        dbC = SharedSqlServer.createDatabase("district_c");
+        controlDb = SharedSqlServer.uniqueIdentifier("hydrogen_control");
+    }
+
+    @AfterAll
+    static void dropDistrictDatabases() {
+        SharedSqlServer.dropDatabaseQuietly(dbA);
+        SharedSqlServer.dropDatabaseQuietly(dbB);
+        SharedSqlServer.dropDatabaseQuietly(dbC);
+        SharedSqlServer.dropDatabaseQuietly(controlDb);
     }
 
     @Test
     void singleTenantRegistryResolvesConfiguredDistrictWithoutCreatingControlDatabase() throws SQLException {
-        TenantDescriptor only = district("district-a", "district_a");
+        TenantDescriptor only = district("district-a", dbA);
         TenantRegistry registry = new SingleTenantRegistry(only);
 
         assertThat(registry.findByHost("district-a.test")).contains(only);
@@ -51,45 +57,45 @@ class TenantPoolManagerTest {
         assertThat(registry.listActive()).containsExactly(only);
 
         try (TenantPoolManager pools = new TenantPoolManager(6, 3)) {
-            assertThat(currentDatabase(pools.primaryFor(only))).isEqualTo("district_a");
+            assertThat(currentDatabase(pools.primaryFor(only))).isEqualTo(dbA);
             // In single mode the ops tables live in the district database, on the same pool.
             OpsDataSourceProvider ops = OpsDataSourceProvider.single(pools, only);
-            assertThat(currentDatabase(ops.opsDataSource())).isEqualTo("district_a");
+            assertThat(currentDatabase(ops.opsDataSource())).isEqualTo(dbA);
             assertThat(pools.activePoolCount()).isEqualTo(1);
         }
 
-        assertThat(queryOnMaster("SELECT DB_ID('" + CONTROL_DB + "')")).isNull();
+        assertThat(queryOnMaster("SELECT DB_ID('" + controlDb + "')")).isNull();
     }
 
     @Test
     void singleTenantRegistryRequiresConfiguredHostnameUnlessExplicitlyAllowed() {
         TenantDescriptor emptyHosts = new TenantDescriptor(
-                "district-a", "District A", Set.of(), jdbcUrl("district_a"), null,
-                SQL_SERVER.getUsername(), SQL_SERVER.getPassword(), null, null, TenantDescriptor.STATUS_ACTIVE);
+                "district-a", "District A", Set.of(), jdbcUrl(dbA), null,
+                SharedSqlServer.username(), SharedSqlServer.password(), null, null, TenantDescriptor.STATUS_ACTIVE);
 
         assertThatThrownBy(() -> new SingleTenantRegistry(emptyHosts))
                 .isInstanceOf(IllegalArgumentException.class);
         assertThat(new SingleTenantRegistry(emptyHosts, true).findByHost("sis.internal.example")).contains(emptyHosts);
 
         TenantDescriptor mixedCaseHost = new TenantDescriptor(
-                "district-a", "District A", Set.of("District-A.Test"), jdbcUrl("district_a"), null,
-                SQL_SERVER.getUsername(), SQL_SERVER.getPassword(), null, null, TenantDescriptor.STATUS_ACTIVE);
+                "district-a", "District A", Set.of("District-A.Test"), jdbcUrl(dbA), null,
+                SharedSqlServer.username(), SharedSqlServer.password(), null, null, TenantDescriptor.STATUS_ACTIVE);
         assertThat(new SingleTenantRegistry(mixedCaseHost).findByHost("district-a.test")).contains(mixedCaseHost);
         assertThat(new SingleTenantRegistry(mixedCaseHost).findByHost("other.test")).isEmpty();
     }
 
     @Test
     void multiTenantRegistryLoadsActiveDistrictsAndHidesSuspendedAndUnknownHosts() throws SQLException {
-        executeOnMaster("CREATE DATABASE " + CONTROL_DB);
+        executeOnMaster("CREATE DATABASE " + controlDb);
         try (HikariDataSource control = controlDataSource()) {
             Flyway.configure()
                     .dataSource(control)
                     .locations("classpath:db/migration/control")
                     .load()
                     .migrate();
-            insertDistrict(control, "district-a", "district_a", "active", "district-a.test", "A.Alias.Test");
-            insertDistrict(control, "district-b", "district_b", "active", "district-b.test");
-            insertDistrict(control, "district-s", "district_c", "suspended", "suspended.test");
+            insertDistrict(control, "district-a", dbA, "active", "district-a.test", "A.Alias.Test");
+            insertDistrict(control, "district-b", dbB, "active", "district-b.test");
+            insertDistrict(control, "district-s", dbC, "suspended", "suspended.test");
 
             AtomicLong nanos = new AtomicLong();
             MultiTenantRegistry registry = new MultiTenantRegistry(control, Duration.ofSeconds(30), nanos::get);
@@ -100,10 +106,10 @@ class TenantPoolManagerTest {
             assertThat(b.slug()).isEqualTo("district-b");
             assertThat(b.displayName()).isEqualTo("District district-b");
             assertThat(b.hostnames()).containsExactly("district-b.test");
-            assertThat(b.jdbcUrl()).isEqualTo(jdbcUrl("district_b"));
+            assertThat(b.jdbcUrl()).isEqualTo(jdbcUrl(dbB));
             assertThat(b.replicaJdbcUrl()).isNull();
-            assertThat(b.username()).isEqualTo(SQL_SERVER.getUsername());
-            assertThat(b.password()).isEqualTo(SQL_SERVER.getPassword());
+            assertThat(b.username()).isEqualTo(SharedSqlServer.username());
+            assertThat(b.password()).isEqualTo(SharedSqlServer.password());
             assertThat(b.sisQueryUsername()).isEqualTo("sis_query");
             assertThat(b.sisQueryPassword()).isEqualTo("query-secret");
             assertThat(b.isActive()).isTrue();
@@ -118,7 +124,7 @@ class TenantPoolManagerTest {
 
             // The loaded district is usable end to end.
             try (TenantPoolManager pools = new TenantPoolManager(6, 3)) {
-                assertThat(currentDatabase(pools.primaryFor(b))).isEqualTo("district_b");
+                assertThat(currentDatabase(pools.primaryFor(b))).isEqualTo(dbB);
             }
 
             // Lookups are answered from the snapshot until the TTL passes, then reloaded.
@@ -142,16 +148,15 @@ class TenantPoolManagerTest {
                             "INSERT INTO dbo.districts (slug, display_name, jdbc_url) VALUES (' ', 'Blank', 'jdbc:sqlserver://x')"))
                     .isInstanceOf(SQLException.class);
         } finally {
-            executeOnMaster("ALTER DATABASE " + CONTROL_DB + " SET SINGLE_USER WITH ROLLBACK IMMEDIATE");
-            executeOnMaster("DROP DATABASE " + CONTROL_DB);
+            SharedSqlServer.dropDatabaseQuietly(controlDb);
         }
     }
 
     @Test
     void evictsLeastRecentlyUsedPoolAndClosesItToStayWithinGlobalConnectionBudget() throws SQLException {
-        TenantDescriptor a = district("district-a", "district_a");
-        TenantDescriptor b = district("district-b", "district_b");
-        TenantDescriptor c = district("district-c", "district_c");
+        TenantDescriptor a = district("district-a", dbA);
+        TenantDescriptor b = district("district-b", dbB);
+        TenantDescriptor c = district("district-c", dbC);
 
         try (TenantPoolManager pools = new TenantPoolManager(6, 3)) {
             HikariDataSource poolA = (HikariDataSource) pools.primaryFor(a);
@@ -170,15 +175,15 @@ class TenantPoolManagerTest {
             assertThat(poolB.isClosed()).as("least recently used pool is closed").isTrue();
             assertThat(poolA.isClosed()).isFalse();
             assertThat(poolC.isClosed()).isFalse();
-            assertThat(currentDatabase(poolA)).isEqualTo("district_a");
-            assertThat(currentDatabase(poolC)).isEqualTo("district_c");
+            assertThat(currentDatabase(poolA)).isEqualTo(dbA);
+            assertThat(currentDatabase(poolC)).isEqualTo(dbC);
             assertThat(pools.activePoolCount()).isEqualTo(2);
             assertThat(pools.totalAllocatedMaxConnections()).isLessThanOrEqualTo(6);
 
             // An evicted district simply gets a fresh pool on its next use, pushing out the next LRU (A).
             HikariDataSource poolB2 = (HikariDataSource) pools.primaryFor(b);
             assertThat(poolB2).isNotSameAs(poolB);
-            assertThat(currentDatabase(poolB2)).isEqualTo("district_b");
+            assertThat(currentDatabase(poolB2)).isEqualTo(dbB);
             assertThat(poolA.isClosed()).isTrue();
             assertThat(pools.totalAllocatedMaxConnections()).isLessThanOrEqualTo(6);
         }
@@ -186,10 +191,10 @@ class TenantPoolManagerTest {
 
     @Test
     void replicaPoolsCountAgainstTheBudgetAndEvictClosesEveryPoolOfTheDistrict() throws SQLException {
-        TenantDescriptor a = district("district-a", "district_a");
+        TenantDescriptor a = district("district-a", dbA);
         TenantDescriptor withReplica = new TenantDescriptor(
-                "district-b", "District B", Set.of("district-b.test"), jdbcUrl("district_b"), jdbcUrl("district_b"),
-                SQL_SERVER.getUsername(), SQL_SERVER.getPassword(), null, null, TenantDescriptor.STATUS_ACTIVE);
+                "district-b", "District B", Set.of("district-b.test"), jdbcUrl(dbB), jdbcUrl(dbB),
+                SharedSqlServer.username(), SharedSqlServer.password(), null, null, TenantDescriptor.STATUS_ACTIVE);
 
         try (TenantPoolManager pools = new TenantPoolManager(9, 3)) {
             // No replica configured: reads share the primary pool rather than opening a second one.
@@ -200,7 +205,7 @@ class TenantPoolManagerTest {
             HikariDataSource replica = (HikariDataSource) pools.replicaOrPrimaryFor(withReplica);
             assertThat(replica).isNotSameAs(primary);
             assertThat(replica.isReadOnly()).isTrue();
-            assertThat(currentDatabase(replica)).isEqualTo("district_b");
+            assertThat(currentDatabase(replica)).isEqualTo(dbB);
             assertThat(pools.activePoolCount()).isEqualTo(3);
             assertThat(pools.totalAllocatedMaxConnections()).isEqualTo(9);
 
@@ -219,12 +224,12 @@ class TenantPoolManagerTest {
     @Test
     void reopensThePoolWhenTheDistrictNowPointsAtADifferentDatabase() throws SQLException {
         try (TenantPoolManager pools = new TenantPoolManager(6, 3)) {
-            HikariDataSource before = (HikariDataSource) pools.primaryFor(district("district-a", "district_a"));
+            HikariDataSource before = (HikariDataSource) pools.primaryFor(district("district-a", dbA));
 
-            DataSource after = pools.primaryFor(district("district-a", "district_b"));
+            DataSource after = pools.primaryFor(district("district-a", dbB));
 
             assertThat(before.isClosed()).isTrue();
-            assertThat(currentDatabase(after)).isEqualTo("district_b");
+            assertThat(currentDatabase(after)).isEqualTo(dbB);
             assertThat(pools.activePoolCount()).isEqualTo(1);
         }
     }
@@ -232,14 +237,14 @@ class TenantPoolManagerTest {
     @Test
     void closingTheManagerClosesEveryPool() {
         TenantPoolManager pools = new TenantPoolManager(6, 3);
-        HikariDataSource poolA = (HikariDataSource) pools.primaryFor(district("district-a", "district_a"));
+        HikariDataSource poolA = (HikariDataSource) pools.primaryFor(district("district-a", dbA));
 
         pools.close();
 
         assertThat(poolA.isClosed()).isTrue();
         assertThat(pools.activePoolCount()).isZero();
         assertThat(pools.totalAllocatedMaxConnections()).isZero();
-        assertThatThrownBy(() -> pools.primaryFor(district("district-a", "district_a")))
+        assertThatThrownBy(() -> pools.primaryFor(district("district-a", dbA)))
                 .isInstanceOf(IllegalStateException.class);
     }
 
@@ -252,22 +257,21 @@ class TenantPoolManagerTest {
     // --- helpers -------------------------------------------------------------------------------
 
     private static String jdbcUrl(String database) {
-        return "jdbc:sqlserver://" + SQL_SERVER.getHost() + ":" + SQL_SERVER.getMappedPort(1433)
-                + ";databaseName=" + database + ";encrypt=true;trustServerCertificate=true";
+        return SharedSqlServer.jdbcUrl(database);
     }
 
     private static TenantDescriptor district(String slug, String database) {
         return new TenantDescriptor(
                 slug, "District " + slug, Set.of(slug + ".test"), jdbcUrl(database), null,
-                SQL_SERVER.getUsername(), SQL_SERVER.getPassword(), "sis_query", "query-secret",
+                SharedSqlServer.username(), SharedSqlServer.password(), "sis_query", "query-secret",
                 TenantDescriptor.STATUS_ACTIVE);
     }
 
     private static HikariDataSource controlDataSource() {
         HikariDataSource ds = new HikariDataSource();
-        ds.setJdbcUrl(jdbcUrl(CONTROL_DB));
-        ds.setUsername(SQL_SERVER.getUsername());
-        ds.setPassword(SQL_SERVER.getPassword());
+        ds.setJdbcUrl(jdbcUrl(controlDb));
+        ds.setUsername(SharedSqlServer.username());
+        ds.setPassword(SharedSqlServer.password());
         ds.setMaximumPoolSize(2);
         return ds;
     }
@@ -282,8 +286,8 @@ class TenantPoolManagerTest {
                 insert.setString(1, slug);
                 insert.setString(2, "District " + slug);
                 insert.setString(3, jdbcUrl(database));
-                insert.setString(4, SQL_SERVER.getUsername());
-                insert.setString(5, SQL_SERVER.getPassword());
+                insert.setString(4, SharedSqlServer.username());
+                insert.setString(5, SharedSqlServer.password());
                 insert.setString(6, "sis_query");
                 insert.setString(7, "query-secret");
                 insert.setString(8, status);
@@ -318,7 +322,7 @@ class TenantPoolManagerTest {
     }
 
     private static Connection masterConnection() throws SQLException {
-        return DriverManager.getConnection(jdbcUrl("master"), SQL_SERVER.getUsername(), SQL_SERVER.getPassword());
+        return DriverManager.getConnection(jdbcUrl("master"), SharedSqlServer.username(), SharedSqlServer.password());
     }
 
     private static void executeOnMaster(String sql) throws SQLException {

@@ -55,6 +55,7 @@ import org.hydrogen.db.migration.HydrogenMigrator;
 import org.hydrogen.db.ops.OpsDataSourceProvider;
 import org.hydrogen.db.tenancy.TenantPoolManager;
 import org.hydrogen.db.tenancy.TenantRegistry;
+import org.hydrogen.db.test.SharedSqlServer;
 import org.hydrogen.domain.audit.AccessLogRepository;
 import org.hydrogen.domain.auth.AuthSecrets;
 import org.hydrogen.domain.auth.Base32;
@@ -71,6 +72,7 @@ import org.hydrogen.web.ui.PrivacyBlurFilter;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.SmartInitializingSingleton;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
@@ -78,14 +80,11 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
-import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.security.crypto.argon2.Argon2PasswordEncoder;
+import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
-import org.testcontainers.mssqlserver.MSSQLServerContainer;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -98,7 +97,7 @@ import tools.jackson.databind.json.JsonMapper;
  * the session, then Spring Security. Each "browser" keeps its own cookies and sends its own client address
  * in {@code X-Forwarded-For}, so the per-address limits of one test never reach another.
  */
-@Testcontainers
+@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 @ActiveProfiles("conformance") // SmokeStudentController is registered only under this profile
 @SpringBootTest(
         classes = AuthAndSessionSecurityTest.TestApp.class,
@@ -119,9 +118,12 @@ import tools.jackson.databind.json.JsonMapper;
 @org.junit.jupiter.api.extension.ExtendWith(org.springframework.boot.test.system.OutputCaptureExtension.class)
 class AuthAndSessionSecurityTest {
 
-    private static final String DB_A = "district_a";
-    private static final String DB_B = "district_b";
-    private static final String DB_OPS = "hydrogen_ops";
+    private static String DB_A;
+    private static String DB_B;
+    private static String DB_OPS;
+    private static TenantPoolManager testPools;
+    private static com.zaxxer.hikari.HikariDataSource testOpsPool;
+    private static DistrictSessionRepository testSessionRepo;
     private static final String MASTER_KEY = Base64.getEncoder().encodeToString(
             "0123456789abcdef0123456789abcdef".getBytes(StandardCharsets.US_ASCII));
     private static final String BREAK_GLASS_PASSWORD = "correct horse battery staple 2026";
@@ -129,10 +131,6 @@ class AuthAndSessionSecurityTest {
             "PowerSchool", "MISTAR", "Skyward", "Infinite Campus", "Synergy", "Aeries", "Metro", "SharePoint",
             "Office", "Windows");
     private static final JsonMapper JSON = JsonMapper.builder().build();
-
-    @Container
-    static final MSSQLServerContainer SQL_SERVER =
-            new MSSQLServerContainer("mcr.microsoft.com/mssql/server:2022-latest");
 
     static FakeIdentityProvider idp;
     static final CapturingOtpDelivery MAIL = new CapturingOtpDelivery();
@@ -164,16 +162,12 @@ class AuthAndSessionSecurityTest {
     @BeforeAll
     static void migrateAndSeed() throws Exception {
         idp = new FakeIdentityProvider();
-        for (String db : List.of(DB_A, DB_B, DB_OPS)) {
-            try (Connection connection = DriverManager.getConnection(
-                            SQL_SERVER.getJdbcUrl(), SQL_SERVER.getUsername(), SQL_SERVER.getPassword());
-                    Statement statement = connection.createStatement()) {
-                statement.execute("CREATE DATABASE " + db);
-            }
-        }
+        DB_A = SharedSqlServer.createDatabase("auth_a");
+        DB_B = SharedSqlServer.createDatabase("auth_b");
+        DB_OPS = SharedSqlServer.createDatabase("auth_ops");
         HydrogenMigrator migrator = new HydrogenMigrator();
         migrator.migrateAllDistricts(List.of(district("district-a", DB_A), district("district-b", DB_B)), 2);
-        migrator.migrateOps(new DriverManagerDataSource(jdbcUrl(DB_OPS), SQL_SERVER.getUsername(), SQL_SERVER.getPassword()));
+        migrator.migrateOps(SharedSqlServer.dataSource(DB_OPS));
 
         AuthSecrets secrets = new AuthSecrets(Base64.getDecoder().decode(MASTER_KEY));
         byte[] secretA = secrets.encrypt("client-a-secret".getBytes(StandardCharsets.UTF_8),
@@ -208,9 +202,24 @@ class AuthAndSessionSecurityTest {
 
     @AfterAll
     static void stopIdentityProvider() {
+        if (testSessionRepo != null) {
+            testSessionRepo.close();
+            testSessionRepo = null;
+        }
+        if (testPools != null) {
+            testPools.close();
+            testPools = null;
+        }
+        if (testOpsPool != null) {
+            testOpsPool.close();
+            testOpsPool = null;
+        }
         if (idp != null) {
             idp.close();
         }
+        SharedSqlServer.dropDatabaseQuietly(DB_A);
+        SharedSqlServer.dropDatabaseQuietly(DB_B);
+        SharedSqlServer.dropDatabaseQuietly(DB_OPS);
     }
 
     // ---- the sign-in page and the CSP ------------------------------------------------------------------
@@ -784,17 +793,16 @@ class AuthAndSessionSecurityTest {
     }
 
     private static Connection connect(String url) throws SQLException {
-        return DriverManager.getConnection(url, SQL_SERVER.getUsername(), SQL_SERVER.getPassword());
+        return DriverManager.getConnection(url, SharedSqlServer.username(), SharedSqlServer.password());
     }
 
     private static String jdbcUrl(String database) {
-        return "jdbc:sqlserver://" + SQL_SERVER.getHost() + ":" + SQL_SERVER.getMappedPort(1433)
-                + ";databaseName=" + database + ";encrypt=true;trustServerCertificate=true";
+        return SharedSqlServer.jdbcUrl(database);
     }
 
     private static TenantDescriptor district(String slug, String database) {
         return new TenantDescriptor(slug, "District " + slug, Set.of(slug + ".test"), jdbcUrl(database), null,
-                SQL_SERVER.getUsername(), SQL_SERVER.getPassword(), null, null, TenantDescriptor.STATUS_ACTIVE);
+                SharedSqlServer.username(), SharedSqlServer.password(), null, null, TenantDescriptor.STATUS_ACTIVE);
     }
 
     /** One browser: its own cookie jar and client address, never following redirects. */
@@ -1019,9 +1027,15 @@ class AuthAndSessionSecurityTest {
             org.hydrogen.web.events.SseStreamController.class, org.hydrogen.web.events.LiveEventPublisher.class})
     static class TestApp {
 
+        @Bean
+        SmartInitializingSingleton captureSessionRepository(DistrictSessionRepository sessionRepository) {
+            return () -> testSessionRepo = sessionRepository;
+        }
+
         @Bean(destroyMethod = "close")
         TenantPoolManager tenantPoolManager() {
-            return new TenantPoolManager(16, 4);
+            testPools = new TenantPoolManager(16, 4);
+            return testPools;
         }
 
         @Bean
@@ -1059,10 +1073,11 @@ class AuthAndSessionSecurityTest {
         com.zaxxer.hikari.HikariDataSource opsPool() {
             com.zaxxer.hikari.HikariConfig config = new com.zaxxer.hikari.HikariConfig();
             config.setJdbcUrl(jdbcUrl(DB_OPS));
-            config.setUsername(SQL_SERVER.getUsername());
-            config.setPassword(SQL_SERVER.getPassword());
+            config.setUsername(SharedSqlServer.username());
+            config.setPassword(SharedSqlServer.password());
             config.setMaximumPoolSize(4);
-            return new com.zaxxer.hikari.HikariDataSource(config);
+            testOpsPool = new com.zaxxer.hikari.HikariDataSource(config);
+            return testOpsPool;
         }
 
         @Bean

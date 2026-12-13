@@ -1,0 +1,1459 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Hydrogen SIS documentation: installation, deployment, security, user guides, plugins, the offline CLI and troubleshooting.">
+<title>Hydrogen SIS Documentation</title>
+<link rel="stylesheet" href="docs.css">
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+
+<header class="cmdbar">
+  <div class="cmdbar-row">
+    <p class="cmdbar-title"><a href="#top">Hydrogen SIS</a> <small>Documentation · v0.1.0</small></p>
+    <div class="search" role="search">
+      <label class="sr-only" for="doc-search">Search the documentation</label>
+      <input id="doc-search" type="search" placeholder="Search docs: flags, routes, errors…" autocomplete="off" spellcheck="false" aria-describedby="search-help">
+      <kbd aria-hidden="true">/ or Ctrl K</kbd>
+      <span id="search-help" class="sr-only">Press slash or Control K to focus search. Escape clears it.</span>
+    </div>
+    <button id="print-btn" class="cmd-button" type="button">Print / Export</button>
+    <button id="nav-toggle" class="cmd-button nav-toggle" type="button" aria-expanded="false" aria-controls="doc-tree">Contents</button>
+  </div>
+  <nav class="subbar" aria-label="Show topics for">
+    <span class="subbar-label">Show topics for:</span>
+    <button class="persona-tab" type="button" data-persona-filter="all" aria-pressed="true">All</button>
+    <button class="persona-tab" type="button" data-persona-filter="admin" aria-pressed="false">Administrators &amp; IT</button>
+    <button class="persona-tab" type="button" data-persona-filter="registrar" aria-pressed="false">Registrars &amp; Office</button>
+    <button class="persona-tab" type="button" data-persona-filter="teacher" aria-pressed="false">Teachers &amp; Staff</button>
+    <button class="persona-tab" type="button" data-persona-filter="dev" aria-pressed="false">Developers &amp; DBAs</button>
+    <span id="search-status" class="search-status" role="status" aria-live="polite"></span>
+  </nav>
+</header>
+
+<div class="layout" id="top">
+  <nav class="tree" id="doc-tree" aria-label="Documentation contents">
+    <h2>Contents</h2>
+    <ul>
+      <li><a href="#overview"><span class="tree-num">1</span> Overview &amp; Architecture</a>
+        <ul>
+          <li><a href="#vision">Product vision</a></li>
+          <li><a href="#tenancy">Tenancy modes</a></li>
+          <li><a href="#roles-scaling">Server roles &amp; scaling</a></li>
+          <li><a href="#modules">Module map</a></li>
+          <li><a href="#budgets">Speed budgets</a></li>
+        </ul>
+      </li>
+      <li><a href="#install"><span class="tree-num">2</span> Installation &amp; Deployment</a>
+        <ul>
+          <li><a href="#msi">Server .msi installer</a></li>
+          <li><a href="#silent-install">Silent install</a></li>
+          <li><a href="#service">Windows service &amp; logs</a></li>
+          <li><a href="#upgrade">Upgrades</a></li>
+          <li><a href="#setup-wizard">First-run /setup</a></li>
+          <li><a href="#config-reference">Configuration reference</a></li>
+          <li><a href="#iis">IIS reverse proxy</a></li>
+          <li><a href="#tls">Native TLS</a></li>
+          <li><a href="#container">Linux container</a></li>
+        </ul>
+      </li>
+      <li><a href="#security"><span class="tree-num">3</span> Security, FERPA &amp; Tenancy</a>
+        <ul>
+          <li><a href="#tenant-routing">Tenant routing</a></li>
+          <li><a href="#tenant-context">TenantContext &amp; pools</a></li>
+          <li><a href="#sql-isolation">SQL Server isolation</a></li>
+          <li><a href="#auth">Authentication</a></li>
+          <li><a href="#sessions">Sessions &amp; headers</a></li>
+          <li><a href="#privacy-blur">Privacy Blur</a></li>
+          <li><a href="#audit">Audit trail</a></li>
+        </ul>
+      </li>
+      <li><a href="#registrar"><span class="tree-num">4</span> Registrar &amp; Office Guide</a>
+        <ul>
+          <li><a href="#sign-in">Signing in</a></li>
+          <li><a href="#privacy-blur-toggle">Privacy Blur toggle</a></li>
+          <li><a href="#quick-jump">Quick Jump</a></li>
+          <li><a href="#student-search">Student search</a></li>
+          <li><a href="#student-profile">Student profile</a></li>
+          <li><a href="#family-contacts">Family &amp; Contacts</a></li>
+          <li><a href="#enrollments-fte">Enrollment &amp; FTE</a></li>
+          <li><a href="#change-history">Change History</a></li>
+          <li><a href="#duplicates">Duplicate detection</a></li>
+          <li><a href="#role-editor">Role Editor</a></li>
+          <li><a href="#student-scope">Student scope</a></li>
+          <li><a href="#mobile">Phones &amp; tablets</a></li>
+        </ul>
+      </li>
+      <li><a href="#m2"><span class="tree-num">5</span> Scheduling, Attendance &amp; Home</a>
+        <ul>
+          <li><a href="#bell-schedules">Bell schedules &amp; sections</a></li>
+          <li><a href="#attendance-taking">Taking attendance</a></li>
+          <li><a href="#clerk-lock">Clerk locks &amp; excuses</a></li>
+          <li><a href="#rollup">Daily rollup</a></li>
+          <li><a href="#smart-home">Smart Home</a></li>
+          <li><a href="#todos">Built-in To-Dos</a></li>
+        </ul>
+      </li>
+      <li><a href="#plugins"><span class="tree-num">6</span> Plugins &amp; Extensions</a>
+        <ul>
+          <li><a href="#spi">hydrogen-spi</a></li>
+          <li><a href="#signed-loader">Signed plugin loader</a></li>
+          <li><a href="#state-packs">State packs</a></li>
+          <li><a href="#modules-reference">Optional modules</a></li>
+          <li><a href="#county-hub">County Hub</a></li>
+        </ul>
+      </li>
+      <li><a href="#cli"><span class="tree-num">7</span> Offline CLI &amp; DBA</a>
+        <ul>
+          <li><a href="#cli-build">Building the CLI</a></li>
+          <li><a href="#lint-sql">lint-sql</a></li>
+          <li><a href="#audit-count-day">audit-count-day</a></li>
+          <li><a href="#simulate-gpa-mmc">simulate-gpa-mmc</a></li>
+          <li><a href="#verify-plugins">verify-plugins</a></li>
+          <li><a href="#exit-codes">Exit codes</a></li>
+          <li><a href="#isolation-script">Isolation check script</a></li>
+          <li><a href="#backup">Backup &amp; restore</a></li>
+        </ul>
+      </li>
+      <li><a href="#troubleshooting"><span class="tree-num">8</span> Troubleshooting &amp; FAQ</a>
+        <ul>
+          <li><a href="#boot-errors">Startup errors</a></li>
+          <li><a href="#http-errors">HTTP status codes</a></li>
+          <li><a href="#faq">FAQ</a></li>
+        </ul>
+      </li>
+      <li><a href="#roadmap"><span class="tree-num">9</span> Roadmap &amp; Status</a>
+        <ul>
+          <li><a href="#milestones">Milestones</a></li>
+          <li><a href="#screenshots-guide">Capturing screenshots</a></li>
+        </ul>
+      </li>
+    </ul>
+  </nav>
+
+  <main class="content" id="main" tabindex="-1">
+    <div class="doc-hero">
+      <h1>Hydrogen SIS Documentation</h1>
+      <p>Hydrogen is a student information system for one school district or for a regional service agency hosting many. It runs as a single Java 25 / Spring Boot 4 application on Windows Server or Linux, keeps every district in its own SQL Server database, and puts FERPA boundaries in the database itself rather than in application filters.</p>
+      <p>Every flag, route, setting and error code on this page comes from the source tree at this commit. Status badges say what you can use today: <span class="badge badge-shipped">Shipped</span> is in the M1 build, <span class="badge badge-library">Library shipped</span> means the module and its tests exist but no screen uses it yet, <span class="badge badge-progress">In Progress (M2)</span> is being built now, and <span class="badge badge-planned">Planned (M3–M7)</span> is on the roadmap.</p>
+    </div>
+    <p id="no-results" class="no-results" hidden>Nothing matches. Try fewer words, or choose <b>All</b> above.</p>
+
+    <!-- ============================================================ 1. OVERVIEW -->
+    <article class="doc-section" id="overview" data-persona="admin registrar teacher dev" aria-labelledby="overview-h">
+      <header>
+        <h2 id="overview-h"><span class="section-num">1</span>Overview &amp; Architecture</h2>
+        <span class="badge badge-shipped">Shipped</span>
+        <span class="personas">For everyone</span>
+      </header>
+      <p class="lede">What Hydrogen is, how one install serves one district or many, which jobs a server can take on, and what the JAR files are.</p>
+
+      <section class="sub" id="vision" data-persona="admin registrar teacher dev">
+        <h3>Product vision</h3>
+        <p>Hydrogen is built for the people who use a student information system all day: registrars enrolling families at the counter, attendance clerks at 8 a.m., teachers between periods, and the IT staff who keep it running. Three ideas drive it.</p>
+        <div class="cards">
+          <div class="card"><h4>Fast, dense screens</h4><p>A flat workstation layout with keyboard shortcuts, Quick Jump and tabular figures. Pages render on the server, so they are usable before any script loads.</p></div>
+          <div class="card"><h4>Privacy in the database</h4><p>Each district has its own database. Reports and AI queries run as a restricted SQL Server user that can only read scoped views, so a bug in Hydrogen cannot widen what a person sees.</p></div>
+          <div class="card"><h4>Runs where districts run</h4><p>A signed <code>.msi</code> for Windows Server with an optional IIS front end, or a Linux container. No Linux knowledge is needed for the Windows path.</p></div>
+          <div class="card"><h4>Separable extras</h4><p>AI, outreach, the county hub and state reporting packs are separate JARs. Leave a JAR off the disk and the feature does not exist on that server.</p></div>
+        </div>
+      </section>
+
+      <section class="sub" id="tenancy" data-persona="admin dev">
+        <h3>Tenancy modes: <code>single</code> and <code>multi</code></h3>
+        <p>Every production server must say where its district databases are with <code>hydrogen.tenancy.mode</code>. There is no default: a server without a mode refuses to start, except in first-run setup or the conformance test profile.</p>
+        <div class="table-wrap"><table>
+          <thead><tr><th>Mode</th><th>Use it for</th><th>Databases</th><th>Required settings</th></tr></thead>
+          <tbody>
+            <tr><td><code>single</code></td><td>One district on its own server(s)</td><td>The district database only. Sessions live there too.</td><td><code>hydrogen.tenancy.single.slug</code>, <code>.hostnames</code> (or <code>.allow-any-host=true</code>), <code>.jdbc-url</code>, <code>.username</code> and <code>.password</code> (both optional with <code>integratedSecurity=true</code>)</td></tr>
+            <tr><td><code>multi</code></td><td>A regional service agency hosting many districts</td><td>A control database (the district registry), an ops database (sessions, live events) and one database per district</td><td><code>hydrogen.tenancy.multi.control.*</code> and <code>hydrogen.tenancy.multi.ops.*</code> (<code>jdbc-url</code>, <code>username</code>, <code>password</code>); optional <code>registry-cache-ttl</code> (default <code>30s</code>)</td></tr>
+          </tbody>
+        </table></div>
+        <p>In <code>multi</code> mode, districts are rows in the control database's registry, each with its host names, its own JDBC URL and an optional read replica. A new or suspended district is noticed within <code>registry-cache-ttl</code>. A district slug is lowercase letters, digits and hyphens.</p>
+        <div class="callout note"><span class="callout-title">Which mode?</span>Choose <code>single</code> unless one server farm will host more than one district. Switching later means moving sessions into an ops database and registering the district in a control database; the district database itself does not change.</div>
+      </section>
+
+      <section class="sub" id="roles-scaling" data-persona="admin dev">
+        <h3>Server roles and horizontal scaling</h3>
+        <p>One build, several jobs. <code>hydrogen.roles</code> (environment variable <code>HYDROGEN_ROLES</code>, installer property <code>ROLES</code>) is <code>all</code> or a comma-separated subset. A bean that belongs to a role is not even created on a server without it.</p>
+        <div class="table-wrap"><table>
+          <thead><tr><th>Role</th><th>What the server does</th><th>Scale it when</th></tr></thead>
+          <tbody>
+            <tr><td><code>all</code></td><td>Everything below on one server (the default)</td><td>Small and medium districts: start here</td></tr>
+            <tr><td><code>web</code></td><td>Pages, sign-in, <code>/healthz</code>, <code>/setup</code>, server-sent events</td><td>Many concurrent staff, e.g. the 8 a.m. attendance rush</td></tr>
+            <tr><td><code>worker</code></td><td>Scheduled and queued background jobs (for example the live-event purge)</td><td>Heavy nightly work should not slow pages</td></tr>
+            <tr><td><code>voice</code></td><td>Telephony WebSocket sessions and their readiness probe (<code>/healthz/ready</code>)</td><td>Outreach calls need their own drainable nodes</td></tr>
+            <tr><td><code>reporting</code></td><td>Report and query execution</td><td>Large reports should run off the web tier</td></tr>
+            <tr><td><code>hub</code></td><td>The PII-free county dashboard at <code>/county</code></td><td>A county office wants aggregates in a DMZ</td></tr>
+          </tbody>
+        </table></div>
+        <div class="codeblock"><div class="codeblock-head">Two web nodes and one worker behind a load balancer</div><pre>msiexec /i HydrogenSIS-0.1.0-x64.msi /qn ROLES=web    CONFIG_FILE=\\fileserver\deploy\web-node.yml
+msiexec /i HydrogenSIS-0.1.0-x64.msi /qn ROLES=web    CONFIG_FILE=\\fileserver\deploy\web-node.yml
+msiexec /i HydrogenSIS-0.1.0-x64.msi /qn ROLES=worker CONFIG_FILE=\\fileserver\deploy\worker-node.yml</pre></div>
+        <p>In the M1 build every shipped feature runs under <code>web</code> and <code>worker</code>; <code>voice</code>, <code>reporting</code> and <code>hub</code> gate the separable modules in <a href="#plugins">section 6</a> as they are wired in.</p>
+        <p>Nodes share nothing in memory: sessions are JSON rows in SQL Server, live events are rows every node polls, the setup lock is a file, and background work takes SQL Server application locks. Any node can serve any request.</p>
+      </section>
+
+      <section class="sub" id="modules" data-persona="admin dev">
+        <h3>Module map</h3>
+        <figure class="diagram">
+          <svg viewBox="0 0 920 470" role="img" aria-labelledby="arch-title arch-desc">
+            <title id="arch-title">Hydrogen SIS module architecture</title>
+            <desc id="arch-desc">Browsers reach hydrogen-app through optional IIS. hydrogen-app contains web, worker, domain, db and core. Optional JARs plug in through hydrogen-spi. SQL Server holds control, ops and district databases. hydrogen-cli runs offline.</desc>
+            <defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="svg-arrow" d="M0,0 L10,5 L0,10 z"/></marker></defs>
+            <rect class="svg-box" x="20" y="20" width="200" height="44"/>
+            <text class="svg-text" x="120" y="47" text-anchor="middle">Browsers · phones</text>
+            <rect class="svg-opt" x="260" y="20" width="240" height="44"/>
+            <text class="svg-text" x="380" y="40" text-anchor="middle">IIS + URL Rewrite + ARR</text>
+            <text class="svg-text-sm" x="380" y="56" text-anchor="middle">optional · generate-iis-config</text>
+            <line class="svg-line" x1="220" y1="42" x2="258" y2="42" marker-end="url(#arrow)"/>
+            <line class="svg-line" x1="380" y1="64" x2="380" y2="96" marker-end="url(#arrow)"/>
+            <rect class="svg-brand" x="20" y="98" width="580" height="34"/>
+            <text class="svg-text-on" x="310" y="120" text-anchor="middle">hydrogen-app.jar · Spring Boot 4 · Java 25 · roles: web, worker, voice, reporting, hub</text>
+            <rect class="svg-tint" x="20" y="132" width="580" height="150"/>
+            <rect class="svg-box" x="36" y="146" width="130" height="52"/>
+            <text class="svg-text" x="101" y="168" text-anchor="middle">hydrogen-web</text>
+            <text class="svg-text-sm" x="101" y="186" text-anchor="middle">routes · JTE · security</text>
+            <rect class="svg-box" x="178" y="146" width="130" height="52"/>
+            <text class="svg-text" x="243" y="168" text-anchor="middle">hydrogen-worker</text>
+            <text class="svg-text-sm" x="243" y="186" text-anchor="middle">db-scheduler tasks</text>
+            <rect class="svg-box" x="320" y="146" width="130" height="52"/>
+            <text class="svg-text" x="385" y="168" text-anchor="middle">hydrogen-domain</text>
+            <text class="svg-text-sm" x="385" y="186" text-anchor="middle">students · roles · auth</text>
+            <rect class="svg-box" x="462" y="146" width="124" height="52"/>
+            <text class="svg-text" x="524" y="168" text-anchor="middle">hydrogen-db</text>
+            <text class="svg-text-sm" x="524" y="186" text-anchor="middle">pools · Flyway · sis_query</text>
+            <rect class="svg-box" x="36" y="214" width="272" height="52"/>
+            <text class="svg-text" x="172" y="236" text-anchor="middle">hydrogen-core</text>
+            <text class="svg-text-sm" x="172" y="254" text-anchor="middle">TenantContext · HydrogenRole · state rules</text>
+            <rect class="svg-box" x="320" y="214" width="266" height="52"/>
+            <text class="svg-text" x="453" y="236" text-anchor="middle">hydrogen-spi</text>
+            <text class="svg-text-sm" x="453" y="254" text-anchor="middle">plugin contracts · SignedPluginLoader</text>
+            <rect class="svg-opt" x="640" y="98" width="260" height="34"/>
+            <text class="svg-text" x="770" y="120" text-anchor="middle">Separable JARs (dashed = optional)</text>
+            <rect class="svg-opt" x="640" y="140" width="125" height="40"/>
+            <text class="svg-text-sm" x="702" y="164" text-anchor="middle">hydrogen-reporting</text>
+            <rect class="svg-opt" x="775" y="140" width="125" height="40"/>
+            <text class="svg-text-sm" x="837" y="164" text-anchor="middle">hydrogen-ai-bedrock</text>
+            <rect class="svg-opt" x="640" y="188" width="125" height="40"/>
+            <text class="svg-text-sm" x="702" y="212" text-anchor="middle">hydrogen-voice-twilio</text>
+            <rect class="svg-opt" x="775" y="188" width="125" height="40"/>
+            <text class="svg-text-sm" x="837" y="212" text-anchor="middle">hydrogen-documents</text>
+            <rect class="svg-opt" x="640" y="236" width="125" height="40"/>
+            <text class="svg-text-sm" x="702" y="260" text-anchor="middle">hydrogen-state-mi</text>
+            <rect class="svg-opt" x="775" y="236" width="125" height="40"/>
+            <text class="svg-text-sm" x="837" y="260" text-anchor="middle">hydrogen-hub</text>
+            <line class="svg-line" x1="638" y1="240" x2="588" y2="240" marker-end="url(#arrow)"/>
+            <line class="svg-line" x1="310" y1="282" x2="310" y2="330" marker-end="url(#arrow)"/>
+            <rect class="svg-db" x="20" y="332" width="170" height="56"/>
+            <text class="svg-text" x="105" y="356" text-anchor="middle">hydrogen_control</text>
+            <text class="svg-text-sm" x="105" y="374" text-anchor="middle">district registry (multi)</text>
+            <rect class="svg-db" x="205" y="332" width="170" height="56"/>
+            <text class="svg-text" x="290" y="356" text-anchor="middle">hydrogen_ops</text>
+            <text class="svg-text-sm" x="290" y="374" text-anchor="middle">sessions · live events</text>
+            <rect class="svg-db" x="390" y="332" width="210" height="56"/>
+            <text class="svg-text" x="495" y="356" text-anchor="middle">district databases</text>
+            <text class="svg-text-sm" x="495" y="374" text-anchor="middle">RCSI ON · reporting.* views · sis_query</text>
+            <text class="svg-text-sm" x="20" y="410">SQL Server 2022+ · one Hikari pool per district, inside a global connection budget</text>
+            <rect class="svg-box" x="640" y="332" width="260" height="56"/>
+            <text class="svg-text" x="770" y="356" text-anchor="middle">hydrogen-cli (standalone JAR)</text>
+            <text class="svg-text-sm" x="770" y="374" text-anchor="middle">offline · no Spring · no database</text>
+            <rect class="svg-box" x="640" y="400" width="260" height="56"/>
+            <text class="svg-text" x="770" y="424" text-anchor="middle">hydrogen-installer</text>
+            <text class="svg-text-sm" x="770" y="442" text-anchor="middle">jlink runtime · WinSW · WiX .msi</text>
+          </svg>
+          <figcaption>Solid boxes are inside <code>hydrogen-app.jar</code> today. Dashed boxes are separate Gradle modules with their own tests; they implement <code>hydrogen-spi</code> contracts and are not yet wired into the application JAR.</figcaption>
+        </figure>
+        <div class="table-wrap"><table>
+          <thead><tr><th>Module</th><th>Holds</th><th>Status</th></tr></thead>
+          <tbody>
+            <tr><td><code>hydrogen-core</code></td><td><code>TenantContext</code>, <code>HydrogenRole</code> and <code>@ConditionalOnHydrogenRole</code>, built-in state field rules</td><td><span class="badge badge-shipped">Shipped</span></td></tr>
+            <tr><td><code>hydrogen-db</code></td><td><code>TenantPoolManager</code>, tenant registries, <code>HydrogenMigrator</code> (Flyway), <code>SisQueryRunner</code>, <code>ActorContextConnection</code>, <code>AppLockService</code>, migrations <code>V001</code>–<code>V006</code></td><td><span class="badge badge-shipped">Shipped</span></td></tr>
+            <tr><td><code>hydrogen-domain</code></td><td>Students, guardians, households, enrollments, search, Quick Jump, roles and scope, sign-in services</td><td><span class="badge badge-shipped">Shipped</span></td></tr>
+            <tr><td><code>hydrogen-web</code></td><td>Controllers, JTE templates, security, district routing, Privacy Blur, <code>/setup</code>, server-sent events, audit interceptor</td><td><span class="badge badge-shipped">Shipped</span></td></tr>
+            <tr><td><code>hydrogen-worker</code></td><td>Background task runner and the live-event purge</td><td><span class="badge badge-shipped">Shipped</span></td></tr>
+            <tr><td><code>hydrogen-app</code></td><td>The bootable JAR, tenancy wiring, <code>/healthz</code>, the <code>generate-iis-config</code> command</td><td><span class="badge badge-shipped">Shipped</span></td></tr>
+            <tr><td><code>hydrogen-installer</code></td><td>The Windows <code>.msi</code> build</td><td><span class="badge badge-shipped">Shipped</span> (CI-built; see the caveat in <a href="#msi">2.1</a>)</td></tr>
+            <tr><td><code>hydrogen-spi</code>, <code>hydrogen-state-mi</code>, <code>hydrogen-reporting</code>, <code>hydrogen-ai-bedrock</code>, <code>hydrogen-hub</code>, <code>hydrogen-voice-twilio</code>, <code>hydrogen-documents</code></td><td>Plugin contracts and separable feature libraries (<a href="#plugins">section 6</a>)</td><td><span class="badge badge-library">Library shipped</span></td></tr>
+            <tr><td><code>hydrogen-cli</code></td><td>Offline DBA and pupil-accounting tool (<a href="#cli">section 7</a>)</td><td><span class="badge badge-shipped">Shipped</span></td></tr>
+          </tbody>
+        </table></div>
+      </section>
+
+      <section class="sub" id="budgets" data-persona="admin dev">
+        <h3>Speed budgets</h3>
+        <p>Budgets are measured at the 95th percentile on a seeded 3,000-student SQL Server database (<code>HYDROGEN_CONFORMANCE_SEED_COUNT=3000</code> in CI) and fail the build when missed.</p>
+        <div class="table-wrap"><table>
+          <thead><tr><th>Request</th><th class="num">p95 budget</th><th>Status</th></tr></thead>
+          <tbody>
+            <tr><td>Student search (<code>GET /students?q=…</code>) and student record (<code>GET /students/{id}/record</code>)</td><td class="num">&le; 200 ms</td><td><span class="badge badge-shipped">Shipped</span> checked by the M1 Playwright suite</td></tr>
+            <tr><td>Home, class roster and attendance page load</td><td class="num">&le; 150 ms</td><td><span class="badge badge-progress">In Progress (M2)</span></td></tr>
+            <tr><td>Submitting attendance for a 35-student class</td><td class="num">&le; 100 ms</td><td><span class="badge badge-progress">In Progress (M2)</span> batched SQL, no per-student round trips</td></tr>
+          </tbody>
+        </table></div>
+      </section>
+    </article>
+
+    <!-- ============================================================ 2. INSTALL -->
+    <article class="doc-section" id="install" data-persona="admin dev" aria-labelledby="install-h">
+      <header>
+        <h2 id="install-h"><span class="section-num">2</span>Installation &amp; Deployment Guide</h2>
+        <span class="badge badge-shipped">Shipped</span>
+        <span class="personas">Administrators &amp; IT · Developers</span>
+      </header>
+      <p class="lede">Install on Windows Server with the <code>.msi</code>, finish in the browser with <code>/setup</code>, optionally front it with IIS, or run the Linux container instead.</p>
+
+      <section class="sub" id="msi" data-persona="admin">
+        <h3>2.1 Server <code>.msi</code> installer</h3>
+        <p><code>HydrogenSIS-&lt;version&gt;-x64.msi</code> contains a jlink-linked Java 25 runtime, <code>hydrogen-app.jar</code>, the SQL Server Integrated Authentication DLL and the WinSW service wrapper. You need nothing else on the server: no separate Java install.</p>
+        <div class="callout warn"><span class="callout-title">Status</span>The <code>.msi</code> is built, installed, upgraded and uninstalled by the Windows CI workflow (<code>.github/workflows/msi-ci.yml</code>) on every pull request, but it has not yet been installed on a district's own Windows Server. The <code>.msi</code> is unsigned: sign it with your code-signing certificate (<code>signtool sign /fd SHA256 …</code>) before distributing it.</div>
+        <h4>What goes where</h4>
+        <p>Binaries go in <code>Program Files</code> and are replaced on every upgrade. Everything you own goes in <code>ProgramData</code> and is never touched by an upgrade.</p>
+        <div class="table-wrap"><table>
+          <thead><tr><th>Path</th><th>What</th><th>On upgrade</th><th>On uninstall</th></tr></thead>
+          <tbody>
+            <tr><td><code>C:\Program Files\HydrogenSIS\runtime\</code></td><td>Java 25 runtime (jlink)</td><td>replaced</td><td>removed</td></tr>
+            <tr><td><code>C:\Program Files\HydrogenSIS\app\hydrogen-app.jar</code></td><td>The application</td><td>replaced</td><td>removed</td></tr>
+            <tr><td><code>C:\Program Files\HydrogenSIS\bin\mssql-jdbc_auth-&lt;ver&gt;.x64.dll</code></td><td>Windows Integrated Auth / gMSA for SQL Server</td><td>replaced</td><td>removed</td></tr>
+            <tr><td><code>C:\Program Files\HydrogenSIS\HydrogenSisService.exe</code> + <code>.xml</code></td><td>WinSW v2.12.0 and its descriptor</td><td>replaced, then <code>ROLES</code>/<code>PORT</code> written back</td><td>removed</td></tr>
+            <tr><td><code>C:\ProgramData\HydrogenSIS\config\application.yml</code></td><td><b>Your</b> configuration</td><td><b>never touched</b></td><td><b>kept</b></td></tr>
+            <tr><td><code>C:\ProgramData\HydrogenSIS\config\application.example.yml</code></td><td>Every setting, documented</td><td>replaced</td><td>removed</td></tr>
+            <tr><td><code>C:\ProgramData\HydrogenSIS\logs\</code>, <code>plugins\</code>, <code>storage\</code></td><td>Service logs, drop-in plugin folder, local file storage</td><td>kept</td><td>kept</td></tr>
+            <tr><td><code>C:\ProgramData\HydrogenSIS\setup-token.txt</code></td><td>First-run setup token (deleted when setup finishes)</td><td>kept</td><td>kept</td></tr>
+          </tbody>
+        </table></div>
+        <p>Only <b>Administrators</b> and <b>SYSTEM</b> can open <code>C:\ProgramData\HydrogenSIS</code> and its folders. The installer <em>replaces</em> their permissions on every install and upgrade (ordinary users can read <code>C:\ProgramData</code> by default), so re-grant any extra access by hand after each upgrade.</p>
+        <h4>Installing by hand</h4>
+        <ol>
+          <li>Run the <code>.msi</code> as an administrator. It installs and starts <code>HydrogenSisService</code> with roles <code>all</code> on port <code>8080</code>.</li>
+          <li>A fresh server has no database, so it starts in <b>first-run setup</b>: every page except <code>/setup</code> answers <code>404</code>. Continue with <a href="#setup-wizard">2.5 First-run setup</a>.</li>
+        </ol>
+        <p>There is no installer dialog for roles, port or configuration yet; pass them as properties (next section) even when installing interactively.</p>
+      </section>
+
+      <section class="sub" id="silent-install" data-persona="admin">
+        <h3>2.2 Silent install (GPO, SCCM, Intune)</h3>
+        <p>The installer has exactly three public properties, all optional and all marked <code>Secure</code>:</p>
+        <div class="table-wrap"><table>
+          <thead><tr><th>Property</th><th>Meaning</th><th>Default</th></tr></thead>
+          <tbody>
+            <tr><td><code>ROLES</code></td><td><code>all</code>, or a comma-separated subset of <code>web,worker,voice,reporting,hub</code></td><td><code>all</code>, or what the last install used</td></tr>
+            <tr><td><code>PORT</code></td><td>Port Hydrogen listens on</td><td><code>8080</code>, or what the last install used</td></tr>
+            <tr><td><code>CONFIG_FILE</code></td><td>Full path (UNC is fine) of an <code>application.yml</code> to copy into <code>config\</code></td><td>none: the first-run setup file is installed instead</td></tr>
+          </tbody>
+        </table></div>
+        <div class="codeblock"><div class="codeblock-head">PowerShell · silent installs</div><pre><span class="c"># An all-in-one server that goes straight to first-run setup</span>
+msiexec /i HydrogenSIS-0.1.0-x64.msi /qn /l*v install.log
+
+<span class="c"># A web node with prepared configuration from a deployment share</span>
+msiexec /i HydrogenSIS-0.1.0-x64.msi /qn ROLES=web PORT=8080 CONFIG_FILE=\\fileserver\deploy\web-node.yml /l*v install.log
+
+<span class="c"># A worker node</span>
+msiexec /i HydrogenSIS-0.1.0-x64.msi /qn ROLES=worker CONFIG_FILE=\\fileserver\deploy\worker-node.yml</pre></div>
+        <div class="callout alert"><span class="callout-title">Never put a password, key or token on the msiexec command line</span>Windows Installer writes every property into its log (<code>/l*v</code>, and <code>%TEMP%\MSI*.LOG</code> when logging policy is on) in plain text. That is why there is no password property. Put credentials in the <code>CONFIG_FILE</code> you prepare, and give the installing server's computer account (<code>DOMAIN\HOST$</code>) read access to the share, because Windows Installer copies files as <code>LocalSystem</code>.</div>
+        <ul>
+          <li><code>CONFIG_FILE</code> is copied to <code>config\application.yml</code> <b>only when that file does not exist yet</b>, so repeating the same command on upgrade never overwrites an operator's configuration. Windows Installer skips a missing source silently: check the path is reachable first.</li>
+          <li><code>ROLES</code> and <code>PORT</code> are written into <code>HydrogenSisService.xml</code> as the <code>HYDROGEN_ROLES</code> and <code>SERVER_PORT</code> environment variables, which beat <code>hydrogen.roles</code> and <code>server.port</code> in <code>application.yml</code>.</li>
+          <li>Both are remembered under <code>HKLM\Software\HydrogenSIS</code> (values <code>Roles</code>, <code>Port</code>), so later upgrades keep them without being told again.</li>
+        </ul>
+        <h4>Changing ROLES or PORT later</h4>
+        <p>Either update <code>Roles</code>/<code>Port</code> under <code>HKLM\Software\HydrogenSIS</code> <em>and</em> <code>C:\Program Files\HydrogenSIS\HydrogenSisService.xml</code>, then run <code>Restart-Service HydrogenSisService</code>; or pass new <code>ROLES=</code>/<code>PORT=</code> on the next upgrade. Hand edits to JVM flags or environment variables in the service XML are overwritten on upgrade.</p>
+      </section>
+
+      <section class="sub" id="service" data-persona="admin">
+        <h3>2.3 The Windows service and its logs</h3>
+        <div class="table-wrap"><table>
+          <tbody>
+            <tr><th>Service name</th><td><code>HydrogenSisService</code> (display name "Hydrogen SIS")</td></tr>
+            <tr><th>Start mode</th><td>Automatic; runs as <code>LocalSystem</code></td></tr>
+            <tr><th>Crash recovery</th><td>Restarted by the Service Control Manager. The WinSW descriptor lists restarts after 10 s, 30 s and 60 s, reset after 1 hour, for anyone who reinstalls the service with WinSW by hand.</td></tr>
+            <tr><th>Stop timeout</th><td>30 s</td></tr>
+            <tr><th>Working directory</th><td><code>%ProgramData%\HydrogenSIS</code></td></tr>
+            <tr><th>Logs</th><td><code>%ProgramData%\HydrogenSIS\logs</code>, rolled by size at 10 MB, 8 files kept</td></tr>
+            <tr><th>JVM</th><td><code>-Xms512m -XX:MaxRAMPercentage=60 -XX:+ExitOnOutOfMemoryError -Dfile.encoding=UTF-8</code></td></tr>
+            <tr><th>Config location</th><td><code>--spring.config.additional-location="file:%ProgramData%\HydrogenSIS\config/"</code> (reads both <code>application.yml</code> and <code>application.properties</code> there)</td></tr>
+          </tbody>
+        </table></div>
+        <div class="codeblock"><div class="codeblock-head">PowerShell · day-to-day service commands</div><pre>Get-Service HydrogenSisService
+Restart-Service HydrogenSisService
+Get-Content "$env:ProgramData\HydrogenSIS\logs\*.log" -Tail 50 -Wait
+Invoke-WebRequest http://localhost:8080/healthz -UseBasicParsing   <span class="c"># 200 "OK"</span></pre></div>
+        <div class="callout note"><span class="callout-title">gMSA and Integrated Auth</span>The service installs as <code>LocalSystem</code>. To use SQL Server Windows Integrated Authentication through a domain gMSA, change the service logon account and grant that gMSA read/write on <code>C:\ProgramData\HydrogenSIS</code> after install, and again after each upgrade (the installer resets the folder permissions).</div>
+      </section>
+
+      <section class="sub" id="upgrade" data-persona="admin">
+        <h3>2.4 Upgrades and configuration preservation</h3>
+        <p>Run the new <code>.msi</code>, by hand or with the same silent command. It is a major upgrade with a fixed <code>UpgradeCode</code>, so Windows Installer:</p>
+        <ol>
+          <li>stops and removes <code>HydrogenSisService</code> and the old <code>C:\Program Files\HydrogenSIS</code>;</li>
+          <li>leaves <code>C:\ProgramData\HydrogenSIS</code> alone (its components are <code>Permanent</code>, and <code>application.yml</code> is also <code>NeverOverwrite</code>);</li>
+          <li>installs the new binaries, writes the remembered <code>ROLES</code> and <code>PORT</code> into the new service descriptor, and starts the service.</li>
+        </ol>
+        <ul>
+          <li>The installer never runs database migrations. Run them with the migration credential as that release's notes say.</li>
+          <li>Installing an older version over a newer one is refused. Every <code>-SNAPSHOT</code> build is MSI version <code>0.1.0</code>, so on a test server uninstall before installing a newer snapshot.</li>
+          <li>Uninstalling removes <code>Program Files\HydrogenSIS</code> and the service and keeps all of <code>ProgramData\HydrogenSIS</code>. Delete that folder by hand when retiring the server.</li>
+        </ul>
+      </section>
+
+      <section class="sub" id="setup-wizard" data-persona="admin">
+        <h3>2.5 First-run <code>/setup</code> wizard</h3>
+        <p>The wizard exists only while <code>hydrogen.setup.enabled=true</code> (the fresh-install <code>application.yml</code> turns it on). It is the one part of Hydrogen that works before any district or user exists, so it is protected by a secret token instead of a sign-in.</p>
+        <ol>
+          <li>Open <code>http://localhost:8080/setup</code> (or <code>https://&lt;server&gt;/setup</code> behind IIS).</li>
+          <li>Paste the token from <code>C:\ProgramData\HydrogenSIS\setup-token.txt</code>. Only an administrator can open that file.</li>
+          <li>Enter the SQL Server details and press the connection test (<code>POST /setup/test-db</code>), then initialize (<code>POST /setup/initialize</code>). Setup migrates the database and prints <code>hydrogen.tenancy.*</code> lines in <code>name=value</code> form.</li>
+          <li>Those lines are properties syntax, not YAML. Paste them into a <b>new</b> file beside <code>application.yml</code>: <code>C:\ProgramData\HydrogenSIS\config\application.properties</code> (Hydrogen reads both). Add <code>hydrogen.tenancy.single.hostnames</code>, <code>.username</code> and <code>.password</code> for the service's own limited login, or use <code>integratedSecurity=true</code> and no password.</li>
+          <li>Optionally set <code>hydrogen.setup.enabled: false</code>, then run <code>Restart-Service HydrogenSisService</code>.</li>
+        </ol>
+        <figure class="doc-shot" data-shot-id="setup-wizard" data-viewport="1280x800">
+          <div class="shot-frame">
+            <img src="screenshots/setup-wizard.png" alt="The first-run setup wizard with the setup token field, SQL Server connection fields and the Test connection and Initialize buttons" loading="lazy" width="1280" height="800">
+            <div class="shot-placeholder" aria-hidden="true"><strong>Screenshot pending capture</strong><span><code>screenshots/setup-wizard.png</code> · 1280×800</span><span>run <code>node docs/screenshots/capture.mjs</code></span></div>
+          </div>
+          <figcaption><span><b>First-run setup wizard.</b> Paste the token, test the database, initialize.</span><span>/setup · anonymous</span></figcaption>
+        </figure>
+        <h4>How the token protects setup</h4>
+        <ul>
+          <li><b>256-bit random token.</b> 32 bytes from <code>SecureRandom</code>, written on first start. A restart before setup finishes keeps the same token. It is never logged, never put in a URL and never in <code>toString()</code>.</li>
+          <li><b>Locked-down file.</b> On Linux the file is created <code>rw-------</code> (0600) in a <code>rwx------</code> folder. On Windows its ACL is replaced with full control for the owner and <code>BUILTIN\Administrators</code> only.</li>
+          <li><b>Not the caller's address.</b> Behind a reverse proxy every caller looks like loopback, so "came from 127.0.0.1" proves nothing; the token is the only gate.</li>
+          <li><b>One-way lock.</b> A successful initialize writes <code>setup.lock</code> beside the token and deletes the token. From then on every setup route answers <code>404</code>, across restarts, and on any other node sharing the folder. A failed attempt leaves token and door as they were, so a wrong password does not brick the install.</li>
+          <li><b>Fail-fast after setup.</b> Once <code>setup.lock</code> exists, Hydrogen refuses to start without <code>hydrogen.tenancy.mode</code>, even if <code>hydrogen.setup.enabled</code> is still <code>true</code>.</li>
+        </ul>
+        <div class="table-wrap"><table>
+          <thead><tr><th>Order</th><th>Condition</th><th>Answer</th></tr></thead>
+          <tbody>
+            <tr><td class="num">1</td><td>Setup already finished (<code>setup.lock</code> exists)</td><td><code>404</code>, whatever else was sent</td></tr>
+            <tr><td class="num">2</td><td>A query string on a <code>POST</code> (the token must never reach a URL or access log)</td><td><code>400</code></td></tr>
+            <tr><td class="num">3</td><td>No token, or the wrong one, checked before anything is parsed or any database contacted</td><td><code>403</code></td></tr>
+            <tr><td class="num">4</td><td>Bad form values</td><td><code>400</code>; a database that refuses the login is shown on the page</td></tr>
+          </tbody>
+        </table></div>
+      </section>
+
+      <section class="sub" id="config-reference" data-persona="admin dev">
+        <h3>2.6 Configuration reference</h3>
+        <p>Settings live in <code>C:\ProgramData\HydrogenSIS\config\application.yml</code> (or <code>application.properties</code>); <code>application.example.yml</code> beside it is refreshed on every upgrade and documents them. Any setting can also be an environment variable (<code>hydrogen.tenancy.mode</code> → <code>HYDROGEN_TENANCY_MODE</code>), which wins over the file.</p>
+        <div class="codeblock"><div class="codeblock-head">application.yml · single district</div><pre>hydrogen:
+  roles: all                  <span class="c"># all | comma-separated subset of web, worker, voice, reporting, hub</span>
+  db:
+    max-total-connections: 20 <span class="c"># all district pools on this server, between them</span>
+    per-district-max-pool-size: 4
+  proxy:
+    trusted-cidrs: 127.0.0.1/32,::1/128   <span class="c"># peers allowed to set X-Forwarded-Host</span>
+  auth:
+    secret-key: &lt;32 random bytes, base64&gt;  <span class="c"># required; encrypts TOTP seeds and OIDC client secrets</span>
+  setup:
+    enabled: false
+  tenancy:
+    mode: single
+    single:
+      slug: lincoln           <span class="c"># lowercase letters, digits and hyphens</span>
+      display-name: Lincoln Public Schools
+      hostnames: sis.lincoln.example
+      jdbc-url: jdbc:sqlserver://db.internal:1433;databaseName=lincoln;encrypt=true
+      <span class="c"># replica-jdbc-url: jdbc:sqlserver://replica.internal:1433;databaseName=lincoln;encrypt=true</span>
+      username: hydrogen_runtime   <span class="c"># db_datareader + db_datawriter + IMPERSONATE on sis_query; never db_owner</span>
+      password: CHANGE_ME          <span class="c"># omit with integratedSecurity=true</span>
+
+server:
+  port: 8080
+  <span class="c"># address: 127.0.0.1         # behind IIS on the same server, so nobody can go around IIS</span></pre></div>
+        <div class="codeblock"><div class="codeblock-head">application.yml · many districts (regional host)</div><pre>hydrogen:
+  tenancy:
+    mode: multi
+    multi:
+      control:
+        jdbc-url: jdbc:sqlserver://db.internal:1433;databaseName=hydrogen_control;encrypt=true
+        username: hydrogen_control
+        password: CHANGE_ME
+      ops:
+        jdbc-url: jdbc:sqlserver://db.internal:1433;databaseName=hydrogen_ops;encrypt=true
+        username: hydrogen_ops
+        password: CHANGE_ME
+      registry-cache-ttl: 30s</pre></div>
+        <div class="table-wrap"><table>
+          <thead><tr><th>Key</th><th>Default</th><th>Meaning</th></tr></thead>
+          <tbody>
+            <tr><td><code>hydrogen.roles</code></td><td><code>all</code></td><td>Jobs this server does (<a href="#roles-scaling">1.3</a>)</td></tr>
+            <tr><td><code>hydrogen.db.max-total-connections</code></td><td><code>20</code></td><td>Connection budget for all district pools on this server</td></tr>
+            <tr><td><code>hydrogen.db.per-district-max-pool-size</code></td><td><code>4</code></td><td>Each district's share; at most total ÷ share pools are open at once</td></tr>
+            <tr><td><code>hydrogen.proxy.trusted-cidrs</code></td><td><code>127.0.0.1/32,::1/128</code></td><td>Literal addresses or CIDR blocks allowed to set <code>X-Forwarded-Host</code></td></tr>
+            <tr><td><code>hydrogen.setup.enabled</code></td><td><code>false</code></td><td>Serve the first-run wizard</td></tr>
+            <tr><td><code>hydrogen.setup.token-file</code></td><td>blank → <code>C:\ProgramData\HydrogenSIS\setup-token.txt</code></td><td>Where the setup token is written</td></tr>
+            <tr><td><code>hydrogen.auth.secret-key</code></td><td>none (required)</td><td>32 random bytes, base64</td></tr>
+            <tr><td><code>hydrogen.auth.session.idle-timeout</code></td><td><code>30m</code></td><td>Sliding idle timeout for staff sessions</td></tr>
+            <tr><td><code>hydrogen.auth.session.max-lifetime</code></td><td><code>12h</code></td><td>Absolute session lifetime</td></tr>
+            <tr><td><code>hydrogen.auth.session.secure-cookie</code></td><td><code>true</code></td><td>Set <code>false</code> only for local plain-HTTP testing</td></tr>
+            <tr><td><code>hydrogen.auth.otp.ttl</code> / <code>.window</code></td><td><code>10m</code> / <code>15m</code></td><td>Email code lifetime / rate-limit window</td></tr>
+            <tr><td><code>hydrogen.auth.otp.max-per-email</code> / <code>.max-per-ip</code> / <code>.max-attempts</code></td><td><code>5</code> / <code>20</code> / <code>5</code></td><td>Email code limits</td></tr>
+            <tr><td><code>hydrogen.auth.rate-limit.max-attempts</code> per <code>.window</code></td><td><code>30</code> per <code>5m</code></td><td>Sign-in attempts per client address</td></tr>
+            <tr><td><code>hydrogen.auth.oidc.discovery-cache-ttl</code></td><td><code>15m</code></td><td>How long OIDC discovery documents are cached</td></tr>
+            <tr><td><code>hydrogen.auth.break-glass.accounts[n]</code></td><td>none</td><td>Emergency administrators: <code>district</code>, <code>email</code>, <code>password-hash</code></td></tr>
+            <tr><td><code>hydrogen.sse.heartbeat-seconds</code> / <code>.timeout-seconds</code> / <code>.poll-interval-ms</code></td><td><code>15</code> / <code>1800</code> / <code>500</code></td><td>Server-sent event stream tuning</td></tr>
+          </tbody>
+        </table></div>
+      </section>
+
+      <section class="sub" id="iis" data-persona="admin">
+        <h3>2.7 IIS reverse proxy (<code>generate-iis-config</code>)</h3>
+        <p>Hydrogen serves HTTPS itself, so IIS is optional. Use it when the district already terminates TLS in IIS or wants Windows-managed certificates.</p>
+        <ol>
+          <li>Install the IIS <b>URL Rewrite</b> and <b>Application Request Routing</b> modules and the <b>WebSocket Protocol</b> role feature.</li>
+          <li>Generate the site configuration from the installed JAR. The command exits without starting the server and needs no database:</li>
+        </ol>
+        <div class="codeblock"><div class="codeblock-head">PowerShell · generate web.config and the server script</div><pre>&amp; "C:\Program Files\HydrogenSIS\runtime\bin\java.exe" -jar "C:\Program Files\HydrogenSIS\app\hydrogen-app.jar" `
+    generate-iis-config --backend-port=8080 --out=C:\inetpub\hydrogen\web.config --script-out=C:\inetpub\hydrogen\iis-setup.ps1</pre></div>
+        <ol start="3">
+          <li>Run <code>iis-setup.ps1</code> once in an elevated PowerShell. It lists <code>HTTP_X_FORWARDED_HOST</code> in <code>allowedServerVariables</code>, sets the server-wide ARR proxy timeout to <code>00:10:00</code> and <code>responseBufferLimit</code> to <code>0</code>, and sets the app pool's idle timeout and periodic recycle to zero (an idle-out or timed recycle would drop every open event stream and WebSocket).</li>
+          <li>Point an IIS site with the district's certificate at <code>C:\inetpub\hydrogen</code>.</li>
+          <li>In <code>application.yml</code> set <code>server.address: 127.0.0.1</code> so nobody reaches Hydrogen around IIS. Keep <code>hydrogen.proxy.trusted-cidrs</code> at loopback when IIS is on the same server; list IIS's address when it is not.</li>
+        </ol>
+        <div class="table-wrap"><table>
+          <thead><tr><th>Option</th><th>Required</th><th>Default</th><th>Meaning</th></tr></thead>
+          <tbody>
+            <tr><td><code>--backend-port=&lt;1-65535&gt;</code></td><td>yes</td><td>—</td><td>The port Hydrogen listens on</td></tr>
+            <tr><td><code>--backend-host=&lt;host&gt;</code></td><td>no</td><td><code>127.0.0.1</code></td><td>A host name, IPv4 or IPv6 address</td></tr>
+            <tr><td><code>--out=&lt;file&gt;</code></td><td>no</td><td><code>web.config</code></td><td>Where to write the site <code>web.config</code></td></tr>
+            <tr><td><code>--script-out=&lt;file&gt;</code></td><td>no</td><td>none</td><td>Also write the server-settings + app-pool PowerShell</td></tr>
+            <tr><td><code>--app-pool=&lt;name&gt;</code></td><td>no</td><td><code>HydrogenSIS</code></td><td>App pool to configure; only together with <code>--script-out</code></td></tr>
+          </tbody>
+        </table></div>
+        <p>Options are written <code>--name=value</code>. Exit codes: <code>0</code> files written, <code>1</code> a file could not be written, <code>2</code> bad usage (unknown option, missing <code>--backend-port</code>, port out of range, <code>--app-pool</code> without <code>--script-out</code>).</p>
+        <h4>What the generated web.config does</h4>
+        <ul>
+          <li>Keeps the original <code>Host</code> header (<code>preserveHostHeader="true"</code>); multi-district routing depends on it. Redirects are not rewritten.</li>
+          <li>Sets <code>HTTP_X_FORWARDED_HOST</code> to <code>{HTTP_HOST}</code> with <code>replace="true"</code>, so whatever the client sent is overwritten, never appended to.</li>
+          <li>Disables ARR response buffering (<code>responseBufferLimit="0"</code>) under <code>/events</code> and <code>/ai</code>, so server-sent events and streamed replies reach the browser as written.</li>
+          <li>Sets a 10-minute proxy timeout (<code>00:10:00</code>) so setup migrations and streams are not cut off at the 30-second default, and enables WebSockets.</li>
+        </ul>
+        <div class="codeblock"><div class="codeblock-head">web.config (generated, abridged)</div><pre>&lt;configuration&gt;
+  &lt;location path="events"&gt;&lt;system.webServer&gt;&lt;proxy responseBufferLimit="0" /&gt;&lt;/system.webServer&gt;&lt;/location&gt;
+  &lt;location path="ai"&gt;&lt;system.webServer&gt;&lt;proxy responseBufferLimit="0" /&gt;&lt;/system.webServer&gt;&lt;/location&gt;
+  &lt;system.webServer&gt;
+    &lt;webSocket enabled="true" /&gt;
+    &lt;proxy enabled="true" preserveHostHeader="true" reverseRewriteHostInResponseHeaders="false" timeout="00:10:00" /&gt;
+    &lt;rewrite&gt;&lt;rules&gt;
+      &lt;rule name="Hydrogen reverse proxy" stopProcessing="true"&gt;
+        &lt;match url="(.*)" /&gt;
+        &lt;serverVariables&gt;
+          &lt;set name="HTTP_X_FORWARDED_HOST" value="{HTTP_HOST}" replace="true" /&gt;
+        &lt;/serverVariables&gt;
+        &lt;action type="Rewrite" url="http://127.0.0.1:8080/{R:1}" /&gt;
+      &lt;/rule&gt;
+    &lt;/rules&gt;&lt;/rewrite&gt;
+  &lt;/system.webServer&gt;
+&lt;/configuration&gt;</pre></div>
+        <div class="callout warn"><span class="callout-title">Not yet loaded by a real IIS</span>The generator's tests prove the document is well-formed and carries the right settings, not that every IIS accepts it. If a server locks ARR's <code>&lt;proxy&gt;</code> section, IIS answers <b>500.19</b>: the server-wide settings from <code>iis-setup.ps1</code> already carry the same values, so remove the two <code>&lt;proxy&gt;</code> elements from <code>web.config</code> (see <a href="#boot-errors">Troubleshooting</a>).</div>
+      </section>
+
+      <section class="sub" id="tls" data-persona="admin">
+        <h3>2.8 Native TLS without IIS</h3>
+        <p>Spring Boot serves TLS from an SSL bundle. Uncomment one bundle, name it under <code>server.ssl</code>, and restart. A bundle with <code>reload-on-update</code> picks up a renewed certificate without a restart.</p>
+        <div class="codeblock"><div class="codeblock-head">application.yml · PEM certificate and key</div><pre>server:
+  ssl:
+    bundle: hydrogen
+  port: 8443
+
+spring:
+  ssl:
+    bundle:
+      pem:
+        hydrogen:
+          reload-on-update: true
+          keystore:
+            certificate: file:C:/ProgramData/HydrogenSIS/tls/sis.crt
+            private-key: file:C:/ProgramData/HydrogenSIS/tls/sis.key</pre></div>
+        <div class="codeblock"><div class="codeblock-head">application.yml · PKCS12 keystore instead</div><pre>spring:
+  ssl:
+    bundle:
+      jks:
+        hydrogen:
+          keystore:
+            location: file:C:/ProgramData/HydrogenSIS/tls/sis.p12
+            password: CHANGE_ME
+            type: PKCS12</pre></div>
+        <p>HSTS is sent on HTTPS responses. Keep certificate files inside <code>C:\ProgramData\HydrogenSIS</code> so they inherit its Administrators-and-SYSTEM-only permissions.</p>
+      </section>
+
+      <section class="sub" id="container" data-persona="admin dev">
+        <h3>2.9 Linux OCI container</h3>
+        <div class="codeblock"><div class="codeblock-head">Shell · build and run</div><pre>docker build -t hydrogen-sis .
+docker run -p 8080:8080 \
+  -v /srv/hydrogen/config:/etc/hydrogen \
+  -v /srv/hydrogen/state:/var/lib/hydrogen \
+  hydrogen-sis</pre></div>
+        <div class="table-wrap"><table>
+          <tbody>
+            <tr><th>Base images</th><td><code>eclipse-temurin:25-jdk</code> (build stage), <code>eclipse-temurin:25-jre</code> (runtime)</td></tr>
+            <tr><th>User</th><td>Non-root <code>hydrogen</code>, <code>uid=10001</code>, <code>gid=10001</code>, shell <code>/usr/sbin/nologin</code></td></tr>
+            <tr><th><code>/etc/hydrogen</code></th><td>Mounted configuration (<code>application.yml</code> / <code>application.properties</code>), mode <code>700</code></td></tr>
+            <tr><th><code>/var/lib/hydrogen</code></th><td>Local state: setup token and lock, file storage. Mount a volume to keep it across container replacements.</td></tr>
+            <tr><th>Health check</th><td><code>curl -fsS http://127.0.0.1:${SERVER_PORT:-8080}/healthz</code> every 30 s, 5 s timeout, 60 s start period, 3 retries. Plain HTTP: override it if Hydrogen itself serves TLS.</td></tr>
+            <tr><th>Environment</th><td><code>HYDROGEN_SETUP_TOKEN_FILE=/var/lib/hydrogen/setup-token.txt</code>, <code>JAVA_TOOL_OPTIONS="-XX:MaxRAMPercentage=60 -XX:+ExitOnOutOfMemoryError -Dfile.encoding=UTF-8"</code></td></tr>
+          </tbody>
+        </table></div>
+        <p><code>HYDROGEN_ROLES</code> and <code>SERVER_PORT</code> are deliberately not set in the image: an environment variable beats the mounted YAML, so setting them there would stop <code>hydrogen.roles</code> and <code>server.port</code> in <code>/etc/hydrogen</code> from working. Put database passwords in the mounted configuration or an orchestrator secret, never in the image.</p>
+        <p><code>/healthz</code> answers <code>200 OK</code> (plain text, <code>Cache-Control: no-store</code>) whenever the process is up. It skips district routing, reads no database and needs no <code>Host</code> header, so a load balancer can probe it by address.</p>
+      </section>
+    </article>
+
+    <!-- ============================================================ 3. SECURITY -->
+    <article class="doc-section" id="security" data-persona="admin dev" aria-labelledby="security-h">
+      <header>
+        <h2 id="security-h"><span class="section-num">3</span>Security, FERPA &amp; Multi-Tenancy Reference</h2>
+        <span class="badge badge-shipped">Shipped</span>
+        <span class="personas">Administrators &amp; IT · Developers &amp; DBAs</span>
+      </header>
+      <p class="lede">How a request finds its district, why one district can never see another's rows, how people sign in, and what is recorded about every look at a student record.</p>
+
+      <section class="sub" id="tenant-routing" data-persona="admin dev">
+        <h3>3.1 Tenant routing: host name to district</h3>
+        <div class="codeblock"><div class="codeblock-head">Request path through the routing filter</div><pre>request ──► DistrictRoutingFilter
+              │
+              ├─ path is /healthz ........................ pass through, no district
+              ├─ setup enabled and path is exactly /setup,
+              │  /setup/test-db or /setup/initialize ...... pass through (token-gated)
+              │
+              ├─ host = first X-Forwarded-Host value   IF the TCP peer is in hydrogen.proxy.trusted-cidrs
+              │         Host header                     otherwise (X-Forwarded-Host ignored)
+              │
+              ├─ host not registered / district inactive ─► bare 404, before any pool is touched
+              │
+              └─ TenantContext.runAs(district) ─► security ─► controller ─► district pool</pre></div>
+        <ul>
+          <li><code>server.forward-headers-strategy: none</code> is set in the shipped <code>application.yml</code>, so neither Tomcat nor Spring strips forwarded headers or rewrites <code>getRemoteAddr()</code> before the filter decides whom to believe.</li>
+          <li><code>TrustedProxyMatcher</code> accepts only literal IPv4/IPv6 addresses and CIDR blocks (for example <code>10.1.0.0/16</code>), never host names, so neither configuration nor a request can trigger a DNS lookup. A malformed entry fails at startup; an empty list trusts nobody.</li>
+          <li>The setup bypass compares exact paths, so <code>/setup/../students/1</code> or <code>/setupx</code> cannot skip routing.</li>
+          <li>An unknown host gets the same bare <code>404</code> as a missing page, so a stranger cannot probe which districts exist, and a typo in DNS never opens a database connection.</li>
+        </ul>
+      </section>
+
+      <section class="sub" id="tenant-context" data-persona="dev">
+        <h3>3.2 <code>TenantContext</code> and the bounded pool manager</h3>
+        <p><code>TenantContext</code> holds the current district in a Java <code>ScopedValue</code>. The binding lasts exactly as long as the action passed to <code>runAs</code> and has no setter. Rebinding the same slug is allowed; binding a different one while bound throws <code>TenantSwitchProhibitedException</code>. A thread started inside the action does not inherit the binding and must call <code>runAs</code> itself.</p>
+        <div class="codeblock"><div class="codeblock-head">Java</div><pre>TenantContext.runAs(district, () -&gt; {
+    TenantDescriptor current = TenantContext.requireCurrent();  <span class="c">// IllegalStateException if unbound</span>
+    return students.find(pools.primaryFor(current), id);   <span class="c">// or replicaOrPrimaryFor(current)</span>
+});</pre></div>
+        <p><code>TenantPoolManager</code> opens one HikariCP pool per district database on first use and keeps every pool inside <code>hydrogen.db.max-total-connections</code>:</p>
+        <ul>
+          <li>At most <code>max-total-connections ÷ per-district-max-pool-size</code> pools exist at once (20 ÷ 4 = 5 by default). A district's read-replica pool counts as one of them.</li>
+          <li>When a new pool is needed and the limit is reached, the <b>least recently requested</b> pool is closed <em>before</em> the new one opens, so the budget is never exceeded even briefly. Size the budget for the number of districts busy at the same time.</li>
+          <li>Pools are created without connecting, so an unreachable district database fails only that district's requests.</li>
+          <li>Code asks for the <code>DataSource</code> each time instead of keeping it, because a pool handed out earlier may since have been closed.</li>
+        </ul>
+      </section>
+
+      <section class="sub" id="sql-isolation" data-persona="dev admin">
+        <h3>3.3 SQL Server isolation: RCSI, ownership-chained views and <code>sis_query</code></h3>
+        <h4>Schema facts</h4>
+        <ul>
+          <li><b>Row versioning is mandatory.</b> <code>HydrogenMigrator</code> turns on <code>READ_COMMITTED_SNAPSHOT</code> and <code>ALLOW_SNAPSHOT_ISOLATION</code> before the first script (SQL Server refuses to change them inside Flyway's transaction). <code>V001</code> throws error <code>51001</code> if they are off, so a district database cannot be built without them.</li>
+          <li><b>No row-level security on base tables.</b> Scoping is done by views. The schemas <code>reporting</code>, <code>reporting_plans</code>, <code>restricted</code> and <code>sis_internal</code> are all owned by <code>dbo</code>, the owner of the base tables, so a view reads <code>dbo</code> tables through an unbroken ownership chain and SQL Server checks the caller's permission on the view only.</li>
+          <li><b><code>sis_query</code></b> is a database user without a login. It may read the <code>reporting</code> views and nothing else. <code>reporting.students_v</code> shows only students in schools the session's <code>SESSION_CONTEXT(N'sis_user_id')</code> is scoped to; a session that named nobody sees no rows. (<code>reporting_plans.*</code> and <code>restricted.*</code> views over plan data arrive with special education in M5.)</li>
+          <li><b>The runtime login</b> (<code>hydrogen_runtime</code> in the examples) needs <code>db_datareader</code>, <code>db_datawriter</code> and <code>IMPERSONATE</code> on <code>sis_query</code>. Never make it <code>db_owner</code>.</li>
+        </ul>
+        <h4>How SQL Hydrogen did not write is run (<code>SisQueryRunner</code>)</h4>
+        <p>Report definitions and AI queries are not parsed for security; SQL Server is the boundary. Every call opens its own connection straight from the driver, never from a pool, and runs three statements in order:</p>
+        <div class="codeblock"><div class="codeblock-head">T-SQL · what every scoped query connection runs</div><pre>EXEC sys.sp_set_session_context @key = N'sis_user_id', @value = ?, @read_only = 1;
+EXECUTE AS USER = 'sis_query' WITH NO REVERT;
+SELECT … OPTION (MAXDOP 1);   <span class="c">-- with a query timeout</span></pre></div>
+        <p>Neither of the first two can be undone on that connection, so it is closed however the call ends and can never serve another user. That is also why it must not come from a pool. The timeout and <code>MAXDOP 1</code> limit cost; they are not part of the security boundary.</p>
+        <h4>The errors that prove the boundary</h4>
+        <div class="table-wrap"><table>
+          <thead><tr><th class="num">Error</th><th>Meaning</th><th>Proves</th></tr></thead>
+          <tbody>
+            <tr><td class="num"><code>229</code></td><td>Permission denied on an object</td><td><code>sis_query</code> cannot read base tables or write anything</td></tr>
+            <tr><td class="num"><code>916</code></td><td>The security context cannot reach another database</td><td>No cross-district reads</td></tr>
+            <tr><td class="num"><code>15664</code></td><td>The session context key is read-only</td><td><code>sis_user_id</code> cannot be changed after it is set</td></tr>
+            <tr><td class="num"><code>15517</code></td><td>Cannot impersonate that principal</td><td>No escalation to another user</td></tr>
+            <tr><td class="num"><code>15196</code></td><td>The security context is non-revertible</td><td><code>REVERT</code> back to the service login fails</td></tr>
+          </tbody>
+        </table></div>
+        <p>Run the check script yourself: <a href="#isolation-script">7.7 Isolation check script</a>.</p>
+      </section>
+
+      <section class="sub" id="auth" data-persona="admin dev">
+        <h3>3.4 Authentication</h3>
+        <p>Everything needs a finished sign-in except the sign-in pages, the OIDC endpoints, static files and <code>/healthz</code>. A browser asking for a page is sent to <code>/sign-in</code>; anything else gets <code>401</code>.</p>
+        <div class="table-wrap"><table>
+          <thead><tr><th>Method</th><th>How it works</th><th>Second factor</th></tr></thead>
+          <tbody>
+            <tr><td>District OIDC</td><td>Each district configures its own providers (<code>dbo.district_oidc_configs</code>; provider <code>entra</code>, <code>google</code>, <code>workos</code> or <code>generic</code>). Client secrets are stored AES-256-GCM encrypted.</td><td>When the provider row sets <code>require_mfa_amr</code>, the ID token's <code>amr</code> claim must show multi-factor (an explicit MFA value, or two different factor classes: knowledge <code>pwd</code>/<code>pin</code>/<code>kba</code>, possession <code>otp</code>/<code>hwk</code>/<code>fido</code>/<code>sc</code>/<code>swk</code>/<code>pop</code>/<code>sms</code>/<code>tel</code>, inherence <code>bio</code>/<code>fpt</code>/<code>face</code>/…). Otherwise Hydrogen's own TOTP step runs. A provider that sends no <code>amr</code> always gets the TOTP step.</td></tr>
+            <tr><td>Email code</td><td><code>POST /sign-in/email</code> sends a 6-digit code, <code>POST /sign-in/email/verify</code> checks it. Codes are stored hashed, expire after 10 minutes, allow 5 guesses, and are limited to 5 per address and 20 per IP per 15 minutes.</td><td>TOTP or a recovery code when the user has one</td></tr>
+            <tr><td>Break-glass</td><td>"Emergency administrator sign-in" (<code>POST /sign-in/break-glass</code>) for accounts listed in <code>hydrogen.auth.break-glass.accounts</code> with <code>district</code>, <code>email</code> and <code>password-hash</code>. For when the identity provider is down.</td><td>TOTP or a recovery code, always; the account needs a confirmed authenticator</td></tr>
+          </tbody>
+        </table></div>
+        <p>The second-factor page is <code>/sign-in/verify-2fa</code>; a user without an authenticator enrols one there (<code>POST /sign-in/verify-2fa/enrol</code>). TOTP seeds are AES-256-GCM encrypted with <code>hydrogen.auth.secret-key</code>; recovery codes are stored hashed.</p>
+        <div class="codeblock"><div class="codeblock-head">PowerShell · generate hydrogen.auth.secret-key (32 random bytes, base64)</div><pre>$b = New-Object byte[] 32; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b); [Convert]::ToBase64String($b)</pre></div>
+        <div class="codeblock"><div class="codeblock-head">Shell · the same on Linux</div><pre>openssl rand -base64 32</pre></div>
+        <div class="callout alert"><span class="callout-title">Keep the secret key stable and backed up</span>It decrypts every stored TOTP seed and OIDC client secret. Changing or losing it forces every user to re-enrol their authenticator and every district to re-enter its OIDC client secrets. All web nodes must share the same key.</div>
+      </section>
+
+      <section class="sub" id="sessions" data-persona="admin dev">
+        <h3>3.5 Sessions, CSRF and response headers</h3>
+        <ul>
+          <li><b>Stored in SQL Server</b> (<code>dbo.spring_session</code> in the ops database; the district database in <code>single</code> mode) through Spring Session JDBC, so any node can serve any request.</li>
+          <li><b>JSON only.</b> Attributes are written as UTF-8 JSON, never Java serialization. Only allow-listed types can be stored (strings, numbers, booleans, UUIDs, instants, the signed-in user, a pending sign-in); anything else fails loudly at save. Rolling upgrades cannot break on a changed class.</li>
+          <li><b>Per district.</b> The session row and every attribute row carry <code>district_slug</code>, and a session is tied to the district it was created in.</li>
+          <li><b>Lifetimes.</b> Sliding idle timeout <code>30m</code>, absolute lifetime <code>12h</code>; expired rows are deleted every minute.</li>
+          <li><b>Cookie</b> <code>HYDROGEN_SESSION</code>: <code>HttpOnly</code>, <code>SameSite=Lax</code>, host-only, and <code>Secure</code> unless <code>hydrogen.auth.session.secure-cookie=false</code>.</li>
+          <li><b>CSRF tokens</b> are required on every unsafe method, including <code>POST /ui/privacy-blur</code> and sign-out. Saved requests are off.</li>
+          <li><b>Headers on every response:</b> a strict <code>Content-Security-Policy</code> with a fresh 128-bit nonce, <code>X-Content-Type-Options: nosniff</code>, <code>X-Frame-Options: DENY</code>, a same-origin referrer policy, <code>no-store</code> caching, and HSTS on HTTPS.</li>
+        </ul>
+      </section>
+
+      <section class="sub" id="privacy-blur" data-persona="admin dev registrar">
+        <h3>3.6 Privacy Blur (server-rendered)</h3>
+        <p>Privacy Blur hides names and identifiers when a screen is projected or someone is looking over a shoulder. It is a preference cookie read on the server, so a blurred page is blurred in the HTML itself, before any script runs and without a flash of real names.</p>
+        <div class="table-wrap"><table>
+          <tbody>
+            <tr><th>Toggle</th><td><code>POST /ui/privacy-blur</code> with <code>blur=on</code> or <code>blur=off</code>, <code>next=&lt;local path&gt;</code> and the CSRF token; answers <code>303 See Other</code> back to <code>next</code> (only local paths up to 2,000 characters; anything else goes to <code>/</code>)</td></tr>
+            <tr><th>Cookie</th><td><code>hydrogen_privacy_blur=1</code>; <code>Path=/</code>; <code>SameSite=Lax</code>; not <code>HttpOnly</code>. Turning it off sends the cookie with <code>Max-Age=0</code>.</td></tr>
+            <tr><th>Reader</th><td><code>PrivacyBlurFilter</code> exposes the preference to every template</td></tr>
+          </tbody>
+        </table></div>
+        <p>Blur is a screen-privacy aid, not an access control: the person is still signed in and still audited.</p>
+      </section>
+
+      <section class="sub" id="audit" data-persona="admin dev">
+        <h3>3.7 Audit trail</h3>
+        <h4>Who looked: <code>@AuditsStudentAccess</code> and the route sweep</h4>
+        <p>Every handler that serves student data carries <code>@AuditsStudentAccess("students.profile.view")</code> (an action name of 1–100 characters). <code>AccessLogInterceptor</code> writes one <code>dbo.access_log_entries</code> row for each such request, whatever the outcome, with the signed-in user's id.</p>
+        <p><code>AccessLogRouteSweep</code> is the build-time half: a test starts the full web context and fails the build if any route under a student-data prefix is neither <code>@AuditsStudentAccess</code> nor <code>@NonStudentEndpoint(reason = "…")</code>. Patterns that <em>could</em> match a student path, such as <code>/{tenant}/records</code> or <code>/**</code>, need a decision too.</p>
+        <div class="codeblock"><div class="codeblock-head">Protected prefixes</div><pre>/students   /attendance   /gradebook   /special-ed   /api/v1</pre></div>
+        <h4>What changed: set-based <code>record_changes</code> triggers</h4>
+        <p>Audit triggers on <code>students</code>, <code>enrollments</code>, <code>guardians</code>, <code>households</code> and <code>user_role_assignments</code> write one <code>dbo.record_changes</code> row per affected row (<code>INSERT</code>, <code>UPDATE</code> or <code>DELETE</code>), set-based, so a bulk change is audited as completely as a single edit. The actor comes from <code>SESSION_CONTEXT(N'sis_actor_user_id')</code>.</p>
+        <p><code>ActorContextConnection</code> sets that key on the borrowed connection, runs the work, and in <code>finally</code> sets it back to <code>NULL</code> before the connection returns to the pool, because SQL Server JDBC does not reset session context between borrows. If clearing fails, the connection is evicted from the pool rather than returned with the previous user's identity in it.</p>
+        <h4>History is never deleted</h4>
+        <p>Every foreign key to a student, guardian, household or user is <code>ON DELETE NO ACTION</code>. A student with enrollments or links cannot be deleted; withdrawal and ended links replace deletion, and users are deactivated, not deleted.</p>
+      </section>
+    </article>
+
+    <!-- ============================================================ 4. REGISTRAR -->
+    <article class="doc-section" id="registrar" data-persona="registrar admin teacher" aria-labelledby="registrar-h">
+      <header>
+        <h2 id="registrar-h"><span class="section-num">4</span>Registrar &amp; Office User Guide</h2>
+        <span class="badge badge-shipped">Shipped — M1</span>
+        <span class="personas">Registrars &amp; Office · Administrators</span>
+      </header>
+      <p class="lede">Day-to-day work in the M1 build: signing in, finding students, keeping family and enrollment records, and giving staff the right roles.</p>
+
+      <section class="sub" id="sign-in" data-persona="registrar teacher admin">
+        <h3>4.1 Signing in</h3>
+        <ol>
+          <li>Go to your district's Hydrogen address (for example <code>https://sis.lincoln.example</code>). You land on <b>Sign in</b>.</li>
+          <li>Choose your district's sign-in button if one is shown, or type your <b>Email address</b> and press <b>Email me a code</b>.</li>
+          <li>Enter the 6-digit <b>Code</b> from the email and press <b>Continue</b>. The code works for 10 minutes. <b>Use a different address</b> starts over.</li>
+          <li>If asked, enter the code from your authenticator app. The first time, the page shows how to set one up.</li>
+        </ol>
+        <figure class="doc-shot" data-shot-id="sign-in" data-viewport="1280x800">
+          <div class="shot-frame">
+            <img src="screenshots/sign-in.png" alt="The Hydrogen SIS sign-in page with the email address field, the Email me a code button and the emergency administrator sign-in link" loading="lazy" width="1280" height="800">
+            <div class="shot-placeholder" aria-hidden="true"><strong>Screenshot pending capture</strong><span><code>screenshots/sign-in.png</code> · 1280×800</span><span>run <code>node docs/screenshots/capture.mjs</code></span></div>
+          </div>
+          <figcaption><span><b>Sign in.</b> District sign-in, email code, emergency administrator sign-in.</span><span>/sign-in · anonymous</span></figcaption>
+        </figure>
+        <p>Staff sessions end after 30 minutes without activity and after 12 hours in any case. <b>Sign out</b> is at the top right of every page. <b>Emergency administrator sign-in</b> is only for named administrators when the normal sign-in is down.</p>
+      </section>
+
+      <section class="sub" id="privacy-blur-toggle" data-persona="registrar teacher admin">
+        <h3>4.2 Turning Privacy Blur on and off</h3>
+        <p>Use <b>Privacy Blur</b> in the command bar before projecting your screen or when visitors are at the counter. Names and identifiers blur on every page until you turn it off again; the setting stays on this browser.</p>
+        <figure class="doc-shot" data-shot-id="privacy-blur-on" data-viewport="1280x800">
+          <div class="shot-frame">
+            <img src="screenshots/privacy-blur-on.png" alt="A student record with Privacy Blur on: the student's name and identifiers are blurred" loading="lazy" width="1280" height="800">
+            <div class="shot-placeholder" aria-hidden="true"><strong>Screenshot pending capture</strong><span><code>screenshots/privacy-blur-on.png</code> · 1280×800</span><span>run <code>node docs/screenshots/capture.mjs</code></span></div>
+          </div>
+          <figcaption><span><b>Privacy Blur on.</b> Blurred in the server-rendered page.</span><span>/students/1/record · registrar · cookie hydrogen_privacy_blur=1</span></figcaption>
+        </figure>
+      </section>
+
+      <section class="sub" id="quick-jump" data-persona="registrar teacher admin">
+        <h3>4.3 Quick Jump</h3>
+        <p>The box in the command bar (<i>Jump to student, section, screen…</i>) goes straight to a student or a screen.</p>
+        <div class="table-wrap"><table>
+          <thead><tr><th>Keys</th><th>Does</th></tr></thead>
+          <tbody>
+            <tr><td><kbd>Ctrl</kbd>+<kbd>K</kbd>, <kbd>Cmd</kbd>+<kbd>K</kbd>, or <kbd>/</kbd> outside a text field</td><td>Puts the cursor in Quick Jump</td></tr>
+            <tr><td><kbd>Enter</kbd></td><td>Goes there; if more than one thing matches, shows a list to choose from</td></tr>
+            <tr><td><kbd>Esc</kbd></td><td>Leaves Quick Jump</td></tr>
+          </tbody>
+        </table></div>
+        <ul>
+          <li>A <b>student number</b> or <b>state student ID</b> matches exactly.</li>
+          <li>Anything else runs the same search as the Student List (<a href="#student-search">4.4</a>), so <code>hernandez</code> or <code>grade=11 maya</code> work too.</li>
+          <li>Screens are found by their title, and also by older names people still type for them; the result always shows the screen's own title.</li>
+        </ul>
+      </section>
+
+      <section class="sub" id="student-search" data-persona="registrar admin">
+        <h3>4.4 Structured student search</h3>
+        <p><b>Students</b> opens the Student List. Type plain words, filters, or both. Separate filters with a space or a semicolon.</p>
+        <div class="table-wrap"><table>
+          <thead><tr><th>Filter</th><th>Examples</th><th>Finds</th></tr></thead>
+          <tbody>
+            <tr><td><code>grade</code> / <code>gr</code></td><td><code>grade=10</code>, <code>grade:9-12</code>, <code>gr:9,10</code></td><td>The grade of the enrollment (K, 1–12, …)</td></tr>
+            <tr><td><code>school</code></td><td><code>school=canton</code></td><td>Part of a school's name, or its id or state code</td></tr>
+            <tr><td><code>id</code></td><td><code>id=1001</code></td><td>Student numbers starting with this</td></tr>
+            <tr><td><code>uic</code></td><td><code>uic=99402</code></td><td>State student IDs starting with this</td></tr>
+            <tr><td><code>status</code></td><td><code>status=active</code> (default), <code>status=withdrawn</code>, <code>status=all</code></td><td>Students who have left are hidden unless asked for</td></tr>
+            <tr><td><code>role</code></td><td><code>role=home</code>, <code>operating_shared_time</code>, <code>nonpublic_shared_time</code>, <code>center_program</code></td><td>The kind of enrollment</td></tr>
+          </tbody>
+        </table></div>
+        <div class="codeblock"><div class="codeblock-head">Example searches</div><pre>garcia
+grade=10;school=canton garcia
+gr:9,10 status=all
+role=nonpublic_shared_time</pre></div>
+        <p>Every plain word must start a name, a student number or a state student ID. A filter the search does not know, or a value it cannot use, is listed on the page as ignored, never silently dropped. Results show <b>Student no.</b>, <b>Name</b>, <b>Grade</b>, <b>School</b>, <b>State ID</b> and <b>Status</b>, with <b>‹ Previous page</b> / <b>Next page ›</b>.</p>
+        <figure class="doc-shot" data-shot-id="student-search" data-viewport="1280x800">
+          <div class="shot-frame">
+            <img src="screenshots/student-search.png" alt="The Student List filtered by grade=11, with the Query syntax help panel" loading="lazy" width="1280" height="800">
+            <div class="shot-placeholder" aria-hidden="true"><strong>Screenshot pending capture</strong><span><code>screenshots/student-search.png</code> · 1280×800</span><span>run <code>node docs/screenshots/capture.mjs</code></span></div>
+          </div>
+          <figcaption><span><b>Student List.</b> Structured query <code>grade=11</code>.</span><span>/students?q=grade%3D11 · registrar</span></figcaption>
+        </figure>
+      </section>
+
+      <section class="sub" id="student-profile" data-persona="registrar teacher admin">
+        <h3>4.5 The student profile</h3>
+        <p>A student's record opens on <b>General / Summary</b> with a hero header across the top: name, student number, state ID, grade and school, always visible while you move between tabs. <b>‹ Prev</b> and <b>Next ›</b> step through the students from your last search without going back to the list, and keep you on the same tab.</p>
+        <figure class="doc-shot" data-shot-id="student-record-hero" data-viewport="1280x800">
+          <div class="shot-frame">
+            <img src="screenshots/student-record-hero.png" alt="A student record on the General / Summary tab with the hero header, the record sections tree and Prev / Next buttons" loading="lazy" width="1280" height="800">
+            <div class="shot-placeholder" aria-hidden="true"><strong>Screenshot pending capture</strong><span><code>screenshots/student-record-hero.png</code> · 1280×800</span><span>run <code>node docs/screenshots/capture.mjs</code></span></div>
+          </div>
+          <figcaption><span><b>Student record.</b> Hero header, record tree, Prev / Next.</span><span>/students/1/record · registrar</span></figcaption>
+        </figure>
+        <div class="table-wrap"><table>
+          <thead><tr><th>Tab</th><th>Address</th><th>Holds</th></tr></thead>
+          <tbody>
+            <tr><td>General / Summary</td><td><code>/students/{id}/record</code></td><td>Identity, demographics, state fields. Edit at <code>/students/{id}/edit</code> if your role holds <i>Edit student details</i>.</td></tr>
+            <tr><td>Family &amp; Contacts</td><td><code>/students/{id}/guardians</code></td><td>Guardians, emergency contacts, household address</td></tr>
+            <tr><td>Enrollment &amp; FTE</td><td><code>/students/{id}/enrollments</code></td><td>Enrollments, transfers and withdrawals</td></tr>
+            <tr><td>Change History</td><td><code>/students/{id}/history</code></td><td>Every recorded change and who made it</td></tr>
+          </tbody>
+        </table></div>
+        <p>Schedule, Attendance, Current Grades, Transcript, IEP / 504 Plan and Outreach Log appear greyed in the record tree with the note "Not available in this build"; they arrive with later milestones (<a href="#milestones">9.1</a>). New students are added with <b>New Student</b> on the Student List (<code>/students/new</code>).</p>
+      </section>
+
+      <section class="sub" id="family-contacts" data-persona="registrar admin">
+        <h3>4.6 Family &amp; Contacts</h3>
+        <ul>
+          <li><b>Guardians.</b> <b>Find a guardian on file</b> by name, phone or email before adding a new one, so siblings share one guardian record. For each link, set the <b>Relationship</b>, <b>Educational rights</b>, <b>Lives with the student</b> and <b>Can pick the student up</b>.</li>
+          <li><b>Ending a link.</b> <b>End link</b> asks <i>Why is this link ending?</i>. A link is ended, never deleted: ended links stay on record under <b>Past Contacts</b>.</li>
+          <li><b>Emergency contacts</b> are people to call who are not guardians on file, each with a <b>Priority</b> and a <b>Preferred phone</b> (mobile, home or work).</li>
+          <li><b>Household address.</b> An address change applies to everyone who lives there, and shows in the History of every linked student.</li>
+        </ul>
+        <figure class="doc-shot" data-shot-id="family-contacts" data-viewport="1280x800">
+          <div class="shot-frame">
+            <img src="screenshots/family-contacts.png" alt="The Family and Contacts tab listing guardians with rights and pick-up flags, emergency contacts, and the household address" loading="lazy" width="1280" height="800">
+            <div class="shot-placeholder" aria-hidden="true"><strong>Screenshot pending capture</strong><span><code>screenshots/family-contacts.png</code> · 1280×800</span><span>run <code>node docs/screenshots/capture.mjs</code></span></div>
+          </div>
+          <figcaption><span><b>Family &amp; Contacts.</b> Guardians, emergency contacts, household.</span><span>/students/1/guardians · registrar</span></figcaption>
+        </figure>
+      </section>
+
+      <section class="sub" id="enrollments-fte" data-persona="registrar admin">
+        <h3>4.7 Enrollment &amp; FTE</h3>
+        <p>Enrollments are listed newest first. An enrollment is open while it has no last day; it is closed with an exit code, never deleted.</p>
+        <div class="table-wrap"><table>
+          <thead><tr><th>Action</th><th>Asks for</th><th>Note</th></tr></thead>
+          <tbody>
+            <tr><td><b>Enroll</b></td><td>School, grade, start date, entry code, kind, FTE</td><td>A new enrollment, such as a student coming back</td></tr>
+            <tr><td><b>Save change</b></td><td>Grade, FTE or kind</td><td>Changes an open enrollment in place</td></tr>
+            <tr><td><b>Transfer</b></td><td>New school, transfer date, exit code, entry code at the new school</td><td>Closes one enrollment and opens the next. This does not change class schedules.</td></tr>
+            <tr><td><b>Withdraw</b></td><td>Last day, exit code</td><td>The student shows as Withdrawn; search with <code>status=withdrawn</code></td></tr>
+          </tbody>
+        </table></div>
+        <h4>Kinds of enrollment and the FTE rules</h4>
+        <p>FTE is this enrollment's share of full time (<code>1.00</code> is full time, two decimals). Kinds: <b>home</b>, <b>operating shared time</b>, <b>nonpublic shared time</b>, <b>center program</b>.</p>
+        <div class="table-wrap"><table>
+          <thead><tr><th>Rule</th><th>Limit</th><th>Where it is enforced</th></tr></thead>
+          <tbody>
+            <tr><td>One enrollment's FTE</td><td class="num">0.00 – 1.00</td><td>Form check; table constraint <code>ck_enrollments_fte</code></td></tr>
+            <tr><td>All open enrollments for a student in a school year</td><td class="num">&le; 1.00</td><td>Form check, then trigger <code>trg_enrollments_fte_guard</code> (error <code>51010</code>)</td></tr>
+            <tr><td>Open <i>nonpublic shared-time</i> enrollments for the year</td><td class="num">&le; 0.75</td><td>Form check, then the same trigger (error <code>51011</code>)</td></tr>
+          </tbody>
+        </table></div>
+        <p>When a rule is broken the page comes back with status <code>422</code> and says what to fix, for example "Nonpublic shared-time enrollments would add up to 0.80 FTE. The most allowed is 0.75." The trigger is the backstop for anything that reaches the database another way.</p>
+        <figure class="doc-shot" data-shot-id="enrollments-fte" data-viewport="1280x800">
+          <div class="shot-frame">
+            <img src="screenshots/enrollments-fte.png" alt="The Enrollment and FTE tab with the enrollment list and the Enroll, Transfer and Withdraw forms" loading="lazy" width="1280" height="800">
+            <div class="shot-placeholder" aria-hidden="true"><strong>Screenshot pending capture</strong><span><code>screenshots/enrollments-fte.png</code> · 1280×800</span><span>run <code>node docs/screenshots/capture.mjs</code></span></div>
+          </div>
+          <figcaption><span><b>Enrollment &amp; FTE.</b> Enroll, change, transfer, withdraw.</span><span>/students/1/enrollments · registrar</span></figcaption>
+        </figure>
+      </section>
+
+      <section class="sub" id="change-history" data-persona="registrar admin">
+        <h3>4.8 Change History</h3>
+        <p>Every insert, update and delete to the student, their enrollments, linked guardians and household is recorded by the database itself (<a href="#audit">3.7</a>), with the person who made it and when. Field changes show old and new values. History cannot be edited or deleted from the screen or the application.</p>
+        <figure class="doc-shot" data-shot-id="change-history" data-viewport="1280x800">
+          <div class="shot-frame">
+            <img src="screenshots/change-history.png" alt="The Change History tab listing recorded changes with the person who made each change" loading="lazy" width="1280" height="800">
+            <div class="shot-placeholder" aria-hidden="true"><strong>Screenshot pending capture</strong><span><code>screenshots/change-history.png</code> · 1280×800</span><span>run <code>node docs/screenshots/capture.mjs</code></span></div>
+          </div>
+          <figcaption><span><b>Change History.</b> Recorded by database triggers.</span><span>/students/1/history · registrar</span></figcaption>
+        </figure>
+      </section>
+
+      <section class="sub" id="duplicates" data-persona="registrar admin">
+        <h3>4.9 Duplicate detection</h3>
+        <p>When you add a student, Hydrogen checks for an existing record first.</p>
+        <div class="table-wrap"><table>
+          <thead><tr><th>Match</th><th>What you see</th><th>What you can do</th></tr></thead>
+          <tbody>
+            <tr><td>Same name and birth date, at a school you can see</td><td>The possible duplicates</td><td>Open the existing student, or confirm this is a different student and continue</td></tr>
+            <tr><td>Same state student ID</td><td>The existing student, or "Another student already has that state student ID."</td><td>Nothing: only one student may hold a state ID, whatever you confirm</td></tr>
+            <tr><td>Same student number</td><td>"Another student already has that student number."</td><td>Use a different number, or leave it blank to get the next one</td></tr>
+            <tr><td>A possible match at a school <b>outside</b> your assigned schools</td><td>"A possible matching student already exists outside your assigned schools; contact the district office before creating a duplicate record."</td><td>Call the district office. No name, birth date or school of that student is shown to you.</td></tr>
+          </tbody>
+        </table></div>
+        <div class="callout note"><span class="callout-title">Why the out-of-scope check works this way</span>Duplicates are checked district-wide, so a school-scoped registrar cannot quietly create a second record for a student at another school or one who withdrew earlier. But FERPA still applies: the warning says only that a match exists, never who it is.</div>
+      </section>
+
+      <section class="sub" id="role-editor" data-persona="admin">
+        <h3>4.10 Role Editor (District &gt; Roles)</h3>
+        <p><b>Roles and permissions</b> (<code>/district/roles</code>) lists every role with its reach, where it can be given, who can give it and how many people hold it. Changing roles needs the <code>roles.edit</code> permission.</p>
+        <figure class="doc-shot" data-shot-id="role-editor" data-viewport="1280x800">
+          <div class="shot-frame">
+            <img src="screenshots/role-editor.png" alt="The Roles and permissions page listing roles with reach, where each can be given, who can give it, and the New role form" loading="lazy" width="1280" height="800">
+            <div class="shot-placeholder" aria-hidden="true"><strong>Screenshot pending capture</strong><span><code>screenshots/role-editor.png</code> · 1280×800</span><span>run <code>node docs/screenshots/capture.mjs</code></span></div>
+          </div>
+          <figcaption><span><b>Roles and permissions.</b> Built-in and district roles.</span><span>/district/roles · admin</span></figcaption>
+        </figure>
+        <h4>Built-in roles</h4>
+        <div class="table-wrap"><table>
+          <thead><tr><th>Role</th><th>Reach</th><th>Where it can be given</th><th>Who can give it</th></tr></thead>
+          <tbody>
+            <tr><td>District admin</td><td>All enrollments</td><td>School or district-wide</td><td>District admins only</td></tr>
+            <tr><td>Data admin</td><td>All enrollments</td><td>District-wide only</td><td>District admins only</td></tr>
+            <tr><td>School admin</td><td>Open enrollments</td><td>School or district-wide</td><td>School admins and district admins</td></tr>
+            <tr><td>Registrar</td><td>Open enrollments</td><td>School or district-wide</td><td>School admins and district admins</td></tr>
+            <tr><td>Counselor</td><td>Caseload</td><td>School or district-wide</td><td>School admins and district admins</td></tr>
+            <tr><td>Attendance clerk</td><td>Open enrollments</td><td>School or district-wide</td><td>School admins and district admins</td></tr>
+            <tr><td>Case manager</td><td>IEP caseload</td><td>School or district-wide</td><td>School admins and district admins</td></tr>
+            <tr><td>SpEd director</td><td>All enrollments</td><td>School or district-wide</td><td>District admins only</td></tr>
+            <tr><td>Teacher</td><td>Own classes</td><td>School or district-wide</td><td>School admins and district admins</td></tr>
+            <tr><td>Pupil accountant</td><td>All enrollments</td><td>School or district-wide</td><td>School admins and district admins</td></tr>
+          </tbody>
+        </table></div>
+        <h4>Editing a role</h4>
+        <ol>
+          <li>Open a role (<code>/district/roles/{id}/edit</code>). Under <b>Reach and permissions</b>, choose its reach and tick permissions, grouped by area: Students, Attendance, Classes, Scheduling, Transcripts, Outreach, Data &amp; reports, IEP &amp; 504, Staff &amp; district, To-Dos. Permissions marked <b>Sensitive</b> (for example raw tables, IEP plans, <i>Edit roles</i>) deserve a second look.</li>
+          <li>Press <b>Save role</b>. Built-in roles you cannot change say "You can see this role, but not change it."</li>
+          <li>Under <b>People with this role</b>, <b>Give this role</b> by email address, at a school or <b>District-wide</b>. <b>End</b> stops an assignment; ended assignments stay on record.</li>
+          <li><b>New role</b> on the list page creates a district role; it starts with the permissions you tick.</li>
+        </ol>
+        <div class="callout warn"><span class="callout-title">Lock-out protection</span>The District admin role always keeps <code>staff.manage</code>, <code>district.settings</code> and <code>roles.edit</code> (shown as <b>Always on</b>), so a district cannot lock itself out. Someone who is not a district admin cannot give away or build a role that holds more than they do: permissions they lack, or a wider reach than theirs.</div>
+        <p>Routes: <code>GET</code>/<code>POST /district/roles</code>, <code>GET /district/roles/{id}/edit</code>, <code>POST /district/roles/{id}/permissions</code>, <code>POST /district/role-assignments</code>, <code>POST /district/role-assignments/{id}/end</code>.</p>
+      </section>
+
+      <section class="sub" id="student-scope" data-persona="admin registrar dev">
+        <h3>4.11 Student scope: who sees which students</h3>
+        <p>What a person can see is decided per assignment: the role's <b>reach</b> at the assignment's school, or at every school when it is district-wide.</p>
+        <div class="table-wrap"><table>
+          <thead><tr><th>Reach</th><th>Covers</th></tr></thead>
+          <tbody>
+            <tr><td>All enrollments</td><td>Students with any enrollment at the school that is open or belongs to the current school year; district-wide, every student</td></tr>
+            <tr><td>Open enrollments</td><td>Students with an open enrollment at the school (at any school, when district-wide)</td></tr>
+            <tr><td>Own classes · Caseload · IEP caseload</td><td>Depend on sections, counseling caseloads and IEP plans. Until those tables exist (M2–M5) they cover no one, and they never fall back to the whole school.</td></tr>
+            <tr><td>No student records</td><td>No one</td></tr>
+          </tbody>
+        </table></div>
+        <p>Reach is a partial order, not a ladder: <i>All enrollments</i> covers everything, <i>Open enrollments</i> covers the three narrow reaches, but the narrow reaches do not cover each other. A person can edit a student only through an assignment that both reaches the student and holds <i>Edit student details</i>. Asking "may this person do X district-wide?" only counts district-wide assignments.</p>
+        <div class="table-wrap"><table>
+          <thead><tr><th>Example (seeded test district)</th><th>Result</th></tr></thead>
+          <tbody>
+            <tr><td>Registrar assigned at Alder Ridge High School opens a student enrolled there</td><td><code>200</code>, record shown</td></tr>
+            <tr><td>The same registrar opens a student at Cedar Creek Elementary</td><td><code>403</code>; nothing about the student is shown</td></tr>
+          </tbody>
+        </table></div>
+      </section>
+
+      <section class="sub" id="mobile" data-persona="registrar teacher admin">
+        <h3>4.12 Phones and tablets</h3>
+        <p>Every page works down to a 390px-wide phone in a single column, with tap targets of at least 44px; the conformance suite checks <code>/sign-in</code>, <code>/students</code>, the record, Family &amp; Contacts, Enrollment &amp; FTE and <code>/district/roles</code> at that width for horizontal overflow, and runs axe-core WCAG 2.1 AA checks on the M1 pages.</p>
+        <figure class="doc-shot" data-shot-id="mobile-record-390" data-viewport="390x844">
+          <div class="shot-frame">
+            <img src="screenshots/mobile-record-390.png" alt="A student record on a 390 pixel wide phone screen in a single column" loading="lazy" width="390" height="844">
+            <div class="shot-placeholder" aria-hidden="true"><strong>Screenshot pending capture</strong><span><code>screenshots/mobile-record-390.png</code> · 390×844</span><span>run <code>node docs/screenshots/capture.mjs</code></span></div>
+          </div>
+          <figcaption><span><b>Student record on a phone.</b></span><span>/students/1/record · 390×844 · registrar</span></figcaption>
+        </figure>
+      </section>
+    </article>
+
+    <!-- ============================================================ 5. M2 -->
+    <article class="doc-section" id="m2" data-persona="teacher registrar admin" aria-labelledby="m2-h">
+      <header>
+        <h2 id="m2-h"><span class="section-num">5</span>Scheduling, Attendance &amp; Smart Home Guide</h2>
+        <span class="badge badge-progress">In Progress (M2)</span>
+        <span class="personas">Teachers &amp; Staff · Registrars &amp; Office</span>
+      </header>
+      <p class="lede">A preview of milestone M2, from its implementation plan. None of these screens is in the M1 build yet; details may change before release. The permissions and To-Do subscriptions below already exist in the role catalog, so districts can set roles up ahead of time.</p>
+
+      <section class="sub" id="bell-schedules" data-persona="registrar admin">
+        <h3>5.1 Bell schedules, rotation and cross-campus sections</h3>
+        <ul>
+          <li><b>Bell schedules and periods</b> per school, with calendar days that can override the school's default schedule (half days, assemblies).</li>
+          <li><b>A/B rotation:</b> each calendar day can carry rotation <code>A</code> or <code>B</code>; sections meet on their rotation days.</li>
+          <li><b>Cross-campus sections:</b> a section can be hosted at another building (<code>host_school_id</code>). Schools already record sending/host program links with a travel buffer of 0–240 minutes (<code>dbo.school_program_links</code>, shipped in <code>V004</code>), and a campus can record passing minutes.</li>
+          <li><b>Conflict checks:</b> scheduling a student into overlapping periods, or into back-to-back periods at different campuses without the configured travel buffer, is refused.</li>
+          <li><b>FERPA boundary for visiting students:</b> host-school teachers and clerks see a visiting student's schedule, attendance, emergency contacts and an IEP-accommodations flag, never home-school transcripts or full IEP narratives.</li>
+          <li>Rosters and the master schedule with <b>Copy TSV</b> and <b>Export CSV</b>. Permissions: <code>scheduling.view</code>, <code>scheduling.edit_master</code>, <code>scheduling.manage_courses</code>.</li>
+        </ul>
+        <figure class="doc-shot" data-shot-id="m2-scheduling" data-viewport="1280x800">
+          <div class="shot-frame">
+            <img src="screenshots/m2-scheduling.png" alt="Planned: the master schedule with host-school sections and a travel-buffer conflict warning" loading="lazy" width="1280" height="800">
+            <div class="shot-placeholder" aria-hidden="true"><strong>Screenshot pending capture</strong><span><code>screenshots/m2-scheduling.png</code> · 1280×800</span><span>run <code>node docs/screenshots/capture.mjs</code></span></div>
+          </div>
+          <figcaption><span><b>Master schedule.</b> <span class="badge badge-progress">In Progress (M2)</span></span><span>route to be confirmed</span></figcaption>
+        </figure>
+      </section>
+
+      <section class="sub" id="attendance-taking" data-persona="teacher registrar">
+        <h3>5.2 Taking attendance at 8 a.m.</h3>
+        <p>Built for a full building marking attendance in the same few minutes: one class of 35 is saved in a single batched request with a 100 ms budget.</p>
+        <div class="table-wrap"><table>
+          <thead><tr><th>Where</th><th>How</th></tr></thead>
+          <tbody>
+            <tr><td>Desktop</td><td>Stamp marks with the keyboard: <kbd>P</kbd> present, <kbd>A</kbd> absent, <kbd>T</kbd> tardy, <kbd>E</kbd> excused, arrow keys to move, and one action to mark everyone present</td></tr>
+            <tr><td>Phone (390px)</td><td>One tap per student, with 44px tap targets</td></tr>
+            <tr><td>Front office</td><td>Barcode tardy, check-in and check-out</td></tr>
+          </tbody>
+        </table></div>
+        <figure class="doc-shot" data-shot-id="m2-take-attendance" data-viewport="390x844">
+          <div class="shot-frame">
+            <img src="screenshots/m2-take-attendance.png" alt="Planned: one-tap class attendance on a phone" loading="lazy" width="390" height="844">
+            <div class="shot-placeholder" aria-hidden="true"><strong>Screenshot pending capture</strong><span><code>screenshots/m2-take-attendance.png</code> · 390×844</span><span>run <code>node docs/screenshots/capture.mjs</code></span></div>
+          </div>
+          <figcaption><span><b>One-tap attendance.</b> <span class="badge badge-progress">In Progress (M2)</span></span><span>390×844</span></figcaption>
+        </figure>
+      </section>
+
+      <section class="sub" id="clerk-lock" data-persona="registrar teacher">
+        <h3>5.3 Clerk locks and sibling excuses</h3>
+        <ul>
+          <li>Once an attendance clerk marks or locks a student's attendance, a teacher's later period update cannot silently overwrite it.</li>
+          <li>An excuse for one child can be applied to siblings in the same household in one step, with a separate audit row per student.</li>
+          <li>Permissions: <code>attendance.desk</code>, <code>attendance.desk_school_wide</code>, <code>attendance.record_marks</code>, <code>attendance.count_day_year_round</code>.</li>
+        </ul>
+      </section>
+
+      <section class="sub" id="rollup" data-persona="registrar admin">
+        <h3>5.4 Instructional-minutes daily rollup</h3>
+        <p>A student's daily attendance is weighted by <b>instructional minutes</b> across every scheduled section in session that day, in the home building and any host building, and produces one daily attendance row at the home school. A nightly task reconciles the day. Attendance and schedule tables keep the same <code>ON DELETE NO ACTION</code> and trigger-based change history as the M1 tables.</p>
+      </section>
+
+      <section class="sub" id="smart-home" data-persona="teacher registrar">
+        <h3>5.5 Smart Home</h3>
+        <div class="cards">
+          <div class="card"><h4>Teacher Now</h4><p>The current and next period, one-click attendance status for the class in front of you, and a homeroom summary.</p></div>
+          <div class="card"><h4>Staff Today</h4><p>The school's attendance pulse, rosters not yet submitted, excuses waiting for review and enrollment alerts.</p></div>
+        </div>
+        <figure class="doc-shot" data-shot-id="m2-smart-home" data-viewport="1280x800">
+          <div class="shot-frame">
+            <img src="screenshots/m2-smart-home.png" alt="Planned: the Staff Today home page with attendance pulse tiles and To-Dos" loading="lazy" width="1280" height="800">
+            <div class="shot-placeholder" aria-hidden="true"><strong>Screenshot pending capture</strong><span><code>screenshots/m2-smart-home.png</code> · 1280×800</span><span>run <code>node docs/screenshots/capture.mjs</code></span></div>
+          </div>
+          <figcaption><span><b>Staff Today.</b> <span class="badge badge-progress">In Progress (M2)</span></span><span>/ · registrar</span></figcaption>
+        </figure>
+      </section>
+
+      <section class="sub" id="todos" data-persona="teacher registrar admin">
+        <h3>5.6 The nine built-in To-Dos</h3>
+        <p>Which roles receive each To-Do is already a permission in the role catalog (area <i>To-Dos</i>), so it can be changed in the Role Editor. Districts and plugins can add more through the <code>TodoRuleProvider</code> contract.</p>
+        <div class="table-wrap"><table>
+          <thead><tr><th>Permission</th><th>To-Do</th><th>Flags</th><th>Default roles</th></tr></thead>
+          <tbody>
+            <tr><td><code>todos.attendance_not_taken</code></td><td>Attendance not taken</td><td>Active classes without submitted attendance after the period starts, plus a daily school summary for clerks</td><td>Attendance clerk, Teacher</td></tr>
+            <tr><td><code>todos.absence_streak_unverified</code></td><td>Unverified absence streak</td><td>Consecutive instructional-day absences with no clerk-locked excuse</td><td>Attendance clerk, Counselor, Teacher</td></tr>
+            <tr><td><code>todos.tardies_piling_up</code></td><td>Tardies piling up</td><td>Tardies accumulating within the recent instructional-day period</td><td>Attendance clerk, Counselor, Teacher</td></tr>
+            <tr><td><code>todos.schedule_change</code></td><td>Schedule changes</td><td>Students added to or dropped from an active section</td><td>Teacher</td></tr>
+            <tr><td><code>todos.count_day_window_risk</code></td><td>Count Day 10/30-day risk</td><td>Count Day students who are unmarked, in the 10/30-day return period, or missing prior attendance</td><td>Attendance clerk, Pupil accountant, Registrar, School admin</td></tr>
+            <tr><td><code>todos.enrollment_codes_missing</code></td><td>Missing enrollment codes</td><td>Enrollments that need state entry or exit codes</td><td>District admin, Registrar, School admin</td></tr>
+            <tr><td><code>todos.marks_due</code></td><td>Marks due</td><td>Unsubmitted term marks near a grading deadline, plus a per-school summary</td><td>Registrar, School admin, Teacher</td></tr>
+            <tr><td><code>todos.grade_sliding</code></td><td>Grade sliding</td><td>Secondary and high-school-credit students whose current grade falls below the threshold</td><td>Counselor, Teacher</td></tr>
+            <tr><td><code>todos.residency_requests_pending</code></td><td>Pending address change requests</td><td>Family-submitted residential address changes awaiting review</td><td>District admin, Registrar, School admin</td></tr>
+          </tbody>
+        </table></div>
+      </section>
+    </article>
+
+    <!-- ============================================================ 6. PLUGINS -->
+    <article class="doc-section" id="plugins" data-persona="dev admin" aria-labelledby="plugins-h">
+      <header>
+        <h2 id="plugins-h"><span class="section-num">6</span>Modular Plugins, State Packs &amp; Optional Extensions</h2>
+        <span class="badge badge-library">Library shipped</span>
+        <span class="personas">Developers &amp; DBAs · Administrators &amp; IT</span>
+      </header>
+      <p class="lede">The plugin contract, how plugin JARs are verified before a single class loads, the year-versioned state packs, and the separable feature modules.</p>
+
+      <section class="sub" id="spi" data-persona="dev">
+        <h3>6.1 <code>hydrogen-spi</code>: the plugin contract</h3>
+        <p>Plugins implement interfaces from <code>hydrogen-spi</code> and are found with Java's <code>ServiceLoader</code> (<code>META-INF/services/&lt;interface&gt;</code>). <code>SpiVersion.CURRENT</code> is <code>1</code>; it changes only on a breaking change, so additive changes (new default methods, new records) keep signed plugin JARs working.</p>
+        <div class="table-wrap"><table>
+          <thead><tr><th>Contract</th><th>Implemented by</th></tr></thead>
+          <tbody>
+            <tr><td><code>StateCompliancePack</code> (Count Day auditor, graduation auditor, student field validator, state ID label)</td><td><code>hydrogen-state-mi</code></td></tr>
+            <tr><td><code>GpaWeightingPolicy</code></td><td><code>hydrogen-state-mi</code> (<code>DefaultGpaWeightingPolicy</code>)</td></tr>
+            <tr><td><code>DocumentTemplatePack</code> (official / unofficial transcript, report card, IEP)</td><td><code>hydrogen-documents</code></td></tr>
+            <tr><td><code>AiProvider</code></td><td><code>hydrogen-ai-bedrock</code></td></tr>
+            <tr><td><code>OutreachProvider</code> (SMS, voice, email)</td><td>outreach transports</td></tr>
+            <tr><td><code>TodoRuleProvider</code>, <code>RosterImportProvider</code>, <code>LmsGradePassbackProvider</code>, <code>FeedExportProvider</code>, <code>StudentFieldValidator</code></td><td>future and district plugins</td></tr>
+          </tbody>
+        </table></div>
+      </section>
+
+      <section class="sub" id="signed-loader" data-persona="dev admin">
+        <h3>6.2 Fail-closed <code>SignedPluginLoader</code></h3>
+        <p>Each plugin JAR is verified <b>before any of its classes is loaded</b>:</p>
+        <ol>
+          <li>The JAR is copied to a private directory and everything below happens to that copy, so swapping the file in <code>plugins\</code> afterwards cannot change the bytes (and the original is never locked).</li>
+          <li>Every entry is read through <code>JarFile(file, verify=true)</code>, forcing the JDK to check each digest.</li>
+          <li>Every non-signature entry must be covered by a signature; an entry appended after signing is refused.</li>
+          <li>Every signer certificate must be currently valid.</li>
+          <li>A signer must be trusted (its leaf certificate equals a pinned certificate or chains to one through a validated PKIX path), <b>or</b> the exact whole-JAR SHA-256 must be on the allowlist. The allowlist never rescues an unsigned, tampered or expired JAR.</li>
+          <li>A manifest <code>Class-Path</code> attribute is forbidden: it would load other, unverified JARs.</li>
+        </ol>
+        <p>With several JARs the load is all-or-nothing: if any JAR is refused, none is loaded. Refusal reasons: <code>UNSIGNED</code>, <code>TAMPERED</code>, <code>UNTRUSTED_SIGNER</code>, <code>EXPIRED_CERTIFICATE</code>, <code>UNREADABLE</code>.</p>
+        <div class="codeblock"><div class="codeblock-head">Shell · sign a plugin JAR with the JDK's jarsigner</div><pre>jarsigner -keystore district-signing.p12 -storetype PKCS12 \
+  -tsa http://timestamp.example \
+  hydrogen-district-pack-1.0.jar district-signing
+jarsigner -verify -verbose -certs hydrogen-district-pack-1.0.jar</pre></div>
+        <div class="callout warn"><span class="callout-title">Not loaded by the server yet</span>The installer creates <code>C:\ProgramData\HydrogenSIS\plugins\</code>, but <code>hydrogen-app</code> does not load anything from it yet. Use <a href="#verify-plugins"><code>hydrogen-cli verify-plugins</code></a> today to check JARs with exactly the loader's rules.</div>
+      </section>
+
+      <section class="sub" id="state-packs" data-persona="dev admin">
+        <h3>6.3 State reporting packs</h3>
+        <p>A state pack is registered by state code and the year its school year starts. Several years sit side by side, so an audit of last year runs against last year's rules.</p>
+        <div class="table-wrap"><table>
+          <thead><tr><th>Pack class</th><th>Key</th><th>School year</th></tr></thead>
+          <tbody>
+            <tr><td><code>Michigan2025StatePack</code></td><td><code>("MI", 2025)</code></td><td>2025-26</td></tr>
+            <tr><td><code>Michigan2026StatePack</code></td><td><code>("MI", 2026)</code></td><td>2026-27</td></tr>
+          </tbody>
+        </table></div>
+        <p>Both years currently share one implementation (<code>MichiganStatePack</code>); a year gets its own rules when a statutory change makes them diverge. Two packs claiming the same key, or a pack built for a different SPI version, stop the registry from loading.</p>
+        <ul>
+          <li><b>Count Day audit</b> (<code>MichiganCountDayAudit</code>): pupil accounting sections 1–5: the 10-instructional-day unexcused rule with the prior-attendance check, the 30-calendar-day excused window, per-class FTE proration for period schools, daily attendance for K-5, calendar overrides, half days, A/B schedules, terms and section drops.</li>
+          <li><b>GPA</b> (<code>GpaCalculator</code>): exact <code>BigDecimal</code> arithmetic, with a pluggable <code>GpaWeightingPolicy</code> and retake policy.</li>
+          <li><b>Michigan Merit Curriculum audit</b> (<code>MichiganMmcAudit</code>): eight areas with Personal Curriculum overrides, core-to-elective spillover, pace status, core shortfalls and unrecovered failures.</li>
+        </ul>
+        <div class="table-wrap"><table>
+          <thead><tr><th>MMC area</th><th>Key</th><th class="num">Credits (statutory default)</th></tr></thead>
+          <tbody>
+            <tr><td>English Language Arts</td><td><code>ela</code></td><td class="num">4.00</td></tr>
+            <tr><td>Mathematics</td><td><code>math</code></td><td class="num">4.00</td></tr>
+            <tr><td>Science</td><td><code>science</code></td><td class="num">3.00</td></tr>
+            <tr><td>Social Studies</td><td><code>social_studies</code></td><td class="num">3.00</td></tr>
+            <tr><td>World Languages</td><td><code>world_language</code></td><td class="num">2.00</td></tr>
+            <tr><td>Visual, Performing &amp; Applied Arts</td><td><code>vp_arts</code></td><td class="num">1.00</td></tr>
+            <tr><td>Physical Education &amp; Health</td><td><code>pe_health</code></td><td class="num">1.00</td></tr>
+            <tr><td>Electives</td><td><code>elective</code></td><td class="num">4.00</td></tr>
+          </tbody>
+        </table></div>
+        <p>Every implementation must reproduce the language-neutral vectors in <code>conformance/vectors/</code>: <code>pam-count-day.json</code>, <code>gpa-mmc.json</code>, <code>tsql-validator.json</code> and <code>role-permission-matrix.json</code>.</p>
+      </section>
+
+      <section class="sub" id="modules-reference" data-persona="dev admin">
+        <h3>6.4 Separable modules reference</h3>
+        <p>Each module is its own Gradle project with its own tests. Leaving a JAR off the disk removes the feature: there is nothing to switch off and no class to load.</p>
+        <div class="table-wrap"><table>
+          <thead><tr><th>Module</th><th>Does</th><th>Safety rules</th><th>Screens</th></tr></thead>
+          <tbody>
+            <tr><td><code>hydrogen-reporting</code></td><td>Validates and runs custom report SQL</td><td>An ANTLR4 T-SQL grammar and an allowlist walker accept one <code>SELECT</code> over <code>reporting.*</code> and <code>reporting_plans.*</code> views (<code>restricted.*</code> only when the caller's scope allows), at most 100,000 characters and 128 levels of nesting; a shape check with SQL Server's own describe-result-set runs before execution as <code>sis_query</code></td><td><span class="badge badge-planned">Planned (M4)</span></td></tr>
+            <tr><td><code>hydrogen-ai-bedrock</code></td><td>Optional AI provider: SQL-provenance chat and "Why?" explanations</td><td>Hard zero-data-retention gate: a student-data request is sent only when the region is <code>us-east-1</code>, <code>us-east-2</code> or <code>us-west-2</code>, the verified invocation-logging mode is exactly <code>none</code>, and the verification is less than 25 hours old; anything else (<code>s3</code>, <code>cloudwatch</code>, <code>both</code>, blank, probe failure) fails closed. Per-district budgets and per-user rate limits. Omit the JAR and discovery returns nothing, with no class-loading errors.</td><td><span class="badge badge-planned">Planned (M4)</span></td></tr>
+            <tr><td><code>hydrogen-hub</code></td><td>County dashboard of aggregates (<a href="#county-hub">6.5</a>)</td><td>PII-free; small-cell and complementary suppression</td><td><span class="badge badge-planned">Planned (M5)</span></td></tr>
+            <tr><td><code>hydrogen-voice-twilio</code></td><td>SMS, voice and email outreach; telephony WebSocket at <code>/webhooks/twilio/conversation-relay</code></td><td>Inbound webhooks verified with HMAC-SHA1 <code>X-Twilio-Signature</code> and a constant-time compare. <code>STOP</code>/<code>START</code>/<code>HELP</code> handled per district; an active <code>STOP</code> blocks <b>every</b> SMS to that number, emergency SMS included, while emergency voice and email still go. Quiet hours in the district's time zone (emergencies bypass them). Voice nodes report <code>DRAINING</code> with <code>503</code> on <code>/healthz/ready</code> so a load balancer stops sending calls while live ones finish.</td><td><span class="badge badge-planned">Planned (M5)</span></td></tr>
+            <tr><td><code>hydrogen-documents</code></td><td>PDF transcripts, report cards, IEP / 504 plans and tabular reports with OpenHTMLtoPDF</td><td>Every network and file protocol (<code>http</code>, <code>https</code>, <code>file</code>, <code>ftp</code>, <code>jar</code>, <code>jrt</code>, <code>data</code>, …) is blocked at four layers and XXE is disabled; only template-pack CSS and whitelisted classpath resources resolve. Embeds the Liberation Sans font and refuses a character it cannot draw rather than printing <code>#</code> on a legal record. PDF Creator/Producer are always "Hydrogen SIS". District branding through <code>DocumentTemplatePack</code>.</td><td><span class="badge badge-planned">Planned (M3)</span></td></tr>
+            <tr><td><code>hydrogen-state-mi</code></td><td>Michigan state pack (<a href="#state-packs">6.3</a>)</td><td>Exact decimal arithmetic; conformance vectors</td><td>CLI today; screens <span class="badge badge-progress">In Progress (M2)</span></td></tr>
+          </tbody>
+        </table></div>
+      </section>
+
+      <section class="sub" id="county-hub" data-persona="admin dev">
+        <h3>6.5 County Hub</h3>
+        <p>A dashboard for a county superintendent's office with aggregates only, meant to run in a DMZ on a server with <code>hydrogen.roles=hub</code>. Routes: <code>GET /county</code> (dashboard) and <code>GET /county/api/summary</code> (JSON).</p>
+        <ul>
+          <li><b>Primary suppression:</b> any count with <code>0 &lt; count &lt; threshold</code> is withheld and shown as <code>&lt;10</code>. The threshold is <code>hydrogen.hub.suppression-threshold</code>, default and minimum <code>10</code>.</li>
+          <li><b>Complementary suppression:</b> when exactly one subgroup of a breakdown is suppressed, the next-smallest non-zero subgroup is suppressed too, so the hidden count cannot be recovered by subtraction from the total.</li>
+          <li><b>Rates</b> are withheld when the denominator is under the threshold, or the numerator or its complement is between 0 and the threshold.</li>
+        </ul>
+        <figure class="doc-shot" data-shot-id="county-hub" data-viewport="1280x800">
+          <div class="shot-frame">
+            <img src="screenshots/county-hub.png" alt="The County Hub dashboard with district aggregate counts and suppressed small cells shown as less than 10" loading="lazy" width="1280" height="800">
+            <div class="shot-placeholder" aria-hidden="true"><strong>Screenshot pending capture</strong><span><code>screenshots/county-hub.png</code> · 1280×800</span><span>run <code>node docs/screenshots/capture.mjs</code></span></div>
+          </div>
+          <figcaption><span><b>County Hub.</b> <span class="badge badge-planned">Planned (M5)</span></span><span>/county · roles=hub</span></figcaption>
+        </figure>
+      </section>
+    </article>
+
+    <!-- ============================================================ 7. CLI -->
+    <article class="doc-section" id="cli" data-persona="dev admin" aria-labelledby="cli-h">
+      <header>
+        <h2 id="cli-h"><span class="section-num">7</span>Offline CLI (<code>hydrogen-cli</code>) &amp; DBA Operations</h2>
+        <span class="badge badge-shipped">Shipped</span>
+        <span class="personas">Developers &amp; DBAs · Administrators &amp; IT</span>
+      </header>
+      <p class="lede"><code>hydrogen-cli</code> works entirely on local files and standard input: no Spring, no JDBC, no database connection. Safe to run on a workstation with copies of the data.</p>
+
+      <section class="sub" id="cli-build" data-persona="dev admin">
+        <h3>7.1 Building and running</h3>
+        <div class="codeblock"><div class="codeblock-head">Shell · build the self-contained JAR</div><pre>./gradlew :hydrogen-cli:standaloneJar
+<span class="c"># -&gt; hydrogen-cli/build/libs/hydrogen-cli-0.1.0-SNAPSHOT-standalone.jar</span>
+java -jar hydrogen-cli/build/libs/hydrogen-cli-0.1.0-SNAPSHOT-standalone.jar --help</pre></div>
+        <p>The standalone JAR merges every module's <code>META-INF/services</code> files, so <code>ServiceLoader</code> finds every state pack. The examples below write <code>hydrogen-cli</code>; define it once per shell:</p>
+        <div class="codeblock"><div class="codeblock-head">PowerShell · define hydrogen-cli</div><pre>function hydrogen-cli { &amp; java -jar C:\Tools\hydrogen-cli-0.1.0-SNAPSHOT-standalone.jar @args; $global:LASTEXITCODE = $LASTEXITCODE }</pre></div>
+        <div class="codeblock"><div class="codeblock-head">Shell · define hydrogen-cli</div><pre>hydrogen-cli() { java -jar "$HOME/tools/hydrogen-cli-0.1.0-SNAPSHOT-standalone.jar" "$@"; }</pre></div>
+        <p>Point the path at wherever you keep the JAR. Every command takes <code>-h</code>/<code>--help</code> and accepts <code>--name value</code> or <code>--name=value</code>.</p>
+        <div class="codeblock"><div class="codeblock-head">Usage (printed by --help)</div><pre>Usage: hydrogen-cli &lt;command&gt; [options]
+
+  lint-sql [--allow-restricted] [--json] (--file &lt;path&gt; | --sql &lt;query&gt;)
+  audit-count-day --state &lt;MI&gt; --year &lt;2026&gt; --input &lt;json-file&gt; [--json]
+  simulate-gpa-mmc --state &lt;MI&gt; --year &lt;2026&gt; --input &lt;json-file&gt; [--json]
+  verify-plugins --dir &lt;plugins-dir&gt; [--json] (--sha256 &lt;hex&gt; | --truststore &lt;jks-path&gt; --storepass-env &lt;ENV_VAR&gt;)</pre></div>
+      </section>
+
+      <section class="sub" id="lint-sql" data-persona="dev">
+        <h3>7.2 <code>lint-sql</code></h3>
+        <p>Checks a T-SQL query against the reporting-view allowlist exactly as the report engine will (<a href="#modules-reference"><code>hydrogen-reporting</code></a>).</p>
+        <div class="table-wrap"><table>
+          <thead><tr><th>Option</th><th>Meaning</th></tr></thead>
+          <tbody>
+            <tr><td><code>--file &lt;path&gt;</code> or <code>--sql &lt;query&gt;</code></td><td>Exactly one is required</td></tr>
+            <tr><td><code>--allow-restricted</code></td><td>Also allow <code>restricted.*</code> views (special education records)</td></tr>
+            <tr><td><code>--json</code></td><td>Machine-readable output: <code>valid</code>, <code>normalizedSql</code>, <code>referencedViews</code>, <code>projectedColumnCount</code>, <code>errorCode</code>, <code>reason</code></td></tr>
+          </tbody>
+        </table></div>
+        <div class="codeblock"><div class="codeblock-head">Shell</div><pre>hydrogen-cli lint-sql --sql "SELECT COUNT(*) FROM reporting.students;"
+echo $?   <span class="c"># 0</span>
+
+hydrogen-cli lint-sql --json --sql "SELECT * FROM dbo.students"
+echo $?   <span class="c"># 1, errorCode SCHEMA_NOT_ALLOWED</span></pre></div>
+        <p>The linter checks the statement's shape and which schemas it names (<code>reporting.*</code> and <code>reporting_plans.*</code>, plus <code>restricted.*</code> with <code>--allow-restricted</code>); it does not connect to a database, so it cannot tell whether a view such as <code>reporting.students_v</code> exists or has a given column. The report engine checks that against SQL Server before running anything.</p>
+        <p>Rejection codes include <code>EMPTY_QUERY</code>, <code>QUERY_TOO_COMPLEX</code>, <code>SYNTAX_ERROR</code>, <code>MULTIPLE_STATEMENTS</code>, <code>FORBIDDEN_STATEMENT</code>, <code>SELECT_INTO</code>, <code>ROWSET_FUNCTION</code>, <code>UNQUALIFIED_TABLE</code>, <code>CROSS_DATABASE_REFERENCE</code>, <code>SCHEMA_NOT_ALLOWED</code>, <code>RESTRICTED_SCHEMA_DENIED</code>, <code>TEMP_TABLE</code>, <code>TABLE_VARIABLE</code>, <code>TABLE_FUNCTION_NOT_ALLOWED</code>, <code>TABLE_HINT_NOT_ALLOWED</code>, <code>FORBIDDEN_FUNCTION</code>, <code>VARIABLE_NOT_ALLOWED</code> and <code>QUERY_HINT_NOT_ALLOWED</code>. When a query breaks several rules, the code comes from the first check that fails, in a fixed order, so every implementation gives the same answer.</p>
+      </section>
+
+      <section class="sub" id="audit-count-day" data-persona="dev admin">
+        <h3>7.3 <code>audit-count-day</code></h3>
+        <p>Runs the Count Day FTE and eligibility audit of the state pack for <code>--state</code> and <code>--year</code> on a JSON export. <code>--input -</code> reads standard input.</p>
+        <div class="codeblock"><div class="codeblock-head">Shell</div><pre>hydrogen-cli audit-count-day --state MI --year 2026 --input count-day-2026-10-07.json
+hydrogen-cli audit-count-day --state MI --year 2025 --input - --json &lt; count-day.json</pre></div>
+        <p>The input is one school year of plain data: the Count Day, an as-of date, schools, bell schedules and periods, calendar days (district-wide or per school, with day type and A/B rotation), enrollments, sections and their students, attendance codes, attendance records and daily attendance, plus an optional student filter. <code>conformance/vectors/pam-count-day.json</code> has complete worked inputs and expected outputs. Unknown fields and trailing data are refused (exit <code>2</code>). Exit <code>0</code> when every student counted full; <code>1</code> when the audit has findings or no pack exists for that state and year.</p>
+      </section>
+
+      <section class="sub" id="simulate-gpa-mmc" data-persona="dev admin">
+        <h3>7.4 <code>simulate-gpa-mmc</code></h3>
+        <p>Calculates exact <code>BigDecimal</code> GPA, earned credits and Michigan Merit Curriculum area shortfalls from a transcript JSON file, with no database. Useful for checking a counselor's question or a transfer transcript before entering it.</p>
+        <div class="codeblock"><div class="codeblock-head">Shell</div><pre>hydrogen-cli simulate-gpa-mmc --state MI --year 2026 --input transcript.json --json</pre></div>
+        <p>See <code>conformance/vectors/gpa-mmc.json</code> for the input shape and expected results. Exit <code>0</code> when the simulation completes (area shortfalls are reported in the output, not as a failure), <code>1</code> when no pack exists for that state and year, <code>2</code> for usage errors or malformed JSON.</p>
+      </section>
+
+      <section class="sub" id="verify-plugins" data-persona="dev admin">
+        <h3>7.5 <code>verify-plugins</code></h3>
+        <p>Verifies every JAR in a folder with the same fail-closed rules as <code>SignedPluginLoader</code> (<a href="#signed-loader">6.2</a>), without loading any class from them.</p>
+        <div class="codeblock"><div class="codeblock-head">PowerShell · trust a signing certificate</div><pre><span class="c"># Works in Windows PowerShell 5.1 and PowerShell 7. The truststore is a JKS/PKCS12 file of trusted</span>
+<span class="c"># signing certificates; keep it somewhere only administrators can read, e.g. a folder you create in ProgramData.</span>
+$env:HYDROGEN_TRUSTSTORE_PASS = (New-Object PSCredential 'x', (Read-Host -AsSecureString 'Truststore password')).GetNetworkCredential().Password
+hydrogen-cli verify-plugins --dir C:\ProgramData\HydrogenSIS\plugins `
+    --truststore C:\ProgramData\HydrogenSIS\plugin-trust.jks --storepass-env HYDROGEN_TRUSTSTORE_PASS --json
+Remove-Item Env:HYDROGEN_TRUSTSTORE_PASS</pre></div>
+        <div class="codeblock"><div class="codeblock-head">Shell · pin one exact build by SHA-256</div><pre>sha256sum hydrogen-district-pack-1.0.jar
+hydrogen-cli verify-plugins --dir ./plugins --sha256 3f9a…c21e</pre></div>
+        <div class="callout alert"><span class="callout-title">Security invariant: the truststore password never goes on the command line</span><code>--storepass-env</code> takes the <em>name</em> of an environment variable, not the password, so the password never appears in shell history, process listings or logs. <code>--truststore</code> requires <code>--storepass-env</code> and vice versa; an unset or empty variable is a usage error (exit <code>2</code>). <code>--sha256</code> may be repeated.</div>
+        <p>The JSON output lists, per JAR: file name, implementation title and version, signer common names, SHA-256, and what it was trusted by (<code>TRUSTED_SIGNER</code> or <code>SHA256_ALLOWLIST</code>). Exit <code>0</code> when all are verified, <code>1</code> when any JAR is refused.</p>
+      </section>
+
+      <section class="sub" id="exit-codes" data-persona="dev admin">
+        <h3>7.6 Exit codes</h3>
+        <div class="table-wrap"><table>
+          <thead><tr><th class="num">Code</th><th><code>hydrogen-cli</code></th><th><code>hydrogen-app.jar generate-iis-config</code></th></tr></thead>
+          <tbody>
+            <tr><td class="num"><code>0</code></td><td>Valid query, clean audit, simulation complete, plugins verified</td><td>Files written</td></tr>
+            <tr><td class="num"><code>1</code></td><td>Validation rejection, Count Day audit finding, unknown compliance pack, or refused plugin JAR</td><td>A file could not be written</td></tr>
+            <tr><td class="num"><code>2</code></td><td>Usage error, missing environment variable, unreadable file, or malformed JSON input</td><td>Bad usage</td></tr>
+          </tbody>
+        </table></div>
+        <div class="codeblock"><div class="codeblock-head">PowerShell · use in a scheduled task</div><pre>hydrogen-cli audit-count-day --state MI --year 2026 --input \\fileserver\exports\count-day.json --json &gt; audit.json
+switch ($LASTEXITCODE) { 0 { "clean" } 1 { "findings: review audit.json" } default { "usage or input error" } }</pre></div>
+      </section>
+
+      <section class="sub" id="isolation-script" data-persona="dev">
+        <h3>7.7 Running the <code>sis_query</code> isolation check script</h3>
+        <p><code>conformance/sql/sis_query_isolation_checks.sql</code> proves in plain T-SQL that a session that set <code>sis_user_id</code> read-only and ran <code>EXECUTE AS USER = 'sis_query' WITH NO REVERT</code> can read only the reporting views, sees only students in that user's schools, and cannot undo either step.</p>
+        <div class="codeblock"><div class="codeblock-head">Shell · one batch, no GO, any client</div><pre>sqlcmd -S &lt;server&gt; -d &lt;district_db&gt; -U &lt;owner&gt; -b -i conformance/sql/sis_query_isolation_checks.sql</pre></div>
+        <ul>
+          <li>Connect to a migrated district database as its owner, on a <b>fresh connection</b>, and <b>close it afterwards</b>: the session is <code>sis_query</code> for good once the script runs. Never run it on a pooled connection. It refuses to start (error <code>51001</code>) on a session that already has <code>sis_user_id</code> or is already <code>sis_query</code>.</li>
+          <li>It changes no rows: its fixture rows are inserted in a transaction that is rolled back before the write probes, and every write probe is <code>WHERE 1 = 0</code>. Rolled-back inserts do use up a few identity values.</li>
+          <li>It returns one result set (<code>seq</code>, <code>check_name</code>, <code>outcome</code> = <code>PASS</code>/<code>FAIL</code>/<code>SKIP</code>, <code>detail</code>) and then raises error <code>51000</code> if any check failed. Cross-database checks are <code>SKIP</code> when the server has no second district database.</li>
+          <li>It checks for errors <code>229</code>, <code>916</code>, <code>15664</code>, <code>15517</code> and <code>15196</code> (<a href="#sql-isolation">3.3</a>). One session can name only one user, so run it once per user to compare what two users see.</li>
+        </ul>
+      </section>
+
+      <section class="sub" id="backup" data-persona="admin dev">
+        <h3>7.8 Backup and restore notes</h3>
+        <ul>
+          <li><b>Databases.</b> Back up each district database, and in <code>multi</code> mode the control and ops databases, with native SQL Server backups (<code>.bak</code>); Azure SQL Database installs use point-in-time restore or BACPAC. A district database is self-contained, so one district can be restored without touching the others.</li>
+          <li><b>Restore checks.</b> After restoring, confirm <code>READ_COMMITTED_SNAPSHOT</code> is still on (<code>SELECT is_read_committed_snapshot_on FROM sys.databases WHERE name = DB_NAME()</code>) and run the isolation script above.</li>
+          <li><b>Keys and configuration.</b> Keep <code>hydrogen.auth.secret-key</code> with the backups but not in them: without it, stored TOTP seeds and OIDC client secrets cannot be decrypted. Back up <code>C:\ProgramData\HydrogenSIS\config\</code>.</li>
+          <li><b>Sessions</b> are disposable; restoring an older ops database only signs people out.</li>
+          <li>A rehearsed single-district <code>.bak</code> restore with escrowed keys is an exit gate of <span class="badge badge-planned">Planned (M6)</span>.</li>
+        </ul>
+        <div class="codeblock"><div class="codeblock-head">T-SQL · back up one district</div><pre>BACKUP DATABASE [lincoln] TO DISK = N'E:\Backups\lincoln_full.bak'
+  WITH COMPRESSION, CHECKSUM, INIT;
+RESTORE VERIFYONLY FROM DISK = N'E:\Backups\lincoln_full.bak' WITH CHECKSUM;</pre></div>
+      </section>
+    </article>
+
+    <!-- ============================================================ 8. TROUBLESHOOTING -->
+    <article class="doc-section" id="troubleshooting" data-persona="admin dev registrar teacher" aria-labelledby="troubleshooting-h">
+      <header>
+        <h2 id="troubleshooting-h"><span class="section-num">8</span>Troubleshooting &amp; FAQ</h2>
+        <span class="personas">For everyone</span>
+      </header>
+      <p class="lede">The errors people actually hit, with the message Hydrogen prints and the fix.</p>
+
+      <section class="sub" id="boot-errors" data-persona="admin dev">
+        <h3>8.1 The service will not start</h3>
+        <p>Read the newest file in <code>C:\ProgramData\HydrogenSIS\logs\</code> (or <code>docker logs</code>). Startup errors name the setting to fix.</p>
+        <div class="table-wrap"><table>
+          <thead><tr><th>Message (abridged)</th><th>Cause</th><th>Fix</th></tr></thead>
+          <tbody>
+            <tr><td><code>hydrogen.tenancy.mode is not set. Set it to 'single' (one district) and also set …</code></td><td>No tenancy configured, and first-run setup is off</td><td>Add the <code>hydrogen.tenancy.*</code> lines printed by <code>/setup</code> to <code>config\application.properties</code>, or set <code>hydrogen.setup.enabled: true</code> to run setup</td></tr>
+            <tr><td><code>First-run setup is already completed and locked (setup.lock exists …), so Hydrogen will not start without a tenancy mode.</code></td><td>Setup finished but its output was never saved</td><td>Add the tenancy lines; setup cannot be rerun while <code>setup.lock</code> exists</td></tr>
+            <tr><td><code>hydrogen.tenancy.mode=single needs these properties, which are missing or blank: hydrogen.tenancy.single.username, hydrogen.tenancy.single.password</code></td><td>SQL authentication without credentials</td><td>Add them, or put <code>integratedSecurity=true</code> in <code>jdbc-url</code>; then username and password are not required</td></tr>
+            <tr><td>Login failed / cannot load <code>mssql-jdbc_auth</code> with <code>integratedSecurity=true</code></td><td>The service account has no SQL Server login, or the DLL is not on <code>java.library.path</code></td><td>Grant the service account (<code>LocalSystem</code> = <code>DOMAIN\HOST$</code>, or your gMSA) a login with the runtime grants. The <code>.msi</code> ships the matching DLL in <code>C:\Program Files\HydrogenSIS\bin</code>; a hand-run JAR needs <code>-Djava.library.path</code> pointing at it</td></tr>
+            <tr><td><code>… hydrogen.tenancy.single.hostnames (the host names this district answers to), or hydrogen.tenancy.single.allow-any-host=true …</code></td><td>No host names for the single district</td><td>Set <code>hostnames</code> to the address people type</td></tr>
+            <tr><td><code>hydrogen.auth.secret-key is required: 32 random bytes, base64-encoded …</code></td><td>No secret key</td><td>Generate one (<a href="#auth">3.4</a>) and set it in <code>application.yml</code> on every web node</td></tr>
+            <tr><td><code>hydrogen.auth.secret-key must be 32 bytes, base64-encoded</code> / <code>… is not valid base64</code></td><td>Wrong length or a copy-paste error</td><td>Regenerate; keep the trailing <code>=</code></td></tr>
+            <tr><td><code>READ_COMMITTED_SNAPSHOT is off. Migrate district databases through HydrogenMigrator, or run: ALTER DATABASE CURRENT SET READ_COMMITTED_SNAPSHOT ON WITH ROLLBACK IMMEDIATE</code> (error <code>51001</code>)</td><td>The database was migrated by running Flyway directly</td><td>Run the <code>ALTER DATABASE</code> shown, then migrate through Hydrogen</td></tr>
+            <tr><td><code>Each hydrogen.auth.break-glass.accounts entry needs district, email and password-hash</code></td><td>Incomplete emergency account</td><td>Complete or remove the entry</td></tr>
+            <tr><td>A malformed <code>hydrogen.proxy.trusted-cidrs</code> entry</td><td>A host name or a typo in the list</td><td>Use literal addresses or CIDR blocks only</td></tr>
+          </tbody>
+        </table></div>
+        <h4>IIS answers 500.19</h4>
+        <p>The server has ARR's <code>&lt;proxy&gt;</code> section locked at server level. Run <code>iis-setup.ps1</code> (it applies the same proxy timeout and buffering settings server-wide), then delete the two <code>&lt;proxy … /&gt;</code> elements from the generated <code>web.config</code>. If the rewrite rule fails instead, the forwarded-host server variable has not been allowed: <code>iis-setup.ps1</code> was not run, or not elevated.</p>
+        <h4>Live updates stop after a while behind IIS</h4>
+        <p>The app pool is idling out or recycling. <code>iis-setup.ps1</code> sets <code>processModel.idleTimeout</code> and <code>recycling.periodicRestart.time</code> to zero; check that it targeted the right <code>--app-pool</code>.</p>
+      </section>
+
+      <section class="sub" id="http-errors" data-persona="admin dev registrar teacher">
+        <h3>8.2 HTTP status codes you may see</h3>
+        <div class="table-wrap"><table>
+          <thead><tr><th class="num">Status</th><th>When</th><th>What to do</th></tr></thead>
+          <tbody>
+            <tr><td class="num"><code>404</code></td><td>The host name is not a registered, active district (routing answers before any database is touched); or the server is in first-run setup and the page is not <code>/setup</code>; or setup is finished and you opened <code>/setup</code></td><td>Check DNS and <code>hostnames</code> / the district registry. Behind IIS, check that <code>preserveHostHeader</code> is on and IIS's address is in <code>trusted-cidrs</code>.</td></tr>
+            <tr><td class="num"><code>403</code></td><td>The student is outside your school scope (<a href="#student-scope">4.11</a>); or a wrong setup token</td><td>Ask a school or district admin for an assignment at that school</td></tr>
+            <tr><td class="num"><code>422</code></td><td>A form was refused, for example an FTE cap: open enrollments over 1.00, or nonpublic shared time over 0.75</td><td>The page lists what to change</td></tr>
+            <tr><td class="num"><code>401</code></td><td>A non-browser request without a session</td><td>Sign in; browsers are redirected to <code>/sign-in</code> instead</td></tr>
+            <tr><td class="num"><code>400</code></td><td><code>/setup</code> POST with a query string, or bad setup form values</td><td>Submit the form as the page sends it</td></tr>
+            <tr><td class="num"><code>503</code></td><td><code>/healthz/ready</code> on a voice node that is draining</td><td>Expected during maintenance</td></tr>
+          </tbody>
+        </table></div>
+      </section>
+
+      <section class="sub" id="faq" data-persona="admin dev registrar teacher">
+        <h3>8.3 FAQ</h3>
+        <h4>Why is there no password field in the installer?</h4>
+        <p>Windows Installer logs every property in plain text. Passwords go in <code>application.yml</code>, in a folder only Administrators and SYSTEM can read, or are avoided entirely with Integrated Authentication.</p>
+        <h4>Can I edit <code>application.example.yml</code>?</h4>
+        <p>Edits are lost on upgrade, and Hydrogen never reads that file. Copy what you need into <code>application.yml</code>.</p>
+        <h4>Can a registrar see students at another school?</h4>
+        <p>Only through a role assignment at that school or a district-wide one. Duplicate checks look district-wide but never reveal who matched.</p>
+        <h4>Is Privacy Blur a security feature?</h4>
+        <p>No. It hides names on screen. Access is controlled by roles and scope, and every look at a record is logged either way.</p>
+        <h4>Do I need IIS?</h4>
+        <p>No. Hydrogen serves HTTPS itself. IIS is there for districts that already manage certificates in IIS.</p>
+        <h4>Can we delete a student entered by mistake?</h4>
+        <p>Not from the application: history is protected by <code>ON DELETE NO ACTION</code>. Withdraw the enrollment with the right exit code; the change is recorded.</p>
+        <h4>How many districts can one server hold?</h4>
+        <p>Any number can be registered. Connections are capped by <code>hydrogen.db.max-total-connections</code>; at most total ÷ per-district pools are open at once, and idle districts' pools are closed least-recently-used first.</p>
+      </section>
+    </article>
+
+    <!-- ============================================================ 9. ROADMAP -->
+    <article class="doc-section" id="roadmap" data-persona="admin dev registrar teacher" aria-labelledby="roadmap-h">
+      <header>
+        <h2 id="roadmap-h"><span class="section-num">9</span>Roadmap &amp; Status</h2>
+        <span class="personas">For everyone</span>
+      </header>
+      <p class="lede">What each milestone delivers, and how to refresh the screenshots in this guide.</p>
+
+      <section class="sub" id="milestones" data-persona="admin dev registrar teacher">
+        <h3>9.1 Milestones</h3>
+        <div class="table-wrap"><table>
+          <thead><tr><th>Milestone</th><th>Scope</th><th>Status</th></tr></thead>
+          <tbody>
+            <tr><td>M0a</td><td>Walking skeleton: Gradle modules, Java 25 + Spring Boot 4, workstation shell with server-side Privacy Blur, <code>single</code>/<code>multi</code> pools with a global connection budget, SQL Server baseline with RCSI, <code>sis_query</code> views, live events over SSE, the audit route sweep, Playwright harness</td><td><span class="badge badge-shipped">Shipped</span></td></tr>
+            <tr><td>M0b</td><td>Windows <code>.msi</code> with jlink runtime, WinSW and the Integrated Auth DLL; <code>ProgramData</code> layout; IIS configuration generator; Linux container; signed plugin loader</td><td><span class="badge badge-shipped">Shipped</span></td></tr>
+            <tr><td>M1</td><td>Per-district OIDC + MFA, email codes, break-glass + TOTP, JSON sessions; district / campus / school / year / term / calendar; Role Editor and student scope; SIS-owned students, guardians, households and enrollments with trigger history and FTE guards; structured search, Quick Jump, the student profile with Prev / Next</td><td><span class="badge badge-shipped">Shipped</span></td></tr>
+            <tr><td>M2</td><td>Bell schedules, A/B rotation, cross-campus sections and travel buffers, keyboard and one-tap attendance, clerk locks and sibling excuses, instructional-minutes rollup, Smart Home and the nine To-Dos, year-versioned Michigan pack</td><td><span class="badge badge-progress">In Progress (M2)</span></td></tr>
+            <tr><td>M3</td><td>Gradebook (shorthand, smart paste, fill-down, 50-step undo, staged publishing), exact GPA and the MMC audit on screen, PDF transcripts with district template packs, parent and student portals, OAuth2 PKCE <code>/api/v1</code>, HMAC-signed webhooks</td><td><span class="badge badge-planned">Planned (M3–M7)</span></td></tr>
+            <tr><td>M4</td><td><code>/data</code> SQL workspace on <code>sis_query</code>, the separable AI provider with spend and rate caps, Ask AI with SQL provenance over SSE, block reports with PDF/CSV and scheduled emails, custom fields</td><td><span class="badge badge-planned">Planned (M3–M7)</span></td></tr>
+            <tr><td>M5</td><td>Family outreach (SMS / voice / email, <code>STOP</code>/<code>HELP</code> compliant, drainable voice role), IEP &amp; 504 plans with the host-school accommodations boundary and <code>reporting_plans.*</code> / <code>restricted.*</code> views, the PII-free County Hub build</td><td><span class="badge badge-planned">Planned (M3–M7)</span></td></tr>
+            <tr><td>M6</td><td>50,000-student, 20-district attendance-rush load test; key escrow and a rehearsed single-district <code>.bak</code> restore; full WCAG 2.1 AA audit; startup and signed-plugin tamper gates in CI</td><td><span class="badge badge-planned">Planned (M3–M7)</span></td></tr>
+            <tr><td>M7+</td><td>Switchover: disposable data-migration tools for the district's previous systems, year-end rollover, statutory state XML exports with an offline validator in <code>hydrogen-cli</code>, and drop-in connectors for rostering, LMS and food-service vendors</td><td><span class="badge badge-planned">Planned (M3–M7)</span></td></tr>
+          </tbody>
+        </table></div>
+      </section>
+
+      <section class="sub" id="screenshots-guide" data-persona="dev admin">
+        <h3>9.2 Capturing the screenshots in this guide</h3>
+        <p>Every screenshot is listed in <code>docs/screenshots/manifest.json</code> with its route, district host, viewport (1280×800 or 390×844), the persona to sign in as (<code>admin@a.test</code>, <code>registrar.a@a.test</code> or anonymous) and any cookie (Privacy Blur uses <code>hydrogen_privacy_blur=1</code>). Until a PNG exists, the page shows a placeholder card with the file name; once captured, the picture replaces it and opens full size on click.</p>
+        <div class="codeblock"><div class="codeblock-head">Shell · capture against a local conformance server</div><pre><span class="c"># 1. SQL Server for the conformance profile (same settings as CI)</span>
+export HYDROGEN_SQL_URL='jdbc:sqlserver://127.0.0.1:1433;encrypt=true;trustServerCertificate=true'
+export HYDROGEN_SQL_USER=sa HYDROGEN_SQL_PASSWORD='&lt;sa password&gt;'
+
+<span class="c"># 2. Start hydrogen-app with the conformance profile on port 18080</span>
+./gradlew :hydrogen-app:bootJar
+java -jar hydrogen-app/build/libs/hydrogen-app-0.1.0-SNAPSHOT.jar --spring.profiles.active=conformance --server.port=18080 &amp;
+
+<span class="c"># 3. Install the Playwright browser once, then capture</span>
+(cd conformance/playwright &amp;&amp; npm ci &amp;&amp; npx playwright install chromium)
+node docs/screenshots/capture.mjs            <span class="c"># every "ready": true entry</span>
+node docs/screenshots/capture.mjs --list     <span class="c"># show the manifest</span>
+BASE_URL=http://127.0.0.1:8080 node docs/screenshots/capture.mjs sign-in role-editor</pre></div>
+        <p>The script signs in through the real email-code form, reading the code from the conformance-only <code>/_conformance/otp</code> inbox, and sends <code>X-Forwarded-Host: district-a.localtest.me</code> like the conformance suite. Entries marked <code>"ready": false</code> (the setup wizard, the County Hub and the M2 screens) cannot be served by the conformance build yet. Then check the page with <code>node docs/verify-docs.mjs</code>.</p>
+      </section>
+    </article>
+
+    <footer class="site-footer">
+      <p>Hydrogen SIS documentation, generated from the source tree. Works offline: open <code>docs/index.html</code> directly, or serve the <code>docs</code> folder from IIS or nginx. Check it with <code>node docs/verify-docs.mjs</code>.</p>
+    </footer>
+  </main>
+
+  <aside class="rail" aria-label="On this page">
+    <h2>On this page</h2>
+    <p id="rail-section" class="sr-only">Current section</p>
+    <ul id="rail-list"></ul>
+    <h2>Quick reference</h2>
+    <dl class="quickref">
+      <dt>Service</dt><dd><code>HydrogenSisService</code></dd>
+      <dt>Config</dt><dd><code>C:\ProgramData\HydrogenSIS\config\</code></dd>
+      <dt>Logs</dt><dd><code>C:\ProgramData\HydrogenSIS\logs\</code></dd>
+      <dt>Setup token</dt><dd><code>…\HydrogenSIS\setup-token.txt</code></dd>
+      <dt>Default port</dt><dd><code>8080</code></dd>
+      <dt>Liveness</dt><dd><code>GET /healthz</code> → 200 OK</dd>
+      <dt>Required</dt><dd><code>hydrogen.tenancy.mode</code>, <code>hydrogen.auth.secret-key</code></dd>
+      <dt>Shortcuts</dt><dd><kbd>/</kbd> or <kbd>Ctrl</kbd>+<kbd>K</kbd> search</dd>
+    </dl>
+  </aside>
+</div>
+
+<div id="lightbox" class="lightbox" role="dialog" aria-modal="true" aria-labelledby="lightbox-caption" hidden>
+  <img alt="">
+  <p id="lightbox-caption"></p>
+  <button type="button">Close (Esc)</button>
+</div>
+
+<script src="docs.js"></script>
+</body>
+</html>

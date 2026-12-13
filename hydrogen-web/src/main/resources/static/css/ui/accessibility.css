@@ -1,0 +1,535 @@
+/* Reading and display tools (ReadingPreference / Accommodations::Profile).
+   The classes sit on <body>; sizes in the app are rem-based, so changing the
+   root font size scales the whole page. */
+
+html:has(body.a11y-text-125) { font-size: 125%; }
+html:has(body.a11y-text-150) { font-size: 150%; }
+html:has(body.a11y-text-200) { font-size: 200%; }
+
+/* Captions grow with the text. */
+body.a11y-text-125 video::cue { font-size: 125%; }
+body.a11y-text-150 video::cue { font-size: 150%; }
+body.a11y-text-200 video::cue { font-size: 200%; }
+
+body.a11y-font-atkinson {
+  --mdc-typography-font-family: "Atkinson Hyperlegible", var(--type-family);
+}
+
+body.a11y-font-opendyslexic {
+  --mdc-typography-font-family: "OpenDyslexic", var(--type-family);
+}
+
+body.a11y-font-atkinson,
+body.a11y-font-atkinson :is(h1, h2, h3, h4, p, li, td, th, label, legend, input, select, textarea, button:not(.icon), a:not(.icon), span:not(.icon)),
+body.a11y-font-opendyslexic,
+body.a11y-font-opendyslexic :is(h1, h2, h3, h4, p, li, td, th, label, legend, input, select, textarea, button:not(.icon), a:not(.icon), span:not(.icon)) {
+  font-family: var(--mdc-typography-font-family);
+}
+
+/* OpenDyslexic's own wide spacing is pulled in to plain spacing (tokens.css), so only Extra
+   spacing adds more. --a11y-font-*-spacing is what the font takes off and --a11y-extra-*-spacing
+   what Extra spacing adds; both rules below add the two, so whichever wins on an element gives
+   the same answer. A custom property's em is worked out where it is used, at each element's size. */
+body.a11y-font-opendyslexic {
+  --a11y-font-letter-spacing: var(--opendyslexic-letter-spacing);
+  --a11y-font-word-spacing: var(--opendyslexic-word-spacing);
+}
+
+body.a11y-font-opendyslexic,
+body.a11y-font-opendyslexic :is(h1, h2, h3, h4, p, li, td, th, label, legend, input, select, textarea, button:not(.icon), a:not(.icon), span:not(.icon)) {
+  letter-spacing: calc(var(--a11y-font-letter-spacing) + var(--a11y-extra-letter-spacing, 0em));
+  word-spacing: calc(var(--a11y-font-word-spacing) + var(--a11y-extra-word-spacing, 0em));
+}
+
+/* WCAG 2.1 text spacing (1.4.12), added to the reading font's own correction. */
+body.a11y-spacing :is(p, li, td, th, label, legend, dd, dt, .mdc-typography, input, textarea) {
+  --a11y-extra-letter-spacing: 0.06em;
+  --a11y-extra-word-spacing: 0.16em;
+  line-height: 1.8;
+  letter-spacing: calc(var(--a11y-font-letter-spacing, 0em) + var(--a11y-extra-letter-spacing));
+  word-spacing: calc(var(--a11y-font-word-spacing, 0em) + var(--a11y-extra-word-spacing));
+}
+
+/* WCAG 1.4.12: space after a paragraph twice its own font size, so em, not a token. */
+body.a11y-spacing p {
+  margin-bottom: 2em;
+}
+
+/* Reduced motion: no animations or transitions. */
+body.a11y-reduced-motion *,
+body.a11y-reduced-motion *::before,
+body.a11y-reduced-motion *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  scroll-behavior: auto !important;
+  transition-duration: 0.01ms !important;
+}
+
+body.a11y-reduced-motion .ai-bloom::before,
+body.a11y-reduced-motion .ai-bloom::after,
+body.a11y-reduced-motion .ai-composer__rim {
+  animation: none !important;
+}
+
+body.a11y-reduced-motion .ai-bloom::before {
+  will-change: auto;
+}
+
+body.a11y-reduced-motion .ai-bloom::after {
+  opacity: 0.22;
+}
+
+/* High contrast: white text on black, yellow links, controls and focus. A course or
+   school color sets the theme's colors again on its own element, so these are
+   set again there too. */
+body.a11y-contrast,
+body.a11y-contrast [class*="course-color--"],
+body.a11y-contrast [class*="school-color--"] {
+  --mdc-theme-primary: var(--a11y-contrast-accent);
+  --mdc-theme-secondary: var(--a11y-contrast-accent);
+  --mdc-theme-background: var(--a11y-contrast-bg);
+  --mdc-theme-surface: var(--a11y-contrast-bg);
+  --mdc-theme-on-primary: var(--a11y-contrast-bg);
+  --mdc-theme-on-secondary: var(--a11y-contrast-bg);
+  --mdc-theme-on-surface: var(--a11y-contrast-fg);
+  --mdc-theme-text-primary-on-background: var(--a11y-contrast-fg);
+  --app-primary-dark: var(--a11y-contrast-accent);
+  --app-primary-tint: var(--a11y-contrast-bg);
+  --app-secondary-text: var(--a11y-contrast-fg);
+  --app-divider: var(--a11y-contrast-fg);
+  --app-focus: var(--a11y-contrast-accent);
+  --stat-color: var(--a11y-contrast-bg);
+  /* The design grays and accent roles the stylesheets use. The accent itself stays,
+     so filled buttons keep MDC's yellow with black words. */
+  --ui-page: var(--a11y-contrast-bg);
+  --ui-page-alt: var(--a11y-contrast-bg);
+  --ui-box: var(--a11y-contrast-bg);
+  --ui-control-face: var(--a11y-contrast-bg);
+  --ui-text: var(--a11y-contrast-fg);
+  --ui-strong: var(--a11y-contrast-fg);
+  --ui-quiet: var(--a11y-contrast-fg);
+  --ui-line: var(--a11y-contrast-fg);
+  --ui-box-border: var(--a11y-contrast-fg);
+  --ui-control-border: var(--a11y-contrast-fg);
+  --accent-link: var(--a11y-contrast-accent);
+  --accent-text: var(--a11y-contrast-accent);
+  --accent-surface: var(--a11y-contrast-bg);
+  --accent-hover: var(--a11y-contrast-bg);
+  --accent-selected: var(--a11y-contrast-bg);
+  --focus: var(--a11y-contrast-accent);
+  --field-focus: var(--a11y-contrast-accent);
+  --control-hover-edge: var(--a11y-contrast-accent);
+}
+
+body.a11y-contrast {
+  background: var(--a11y-contrast-bg);
+  color: var(--a11y-contrast-fg);
+}
+
+body.a11y-contrast :is(.mdc-card, .app-card, .app-stat, .frame-bar, .frame-callout, .frame-quick-launch, .frame-phone-menu, .app-table, .app-table > table, .mdc-data-table,
+  .mdc-data-table__table, .mdc-data-table__row, .mdc-data-table__header-row, .mdc-dialog__surface, dialog, .app-chip, .app-toast,
+  .supports-card__header) {
+  border-color: var(--a11y-contrast-fg) !important;
+  background: var(--a11y-contrast-bg) !important;
+  color: var(--a11y-contrast-fg) !important;
+}
+
+/* Form controls get only a background color: a select's arrow and a checked switch's
+   fill are background images (foundation/controls.css), and they stay. */
+body.a11y-contrast :is(input, select, textarea) {
+  border-color: var(--a11y-contrast-fg) !important;
+  background-color: var(--a11y-contrast-bg) !important;
+  color: var(--a11y-contrast-fg) !important;
+}
+
+/* A checked switch fills yellow, like the main button. A disabled control (a reading
+   tool set by a plan) has a dashed edge, so it doesn't rely on a paler gray. */
+body.a11y-contrast .app-toggle__input:checked {
+  --toggle-fill: var(--a11y-contrast-accent);
+}
+
+body.a11y-contrast :is(.app-field__input, .app-field__select, .app-check__input, .app-toggle__input):disabled {
+  border-style: dashed;
+}
+
+body.a11y-contrast :is(.mdc-card, .app-card, .app-stat, .app-chip, .app-table, .mdc-data-table) {
+  border: 2px solid var(--a11y-contrast-fg) !important;
+}
+
+body.a11y-contrast :is(h1, h2, h3, h4, p, li, td, th, dt, dd, label, legend, span, small, .app-stat__value, .app-stat__label, .icon) {
+  color: inherit !important;
+}
+
+body.a11y-contrast a,
+body.a11y-contrast a :is(span, .icon),
+body.a11y-contrast :is(.app-button, .mdc-button):not(:is(.app-button--main, .mdc-button--raised)),
+body.a11y-contrast :is(.app-button, .mdc-button):not(:is(.app-button--main, .mdc-button--raised)) :is(.app-button__label, .mdc-button__label) {
+  color: var(--a11y-contrast-accent) !important;
+}
+
+body.a11y-contrast :is(.app-button--main, .mdc-button--raised) {
+  background: var(--a11y-contrast-accent) !important;
+  color: var(--a11y-contrast-bg) !important;
+}
+
+body.a11y-contrast :is(.app-button--main, .mdc-button--raised) :is(.app-button__label, .mdc-button__label) {
+  color: var(--a11y-contrast-bg) !important;
+}
+
+/* AI chat prism bloom turns off in high contrast; surfaces stay solid black, white, and yellow. */
+body.a11y-contrast .ai-bloom::before,
+body.a11y-contrast .ai-bloom::after {
+  display: none !important;
+}
+
+body.a11y-contrast .ai-composer__rim {
+  background: var(--a11y-contrast-accent) !important;
+}
+
+body.a11y-contrast .ai-composer__inner {
+  background: var(--a11y-contrast-bg) !important;
+}
+
+body.a11y-contrast :is(.ai-emblem, .ai-composer__send:not(:disabled), .ai-list__new) {
+  background: var(--a11y-contrast-accent) !important;
+  color: var(--a11y-contrast-bg) !important;
+}
+
+body.a11y-contrast .ai-list__new span {
+  color: var(--a11y-contrast-bg) !important;
+}
+
+body.a11y-contrast .ai-composer__send:disabled {
+  border: 1px dashed var(--a11y-contrast-fg) !important;
+  background: var(--a11y-contrast-bg) !important;
+  color: var(--a11y-contrast-fg) !important;
+}
+
+body.a11y-contrast :is(.ai-message--ai, .tutor-message--tutor, .tutor-transcript__item--tutor) {
+  background: var(--a11y-contrast-bg) !important;
+  border-color: var(--a11y-contrast-fg) !important;
+}
+
+body.a11y-contrast :is(.ai-message__action, .ai-pane__action, .ai-page__back, .tutor-message__read) {
+  color: var(--a11y-contrast-accent) !important;
+}
+
+/* Notice strips keep their fills (foundation/controls.css), so their links and buttons
+   keep the strip's words instead of turning yellow: yellow can't show on the warning
+   strip. These come after the rules above, which they tie or outweigh. */
+body.a11y-contrast :is(.app-notice, .form-errors) a,
+body.a11y-contrast :is(.app-notice, .form-errors) a :is(span, .icon),
+body.a11y-contrast :is(.app-notice, .form-errors) :is(.app-button, .mdc-button),
+body.a11y-contrast :is(.app-notice, .form-errors) :is(.app-button, .mdc-button) :is(.app-button__label, .mdc-button__label) {
+  color: var(--app-notice-text) !important;
+}
+
+body.a11y-contrast :is(.app-notice, .form-errors) :is(.app-button--main, .mdc-button--raised) {
+  background: transparent !important;
+}
+
+/* The app bar keeps its school-color fill too (foundation/app_bar.css), so its link commands keep the bar's
+   words and rings, as its buttons do, instead of turning yellow: yellow on a light school color can't show. */
+body.a11y-contrast .app-bar a,
+body.a11y-contrast .app-bar a :is(span, .icon) {
+  color: var(--ui-on-color) !important;
+}
+
+/* The tile goes black like the cards: yellow on a red tile is only 4.25:1. */
+body.a11y-contrast .frame-tile:not(.frame-tile--logo) {
+  border: 2px solid var(--a11y-contrast-fg);
+  background: var(--a11y-contrast-bg);
+}
+
+/* Live's tiles go black like the cards (design step 7c): their links' yellow can't show on green or red. The state
+   words still say which is which. */
+body.a11y-contrast .live-card {
+  border: 2px solid var(--a11y-contrast-fg);
+  background: var(--a11y-contrast-bg);
+}
+
+/* Pivots take the link color, and the current one is underlined too, here and in the
+   system's contrast themes. */
+body.a11y-contrast .app-pivot {
+  color: var(--accent-link);
+}
+
+body.a11y-contrast .app-pivot[aria-current="page"] {
+  text-decoration: underline 2px;
+  text-underline-offset: 6px;
+}
+
+@media (forced-colors: active) {
+  .app-pivot {
+    color: LinkText;
+  }
+
+  .app-pivot[aria-current="page"] {
+    text-decoration: underline 2px;
+    text-underline-offset: 6px;
+  }
+}
+
+/* Toasts lose their color and shadow, so a 1px edge marks them (the colors come from the
+   surface rule above, and the system's in its contrast themes). */
+body.a11y-contrast .app-toast {
+  border: 1px solid var(--a11y-contrast-fg);
+}
+
+@media (forced-colors: active) {
+  .app-toast {
+    border: 1px solid CanvasText;
+    background: Canvas;
+    color: CanvasText;
+  }
+}
+
+/* The top frame's current section is underlined, not filled. */
+body.a11y-contrast :is(.frame-sections .frame-menu-item[aria-current="page"], .frame-more__button.frame-more--current) {
+  background: var(--a11y-contrast-bg);
+  text-decoration: underline 2px var(--a11y-contrast-accent);
+  text-underline-offset: 6px;
+}
+
+body.a11y-contrast :is(.app-button--standard, .mdc-button--outlined) {
+  border-color: var(--a11y-contrast-accent) !important;
+}
+
+body.a11y-contrast :focus-visible {
+  outline: 3px solid var(--a11y-contrast-accent) !important;
+  outline-offset: 2px;
+}
+
+/* Strips keep their fills, so the focus ring and button edges in them take the strip's
+   words: yellow on the warning strip is 1.2:1. */
+body.a11y-contrast :is(.app-notice, .form-errors) :focus-visible {
+  outline-color: var(--app-notice-text) !important;
+}
+
+/* The same on the app bar: its focus ring takes the bar's words. */
+body.a11y-contrast .app-bar :focus-visible {
+  outline-color: var(--ui-on-color) !important;
+}
+
+body.a11y-contrast :is(.app-notice, .form-errors) :is(.app-button--standard, .mdc-button--outlined) {
+  border-color: var(--app-notice-text) !important;
+}
+
+/* A focused field or select has a 2px yellow edge, the border plus an inset outline, as
+   it has in the accent without high contrast. */
+body.a11y-contrast :is(.app-field__input, .app-field__select):focus {
+  border-color: var(--a11y-contrast-accent) !important;
+  outline: 1px solid var(--a11y-contrast-accent) !important;
+  outline-offset: -2px;
+}
+
+body.a11y-contrast :is(.app-progress, .app-segments, .chart-svg, svg) {
+  background: var(--a11y-contrast-bg) !important;
+}
+
+body.a11y-contrast :is(.app-progress span, .app-segment--completed, .app-segment--in_progress) {
+  background: var(--a11y-contrast-accent) !important;
+}
+
+/* <progress> and the dots draw from the progress tokens, so these reach their parts too. */
+body.a11y-contrast :is(progress, .app-progress, .app-dots) {
+  --progress-fill: var(--a11y-contrast-accent) !important;
+  --progress-track: var(--a11y-contrast-bg) !important;
+}
+
+/* Reading and accessibility section of the profile. */
+.reading-tools__section {
+  padding: var(--space-3) 0;
+  border-bottom: 1px solid var(--app-divider);
+}
+
+.reading-tools__section h3 {
+  margin: 0 0 var(--space-2);
+  color: var(--ui-purple-text);
+  font-size: var(--type-body);
+  font-weight: var(--type-regular);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.reading-tools__section .app-select {
+  margin: var(--space-3) 0;
+}
+
+.reading-tools__lock {
+  display: flex;
+  gap: var(--space-1);
+  align-items: center;
+  margin: 0 0 var(--space-2) var(--space-5);
+  color: var(--ui-purple-text);
+  font-size: var(--type-body);
+}
+
+.reading-tools__lock .icon {
+  font-size: var(--icon-16);
+}
+
+.reading-tools__status {
+  min-height: 1.5rem;
+  margin: var(--space-3) 0 0;
+  font-weight: var(--type-regular);
+}
+
+body.a11y-contrast .reading-tools__section h3,
+body.a11y-contrast .reading-tools__lock {
+  background: var(--a11y-contrast-bg);
+  color: var(--a11y-contrast-fg) !important;
+}
+
+/* Reading ruler: a clear band, everything else dimmed. */
+.reading-ruler {
+  position: fixed;
+  z-index: 20;
+  left: 0;
+  right: 0;
+  display: none;
+  height: 3.5em;
+  border-top: 2px solid var(--ui-warning);
+  border-bottom: 2px solid var(--ui-warning);
+  box-shadow: 0 0 0 100vmax var(--ui-scrim);
+  pointer-events: none;
+}
+
+body.a11y-ruler .reading-ruler {
+  display: block;
+}
+
+.your-supports {
+  margin: 0;
+  padding-left: var(--space-4);
+}
+
+/* Read aloud player bar and highlighting. */
+.read-aloud-bar {
+  position: sticky;
+  z-index: 5;
+  top: calc(var(--frame-bar-height, 0px) + var(--space-2)); /* just under the bar (foundation/frame.css) */
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--stack-gap) var(--stack-gap);
+  align-items: center;
+  max-width: none;
+  margin: var(--space-3) var(--space-4) 0;
+  padding: var(--space-2) var(--space-3);
+  border-radius: 0;
+  background: var(--ui-purple);
+  color: var(--ui-on-color);
+  box-shadow: var(--ui-callout-shadow);
+}
+
+.read-aloud-bar[hidden] {
+  display: none;
+}
+
+/* The bar is purple whatever the accent, so its white main button has purple words. */
+.read-aloud-bar {
+  --control-main-words: var(--ui-purple);
+  --control-main-hover-words: var(--ui-purple-dark);
+}
+
+.read-aloud-bar :is(.app-icon-button, .mdc-icon-button),
+.read-aloud-bar__icon,
+.read-aloud-bar__speed {
+  color: var(--ui-on-color);
+}
+
+.read-aloud-bar__message {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--ui-on-color);
+}
+
+.read-aloud-bar__message:empty {
+  display: none;
+}
+
+.read-aloud-from-here {
+  float: right;
+  color: var(--ui-purple-text);
+}
+
+.read-aloud-from-here[hidden] {
+  display: none;
+}
+
+.read-aloud-current {
+  outline: 3px solid var(--ui-purple-text);
+  outline-offset: 4px;
+  border-radius: 0;
+}
+
+mark.read-aloud-word {
+  background: var(--ui-warning);
+  color: var(--ui-ink);
+}
+
+body.a11y-contrast .read-aloud-bar {
+  border: 2px solid var(--a11y-contrast-fg);
+  background: var(--a11y-contrast-bg);
+}
+
+body.a11y-contrast .read-aloud-current {
+  outline-color: var(--a11y-contrast-accent);
+}
+
+body.a11y-contrast .read-aloud-from-here {
+  color: var(--a11y-contrast-accent);
+}
+
+/* One question at a time. */
+.quiz-paging__count {
+  margin: 0 0 var(--space-2);
+  color: var(--ui-purple-text);
+  font-weight: var(--type-regular);
+}
+
+.quiz-paging__nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--stack-gap);
+  margin: var(--space-3) 0;
+}
+
+.quiz-paging__nav [hidden],
+.quiz-paging__review[hidden],
+.quiz-paging__count[hidden],
+.quiz-paging__nav[hidden],
+form[data-one-at-a-time] fieldset[hidden],
+form[data-one-at-a-time] button[type=submit][hidden] {
+  display: none;
+}
+
+.quiz-paging__review ul {
+  padding-left: var(--space-4);
+}
+
+.quiz-paging__review li {
+  margin: var(--space-1) 0;
+}
+
+body.a11y-contrast .quiz-paging__count {
+  color: var(--a11y-contrast-fg);
+}
+
+/* Dictation. */
+.dictation {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--stack-gap);
+  align-items: center;
+  margin-top: var(--space-2);
+}
+
+.dictation-button[aria-pressed="true"] {
+  border-color: var(--ui-red-text);
+  color: var(--ui-red-text);
+}
+
+.dictation__status:empty {
+  display: none;
+}

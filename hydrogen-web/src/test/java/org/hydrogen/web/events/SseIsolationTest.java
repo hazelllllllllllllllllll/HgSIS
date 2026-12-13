@@ -14,8 +14,6 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
-import java.sql.DriverManager;
-import java.sql.SQLException;
 import java.sql.Statement;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -29,6 +27,7 @@ import org.hydrogen.core.tenant.TenantDescriptor;
 import org.hydrogen.db.migration.HydrogenMigrator;
 import org.hydrogen.db.ops.OpsDataSourceProvider;
 import org.hydrogen.db.tenancy.TenantRegistry;
+import org.hydrogen.db.test.SharedSqlServer;
 import org.hydrogen.web.tenancy.DistrictRoutingFilter;
 import org.hydrogen.web.tenancy.TrustedProxyMatcher;
 import org.junit.jupiter.api.AfterAll;
@@ -42,15 +41,13 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
-import org.testcontainers.mssqlserver.MSSQLServerContainer;
+import org.springframework.test.annotation.DirtiesContext;
 
 /**
  * Starts the real web stack on a random port against a real SQL Server 2022 container. Two districts share
  * one ops database, so everything that keeps them apart is the code under test.
  */
-@Testcontainers
+@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 @SpringBootTest(
         classes = SseIsolationTest.TestApp.class,
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
@@ -62,12 +59,8 @@ import org.testcontainers.mssqlserver.MSSQLServerContainer;
         })
 class SseIsolationTest {
 
-    private static final String OPS_DB = "hydrogen_ops";
+    private static String opsDb;
     private static final String KEEP_ALIVE = ": keep-alive";
-
-    @Container
-    static final MSSQLServerContainer SQL_SERVER =
-            new MSSQLServerContainer("mcr.microsoft.com/mssql/server:2022-latest");
 
     private static HikariDataSource opsDataSource;
 
@@ -83,17 +76,12 @@ class SseIsolationTest {
     private final List<SseClient> clients = new ArrayList<>();
 
     @BeforeAll
-    static void migrateOpsDatabase() throws SQLException {
-        try (Connection connection = DriverManager.getConnection(
-                        SQL_SERVER.getJdbcUrl(), SQL_SERVER.getUsername(), SQL_SERVER.getPassword());
-                Statement statement = connection.createStatement()) {
-            statement.execute("CREATE DATABASE " + OPS_DB);
-        }
+    static void migrateOpsDatabase() {
+        opsDb = SharedSqlServer.createDatabase("sse_ops");
         opsDataSource = new HikariDataSource();
-        opsDataSource.setJdbcUrl("jdbc:sqlserver://" + SQL_SERVER.getHost() + ":" + SQL_SERVER.getMappedPort(1433)
-                + ";databaseName=" + OPS_DB + ";encrypt=true;trustServerCertificate=true");
-        opsDataSource.setUsername(SQL_SERVER.getUsername());
-        opsDataSource.setPassword(SQL_SERVER.getPassword());
+        opsDataSource.setJdbcUrl(SharedSqlServer.jdbcUrl(opsDb));
+        opsDataSource.setUsername(SharedSqlServer.username());
+        opsDataSource.setPassword(SharedSqlServer.password());
         opsDataSource.setMaximumPoolSize(8);
         new HydrogenMigrator().migrateOps(opsDataSource);
     }
@@ -103,6 +91,7 @@ class SseIsolationTest {
         if (opsDataSource != null) {
             opsDataSource.close();
         }
+        SharedSqlServer.dropDatabaseQuietly(opsDb);
     }
 
     @AfterEach

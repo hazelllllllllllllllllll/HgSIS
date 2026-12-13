@@ -1,0 +1,3 @@
+org.hydrogen.feeds.wayne.NutritionRosterFeedProvider
+org.hydrogen.feeds.wayne.LibraryPatronFeedProvider
+org.hydrogen.feeds.wayne.VisitorAuthFeedProvider

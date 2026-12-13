@@ -1,0 +1,625 @@
+/* Design tokens: spacing on Material's 8dp grid, the jobs each spacing does,
+   and the type scale. The layout loads foundation/ before every other app
+   stylesheet (by name, not by Propshaft's file-name order), so later files
+   can use these and win ties against the base rules.
+
+   The design tokens (palette, greys, roles, type and motion) follow the
+   spacing. Their colours are written out, not computed, so the tests can
+   check every pair's contrast: L24::UiTokens reads this file. */
+:root {
+  --space-1: 0.25rem;  /*  4px */
+  --space-2: 0.5rem;   /*  8px */
+  --space-3: 1rem;     /* 16px */
+  --space-4: 1.5rem;   /* 24px */
+  --space-5: 2rem;     /* 32px */
+  --space-6: 3rem;     /* 48px */
+
+  --page-margin: var(--space-3);
+  --card-padding: var(--space-3);
+  --card-gap: var(--space-3);
+  --section-gap: var(--space-5);
+  --stack-gap: var(--space-2);
+
+  /* Tiles, hubs and flat boxes (foundation/tiles.css and hub.css). The sizes line up on
+     one grid: two small tiles and a gap make a medium, two mediums and a gap a wide. */
+  --tile-small: 4.375rem;   /*  70px */
+  --tile-medium: 9.375rem;  /* 150px */
+  --tile-wide: 19.375rem;   /* 310px */
+  --tile-gap: 0.625rem;     /*  10px */
+  --hub-section: 18.75rem;  /* 300px, a hub's list section */
+  --hub-wide: 38.75rem;     /* 620px, a hub's wide section */
+  --flat-box: 28.75rem;     /* 460px */
+
+  /* Buttons, fields and selects: 30px, and 40px on phones for fingers. */
+  --control-height: 1.875rem;
+
+  /* Checkbox and radio boxes are 13px and the switch is 50x20. They grow with the
+     reader's text size, like the controls above. */
+  --check-size: 0.8125rem;
+  --toggle-width: 3.125rem;
+  --toggle-height: 1.25rem;
+
+  /* OpenDyslexic is drawn with about 0.3em between letters and a 0.85em space, where the
+     type family has about 0.08em and 0.27em. These pull it in to plain spacing; more is the
+     reading tools' own "Extra line and letter spacing" option (accessibility.css).
+     Tighter than -0.08em, bold numbers touch. Em, not a token: it follows the text's own size. */
+  --opendyslexic-letter-spacing: -0.08em;
+  --opendyslexic-word-spacing: -0.35em;
+}
+
+@media (min-width: 840px) {
+  :root {
+    --page-margin: var(--space-4);
+    --card-padding: var(--space-4);
+  }
+}
+
+@media (max-width: 599px) {
+  :root {
+    --control-height: 2.5rem;
+  }
+}
+
+/* Palette: the 12 course colours. Base is for tiles, filled buttons and bars.
+   Dark is the hover on filled buttons (4.5:1 with white). Light is for links
+   and accents in dark mode (4.5:1 on #2B2B2B). Tint is a pale background
+   behind #262626 text. */
+:root {
+  --ui-blue: #0072C6;
+  --ui-blue-dark: #005B9E;
+  --ui-blue-light: #4C9CD7;
+  --ui-blue-tint: #E0EEF8;
+
+  --ui-indigo: #2B579A;
+  --ui-indigo-dark: #22467B;
+  --ui-indigo-light: #809AC2;
+  --ui-indigo-tint: #E6EBF3;
+
+  --ui-teal: #077568;
+  --ui-teal-dark: #065E53;
+  --ui-teal-light: #519E95;
+  --ui-teal-tint: #E1EEED;
+
+  --ui-green: #217346;
+  --ui-green-dark: #1A5C38;
+  --ui-green-light: #6FA487;
+  --ui-green-tint: #E4EEE9;
+
+  --ui-purple: #80397B;
+  --ui-purple-dark: #662E62;
+  --ui-purple-light: #B388B0;
+  --ui-purple-tint: #F0E7EF;
+
+  --ui-deep-purple: #5C2D91;
+  --ui-deep-purple-dark: #4A2474;
+  --ui-deep-purple-light: #A58CC2;
+  --ui-deep-purple-tint: #EBE6F2;
+
+  --ui-pink: #D80073;
+  --ui-pink-dark: #AD005C;
+  --ui-pink-light: #E866AB;
+  --ui-pink-tint: #FAE0EE;
+
+  --ui-red: #E51400;
+  --ui-red-dark: #B71000;
+  --ui-red-light: #EE6659;
+  --ui-red-tint: #FCE3E0;
+
+  --ui-deep-orange: #C43E1C;
+  --ui-deep-orange-dark: #9D3216;
+  --ui-deep-orange-light: #D67860;
+  --ui-deep-orange-tint: #F8E8E4;
+
+  --ui-orange: #B35900;
+  --ui-orange-dark: #8F4700;
+  /* 25% white over the base, rounded half up. #C68240, rounded down, is 4.496:1 on #2B2B2B. */
+  --ui-orange-light: #C68340;
+  --ui-orange-tint: #F6EBE0;
+
+  --ui-blue-grey: #647687;
+  --ui-blue-grey-dark: #505E6C;
+  --ui-blue-grey-light: #8B98A5;
+  --ui-blue-grey-tint: #ECEFF1;
+
+  --ui-brown: #825A2C;
+  --ui-brown-dark: #684823;
+  --ui-brown-light: #AE9476;
+  --ui-brown-tint: #F0EBE6;
+}
+
+/* Each hue as text (chips, icons, numbers) and as a pale surface behind text.
+   Light mode: the dark shade on the tint. Dark mode: the light shade on the hue
+   mixed 20% into black, written out so the tests can read it. */
+:root {
+  --ui-blue-text: var(--ui-blue-dark);
+  --ui-blue-surface: var(--ui-blue-tint);
+  --ui-indigo-text: var(--ui-indigo-dark);
+  --ui-indigo-surface: var(--ui-indigo-tint);
+  --ui-teal-text: var(--ui-teal-dark);
+  --ui-teal-surface: var(--ui-teal-tint);
+  --ui-green-text: var(--ui-green-dark);
+  --ui-green-surface: var(--ui-green-tint);
+  --ui-purple-text: var(--ui-purple-dark);
+  --ui-purple-surface: var(--ui-purple-tint);
+  --ui-deep-purple-text: var(--ui-deep-purple-dark);
+  --ui-deep-purple-surface: var(--ui-deep-purple-tint);
+  --ui-pink-text: var(--ui-pink-dark);
+  --ui-pink-surface: var(--ui-pink-tint);
+  --ui-red-text: var(--ui-red-dark);
+  --ui-red-surface: var(--ui-red-tint);
+  --ui-deep-orange-text: var(--ui-deep-orange-dark);
+  --ui-deep-orange-surface: var(--ui-deep-orange-tint);
+  --ui-orange-text: var(--ui-orange-dark);
+  --ui-orange-surface: var(--ui-orange-tint);
+  --ui-blue-grey-text: var(--ui-blue-grey-dark);
+  --ui-blue-grey-surface: var(--ui-blue-grey-tint);
+  --ui-brown-text: var(--ui-brown-dark);
+  --ui-brown-surface: var(--ui-brown-tint);
+}
+
+.dark-mode,
+.ui-preview--dark,
+.ui-preview--dark-phone {
+  --ui-blue-text: var(--ui-blue-light);
+  --ui-blue-surface: #001728;
+  --ui-indigo-text: var(--ui-indigo-light);
+  --ui-indigo-surface: #09111F;
+  --ui-teal-text: var(--ui-teal-light);
+  --ui-teal-surface: #011715;
+  --ui-green-text: var(--ui-green-light);
+  --ui-green-surface: #07170E;
+  --ui-purple-text: var(--ui-purple-light);
+  --ui-purple-surface: #1A0B19;
+  --ui-deep-purple-text: var(--ui-deep-purple-light);
+  --ui-deep-purple-surface: #12091D;
+  --ui-pink-text: var(--ui-pink-light);
+  --ui-pink-surface: #2B0017;
+  --ui-red-text: var(--ui-red-light);
+  --ui-red-surface: #2E0400;
+  --ui-deep-orange-text: var(--ui-deep-orange-light);
+  --ui-deep-orange-surface: #270C06;
+  --ui-orange-text: var(--ui-orange-light);
+  --ui-orange-surface: #241200;
+  --ui-blue-grey-text: var(--ui-blue-grey-light);
+  --ui-blue-grey-surface: #14181B;
+  --ui-brown-text: var(--ui-brown-light);
+  --ui-brown-surface: #1A1209;
+}
+
+/* Greys, light. The warning notice is #FFCC00 with #262626 text; error,
+   success and info notices use red, green and the accent. */
+:root {
+  --ui-page: #FFFFFF;
+  --ui-page-alt: #F4F4F4; /* behind flat boxes */
+  --ui-box: #FFFFFF;
+  --ui-box-border: #DADADA;
+  --ui-line: #E1E1E1;
+  --ui-text: #444444;
+  --ui-strong: #262626;   /* headings, names */
+  --ui-quiet: #666666;
+  /* Darker than the older #ABABAB, which is 2.30:1 on white. Control
+     edges need 3:1 (WCAG 1.4.11), and #8D8D8D is the lightest grey that has
+     it on the page, the control face and the alternate page. */
+  --ui-control-border: #8D8D8D;
+  --ui-control-face: #FDFDFD;
+  --ui-pivot-off: #767676;
+  --ui-bar: #262626;      /* the top frame bar */
+  --ui-on-color: #FFFFFF; /* text on tiles, bands and bars */
+  --ui-callout-shadow: 0 0 8px rgba(0, 0, 0, 0.18);
+  --ui-warning: #FFCC00;
+  --ui-ink: #262626;        /* dark text in every mode: on the warning yellow */
+  --ui-ink-fill: rgba(38, 38, 38, 0.1); /* hover and pressed on the warning yellow */
+  --ui-black: #000000;      /* video and the high-contrast theme */
+  --ui-scrim: rgba(0, 0, 0, 0.4);         /* behind dialogs and side panels */
+  --ui-dim: rgba(0, 0, 0, 0.4);           /* behind flyouts and bands */
+  --ui-scrim-strong: rgba(0, 0, 0, 0.7);  /* behind white text on video */
+  --ui-on-color-fill: rgba(255, 255, 255, 0.16); /* hover and pressed on a coloured bar */
+  --ui-on-color-line: rgba(255, 255, 255, 0.4);  /* lines on a coloured bar */
+  --ui-veil: rgba(255, 255, 255, 0.85);   /* a box over a picture or video */
+  /* Disabled controls: exempt from contrast rules, but still legible. */
+  --control-disabled-text: #A6A6A6;
+  --control-disabled-border: #DADADA;
+  --control-disabled-face: #F4F4F4;
+  --field-error: var(--ui-red); /* a field's 2px edge when it has an error */
+}
+
+/* Greys, dark mode on desktops. The preview class shows them on the dev page. */
+.dark-mode,
+.ui-preview--dark {
+  --ui-page: #1F1F1F;
+  --ui-page-alt: #1F1F1F;
+  --ui-box: #2B2B2B;
+  --ui-box-border: #3C3C3C;
+  --ui-line: #3C3C3C;
+  --ui-text: #C8C8C8;
+  --ui-strong: #FFFFFF;
+  --ui-quiet: #A6A6A6;
+  --ui-control-border: #767676;
+  --ui-control-face: #2B2B2B;
+  --ui-pivot-off: #939393; /* 3:1 against the current pivot (white), 4.5:1 on the page and on boxes */
+  --ui-bar: #262626;
+  --ui-on-color: #FFFFFF;
+  --ui-callout-shadow: 0 0 8px rgba(0, 0, 0, 0.6);
+  --ui-veil: rgba(43, 43, 43, 0.85);
+  --ui-dim: rgba(0, 0, 0, 0.6); /* 40% barely shows on a dark page */
+  --control-disabled-text: #6E6E6E;
+  --control-disabled-border: #3C3C3C;
+  --control-disabled-face: #262626;
+  --field-error: var(--ui-red-light);
+}
+
+/* Greys, dark mode on phones (under 600px): black. The preview class shows
+   them at any width, so the two blocks hold the same values. */
+.ui-preview--dark-phone {
+  --ui-page: #000000;
+  --ui-page-alt: #000000;
+  --ui-box: #000000;
+  --ui-box-border: #333333;
+  --ui-line: #333333;
+  --ui-text: #C8C8C8;
+  --ui-strong: #FFFFFF;
+  --ui-quiet: #A6A6A6;
+  --ui-control-border: #767676;
+  --ui-control-face: #000000;
+  --ui-pivot-off: #939393; /* 3:1 against the current pivot (white), 4.5:1 on the page and on boxes */
+  --ui-bar: #262626;
+  --ui-on-color: #FFFFFF;
+  --ui-callout-shadow: 0 0 0 1px var(--ui-box-border); /* a shadow can't show on black */
+  --ui-veil: rgba(0, 0, 0, 0.85);
+  --ui-dim: rgba(0, 0, 0, 0.6);
+  --control-disabled-text: #6E6E6E;
+  --control-disabled-border: #3C3C3C;
+  --control-disabled-face: #262626;
+  --field-error: var(--ui-red-light);
+}
+
+@media (max-width: 599px) {
+  .dark-mode {
+    --ui-page: #000000;
+    --ui-page-alt: #000000;
+    --ui-box: #000000;
+    --ui-box-border: #333333;
+    --ui-line: #333333;
+    --ui-text: #C8C8C8;
+    --ui-strong: #FFFFFF;
+    --ui-quiet: #A6A6A6;
+    --ui-control-border: #767676;
+    --ui-control-face: #000000;
+    --ui-pivot-off: #939393; /* 3:1 against the current pivot (white), 4.5:1 on the page and on boxes */
+    --ui-bar: #262626;
+    --ui-on-color: #FFFFFF;
+    --ui-callout-shadow: 0 0 0 1px var(--ui-box-border); /* a shadow can't show on black */
+    --ui-veil: rgba(0, 0, 0, 0.85);
+    --ui-dim: rgba(0, 0, 0, 0.6);
+    --control-disabled-text: #6E6E6E;
+    --control-disabled-border: #3C3C3C;
+    --control-disabled-face: #262626;
+    --field-error: var(--ui-red-light);
+  }
+}
+
+/* Roles. Blue here, for pages with no school colour class; Branding's school
+   colour sets it on <body>. Only :root and the course and school colour
+   classes below set the accent. */
+:root {
+  --school-color: var(--ui-blue);
+  --accent: var(--school-color);
+  --accent-dark: var(--ui-blue-dark);
+  --accent-light: var(--ui-blue-light);
+  --accent-tint: var(--ui-blue-tint);
+}
+
+/* Roles worked out from the accent and the greys. A custom property inherits
+   the value worked out where it was set, so these are set again wherever the
+   accent or the greys change. Otherwise a course card would keep the page's
+   accent, and a dark page the light box behind its hover fill. */
+:root,
+[class*="course-color--"],
+[class*="school-color--"],
+.dark-mode,
+.ui-preview--dark,
+.ui-preview--dark-phone {
+  --accent-link: var(--accent);
+  --accent-hover: color-mix(in srgb, var(--accent) 10%, var(--ui-box));
+  --accent-selected: color-mix(in srgb, var(--accent) 20%, var(--ui-box));
+  --focus: var(--ui-strong); /* a 2px solid outline, 2px out */
+  --accent-text: var(--accent-dark);    /* the accent as text on the page or its surface */
+  --accent-surface: var(--accent-tint); /* a pale accent fill behind text */
+  --chart-surface: var(--ui-box);
+  --field-focus: var(--accent); /* a field's 2px edge while it has focus */
+  --progress-fill: var(--accent);      /* a progress bar's filled part, and the loading dots */
+  --progress-track: var(--ui-line); /* the rest of a progress bar */
+
+  /* Notice strips, solid and the same in every mode: info in the accent (the school or
+     course colour), success green, warning yellow with dark words, errors red. */
+  --app-notice-info-surface: var(--accent);
+  --app-notice-info-text: var(--ui-on-color);
+  --app-notice-success-surface: var(--ui-green);
+  --app-notice-success-text: var(--ui-on-color);
+  --app-notice-warning-surface: var(--ui-warning);
+  --app-notice-warning-text: var(--ui-ink);
+  --app-notice-error-surface: var(--ui-red);
+  --app-notice-error-text: var(--ui-on-color);
+}
+
+/* In dark mode links and accent text take the accent's light shade, and the
+   accent surface is the accent mixed 20% into black. This comes after the rule
+   above so it wins on the same element, and the nested selectors win on a
+   course colour inside a dark page. */
+.dark-mode,
+.dark-mode [class*="course-color--"],
+.dark-mode [class*="school-color--"],
+.ui-preview--dark,
+.ui-preview--dark [class*="course-color--"],
+.ui-preview--dark [class*="school-color--"],
+.ui-preview--dark-phone,
+.ui-preview--dark-phone [class*="course-color--"],
+.ui-preview--dark-phone [class*="school-color--"] {
+  --accent-link: var(--accent-light);
+  --accent-text: var(--accent-light);
+  --accent-surface: color-mix(in srgb, var(--accent) 20%, var(--ui-black));
+  --field-focus: var(--accent-light); /* the accent is under 3:1 on #2B2B2B */
+  --progress-fill: var(--accent-light);
+}
+
+/* Course and school colours, named as Course::COLORS stores them. Each sets
+   the accent to its palette entry. The school colour is on <body>, and the
+   course colour on .frame-body, around the page but not the bar. */
+.course-color--blue, .school-color--blue {
+  --accent: var(--ui-blue);
+  --accent-dark: var(--ui-blue-dark);
+  --accent-light: var(--ui-blue-light);
+  --accent-tint: var(--ui-blue-tint);
+}
+
+.course-color--indigo, .school-color--indigo {
+  --accent: var(--ui-indigo);
+  --accent-dark: var(--ui-indigo-dark);
+  --accent-light: var(--ui-indigo-light);
+  --accent-tint: var(--ui-indigo-tint);
+}
+
+.course-color--teal, .school-color--teal {
+  --accent: var(--ui-teal);
+  --accent-dark: var(--ui-teal-dark);
+  --accent-light: var(--ui-teal-light);
+  --accent-tint: var(--ui-teal-tint);
+}
+
+.course-color--green, .school-color--green {
+  --accent: var(--ui-green);
+  --accent-dark: var(--ui-green-dark);
+  --accent-light: var(--ui-green-light);
+  --accent-tint: var(--ui-green-tint);
+}
+
+.course-color--purple, .school-color--purple {
+  --accent: var(--ui-purple);
+  --accent-dark: var(--ui-purple-dark);
+  --accent-light: var(--ui-purple-light);
+  --accent-tint: var(--ui-purple-tint);
+}
+
+.course-color--deep_purple, .school-color--deep_purple {
+  --accent: var(--ui-deep-purple);
+  --accent-dark: var(--ui-deep-purple-dark);
+  --accent-light: var(--ui-deep-purple-light);
+  --accent-tint: var(--ui-deep-purple-tint);
+}
+
+.course-color--pink, .school-color--pink {
+  --accent: var(--ui-pink);
+  --accent-dark: var(--ui-pink-dark);
+  --accent-light: var(--ui-pink-light);
+  --accent-tint: var(--ui-pink-tint);
+}
+
+.course-color--red, .school-color--red {
+  --accent: var(--ui-red);
+  --accent-dark: var(--ui-red-dark);
+  --accent-light: var(--ui-red-light);
+  --accent-tint: var(--ui-red-tint);
+}
+
+.course-color--deep_orange, .school-color--deep_orange {
+  --accent: var(--ui-deep-orange);
+  --accent-dark: var(--ui-deep-orange-dark);
+  --accent-light: var(--ui-deep-orange-light);
+  --accent-tint: var(--ui-deep-orange-tint);
+}
+
+.course-color--orange, .school-color--orange {
+  --accent: var(--ui-orange);
+  --accent-dark: var(--ui-orange-dark);
+  --accent-light: var(--ui-orange-light);
+  --accent-tint: var(--ui-orange-tint);
+}
+
+.course-color--blue_grey, .school-color--blue_grey {
+  --accent: var(--ui-blue-grey);
+  --accent-dark: var(--ui-blue-grey-dark);
+  --accent-light: var(--ui-blue-grey-light);
+  --accent-tint: var(--ui-blue-grey-tint);
+}
+
+.course-color--brown, .school-color--brown {
+  --accent: var(--ui-brown);
+  --accent-dark: var(--ui-brown-dark);
+  --accent-light: var(--ui-brown-light);
+  --accent-tint: var(--ui-brown-tint);
+}
+
+/* The bars take the school colour's base shade, worked out on <body> so a course
+   colour inside it doesn't reach them. */
+[class*="school-color--"] {
+  --school-color: var(--accent);
+}
+
+/* Chart series, by position: design hues in an order the dataviz palette checker
+   chose, so neighbours stay apart for colour-blind readers. Each is 3:1 or more on
+   the chart. Dark mode uses each hue's light shade, so a series keeps its hue.
+   docs/superpowers/ui-colour-map.md has the numbers. */
+:root {
+  --chart-series-1: var(--ui-indigo);
+  --chart-series-2: var(--ui-deep-orange);
+  --chart-series-3: var(--ui-blue);
+  --chart-series-4: var(--ui-pink);
+  --chart-series-5: var(--ui-orange);
+  --chart-series-6: var(--ui-teal);
+  --chart-series-7: var(--ui-red);
+  --chart-series-8: var(--ui-deep-purple);
+}
+
+.dark-mode,
+.ui-preview--dark,
+.ui-preview--dark-phone {
+  --chart-series-1: var(--ui-indigo-light);
+  --chart-series-2: var(--ui-deep-orange-light);
+  --chart-series-3: var(--ui-blue-light);
+  --chart-series-4: var(--ui-pink-light);
+  --chart-series-5: var(--ui-orange-light);
+  --chart-series-6: var(--ui-teal-light);
+  --chart-series-7: var(--ui-red-light);
+  --chart-series-8: var(--ui-deep-purple-light);
+}
+
+/* The high-contrast reading theme: white on black, yellow links, controls and focus. */
+:root {
+  --a11y-contrast-bg: #000000;
+  --a11y-contrast-fg: #FFFFFF;
+  --a11y-contrast-accent: #FFFF00;
+}
+
+/* Aurora Space impersonation theater and cosmic impersonation banner (foundation/impersonation_space.css). */
+:root {
+  --cosmos-void: #03050E;
+  --cosmos-deep: #0A1029;
+  --cosmos-panel: #0D1433;
+  --cosmos-strip-start: #100B28;
+  --cosmos-strip-mid: #19295C;
+  --cosmos-strip-end: #28164F;
+  --cosmos-ink: #EEF5FF;
+  --cosmos-muted: #9EC8FF;
+  --cosmos-accent: #7CD4FF;
+  --cosmos-aurora-purple: #A434E8;
+  --cosmos-aurora-blue: #0080E0;
+  --cosmos-aurora-pink: #E2248A;
+  --cosmos-aurora-cyan: #38C8FF;
+  --cosmos-border: #3B5387;
+  --cosmos-highlight: #96D4FF;
+}
+
+/* Living Prism Canvas for unified AI chat interfaces (foundation/ai_chat.css, tutor.css). */
+:root {
+  --ai-prism-blue: rgba(0, 114, 198, 0.48);
+  --ai-prism-purple: rgba(112, 54, 194, 0.44);
+  --ai-prism-pink: rgba(216, 0, 115, 0.38);
+  --ai-prism-teal: rgba(7, 152, 136, 0.38);
+  --ai-prism-cursor: rgba(56, 178, 248, 0.50);
+  --ai-prism-sheen: rgba(255, 255, 255, 0.70);
+  --ai-prism-rim-1: var(--ui-blue);
+  --ai-prism-rim-2: var(--ui-deep-purple);
+  --ai-prism-rim-3: var(--ui-pink);
+  --ai-prism-rim-4: var(--ui-teal);
+  --ai-prism-msg-1: rgba(0, 114, 198, 0.065);
+  --ai-prism-msg-2: rgba(92, 45, 145, 0.065);
+  --ai-prism-msg-3: rgba(216, 0, 115, 0.045);
+  --ai-prism-msg-4: rgba(7, 117, 104, 0.055);
+  --ai-prism-msg-border: rgba(92, 45, 145, 0.24);
+}
+
+.dark-mode,
+.ui-preview--dark,
+.ui-preview--dark-phone {
+  --ai-prism-blue: rgba(0, 128, 224, 0.74);
+  --ai-prism-purple: rgba(120, 56, 204, 0.70);
+  --ai-prism-pink: rgba(216, 0, 115, 0.58);
+  --ai-prism-teal: rgba(14, 174, 158, 0.58);
+  --ai-prism-cursor: rgba(96, 204, 255, 0.72);
+  --ai-prism-sheen: rgba(255, 255, 255, 0.65);
+  --ai-prism-rim-1: var(--cosmos-aurora-cyan);
+  --ai-prism-rim-2: var(--ui-blue);
+  --ai-prism-rim-3: var(--ui-pink);
+  --ai-prism-rim-4: var(--ui-teal-light);
+  --ai-prism-msg-1: rgba(0, 114, 198, 0.13);
+  --ai-prism-msg-2: rgba(92, 45, 145, 0.13);
+  --ai-prism-msg-3: rgba(216, 0, 115, 0.08);
+  --ai-prism-msg-4: rgba(7, 117, 104, 0.10);
+  --ai-prism-msg-border: rgba(148, 136, 214, 0.32);
+}
+
+/* Type: the font, its weights and the sizes. Light 300 is only for titles,
+   headings and big numbers on the page's own background. */
+:root {
+  --type-family: "Segoe UI Variable", "Segoe UI", "Selawik", sans-serif;
+  --type-light: 300;
+  --type-semilight: 350;
+  --type-regular: 400;
+  --type-semibold: 600;
+
+  --type-title: 1.9375rem;      /* 31px, page title */
+  --type-hub: 1.4375rem;        /* 23px, hub heading */
+  --type-pivot: 1.75rem;        /* 28px, pivots when the row fits */
+  --type-pivot-small: 1.1875rem; /* 19px, pivots when it doesn't */
+  --type-heading: 1.1875rem;    /* 19px, section heading */
+  --type-subheading: 0.9375rem; /* 15px, subheading and quick launch link */
+  --type-body: 0.8125rem;       /* 13px, body, names, labels and buttons */
+  --type-small: 0.75rem;        /* 12px, breadcrumb, hints and column headings */
+  --type-caps: 0.6875rem;       /* 11px, page actions in small capitals */
+  --type-number: 3rem;          /* 48px, big numbers on tiles */
+  --type-number-small: 1.75rem; /* 28px, the number on a small tile */
+  --type-display-s: 3.5rem;     /* 56px, numbers on live cards */
+  --type-display-m: 4.5rem;     /* 72px, kiosk numbers and icons */
+  --type-display-l: 6rem;       /* 96px, kiosk clocks */
+  --type-display-xl: 14rem;     /* 224px, the quiz hero's picture icon */
+
+  /* Icon sizes, named for their pixels. */
+  --icon-16: 1rem;
+  --icon-18: 1.125rem;
+  --icon-20: 1.25rem;
+  --icon-24: 1.5rem;
+  --icon-32: 2rem;
+  --icon-40: 2.5rem;
+  --icon-48: 3rem;
+}
+
+/* Toasts are at most this wide. */
+:root {
+  --toast-width: 22rem;
+}
+
+/* Motion: things come in over 300ms and leave over 167ms. */
+:root {
+  --motion-enter: 300ms;
+  --motion-exit: 167ms;
+  --motion-ease-enter: cubic-bezier(0.1, 0.9, 0.2, 1);
+  --motion-ease-exit: cubic-bezier(0, 0, 0.2, 1);
+  --motion-stagger: 50ms; /* between the pieces of a page coming in */
+  --motion-offset: 40px; /* how far pieces slide */
+  --motion-flip: 800ms; /* a chart tile turning into its popup (surface_flip.js) */
+  --motion-fade: 167ms; /* a popup fading in and out with reduced motion: a fade doesn't move */
+  /* Home's start screen entrance (home_entrance.js). */
+  --motion-home-start: 100ms; /* before the first column */
+  --motion-home-column: 1080ms; /* the nearest column sliding out to its place */
+  --motion-home-distance: 0.48ms; /* longer for each pixel further a column travels */
+  --motion-home-stagger: 75ms; /* between columns */
+  --motion-home-offset: 45px; /* how far the welcome drifts */
+  --motion-home-welcome: 1300ms;
+  --motion-home-welcome-delay: 500ms;
+  --motion-home-ease: cubic-bezier(0.22, 1, 0.36, 1); /* quick out, then a long glide, braking all the way */
+  --motion-home-sign-in: 3000ms; /* the first Home after a sign-in: stretched so the welcome lands at this */
+  --motion-home-visit: 1000ms; /* every other Home visit: squeezed so the welcome lands at this */
+}
+
+/* Reduced motion turns it off, from the system setting or the reading tool. */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --motion-enter: 0ms;
+    --motion-exit: 0ms;
+  }
+}
+
+body.a11y-reduced-motion {
+  --motion-enter: 0ms;
+  --motion-exit: 0ms;
+}

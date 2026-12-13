@@ -9,79 +9,93 @@
     <title>First-run setup · Hydrogen SIS</title>
     <style nonce="${org.hydrogen.web.security.TemplateSecurity.cspNonce()}">
         /* Self-contained on purpose: this page is served before any district exists, so it cannot rely on
-           the shared stylesheet. Same locked typeface and blue as the rest of the product. */
+           the shared stylesheet. The same design as the rest of the product: the values are the light tokens in
+           css/ui/tokens.css, and the type is Selawik when /css/fonts answers, else Segoe UI or the system sans. */
+        @font-face { font-family: "Selawik"; font-weight: 300; font-display: swap; src: url("/css/fonts/selawik-300.woff2") format("woff2"); }
+        @font-face { font-family: "Selawik"; font-weight: 400; font-display: swap; src: url("/css/fonts/selawik-400.woff2") format("woff2"); }
+        @font-face { font-family: "Selawik"; font-weight: 600; font-display: swap; src: url("/css/fonts/selawik-600.woff2") format("woff2"); }
         :root {
-            --brand-top: #0067b8;
-            --brand-bottom: #005091;
-            --brand-ink: #004c8c;
-            --ink: #111827;
-            --ink-muted: #4b5563;
-            --surface: #ffffff;
-            --surface-cool: #f3f3f3;
-            --line: #cccccc;
-            --ok-ink: #14532d;
-            --ok-bg: #f0fdf4;
-            --alert-ink: #991b1b;
-            --alert-bg: #fdf4f4;
+            --ui-blue: #0072C6;
+            --ui-blue-dark: #005B9E;
+            --ui-text: #444444;
+            --ui-strong: #262626;
+            --ui-quiet: #666666;
+            --ui-box: #FFFFFF;
+            --ui-box-border: #DADADA;
+            --ui-page-alt: #F4F4F4;
+            --ui-line: #E1E1E1;
+            --ui-control-border: #8D8D8D;
+            --ui-control-face: #FDFDFD;
+            --ui-on-color: #FFFFFF;
+            --ui-green: #217346;
+            --ui-red: #E51400;
         }
         *, *::before, *::after { box-sizing: border-box; }
         html, body {
             margin: 0;
-            font-family: Tahoma, Geneva, Verdana, sans-serif;
-            font-size: 12px;
-            line-height: 1.3;
-            color: var(--ink);
-            background: var(--surface-cool);
+            font-family: "Selawik", "Segoe UI", sans-serif;
+            font-size: 0.8125rem;
+            line-height: 1.4;
+            color: var(--ui-text);
+            background: var(--ui-page-alt);
         }
-        :focus-visible { outline: 2px solid var(--surface); box-shadow: 0 0 0 4px var(--ink); }
+        a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--ui-strong); outline-offset: 2px; }
         header {
-            padding: 8px 14px;
-            color: #ffffff;
-            background: var(--brand-top);
+            min-height: 30px;
+            padding: 0 12px;
+            line-height: 30px;
+            color: var(--ui-on-color);
+            background: var(--ui-blue);
         }
-        header strong { font-size: 14px; }
-        main { max-width: 640px; margin: 14px auto; padding: 0 14px; }
-        h1 { margin: 0 0 6px; font-size: 16px; }
-        p { margin: 0 0 8px; color: var(--ink-muted); }
-        form { padding: 10px 12px; background: var(--surface); border: 1px solid var(--line); }
-        fieldset { margin: 0 0 10px; padding: 8px 10px; border: 1px solid var(--line); min-width: 0; }
-        legend { padding: 0 4px; font-weight: 600; }
-        .field { display: grid; grid-template-columns: minmax(0, 150px) minmax(0, 1fr); gap: 6px; align-items: center; margin: 4px 0; }
-        label { font-weight: 600; }
+        header strong { font-size: 0.9375rem; font-weight: 400; }
+        main { max-width: 640px; margin: 24px auto; padding: 0 16px; }
+        h1 { margin: 0 0 16px; color: var(--ui-strong); font-size: 1.9375rem; font-weight: 300; line-height: 2.25rem; }
+        p { margin: 0 0 12px; color: var(--ui-quiet); }
+        form { padding: 14px 18px 16px; background: var(--ui-box); border: 1px solid var(--ui-box-border); }
+        fieldset { margin: 0 0 16px; padding: 8px 12px 12px; border: 1px solid var(--ui-line); min-width: 0; }
+        legend { padding: 0 4px; color: var(--ui-strong); font-size: 1.1875rem; font-weight: 300; }
+        .field { display: grid; grid-template-columns: minmax(0, 150px) minmax(0, 1fr); gap: 8px; align-items: center; margin: 8px 0; }
+        label { color: var(--ui-text); }
         input[type="text"], input[type="password"], input[type="number"], select {
             width: 100%;
-            min-height: 28px;
-            padding: 3px 6px;
+            height: 1.875rem;
+            padding: 0 8px;
             font: inherit;
-            color: var(--ink);
-            background: var(--surface);
-            border: 1px solid var(--line);
+            color: var(--ui-strong);
+            background: var(--ui-box);
+            border: 1px solid var(--ui-control-border);
             border-radius: 0;
         }
-        .hint { margin: 2px 0 0; font-size: 11px; color: var(--ink-muted); }
-        .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+        .hint { margin: 4px 0 0; font-size: 0.75rem; color: var(--ui-quiet); }
+        .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
         button {
-            min-height: 28px;
-            padding: 5px 12px;
+            height: 1.875rem;
+            min-width: 5rem;
+            padding: 0 12px;
             font: inherit;
-            font-weight: 600;
-            color: var(--brand-ink);
-            background: var(--surface);
-            border: 1px solid var(--brand-ink);
+            color: var(--ui-text);
+            background: var(--ui-control-face);
+            border: 1px solid var(--ui-control-border);
             border-radius: 0;
             cursor: pointer;
         }
         button.primary {
-            color: #ffffff;
-            background: var(--brand-top);
+            color: var(--ui-on-color);
+            background: var(--ui-blue);
+            border-color: var(--ui-blue);
         }
-        .result { margin: 0 0 10px; padding: 8px 10px; border: 1px solid var(--line); }
-        .result.ok { color: var(--ok-ink); background: var(--ok-bg); }
-        .result.error { color: var(--alert-ink); background: var(--alert-bg); }
-        .result h2 { margin: 0 0 4px; font-size: 13px; }
+        button.primary:hover { background: var(--ui-blue-dark); border-color: var(--ui-blue-dark); }
+        /* Notice strips: solid, with white words, and the heading says what happened. */
+        .result { margin: 0 0 12px; padding: 12px 16px; color: var(--ui-on-color); }
+        .result.ok { background: var(--ui-green); }
+        .result.error { background: var(--ui-red); }
+        .result h2 { margin: 0 0 4px; font-size: 0.9375rem; font-weight: 600; }
         .result ul { margin: 0; padding-left: 16px; }
         .result li { overflow-wrap: anywhere; }
-        @media (max-width: 767px) { .field { grid-template-columns: minmax(0, 1fr); } }
+        @media (max-width: 599px) {
+            .field { grid-template-columns: minmax(0, 1fr); }
+            input[type="text"], input[type="password"], input[type="number"], select, button { min-height: 44px; }
+        }
     </style>
 </head>
 <body>

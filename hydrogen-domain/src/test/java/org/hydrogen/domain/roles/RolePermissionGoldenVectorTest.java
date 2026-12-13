@@ -14,15 +14,14 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 import javax.sql.DataSource;
+import org.hydrogen.db.test.SharedSqlServer;
+import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.MethodOrderer;
 import org.junit.jupiter.api.Order;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestMethodOrder;
 import org.springframework.jdbc.core.simple.JdbcClient;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
-import org.testcontainers.mssqlserver.MSSQLServerContainer;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -33,14 +32,10 @@ import tools.jackson.databind.json.JsonMapper;
  *
  * <p>The sections are stateful and run in the order the vectors list them, one database for the class.
  */
-@Testcontainers
 @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
 class RolePermissionGoldenVectorTest {
 
-    @Container
-    static final MSSQLServerContainer SQL_SERVER =
-            new MSSQLServerContainer("mcr.microsoft.com/mssql/server:2022-latest");
-
+    private static String dbName;
     private static JsonNode vectors;
     private static DataSource ds;
     private static JdbcClient jdbc;
@@ -55,16 +50,28 @@ class RolePermissionGoldenVectorTest {
 
     @BeforeAll
     static void migrateAndLoadVectors() throws Exception {
+        users.clear();
+        schools.clear();
+        students.clear();
+        roleIds.clear();
+        assignmentByCase.clear();
+
         Path file = Path.of(System.getProperty("hydrogen.conformance.vectors.dir"), "role-permission-matrix.json");
         vectors = JsonMapper.builder().build().readTree(Files.readString(file));
         assertThat(vectors.path("schemaVersion").asInt()).isEqualTo(1);
 
-        ds = RolesTestDb.createMigrated(SQL_SERVER, "roles_golden");
+        dbName = SharedSqlServer.createDatabase("roles_golden");
+        ds = RolesTestDb.migrate(dbName);
         jdbc = RolesTestDb.jdbc(ds);
         for (Map.Entry<String, Long> role : jdbc.sql("SELECT role_key, id FROM dbo.roles")
                 .query((rs, n) -> Map.entry(rs.getString(1), rs.getLong(2))).list()) {
             roleIds.put(role.getKey(), role.getValue());
         }
+    }
+
+    @AfterAll
+    static void cleanup() {
+        SharedSqlServer.dropDatabaseQuietly(dbName);
     }
 
     // ---- the seed matches the vectors, both directions ------------------------------------------

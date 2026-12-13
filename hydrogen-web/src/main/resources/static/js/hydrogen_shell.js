@@ -67,4 +67,36 @@
       form.elements.blur.value = turnOn ? 'off' : 'on';
     });
   }
+
+  /* ---- Phone menu: the bar's menu button opens the module list over the page, and Escape closes it ---- */
+
+  var menuButton = document.querySelector('[data-frame-menu-button]');
+  var phoneMenu = document.getElementById('frame-phone-menu');
+
+  function setPhoneMenu(open) {
+    phoneMenu.hidden = !open;
+    menuButton.setAttribute('aria-expanded', open ? 'true' : 'false');
+    menuButton.setAttribute('aria-label', open ? 'Close menu' : 'Menu');
+    document.body.classList.toggle('frame-phone-open', open);
+  }
+
+  if (menuButton && phoneMenu) {
+    menuButton.addEventListener('click', function () {
+      setPhoneMenu(phoneMenu.hidden);
+    });
+    document.addEventListener('keydown', function (event) {
+      if (event.key === 'Escape' && !phoneMenu.hidden) {
+        setPhoneMenu(false);
+        menuButton.focus();
+      }
+    });
+  }
+
+  /* ---- Back and forward in the page header walk the browser's history; Back turns on when there is one ---- */
+
+  var back = document.querySelector('[data-frame-history="back"]');
+  if (back && window.history.length > 1) {
+    back.disabled = false;
+    back.addEventListener('click', function () { window.history.back(); });
+  }
 })();

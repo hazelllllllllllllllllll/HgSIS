@@ -21,15 +21,19 @@
             <li><a class="b3c-tree-item" href="/students/new">New Student</a></li>
         </ul>
     `,
+    heading = "Students",
     main = @`
         <link rel="stylesheet" href="/css/students.css">
         <div class="sx-page">
-        <div class="b3c-sec-head"><span>Students</span><span class="b3c-sec-meta">${districtName}</span></div>
-        <form class="sx-search" method="get" action="/students" role="search">
-            <label class="b3c-sr-only" for="sx-q">Search students</label>
-            <input id="sx-q" type="search" name="q" value="${query.text()}" placeholder="Name, student number, or grade=10;school=canton" autocomplete="off">
-            <button type="submit" class="sx-button">Search</button>
-        </form>
+        <div class="sis-toolbar">
+            <form class="sis-search-form" method="get" action="/students" role="search">
+                <div class="app-field">
+                    <label class="app-field__label" for="sx-q">Search students</label>
+                    <input id="sx-q" class="app-field__input" type="search" name="q" value="${query.text()}" placeholder="Name, student number, or grade=10;school=canton" autocomplete="off">
+                </div>
+                <button type="submit" class="app-button app-button--standard"><span class="app-button__label">Search</span></button>
+            </form>
+        </div>
         <details class="sx-help">
             <summary>Query syntax</summary>
             <ul>
@@ -44,36 +48,41 @@
         @if(!query.ignored().isEmpty())
             <p class="sx-warn" role="status">Not understood, so left out of the search: @for(var ignored : query.ignored())<code>${ignored}</code> @endfor</p>
         @endif
+        @if(!query.text().isEmpty())
+            <p class="admin-list__help" role="status" aria-live="polite">Students matching “${query.text()}”.</p>
+        @endif
+        <div class="admin-list">
         @if(results.rows().isEmpty())
-            <p class="b3c-note">No students match. Try fewer words, or <a class="sx-link" href="/students?q=status%3Dall">include students who have left</a>.</p>
+            <p class="admin-list__empty b3c-note">No students match. Try fewer words, or <a class="sx-link" href="/students?q=status%3Dall">include students who have left</a>.</p>
         @else
-            <div class="sx-table-wrap">
-            <table class="b3c-table">
-                <caption class="b3c-sr-only">Students</caption>
+            <div class="admin-list__scroll">
+            <table class="admin-list__table">
+                <caption class="visually-hidden">Students</caption>
                 <thead>
-                    <tr><th scope="col">Name</th><th scope="col">Student no.</th><th scope="col">State ID</th><th scope="col">Grade</th><th scope="col">School</th><th scope="col">Status</th></tr>
+                    <tr><th scope="col">Name</th><th scope="col">Grade</th><th scope="col">School</th><th scope="col">Student no.</th><th scope="col">State ID</th><th scope="col">Status</th></tr>
                 </thead>
                 <tbody>
                     @for (var row : results.rows())
-                        <tr>
-                            <td><a href="/students/${row.id()}/record${query.text().isEmpty() ? "" : "?q=" + java.net.URLEncoder.encode(query.text(), java.nio.charset.StandardCharsets.UTF_8)}"><span data-pii-blur>${row.displayName()}</span></a></td>
-                            <td class="b3c-num"><span data-pii-blur>${row.sisId()}</span></td>
-                            <td class="b3c-num">@if(row.stateStudentId() != null)<span data-pii-blur>${row.stateStudentId()}</span>@else Not on file@endif</td>
-                            <td class="b3c-num">@if(row.gradeLevel() != null)${row.gradeLevel()}@else Not on file@endif</td>
-                            <td>${row.schoolName()}</td>
-                            <td>${row.status()}</td>
+                        <tr class="student-result">
+                            <td class="admin-list__name" data-head="Name"><a href="/students/${row.id()}/record${query.text().isEmpty() ? "" : "?q=" + java.net.URLEncoder.encode(query.text(), java.nio.charset.StandardCharsets.UTF_8)}"><span data-pii-blur>${row.displayName()}</span></a></td>
+                            <td class="b3c-num" data-head="Grade">@if(row.gradeLevel() != null)${row.gradeLevel()}@else Not on file@endif</td>
+                            <td data-head="School">${row.schoolName()}</td>
+                            <td class="b3c-num" data-head="Student no."><span class="app-code" data-pii-blur>${row.sisId()}</span></td>
+                            <td class="b3c-num" data-head="State ID">@if(row.stateStudentId() != null)<span class="app-code" data-pii-blur>${row.stateStudentId()}</span>@else Not on file@endif</td>
+                            <td data-head="Status">${row.status()}</td>
                         </tr>
                     @endfor
                 </tbody>
             </table>
             </div>
-            @if(pageCount > 1)
-                <nav class="sx-pager" aria-label="Pages">
-                    @if(pageNo > 1)<a href="/students?q=${java.net.URLEncoder.encode(query.text(), java.nio.charset.StandardCharsets.UTF_8)}&amp;page=${pageNo - 1}" rel="prev">‹ Previous page</a>@endif
-                    <span>Page ${pageNo} of ${pageCount}</span>
-                    @if(pageNo < pageCount)<a href="/students?q=${java.net.URLEncoder.encode(query.text(), java.nio.charset.StandardCharsets.UTF_8)}&amp;page=${pageNo + 1}" rel="next">Next page ›</a>@endif
-                </nav>
-            @endif
+        @endif
+        </div>
+        @if(pageCount > 1)
+            <nav class="sx-pager" aria-label="Pages">
+                @if(pageNo > 1)<a href="/students?q=${java.net.URLEncoder.encode(query.text(), java.nio.charset.StandardCharsets.UTF_8)}&amp;page=${pageNo - 1}" rel="prev">‹ Previous page</a>@endif
+                <span>Page <span class="b3c-num">${pageNo}</span> of <span class="b3c-num">${pageCount}</span></span>
+                @if(pageNo < pageCount)<a href="/students?q=${java.net.URLEncoder.encode(query.text(), java.nio.charset.StandardCharsets.UTF_8)}&amp;page=${pageNo + 1}" rel="next">Next page ›</a>@endif
+            </nav>
         @endif
         </div>
     `,

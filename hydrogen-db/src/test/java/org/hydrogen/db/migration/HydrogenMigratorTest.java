@@ -13,34 +13,31 @@ import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.CopyOnWriteArrayList;
 import org.flywaydb.core.Flyway;
 import org.hydrogen.core.tenant.TenantDescriptor;
+import org.hydrogen.db.test.SharedSqlServer;
+import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
-import org.testcontainers.mssqlserver.MSSQLServerContainer;
 
 /**
  * Runs the district migrations against a real SQL Server 2022 container and checks what they promise:
  * row versioning, the students audit trigger, the delete and UIC rules, and the sis_query boundary.
  */
-@Testcontainers
 class HydrogenMigratorTest {
 
-    private static final String A = "district_a";
-    private static final String B = "district_b";
+    private static String A;
+    private static String B;
+    private static final List<String> CREATED_DBS = new CopyOnWriteArrayList<>();
+    private static final List<String> CREATED_LOGINS = new CopyOnWriteArrayList<>();
 
     /** SQL Server error numbers. */
     private static final int PERMISSION_DENIED = 229;
     private static final int CROSS_DATABASE_DENIED = 916;
     private static final int FK_VIOLATION = 547;
     private static final int UNIQUE_INDEX_VIOLATION = 2601;
-
-    @Container
-    static final MSSQLServerContainer SQL_SERVER =
-            new MSSQLServerContainer("mcr.microsoft.com/mssql/server:2022-latest");
 
     private static final HydrogenMigrator MIGRATOR = new HydrogenMigrator();
 
@@ -51,8 +48,8 @@ class HydrogenMigratorTest {
 
     @BeforeAll
     static void migrateBothDistrictsInParallelAndSeed() throws SQLException {
-        createDatabase(A);
-        createDatabase(B);
+        A = newDatabase("district_a");
+        B = newDatabase("district_b");
 
         MIGRATOR.migrateAllDistricts(List.of(district("district-a", A), district("district-b", B)), 2);
 
@@ -68,6 +65,18 @@ class HydrogenMigratorTest {
             execute(db, "INSERT INTO dbo.user_school_scopes (user_id, school_id) VALUES ("
                     + scopedUser + ", " + schoolOne + ")");
         }
+    }
+
+    @AfterAll
+    static void cleanup() {
+        for (String db : CREATED_DBS) {
+            SharedSqlServer.dropDatabaseQuietly(db);
+        }
+        CREATED_DBS.clear();
+        for (String login : CREATED_LOGINS) {
+            SharedSqlServer.dropLoginQuietly(login);
+        }
+        CREATED_LOGINS.clear();
     }
 
     @Test
@@ -295,10 +304,10 @@ class HydrogenMigratorTest {
 
     @Test
     void aDistrictMigratedByAnOrdinaryDatabaseOwnerLoginStillChainsViewsAndDeniesTables() throws SQLException {
-        String database = "district_owner_login";
-        String login = "hydrogen_migrator";
+        String database = newDatabase("district_owner_login");
+        String login = SharedSqlServer.uniqueIdentifier("hydrogen_migrator");
+        CREATED_LOGINS.add(login);
         String password = "Migr8tor-Test-Pass";
-        createDatabase(database);
         execute("master", "CREATE LOGIN " + login + " WITH PASSWORD = '" + password + "', CHECK_POLICY = OFF");
         execute(database, "CREATE USER " + login + " FOR LOGIN " + login);
         execute(database, "ALTER ROLE db_owner ADD MEMBER " + login);
@@ -364,11 +373,11 @@ class HydrogenMigratorTest {
 
     @Test
     void migratesThroughAPoolEvenThoughTurningOnRowVersioningDropsItsIdleConnections() throws SQLException {
-        createDatabase("district_pooled");
+        String pooledDb = newDatabase("district_pooled");
         try (HikariDataSource pool = new HikariDataSource()) {
-            pool.setJdbcUrl(jdbcUrl("district_pooled"));
-            pool.setUsername(SQL_SERVER.getUsername());
-            pool.setPassword(SQL_SERVER.getPassword());
+            pool.setJdbcUrl(jdbcUrl(pooledDb));
+            pool.setUsername(SharedSqlServer.username());
+            pool.setPassword(SharedSqlServer.password());
             pool.setMaximumPoolSize(4);
             pool.setMinimumIdle(4);
             // Fill the pool, so idle connections are open in the database when RCSI is switched on.
@@ -380,7 +389,7 @@ class HydrogenMigratorTest {
                 connection.close();
             }
 
-            MIGRATOR.migrateDistrict(district("district-pooled", "district_pooled"), pool);
+            MIGRATOR.migrateDistrict(district("district-pooled", pooledDb), pool);
 
             try (Connection connection = pool.getConnection();
                     Statement sql = connection.createStatement();
@@ -388,34 +397,35 @@ class HydrogenMigratorTest {
                 assertThat(rows.next()).isTrue();
             }
         }
-        assertThat(scalar("district_pooled", "SELECT CAST(is_read_committed_snapshot_on AS INT) "
+        assertThat(scalar(pooledDb, "SELECT CAST(is_read_committed_snapshot_on AS INT) "
                 + "FROM sys.databases WHERE database_id = DB_ID()")).isEqualTo(1);
     }
 
     @Test
     void districtMigrationsRefuseToRunOnADatabaseWithoutRowVersioning() throws SQLException {
-        createDatabase("district_no_rcsi");
+        String noRcsiDb = newDatabase("district_no_rcsi");
 
         // Flyway run directly, skipping the step HydrogenMigrator does first.
         assertThatThrownBy(() -> Flyway.configure()
-                        .dataSource(dataSource("district_no_rcsi"))
+                        .dataSource(dataSource(noRcsiDb))
                         .locations(HydrogenMigrator.DISTRICT_LOCATION)
                         .load()
                         .migrate())
                 .hasMessageContaining("READ_COMMITTED_SNAPSHOT is off");
 
-        assertThat(scalar("district_no_rcsi", "SELECT SCHEMA_ID('reporting')")).isNull();
-        assertThat(scalar("district_no_rcsi", "SELECT OBJECT_ID('dbo.students')")).isNull();
+        assertThat(scalar(noRcsiDb, "SELECT SCHEMA_ID('reporting')")).isNull();
+        assertThat(scalar(noRcsiDb, "SELECT OBJECT_ID('dbo.students')")).isNull();
     }
 
     @Test
     void migrateAllDistrictsStopsAtTheFirstFailureAndNamesTheDistrict() throws SQLException {
-        createDatabase("halt_first");
-        createDatabase("halt_last");
+        String haltFirst = newDatabase("halt_first");
+        String haltLast = newDatabase("halt_last");
+        String haltMissing = SharedSqlServer.uniqueIdentifier("halt_missing");
         List<TenantDescriptor> tenants = List.of(
-                district("halt-first", "halt_first"),
-                district("halt-broken", "halt_database_that_does_not_exist"),
-                district("halt-last", "halt_last"));
+                district("halt-first", haltFirst),
+                district("halt-broken", haltMissing),
+                district("halt-last", haltLast));
 
         assertThatThrownBy(() -> MIGRATOR.migrateAllDistricts(tenants, 1))
                 .isInstanceOf(HydrogenMigrator.DistrictMigrationException.class)
@@ -424,9 +434,9 @@ class HydrogenMigratorTest {
                         ((HydrogenMigrator.DistrictMigrationException) failure).districtSlug())
                         .isEqualTo("halt-broken"));
 
-        assertThat(scalar("halt_first", "SELECT OBJECT_ID('dbo.students')")).isNotNull();
-        assertThat(scalar("halt_last", "SELECT OBJECT_ID('dbo.flyway_schema_history')")).isNull();
-        assertThat(scalar("halt_last", "SELECT OBJECT_ID('dbo.students')")).isNull();
+        assertThat(scalar(haltFirst, "SELECT OBJECT_ID('dbo.students')")).isNotNull();
+        assertThat(scalar(haltLast, "SELECT OBJECT_ID('dbo.flyway_schema_history')")).isNull();
+        assertThat(scalar(haltLast, "SELECT OBJECT_ID('dbo.students')")).isNull();
     }
 
     @Test
@@ -439,35 +449,35 @@ class HydrogenMigratorTest {
 
     @Test
     void controlMigrationsCreateTheDistrictRegistry() throws SQLException {
-        createDatabase("migrator_control");
+        String controlDb = newDatabase("migrator_control");
 
-        MIGRATOR.migrateControl(dataSource("migrator_control"));
+        MIGRATOR.migrateControl(dataSource(controlDb));
 
-        assertThat(scalar("migrator_control", "SELECT OBJECT_ID('dbo.district_hostnames')")).isNotNull();
+        assertThat(scalar(controlDb, "SELECT OBJECT_ID('dbo.district_hostnames')")).isNotNull();
         // The control database holds no student data, so it gets none of the district tables.
-        assertThat(scalar("migrator_control", "SELECT OBJECT_ID('dbo.students')")).isNull();
+        assertThat(scalar(controlDb, "SELECT OBJECT_ID('dbo.students')")).isNull();
     }
 
     @Test
     void opsMigrationsKeepTheirOwnHistorySoTheyCanShareADistrictDatabase() throws SQLException {
-        createDatabase("district_single");
-        TenantDescriptor single = district("district-single", "district_single");
+        String singleDb = newDatabase("district_single");
+        TenantDescriptor single = district("district-single", singleDb);
 
         // Single mode: the ops tables live in the district's own database, in either order.
-        MIGRATOR.migrateDistrict(single, dataSource("district_single"));
-        MIGRATOR.migrateOps(dataSource("district_single"));
-        MIGRATOR.migrateDistrict(single, dataSource("district_single"));
+        MIGRATOR.migrateDistrict(single, dataSource(singleDb));
+        MIGRATOR.migrateOps(dataSource(singleDb));
+        MIGRATOR.migrateDistrict(single, dataSource(singleDb));
 
-        assertThat(scalar("district_single", "SELECT OBJECT_ID('dbo.flyway_ops_schema_history')")).isNotNull();
-        assertThat(scalar("district_single", "SELECT COUNT(*) FROM dbo.flyway_schema_history "
+        assertThat(scalar(singleDb, "SELECT OBJECT_ID('dbo.flyway_ops_schema_history')")).isNotNull();
+        assertThat(scalar(singleDb, "SELECT COUNT(*) FROM dbo.flyway_schema_history "
                 + "WHERE version IN ('001', '002', '003') AND success = 1")).isEqualTo(3);
 
-        createDatabase("district_single_ops_first");
-        MIGRATOR.migrateOps(dataSource("district_single_ops_first"));
+        String opsFirstDb = newDatabase("district_single_ops_first");
+        MIGRATOR.migrateOps(dataSource(opsFirstDb));
         MIGRATOR.migrateDistrict(
-                district("district-single-ops-first", "district_single_ops_first"),
-                dataSource("district_single_ops_first"));
-        assertThat(scalar("district_single_ops_first", "SELECT OBJECT_ID('reporting.students_v')")).isNotNull();
+                district("district-single-ops-first", opsFirstDb),
+                dataSource(opsFirstDb));
+        assertThat(scalar(opsFirstDb, "SELECT OBJECT_ID('reporting.students_v')")).isNotNull();
     }
 
     // ---- helpers ----
@@ -544,30 +554,27 @@ class HydrogenMigratorTest {
         }
     }
 
-    private static void createDatabase(String database) throws SQLException {
-        try (Connection connection = DriverManager.getConnection(
-                        SQL_SERVER.getJdbcUrl(), SQL_SERVER.getUsername(), SQL_SERVER.getPassword());
-                Statement statement = connection.createStatement()) {
-            statement.execute("CREATE DATABASE " + database);
-        }
+    private static String newDatabase(String prefix) {
+        String db = SharedSqlServer.createDatabase(prefix);
+        CREATED_DBS.add(db);
+        return db;
     }
 
     private static Connection connect(String database) throws SQLException {
-        return DriverManager.getConnection(jdbcUrl(database), SQL_SERVER.getUsername(), SQL_SERVER.getPassword());
+        return DriverManager.getConnection(jdbcUrl(database), SharedSqlServer.username(), SharedSqlServer.password());
     }
 
     private static DriverManagerDataSource dataSource(String database) {
-        return new DriverManagerDataSource(jdbcUrl(database), SQL_SERVER.getUsername(), SQL_SERVER.getPassword());
+        return new DriverManagerDataSource(jdbcUrl(database), SharedSqlServer.username(), SharedSqlServer.password());
     }
 
     private static String jdbcUrl(String database) {
-        return "jdbc:sqlserver://" + SQL_SERVER.getHost() + ":" + SQL_SERVER.getMappedPort(1433)
-                + ";databaseName=" + database + ";encrypt=true;trustServerCertificate=true";
+        return SharedSqlServer.jdbcUrl(database);
     }
 
     private static TenantDescriptor district(String slug, String database) {
         return new TenantDescriptor(
                 slug, "District " + slug, Set.of(slug + ".test"), jdbcUrl(database), null,
-                SQL_SERVER.getUsername(), SQL_SERVER.getPassword(), null, null, TenantDescriptor.STATUS_ACTIVE);
+                SharedSqlServer.username(), SharedSqlServer.password(), null, null, TenantDescriptor.STATUS_ACTIVE);
     }
 }

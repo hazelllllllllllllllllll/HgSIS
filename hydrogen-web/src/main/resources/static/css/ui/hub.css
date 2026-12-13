@@ -1,0 +1,136 @@
+/* Hubs and flat boxes (docs/superpowers/specs/2026-11-08-ui-tiles-hubs-5a-design.md,
+   sections 4 and 5). Like tiles.css, every rule is under .frame, so it wins over
+   application.css and never reaches the kiosk layout. */
+
+/* --- Hub: sections at their own widths, side by side, wrapping --- */
+
+.frame .app-hub {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 28px 40px;
+}
+
+.frame .app-hub__section {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.frame .app-hub__section--list { width: var(--hub-section); }
+.frame .app-hub__section--wide { width: var(--hub-wide); }
+.frame .app-hub__section--tiles { width: auto; }
+
+/* The heading shows in lowercase; screen readers read the words as written. */
+.frame .app-hub__heading {
+  margin: 0 0 10px;
+  color: var(--ui-strong);
+  font-size: var(--type-hub);
+  font-weight: var(--type-light);
+  line-height: 1.2;
+  text-transform: lowercase;
+}
+
+.frame .app-hub__heading a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.frame .app-hub__heading a:hover {
+  text-decoration: underline;
+}
+
+/* A heading with its own page ends in ›, hidden from screen readers. */
+.frame .app-hub__heading a::after {
+  content: "›" / "";
+  margin-left: 6px;
+  color: var(--ui-quiet);
+}
+
+@media (max-width: 599px) {
+  .frame .app-hub__section { width: 100%; }
+}
+
+/* The heading row: the heading, then the live tiles' pause button (tiles.js) at its end. */
+.frame .app-hub__header {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-bottom: 10px;
+}
+
+.frame .app-hub__header > .app-hub__heading {
+  margin-bottom: 0;
+}
+
+/* A few quiet words after the heading, such as a count ("2 of 3"). Not lowercased. */
+.frame .app-hub__note {
+  align-self: baseline;
+  margin-inline-start: var(--space-2);
+  color: var(--ui-quiet);
+  font-size: var(--type-body);
+  font-weight: var(--type-regular);
+}
+
+.frame .app-hub__header:has(.app-hub__note) {
+  align-items: baseline;
+}
+
+/* The pause button: small, round, on the page beside the heading or above a tile group. */
+.frame .app-tiles-pause {
+  display: inline-grid;
+  place-items: center;
+  width: var(--control-height);
+  height: var(--control-height);
+  padding: 0;
+  border: 1px solid var(--ui-strong);
+  border-radius: 50%;
+  background: transparent;
+  color: var(--ui-strong);
+  cursor: pointer;
+}
+
+.frame .app-tiles-pause:hover {
+  background: var(--ui-ink-fill);
+}
+
+.frame .app-tiles-pause[hidden] {
+  display: none;
+}
+
+.frame .app-tiles-pause .icon {
+  font-size: var(--icon-18);
+}
+
+/* --- Flat boxes: white boxes 460px wide that wrap, on a light gray page --- */
+
+.frame #main-content:has(.app-flat-boxes) {
+  background: var(--ui-page-alt);
+}
+
+.frame .app-flat-boxes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-3);
+}
+
+.frame .app-flat-box {
+  box-sizing: border-box;
+  width: var(--flat-box);
+  max-width: 100%;
+  padding: 14px 18px 16px;
+  border: 1px solid var(--ui-box-border);
+  border-radius: 0;
+  background: var(--ui-box);
+}
+
+.frame .app-flat-box__title {
+  margin: 0 0 10px;
+  color: var(--ui-strong);
+  font-size: var(--type-heading);
+  font-weight: var(--type-light);
+}
+
+@media (max-width: 599px) {
+  .frame .app-flat-box { width: 100%; }
+}

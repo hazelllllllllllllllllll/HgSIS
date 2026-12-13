@@ -1,0 +1,340 @@
+/* Flyouts, bands and popups (surfaces.js; docs/superpowers/specs/2026-11-07-ui-flyouts-bands-4b-design.md,
+   section 1; the popup: docs/superpowers/specs/2026-11-08-ui-home-5b-design.md, section 2). All are <dialog>s opened with showModal(), so they sit in the top layer over the dimmed
+   page. They're added inside .frame-body, so a course page's color reaches them. Their motion is in
+   foundation/motion.css; their controls join the colored surfaces in foundation/controls.css. */
+
+dialog.app-surface {
+  box-sizing: border-box;
+  max-width: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  color: var(--ui-text);
+}
+
+dialog.app-surface::backdrop {
+  background: var(--ui-dim);
+}
+
+.app-surface__title {
+  margin: 0;
+  color: inherit;
+  font-size: var(--type-hub);
+  font-weight: var(--type-light);
+  line-height: 1.75rem;
+}
+
+.app-surface__actions:empty {
+  display: none;
+}
+
+/* Flyout: a panel down the right side, full height. The body scrolls on its own between the
+   header and the button row. */
+dialog.app-surface--flyout {
+  position: fixed;
+  inset: 0 0 0 auto;
+  width: 346px;
+  height: 100dvh;
+  max-height: none;
+  overflow: auto;
+  background: var(--ui-page);
+}
+
+dialog.app-surface--flyout[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+dialog.app-surface--wide {
+  width: min(646px, 100%);
+}
+
+.app-surface__header {
+  box-sizing: border-box;
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 72px;
+  padding: 0 var(--space-4);
+  background: var(--accent);
+  color: var(--ui-on-color);
+  --focus: var(--ui-on-color);
+  --app-focus: var(--focus);
+}
+
+.app-surface__back {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 2px solid var(--ui-on-color);
+  border-radius: 50%;
+  background: transparent;
+  color: var(--ui-on-color);
+  cursor: pointer;
+}
+
+.app-surface__back:hover {
+  background: var(--ui-on-color-fill);
+}
+
+.app-surface__back .icon {
+  font-size: var(--icon-18);
+}
+
+.app-surface--flyout .app-surface__body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: var(--space-4);
+}
+
+.app-surface--flyout .app-surface__actions {
+  display: flex;
+  flex: none;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  border-top: 1px solid var(--ui-line);
+  background: var(--ui-page);
+}
+
+/* Band: a strip across the middle of the dimmed page, in the accent color, red for a delete. Its
+   column holds the heading, the body and the buttons at the right end. A band taller than the
+   screen scrolls inside itself. */
+dialog.app-surface--band {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  max-height: 100dvh;
+  margin: auto 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  background: var(--accent);
+  color: var(--ui-on-color);
+  --accent-link: var(--ui-on-color);
+  --focus: var(--ui-on-color);
+  --app-focus: var(--focus);
+}
+
+.app-surface--danger {
+  --accent: var(--ui-red-dark);
+  --accent-dark: var(--ui-red-dark);
+}
+
+.app-surface__inner {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  width: min(620px, 100% - 32px);
+  margin: 0 auto;
+  padding: var(--space-4) 0;
+}
+
+.app-surface--band .app-surface__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+
+/* Error strips in a band draw white with dark red words, so a red error on a red band still
+   stands out. Dark red in dark mode too: the light red is for dark pages, not white. */
+.app-surface--band {
+  --app-notice-error-surface: var(--ui-on-color);
+  --app-notice-error-text: var(--ui-red-dark);
+}
+
+/* Popup: a panel in the middle, over a dim of its own (a click on it closes), so the chart flip can fade
+   the dim and turn the panel on its own. The dialog fills the screen and is see-through. The panel
+   fits its content up to 90% of the screen's height, and its body scrolls past that. */
+dialog.app-surface--popup {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100dvh;
+  max-height: none;
+  overflow: hidden;
+  background: transparent;
+}
+
+/* The tracks never grow past the screen, so a wide table scrolls inside the panel instead. */
+dialog.app-surface--popup[open] {
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  place-items: center;
+}
+
+dialog.app-surface--popup::backdrop {
+  background: transparent;
+}
+
+.app-surface__dim {
+  position: absolute;
+  inset: 0;
+  background: var(--ui-dim);
+}
+
+.app-surface__panel {
+  position: relative;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  width: min(700px, 90vw);
+  max-height: 90vh;
+  background: var(--ui-page);
+}
+
+.app-surface__top {
+  display: flex;
+  flex: none;
+  align-items: flex-start;
+  gap: var(--space-3);
+  padding: var(--space-4) var(--space-4) 0;
+}
+
+.app-surface--popup .app-surface__title {
+  flex: 1 1 auto;
+  color: var(--ui-strong);
+  font-size: var(--type-heading);
+  line-height: 1.5rem;
+}
+
+.app-surface__close {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 2px solid currentColor;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--ui-strong);
+  cursor: pointer;
+}
+
+.app-surface__close:hover {
+  background: var(--ui-ink-fill);
+}
+
+.app-surface__close .icon {
+  font-size: var(--icon-18);
+}
+
+.app-surface--popup .app-surface__body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: var(--space-4);
+}
+
+.app-surface--popup .app-surface__actions {
+  display: flex;
+  flex: none;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  border-top: 1px solid var(--ui-line);
+}
+
+/* Phones: the flyout and the popup fill the screen, a band with a field sits at the top (a yes/no
+   band stays in the middle), and the buttons are 40px tall and share the width. */
+@media (max-width: 599px) {
+  dialog.app-surface--flyout,
+  dialog.app-surface--wide {
+    width: 100%;
+  }
+
+  .app-surface__panel {
+    width: 100%;
+    height: 100dvh;
+    max-height: none;
+  }
+
+  .app-surface__back,
+  .app-surface__close {
+    width: 40px;
+    height: 40px;
+  }
+
+  .app-surface--popup .app-surface__body {
+    padding: var(--space-3);
+  }
+
+  .app-surface--flyout .app-surface__body {
+    padding: var(--space-3);
+  }
+
+  dialog.app-surface--band.app-surface--field {
+    margin: 0 0 auto;
+  }
+
+  /* A button's words wrap rather than spill out (a long label, or 200% text), it's never narrower than
+     its longest word, and a button that doesn't fit then takes a row of its own. */
+  .app-surface__actions {
+    flex-wrap: wrap;
+  }
+
+  .app-surface__actions > * {
+    flex: 1 1 0;
+    min-width: min-content;
+    height: auto;
+    min-height: 40px;
+    padding-block: var(--space-1);
+    white-space: normal;
+    text-align: center;
+  }
+}
+
+/* Forced colors: the band gets an edge above and below; the flyout gets one down its left side
+   (written as the border shorthand with the other sides taken off, since it's a system-color
+   edge and not a colored side bar) and a line under its header; the popup's panel gets an edge all
+   round. */
+@media (forced-colors: active) {
+  dialog.app-surface--band {
+    border-block: 2px solid CanvasText;
+  }
+
+  dialog.app-surface--flyout {
+    border: 2px solid CanvasText;
+    border-block-width: 0;
+    border-right-width: 0;
+  }
+
+  .app-surface__header {
+    border-bottom: 2px solid CanvasText;
+  }
+
+  .app-surface__panel {
+    border: 2px solid CanvasText;
+  }
+}
+
+/* The app's own high-contrast theme (accessibility.css) paints every dialog black on a black page, so
+   it draws the same edges in its own white. */
+body.a11y-contrast dialog.app-surface--band {
+  border-block: 2px solid var(--a11y-contrast-fg);
+}
+
+body.a11y-contrast dialog.app-surface--flyout {
+  border: 2px solid var(--a11y-contrast-fg);
+  border-block-width: 0;
+  border-right-width: 0;
+}
+
+body.a11y-contrast .app-surface__header {
+  border-bottom: 2px solid var(--a11y-contrast-fg);
+}
+
+body.a11y-contrast .app-surface__panel {
+  border: 2px solid var(--a11y-contrast-fg);
+}

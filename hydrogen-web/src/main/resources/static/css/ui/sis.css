@@ -1,0 +1,4983 @@
+/* SIS-only layout rules, built strictly on L24 design tokens. */
+
+/* The SIS sets its type in Selawik (SIL OFL 1.1, served by fonts.css) rather than L24's
+   Segoe UI Variable. Selawik ships the token weights 300, 350, 400, 600 and 700; characters it lacks fall
+   through to Segoe UI where installed, then the system sans-serif. The accessibility fonts still win. */
+:root {
+  --type-family: "Selawik", "Segoe UI", sans-serif;
+}
+
+.frame .sis-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-bottom: var(--space-3);
+}
+
+.frame .sis-search-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-2);
+  flex: 1 1 20rem;
+  margin: 0;
+}
+
+.frame .sis-search-form .app-field {
+  flex: 1 1 16rem;
+}
+
+.frame .sis-queue-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+}
+
+.frame .sis-queue-link {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--ui-box-border);
+  background: var(--ui-box);
+  color: var(--ui-text);
+  font-size: var(--type-body);
+  text-decoration: none;
+}
+
+.frame .sis-queue-link:hover {
+  background: var(--accent-hover);
+}
+
+.frame .sis-queue-link[aria-current="page"] {
+  border-color: var(--accent);
+  background: var(--accent-selected);
+  color: var(--ui-strong);
+}
+
+.frame .sis-queue-count {
+  color: var(--ui-quiet);
+  font-variant-numeric: tabular-nums;
+}
+
+.frame .sis-queue-count--urgent {
+  color: var(--ui-red-text);
+  font-weight: var(--type-semibold);
+}
+
+.frame .sis-profile-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(18rem, 100%), 1fr));
+  gap: var(--space-3);
+}
+
+.frame .sis-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding-bottom: var(--space-2);
+  border-bottom: 1px solid var(--ui-line);
+}
+
+.frame .sis-field__label {
+  color: var(--ui-quiet);
+  font-size: var(--type-small);
+}
+
+.frame .sis-field__value {
+  color: var(--ui-strong);
+  font-size: var(--type-body);
+}
+
+.frame .sis-field__note {
+  margin: 0;
+  color: var(--ui-quiet);
+  font-size: var(--type-small);
+}
+
+.frame .sis-inline-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-2);
+  margin: 0;
+}
+
+.frame .sis-inline-form .app-field {
+  flex: 1 1 10rem;
+}
+
+.frame .sis-kv {
+  display: grid;
+  grid-template-columns: minmax(7rem, auto) 1fr;
+  gap: var(--space-1) var(--space-3);
+  margin: 0;
+}
+
+.frame .sis-kv dt {
+  color: var(--ui-quiet);
+  font-size: var(--type-body);
+}
+
+.frame .sis-kv dd {
+  margin: 0;
+  color: var(--ui-strong);
+  font-size: var(--type-body);
+}
+
+.frame .sis-bulk-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-2);
+  margin: 0;
+}
+
+.frame .sis-bulk-form .app-field {
+  flex: 1 1 10rem;
+}
+
+.frame .sis-row-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+}
+
+.frame .sis-row-form .app-field__select {
+  width: auto;
+  min-width: 14rem;
+  max-width: 22rem;
+}
+
+.frame .sis-row-form .app-field__input {
+  width: auto;
+}
+
+/* Keep the nav arrows and breadcrumb at the top of the page header on desktop
+   instead of reserving an empty row above them for right-aligned header
+   actions (school/year switcher and page actions). */
+@media (min-width: 600px) {
+  .frame .frame-page-header:not(:has(> .frame-tile)) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: var(--space-2) var(--space-3);
+  }
+
+  .frame .frame-page-header:not(:has(> .frame-tile)) > .frame-page-header__text {
+    flex: 1 1 20rem;
+  }
+
+  .frame .frame-page-header:not(:has(> .frame-tile)) > .app-header-actions {
+    flex: 0 1 auto;
+    min-height: 34px;
+  }
+}
+
+.frame .sis-switcher {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+}
+
+.frame .sis-switcher__field {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.frame .sis-switcher__label {
+  color: var(--ui-quiet);
+  font-size: var(--type-small);
+  white-space: nowrap;
+}
+
+.frame .sis-switcher__select {
+  width: auto;
+  min-width: 8rem;
+}
+
+.frame .sis-hub-links {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.frame .sis-hub-links__item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--ui-box-border);
+  background: var(--ui-box);
+  color: var(--ui-strong);
+  font-size: var(--type-subheading);
+  text-decoration: none;
+}
+
+.frame .sis-hub-links__item:hover {
+  border-color: var(--accent);
+  background: var(--accent-hover);
+}
+
+.frame .sis-section-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  margin-bottom: var(--space-3);
+  color: var(--ui-quiet);
+  font-size: var(--type-body);
+}
+
+.frame .sis-stack-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.frame .sis-checkbox-label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--type-body);
+  color: var(--ui-text);
+  padding: var(--space-1) 0;
+}
+
+.frame .sis-form-errors {
+  padding: var(--space-2) var(--space-3);
+  margin-bottom: var(--space-3);
+  border: 1px solid var(--ui-red-text);
+  color: var(--ui-red-text);
+  font-size: var(--type-body);
+}
+
+.frame .sis-form-errors ul {
+  margin: 0;
+  padding-left: var(--space-4);
+}
+
+.frame .sis-schedule-block {
+  padding-bottom: var(--space-4);
+  margin-bottom: var(--space-4);
+  border-bottom: 1px solid var(--ui-line);
+}
+
+.frame .sis-schedule-block:last-child {
+  padding-bottom: 0;
+  margin-bottom: 0;
+  border-bottom: 0;
+}
+
+.frame .sis-calendar-scroll {
+  overflow-x: auto;
+}
+
+.frame .sis-calendar {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  min-width: 56rem;
+}
+
+.frame .sis-calendar th {
+  text-align: left;
+  padding: var(--space-2);
+  border: 1px solid var(--ui-box-border);
+  background: var(--ui-box);
+  color: var(--ui-quiet);
+  font-size: var(--type-small);
+  font-weight: var(--type-semibold);
+}
+
+.frame .sis-calendar__cell {
+  vertical-align: top;
+  padding: var(--space-2);
+  border: 1px solid var(--ui-box-border);
+  background: var(--ui-box);
+}
+
+.frame .sis-calendar__cell--outside {
+  opacity: 0.45;
+}
+
+.frame .sis-calendar__cell--override {
+  border-color: var(--accent);
+}
+
+.frame .sis-calendar__day-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-1);
+  margin-bottom: var(--space-1);
+}
+
+.frame .sis-calendar__day-num {
+  font-weight: var(--type-semibold);
+  font-variant-numeric: tabular-nums;
+  color: var(--ui-strong);
+}
+
+.frame .sis-calendar__badge {
+  font-size: var(--type-small);
+  color: var(--accent);
+}
+
+.frame .sis-calendar__badge--inherited {
+  color: var(--ui-quiet);
+}
+
+.frame .sis-calendar__form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: 0;
+}
+
+.frame .sis-calendar__input {
+  width: 100%;
+  font-size: var(--type-small);
+}
+
+.frame .sis-calendar__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+/* Sign-in panel and development-only quick sign-in (matching L24's sign_in.css). */
+.frame .sis-sign-in {
+  max-width: 26rem;
+}
+
+.frame .sis-sign-in__action {
+  margin: 0;
+}
+
+.frame .dev-sign-in {
+  margin-top: var(--space-4);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--ui-line);
+}
+
+.frame .dev-sign-in__heading {
+  margin: 0 0 var(--space-2);
+  color: var(--ui-quiet);
+  font-size: var(--type-small);
+  font-weight: var(--type-semibold);
+}
+
+.frame .dev-sign-in__roles {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.frame .dev-sign-in__roles form {
+  margin: 0;
+}
+
+.frame .dev-sign-in__role {
+  width: 100%;
+  justify-content: space-between;
+  min-width: 0;
+}
+
+.frame .dev-sign-in__label {
+  flex: none;
+  font-weight: var(--type-semibold);
+}
+
+.frame .dev-sign-in__who {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: var(--type-small);
+  color: var(--ui-quiet);
+}
+
+.frame .dev-sign-in__email {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+}
+
+.frame .dev-sign-in__go {
+  min-width: 0;
+}
+
+/* Data workspace: Two-Pane Workbench built strictly on L24 tokens. */
+.frame .sis-workspace {
+  display: grid;
+  grid-template-columns: minmax(18.5rem, 24rem) minmax(0, 1fr);
+  gap: var(--space-4);
+  align-items: start;
+}
+
+.frame .sis-workspace--catalog-hidden {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.frame .sis-workspace--catalog-hidden .sis-workspace__catalog {
+  display: none;
+}
+
+.frame .sis-workspace__catalog {
+  min-width: 0;
+  border: 1px solid var(--ui-box-border);
+  background: var(--ui-box);
+  padding: var(--space-3);
+}
+
+@media (min-width: 900px) {
+  .frame .sis-workspace__catalog {
+    max-height: calc(100vh - 9rem);
+    overflow-y: auto;
+  }
+}
+
+.frame .sis-catalog-tabs {
+  display: flex;
+  gap: var(--space-3);
+  border-bottom: 1px solid var(--ui-line);
+  margin-bottom: var(--space-3);
+}
+
+.frame .sis-catalog-tab {
+  padding: var(--space-1) 0 var(--space-2);
+  border: 0;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+  background: transparent;
+  color: var(--ui-quiet);
+  font-family: inherit;
+  font-size: var(--type-subheading);
+  font-weight: var(--type-regular);
+  cursor: pointer;
+}
+
+.frame .sis-catalog-tab:hover {
+  color: var(--ui-strong);
+}
+
+.frame .sis-catalog-tab[aria-selected="true"] {
+  border-bottom-color: var(--accent);
+  color: var(--ui-strong);
+  font-weight: var(--type-semibold);
+}
+
+.frame .sis-catalog-panel[hidden] {
+  display: none;
+}
+
+.frame .sis-catalog-search {
+  margin-bottom: var(--space-3);
+}
+
+.frame .sis-catalog-group + .sis-catalog-group,
+.frame .sis-saved-section + .sis-saved-section {
+  margin-top: var(--space-4);
+}
+
+.frame .sis-catalog-group__heading {
+  margin: 0 0 var(--space-2);
+  color: var(--ui-quiet);
+  font-size: var(--type-small);
+  font-weight: var(--type-semibold);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.frame .sis-catalog-item {
+  border-bottom: 1px solid var(--ui-line);
+}
+
+.frame .sis-catalog-item[hidden],
+.frame .sis-catalog-group[hidden],
+.frame .sis-catalog-empty[hidden] {
+  display: none;
+}
+
+.frame .sis-catalog-item__summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-1);
+  cursor: pointer;
+  list-style: none;
+}
+
+.frame .sis-catalog-item__summary::-webkit-details-marker {
+  display: none;
+}
+
+.frame .sis-catalog-item__summary:hover {
+  background: var(--accent-hover);
+}
+
+.frame .sis-catalog-item__name {
+  color: var(--ui-strong);
+  font-size: var(--type-small);
+  letter-spacing: normal;
+  overflow-wrap: anywhere;
+}
+
+.frame .sis-catalog-tag {
+  flex: none;
+  padding: 0 var(--space-1);
+  border: 1px solid var(--ui-box-border);
+  background: var(--ui-page-alt);
+  color: var(--ui-quiet);
+  font-size: var(--type-small);
+  white-space: nowrap;
+}
+
+.frame .sis-catalog-item__body {
+  padding: var(--space-1) var(--space-1) var(--space-3);
+}
+
+.frame .sis-catalog-item__desc {
+  margin: 0 0 var(--space-2);
+  color: var(--ui-text);
+  font-size: var(--type-small);
+}
+
+.frame .sis-catalog-item__actions,
+.frame .sis-saved-item__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  margin-bottom: var(--space-2);
+}
+
+.frame .sis-saved-item__actions form {
+  margin: 0;
+}
+
+.frame .app-button.sis-catalog-btn {
+  min-width: 0;
+  height: auto;
+  min-height: 1.75rem;
+  padding: var(--space-1) var(--space-2);
+  font-size: var(--type-small);
+}
+
+.frame .sis-catalog-columns,
+.frame .sis-saved-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.frame .sis-catalog-col {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  width: 100%;
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid transparent;
+  background: transparent;
+  color: inherit;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.frame .sis-catalog-col:hover {
+  border-color: var(--ui-box-border);
+  background: var(--accent-hover);
+}
+
+.frame .sis-catalog-col__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-2);
+}
+
+.frame .sis-catalog-col__name {
+  color: var(--ui-strong);
+  font-size: var(--type-small);
+  letter-spacing: normal;
+}
+
+.frame .sis-catalog-col__type {
+  color: var(--ui-quiet);
+  font-size: var(--type-small);
+}
+
+.frame .sis-catalog-col__desc {
+  color: var(--ui-quiet);
+  font-size: var(--type-small);
+}
+
+.frame .sis-saved-item {
+  padding: var(--space-2);
+  border: 1px solid var(--ui-line);
+  background: var(--ui-page);
+}
+
+.frame .sis-saved-item__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin-bottom: var(--space-1);
+}
+
+.frame .sis-saved-item__name {
+  color: var(--ui-strong);
+  font-size: var(--type-body);
+  font-weight: var(--type-semibold);
+  overflow-wrap: anywhere;
+}
+
+.frame .sis-saved-item__meta,
+.frame .sis-saved-item__desc {
+  margin: 0 0 var(--space-2);
+  color: var(--ui-quiet);
+  font-size: var(--type-small);
+}
+
+.frame .sis-saved-edit__summary {
+  color: var(--accent-link);
+  font-size: var(--type-small);
+  cursor: pointer;
+}
+
+.frame .sis-saved-edit__body {
+  margin-top: var(--space-2);
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--ui-line);
+}
+
+.frame .sis-workspace__main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.frame .sis-workspace__toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.frame .sis-workspace__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.frame .sis-scope-badge {
+  height: auto;
+  min-height: 1.375rem;
+  padding-block: var(--space-1);
+  line-height: 1.3;
+  color: var(--ui-text);
+  border-color: var(--ui-box-border);
+  background: var(--ui-box);
+}
+
+.frame .sis-save-panel {
+  padding: var(--space-3);
+  border: 1px solid var(--ui-box-border);
+  background: var(--ui-box);
+}
+
+.frame .sis-save-panel[hidden],
+.frame [data-school-field][hidden] {
+  display: none;
+}
+
+.frame .sis-save-panel__heading {
+  margin: 0 0 var(--space-2);
+  font-size: var(--type-subheading);
+  font-weight: var(--type-semibold);
+}
+
+.frame .sis-save-panel__group--secondary {
+  margin-top: var(--space-4);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--ui-line);
+}
+
+.frame .sis-save-form-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  gap: var(--space-3);
+  align-items: end;
+}
+
+.frame .sis-save-form-grid .app-field + .app-field {
+  margin-top: 0;
+}
+
+.frame .sis-save-form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.frame .sis-query-form {
+  margin: 0;
+}
+
+.frame .sis-editor-wrap {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.frame .sis-editor-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.frame .sis-editor-meta {
+  color: var(--ui-quiet);
+  font-size: var(--type-small);
+}
+
+.frame .sis-sql-editor {
+  min-height: 13rem;
+  font-family: "Roboto Mono", ui-monospace, monospace;
+  font-size: var(--type-body);
+  line-height: 1.5;
+  tab-size: 2;
+}
+
+.frame .sis-sql-editor--compact {
+  min-height: 5.5rem;
+}
+
+.frame .sis-autocomplete {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  z-index: 20;
+  box-sizing: border-box;
+  min-width: 16rem;
+  max-width: min(28rem, 100%);
+  max-height: 15rem;
+  margin: var(--space-1) 0 0;
+  padding: var(--space-1) 0;
+  overflow-y: auto;
+  border: 1px solid var(--ui-box-border);
+  background: var(--ui-box);
+  box-shadow: var(--ui-callout-shadow);
+  list-style: none;
+}
+
+.frame .sis-autocomplete[hidden] {
+  display: none;
+}
+
+.frame .sis-autocomplete__item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--space-1) var(--space-2);
+  cursor: pointer;
+}
+
+.frame .sis-autocomplete__item:hover {
+  background: var(--accent-hover);
+}
+
+.frame .sis-autocomplete__item[aria-selected="true"] {
+  background: var(--accent-selected);
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+.frame .sis-autocomplete__main {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.frame .sis-autocomplete__label {
+  color: var(--ui-strong);
+  font-family: "Roboto Mono", ui-monospace, monospace;
+  font-size: var(--type-small);
+}
+
+.frame .sis-autocomplete__meta {
+  color: var(--ui-quiet);
+  font-size: var(--type-small);
+}
+
+.frame .sis-autocomplete__desc {
+  color: var(--ui-quiet);
+  font-size: var(--type-small);
+}
+
+.frame .sis-results {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.frame .sis-results-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  color: var(--ui-quiet);
+  font-size: var(--type-small);
+  font-variant-numeric: tabular-nums;
+}
+
+.frame .sis-results-scroll {
+  max-width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--ui-box-border);
+  background: var(--ui-box);
+}
+
+.frame .sis-results-table {
+  width: 100%;
+  font-size: var(--type-body);
+}
+
+.frame .sis-results-table thead th {
+  background: var(--ui-page-alt);
+  font-family: "Roboto Mono", ui-monospace, monospace;
+  font-size: var(--type-small);
+}
+
+.frame .sis-results-table td {
+  vertical-align: top;
+}
+
+.frame .sis-null {
+  color: var(--ui-quiet);
+  font-family: "Roboto Mono", ui-monospace, monospace;
+  font-size: var(--type-small);
+}
+
+.frame .sis-results-empty {
+  margin: 0;
+}
+
+@media (max-width: 899px) {
+  .frame .sis-workspace {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.frame :is(.sis-catalog-tab, .sis-catalog-item__summary, .sis-catalog-col, .sis-saved-edit__summary):focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+/* Scheduling & Student Schedule Builder styles, strictly on L24 tokens. */
+.frame .sis-scheduling-kv {
+  margin: var(--space-3) 0;
+}
+
+.frame .sis-scheduling-subpanel {
+  margin-top: var(--space-4);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--ui-line);
+}
+
+.frame .sis-scheduling-subform {
+  margin-top: var(--space-3);
+}
+
+.frame .sis-subheading {
+  margin: 0 0 var(--space-2);
+  color: var(--ui-strong);
+  font-size: var(--type-subheading);
+  font-weight: var(--type-semibold);
+}
+
+.frame .sis-check-group {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.frame .sis-check-group__items {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+  margin-top: var(--space-1);
+}
+
+.frame .sis-meeting-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.frame .sis-meeting-list__item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-2);
+  border: 1px solid var(--ui-line);
+  background: var(--ui-page);
+}
+
+.frame .sis-meeting-list__item form,
+.frame .sis-row-actions form {
+  margin: 0;
+}
+
+.frame .sis-row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.frame .sis-scheduling-pagination {
+  margin-top: var(--space-3);
+  margin-bottom: 0;
+  justify-content: flex-start;
+}
+
+.frame .app-chip.sis-chip--conflict {
+  height: auto;
+  min-height: 1.375rem;
+  padding-block: var(--space-1);
+  line-height: 1.3;
+  color: var(--ui-red-text);
+}
+
+.frame .app-chip.sis-chip--warning {
+  color: var(--ui-orange-text);
+}
+
+.frame .app-chip.sis-chip--synced {
+  color: var(--ui-blue-grey-text);
+}
+
+.frame .app-chip.sis-chip--ok {
+  color: var(--ui-green-text);
+}
+
+.frame .app-chip.sis-chip--locked {
+  height: auto;
+  min-height: 1.375rem;
+  padding-block: var(--space-1);
+  line-height: 1.3;
+  color: var(--ui-blue-grey-text);
+}
+
+/* Home My classes grid with direct Take attendance action */
+.frame .sis-class-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(var(--tile-medium), 1fr));
+  gap: var(--tile-gap);
+}
+
+.frame .sis-class-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.frame .sis-class-card > .app-stat {
+  min-height: var(--tile-medium);
+}
+
+.frame .sis-class-card__action {
+  width: 100%;
+}
+
+@media (max-width: 599px) {
+  .frame .sis-class-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* Home tiles: pushed numbers, then the user's pins (home/_tiles) */
+.frame .sis-home-tiles {
+  margin-top: var(--space-3);
+}
+
+.frame .sis-home-tiles__header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-2);
+  margin-bottom: var(--space-2);
+}
+
+.frame .sis-home-tiles__heading {
+  margin: 0;
+  font-size: 1.125rem;
+}
+
+.frame .sis-home-tiles__refresh-form {
+  margin-left: auto;
+}
+
+.frame .sis-home-tiles__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(var(--tile-medium), 1fr));
+  gap: var(--tile-gap);
+}
+
+.frame .sis-home-tiles__grid > .app-stat {
+  min-height: var(--tile-medium);
+}
+
+/* A value older than 36 hours */
+.frame .app-stat.sis-tile--stale {
+  opacity: 0.55;
+}
+
+@media (max-width: 599px) {
+  .frame .sis-home-tiles__grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* Teacher 1-Tap Attendance Sheet (/sections/:id/attendance) */
+.frame .sis-att-view-slot {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.frame .sis-att-view-chip {
+  color: var(--ui-strong);
+}
+
+.frame .sis-att-controls {
+  align-items: flex-end;
+}
+
+.frame .sis-att-filters {
+  flex: 1 1 18rem;
+}
+
+.frame .sis-att-submission-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.frame .sis-att-notice {
+  margin-bottom: var(--space-3);
+}
+
+.frame .sis-att-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin: 0;
+}
+
+.frame .sis-att-sheet-bar {
+  margin-bottom: 0;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--ui-box-border);
+  background: var(--ui-box);
+  align-items: center;
+}
+
+.frame .sis-att-summary {
+  margin: 0;
+  color: var(--ui-strong);
+  font-size: var(--type-body);
+  font-weight: var(--type-semibold);
+  font-variant-numeric: tabular-nums;
+}
+
+.frame .sis-att-sheet-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+
+.frame .sis-att-cell {
+  min-width: 16rem;
+}
+
+.frame .sis-att-controls-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.frame .sis-att-segmented {
+  display: inline-flex;
+  align-items: stretch;
+}
+
+.frame .sis-att-btn {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  box-sizing: border-box;
+  min-width: 4rem;
+  min-height: var(--control-height);
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--ui-control-border);
+  border-radius: 0;
+  background-color: var(--ui-control-face);
+  color: var(--ui-text);
+  font-family: inherit;
+  font-size: var(--type-body);
+  font-weight: var(--type-regular);
+  line-height: 1.15;
+  cursor: pointer;
+}
+
+.frame .sis-att-btn + .sis-att-btn {
+  margin-left: -1px;
+}
+
+.frame .sis-att-btn:hover:not(:disabled):not([aria-pressed="true"]) {
+  position: relative;
+  z-index: 1;
+  border-color: var(--accent-light);
+  background-color: var(--accent-hover);
+}
+
+.frame .sis-att-btn:focus-visible {
+  position: relative;
+  z-index: 2;
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.frame .sis-att-btn[aria-pressed="true"] {
+  position: relative;
+  z-index: 1;
+  color: var(--ui-on-color);
+  font-weight: var(--type-semibold);
+}
+
+.frame .sis-att-btn--present[aria-pressed="true"] {
+  border-color: var(--ui-green);
+  background-color: var(--ui-green);
+}
+
+.frame .sis-att-btn--present[aria-pressed="true"]:hover:not(:disabled) {
+  border-color: var(--ui-green-dark);
+  background-color: var(--ui-green-dark);
+}
+
+.frame .sis-att-btn--tardy[aria-pressed="true"] {
+  border-color: var(--ui-orange);
+  background-color: var(--ui-orange);
+}
+
+.frame .sis-att-btn--tardy[aria-pressed="true"]:hover:not(:disabled) {
+  border-color: var(--ui-orange-dark);
+  background-color: var(--ui-orange-dark);
+}
+
+.frame .sis-att-btn--absent[aria-pressed="true"] {
+  border-color: var(--ui-red);
+  background-color: var(--ui-red);
+}
+
+.frame .sis-att-btn--absent[aria-pressed="true"]:hover:not(:disabled) {
+  border-color: var(--ui-red-dark);
+  background-color: var(--ui-red-dark);
+}
+
+.frame .sis-att-btn:disabled {
+  border-color: var(--control-disabled-border);
+  background-color: var(--control-disabled-face);
+  color: var(--control-disabled-text);
+  cursor: default;
+}
+
+.frame .sis-att-btn__code {
+  font-size: var(--type-body);
+  font-weight: var(--type-semibold);
+}
+
+.frame .sis-att-btn__label {
+  font-size: var(--type-small);
+}
+
+.frame .sis-att-minutes {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.frame .sis-att-minutes[hidden],
+.frame .sis-att-override-controls[hidden] {
+  display: none;
+}
+
+.frame .sis-att-minutes__label {
+  color: var(--ui-quiet);
+  font-size: var(--type-small);
+  white-space: nowrap;
+}
+
+.frame .sis-att-minutes__input {
+  width: 5rem;
+}
+
+.frame .sis-att-clerk-select {
+  width: auto;
+  min-width: 9rem;
+}
+
+.frame .sis-att-locked-box {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.frame .sis-att-locked-code {
+  color: var(--ui-strong);
+  font-size: var(--type-body);
+}
+
+.frame .sis-att-override-controls {
+  margin-top: var(--space-2);
+}
+
+.frame .sis-att-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+  padding: var(--space-3);
+  border: 1px solid var(--ui-box-border);
+  background: var(--ui-box);
+}
+
+@media (max-width: 640px) {
+  .frame .sis-att-cell {
+    min-width: 0;
+  }
+
+  .frame .sis-att-controls-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .frame .sis-att-segmented {
+    width: 100%;
+  }
+
+  .frame .sis-att-btn {
+    flex: 1 1 0;
+    min-width: 44px;
+    min-height: 44px;
+    padding: var(--space-1) var(--space-2);
+  }
+
+  .frame .sis-att-clerk-select,
+  .frame .sis-att-submit {
+    width: 100%;
+    min-height: 44px;
+  }
+
+  .frame .sis-att-minutes {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .frame .sis-att-minutes__input {
+    width: 6rem;
+    min-height: 44px;
+  }
+
+  .frame .sis-att-footer {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}
+
+/* Attendance Desk (/attendance) KPIs, chip lists, and Count Day 10/30 summary, strictly on L24 tokens. */
+.frame .sis-att-desk-kpis {
+  margin-bottom: var(--space-4);
+}
+
+.frame .sis-att-desk-form-bar {
+  margin-bottom: 0;
+}
+
+.frame .sis-att-desk-actions {
+  gap: var(--space-1);
+}
+
+.frame .sis-att-excuse-strip {
+  margin-top: var(--space-2);
+  padding: var(--space-2);
+  border: 1px solid var(--accent);
+  border-left-width: 3px;
+  border-radius: 0;
+  background: var(--accent-hover);
+}
+
+.frame .sis-att-excuse-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.frame .sis-att-excuse-summary {
+  margin-top: var(--space-1);
+  color: var(--ui-text);
+}
+
+.frame .sis-att-excuse-details {
+  margin-top: var(--space-1);
+}
+
+.frame .sis-att-excuse-details summary {
+  cursor: pointer;
+  color: var(--accent);
+  font-size: var(--text-caption, 0.8125rem);
+}
+
+.frame .sis-att-excuse-raw {
+  margin: var(--space-1) 0 0;
+  padding: var(--space-2);
+  border: 1px solid var(--ui-box-border);
+  border-radius: 0;
+  background: var(--ui-box);
+  white-space: pre-wrap;
+  font-size: var(--text-caption, 0.8125rem);
+}
+
+.frame .sis-att-excuse-actions {
+  margin-top: var(--space-2);
+}
+
+.frame .sis-att-chip-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+.frame .sis-att-chip-list .app-chip {
+  height: auto;
+  min-height: 1.375rem;
+  padding-block: var(--space-1);
+  line-height: 1.3;
+}
+
+.frame .sis-att-count-summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+  gap: var(--space-2);
+  margin-bottom: var(--space-3);
+}
+
+.frame .sis-att-count-kpi {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--ui-box-border);
+  border-radius: 0;
+  background: var(--ui-box);
+  color: var(--ui-text);
+  text-decoration: none;
+}
+
+.frame .sis-att-count-kpi:hover {
+  border-color: var(--accent);
+  background: var(--accent-hover);
+}
+
+.frame .sis-att-count-kpi[aria-current="page"] {
+  border-color: var(--accent);
+  background: var(--accent-selected);
+}
+
+.frame .sis-att-count-kpi:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+.frame .sis-att-count-kpi__value {
+  color: var(--ui-strong);
+  font-size: var(--type-heading);
+  font-weight: var(--type-light);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+}
+
+.frame .sis-att-count-kpi__label {
+  color: var(--ui-strong);
+  font-size: var(--type-body);
+  font-weight: var(--type-semibold);
+}
+
+.frame .sis-att-count-kpi__detail {
+  color: var(--ui-quiet);
+  font-size: var(--type-small);
+}
+
+/* Smart Home (Now card, Today summary, To-Do panel, Day strip, Areas strip) — L24 tokens only. */
+.frame .sis-home {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.frame .sis-home-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-3);
+  padding-bottom: var(--space-2);
+  border-bottom: 1px solid var(--ui-line);
+}
+
+.frame .sis-home-banner__greeting {
+  margin: 0;
+  color: var(--ui-strong);
+  font-size: var(--type-hub);
+  font-weight: var(--type-light);
+  line-height: 1.2;
+}
+
+.frame .sis-home-banner__date {
+  margin: 0;
+  color: var(--ui-quiet);
+  font-size: var(--type-body);
+}
+
+.frame .sis-home-grid {
+  display: grid;
+  gap: var(--space-3);
+  align-items: stretch;
+  min-width: 0;
+}
+
+.frame .sis-home-grid--teacher {
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+}
+
+.frame .sis-home-grid--staff {
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+}
+
+.frame .sis-hero {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: var(--space-4);
+  border-radius: 0;
+}
+
+.frame .sis-hero--accent {
+  background: var(--accent);
+  color: var(--ui-on-color);
+}
+
+.frame .sis-hero--calm {
+  border: 1px solid var(--ui-box-border);
+  border-left: 4px solid var(--accent);
+  background: var(--ui-box);
+  color: var(--ui-text);
+}
+
+.frame .sis-hero__kicker {
+  margin: 0;
+  font-size: var(--type-small);
+  font-weight: var(--type-semibold);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.frame .sis-hero--accent .sis-hero__kicker {
+  opacity: 0.92;
+}
+
+.frame .sis-hero--calm .sis-hero__kicker {
+  color: var(--accent-text);
+}
+
+.frame .sis-hero__title {
+  margin: 0;
+  font-size: var(--type-title);
+  font-weight: var(--type-light);
+  line-height: 1.1;
+}
+
+.frame .sis-hero--accent .sis-hero__title {
+  color: var(--ui-on-color);
+}
+
+.frame .sis-hero--calm .sis-hero__title {
+  color: var(--ui-strong);
+}
+
+.frame .sis-hero__meta {
+  margin: 0;
+  font-size: var(--type-subheading);
+  line-height: 1.35;
+}
+
+.frame .sis-hero--accent .sis-hero__meta {
+  opacity: 0.95;
+}
+
+.frame .sis-hero--calm .sis-hero__meta {
+  color: var(--ui-quiet);
+}
+
+.frame .sis-hero__status {
+  margin: 0;
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  padding: var(--space-1) var(--space-2);
+  background: var(--ui-on-color-fill);
+  font-size: var(--type-small);
+  font-weight: var(--type-semibold);
+}
+
+.frame .sis-hero__actions {
+  margin-top: auto;
+  padding-top: var(--space-2);
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.frame .sis-hero-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  min-height: 2.5rem;
+  padding: var(--space-2) var(--space-3);
+  border: 2px solid transparent;
+  border-radius: 0;
+  font-size: var(--type-subheading);
+  font-weight: var(--type-semibold);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.frame .sis-hero-btn--primary {
+  background: var(--ui-on-color);
+  color: var(--accent-dark);
+}
+
+.frame .sis-hero-btn--primary:hover {
+  background: var(--accent-tint);
+}
+
+.frame .sis-hero-btn--ghost {
+  border-color: var(--ui-on-color);
+  background: transparent;
+  color: var(--ui-on-color);
+}
+
+.frame .sis-hero-btn--ghost:hover {
+  background: var(--ui-on-color-fill);
+}
+
+.frame .sis-hero-btn--calm-primary {
+  background: var(--accent);
+  color: var(--ui-on-color);
+}
+
+.frame .sis-hero-btn--calm-primary:hover {
+  background: var(--accent-dark);
+}
+
+.frame .sis-hero-btn--calm-ghost {
+  border-color: var(--ui-control-border);
+  background: var(--ui-control-face);
+  color: var(--ui-strong);
+}
+
+.frame .sis-hero-btn--calm-ghost:hover {
+  border-color: var(--accent);
+  background: var(--accent-hover);
+}
+
+.frame .sis-hero-btn:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.frame .sis-hero--accent .sis-hero-btn:focus-visible {
+  outline-color: var(--ui-on-color);
+}
+
+/* Non-teacher Today KPI stat boxes inside hero */
+.frame .sis-today-stats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+  margin-top: var(--space-1);
+}
+
+.frame .sis-today-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: var(--space-2) var(--space-3);
+  background: var(--ui-on-color-fill);
+  color: var(--ui-on-color);
+  text-decoration: none;
+}
+
+.frame .sis-today-stat--link:hover {
+  outline: 1px solid var(--ui-on-color-line);
+}
+
+.frame .sis-today-stat--link:focus-visible {
+  outline: 2px solid var(--ui-on-color);
+  outline-offset: -2px;
+}
+
+.frame .sis-today-stat__value {
+  font-size: var(--type-hub);
+  font-weight: var(--type-light);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+}
+
+.frame .sis-today-stat__label {
+  font-size: var(--type-small);
+  font-weight: var(--type-semibold);
+}
+
+.frame .sis-today-stat__detail {
+  font-size: var(--type-caps);
+  opacity: 0.9;
+}
+
+/* To-Do panel */
+.frame .sis-todo-panel {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border: 1px solid var(--ui-box-border);
+  background: var(--ui-deep-orange-surface);
+}
+
+.frame .sis-todo-panel__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  background: var(--ui-deep-orange);
+  color: var(--ui-on-color);
+}
+
+.frame .sis-todo-panel__heading {
+  margin: 0;
+  color: var(--ui-on-color);
+  font-size: var(--type-heading);
+  font-weight: var(--type-light);
+  line-height: 1.15;
+}
+
+.frame .sis-todo-panel__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-2);
+  font-size: var(--type-small);
+}
+
+.frame .sis-todo-panel__count {
+  font-weight: var(--type-semibold);
+  font-variant-numeric: tabular-nums;
+}
+
+.frame .sis-todo-panel__toggle {
+  color: var(--ui-on-color);
+  text-decoration: underline;
+}
+
+.frame .sis-todo-panel__body {
+  padding: var(--space-2) var(--space-3) var(--space-3);
+  flex: 1;
+}
+
+.frame .sis-todo-empty {
+  margin: var(--space-2) 0;
+  color: var(--ui-quiet);
+  font-size: var(--type-body);
+}
+
+.frame .sis-todo-list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.frame .sis-todo-row {
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--ui-line);
+}
+
+.frame .sis-todo-row:last-child {
+  border-bottom: 0;
+}
+
+.frame .sis-todo-row__main {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.frame .sis-todo-marker {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  border-radius: 0;
+  font-size: var(--type-small);
+  font-weight: var(--type-semibold);
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  color: var(--ui-on-color);
+}
+
+.frame .sis-todo-marker--due {
+  background: var(--ui-deep-orange);
+}
+
+/* Flat four-color Prism square for noticed items — zero glow, L24 tokens only */
+.frame .sis-todo-marker--prism {
+  background: conic-gradient(
+    from 200deg,
+    var(--ai-prism-rim-1),
+    var(--ai-prism-rim-2),
+    var(--ai-prism-rim-3),
+    var(--ai-prism-rim-4),
+    var(--ai-prism-rim-1)
+  );
+}
+
+.frame .sis-todo-row__text {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.frame .sis-todo-row__title {
+  display: block;
+  color: var(--ui-strong);
+  font-size: var(--type-body);
+  font-weight: var(--type-semibold);
+  overflow-wrap: anywhere;
+}
+
+.frame .sis-todo-row__subtitle {
+  display: block;
+  color: var(--ui-text);
+  font-size: var(--type-small);
+  overflow-wrap: anywhere;
+}
+
+.frame .sis-todo-go {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  min-height: var(--control-height);
+  padding: var(--space-1) var(--space-2);
+  border: 2px solid var(--ui-strong);
+  border-radius: 0;
+  font-size: var(--type-small);
+  font-weight: var(--type-semibold);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.frame .sis-todo-go--solid {
+  background: var(--ui-strong);
+  color: var(--ui-page);
+}
+
+.frame .sis-todo-go--solid:hover {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--ui-on-color);
+}
+
+.frame .sis-todo-go--outlined {
+  background: var(--ui-box);
+  color: var(--ui-strong);
+}
+
+.frame .sis-todo-go--outlined:hover {
+  border-color: var(--accent);
+  background: var(--accent-hover);
+}
+
+.frame .sis-todo-go:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.frame .sis-todo-why {
+  margin: var(--space-1) 0 0 calc(1.75rem + var(--space-2));
+}
+
+.frame .sis-todo-why__summary {
+  display: inline-block;
+  color: var(--ui-deep-purple-text);
+  font-size: var(--type-small);
+  font-weight: var(--type-semibold);
+  cursor: pointer;
+}
+
+.frame .sis-todo-why__summary:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.frame .sis-todo-why__body {
+  margin-top: var(--space-1);
+  padding: var(--space-2);
+  border-left: 3px solid var(--ui-deep-purple);
+  background: var(--ui-box);
+  color: var(--ui-text);
+  font-size: var(--type-small);
+}
+
+.frame .sis-todo-why__text {
+  margin: 0;
+}
+
+.frame .sis-todo-why__meta {
+  margin: var(--space-1) 0 0;
+  color: var(--ui-quiet);
+  font-size: var(--type-caps);
+}
+
+.frame .sis-todo-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+  margin: var(--space-1) 0 0 calc(1.75rem + var(--space-2));
+}
+
+.frame .sis-todo-controls form {
+  margin: 0;
+  display: inline;
+}
+
+.frame .sis-todo-control {
+  padding: 2px 0;
+  border: 0;
+  background: transparent;
+  color: var(--ui-quiet);
+  font-family: inherit;
+  font-size: var(--type-small);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.frame .sis-todo-control:hover {
+  color: var(--ui-strong);
+}
+
+.frame .sis-todo-control:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.frame .sis-todo-hidden {
+  margin-top: var(--space-3);
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--ui-line);
+}
+
+.frame .sis-todo-hidden__heading {
+  margin: 0 0 var(--space-1);
+  color: var(--ui-quiet);
+  font-size: var(--type-small);
+  font-weight: var(--type-semibold);
+}
+
+.frame .sis-todo-row--hidden {
+  opacity: 0.85;
+}
+
+/* Teacher Day strip */
+.frame .sis-day-strip-block {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.frame .sis-day-strip__school {
+  margin: 0;
+  color: var(--ui-strong);
+  font-size: var(--type-subheading);
+  font-weight: var(--type-semibold);
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.frame .sis-day-strip__tag {
+  padding: 0 var(--space-1);
+  border: 1px solid var(--ui-box-border);
+  background: var(--ui-box);
+  color: var(--ui-quiet);
+  font-size: var(--type-small);
+  font-weight: var(--type-regular);
+}
+
+.frame .sis-day-strip {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr));
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.frame .sis-day-slot {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: var(--space-2);
+  border: 1px solid var(--ui-box-border);
+  border-radius: 0;
+  background: var(--ui-box);
+  color: var(--ui-strong);
+  font-size: var(--type-small);
+  text-decoration: none;
+}
+
+.frame a.sis-day-slot:hover {
+  border-color: var(--accent);
+  background: var(--accent-hover);
+}
+
+.frame a.sis-day-slot:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+.frame .sis-day-slot__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-1);
+}
+
+.frame .sis-day-slot__code {
+  font-size: var(--type-body);
+  font-weight: var(--type-semibold);
+}
+
+.frame .sis-day-slot__check {
+  color: var(--ui-green-text);
+  font-weight: var(--type-semibold);
+}
+
+.frame .sis-day-slot__detail {
+  color: var(--ui-text);
+  overflow-wrap: anywhere;
+}
+
+.frame .sis-day-slot--done {
+  color: var(--ui-quiet);
+}
+
+.frame .sis-day-slot--done .sis-day-slot__detail {
+  color: var(--ui-quiet);
+}
+
+.frame .sis-day-slot--now {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--ui-on-color);
+}
+
+.frame .sis-day-slot--now .sis-day-slot__code,
+.frame .sis-day-slot--now .sis-day-slot__detail,
+.frame .sis-day-slot--now .sis-day-slot__check {
+  color: var(--ui-on-color);
+}
+
+.frame a.sis-day-slot--now:hover {
+  border-color: var(--accent-dark);
+  background: var(--accent-dark);
+}
+
+.frame .sis-day-slot--free {
+  background: var(--ui-page-alt);
+  color: var(--ui-quiet);
+}
+
+.frame .sis-day-slot--free .sis-day-slot__detail {
+  color: var(--ui-quiet);
+}
+
+.frame .sis-day-slot--current-free {
+  border-color: var(--accent);
+}
+
+/* Non-teacher Areas strip */
+.frame .sis-areas-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--ui-box-border);
+  background: var(--ui-page-alt);
+}
+
+.frame .sis-areas-strip__label {
+  color: var(--ui-quiet);
+  font-size: var(--type-small);
+  font-weight: var(--type-semibold);
+}
+
+.frame .sis-areas-strip__list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.frame .sis-area-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--ui-box-border);
+  border-radius: 0;
+  background: var(--ui-box);
+  color: var(--ui-strong);
+  font-size: var(--type-body);
+  font-weight: var(--type-semibold);
+  text-decoration: none;
+}
+
+.frame .sis-area-pill:hover {
+  border-color: var(--accent);
+  background: var(--accent-hover);
+}
+
+.frame .sis-area-pill:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.frame .sis-home-lower {
+  margin-top: var(--space-2);
+}
+
+@media (max-width: 820px) {
+  .frame .sis-home-grid--teacher,
+  .frame .sis-home-grid--staff {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 640px) {
+  .frame .sis-hero {
+    padding: var(--space-3);
+  }
+
+  .frame .sis-hero__actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .frame .sis-hero-btn {
+    width: 100%;
+    min-height: 44px;
+  }
+
+  .frame .sis-todo-row__main {
+    flex-wrap: wrap;
+  }
+
+  .frame .sis-todo-go {
+    min-height: 44px;
+    padding-inline: var(--space-3);
+  }
+
+  .frame .sis-todo-why,
+  .frame .sis-todo-controls {
+    margin-left: 0;
+  }
+
+  .frame .sis-day-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .frame .sis-area-pill {
+    min-height: 44px;
+    padding-inline: var(--space-3);
+  }
+}
+
+/* AI allowance meters, Bedrock gate status, and District AI usage */
+.frame .sis-ai-gate-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.frame .sis-ai-gate-card__status {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-1);
+}
+
+.frame .sis-ai-notice {
+  padding: var(--space-2) var(--space-3);
+  border-left: 3px solid var(--accent);
+  background: var(--ui-page-alt);
+}
+
+.frame .sis-ai-meters {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin-bottom: var(--space-3);
+}
+
+.frame .sis-ai-meter__caption {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 var(--space-3);
+  margin: 0 0 var(--space-1);
+  font-size: var(--type-small);
+}
+
+.frame .sis-ai-meter__label {
+  color: var(--ui-strong);
+  font-weight: var(--type-semibold);
+}
+
+.frame .sis-ai-meter__value {
+  color: var(--ui-quiet);
+  font-variant-numeric: tabular-nums;
+}
+
+.frame .sis-ai-meter__bar {
+  display: block;
+  height: 0.375rem;
+  overflow: hidden;
+  border-radius: 0;
+  background: var(--progress-track);
+}
+
+.frame .sis-ai-meter__fill {
+  display: block;
+  height: 100%;
+  background: var(--progress-fill);
+}
+
+.frame .sis-ai-meter__fill--warn {
+  background: var(--ui-orange);
+}
+
+.frame .sis-ai-meter__fill--full {
+  background: var(--ui-red);
+}
+
+.frame .sis-ai-meter--compact {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+}
+
+.frame .sis-ai-meter--compact .sis-ai-meter__bar {
+  flex: 1 1 4rem;
+  height: 0.25rem;
+}
+
+.frame .sis-ai-meter--compact .sis-ai-meter__caption {
+  order: 1;
+  margin: 0;
+  color: var(--ui-quiet);
+}
+
+.frame .sis-ai-meter--compact .sis-ai-meter__label {
+  display: none;
+}
+
+.frame .sis-ai-usage__filters {
+  margin: var(--space-3) 0;
+}
+
+.frame .sis-ai-usage__used {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.frame .sis-ai-usage__used .sis-ai-meter {
+  inline-size: 6rem;
+}
+
+.frame .sis-ai-usage__percent {
+  min-inline-size: 2.5rem;
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Data workspace Ask AI & Explain inline Living Prism bar (L24 tokens only, zero border-radius) */
+.frame .sis-ai-prism-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  border-color: var(--ai-prism-rim-2);
+}
+
+.frame .sis-ai-prism-btn__emblem {
+  width: 1.125rem;
+  height: 1.125rem;
+}
+
+.frame .sis-data-ai-bar {
+  margin: 0;
+  padding: var(--space-3);
+  border: 1px solid var(--ai-prism-msg-border);
+  border-radius: 0;
+  background: var(--ui-box);
+}
+
+.frame .sis-data-ai-bar[hidden] {
+  display: none;
+}
+
+.frame .sis-data-ai-bar__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin-bottom: var(--space-2);
+}
+
+.frame .sis-data-ai-bar__title-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.frame .sis-data-ai-bar__title {
+  margin: 0;
+  color: var(--ui-strong);
+  font-size: var(--type-subheading);
+  font-weight: var(--type-semibold);
+}
+
+.frame .sis-data-ai-bar__input-row {
+  align-items: center;
+  padding: var(--space-1) var(--space-2);
+}
+
+.frame .sis-data-ai-bar__prompt {
+  flex: 1 1 16rem;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ui-strong);
+  font-family: inherit;
+  font-size: var(--type-body);
+  line-height: 1.4;
+}
+
+.frame .sis-data-ai-bar__prompt:focus {
+  outline: none;
+}
+
+.frame .sis-data-ai-bar__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.frame .sis-data-ai-bar__note {
+  margin: var(--space-2) 0 0;
+  color: var(--ui-quiet);
+  font-size: var(--type-small);
+}
+
+.frame .sis-data-ai-bar__results:not(:empty) {
+  margin-top: var(--space-3);
+}
+
+.frame .sis-ai-draft {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--ui-box-border);
+  border-radius: 0;
+  background: var(--ui-page-alt);
+}
+
+.frame .sis-ai-draft__explanation {
+  margin: 0;
+  color: var(--ui-text);
+  font-size: var(--type-body);
+}
+
+.frame .sis-ai-draft__sql {
+  margin: 0;
+  padding: var(--space-2);
+  overflow-x: auto;
+  border: 1px solid var(--ui-line);
+  border-radius: 0;
+  background: var(--ui-box);
+  color: var(--ui-strong);
+  font-family: "Roboto Mono", ui-monospace, monospace;
+  font-size: var(--type-small);
+  line-height: 1.45;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.frame .sis-ai-draft__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.frame .sis-ai-draft__hint {
+  color: var(--ui-quiet);
+  font-size: var(--type-small);
+}
+
+.frame .sis-ai-explanation {
+  padding: var(--space-2) var(--space-3);
+  border-left: 3px solid var(--ai-prism-rim-2);
+  border-radius: 0;
+  background: var(--ui-page-alt);
+}
+
+.frame .sis-ai-explanation__text {
+  margin: 0;
+  color: var(--ui-text);
+  font-size: var(--type-body);
+  line-height: 1.5;
+}
+
+@media (max-width: 640px) {
+  .frame .sis-data-ai-bar__input-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .frame .sis-data-ai-bar__prompt {
+    flex: none;
+    width: 100%;
+    padding-block: var(--space-1);
+  }
+
+  .frame .sis-data-ai-bar__actions {
+    width: 100%;
+  }
+
+  .frame .sis-data-ai-bar__actions .app-button {
+    flex: 1 1 auto;
+  }
+}
+
+/* Living Prism /ai chat provenance, allowance meter wrapper, top-bar button, and 380px docked drawer */
+.frame .sis-ai-suite-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.frame .sis-ai-suite-btn__emblem {
+  width: 1rem;
+  height: 1rem;
+}
+
+.frame .sis-ai-suite-btn__emblem .icon {
+  font-size: var(--type-small);
+}
+
+.frame .sis-ai-meter-wrap {
+  margin-top: var(--space-2);
+}
+
+.frame .sis-ai-meter-wrap[hidden] {
+  display: none;
+}
+
+/* Living Prism /ai page alignment: vertically balanced start body, uniform 8px arrow padding,
+   centered starter tiles, and bottom-pinned safety blurb. */
+.frame .ai-page .sis-ai-start-body {
+  display: flex;
+  flex-direction: column;
+  margin-block: auto;
+  padding-block: var(--space-3) var(--space-2);
+}
+
+.frame .ai-page .sis-ai-start-body .ai-start__hero {
+  margin-top: 0;
+  text-align: center;
+}
+
+.frame .ai-page .sis-ai-start-body .ai-start__heading {
+  text-align: center;
+}
+
+.frame .ai-page .sis-ai-start-body .ai-box--big,
+.frame .ai-page .sis-ai-start-body .sis-ai-meter-wrap,
+.frame .ai-page .sis-ai-start-body .ai-start__tiles {
+  width: 100%;
+}
+
+.frame .ai-page .sis-ai-meter-wrap {
+  margin-top: var(--space-3);
+}
+
+.frame .ai-composer__inner--big {
+  align-items: flex-end;
+  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4);
+}
+
+/* Match single-line field height (36px scrollHeight + 4px ai_chat.js grow = 40px = 2.5rem)
+   to the send button so the arrow gets exact 8px top/right/bottom padding and text sits centered. */
+.frame .ai-box--big .ai-box__field {
+  min-height: 0;
+  padding: var(--space-2) 0 var(--space-1);
+  line-height: 1.5rem;
+  overflow-y: auto;
+}
+
+.frame .ai-box:not(.ai-box--big) .ai-box__field {
+  min-height: 0;
+  padding: 0.375rem 0 var(--space-1);
+  line-height: 1.375rem;
+  overflow-y: auto;
+}
+
+.frame .ai-start__tiles {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--tile-gap);
+}
+
+.frame .ai-start__tile {
+  flex: 0 1 calc((100% - 2 * var(--tile-gap)) / 3);
+  min-width: min(14rem, 100%);
+  box-sizing: border-box;
+}
+
+.frame .ai-page .sis-ai-page-alert {
+  margin-top: 0;
+  margin-bottom: 0;
+  padding-top: var(--space-4);
+  text-align: center;
+}
+
+.frame .ai-page .sis-ai-page-alert--thread {
+  margin-top: var(--space-2);
+  padding-top: 0;
+}
+
+.frame .ai-pane .sis-ai-pane-alert {
+  margin-top: auto;
+  margin-bottom: 0;
+  padding-top: var(--space-3);
+  text-align: center;
+}
+
+.frame .ai-pane .sis-ai-pane-alert--thread {
+  margin-top: var(--space-2);
+  padding-top: 0;
+}
+
+.frame .sis-ai-provenance {
+  margin-top: var(--space-2);
+  margin-bottom: var(--space-2);
+  border: 1px solid var(--ui-line);
+  border-radius: 0;
+  background: var(--ui-box);
+}
+
+.frame .sis-ai-provenance__summary {
+  padding: var(--space-1) var(--space-2);
+  color: var(--ui-strong);
+  font-size: var(--type-small);
+  font-weight: var(--type-semibold);
+  cursor: pointer;
+}
+
+.frame .sis-ai-provenance__summary:hover {
+  background: var(--ui-page-alt);
+}
+
+.frame .sis-ai-provenance__summary:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+.frame .sis-ai-provenance__body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-2);
+  border-top: 1px solid var(--ui-line);
+}
+
+.frame .sis-ai-provenance__run {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.frame .sis-ai-provenance__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  font-size: var(--type-small);
+}
+
+.frame .sis-ai-provenance__label {
+  color: var(--ui-strong);
+  font-weight: var(--type-semibold);
+}
+
+.frame .sis-ai-provenance__stat {
+  color: var(--ui-quiet);
+  font-variant-numeric: tabular-nums;
+}
+
+.frame .sis-ai-provenance__status--failed,
+.frame .sis-ai-provenance__status--rejected,
+.frame .sis-ai-provenance__status--timed_out {
+  border-color: var(--ui-red);
+  color: var(--ui-red-text);
+}
+
+.frame .sis-ai-provenance__link {
+  margin-inline-start: auto;
+  color: var(--ui-blue-text);
+  font-weight: var(--type-semibold);
+  text-decoration: none;
+}
+
+.frame .sis-ai-provenance__link:hover {
+  text-decoration: underline;
+}
+
+.frame .sis-ai-provenance__sql {
+  margin: 0;
+  padding: var(--space-2);
+  overflow-x: auto;
+  border: 1px solid var(--ui-line);
+  border-radius: 0;
+  background: var(--ui-page-alt);
+  color: var(--ui-strong);
+  font-family: "Roboto Mono", ui-monospace, monospace;
+  font-size: var(--type-small);
+  line-height: 1.4;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.frame .sis-ai-drawer {
+  position: fixed;
+  top: var(--frame-bar-height, 30px);
+  right: 0;
+  bottom: 0;
+  z-index: 25;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: var(--sidebar-pane, 380px);
+  max-width: 100vw;
+  border-left: 1px solid var(--ui-line);
+  border-radius: 0;
+  background: var(--ui-page);
+  box-shadow: var(--ui-callout-shadow);
+  color: var(--ui-text);
+}
+
+.frame .sis-ai-drawer[hidden] {
+  display: none;
+}
+
+.frame .sis-ai-drawer__head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--ui-line);
+  background: var(--ui-page-alt);
+}
+
+.frame .sis-ai-drawer__title-group {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.frame .sis-ai-drawer__names {
+  min-width: 0;
+}
+
+.frame .sis-ai-drawer__title {
+  margin: 0;
+  color: var(--ui-strong);
+  font-size: var(--type-subheading);
+  font-weight: var(--type-semibold);
+  line-height: 1.2;
+}
+
+.frame .sis-ai-drawer__subtitle {
+  margin: 0;
+  overflow: hidden;
+  color: var(--ui-quiet);
+  font-size: var(--type-small);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.frame .sis-ai-drawer__head-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.frame .sis-ai-drawer__full {
+  color: var(--ui-blue-text);
+  font-size: var(--type-small);
+  font-weight: var(--type-semibold);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.frame .sis-ai-drawer__full:hover {
+  text-decoration: underline;
+}
+
+.frame .sis-ai-drawer__body {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+  padding-top: var(--space-2);
+}
+
+.frame .sis-ai-drawer__error {
+  margin: var(--space-3);
+  color: var(--ui-red-text);
+  font-size: var(--type-body);
+}
+
+@media (min-width: 1280px) {
+  html.sis-ai-drawer-open body.frame {
+    margin-right: var(--sidebar-pane, 380px);
+  }
+}
+
+@media (max-width: 640px) {
+  .frame .sis-ai-drawer {
+    left: 0;
+    width: 100vw;
+    border-left: 0;
+  }
+
+  .frame .sis-ai-suite-btn .frame-suite__label {
+    display: none;
+  }
+
+  .frame .ai-start__tile {
+    flex: 1 1 100%;
+  }
+}
+
+/* Teacher Gradebook (/sections/:id/gradebook) — Option A spreadsheet grid on L24 tokens only */
+.frame .sis-gradebook-controls {
+  align-items: flex-end;
+}
+
+.frame .sis-gradebook-period-form {
+  flex: 1 1 18rem;
+}
+
+.frame .sis-gradebook-status-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.frame .sis-gradebook-notice {
+  margin-bottom: var(--space-3);
+}
+
+.frame .sis-gradebook-panel {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.frame .sis-gradebook-workspace {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+  max-width: 100%;
+}
+
+.frame .sis-gradebook-subbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--ui-box-border);
+  border-radius: 0;
+  background: var(--ui-page-alt);
+}
+
+.frame .sis-gradebook-add-box {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.frame .sis-gradebook-add-trigger {
+  list-style: none;
+  cursor: pointer;
+}
+
+.frame .sis-gradebook-add-trigger::-webkit-details-marker {
+  display: none;
+}
+
+.frame .sis-gradebook-add-body {
+  margin-top: var(--space-2);
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--ui-line);
+}
+
+.frame .sis-gradebook-weights-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--ui-quiet);
+  font-size: var(--type-small);
+}
+
+.frame .sis-gradebook-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin: 0;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.frame .sis-gradebook-actionbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--ui-box-border);
+  border-radius: 0;
+  background: var(--ui-box);
+}
+
+.frame .sis-gradebook-actionbar__left {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.frame .sis-gradebook-dirty[hidden] {
+  display: none;
+}
+
+.frame .sis-gradebook-save--dirty {
+  outline: 2px solid var(--ui-orange);
+  outline-offset: 2px;
+}
+
+.frame .sis-gradebook-scroll {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--ui-box-border);
+  border-radius: 0;
+  background: var(--ui-box);
+  /* Assignment columns size against the grid's own width (cqi), not the viewport,
+     so they track the sidebar and AI pane as well as the screen. */
+  container-type: inline-size;
+}
+
+.frame .sis-gradebook-table {
+  --sis-gb-student-w: 12rem;
+  /* Narrow screens keep columns compact; wide ones give the status dropdown room for its label. */
+  --sis-gb-col-w: clamp(9rem, 12cqi, 13rem);
+  width: max-content;
+  min-width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: var(--type-body);
+}
+
+.frame .sis-gradebook-table th,
+.frame .sis-gradebook-table td {
+  padding: var(--space-2);
+  border-right: 1px solid var(--ui-line);
+  border-bottom: 1px solid var(--ui-line);
+  vertical-align: middle;
+  text-align: left;
+  background: var(--ui-box);
+}
+
+.frame .sis-gradebook-table thead th {
+  background: var(--ui-page-alt);
+  color: var(--ui-strong);
+  font-size: var(--type-small);
+  font-weight: var(--type-semibold);
+  vertical-align: bottom;
+}
+
+.frame .sis-gradebook-col-student {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  box-sizing: border-box;
+  min-width: var(--sis-gb-student-w);
+  width: var(--sis-gb-student-w);
+  max-width: var(--sis-gb-student-w);
+}
+
+.frame .sis-gradebook-col-grade {
+  position: sticky;
+  left: var(--sis-gb-student-w);
+  z-index: 2;
+  box-sizing: border-box;
+  min-width: 7.5rem;
+  width: auto;
+  border-right: 2px solid var(--ui-box-border);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.frame .sis-gradebook-table thead .sis-gradebook-col-student,
+.frame .sis-gradebook-table thead .sis-gradebook-col-grade {
+  z-index: 3;
+}
+
+.frame .sis-gradebook-table td.sis-gradebook-col-grade {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.frame .sis-gradebook-student-cell {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.frame .sis-gradebook-student-link {
+  color: var(--accent-link);
+  font-weight: var(--type-semibold);
+  text-decoration: none;
+}
+
+.frame .sis-gradebook-student-link:hover {
+  text-decoration: underline;
+}
+
+.frame .sis-gradebook-student-name {
+  color: var(--ui-strong);
+  font-weight: var(--type-semibold);
+}
+
+.frame .sis-grade-pill {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--space-1);
+  padding: 2px var(--space-2);
+  border-radius: 0;
+  font-size: var(--type-small);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.frame .sis-grade-pill--high {
+  background: var(--ui-green-surface);
+  color: var(--ui-green-text);
+}
+
+.frame .sis-grade-pill--mid {
+  background: var(--ui-orange-surface);
+  color: var(--ui-orange-text);
+}
+
+.frame .sis-grade-pill--low {
+  background: var(--ui-red-surface);
+  color: var(--ui-red-text);
+}
+
+.frame .sis-grade-pill--empty {
+  background: var(--ui-page-alt);
+  color: var(--ui-quiet);
+}
+
+.frame .sis-gradebook-override-tag {
+  display: inline-block;
+  margin-left: var(--space-1);
+  padding: 1px var(--space-1);
+  border-radius: 0;
+  background: var(--accent);
+  color: var(--ui-on-color);
+  font-size: var(--type-caps);
+  font-weight: var(--type-semibold);
+  vertical-align: middle;
+}
+
+.frame .sis-gradebook-col-item {
+  min-width: var(--sis-gb-col-w);
+}
+
+.frame .sis-gradebook-item-head {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.frame .sis-gradebook-item-head__title {
+  color: var(--ui-strong);
+  font-weight: var(--type-semibold);
+  line-height: 1.25;
+}
+
+.frame .sis-gradebook-item-head__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--ui-quiet);
+  font-weight: var(--type-regular);
+  font-variant-numeric: tabular-nums;
+}
+
+.frame .sis-gradebook-cat-badge {
+  display: inline-block;
+  padding: 0 var(--space-1);
+  border-radius: 0;
+  background: var(--accent);
+  color: var(--ui-on-color);
+  font-size: var(--type-caps);
+  font-weight: var(--type-semibold);
+}
+
+.frame .sis-gradebook-cell {
+  min-width: var(--sis-gb-col-w);
+}
+
+.frame .sis-gradebook-cell[data-status="missing"] {
+  background: var(--ui-red-surface);
+}
+
+.frame .sis-gradebook-cell[data-status="excused"] {
+  background: var(--ui-blue-grey-surface);
+}
+
+.frame .sis-gradebook-cell[data-status="late"] {
+  background: var(--ui-orange-surface);
+}
+
+.frame .sis-gradebook-cell-wrap {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+/* Score box: as wide as the column's points need (--sis-gb-score-ch is set per column from
+   points possible, with a digit to spare for extra credit), and growing as the teacher types
+   where the browser supports field-sizing. */
+.frame .sis-gradebook-score-input {
+  --sis-gb-score-w: calc(var(--sis-gb-score-ch, 4) * 1ch + 2 * var(--space-1) + 2px);
+  flex: none;
+  width: var(--sis-gb-score-w);
+  min-width: var(--sis-gb-score-w);
+  max-width: calc(7ch + 2 * var(--space-1) + 2px);
+  padding-inline: var(--space-1);
+  border-radius: 0;
+  font-size: var(--type-small);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+@supports (field-sizing: content) {
+  .frame .sis-gradebook-score-input {
+    field-sizing: content;
+    width: auto;
+  }
+}
+
+/* Status dropdown: takes whatever the column has left, so it shows the full label when there
+   is room and truncates to its code (✓ / M / EX / L) when there is not. Keeps room for the arrow.
+   width: 0 stops its longest option from setting the column width; the cell's min-width does. */
+.frame .sis-gradebook-status-select {
+  flex: 1 1 0;
+  width: 0;
+  min-width: 4.25rem;
+  max-width: 12.5rem;
+  padding: 0 1.25rem 0 var(--space-1);
+  background-position: right 12px center, right 7px center;
+  border-radius: 0;
+  font-size: var(--type-small);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.frame .sis-gradebook-cell[data-status="missing"] .sis-gradebook-status-select {
+  border-color: var(--ui-red);
+  color: var(--ui-red-text);
+  font-weight: var(--type-semibold);
+}
+
+.frame .sis-gradebook-cell[data-status="excused"] .sis-gradebook-status-select {
+  border-color: var(--ui-blue-grey);
+  color: var(--ui-blue-grey-text);
+  font-weight: var(--type-semibold);
+}
+
+.frame .sis-gradebook-cell[data-status="late"] .sis-gradebook-status-select {
+  border-color: var(--ui-orange);
+  color: var(--ui-orange-text);
+  font-weight: var(--type-semibold);
+}
+
+.frame .sis-gradebook-empty-cell {
+  color: var(--ui-quiet);
+  font-size: var(--type-small);
+}
+
+.frame .sis-gradebook-points-input {
+  width: 6rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.frame .sis-gradebook-override-input {
+  width: 5.5rem;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.frame .sis-gradebook-letter-input {
+  width: 4.5rem;
+  text-transform: uppercase;
+}
+
+.frame .sis-gradebook-citizenship-select {
+  width: auto;
+  min-width: 9.5rem;
+}
+
+.frame .sis-gradebook-comment-input {
+  min-width: 12rem;
+}
+
+.frame .sis-gradebook-manage-items {
+  border: 1px solid var(--ui-box-border);
+  border-radius: 0;
+  background: var(--ui-box);
+}
+
+.frame .sis-gradebook-manage-items__summary {
+  padding: var(--space-2) var(--space-3);
+  color: var(--ui-strong);
+  font-size: var(--type-body);
+  font-weight: var(--type-semibold);
+  cursor: pointer;
+}
+
+.frame .sis-gradebook-manage-items__summary:hover {
+  background: var(--ui-page-alt);
+}
+
+.frame .sis-gradebook-manage-items__body {
+  padding: 0 var(--space-3) var(--space-3);
+}
+
+@media (max-width: 640px) {
+  .frame .sis-gradebook-table {
+    --sis-gb-student-w: 8.5rem;
+  }
+
+  .frame .sis-gradebook-col-grade {
+    position: static;
+    left: auto;
+    min-width: 6rem;
+    width: auto;
+  }
+
+  .frame .sis-gradebook-actionbar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .frame .sis-gradebook-save {
+    width: 100%;
+    min-height: 44px;
+  }
+}
+
+/* Student Transcript: solid-color KPI tiles, 8-area MMC progress grid, and course history. */
+.frame .sis-transcript-kpis {
+  margin-bottom: var(--space-4);
+}
+
+.frame .sis-transcript-tile--compact-value .app-stat__value {
+  color: var(--ui-on-color);
+  font-size: var(--type-heading);
+  font-weight: var(--type-semilight);
+  line-height: 1.2;
+  overflow-wrap: break-word;
+}
+
+.frame .sis-transcript-toolbar {
+  margin-bottom: var(--space-4);
+}
+
+.frame .sis-transcript-meta {
+  margin-bottom: 0;
+}
+
+.frame .sis-transcript-notice {
+  margin-bottom: var(--space-4);
+}
+
+.frame .sis-transcript-drawer {
+  margin-bottom: var(--space-4);
+  border: 1px solid var(--ui-box-border);
+  border-radius: 0;
+  background: var(--ui-box);
+}
+
+.frame .sis-transcript-drawer__summary {
+  padding: var(--space-2) var(--space-3);
+  color: var(--ui-strong);
+  font-size: var(--type-body);
+  font-weight: var(--type-semibold);
+  cursor: pointer;
+}
+
+.frame .sis-transcript-drawer__summary:hover {
+  background: var(--ui-page-alt);
+}
+
+.frame .sis-transcript-drawer__body {
+  padding: 0 var(--space-3) var(--space-3);
+}
+
+.frame .sis-transcript-form-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(12rem, 100%), 1fr));
+  gap: var(--space-2) var(--space-3);
+}
+
+.frame .sis-transcript-field--wide {
+  grid-column: span 2;
+}
+
+.frame .sis-transcript-section {
+  margin-bottom: var(--space-5);
+}
+
+.frame .sis-transcript-section__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin-bottom: var(--space-3);
+  padding-bottom: var(--space-2);
+  border-bottom: 1px solid var(--ui-line);
+}
+
+.frame .sis-transcript-section__title {
+  margin: 0;
+  color: var(--ui-strong);
+  font-size: var(--type-subheading);
+  font-weight: var(--type-semibold);
+}
+
+.frame .sis-transcript-section__sub {
+  color: var(--ui-quiet);
+  font-size: var(--type-small);
+  font-variant-numeric: tabular-nums;
+}
+
+.frame .sis-mmc-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(22rem, 100%), 1fr));
+  gap: var(--space-3);
+}
+
+.frame .sis-mmc-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid var(--ui-box-border);
+  border-radius: 0;
+  background: var(--ui-box);
+  min-width: 0;
+}
+
+.frame .sis-mmc-card__head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.frame .sis-mmc-card__title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.frame .sis-mmc-card__title {
+  margin: 0;
+  color: var(--ui-strong);
+  font-size: var(--type-body);
+  font-weight: var(--type-semibold);
+}
+
+.frame .sis-mmc-card__badges {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+.frame .sis-mmc-badge {
+  display: inline-block;
+  padding: 2px var(--space-2);
+  border-radius: 0;
+  font-size: var(--type-small);
+  font-weight: var(--type-semibold);
+  white-space: nowrap;
+}
+
+.frame .sis-mmc-badge--met {
+  background: var(--ui-green);
+  color: var(--ui-on-color);
+}
+
+.frame .sis-mmc-badge--progress {
+  background: var(--ui-blue-surface);
+  color: var(--ui-blue-text);
+}
+
+.frame .sis-mmc-badge--pc {
+  background: var(--ui-indigo);
+  color: var(--ui-on-color);
+}
+
+.frame .sis-mmc-card__credits {
+  color: var(--ui-text);
+  font-size: var(--type-small);
+  font-variant-numeric: tabular-nums;
+}
+
+.frame .sis-mmc-card__remaining {
+  color: var(--ui-quiet);
+}
+
+.frame .sis-mmc-bar {
+  height: 0.5rem;
+  width: 100%;
+  border-radius: 0;
+  background: var(--ui-page-alt);
+  overflow: hidden;
+}
+
+.frame .sis-mmc-bar__fill {
+  height: 100%;
+  border-radius: 0;
+  background: var(--ui-blue);
+}
+
+.frame .sis-mmc-bar__fill--met {
+  background: var(--ui-green);
+}
+
+.frame .sis-mmc-pc-note {
+  margin: 0;
+  color: var(--ui-text);
+  font-size: var(--type-small);
+}
+
+.frame .sis-mmc-pc-drawer {
+  margin-top: auto;
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--ui-line);
+}
+
+.frame .sis-mmc-pc-drawer__summary {
+  color: var(--accent-link);
+  font-size: var(--type-small);
+  font-weight: var(--type-semibold);
+  cursor: pointer;
+}
+
+.frame .sis-mmc-pc-drawer__body {
+  margin-top: var(--space-2);
+}
+
+.frame .sis-mmc-pc-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
+  gap: var(--space-2);
+}
+
+.frame .sis-mmc-pc-remove {
+  margin-top: var(--space-2);
+}
+
+.frame .sis-transcript-term {
+  margin-bottom: var(--space-4);
+  border: 1px solid var(--ui-box-border);
+  border-radius: 0;
+  background: var(--ui-box);
+}
+
+.frame .sis-transcript-term__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--ui-line);
+  background: var(--ui-page-alt);
+}
+
+.frame .sis-transcript-term__title {
+  margin: 0;
+  color: var(--ui-strong);
+  font-size: var(--type-body);
+  font-weight: var(--type-semibold);
+}
+
+.frame .sis-transcript-term__school {
+  color: var(--ui-quiet);
+  font-size: var(--type-small);
+}
+
+.frame .sis-transcript-term__totals {
+  color: var(--ui-strong);
+  font-size: var(--type-small);
+  font-weight: var(--type-semibold);
+  font-variant-numeric: tabular-nums;
+}
+
+.frame .sis-transcript-table .sis-transcript-num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.frame .sis-transcript-notes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  align-items: center;
+}
+
+.frame .sis-transcript-amended {
+  width: 100%;
+  color: var(--ui-orange-text);
+  font-size: var(--type-small);
+}
+
+.frame .sis-amend-drawer {
+  min-width: 0;
+}
+
+.frame .sis-amend-drawer__summary {
+  color: var(--accent-link);
+  font-size: var(--type-small);
+  font-weight: var(--type-semibold);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.frame .sis-amend-drawer__body {
+  margin-top: var(--space-2);
+  padding: var(--space-2);
+  border: 1px solid var(--ui-box-border);
+  background: var(--ui-page);
+  min-width: min(20rem, 100%);
+}
+
+.frame .sis-amend-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(6.5rem, 1fr));
+  gap: var(--space-2);
+}
+
+.frame .sis-transcript-empty {
+  padding: var(--space-3);
+  border: 1px solid var(--ui-box-border);
+  background: var(--ui-box);
+}
+
+@media (max-width: 640px) {
+  .frame .sis-transcript-field--wide {
+    grid-column: span 1;
+  }
+
+  .frame .sis-transcript-table .sis-transcript-num {
+    text-align: left;
+    white-space: normal;
+  }
+
+  .frame .sis-amend-drawer__body {
+    min-width: 0;
+    max-width: 100%;
+  }
+}
+
+/* Shared always-visible Code Key bar above tables/grids (strict L24 token-only, zero border-radius). */
+.frame .sis-code-key {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  margin-bottom: var(--space-3);
+  border: 1px solid var(--ui-box-border);
+  border-radius: 0;
+  background: var(--ui-page-alt);
+  color: var(--ui-text);
+  font-size: var(--type-small);
+  line-height: 1.4;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.frame .sis-gradebook-workspace .sis-code-key {
+  margin-bottom: 0;
+}
+
+.frame .sis-code-key__label {
+  flex: none;
+  color: var(--ui-strong);
+  font-size: var(--type-caps);
+  font-weight: var(--type-semibold);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  padding-right: var(--space-2);
+  border-right: 1px solid var(--ui-line);
+}
+
+.frame .sis-code-key__list {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  min-width: 0;
+}
+
+.frame .sis-code-key__item {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+  max-width: 100%;
+}
+
+.frame .sis-code-key__code {
+  display: inline-block;
+  flex: none;
+  padding: 1px var(--space-1);
+  border: 1px solid var(--ui-box-border);
+  border-radius: 0;
+  background: var(--ui-box);
+  color: var(--ui-strong);
+  font-size: var(--type-small);
+  font-weight: var(--type-semibold);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.25;
+  white-space: nowrap;
+}
+
+.frame .sis-code-key__code--missing {
+  border-color: var(--ui-red);
+  background: var(--ui-red-surface);
+  color: var(--ui-red-text);
+}
+
+.frame .sis-code-key__code--excused {
+  border-color: var(--ui-blue-grey);
+  background: var(--ui-blue-grey-surface);
+  color: var(--ui-blue-grey-text);
+}
+
+.frame .sis-code-key__code--late {
+  border-color: var(--ui-orange);
+  background: var(--ui-orange-surface);
+  color: var(--ui-orange-text);
+}
+
+.frame .sis-code-key__code--present {
+  border-color: var(--ui-green);
+  background: var(--ui-green-surface);
+  color: var(--ui-green-text);
+}
+
+.frame .sis-code-key__code--tardy {
+  border-color: var(--ui-orange);
+  background: var(--ui-orange-surface);
+  color: var(--ui-orange-text);
+}
+
+.frame .sis-code-key__code--absent {
+  border-color: var(--ui-red);
+  background: var(--ui-red-surface);
+  color: var(--ui-red-text);
+}
+
+.frame .sis-code-key__code--pc {
+  border-color: var(--ui-indigo);
+  background: var(--ui-indigo);
+  color: var(--ui-on-color);
+}
+
+.frame .sis-code-key__meaning {
+  color: var(--ui-text);
+  overflow-wrap: anywhere;
+}
+
+.frame .sis-code-key__note {
+  color: var(--ui-quiet);
+  font-variant-numeric: tabular-nums;
+  padding-left: var(--space-2);
+  border-left: 1px solid var(--ui-line);
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 640px) {
+  .frame .sis-code-key {
+    align-items: flex-start;
+    gap: var(--space-1) var(--space-2);
+    padding: var(--space-2);
+  }
+
+  .frame .sis-code-key__label {
+    width: 100%;
+    padding-right: 0;
+    border-right: 0;
+  }
+
+  .frame .sis-code-key__note {
+    width: 100%;
+    padding-left: 0;
+    border-left: 0;
+    padding-top: var(--space-1);
+    border-top: 1px solid var(--ui-line);
+  }
+}
+
+/* District webhooks */
+.frame .sis-webhook-secret-callout {
+  padding: var(--space-3);
+  border: 2px solid var(--accent);
+  background: var(--ui-page-alt);
+}
+
+.frame .sis-webhook-secret-callout__title {
+  margin: 0 0 var(--space-1);
+}
+
+.frame .sis-webhook-secret-callout__code {
+  margin: var(--space-2) 0 0;
+  padding: var(--space-2);
+  border: 1px solid var(--ui-box-border);
+  background: var(--ui-surface);
+  overflow-wrap: anywhere;
+  font-size: var(--type-small);
+}
+
+.frame .sis-webhook-events {
+  border: 1px solid var(--ui-box-border);
+  padding: var(--space-2) var(--space-3);
+  margin: 0;
+}
+
+.frame .sis-webhook-events__grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  margin-top: var(--space-1);
+}
+
+.frame .sis-webhook-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.frame .sis-webhook-card {
+  border: 1px solid var(--ui-box-border);
+  padding: var(--space-3);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.frame .sis-webhook-card__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+/* ParentPortal & StudentPortal portals */
+.frame .sis-portal-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+  margin-bottom: var(--space-3);
+}
+
+.frame .sis-portal-header__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  color: var(--ui-quiet);
+  font-size: var(--type-small);
+}
+
+.frame .sis-portal-children {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-bottom: var(--space-3);
+}
+
+.frame .sis-portal-child {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--ui-box-border);
+  border-radius: 0;
+  background: var(--ui-page-alt);
+  color: var(--ui-text);
+  text-decoration: none;
+  max-width: 100%;
+  min-width: 0;
+}
+
+.frame .sis-portal-child:hover {
+  border-color: var(--accent);
+}
+
+.frame .sis-portal-child--active,
+.frame .sis-portal-child--active:hover,
+.frame .sis-portal-child--active:visited {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--ui-on-color);
+}
+
+.frame .sis-portal-child--locked {
+  border-style: dashed;
+}
+
+.frame .sis-portal-child__name {
+  font-weight: var(--type-semibold);
+  font-size: var(--type-body);
+  overflow-wrap: anywhere;
+}
+
+.frame .sis-portal-child__sub {
+  font-size: var(--type-small);
+  opacity: 0.88;
+  overflow-wrap: anywhere;
+}
+
+.frame .sis-portal-panel-wrap {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.frame .sis-portal-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.frame .sis-portal-section__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+}
+
+.frame .sis-portal-section__title {
+  margin: 0;
+  font-size: var(--type-heading);
+  font-weight: var(--type-semilight);
+  color: var(--ui-strong);
+}
+
+.frame .sis-portal-section__sub {
+  margin: var(--space-1) 0 0;
+  font-size: var(--type-small);
+  color: var(--ui-quiet);
+}
+
+.frame .sis-portal-kpis {
+  margin-bottom: var(--space-1);
+}
+
+/* Portal Overview: big 12-step class grade tiles (Green -> Orange -> Red, all >= 4.7:1 on white) */
+.frame .sis-portal-grade-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(12.25rem, 1fr));
+  gap: var(--tile-gap);
+  perspective: 700px;
+}
+
+.frame .sis-portal-grade-tile,
+.frame .sis-portal-grade-tile:visited,
+.frame .sis-portal-grade-tile:hover {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  min-height: 12.25rem;
+  padding: 12px 16px 14px;
+  border-radius: 0;
+  --accent-link: var(--ui-on-color);
+  color: var(--ui-on-color);
+  text-decoration: none;
+  min-width: 0;
+  overflow: hidden;
+}
+
+/* Darken only the tile fill on hover (never CSS filter, which dims #FFFFFF text below WCAG AA). */
+.frame .sis-portal-grade-tile[data-tile]:hover {
+  filter: none;
+  background-image: linear-gradient(rgba(0, 0, 0, 0.14), rgba(0, 0, 0, 0.14));
+}
+
+.frame .sis-portal-grade-tile:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.frame .sis-portal-grade-tile__top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-2);
+  min-width: 0;
+}
+
+.frame .sis-portal-grade-tile__letter {
+  font-size: 4.25rem;
+  font-weight: var(--type-light, 300);
+  line-height: 0.95;
+  letter-spacing: -0.02em;
+}
+
+.frame .sis-portal-grade-tile__letter--compact {
+  font-size: 2.75rem;
+  line-height: 1.05;
+}
+
+.frame .sis-portal-grade-tile__right {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--space-1);
+  padding-top: 4px;
+  text-align: right;
+  min-width: 0;
+}
+
+.frame .sis-portal-grade-tile__pct {
+  font-size: var(--type-small);
+  font-weight: var(--type-semibold);
+  line-height: 1.25;
+}
+
+.frame .sis-portal-grade-tile__missing {
+  display: inline-block;
+  padding: 2px 6px;
+  background: rgba(0, 0, 0, 0.28);
+  font-size: 0.75rem;
+  font-weight: var(--type-semibold);
+  line-height: 1.2;
+}
+
+.frame .sis-portal-grade-tile__bottom {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin-top: auto;
+  padding-top: var(--space-3);
+}
+
+.frame .sis-portal-grade-tile__course {
+  font-size: var(--type-body);
+  font-weight: var(--type-semibold);
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.frame .sis-portal-grade-tile__meta {
+  font-size: var(--type-small);
+  font-weight: var(--type-regular, 400);
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.frame .sis-portal-grade-tile--grade-a       { background: #1A6B3C; }
+.frame .sis-portal-grade-tile--grade-a-minus { background: #247338; }
+.frame .sis-portal-grade-tile--grade-b-plus  { background: #367A2C; }
+.frame .sis-portal-grade-tile--grade-b       { background: #4F7B20; }
+.frame .sis-portal-grade-tile--grade-b-minus { background: #6E7714; }
+.frame .sis-portal-grade-tile--grade-c-plus  { background: #936A05; }
+.frame .sis-portal-grade-tile--grade-c       { background: #B35900; }
+.frame .sis-portal-grade-tile--grade-c-minus { background: #BE4D0B; }
+.frame .sis-portal-grade-tile--grade-d-plus  { background: #C43E1C; }
+.frame .sis-portal-grade-tile--grade-d       { background: #CF2F14; }
+.frame .sis-portal-grade-tile--grade-d-minus { background: #DA200B; }
+.frame .sis-portal-grade-tile--grade-e       { background: #E51400; }
+.frame .sis-portal-grade-tile--grade-pass    { background: #077568; }
+.frame .sis-portal-grade-tile--grade-none    { background: #647687; }
+
+@media (forced-colors: active) {
+  .frame .sis-portal-grade-tile {
+    border: 1px solid CanvasText;
+  }
+
+  .frame .sis-portal-grade-tile__missing {
+    border: 1px solid CanvasText;
+    background: transparent;
+  }
+}
+
+body.a11y-contrast.frame .sis-portal-grade-tile,
+body.a11y-contrast.frame .sis-portal-grade-tile:visited,
+body.a11y-contrast.frame .sis-portal-grade-tile:hover {
+  border: 2px solid var(--a11y-contrast-accent);
+  background: var(--a11y-contrast-bg);
+  background-image: none;
+  filter: none;
+  color: var(--a11y-contrast-accent);
+}
+
+body.a11y-contrast.frame .sis-portal-grade-tile__missing {
+  border: 1px solid var(--a11y-contrast-accent);
+  background: transparent;
+}
+
+.frame .sis-portal-split {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.frame .sis-portal-panel {
+  border: 1px solid var(--ui-box-border);
+  border-radius: 0;
+  background: var(--ui-box);
+  padding: var(--space-3);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.frame .sis-portal-panel__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.frame .sis-portal-panel__title {
+  margin: 0;
+  font-size: var(--type-body);
+  font-weight: var(--type-semibold);
+  color: var(--ui-strong);
+}
+
+.frame .sis-portal-panel__sub {
+  margin: var(--space-1) 0 0;
+  font-size: var(--type-small);
+  color: var(--ui-quiet);
+}
+
+.frame .sis-portal-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+  padding: var(--space-3);
+  border: 1px solid var(--accent);
+  border-left: 4px solid var(--accent);
+  border-radius: 0;
+  background: var(--ui-page-alt);
+  color: var(--ui-text);
+  font-size: var(--type-small);
+}
+
+.frame .sis-portal-lock {
+  padding: var(--space-4);
+  border: 1px dashed var(--accent);
+  border-left: 4px solid var(--accent);
+  border-radius: 0;
+  background: var(--ui-page-alt);
+}
+
+.frame .sis-portal-lock__title {
+  margin: 0 0 var(--space-2);
+  font-size: var(--type-heading);
+  font-weight: var(--type-semilight);
+  color: var(--ui-strong);
+}
+
+.frame .sis-portal-lock__body {
+  margin: 0;
+  color: var(--ui-text);
+  max-width: 65ch;
+}
+
+.frame .sis-portal-course-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.frame .sis-portal-course-card {
+  border: 1px solid var(--ui-box-border);
+  border-radius: 0;
+  background: var(--ui-box);
+  padding: var(--space-3);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+  scroll-margin-top: calc(var(--frame-bar-height, 30px) + var(--space-4));
+}
+
+.frame .sis-portal-course-card__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.frame .sis-portal-course-card__title {
+  margin: 0;
+  font-size: var(--type-body);
+  font-weight: var(--type-semibold);
+  color: var(--ui-strong);
+}
+
+.frame .sis-portal-course-card__meta {
+  margin: 2px 0 0;
+  font-size: var(--type-small);
+  color: var(--ui-quiet);
+}
+
+.frame .sis-portal-course-card__grade {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.frame .sis-portal-course-card__comment {
+  margin: 0;
+  font-size: var(--type-small);
+  color: var(--ui-text);
+}
+
+.frame .sis-portal-meeting-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.frame .sis-portal-subsection {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.frame .sis-portal-address-box {
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--ui-line);
+  border-radius: 0;
+  background: var(--ui-page-alt);
+}
+
+.frame .sis-portal-address-box__label {
+  font-size: var(--type-small);
+  font-weight: var(--type-semibold);
+  color: var(--ui-quiet);
+}
+
+.frame .sis-portal-address-box__value {
+  margin: var(--space-1) 0 0;
+  color: var(--ui-strong);
+  overflow-wrap: anywhere;
+}
+
+.frame .sis-portal-pending-strip,
+.frame .sis-portal-request-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--ui-line);
+  border-radius: 0;
+  background: var(--ui-page-alt);
+  font-size: var(--type-small);
+}
+
+.frame .sis-portal-request-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.frame .sis-portal-form-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: var(--space-2) var(--space-3);
+}
+
+.frame .sis-portal-field--wide {
+  grid-column: 1 / -1;
+}
+
+.frame .sis-portal-quiet-note {
+  margin: 0;
+  font-size: var(--type-small);
+  color: var(--ui-quiet);
+}
+
+.frame .sis-portal-fieldset {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.frame .sis-portal-fieldset legend {
+  margin-bottom: var(--space-1);
+}
+
+.frame .sis-portal-radio-group {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+  gap: var(--space-2);
+}
+
+.frame .sis-portal-radio-option {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--space-2);
+  border: 1px solid var(--ui-box-border);
+  border-radius: 0;
+  background: var(--ui-page-alt);
+  cursor: pointer;
+}
+
+.frame .sis-portal-radio-option:has(input:checked) {
+  border-color: var(--accent);
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+.frame .sis-portal-radio-option__label {
+  font-size: var(--type-small);
+  font-weight: var(--type-semibold);
+  color: var(--ui-strong);
+}
+
+.frame .sis-portal-radio-option__value {
+  font-size: var(--type-small);
+  color: var(--ui-quiet);
+  overflow-wrap: anywhere;
+}
+
+.frame .sis-portal-prefs-table th.sis-portal-prefs-table__chan,
+.frame .sis-portal-prefs-table td.sis-portal-prefs-table__chan {
+  text-align: center;
+  width: 4.5rem;
+}
+
+.frame .sis-portal-prefs-row__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.frame .sis-portal-period-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-3);
+  padding: var(--space-2);
+  border: 1px solid var(--ui-line);
+  border-radius: 0;
+  background: var(--ui-page-alt);
+}
+
+@media (max-width: 599px) {
+  .frame .sis-portal-grade-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .frame .sis-portal-grade-tile,
+  .frame .sis-portal-grade-tile:visited,
+  .frame .sis-portal-grade-tile:hover {
+    min-height: 165px;
+    padding: 10px 12px 12px;
+  }
+
+  .frame .sis-portal-grade-tile__letter {
+    font-size: 3.25rem;
+  }
+
+  .frame .sis-portal-grade-tile__letter--compact {
+    font-size: 2.15rem;
+  }
+}
+
+@media (max-width: 600px) {
+  .frame .sis-portal-child {
+    width: 100%;
+  }
+
+  .frame .sis-portal-panel,
+  .frame .sis-portal-course-card {
+    padding: var(--space-2);
+  }
+}
+
+/* Sign-in ParentPortal carve-out & claim page */
+.frame .sis-sign-in__family {
+  margin: var(--space-2) 0 0;
+}
+
+.frame .sis-sign-in__claim {
+  margin: var(--space-3) 0 0;
+  font-size: var(--type-small);
+}
+
+.frame .sis-claim-card {
+  max-width: 38rem;
+}
+
+.frame .sis-claim-card__intro {
+  margin: 0 0 var(--space-3);
+  color: var(--ui-text);
+}
+
+.frame .sis-claim-card__code-input {
+  max-width: 16rem;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.frame .sis-claim-card__back {
+  margin: var(--space-3) 0 0;
+  font-size: var(--type-small);
+}
+
+/* Student profile ParentPortal invite callout & account linking */
+.frame .sis-invite-callout {
+  margin-bottom: var(--space-3);
+  padding: var(--space-3);
+  border: 2px solid var(--accent);
+  border-radius: 0;
+  background: var(--ui-page-alt);
+}
+
+.frame .sis-invite-callout__title {
+  margin: 0 0 var(--space-1);
+  font-size: var(--type-subheading);
+  font-weight: var(--type-semibold);
+  color: var(--ui-strong);
+}
+
+.frame .sis-invite-callout__details {
+  margin-top: var(--space-2);
+}
+
+.frame .sis-invite-callout__url {
+  overflow-wrap: anywhere;
+  font-size: var(--type-small);
+}
+
+.frame .sis-invite-callout__code {
+  display: inline-block;
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--ui-box-border);
+  border-radius: 0;
+  background: var(--ui-box);
+  color: var(--ui-strong);
+  font-size: var(--type-subheading);
+  font-weight: var(--type-semibold);
+  letter-spacing: 0.1em;
+}
+
+.frame .sis-guardian-portal-cell {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.frame .sis-student-account-form {
+  margin-top: var(--space-3);
+}
+
+/* Registrar Residency Change Request queue */
+.frame .sis-residency-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.frame .sis-residency-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  border: 1px solid var(--ui-box-border);
+  border-radius: 0;
+  background: var(--ui-box);
+}
+
+.frame .sis-residency-card__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.frame .sis-residency-card__title {
+  margin: 0;
+  font-size: var(--type-subheading);
+  font-weight: var(--type-semibold);
+}
+
+.frame .sis-residency-card__addresses {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  gap: var(--space-2);
+}
+
+.frame .sis-residency-card__decisions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+  gap: var(--space-3);
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--ui-line);
+}
+
+.frame .sis-residency-decision-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-2);
+}
+
+.frame .sis-residency-decision-form .app-field {
+  flex: 1 1 12rem;
+}
+
+/* Staff /outreach workspace */
+.frame .sis-outreach-kpis {
+  margin-bottom: var(--space-3);
+}
+
+.frame .sis-outreach-notice {
+  margin-bottom: var(--space-3);
+}
+
+.frame .sis-outreach-fieldset {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--ui-line);
+  border-radius: 0;
+  background: var(--ui-page-alt);
+}
+
+.frame .sis-outreach-check-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  margin-top: var(--space-1);
+}
+
+.frame .sis-outreach-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  margin-top: var(--space-1);
+}
+
+.frame .sis-outreach-emergency-banner {
+  border-radius: 0;
+}
+
+.frame .sis-outreach-emergency-banner__title {
+  margin: 0 0 var(--space-2);
+}
+
+.frame .sis-outreach-estimate {
+  margin: 0;
+  color: var(--ui-strong);
+  font-weight: var(--type-semibold);
+}
+
+.frame .sis-outreach-routing-note {
+  margin-bottom: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--ui-line);
+  border-radius: 0;
+  background: var(--ui-page-alt);
+  font-size: var(--type-small);
+}
+
+.frame .sis-outreach-student-search {
+  margin-bottom: var(--space-3);
+}
+
+.frame .sis-outreach-status-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin-bottom: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--ui-box-border);
+  border-radius: 0;
+  background: var(--ui-box);
+}
+
+.frame .sis-outreach-status-strip__body {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.frame .sis-outreach-rule-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.frame .sis-outreach-rule-card {
+  padding: var(--space-3);
+  border: 1px solid var(--ui-box-border);
+  border-radius: 0;
+  background: var(--ui-box);
+}
+
+.frame .sis-outreach-rule-card .sis-toolbar {
+  margin-bottom: 0;
+}
+
+.frame .sis-outreach-rule-card__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-bottom: var(--space-1);
+}
+
+.frame .sis-outreach-edit-details {
+  margin-top: var(--space-2);
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--ui-line);
+}
+
+.frame .sis-outreach-edit-details summary {
+  cursor: pointer;
+  color: var(--accent-link);
+  font-weight: var(--type-semibold);
+}
+
+.frame .sis-outreach-edit-details[open] summary {
+  margin-bottom: var(--space-2);
+}
+
+.frame .sis-outreach-token-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  margin-bottom: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--ui-line);
+  border-radius: 0;
+  background: var(--ui-page-alt);
+  font-size: var(--type-small);
+}
+
+.frame .sis-outreach-token-item {
+  white-space: nowrap;
+}
+
+.frame .sis-outreach-transcript {
+  margin: var(--space-2) 0;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--ui-line);
+  border-radius: 0;
+  background: var(--ui-page-alt);
+  font-size: var(--type-small);
+}
+
+.frame .sis-outreach-transcript ul {
+  margin: var(--space-1) 0 0;
+  padding-left: var(--space-4);
+}
+
+.frame .sis-outreach-sim-section {
+  margin-top: var(--space-3);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--ui-line);
+}
+
+.frame .sis-outreach-sim-section h3 {
+  margin: 0 0 var(--space-2);
+  font-size: var(--type-subheading);
+  font-weight: var(--type-semibold);
+}
+
+.frame .sis-outreach-gather-speech {
+  margin-top: var(--space-2);
+}
+
+.frame .sis-outreach-sim-row--selected {
+  background: var(--accent-selected);
+}
+
+.frame .sis-outreach-excuse-list {
+  margin: 0;
+  padding-left: var(--space-4);
+}
+
+
+/* Special education desk and IEP & 504 workspace. Deep Purple accent; tokens only, square corners. */
+.frame .sis-sped-kpis {
+  margin-bottom: var(--space-4);
+}
+
+.frame .sis-sped-tile--compact-value .app-stat__value {
+  color: var(--ui-on-color);
+  font-size: var(--type-heading);
+  font-weight: var(--type-semilight);
+  line-height: 1.2;
+  overflow-wrap: break-word;
+}
+
+.frame .sis-sped-toolbar {
+  align-items: flex-end;
+}
+
+.frame .sis-sped-panel {
+  min-width: 0;
+}
+
+.frame .sis-sped-list .admin-list__table {
+  min-width: 0;
+}
+
+.frame .sis-sped-badge {
+  display: inline-block;
+  padding: 1px var(--space-2);
+  border: 0;
+  border-radius: 0;
+  background: var(--ui-deep-purple);
+  color: var(--ui-on-color);
+  font-size: var(--type-small);
+  font-weight: var(--type-semibold);
+  line-height: 1.4;
+}
+
+.frame .sis-sped-badge--504 {
+  background: var(--ui-purple);
+  color: var(--ui-on-color);
+}
+
+.frame .sis-sped-due--overdue {
+  color: var(--ui-red-text);
+  font-weight: var(--type-semibold);
+}
+
+.frame .sis-sped-due--soon {
+  color: var(--ui-orange-text);
+  font-weight: var(--type-semibold);
+}
+
+.frame .sis-sped-due__note {
+  color: var(--ui-quiet);
+  font-size: var(--type-small);
+}
+
+.frame .sis-sped-plans {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-bottom: var(--space-3);
+}
+
+.frame .sis-sped-plan-link {
+  border-radius: 0;
+  color: var(--ui-deep-purple-text);
+}
+
+.frame .sis-sped-plan-link[aria-current="page"] {
+  background: var(--ui-deep-purple);
+  color: var(--ui-on-color);
+}
+
+.frame .sis-sped-form-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(14rem, 100%), 1fr));
+  gap: var(--space-2) var(--space-3);
+}
+
+.frame .sis-sped-field--wide {
+  grid-column: 1 / -1;
+}
+
+.frame .sis-sped-eligibility {
+  min-width: 0;
+  margin: 0;
+  padding: var(--space-3);
+  border: 1px solid var(--ui-box-border);
+  border-radius: 0;
+  border-left: 3px solid var(--ui-deep-purple);
+  background: var(--ui-page-alt);
+}
+
+.frame .sis-sped-eligibility .sis-code-key {
+  margin-bottom: var(--space-2);
+}
+
+.frame .sis-sped-accommodation-group {
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--ui-line);
+}
+
+.frame .sis-sped-accommodation {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+  padding: var(--space-1) 0;
+}
+
+.frame .sis-sped-accommodation .sis-field__note {
+  flex: 1 1 14rem;
+  margin: 0;
+}
+
+.frame .sis-sped-accommodation__setting {
+  flex: 0 1 12rem;
+}
+
+.frame .sis-sped-goal {
+  padding: var(--space-3) 0;
+  border-top: 1px solid var(--ui-line);
+}
+
+.frame .sis-sped-goal:first-of-type {
+  border-top: 0;
+}
+
+.frame .sis-sped-goal__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.frame .sis-sped-goal__head .sis-subheading {
+  margin: 0;
+  color: var(--ui-deep-purple-text);
+}
+
+.frame .sis-sped-progress-form,
+.frame .sis-sped-start-form,
+.frame .sis-sped-exit-form {
+  margin-top: var(--space-2);
+}
+
+@media (max-width: 40rem) {
+  .frame .sis-sped-field--wide {
+    grid-column: auto;
+  }
+}
+.frame .sis-import-disclosure {
+  margin: 0 0 var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--ui-box-border);
+  border-radius: 0;
+  border-left: 3px solid var(--ui-deep-purple);
+  background: var(--ui-page-alt);
+  font-size: var(--type-body);
+}
+
+.frame .sis-import-quote {
+  margin: 0 0 var(--space-2);
+  padding-left: var(--space-3);
+  border-left: 3px solid var(--ui-deep-purple);
+  color: var(--ui-quiet);
+  font-size: var(--type-small);
+  overflow-wrap: anywhere;
+}
+
+.frame .sis-import-warnings {
+  margin: 0 0 var(--space-3);
+  padding: var(--space-2) var(--space-3) var(--space-2) var(--space-5);
+  border: 1px solid var(--ui-orange-text);
+  border-radius: 0;
+  color: var(--ui-orange-text);
+  font-size: var(--type-body);
+}
+
+/* The active IEP a transfer import replaces, with the confirmation the server checks. */
+.frame .sis-import-replace {
+  margin: var(--space-3) 0;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--ui-orange-text);
+  border-radius: 0;
+  font-size: var(--type-body);
+}
+
+.frame .sis-import-replace p {
+  margin: 0 0 var(--space-2);
+}
+
+/* Option A teacher badge: IEP / 504 chip beside a student's name with an inline accommodations drawer. */
+.frame .sis-plan-badge {
+  display: inline-block;
+  margin-left: var(--space-2);
+  vertical-align: middle;
+  white-space: normal;
+}
+
+.frame .sis-plan-badge__summary {
+  display: inline-flex;
+  gap: var(--space-1);
+  cursor: pointer;
+  list-style: none;
+}
+
+.frame .sis-plan-badge__summary::-webkit-details-marker {
+  display: none;
+}
+
+.frame .sis-plan-badge__summary:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.frame .sis-plan-chip {
+  display: inline-block;
+  padding: 1px var(--space-2);
+  border: 0;
+  border-radius: 0;
+  background: var(--ui-deep-purple);
+  color: var(--ui-on-color);
+  font-size: var(--type-small);
+  font-weight: var(--type-semibold);
+  line-height: 1.4;
+}
+
+.frame .sis-plan-chip--504 {
+  background: var(--ui-teal);
+}
+
+.frame .sis-plan-badge[open] .sis-plan-chip {
+  outline: 2px solid var(--ui-box-border);
+}
+
+.frame .sis-plan-drawer {
+  margin-top: var(--space-1);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--ui-box-border);
+  border-radius: 0;
+  border-left: 3px solid var(--ui-deep-purple);
+  background: var(--ui-page-alt);
+  color: var(--ui-text);
+  font-size: var(--type-small);
+  font-weight: var(--type-regular);
+  text-align: left;
+  min-width: 14rem;
+}
+
+.frame .sis-plan-drawer__plan + .sis-plan-drawer__plan {
+  margin-top: var(--space-2);
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--ui-line);
+}
+
+.frame .sis-plan-drawer__heading {
+  margin: 0 0 var(--space-1);
+  color: var(--ui-deep-purple-text);
+  font-size: var(--type-small);
+  font-weight: var(--type-semibold);
+}
+
+.frame .sis-plan-drawer__list {
+  margin: 0;
+  padding-left: var(--space-4);
+}
+
+.frame .sis-plan-drawer__detail {
+  display: block;
+  color: var(--ui-quiet);
+}
+
+.frame .sis-plan-drawer__empty,
+.frame .sis-plan-drawer__manager {
+  margin: var(--space-1) 0 0;
+  color: var(--ui-quiet);
+}
+
+/* End special education */
+
+
+/* Reports */
+.frame .report-running {
+  padding: var(--space-4) 0;
+  color: var(--ui-quiet);
+}
+
+.frame .report-run__meta {
+  margin: 0 0 var(--space-3);
+  color: var(--ui-quiet);
+  font-size: var(--type-body);
+}
+
+.frame .report-summary {
+  margin-bottom: var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  border-left: 4px solid var(--ui-line);
+  background: var(--accent-selected);
+}
+
+.frame .report-summary p {
+  margin: 0 0 var(--space-2);
+}
+
+.frame .report-summary__edited {
+  color: var(--ui-quiet);
+  font-size: var(--type-body);
+}
+
+.frame .report-cite a {
+  text-decoration: none;
+}
+
+.frame .report-flag {
+  font-weight: var(--type-semibold);
+  text-decoration: underline wavy;
+}
+
+.frame .report-flag--mismatch {
+  color: var(--ui-red-text);
+}
+
+.frame .report-block {
+  margin-bottom: var(--space-5);
+}
+
+.frame .report-block__header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-2) var(--space-3);
+  margin-bottom: var(--space-2);
+}
+
+.frame .report-block__title {
+  margin: 0;
+  font-size: var(--type-subheading);
+  font-weight: var(--type-semibold);
+}
+
+.frame .report-block__key {
+  color: var(--ui-quiet);
+  font-size: var(--type-body);
+}
+
+.frame .report-number {
+  margin: 0;
+  font-size: var(--type-heading, 2rem);
+  font-weight: var(--type-semibold);
+}
+
+.frame .report-number__hint {
+  margin: var(--space-1) 0 0;
+  color: var(--ui-quiet);
+}
+
+.frame .report-method {
+  margin-top: var(--space-5);
+}
+
+.frame .report-method__sql {
+  margin: var(--space-1) 0 var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  overflow-x: auto;
+  border: 1px solid var(--ui-line);
+  white-space: pre-wrap;
+}
+
+.frame .report-edit-block {
+  margin-bottom: var(--space-3);
+  padding-bottom: var(--space-3);
+  border-bottom: 1px solid var(--ui-line);
+}
+
+.frame .report-edit-block__bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+
+.frame .report-edit-block__actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-left: auto;
+}
+
+.frame .report-edit__add {
+  margin: var(--space-4) 0 var(--space-2);
+  font-size: var(--type-subheading);
+  font-weight: var(--type-semibold);
+}
+
+.frame .sis-lock-icon {
+  inline-size: 1em;
+  block-size: 1em;
+  vertical-align: -0.125em;
+  fill: currentColor;
+}

@@ -25,10 +25,12 @@ import org.hydrogen.core.tenant.TenantDescriptor;
 import org.hydrogen.db.migration.HydrogenMigrator;
 import org.hydrogen.db.tenancy.TenantPoolManager;
 import org.hydrogen.db.tenancy.TenantRegistry;
+import org.hydrogen.db.test.SharedSqlServer;
 import org.hydrogen.domain.audit.AccessLogEntry;
 import org.hydrogen.domain.audit.AccessLogRepository;
 import org.hydrogen.web.tenancy.DistrictRoutingFilter;
 import org.hydrogen.web.tenancy.TrustedProxyMatcher;
+import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -44,6 +46,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.core.type.filter.AnnotationTypeFilter;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Controller;
+import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.util.AntPathMatcher;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -53,9 +56,6 @@ import org.springframework.web.method.HandlerMethod;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.mvc.method.RequestMappingInfo;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
-import org.testcontainers.mssqlserver.MSSQLServerContainer;
 
 /**
  * The FERPA gate. Every route under a student-data prefix must say whether it is audited
@@ -64,19 +64,16 @@ import org.testcontainers.mssqlserver.MSSQLServerContainer;
  *
  * <p>Runs the real web stack against a real SQL Server 2022 container with two districts.
  */
-@Testcontainers
+@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 @SpringBootTest(
         classes = AccessLogRouteSweepTest.TestApp.class,
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = {"spring.flyway.enabled=false", "spring.main.banner-mode=off"})
 class AccessLogRouteSweepTest {
 
-    private static final String DB_A = "district_a";
-    private static final String DB_B = "district_b";
-
-    @Container
-    static final MSSQLServerContainer SQL_SERVER =
-            new MSSQLServerContainer("mcr.microsoft.com/mssql/server:2022-latest");
+    private static String DB_A;
+    private static String DB_B;
+    private static TenantPoolManager testPools;
 
     @Value("${local.server.port}")
     int port;
@@ -86,15 +83,20 @@ class AccessLogRouteSweepTest {
     RequestMappingHandlerMapping handlerMapping;
 
     @BeforeAll
-    static void migrateBothDistricts() throws SQLException {
-        for (String db : List.of(DB_A, DB_B)) {
-            try (Connection connection = DriverManager.getConnection(
-                            SQL_SERVER.getJdbcUrl(), SQL_SERVER.getUsername(), SQL_SERVER.getPassword());
-                    Statement statement = connection.createStatement()) {
-                statement.execute("CREATE DATABASE " + db);
-            }
-        }
+    static void migrateBothDistricts() {
+        DB_A = SharedSqlServer.createDatabase("sweep_a");
+        DB_B = SharedSqlServer.createDatabase("sweep_b");
         new HydrogenMigrator().migrateAllDistricts(List.of(district("district-a", DB_A), district("district-b", DB_B)), 2);
+    }
+
+    @AfterAll
+    static void cleanup() {
+        if (testPools != null) {
+            testPools.close();
+            testPools = null;
+        }
+        SharedSqlServer.dropDatabaseQuietly(DB_A);
+        SharedSqlServer.dropDatabaseQuietly(DB_B);
     }
 
     // ---- the route sweep ------------------------------------------------------------------------
@@ -278,7 +280,7 @@ class AccessLogRouteSweepTest {
     }
 
     private static List<Row> rows(String database, String path) throws SQLException {
-        try (Connection connection = DriverManager.getConnection(jdbcUrl(database), SQL_SERVER.getUsername(), SQL_SERVER.getPassword());
+        try (Connection connection = DriverManager.getConnection(jdbcUrl(database), SharedSqlServer.username(), SharedSqlServer.password());
                 var statement = connection.prepareStatement(
                         "SELECT user_id, district_slug, action, path, http_status FROM dbo.access_log_entries WHERE path = ?")) {
             statement.setString(1, path);
@@ -299,13 +301,12 @@ class AccessLogRouteSweepTest {
     private record Row(Long userId, String districtSlug, String action, String path, Integer httpStatus) {}
 
     private static String jdbcUrl(String database) {
-        return "jdbc:sqlserver://" + SQL_SERVER.getHost() + ":" + SQL_SERVER.getMappedPort(1433)
-                + ";databaseName=" + database + ";encrypt=true;trustServerCertificate=true";
+        return SharedSqlServer.jdbcUrl(database);
     }
 
     private static TenantDescriptor district(String slug, String database) {
         return new TenantDescriptor(slug, "District " + slug, Set.of(slug + ".test"), jdbcUrl(database), null,
-                SQL_SERVER.getUsername(), SQL_SERVER.getPassword(), null, null, TenantDescriptor.STATUS_ACTIVE);
+                SharedSqlServer.username(), SharedSqlServer.password(), null, null, TenantDescriptor.STATUS_ACTIVE);
     }
 
     /** A request mapping registry holding only the routes of {@code controllers}, built without instantiating them. */
@@ -475,7 +476,8 @@ class AccessLogRouteSweepTest {
 
         @Bean(destroyMethod = "close")
         TenantPoolManager tenantPoolManager() {
-            return new TenantPoolManager(16, 4);
+            testPools = new TenantPoolManager(16, 4);
+            return testPools;
         }
 
         @Bean

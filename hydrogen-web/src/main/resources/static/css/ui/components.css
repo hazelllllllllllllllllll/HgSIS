@@ -1,0 +1,374 @@
+/* Rules behind the Material component helpers (MaterialFieldsHelper) and the
+   MDC look for dialogs, tabs, row menus and chips. Loaded after base.css and
+   before every other app stylesheet. */
+
+/* Cards: flat white boxes with a thin gray edge, square and with no shadow. */
+.app-card {
+  border: 1px solid var(--ui-box-border);
+  border-radius: 0;
+  background: var(--ui-box);
+  box-shadow: none;
+}
+
+/* A solid card is a tile: the accent (the course or palette color) with white text
+   and no edge. Its controls turn white (controls.css). */
+.app-card--solid,
+.app-card.app-card--solid {
+  border: 0;
+  background: var(--accent);
+  color: var(--ui-on-color);
+}
+
+.app-card--solid :is(h1, h2, h3) {
+  color: inherit;
+}
+
+/* Codes people read out or copy (asset tags, SIS IDs, kiosk codes): monospaced so every
+   character is the same width and 0/O and 1/l are easy to tell apart. */
+.app-code {
+  font-family: "Roboto Mono", ui-monospace, monospace;
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--type-regular);
+  letter-spacing: 0.08em;
+}
+
+/* Code fields (mdc_code_field_tag): one box per character, each with a field's gray
+   edge. code_field.js adds --ready, lays the input over the boxes with its text
+   hidden, and fills the boxes from its value. Until then it is a plain monospaced field. */
+.app-code-field {
+  --code-box-width: 3rem;
+  --code-box-height: 3.5rem;
+  --code-box-font: 2rem;
+  --code-box-outline: var(--ui-control-border); /* 3:1, as control edges need */
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  max-width: 100%;
+}
+
+.app-code-field.app-code-field--large {
+  --code-box-width: 4rem;
+  --code-box-height: 5rem;
+  --code-box-font: 2.75rem;
+}
+
+.dark-mode .app-code-field { --code-box-outline: var(--ui-control-border); }
+
+.app-code-field__label {
+  font-weight: var(--type-regular);
+}
+
+.app-code-field__control {
+  position: relative;
+  width: fit-content;
+  max-width: 100%;
+}
+
+.app-code-field__input {
+  box-sizing: border-box;
+  width: calc((var(--code-length) + 2) * 1ch + 2 * var(--space-3));
+  max-width: 100%;
+  height: var(--code-box-height);
+  padding: 0 var(--space-3);
+  border: 1px solid var(--code-box-outline);
+  border-radius: 0;
+  background: var(--ui-box);
+  color: var(--ui-strong);
+  font-family: "Roboto Mono", ui-monospace, monospace;
+  font-size: var(--code-box-font);
+  font-weight: var(--type-regular);
+  letter-spacing: 0.15em;
+}
+
+/* Before the script runs it is a plain field, with a field's 2px focus edge. */
+.app-code-field__input:focus-visible {
+  border-color: var(--field-focus);
+  outline: 1px solid var(--field-focus);
+  outline-offset: -2px;
+}
+
+.app-code-field__boxes {
+  display: none;
+}
+
+/* A flex row, so the wider gap between groups doesn't squeeze a box; boxes shrink alike when space is short. */
+.app-code-field--ready .app-code-field__boxes {
+  display: flex;
+  gap: var(--space-2);
+}
+
+/* The real input sits over the boxes: it takes the taps and the typing, and its own text and
+   caret are hidden (not the input itself, which must stay visible to be focusable). */
+.app-code-field--ready .app-code-field__input {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+  caret-color: transparent;
+  cursor: text;
+}
+
+.app-code-field--ready .app-code-field__input::selection { background: transparent; }
+
+.app-code-field--ready .app-code-field__input:focus-visible { outline: 0; }
+
+/* Autofill paints its own background on the input; keep it clear so the boxes show. */
+.app-code-field--ready .app-code-field__input:-webkit-autofill {
+  transition: background-color 600000s 0s;
+}
+
+.app-code-field__box {
+  box-sizing: border-box;
+  flex: 0 1 auto;
+  width: var(--code-box-width);
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: var(--code-box-height);
+  border: 1px solid var(--code-box-outline);
+  border-radius: 0;
+  background: var(--ui-box);
+  color: var(--ui-strong);
+  font-family: "Roboto Mono", ui-monospace, monospace;
+  font-size: var(--code-box-font);
+  font-weight: var(--type-regular);
+  line-height: 1;
+}
+
+/* Groups of three: a wider gap after every third box. */
+.app-code-field__box:nth-child(3n + 4) {
+  margin-left: var(--space-2);
+}
+
+.app-code-field__box--optional {
+  border-style: dashed;
+}
+
+/* The box the next character goes in: a field's 2px focus edge, and the focus outline. */
+.app-code-field__box--active {
+  border: 2px solid var(--field-focus);
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.app-code-field__box--secret {
+  font-size: calc(var(--code-box-font) * 0.6);
+}
+
+/* Actions in a narrow card (a tile, a side card, a panel, any card on a phone): each button and
+   code field runs from one side of the card to the other, one under another, so nothing bunches
+   up at the left (docs/STYLE-GUIDE.md, "Buttons in cards"). button_to's form stretches too. */
+.app-card-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--space-2);
+}
+
+.app-card-actions > :is(form, .inline-form) {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--space-2);
+  margin: 0;
+}
+
+.app-card-actions :is(:is(.app-button, .mdc-button), .app-code-field__control) {
+  width: 100%;
+}
+
+.app-card-actions .app-code-field__box {
+  flex: 1 1 0;
+  width: auto;
+}
+
+/* Two or three short actions that belong together share one row in equal parts. */
+.app-card-actions.app-card-actions--row {
+  flex-direction: row;
+}
+
+.app-card-actions.app-card-actions--row > * {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+/* Check box lists (mdc_check_boxes). */
+.app-check-boxes {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.app-check-boxes legend {
+  padding: 0;
+  font-weight: var(--type-regular);
+}
+
+/* File fields (mdc_file_field): the native input is visually hidden, so its
+   focus ring shows on the button. */
+.app-file-field {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+
+.app-file-field:has(input:focus-visible) label {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.app-file-field__name {
+  color: var(--app-secondary-text);
+  overflow-wrap: anywhere;
+}
+
+/* No ripples: MDC draws its hover, focus and press layers with them. Keyboard focus
+   is the outline everywhere. */
+.mdc-ripple-surface::before,
+.mdc-ripple-surface::after,
+[class*="__ripple"]::before,
+[class*="__ripple"]::after {
+  opacity: 0 !important;
+}
+
+/* On a colored surface (the bar, tiles, stat cards and the colored course cards)
+   links and the focus outline are white. They're set on what a tile holds, not on the
+   tile: a tile that is itself a link draws its outline on the page around it.
+   Callouts and dialogs are white boxes again. */
+.frame-bar,
+:is(.app-card--solid, .app-stat) > * {
+  --accent-link: var(--ui-on-color);
+  --focus: var(--ui-on-color);
+  --app-focus: var(--focus);
+}
+
+:is(.frame-bar, .app-card--solid, .app-stat) :is(dialog, .frame-callout) {
+  --accent-link: var(--accent);
+  --focus: var(--ui-strong);
+  --app-focus: var(--focus);
+}
+
+:is(.dark-mode, .ui-preview--dark, .ui-preview--dark-phone) :is(.frame-bar, .app-card--solid, .app-stat) :is(dialog, .frame-callout) {
+  --accent-link: var(--accent-light);
+}
+
+/* Light is for headings on the page or a box. On a colored surface a heading is
+   Regular, so it stays easy to read against the color. */
+:is(.frame-bar, .app-card--solid, .app-stat, .quiz-hero, .read-aloud-bar, .kiosk-card, .kiosk-tile,
+  .video-player, .quiz-band, .home-celebration, .family-student--open, .family-course, .live-card, .supports-card__header, .app-surface--search) :is(h1, h2) {
+  font-weight: var(--type-regular);
+}
+
+/* MDC's own corners and shadows, until its parts are replaced. The shape variables in
+   application.css square most corners; these are the ones MDC writes out. Raised
+   buttons lie flat; popups cast the callout shadow. The doubled classes match
+   MDC's state rules (:hover, :active). */
+.mdc-button.mdc-button--raised.mdc-button--raised,
+.mdc-fab.mdc-fab.mdc-fab,
+[class*="mdc-elevation--z"] {
+  box-shadow: none;
+}
+
+.mdc-dialog .mdc-dialog__surface,
+.mdc-tooltip .mdc-tooltip__surface {
+  border-radius: 0;
+  box-shadow: var(--ui-callout-shadow);
+}
+
+.mdc-chip.mdc-chip,
+.mdc-chip .mdc-chip__ripple,
+:is(.mdc-button, .mdc-data-table__sort-icon-button) .mdc-button__focus {
+  border-radius: 0;
+}
+
+/* The dev page's Foundations: light, dark desktop and dark phone side by side,
+   stacked under 840px. The card spans both of the page's columns. */
+.page-shell > .ui-foundations {
+  grid-column: 1 / -1;
+}
+
+.ui-previews {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--card-gap);
+}
+
+@media (max-width: 839px) {
+  .ui-previews {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.ui-preview {
+  padding: var(--card-padding);
+  border: 1px solid var(--ui-box-border);
+  background: var(--ui-page);
+  color: var(--ui-text);
+}
+
+.ui-preview :is(h1, h2, h3, h4) {
+  color: var(--ui-strong);
+}
+
+.ui-preview__hues,
+.ui-preview__greys {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--type-small);
+}
+
+.ui-preview__hue {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-1);
+}
+
+.ui-preview__hue-name,
+.ui-preview__wide {
+  grid-column: 1 / -1;
+}
+
+.ui-preview__hue-name {
+  padding: var(--space-1) var(--space-2);
+  font-size: var(--type-body);
+}
+
+.ui-preview__chip {
+  display: block;
+  height: 1.5rem;
+  border: 1px solid var(--ui-line);
+}
+
+.ui-preview__greys li {
+  display: grid;
+  grid-template-columns: 1.5rem minmax(0, 1fr) auto;
+  gap: var(--space-2);
+  align-items: center;
+}
+
+.ui-preview__part {
+  margin-bottom: var(--space-3);
+}
+
+.ui-preview__icons {
+  display: flex;
+  gap: var(--space-3);
+}
+
+.ui-preview__callout {
+  margin: var(--space-4) 0;
+  padding: var(--space-3);
+  background: var(--ui-box);
+  box-shadow: var(--ui-callout-shadow);
+}
