@@ -36,7 +36,9 @@ public final class CourseSectionService {
                    s.bell_period_id, bp.code AS period_code, bp.name AS period_name, bp.starts_at, bp.ends_at,
                    s.rotation_day_code, s.room, s.max_enrollment,
                    (SELECT COUNT(*) FROM dbo.student_schedules ss
-                    WHERE ss.section_id = s.id AND ss.status = N'active') AS active_enrollment_count,
+                    WHERE ss.section_id = s.id
+                      AND (ss.status = N'active'
+                           OR (ss.status = N'dropped' AND ss.end_date > CAST(SYSDATETIME() AS DATE)))) AS active_enrollment_count,
                    (SELECT STRING_AGG(u.display_name, N', ') WITHIN GROUP (ORDER BY st.teacher_role, u.display_name)
                     FROM dbo.section_teachers st
                     JOIN dbo.users u ON u.id = st.user_id

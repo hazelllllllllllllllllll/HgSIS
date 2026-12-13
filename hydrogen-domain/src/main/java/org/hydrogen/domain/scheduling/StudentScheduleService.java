@@ -102,8 +102,10 @@ public final class StudentScheduleService {
             // 0. Duplicate active seat in the same section
             long duplicateCount = jdbc.sql("""
                     SELECT COUNT(*) FROM dbo.student_schedules
-                    WHERE student_id = ? AND section_id = ? AND status = N'active'
-                    """).params(request.studentId(), request.sectionId()).query(Long.class).single();
+                    WHERE student_id = ? AND section_id = ?
+                      AND (status = N'active' OR (status = N'dropped' AND end_date > ?))
+                    """).params(request.studentId(), request.sectionId(), SchedulingDb.date(request.startDate()))
+                    .query(Long.class).single();
             if (duplicateCount > 0) {
                 return ServiceResult.failed("sectionId", "This student is already actively enrolled in that section.");
             }
@@ -281,15 +283,21 @@ public final class StudentScheduleService {
     }
 
     /**
-     * Returns a student's active class schedule. When {@code asOfDate} is non-null, filters to rows whose
+     * Returns a student's current classes: active seats plus future-dated drops that have not reached their
+     * drop date. When {@code asOfDate} is non-null, filters active rows to those whose
      * {@code [start_date, end_date]} covers {@code asOfDate}.
      */
     public List<StudentScheduleEntry> studentSchedule(DataSource ds, long studentId, LocalDate asOfDate) {
         Objects.requireNonNull(ds, "ds");
-        StringBuilder sql = new StringBuilder(SELECT_STUDENT_SCHEDULE)
-                .append(" WHERE ss.student_id = ? AND ss.status = N'active'");
         List<Object> params = new ArrayList<>();
         params.add(studentId);
+        StringBuilder sql = new StringBuilder(SELECT_STUDENT_SCHEDULE);
+        if (asOfDate == null) {
+            sql.append(" WHERE ss.student_id = ? AND (ss.status = N'active' OR (ss.status = N'dropped' AND ss.end_date > ?))");
+            params.add(SchedulingDb.date(LocalDate.now()));
+        } else {
+            sql.append(" WHERE ss.student_id = ? AND ss.status = N'active'");
+        }
         if (asOfDate != null) {
             sql.append(" AND ss.start_date <= ? AND (ss.end_date IS NULL OR ss.end_date >= ?)");
             params.add(SchedulingDb.date(asOfDate));
@@ -299,13 +307,15 @@ public final class StudentScheduleService {
         return JdbcClient.create(ds).sql(sql.toString()).params(params).query(StudentScheduleService::mapStudentSchedule).list();
     }
 
-    /** Returns dropped or completed schedule rows for {@code studentId}, newest first. */
+    /** Returns completed rows and drops that have reached their drop date for {@code studentId}, newest first. */
     public List<StudentScheduleEntry> studentPastSchedule(DataSource ds, long studentId) {
         Objects.requireNonNull(ds, "ds");
         return JdbcClient.create(ds)
                 .sql(SELECT_STUDENT_SCHEDULE
-                        + " WHERE ss.student_id = ? AND ss.status <> N'active' ORDER BY ss.end_date DESC, ss.id DESC")
-                .param(studentId)
+                        + " WHERE ss.student_id = ? AND ss.status <> N'active'"
+                        + " AND NOT (ss.status = N'dropped' AND ss.end_date > ?)"
+                        + " ORDER BY ss.end_date DESC, ss.id DESC")
+                .params(studentId, SchedulingDb.date(LocalDate.now()))
                 .query(StudentScheduleService::mapStudentSchedule)
                 .list();
     }

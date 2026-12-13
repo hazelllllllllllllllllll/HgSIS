@@ -121,12 +121,16 @@
                                     <td class="b3c-num">${entry.startDate().toString()}</td>
                                     @if(canEdit)
                                         <td>
-                                            <form method="post" action="/students/${student.id()}/schedule/${entry.scheduleId()}/drop" class="sx-inline">
-                                                @template.layout.csrf()
-                                                <input type="hidden" name="q" value="${q}">
-                                                <input type="hidden" name="endDate" value="${today}">
-                                                <button type="submit" class="sx-button sx-button-quiet">Drop</button>
-                                            </form>
+                                            @if("dropped".equals(entry.status()) && entry.endDate() != null)
+                                                Leaves <span class="b3c-num">${entry.endDate().toString()}</span>
+                                            @else
+                                                <form method="post" action="/students/${student.id()}/schedule/${entry.scheduleId()}/drop" class="sx-inline">
+                                                    @template.layout.csrf()
+                                                    <input type="hidden" name="q" value="${q}">
+                                                    <input type="hidden" name="endDate" value="${today}">
+                                                    <button type="submit" class="sx-button sx-button-quiet">Drop</button>
+                                                </form>
+                                            @endif
                                         </td>
                                     @endif
                                 </tr>

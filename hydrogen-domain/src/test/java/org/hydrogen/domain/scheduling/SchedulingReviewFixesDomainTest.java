@@ -328,11 +328,43 @@ class SchedulingReviewFixesDomainTest {
                 new EnrollStudentRequest(student3, centerA, start, null, null));
         assertThat(crossAF.ok()).as("%s", crossAF.problems()).isTrue();
 
-        // Weekday patterns keep their meaning where the calendar does not define those letters
-        assertThat(ScheduleConflictChecker.rotationDaysOverlap("MWF", "TR", Set.of())).isFalse();
-        assertThat(ScheduleConflictChecker.rotationDaysOverlap("MWF", "F", Set.of())).isTrue();
-        assertThat(ScheduleConflictChecker.rotationDaysOverlap("A", "F", Set.of("A", "B", "C", "D", "E", "F"))).isFalse();
-        assertThat(ScheduleConflictChecker.rotationDaysOverlap("A", "MWF", Set.of("A", "B"))).isTrue();
+        // Codes are opaque unless the calendar defines weekday semantics
+        assertThat(ScheduleConflictChecker.rotationDaysOverlap("A", "F")).isFalse();
+        assertThat(ScheduleConflictChecker.rotationDaysOverlap("MWF", "F", false)).isFalse();
+        assertThat(ScheduleConflictChecker.rotationDaysOverlap("MWF", "TR", true)).isFalse();
+        assertThat(ScheduleConflictChecker.rotationDaysOverlap("MWF", "F", true)).isTrue();
+        assertThat(ScheduleConflictChecker.rotationDaysOverlap("A", "MWF", true)).isTrue();
+    }
+
+    @Test
+    void dayCodesAreOpaqueAtASchoolWithNoCalendarAndWeekdaysOnlyWhereTheCalendarSaysSo() {
+        // No rotation_days at all: A and F are just labels, so no false conflict
+        long unseeded = school("No Calendar High");
+        long p1 = period(unseeded, "NC1", LocalTime.of(8, 0), LocalTime.of(8, 50));
+        long course = course("NOCAL-1");
+        long dayA = section(unseeded, null, course, "NC-A", p1, "A", null);
+        long dayF = section(unseeded, null, course, "NC-F", p1, "F", null);
+        long student = student(unseeded, "NC-S1");
+        LocalDate start = LocalDate.of(2026, 9, 1);
+        assertThat(studentSchedules.enrollInSection(ds, registrarId,
+                new EnrollStudentRequest(student, dayA, start, null, null)).ok()).isTrue();
+        assertThat(studentSchedules.enrollInSection(ds, registrarId,
+                new EnrollStudentRequest(student, dayF, start, null, null)).ok()).isTrue();
+
+        // A weekday calendar (rows, no rotation codes): MWF and M share Mondays, MWF and TR never meet
+        long weekday = school("Weekday High");
+        day(weekday, LocalDate.of(2026, 9, 1), null);
+        long w1 = period(weekday, "WK1", LocalTime.of(8, 0), LocalTime.of(8, 50));
+        long mwf = section(weekday, null, course, "WK-MWF", w1, "MWF", null);
+        long tr = section(weekday, null, course, "WK-TR", w1, "TR", null);
+        long mon = section(weekday, null, course, "WK-M", w1, "M", null);
+        long student2 = student(weekday, "WK-S1");
+        assertThat(studentSchedules.enrollInSection(ds, registrarId,
+                new EnrollStudentRequest(student2, mwf, start, null, null)).ok()).isTrue();
+        assertThat(studentSchedules.enrollInSection(ds, registrarId,
+                new EnrollStudentRequest(student2, tr, start, null, null)).ok()).isTrue();
+        assertThat(studentSchedules.enrollInSection(ds, registrarId,
+                new EnrollStudentRequest(student2, mon, start, null, null)).ok()).isFalse();
     }
 
     // ---- Capacity: warning with override, peak seats, future drops, last-seat race ------------------
@@ -403,6 +435,12 @@ class SchedulingReviewFixesDomainTest {
                 .extracting(RosterEntry::studentId).containsExactly(leaver);
         // ...but gone on the drop date
         assertThat(studentSchedules.sectionRoster(ds, section, dropDate)).isEmpty();
+        // The seat count and the student's own tab agree, and the pending seat cannot be taken twice
+        assertThat(courseSections.findSection(ds, section).orElseThrow().activeEnrollmentCount()).isEqualTo(1);
+        assertThat(studentSchedules.studentSchedule(ds, leaver, null)).extracting(StudentScheduleEntry::sectionId).containsExactly(section);
+        assertThat(studentSchedules.studentPastSchedule(ds, leaver)).isEmpty();
+        assertThat(studentSchedules.enrollInSection(ds, registrarId,
+                new EnrollStudentRequest(leaver, section, LocalDate.now(), null, null, true)).ok()).isFalse();
 
         // The seat stays taken until the drop date, then frees up
         ServiceResult<Long> tooEarly = studentSchedules.enrollInSection(ds, registrarId,
