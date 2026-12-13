@@ -13,6 +13,7 @@ include(
     "hydrogen-reporting",
     "hydrogen-voice-twilio",
     "hydrogen-ai-bedrock",
+    "hydrogen-feeds-wayne",
     "hydrogen-app",
     "hydrogen-cli",
     "hydrogen-installer",
