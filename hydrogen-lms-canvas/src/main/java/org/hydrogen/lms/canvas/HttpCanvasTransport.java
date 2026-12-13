@@ -31,6 +31,7 @@ public final class HttpCanvasTransport implements CanvasTransport {
 
     private static final String CONTENT_TYPE = "application/json";
     private static final int MAX_ERROR_SNIPPET_CHARS = 240;
+    private static final long MAX_RESPONSE_BODY_BYTES = 65_536L;
 
     @FunctionalInterface
     public interface RetrySleeper {
@@ -77,6 +78,7 @@ public final class HttpCanvasTransport implements CanvasTransport {
         this.httpClient = HttpClient.newBuilder()
                 .connectTimeout(config.retryPolicy().requestTimeout())
                 .followRedirects(HttpClient.Redirect.NEVER)
+                .proxy(HttpClient.Builder.NO_PROXY)
                 .build();
     }
 
@@ -107,9 +109,16 @@ public final class HttpCanvasTransport implements CanvasTransport {
                 .build();
 
         for (int attempt = 0; ; attempt++) {
+            if (attempt > 0) {
+                verifyResolvedHostAddresses();
+            }
             HttpResponse<String> response;
             try {
-                response = httpClient.send(httpRequest, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+                response = httpClient.send(
+                        httpRequest,
+                        HttpResponse.BodyHandlers.limiting(
+                                HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8),
+                                MAX_RESPONSE_BODY_BYTES));
             } catch (InterruptedException ex) {
                 Thread.currentThread().interrupt();
                 throw new CanvasTransportException("Canvas update_grades request interrupted");

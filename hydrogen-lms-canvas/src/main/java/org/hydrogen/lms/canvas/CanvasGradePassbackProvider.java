@@ -26,6 +26,9 @@ import org.hydrogen.spi.LmsGradePassbackProvider;
 public final class CanvasGradePassbackProvider implements LmsGradePassbackProvider {
 
     public static final String PROVIDER_ID = "canvas-lms";
+    private static final BigDecimal MAX_SCORE_CEILING = new BigDecimal("1000000");
+    private static final int MAX_DECIMAL_PRECISION = 16;
+    private static final int MAX_DECIMAL_SCALE = 6;
 
     private record AssignmentKey(String sectionRef, String assignmentRef) {}
 
@@ -106,13 +109,19 @@ public final class CanvasGradePassbackProvider implements LmsGradePassbackProvid
                 rejections.add("item[" + i + "]: invalid studentRef format (unsafe identifier)");
                 continue;
             }
-            if (item.score() != null && item.score().compareTo(BigDecimal.ZERO) < 0) {
-                rejections.add("item[" + i + "]: score must be non-negative");
-                continue;
+            if (item.score() != null) {
+                if (!isBoundedDecimal(item.score()) || item.score().compareTo(BigDecimal.ZERO) < 0
+                        || item.score().compareTo(MAX_SCORE_CEILING) > 0) {
+                    rejections.add("item[" + i + "]: score must be a bounded non-negative decimal <= 1000000");
+                    continue;
+                }
             }
-            if (item.maxScore() != null && item.maxScore().compareTo(BigDecimal.ZERO) <= 0) {
-                rejections.add("item[" + i + "]: maxScore must be strictly positive");
-                continue;
+            if (item.maxScore() != null) {
+                if (!isBoundedDecimal(item.maxScore()) || item.maxScore().compareTo(BigDecimal.ZERO) <= 0
+                        || item.maxScore().compareTo(MAX_SCORE_CEILING) > 0) {
+                    rejections.add("item[" + i + "]: maxScore must be a bounded strictly positive decimal <= 1000000");
+                    continue;
+                }
             }
             StudentTriplet triplet =
                     new StudentTriplet(item.sectionRef(), item.assignmentRef(), item.studentRef());
@@ -192,6 +201,10 @@ public final class CanvasGradePassbackProvider implements LmsGradePassbackProvid
         digest.update((byte) ((bytes.length >>> 8) & 0xFF));
         digest.update((byte) (bytes.length & 0xFF));
         digest.update(bytes);
+    }
+
+    private static boolean isBoundedDecimal(BigDecimal value) {
+        return value.precision() <= MAX_DECIMAL_PRECISION && Math.abs(value.scale()) <= MAX_DECIMAL_SCALE;
     }
 
     private static String canonicalDecimal(BigDecimal value) {
