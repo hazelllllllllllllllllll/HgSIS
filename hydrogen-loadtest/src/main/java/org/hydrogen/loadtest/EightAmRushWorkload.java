@@ -101,7 +101,9 @@ public final class EightAmRushWorkload {
                     rush.probeControlFailures.get(),
                     warm.controlLeaks.get() + rush.controlLeaks.get(),
                     warm.errors.get(),
-                    warm.serverErrors.get());
+                    warm.serverErrors.get(),
+                    rush.perDistrict(rush.measuredByDistrict),
+                    rush.perDistrict(rush.probesByDistrict));
             SloVerdict verdict = SloEvaluator.evaluate(config, completion, overallSnapshot, endpointSnapshots);
             return new LoadRunResult(
                     LoadRunResult.ConfigSummary.from(config, plan),
@@ -154,6 +156,8 @@ public final class EightAmRushWorkload {
         final AtomicLong probeControlFailures = new AtomicLong();
         final AtomicLong controlLeaks = new AtomicLong();
         final AtomicLong errors = new AtomicLong();
+        final java.util.concurrent.atomic.AtomicLongArray measuredByDistrict;
+        final java.util.concurrent.atomic.AtomicLongArray probesByDistrict;
         final AtomicLong serverErrors = new AtomicLong();
 
         Phase(LoadTestConfig config, SyntheticDistrictPlan plan, HttpClient client, CrossTenantLeakVerifier verifier, Diagnostics diagnostics,
@@ -161,6 +165,8 @@ public final class EightAmRushWorkload {
                 EnumMap<EndpointKind, LatencyHistogram> perEndpoint) {
             this.config = config;
             this.plan = plan;
+            this.measuredByDistrict = new java.util.concurrent.atomic.AtomicLongArray(plan.districts().size());
+            this.probesByDistrict = new java.util.concurrent.atomic.AtomicLongArray(plan.districts().size());
             this.client = client;
             this.verifier = verifier;
             this.diagnostics = diagnostics;
@@ -200,10 +206,23 @@ public final class EightAmRushWorkload {
                                     ? sendControl(spec) : null;
                             send(spec, failedControl);
                             executed.incrementAndGet();
+                            int d = spec.targetDistrict().districtNumber() - 1;
+                            measuredByDistrict.incrementAndGet(d);
+                            if (spec.endpointKind() == EndpointKind.CROSS_TENANT_PROBE) {
+                                probesByDistrict.incrementAndGet(d);
+                            }
                         }
                     });
                 }
             } // close() waits for every user; that also publishes their writes to this thread
+        }
+
+        java.util.Map<String, Long> perDistrict(java.util.concurrent.atomic.AtomicLongArray counts) {
+            java.util.Map<String, Long> out = new java.util.LinkedHashMap<>();
+            for (SyntheticDistrictPlan.SyntheticDistrict d : plan.districts()) {
+                out.put(d.slug(), counts.get(d.districtNumber() - 1));
+            }
+            return out;
         }
 
         /**

@@ -20,8 +20,9 @@ import java.util.SplittableRandom;
  * IDs per district, elementary/middle/high schools, section rosters of 28–35 students, and a
  * weighted 8 a.m. bell-rush mix: 45% attendance submit, 20% smart-home load, 20% quick-jump
  * search and 15% student record, plus cross-district isolation probes (about 5% of measured
- * requests, and at least one per district when there are two or more). A measured schedule of
- * five or more requests sends every normal endpoint at least once.
+ * requests, and at least one targeting each district when there are two or more). Where the count
+ * allows ({@link LoadTestConfig#minimumMeasuredRequests}), every district gets at least one request of
+ * every normal endpoint.
  */
 public record SyntheticDistrictPlan(
         long seed,
@@ -275,10 +276,12 @@ public record SyntheticDistrictPlan(
             0
         };
         mix[3] = normalCount - mix[0] - mix[1] - mix[2];
-        if (normalCount >= NORMAL_KINDS) {
-            // a small run still sends every normal endpoint at least once
+        int districtCount = districts.size();
+        // every normal endpoint goes to every district at least once where the count allows
+        int minPerKind = normalCount >= NORMAL_KINDS ? Math.min(districtCount, normalCount / NORMAL_KINDS) : 0;
+        if (minPerKind > 0) {
             for (int k = 0; k < mix.length; k++) {
-                while (mix[k] < 1) {
+                while (mix[k] < minPerKind) {
                     int largest = 0;
                     for (int j = 1; j < mix.length; j++) {
                         if (mix[j] > mix[largest]) {
@@ -296,12 +299,13 @@ public record SyntheticDistrictPlan(
         int recordCount = mix[3];
 
         EndpointKind[] kinds = new EndpointKind[count];
+        int[] targets = new int[count]; // a fixed district index, or -1 for a jittered round-robin pick
         int idx = 0;
-        idx = fill(kinds, idx, attendanceCount, EndpointKind.ATTENDANCE_SUBMIT);
-        idx = fill(kinds, idx, homeCount, EndpointKind.SMART_HOME);
-        idx = fill(kinds, idx, searchCount, EndpointKind.QUICK_JUMP_SEARCH);
-        idx = fill(kinds, idx, recordCount, EndpointKind.STUDENT_RECORD);
-        fill(kinds, idx, probeCount, EndpointKind.CROSS_TENANT_PROBE);
+        idx = fill(kinds, targets, idx, attendanceCount, EndpointKind.ATTENDANCE_SUBMIT, districtCount);
+        idx = fill(kinds, targets, idx, homeCount, EndpointKind.SMART_HOME, districtCount);
+        idx = fill(kinds, targets, idx, searchCount, EndpointKind.QUICK_JUMP_SEARCH, districtCount);
+        idx = fill(kinds, targets, idx, recordCount, EndpointKind.STUDENT_RECORD, districtCount);
+        fill(kinds, targets, idx, probeCount, EndpointKind.CROSS_TENANT_PROBE, 0);
 
         // Deterministic Fisher-Yates shuffle across the rush window
         for (int i = count - 1; i > 0; i--) {
@@ -309,10 +313,13 @@ public record SyntheticDistrictPlan(
             EndpointKind tmp = kinds[i];
             kinds[i] = kinds[j];
             kinds[j] = tmp;
+            int t = targets[i];
+            targets[i] = targets[j];
+            targets[j] = t;
         }
 
         List<LoadRequestSpec> schedule = new ArrayList<>(count);
-        int districtCount = districts.size();
+        // probes take their targets in turn, so with at least one probe per district every district is a target
         int probeOrdinal = 0;
 
         for (int seq = 0; seq < count; seq++) {
@@ -334,17 +341,21 @@ public record SyntheticDistrictPlan(
                         seq, target, kind, kind.method(), path, null, null,
                         foreign.slug(), foreignId));
             } else {
-                // Round-robin with jitter so every district takes part in the rush
-                SyntheticDistrict target = districts.get((seq + rng.nextInt(districtCount)) % districtCount);
+                // the first of each kind per district has a fixed target; the rest are round-robin with jitter
+                SyntheticDistrict target = targets[seq] >= 0
+                        ? districts.get(targets[seq])
+                        : districts.get((seq + rng.nextInt(districtCount)) % districtCount);
                 schedule.add(buildNormalRequest(seq, target, kind, rng));
             }
         }
         return Collections.unmodifiableList(schedule);
     }
 
-    private static int fill(EndpointKind[] kinds, int from, int n, EndpointKind kind) {
+    /** Fills {@code n} slots with {@code kind}; the first {@code coverDistricts} get districts 0, 1, ... */
+    private static int fill(EndpointKind[] kinds, int[] targets, int from, int n, EndpointKind kind, int coverDistricts) {
         for (int i = 0; i < n; i++) {
             kinds[from + i] = kind;
+            targets[from + i] = i < coverDistricts ? i : -1;
         }
         return from + n;
     }

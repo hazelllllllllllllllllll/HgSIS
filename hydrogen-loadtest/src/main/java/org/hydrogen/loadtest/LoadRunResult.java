@@ -44,6 +44,9 @@ public record LoadRunResult(
      * @param controlLeaks leaks seen in control responses (controls are not timed)
      * @param warmupErrors warm-up requests that failed (reported; they are not timed)
      * @param warmup5xx warm-up requests that got a 5xx, which fails the run
+     * @param measuredPerDistrict measured requests sent to each district (by slug); {@code null} only in
+     *     unit tests that do not track districts, which skips the per-district checks
+     * @param probeTargetsPerDistrict probes aimed at each district (by slug); {@code null} as above
      */
     public record RunCompletion(
             int plannedWarmup,
@@ -57,13 +60,31 @@ public record LoadRunResult(
             long probeControlFailures,
             long controlLeaks,
             long warmupErrors,
-            long warmup5xx) {
+            long warmup5xx,
+            Map<String, Long> measuredPerDistrict,
+            Map<String, Long> probeTargetsPerDistrict) {
+
+        public RunCompletion {
+            measuredPerDistrict = measuredPerDistrict == null ? null
+                    : Collections.unmodifiableMap(new java.util.LinkedHashMap<>(measuredPerDistrict));
+            probeTargetsPerDistrict = probeTargetsPerDistrict == null ? null
+                    : Collections.unmodifiableMap(new java.util.LinkedHashMap<>(probeTargetsPerDistrict));
+        }
+
+        /** A completion that does not track districts (unit tests). */
+        public RunCompletion(int plannedWarmup, int executedWarmup, int plannedMeasured, int executedMeasured,
+                long warmupLeaks, boolean abortedOnLeak, boolean deadlineReached, long probeControls,
+                long probeControlFailures, long controlLeaks, long warmupErrors, long warmup5xx) {
+            this(plannedWarmup, executedWarmup, plannedMeasured, executedMeasured, warmupLeaks, abortedOnLeak,
+                    deadlineReached, probeControls, probeControlFailures, controlLeaks, warmupErrors, warmup5xx,
+                    null, null);
+        }
 
         /** A completion with no probe controls (for runs without probes, and tests). */
         public RunCompletion(int plannedWarmup, int executedWarmup, int plannedMeasured, int executedMeasured,
                 long warmupLeaks, boolean abortedOnLeak, boolean deadlineReached) {
             this(plannedWarmup, executedWarmup, plannedMeasured, executedMeasured, warmupLeaks, abortedOnLeak,
-                    deadlineReached, 0L, 0L, 0L, 0L, 0L);
+                    deadlineReached, 0L, 0L, 0L, 0L, 0L, null, null);
         }
     }
 

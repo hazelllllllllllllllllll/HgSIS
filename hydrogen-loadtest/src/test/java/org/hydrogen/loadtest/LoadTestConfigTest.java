@@ -151,4 +151,14 @@ class LoadTestConfigTest {
                         .expectedStatuses(EndpointKind.CROSS_TENANT_PROBE, java.util.Set.of(404, 500)).build())
                 .hasMessageContaining("cross_tenant_probe").hasMessageContaining("5xx");
     }
+
+    @Test
+    void measuredRequestsMustCoverEveryDistrictAndEndpoint() {
+        assertThatThrownBy(() -> LoadTestConfig.builder().districtCount(20).measuredRequests(99).build())
+                .hasMessageContaining("at least 100");
+        assertThat(LoadTestConfig.builder().districtCount(20).measuredRequests(100).build().measuredRequests()).isEqualTo(100);
+        assertThatThrownBy(() -> LoadTestConfig.builder().districtCount(1).totalStudents(100).measuredRequests(3).build())
+                .hasMessageContaining("at least 4");
+        assertThat(LoadTestConfig.minimumMeasuredRequests(2)).isEqualTo(10);
+    }
 }

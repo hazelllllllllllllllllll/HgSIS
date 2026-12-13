@@ -11,6 +11,7 @@ import java.util.Objects;
  * Turns a run's measurements into a {@link SloVerdict}. The run fails when any of these hold:
  * <ul>
  *   <li>no measured request completed, or fewer ran than planned;</li>
+ *   <li>any district got no measured traffic or, with two or more districts, was never a probe target;</li>
  *   <li>any endpoint had no measured requests (the probe is exempt only with one district);</li>
  *   <li>only one district was configured and the run was not offline, because cross-district
  *       isolation was not exercised (offline single-district runs pass with a warning);</li>
@@ -83,6 +84,21 @@ public final class SloEvaluator {
         if (!singleDistrict && !config.offline() && config.studentIdFixtures().isEmpty()) {
             warnings.add("Live run with synthetic student IDs: they do not exist on a real Hydrogen, so every probe's "
                     + "positive control will fail and the probes are inconclusive. Pass --student-ids <file>.");
+        }
+        boolean ranAll = completion.executedMeasured() >= completion.plannedMeasured();
+        if (ranAll && completion.measuredPerDistrict() != null) {
+            completion.measuredPerDistrict().forEach((district, n) -> {
+                if (n == 0L) {
+                    violations.add(fmt("%s: no measured traffic reached this district.", district));
+                }
+            });
+        }
+        if (ranAll && !singleDistrict && completion.probeTargetsPerDistrict() != null) {
+            completion.probeTargetsPerDistrict().forEach((district, n) -> {
+                if (n == 0L) {
+                    violations.add(fmt("%s: never the target of a probe, so its isolation was not tested.", district));
+                }
+            });
         }
         if (overall.totalRequests() == 0L) {
             violations.add("No measured requests completed.");

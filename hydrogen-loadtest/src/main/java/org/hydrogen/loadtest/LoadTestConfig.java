@@ -115,6 +115,12 @@ public record LoadTestConfig(
             throw new IllegalArgumentException(
                     "warmupRequests must be at most " + MAX_WARMUP_REQUESTS + ", got " + warmupRequests);
         }
+        int minimum = minimumMeasuredRequests(districtCount);
+        if (measuredRequests < minimum) {
+            throw new IllegalArgumentException("measuredRequests must be at least " + minimum + " for " + districtCount
+                    + " district(s), so every district gets each of the 4 endpoints"
+                    + (districtCount >= 2 ? " and is the target of a probe" : "") + "; got " + measuredRequests);
+        }
         if (measuredRequests > MAX_MEASURED_REQUESTS) {
             throw new IllegalArgumentException(
                     "measuredRequests must be at most " + MAX_MEASURED_REQUESTS + ", got " + measuredRequests);
@@ -162,6 +168,14 @@ public record LoadTestConfig(
         studentIdFixtures = normalizeFixtures(studentIdFixtures, districtHostnames, districtCount);
         expectedLocationPrefixes = normalizeLocationPrefixes(expectedLocationPrefixes);
         credentials = credentials == null ? CredentialProvider.none() : credentials;
+    }
+
+    /**
+     * The fewest measured requests that can send every normal endpoint to every district and, with two or
+     * more districts, aim one probe at each: {@code 4 x districts}, plus {@code districts} for probes.
+     */
+    public static int minimumMeasuredRequests(int districtCount) {
+        return districtCount * 4 + (districtCount >= 2 ? districtCount : 0);
     }
 
     /** The first DNS label of a hostname, used as the district slug. */

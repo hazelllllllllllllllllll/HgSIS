@@ -146,4 +146,15 @@ class SyntheticDistrictPlanTest {
                                 List.of(2L), "elsewhere.test", List.of(3L))).build())
                 .hasMessageContaining("elsewhere.test");
     }
+
+    @Test
+    void theMinimumScheduleProbesAndServesEveryDistrictOnEveryEndpoint() {
+        SyntheticDistrictPlan plan = SyntheticDistrictPlan.generate(DEFAULTS);
+        Map<String, Set<EndpointKind>> served = new java.util.HashMap<>();
+        for (SyntheticDistrictPlan.LoadRequestSpec spec : plan.buildMeasuredSchedule(100)) {
+            served.computeIfAbsent(spec.targetDistrict().slug(), k -> new HashSet<>()).add(spec.endpointKind());
+        }
+        assertThat(served).hasSize(20);
+        assertThat(served.values()).allSatisfy(kinds -> assertThat(kinds).containsExactlyInAnyOrder(EndpointKind.values()));
+    }
 }

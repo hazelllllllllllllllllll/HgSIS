@@ -189,11 +189,18 @@ class LoadTestCliTest {
     }
 
     @Test
-    void reviewersOneRequestSingleDistrictRunFails() {
+    void reviewersOneRequestSingleDistrictRunIsRefusedUpFront() {
         Run r = run(List.of("--offline", "--districts", "1", "--students", "100", "--warmup", "0", "--requests", "1",
                 "--format", "text"), Map.of());
-        assertThat(r.exit()).isEqualTo(LoadTestCli.EXIT_SLO_FAILURE);
-        assertThat(r.out()).contains("no measured requests").contains("isolation was not exercised");
+        assertThat(r.exit()).isEqualTo(LoadTestCli.EXIT_USAGE_ERROR);
+        assertThat(r.err()).contains("at least 4");
+    }
+
+    @Test
+    void tooFewRequestsToCoverEveryDistrictIsAUsageErrorNamingTheMinimum() {
+        Run r = run(List.of("--offline", "--districts", "20", "--requests", "10"), Map.of());
+        assertThat(r.exit()).isEqualTo(LoadTestCli.EXIT_USAGE_ERROR);
+        assertThat(r.err()).contains("at least 100");
     }
 
     @Test

@@ -34,6 +34,8 @@ class EightAmRushWorkloadIntegrationTest {
             assertThat(result.verdict().violations()).isEmpty();
             assertThat(result.verdict().passed()).isTrue();
             assertThat(result.overall().totalRequests()).isEqualTo(2_000);
+            assertThat(result.completion().measuredPerDistrict()).hasSize(20).allSatisfy((d, n) -> assertThat(n).isPositive());
+            assertThat(result.completion().probeTargetsPerDistrict()).hasSize(20).allSatisfy((d, n) -> assertThat(n).isPositive());
             assertThat(result.overall().errorCount()).isZero();
             assertThat(result.overall().crossTenantLeakCount()).isZero();
             assertThat(result.completion().executedWarmup()).isEqualTo(100);
@@ -169,7 +171,7 @@ class EightAmRushWorkloadIntegrationTest {
 
         String cookie = "c00kie-v4lue-abc";
         LoadTestConfig cookieConfig = generous(URI.create("http://127.0.0.1:1"))
-                .warmupRequests(0).measuredRequests(50)
+                .warmupRequests(0).measuredRequests(100)
                 .credentials(CredentialProvider.sessionCookie("HYDROGEN_SESSION", cookie))
                 .build();
         try (OfflineDistrictServer server = new OfflineDistrictServer(plan)) {
@@ -187,7 +189,7 @@ class EightAmRushWorkloadIntegrationTest {
                 .totalStudents(300)
                 .concurrency(4)
                 .warmupRequests(0)
-                .measuredRequests(6)
+                .measuredRequests(10)
                 .requestTimeout(Duration.ofSeconds(2))
                 .credentials(CredentialProvider.bearer(token))
                 .build();
@@ -195,7 +197,7 @@ class EightAmRushWorkloadIntegrationTest {
         LoadRunResult result = new EightAmRushWorkload().run(config);
 
         assertThat(result.verdict().passed()).isFalse();
-        assertThat(result.overall().errorCount()).isEqualTo(6);
+        assertThat(result.overall().errorCount()).isEqualTo(10);
         // a refused connection is TRANSPORT on most systems, but Windows can report it as a TIMEOUT
         assertThat(result.overall().errorBreakdown().keySet()).isNotEmpty().isSubsetOf("TRANSPORT", "TIMEOUT");
         assertThat(BenchmarkReportWriter.toMarkdown(result)).doesNotContain(token).doesNotContain("topSecretPass123");

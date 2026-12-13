@@ -273,4 +273,20 @@ class SloEvaluatorTest {
         SloVerdict v = SloEvaluator.evaluate(unsafe, complete(500), uniform(500, MS, 0), allFast());
         assertThat(v.warnings()).anyMatch(s -> s.startsWith("UNSAFE") && s.contains("smart_home") && s.contains("404"));
     }
+
+    @Test
+    void aDistrictThatWasNeverServedOrNeverProbedFails() {
+        Map<String, Long> served = new java.util.LinkedHashMap<>();
+        Map<String, Long> probed = new java.util.LinkedHashMap<>();
+        for (int d = 1; d <= 20; d++) {
+            served.put(String.format("district-%02d", d), d == 7 ? 0L : 25L);
+            probed.put(String.format("district-%02d", d), d == 9 ? 0L : 1L);
+        }
+        LoadRunResult.RunCompletion c = new LoadRunResult.RunCompletion(0, 0, 500, 500, 0, false, false,
+                0, 0, 0, 0, 0, served, probed);
+        SloVerdict v = SloEvaluator.evaluate(CONFIG, c, uniform(500, MS, 0), allFast());
+        assertThat(v.passed()).isFalse();
+        assertThat(v.violations()).anyMatch(s -> s.contains("district-07") && s.contains("no measured traffic"))
+                .anyMatch(s -> s.contains("district-09") && s.contains("never the target of a probe"));
+    }
 }
