@@ -229,15 +229,30 @@ class RolesControllerTest {
     @Test
     void theDistrictAdminRoleKeepsItsLockedPermissions() throws Exception {
         long admin = count(DB_A, "SELECT id FROM dbo.roles WHERE role_key = N'district_admin'");
+        String editBody = get("district-a.test", "/district/roles/" + admin + "/edit", DISTRICT_ADMIN).body();
+        String version = hiddenValue(editBody, "rowVersion");
         LinkedHashMap<String, List<String>> form = new LinkedHashMap<>();
         form.put("reach", List.of("all_enrollments"));
         form.put("permissions", List.of("students.menu"));
+        form.put("rowVersion", List.of(version));
         HttpResponse<String> response = postMulti("district-a.test", "/district/roles/" + admin + "/permissions", DISTRICT_ADMIN, form);
 
         assertThat(response.statusCode()).isEqualTo(403);
         assertThat(response.body()).contains("role=\"alert\"");
         assertThat(count(DB_A, "SELECT COUNT(*) FROM dbo.role_permissions WHERE role_id = " + admin
                 + " AND permission_key = N'roles.edit'")).isEqualTo(1);
+    }
+
+    @Test
+    void savingPermissionsWithoutRowVersionIsRefused() throws Exception {
+        long registrar = count(DB_A, "SELECT id FROM dbo.roles WHERE role_key = N'registrar'");
+        LinkedHashMap<String, List<String>> form = new LinkedHashMap<>();
+        form.put("reach", List.of("open_enrollments"));
+        form.put("permissions", List.of("students.menu"));
+        HttpResponse<String> response = postMulti("district-a.test", "/district/roles/" + registrar + "/permissions", DISTRICT_ADMIN, form);
+
+        assertThat(response.statusCode()).isEqualTo(400);
+        assertThat(response.body()).contains("role=\"alert\"").contains("version");
     }
 
     // ---- assigning roles ------------------------------------------------------------------------------
@@ -258,10 +273,33 @@ class RolesControllerTest {
     }
 
     @Test
-    void aSchoolAdminAssigningARoleWithPermissionsItLacksIsRefusedAndNothingIsWritten() throws Exception {
-        long caseManager = count(DB_A, "SELECT id FROM dbo.roles WHERE role_key = N'case_manager'");
+    void aSchoolAdminAssignsBuiltInTeacherAtTheirSchool() throws Exception {
+        long teacher = count(DB_A, "SELECT id FROM dbo.roles WHERE role_key = N'teacher'");
         HttpResponse<String> response = post("district-a.test", "/district/role-assignments", SCHOOL_ADMIN, Map.of(
-                "email", "outsider@example.test", "roleId", Long.toString(caseManager), "schoolId", "1"));
+                "email", "new.hire@example.test", "roleId", Long.toString(teacher), "schoolId", "1"));
+
+        assertThat(response.statusCode()).isEqualTo(303);
+        assertThat(count(DB_A, "SELECT COUNT(*) FROM dbo.user_role_assignments WHERE user_id = " + NEW_HIRE
+                + " AND role_id = " + teacher + " AND school_id = 1 AND active = 1")).isEqualTo(1);
+    }
+
+    @Test
+    void aSchoolAdminAssigningACustomRoleWithPermissionsItLacksIsRefusedAndNothingIsWritten() throws Exception {
+        // Create a custom role with sped.manage_iep (school_admins assignable); School admin lacks that permission.
+        HttpResponse<String> created = post("district-a.test", "/district/roles", DISTRICT_ADMIN, Map.of(
+                "name", "IEP Helper", "reach", "own_classes", "assignableBy", "school_admins"));
+        assertThat(created.statusCode()).isEqualTo(303);
+        long customId = count(DB_A, "SELECT id FROM dbo.roles WHERE role_key = N'iep_helper'");
+        execute(DB_A, "UPDATE dbo.roles SET assignable_by = N'school_admins' WHERE id = " + customId);
+        String version = hiddenValue(get("district-a.test", "/district/roles/" + customId + "/edit", DISTRICT_ADMIN).body(), "rowVersion");
+        LinkedHashMap<String, List<String>> perms = new LinkedHashMap<>();
+        perms.put("reach", List.of("own_classes"));
+        perms.put("permissions", List.of("students.menu", "sped.manage_iep"));
+        perms.put("rowVersion", List.of(version));
+        assertThat(postMulti("district-a.test", "/district/roles/" + customId + "/permissions", DISTRICT_ADMIN, perms).statusCode()).isEqualTo(303);
+
+        HttpResponse<String> response = post("district-a.test", "/district/role-assignments", SCHOOL_ADMIN, Map.of(
+                "email", "outsider@example.test", "roleId", Long.toString(customId), "schoolId", "1"));
 
         assertThat(response.statusCode()).isEqualTo(403);
         assertThat(response.body()).contains("role=\"alert\"").contains("sped.manage_iep");

@@ -150,6 +150,10 @@ public class RoleService {
             Set<String> wanted = validPermissions(repository.catalog(jdbc), permissionKeys);
 
             if (role.key().equals(DISTRICT_ADMIN_KEY)) {
+                if (!actor.isDistrictAdmin()) {
+                    throw new RoleException(RoleException.Kind.NOT_ALLOWED,
+                            "Only district admins can change the District admin role.");
+                }
                 if (reach != role.reach()) {
                     throw new RoleException(RoleException.Kind.LOCKED, "The District admin role's reach cannot change.");
                 }
@@ -206,15 +210,21 @@ public class RoleService {
                     throw new RoleException(RoleException.Kind.NOT_ALLOWED,
                             "Only district admins can give the " + role.name() + " role.");
                 }
-                Set<String> missing = new TreeSet<>();
-                for (String permission : role.permissions()) {
-                    if (!actor.has(permission, schoolId)) {
-                        missing.add(permission);
+                // Built-in roles explicitly marked assignable_by = school_admins (Teacher, Attendance clerk,
+                // Counselor, Registrar, Case manager, Pupil accountant, School admin) are delegated by the
+                // district for school staffing (spec §5.5). Custom roles still require the actor to cover
+                // every permission and reach of the role so staff cannot escalate privileges.
+                if (!role.builtIn()) {
+                    Set<String> missing = new TreeSet<>();
+                    for (String permission : role.permissions()) {
+                        if (!actor.has(permission, schoolId)) {
+                            missing.add(permission);
+                        }
                     }
-                }
-                boolean reachExceeded = !actor.reachCovers(role.reach(), schoolId);
-                if (!missing.isEmpty() || reachExceeded) {
-                    throw escalation("give the " + role.name() + " role", missing, reachExceeded);
+                    boolean reachExceeded = !actor.reachCovers(role.reach(), schoolId);
+                    if (!missing.isEmpty() || reachExceeded) {
+                        throw escalation("give the " + role.name() + " role", missing, reachExceeded);
+                    }
                 }
             }
             if (!repository.userExists(jdbc, userId)) {

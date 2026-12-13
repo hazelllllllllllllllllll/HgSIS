@@ -122,6 +122,9 @@ public class RolesController {
         Set<String> chosen = permissions == null ? Set.of() : new LinkedHashSet<>(permissions);
         try {
             byte[] version;
+            if (rowVersion == null || rowVersion.isBlank()) {
+                throw new RoleException(RoleException.Kind.INVALID, "The page's version marker is missing. Reload it.");
+            }
             try {
                 version = RowVersions.fromHex(rowVersion);
             } catch (IllegalArgumentException e) {

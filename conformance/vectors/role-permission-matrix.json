@@ -11,7 +11,7 @@
   ],
   "notes": [
     "A district admin is anyone who holds district.settings on an active assignment, not anyone who holds the district_admin role key.",
-    "The privilege-escalation guard is stricter than spec 5.5: a person who is not a district admin may only assign a role if they hold every permission of the role at that school and their own reach there covers the role's reach. Consequence: a School admin can assign Registrar and School admin, but not Teacher, Counselor, Attendance clerk or Case manager (the To-Do 'Receives ...' permissions, transcripts.view_caseload and the sped.* permissions are not held by School admin), and not Pupil accountant (wider reach).",
+    "Spec §5.5 staffing rule: the seven built-in roles explicitly marked assignable_by = school_admins (Teacher, Attendance clerk, Counselor, Registrar, Case manager, Pupil accountant, School admin) may be assigned by a School admin at their own school. Built-in roles marked district_admins remain refused to School admins, and custom roles still enforce strict privilege-escalation denial (the School admin must hold every permission and cover the reach of the custom role).",
     "Reach is a partial order: all_enrollments covers everything, open_enrollments covers the three narrow reaches, and the narrow reaches do not cover each other. See 'reach.covers'.",
     "The narrow reaches (own_classes, caseload, iep_caseload) have no backing tables yet (sections, counseling caseloads and IEP plans arrive in later milestones). Until then they cover no students: fail closed, never fall back to school-wide.",
     "Editing a student needs an assignment that both reaches the student and whose role holds students.edit_details. A view-only assignment elsewhere does not help.",
@@ -97,7 +97,7 @@
       "district_admin_user", "data_admin_user", "school_a_admin", "school_b_admin", "registrar_a",
       "registrar_a_and_data_admin", "pupil_accountant_a", "teacher_user", "counselor_user", "case_manager_user",
       "ended_admin", "ended_registrar", "nobody_user", "role_manager_user", "staff_only_user", "synced_user",
-      "new_hire"
+      "new_hire", "school_staff_hire"
     ],
     "baseAssignments": [
       { "user": "district_admin_user", "role": "district_admin", "school": null },
@@ -154,9 +154,9 @@
     { "id": "A6", "why": "A School admin assigns a role it fully covers (Registrar) at its own school.", "actor": "school_a_admin", "target": "new_hire", "role": "registrar", "school": "school_a", "expect": "allowed" },
     { "id": "A7", "why": "A School admin of school A cannot assign at school B.", "actor": "school_a_admin", "target": "new_hire", "role": "registrar", "school": "school_b", "expect": "not_allowed" },
     { "id": "A8", "why": "A school-level staff.manage does not reach district-wide.", "actor": "school_a_admin", "target": "new_hire", "role": "registrar", "school": null, "expect": "not_allowed" },
-    { "id": "A9", "why": "Teacher holds To-Do 'Receives ...' permissions School admin lacks.", "actor": "school_a_admin", "target": "new_hire", "role": "teacher", "school": "school_a", "expect": "privilege_escalation" },
-    { "id": "A10", "why": "Case manager holds sped.manage_iep, which School admin lacks.", "actor": "school_a_admin", "target": "new_hire", "role": "case_manager", "school": "school_a", "expect": "privilege_escalation" },
-    { "id": "A11", "why": "Pupil accountant has all_enrollments reach and permissions School admin lacks.", "actor": "school_a_admin", "target": "new_hire", "role": "pupil_accountant", "school": "school_a", "expect": "privilege_escalation" },
+    { "id": "A9", "why": "Built-in Teacher is assignable_by = school_admins, so a School admin can staff teachers at their own school (spec §5.5).", "actor": "school_a_admin", "target": "new_hire", "role": "teacher", "school": "school_a", "expect": "allowed" },
+    { "id": "A10", "why": "Built-in Case manager is assignable_by = school_admins, so a School admin can staff case managers at their own school (spec §5.5).", "actor": "school_a_admin", "target": "school_staff_hire", "role": "case_manager", "school": "school_a", "expect": "allowed" },
+    { "id": "A11", "why": "Built-in Pupil accountant is assignable_by = school_admins, so a School admin can staff it at their own school (spec §5.5).", "actor": "school_a_admin", "target": "new_hire", "role": "pupil_accountant", "school": "school_a", "expect": "allowed" },
     { "id": "A12", "why": "District admin is assignable by district admins only.", "actor": "school_a_admin", "target": "new_hire", "role": "district_admin", "school": "school_a", "expect": "not_allowed" },
     { "id": "A13", "why": "SpEd director is assignable by district admins only.", "actor": "school_a_admin", "target": "new_hire", "role": "sped_director", "school": "school_a", "expect": "not_allowed" },
     { "id": "A14", "why": "A custom role inside the School admin's own permissions and reach is allowed.", "actor": "school_a_admin", "target": "new_hire", "role": "front_desk", "school": "school_a", "expect": "allowed" },
@@ -223,6 +223,7 @@
     { "id": "R12", "why": "District admin's reach cannot change.", "action": "update", "actor": "district_admin_user", "role": "district_admin", "reach": "open_enrollments", "permissions": ["students.menu", "staff.manage", "district.settings", "roles.edit"], "expect": "locked" },
     { "id": "R13", "why": "A district admin edits a built-in role; it becomes 'edited'.", "action": "update", "actor": "district_admin_user", "role": "teacher", "reach": "own_classes", "permissions": ["sped.view_accommodations", "students.menu"], "expect": "allowed", "afterKey": "teacher", "afterReach": "own_classes", "afterPermissions": ["sped.view_accommodations", "students.menu"], "afterEdited": true },
     { "id": "R14", "why": "A stale row version is refused.", "action": "update", "actor": "district_admin_user", "role": "hall_monitor", "reach": "none", "permissions": ["students.menu"], "expectedVersion": "stale", "expect": "stale" },
-    { "id": "R15", "why": "A role editor cannot widen a role to a reach it lacks by editing a built-in role either.", "action": "update", "actor": "role_manager_user", "role": "registrar", "reach": "all_enrollments", "permissions": ["students.menu"], "expect": "privilege_escalation" }
+    { "id": "R15", "why": "A role editor cannot widen a role to a reach it lacks by editing a built-in role either.", "action": "update", "actor": "role_manager_user", "role": "registrar", "reach": "all_enrollments", "permissions": ["students.menu"], "expect": "privilege_escalation" },
+    { "id": "R16", "why": "A non-district-admin with roles.edit cannot change the District admin role at all (spec §5.5).", "action": "update", "actor": "role_manager_user", "role": "district_admin", "reach": "all_enrollments", "permissions": ["students.menu", "roles.edit", "staff.manage", "district.settings"], "expect": "not_allowed" }
   ]
 }
