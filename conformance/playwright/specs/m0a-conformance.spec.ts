@@ -1,40 +1,27 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, request as pwRequest, test } from '@playwright/test';
-import type { Browser, BrowserContext } from '@playwright/test';
-
-const BASE_URL = process.env.BASE_URL ?? 'http://127.0.0.1:8080';
-const BASE_PORT = new URL(BASE_URL).port || '80';
-
-const DISTRICT_A = 'district-a.localtest.me';
-const DISTRICT_B = 'district-b.localtest.me';
-const UNKNOWN = 'unknown.localtest.me';
+import {
+  BANNED_WORDS,
+  BASE_PORT,
+  BASE_URL,
+  DISTRICT_A,
+  DISTRICT_B,
+  UNKNOWN,
+  districtContext,
+  signInApi,
+  signInBrowser,
+} from '../helpers/auth';
 
 /** The seeded student 1 of each district: a different person at a different school. */
 const STUDENT_A = { name: 'Hernandez, Maya', school: 'Alder Ridge High School', sisId: 'A-1001' };
 const STUDENT_B = { name: 'Patel, Devon', school: 'Birchwood Middle School', sisId: 'B-2001' };
 
-/** Words the product must never print. Same list and case-insensitive match as the Java copy test. */
-const BANNED = [
-  'PowerSchool', 'MISTAR', 'Skyward', 'Infinite Campus', 'Synergy', 'Aeries', 'Metro', 'SharePoint', 'Office', 'Windows',
-];
-
 const BLUR_COOKIE = 'hydrogen_privacy_blur';
-
-/** A browser context whose every request, subresources included, names its district by X-Forwarded-Host. */
-async function districtContext(
-  browser: Browser,
-  host: string,
-  options: Parameters<Browser['newContext']>[0] = {},
-): Promise<BrowserContext> {
-  return browser.newContext({
-    ...options,
-    extraHTTPHeaders: { ...options.extraHTTPHeaders, 'X-Forwarded-Host': host },
-  });
-}
 
 test('renders B3-C desktop shell with zero WCAG 2.1 AA violations and zero banned trademarks', async ({ browser }) => {
   const context = await districtContext(browser, DISTRICT_A, { viewport: { width: 1280, height: 800 } });
   const page = await context.newPage();
+  await signInBrowser(page, 'admin@a.test');
   const response = await page.goto('/students/1');
 
   expect(response?.status()).toBe(200);
@@ -63,7 +50,7 @@ test('renders B3-C desktop shell with zero WCAG 2.1 AA violations and zero banne
     printed.push(await assetResponse.text());
   }
   const text = printed.join('\n').toLowerCase();
-  for (const word of BANNED) {
+  for (const word of BANNED_WORDS) {
     expect(text, `banned word "${word}"`).not.toContain(word.toLowerCase());
   }
   await context.close();
@@ -71,8 +58,9 @@ test('renders B3-C desktop shell with zero WCAG 2.1 AA violations and zero banne
 
 test('privacy blur cookie renders blurred PII on byte 1 with JavaScript disabled', async ({ browser }) => {
   const context = await districtContext(browser, DISTRICT_A, { javaScriptEnabled: false });
-  await context.addCookies([{ name: BLUR_COOKIE, value: '1', url: BASE_URL }]);
   const page = await context.newPage();
+  await signInBrowser(page, 'admin@a.test');
+  await context.addCookies([{ name: BLUR_COOKIE, value: '1', url: BASE_URL }]);
   const response = await page.goto('/students/1');
   expect(response?.status()).toBe(200);
 
@@ -91,6 +79,7 @@ test('privacy blur cookie renders blurred PII on byte 1 with JavaScript disabled
   // Without the cookie the same page is not blurred.
   const plain = await districtContext(browser, DISTRICT_A, { javaScriptEnabled: false });
   const plainPage = await plain.newPage();
+  await signInBrowser(plainPage, 'admin@a.test');
   const plainHtml = await (await plainPage.goto('/students/1'))!.text();
   expect(plainHtml).not.toContain('is-privacy-blurred');
 
@@ -101,6 +90,7 @@ test('privacy blur cookie renders blurred PII on byte 1 with JavaScript disabled
 test('keyboard shortcut focuses Quick Jump without browser hijacking', async ({ browser }) => {
   const context = await districtContext(browser, DISTRICT_A, { viewport: { width: 1280, height: 800 } });
   const page = await context.newPage();
+  await signInBrowser(page, 'admin@a.test');
   await page.goto('/students/1');
   const quickJump = page.locator('[data-quick-jump]');
   await expect(quickJump).not.toBeFocused();
@@ -142,6 +132,7 @@ test('390px mobile layout has no horizontal overflow and >= 44px primary tap tar
     isMobile: true,
   });
   const page = await context.newPage();
+  await signInBrowser(page, 'admin@a.test');
   await page.goto('/students/1');
   await expect(page.locator('main h1')).toContainText(STUDENT_A.name);
 
@@ -162,17 +153,19 @@ test('390px mobile layout has no horizontal overflow and >= 44px primary tap tar
 });
 
 test('two-district host isolation returns distinct students for id 1 and 404 for unknown host', async ({ browser }) => {
-  // 1. A literal Host header, as a reverse proxy that does not forward would send it. A fresh request
-  //    context: the config's default X-Forwarded-Host would win over Host from this trusted peer.
-  const bare = async (host: string) => {
+  // 1. A literal Host header, as a reverse proxy that does not forward would send it.
+  const bare = async (host: string, email?: string) => {
     const api = await pwRequest.newContext({ baseURL: BASE_URL, extraHTTPHeaders: { Host: host } });
-    const response = await api.get('/students/1');
+    if (email) {
+      await signInApi(api, email);
+    }
+    const response = await api.get('/students/1', { maxRedirects: 0 });
     const body = await response.text();
     await api.dispose();
     return { status: response.status(), body };
   };
-  const a = await bare(DISTRICT_A);
-  const b = await bare(DISTRICT_B);
+  const a = await bare(DISTRICT_A, 'admin@a.test');
+  const b = await bare(DISTRICT_B, 'admin@b.test');
   const unknown = await bare(UNKNOWN);
 
   expect(a.status).toBe(200);
@@ -188,12 +181,13 @@ test('two-district host isolation returns distinct students for id 1 and 404 for
   expect(unknown.body).not.toContain(STUDENT_B.name);
 
   // 2. X-Forwarded-Host from a trusted proxy address picks the district the same way.
-  for (const [host, expected, other] of [
-    [DISTRICT_A, STUDENT_A, STUDENT_B],
-    [DISTRICT_B, STUDENT_B, STUDENT_A],
+  for (const [host, email, expected, other] of [
+    [DISTRICT_A, 'admin@a.test', STUDENT_A, STUDENT_B],
+    [DISTRICT_B, 'admin@b.test', STUDENT_B, STUDENT_A],
   ] as const) {
     const context = await districtContext(browser, host);
     const page = await context.newPage();
+    await signInBrowser(page, email);
     const response = await page.goto('/students/1');
     expect(response?.status(), host).toBe(200);
     await expect(page.locator('main h1')).toContainText(expected.name);
@@ -205,16 +199,20 @@ test('two-district host isolation returns distinct students for id 1 and 404 for
   await forwardedUnknown.close();
 
   // 3. The browser itself under each real host name: a genuine Host header, and no forwarded one.
-  const realHost = async (host: string) => {
+  const realHost = async (host: string, email?: string) => {
     const context = await browser.newContext({ extraHTTPHeaders: {} });
     const page = await context.newPage();
-    const response = await page.goto(`http://${host}:${BASE_PORT}/students/1`);
+    const origin = `http://${host}:${BASE_PORT}`;
+    if (email) {
+      await signInBrowser(page, email, origin);
+    }
+    const response = await page.goto(`${origin}/students/1`);
     const result = { status: response!.status(), text: await page.locator('body').innerText() };
     await context.close();
     return result;
   };
-  const browserA = await realHost(DISTRICT_A);
-  const browserB = await realHost(DISTRICT_B);
+  const browserA = await realHost(DISTRICT_A, 'admin@a.test');
+  const browserB = await realHost(DISTRICT_B, 'admin@b.test');
   const browserUnknown = await realHost(UNKNOWN);
   expect(browserA.status).toBe(200);
   expect(browserA.text).toContain(STUDENT_A.name);
@@ -230,6 +228,7 @@ test('student profile HTTP p95 stays under 200ms over 20 warm requests', async (
     baseURL: BASE_URL,
     extraHTTPHeaders: { 'X-Forwarded-Host': DISTRICT_A },
   });
+  await signInApi(api, 'admin@a.test');
 
   // Warm the connection pool, the template and the JIT; none of these count.
   for (let i = 0; i < 5; i++) {

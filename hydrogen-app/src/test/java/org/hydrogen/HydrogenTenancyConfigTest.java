@@ -13,6 +13,8 @@ import org.hydrogen.db.tenancy.MultiTenantRegistry;
 import org.hydrogen.db.tenancy.SingleTenantRegistry;
 import org.hydrogen.db.tenancy.TenantPoolManager;
 import org.hydrogen.db.tenancy.TenantRegistry;
+import org.hydrogen.web.security.HydrogenSecurityConfig;
+import org.hydrogen.web.security.HydrogenSessionConfig;
 import org.hydrogen.web.smoke.SmokeStudentController;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -253,6 +255,20 @@ class HydrogenTenancyConfigTest {
         Profile profile = HydrogenTenancyConfig.class.getAnnotation(Profile.class);
         assertThat(profile).isNotNull();
         assertThat(profile.value()).containsExactly("!conformance");
+    }
+
+    @Test
+    void workerOnlyRoleStartsWithoutWebSecurityOrAuthSecretKey() {
+        new ApplicationContextRunner()
+                .withUserConfiguration(PoolsConfig.class, HydrogenTenancyConfig.class,
+                        HydrogenSecurityConfig.class, HydrogenSessionConfig.class)
+                .withPropertyValues(SINGLE)
+                .withPropertyValues("hydrogen.roles=worker")
+                .run(context -> {
+                    assertThat(context).hasNotFailed();
+                    assertThat(context).doesNotHaveBean(HydrogenSecurityConfig.class);
+                    assertThat(context).doesNotHaveBean(HydrogenSessionConfig.class);
+                });
     }
 
     @Test

@@ -11,6 +11,7 @@ import javax.sql.DataSource;
 import org.hydrogen.core.state.StateCompliancePack;
 import org.hydrogen.core.state.StateFieldViolation;
 import org.hydrogen.db.lock.AppLockService;
+import org.hydrogen.domain.roles.StudentScopeService.ScopeFilter;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
 /**
@@ -72,10 +73,20 @@ public final class StudentService {
      * @return the new ids; or the problems (nothing written); or the possible duplicates (nothing written)
      */
     public CreateStudentResult create(DataSource ds, long actor, NewStudent student, boolean confirmedNotDuplicate) {
+        return create(ds, actor, student, confirmedNotDuplicate, ScopeFilter.UNRESTRICTED);
+    }
+
+    /**
+     * Creates the student and the first enrollment in one transaction, limiting any returned duplicate
+     * candidates to students visible under {@code scope}.
+     */
+    public CreateStudentResult create(
+            DataSource ds, long actor, NewStudent student, boolean confirmedNotDuplicate, ScopeFilter scope) {
         Objects.requireNonNull(student, "student");
+        Objects.requireNonNull(scope, "scope");
         try {
             return locks.withTransactionLock(ds, "student:create", LOCK_SECONDS,
-                    jdbc -> createLocked(ds, jdbc, actor, student, confirmedNotDuplicate));
+                    jdbc -> createLocked(ds, jdbc, actor, student, confirmedNotDuplicate, scope));
         } catch (Rejected rejected) {
             return CreateStudentResult.refused(rejected.problems);
         } catch (RuntimeException e) {
@@ -88,7 +99,7 @@ public final class StudentService {
     }
 
     private CreateStudentResult createLocked(
-            DataSource ds, JdbcClient jdbc, long actor, NewStudent in, boolean confirmedNotDuplicate) {
+            DataSource ds, JdbcClient jdbc, long actor, NewStudent in, boolean confirmedNotDuplicate, ScopeFilter scope) {
         String first = Db.clean(in.firstName());
         String last = Db.clean(in.lastName());
         String stateId = Db.clean(in.stateStudentId());
@@ -110,8 +121,14 @@ public final class StudentService {
 
         // The same name and birth date can be confirmed as a different student; the same state student ID
         // cannot, because only one student may hold it, so that match is returned whatever the user confirmed.
-        List<DuplicateCandidate> duplicates = findDuplicates(jdbc, first, last, in.birthDate(), stateId, null);
+        // Duplicate candidates are scoped to what the caller may see; an out-of-scope state student ID conflict
+        // is reported without revealing the other student's identity.
+        List<DuplicateCandidate> duplicates = findDuplicates(jdbc, first, last, in.birthDate(), stateId, null, scope);
         boolean blocked = duplicates.stream().anyMatch(DuplicateCandidate::sameStateId);
+        if (!blocked && stateId != null && used(jdbc, "state_student_id", stateId, 0)) {
+            return CreateStudentResult.refused(List.of(
+                    Problem.of("stateStudentId", "Another student already has that state student ID.")));
+        }
         if (!duplicates.isEmpty() && (blocked || !confirmedNotDuplicate)) {
             return CreateStudentResult.possibleDuplicates(duplicates);
         }
@@ -162,12 +179,22 @@ public final class StudentService {
      */
     public List<DuplicateCandidate> findDuplicates(
             DataSource ds, String firstName, String lastName, LocalDate birthDate, String stateStudentId, Long excludeStudentId) {
+        return findDuplicates(ds, firstName, lastName, birthDate, stateStudentId, excludeStudentId, ScopeFilter.UNRESTRICTED);
+    }
+
+    public List<DuplicateCandidate> findDuplicates(
+            DataSource ds, String firstName, String lastName, LocalDate birthDate, String stateStudentId,
+            Long excludeStudentId, ScopeFilter scope) {
+        Objects.requireNonNull(scope, "scope");
         return findDuplicates(JdbcClient.create(ds), Db.clean(firstName), Db.clean(lastName), birthDate,
-                Db.clean(stateStudentId), excludeStudentId);
+                Db.clean(stateStudentId), excludeStudentId, scope);
     }
 
     private List<DuplicateCandidate> findDuplicates(
-            JdbcClient jdbc, String first, String last, LocalDate birth, String stateId, Long exclude) {
+            JdbcClient jdbc, String first, String last, LocalDate birth, String stateId, Long exclude, ScopeFilter scope) {
+        if (scope.isNone()) {
+            return List.of();
+        }
         List<String> matches = new ArrayList<>();
         List<Object> params = new ArrayList<>();
         StringBuilder reason = new StringBuilder();
@@ -200,6 +227,10 @@ public final class StudentService {
         if (exclude != null) {
             sql += " AND s.id <> ?";
             all.add(exclude);
+        }
+        if (!scope.isUnrestricted()) {
+            sql += " AND " + scope.sql();
+            all.addAll(scope.params());
         }
         sql += " ORDER BY s.last_name, s.first_name, s.id";
         return jdbc.sql(sql).params(all).query((row, n) -> new DuplicateCandidate(

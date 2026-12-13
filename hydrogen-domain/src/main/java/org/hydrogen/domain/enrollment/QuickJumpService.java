@@ -9,6 +9,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import javax.sql.DataSource;
+import org.hydrogen.domain.roles.StudentScopeService.ScopeFilter;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
 /**
@@ -86,6 +87,11 @@ public final class QuickJumpService {
     }
 
     public QuickJumpResult jump(DataSource ds, String typed) {
+        return jump(ds, typed, ScopeFilter.UNRESTRICTED);
+    }
+
+    public QuickJumpResult jump(DataSource ds, String typed, ScopeFilter scope) {
+        Objects.requireNonNull(scope, "scope");
         String text = typed == null ? "" : typed.trim().replaceAll("\\s+", " ");
         if (text.isEmpty()) {
             return new QuickJumpResult(null, List.of(), List.of(), "/students");
@@ -100,24 +106,36 @@ public final class QuickJumpService {
         }
 
         // 2. A student number or state student ID typed whole.
-        if (!exactlyOneWord(text)) {
-            return named(ds, text, listPath, partialScreens(lower));
+        if (!exactlyOneWord(text) || scope.isNone()) {
+            return named(ds, text, listPath, partialScreens(lower), scope);
+        }
+        StringBuilder sql = new StringBuilder(
+                "SELECT TOP (2) s.id, s.sis_id, s.state_student_id, s.first_name, s.last_name, s.preferred_first_name, "
+                        + "s.grade_level, s.status, sc.name AS school_name FROM dbo.students s "
+                        + "JOIN dbo.schools sc ON sc.id = s.school_id "
+                        + "WHERE (s.sis_id = ? OR s.state_student_id = ? OR s.uic = ?)");
+        List<Object> params = new ArrayList<>();
+        params.add(text);
+        params.add(text);
+        params.add(text);
+        if (!scope.isUnrestricted()) {
+            sql.append(" AND ").append(scope.sql());
+            params.addAll(scope.params());
         }
         List<StudentSummary> byNumber = JdbcClient.create(ds)
-                .sql("SELECT TOP (2) s.id, s.sis_id, s.state_student_id, s.first_name, s.last_name, s.preferred_first_name, "
-                        + "s.grade_level, s.status, sc.name AS school_name FROM dbo.students s "
-                        + "JOIN dbo.schools sc ON sc.id = s.school_id WHERE s.sis_id = ? OR s.state_student_id = ? OR s.uic = ?")
-                .params(text, text, text)
+                .sql(sql.toString())
+                .params(params)
                 .query(StudentSearchService::summary)
                 .list();
         if (byNumber.size() == 1) {
             return new QuickJumpResult(recordPath(byNumber.get(0).id()), List.of(), byNumber, listPath);
         }
-        return named(ds, text, listPath, partialScreens(lower));
+        return named(ds, text, listPath, partialScreens(lower), scope);
     }
 
-    private QuickJumpResult named(DataSource ds, String text, String listPath, List<ScreenMatch> screens) {
-        SearchPage page = search.search(ds, SearchQuery.parse(text), MAX_STUDENTS, 0);
+    private QuickJumpResult named(
+            DataSource ds, String text, String listPath, List<ScreenMatch> screens, ScopeFilter scope) {
+        SearchPage page = search.search(ds, SearchQuery.parse(text), MAX_STUDENTS, 0, scope);
         String target = page.total() == 1 ? recordPath(page.rows().get(0).id()) : null;
         return new QuickJumpResult(target, screens, page.rows(), listPath);
     }

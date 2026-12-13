@@ -3,6 +3,7 @@ package org.hydrogen.web.security;
 import jakarta.servlet.DispatcherType;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.LinkedHashMap;
@@ -19,6 +20,7 @@ import org.hydrogen.domain.auth.DistrictOidcConfigRepository;
 import org.hydrogen.domain.auth.EmailOtpService;
 import org.hydrogen.domain.auth.OtpDelivery;
 import org.hydrogen.domain.auth.TotpService;
+import org.hydrogen.web.setup.SetupTokenService;
 import org.hydrogen.web.tenancy.TrustedProxyMatcher;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -30,6 +32,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
 import org.springframework.core.env.Environment;
+import org.springframework.core.env.Profiles;
 import org.springframework.http.MediaType;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
@@ -95,23 +98,40 @@ public class HydrogenSecurityConfig {
             AuthUserSecurityContextRepository contexts,
             TenantClientRegistrationRepository registrations,
             OidcSignInHandler oidcHandler,
-            TrustedProxyMatcher trustedProxies) throws Exception {
+            TrustedProxyMatcher trustedProxies,
+            Environment environment,
+            @Value("${hydrogen.setup.enabled:false}") boolean setupEnabled) throws Exception {
+        boolean conformance = environment.acceptsProfiles(Profiles.of("conformance"));
         http
                 .securityContext(c -> c.securityContextRepository(contexts))
                 .requestCache(c -> c.requestCache(new NullRequestCache()))
-                .csrf(c -> c.csrfTokenRepository(new SessionCsrfTokenRepository()))
+                .csrf(c -> {
+                    c.csrfTokenRepository(new SessionCsrfTokenRepository());
+                    if (setupEnabled) {
+                        // First-run setup runs before any district or session database exists and is gated by
+                        // SetupTokenService's 256-bit POST body token.
+                        c.ignoringRequestMatchers("/setup", "/setup/**");
+                    }
+                })
                 .sessionManagement(s -> s.sessionFixation(f -> f.changeSessionId()))
                 .headers(h -> h
                         .frameOptions(f -> f.deny())
                         .referrerPolicy(r -> r.policy(ReferrerPolicyHeaderWriter.ReferrerPolicy.SAME_ORIGIN)))
-                .authorizeHttpRequests(a -> a
-                        // An ASYNC dispatch continues a request already authorized on its REQUEST dispatch (an SSE
-                        // stream finishing); district routing binds no district on it, so the session cannot be
-                        // read there. ERROR dispatches render the error page for a request already decided.
-                        .dispatcherTypeMatchers(DispatcherType.ASYNC, DispatcherType.ERROR).permitAll()
-                        .requestMatchers("/sign-in", "/sign-in/**", "/css/**", "/js/**", "/healthz", "/favicon.ico", "/error")
-                        .permitAll()
-                        .anyRequest().authenticated())
+                .authorizeHttpRequests(a -> {
+                    // An ASYNC dispatch continues a request already authorized on its REQUEST dispatch (an SSE
+                    // stream finishing); district routing binds no district on it, so the session cannot be
+                    // read there. ERROR dispatches render the error page for a request already decided.
+                    a.dispatcherTypeMatchers(DispatcherType.ASYNC, DispatcherType.ERROR).permitAll();
+                    a.requestMatchers("/", "/sign-in", "/sign-in/**", "/css/**", "/js/**", "/healthz", "/favicon.ico", "/error")
+                            .permitAll();
+                    if (setupEnabled) {
+                        a.requestMatchers("/setup", "/setup/**").permitAll();
+                    }
+                    if (conformance) {
+                        a.requestMatchers("/_conformance/otp").permitAll();
+                    }
+                    a.anyRequest().authenticated();
+                })
                 .oauth2Login(o -> o
                         .loginPage("/sign-in")
                         .clientRegistrationRepository(registrations)
@@ -141,7 +161,20 @@ public class HydrogenSecurityConfig {
     }
 
     @Bean
-    AuthSecrets authSecrets(@Value("${hydrogen.auth.secret-key:}") String secretKey) {
+    AuthSecrets authSecrets(
+            @Value("${hydrogen.auth.secret-key:}") String secretKey,
+            @Value("${hydrogen.setup.enabled:false}") boolean setupEnabled,
+            @Value("${hydrogen.tenancy.mode:}") String tenancyMode,
+            @Value("${hydrogen.setup.token-file:}") String setupTokenFile) {
+        if ((secretKey == null || secretKey.isBlank())
+                && setupEnabled
+                && (tenancyMode == null || tenancyMode.isBlank())
+                && !SetupTokenService.isLocked(setupTokenFile)) {
+            log.info("First-run setup mode: using an ephemeral AuthSecrets key until tenancy is configured");
+            byte[] ephemeral = new byte[AuthSecrets.KEY_BYTES];
+            new SecureRandom().nextBytes(ephemeral);
+            return new AuthSecrets(ephemeral);
+        }
         return AuthSecrets.fromBase64(secretKey);
     }
 

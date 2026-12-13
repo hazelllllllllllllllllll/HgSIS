@@ -80,6 +80,7 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.security.crypto.argon2.Argon2PasswordEncoder;
+import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.testcontainers.junit.jupiter.Container;
@@ -98,6 +99,7 @@ import tools.jackson.databind.json.JsonMapper;
  * in {@code X-Forwarded-For}, so the per-address limits of one test never reach another.
  */
 @Testcontainers
+@ActiveProfiles("conformance") // SmokeStudentController is registered only under this profile
 @SpringBootTest(
         classes = AuthAndSessionSecurityTest.TestApp.class,
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,

@@ -1,5 +1,6 @@
 package org.hydrogen.web.students;
 
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.hydrogen.core.role.ConditionalOnHydrogenRole;
 import org.hydrogen.core.role.HydrogenRole;
@@ -33,10 +34,14 @@ public class QuickJumpController {
 
     @GetMapping("/quick-jump")
     @AuditsStudentAccess(action = "quick_jump")
-    public ModelAndView jump(@RequestParam(name = "q", defaultValue = "") String q, HttpServletResponse response) {
+    public ModelAndView jump(
+            @RequestParam(name = "q", defaultValue = "") String q,
+            HttpServletRequest request,
+            HttpServletResponse response) {
         web.noStore(response);
+        long actor = StudentWeb.actor(request);
         String typed = q.length() > MAX_QUERY ? q.substring(0, MAX_QUERY) : q;
-        QuickJumpResult result = quickJump.jump(web.ds(), typed);
+        QuickJumpResult result = quickJump.jump(web.ds(), typed, web.viewFilter(actor));
         return web.redirect(result.destination());
     }
 }

@@ -54,6 +54,7 @@
             </div>
         @endif
         <form method="post" action="/students" class="sx-form" autocomplete="off">
+            @template.layout.csrf()
             <fieldset class="sx-actions"><legend class="sx-legend">Student</legend></fieldset>
             @template.students.field(form = form, name = "firstName", label = "Legal first name", required = true, pii = true)
             @template.students.field(form = form, name = "middleName", label = "Middle name", pii = true)

@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import javax.sql.DataSource;
+import org.hydrogen.domain.roles.StudentScopeService.ScopeFilter;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
 /**
@@ -23,12 +24,21 @@ public final class StudentSearchService {
 
     /** One page of the search, and how many matched in all. */
     public SearchPage search(DataSource ds, SearchQuery query, int limit, int offset) {
+        return search(ds, query, limit, offset, ScopeFilter.UNRESTRICTED);
+    }
+
+    /** One page of the search restricted to students matching {@code scope}, and how many matched in all. */
+    public SearchPage search(DataSource ds, SearchQuery query, int limit, int offset, ScopeFilter scope) {
         Objects.requireNonNull(query, "query");
+        Objects.requireNonNull(scope, "scope");
         if (limit < 1 || offset < 0) {
             throw new IllegalArgumentException("limit must be at least 1 and offset at least 0");
         }
+        if (scope.isNone()) {
+            return new SearchPage(List.of(), 0);
+        }
         JdbcClient jdbc = JdbcClient.create(ds);
-        Where where = where(query);
+        Where where = where(query, scope);
         long total = jdbc.sql("SELECT COUNT_BIG(*)" + FROM + where.sql).params(where.params).query(Long.class).single();
         List<StudentSummary> rows = total == 0 ? List.of() : jdbc.sql(
                         "SELECT s.id, s.sis_id, s.state_student_id, s.first_name, s.last_name, s.preferred_first_name, "
@@ -42,8 +52,17 @@ public final class StudentSearchService {
 
     /** The student's place in the search, and the students before and after. */
     public Neighbors neighbors(DataSource ds, SearchQuery query, long studentId) {
+        return neighbors(ds, query, studentId, ScopeFilter.UNRESTRICTED);
+    }
+
+    /** The student's place in the search restricted to {@code scope}, and the students before and after. */
+    public Neighbors neighbors(DataSource ds, SearchQuery query, long studentId, ScopeFilter scope) {
         Objects.requireNonNull(query, "query");
-        Where where = where(query);
+        Objects.requireNonNull(scope, "scope");
+        if (scope.isNone()) {
+            return Neighbors.none();
+        }
+        Where where = where(query, scope);
         List<Long> ids = JdbcClient.create(ds)
                 .sql("SELECT TOP (" + NEIGHBOR_LIMIT + ") s.id" + FROM + where.sql + " ORDER BY s.last_name, s.first_name, s.id")
                 .params(where.params)
@@ -59,7 +78,7 @@ public final class StudentSearchService {
 
     private record Where(String sql, List<Object> params) {}
 
-    private static Where where(SearchQuery q) {
+    private static Where where(SearchQuery q, ScopeFilter scope) {
         List<String> clauses = new ArrayList<>();
         List<Object> params = new ArrayList<>();
 
@@ -126,6 +145,10 @@ public final class StudentSearchService {
             clauses.add("EXISTS (SELECT 1 FROM dbo.enrollments e WHERE e.student_id = s.id"
                     + (q.status() == SearchQuery.Status.ACTIVE ? " AND e.end_date IS NULL" : "")
                     + " AND " + String.join(" AND ", enrollment) + ")");
+        }
+        if (!scope.isUnrestricted()) {
+            clauses.add(scope.sql());
+            params.addAll(scope.params());
         }
         return new Where(clauses.isEmpty() ? "" : "WHERE " + String.join(" AND ", clauses), params);
     }

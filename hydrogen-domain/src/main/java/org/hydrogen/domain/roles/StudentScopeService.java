@@ -33,6 +33,104 @@ public class StudentScopeService {
 
     private record Predicate(String sql, List<Object> params) {}
 
+    /**
+     * A parameterized SQL predicate on {@code dbo.students s} describing which students a user may view.
+     * Callers append {@link #sql()} inside a {@code WHERE} clause and bind {@link #params()} in order.
+     */
+    public record ScopeFilter(String sql, List<Object> params) {
+
+        /** Matches every student in the district (district-wide {@code all_enrollments} reach). */
+        public static final ScopeFilter UNRESTRICTED = new ScopeFilter("1 = 1", List.of());
+
+        /** Matches no student at all. */
+        public static final ScopeFilter NONE = new ScopeFilter("1 = 0", List.of());
+
+        public ScopeFilter {
+            Objects.requireNonNull(sql, "sql");
+            params = List.copyOf(Objects.requireNonNull(params, "params"));
+        }
+
+        public boolean isUnrestricted() {
+            return "1 = 1".equals(sql);
+        }
+
+        public boolean isNone() {
+            return "1 = 0".equals(sql);
+        }
+    }
+
+    /** SQL predicate on {@code dbo.students s} matching every student this user may view. */
+    public ScopeFilter viewFilter(DataSource ds, long userId) {
+        Objects.requireNonNull(ds, "ds");
+        List<Grant> userGrants = grants(JdbcClient.create(ds), userId);
+        for (Grant grant : userGrants) {
+            if (grant.reach() == RoleReach.ALL_ENROLLMENTS && grant.schoolId() == null) {
+                return ScopeFilter.UNRESTRICTED;
+            }
+        }
+        Predicate predicate = predicateFor(userGrants, false);
+        return predicate == null ? ScopeFilter.NONE : new ScopeFilter(predicate.sql(), predicate.params());
+    }
+
+    /** Whether the user holds any active role that can create or enroll students at any school. */
+    public boolean canCreateAnyStudent(DataSource ds, long userId) {
+        Objects.requireNonNull(ds, "ds");
+        return grants(JdbcClient.create(ds), userId).stream().anyMatch(StudentScopeService::canCreateGrant);
+    }
+
+    /** Whether the user holds an active role that can create or enroll a student at {@code schoolId}. */
+    public boolean canCreateAtSchool(DataSource ds, long userId, long schoolId) {
+        Objects.requireNonNull(ds, "ds");
+        return grants(JdbcClient.create(ds), userId).stream()
+                .filter(StudentScopeService::canCreateGrant)
+                .anyMatch(g -> g.schoolId() == null || g.schoolId().longValue() == schoolId);
+    }
+
+    /** Whether the user may see the given guardian (district-wide reach, or linked to at least one in-scope student). */
+    public boolean canViewGuardian(DataSource ds, long userId, long guardianId) {
+        ScopeFilter filter = viewFilter(ds, userId);
+        if (filter.isUnrestricted()) {
+            return true;
+        }
+        if (filter.isNone()) {
+            return false;
+        }
+        List<Object> params = new ArrayList<>();
+        params.add(guardianId);
+        params.addAll(filter.params());
+        return JdbcClient.create(ds)
+                .sql("SELECT COUNT(*) FROM dbo.student_guardians sg JOIN dbo.students s ON s.id = sg.student_id "
+                        + "WHERE sg.guardian_id = ? AND " + filter.sql())
+                .params(params)
+                .query(Integer.class)
+                .single() > 0;
+    }
+
+    /** Whether the user may see the given household (district-wide reach, or home to at least one in-scope student). */
+    public boolean canViewHousehold(DataSource ds, long userId, long householdId) {
+        ScopeFilter filter = viewFilter(ds, userId);
+        if (filter.isUnrestricted()) {
+            return true;
+        }
+        if (filter.isNone()) {
+            return false;
+        }
+        List<Object> params = new ArrayList<>();
+        params.add(householdId);
+        params.addAll(filter.params());
+        return JdbcClient.create(ds)
+                .sql("SELECT COUNT(*) FROM dbo.household_members hm JOIN dbo.students s ON s.id = hm.student_id "
+                        + "WHERE hm.household_id = ? AND " + filter.sql())
+                .params(params)
+                .query(Integer.class)
+                .single() > 0;
+    }
+
+    private static boolean canCreateGrant(Grant grant) {
+        return grant.canEdit()
+                && (grant.reach() == RoleReach.OPEN_ENROLLMENTS || grant.reach() == RoleReach.ALL_ENROLLMENTS);
+    }
+
     public boolean canView(DataSource ds, long userId, long studentId) {
         return matches(ds, userId, studentId, false);
     }

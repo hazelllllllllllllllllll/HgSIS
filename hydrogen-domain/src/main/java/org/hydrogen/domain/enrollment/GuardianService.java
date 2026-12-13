@@ -7,6 +7,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import javax.sql.DataSource;
+import org.hydrogen.domain.roles.StudentScopeService.ScopeFilter;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -63,11 +64,27 @@ public final class GuardianService {
 
     /** The students a guardian is currently linked to, for "Also linked to ..." on the guardian form. */
     public List<LinkedStudent> linkedStudents(DataSource ds, long guardianId) {
-        return JdbcClient.create(ds).sql("""
+        return linkedStudents(ds, guardianId, ScopeFilter.UNRESTRICTED);
+    }
+
+    /** The in-scope students a guardian is currently linked to. */
+    public List<LinkedStudent> linkedStudents(DataSource ds, long guardianId, ScopeFilter scope) {
+        Objects.requireNonNull(scope, "scope");
+        if (scope.isNone()) {
+            return List.of();
+        }
+        List<Object> params = new ArrayList<>();
+        params.add(guardianId);
+        StringBuilder sql = new StringBuilder("""
                 SELECT s.id, s.first_name, s.last_name FROM dbo.student_guardians l
                 JOIN dbo.students s ON s.id = l.student_id
-                WHERE l.guardian_id = ? AND l.ended_at IS NULL ORDER BY s.last_name, s.first_name, s.id
-                """).param(guardianId)
+                WHERE l.guardian_id = ? AND l.ended_at IS NULL""");
+        if (!scope.isUnrestricted()) {
+            sql.append(" AND ").append(scope.sql());
+            params.addAll(scope.params());
+        }
+        sql.append(" ORDER BY s.last_name, s.first_name, s.id");
+        return JdbcClient.create(ds).sql(sql.toString()).params(params)
                 .query((row, n) -> new LinkedStudent(row.getLong("id"), row.getString("first_name"), row.getString("last_name")))
                 .list();
     }
@@ -80,6 +97,17 @@ public final class GuardianService {
      * anywhere), for linking one to another student. At most 20, and none for a blank search.
      */
     public List<GuardianSummary> search(DataSource ds, String text) {
+        return search(ds, text, ScopeFilter.UNRESTRICTED);
+    }
+
+    /**
+     * Guardians visible under {@code scope} whose name, email or phone matches every word typed.
+     */
+    public List<GuardianSummary> search(DataSource ds, String text, ScopeFilter scope) {
+        Objects.requireNonNull(scope, "scope");
+        if (scope.isNone()) {
+            return List.of();
+        }
         String typed = Db.clean(text);
         if (typed == null) {
             return List.of();
@@ -98,6 +126,11 @@ public final class GuardianService {
                     + "OR g.phone_mobile LIKE ? ESCAPE '\\' OR g.phone_home LIKE ? ESCAPE '\\' OR g.phone_work LIKE ? ESCAPE '\\')");
             String anywhere = "%" + Db.likeLiteral(word) + "%";
             params.addAll(List.of(prefix, prefix, prefix, anywhere, anywhere, anywhere));
+        }
+        if (!scope.isUnrestricted()) {
+            clauses.add("EXISTS (SELECT 1 FROM dbo.student_guardians sg JOIN dbo.students s ON s.id = sg.student_id "
+                    + "WHERE sg.guardian_id = g.id AND " + scope.sql() + ")");
+            params.addAll(scope.params());
         }
         return JdbcClient.create(ds)
                 .sql("SELECT TOP (20) g.id, g.first_name, g.last_name, g.email, g.phone_mobile FROM dbo.guardians g WHERE "

@@ -27,12 +27,14 @@ import org.hydrogen.domain.enrollment.StudentSearchService;
 import org.hydrogen.domain.enrollment.StudentService;
 import org.hydrogen.web.audit.AuditsStudentAccess;
 import org.hydrogen.web.ui.PrivacyBlurFilter;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.ModelAndView;
 
 /**
@@ -82,9 +84,10 @@ public class StudentsController {
             HttpServletRequest request,
             HttpServletResponse response) {
         web.noStore(response);
+        long actor = StudentWeb.actor(request);
         SearchQuery query = SearchQuery.parse(q);
         int pageNo = Math.min(Math.max(1, page), MAX_PAGE);
-        SearchPage results = search.search(web.ds(), query, PAGE_SIZE, (pageNo - 1) * PAGE_SIZE);
+        SearchPage results = search.search(web.ds(), query, PAGE_SIZE, (pageNo - 1) * PAGE_SIZE, web.viewFilter(actor));
         long pages = Math.max(1, (results.total() + PAGE_SIZE - 1) / PAGE_SIZE);
         Map<String, Object> model = StudentWeb.model();
         model.put("districtName", web.tenant().displayName());
@@ -93,7 +96,7 @@ public class StudentsController {
         model.put("results", results);
         model.put("pageNo", pageNo);
         model.put("pageCount", pages);
-        model.put("canEdit", StudentWeb.actorOrNull(request) != null);
+        model.put("canEdit", web.canCreateAnyStudent(actor));
         return web.page("students/index", model);
     }
 
@@ -103,7 +106,12 @@ public class StudentsController {
     @AuditsStudentAccess(action = "opened_new_student_form")
     public ModelAndView newForm(HttpServletRequest request, HttpServletResponse response) {
         web.noStore(response);
-        return web.page("students/new", newModel(request, FormState.of(Map.of("entryDate", LocalDate.now().toString(), "fte", "1.00"), List.of()),
+        long actor = StudentWeb.actor(request);
+        if (!web.canCreateAnyStudent(actor)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        }
+        return web.page("students/new", newModel(request, actor,
+                FormState.of(Map.of("entryDate", LocalDate.now().toString(), "fte", "1.00"), List.of()),
                 List.of(), false));
     }
 
@@ -113,27 +121,39 @@ public class StudentsController {
             @RequestParam Map<String, String> form, HttpServletRequest request, HttpServletResponse response) {
         web.noStore(response);
         long actor = StudentWeb.actor(request);
+        if (!web.canCreateAnyStudent(actor)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        }
         List<Problem> problems = new ArrayList<>();
         NewStudent student = newStudent(form, problems);
-        if (!problems.isEmpty()) {
-            return web.refused("students/new", newModel(request, FormState.of(form, problems), List.of(), false));
+        if (student.schoolId() > 0 && !web.canCreateAtSchool(actor, student.schoolId())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN);
         }
-        CreateStudentResult result = students.create(web.ds(), actor, student, StudentWeb.ticked(form, "confirmNotDuplicate"));
+        if (!problems.isEmpty()) {
+            return web.refused("students/new", newModel(request, actor, FormState.of(form, problems), List.of(), false));
+        }
+        CreateStudentResult result = students.create(web.ds(), actor, student, StudentWeb.ticked(form, "confirmNotDuplicate"),
+                web.viewFilter(actor));
         if (result.created()) {
             return web.redirect("/students/" + result.studentId() + "/record?notice=created");
         }
-        return web.refused("students/new", newModel(request, FormState.of(form, result.problems()), result.duplicates(), result.canConfirm()));
+        return web.refused("students/new",
+                newModel(request, actor, FormState.of(form, result.problems()), result.duplicates(), result.canConfirm()));
     }
 
-    private Map<String, Object> newModel(HttpServletRequest request, FormState form, List<org.hydrogen.domain.enrollment.DuplicateCandidate> duplicates, boolean canConfirm) {
+    private Map<String, Object> newModel(
+            HttpServletRequest request, long actor, FormState form,
+            List<org.hydrogen.domain.enrollment.DuplicateCandidate> duplicates, boolean canConfirm) {
         Map<String, Object> model = StudentWeb.model();
         model.put("districtName", web.tenant().displayName());
         model.put("privacyBlurred", PrivacyBlurFilter.isBlurred(request));
-        model.put("canEdit", StudentWeb.actorOrNull(request) != null);
+        model.put("canEdit", web.canCreateAnyStudent(actor));
         model.put("form", form);
         model.put("duplicates", duplicates);
         model.put("canConfirm", canConfirm);
-        model.put("schools", schools.active(web.ds()));
+        model.put("schools", schools.active(web.ds()).stream()
+                .filter(school -> web.canCreateAtSchool(actor, school.id()))
+                .toList());
         model.put("grades", StudentWeb.grades());
         model.put("roles", EnrollmentService.ROLES);
         model.put("entryCodeHint", "");
@@ -196,8 +216,9 @@ public class StudentsController {
             HttpServletRequest request,
             HttpServletResponse response) {
         web.noStore(response);
-        Student student = web.requireStudent(id);
-        return web.page("students/show", showModel(request, student, q, notice, FormState.empty(), false));
+        long actor = StudentWeb.actor(request);
+        Student student = web.requireViewableStudent(actor, id);
+        return web.page("students/show", showModel(request, actor, student, q, notice, FormState.empty(), false));
     }
 
     @GetMapping("/{id}/edit")
@@ -208,8 +229,9 @@ public class StudentsController {
             HttpServletRequest request,
             HttpServletResponse response) {
         web.noStore(response);
-        Student student = web.requireStudent(id);
-        return web.page("students/show", showModel(request, student, q, null, FormState.filled(editValues(student)), true));
+        long actor = StudentWeb.actor(request);
+        Student student = web.requireEditableStudent(actor, id);
+        return web.page("students/show", showModel(request, actor, student, q, null, FormState.filled(editValues(student)), true));
     }
 
     @PostMapping("/{id}/edit")
@@ -221,7 +243,7 @@ public class StudentsController {
             HttpServletResponse response) {
         web.noStore(response);
         long actor = StudentWeb.actor(request);
-        Student student = web.requireStudent(id);
+        Student student = web.requireEditableStudent(actor, id);
         String q = StudentWeb.field(form, "q");
         List<Problem> problems = new ArrayList<>();
         StudentEdit edit = StudentEdit.of(student)
@@ -244,12 +266,12 @@ public class StudentsController {
             }
             problems.addAll(result.problems());
         }
-        return web.refused("students/show", showModel(request, student, q, null, FormState.of(form, problems), true));
+        return web.refused("students/show", showModel(request, actor, student, q, null, FormState.of(form, problems), true));
     }
 
     private Map<String, Object> showModel(
-            HttpServletRequest request, Student student, String q, String notice, FormState form, boolean editing) {
-        StudentFrame frame = web.frame(request, student, "record", q, notice);
+            HttpServletRequest request, long actor, Student student, String q, String notice, FormState form, boolean editing) {
+        StudentFrame frame = web.frame(request, actor, student, "record", q, notice);
         List<Enrollment> all = enrollments.forStudent(web.ds(), student.id());
         Map<String, Object> model = StudentWeb.model();
         model.put("frame", frame);
@@ -287,10 +309,11 @@ public class StudentsController {
             HttpServletRequest request,
             HttpServletResponse response) {
         web.noStore(response);
-        Student student = web.requireStudent(id);
+        long actor = StudentWeb.actor(request);
+        Student student = web.requireViewableStudent(actor, id);
         HistoryPage page = history.history(web.ds(), id, HISTORY_PAGE, before);
         Map<String, Object> model = StudentWeb.model();
-        model.put("frame", web.frame(request, student, "history", q, null));
+        model.put("frame", web.frame(request, actor, student, "history", q, null));
         model.put("page", page);
         model.put("firstPage", before == null);
         return web.page("students/history", model);

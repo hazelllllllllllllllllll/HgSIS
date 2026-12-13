@@ -29,6 +29,7 @@
         @if(activeForm.equals("editGuardian"))
             <div class="b3c-sec-head"><span>Edit Guardian</span><span class="b3c-sec-meta">Changes show in the History of every linked student</span></div>
             <form method="post" action="/students/${frame.student().id()}/guardians/${form.v("linkId")}" class="sx-form" autocomplete="off">
+                @template.layout.csrf()
                 <input type="hidden" name="q" value="${frame.q()}">
                 <input type="hidden" name="linkId" value="${form.v("linkId")}">
                 @template.students.field(form = form, name = "firstName", label = "First name", pii = true, prefix = "g-")
@@ -97,6 +98,7 @@
                                     <details class="sx-details">
                                         <summary>End link</summary>
                                         <form method="post" action="/students/${frame.student().id()}/guardians/${link.id()}/end" class="sx-search">
+                                            @template.layout.csrf()
                                             <input type="hidden" name="q" value="${frame.q()}">
                                             <label class="b3c-sr-only" for="end-${link.id()}">Why is this link ending?</label>
                                             <input id="end-${link.id()}" name="reason" placeholder="Why is this link ending?" maxlength="200" required>
@@ -134,6 +136,7 @@
             @else
                 @for (var match : found)
                     <form method="post" action="/students/${frame.student().id()}/guardians" class="sx-search">
+                        @template.layout.csrf()
                         <input type="hidden" name="q" value="${frame.q()}">
                         <input type="hidden" name="guardianId" value="${match.id()}">
                         <span data-pii-blur>${match.displayName()}@if(match.phoneMobile() != null), ${match.phoneMobile()}@endif</span>
@@ -145,6 +148,7 @@
             @endif
         @endif
         <form method="post" action="/students/${frame.student().id()}/guardians" class="sx-form" autocomplete="off">
+            @template.layout.csrf()
             <input type="hidden" name="q" value="${frame.q()}">
             @template.students.field(form = activeForm.equals("addGuardian") ? form : FormState.empty(), name = "firstName", label = "First name", pii = true, prefix = "a-")
             @template.students.field(form = activeForm.equals("addGuardian") ? form : FormState.empty(), name = "lastName", label = "Last name", required = true, pii = true, prefix = "a-")
@@ -183,6 +187,7 @@
                             <td>@if(contact.canPickUp())Yes@else No@endif</td>
                             <td>
                                 <form method="post" action="/students/${frame.student().id()}/emergency-contacts/${contact.id()}/remove" class="sx-inline">
+                                    @template.layout.csrf()
                                     <input type="hidden" name="q" value="${frame.q()}">
                                     <button type="submit" class="sx-button sx-button-quiet" disabled="${!frame.canEdit()}">Remove</button>
                                 </form>
@@ -194,6 +199,7 @@
             </div>
         @endif
         <form method="post" action="/students/${frame.student().id()}/emergency-contacts" class="sx-form" autocomplete="off">
+            @template.layout.csrf()
             <input type="hidden" name="q" value="${frame.q()}">
             @template.students.field(form = activeForm.equals("addContact") ? form : FormState.empty(), name = "firstName", label = "First name", required = true, pii = true, prefix = "c-")
             @template.students.field(form = activeForm.equals("addContact") ? form : FormState.empty(), name = "lastName", label = "Last name", required = true, pii = true, prefix = "c-")
@@ -222,9 +228,10 @@
             <details class="sx-details" open="${editingThisHome}">
                 <summary>Edit this address</summary>
                 <form method="post" action="/students/${frame.student().id()}/household/${home.id()}" class="sx-form" autocomplete="off">
+                    @template.layout.csrf()
                     <input type="hidden" name="q" value="${frame.q()}">
                     <input type="hidden" name="householdId" value="${home.id()}">
-                    <p class="sx-hint" style="grid-column: 1 / -1">This changes the address for everyone in this household, and clears the residency check.</p>
+                    <p class="sx-hint sx-span">This changes the address for everyone in this household, and clears the residency check.</p>
                     <div class="sx-field"><label for="h${home.id()}-street1">Street <span class="sx-req">(required)</span></label><input id="h${home.id()}-street1" name="street1" value="${editingThisHome ? form.v("street1") : (home.street1() == null ? "" : home.street1())}" required data-pii-blur></div>
                     <div class="sx-field"><label for="h${home.id()}-street2">Street line 2</label><input id="h${home.id()}-street2" name="street2" value="${editingThisHome ? form.v("street2") : (home.street2() == null ? "" : home.street2())}" data-pii-blur></div>
                     <div class="sx-field"><label for="h${home.id()}-city">City</label><input id="h${home.id()}-city" name="city" value="${editingThisHome ? form.v("city") : (home.city() == null ? "" : home.city())}" data-pii-blur></div>
@@ -237,6 +244,7 @@
         <details class="sx-details" open="${activeForm.equals("household") && form.v("householdId").isEmpty()}">
             <summary>@if(households.isEmpty())Add an address@else This student lives somewhere else@endif</summary>
             <form method="post" action="/students/${frame.student().id()}/household" class="sx-form" autocomplete="off">
+                @template.layout.csrf()
                 <input type="hidden" name="q" value="${frame.q()}">
                 @template.students.field(form = activeForm.equals("household") && form.v("householdId").isEmpty() ? form : FormState.empty(), name = "street1", label = "Street", pii = true, prefix = "n-")
                 @template.students.field(form = activeForm.equals("household") && form.v("householdId").isEmpty() ? form : FormState.empty(), name = "street2", label = "Street line 2", pii = true, prefix = "n-")

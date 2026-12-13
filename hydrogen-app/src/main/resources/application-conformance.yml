@@ -1,0 +1,15 @@
+# Conformance-only settings (loaded strictly when --spring.profiles.active=conformance).
+# Never active in production.
+hydrogen:
+  auth:
+    # Deterministic 32-byte test key for conformance runs; override via HYDROGEN_AUTH_SECRET_KEY if desired.
+    secret-key: ${HYDROGEN_AUTH_SECRET_KEY:MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=}
+    session:
+      # Playwright conformance hits plain HTTP on 127.0.0.1.
+      secure-cookie: false
+    otp:
+      # Relaxed for automated conformance suites signing in multiple test users from loopback.
+      max-per-email: 100
+      max-per-ip: 200
+    rate-limit:
+      max-attempts: 200

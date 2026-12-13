@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import javax.sql.DataSource;
+import org.hydrogen.domain.roles.StudentScopeService.ScopeFilter;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -22,6 +23,11 @@ import org.springframework.transaction.support.TransactionTemplate;
 public final class HouseholdService {
 
     public List<Household> forStudent(DataSource ds, long studentId) {
+        return forStudent(ds, studentId, ScopeFilter.UNRESTRICTED);
+    }
+
+    public List<Household> forStudent(DataSource ds, long studentId, ScopeFilter scope) {
+        Objects.requireNonNull(scope, "scope");
         JdbcClient jdbc = JdbcClient.create(ds);
         List<Household> households = new ArrayList<>();
         var rows = jdbc.sql("""
@@ -42,15 +48,22 @@ public final class HouseholdService {
                 }).list();
         for (Map<String, Object> row : rows) {
             long id = (Long) row.get("id");
-            List<HouseholdMember> members = jdbc.sql("""
+            List<Object> memberParams = new ArrayList<>();
+            memberParams.add(id);
+            StringBuilder memberSql = new StringBuilder("""
                     SELECT m.id, m.student_id, m.guardian_id,
                            COALESCE(s.first_name, g.first_name) AS first_name, COALESCE(s.last_name, g.last_name) AS last_name
                     FROM dbo.household_members m
                     LEFT JOIN dbo.students s ON s.id = m.student_id
                     LEFT JOIN dbo.guardians g ON g.id = m.guardian_id
-                    WHERE m.household_id = ?
-                    ORDER BY CASE WHEN m.student_id IS NULL THEN 1 ELSE 0 END, last_name, first_name, m.id
-                    """).param(id).query((r, n) -> {
+                    WHERE m.household_id = ?""");
+            if (!scope.isUnrestricted()) {
+                memberSql.append(" AND (m.student_id IS NULL OR m.student_id = ? OR ").append(scope.sql()).append(")");
+                memberParams.add(studentId);
+                memberParams.addAll(scope.params());
+            }
+            memberSql.append(" ORDER BY CASE WHEN m.student_id IS NULL THEN 1 ELSE 0 END, last_name, first_name, m.id");
+            List<HouseholdMember> members = jdbc.sql(memberSql.toString()).params(memberParams).query((r, n) -> {
                         long student = r.getLong("student_id");
                         Long memberStudent = r.wasNull() ? null : student;
                         long guardian = r.getLong("guardian_id");

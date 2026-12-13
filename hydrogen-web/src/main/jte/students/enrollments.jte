@@ -58,8 +58,9 @@
                 <details class="sx-details" open="${activeForm.equals("change") && activeEnrollment == enrollment.id()}">
                     <summary>Change grade, FTE or kind</summary>
                     <form method="post" action="/students/${frame.student().id()}/enrollments/${enrollment.id()}" class="sx-form">
+                        @template.layout.csrf()
                         <input type="hidden" name="q" value="${frame.q()}">
-                        <p class="sx-hint" style="grid-column: 1 / -1">This does not change class schedules.</p>
+                        <p class="sx-hint sx-span">This does not change class schedules.</p>
                         @if(activeForm.equals("change") && activeEnrollment == enrollment.id())
                             @template.students.field(form = form, name = "gradeLevel", label = "Grade", required = true, prefix = "c" + enrollment.id() + "-")
                             @template.students.field(form = form, name = "fte", label = "FTE", required = true, prefix = "c" + enrollment.id() + "-")
@@ -81,8 +82,9 @@
                 <details class="sx-details" open="${activeForm.equals("transfer") && activeEnrollment == enrollment.id()}">
                     <summary>Transfer to another school</summary>
                     <form method="post" action="/students/${frame.student().id()}/enrollments/${enrollment.id()}/transfer" class="sx-form">
+                        @template.layout.csrf()
                         <input type="hidden" name="q" value="${frame.q()}">
-                        <p class="sx-hint" style="grid-column: 1 / -1">The enrollment here ends on the transfer date, and a new one starts at the other school the same day with the same grade and FTE.</p>
+                        <p class="sx-hint sx-span">The enrollment here ends on the transfer date, and a new one starts at the other school the same day with the same grade and FTE.</p>
                         <div class="sx-field">
                             <label for="t${enrollment.id()}-school">New school <span class="sx-req">(required)</span></label>
                             <select id="t${enrollment.id()}-school" name="schoolId" required>
@@ -111,8 +113,9 @@
                 <details class="sx-details" open="${activeForm.equals("withdraw") && activeEnrollment == enrollment.id()}">
                     <summary>Withdraw</summary>
                     <form method="post" action="/students/${frame.student().id()}/enrollments/${enrollment.id()}/withdraw" class="sx-form">
+                        @template.layout.csrf()
                         <input type="hidden" name="q" value="${frame.q()}">
-                        <p class="sx-hint" style="grid-column: 1 / -1">Withdrawing ends this enrollment. The student, guardians, history, attendance and grades are kept.</p>
+                        <p class="sx-hint sx-span">Withdrawing ends this enrollment. The student, guardians, history, attendance and grades are kept.</p>
                         <div class="sx-field"><label for="w${enrollment.id()}-date">Last day <span class="sx-req">(required)</span></label><input id="w${enrollment.id()}-date" type="date" name="date" value="${activeForm.equals("withdraw") && !form.v("date").isEmpty() ? form.v("date") : today}" required></div>
                         <div class="sx-field">
                             <label for="w${enrollment.id()}-exit">Exit code <span class="sx-req">(required)</span></label>
@@ -131,6 +134,7 @@
 
         <div class="b3c-sec-head"><span>Enroll</span><span class="b3c-sec-meta">A new enrollment, such as a student coming back</span></div>
         <form method="post" action="/students/${frame.student().id()}/enrollments" class="sx-form">
+            @template.layout.csrf()
             <input type="hidden" name="q" value="${frame.q()}">
             <div class="sx-field">
                 <label for="n-school">School <span class="sx-req">(required)</span></label>

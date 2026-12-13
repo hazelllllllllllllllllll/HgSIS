@@ -60,8 +60,9 @@ public class StudentEnrollmentsController {
             HttpServletRequest request,
             HttpServletResponse response) {
         web.noStore(response);
-        Student student = web.requireStudent(id);
-        return web.page("students/enrollments", model(request, student, q, notice, FormState.empty(), "", 0));
+        long actor = StudentWeb.actor(request);
+        Student student = web.requireViewableStudent(actor, id);
+        return web.page("students/enrollments", model(request, actor, student, q, notice, FormState.empty(), "", 0));
     }
 
     @PostMapping
@@ -71,10 +72,13 @@ public class StudentEnrollmentsController {
             HttpServletResponse response) {
         web.noStore(response);
         long actor = StudentWeb.actor(request);
-        Student student = web.requireStudent(id);
+        Student student = web.requireEditableStudent(actor, id);
         String q = StudentWeb.field(form, "q");
         List<Problem> problems = new ArrayList<>();
         long school = number(form, "schoolId", problems);
+        if (school > 0 && !web.canCreateAtSchool(actor, school)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        }
         LocalDate start = StudentWeb.date(form, "startDate", problems);
         BigDecimal fte = StudentsController.fte(form, problems);
         Boolean primary = switch (StudentWeb.field(form, "primary")) {
@@ -93,7 +97,8 @@ public class StudentEnrollmentsController {
         if (result.ok()) {
             return web.redirect("/students/" + id + "/enrollments?notice=enrolled" + StudentsController.qSuffix(q));
         }
-        return web.refused("students/enrollments", model(request, student, q, null, FormState.of(form, result.problems()), "enroll", 0));
+        return web.refused("students/enrollments",
+                model(request, actor, student, q, null, FormState.of(form, result.problems()), "enroll", 0));
     }
 
     @PostMapping("/{enrollmentId}")
@@ -103,7 +108,7 @@ public class StudentEnrollmentsController {
             HttpServletRequest request, HttpServletResponse response) {
         web.noStore(response);
         long actor = StudentWeb.actor(request);
-        Student student = web.requireStudent(id);
+        Student student = web.requireEditableStudent(actor, id);
         Enrollment current = owned(id, enrollmentId);
         String q = StudentWeb.field(form, "q");
         List<Problem> problems = new ArrayList<>();
@@ -119,7 +124,7 @@ public class StudentEnrollmentsController {
             return web.redirect("/students/" + id + "/enrollments?notice=enrollment_saved" + StudentsController.qSuffix(q));
         }
         return web.refused("students/enrollments",
-                model(request, student, q, null, FormState.of(form, result.problems()), "change", enrollmentId));
+                model(request, actor, student, q, null, FormState.of(form, result.problems()), "change", enrollmentId));
     }
 
     @PostMapping("/{enrollmentId}/transfer")
@@ -129,7 +134,7 @@ public class StudentEnrollmentsController {
             HttpServletRequest request, HttpServletResponse response) {
         web.noStore(response);
         long actor = StudentWeb.actor(request);
-        Student student = web.requireStudent(id);
+        Student student = web.requireEditableStudent(actor, id);
         owned(id, enrollmentId);
         String q = StudentWeb.field(form, "q");
         List<Problem> problems = new ArrayList<>();
@@ -143,7 +148,7 @@ public class StudentEnrollmentsController {
             return web.redirect("/students/" + id + "/enrollments?notice=transferred" + StudentsController.qSuffix(q));
         }
         return web.refused("students/enrollments",
-                model(request, student, q, null, FormState.of(form, result.problems()), "transfer", enrollmentId));
+                model(request, actor, student, q, null, FormState.of(form, result.problems()), "transfer", enrollmentId));
     }
 
     @PostMapping("/{enrollmentId}/withdraw")
@@ -153,7 +158,7 @@ public class StudentEnrollmentsController {
             HttpServletRequest request, HttpServletResponse response) {
         web.noStore(response);
         long actor = StudentWeb.actor(request);
-        Student student = web.requireStudent(id);
+        Student student = web.requireEditableStudent(actor, id);
         owned(id, enrollmentId);
         String q = StudentWeb.field(form, "q");
         List<Problem> problems = new ArrayList<>();
@@ -165,16 +170,16 @@ public class StudentEnrollmentsController {
             return web.redirect("/students/" + id + "/enrollments?notice=withdrawn" + StudentsController.qSuffix(q));
         }
         return web.refused("students/enrollments",
-                model(request, student, q, null, FormState.of(form, result.problems()), "withdraw", enrollmentId));
+                model(request, actor, student, q, null, FormState.of(form, result.problems()), "withdraw", enrollmentId));
     }
 
     // ---- page model -----------------------------------------------------------------------------------
 
     private Map<String, Object> model(
-            HttpServletRequest request, Student student, String q, String notice, FormState form, String activeForm,
+            HttpServletRequest request, long actor, Student student, String q, String notice, FormState form, String activeForm,
             long activeEnrollment) {
         Map<String, Object> model = StudentWeb.model();
-        model.put("frame", web.frame(request, student, "enrollments", q, notice));
+        model.put("frame", web.frame(request, actor, student, "enrollments", q, notice));
         model.put("enrollments", enrollments.forStudent(web.ds(), student.id()));
         model.put("schools", schools.active(web.ds()));
         model.put("exitCodes", enrollments.exitCodes());

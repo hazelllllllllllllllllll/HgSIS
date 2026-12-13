@@ -21,6 +21,8 @@ import org.hydrogen.domain.enrollment.SearchQuery;
 import org.hydrogen.domain.enrollment.Student;
 import org.hydrogen.domain.enrollment.StudentSearchService;
 import org.hydrogen.domain.enrollment.StudentService;
+import org.hydrogen.domain.roles.StudentScopeService;
+import org.hydrogen.domain.roles.StudentScopeService.ScopeFilter;
 import org.hydrogen.web.audit.AccessLogInterceptor;
 import org.hydrogen.web.ui.PrivacyBlurFilter;
 import org.springframework.http.HttpHeaders;
@@ -42,11 +44,14 @@ public class StudentWeb {
     private final TenantPoolManager pools;
     private final StudentService students;
     private final StudentSearchService search;
+    private final StudentScopeService scope;
 
-    public StudentWeb(TenantPoolManager pools, StudentService students, StudentSearchService search) {
+    public StudentWeb(TenantPoolManager pools, StudentService students, StudentSearchService search,
+            StudentScopeService scope) {
         this.pools = pools;
         this.students = students;
         this.search = search;
+        this.scope = scope;
     }
 
     // ---- the request ----------------------------------------------------------------------------------
@@ -76,34 +81,67 @@ public class StudentWeb {
                 : null;
     }
 
-    /** The signed-in user's id; a change by nobody is refused with 401 before anything is read or written. */
+    /** The signed-in user's id; an unauthenticated request is refused with 401 before anything is read or written. */
     static long actor(HttpServletRequest request) {
         Long actor = actorOrNull(request);
         if (actor == null) {
-            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Sign in to make changes.");
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Sign in to continue.");
         }
         return actor;
     }
 
-    Student requireStudent(long id) {
-        return students.find(ds(), id).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+    Student requireViewableStudent(long actor, long id) {
+        Student student = students.find(ds(), id).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+        if (!scope.canView(ds(), actor, id)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        }
+        return student;
+    }
+
+    Student requireEditableStudent(long actor, long id) {
+        Student student = students.find(ds(), id).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+        if (!scope.canEdit(ds(), actor, id)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        }
+        return student;
+    }
+
+    ScopeFilter viewFilter(long actor) {
+        return scope.viewFilter(ds(), actor);
+    }
+
+    boolean canCreateAnyStudent(long actor) {
+        return scope.canCreateAnyStudent(ds(), actor);
+    }
+
+    boolean canCreateAtSchool(long actor, long schoolId) {
+        return scope.canCreateAtSchool(ds(), actor, schoolId);
+    }
+
+    boolean canViewGuardian(long actor, long guardianId) {
+        return scope.canViewGuardian(ds(), actor, guardianId);
+    }
+
+    boolean canViewHousehold(long actor, long householdId) {
+        return scope.canViewHousehold(ds(), actor, householdId);
     }
 
     // ---- pages ----------------------------------------------------------------------------------------
 
-    StudentFrame frame(HttpServletRequest request, Student student, String tab, String q, String notice) {
+    StudentFrame frame(HttpServletRequest request, long actor, Student student, String tab, String q, String notice) {
         String text = q == null ? "" : q.trim();
         Neighbors neighbors = Neighbors.none();
         SearchQuery query = SearchQuery.parse(text);
-        Neighbors found = search.neighbors(ds(), query, student.id());
+        ScopeFilter filter = viewFilter(actor);
+        Neighbors found = search.neighbors(ds(), query, student.id(), filter);
         if (found.position() == 0 && query.status() != SearchQuery.Status.ALL) {
-            found = search.neighbors(ds(), query.withAllStatuses(), student.id());
+            found = search.neighbors(ds(), query.withAllStatuses(), student.id(), filter);
         }
         if (found.position() > 0) {
             neighbors = found;
         }
         return new StudentFrame(tenant().displayName(), PrivacyBlurFilter.isBlurred(request), student, tab, text, neighbors,
-                Notices.text(notice), actorOrNull(request) != null);
+                Notices.text(notice), scope.canEdit(ds(), actor, student.id()));
     }
 
     ModelAndView page(String view, Map<String, Object> model) {

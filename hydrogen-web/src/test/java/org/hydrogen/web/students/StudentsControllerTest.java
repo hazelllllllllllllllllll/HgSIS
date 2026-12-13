@@ -44,6 +44,7 @@ import org.hydrogen.domain.enrollment.GuardianService;
 import org.hydrogen.domain.enrollment.LinkInput;
 import org.hydrogen.domain.enrollment.NewStudent;
 import org.hydrogen.domain.enrollment.StudentService;
+import org.hydrogen.domain.roles.StudentScopeService;
 import org.hydrogen.domain.student.SmokeStudentRepository;
 import org.hydrogen.web.audit.AccessLogInterceptor;
 import org.hydrogen.web.audit.AccessLogRouteSweep;
@@ -65,6 +66,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import org.springframework.test.context.ActiveProfiles;
 import org.springframework.web.filter.OncePerRequestFilter;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
 import org.testcontainers.junit.jupiter.Container;
@@ -79,6 +81,7 @@ import org.testcontainers.mssqlserver.MSSQLServerContainer;
  * profile is at {@code /students/{id}/record} so the two never claim one address.
  */
 @Testcontainers
+@ActiveProfiles("conformance") // SmokeStudentController is registered only under this profile
 @SpringBootTest(
         classes = StudentsControllerTest.TestApp.class,
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
@@ -89,6 +92,8 @@ class StudentsControllerTest {
     private static final String DB_B = "students_b";
     private static final long REGISTRAR = 1;
     private static final long CLERK = 2;
+    private static final long SCHOOL_A_REGISTRAR = 3;
+    private static final long TEACHER = 4;
     private static final LocalDate ENTRY = LocalDate.of(2026, 9, 2);
     private static final String BLUR_COOKIE = "hydrogen_privacy_blur=1";
 
@@ -122,11 +127,25 @@ class StudentsControllerTest {
             execute(db, """
                     INSERT INTO dbo.districts (slug, name) VALUES (N'x', N'X');
                     INSERT INTO dbo.school_years (name, starts_on, ends_on, is_current) VALUES (N'2026-27', '2026-08-25', '2027-06-12', 1);
-                    INSERT INTO dbo.users (email, display_name) VALUES (N'registrar@x.test', N'Ms. Alvarez'), (N'clerk@x.test', N'Mr. Chen');
+                    INSERT INTO dbo.users (email, display_name) VALUES
+                        (N'registrar@x.test', N'Ms. Alvarez'),
+                        (N'clerk@x.test', N'Mr. Chen'),
+                        (N'schoola.reg@x.test', N'Sam SchoolA'),
+                        (N'teacher@x.test', N'Terry Teacher');
+                    INSERT INTO dbo.user_role_assignments (user_id, role_id, school_id)
+                        SELECT 1, id, NULL FROM dbo.roles WHERE role_key = N'district_admin';
+                    INSERT INTO dbo.user_role_assignments (user_id, role_id, school_id)
+                        SELECT 2, id, NULL FROM dbo.roles WHERE role_key = N'district_admin';
                     """);
         }
         execute(DB_A, """
                 INSERT INTO dbo.schools (district_id, name) VALUES (1, N'Canton High'), (1, N'Ford Career Center');
+                INSERT INTO dbo.user_role_assignments (user_id, role_id, school_id)
+                    SELECT 3, r.id, s.id FROM dbo.roles r, dbo.schools s
+                    WHERE r.role_key = N'registrar' AND s.name = N'Canton High';
+                INSERT INTO dbo.user_role_assignments (user_id, role_id, school_id)
+                    SELECT 4, r.id, s.id FROM dbo.roles r, dbo.schools s
+                    WHERE r.role_key = N'teacher' AND s.name = N'Canton High';
                 """);
         execute(DB_B, "INSERT INTO dbo.schools (district_id, name) VALUES (1, N'Birchwood Middle School');");
         dsA = new DriverManagerDataSource(jdbcUrl(DB_A), SQL_SERVER.getUsername(), SQL_SERVER.getPassword());
@@ -158,7 +177,7 @@ class StudentsControllerTest {
         long id = student("Both", "Pages", "10", schoolA);
 
         assertThat(get("district-a.test", "/students/" + id, null, null).statusCode()).isEqualTo(200);
-        HttpResponse<String> record = get("district-a.test", "/students/" + id + "/record", null, null);
+        HttpResponse<String> record = get("district-a.test", "/students/" + id + "/record", null, REGISTRAR);
         assertThat(record.statusCode()).isEqualTo(200);
         assertThat(record.body()).contains("Pages").contains("data-b3c-shell");
     }
@@ -171,7 +190,7 @@ class StudentsControllerTest {
 
         for (String path : List.of("/students", "/students/new", "/students/" + id + "/record", "/students/" + id + "/edit",
                 "/students/" + id + "/guardians", "/students/" + id + "/enrollments", "/students/" + id + "/history")) {
-            HttpResponse<String> response = get("district-a.test", path, null, null);
+            HttpResponse<String> response = get("district-a.test", path, null, REGISTRAR);
             assertThat(response.statusCode()).as(path).isEqualTo(200);
             assertThat(response.headers().firstValue("Cache-Control")).as(path).hasValue("private, no-store");
             assertThat(response.headers().allValues("Vary")).as(path).anyMatch(v -> v.contains("Cookie"));
@@ -190,14 +209,14 @@ class StudentsControllerTest {
 
         for (String path : List.of("/students/" + id + "/record", "/students/" + id + "/guardians", "/students/" + id + "/enrollments",
                 "/students/" + id + "/history", "/students?q=Quillfeather")) {
-            String html = get("district-a.test", path, BLUR_COOKIE, null).body();
+            String html = get("district-a.test", path, BLUR_COOKIE, REGISTRAR).body();
             assertThat(html).as(path).containsPattern("<body[^>]*class=\"[^\"]*\\bis-privacy-blurred\\b");
             assertThat(html).as(path).containsPattern("data-pii-blur[^>]*>[^<]*Quillfeather");
         }
-        String guardiansHtml = get("district-a.test", "/students/" + id + "/guardians", null, null).body();
+        String guardiansHtml = get("district-a.test", "/students/" + id + "/guardians", null, REGISTRAR).body();
         assertThat(guardiansHtml).containsPattern("data-pii-blur[^>]*>[^<]*734-555-0100");
         assertThat(guardiansHtml).containsPattern("data-pii-blur[^>]*>[^<]*rosa@example\\.test");
-        assertThat(get("district-a.test", "/students/" + id + "/record", null, null).body())
+        assertThat(get("district-a.test", "/students/" + id + "/record", null, REGISTRAR).body())
                 .doesNotContain("is-privacy-blurred\"");
     }
 
@@ -209,10 +228,10 @@ class StudentsControllerTest {
 
         for (String path : List.of("/students?q=Brien", "/students/" + id + "/record", "/students/" + id + "/guardians",
                 "/students/" + id + "/history", "/students/" + id + "/enrollments")) {
-            String html = get("district-a.test", path, null, null).body();
+            String html = get("district-a.test", path, null, REGISTRAR).body();
             assertThat(html).as(path).doesNotContain("<script>alert(1)</script>").doesNotContain("<img src=x>");
         }
-        assertThat(get("district-a.test", "/students/" + id + "/record", null, null).body())
+        assertThat(get("district-a.test", "/students/" + id + "/record", null, REGISTRAR).body())
                 .contains("&lt;script&gt;alert(1)&lt;/script&gt;").contains("O'Brien &amp; Sons");
     }
 
@@ -224,19 +243,19 @@ class StudentsControllerTest {
         long ten = student("Tia", last, "10", schoolA);
         long eleven = student("Tom", last, "11", schoolB);
 
-        String all = get("district-a.test", "/students?q=" + last, null, null).body();
+        String all = get("district-a.test", "/students?q=" + last, null, REGISTRAR).body();
         assertThat(all).contains("Tia").contains("Tom");
-        assertThat(get("district-a.test", "/students?q=" + enc(last + " grade=10"), null, null).body())
+        assertThat(get("district-a.test", "/students?q=" + enc(last + " grade=10"), null, REGISTRAR).body())
                 .contains("Tia").doesNotContain("Tom");
-        assertThat(get("district-a.test", "/students?q=" + enc(last + ";school=ford"), null, null).body())
+        assertThat(get("district-a.test", "/students?q=" + enc(last + ";school=ford"), null, REGISTRAR).body())
                 .contains("Tom").doesNotContain("Tia");
-        String ignored = get("district-a.test", "/students?q=" + enc(last + " ell=yes"), null, null).body();
+        String ignored = get("district-a.test", "/students?q=" + enc(last + " ell=yes"), null, REGISTRAR).body();
         assertThat(ignored).contains("Not understood").contains("ell=yes");
         // Results link to the record, carrying the search so Prev and Next step through it.
         assertThat(all).contains("/students/" + ten + "/record?q=" + enc(last));
         assertThat(all).contains("/students/" + eleven + "/record?q=" + enc(last));
         // A search that finds nobody says so.
-        assertThat(get("district-a.test", "/students?q=zzz-nobody-here", null, null).body()).contains("No students match");
+        assertThat(get("district-a.test", "/students?q=zzz-nobody-here", null, REGISTRAR).body()).contains("No students match");
     }
 
     @Test
@@ -246,8 +265,8 @@ class StudentsControllerTest {
         long enrollment = openEnrollment(id);
         enrollments.withdraw(dsA, REGISTRAR, enrollment, new org.hydrogen.domain.enrollment.WithdrawRequest(ENTRY.plusDays(30), "08"));
 
-        assertThat(get("district-a.test", "/students?q=" + last, null, null).body()).contains("No students match");
-        assertThat(get("district-a.test", "/students?q=" + enc(last + " status=withdrawn"), null, null).body()).contains("Wen");
+        assertThat(get("district-a.test", "/students?q=" + last, null, REGISTRAR).body()).contains("No students match");
+        assertThat(get("district-a.test", "/students?q=" + enc(last + " status=withdrawn"), null, REGISTRAR).body()).contains("Wen");
     }
 
     // ---- prev and next ---------------------------------------------------------------------------------
@@ -261,16 +280,16 @@ class StudentsControllerTest {
         String q = enc(last);
 
         for (String tab : List.of("record", "guardians", "enrollments", "history")) {
-            String html = get("district-a.test", "/students/" + b + "/" + tab + "?q=" + q, null, null).body();
+            String html = get("district-a.test", "/students/" + b + "/" + tab + "?q=" + q, null, REGISTRAR).body();
             assertThat(html).as(tab).contains("href=\"/students/" + a + "/" + tab + "?q=" + q + "\"");
             assertThat(html).as(tab).contains("href=\"/students/" + c + "/" + tab + "?q=" + q + "\"");
             assertThat(html).as(tab).contains("Student <b>2</b> of <b>3</b>");
         }
         // The first and last have a disabled step, not a link.
-        assertThat(get("district-a.test", "/students/" + a + "/record?q=" + q, null, null).body())
+        assertThat(get("district-a.test", "/students/" + a + "/record?q=" + q, null, REGISTRAR).body())
                 .containsPattern("<span class=\"b3c-step\" aria-disabled=\"true\">‹ Prev</span>");
         // Another search, in another browser tab, is not disturbed: the search is in the address, not the session.
-        String other = get("district-a.test", "/students/" + b + "/record?q=" + enc("Bella " + last), null, null).body();
+        String other = get("district-a.test", "/students/" + b + "/record?q=" + enc("Bella " + last), null, REGISTRAR).body();
         assertThat(other).contains("Student <b>1</b> of <b>1</b>");
     }
 
@@ -278,7 +297,7 @@ class StudentsControllerTest {
     void aStudentOpenedWithoutASearchStepsThroughTheActiveStudentsAndTheLinksCarryNoSearch() throws Exception {
         long id = student("Solo", "Opened" + uniqueCounter++, "10", schoolA);
 
-        String html = get("district-a.test", "/students/" + id + "/record", null, null).body();
+        String html = get("district-a.test", "/students/" + id + "/record", null, REGISTRAR).body();
 
         assertThat(html).contains("Student <b>").contains("rel=\"prev\"");
         assertThat(html).containsPattern("href=\"/students/\\d+/record\" rel=\"prev\"");
@@ -306,7 +325,7 @@ class StudentsControllerTest {
         assertThat(location).matches("/students/\\d+/record\\?notice=created");
         assertThat(response.headers().firstValue("Cache-Control")).hasValue("private, no-store");
 
-        HttpResponse<String> record = get("district-a.test", location, null, null);
+        HttpResponse<String> record = get("district-a.test", location, null, REGISTRAR);
         assertThat(record.body()).contains("Nina").contains("Student created");
         long id = Long.parseLong(location.split("/")[2]);
         assertThat(count(DB_A, "SELECT COUNT(*) FROM dbo.record_changes WHERE table_name = N'students' AND record_id = " + id
@@ -372,8 +391,8 @@ class StudentsControllerTest {
         HttpResponse<String> response = post("district-a.test", "/students/" + id + "/edit", form, CLERK);
 
         assertThat(response.statusCode()).isEqualTo(303);
-        assertThat(get("district-a.test", "/students/" + id + "/record", null, null).body()).contains("Edited").contains("Afterward");
-        String history = get("district-a.test", "/students/" + id + "/history", null, null).body();
+        assertThat(get("district-a.test", "/students/" + id + "/record", null, REGISTRAR).body()).contains("Edited").contains("Afterward");
+        String history = get("district-a.test", "/students/" + id + "/history", null, REGISTRAR).body();
         assertThat(history).contains("Mr. Chen").contains("Last name").contains("First name").contains("→");
     }
 
@@ -404,12 +423,12 @@ class StudentsControllerTest {
             form.put("sisId", scalar(DB_A, "SELECT sis_id FROM dbo.students WHERE id = " + id));
             assertThat(post("district-a.test", "/students/" + id + "/edit", form, REGISTRAR).statusCode()).isEqualTo(303);
         }
-        assertThat(get("district-a.test", "/students/" + id + "/edit", null, null).body()).contains("value=\"Page24\"");
+        assertThat(get("district-a.test", "/students/" + id + "/edit", null, REGISTRAR).body()).contains("value=\"Page24\"");
 
-        String first = get("district-a.test", "/students/" + id + "/history", null, null).body();
+        String first = get("district-a.test", "/students/" + id + "/history", null, REGISTRAR).body();
         Matcher older = Pattern.compile("href=\"([^\"]*before=\\d+)\" rel=\"next\"").matcher(first);
         assertThat(older.find()).as("an Older changes link").isTrue();
-        String second = get("district-a.test", older.group(1).replace("&amp;", "&"), null, null).body();
+        String second = get("district-a.test", older.group(1).replace("&amp;", "&"), null, REGISTRAR).body();
         assertThat(second).contains("Back to the newest").contains("Added student");
     }
 
@@ -431,27 +450,27 @@ class StudentsControllerTest {
         assertThat(post("district-a.test", "/students/" + id + "/guardians", add, null).statusCode()).isEqualTo(401);
         HttpResponse<String> added = post("district-a.test", "/students/" + id + "/guardians", add, REGISTRAR);
         assertThat(added.statusCode()).isEqualTo(303);
-        String page = get("district-a.test", "/students/" + id + "/guardians", null, null).body();
+        String page = get("district-a.test", "/students/" + id + "/guardians", null, REGISTRAR).body();
         assertThat(page).contains("Guardiana, Rosa").contains("734-555-0188").contains("Mother");
         long link = Long.parseLong(scalar(DB_A, "SELECT id FROM dbo.student_guardians WHERE student_id = " + id));
 
         // Edit.
-        assertThat(get("district-a.test", "/students/" + id + "/guardians?edit=" + link, null, null).body()).contains("Edit Guardian").contains("value=\"Rosa\"");
+        assertThat(get("district-a.test", "/students/" + id + "/guardians?edit=" + link, null, REGISTRAR).body()).contains("Edit Guardian").contains("value=\"Rosa\"");
         add.put("phoneMobile", "734-555-0199");
         assertThat(post("district-a.test", "/students/" + id + "/guardians/" + link, add, CLERK).statusCode()).isEqualTo(303);
-        assertThat(get("district-a.test", "/students/" + id + "/history", null, null).body()).contains("734-555-0188").contains("734-555-0199").contains("Mr. Chen");
+        assertThat(get("district-a.test", "/students/" + id + "/history", null, REGISTRAR).body()).contains("734-555-0188").contains("734-555-0199").contains("Mr. Chen");
 
         // Another student's address cannot reach this link.
         assertThat(post("district-a.test", "/students/" + other + "/guardians/" + link, add, CLERK).statusCode()).isEqualTo(404);
         assertThat(post("district-a.test", "/students/" + other + "/guardians/" + link + "/end", Map.of("reason", "x"), CLERK).statusCode()).isEqualTo(404);
-        assertThat(get("district-a.test", "/students/" + other + "/guardians?edit=" + link, null, null).statusCode()).isEqualTo(404);
+        assertThat(get("district-a.test", "/students/" + other + "/guardians?edit=" + link, null, REGISTRAR).statusCode()).isEqualTo(404);
 
         // End: a reason is required, and the link stays listed.
         HttpResponse<String> noReason = post("district-a.test", "/students/" + id + "/guardians/" + link + "/end", Map.of("reason", " "), REGISTRAR);
         assertThat(noReason.statusCode()).isEqualTo(422);
         assertThat(noReason.body()).contains("Say why the link is ending");
         assertThat(post("district-a.test", "/students/" + id + "/guardians/" + link + "/end", Map.of("reason", "Moved away"), REGISTRAR).statusCode()).isEqualTo(303);
-        String after = get("district-a.test", "/students/" + id + "/guardians", null, null).body();
+        String after = get("district-a.test", "/students/" + id + "/guardians", null, REGISTRAR).body();
         assertThat(after).contains("Past Contacts").contains("Moved away");
         assertThat(count(DB_A, "SELECT COUNT(*) FROM dbo.student_guardians WHERE id = " + link)).isEqualTo(1);
     }
@@ -467,14 +486,14 @@ class StudentsControllerTest {
         form.put("priority", "2");
 
         assertThat(post("district-a.test", "/students/" + id + "/emergency-contacts", form, REGISTRAR).statusCode()).isEqualTo(303);
-        assertThat(get("district-a.test", "/students/" + id + "/guardians", null, null).body()).contains("Neighbor, Lou").contains("734-555-0123");
+        assertThat(get("district-a.test", "/students/" + id + "/guardians", null, REGISTRAR).body()).contains("Neighbor, Lou").contains("734-555-0123");
         long contact = Long.parseLong(scalar(DB_A, "SELECT id FROM dbo.emergency_contacts WHERE student_id = " + id));
         assertThat(post("district-a.test", "/students/" + other + "/emergency-contacts/" + contact + "/remove", Map.of(), REGISTRAR).statusCode()).isEqualTo(404);
         assertThat(post("district-a.test", "/students/" + id + "/emergency-contacts", Map.of("firstName", "", "lastName", "", "phonePrimary", ""), REGISTRAR).statusCode()).isEqualTo(422);
 
         assertThat(post("district-a.test", "/students/" + id + "/emergency-contacts/" + contact + "/remove", Map.of(), REGISTRAR).statusCode()).isEqualTo(303);
-        assertThat(get("district-a.test", "/students/" + id + "/guardians", null, null).body()).doesNotContain("Neighbor, Lou");
-        assertThat(get("district-a.test", "/students/" + id + "/history", null, null).body()).contains("Removed emergency contact");
+        assertThat(get("district-a.test", "/students/" + id + "/guardians", null, REGISTRAR).body()).doesNotContain("Neighbor, Lou");
+        assertThat(get("district-a.test", "/students/" + id + "/history", null, REGISTRAR).body()).contains("Removed emergency contact");
     }
 
     @Test
@@ -488,12 +507,12 @@ class StudentsControllerTest {
         address.put("postalCode", "48187");
 
         assertThat(post("district-a.test", "/students/" + id + "/household", address, REGISTRAR).statusCode()).isEqualTo(303);
-        assertThat(get("district-a.test", "/students/" + id + "/guardians", null, null).body()).contains("12 Elm St").contains("Needs verifying");
+        assertThat(get("district-a.test", "/students/" + id + "/guardians", null, REGISTRAR).body()).contains("12 Elm St").contains("Needs verifying");
         long household = Long.parseLong(scalar(DB_A, "SELECT household_id FROM dbo.household_members WHERE student_id = " + id));
 
         address.put("street1", "98 Oak Ave");
         assertThat(post("district-a.test", "/students/" + id + "/household/" + household, address, CLERK).statusCode()).isEqualTo(303);
-        assertThat(get("district-a.test", "/students/" + id + "/guardians", null, null).body()).contains("98 Oak Ave");
+        assertThat(get("district-a.test", "/students/" + id + "/guardians", null, REGISTRAR).body()).contains("98 Oak Ave");
         assertThat(post("district-a.test", "/students/" + other + "/household/" + household, address, CLERK).statusCode()).isEqualTo(404);
         Map<String, String> bad = new java.util.LinkedHashMap<>(address);
         bad.put("street1", "");
@@ -526,7 +545,7 @@ class StudentsControllerTest {
         assertThat(post("district-a.test", "/students/" + id + "/enrollments/" + enrollment, half, REGISTRAR).statusCode()).isEqualTo(303);
         form.put("fte", "0.60");
         assertThat(post("district-a.test", "/students/" + id + "/enrollments", form, REGISTRAR).statusCode()).isEqualTo(303);
-        assertThat(get("district-a.test", "/students/" + id + "/enrollments", null, null).body())
+        assertThat(get("district-a.test", "/students/" + id + "/enrollments", null, REGISTRAR).body())
                 .contains("Ford Career Center").contains("0.40").contains("0.60").contains("This does not change class schedules");
     }
 
@@ -546,7 +565,7 @@ class StudentsControllerTest {
         assertThat(refused.body()).contains("Choose the exit code");
 
         assertThat(post("district-a.test", "/students/" + id + "/enrollments/" + enrollment + "/transfer", transfer, REGISTRAR).statusCode()).isEqualTo(303);
-        assertThat(get("district-a.test", "/students/" + id + "/enrollments", null, null).body()).contains("(exit 08)").contains("Ford Career Center");
+        assertThat(get("district-a.test", "/students/" + id + "/enrollments", null, REGISTRAR).body()).contains("(exit 08)").contains("Ford Career Center");
         long moved = openEnrollment(id);
         assertThat(moved).isNotEqualTo(enrollment);
 
@@ -556,7 +575,7 @@ class StudentsControllerTest {
         assertThat(post("district-a.test", "/students/" + id + "/enrollments/" + moved + "/withdraw", withdraw, REGISTRAR).statusCode()).isEqualTo(303);
         assertThat(count(DB_A, "SELECT COUNT(*) FROM dbo.students WHERE id = " + id)).isEqualTo(1);
         assertThat(scalar(DB_A, "SELECT status FROM dbo.students WHERE id = " + id)).isEqualTo("withdrawn");
-        assertThat(get("district-a.test", "/students/" + id + "/record", null, null).body()).contains("no open enrollment").contains("Withdrawn");
+        assertThat(get("district-a.test", "/students/" + id + "/record", null, REGISTRAR).body()).contains("no open enrollment").contains("Withdrawn");
     }
 
     @Test
@@ -588,7 +607,7 @@ class StudentsControllerTest {
         assertThat(location("/quick-jump?q=" + enc("https://evil.example/x"))).startsWith("/students?q=");
         assertThat(location("/quick-jump?q=" + enc("//evil.example"))).startsWith("/");
         assertThat(location("/quick-jump")).isEqualTo("/students");
-        HttpResponse<String> response = get("district-a.test", "/quick-jump?q=x", null, null);
+        HttpResponse<String> response = get("district-a.test", "/quick-jump?q=x", null, REGISTRAR);
         assertThat(response.headers().firstValue("Cache-Control")).hasValue("private, no-store");
     }
 
@@ -600,22 +619,81 @@ class StudentsControllerTest {
         assertThat(js).doesNotContain("http://").doesNotContain("https://");
     }
 
+    // ---- StudentScope enforcement ---------------------------------------------------------------------------
+
+    @Test
+    void aSchoolScopedRegistrarOnlySeesAndEditsTheirOwnSchoolsStudents() throws Exception {
+        String last = "Scoped" + uniqueCounter++;
+        long inA = student("Alice", last, "10", schoolA);
+        long inB = student("Bob", last, "10", schoolB);
+        String sisB = scalar(DB_A, "SELECT sis_id FROM dbo.students WHERE id = " + inB);
+        guardians.add(dsA, REGISTRAR, inB, GuardianInput.builder("Secret", "GuardianB" + uniqueCounter).mobile("734-555-9999").build(),
+                new LinkInput("Father", true, true, 1));
+        long guardianB = Long.parseLong(scalar(DB_A, "SELECT guardian_id FROM dbo.student_guardians WHERE student_id = " + inB));
+        post("district-a.test", "/students/" + inB + "/household", Map.of("street1", "99 Hidden Ln", "city", "Ford"), REGISTRAR);
+        long householdB = Long.parseLong(scalar(DB_A, "SELECT household_id FROM dbo.household_members WHERE student_id = " + inB));
+
+        // School A registrar sees School A student.
+        assertThat(get("district-a.test", "/students/" + inA + "/record", null, SCHOOL_A_REGISTRAR).statusCode()).isEqualTo(200);
+        // School A registrar gets 403 on School B student across every tab and write route (no data leaked).
+        for (String path : List.of("/students/" + inB + "/record", "/students/" + inB + "/edit",
+                "/students/" + inB + "/guardians", "/students/" + inB + "/enrollments", "/students/" + inB + "/history")) {
+            HttpResponse<String> denied = get("district-a.test", path, null, SCHOOL_A_REGISTRAR);
+            assertThat(denied.statusCode()).as(path).isEqualTo(403);
+            assertThat(denied.body()).as(path).doesNotContain(last);
+        }
+        assertThat(post("district-a.test", "/students/" + inB + "/edit",
+                Map.of("firstName", "Hacked", "lastName", last, "sisId", sisB), SCHOOL_A_REGISTRAR).statusCode()).isEqualTo(403);
+
+        // Search and Quick Jump hide School B student from School A registrar.
+        String searchHtml = get("district-a.test", "/students?q=" + enc(last), null, SCHOOL_A_REGISTRAR).body();
+        assertThat(searchHtml).contains("Alice").doesNotContain("Bob");
+        HttpResponse<String> jumpB = get("district-a.test", "/quick-jump?q=" + enc(sisB), null, SCHOOL_A_REGISTRAR);
+        assertThat(jumpB.statusCode()).isEqualTo(303);
+        assertThat(jumpB.headers().firstValue("Location")).hasValueSatisfying(loc -> assertThat(loc).doesNotContain("/students/" + inB));
+
+        // Guardian search and linkExisting / household move cannot reach School B records.
+        String guardianFind = get("district-a.test", "/students/" + inA + "/guardians?find=GuardianB", null, SCHOOL_A_REGISTRAR).body();
+        assertThat(guardianFind).contains("No guardian on file matches").doesNotContain("734-555-9999").doesNotContain("Secret");
+        assertThat(post("district-a.test", "/students/" + inA + "/guardians",
+                Map.of("guardianId", Long.toString(guardianB), "relationship", "Father"), SCHOOL_A_REGISTRAR).statusCode()).isEqualTo(403);
+        assertThat(post("district-a.test", "/students/" + inA + "/household",
+                Map.of("toHouseholdId", Long.toString(householdB)), SCHOOL_A_REGISTRAR).statusCode()).isEqualTo(403);
+
+        // School A registrar cannot create a student at School B, and duplicate check hides School B name/DOB matches.
+        Map<String, String> formInB = createForm("NewB", last, "10");
+        formInB.put("schoolId", Long.toString(schoolB));
+        assertThat(post("district-a.test", "/students", formInB, SCHOOL_A_REGISTRAR).statusCode()).isEqualTo(403);
+        assertThat(get("district-a.test", "/students/new", null, SCHOOL_A_REGISTRAR).body())
+                .contains("Canton High").doesNotContain("Ford Career Center");
+
+        // Teacher (own_classes reach = 0 students) cannot open /students/new or any student record.
+        assertThat(get("district-a.test", "/students/" + inA + "/record", null, TEACHER).statusCode()).isEqualTo(403);
+        assertThat(get("district-a.test", "/students/new", null, TEACHER).statusCode()).isEqualTo(403);
+        assertThat(get("district-a.test", "/students?q=" + enc(last), null, TEACHER).body()).contains("No students match");
+
+        // Unauthenticated requests get 401 on student reads and Quick Jump too.
+        assertThat(get("district-a.test", "/students", null, null).statusCode()).isEqualTo(401);
+        assertThat(get("district-a.test", "/students/" + inA + "/record", null, null).statusCode()).isEqualTo(401);
+        assertThat(get("district-a.test", "/quick-jump?q=" + enc(last), null, null).statusCode()).isEqualTo(401);
+    }
+
     // ---- the access log -----------------------------------------------------------------------------------------
 
     @Test
     void everyStudentRequestIsInTheAccessLogOfItsOwnDistrictWithTheUserAndTheOutcome() throws Exception {
         long id = student("Logged", "Access" + uniqueCounter++, "10", schoolA);
         String path = "/students/" + id + "/guardians";
-        get("district-a.test", path, null, null);
+        get("district-a.test", path, null, REGISTRAR);
         post("district-a.test", path + "/9999999/end", Map.of("reason", "x"), CLERK); // not found: still logged
         post("district-a.test", "/students/" + id + "/emergency-contacts", Map.of(), null); // 401: still logged
-        get("district-a.test", "/quick-jump?q=zzzlogged", null, null);
+        get("district-a.test", "/quick-jump?q=zzzlogged", null, REGISTRAR);
 
         Awaitility.await().atMost(Duration.ofSeconds(15)).until(() -> !accessRows(DB_A, "/quick-jump").isEmpty());
-        assertThat(accessRows(DB_A, path)).contains("viewed_student_guardians|200|null");
+        assertThat(accessRows(DB_A, path)).contains("viewed_student_guardians|200|" + REGISTRAR);
         assertThat(accessRows(DB_A, path + "/9999999/end")).contains("ended_guardian_link|404|" + CLERK);
         assertThat(accessRows(DB_A, "/students/" + id + "/emergency-contacts")).contains("added_emergency_contact|401|null");
-        assertThat(accessRows(DB_A, "/quick-jump")).contains("quick_jump|303|null");
+        assertThat(accessRows(DB_A, "/quick-jump")).contains("quick_jump|303|" + REGISTRAR);
         assertThat(accessRows(DB_B, path)).isEmpty();
     }
 
@@ -627,7 +705,7 @@ class StudentsControllerTest {
 
         for (String path : List.of("/students/" + id + "/record", "/students/" + id + "/guardians", "/students/" + id + "/enrollments", "/students/" + id + "/history")) {
             // District B has its own student numbering: id 1 may exist there, but never this person.
-            HttpResponse<String> response = get("district-b.test", path, null, null);
+            HttpResponse<String> response = get("district-b.test", path, null, REGISTRAR);
             assertThat(response.body()).as(path).doesNotContain("ToA");
         }
         assertThat(post("district-b.test", "/students/" + id + "/edit", Map.of("firstName", "Hijack", "lastName", "X", "sisId", "ZZ"), REGISTRAR).statusCode())
@@ -645,7 +723,7 @@ class StudentsControllerTest {
         for (String path : List.of("/students", "/students?q=Check", "/students/new", "/students/" + id + "/record", "/students/" + id + "/edit",
                 "/students/" + id + "/guardians", "/students/" + id + "/guardians?edit=" + scalar(DB_A, "SELECT TOP 1 id FROM dbo.student_guardians WHERE student_id = " + id),
                 "/students/" + id + "/enrollments", "/students/" + id + "/history", "/css/students.css")) {
-            String body = get("district-a.test", path, BLUR_COOKIE, null).body().toLowerCase(Locale.ROOT);
+            String body = get("district-a.test", path, BLUR_COOKIE, REGISTRAR).body().toLowerCase(Locale.ROOT);
             for (String word : BANNED_WORDS) {
                 if (body.contains(word.toLowerCase(Locale.ROOT))) {
                     hits.add("GET " + path + " contains \"" + word + "\"");
@@ -680,7 +758,7 @@ class StudentsControllerTest {
     }
 
     private String location(String path) throws Exception {
-        HttpResponse<String> response = get("district-a.test", path, null, null);
+        HttpResponse<String> response = get("district-a.test", path, null, REGISTRAR);
         assertThat(response.statusCode()).as(path).isEqualTo(303);
         return response.headers().firstValue("Location").orElseThrow();
     }
@@ -783,8 +861,9 @@ class StudentsControllerTest {
     @Configuration(proxyBeanMethods = false)
     @EnableAutoConfiguration(excludeName = "org.springframework.boot.jdbc.autoconfigure.DataSourceAutoConfiguration")
     @Import({SmokeStudentController.class, SmokeStudentRepository.class, PrivacyBlurController.class, PrivacyBlurFilter.class,
-            AccessLogWebConfig.class, AccessLogRepository.class, EnrollmentDomainConfig.class, StudentWeb.class,
-            StudentsController.class, StudentGuardiansController.class, StudentEnrollmentsController.class, QuickJumpController.class})
+            AccessLogWebConfig.class, AccessLogRepository.class, EnrollmentDomainConfig.class, StudentScopeService.class,
+            StudentWeb.class, StudentsController.class, StudentGuardiansController.class, StudentEnrollmentsController.class,
+            QuickJumpController.class})
     static class TestApp {
 
         @Bean(destroyMethod = "close")

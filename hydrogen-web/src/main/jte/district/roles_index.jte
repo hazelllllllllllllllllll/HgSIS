@@ -65,6 +65,7 @@
         @if (mayEdit)
             <div class="b3c-sec-head" id="new-role"><span>New role</span><span class="b3c-sec-meta">Starts with the permissions you tick</span></div>
             <form method="post" action="/district/roles">
+                @template.layout.csrf()
                 <table class="b3c-table">
                     <tbody>
                         <tr><th scope="row"><label for="role-name">Name</label></th><td><input id="role-name" name="name" type="text" maxlength="100" required value="${form.name()}"></td></tr>

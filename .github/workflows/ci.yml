@@ -49,6 +49,7 @@ jobs:
       HYDROGEN_SQL_URL: jdbc:sqlserver://127.0.0.1:1433;encrypt=true;trustServerCertificate=true
       HYDROGEN_SQL_USER: sa
       HYDROGEN_SQL_PASSWORD: Hydrogen!Test2026
+      HYDROGEN_CONFORMANCE_SEED_COUNT: '3000'
     services:
       sqlserver:
         image: mcr.microsoft.com/mssql/server:2022-latest

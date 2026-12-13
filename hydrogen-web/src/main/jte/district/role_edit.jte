@@ -50,6 +50,7 @@
 
         <div class="b3c-sec-head"><span>Reach and permissions</span><span class="b3c-sec-meta">${chosenPermissions.size()} of ${catalog.all().size()} permissions</span></div>
         <form method="post" action="/district/roles/${role.id()}/permissions">
+            @template.layout.csrf()
             <input type="hidden" name="rowVersion" value="${role.rowVersionHex()}">
             <p>
                 <label for="role-reach">Reach</label>
@@ -93,6 +94,7 @@
                             <td>
                                 @if (!assignment.fromSync())
                                     <form method="post" action="/district/role-assignments/${assignment.id()}/end">
+                                        @template.layout.csrf()
                                         <input type="hidden" name="roleId" value="${role.id()}">
                                         <button type="submit" class="b3c-tool">End</button>
                                     </form>
@@ -106,6 +108,7 @@
 
         <div class="b3c-sec-head" id="give-role"><span>Give this role</span><span class="b3c-sec-meta">By email address</span></div>
         <form method="post" action="/district/role-assignments">
+            @template.layout.csrf()
             <input type="hidden" name="roleId" value="${role.id()}">
             <table class="b3c-table">
                 <tbody>

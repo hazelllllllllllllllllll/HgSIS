@@ -22,6 +22,7 @@ import org.hydrogen.domain.enrollment.LinkedStudent;
 import org.hydrogen.domain.enrollment.Problem;
 import org.hydrogen.domain.enrollment.ServiceResult;
 import org.hydrogen.domain.enrollment.Student;
+import org.hydrogen.domain.roles.StudentScopeService.ScopeFilter;
 import org.hydrogen.web.audit.AuditsStudentAccess;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Controller;
@@ -65,7 +66,8 @@ public class StudentGuardiansController {
             HttpServletRequest request,
             HttpServletResponse response) {
         web.noStore(response);
-        Student student = web.requireStudent(id);
+        long actor = StudentWeb.actor(request);
+        Student student = web.requireViewableStudent(actor, id);
         FormState form = FormState.empty();
         String active = "";
         if (editLink != null) {
@@ -73,7 +75,7 @@ public class StudentGuardiansController {
             form = FormState.filled(linkValues(link));
             active = "editGuardian";
         }
-        return web.page("students/guardians", model(request, student, q, notice, form, active, find));
+        return web.page("students/guardians", model(request, actor, student, q, notice, form, active, find));
     }
 
     @PostMapping("/guardians")
@@ -83,7 +85,7 @@ public class StudentGuardiansController {
             HttpServletResponse response) {
         web.noStore(response);
         long actor = StudentWeb.actor(request);
-        Student student = web.requireStudent(id);
+        Student student = web.requireEditableStudent(actor, id);
         String q = StudentWeb.field(form, "q");
         List<Problem> problems = new ArrayList<>();
         LinkInput link = linkInput(form, problems);
@@ -91,6 +93,9 @@ public class StudentGuardiansController {
         String existing = StudentWeb.field(form, "guardianId");
         if (!existing.isEmpty()) {
             long guardianId = number(existing, problems, "guardianId");
+            if (problems.isEmpty() && !web.canViewGuardian(actor, guardianId)) {
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+            }
             result = problems.isEmpty() ? guardians.linkExisting(web.ds(), actor, id, guardianId, link) : ServiceResult.failed(problems);
         } else {
             result = guardians.add(web.ds(), actor, id, guardianInput(form), link);
@@ -99,7 +104,7 @@ public class StudentGuardiansController {
             return web.redirect("/students/" + id + "/guardians?notice=guardian_added" + StudentsController.qSuffix(q));
         }
         return web.refused("students/guardians",
-                model(request, student, q, null, FormState.of(form, result.problems()), "addGuardian", null));
+                model(request, actor, student, q, null, FormState.of(form, result.problems()), "addGuardian", null));
     }
 
     @PostMapping("/guardians/{linkId}")
@@ -109,7 +114,7 @@ public class StudentGuardiansController {
             HttpServletRequest request, HttpServletResponse response) {
         web.noStore(response);
         long actor = StudentWeb.actor(request);
-        Student student = web.requireStudent(id);
+        Student student = web.requireEditableStudent(actor, id);
         ownedLink(id, linkId);
         String q = StudentWeb.field(form, "q");
         List<Problem> problems = new ArrayList<>();
@@ -121,7 +126,7 @@ public class StudentGuardiansController {
             return web.redirect("/students/" + id + "/guardians?notice=guardian_saved" + StudentsController.qSuffix(q));
         }
         return web.refused("students/guardians",
-                model(request, student, q, null, FormState.of(form, result.problems()), "editGuardian", null));
+                model(request, actor, student, q, null, FormState.of(form, result.problems()), "editGuardian", null));
     }
 
     @PostMapping("/guardians/{linkId}/end")
@@ -131,7 +136,7 @@ public class StudentGuardiansController {
             HttpServletRequest request, HttpServletResponse response) {
         web.noStore(response);
         long actor = StudentWeb.actor(request);
-        Student student = web.requireStudent(id);
+        Student student = web.requireEditableStudent(actor, id);
         ownedLink(id, linkId);
         String q = StudentWeb.field(form, "q");
         ServiceResult<Void> result = guardians.endLink(web.ds(), actor, linkId, StudentWeb.field(form, "reason"));
@@ -141,7 +146,7 @@ public class StudentGuardiansController {
         Map<String, String> values = new LinkedHashMap<>(form);
         values.put("endLinkId", Long.toString(linkId));
         return web.refused("students/guardians",
-                model(request, student, q, null, FormState.of(values, result.problems()), "endLink", null));
+                model(request, actor, student, q, null, FormState.of(values, result.problems()), "endLink", null));
     }
 
     // ---- emergency contacts ---------------------------------------------------------------------------
@@ -153,7 +158,7 @@ public class StudentGuardiansController {
             HttpServletResponse response) {
         web.noStore(response);
         long actor = StudentWeb.actor(request);
-        Student student = web.requireStudent(id);
+        Student student = web.requireEditableStudent(actor, id);
         String q = StudentWeb.field(form, "q");
         List<Problem> problems = new ArrayList<>();
         EmergencyContactInput input = contactInput(form, problems);
@@ -164,7 +169,7 @@ public class StudentGuardiansController {
             return web.redirect("/students/" + id + "/guardians?notice=contact_added" + StudentsController.qSuffix(q));
         }
         return web.refused("students/guardians",
-                model(request, student, q, null, FormState.of(form, result.problems()), "addContact", null));
+                model(request, actor, student, q, null, FormState.of(form, result.problems()), "addContact", null));
     }
 
     @PostMapping("/emergency-contacts/{contactId}")
@@ -174,7 +179,7 @@ public class StudentGuardiansController {
             HttpServletRequest request, HttpServletResponse response) {
         web.noStore(response);
         long actor = StudentWeb.actor(request);
-        Student student = web.requireStudent(id);
+        Student student = web.requireEditableStudent(actor, id);
         ownedContact(id, contactId);
         String q = StudentWeb.field(form, "q");
         List<Problem> problems = new ArrayList<>();
@@ -186,7 +191,7 @@ public class StudentGuardiansController {
             return web.redirect("/students/" + id + "/guardians?notice=contact_saved" + StudentsController.qSuffix(q));
         }
         return web.refused("students/guardians",
-                model(request, student, q, null, FormState.of(form, result.problems()), "addContact", null));
+                model(request, actor, student, q, null, FormState.of(form, result.problems()), "addContact", null));
     }
 
     @PostMapping("/emergency-contacts/{contactId}/remove")
@@ -196,7 +201,7 @@ public class StudentGuardiansController {
             HttpServletRequest request, HttpServletResponse response) {
         web.noStore(response);
         long actor = StudentWeb.actor(request);
-        web.requireStudent(id);
+        web.requireEditableStudent(actor, id);
         ownedContact(id, contactId);
         guardians.removeEmergencyContact(web.ds(), actor, contactId);
         return web.redirect("/students/" + id + "/guardians?notice=contact_removed" + StudentsController.qSuffix(StudentWeb.field(form, "q")));
@@ -211,14 +216,17 @@ public class StudentGuardiansController {
             HttpServletResponse response) {
         web.noStore(response);
         long actor = StudentWeb.actor(request);
-        Student student = web.requireStudent(id);
+        Student student = web.requireEditableStudent(actor, id);
         String q = StudentWeb.field(form, "q");
         ServiceResult<Long> result;
         String existing = StudentWeb.field(form, "toHouseholdId");
         List<Problem> problems = new ArrayList<>();
         if (!existing.isEmpty()) {
-            // "This student lives at another household": join one that is on file.
+            // "This student lives at another household": join one that is on file and visible in scope.
             long target = number(existing, problems, "toHouseholdId");
+            if (problems.isEmpty() && !web.canViewHousehold(actor, target)) {
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+            }
             ServiceResult<Void> moved = problems.isEmpty() ? households.moveStudent(web.ds(), actor, id, target) : ServiceResult.failed(problems);
             result = moved.ok() ? ServiceResult.ok(target) : ServiceResult.failed(moved.problems());
         } else {
@@ -228,7 +236,7 @@ public class StudentGuardiansController {
             return web.redirect("/students/" + id + "/guardians?notice=household_saved" + StudentsController.qSuffix(q));
         }
         return web.refused("students/guardians",
-                model(request, student, q, null, FormState.of(form, result.problems()), "household", null));
+                model(request, actor, student, q, null, FormState.of(form, result.problems()), "household", null));
     }
 
     @PostMapping("/household/{householdId}")
@@ -238,7 +246,7 @@ public class StudentGuardiansController {
             HttpServletRequest request, HttpServletResponse response) {
         web.noStore(response);
         long actor = StudentWeb.actor(request);
-        Student student = web.requireStudent(id);
+        Student student = web.requireEditableStudent(actor, id);
         if (households.forStudent(web.ds(), id).stream().noneMatch(h -> h.id() == householdId)) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND);
         }
@@ -250,26 +258,28 @@ public class StudentGuardiansController {
         Map<String, String> values = new LinkedHashMap<>(form);
         values.put("householdId", Long.toString(householdId));
         return web.refused("students/guardians",
-                model(request, student, q, null, FormState.of(values, result.problems()), "household", null));
+                model(request, actor, student, q, null, FormState.of(values, result.problems()), "household", null));
     }
 
     // ---- page model and form reading ------------------------------------------------------------------
 
     private Map<String, Object> model(
-            HttpServletRequest request, Student student, String q, String notice, FormState form, String activeForm, String find) {
+            HttpServletRequest request, long actor, Student student, String q, String notice, FormState form, String activeForm,
+            String find) {
+        ScopeFilter scopeFilter = web.viewFilter(actor);
         List<GuardianLink> links = guardians.links(web.ds(), student.id());
         Map<Long, List<LinkedStudent>> alsoLinked = new LinkedHashMap<>();
         for (GuardianLink link : links) {
             if (link.active()) {
-                alsoLinked.put(link.id(), guardians.linkedStudents(web.ds(), link.guardianId()).stream()
+                alsoLinked.put(link.id(), guardians.linkedStudents(web.ds(), link.guardianId(), scopeFilter).stream()
                         .filter(s -> s.studentId() != student.id()).toList());
             }
         }
-        List<GuardianSummary> found = find == null || find.isBlank() ? List.of() : guardians.search(web.ds(), find);
+        List<GuardianSummary> found = find == null || find.isBlank() ? List.of() : guardians.search(web.ds(), find, scopeFilter);
         List<EmergencyContact> contacts = guardians.emergencyContacts(web.ds(), student.id());
-        List<Household> homes = households.forStudent(web.ds(), student.id());
+        List<Household> homes = households.forStudent(web.ds(), student.id(), scopeFilter);
         Map<String, Object> model = StudentWeb.model();
-        model.put("frame", web.frame(request, student, "guardians", q, notice));
+        model.put("frame", web.frame(request, actor, student, "guardians", q, notice));
         model.put("links", links);
         model.put("alsoLinked", alsoLinked);
         model.put("contacts", contacts);

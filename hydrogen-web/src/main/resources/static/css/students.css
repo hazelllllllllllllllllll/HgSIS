@@ -88,6 +88,10 @@
   color: var(--b3c-ink-muted);
 }
 
+.sx-span {
+  grid-column: 1 / -1;
+}
+
 .sx-error {
   font-size: 10.5px;
   font-weight: 600;
