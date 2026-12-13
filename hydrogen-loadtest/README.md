@@ -50,7 +50,9 @@ run fails, and an offline one passes with a warning that isolation was not exerc
 **Enough requests.** `--requests` must be at least 4 per district, plus 1 per district for probes when
 there are two or more (100 for 20 districts). Otherwise it is a usage error that names the minimum. The
 schedule sends every endpoint to every district, and aims at least one probe at each district. The run
-fails if any district got no measured traffic or was never a probe target.
+counts outcomes, not sends. It fails if any district answered no measured request with its expected
+success, or got no conclusive probe (an expected 403/404 with a passing positive control). So a district
+that is down fails the run even when its errors fit inside `--max-error-rate`.
 
 **Real student IDs.** Use `--student-ids <file>`, with one `<district hostname>,<student id>` per line.
 Blank lines and lines starting with `#` are skipped, and every district needs at least one ID. These IDs
@@ -66,7 +68,8 @@ therefore refuses to start without `--student-ids` (exit 2), unless you pass `--
   is no bearer authentication). Give each district its own cookie with `--credentials <file>`, one
   `<district hostname>,<cookie env var>,<csrf env var>` per line. The CSRF column may be empty, and
   `#` lines are skipped. The file holds environment variable **names** only, never secrets, and every
-  district needs a line. Each request carries its target district's credential. A probe sends the
+  district needs a line. An entry that isn't a valid name (`[A-Za-z_][A-Za-z0-9_]*`) is refused, and
+  the error gives only the line number, never the value, in case a secret was pasted there. Each request carries its target district's credential. A probe sends the
   asking district's own credential with a foreign student's ID. Its positive control sends the owning
   district's credential with that district's own student.
 - A single shared credential (`--session-cookie-env`, `--bearer-token-env`, `--csrf-token-env`) is
@@ -122,7 +125,9 @@ To override these:
 Requests send `Accept-Encoding: identity`. A response with any other `Content-Encoding` is an error,
 because a compressed body cannot be checked for leaks. Bodies are read only up to `--max-body-bytes`
 (default 2 MB). A larger body is a `BODY_TOO_LARGE` error, and the part that was read is still checked
-for leaks.
+for leaks. The whole response, body included, must arrive within `--timeout-ms`. A body that stalls past
+that is abandoned and counted as `TIMEOUT`. `..` and `.` segments in a redirect are resolved before the
+checks, so `/students/../sign-in` counts as sign-in.
 
 ## When a run fails
 
@@ -131,7 +136,11 @@ A run fails when any of these hold:
 - Any cross-district leak, whether in warm-up, measured traffic or a probe's positive control.
 - Any probe is inconclusive (see below).
 - Any configured endpoint had no measured requests. The probe is exempt only when there is one district.
-- Any district got no measured traffic or, with two or more districts, was never a probe target.
+- Any district answered no measured request successfully or, with two or more districts, got no
+  conclusive probe.
+- Any response could not be fully leak-checked, because its body was over `--max-body-bytes` or it
+  had a non-identity `Content-Encoding`. This includes warm-up. One such response fails the run, whatever
+  `--max-error-rate` allows.
 - One district, on a live run.
 - Every request failed, overall or for one endpoint, whatever `--max-error-rate` allows.
 - The error rate exceeds `--max-error-rate`. The default is 0, so one error fails. The budget must be
