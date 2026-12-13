@@ -4,13 +4,15 @@ import org.hydrogen.spi.CountDayAuditor;
 import org.hydrogen.spi.GraduationAuditor;
 import org.hydrogen.spi.StateCompliancePack;
 import org.hydrogen.spi.StudentFieldValidator;
-import org.hydrogen.state.oh.attendance.OhioEmisAttendanceAudit;
+import org.hydrogen.state.oh.attendance.OhioEmisAdmAuditor;
 import org.hydrogen.state.oh.grading.OhioGraduationAudit;
 
 /**
- * Shared Ohio state compliance pack base. Each school year has its own subclass so historical audits continue running
- * against the statutory rules in effect for that school year (e.g., ORC 3313.603 Financial Literacy effective for
- * graduating classes of 2026+).
+ * Shared base of the Ohio state compliance packs. Each school year has its own subclass, so a later change in the law
+ * can be made in one year's pack while audits of earlier years keep the rules that applied then.
+ *
+ * <p>The Count Day slot returns {@link OhioEmisAdmAuditor}, which refuses to run. Ohio reports membership through EMIS
+ * ADM/FTE, and that audit is not implemented yet.
  */
 public abstract class OhioStateCompliancePack implements StateCompliancePack {
 
@@ -19,10 +21,10 @@ public abstract class OhioStateCompliancePack implements StateCompliancePack {
     private final GraduationAuditor graduationAuditor;
     private final StudentFieldValidator studentFieldValidator;
 
-    protected OhioStateCompliancePack(int schoolYearStart, boolean financialLiteracyRequired) {
+    protected OhioStateCompliancePack(int schoolYearStart) {
         this.schoolYearStart = schoolYearStart;
-        this.countDayAuditor = new OhioEmisAttendanceAudit();
-        this.graduationAuditor = new OhioGraduationAudit(financialLiteracyRequired);
+        this.countDayAuditor = new OhioEmisAdmAuditor();
+        this.graduationAuditor = new OhioGraduationAudit();
         this.studentFieldValidator = new OhioStudentFieldValidator();
     }
 

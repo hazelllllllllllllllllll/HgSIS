@@ -42,7 +42,7 @@ class OhioGraduationVectorsTest {
     void vectorFileIsSubstantialAndWellFormed() {
         JsonNode root = OhioVectorSupport.load(FILE);
         JsonNode cases = root.get("cases");
-        assertThat(cases.size()).as("golden cases").isGreaterThanOrEqualTo(25);
+        assertThat(cases.size()).as("golden cases").isGreaterThanOrEqualTo(60);
 
         Set<String> ids = new HashSet<>();
         for (JsonNode testCase : cases) {
@@ -59,12 +59,24 @@ class OhioGraduationVectorsTest {
                             .as(id + " expectedByYear has " + year).isTrue();
                 }
             }
+            if (!testCase.get("expected").has("error")) {
+                // every successful audit pins its overall status, not only a few fields
+                assertThat(testCase.get("expected").has("status")).as(id + " asserts status").isTrue();
+            }
         }
-        boolean differsByYear = false;
-        for (JsonNode testCase : cases) {
-            differsByYear |= testCase.has("expectedByYear");
+    }
+
+    @Test
+    void bothPacksApplyTheSameRulesSoEveryCaseRunsAgainstBoth() {
+        // ORC 3313.603(C)(9)(a) covers every high-school student in SY 2025-26 as well as 2026-27, so no case may
+        // pin a 2025-vs-2026 difference until the law changes for one of the years.
+        for (JsonNode testCase : OhioVectorSupport.load(FILE).get("cases")) {
+            String id = testCase.get("id").asString();
+            assertThat(testCase.has("expectedByYear")).as(id + " has no per-year expectation").isFalse();
+            List<Integer> years = new ArrayList<>();
+            testCase.get("packs").forEach(y -> years.add(y.asInt()));
+            assertThat(years).as(id + " packs").containsExactly(2025, 2026);
         }
-        assertThat(differsByYear).as("at least one case pins a 2025-vs-2026 difference").isTrue();
     }
 
     @TestFactory

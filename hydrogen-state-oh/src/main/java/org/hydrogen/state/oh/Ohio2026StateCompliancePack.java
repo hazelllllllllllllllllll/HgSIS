@@ -3,12 +3,13 @@ package org.hydrogen.state.oh;
 /**
  * Ohio 2026-27 compliance pack, registered as {@code ("OH", 2026)}.
  *
- * <p>Uses the 20.00-credit Ohio graduation framework with the mandatory 0.50 Financial Literacy credit
- * requirement (ORC 3313.603 / SB 1, effective for graduating classes of 2026+) and 4.50 elective credits.
+ * <p>Requires the 0.50 Financial Literacy unit of ORC 3313.603(C)(9)(a). It is counted either in place of half a
+ * mathematics unit under (C)(3) or as an elective under (C)(8). Its graduation rules are currently the same as the
+ * 2025 pack's. The two year packs are kept separate so a later change in the law can be made in one of them.
  */
 public class Ohio2026StateCompliancePack extends OhioStateCompliancePack {
 
     public Ohio2026StateCompliancePack() {
-        super(2026, true);
+        super(2026);
     }
 }

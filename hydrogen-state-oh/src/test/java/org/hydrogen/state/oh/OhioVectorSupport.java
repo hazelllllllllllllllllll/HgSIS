@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Map;
 import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.cfg.JsonNodeFeature;
 import tools.jackson.databind.json.JsonMapper;
 
 /** Loads the language-agnostic golden vectors and compares actual results with the expected ones. */
@@ -18,6 +19,9 @@ final class OhioVectorSupport {
     /** Unknown properties are fatal so a typo in a vector can never silently pass. */
     static final JsonMapper MAPPER = JsonMapper.builder()
             .enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
+            .enable(DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS)
+            // keep 4.00 as 4.00 so the runner can compare scale, not just value
+            .disable(JsonNodeFeature.STRIP_TRAILING_BIGDECIMAL_ZEROES)
             .build();
 
     private OhioVectorSupport() {}
@@ -34,7 +38,10 @@ final class OhioVectorSupport {
         }
     }
 
-    /** Subset matching for objects, exact matching for arrays, numeric matching for decimals. */
+    /**
+     * Subset matching for objects, exact matching for arrays. A decimal written as a JSON string must equal the actual
+     * number in value AND scale ({@code "4.00"} does not match {@code 4} or {@code 4.000}).
+     */
     static List<String> diff(JsonNode expected, JsonNode actual) {
         List<String> problems = new ArrayList<>();
         diff("$", expected, actual, problems);
@@ -72,8 +79,11 @@ final class OhioVectorSupport {
                 problems.add(path + ": expected null but was " + actual);
             }
         } else if (expected.isString() && actual.isNumber()) {
-            if (new BigDecimal(expected.asString()).compareTo(actual.decimalValue()) != 0) {
-                problems.add(path + ": expected " + expected.asString() + " but was " + actual.decimalValue());
+            BigDecimal want = new BigDecimal(expected.asString());
+            BigDecimal got = actual.decimalValue();
+            if (want.compareTo(got) != 0 || want.scale() != got.scale()) {
+                problems.add(path + ": expected " + want + " (scale " + want.scale() + ") but was " + got
+                        + " (scale " + got.scale() + ")");
             }
         } else if (expected.isNumber() && actual.isNumber()) {
             if (expected.decimalValue().compareTo(actual.decimalValue()) != 0) {

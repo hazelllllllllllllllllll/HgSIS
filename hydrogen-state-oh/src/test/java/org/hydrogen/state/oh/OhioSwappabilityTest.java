@@ -35,7 +35,8 @@ import org.junit.jupiter.api.io.TempDir;
 /**
  * Proves the Ohio packs are a drop-in swap for Michigan: discovered by {@link ServiceLoader} with
  * {@code :hydrogen-state-mi} completely absent from the classpath, and loadable as a real, jarsigner-signed plugin JAR
- * through {@link SignedPluginLoader}.
+ * through {@link SignedPluginLoader}. Coexistence WITH Michigan is proved separately by the {@code coexistenceTest}
+ * suite, which keeps this suite's classpath free of Michigan.
  */
 class OhioSwappabilityTest {
 
@@ -94,21 +95,25 @@ class OhioSwappabilityTest {
     }
 
     @Test
-    void theTwoYearsCoexistAndTheirFinancialLiteracyRulesDiffer() {
+    void theTwoYearsCoexistAndBothRequireFinancialLiteracy() {
+        // ORC 3313.603(C)(9)(a): every student who first entered ninth grade on or after July 1, 2022 owes 0.50 of
+        // Financial Literacy. In SY 2025-26 that is every high-school student (class of 2026 onward), so the
+        // ("OH", 2025) pack requires it exactly as the ("OH", 2026) pack does, inside the same 20.00 units.
         StateCompliancePack oh2025 = pack(2025);
         StateCompliancePack oh2026 = pack(2026);
         GraduationAuditInput empty = new GraduationAuditInput(List.of(), List.of(), List.of(), null);
 
-        GraduationAudit a2025 = oh2025.graduationAuditor().audit(empty);
-        GraduationAudit a2026 = oh2026.graduationAuditor().audit(empty);
-
-        assertThat(a2025.areas()).extracting(GraduationAudit.AreaProgress::area).doesNotContain("financial_literacy");
-        assertThat(a2026.areas()).extracting(GraduationAudit.AreaProgress::area).contains("financial_literacy");
-        assertThat(a2025.totalRequired()).isEqualByComparingTo("20.00");
-        assertThat(a2026.totalRequired()).isEqualByComparingTo("20.00");
-        assertThat(a2026.areas().stream().filter(a -> a.area().equals("financial_literacy")).findFirst().orElseThrow()
-                .required()).isEqualByComparingTo("0.50");
+        for (StateCompliancePack pack : List.of(oh2025, oh2026)) {
+            GraduationAudit audit = pack.graduationAuditor().audit(empty);
+            assertThat(audit.areas()).extracting(GraduationAudit.AreaProgress::area).contains("financial_literacy");
+            assertThat(audit.totalRequired()).isEqualByComparingTo("20.00");
+            assertThat(audit.areas().stream().filter(a -> a.area().equals("financial_literacy")).findFirst()
+                    .orElseThrow().required()).isEqualByComparingTo("0.50");
+            assertThat(audit.areas().stream().filter(a -> a.area().equals("elective")).findFirst()
+                    .orElseThrow().required()).isEqualByComparingTo("4.50");
+        }
         assertThat(oh2025.key()).isNotEqualTo(oh2026.key());
+        assertThat(oh2025).isNotSameAs(oh2026);
     }
 
     private static StateCompliancePack pack(int year) {

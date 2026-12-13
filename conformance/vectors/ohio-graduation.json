@@ -1,14 +1,14 @@
 {
-  "schema": "hydrogen.conformance.ohio-graduation/1",
-  "description": "Ohio 20.00-credit graduation audit (ORC 3313.603): 4.00 ELA, 4.00 Math (incl. >= 1.00 Algebra II or equivalent), 3.00 Science, 3.00 Social Studies, 0.50 Health, 0.50 Physical Education (waivable, the 0.50 moves to Electives), 0.50 Financial Literacy (mandatory in the ('OH', 2026) pack, an ordinary elective credit in ('OH', 2025)) and the remaining Electives. Exact BigDecimal credit math (hundredths, HALF_UP per transcript row), core-to-elective spillover, Personal Curriculum overrides, unrecovered failures, pace status and adversarial-decimal rejection. Language-agnostic: any implementation fed `input` for the given pack year must produce `expected`.",
-  "oracle": "hand-derived from the Ohio Revised Code 3313.603 credit table and the Hydrogen graduation-audit contract (GraduationAuditor SPI); no Ruby oracle exists for Ohio. Every expected value was worked out on paper from the stated rules, never pasted from an implementation run.",
+  "schema": "hydrogen.conformance.ohio-graduation/2",
+  "description": "Ohio graduation CREDIT-REQUIREMENTS audit (ORC 3313.603(C)); `met` means credit requirements met, not graduation (state tests, seals and the (D)/(F) paths are out of scope). 20.00 units: 4.00 ELA (C)(1); 4.00 Math (C)(3) incl. 1.00 Algebra II or equivalent; 3.00 Science (C)(5) = 1.00 physical + 1.00 life + 1.00 advanced; 3.00 Social Studies = (C)(6) 0.50 American history + 0.50 American government, and (C)(7) incl. 0.50 world history; 0.50 Health (C)(2); 0.50 PE (C)(4), waivable only by an explicit district (L) waiver that moves 0.50 to Electives; 0.50 Financial Literacy (C)(9)(a) in BOTH the ('OH', 2025) and ('OH', 2026) packs, counted in lieu of 0.50 math or as an elective (whichever meets more); Electives (C)(8) 4.50 (5.00 when Financial Literacy counts toward math); fine arts (K) two semesters (1.00 credit tagged fine_arts, grades 7-12) as a constraint inside the 20.00. Exact BigDecimal math: raw credits summed, rounded once half-up to hundredths, and `met` decided on those rounded hundredths. Core-to-elective spillover, curriculum overrides, unrecovered failures, pace status and fail-closed hostile-input refusal. Language-agnostic: any implementation fed `input` for the given pack year must produce `expected`.",
+  "oracle": "hand-derived from ORC 3313.603 (divisions (A), (C)(1)-(C)(9), (K), (L)) and the ODE Math Graduation Requirements page, plus the Hydrogen graduation-audit contract (GraduationAuditor SPI). No Ruby oracle exists for Ohio. Every expected value was worked out on paper from the stated rules, never pasted from an implementation run. The ODE Financial Literacy FAQ and High School Math Pathways pages returned 404 on 2026-12-13 and were not used.",
   "conventions": {
-    "decimals": "decimals are JSON strings; compare numerically",
-    "packs": "`packs` lists the school-year starts (2025, 2026) the case runs against, each against the pack registered as ('OH', year). A case carries either one `expected` (identical for every listed pack) or `expectedByYear` keyed by the year as a string.",
+    "decimals": "decimals are JSON strings; they must equal the actual value numerically AND in scale (\"4.00\" never matches 4 or 4.000)",
+    "packs": "`packs` lists the school-year starts (2025, 2026) the case runs against, each against the pack registered as ('OH', year). Both packs apply the same rules today, so every case carries one `expected`.",
     "expectedMatching": "objects match as a subset (every expected field must equal the actual field); arrays match exactly (same length, same order)",
-    "entries": "`entries` is a list; a string item `$fixture:name` is replaced by that fixture's entries, an object item is one inline transcript row. Row fields: id, code, title, area (mmcRequirementArea), earned (creditsEarned), attempted (default = earned), mark (default A when earned > 0, else F), countsInGpa (default true), highSchoolCredit (default true), retakeExcluded (default false).",
-    "actualShape": "the runner compares against the audit serialised as {status, totalEarned, totalRequired, areas[], failedCourses[], coreShortfalls[]} plus two derived views: `areaKeys` (the ordered list of area keys) and `areaByKey` (area key -> its AreaProgress).",
-    "errors": "a case whose expected has `error` expects the audit to throw that exception class (simple name) with that exact message; the actual shape is then {error, message}.",
+    "entries": "`entries` is a list; a string item `$fixture:name` is replaced by that fixture's entries, an object item is one inline transcript row. Row fields: id, code, title, area (mmcRequirementArea; `parent.sub` names a sub-area, e.g. science.life), earned (creditsEarned), attempted (default = earned), mark (default A when earned > 0, else F), countsInGpa (default true), highSchoolCredit (default true), retakeExcluded (default false).",
+    "actualShape": "the runner compares against the audit serialised as {status, totalEarned, totalRequired, areas[], failedCourses[], coreShortfalls[]} plus two derived views: `areaKeys` (the ordered list of area keys) and `areaByKey` (area key -> its AreaProgress). `personalCurriculumOverride` is the SPI's field name for the curriculum override echoed on an area.",
+    "errors": "a case whose expected has `error` expects the audit to throw that exception class (simple name) with that exact message; the actual shape is then {error, message}. Messages name the transcript entry id, requirement area or override area, never the offending value.",
     "provenance": "`derived` = hand-traced from the statute and the contract; `adversarial` = a hostile-input guard case"
   },
   "fixtures": {
@@ -47,25 +47,32 @@
       {"id": 16, "code": "PE", "title": "Physical Education", "area": "pe", "earned": "0.50"}
     ],
     "electives5": [
-      {"id": 101, "code": "ELEC1", "title": "Elective 1", "area": "elective", "earned": "1.00"},
+      {"id": 101, "code": "ART1", "title": "Art I", "area": "fine_arts", "earned": "1.00"},
       {"id": 102, "code": "ELEC2", "title": "Elective 2", "area": "elective", "earned": "1.00"},
       {"id": 103, "code": "ELEC3", "title": "Elective 3", "area": "elective", "earned": "1.00"},
       {"id": 104, "code": "ELEC4", "title": "Elective 4", "area": "elective", "earned": "1.00"},
       {"id": 105, "code": "ELEC5", "title": "Elective 5", "area": "elective", "earned": "1.00"}
     ],
     "electives4": [
-      {"id": 101, "code": "ELEC1", "title": "Elective 1", "area": "elective", "earned": "1.00"},
+      {"id": 101, "code": "ART1", "title": "Art I", "area": "fine_arts", "earned": "1.00"},
       {"id": 102, "code": "ELEC2", "title": "Elective 2", "area": "elective", "earned": "1.00"},
       {"id": 103, "code": "ELEC3", "title": "Elective 3", "area": "elective", "earned": "1.00"},
       {"id": 104, "code": "ELEC4", "title": "Elective 4", "area": "elective", "earned": "1.00"}
     ],
     "electives3": [
-      {"id": 101, "code": "ELEC1", "title": "Elective 1", "area": "elective", "earned": "1.00"},
+      {"id": 101, "code": "ART1", "title": "Art I", "area": "fine_arts", "earned": "1.00"},
       {"id": 102, "code": "ELEC2", "title": "Elective 2", "area": "elective", "earned": "1.00"},
       {"id": 103, "code": "ELEC3", "title": "Elective 3", "area": "elective", "earned": "1.00"}
     ],
+    "electives_no_art_4_5": [
+      {"id": 111, "code": "SPAN1", "title": "Spanish I", "area": "elective", "earned": "1.00"},
+      {"id": 112, "code": "SPAN2", "title": "Spanish II", "area": "elective", "earned": "1.00"},
+      {"id": 113, "code": "BUS1", "title": "Business Foundations", "area": "elective", "earned": "1.00"},
+      {"id": 114, "code": "TECH1", "title": "Technology I", "area": "elective", "earned": "1.00"},
+      {"id": 115, "code": "FCS1", "title": "Family and Consumer Sciences", "area": "elective", "earned": "0.50"}
+    ],
     "elective_half": [
-      {"id": 105, "code": "ELEC5H", "title": "Elective 5 (semester)", "area": "elective", "earned": "0.50"}
+      {"id": 106, "code": "ELEC6H", "title": "Elective 6 (semester)", "area": "elective", "earned": "0.50"}
     ],
     "fin_lit": [
       {"id": 201, "code": "FINLIT", "title": "Financial Literacy", "area": "financial_literacy", "earned": "0.50"}
@@ -74,7 +81,7 @@
   "cases": [
     {
       "id": "OH-GRAD-001",
-      "name": "A full 20.00-credit transcript with no Financial Literacy credit is met in 2025 but not in 2026",
+      "name": "A full 20.00-credit transcript with no Financial Literacy is not met in either pack: (C)(9)(a) covers every 9th-grade entrant since July 1, 2022, i.e. all of SY 2025-26",
       "provenance": "derived",
       "packs": [2025, 2026],
       "input": {
@@ -83,35 +90,25 @@
         "overrides": [],
         "entries": ["$fixture:ela4", "$fixture:math4_alg2", "$fixture:sci3", "$fixture:ss3", "$fixture:health", "$fixture:pe", "$fixture:electives5"]
       },
-      "expectedByYear": {
-        "2025": {
-          "status": "met", "totalEarned": "20.00", "totalRequired": "20.00",
-          "areaKeys": ["ela", "math", "science", "social_studies", "health", "pe", "elective"],
-          "areaByKey": {
-            "ela": {"earned": "4.00", "required": "4.00", "remaining": "0.00", "met": true},
-            "math": {"earned": "4.00", "required": "4.00", "remaining": "0.00", "met": true},
-            "science": {"earned": "3.00", "required": "3.00", "remaining": "0.00", "met": true},
-            "social_studies": {"earned": "3.00", "required": "3.00", "remaining": "0.00", "met": true},
-            "health": {"earned": "0.50", "required": "0.50", "remaining": "0.00", "met": true},
-            "pe": {"earned": "0.50", "required": "0.50", "remaining": "0.00", "met": true},
-            "elective": {"earned": "5.00", "required": "5.00", "remaining": "0.00", "met": true}
-          },
-          "failedCourses": [], "coreShortfalls": []
+      "expected": {
+        "status": "on_track", "totalEarned": "20.00", "totalRequired": "20.00",
+        "areaKeys": ["ela", "math", "science", "social_studies", "health", "pe", "financial_literacy", "elective"],
+        "areaByKey": {
+          "ela": {"earned": "4.00", "required": "4.00", "remaining": "0.00", "met": true},
+          "math": {"earned": "4.00", "required": "4.00", "remaining": "0.00", "met": true},
+          "science": {"earned": "3.00", "required": "3.00", "remaining": "0.00", "met": true},
+          "social_studies": {"earned": "3.00", "required": "3.00", "remaining": "0.00", "met": true},
+          "health": {"earned": "0.50", "required": "0.50", "remaining": "0.00", "met": true},
+          "pe": {"earned": "0.50", "required": "0.50", "remaining": "0.00", "met": true},
+          "financial_literacy": {"earned": "0.00", "required": "0.50", "remaining": "0.50", "met": false},
+          "elective": {"earned": "5.00", "required": "4.50", "remaining": "0.00", "met": true}
         },
-        "2026": {
-          "status": "on_track", "totalEarned": "20.00", "totalRequired": "20.00",
-          "areaKeys": ["ela", "math", "science", "social_studies", "health", "pe", "financial_literacy", "elective"],
-          "areaByKey": {
-            "financial_literacy": {"earned": "0.00", "required": "0.50", "remaining": "0.50", "met": false},
-            "elective": {"earned": "5.00", "required": "4.50", "remaining": "0.00", "met": true}
-          },
-          "failedCourses": [], "coreShortfalls": []
-        }
+        "failedCourses": [], "coreShortfalls": []
       }
     },
     {
       "id": "OH-GRAD-002",
-      "name": "A full transcript with the 0.50 Financial Literacy credit is met in both packs",
+      "name": "A full transcript with the 0.50 Financial Literacy credit is met in both packs (elective placement on a tie)",
       "provenance": "derived",
       "packs": [2025, 2026],
       "input": {
@@ -120,20 +117,15 @@
         "overrides": [],
         "entries": ["$fixture:ela4", "$fixture:math4_alg2", "$fixture:sci3", "$fixture:ss3", "$fixture:health", "$fixture:pe", "$fixture:fin_lit", "$fixture:electives4", "$fixture:elective_half"]
       },
-      "expectedByYear": {
-        "2025": {
-          "status": "met", "totalEarned": "20.00", "totalRequired": "20.00",
-          "areaKeys": ["ela", "math", "science", "social_studies", "health", "pe", "elective"],
-          "areaByKey": {"elective": {"earned": "5.00", "required": "5.00", "remaining": "0.00", "met": true}}
+      "expected": {
+        "status": "met", "totalEarned": "20.00", "totalRequired": "20.00",
+        "areaKeys": ["ela", "math", "science", "social_studies", "health", "pe", "financial_literacy", "elective"],
+        "areaByKey": {
+          "math": {"earned": "4.00", "required": "4.00", "remaining": "0.00", "met": true},
+          "financial_literacy": {"earned": "0.50", "required": "0.50", "remaining": "0.00", "met": true},
+          "elective": {"earned": "4.50", "required": "4.50", "remaining": "0.00", "met": true}
         },
-        "2026": {
-          "status": "met", "totalEarned": "20.00", "totalRequired": "20.00",
-          "areaKeys": ["ela", "math", "science", "social_studies", "health", "pe", "financial_literacy", "elective"],
-          "areaByKey": {
-            "financial_literacy": {"earned": "0.50", "required": "0.50", "remaining": "0.00", "met": true},
-            "elective": {"earned": "4.50", "required": "4.50", "remaining": "0.00", "met": true}
-          }
-        }
+        "failedCourses": [], "coreShortfalls": []
       }
     },
     {
@@ -142,45 +134,48 @@
       "provenance": "derived",
       "packs": [2025, 2026],
       "input": {"requirements": [], "gradeLevel": null, "overrides": [], "entries": []},
-      "expectedByYear": {
-        "2025": {
-          "status": "on_track", "totalEarned": "0.00", "totalRequired": "20.00",
-          "areaByKey": {"elective": {"earned": "0.00", "required": "5.00", "remaining": "5.00", "met": false}}
+      "expected": {
+        "status": "on_track", "totalEarned": "0.00", "totalRequired": "20.00",
+        "areaByKey": {
+          "financial_literacy": {"earned": "0.00", "required": "0.50", "remaining": "0.50", "met": false},
+          "elective": {"earned": "0.00", "required": "4.50", "remaining": "4.50", "met": false}
         },
-        "2026": {
-          "status": "on_track", "totalEarned": "0.00", "totalRequired": "20.00",
-          "areaByKey": {
-            "financial_literacy": {"earned": "0.00", "required": "0.50", "remaining": "0.50", "met": false},
-            "elective": {"earned": "0.00", "required": "4.50", "remaining": "4.50", "met": false}
-          }
-        }
+        "coreShortfalls": []
       }
     },
     {
       "id": "OH-GRAD-004",
-      "name": "A senior with 14.00 credits (under the 15.00 senior minimum) needs action",
+      "name": "A senior with 14.00 credits (under the 15.00 senior minimum) needs action, and the (K) fine arts requirement is due in grade 12",
       "provenance": "derived",
       "packs": [2025, 2026],
       "input": {
         "requirements": [], "gradeLevel": "12", "overrides": [],
         "entries": ["$fixture:ela4", "$fixture:math4_alg2", "$fixture:sci3", "$fixture:ss3"]
       },
-      "expected": {"status": "action_needed", "totalEarned": "14.00", "totalRequired": "20.00", "coreShortfalls": [], "failedCourses": []}
+      "expected": {
+        "status": "action_needed", "totalEarned": "14.00", "totalRequired": "20.00",
+        "coreShortfalls": [{"area": "fine_arts", "label": "Fine Arts", "earned": "0.00", "expected": "1.00", "required": "1.00"}],
+        "failedCourses": []
+      }
     },
     {
       "id": "OH-GRAD-005",
-      "name": "A senior with exactly 15.00 core credits and no electives is still on track",
+      "name": "A senior with exactly 15.00 credits but no fine arts needs action: (K) two semesters of fine arts are due by the end of grade 12",
       "provenance": "derived",
       "packs": [2025, 2026],
       "input": {
         "requirements": [], "gradeLevel": "12", "overrides": [],
         "entries": ["$fixture:ela4", "$fixture:math4_alg2", "$fixture:sci3", "$fixture:ss3", "$fixture:health", "$fixture:pe"]
       },
-      "expected": {"status": "on_track", "totalEarned": "15.00", "totalRequired": "20.00", "coreShortfalls": [], "failedCourses": []}
+      "expected": {
+        "status": "action_needed", "totalEarned": "15.00", "totalRequired": "20.00",
+        "coreShortfalls": [{"area": "fine_arts", "earned": "0.00", "expected": "1.00", "required": "1.00"}],
+        "failedCourses": []
+      }
     },
     {
       "id": "OH-GRAD-006",
-      "name": "4.00 math credits without Algebra II leave math unmet and raise the Algebra II shortfall",
+      "name": "4.00 math credits without Algebra II leave math unmet and raise the Algebra II shortfall (plain 'Statistics' is not an ODE equivalent)",
       "provenance": "derived",
       "packs": [2025, 2026],
       "input": {
@@ -229,7 +224,7 @@
         ]
       },
       "expected": {
-        "totalEarned": "4.00",
+        "status": "on_track", "totalEarned": "4.00",
         "areaByKey": {"math": {"earned": "4.00", "required": "4.00", "remaining": "0.00", "met": true}},
         "coreShortfalls": []
       }
@@ -267,22 +262,15 @@
           {"id": 120, "code": "CALC", "title": "Calculus", "area": "elective", "earned": "1.00"}
         ]
       },
-      "expectedByYear": {
-        "2025": {
-          "status": "action_needed", "totalEarned": "16.00",
-          "areaByKey": {"elective": {"earned": "1.00", "required": "5.00", "remaining": "4.00", "met": false}},
-          "coreShortfalls": [{"area": "math_algebra_ii", "earned": "0.00"}]
-        },
-        "2026": {
-          "status": "action_needed", "totalEarned": "16.00",
-          "areaByKey": {"elective": {"earned": "1.00", "required": "4.50", "remaining": "3.50", "met": false}},
-          "coreShortfalls": [{"area": "math_algebra_ii", "earned": "0.00"}]
-        }
+      "expected": {
+        "status": "action_needed", "totalEarned": "16.00",
+        "areaByKey": {"elective": {"earned": "1.00", "required": "4.50", "remaining": "3.50", "met": false}},
+        "coreShortfalls": [{"area": "math_algebra_ii", "earned": "0.00"}]
       }
     },
     {
       "id": "OH-GRAD-011",
-      "name": "A PE waiver override moves the 0.50 PE requirement to Electives so the total stays 20.00",
+      "name": "An explicit pe_waiver override (0.00, a (L) district policy) moves the 0.50 PE requirement to Electives so the total stays 20.00",
       "provenance": "derived",
       "packs": [2025, 2026],
       "input": {
@@ -290,21 +278,12 @@
         "overrides": [{"area": "pe_waiver", "requiredCredits": "0.00"}],
         "entries": ["$fixture:ela4", "$fixture:math4_alg2", "$fixture:sci3", "$fixture:ss3", "$fixture:health", "$fixture:fin_lit", "$fixture:electives5"]
       },
-      "expectedByYear": {
-        "2025": {
-          "status": "met", "totalEarned": "20.00", "totalRequired": "20.00",
-          "areaByKey": {
-            "pe": {"earned": "0.00", "required": "0.00", "remaining": "0.00", "met": true},
-            "elective": {"earned": "5.50", "required": "5.50", "remaining": "0.00", "met": true}
-          }
-        },
-        "2026": {
-          "status": "met", "totalEarned": "20.00", "totalRequired": "20.00",
-          "areaByKey": {
-            "pe": {"earned": "0.00", "required": "0.00", "remaining": "0.00", "met": true},
-            "financial_literacy": {"earned": "0.50", "required": "0.50", "met": true},
-            "elective": {"earned": "5.00", "required": "5.00", "remaining": "0.00", "met": true}
-          }
+      "expected": {
+        "status": "met", "totalEarned": "20.00", "totalRequired": "20.00",
+        "areaByKey": {
+          "pe": {"earned": "0.00", "required": "0.00", "remaining": "0.00", "met": true},
+          "financial_literacy": {"earned": "0.50", "required": "0.50", "met": true},
+          "elective": {"earned": "5.00", "required": "5.00", "remaining": "0.00", "met": true}
         }
       }
     },
@@ -328,7 +307,7 @@
     },
     {
       "id": "OH-GRAD-013",
-      "name": "A Personal Curriculum override of PE to 0.00 is a waiver too and the override is echoed on the PE area",
+      "name": "A curriculum override of PE to 0.00 is a waiver too and the override is echoed on the PE area",
       "provenance": "derived",
       "packs": [2025, 2026],
       "input": {
@@ -343,9 +322,9 @@
     },
     {
       "id": "OH-GRAD-014",
-      "name": "Without the waiver the missing 0.50 PE credit keeps the transcript from being met",
+      "name": "Without a waiver the missing 0.50 PE credit keeps the transcript from being met even though Financial Literacy is in place",
       "provenance": "derived",
-      "packs": [2025],
+      "packs": [2025, 2026],
       "input": {
         "requirements": [], "gradeLevel": null, "overrides": [],
         "entries": ["$fixture:ela4", "$fixture:math4_alg2", "$fixture:sci3", "$fixture:ss3", "$fixture:health", "$fixture:fin_lit", "$fixture:electives5"]
@@ -354,7 +333,8 @@
         "status": "on_track", "totalEarned": "20.00", "totalRequired": "20.00",
         "areaByKey": {
           "pe": {"earned": "0.00", "required": "0.50", "remaining": "0.50", "met": false},
-          "elective": {"earned": "5.50", "required": "5.00", "remaining": "0.00", "met": true}
+          "financial_literacy": {"earned": "0.50", "required": "0.50", "remaining": "0.00", "met": true},
+          "elective": {"earned": "5.00", "required": "4.50", "remaining": "0.00", "met": true}
         }
       }
     },
@@ -368,22 +348,16 @@
         "overrides": [{"area": "pe_waiver", "requiredCredits": "0.00"}, {"area": "elective", "requiredCredits": "4.00"}],
         "entries": ["$fixture:ela4", "$fixture:math4_alg2", "$fixture:sci3", "$fixture:ss3", "$fixture:health", "$fixture:fin_lit", "$fixture:electives5"]
       },
-      "expectedByYear": {
-        "2025": {
-          "status": "met", "totalEarned": "20.00", "totalRequired": "19.00",
-          "areaByKey": {"elective": {"earned": "5.50", "required": "4.50", "met": true, "personalCurriculumOverride": {"area": "elective", "requiredCredits": "4.00"}}}
-        },
-        "2026": {
-          "status": "met", "totalEarned": "20.00", "totalRequired": "19.50",
-          "areaByKey": {"elective": {"earned": "5.00", "required": "4.50", "met": true}}
-        }
+      "expected": {
+        "status": "met", "totalEarned": "20.00", "totalRequired": "19.50",
+        "areaByKey": {"elective": {"earned": "5.00", "required": "4.50", "met": true, "personalCurriculumOverride": {"area": "elective", "requiredCredits": "4.00"}}}
       }
     },
     {
       "id": "OH-GRAD-016",
-      "name": "A fifth English credit spills over into Electives (2025)",
+      "name": "A fifth English credit spills over into Electives, but without Financial Literacy the transcript is not met",
       "provenance": "derived",
-      "packs": [2025],
+      "packs": [2025, 2026],
       "input": {
         "requirements": [], "gradeLevel": null, "overrides": [],
         "entries": [
@@ -392,18 +366,19 @@
         ]
       },
       "expected": {
-        "status": "met", "totalEarned": "20.00", "totalRequired": "20.00",
+        "status": "on_track", "totalEarned": "20.00", "totalRequired": "20.00",
         "areaByKey": {
           "ela": {"earned": "5.00", "required": "4.00", "remaining": "0.00", "met": true},
-          "elective": {"earned": "5.00", "required": "5.00", "remaining": "0.00", "met": true}
+          "financial_literacy": {"earned": "0.00", "required": "0.50", "remaining": "0.50", "met": false},
+          "elective": {"earned": "5.00", "required": "4.50", "remaining": "0.00", "met": true}
         }
       }
     },
     {
       "id": "OH-GRAD-017",
-      "name": "Spillover plus Financial Literacy plus 3.50 raw electives meets the 2026 pack exactly",
+      "name": "Spillover plus Financial Literacy plus 3.50 raw electives meets both packs exactly",
       "provenance": "derived",
-      "packs": [2026],
+      "packs": [2025, 2026],
       "input": {
         "requirements": [], "gradeLevel": null, "overrides": [],
         "entries": [
@@ -422,7 +397,7 @@
     },
     {
       "id": "OH-GRAD-018",
-      "name": "Credit is rounded half-up to hundredths per transcript row before summing (3 x 0.335 = 3 x 0.34 = 1.02)",
+      "name": "Raw credits are summed and rounded once, half-up: 3 x 0.335 = 1.005 -> 1.01 (per-row rounding would give 1.02)",
       "provenance": "derived",
       "packs": [2025, 2026],
       "input": {
@@ -434,8 +409,8 @@
         ]
       },
       "expected": {
-        "status": "on_track", "totalEarned": "1.02",
-        "areaByKey": {"ela": {"earned": "1.02", "required": "4.00", "remaining": "2.98", "met": false}}
+        "status": "on_track", "totalEarned": "1.01",
+        "areaByKey": {"ela": {"earned": "1.01", "required": "4.00", "remaining": "2.99", "met": false}}
       }
     },
     {
@@ -451,7 +426,7 @@
         ]
       },
       "expected": {
-        "totalEarned": "1.00",
+        "status": "on_track", "totalEarned": "1.00",
         "areaByKey": {"ela": {"earned": "1.00", "remaining": "3.00", "met": false}}
       }
     },
@@ -518,7 +493,7 @@
         ]
       },
       "expected": {
-        "totalEarned": "1.00",
+        "status": "on_track", "totalEarned": "1.00",
         "areaByKey": {"math": {"earned": "1.00", "remaining": "3.00", "met": false}}
       }
     },
@@ -583,7 +558,7 @@
     },
     {
       "id": "OH-GRAD-028",
-      "name": "A Personal Curriculum override lowers math to 3.00 (Algebra II still required) and is echoed on the area",
+      "name": "A curriculum override lowers math to 3.00 (Algebra II still required) and is echoed on the area",
       "provenance": "derived",
       "packs": [2025, 2026],
       "input": {
@@ -605,7 +580,7 @@
     },
     {
       "id": "OH-GRAD-029",
-      "name": "Caller-supplied requirements without Financial Literacy: the 2026 pack adds it (taken out of Electives), 2025 leaves them alone",
+      "name": "Caller-supplied requirements without Financial Literacy: both packs add it (taken out of Electives)",
       "provenance": "derived",
       "packs": [2025, 2026],
       "input": {
@@ -621,24 +596,18 @@
         "gradeLevel": null, "overrides": [],
         "entries": ["$fixture:ela4", "$fixture:math4_alg2", "$fixture:sci3", "$fixture:ss3", "$fixture:health", "$fixture:pe", "$fixture:electives5"]
       },
-      "expectedByYear": {
-        "2025": {
-          "status": "met", "totalEarned": "20.00", "totalRequired": "20.00",
-          "areaKeys": ["ela", "math", "science", "social_studies", "health", "pe", "elective"]
-        },
-        "2026": {
-          "status": "on_track", "totalEarned": "20.00", "totalRequired": "20.00",
-          "areaKeys": ["ela", "math", "science", "social_studies", "health", "pe", "financial_literacy", "elective"],
-          "areaByKey": {
-            "financial_literacy": {"earned": "0.00", "required": "0.50", "remaining": "0.50", "met": false},
-            "elective": {"earned": "5.00", "required": "4.50", "met": true}
-          }
+      "expected": {
+        "status": "on_track", "totalEarned": "20.00", "totalRequired": "20.00",
+        "areaKeys": ["ela", "math", "science", "social_studies", "health", "pe", "financial_literacy", "elective"],
+        "areaByKey": {
+          "financial_literacy": {"earned": "0.00", "required": "0.50", "remaining": "0.50", "met": false},
+          "elective": {"earned": "5.00", "required": "4.50", "met": true}
         }
       }
     },
     {
       "id": "OH-GRAD-030",
-      "name": "Caller-supplied requirements without an Electives area: the 2026 pack appends Financial Literacy at the end",
+      "name": "Caller-supplied requirements without an Electives area: both packs append Financial Literacy at the end",
       "provenance": "derived",
       "packs": [2025, 2026],
       "input": {
@@ -646,18 +615,15 @@
         "gradeLevel": null, "overrides": [],
         "entries": ["$fixture:ela4"]
       },
-      "expectedByYear": {
-        "2025": {"status": "met", "totalEarned": "4.00", "totalRequired": "4.00", "areaKeys": ["ela"]},
-        "2026": {
-          "status": "on_track", "totalEarned": "4.00", "totalRequired": "4.50",
-          "areaKeys": ["ela", "financial_literacy"],
-          "areaByKey": {"financial_literacy": {"earned": "0.00", "required": "0.50", "met": false}}
-        }
+      "expected": {
+        "status": "on_track", "totalEarned": "4.00", "totalRequired": "4.50",
+        "areaKeys": ["ela", "financial_literacy"],
+        "areaByKey": {"financial_literacy": {"earned": "0.00", "required": "0.50", "met": false}}
       }
     },
     {
       "id": "OH-GRAD-031",
-      "name": "Credit tagged to an unknown, null or blank area counts as an elective",
+      "name": "Credit tagged to an unknown, null or blank area (including fine_arts) counts as an elective",
       "provenance": "derived",
       "packs": [2025, 2026],
       "input": {
@@ -669,40 +635,35 @@
         ]
       },
       "expected": {
-        "totalEarned": "1.75",
+        "status": "on_track", "totalEarned": "1.75",
         "areaByKey": {"elective": {"earned": "1.75", "met": false}}
       }
     },
     {
       "id": "OH-GRAD-032",
-      "name": "Only the 0.50 Financial Literacy credit: required area in 2026, plain elective credit in 2025",
+      "name": "Only the 0.50 Financial Literacy credit: the required area is met in both packs and nothing else is",
       "provenance": "derived",
       "packs": [2025, 2026],
       "input": {"requirements": [], "gradeLevel": null, "overrides": [], "entries": ["$fixture:fin_lit"]},
-      "expectedByYear": {
-        "2025": {
-          "status": "on_track", "totalEarned": "0.50",
-          "areaByKey": {"elective": {"earned": "0.50", "required": "5.00", "remaining": "4.50", "met": false}}
-        },
-        "2026": {
-          "status": "on_track", "totalEarned": "0.50",
-          "areaByKey": {
-            "financial_literacy": {"earned": "0.50", "required": "0.50", "remaining": "0.00", "met": true},
-            "elective": {"earned": "0.00", "required": "4.50", "remaining": "4.50", "met": false}
-          }
+      "expected": {
+        "status": "on_track", "totalEarned": "0.50",
+        "areaByKey": {
+          "math": {"earned": "0.00", "required": "4.00", "remaining": "4.00", "met": false},
+          "financial_literacy": {"earned": "0.50", "required": "0.50", "remaining": "0.00", "met": true},
+          "elective": {"earned": "0.00", "required": "4.50", "remaining": "4.50", "met": false}
         }
       }
     },
     {
       "id": "OH-GRAD-033",
-      "name": "A negative credit value is rejected, never silently clamped",
+      "name": "A negative credit value is rejected, never silently clamped, and the message names the entry but not the value",
       "provenance": "adversarial",
       "packs": [2025, 2026],
       "input": {
         "requirements": [], "gradeLevel": null, "overrides": [],
         "entries": [{"id": 1, "code": "ENG9", "title": "English 9", "area": "ela", "earned": "-1.00"}]
       },
-      "expected": {"error": "IllegalArgumentException", "message": "Credit value must not be negative"}
+      "expected": {"error": "IllegalArgumentException", "message": "Credit value must not be negative (transcript entry 1)"}
     },
     {
       "id": "OH-GRAD-034",
@@ -713,7 +674,7 @@
         "requirements": [], "gradeLevel": null, "overrides": [],
         "entries": [{"id": 1, "code": "ENG9", "title": "English 9", "area": "ela", "earned": "1E+50000000"}]
       },
-      "expected": {"error": "IllegalArgumentException", "message": "Credit value exceeds safe bounds"}
+      "expected": {"error": "IllegalArgumentException", "message": "Credit value exceeds safe bounds (transcript entry 1)"}
     },
     {
       "id": "OH-GRAD-035",
@@ -724,7 +685,7 @@
         "requirements": [], "gradeLevel": null, "overrides": [],
         "entries": [{"id": 1, "code": "ENG9", "title": "English 9", "area": "ela", "earned": "10E+2147483647"}]
       },
-      "expected": {"error": "IllegalArgumentException", "message": "Credit value exceeds safe bounds"}
+      "expected": {"error": "IllegalArgumentException", "message": "Credit value exceeds safe bounds (transcript entry 1)"}
     },
     {
       "id": "OH-GRAD-036",
@@ -735,7 +696,432 @@
         "requirements": [], "gradeLevel": null, "overrides": [],
         "entries": [{"id": 1, "code": "ENG9", "title": "English 9", "area": "ela", "earned": "1E-50000000", "attempted": "1.00", "countsInGpa": false}]
       },
-      "expected": {"totalEarned": "0.00", "areaByKey": {"ela": {"earned": "0.00"}}, "failedCourses": []}
+      "expected": {"status": "on_track", "totalEarned": "0.00", "areaByKey": {"ela": {"earned": "0.00"}}, "failedCourses": []}
+    },
+    {
+      "id": "OH-GRAD-037",
+      "name": "Pace: a senior with exactly 15.00 credits, the 15.00 due at the START of grade 12 (5.00 per completed year), with fine arts in place, is on track",
+      "provenance": "derived",
+      "packs": [2025, 2026],
+      "input": {
+        "requirements": [], "gradeLevel": "12", "overrides": [],
+        "entries": ["$fixture:ela4", "$fixture:math4_alg2", "$fixture:sci3", "$fixture:ss3",
+          {"id": 101, "code": "ART1", "title": "Art I", "area": "fine_arts", "earned": "1.00"}]
+      },
+      "expected": {"status": "on_track", "totalEarned": "15.00", "totalRequired": "20.00", "coreShortfalls": [], "failedCourses": []}
+    },
+    {
+      "id": "OH-GRAD-038",
+      "name": "(C)(9)(a)/(C)(3): 3.50 math incl. Algebra II + 0.50 Financial Literacy + 5.00 electives meets math with Financial Literacy in lieu of half a math unit",
+      "provenance": "derived",
+      "packs": [2025, 2026],
+      "input": {
+        "requirements": [], "gradeLevel": null, "overrides": [],
+        "entries": [
+          "$fixture:ela4",
+          {"id": 5, "code": "ALG1", "title": "Algebra I", "area": "math", "earned": "1.00"},
+          {"id": 6, "code": "GEO", "title": "Geometry", "area": "math", "earned": "1.00"},
+          {"id": 7, "code": "ALG2", "title": "Algebra II", "area": "math", "earned": "1.00"},
+          {"id": 8, "code": "STATS", "title": "Statistics (semester)", "area": "math", "earned": "0.50"},
+          "$fixture:sci3", "$fixture:ss3", "$fixture:health", "$fixture:pe", "$fixture:fin_lit", "$fixture:electives5"
+        ]
+      },
+      "expected": {
+        "status": "met", "totalEarned": "20.00", "totalRequired": "20.00",
+        "areaByKey": {
+          "math": {"earned": "3.50", "required": "3.50", "remaining": "0.00", "met": true},
+          "financial_literacy": {"earned": "0.50", "required": "0.50", "remaining": "0.00", "met": true},
+          "elective": {"earned": "5.00", "required": "5.00", "remaining": "0.00", "met": true}
+        },
+        "coreShortfalls": []
+      }
+    },
+    {
+      "id": "OH-GRAD-039",
+      "name": "Financial Literacy is never a 21st bucket: 3.50 math + 0.50 Financial Literacy + 4.50 electives is 19.50 units and is not met in either placement",
+      "provenance": "derived",
+      "packs": [2025, 2026],
+      "input": {
+        "requirements": [], "gradeLevel": null, "overrides": [],
+        "entries": [
+          "$fixture:ela4",
+          {"id": 5, "code": "ALG1", "title": "Algebra I", "area": "math", "earned": "1.00"},
+          {"id": 6, "code": "GEO", "title": "Geometry", "area": "math", "earned": "1.00"},
+          {"id": 7, "code": "ALG2", "title": "Algebra II", "area": "math", "earned": "1.00"},
+          {"id": 8, "code": "STATS", "title": "Statistics (semester)", "area": "math", "earned": "0.50"},
+          "$fixture:sci3", "$fixture:ss3", "$fixture:health", "$fixture:pe", "$fixture:fin_lit", "$fixture:electives4", "$fixture:elective_half"
+        ]
+      },
+      "expected": {
+        "status": "on_track", "totalEarned": "19.50", "totalRequired": "20.00",
+        "areaByKey": {
+          "math": {"earned": "3.50", "required": "4.00", "remaining": "0.50", "met": false},
+          "elective": {"earned": "4.50", "required": "4.50", "remaining": "0.00", "met": true}
+        }
+      }
+    },
+    {
+      "id": "OH-GRAD-040",
+      "name": "Rounding once: 3 x 0.333 = 0.999 -> 1.00",
+      "provenance": "derived",
+      "packs": [2025, 2026],
+      "input": {
+        "requirements": [], "gradeLevel": null, "overrides": [],
+        "entries": [
+          {"id": 1, "code": "ENG9T1", "title": "English 9 (trimester 1)", "area": "ela", "earned": "0.333"},
+          {"id": 2, "code": "ENG9T2", "title": "English 9 (trimester 2)", "area": "ela", "earned": "0.333"},
+          {"id": 3, "code": "ENG9T3", "title": "English 9 (trimester 3)", "area": "ela", "earned": "0.333"}
+        ]
+      },
+      "expected": {
+        "status": "on_track", "totalEarned": "1.00",
+        "areaByKey": {"ela": {"earned": "1.00", "required": "4.00", "remaining": "3.00", "met": false}}
+      }
+    },
+    {
+      "id": "OH-GRAD-041",
+      "name": "A trimester school: 12 x 0.333 ELA = 3.996 -> 4.00 meets 4.00, because a unit is fixed instruction time ((A)) and three trimesters are one unit; met is decided on the reported hundredths",
+      "provenance": "derived",
+      "packs": [2025, 2026],
+      "input": {
+        "requirements": [], "gradeLevel": null, "overrides": [],
+        "entries": [
+          {"id": 1, "code": "ENG9T1", "title": "English 9 T1", "area": "ela", "earned": "0.333"},
+          {"id": 2, "code": "ENG9T2", "title": "English 9 T2", "area": "ela", "earned": "0.333"},
+          {"id": 3, "code": "ENG9T3", "title": "English 9 T3", "area": "ela", "earned": "0.333"},
+          {"id": 4, "code": "ENG10T1", "title": "English 10 T1", "area": "ela", "earned": "0.333"},
+          {"id": 5, "code": "ENG10T2", "title": "English 10 T2", "area": "ela", "earned": "0.333"},
+          {"id": 6, "code": "ENG10T3", "title": "English 10 T3", "area": "ela", "earned": "0.333"},
+          {"id": 7, "code": "ENG11T1", "title": "English 11 T1", "area": "ela", "earned": "0.333"},
+          {"id": 8, "code": "ENG11T2", "title": "English 11 T2", "area": "ela", "earned": "0.333"},
+          {"id": 9, "code": "ENG11T3", "title": "English 11 T3", "area": "ela", "earned": "0.333"},
+          {"id": 10, "code": "ENG12T1", "title": "English 12 T1", "area": "ela", "earned": "0.333"},
+          {"id": 11, "code": "ENG12T2", "title": "English 12 T2", "area": "ela", "earned": "0.333"},
+          {"id": 12, "code": "ENG12T3", "title": "English 12 T3", "area": "ela", "earned": "0.333"}
+        ]
+      },
+      "expected": {
+        "status": "on_track", "totalEarned": "4.00",
+        "areaByKey": {"ela": {"earned": "4.00", "required": "4.00", "remaining": "0.00", "met": true}}
+      }
+    },
+    {
+      "id": "OH-GRAD-042",
+      "name": "No double rounding: 3 x 1.004999999999995 = 3.014999999999985 -> 3.01 (12-digit pre-rounding would give 3 x 1.01 = 3.03)",
+      "provenance": "adversarial",
+      "packs": [2025, 2026],
+      "input": {
+        "requirements": [], "gradeLevel": null, "overrides": [],
+        "entries": [
+          {"id": 1, "code": "ENG9", "title": "English 9", "area": "ela", "earned": "1.004999999999995"},
+          {"id": 2, "code": "ENG10", "title": "English 10", "area": "ela", "earned": "1.004999999999995"},
+          {"id": 3, "code": "ENG11", "title": "English 11", "area": "ela", "earned": "1.004999999999995"}
+        ]
+      },
+      "expected": {
+        "status": "on_track", "totalEarned": "3.01",
+        "areaByKey": {"ela": {"earned": "3.01", "required": "4.00", "remaining": "0.99", "met": false}}
+      }
+    },
+    {
+      "id": "OH-GRAD-043",
+      "name": "A negative credit on a retake-excluded row is refused exactly like any other row",
+      "provenance": "adversarial",
+      "packs": [2025, 2026],
+      "input": {
+        "requirements": [], "gradeLevel": null, "overrides": [],
+        "entries": [
+          {"id": 1, "code": "ENG9", "title": "English 9", "area": "ela", "earned": "1.00"},
+          {"id": 2, "code": "ENG9", "title": "English 9 (retake)", "area": "ela", "earned": "-1.00", "retakeExcluded": true}
+        ]
+      },
+      "expected": {"error": "IllegalArgumentException", "message": "Credit value must not be negative (transcript entry 2)"}
+    },
+    {
+      "id": "OH-GRAD-044",
+      "name": "A negative requirement credit is refused and the message names the requirement area",
+      "provenance": "adversarial",
+      "packs": [2025, 2026],
+      "input": {
+        "requirements": [{"area": "ela", "label": "English Language Arts", "requiredCredits": "-1.00"}],
+        "gradeLevel": null, "overrides": [], "entries": []
+      },
+      "expected": {"error": "IllegalArgumentException", "message": "Credit value must not be negative (requirement area ela)"}
+    },
+    {
+      "id": "OH-GRAD-045",
+      "name": "A negative override credit is refused and the message names the override area",
+      "provenance": "adversarial",
+      "packs": [2025, 2026],
+      "input": {
+        "requirements": [], "gradeLevel": null,
+        "overrides": [{"area": "math", "requiredCredits": "-1.00"}],
+        "entries": []
+      },
+      "expected": {"error": "IllegalArgumentException", "message": "Credit value must not be negative (override area math)"}
+    },
+    {
+      "id": "OH-GRAD-046",
+      "name": "A curriculum override may never reduce Financial Literacy below the statutory 0.50 ((C)(9)(a)): refused fail-closed",
+      "provenance": "adversarial",
+      "packs": [2025, 2026],
+      "input": {
+        "requirements": [], "gradeLevel": null,
+        "overrides": [{"area": "financial_literacy", "requiredCredits": "0.00"}],
+        "entries": ["$fixture:fin_lit"]
+      },
+      "expected": {"error": "IllegalArgumentException", "message": "override_refused: financial_literacy cannot be reduced below 0.50 (ORC 3313.603(C)(9)(a))"}
+    },
+    {
+      "id": "OH-GRAD-047",
+      "name": "A pe_waiver override without an explicit value is refused, never read as a waiver",
+      "provenance": "adversarial",
+      "packs": [2025, 2026],
+      "input": {
+        "requirements": [], "gradeLevel": null,
+        "overrides": [{"area": "pe_waiver", "requiredCredits": null}],
+        "entries": []
+      },
+      "expected": {"error": "IllegalArgumentException", "message": "override_refused: override area pe_waiver has no requiredCredits"}
+    },
+    {
+      "id": "OH-GRAD-048",
+      "name": "A pe_waiver override must state 0.00; any other value is ambiguous and refused",
+      "provenance": "adversarial",
+      "packs": [2025, 2026],
+      "input": {
+        "requirements": [], "gradeLevel": null,
+        "overrides": [{"area": "pe_waiver", "requiredCredits": "0.50"}],
+        "entries": []
+      },
+      "expected": {"error": "IllegalArgumentException", "message": "override_refused: pe_waiver must state requiredCredits 0.00 (ORC 3313.603(L) district policy)"}
+    },
+    {
+      "id": "OH-GRAD-049",
+      "name": "Magnitude boundary: 99999.99 (leading digit 10^4) is the largest accepted credit and is summed exactly (the total passes 20.00, so the missing fine arts is due)",
+      "provenance": "adversarial",
+      "packs": [2025, 2026],
+      "input": {
+        "requirements": [], "gradeLevel": null, "overrides": [],
+        "entries": [{"id": 1, "code": "ENG9", "title": "English 9", "area": "ela", "earned": "99999.99"}]
+      },
+      "expected": {
+        "status": "action_needed", "totalEarned": "99999.99",
+        "areaByKey": {"ela": {"earned": "99999.99", "required": "4.00", "remaining": "0.00", "met": true}},
+        "coreShortfalls": [{"area": "fine_arts", "earned": "0.00", "expected": "1.00", "required": "1.00"}]
+      }
+    },
+    {
+      "id": "OH-GRAD-050",
+      "name": "Magnitude boundary: 100000 (leading digit 10^5) is refused",
+      "provenance": "adversarial",
+      "packs": [2025, 2026],
+      "input": {
+        "requirements": [], "gradeLevel": null, "overrides": [],
+        "entries": [{"id": 7, "code": "ENG9", "title": "English 9", "area": "ela", "earned": "100000"}]
+      },
+      "expected": {"error": "IllegalArgumentException", "message": "Credit value exceeds safe bounds (transcript entry 7)"}
+    },
+    {
+      "id": "OH-GRAD-051",
+      "name": "Algebra II equivalent: the integrated pathway's third course is recognised by its course code (INT-MATH-3)",
+      "provenance": "derived",
+      "packs": [2025, 2026],
+      "input": {
+        "requirements": [], "gradeLevel": null, "overrides": [],
+        "entries": [
+          {"id": 5, "code": "INT-MATH-1", "title": "Course 1", "area": "math", "earned": "1.00"},
+          {"id": 6, "code": "INT-MATH-2", "title": "Course 2", "area": "math", "earned": "1.00"},
+          {"id": 7, "code": "INT-MATH-3", "title": "Course 3", "area": "math", "earned": "1.00"},
+          {"id": 8, "code": "STAT", "title": "Statistics", "area": "math", "earned": "1.00"}
+        ]
+      },
+      "expected": {
+        "status": "on_track",
+        "areaByKey": {"math": {"earned": "4.00", "required": "4.00", "remaining": "0.00", "met": true}},
+        "coreShortfalls": []
+      }
+    },
+    {
+      "id": "OH-GRAD-052",
+      "name": "Algebra II equivalent: 'Integrated Mathematics III' and 'Math 3' are recognised by title ('Algebra 2/Math 3', ODE)",
+      "provenance": "derived",
+      "packs": [2025, 2026],
+      "input": {
+        "requirements": [], "gradeLevel": null, "overrides": [],
+        "entries": [
+          {"id": 5, "code": "M-101", "title": "Integrated Mathematics I", "area": "math", "earned": "1.00"},
+          {"id": 6, "code": "M-201", "title": "Integrated Mathematics II", "area": "math", "earned": "1.00"},
+          {"id": 7, "code": "M-301", "title": "Integrated Mathematics III", "area": "math", "earned": "0.50"},
+          {"id": 8, "code": "M-302", "title": "Math 3 (second semester)", "area": "math", "earned": "0.50"},
+          {"id": 9, "code": "STAT", "title": "Statistics", "area": "math", "earned": "1.00"}
+        ]
+      },
+      "expected": {
+        "status": "on_track",
+        "areaByKey": {"math": {"earned": "4.00", "met": true}},
+        "coreShortfalls": []
+      }
+    },
+    {
+      "id": "OH-GRAD-053",
+      "name": "District-specific code MTH202 is no longer a statewide Algebra II equivalent",
+      "provenance": "derived",
+      "packs": [2025, 2026],
+      "input": {
+        "requirements": [], "gradeLevel": null, "overrides": [],
+        "entries": [
+          {"id": 5, "code": "ALG1", "title": "Algebra I", "area": "math", "earned": "1.00"},
+          {"id": 6, "code": "GEO", "title": "Geometry", "area": "math", "earned": "1.00"},
+          {"id": 7, "code": "MTH202", "title": "Math Elective", "area": "math", "earned": "1.00"},
+          {"id": 8, "code": "MATH301", "title": "Math Elective II", "area": "math", "earned": "1.00"}
+        ]
+      },
+      "expected": {
+        "status": "action_needed",
+        "areaByKey": {"math": {"earned": "4.00", "met": false}},
+        "coreShortfalls": [{"area": "math_algebra_ii", "earned": "0.00", "expected": "1.00", "required": "1.00"}]
+      }
+    },
+    {
+      "id": "OH-GRAD-054",
+      "name": "AP Statistics is not an Algebra II equivalent: no ODE source names it",
+      "provenance": "derived",
+      "packs": [2025, 2026],
+      "input": {
+        "requirements": [], "gradeLevel": null, "overrides": [],
+        "entries": [
+          {"id": 5, "code": "ALG1", "title": "Algebra I", "area": "math", "earned": "1.00"},
+          {"id": 6, "code": "GEO", "title": "Geometry", "area": "math", "earned": "1.00"},
+          {"id": 7, "code": "AP-STAT", "title": "AP Statistics", "area": "math", "earned": "1.00"},
+          {"id": 8, "code": "TRIG", "title": "Trigonometry", "area": "math", "earned": "1.00"}
+        ]
+      },
+      "expected": {
+        "status": "action_needed",
+        "areaByKey": {"math": {"earned": "4.00", "met": false}},
+        "coreShortfalls": [{"area": "math_algebra_ii", "earned": "0.00"}]
+      }
+    },
+    {
+      "id": "OH-GRAD-055",
+      "name": "Algebra II equivalent: Data Science Foundations, which ODE lists as satisfying the Algebra 2 requirement from 2022-23",
+      "provenance": "derived",
+      "packs": [2025, 2026],
+      "input": {
+        "requirements": [], "gradeLevel": null, "overrides": [],
+        "entries": [
+          {"id": 5, "code": "ALG1", "title": "Algebra I", "area": "math", "earned": "1.00"},
+          {"id": 6, "code": "GEO", "title": "Geometry", "area": "math", "earned": "1.00"},
+          {"id": 7, "code": "DSF", "title": "Data Science Foundations", "area": "math", "earned": "1.00"},
+          {"id": 8, "code": "TRIG", "title": "Trigonometry", "area": "math", "earned": "1.00"}
+        ]
+      },
+      "expected": {
+        "status": "on_track",
+        "areaByKey": {"math": {"earned": "4.00", "met": true}},
+        "coreShortfalls": []
+      }
+    },
+    {
+      "id": "OH-GRAD-056",
+      "name": "(C)(6): 3.00 social studies credits without American government leave social studies unmet",
+      "provenance": "derived",
+      "packs": [2025, 2026],
+      "input": {
+        "requirements": [], "gradeLevel": null, "overrides": [],
+        "entries": [
+          "$fixture:ela4", "$fixture:math4_alg2", "$fixture:sci3",
+          {"id": 12, "code": "HIST", "title": "American History", "area": "social_studies", "earned": "1.00"},
+          {"id": 13, "code": "ECON", "title": "Economics", "area": "social_studies", "earned": "1.00"},
+          {"id": 14, "code": "WORLD", "title": "World Studies", "area": "social_studies", "earned": "1.00"},
+          "$fixture:health", "$fixture:pe", "$fixture:fin_lit", "$fixture:electives4", "$fixture:elective_half"
+        ]
+      },
+      "expected": {
+        "status": "action_needed", "totalEarned": "20.00", "totalRequired": "20.00",
+        "areaByKey": {"social_studies": {"earned": "3.00", "required": "3.00", "remaining": "0.00", "met": false}},
+        "coreShortfalls": [{"area": "social_studies_american_government", "label": "American Government", "earned": "0.00", "expected": "0.50", "required": "0.50"}]
+      }
+    },
+    {
+      "id": "OH-GRAD-057",
+      "name": "(C)(5): Biology + Life Science + Chemistry give physical and life science but no advanced study",
+      "provenance": "derived",
+      "packs": [2025, 2026],
+      "input": {
+        "requirements": [], "gradeLevel": null, "overrides": [],
+        "entries": [
+          "$fixture:ela4", "$fixture:math4_alg2",
+          {"id": 9, "code": "BIO", "title": "Biology", "area": "science", "earned": "1.00"},
+          {"id": 10, "code": "LIFE", "title": "Life Science", "area": "science", "earned": "1.00"},
+          {"id": 11, "code": "CHEM", "title": "Chemistry", "area": "science", "earned": "1.00"},
+          "$fixture:ss3", "$fixture:health", "$fixture:pe", "$fixture:fin_lit", "$fixture:electives4", "$fixture:elective_half"
+        ]
+      },
+      "expected": {
+        "status": "action_needed", "totalEarned": "20.00",
+        "areaByKey": {"science": {"earned": "3.00", "required": "3.00", "met": false}},
+        "coreShortfalls": [{"area": "science_advanced", "label": "Advanced Science", "earned": "0.00", "expected": "1.00", "required": "1.00"}]
+      }
+    },
+    {
+      "id": "OH-GRAD-058",
+      "name": "(C)(5) sub-areas named by explicit parent.sub area keys meet science with no title matching",
+      "provenance": "derived",
+      "packs": [2025, 2026],
+      "input": {
+        "requirements": [], "gradeLevel": null, "overrides": [],
+        "entries": [
+          {"id": 9, "code": "SCI-A", "title": "Science A", "area": "science.physical", "earned": "1.00"},
+          {"id": 10, "code": "SCI-B", "title": "Science B", "area": "science.life", "earned": "1.00"},
+          {"id": 11, "code": "SCI-C", "title": "Science C", "area": "science.advanced", "earned": "1.00"}
+        ]
+      },
+      "expected": {
+        "status": "on_track", "totalEarned": "3.00",
+        "areaByKey": {"science": {"earned": "3.00", "required": "3.00", "remaining": "0.00", "met": true}},
+        "coreShortfalls": []
+      }
+    },
+    {
+      "id": "OH-GRAD-059",
+      "name": "(K): every credit area met but no fine arts: not met, and the fine arts shortfall is raised once the credits are complete",
+      "provenance": "derived",
+      "packs": [2025, 2026],
+      "input": {
+        "requirements": [], "gradeLevel": null, "overrides": [],
+        "entries": ["$fixture:ela4", "$fixture:math4_alg2", "$fixture:sci3", "$fixture:ss3", "$fixture:health", "$fixture:pe", "$fixture:fin_lit", "$fixture:electives_no_art_4_5"]
+      },
+      "expected": {
+        "status": "action_needed", "totalEarned": "20.00", "totalRequired": "20.00",
+        "areaByKey": {"elective": {"earned": "4.50", "required": "4.50", "met": true}},
+        "coreShortfalls": [{"area": "fine_arts", "label": "Fine Arts", "earned": "0.00", "expected": "1.00", "required": "1.00"}]
+      }
+    },
+    {
+      "id": "OH-GRAD-060",
+      "name": "(K): fine arts may be completed in grades 7-12, so a grade 8 band row without high-school credit satisfies it (and adds no high-school credit)",
+      "provenance": "derived",
+      "packs": [2025, 2026],
+      "input": {
+        "requirements": [], "gradeLevel": null, "overrides": [],
+        "entries": ["$fixture:ela4", "$fixture:math4_alg2", "$fixture:sci3", "$fixture:ss3", "$fixture:health", "$fixture:pe", "$fixture:fin_lit", "$fixture:electives_no_art_4_5",
+          {"id": 140, "code": "BAND8", "title": "Band (grade 8)", "area": "fine_arts", "earned": "1.00", "highSchoolCredit": false}]
+      },
+      "expected": {"status": "met", "totalEarned": "20.00", "totalRequired": "20.00", "coreShortfalls": []}
+    },
+    {
+      "id": "OH-GRAD-061",
+      "name": "(K) does not apply to career-technical-track students; the district records that with a fine_arts override of 0.00",
+      "provenance": "derived",
+      "packs": [2025, 2026],
+      "input": {
+        "requirements": [], "gradeLevel": null,
+        "overrides": [{"area": "fine_arts", "requiredCredits": "0.00"}],
+        "entries": ["$fixture:ela4", "$fixture:math4_alg2", "$fixture:sci3", "$fixture:ss3", "$fixture:health", "$fixture:pe", "$fixture:fin_lit", "$fixture:electives_no_art_4_5"]
+      },
+      "expected": {"status": "met", "totalEarned": "20.00", "totalRequired": "20.00", "coreShortfalls": []}
     }
   ]
 }

@@ -1,7 +1,6 @@
 package org.hydrogen.state.oh.grading;
 
 import java.math.BigDecimal;
-import java.math.MathContext;
 import java.math.RoundingMode;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -11,6 +10,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Pattern;
 import org.hydrogen.spi.GraduationAuditor;
 import org.hydrogen.spi.grading.GraduationAudit;
 import org.hydrogen.spi.grading.GraduationAudit.AreaProgress;
@@ -22,21 +22,103 @@ import org.hydrogen.spi.grading.GraduationAuditInput.Requirement;
 import org.hydrogen.spi.grading.TranscriptEntry;
 
 /**
- * Ohio 20.00-credit statutory graduation audit (ORC 3313.603):
+ * Ohio graduation <b>credit-requirements</b> audit under ORC 3313.603(C), for students who entered ninth grade on or
+ * after July 1, 2010.
  *
+ * <h2>What {@code met} means</h2>
+ * {@code met} means the student's <b>credit requirements</b> are met. It does not mean the student will graduate.
+ * The audit computes only what the transcript credits show. It does not check, because the input does not carry
+ * them:
  * <ul>
- *   <li>English Language Arts: {@code 4.00}</li>
- *   <li>Mathematics: {@code 4.00} (must include at least {@code 1.00} credit of Algebra II or equivalent)</li>
- *   <li>Science: {@code 3.00}</li>
- *   <li>Social Studies: {@code 3.00}</li>
- *   <li>Health: {@code 0.50}</li>
- *   <li>Physical Education: {@code 0.50} (supports PE waiver shifting {@code 0.50} to Electives)</li>
- *   <li>Financial Literacy: {@code 0.50} (mandatory for graduating classes 2026+; optional/elective in 2025)</li>
- *   <li>Electives: {@code 5.00} in 2025, {@code 4.50} in 2026 (total {@code 20.00})</li>
+ *   <li>the state test or competency requirement (ORC 3313.618) and the diploma seals or readiness demonstrations;</li>
+ *   <li>the alternative diploma paths of divisions (D) and (F), and the career-technical track exemptions;</li>
+ *   <li>the inquiry-based laboratory character of science courses, and the (M) founding-documents content.</li>
  * </ul>
  *
- * <p>Uses exact {@link BigDecimal} arithmetic with scale {@code 2} and {@link RoundingMode#HALF_UP}, and enforces
- * strict scale/magnitude bounds before arithmetic so adversarial inputs cannot trigger {@link OutOfMemoryError}.
+ * <h2>Credit table (20.00 units)</h2>
+ * <ul>
+ *   <li>English language arts 4.00 (C)(1). Health 0.50 (C)(2). Physical education 0.50 (C)(4).</li>
+ *   <li>Mathematics 4.00 (C)(3), including 1.00 of Algebra II or its equivalent. Equivalents recognised:
+ *       <ul>
+ *         <li>Algebra II / Algebra 2 and the integrated pathway's third course (Math 3, Mathematics III, Integrated
+ *             Math III), which ODE writes as "Algebra 2/Math 3";</li>
+ *         <li>the courses ODE lists as satisfying the Algebra 2 requirement from 2022-23: Advanced Quantitative
+ *             Reasoning, Data Science Foundations, Discrete Mathematics/Computer Science, and Statistics and
+ *             Probability;</li>
+ *         <li>courses beyond Algebra 2 (Pre-Calculus, Calculus, AP Calculus, IB Math).</li>
+ *       </ul>
+ *       AP Statistics is <em>not</em> recognised, because no ODE source names it as an equivalent. The (C)(3)
+ *       alternatives that depend on the student's track rather than on the course (advanced computer science in
+ *       place of Algebra II, and the career-based pathway mathematics course) cannot be expressed in the SPI input
+ *       and are not applied.</li>
+ *   <li>Science 3.00 (C)(5): 1.00 physical sciences, 1.00 life sciences, and 1.00 advanced study. Advanced study is
+ *       chemistry, physics or another physical science, advanced biology or another life science, earth or space
+ *       science, or computer science.</li>
+ *   <li>Social studies 3.00. This is the (C)(6) history and government unit, which must include 0.50 American history
+ *       and 0.50 American government, plus the two (C)(7) units, of which 0.50 is world history and civilizations
+ *       for students entering ninth grade on or after July 1, 2017.</li>
+ *   <li>Financial literacy 0.50 (C)(9)(a), in both year packs, counted either in place of half a mathematics unit or
+ *       as an elective (see below).</li>
+ *   <li>Electives (C)(8): 4.50 when Financial Literacy counts as an elective, 5.00 when it counts toward math.</li>
+ *   <li>Fine arts (K): two semesters or the equivalent, completed in grades 7 to 12. This is a constraint inside
+ *       the 20.00 units rather than an extra area. It is read as 1.00 credit (0.50 per semester) from rows whose
+ *       area is {@value #AREA_FINE_ARTS}. Grade 7 and 8 rows that carry no high-school credit count toward it. The
+ *       exemption for career-technical students cannot be determined from the input. A district records it with a
+ *       {@value #AREA_FINE_ARTS} curriculum override of {@code 0.00}.</li>
+ * </ul>
+ *
+ * <h2>Sub-areas</h2>
+ * A transcript row names its sub-area in one of two ways:
+ * <ul>
+ *   <li>an explicit area key of the form {@code parent.sub}: {@code science.physical}, {@code science.life},
+ *       {@code science.advanced}, {@code social_studies.american_history},
+ *       {@code social_studies.american_government}, {@code social_studies.world_history};</li>
+ *   <li>its course title, for science and social studies courses tagged only with the parent area. For example,
+ *       "Biology" is life science, "Chemistry" and "Physics" are physical science that can also serve as advanced
+ *       study, "American Government" is American government, and "World Studies" is world history.</li>
+ * </ul>
+ * A row that matches neither still counts toward its parent area's credit total, but toward no sub-area. Science
+ * credits are allocated greedily. Courses that can only serve one sub-area fill it first, and chemistry, physics or
+ * advanced life science left over then counts toward advanced study. Sub-area rules apply only while the parent
+ * area's requirement is at least the sum of its sub-areas (3.00 science, 1.50 social studies), so a curriculum
+ * override that lowers the area turns them off.
+ *
+ * <h2>Financial Literacy placement</h2>
+ * Under (C)(9)(a) and (C)(3) the student chooses whether the 0.50 Financial Literacy counts in place of 0.50 of
+ * mathematics or as an elective. The audit evaluates both and keeps the one that meets more areas, then the one with
+ * less remaining. On a tie it keeps the elective placement. Counting toward math needs a full 0.50 of Financial
+ * Literacy. The math area then shows 3.50 required, because the other half of the fourth unit is the Financial
+ * Literacy area, and Electives show 5.00, so the total stays 20.00. Algebra II is still required. Two rules of
+ * (C)(3) are not checked because the input lacks the data: the half math unit paired with Financial Literacy may not
+ * be Algebra II or an end-of-course-exam course, and a student who replaced Algebra II with advanced computer science
+ * may not take this placement.
+ *
+ * <h2>Financial Literacy cohort</h2>
+ * (C)(9)(a) applies to students who first entered ninth grade on or after July 1, 2022. The input carries no
+ * ninth-grade entry cohort, so the audit requires Financial Literacy of everyone. That over-reports for a class of
+ * 2025 or earlier student still enrolled ("super senior"), and for (C)(9)(b) nonpublic students. A curriculum override
+ * may never lower Financial Literacy below 0.50 and is refused with {@value #REFUSED}. Students who meet Financial
+ * Literacy through AP Microeconomics or Macroeconomics need that row tagged {@value #AREA_FINANCIAL_LITERACY}.
+ *
+ * <h2>Physical education waiver</h2>
+ * Division (L) lets a district board <em>adopt a policy</em> excusing athletes, marching band, show choir,
+ * cheerleading and JROTC students from PE. Such a student then owes 0.50 unit of another course instead, which this
+ * audit moves to Electives. Because this is a permissive district policy, the waiver must be explicit, in one of
+ * three forms: a {@value #AREA_PE_WAIVER} curriculum override whose {@code requiredCredits} is exactly {@code 0.00}, a
+ * {@code pe} override of {@code 0.00}, or a zero-credit {@code PE-WAIVER} marker row on the transcript.
+ *
+ * <h2>Decimal arithmetic</h2>
+ * Credits are exact {@link BigDecimal}s. Raw credits are summed and rounded once, half-up to hundredths. Every
+ * {@code met} decision compares those rounded hundredths with the rounded requirement, which is the same figure the
+ * audit reports. A unit is a fixed amount of instruction ((A): 120 hours), so three trimester courses each recorded as
+ * 0.333 are one full unit. They sum to 0.999 and round to 1.00, and twelve of them meet a 4.00 requirement. A district
+ * that records a trimester as 0.33 sums to 3.96 and does not meet it.
+ *
+ * <h2>Hostile input</h2>
+ * Fails closed. A negative credit, an absurdly large one, or a curriculum override without a value is refused with an
+ * {@link IllegalArgumentException} naming the transcript entry id, requirement area or override area, never the
+ * value. This applies to every transcript row, including rows the retake policy excluded or that carry no high-school
+ * credit.
  */
 public final class OhioGraduationAudit implements GraduationAuditor {
 
@@ -48,13 +130,26 @@ public final class OhioGraduationAudit implements GraduationAuditor {
     public static final String AREA_PE = "pe";
     public static final String AREA_PE_WAIVER = "pe_waiver";
     public static final String AREA_FINANCIAL_LITERACY = "financial_literacy";
+    public static final String AREA_FINE_ARTS = "fine_arts";
     public static final String AREA_ELECTIVE = "elective";
+
     public static final String SHORTFALL_ALGEBRA_II = "math_algebra_ii";
+    public static final String SHORTFALL_SCIENCE_PHYSICAL = "science_physical";
+    public static final String SHORTFALL_SCIENCE_LIFE = "science_life";
+    public static final String SHORTFALL_SCIENCE_ADVANCED = "science_advanced";
+    public static final String SHORTFALL_AMERICAN_HISTORY = "social_studies_american_history";
+    public static final String SHORTFALL_AMERICAN_GOVERNMENT = "social_studies_american_government";
+    public static final String SHORTFALL_WORLD_HISTORY = "social_studies_world_history";
+    public static final String SHORTFALL_FINE_ARTS = "fine_arts";
+
+    /** Prefix of every refused curriculum override or requirement. */
+    public static final String REFUSED = "override_refused";
 
     private static final BigDecimal ZERO = new BigDecimal("0.00");
     private static final BigDecimal ONE = new BigDecimal("1.00");
     private static final BigDecimal HALF = new BigDecimal("0.50");
-    private static final MathContext SAFE_MC = new MathContext(12, RoundingMode.HALF_UP);
+    private static final BigDecimal SCIENCE_SUB_TOTAL = new BigDecimal("3.00");
+    private static final BigDecimal SOCIAL_STUDIES_SUB_TOTAL = new BigDecimal("1.50");
     private static final int MAX_SAFE_MAGNITUDE = 4;
     private static final int MIN_SAFE_MAGNITUDE = -4;
 
@@ -62,6 +157,7 @@ public final class OhioGraduationAudit implements GraduationAuditor {
     private static final BigDecimal CORE_SHORTFALL_TOLERANCE = new BigDecimal("1.00");
     private static final BigDecimal PACE_ACTION_TOLERANCE = new BigDecimal("2.00");
     private static final BigDecimal SENIOR_MINIMUM_CREDITS = new BigDecimal("15.00");
+    /** Credits due at the <em>start</em> of each grade (5.00 per completed year of the 20.00). */
     private static final Map<String, BigDecimal> EXPECTED_TOTAL_BY_GRADE = Map.of(
             "09", new BigDecimal("0.00"), "10", new BigDecimal("5.00"),
             "11", new BigDecimal("10.00"), "12", new BigDecimal("15.00"));
@@ -69,35 +165,41 @@ public final class OhioGraduationAudit implements GraduationAuditor {
             "09", new BigDecimal("0.00"), "10", new BigDecimal("1.00"),
             "11", new BigDecimal("2.00"), "12", new BigDecimal("3.00"));
 
+    /** Statewide course-code spellings only; district-specific numbering belongs in the course title or tag. */
     private static final Set<String> ALGEBRA_II_CODES = Set.of(
             "ALG2", "ALG-2", "ALGII", "ALG-II", "ALGEBRA2", "ALGEBRA-2", "ALGEBRAII", "ALGEBRA-II",
-            "MATH-ALG2", "MTH-ALG2", "MTH202", "MATH301",
+            "MATH-ALG2", "MTH-ALG2",
+            "MATH3", "MATH-3", "MATHIII", "MATH-III", "IM3", "INTMATH3", "INT-MATH-3", "INTMATHIII",
             "PRECALC", "PRE-CALC", "PRECALCULUS", "CALC", "CALCULUS",
-            "AP-CALC", "AP-CALC-AB", "AP-CALC-BC", "AP-STAT", "AP-STATS", "IB-MATH");
+            "AP-CALC", "AP-CALC-AB", "AP-CALC-BC", "IB-MATH");
+    private static final Pattern ALGEBRA_II_TITLE = Pattern.compile(
+            "\\balg(ebra|\\.)?\\s*(ii|2)\\b"
+                    + "|\\b(integrated\\s+)?math(ematics)?\\s*(iii|3)\\b"
+                    + "|\\bcalculus\\b"
+                    + "|\\badvanced quantitative reasoning\\b"
+                    + "|\\bdata science foundations\\b"
+                    + "|\\bdiscrete math(ematics)?\\b"
+                    + "|\\bstatistics and probability\\b");
 
-    private final boolean financialLiteracyRequired;
+    private static final Pattern LIFE_ADVANCED_TITLE = Pattern.compile(
+            "\\b(advanced|ap|ib|honors)\\s+biology\\b|\\banatomy\\b|\\bphysiology\\b|\\bgenetics\\b|\\bzoology\\b"
+                    + "|\\bbotany\\b|\\bmicrobiology\\b");
+    private static final Pattern LIFE_TITLE = Pattern.compile("\\bbiology\\b|\\blife science\\b");
+    private static final Pattern PHYSICAL_INTRO_TITLE = Pattern.compile("\\bphysical science\\b");
+    private static final Pattern PHYSICAL_ADVANCED_TITLE = Pattern.compile("\\bchemistry\\b|\\bphysics\\b");
+    private static final Pattern ADVANCED_ONLY_TITLE = Pattern.compile(
+            "\\bastronomy\\b|\\bgeology\\b|\\bearth (and space )?science\\b|\\bspace science\\b"
+                    + "|\\bcomputer science\\b");
+    private static final Pattern AMERICAN = Pattern.compile("\\bamerican\\b|\\bu\\.?\\s?s\\.?\\b|\\bunited states\\b");
+    private static final Pattern HISTORY = Pattern.compile("\\bhistory\\b");
+    private static final Pattern GOVERNMENT = Pattern.compile("\\bgovernment\\b|\\bcivics\\b");
+    private static final Pattern WORLD_HISTORY_TITLE = Pattern.compile(
+            "\\bworld (history|studies|civilizations?)\\b");
 
-    public OhioGraduationAudit(boolean financialLiteracyRequired) {
-        this.financialLiteracyRequired = financialLiteracyRequired;
-    }
+    private enum Placement { ELECTIVE, MATH }
 
-    public boolean financialLiteracyRequired() {
-        return financialLiteracyRequired;
-    }
-
-    /** The statutory Ohio 20.00-credit requirements for this pack's year. */
+    /** The ORC 3313.603(C) credit table, including the (C)(9)(a) Financial Literacy unit (elective placement). */
     public List<Requirement> defaultRequirements() {
-        if (financialLiteracyRequired) {
-            return List.of(
-                    new Requirement(AREA_ELA, "English Language Arts", new BigDecimal("4.00")),
-                    new Requirement(AREA_MATH, "Mathematics", new BigDecimal("4.00")),
-                    new Requirement(AREA_SCIENCE, "Science", new BigDecimal("3.00")),
-                    new Requirement(AREA_SOCIAL_STUDIES, "Social Studies", new BigDecimal("3.00")),
-                    new Requirement(AREA_HEALTH, "Health", new BigDecimal("0.50")),
-                    new Requirement(AREA_PE, "Physical Education", new BigDecimal("0.50")),
-                    new Requirement(AREA_FINANCIAL_LITERACY, "Financial Literacy", new BigDecimal("0.50")),
-                    new Requirement(AREA_ELECTIVE, "Electives", new BigDecimal("4.50")));
-        }
         return List.of(
                 new Requirement(AREA_ELA, "English Language Arts", new BigDecimal("4.00")),
                 new Requirement(AREA_MATH, "Mathematics", new BigDecimal("4.00")),
@@ -105,39 +207,13 @@ public final class OhioGraduationAudit implements GraduationAuditor {
                 new Requirement(AREA_SOCIAL_STUDIES, "Social Studies", new BigDecimal("3.00")),
                 new Requirement(AREA_HEALTH, "Health", new BigDecimal("0.50")),
                 new Requirement(AREA_PE, "Physical Education", new BigDecimal("0.50")),
-                new Requirement(AREA_ELECTIVE, "Electives", new BigDecimal("5.00")));
-    }
-
-    /**
-     * The 2026 pack never lets caller-supplied requirements silently drop the statutory Financial Literacy credit: when
-     * the area is missing, {@code 0.50} is added before Electives and taken out of the Electives requirement (when that
-     * leaves it non-negative), so the 20.00 total is preserved.
-     */
-    private List<Requirement> withStatutoryFinancialLiteracy(List<Requirement> supplied) {
-        if (!financialLiteracyRequired
-                || supplied.stream().anyMatch(r -> AREA_FINANCIAL_LITERACY.equals(r.area()))) {
-            return supplied;
-        }
-        List<Requirement> result = new ArrayList<>();
-        boolean inserted = false;
-        for (Requirement r : supplied) {
-            if (AREA_ELECTIVE.equals(r.area())) {
-                result.add(new Requirement(AREA_FINANCIAL_LITERACY, "Financial Literacy", HALF));
-                inserted = true;
-                BigDecimal reduced = sanitizeCredit(r.requiredCredits()).subtract(HALF);
-                result.add(new Requirement(r.area(), r.label(), reduced.signum() < 0 ? ZERO : reduced));
-            } else {
-                result.add(r);
-            }
-        }
-        if (!inserted) {
-            result.add(new Requirement(AREA_FINANCIAL_LITERACY, "Financial Literacy", HALF));
-        }
-        return result;
+                new Requirement(AREA_FINANCIAL_LITERACY, "Financial Literacy", new BigDecimal("0.50")),
+                new Requirement(AREA_ELECTIVE, "Electives", new BigDecimal("4.50")));
     }
 
     @Override
     public GraduationAudit audit(GraduationAuditInput input) {
+        validate(input);
         List<Requirement> requirements = input.requirements().isEmpty()
                 ? defaultRequirements()
                 : withStatutoryFinancialLiteracy(input.requirements());
@@ -150,49 +226,189 @@ public final class OhioGraduationAudit implements GraduationAuditor {
                 .toList();
         String grade = normaliseGrade(input.gradeLevel());
 
-        // Detect Ohio PE waiver: via pe_waiver override, pe->0 override, or PE-WAIVER transcript marker.
-        boolean peWaived = isPeWaived(overrides, entries);
         BigDecimal peWaiverShift = ZERO;
-        if (peWaived) {
-            Requirement peReq = requirements.stream()
-                    .filter(r -> AREA_PE.equals(r.area()))
-                    .findFirst()
-                    .orElse(null);
-            if (peReq != null) {
-                BigDecimal basePe = sanitizeCredit(peReq.requiredCredits());
-                overrides.put(AREA_PE, new CurriculumOverride(AREA_PE, ZERO));
-                peWaiverShift = basePe;
+        if (isPeWaived(overrides, entries)) {
+            for (Requirement r : requirements) {
+                if (AREA_PE.equals(r.area())) {
+                    overrides.put(AREA_PE, new CurriculumOverride(AREA_PE, ZERO));
+                    peWaiverShift = r.requiredCredits();
+                }
             }
         }
 
         Set<String> knownAreas = new HashSet<>();
         requirements.forEach(r -> knownAreas.add(r.area()));
 
-        Map<String, BigDecimal> rawByArea = new HashMap<>();
-        BigDecimal totalEarned = ZERO;
-        BigDecimal algebraIiCredits = ZERO;
-
+        Credits credits = new Credits();
         for (TranscriptEntry entry : entries) {
-            if (entry.retakeExcludedFromCredit()) {
+            BigDecimal earned = bounded(entry.creditsEarned());
+            if (entry.retakeExcludedFromCredit() || earned.signum() <= 0) {
                 continue;
             }
-            BigDecimal earned = sanitizeCredit(entry.creditsEarned());
-            if (earned.signum() <= 0) {
-                continue;
-            }
-            totalEarned = totalEarned.add(earned);
+            credits.total = credits.total.add(earned);
             String rawArea = entry.mmcRequirementArea();
-            String area = (rawArea != null && !rawArea.isBlank() && knownAreas.contains(rawArea))
-                    ? rawArea : AREA_ELECTIVE;
-            rawByArea.merge(area, earned, BigDecimal::add);
-
-            if (AREA_MATH.equals(area) && isAlgebraIiOrEquivalent(entry)) {
-                algebraIiCredits = algebraIiCredits.add(earned);
+            String area = parentArea(rawArea, knownAreas);
+            credits.byArea.merge(area, earned, BigDecimal::add);
+            String sub = subArea(rawArea, area);
+            switch (area) {
+                case AREA_MATH -> {
+                    if (isAlgebraIiOrEquivalent(entry)) {
+                        credits.algebraIi = credits.algebraIi.add(earned);
+                    }
+                }
+                case AREA_SCIENCE -> credits.addScience(scienceCategory(sub, entry.courseTitle()), earned);
+                case AREA_SOCIAL_STUDIES -> credits.addSocialStudies(sub, entry.courseTitle(), earned);
+                default -> { }
+            }
+        }
+        // (K) fine arts may be completed in grades 7-12, so rows without high-school credit count too.
+        for (TranscriptEntry entry : input.entries()) {
+            BigDecimal earned = bounded(entry.creditsEarned());
+            if (!entry.retakeExcludedFromCredit() && earned.signum() > 0
+                    && AREA_FINE_ARTS.equals(entry.mmcRequirementArea())) {
+                credits.fineArts = credits.fineArts.add(earned);
             }
         }
 
-        boolean hasAlgebraIi = algebraIiCredits.compareTo(ONE) >= 0;
+        List<AreaProgress> areas = areas(requirements, overrides, peWaiverShift, credits, Placement.ELECTIVE);
+        if (mathPlacementPossible(requirements, credits)) {
+            List<AreaProgress> inMath = areas(requirements, overrides, peWaiverShift, credits, Placement.MATH);
+            if (isBetter(inMath, areas)) {
+                areas = inMath;
+            }
+        }
 
+        BigDecimal totalRequired = areas.stream().map(AreaProgress::required).reduce(ZERO, BigDecimal::add);
+        BigDecimal totalEarned = round(credits.total);
+
+        CurriculumOverride fineArtsOverride = overrides.get(AREA_FINE_ARTS);
+        BigDecimal fineArtsRequired = fineArtsOverride != null ? round(fineArtsOverride.requiredCredits()) : ONE;
+        boolean fineArtsMet = round(credits.fineArts).compareTo(fineArtsRequired) >= 0;
+
+        List<FailedCourse> failed = unrecoveredFailures(entries);
+        List<CoreShortfall> shortfalls = coreShortfalls(areas, grade, credits);
+        boolean fineArtsDue = "12".equals(grade) || totalEarned.compareTo(totalRequired) >= 0;
+        if (!fineArtsMet && fineArtsDue) {
+            shortfalls.add(new CoreShortfall(SHORTFALL_FINE_ARTS, "Fine Arts",
+                    round(credits.fineArts).min(fineArtsRequired), fineArtsRequired, fineArtsRequired));
+        }
+        String status = status(areas, totalEarned, totalRequired, fineArtsMet, grade, failed, shortfalls);
+        return new GraduationAudit(status, totalEarned, totalRequired, areas, failed, shortfalls);
+    }
+
+    // ---- validation ------------------------------------------------------------------------------------------
+
+    /** Refuses hostile or meaningless input before any arithmetic, naming where it is but never echoing the value. */
+    private static void validate(GraduationAuditInput input) {
+        for (Requirement r : input.requirements()) {
+            if (r.requiredCredits() == null) {
+                throw new IllegalArgumentException(REFUSED + ": requirement area " + r.area() + " has no requiredCredits");
+            }
+            checkCredit(r.requiredCredits(), "requirement area " + r.area());
+            if (AREA_FINANCIAL_LITERACY.equals(r.area()) && r.requiredCredits().compareTo(HALF) < 0) {
+                throw new IllegalArgumentException(REFUSED
+                        + ": financial_literacy cannot be reduced below 0.50 (ORC 3313.603(C)(9)(a))");
+            }
+        }
+        for (CurriculumOverride o : input.overrides()) {
+            if (o.requiredCredits() == null) {
+                throw new IllegalArgumentException(REFUSED + ": override area " + o.area() + " has no requiredCredits");
+            }
+            checkCredit(o.requiredCredits(), "override area " + o.area());
+            if (AREA_FINANCIAL_LITERACY.equals(o.area()) && o.requiredCredits().compareTo(HALF) < 0) {
+                throw new IllegalArgumentException(REFUSED
+                        + ": financial_literacy cannot be reduced below 0.50 (ORC 3313.603(C)(9)(a))");
+            }
+            if (AREA_PE_WAIVER.equals(o.area()) && o.requiredCredits().signum() != 0) {
+                throw new IllegalArgumentException(REFUSED
+                        + ": pe_waiver must state requiredCredits 0.00 (ORC 3313.603(L) district policy)");
+            }
+        }
+        for (TranscriptEntry e : input.entries()) {
+            checkCredit(e.creditsEarned(), "transcript entry " + e.id());
+        }
+    }
+
+    private static void checkCredit(BigDecimal value, String where) {
+        if (value == null) {
+            return;
+        }
+        if (value.signum() < 0) {
+            throw new IllegalArgumentException("Credit value must not be negative (" + where + ")");
+        }
+        if (value.signum() > 0 && magnitude(value) > MAX_SAFE_MAGNITUDE) {
+            throw new IllegalArgumentException("Credit value exceeds safe bounds (" + where + ")");
+        }
+    }
+
+    /**
+     * A validated credit as a raw summand. {@code null} and negligible values ({@code < 0.0001}, e.g.
+     * {@code 1E-50000000}) are zero so they can never inflate a sum's scale. Everything else is returned unrounded.
+     */
+    private static BigDecimal bounded(BigDecimal value) {
+        if (value == null || value.signum() == 0 || magnitude(value) < MIN_SAFE_MAGNITUDE) {
+            return ZERO;
+        }
+        return value;
+    }
+
+    /** Decimal exponent of the leading digit, in {@code long} so extreme scales cannot wrap an {@code int}. */
+    private static long magnitude(BigDecimal value) {
+        return (long) value.precision() - value.scale() - 1;
+    }
+
+    private static BigDecimal round(BigDecimal value) {
+        return value.setScale(2, RoundingMode.HALF_UP);
+    }
+
+    // ---- requirements ----------------------------------------------------------------------------------------
+
+    /**
+     * Caller-supplied requirements may never drop the statutory Financial Literacy unit. When it is missing, 0.50 is
+     * inserted before Electives and taken out of the Electives requirement (never below zero), so the total is kept.
+     * With no Electives area it is appended.
+     */
+    private static List<Requirement> withStatutoryFinancialLiteracy(List<Requirement> supplied) {
+        if (supplied.stream().anyMatch(r -> AREA_FINANCIAL_LITERACY.equals(r.area()))) {
+            return supplied;
+        }
+        List<Requirement> result = new ArrayList<>();
+        boolean inserted = false;
+        for (Requirement r : supplied) {
+            if (AREA_ELECTIVE.equals(r.area()) && !inserted) {
+                result.add(new Requirement(AREA_FINANCIAL_LITERACY, "Financial Literacy", HALF));
+                inserted = true;
+                result.add(new Requirement(r.area(), r.label(), r.requiredCredits().subtract(HALF).max(ZERO)));
+            } else {
+                result.add(r);
+            }
+        }
+        if (!inserted) {
+            result.add(new Requirement(AREA_FINANCIAL_LITERACY, "Financial Literacy", HALF));
+        }
+        return result;
+    }
+
+    private static boolean mathPlacementPossible(List<Requirement> requirements, Credits credits) {
+        boolean hasMath = requirements.stream().anyMatch(r -> AREA_MATH.equals(r.area()));
+        BigDecimal finLit = credits.byArea.getOrDefault(AREA_FINANCIAL_LITERACY, ZERO);
+        return hasMath && round(finLit).compareTo(HALF) >= 0;
+    }
+
+    /** Fewer unmet areas wins, then less total remaining; a tie keeps the elective placement. */
+    private static boolean isBetter(List<AreaProgress> candidate, List<AreaProgress> current) {
+        long candidateUnmet = candidate.stream().filter(a -> !a.met()).count();
+        long currentUnmet = current.stream().filter(a -> !a.met()).count();
+        if (candidateUnmet != currentUnmet) {
+            return candidateUnmet < currentUnmet;
+        }
+        BigDecimal candidateRemaining = candidate.stream().map(AreaProgress::remaining).reduce(ZERO, BigDecimal::add);
+        BigDecimal currentRemaining = current.stream().map(AreaProgress::remaining).reduce(ZERO, BigDecimal::add);
+        return candidateRemaining.compareTo(currentRemaining) < 0;
+    }
+
+    private static List<AreaProgress> areas(List<Requirement> requirements, Map<String, CurriculumOverride> overrides,
+                                            BigDecimal peWaiverShift, Credits credits, Placement placement) {
         BigDecimal spillover = ZERO;
         Map<String, AreaProgress> nonElective = new LinkedHashMap<>();
         for (Requirement req : requirements) {
@@ -200,61 +416,108 @@ public final class OhioGraduationAudit implements GraduationAuditor {
                 continue;
             }
             CurriculumOverride override = overrides.get(req.area());
-            BigDecimal required = sanitizeCredit(override != null ? override.requiredCredits() : req.requiredCredits());
-            BigDecimal earned = rawByArea.getOrDefault(req.area(), ZERO);
+            BigDecimal required = override != null ? override.requiredCredits() : req.requiredCredits();
+            if (placement == Placement.MATH && AREA_MATH.equals(req.area())) {
+                required = required.subtract(HALF).max(ZERO);
+            }
+            BigDecimal earned = credits.byArea.getOrDefault(req.area(), ZERO);
             spillover = spillover.add(earned.subtract(required).max(ZERO));
-
-            boolean requireAlgebraIi = AREA_MATH.equals(req.area()) && required.signum() > 0;
-            AreaProgress areaProgress = progress(req, earned, required, override, !requireAlgebraIi || hasAlgebraIi);
-            nonElective.put(req.area(), areaProgress);
+            nonElective.put(req.area(), progress(req, earned, required, override,
+                    extraRuleSatisfied(req.area(), required, credits)));
         }
 
         List<AreaProgress> areas = new ArrayList<>();
         for (Requirement req : requirements) {
             if (AREA_ELECTIVE.equals(req.area())) {
                 CurriculumOverride override = overrides.get(AREA_ELECTIVE);
-                BigDecimal baseRequired = sanitizeCredit(
-                        override != null ? override.requiredCredits() : req.requiredCredits());
-                BigDecimal required = baseRequired.add(peWaiverShift);
-                BigDecimal earned = rawByArea.getOrDefault(AREA_ELECTIVE, ZERO).add(spillover);
+                BigDecimal required = (override != null ? override.requiredCredits() : req.requiredCredits())
+                        .add(peWaiverShift)
+                        .add(placement == Placement.MATH ? HALF : ZERO);
+                BigDecimal earned = credits.byArea.getOrDefault(AREA_ELECTIVE, ZERO).add(spillover);
                 areas.add(progress(req, earned, required, override, true));
             } else {
                 areas.add(nonElective.get(req.area()));
             }
         }
-
-        BigDecimal totalRequired = areas.stream()
-                .map(AreaProgress::required)
-                .reduce(ZERO, BigDecimal::add)
-                .setScale(2, RoundingMode.HALF_UP);
-        totalEarned = totalEarned.setScale(2, RoundingMode.HALF_UP);
-
-        List<FailedCourse> failed = unrecoveredFailures(entries);
-        List<CoreShortfall> shortfalls = coreShortfalls(areas, grade, algebraIiCredits, hasAlgebraIi);
-        String status = status(areas, totalEarned, totalRequired, grade, failed, shortfalls);
-        return new GraduationAudit(status, totalEarned, totalRequired, areas, failed, shortfalls);
+        return areas;
     }
 
-    /**
-     * Bounds and normalizes credit {@link BigDecimal} values before arithmetic to prevent OOM on adversarial
-     * exponents/scales (e.g., {@code 1E+50000000} or {@code 1E-50000000}).
-     */
-    static BigDecimal sanitizeCredit(BigDecimal value) {
-        if (value == null || value.signum() == 0) {
-            return ZERO;
+    /** The rules inside an area's credit total: Algebra II in math, the sub-areas in science and social studies. */
+    private static boolean extraRuleSatisfied(String area, BigDecimal required, Credits credits) {
+        return switch (area) {
+            case AREA_MATH -> required.signum() == 0 || credits.hasAlgebraIi();
+            case AREA_SCIENCE -> required.compareTo(SCIENCE_SUB_TOTAL) < 0
+                    || (credits.physicalMet() && credits.lifeMet() && credits.advancedMet());
+            case AREA_SOCIAL_STUDIES -> required.compareTo(SOCIAL_STUDIES_SUB_TOTAL) < 0
+                    || (credits.americanHistoryMet() && credits.americanGovernmentMet() && credits.worldHistoryMet());
+            default -> true;
+        };
+    }
+
+    private static AreaProgress progress(
+            Requirement req, BigDecimal earned, BigDecimal required, CurriculumOverride override, boolean extraSatisfied) {
+        BigDecimal earnedRounded = round(earned);
+        BigDecimal requiredRounded = round(required);
+        BigDecimal remaining = requiredRounded.subtract(earnedRounded).max(ZERO);
+        boolean met = remaining.signum() == 0 && extraSatisfied;
+        return new AreaProgress(req.area(), req.label(), earnedRounded, requiredRounded, remaining, met, override);
+    }
+
+    // ---- classification --------------------------------------------------------------------------------------
+
+    /** A known area, the known parent of a {@code parent.sub} key, or Electives. */
+    private static String parentArea(String rawArea, Set<String> knownAreas) {
+        if (rawArea == null || rawArea.isBlank()) {
+            return AREA_ELECTIVE;
         }
-        if (value.signum() < 0) {
-            throw new IllegalArgumentException("Credit value must not be negative");
+        if (knownAreas.contains(rawArea)) {
+            return rawArea;
         }
-        long mag = (long) value.precision() - value.scale() - 1;
-        if (mag < MIN_SAFE_MAGNITUDE) {
-            return ZERO;
+        int dot = rawArea.indexOf('.');
+        if (dot > 0 && knownAreas.contains(rawArea.substring(0, dot))) {
+            return rawArea.substring(0, dot);
         }
-        if (mag > MAX_SAFE_MAGNITUDE) {
-            throw new IllegalArgumentException("Credit value exceeds safe bounds");
+        return AREA_ELECTIVE;
+    }
+
+    private static String subArea(String rawArea, String parent) {
+        if (rawArea != null && rawArea.startsWith(parent + ".")) {
+            return rawArea.substring(parent.length() + 1);
         }
-        BigDecimal bounded = value.scale() > 10 ? value.round(SAFE_MC) : value;
-        return bounded.setScale(2, RoundingMode.HALF_UP);
+        return null;
+    }
+
+    private enum ScienceCategory { PHYSICAL_ONLY, PHYSICAL_OR_ADVANCED, LIFE_ONLY, LIFE_OR_ADVANCED, ADVANCED_ONLY, NONE }
+
+    private static ScienceCategory scienceCategory(String sub, String title) {
+        if (sub != null) {
+            return switch (sub) {
+                case "physical" -> ScienceCategory.PHYSICAL_ONLY;
+                case "life" -> ScienceCategory.LIFE_ONLY;
+                case "advanced" -> ScienceCategory.ADVANCED_ONLY;
+                default -> ScienceCategory.NONE;
+            };
+        }
+        String t = lower(title);
+        if (t == null) {
+            return ScienceCategory.NONE;
+        }
+        if (PHYSICAL_INTRO_TITLE.matcher(t).find()) {
+            return ScienceCategory.PHYSICAL_ONLY;
+        }
+        if (PHYSICAL_ADVANCED_TITLE.matcher(t).find()) {
+            return ScienceCategory.PHYSICAL_OR_ADVANCED;
+        }
+        if (LIFE_ADVANCED_TITLE.matcher(t).find()) {
+            return ScienceCategory.LIFE_OR_ADVANCED;
+        }
+        if (LIFE_TITLE.matcher(t).find()) {
+            return ScienceCategory.LIFE_ONLY;
+        }
+        if (ADVANCED_ONLY_TITLE.matcher(t).find()) {
+            return ScienceCategory.ADVANCED_ONLY;
+        }
+        return ScienceCategory.NONE;
     }
 
     /** A zero-credit transcript row that only records the PE waiver; it is never a failed course. */
@@ -265,10 +528,10 @@ public final class OhioGraduationAudit implements GraduationAuditor {
 
     private static boolean isPeWaived(Map<String, CurriculumOverride> overrides, List<TranscriptEntry> entries) {
         if (overrides.containsKey(AREA_PE_WAIVER)) {
-            return true;
+            return true; // validated to be exactly 0.00
         }
         CurriculumOverride peOverride = overrides.get(AREA_PE);
-        if (peOverride != null && sanitizeCredit(peOverride.requiredCredits()).signum() == 0) {
+        if (peOverride != null && peOverride.requiredCredits().signum() == 0) {
             return true;
         }
         return entries.stream().anyMatch(OhioGraduationAudit::isWaiverMarker);
@@ -279,46 +542,27 @@ public final class OhioGraduationAudit implements GraduationAuditor {
         if (code != null && ALGEBRA_II_CODES.contains(code)) {
             return true;
         }
-        String title = entry.courseTitle();
-        if (title == null || title.isBlank()) {
-            return false;
-        }
-        String lower = title.toLowerCase(Locale.ROOT);
-        return lower.contains("algebra ii")
-                || lower.contains("algebra 2")
-                || lower.contains("alg ii")
-                || lower.contains("alg 2")
-                || lower.contains("pre-calculus")
-                || lower.contains("precalculus")
-                || lower.contains("calculus")
-                || lower.contains("ap statistics");
+        String title = lower(entry.courseTitle());
+        return title != null && ALGEBRA_II_TITLE.matcher(title).find();
     }
 
-    private static AreaProgress progress(
-            Requirement req, BigDecimal earned, BigDecimal required, CurriculumOverride override, boolean extraSatisfied) {
-        BigDecimal remaining = required.subtract(earned).max(ZERO);
-        boolean met = remaining.signum() <= 0 && extraSatisfied;
-        return new AreaProgress(
-                req.area(),
-                req.label(),
-                earned.setScale(2, RoundingMode.HALF_UP),
-                required.setScale(2, RoundingMode.HALF_UP),
-                remaining.setScale(2, RoundingMode.HALF_UP),
-                met,
-                override);
+    private static String lower(String s) {
+        return s == null || s.isBlank() ? null : s.toLowerCase(Locale.ROOT);
     }
+
+    // ---- results ---------------------------------------------------------------------------------------------
 
     private static List<FailedCourse> unrecoveredFailures(List<TranscriptEntry> entries) {
         Set<String> passed = new HashSet<>();
         for (TranscriptEntry e : entries) {
             String code = normaliseCode(e.courseCode());
-            if (sanitizeCredit(e.creditsEarned()).signum() > 0 && code != null) {
+            if (bounded(e.creditsEarned()).signum() > 0 && code != null) {
                 passed.add(code);
             }
         }
         List<FailedCourse> failed = new ArrayList<>();
         for (TranscriptEntry e : entries) {
-            if (sanitizeCredit(e.creditsEarned()).signum() <= 0 && e.countsInGpa() && !isWaiverMarker(e)) {
+            if (bounded(e.creditsEarned()).signum() <= 0 && e.countsInGpa() && !isWaiverMarker(e)) {
                 String code = normaliseCode(e.courseCode());
                 if (code == null || !passed.contains(code)) {
                     failed.add(new FailedCourse(e.id(), e.courseCode(), e.courseTitle(), e.mark()));
@@ -328,8 +572,7 @@ public final class OhioGraduationAudit implements GraduationAuditor {
         return failed;
     }
 
-    private static List<CoreShortfall> coreShortfalls(
-            List<AreaProgress> areas, String grade, BigDecimal algebraIiCredits, boolean hasAlgebraIi) {
+    private static List<CoreShortfall> coreShortfalls(List<AreaProgress> areas, String grade, Credits credits) {
         Map<String, AreaProgress> byArea = new HashMap<>();
         areas.forEach(a -> byArea.put(a.area(), a));
 
@@ -348,24 +591,52 @@ public final class OhioGraduationAudit implements GraduationAuditor {
             }
         }
 
+        boolean senior = "12".equals(grade);
         AreaProgress math = byArea.get(AREA_MATH);
-        if (math != null && math.required().signum() > 0 && !hasAlgebraIi) {
-            boolean mathCreditsCompleted = math.earned().compareTo(math.required()) >= 0;
-            if (mathCreditsCompleted || "12".equals(grade)) {
-                shortfalls.add(new CoreShortfall(
-                        SHORTFALL_ALGEBRA_II,
-                        "Algebra II (or Equivalent)",
-                        algebraIiCredits.min(ONE).setScale(2, RoundingMode.HALF_UP),
-                        ONE,
-                        ONE));
+        if (math != null && math.required().signum() > 0 && !credits.hasAlgebraIi() && (senior || complete(math))) {
+            shortfalls.add(subShortfall(SHORTFALL_ALGEBRA_II, "Algebra II (or Equivalent)", credits.algebraIi, ONE));
+        }
+        AreaProgress science = byArea.get(AREA_SCIENCE);
+        if (science != null && science.required().compareTo(SCIENCE_SUB_TOTAL) >= 0 && (senior || complete(science))) {
+            if (!credits.physicalMet()) {
+                shortfalls.add(subShortfall(SHORTFALL_SCIENCE_PHYSICAL, "Physical Sciences", credits.physical(), ONE));
+            }
+            if (!credits.lifeMet()) {
+                shortfalls.add(subShortfall(SHORTFALL_SCIENCE_LIFE, "Life Sciences", credits.life(), ONE));
+            }
+            if (!credits.advancedMet()) {
+                shortfalls.add(subShortfall(SHORTFALL_SCIENCE_ADVANCED, "Advanced Science", credits.advanced(), ONE));
+            }
+        }
+        AreaProgress social = byArea.get(AREA_SOCIAL_STUDIES);
+        if (social != null && social.required().compareTo(SOCIAL_STUDIES_SUB_TOTAL) >= 0 && (senior || complete(social))) {
+            if (!credits.americanHistoryMet()) {
+                shortfalls.add(subShortfall(SHORTFALL_AMERICAN_HISTORY, "American History", credits.americanHistory, HALF));
+            }
+            if (!credits.americanGovernmentMet()) {
+                shortfalls.add(subShortfall(SHORTFALL_AMERICAN_GOVERNMENT, "American Government",
+                        credits.americanGovernment, HALF));
+            }
+            if (!credits.worldHistoryMet()) {
+                shortfalls.add(subShortfall(SHORTFALL_WORLD_HISTORY, "World History and Civilizations",
+                        credits.worldHistory, HALF));
             }
         }
         return shortfalls;
     }
 
+    private static boolean complete(AreaProgress p) {
+        return p.earned().compareTo(p.required()) >= 0;
+    }
+
+    private static CoreShortfall subShortfall(String area, String label, BigDecimal earned, BigDecimal required) {
+        return new CoreShortfall(area, label, round(earned).min(required), required, required);
+    }
+
     private static String status(List<AreaProgress> areas, BigDecimal totalEarned, BigDecimal totalRequired,
-                                 String grade, List<FailedCourse> failed, List<CoreShortfall> shortfalls) {
-        if (areas.stream().allMatch(AreaProgress::met) && totalEarned.compareTo(totalRequired) >= 0) {
+                                 boolean fineArtsMet, String grade, List<FailedCourse> failed,
+                                 List<CoreShortfall> shortfalls) {
+        if (areas.stream().allMatch(AreaProgress::met) && totalEarned.compareTo(totalRequired) >= 0 && fineArtsMet) {
             return GraduationAudit.Status.MET;
         }
         BigDecimal expectedTotal = grade == null ? ZERO : EXPECTED_TOTAL_BY_GRADE.getOrDefault(grade, ZERO);
@@ -391,5 +662,99 @@ public final class OhioGraduationAudit implements GraduationAuditor {
         }
         String normalised = code.strip().toUpperCase(Locale.ROOT);
         return normalised.isEmpty() ? null : normalised;
+    }
+
+    /** Raw (unrounded) credit sums gathered in one pass over the transcript. */
+    private static final class Credits {
+        BigDecimal total = ZERO;
+        final Map<String, BigDecimal> byArea = new HashMap<>();
+        BigDecimal algebraIi = ZERO;
+        BigDecimal fineArts = ZERO;
+        BigDecimal physicalOnly = ZERO;
+        BigDecimal physicalOrAdvanced = ZERO;
+        BigDecimal lifeOnly = ZERO;
+        BigDecimal lifeOrAdvanced = ZERO;
+        BigDecimal advancedOnly = ZERO;
+        BigDecimal americanHistory = ZERO;
+        BigDecimal americanGovernment = ZERO;
+        BigDecimal worldHistory = ZERO;
+
+        void addScience(ScienceCategory category, BigDecimal earned) {
+            switch (category) {
+                case PHYSICAL_ONLY -> physicalOnly = physicalOnly.add(earned);
+                case PHYSICAL_OR_ADVANCED -> physicalOrAdvanced = physicalOrAdvanced.add(earned);
+                case LIFE_ONLY -> lifeOnly = lifeOnly.add(earned);
+                case LIFE_OR_ADVANCED -> lifeOrAdvanced = lifeOrAdvanced.add(earned);
+                case ADVANCED_ONLY -> advancedOnly = advancedOnly.add(earned);
+                case NONE -> { }
+            }
+        }
+
+        void addSocialStudies(String sub, String title, BigDecimal earned) {
+            if (sub != null) {
+                switch (sub) {
+                    case "american_history" -> americanHistory = americanHistory.add(earned);
+                    case "american_government" -> americanGovernment = americanGovernment.add(earned);
+                    case "world_history" -> worldHistory = worldHistory.add(earned);
+                    default -> { }
+                }
+                return;
+            }
+            String t = lower(title);
+            if (t == null) {
+                return;
+            }
+            if (WORLD_HISTORY_TITLE.matcher(t).find()) {
+                worldHistory = worldHistory.add(earned);
+            } else if (GOVERNMENT.matcher(t).find() && !t.contains("comparative")) {
+                americanGovernment = americanGovernment.add(earned);
+            } else if (AMERICAN.matcher(t).find() && HISTORY.matcher(t).find()) {
+                americanHistory = americanHistory.add(earned);
+            }
+        }
+
+        boolean hasAlgebraIi() {
+            return round(algebraIi).compareTo(ONE) >= 0;
+        }
+
+        /** Physical sciences: single-purpose credit first, then chemistry/physics. */
+        BigDecimal physical() {
+            return physicalOnly.add(physicalOrAdvanced);
+        }
+
+        BigDecimal life() {
+            return lifeOnly.add(lifeOrAdvanced);
+        }
+
+        boolean physicalMet() {
+            return round(physical()).compareTo(ONE) >= 0;
+        }
+
+        boolean lifeMet() {
+            return round(life()).compareTo(ONE) >= 0;
+        }
+
+        /** What chemistry/physics and advanced life science leave over after physical and life take their unit. */
+        BigDecimal advanced() {
+            BigDecimal physicalLeft = physicalOrAdvanced.subtract(ONE.subtract(physicalOnly).max(ZERO)).max(ZERO);
+            BigDecimal lifeLeft = lifeOrAdvanced.subtract(ONE.subtract(lifeOnly).max(ZERO)).max(ZERO);
+            return advancedOnly.add(physicalLeft).add(lifeLeft);
+        }
+
+        boolean advancedMet() {
+            return round(advanced()).compareTo(ONE) >= 0;
+        }
+
+        boolean americanHistoryMet() {
+            return round(americanHistory).compareTo(HALF) >= 0;
+        }
+
+        boolean americanGovernmentMet() {
+            return round(americanGovernment).compareTo(HALF) >= 0;
+        }
+
+        boolean worldHistoryMet() {
+            return round(worldHistory).compareTo(HALF) >= 0;
+        }
     }
 }
