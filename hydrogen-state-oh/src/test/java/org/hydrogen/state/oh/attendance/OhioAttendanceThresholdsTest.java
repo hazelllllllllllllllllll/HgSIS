@@ -10,8 +10,9 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
 /**
- * The HB 410 hour thresholds of ORC 2151.011(B)(18) (habitual truant) and ORC 3321.191 (excessive absences). The
- * caller supplies the hour totals; this only compares them.
+ * The HB 410 hour thresholds: ORC 2151.011(B)(18) habitual truant (current law) and the earlier HB 410 text of ORC
+ * 3321.191 excessive absences (superseded on September 30, 2025). The caller supplies the hour totals; this only
+ * compares them.
  */
 class OhioAttendanceThresholdsTest {
 

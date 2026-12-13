@@ -12,9 +12,16 @@ import java.util.List;
  * <ul>
  *   <li><b>Habitual truant</b>, ORC 2151.011(B)(18): absent <em>without legitimate excuse</em> for 30 or more
  *       consecutive hours, 42 or more hours in one school month, or 72 or more hours in one school year.</li>
- *   <li><b>Excessive absences</b>, ORC 3321.191: absent <em>with or without legitimate excuse</em> for 38 or more
- *       hours in one school month, or 65 or more hours in one school year.</li>
+ *   <li><b>Excessive absences</b>: absent for 38 or more hours in one school month, or 65 or more hours in one school
+ *       year. HB 410 put these thresholds into ORC 3321.191.</li>
  * </ul>
+ *
+ * <p><b>The excessive-absence thresholds are superseded.</b> The current ORC 3321.191 (effective September 30, 2025)
+ * no longer contains the 38/65-hour rule. It defines "chronically absent" (missing at least 10% of the minimum hours
+ * required under ORC 3313.48) and has the board set its own parent-notice threshold, at most 5% of those hours. The two
+ * {@code hb410_excessive_absences_*} rules are kept only for auditing school years under the earlier text. Do not use
+ * them for current-year notices. The habitual-truant thresholds are current law (ORC 2151.011(B)(18), as in effect
+ * January 1, 2025).
  *
  * <p>The caller is responsible for the totals it passes in. It decides which absences are excused, uses school months
  * rather than calendar months, and counts consecutive hours across days. The comparison is exact {@link BigDecimal},
@@ -27,7 +34,7 @@ public final class OhioAttendanceThresholds {
     public static final BigDecimal HB410_MONTHLY_UNEXCUSED_HOURS = new BigDecimal("42.00");
     public static final BigDecimal HB410_YEARLY_UNEXCUSED_HOURS = new BigDecimal("72.00");
 
-    /** ORC 3321.191: school-month and school-year hours absent, excused or not. */
+    /** The HB 410 text of ORC 3321.191 (superseded, see the class Javadoc): school-month and school-year hours absent. */
     public static final BigDecimal HB410_MONTHLY_EXCESSIVE_HOURS = new BigDecimal("38.00");
     public static final BigDecimal HB410_YEARLY_EXCESSIVE_HOURS = new BigDecimal("65.00");
 

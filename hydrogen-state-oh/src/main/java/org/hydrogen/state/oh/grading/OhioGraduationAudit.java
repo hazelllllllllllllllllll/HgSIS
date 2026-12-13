@@ -47,10 +47,12 @@ import org.hydrogen.spi.grading.TranscriptEntry;
  *             Probability;</li>
  *         <li>courses beyond Algebra 2 (Pre-Calculus, Calculus, AP Calculus, IB Math).</li>
  *       </ul>
- *       AP Statistics is <em>not</em> recognised, because no ODE source names it as an equivalent. The (C)(3)
- *       alternatives that depend on the student's track rather than on the course (advanced computer science in
- *       place of Algebra II, and the career-based pathway mathematics course) cannot be expressed in the SPI input
- *       and are not applied.</li>
+ *       AP Statistics is <em>not</em> recognised, because no ODE source names it as an equivalent. District-specific
+ *       course codes are not in the statewide list. A district marks its own Algebra II course with the area key
+ *       {@code math.algebra_ii}. The (C)(3) alternatives are explicit area keys too:
+ *       {@code math.advanced_computer_science} (one unit in place of Algebra II, which also bars the Financial
+ *       Literacy math placement) and {@code math.career_based} (the department-approved career-based pathway course
+ *       for a career-technical-track student). Tagging a row asserts that the student qualifies.</li>
  *   <li>Science 3.00 (C)(5): 1.00 physical sciences, 1.00 life sciences, and 1.00 advanced study. Advanced study is
  *       chemistry, physics or another physical science, advanced biology or another life science, earth or space
  *       science, or computer science.</li>
@@ -88,10 +90,10 @@ import org.hydrogen.spi.grading.TranscriptEntry;
  * mathematics or as an elective. The audit evaluates both and keeps the one that meets more areas, then the one with
  * less remaining. On a tie it keeps the elective placement. Counting toward math needs a full 0.50 of Financial
  * Literacy. The math area then shows 3.50 required, because the other half of the fourth unit is the Financial
- * Literacy area, and Electives show 5.00, so the total stays 20.00. Algebra II is still required. Two rules of
- * (C)(3) are not checked because the input lacks the data: the half math unit paired with Financial Literacy may not
- * be Algebra II or an end-of-course-exam course, and a student who replaced Algebra II with advanced computer science
- * may not take this placement.
+ * Literacy area, and Electives show 5.00, so the total stays 20.00. Algebra II is still required. A student who
+ * needed {@code math.advanced_computer_science} to reach the Algebra II unit may not take this placement. One rule of
+ * (C)(3) is not checked, because the input lacks the data: the half math unit paired with Financial Literacy may not
+ * be Algebra II or an end-of-course-exam course.
  *
  * <h2>Financial Literacy cohort</h2>
  * (C)(9)(a) applies to students who first entered ninth grade on or after July 1, 2022. The input carries no
@@ -109,16 +111,19 @@ import org.hydrogen.spi.grading.TranscriptEntry;
  *
  * <h2>Decimal arithmetic</h2>
  * Credits are exact {@link BigDecimal}s. Raw credits are summed and rounded once, half-up to hundredths. Every
- * {@code met} decision compares those rounded hundredths with the rounded requirement, which is the same figure the
- * audit reports. A unit is a fixed amount of instruction ((A): 120 hours), so three trimester courses each recorded as
- * 0.333 are one full unit. They sum to 0.999 and round to 1.00, and twelve of them meet a 4.00 requirement. A district
- * that records a trimester as 0.33 sums to 3.96 and does not meet it.
+ * area's {@code met} compares those rounded hundredths with the rounded requirement, which is the same figure the
+ * audit reports. Overall {@code met} is decided from the areas (plus fine arts), not from the separately rounded
+ * total. A unit is a fixed amount of instruction ((A)(1): at least 120 hours, 150 for a laboratory course), so three
+ * trimester courses each recorded as 0.333 are one full unit. They sum to 0.999 and round to 1.00, twelve of them meet
+ * a 4.00 requirement, and a full trimester transcript is met even though its rounded total shows 19.99. A district
+ * that records a trimester as 0.33 sums to 3.96 and does not meet 4.00.
  *
  * <h2>Hostile input</h2>
  * Fails closed. A negative credit, an absurdly large one, or a curriculum override without a value is refused with an
  * {@link IllegalArgumentException} naming the transcript entry id, requirement area or override area, never the
  * value. This applies to every transcript row, including rows the retake policy excluded or that carry no high-school
- * credit.
+ * credit. Negligible values ({@code < 0.0001}) in transcript rows, requirements and overrides are read as zero, so they
+ * can never be expanded into a huge number.
  */
 public final class OhioGraduationAudit implements GraduationAuditor {
 
@@ -214,12 +219,15 @@ public final class OhioGraduationAudit implements GraduationAuditor {
     @Override
     public GraduationAudit audit(GraduationAuditInput input) {
         validate(input);
+        // Negligible values (< 0.0001, e.g. 1E-50000000) become zero before any rounding or subtraction can expand them.
         List<Requirement> requirements = input.requirements().isEmpty()
                 ? defaultRequirements()
-                : withStatutoryFinancialLiteracy(input.requirements());
+                : withStatutoryFinancialLiteracy(input.requirements().stream()
+                        .map(r -> new Requirement(r.area(), r.label(), bounded(r.requiredCredits())))
+                        .toList());
         Map<String, CurriculumOverride> overrides = new HashMap<>();
         for (CurriculumOverride override : input.overrides()) {
-            overrides.put(override.area(), override);
+            overrides.put(override.area(), new CurriculumOverride(override.area(), bounded(override.requiredCredits())));
         }
         List<TranscriptEntry> entries = input.entries().stream()
                 .filter(TranscriptEntry::highSchoolCredit)
@@ -251,11 +259,7 @@ public final class OhioGraduationAudit implements GraduationAuditor {
             credits.byArea.merge(area, earned, BigDecimal::add);
             String sub = subArea(rawArea, area);
             switch (area) {
-                case AREA_MATH -> {
-                    if (isAlgebraIiOrEquivalent(entry)) {
-                        credits.algebraIi = credits.algebraIi.add(earned);
-                    }
-                }
+                case AREA_MATH -> credits.addMath(sub, isAlgebraIiOrEquivalent(entry), earned);
                 case AREA_SCIENCE -> credits.addScience(scienceCategory(sub, entry.courseTitle()), earned);
                 case AREA_SOCIAL_STUDIES -> credits.addSocialStudies(sub, entry.courseTitle(), earned);
                 default -> { }
@@ -287,12 +291,13 @@ public final class OhioGraduationAudit implements GraduationAuditor {
 
         List<FailedCourse> failed = unrecoveredFailures(entries);
         List<CoreShortfall> shortfalls = coreShortfalls(areas, grade, credits);
-        boolean fineArtsDue = "12".equals(grade) || totalEarned.compareTo(totalRequired) >= 0;
+        boolean allAreasMet = areas.stream().allMatch(AreaProgress::met);
+        boolean fineArtsDue = "12".equals(grade) || allAreasMet || totalEarned.compareTo(totalRequired) >= 0;
         if (!fineArtsMet && fineArtsDue) {
             shortfalls.add(new CoreShortfall(SHORTFALL_FINE_ARTS, "Fine Arts",
                     round(credits.fineArts).min(fineArtsRequired), fineArtsRequired, fineArtsRequired));
         }
-        String status = status(areas, totalEarned, totalRequired, fineArtsMet, grade, failed, shortfalls);
+        String status = status(allAreasMet, totalEarned, fineArtsMet, grade, failed, shortfalls);
         return new GraduationAudit(status, totalEarned, totalRequired, areas, failed, shortfalls);
     }
 
@@ -389,10 +394,14 @@ public final class OhioGraduationAudit implements GraduationAuditor {
         return result;
     }
 
+    /**
+     * Financial Literacy may count toward math only when there is a full 0.50 of it, and (C)(3) bars it for a student
+     * who needed advanced computer science in place of Algebra II.
+     */
     private static boolean mathPlacementPossible(List<Requirement> requirements, Credits credits) {
         boolean hasMath = requirements.stream().anyMatch(r -> AREA_MATH.equals(r.area()));
         BigDecimal finLit = credits.byArea.getOrDefault(AREA_FINANCIAL_LITERACY, ZERO);
-        return hasMath && round(finLit).compareTo(HALF) >= 0;
+        return hasMath && round(finLit).compareTo(HALF) >= 0 && !credits.advancedComputerScienceInLieuOfAlgebraIi();
     }
 
     /** Fewer unmet areas wins, then less total remaining; a tie keeps the elective placement. */
@@ -633,10 +642,15 @@ public final class OhioGraduationAudit implements GraduationAuditor {
         return new CoreShortfall(area, label, round(earned).min(required), required, required);
     }
 
-    private static String status(List<AreaProgress> areas, BigDecimal totalEarned, BigDecimal totalRequired,
-                                 boolean fineArtsMet, String grade, List<FailedCourse> failed,
-                                 List<CoreShortfall> shortfalls) {
-        if (areas.stream().allMatch(AreaProgress::met) && totalEarned.compareTo(totalRequired) >= 0 && fineArtsMet) {
+    /**
+     * Overall {@code met} is decided from the areas, not from the rounded total. Every credit is counted once, either
+     * inside an area's requirement or as spillover into Electives, and the area requirements add up to the total. So
+     * when every area is met on its reported hundredths, the credits cover the total. Comparing the separately rounded
+     * total as well would wrongly fail a trimester transcript, which rounds each area up to 4.00 but sums to 19.99.
+     */
+    private static String status(boolean allAreasMet, BigDecimal totalEarned, boolean fineArtsMet, String grade,
+                                 List<FailedCourse> failed, List<CoreShortfall> shortfalls) {
+        if (allAreasMet && fineArtsMet) {
             return GraduationAudit.Status.MET;
         }
         BigDecimal expectedTotal = grade == null ? ZERO : EXPECTED_TOTAL_BY_GRADE.getOrDefault(grade, ZERO);
@@ -669,6 +683,8 @@ public final class OhioGraduationAudit implements GraduationAuditor {
         BigDecimal total = ZERO;
         final Map<String, BigDecimal> byArea = new HashMap<>();
         BigDecimal algebraIi = ZERO;
+        BigDecimal algebraIiWithoutComputerScience = ZERO;
+        BigDecimal advancedComputerScience = ZERO;
         BigDecimal fineArts = ZERO;
         BigDecimal physicalOnly = ZERO;
         BigDecimal physicalOrAdvanced = ZERO;
@@ -678,6 +694,31 @@ public final class OhioGraduationAudit implements GraduationAuditor {
         BigDecimal americanHistory = ZERO;
         BigDecimal americanGovernment = ZERO;
         BigDecimal worldHistory = ZERO;
+
+        /**
+         * {@code math.algebra_ii} (a district's own Algebra II course), {@code math.advanced_computer_science} and
+         * {@code math.career_based} (the (C)(3) alternatives) count toward the Algebra II rule explicitly; other math
+         * rows count when their code or title is a recognised equivalent.
+         */
+        void addMath(String sub, boolean recognisedEquivalent, BigDecimal earned) {
+            boolean computerScience = "advanced_computer_science".equals(sub);
+            boolean counts = recognisedEquivalent || computerScience
+                    || "algebra_ii".equals(sub) || "career_based".equals(sub);
+            if (computerScience) {
+                advancedComputerScience = advancedComputerScience.add(earned);
+            }
+            if (counts) {
+                algebraIi = algebraIi.add(earned);
+                if (!computerScience) {
+                    algebraIiWithoutComputerScience = algebraIiWithoutComputerScience.add(earned);
+                }
+            }
+        }
+
+        /** Advanced computer science was needed to reach the Algebra II unit. */
+        boolean advancedComputerScienceInLieuOfAlgebraIi() {
+            return advancedComputerScience.signum() > 0 && round(algebraIiWithoutComputerScience).compareTo(ONE) < 0;
+        }
 
         void addScience(ScienceCategory category, BigDecimal earned) {
             switch (category) {
