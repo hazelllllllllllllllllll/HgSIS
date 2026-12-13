@@ -65,11 +65,14 @@ class OhioAttendanceThresholdsTest {
     }
 
     @Test
-    void hb410NullAndNegativeHoursAreZeroAndEveryRuleCanFireTogether() {
-        Hb410Status none = OhioAttendanceThresholds.evaluateHb410(null, bd("-5"), null, bd("-1"), null);
+    void hb410NullHoursAreZeroNegativeHoursAreRefusedAndEveryRuleCanFireTogether() {
+        Hb410Status none = OhioAttendanceThresholds.evaluateHb410(null, null, null, null, null);
         assertThat(none.habituallyTruant()).isFalse();
         assertThat(none.excessiveAbsences()).isFalse();
         assertThat(none.triggeredRules()).isEmpty();
+        assertThatThrownBy(() -> OhioAttendanceThresholds.evaluateHb410(null, bd("-5"), null, null, null))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Hours value must not be negative");
 
         Hb410Status all = OhioAttendanceThresholds.evaluateHb410(bd("30"), bd("42"), bd("72"), bd("38"), bd("65"));
         assertThat(all.habituallyTruant()).isTrue();
@@ -89,6 +92,18 @@ class OhioAttendanceThresholdsTest {
                 bd("0"), bd("0"), bd("10E+2147483647"), bd("0"), bd("0"))).isInstanceOf(IllegalArgumentException.class);
         assertThat(OhioAttendanceThresholds.evaluateHb410(bd("1E-50000000"), bd("0"), bd("0"), bd("0"), bd("0"))
                 .habituallyTruant()).isFalse();
+        // the bound is 10^7 hours: 9,999,999 is accepted, 10,000,000 is refused
+        assertThat(OhioAttendanceThresholds.evaluateHb410(bd("9999999"), bd("0"), bd("0"), bd("0"), bd("0"))
+                .habituallyTruant()).isTrue();
+        assertThatThrownBy(() -> OhioAttendanceThresholds.evaluateHb410(
+                bd("10000000"), bd("0"), bd("0"), bd("0"), bd("0"))).isInstanceOf(IllegalArgumentException.class);
+        // precision is bounded too, so a 2-million-digit total is refused at once
+        // built from a bit shift: parsing a 2M-digit string would itself be the slow part
+        BigDecimal longHours = new BigDecimal(
+                java.math.BigInteger.ONE.shiftLeft(6_650_000).subtract(java.math.BigInteger.ONE), 2_000_000);
+        org.junit.jupiter.api.Assertions.assertTimeoutPreemptively(java.time.Duration.ofSeconds(1), () ->
+                assertThatThrownBy(() -> OhioAttendanceThresholds.evaluateHb410(longHours, null, null, null, null))
+                        .isInstanceOf(IllegalArgumentException.class));
     }
 
     @Test

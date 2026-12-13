@@ -50,8 +50,9 @@ public final class OhioAttendanceThresholds {
     private OhioAttendanceThresholds() {}
 
     /**
-     * Compares the five hour totals with the HB 410 thresholds. A {@code null} or negative total counts as zero, and a
-     * total above one million hours is refused as hostile input.
+     * Compares the five hour totals with the HB 410 thresholds. A {@code null} total counts as zero. A negative total,
+     * a total of 10,000,000 (10^7) hours or more, or one with more than 20 significant digits is refused with an
+     * {@link IllegalArgumentException}.
      */
     public static Hb410Status evaluateHb410(
             BigDecimal consecutiveUnexcusedHours,
@@ -94,12 +95,20 @@ public final class OhioAttendanceThresholds {
     }
 
     /**
-     * Bounds an hours value before comparing it. Non-positive or negligible ({@code < 0.0001}) hours are zero, absurdly
-     * large hours are refused, and excess scale is truncated, never rounded up.
+     * Bounds an hours value before comparing it. {@code null}, zero or negligible ({@code < 0.0001}) hours are zero;
+     * negative, absurdly large (10^7 or more) or over-precise hours are refused; excess scale is truncated, never
+     * rounded up.
      */
     private static BigDecimal boundedHours(BigDecimal raw) {
-        if (raw == null || raw.signum() <= 0) {
+        if (raw == null || raw.signum() == 0) {
             return ZERO;
+        }
+        if (raw.signum() < 0) {
+            throw new IllegalArgumentException("Hours value must not be negative");
+        }
+        // bitLength is O(1); 20 significant digits fit in 67 bits
+        if (raw.unscaledValue().bitLength() > 67 || raw.precision() > 20) {
+            throw new IllegalArgumentException("Hours value exceeds safe precision");
         }
         // Decimal exponent of the leading digit, in long so extreme scales cannot wrap an int.
         long magnitude = (long) raw.precision() - raw.scale() - 1;
