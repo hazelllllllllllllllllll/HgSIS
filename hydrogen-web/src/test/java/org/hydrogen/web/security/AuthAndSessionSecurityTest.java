@@ -183,8 +183,8 @@ class AuthAndSessionSecurityTest {
                 INSERT INTO dbo.students (school_id, sis_id, uic, first_name, last_name, grade_level, status)
                 VALUES (1, N'A-1001', N'9940281741', N'Maya', N'Quillfeather', N'11', N'active');
                 INSERT INTO dbo.users (email, display_name) VALUES
-                    (N'alice@a.test', N'Alice Arbor'), (N'carol@a.test', N'Carol Cedar'), (N'dana@a.test', N'Dana Dogwood'),
-                    (N'root@a.test', N'Break Glass'), (N'erin@a.test', N'Erin Elm'), (N'gone@a.test', N'Gone Away');
+                    (N'alice@a.test', N'Alice Arbor'), (N'carol@a.test', N'Carol Cedar'), (N'dana@family.test', N'Dana Dogwood'),
+                    (N'root@a.test', N'Break Glass'), (N'erin@family.test', N'Erin Elm'), (N'gone@a.test', N'Gone Away');
                 UPDATE dbo.users SET status = N'inactive' WHERE email = N'gone@a.test';
                 INSERT INTO dbo.auth_identities (user_id, provider, email)
                 SELECT id, N'local', email FROM dbo.users WHERE email = N'root@a.test';
@@ -384,59 +384,82 @@ class AuthAndSessionSecurityTest {
     void anEmailCodeSignsInOnceAndOnlyBeforeItExpires() throws Exception {
         Browser browser = new Browser("district-a.test", "198.51.100.8");
         browser.get("/sign-in");
-        HttpResponse<String> sent = browser.post("/sign-in/email", Map.of("email", "Dana@A.test"));
+        HttpResponse<String> sent = browser.post("/sign-in/email", Map.of("email", "Dana@Family.test"));
         assertThat(sent.statusCode()).isEqualTo(200);
         assertThat(sent.body()).containsPattern("action=\"/sign-in/email/verify\"");
-        String code = MAIL.lastCodeFor("dana@a.test");
+        String code = MAIL.lastCodeFor("dana@family.test");
         assertThat(code).matches("\\d{6}");
 
-        Map<String, Object> row = latestChallenge(DB_A, "dana@a.test");
+        Map<String, Object> row = latestChallenge(DB_A, "dana@family.test");
         assertThat((byte[]) row.get("code_hash")).hasSize(32).isNotEqualTo(sha256(code));
         assertThat(((Number) row.get("ttl_seconds")).longValue()).isBetween(595L, 601L);
 
-        HttpResponse<String> wrong = browser.post("/sign-in/email/verify", Map.of("email", "dana@a.test", "code", flip(code)));
+        HttpResponse<String> wrong = browser.post("/sign-in/email/verify", Map.of("email", "dana@family.test", "code", flip(code)));
         assertThat(wrong.statusCode()).isEqualTo(200);
         assertThat(browser.get("/students/1").statusCode()).isEqualTo(302);
 
-        HttpResponse<String> right = browser.post("/sign-in/email/verify", Map.of("email", "dana@a.test", "code", code));
+        HttpResponse<String> right = browser.post("/sign-in/email/verify", Map.of("email", "dana@family.test", "code", code));
         assertThat(right.statusCode()).isEqualTo(302);
         assertThat(browser.get("/students/1").statusCode()).isEqualTo(200);
 
         Browser replay = new Browser("district-a.test", "198.51.100.8");
         replay.get("/sign-in");
-        replay.post("/sign-in/email/verify", Map.of("email", "dana@a.test", "code", code));
+        replay.post("/sign-in/email/verify", Map.of("email", "dana@family.test", "code", code));
         assertThat(replay.get("/students/1").statusCode()).as("a used code is spent").isEqualTo(302);
 
         Browser late = new Browser("district-a.test", "198.51.100.8");
         late.get("/sign-in");
-        late.post("/sign-in/email", Map.of("email", "dana@a.test"));
-        String lateCode = MAIL.lastCodeFor("dana@a.test");
+        late.post("/sign-in/email", Map.of("email", "dana@family.test"));
+        String lateCode = MAIL.lastCodeFor("dana@family.test");
         execute(DB_A, "UPDATE dbo.otp_challenges SET expires_at = DATEADD(SECOND, -1, SYSUTCDATETIME()) "
-                + "WHERE id = (SELECT MAX(id) FROM dbo.otp_challenges WHERE email = N'dana@a.test')");
-        late.post("/sign-in/email/verify", Map.of("email", "dana@a.test", "code", lateCode));
+                + "WHERE id = (SELECT MAX(id) FROM dbo.otp_challenges WHERE email = N'dana@family.test')");
+        late.post("/sign-in/email/verify", Map.of("email", "dana@family.test", "code", lateCode));
         assertThat(late.get("/students/1").statusCode()).as("an expired code").isEqualTo(302);
+    }
+
+    @Test
+    void staffOidcDomainAndBreakGlassAccountsCannotBypassViaEmailOtp() throws Exception {
+        int before = MAIL.count();
+        Browser browser = new Browser("district-a.test", "198.51.100.99");
+        browser.get("/sign-in");
+        assertThat(browser.post("/sign-in/email", Map.of("email", "alice@a.test")).statusCode()).isEqualTo(200);
+        assertThat(browser.post("/sign-in/email", Map.of("email", "root@a.test")).statusCode()).isEqualTo(200);
+        assertThat(MAIL.count()).as("no OTP code may be sent to OIDC-domain or break-glass accounts").isEqualTo(before);
+    }
+
+    @Test
+    void oidcPolicyRejectsFalseEmailVerifiedAndSingleFactorAmr() {
+        var config = new org.hydrogen.domain.auth.DistrictOidcConfig(
+                1L, "entra", "Entra", "https://idp.test", "cid", null, List.of("openid", "email"), true, List.of("a.test"));
+        assertThat(org.hydrogen.domain.auth.OidcSignInPolicy.mayLinkByEmail(config, "alice@a.test", Boolean.FALSE))
+                .isFalse();
+        assertThat(org.hydrogen.domain.auth.OidcSignInPolicy.mayLinkByEmail(config, "alice@a.test", Boolean.TRUE))
+                .isTrue();
+        assertThat(org.hydrogen.domain.auth.OidcSignInPolicy.amrShowsMultiFactor(List.of("otp"))).isFalse();
+        assertThat(org.hydrogen.domain.auth.OidcSignInPolicy.amrShowsMultiFactor(List.of("pwd", "otp"))).isTrue();
+        assertThat(org.hydrogen.domain.auth.OidcSignInPolicy.amrShowsMultiFactor(List.of("mfa"))).isTrue();
     }
 
     @Test
     void aCodeStopsWorkingAfterFiveWrongGuessesAndAnUnknownAddressGetsTheSameAnswer() throws Exception {
         Browser browser = new Browser("district-a.test", "198.51.100.9");
         browser.get("/sign-in");
-        browser.post("/sign-in/email", Map.of("email", "erin@a.test"));
-        String code = MAIL.lastCodeFor("erin@a.test");
+        browser.post("/sign-in/email", Map.of("email", "erin@family.test"));
+        String code = MAIL.lastCodeFor("erin@family.test");
         for (int i = 0; i < 5; i++) {
-            browser.post("/sign-in/email/verify", Map.of("email", "erin@a.test", "code", flip(code)));
+            browser.post("/sign-in/email/verify", Map.of("email", "erin@family.test", "code", flip(code)));
         }
-        browser.post("/sign-in/email/verify", Map.of("email", "erin@a.test", "code", code));
+        browser.post("/sign-in/email/verify", Map.of("email", "erin@family.test", "code", code));
         assertThat(browser.get("/students/1").statusCode()).isEqualTo(302);
-        assertThat(((Number) latestChallenge(DB_A, "erin@a.test").get("attempts")).intValue()).isEqualTo(5);
+        assertThat(((Number) latestChallenge(DB_A, "erin@family.test").get("attempts")).intValue()).isEqualTo(5);
 
         int mailsBefore = MAIL.count();
         Browser stranger = new Browser("district-a.test", "198.51.100.9");
         stranger.get("/sign-in");
-        HttpResponse<String> known = browser.post("/sign-in/email", Map.of("email", "erin@a.test"));
+        HttpResponse<String> known = browser.post("/sign-in/email", Map.of("email", "erin@family.test"));
         HttpResponse<String> unknown = stranger.post("/sign-in/email", Map.of("email", "nobody@a.test"));
         assertThat(unknown.statusCode()).isEqualTo(known.statusCode());
-        assertThat(stripVolatile(unknown.body())).isEqualTo(stripVolatile(known.body()).replace("erin@a.test", "nobody@a.test"));
+        assertThat(stripVolatile(unknown.body())).isEqualTo(stripVolatile(known.body()).replace("erin@family.test", "nobody@a.test"));
         assertThat(MAIL.count()).isEqualTo(mailsBefore + 1); // erin's, not the stranger's
     }
 
@@ -504,7 +527,7 @@ class AuthAndSessionSecurityTest {
         Browser browser = new Browser("district-a.test", "198.51.100.13");
         browser.get("/sign-in");
         HttpResponse<String> alice = browser.post("/sign-in/break-glass", Map.of("email", "alice@a.test", "password", BREAK_GLASS_PASSWORD));
-        HttpResponse<String> dana = browser.post("/sign-in/break-glass", Map.of("email", "dana@a.test", "password", BREAK_GLASS_PASSWORD));
+        HttpResponse<String> dana = browser.post("/sign-in/break-glass", Map.of("email", "dana@family.test", "password", BREAK_GLASS_PASSWORD));
 
         assertThat(alice.statusCode()).isEqualTo(200);
         assertThat(dana.statusCode()).isEqualTo(200);
@@ -515,7 +538,7 @@ class AuthAndSessionSecurityTest {
 
     @Test
     void privacyBlurNeedsTheCsrfTokenFromTheShell() throws Exception {
-        Browser browser = signedInWithEmailCode("district-a.test", "198.51.100.14", "dana@a.test");
+        Browser browser = signedInWithEmailCode("district-a.test", "198.51.100.14", "dana@family.test");
 
         HttpResponse<String> forged = browser.postWithoutToken("/ui/privacy-blur", Map.of("blur", "on", "next", "/students/1"));
         assertThat(forged.statusCode()).isEqualTo(403);
@@ -531,7 +554,7 @@ class AuthAndSessionSecurityTest {
     void signInFormsNeedTheCsrfTokenToo() throws Exception {
         Browser browser = new Browser("district-a.test", "198.51.100.15");
         browser.get("/sign-in");
-        assertThat(browser.postWithoutToken("/sign-in/email", Map.of("email", "dana@a.test")).statusCode()).isEqualTo(403);
+        assertThat(browser.postWithoutToken("/sign-in/email", Map.of("email", "dana@family.test")).statusCode()).isEqualTo(403);
     }
 
     // ---- async dispatch ----------------------------------------------------------------------------------
@@ -539,7 +562,7 @@ class AuthAndSessionSecurityTest {
     @Test
     void aSignedInEventStreamRunsToItsEndWithoutTheAsyncDispatchBeingRefused(
             org.springframework.boot.test.system.CapturedOutput output) throws Exception {
-        Browser browser = signedInWithEmailCode("district-a.test", "198.51.100.19", "dana@a.test");
+        Browser browser = signedInWithEmailCode("district-a.test", "198.51.100.19", "dana@family.test");
         assertThat(new Browser("district-a.test", "198.51.100.19").get("/events/stream?channel=t").statusCode())
                 .as("anonymous").isEqualTo(302);
 
@@ -596,7 +619,7 @@ class AuthAndSessionSecurityTest {
 
     @Test
     void theIdleTimeoutSlidesWithUseAndThenSignsTheUserOut() throws Exception {
-        Browser browser = signedInWithEmailCode("district-a.test", "198.51.100.17", "dana@a.test");
+        Browser browser = signedInWithEmailCode("district-a.test", "198.51.100.17", "dana@family.test");
         String sessionId = browser.cookie("HYDROGEN_SESSION");
         String sessionIdSql = sessionIdOf(sessionId);
 
@@ -615,7 +638,7 @@ class AuthAndSessionSecurityTest {
 
     @Test
     void signingOutEndsTheSession() throws Exception {
-        Browser browser = signedInWithEmailCode("district-a.test", "198.51.100.18", "dana@a.test");
+        Browser browser = signedInWithEmailCode("district-a.test", "198.51.100.18", "dana@family.test");
         String sessionIdSql = sessionIdOf(browser.cookie("HYDROGEN_SESSION"));
         browser.get("/students/1");
 

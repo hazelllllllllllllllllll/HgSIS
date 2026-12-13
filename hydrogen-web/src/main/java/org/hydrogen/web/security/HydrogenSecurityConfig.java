@@ -40,6 +40,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.oauth2.client.OAuth2AuthorizedClient;
 import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
 import org.springframework.security.oauth2.client.web.DefaultOAuth2AuthorizationRequestResolver;
+import org.springframework.security.oauth2.client.web.OAuth2AuthorizationRequestCustomizers;
 import org.springframework.security.oauth2.client.web.OAuth2AuthorizationRequestResolver;
 import org.springframework.security.oauth2.client.web.OAuth2AuthorizedClientRepository;
 import org.springframework.security.oauth2.core.endpoint.OAuth2AuthorizationRequest;
@@ -145,8 +146,10 @@ public class HydrogenSecurityConfig {
     }
 
     @Bean
-    AuthUserSecurityContextRepository authUserSecurityContextRepository() {
-        return new AuthUserSecurityContextRepository();
+    AuthUserSecurityContextRepository authUserSecurityContextRepository(
+            Clock hydrogenAuthClock,
+            @Value("${hydrogen.auth.session.max-lifetime:12h}") Duration maxLifetime) {
+        return new AuthUserSecurityContextRepository(hydrogenAuthClock, maxLifetime);
     }
 
     @Bean
@@ -247,6 +250,7 @@ public class HydrogenSecurityConfig {
 
         KnownRegistrationsOnly(ClientRegistrationRepository registrations) {
             this.delegate = new DefaultOAuth2AuthorizationRequestResolver(registrations, "/oauth2/authorization");
+            this.delegate.setAuthorizationRequestCustomizer(OAuth2AuthorizationRequestCustomizers.withPkce());
         }
 
         @Override

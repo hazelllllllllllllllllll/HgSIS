@@ -61,6 +61,58 @@ public class AuthIdentityRepository {
     }
 
     /**
+     * Whether the user is bound to OIDC or local break-glass authentication, or holds an active staff role
+     * in a district that has OIDC enabled, or uses an email domain managed by an enabled OIDC provider.
+     * Such accounts must never bypass OIDC/MFA or break-glass passwords via passwordless email OTP.
+     */
+    public boolean isEmailOtpForbidden(DataSource ds, long userId, String normalizedEmail) {
+        JdbcClient db = JdbcClient.create(ds);
+        Integer boundIdentity = db.sql("""
+                        SELECT COUNT(*) FROM dbo.auth_identities
+                         WHERE user_id = ? AND provider IN (N'oidc', N'local')
+                        """)
+                .param(userId)
+                .query(Integer.class)
+                .single();
+        if (boundIdentity != null && boundIdentity > 0) {
+            return true;
+        }
+        java.util.List<String> oidcDomainLists = db.sql("""
+                        SELECT allowed_email_domains FROM dbo.district_oidc_configs WHERE enabled = 1
+                        """)
+                .query((row, n) -> row.getString(1))
+                .list();
+        if (oidcDomainLists.isEmpty()) {
+            return false;
+        }
+        Integer staffRoles = db.sql("""
+                        SELECT COUNT(*) FROM dbo.user_role_assignments
+                         WHERE user_id = ? AND active = 1
+                        """)
+                .param(userId)
+                .query(Integer.class)
+                .single();
+        if (staffRoles != null && staffRoles > 0) {
+            return true;
+        }
+        int at = normalizedEmail.lastIndexOf('@');
+        if (at > 0) {
+            String domain = normalizedEmail.substring(at + 1).trim().toLowerCase(Locale.ROOT);
+            for (String domains : oidcDomainLists) {
+                if (domains == null || domains.isBlank()) {
+                    continue;
+                }
+                for (String token : domains.split(",")) {
+                    if (domain.equals(token.trim().toLowerCase(Locale.ROOT))) {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
+    /**
      * Links {@code (iss, sub)} to the user. A concurrent sign-in that linked the same pair first is not an error
      * (unique index {@code ux_auth_identities_subject}).
      */

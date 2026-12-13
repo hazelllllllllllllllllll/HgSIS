@@ -51,6 +51,17 @@ public final class PublicOriginFilter extends OncePerRequestFilter {
             boolean hasPort = colon > 0 && host.indexOf(']') < colon;
             hostName = hasPort ? host.substring(0, colon) : host;
             port = hasPort ? parsePort(host.substring(colon + 1), scheme) : defaultPort(scheme);
+        } else if (proto != null) {
+            // Behind IIS ARR (preserveHostHeader=true) or Nginx sending Host + X-Forwarded-Proto: https
+            // without X-Forwarded-Host, honor any explicit port on Host, otherwise use the scheme's default port.
+            String rawHost = first(request.getHeader("Host"));
+            if (rawHost != null) {
+                int colon = rawHost.lastIndexOf(':');
+                boolean hasPort = colon > 0 && rawHost.indexOf(']') < colon;
+                port = hasPort ? parsePort(rawHost.substring(colon + 1), scheme) : defaultPort(scheme);
+            } else {
+                port = defaultPort(scheme);
+            }
         }
         chain.doFilter(new PublicOriginRequest(request, scheme, hostName, port), response);
     }

@@ -88,7 +88,10 @@ public final class EmailOtpService {
             return IssueOutcome.INVALID;
         }
         String ip = clientIp == null || clientIp.isBlank() ? null : clientIp.length() > 45 ? clientIp.substring(0, 45) : clientIp;
-        Long userId = identities.findActiveUserByEmail(ds, address).map(DirectoryUser::id).orElse(null);
+        Long userId = identities.findActiveUserByEmail(ds, address)
+                .map(DirectoryUser::id)
+                .filter(id -> !identities.isEmailOtpForbidden(ds, id, address))
+                .orElse(null);
         String code = "%06d".formatted(random.nextInt(1_000_000));
         long windowSeconds = settings.window().toSeconds();
 
@@ -159,7 +162,10 @@ public final class EmailOtpService {
         int consumed = db.sql("UPDATE dbo.otp_challenges SET consumed_at = SYSUTCDATETIME() WHERE id = ? AND consumed_at IS NULL")
                 .param(guess.get().id())
                 .update();
-        return consumed == 1 ? identities.findActiveUserById(ds, guess.get().userId()) : Optional.empty();
+        if (consumed != 1 || identities.isEmailOtpForbidden(ds, guess.get().userId(), address)) {
+            return Optional.empty();
+        }
+        return identities.findActiveUserById(ds, guess.get().userId());
     }
 
     private byte[] hash(String districtSlug, String address, String code) {

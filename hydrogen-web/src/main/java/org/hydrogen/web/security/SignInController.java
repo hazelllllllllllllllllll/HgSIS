@@ -53,6 +53,8 @@ public class SignInController {
 
     static final int TOO_MANY_REQUESTS = 429;
     private static final String VERIFY_PATH = "/sign-in/verify-2fa";
+    private static final SignInRateLimiter.Limit SECOND_FACTOR_LIMIT =
+            new SignInRateLimiter.Limit(5, java.time.Duration.ofMinutes(10));
 
     private final TenantPoolManager pools;
     private final TenantClientRegistrationRepository registrations;
@@ -120,11 +122,11 @@ public class SignInController {
             return signInPage(model, "code", address, "That code did not work. Check it, or ask for a new one.");
         }
         DirectoryUser found = user.get();
-        identities.recordSignIn(ds, found.id(), AuthMethod.EMAIL_OTP, null, null, address);
         if (totp.hasConfirmed(ds, found.id())) {
             sessions.startPending(request, response, pending(found, tenant, AuthMethod.EMAIL_OTP, false));
             return "redirect:" + VERIFY_PATH;
         }
+        identities.recordSignIn(ds, found.id(), AuthMethod.EMAIL_OTP, null, null, address);
         sessions.complete(request, response, new AuthUser(found.id(), tenant.slug(), found.email(), found.displayName(),
                 AuthMethod.EMAIL_OTP, false, sessions.clock().instant()));
         return "redirect:/";
@@ -135,10 +137,11 @@ public class SignInController {
             @RequestParam(name = "password", defaultValue = "") String password, HttpServletRequest request,
             HttpServletResponse response, Model model) {
         String address = EmailOtpService.normalize(email);
-        if (!withinLimit(request, "sign-in") || !limiter.tryAcquire("break-glass-account", address, attemptLimit)) {
+        TenantDescriptor tenant = TenantContext.requireCurrent();
+        if (!withinLimit(request, "sign-in")
+                || !limiter.tryAcquire("break-glass-account", tenant.slug() + "|" + client(request) + "|" + address, attemptLimit)) {
             return tooMany(response, model, "start", null);
         }
-        TenantDescriptor tenant = TenantContext.requireCurrent();
         Optional<DirectoryUser> user = breakGlass.checkPassword(district(tenant), tenant.slug(), address, password);
         if (user.isEmpty()) {
             return signInPage(model, "start", null, "Those details did not work.");
@@ -164,7 +167,8 @@ public class SignInController {
             return "redirect:/sign-in";
         }
         PendingSignIn p = pending.get();
-        if (!withinLimit(request, "second-factor") || !limiter.tryAcquire("second-factor-user", p.districtSlug() + ":" + p.userId(), attemptLimit)) {
+        if (!withinLimit(request, "second-factor")
+                || !limiter.tryAcquire("second-factor-user", p.districtSlug() + ":" + p.userId(), SECOND_FACTOR_LIMIT)) {
             response.setStatus(TOO_MANY_REQUESTS);
             return secondFactorPage(model, p, "Too many attempts. Wait a few minutes and try again.");
         }
@@ -172,6 +176,16 @@ public class SignInController {
         boolean ok = totp.verify(ds, p.districtSlug(), p.userId(), code) || totp.useRecoveryCode(ds, p.userId(), code);
         if (!ok) {
             return secondFactorPage(model, p, "That code did not work.");
+        }
+        if (identities.findActiveUserById(ds, p.userId()).isEmpty()) {
+            var existing = request.getSession(false);
+            if (existing != null) {
+                existing.removeAttribute(PENDING_ATTRIBUTE);
+            }
+            return "redirect:/sign-in?error";
+        }
+        if (p.method() == AuthMethod.BREAK_GLASS || p.method() == AuthMethod.EMAIL_OTP) {
+            identities.recordSignIn(ds, p.userId(), p.method(), null, null, p.email());
         }
         sessions.complete(request, response, p.complete(sessions.clock().instant()));
         return "redirect:/";
@@ -185,7 +199,8 @@ public class SignInController {
             return "redirect:/sign-in";
         }
         PendingSignIn p = pending.get();
-        if (!withinLimit(request, "second-factor") || !limiter.tryAcquire("second-factor-user", p.districtSlug() + ":" + p.userId(), attemptLimit)) {
+        if (!withinLimit(request, "second-factor")
+                || !limiter.tryAcquire("second-factor-user", p.districtSlug() + ":" + p.userId(), SECOND_FACTOR_LIMIT)) {
             response.setStatus(TOO_MANY_REQUESTS);
             return secondFactorPage(model, p, "Too many attempts. Wait a few minutes and try again.");
         }
@@ -193,7 +208,17 @@ public class SignInController {
         if (!totp.confirm(ds, p.districtSlug(), p.userId(), code)) {
             return secondFactorPage(model, p, "That code did not work. Check the time on your phone and try the newest code.");
         }
+        if (identities.findActiveUserById(ds, p.userId()).isEmpty()) {
+            var existing = request.getSession(false);
+            if (existing != null) {
+                existing.removeAttribute(PENDING_ATTRIBUTE);
+            }
+            return "redirect:/sign-in?error";
+        }
         List<String> recoveryCodes = totp.regenerateRecoveryCodes(ds, p.userId());
+        if (p.method() == AuthMethod.BREAK_GLASS || p.method() == AuthMethod.EMAIL_OTP) {
+            identities.recordSignIn(ds, p.userId(), p.method(), null, null, p.email());
+        }
         sessions.complete(request, response, p.complete(sessions.clock().instant()));
         model.addAttribute("page", new SecondFactorPage(TenantContext.requireCurrent().displayName(), p.displayName(),
                 "recovery", null, null, recoveryCodes, null, TemplateSecurity.csrf(), TemplateSecurity.cspNonce()));

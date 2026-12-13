@@ -11,9 +11,11 @@ import javax.sql.DataSource;
 import org.hydrogen.core.tenant.TenantContext;
 import org.hydrogen.core.tenant.TenantDescriptor;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.session.FindByIndexNameSessionRepository;
 import org.springframework.session.Session;
 import org.springframework.session.jdbc.JdbcIndexedSessionRepository;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Spring Session's JDBC repository, made district-aware.
@@ -43,6 +45,7 @@ public final class DistrictSessionRepository implements FindByIndexNameSessionRe
     private final JdbcIndexedSessionRepository jdbc;
     private final FindByIndexNameSessionRepository delegate;
     private final DataSource ops;
+    private final TransactionTemplate transactions;
     private final Set<Session> unstamped = Collections.synchronizedSet(Collections.newSetFromMap(new WeakHashMap<>()));
 
     /** @param ops the ops database the delegate writes to */
@@ -50,6 +53,7 @@ public final class DistrictSessionRepository implements FindByIndexNameSessionRe
         this.jdbc = Objects.requireNonNull(delegate, "delegate");
         this.delegate = delegate;
         this.ops = Objects.requireNonNull(ops, "ops");
+        this.transactions = new TransactionTemplate(new DataSourceTransactionManager(ops));
     }
 
     @Override
@@ -64,10 +68,15 @@ public final class DistrictSessionRepository implements FindByIndexNameSessionRe
 
     @Override
     public void save(Session session) {
-        delegate.save(session);
-        if (unstamped.remove(session)) {
+        if (unstamped.contains(session)) {
             String slug = (String) session.getAttribute(HydrogenSessionConfig.DISTRICT_ATTRIBUTE);
-            JdbcClient.create(ops).sql(STAMP_NEW_SESSION).params(slug, session.getId(), session.getId()).update();
+            transactions.executeWithoutResult(status -> {
+                delegate.save(session);
+                JdbcClient.create(ops).sql(STAMP_NEW_SESSION).params(slug, session.getId(), session.getId()).update();
+            });
+            unstamped.remove(session);
+        } else {
+            delegate.save(session);
         }
     }
 
