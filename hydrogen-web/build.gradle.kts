@@ -10,6 +10,14 @@ dependencies {
     api("gg.jte:jte-spring-boot-starter-4:3.2.5")
     implementation(project(":hydrogen-db"))
     implementation("tools.jackson.core:jackson-databind")
+    // Sign-in: Spring Security (form posts, CSRF, headers), per-district OIDC login, and HTTP sessions in
+    // SQL Server through Spring Session JDBC. Boot's own security and session auto-configuration is
+    // replaced by HydrogenSecurityConfig and HydrogenSessionConfig, which tests import explicitly.
+    implementation("org.springframework.boot:spring-boot-starter-security")
+    implementation("org.springframework.boot:spring-boot-starter-security-oauth2-client")
+    implementation("org.springframework.boot:spring-boot-starter-session-jdbc")
+    // Argon2id password hashing for break-glass accounts (Spring Security's Argon2PasswordEncoder).
+    implementation("org.bouncycastle:bcprov-jdk18on:1.79")
 
     testImplementation("org.springframework.boot:spring-boot-starter-webmvc-test")
     testImplementation("org.testcontainers:testcontainers-junit-jupiter")

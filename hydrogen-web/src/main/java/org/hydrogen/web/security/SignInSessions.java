@@ -1,0 +1,88 @@
+package org.hydrogen.web.security;
+
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.HttpSession;
+import java.time.Clock;
+import java.util.Objects;
+import java.util.Optional;
+import org.hydrogen.core.tenant.TenantContext;
+import org.hydrogen.domain.auth.AuthUser;
+import org.hydrogen.domain.auth.PendingSignIn;
+import org.springframework.security.core.context.SecurityContext;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.core.context.SecurityContextHolderStrategy;
+import org.springframework.security.web.context.SecurityContextRepository;
+
+/**
+ * The two session states sign-in moves through: a {@link PendingSignIn} (first factor proved, second still owed),
+ * then a finished {@link AuthUser}. Both changes get a new session id and drop the CSRF token, so neither an id nor
+ * a token planted before sign-in is any use after it (the OIDC path gets the same from Spring Security's session
+ * strategies).
+ */
+public final class SignInSessions {
+
+    /** Session attribute holding the {@link PendingSignIn}. */
+    public static final String PENDING_ATTRIBUTE = "hydrogen.auth.pending";
+
+    private final SecurityContextRepository contexts;
+    private final Clock clock;
+    private final SecurityContextHolderStrategy holder = SecurityContextHolder.getContextHolderStrategy();
+
+    public SignInSessions(SecurityContextRepository contexts, Clock clock) {
+        this.contexts = Objects.requireNonNull(contexts, "contexts");
+        this.clock = Objects.requireNonNull(clock, "clock");
+    }
+
+    public Clock clock() {
+        return clock;
+    }
+
+    /** Signs the user in on this session, replacing any pending step. */
+    public void complete(HttpServletRequest request, HttpServletResponse response, AuthUser user) {
+        HttpSession session = request.getSession(true);
+        session.removeAttribute(PENDING_ATTRIBUTE);
+        session.removeAttribute(SessionCsrfTokenRepository.ATTRIBUTE);
+        request.changeSessionId();
+        SecurityContext context = holder.createEmptyContext();
+        context.setAuthentication(new HydrogenAuthentication(user));
+        holder.setContext(context);
+        contexts.saveContext(context, request, response);
+    }
+
+    /** Records a proved first factor; the session is not signed in. */
+    public void startPending(HttpServletRequest request, HttpServletResponse response, PendingSignIn pending) {
+        SecurityContext empty = holder.createEmptyContext();
+        holder.setContext(empty);
+        contexts.saveContext(empty, request, response);
+        HttpSession session = request.getSession(true);
+        session.setAttribute(PENDING_ATTRIBUTE, pending);
+        session.removeAttribute(SessionCsrfTokenRepository.ATTRIBUTE);
+        request.changeSessionId();
+    }
+
+    /** Leaves the session signed out with no pending step, after a refused sign-in. */
+    public void clear(HttpServletRequest request, HttpServletResponse response) {
+        SecurityContext empty = holder.createEmptyContext();
+        holder.setContext(empty);
+        contexts.saveContext(empty, request, response);
+        HttpSession session = request.getSession(false);
+        if (session != null) {
+            session.removeAttribute(PENDING_ATTRIBUTE);
+        }
+    }
+
+    /** The pending step of this session, if it belongs to this district and has not run out of time. */
+    public Optional<PendingSignIn> pending(HttpServletRequest request) {
+        HttpSession session = request.getSession(false);
+        if (session == null || !(session.getAttribute(PENDING_ATTRIBUTE) instanceof PendingSignIn pending)) {
+            return Optional.empty();
+        }
+        boolean sameDistrict = TenantContext.current().map(t -> t.slug().equals(pending.districtSlug())).orElse(false);
+        if (!sameDistrict || pending.isExpired(clock.instant())) {
+            session.removeAttribute(PENDING_ATTRIBUTE);
+            return Optional.empty();
+        }
+        return Optional.of(pending);
+    }
+}

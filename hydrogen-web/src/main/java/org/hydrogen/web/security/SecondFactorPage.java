@@ -1,0 +1,29 @@
+package org.hydrogen.web.security;
+
+import java.util.List;
+
+/**
+ * What {@code auth/verify_2fa.jte} shows.
+ *
+ * @param mode {@code code} (enter an authenticator or recovery code), {@code enrol} (set up an authenticator), or
+ *     {@code recovery} (the new recovery codes, shown once)
+ */
+public record SecondFactorPage(
+        String districtName,
+        String displayName,
+        String mode,
+        String secret,
+        String otpauthUri,
+        List<String> recoveryCodes,
+        String error,
+        TemplateSecurity.Csrf csrf,
+        String nonce) {
+
+    public boolean enrolMode() {
+        return "enrol".equals(mode);
+    }
+
+    public boolean recoveryMode() {
+        return "recovery".equals(mode);
+    }
+}
