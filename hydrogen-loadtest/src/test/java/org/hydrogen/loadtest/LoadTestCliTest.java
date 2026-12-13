@@ -381,4 +381,14 @@ class LoadTestCliTest {
         assertThat(ok.exit()).as(ok.err()).isZero();
         assertThat(JsonMapper.builder().build().readTree(ok.out()).path("config").path("maxBodyBytes").asLong()).isEqualTo(65536);
     }
+
+    @Test
+    void anOfflinePassIsLabelledAsNotPilotEvidence() {
+        Run text = run(with(FAST_OFFLINE, "--format", "text"), Map.of());
+        assertThat(text.exit()).isZero();
+        assertThat(text.out()).contains("SLO verdict:** PASS (OFFLINE STAND-IN, not pilot evidence)");
+        Run json = run(with(FAST_OFFLINE, "--format", "json"), Map.of());
+        assertThat(JsonMapper.builder().build().readTree(json.out()).path("verdict").path("evidence").asString())
+                .isEqualTo("OFFLINE STAND-IN, not pilot evidence");
+    }
 }

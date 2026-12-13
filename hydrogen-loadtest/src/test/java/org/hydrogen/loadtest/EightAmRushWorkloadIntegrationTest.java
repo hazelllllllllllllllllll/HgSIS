@@ -228,7 +228,13 @@ class EightAmRushWorkloadIntegrationTest {
         assertThat(result.verdict().passed()).isFalse();
         assertThat(result.overall().errorLatency().count()).isEqualTo(20);
         assertThat(result.overall().p95Nanos()).isZero();
-        assertThat(BenchmarkReportWriter.toMarkdown(result)).contains("Failed-request latency");
+        String md = BenchmarkReportWriter.toMarkdown(result);
+        assertThat(md).contains("Failed-request latency");
+        // no successful samples: latency is unknown, not zero
+        assertThat(result.overall().latencySamples()).isZero();
+        assertThat(md).contains("p50 n/a").doesNotContain("p95 0.00").contains("| n/a / ");
+        assertThat(md).doesNotContain("OFFLINE STAND-IN");
+        assertThat(result.verdict().evidence()).isEqualTo("LIVE");
     }
 
     @Test

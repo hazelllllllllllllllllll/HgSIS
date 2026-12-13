@@ -163,7 +163,7 @@ public final class SloEvaluator {
             }
             rows.add(new SloVerdict.EndpointSloResult(kind, s.totalRequests(), s.errorCount(),
                     s.crossTenantLeakCount(), s.p50Ms(), s.p95Ms(), s.p99Ms(), s.maxMs(), s.meanMs(),
-                    p95Budget, p99Budget, ok));
+                    p95Budget, p99Budget, ok, s.latencySamples()));
         }
 
         return new SloVerdict(
@@ -176,7 +176,8 @@ public final class SloEvaluator {
                 totalLeaks,
                 rows,
                 violations,
-                warnings);
+                warnings,
+                config.offline() ? SloVerdict.OFFLINE_EVIDENCE : SloVerdict.LIVE_EVIDENCE);
     }
 
     /**

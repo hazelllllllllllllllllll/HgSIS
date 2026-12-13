@@ -45,7 +45,8 @@ public final class BenchmarkReportWriter {
         StringBuilder sb = new StringBuilder(2048);
         sb.append("# Hydrogen 8 a.m. Rush Load Test\n\n");
         sb.append("- **SLO verdict:** ").append(v.passed() ? "PASS" : "FAIL")
-                .append(v.leakDetected() ? " (cross-district leak)" : "").append('\n');
+                .append(v.leakDetected() ? " (cross-district leak)" : "")
+                .append(SloVerdict.OFFLINE_EVIDENCE.equals(v.evidence()) ? " (" + v.evidence() + ")" : "").append('\n');
         sb.append("- **Target:** `").append(c.sanitizedBaseUrl()).append("` routed by ")
                 .append(c.hostRoutingMode()).append(", credentials ").append(c.credentials()).append('\n');
         sb.append(fmt("- **Seed:** %d | **Request timeout:** %d ms | **Max duration:** %d ms | **Rate limit:** %s%n",
@@ -72,8 +73,10 @@ public final class BenchmarkReportWriter {
                 done.abortedOnLeak() ? " (stopped at first leak)" : "",
                 done.deadlineReached() ? " (duration limit reached)" : ""));
         sb.append(fmt("- **Throughput:** %.2f req/s over %.2f ms%n", o.throughputRps(), o.elapsedWallNanos() / 1_000_000.0));
-        sb.append(fmt("- **Latency (all):** min %.2f | p50 %.2f | p95 %.2f | p99 %.2f | max %.2f | mean %.2f ms%n",
-                o.minMs(), o.p50Ms(), o.p95Ms(), o.p99Ms(), o.maxMs(), o.meanMs()));
+        boolean timed = o.latencySamples() > 0L;
+        sb.append(fmt("- **Latency (all, %d sample(s)):** min %s | p50 %s | p95 %s | p99 %s | max %s | mean %s%n",
+                o.latencySamples(), ms(o.minMs(), timed), ms(o.p50Ms(), timed), ms(o.p95Ms(), timed),
+                ms(o.p99Ms(), timed), ms(o.maxMs(), timed), ms(o.meanMs(), timed)));
         LatencyHistogram.ErrorLatency el = o.errorLatency();
         sb.append(fmt("- **Failed-request latency (all failures; only fast ones are kept out of the percentiles):** %d request(s) | p50 %.2f | p95 %.2f | max %.2f ms%n",
                 el.count(), el.p50Ms(), el.p95Ms(), el.maxMs()));
@@ -83,10 +86,11 @@ public final class BenchmarkReportWriter {
         sb.append("| Endpoint | Requests | Errors | Leaks | p50 | p95 / budget | p99 / budget | Max | Status |\n");
         sb.append("| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |\n");
         for (SloVerdict.EndpointSloResult row : v.endpointResults()) {
-            sb.append(fmt("| %s | %d | %d | %d | %.2f ms | %.2f / %.0f ms | %.2f / %.0f ms | %.2f ms | %s |%n",
+            boolean rowTimed = row.latencySamples() > 0L;
+            sb.append(fmt("| %s | %d | %d | %d | %s | %s / %.0f ms | %s / %.0f ms | %s | %s |%n",
                     row.endpoint().displayName(), row.requests(), row.errors(), row.crossTenantLeaks(),
-                    row.p50Ms(), row.p95Ms(), row.budgetP95Ms(), row.p99Ms(), row.budgetP99Ms(), row.maxMs(),
-                    row.statusLabel()));
+                    ms(row.p50Ms(), rowTimed), ms(row.p95Ms(), rowTimed), row.budgetP95Ms(), ms(row.p99Ms(), rowTimed),
+                    row.budgetP99Ms(), ms(row.maxMs(), rowTimed), row.statusLabel()));
         }
 
         if (!o.statusCounts().isEmpty() || !o.errorBreakdown().isEmpty()) {
@@ -120,6 +124,11 @@ public final class BenchmarkReportWriter {
             Files.createDirectories(parent);
         }
         Files.writeString(outputPath, content, StandardCharsets.UTF_8);
+    }
+
+    /** A latency in ms, or {@code n/a} when nothing was timed (unknown is not zero). */
+    private static String ms(double value, boolean hasSamples) {
+        return hasSamples ? fmt("%.2f ms", value) : "n/a";
     }
 
     private static String fmt(String format, Object... args) {

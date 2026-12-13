@@ -176,7 +176,7 @@ public final class LatencyHistogram {
         double rps = elapsed > 0L ? total / (elapsed / NANOS_PER_SEC) : 0.0;
         if (stored == 0) {
             return new Snapshot(total, errors.sum(), leaks.sum(), overflowCount, elapsed,
-                    0L, 0L, 0L, 0L, 0L, 0.0, rps, breakdown, statuses, errorLatency);
+                    0L, 0L, 0L, 0L, 0L, 0.0, rps, breakdown, statuses, errorLatency, 0L);
         }
         double sum = 0.0;
         for (long sample : sorted) {
@@ -197,7 +197,8 @@ public final class LatencyHistogram {
                 rps,
                 breakdown,
                 statuses,
-                errorLatency);
+                errorLatency,
+                stored);
     }
 
     private static long[] sortedCopy(AtomicLongArray source, int stored) {
@@ -248,7 +249,8 @@ public final class LatencyHistogram {
 
     /**
      * Immutable result of {@link #snapshot}. {@code totalRequests} counts every request; the latency
-     * fields ({@code min..mean}) cover successful, non-leaking responses only.
+     * fields ({@code min..mean}) cover the {@code latencySamples} requests in the percentiles (successes
+     * and slow failures). With no samples the latency is unknown, and reports show it as n/a.
      */
     public record Snapshot(
             long totalRequests,
@@ -265,7 +267,8 @@ public final class LatencyHistogram {
             double throughputRps,
             Map<String, Long> errorBreakdown,
             Map<Integer, Long> statusCounts,
-            ErrorLatency errorLatency) {
+            ErrorLatency errorLatency,
+            long latencySamples) {
 
         public Snapshot {
             errorLatency = errorLatency == null ? ErrorLatency.NONE : errorLatency;
@@ -274,7 +277,7 @@ public final class LatencyHistogram {
         }
 
         public static Snapshot empty() {
-            return new Snapshot(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0.0, 0.0, Map.of(), Map.of(), ErrorLatency.NONE);
+            return new Snapshot(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0.0, 0.0, Map.of(), Map.of(), ErrorLatency.NONE, 0L);
         }
 
         public double minMs() {

@@ -17,7 +17,13 @@ public record SloVerdict(
         long totalCrossTenantLeaks,
         List<EndpointSloResult> endpointResults,
         List<String> violations,
-        List<String> warnings) {
+        List<String> warnings,
+        String evidence) {
+
+    /** {@link #evidence()} for a run against the built-in offline stand-in. */
+    public static final String OFFLINE_EVIDENCE = "OFFLINE STAND-IN, not pilot evidence";
+    /** {@link #evidence()} for a run against a live Hydrogen. */
+    public static final String LIVE_EVIDENCE = "LIVE";
 
     public SloVerdict {
         warnings = warnings == null ? List.of() : List.copyOf(warnings);
@@ -37,7 +43,8 @@ public record SloVerdict(
             double meanMs,
             double budgetP95Ms,
             double budgetP99Ms,
-            boolean passed) {
+            boolean passed,
+            long latencySamples) {
 
         public String statusLabel() {
             if (requests == 0L) {
