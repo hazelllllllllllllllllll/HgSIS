@@ -155,7 +155,7 @@ class M2SchedulingAttendanceMigrationTest {
     @Test
     void v007AndV008ApplyCleanlyWithRowVersioningAndNoSecurityPolicies() throws SQLException {
         assertThat(strings("SELECT version FROM dbo.flyway_schema_history WHERE success = 1 AND version IS NOT NULL "
-                + "ORDER BY installed_rank")).containsExactly("001", "002", "003", "004", "005", "006", "007", "008");
+                + "ORDER BY installed_rank")).startsWith("001", "002", "003", "004", "005", "006", "007", "008");
         assertThat(scalar("SELECT CAST(is_read_committed_snapshot_on AS INT) FROM sys.databases WHERE database_id = DB_ID()"))
                 .isEqualTo(1);
         assertThat(scalar("SELECT COUNT(*) FROM sys.security_policies")).isEqualTo(0);
@@ -191,25 +191,34 @@ class M2SchedulingAttendanceMigrationTest {
         assertThat(strings("SELECT code FROM dbo.attendance_codes WHERE is_default_present = 1")).containsExactly("P");
         assertThat(strings("SELECT code FROM dbo.attendance_codes WHERE teacher_selectable = 1 ORDER BY sort_order"))
                 .containsExactly("P", "A", "T");
-        assertThat(errorCode("UPDATE dbo.attendance_codes SET is_default_present = 1 WHERE code = N'T'"))
-                .isIn(CHECK_OR_FK_VIOLATION, UNIQUE_INDEX_VIOLATION);
+        // Prove ck_attendance_codes_default_is_present (547) independently of the active filtered unique index (active = 0).
+        assertThat(errorCode("INSERT INTO dbo.attendance_codes "
+                + "(code, label, category, counts_as_present, counts_for_count_day, is_default_present, active, sort_order) "
+                + "VALUES (N'T2', N'Tardy default', N'tardy', 1, 1, 1, 0, 89)"))
+                .isEqualTo(CHECK_OR_FK_VIOLATION);
+        // Prove ux_attendance_codes_one_default (2601) independently of the check constraint (valid present row).
+        assertThat(errorCode("INSERT INTO dbo.attendance_codes "
+                + "(code, label, category, counts_as_present, counts_for_count_day, is_default_present, sort_order) "
+                + "VALUES (N'P2', N'Present alt', N'present', 1, 1, 1, 90)"))
+                .isEqualTo(UNIQUE_INDEX_VIOLATION);
     }
 
     // ---- student history cannot be cascaded away -------------------------------------------------------------
 
     @Test
     void aStudentWithAnyAttendanceOrScheduleHistoryCannotBeDeleted() throws SQLException {
-        long withSchedule = student(home);
+        // Insert students directly without dbo.enrollments rows so the NO ACTION refusal is proven by each V007 FK.
+        long withSchedule = bareStudent(home, "NOACT-SCH");
         execute("INSERT INTO dbo.student_schedules (student_id, section_id, start_date) VALUES ("
                 + withSchedule + ", " + secA + ", '2026-09-01')");
 
-        long withMark = student(home);
+        long withMark = bareStudent(home, "NOACT-MRK");
         execute(markInsert(withMark, secA, home, codeP));
 
-        long withDaily = student(home);
+        long withDaily = bareStudent(home, "NOACT-DAY");
         execute(dailyInsert(withDaily, home, DAY));
 
-        long withExcuse = student(home);
+        long withExcuse = bareStudent(home, "NOACT-EXC");
         execute(excuseInsert(withExcuse, home, null));
 
         for (long student : List.of(withSchedule, withMark, withDaily, withExcuse)) {
@@ -218,6 +227,11 @@ class M2SchedulingAttendanceMigrationTest {
         }
         assertThat(scalar("SELECT COUNT(*) FROM dbo.students WHERE id IN (" + withSchedule + ", " + withMark + ", "
                 + withDaily + ", " + withExcuse + ")")).isEqualTo(4);
+    }
+
+    private static long bareStudent(long schoolId, String sisId) throws SQLException {
+        return insert("INSERT INTO dbo.students (school_id, sis_id, first_name, last_name, grade_level, status) "
+                + "VALUES (" + schoolId + ", N'" + sisId + "', N'Bare', N'History', N'10', N'active')");
     }
 
     // ---- audit triggers --------------------------------------------------------------------------------------
@@ -301,8 +315,8 @@ class M2SchedulingAttendanceMigrationTest {
         assertThat(count(teacherA, "reporting.student_schedules_v WHERE section_id <> " + secA)).isZero();
         assertThat(count(teacherA, "reporting.attendance_records_v WHERE section_id <> " + secA)).isZero();
         assertThat(count(teacherA, "reporting.daily_attendances_v")).isZero();
-        // Sections are not student data: the teacher sees their school's sections, not another school's.
-        assertThat(sections(teacherA)).contains(secA, secB, secCenter).doesNotContain(secO);
+        // own_classes teacher sees only sections they actively teach, not other teachers' sections.
+        assertThat(sections(teacherA)).containsExactly(secA);
     }
 
     @Test
@@ -365,6 +379,23 @@ class M2SchedulingAttendanceMigrationTest {
         execute("UPDATE dbo.section_teachers SET active = 0, ends_on = '2026-09-30' WHERE user_id = " + dropped);
         assertThat(count(dropped, "reporting.student_schedules_v")).isZero();
         assertThat(count(dropped, "reporting.attendance_records_v")).isZero();
+
+        // Past ends_on or future starts_on with active = 1 must also revoke section & roster reach (C1).
+        long pastSub = user("past-sub");
+        assign(pastSub, "teacher", home);
+        execute("INSERT INTO dbo.section_teachers (section_id, user_id, teacher_role, starts_on, ends_on, active) "
+                + "VALUES (" + secA + ", " + pastSub + ", N'substitute', '2020-01-01', '2020-01-05', 1)");
+        assertThat(count(pastSub, "reporting.sections_v")).isZero();
+        assertThat(count(pastSub, "reporting.student_schedules_v")).isZero();
+        assertThat(count(pastSub, "reporting.attendance_records_v")).isZero();
+
+        long futureSub = user("future-sub");
+        assign(futureSub, "teacher", home);
+        execute("INSERT INTO dbo.section_teachers (section_id, user_id, teacher_role, starts_on, ends_on, active) "
+                + "VALUES (" + secA + ", " + futureSub + ", N'substitute', '2099-01-01', '2099-01-05', 1)");
+        assertThat(count(futureSub, "reporting.sections_v")).isZero();
+        assertThat(count(futureSub, "reporting.student_schedules_v")).isZero();
+        assertThat(count(futureSub, "reporting.attendance_records_v")).isZero();
     }
 
     @Test

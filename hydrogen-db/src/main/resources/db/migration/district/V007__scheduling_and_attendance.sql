@@ -218,8 +218,10 @@ CREATE TABLE dbo.section_teachers (
 CREATE UNIQUE INDEX ux_section_teachers_active
     ON dbo.section_teachers (section_id, user_id, teacher_role) WHERE active = 1;
 -- What the own_classes reach and Teacher Now read: a teacher's live sections.
-CREATE INDEX ix_section_teachers_user ON dbo.section_teachers (user_id, active) INCLUDE (section_id);
+CREATE INDEX ix_section_teachers_user ON dbo.section_teachers (user_id, active) INCLUDE (section_id, starts_on, ends_on);
 CREATE UNIQUE INDEX ux_section_teachers_edlink_id ON dbo.section_teachers (edlink_id) WHERE edlink_id IS NOT NULL;
+-- Covers V008 sis_internal.student_reached_by_enrollment probes without key lookups.
+CREATE INDEX ix_enrollments_student_reach ON dbo.enrollments (student_id, school_id) INCLUDE (is_primary, end_date, school_year_id);
 GO
 
 -- ---- Student schedules -------------------------------------------------------------------------------------
@@ -362,7 +364,9 @@ CREATE INDEX ix_attendance_records_section_date
 CREATE INDEX ix_attendance_records_student_date
     ON dbo.attendance_records (student_id, attendance_date)
     INCLUDE (section_id, attendance_code_id, minutes_present, minutes_possible, clerk_locked);
-CREATE INDEX ix_attendance_records_school_date ON dbo.attendance_records (school_id, attendance_date);
+CREATE INDEX ix_attendance_records_school_date
+    ON dbo.attendance_records (school_id, attendance_date)
+    INCLUDE (student_id, section_id, attendance_code_id, clerk_locked);
 
 -- That a teacher (or clerk) submitted a section's attendance for a date, so "attendance not taken" is a lookup,
 -- not a scan of marks. Resubmitting updates the row.
@@ -507,7 +511,7 @@ BEGIN
         c.column_name,
         c.old_value,
         c.new_value,
-        TRY_CAST(SESSION_CONTEXT(N'sis_actor_user_id') AS BIGINT)
+        TRY_CAST(NULLIF(LTRIM(RTRIM(CAST(SESSION_CONTEXT(N'sis_actor_user_id') AS NVARCHAR(32)))), N'') AS BIGINT)
     FROM inserted AS i
     FULL OUTER JOIN deleted AS d ON d.id = i.id
     CROSS APPLY (VALUES
@@ -543,7 +547,7 @@ BEGIN
         c.column_name,
         c.old_value,
         c.new_value,
-        TRY_CAST(SESSION_CONTEXT(N'sis_actor_user_id') AS BIGINT)
+        TRY_CAST(NULLIF(LTRIM(RTRIM(CAST(SESSION_CONTEXT(N'sis_actor_user_id') AS NVARCHAR(32)))), N'') AS BIGINT)
     FROM inserted AS i
     FULL OUTER JOIN deleted AS d ON d.id = i.id
     CROSS APPLY (VALUES
@@ -584,7 +588,7 @@ BEGIN
         c.column_name,
         c.old_value,
         c.new_value,
-        TRY_CAST(SESSION_CONTEXT(N'sis_actor_user_id') AS BIGINT)
+        TRY_CAST(NULLIF(LTRIM(RTRIM(CAST(SESSION_CONTEXT(N'sis_actor_user_id') AS NVARCHAR(32)))), N'') AS BIGINT)
     FROM inserted AS i
     FULL OUTER JOIN deleted AS d ON d.id = i.id
     CROSS APPLY (VALUES
@@ -622,7 +626,7 @@ BEGIN
         c.column_name,
         c.old_value,
         c.new_value,
-        TRY_CAST(SESSION_CONTEXT(N'sis_actor_user_id') AS BIGINT)
+        TRY_CAST(NULLIF(LTRIM(RTRIM(CAST(SESSION_CONTEXT(N'sis_actor_user_id') AS NVARCHAR(32)))), N'') AS BIGINT)
     FROM inserted AS i
     FULL OUTER JOIN deleted AS d ON d.id = i.id
     CROSS APPLY (VALUES

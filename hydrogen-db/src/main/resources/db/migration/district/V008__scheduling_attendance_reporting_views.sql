@@ -32,15 +32,18 @@ RETURN
     JOIN dbo.roles AS r ON r.id = ura.role_id
     JOIN dbo.users AS u ON u.id = ura.user_id
     WHERE ura.active = 1
+      AND (ura.ended_at IS NULL OR ura.ended_at > SYSUTCDATETIME())
       AND u.status = N'active'
-      AND ura.user_id = TRY_CAST(SESSION_CONTEXT(N'sis_user_id') AS BIGINT);
+      AND ura.user_id = TRY_CAST(NULLIF(LTRIM(RTRIM(CAST(SESSION_CONTEXT(N'sis_user_id') AS NVARCHAR(32)))), N'') AS BIGINT);
 GO
 
 -- One row when an office-reach assignment reaches the student through an enrollment.
---   @school_id null: whole-student reach; a school assignment needs the student's primary enrollment there.
+--   @school_id null: whole-student reach; a school assignment needs the student's primary enrollment there
+--   (and matching @school_year_id when supplied, so a prior-year school cannot view a transferred student's
+--   new school's current-year schedule or attendance).
 --   @school_id set: reach to that school's own record of the student (the daily rollup); only assignments at that
 --   school (with an enrollment there) or district-wide count.
-CREATE FUNCTION sis_internal.student_reached_by_enrollment(@student_id BIGINT, @school_id BIGINT)
+CREATE FUNCTION sis_internal.student_reached_by_enrollment(@student_id BIGINT, @school_id BIGINT, @school_year_id BIGINT)
 RETURNS TABLE
 AS
 RETURN
@@ -52,6 +55,7 @@ RETURN
           ON e.student_id = @student_id
          AND (g.school_id IS NULL OR e.school_id = g.school_id)
          AND (g.reach = N'all_enrollments' OR e.end_date IS NULL)
+         AND (@school_year_id IS NULL OR g.school_id IS NULL OR e.school_year_id = @school_year_id)
         WHERE g.reach IN (N'open_enrollments', N'all_enrollments')
           AND (
             (@school_id IS NULL AND (g.school_id IS NULL OR e.is_primary = 1))
@@ -61,7 +65,8 @@ RETURN
 GO
 
 -- One row when the session user may see a section's roster rows: an office-reach assignment district-wide or at
--- the school that offers or hosts it, or an own_classes assignment there and an active section_teachers row.
+-- the school that offers or hosts it, or an own_classes assignment there and a currently active, in-date
+-- section_teachers row (UTC date boundary).
 CREATE FUNCTION sis_internal.section_roster_reached(@section_id BIGINT)
 RETURNS TABLE
 AS
@@ -82,7 +87,9 @@ RETURN
                 FROM dbo.section_teachers AS st
                 WHERE st.section_id = s.id
                   AND st.active = 1
-                  AND st.user_id = TRY_CAST(SESSION_CONTEXT(N'sis_user_id') AS BIGINT)
+                  AND (st.starts_on IS NULL OR st.starts_on <= CAST(SYSUTCDATETIME() AS DATE))
+                  AND (st.ends_on IS NULL OR st.ends_on >= CAST(SYSUTCDATETIME() AS DATE))
+                  AND st.user_id = TRY_CAST(NULLIF(LTRIM(RTRIM(CAST(SESSION_CONTEXT(N'sis_user_id') AS NVARCHAR(32)))), N'') AS BIGINT)
             )
             AND EXISTS (
                 SELECT 1
@@ -94,9 +101,8 @@ RETURN
       );
 GO
 
--- Active sections the session user may see: any active assignment district-wide or at the offering or host
--- school, or a section the user actively teaches while holding some active assignment. Section details are not
--- student data, so every reach counts.
+-- Active sections the session user may see: office-reach assignment district-wide or at the offering/host
+-- school, or an own_classes assignment at that school/host with a currently active, in-date section_teachers row.
 CREATE VIEW reporting.sections_v
 AS
 SELECT
@@ -123,7 +129,8 @@ WHERE s.active = 1
     EXISTS (
         SELECT 1
         FROM sis_internal.session_grants() AS g
-        WHERE g.school_id IS NULL OR g.school_id = s.school_id OR g.school_id = s.host_school_id
+        WHERE g.reach IN (N'open_enrollments', N'all_enrollments')
+          AND (g.school_id IS NULL OR g.school_id = s.school_id OR g.school_id = s.host_school_id)
     )
     OR (
         EXISTS (
@@ -131,9 +138,16 @@ WHERE s.active = 1
             FROM dbo.section_teachers AS st
             WHERE st.section_id = s.id
               AND st.active = 1
-              AND st.user_id = TRY_CAST(SESSION_CONTEXT(N'sis_user_id') AS BIGINT)
+              AND (st.starts_on IS NULL OR st.starts_on <= CAST(SYSUTCDATETIME() AS DATE))
+              AND (st.ends_on IS NULL OR st.ends_on >= CAST(SYSUTCDATETIME() AS DATE))
+              AND st.user_id = TRY_CAST(NULLIF(LTRIM(RTRIM(CAST(SESSION_CONTEXT(N'sis_user_id') AS NVARCHAR(32)))), N'') AS BIGINT)
         )
-        AND EXISTS (SELECT 1 FROM sis_internal.session_grants())
+        AND EXISTS (
+            SELECT 1
+            FROM sis_internal.session_grants() AS g
+            WHERE g.reach = N'own_classes'
+              AND (g.school_id IS NULL OR g.school_id = s.school_id OR g.school_id = s.host_school_id)
+        )
     )
   );
 GO
@@ -164,7 +178,7 @@ FROM dbo.student_schedules AS ss
 JOIN dbo.students AS st ON st.id = ss.student_id
 JOIN dbo.sections AS s ON s.id = ss.section_id
 JOIN dbo.courses AS c ON c.id = s.course_id
-WHERE EXISTS (SELECT 1 FROM sis_internal.student_reached_by_enrollment(ss.student_id, NULL))
+WHERE EXISTS (SELECT 1 FROM sis_internal.student_reached_by_enrollment(ss.student_id, NULL, s.school_year_id))
    OR EXISTS (SELECT 1 FROM sis_internal.section_roster_reached(ss.section_id));
 GO
 
@@ -192,7 +206,7 @@ FROM dbo.attendance_records AS ar
 JOIN dbo.students AS st ON st.id = ar.student_id
 JOIN dbo.sections AS s ON s.id = ar.section_id
 JOIN dbo.attendance_codes AS ac ON ac.id = ar.attendance_code_id
-WHERE EXISTS (SELECT 1 FROM sis_internal.student_reached_by_enrollment(ar.student_id, NULL))
+WHERE EXISTS (SELECT 1 FROM sis_internal.student_reached_by_enrollment(ar.student_id, NULL, s.school_year_id))
    OR EXISTS (SELECT 1 FROM sis_internal.section_roster_reached(ar.section_id));
 GO
 
@@ -214,5 +228,5 @@ SELECT
 FROM dbo.daily_attendances AS da
 JOIN dbo.students AS st ON st.id = da.student_id
 LEFT JOIN dbo.attendance_codes AS oc ON oc.id = da.override_code_id
-WHERE EXISTS (SELECT 1 FROM sis_internal.student_reached_by_enrollment(da.student_id, da.home_school_id));
+WHERE EXISTS (SELECT 1 FROM sis_internal.student_reached_by_enrollment(da.student_id, da.home_school_id, NULL));
 GO
