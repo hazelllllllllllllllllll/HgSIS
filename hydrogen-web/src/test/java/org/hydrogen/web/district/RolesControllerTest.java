@@ -288,6 +288,35 @@ class RolesControllerTest {
         assertThat(response.body()).contains("role=\"alert\"").contains("nobody@example.test");
     }
 
+    // ---- ending an assignment -------------------------------------------------------------------------
+
+    @Test
+    void endingAnAssignmentNeedsSignInAndTheRightToManageStaff() throws Exception {
+        long registrar = count(DB_A, "SELECT id FROM dbo.roles WHERE role_key = N'registrar'");
+        execute(DB_A, "INSERT INTO dbo.users (email, display_name) VALUES (N'end.me@example.test', N'Ellis Ending')");
+        long person = count(DB_A, "SELECT id FROM dbo.users WHERE email = N'end.me@example.test'");
+        execute(DB_A, "INSERT INTO dbo.user_role_assignments (user_id, role_id, school_id) VALUES ("
+                + person + ", " + registrar + ", 1)");
+        long assignment = count(DB_A, "SELECT id FROM dbo.user_role_assignments WHERE user_id = " + person);
+        String path = "/district/role-assignments/" + assignment + "/end";
+        Map<String, String> form = Map.of("roleId", Long.toString(registrar));
+
+        assertThat(post("district-a.test", path, null, form).statusCode()).isEqualTo(401);
+        assertThat(post("district-a.test", path, TEACHER, form).statusCode()).isEqualTo(403);
+        assertThat(count(DB_A, "SELECT active FROM dbo.user_role_assignments WHERE id = " + assignment)).isEqualTo(1);
+
+        HttpResponse<String> ended = post("district-a.test", path, SCHOOL_ADMIN, form);
+
+        assertThat(ended.statusCode()).isEqualTo(303);
+        assertThat(count(DB_A, "SELECT CAST(active AS INT) FROM dbo.user_role_assignments WHERE id = " + assignment))
+                .isZero();
+        assertThat(count(DB_A, "SELECT COUNT(*) FROM dbo.record_changes WHERE table_name = N'user_role_assignments' "
+                + "AND record_id = " + assignment + " AND operation = 'UPDATE' AND column_name = N'active' "
+                + "AND actor_user_id = " + SCHOOL_ADMIN)).isEqualTo(1);
+        // Ending it again finds nothing to end.
+        assertThat(post("district-a.test", path, SCHOOL_ADMIN, form).statusCode()).isEqualTo(404);
+    }
+
     // ---- helpers ------------------------------------------------------------------------------------
 
     private HttpResponse<String> get(String host, String path, Long user) throws Exception {
