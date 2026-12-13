@@ -94,6 +94,9 @@ class SchedulingDomainTest {
         registrarId = insert("INSERT INTO dbo.users (email, display_name) VALUES (N'registrar@sched.test', N'Riley Registrar')");
         counselorId = insert("INSERT INTO dbo.users (email, display_name) VALUES (N'counselor@sched.test', N'Casey Counselor')");
         teacherId = insert("INSERT INTO dbo.users (email, display_name) VALUES (N'teacher@sched.test', N'Taylor Teacher')");
+        // Hosted sections need an active program link from the offering school to the host building
+        insert("INSERT INTO dbo.school_program_links (sending_school_id, host_school_id, program_name) VALUES ("
+                + homeSchoolId + ", " + careerCenterId + ", N'Career Center CTE')");
 
         AppLockService locks = new AppLockService();
         bellSchedules = new BellScheduleService();
@@ -314,6 +317,16 @@ class SchedulingDomainTest {
                 schoolYearId, sem1TermId, homeSchoolId, null, mathCourse, "H3", homeTightP3, "A", "202", 30, true)).value();
         long secAnnexTightA = courseSections.createSection(ds, new SectionInput(
                 schoolYearId, sem1TermId, homeSchoolId, annexSchoolId, autoCourse, "AN-A", annexTight, "A", "Lab 1", 20, true)).value();
+
+        // Each building keeps its own rotation calendar; Day A and Day B fall on the same dates at both, so
+        // the Day B center section never meets on a home Day A. The annex has no calendar yet, so its
+        // Day A section is assumed to meet every weekday.
+        for (long school : List.of(homeSchoolId, careerCenterId)) {
+            bellSchedules.upsertRotationDay(ds, new RotationDayInput(
+                    school, schoolYearId, LocalDate.of(2026, 9, 1), true, "A", null, null));
+            bellSchedules.upsertRotationDay(ds, new RotationDayInput(
+                    school, schoolYearId, LocalDate.of(2026, 9, 2), true, "B", null, null));
+        }
 
         long student = createEnrolledStudent("TRV-1", "Jordan", "Miles", homeSchoolId);
         LocalDate start = LocalDate.of(2026, 9, 1);

@@ -97,7 +97,8 @@ final class SchedulingDb {
             }
             if (cause instanceof SQLException sql) {
                 switch (sql.getErrorCode()) {
-                    case 1205 -> {
+                    case 1205, 1222 -> {
+                        // 1205: chosen as deadlock victim; 1222: lock request timed out (SET LOCK_TIMEOUT)
                         return Problem.of("", BUSY);
                     }
                     case 2601, 2627 -> {

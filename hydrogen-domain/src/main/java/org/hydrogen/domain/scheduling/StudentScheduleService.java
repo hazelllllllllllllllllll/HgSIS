@@ -5,9 +5,11 @@ import java.sql.SQLException;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Function;
 import javax.sql.DataSource;
 import org.hydrogen.db.lock.AppLockService;
@@ -20,8 +22,16 @@ import org.springframework.jdbc.core.simple.JdbcClient;
  * drops students from sections without ever deleting history rows (audited via
  * {@link org.hydrogen.db.audit.ActorContextConnection}), queries section rosters and student schedules,
  * and exports rosters to RFC-4180 CSV and TSV with spreadsheet formula-injection neutralization.
+ *
+ * <p><b>Seat dates.</b> An active or completed seat holds its place through its {@code end_date}. A dropped
+ * seat's {@code end_date} is the day the student leaves: the student stays on the roster and holds the seat
+ * on the days before it, so a future-dated drop takes effect on its date and a drop dated today frees the
+ * seat today.
  */
 public final class StudentScheduleService {
+
+    /** The {@link Problem#field()} of the "section is full" refusal, which master-schedule editors may override. */
+    public static final String CAPACITY_FIELD = "capacity";
 
     private static final int LOCK_TIMEOUT_SECONDS = 10;
 
@@ -44,6 +54,10 @@ public final class StudentScheduleService {
     /**
      * Enrolls a student in a section under {@code AppLockService.withTransactionLock(ds, "schedule:" + studentId, ...)}
      * after verifying capacity, rotation-day period time overlap, and cross-campus travel buffers.
+     *
+     * <p>A full section is refused with {@link #CAPACITY_FIELD} unless {@link EnrollStudentRequest#overrideCapacity()}
+     * is set; an override is written to {@code record_changes} ({@code column_name = 'capacity_override'}) with
+     * the actor. Period overlaps and travel-buffer conflicts are always refused.
      */
     public ServiceResult<Long> enrollInSection(DataSource ds, long actorUserId, EnrollStudentRequest request) {
         Objects.requireNonNull(ds, "ds");
@@ -71,11 +85,12 @@ public final class StudentScheduleService {
                     .param(request.sectionId())
                     .query((rs, n) -> {
                         int max = rs.getInt("max_enrollment");
+                        Integer maxEnrollment = rs.wasNull() ? null : max;
                         return new SectionCheckRow(
                                 rs.getLong("id"),
                                 rs.getLong("school_id"),
                                 rs.getLong("school_year_id"),
-                                rs.wasNull() ? null : max,
+                                maxEnrollment,
                                 rs.getBoolean("active"));
                     })
                     .optional();
@@ -93,13 +108,16 @@ public final class StudentScheduleService {
                 return ServiceResult.failed("sectionId", "This student is already actively enrolled in that section.");
             }
 
-            // 1. Active section capacity check
+            // 1. Capacity: the most seats held on any one day of the requested range. A full section is a
+            //    warning the caller may override; conflicts never are.
+            long peakSeats = 0;
+            boolean overCapacity = false;
             if (section.maxEnrollment() != null) {
-                long activeSeats = countOverlappingActiveSeats(
-                        jdbc, request.sectionId(), request.startDate(), request.endDate());
-                if (activeSeats >= section.maxEnrollment()) {
-                    return ServiceResult.failed("sectionId",
-                            "This section is full (" + activeSeats + " of " + section.maxEnrollment() + " seats filled).");
+                peakSeats = peakSeatsHeld(jdbc, request.sectionId(), request.startDate(), request.endDate());
+                overCapacity = peakSeats >= section.maxEnrollment();
+                if (overCapacity && !request.overrideCapacity()) {
+                    return ServiceResult.failed(CAPACITY_FIELD,
+                            "This section is full (" + peakSeats + " of " + section.maxEnrollment() + " seats filled).");
                 }
             }
 
@@ -114,17 +132,31 @@ public final class StudentScheduleService {
             }
 
             Long enrollmentId = resolveStudentEnrollmentId(jdbc, request.studentId(), section.schoolId(), section.schoolYearId());
-            long scheduleId = SchedulingDb.audited(ds, actorUserId, () -> SchedulingDb.insertId(jdbc, """
-                    INSERT INTO dbo.student_schedules
-                        (student_id, section_id, enrollment_id, start_date, end_date, seat_number, status)
-                    VALUES (?, ?, ?, ?, ?, ?, N'active')
-                    """,
-                    request.studentId(),
-                    request.sectionId(),
-                    SchedulingDb.bigint(enrollmentId),
-                    SchedulingDb.date(request.startDate()),
-                    SchedulingDb.date(request.endDate()),
-                    SchedulingDb.text(seat)));
+            String overrideNote = overCapacity
+                    ? "Enrolled over capacity: " + peakSeats + " of " + section.maxEnrollment() + " seats filled"
+                    : null;
+            long scheduleId = SchedulingDb.audited(ds, actorUserId, () -> {
+                long id = SchedulingDb.insertId(jdbc, """
+                        INSERT INTO dbo.student_schedules
+                            (student_id, section_id, enrollment_id, start_date, end_date, seat_number, status)
+                        VALUES (?, ?, ?, ?, ?, ?, N'active')
+                        """,
+                        request.studentId(),
+                        request.sectionId(),
+                        SchedulingDb.bigint(enrollmentId),
+                        SchedulingDb.date(request.startDate()),
+                        SchedulingDb.date(request.endDate()),
+                        SchedulingDb.text(seat));
+                if (overrideNote != null) {
+                    // No column records an override, so it goes into the audit trail beside the insert.
+                    jdbc.sql("""
+                            INSERT INTO dbo.record_changes
+                                (table_name, record_id, operation, column_name, old_value, new_value, actor_user_id)
+                            VALUES (N'student_schedules', ?, 'INSERT', N'capacity_override', NULL, ?, ?)
+                            """).params(id, overrideNote, actorUserId).update();
+                }
+                return id;
+            });
             return ServiceResult.ok(scheduleId);
         });
     }
@@ -132,6 +164,7 @@ public final class StudentScheduleService {
     /**
      * Drops a student from a section by setting {@code status = 'dropped'} and {@code end_date = endDate}
      * inside {@link org.hydrogen.db.audit.ActorContextConnection}. Never deletes {@code student_schedules} rows.
+     * {@code endDate} is the day the student leaves; until then the student keeps the seat and stays on the roster.
      */
     public ServiceResult<Void> dropFromSection(DataSource ds, long actorUserId, long scheduleId, LocalDate endDate) {
         Objects.requireNonNull(ds, "ds");
@@ -178,31 +211,73 @@ public final class StudentScheduleService {
     }
 
     /**
-     * Returns active students scheduled into {@code sectionId}. When {@code asOfDate} is non-null, filters
-     * to rows whose {@code [start_date, end_date]} covers {@code asOfDate}.
+     * Returns the students holding a seat in {@code sectionId}. When {@code asOfDate} is null this is every
+     * active seat plus future-dated drops that have not reached their drop date; otherwise it is the seats
+     * held on {@code asOfDate}.
      */
     public List<RosterEntry> sectionRoster(DataSource ds, long sectionId, LocalDate asOfDate) {
         Objects.requireNonNull(ds, "ds");
-        StringBuilder sql = new StringBuilder("""
-                SELECT ss.id AS schedule_id, ss.section_id, ss.student_id,
-                       st.sis_id, st.first_name, st.last_name, st.preferred_first_name, st.grade_level,
-                       st.school_id AS home_school_id, hsc.name AS home_school_name,
-                       ss.seat_number, ss.start_date, ss.end_date, ss.status
-                FROM dbo.student_schedules ss
-                JOIN dbo.students st ON st.id = ss.student_id
-                JOIN dbo.schools hsc ON hsc.id = st.school_id
-                WHERE ss.section_id = ?
-                  AND ss.status = N'active'
-                """);
         List<Object> params = new ArrayList<>();
-        params.add(sectionId);
-        if (asOfDate != null) {
-            sql.append(" AND ss.start_date <= ? AND (ss.end_date IS NULL OR ss.end_date >= ?)");
-            params.add(SchedulingDb.date(asOfDate));
-            params.add(SchedulingDb.date(asOfDate));
+        String sql = ROSTER_SELECT + " FROM " + ROSTER_FROM + rosterWhere(sectionId, asOfDate, params) + ROSTER_ORDER;
+        return JdbcClient.create(ds).sql(sql).params(params).query(StudentScheduleService::mapRosterEntry).list();
+    }
+
+    /**
+     * The roster as one viewer may see it, resolved in a single query whatever the roster size: rows outside
+     * {@code visibility} are left out and rows the viewer may not open in full lose the student number.
+     */
+    public ScopedRoster sectionRoster(DataSource ds, long sectionId, LocalDate asOfDate, RosterVisibility visibility) {
+        Objects.requireNonNull(ds, "ds");
+        Objects.requireNonNull(visibility, "visibility");
+        List<Object> params = new ArrayList<>(visibility.fullViewParams());
+        StringBuilder sql = new StringBuilder(ROSTER_SELECT)
+                .append(", CASE WHEN ").append(visibility.fullViewSql()).append(" THEN 1 ELSE 0 END AS full_view")
+                .append(" FROM ").append(ROSTER_FROM)
+                .append(rosterWhere(sectionId, asOfDate, params));
+        if (!visibility.allRows()) {
+            sql.append(" AND ").append(visibility.rowSql());
+            params.addAll(visibility.rowParams());
         }
-        sql.append(" ORDER BY st.last_name ASC, st.first_name ASC, st.id ASC");
-        return JdbcClient.create(ds).sql(sql.toString()).params(params).query(StudentScheduleService::mapRosterEntry).list();
+        sql.append(ROSTER_ORDER);
+        Set<Long> fullView = new LinkedHashSet<>();
+        List<RosterEntry> rows = JdbcClient.create(ds).sql(sql.toString()).params(params).query((rs, n) -> {
+            RosterEntry entry = mapRosterEntry(rs, n);
+            if (rs.getInt("full_view") == 1) {
+                fullView.add(entry.studentId());
+                return entry;
+            }
+            return entry.withoutStudentNumber();
+        }).list();
+        return new ScopedRoster(rows, fullView);
+    }
+
+    private static final String ROSTER_SELECT = """
+            SELECT ss.id AS schedule_id, ss.section_id, ss.student_id,
+                   s.sis_id, s.first_name, s.last_name, s.preferred_first_name, s.grade_level,
+                   s.school_id AS home_school_id, hsc.name AS home_school_name,
+                   ss.seat_number, ss.start_date, ss.end_date, ss.status""";
+
+    private static final String ROSTER_FROM = """
+             dbo.student_schedules ss
+            JOIN dbo.students s ON s.id = ss.student_id
+            JOIN dbo.schools hsc ON hsc.id = s.school_id""";
+
+    private static final String ROSTER_ORDER = " ORDER BY s.last_name ASC, s.first_name ASC, s.id ASC";
+
+    private static String rosterWhere(long sectionId, LocalDate asOfDate, List<Object> params) {
+        params.add(sectionId);
+        if (asOfDate == null) {
+            params.add(SchedulingDb.date(LocalDate.now()));
+            return " WHERE ss.section_id = ? AND (ss.status = N'active' OR (ss.status = N'dropped' AND ss.end_date > ?))";
+        }
+        Object d = SchedulingDb.date(asOfDate);
+        params.add(d);
+        params.add(d);
+        params.add(d);
+        return " WHERE ss.section_id = ? AND ss.status IN (N'active', N'dropped')"
+                + " AND ss.start_date <= ? AND (ss.end_date IS NULL"
+                + " OR (ss.status = N'dropped' AND ss.end_date > ?)"
+                + " OR (ss.status <> N'dropped' AND ss.end_date >= ?))";
     }
 
     /**
@@ -240,8 +315,9 @@ public final class StudentScheduleService {
     }
 
     /**
-     * Exports a section roster to RFC-4180 CSV ({@code CRLF} line endings) with spreadsheet
-     * formula-injection neutralization ({@code =}, {@code +}, {@code -}, {@code @} prefixed with {@code '}).
+     * Exports a section roster to RFC-4180 CSV ({@code CRLF} line endings) with spreadsheet formula-injection
+     * neutralization ({@code =}, {@code +}, {@code -}, {@code @}, or a leading tab or carriage return, prefixed
+     * with {@code '}). The download route adds the UTF-8 byte-order mark; this string has none.
      */
     public String exportRosterCsv(List<RosterEntry> roster) {
         Objects.requireNonNull(roster, "roster");
@@ -288,7 +364,9 @@ public final class StudentScheduleService {
             return "";
         }
         char first = raw.charAt(0);
-        if (first == '=' || first == '+' || first == '-' || first == '@') {
+        // A bare leading tab or carriage return is neutralized too: spreadsheets strip it and may then read
+        // whatever follows as a formula.
+        if (first == '=' || first == '+' || first == '-' || first == '@' || first == '\t' || first == '\r') {
             return "'" + raw;
         }
         String strippedLeading = raw.stripLeading();
@@ -323,9 +401,21 @@ public final class StudentScheduleService {
 
     // ---- helpers ------------------------------------------------------------------------------------
 
+    /**
+     * Runs {@code work} under the student's app lock. Row locks taken inside (the section's {@code UPDLOCK},
+     * seat inserts) wait at most as long as the app lock does ({@code SET LOCK_TIMEOUT}); a timeout reads as
+     * the "try again" problem. The session setting is put back before the connection returns to the pool.
+     */
     private <T> ServiceResult<T> locked(DataSource ds, long studentId, Function<JdbcClient, ServiceResult<T>> work) {
         try {
-            return locks.withTransactionLock(ds, lockKey(studentId), LOCK_TIMEOUT_SECONDS, work);
+            return locks.withTransactionLock(ds, lockKey(studentId), LOCK_TIMEOUT_SECONDS, jdbc -> {
+                jdbc.sql("SET LOCK_TIMEOUT " + (LOCK_TIMEOUT_SECONDS * 1000)).update();
+                try {
+                    return work.apply(jdbc);
+                } finally {
+                    jdbc.sql("SET LOCK_TIMEOUT -1").update();
+                }
+            });
         } catch (RuntimeException e) {
             Problem problem = SchedulingDb.asProblem(e);
             if (problem != null) {
@@ -339,24 +429,31 @@ public final class StudentScheduleService {
         return jdbc.sql("SELECT COUNT(*) FROM dbo.students WHERE id = ?").param(studentId).query(Long.class).single() > 0;
     }
 
-    private static long countOverlappingActiveSeats(
-            JdbcClient jdbc, long sectionId, LocalDate startDate, LocalDate endDate) {
-        if (endDate == null) {
-            return jdbc.sql("""
-                    SELECT COUNT(*) FROM dbo.student_schedules
-                    WHERE section_id = ?
-                      AND status = N'active'
-                      AND (end_date IS NULL OR end_date >= ?)
-                    """).params(sectionId, SchedulingDb.date(startDate)).query(Long.class).single();
-        }
+    /**
+     * The most seats held in {@code sectionId} on any single day from {@code startDate} to {@code endDate}
+     * (open-ended when null). The count only rises on days a seat starts, so the peak is the largest of the
+     * counts on {@code startDate} and on each later seat start inside the range.
+     */
+    private static long peakSeatsHeld(JdbcClient jdbc, long sectionId, LocalDate startDate, LocalDate endDate) {
+        Object start = SchedulingDb.date(startDate);
+        Object end = SchedulingDb.date(endDate);
         return jdbc.sql("""
-                SELECT COUNT(*) FROM dbo.student_schedules
-                WHERE section_id = ?
-                  AND status = N'active'
-                  AND start_date <= ?
-                  AND (end_date IS NULL OR end_date >= ?)
+                SELECT COALESCE(MAX(t.held), 0) FROM (
+                    SELECT (SELECT COUNT(*) FROM dbo.student_schedules x
+                            WHERE x.section_id = ? AND x.status IN (N'active', N'dropped')
+                              AND x.start_date <= p.d AND (x.end_date IS NULL
+                                  OR (x.status = N'dropped' AND x.end_date > p.d)
+                                  OR (x.status <> N'dropped' AND x.end_date >= p.d))) AS held
+                    FROM (
+                        SELECT CAST(? AS DATE) AS d
+                        UNION
+                        SELECT y.start_date FROM dbo.student_schedules y
+                        WHERE y.section_id = ? AND y.status IN (N'active', N'dropped')
+                          AND y.start_date > ? AND (CAST(? AS DATE) IS NULL OR y.start_date <= ?)
+                    ) p
+                ) t
                 """)
-                .params(sectionId, SchedulingDb.date(endDate), SchedulingDb.date(startDate))
+                .params(sectionId, start, sectionId, start, end, end)
                 .query(Long.class)
                 .single();
     }

@@ -178,6 +178,14 @@ public final class CourseSectionService {
     // ---- Sections -----------------------------------------------------------------------------------
 
     public ServiceResult<Long> createSection(DataSource ds, SectionInput input) {
+        return createSection(ds, null, input);
+    }
+
+    /**
+     * Creates a section. When {@code actorUserId} is non-null the insert runs inside
+     * {@link org.hydrogen.db.audit.ActorContextConnection} so audit triggers name the actor.
+     */
+    public ServiceResult<Long> createSection(DataSource ds, Long actorUserId, SectionInput input) {
         Objects.requireNonNull(ds, "ds");
         Objects.requireNonNull(input, "input");
         JdbcClient jdbc = JdbcClient.create(ds);
@@ -185,11 +193,9 @@ public final class CourseSectionService {
         if (!problems.isEmpty()) {
             return ServiceResult.failed(problems);
         }
-        Long hostSchoolId = input.hostSchoolId() != null && input.hostSchoolId().longValue() == input.schoolId()
-                ? null
-                : input.hostSchoolId();
+        Long hostSchoolId = effectiveHost(input);
         try {
-            long id = SchedulingDb.insertId(jdbc, """
+            long id = SchedulingDb.audited(ds, actorUserId, () -> SchedulingDb.insertId(jdbc, """
                     INSERT INTO dbo.sections
                         (school_year_id, term_id, school_id, host_school_id, course_id, section_number,
                          bell_period_id, rotation_day_code, room, max_enrollment, takes_attendance, active)
@@ -205,7 +211,7 @@ public final class CourseSectionService {
                     SchedulingDb.text(SchedulingDb.cleanUpper(input.rotationDayCode())),
                     SchedulingDb.text(SchedulingDb.clean(input.room())),
                     SchedulingDb.integer(input.maxEnrollment()),
-                    input.takesAttendance());
+                    input.takesAttendance()));
             return ServiceResult.ok(id);
         } catch (RuntimeException e) {
             Problem p = SchedulingDb.asProblem(e);
@@ -217,6 +223,15 @@ public final class CourseSectionService {
     }
 
     public ServiceResult<Void> updateSection(DataSource ds, long sectionId, SectionInput input, boolean active) {
+        return updateSection(ds, null, sectionId, input, active);
+    }
+
+    /**
+     * Updates a section. When {@code actorUserId} is non-null the update runs inside
+     * {@link org.hydrogen.db.audit.ActorContextConnection} so audit triggers name the actor.
+     */
+    public ServiceResult<Void> updateSection(
+            DataSource ds, Long actorUserId, long sectionId, SectionInput input, boolean active) {
         Objects.requireNonNull(ds, "ds");
         Objects.requireNonNull(input, "input");
         JdbcClient jdbc = JdbcClient.create(ds);
@@ -235,10 +250,8 @@ public final class CourseSectionService {
         if (!problems.isEmpty()) {
             return ServiceResult.failed(problems);
         }
-        Long hostSchoolId = input.hostSchoolId() != null && input.hostSchoolId().longValue() == input.schoolId()
-                ? null
-                : input.hostSchoolId();
-        jdbc.sql("""
+        Long hostSchoolId = effectiveHost(input);
+        SchedulingDb.audited(ds, actorUserId, () -> jdbc.sql("""
                 UPDATE dbo.sections
                 SET term_id = ?, school_id = ?, host_school_id = ?, course_id = ?, section_number = ?,
                     bell_period_id = ?, rotation_day_code = ?, room = ?, max_enrollment = ?,
@@ -258,7 +271,7 @@ public final class CourseSectionService {
                         input.takesAttendance(),
                         active,
                         sectionId)
-                .update();
+                .update());
         return ServiceResult.ok(null);
     }
 
@@ -453,10 +466,11 @@ public final class CourseSectionService {
                 .params(params)
                 .query((rs, n) -> {
                     long sc = rs.getLong("school_id");
+                    Long termSchoolId = rs.wasNull() ? null : sc;
                     return new TermOption(
                             rs.getLong("id"),
                             rs.getLong("school_year_id"),
-                            rs.wasNull() ? null : sc,
+                            termSchoolId,
                             rs.getString("code"),
                             rs.getString("name"),
                             rs.getString("term_kind"),
@@ -520,21 +534,47 @@ public final class CourseSectionService {
         if (!exists(jdbc, "SELECT COUNT(*) FROM dbo.schools WHERE id = ? AND active = 1", input.schoolId())) {
             problems.add(Problem.of("schoolId", "Choose an active offering school."));
         }
-        if (input.hostSchoolId() != null
-                && !exists(jdbc, "SELECT COUNT(*) FROM dbo.schools WHERE id = ? AND active = 1", input.hostSchoolId())) {
-            problems.add(Problem.of("hostSchoolId", "Choose an active host building."));
+        Long hostSchoolId = effectiveHost(input);
+        if (hostSchoolId != null) {
+            if (!exists(jdbc, "SELECT COUNT(*) FROM dbo.schools WHERE id = ? AND active = 1", hostSchoolId)) {
+                problems.add(Problem.of("hostSchoolId", "Choose an active host building."));
+            } else if (!exists(jdbc, """
+                    SELECT COUNT(*) FROM dbo.school_program_links
+                    WHERE sending_school_id = ? AND host_school_id = ? AND active = 1
+                    """, input.schoolId(), hostSchoolId)) {
+                problems.add(Problem.of("hostSchoolId",
+                        "The offering school has no active program link to that host building."));
+            }
         }
+        // The course and term belong to the offering school or to the whole district.
         if (!exists(jdbc, "SELECT COUNT(*) FROM dbo.courses WHERE id = ? AND active = 1", input.courseId())) {
             problems.add(Problem.of("courseId", "Choose an active course."));
+        } else if (!exists(jdbc, "SELECT COUNT(*) FROM dbo.courses WHERE id = ? AND (school_id IS NULL OR school_id = ?)",
+                input.courseId(), input.schoolId())) {
+            problems.add(Problem.of("courseId", "That course belongs to another school."));
         }
-        if (input.termId() != null
-                && !exists(jdbc, "SELECT COUNT(*) FROM dbo.terms WHERE id = ? AND school_year_id = ?",
-                        input.termId(), input.schoolYearId())) {
-            problems.add(Problem.of("termId", "That term does not belong to the chosen school year."));
+        if (input.termId() != null) {
+            if (!exists(jdbc, "SELECT COUNT(*) FROM dbo.terms WHERE id = ? AND school_year_id = ?",
+                    input.termId(), input.schoolYearId())) {
+                problems.add(Problem.of("termId", "That term does not belong to the chosen school year."));
+            } else if (!exists(jdbc, "SELECT COUNT(*) FROM dbo.terms WHERE id = ? AND (school_id IS NULL OR school_id = ?)",
+                    input.termId(), input.schoolId())) {
+                problems.add(Problem.of("termId", "That term belongs to another school."));
+            }
         }
-        if (input.bellPeriodId() != null
-                && !exists(jdbc, "SELECT COUNT(*) FROM dbo.bell_periods WHERE id = ?", input.bellPeriodId())) {
-            problems.add(Problem.of("bellPeriodId", "That bell period was not found."));
+        // The section meets on the bells of the building it meets in: the host when hosted, else the offering school.
+        if (input.bellPeriodId() != null) {
+            long meetsAt = hostSchoolId != null ? hostSchoolId : input.schoolId();
+            if (!exists(jdbc, "SELECT COUNT(*) FROM dbo.bell_periods WHERE id = ?", input.bellPeriodId())) {
+                problems.add(Problem.of("bellPeriodId", "That bell period was not found."));
+            } else if (!exists(jdbc, """
+                    SELECT COUNT(*) FROM dbo.bell_periods bp
+                    JOIN dbo.bell_schedules bs ON bs.id = bp.bell_schedule_id
+                    WHERE bp.id = ? AND bs.school_id = ? AND bs.school_year_id = ?
+                    """, input.bellPeriodId(), meetsAt, input.schoolYearId())) {
+                problems.add(Problem.of("bellPeriodId",
+                        "Choose a bell period from the building where the section meets, for the same school year."));
+            }
         }
         String sectionNo = SchedulingDb.clean(input.sectionNumber());
         if (sectionNo == null || sectionNo.length() > 24) {
@@ -554,16 +594,24 @@ public final class CourseSectionService {
         return problems;
     }
 
+    /** The host building, or {@code null} when the section meets at its offering school. */
+    private static Long effectiveHost(SectionInput input) {
+        return input.hostSchoolId() != null && input.hostSchoolId().longValue() == input.schoolId()
+                ? null
+                : input.hostSchoolId();
+    }
+
     private static boolean exists(JdbcClient jdbc, String countSql, Object... params) {
         return jdbc.sql(countSql).params(params).query(Long.class).single() > 0;
     }
 
     private static Course mapCourse(ResultSet rs, int n) throws SQLException {
         long sc = rs.getLong("school_id");
+        Long schoolId = rs.wasNull() ? null : sc;
         return new Course(
                 rs.getLong("id"),
                 rs.getLong("district_id"),
-                rs.wasNull() ? null : sc,
+                schoolId,
                 rs.getString("course_code"),
                 rs.getString("title"),
                 rs.getString("department"),
