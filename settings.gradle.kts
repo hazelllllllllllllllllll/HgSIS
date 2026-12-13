@@ -20,4 +20,5 @@ include(
     "hydrogen-cli",
     "hydrogen-installer",
     "hydrogen-migrate",
+    "hydrogen-webhooks",
 )
