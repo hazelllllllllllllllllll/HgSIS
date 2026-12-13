@@ -1,6 +1,7 @@
 package org.hydrogen.web.smoke;
 
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import org.hydrogen.core.role.ConditionalOnHydrogenRole;
 import org.hydrogen.core.role.HydrogenRole;
 import org.hydrogen.core.tenant.TenantContext;
@@ -36,7 +37,13 @@ public class SmokeStudentController {
 
     @GetMapping("/students/{id}")
     @AuditsStudentAccess(action = "viewed_student")
-    public String show(@PathVariable("id") long id, HttpServletRequest request, Model model) {
+    public String show(
+            @PathVariable("id") long id,
+            HttpServletRequest request,
+            HttpServletResponse response,
+            Model model) {
+        response.setHeader("Cache-Control", "private, no-store");
+        response.setHeader("Vary", "Cookie");
         TenantDescriptor tenant = TenantContext.requireCurrent();
         SmokeStudent student = students.findById(pools.replicaOrPrimaryFor(tenant), id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
