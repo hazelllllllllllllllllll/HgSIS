@@ -125,6 +125,14 @@ class TenantPoolManagerTest {
                             "INSERT INTO dbo.district_hostnames (district_id, hostname) "
                                     + "SELECT id, 'DISTRICT-A.test' FROM dbo.districts WHERE slug = 'district-b'"))
                     .isInstanceOf(SQLException.class);
+
+            // A row the registry could not turn into a descriptor is refused at the door.
+            assertThatThrownBy(() -> execute(control,
+                            "INSERT INTO dbo.districts (slug, display_name, jdbc_url) VALUES ('blank-url', 'Blank', '  ')"))
+                    .isInstanceOf(SQLException.class);
+            assertThatThrownBy(() -> execute(control,
+                            "INSERT INTO dbo.districts (slug, display_name, jdbc_url) VALUES (' ', 'Blank', 'jdbc:sqlserver://x')"))
+                    .isInstanceOf(SQLException.class);
         } finally {
             executeOnMaster("ALTER DATABASE " + CONTROL_DB + " SET SINGLE_USER WITH ROLLBACK IMMEDIATE");
             executeOnMaster("DROP DATABASE " + CONTROL_DB);

@@ -17,7 +17,9 @@ CREATE TABLE dbo.districts (
     updated_at          DATETIME2(3)   NOT NULL CONSTRAINT df_districts_updated_at DEFAULT SYSUTCDATETIME(),
     CONSTRAINT pk_districts PRIMARY KEY (id),
     CONSTRAINT uq_districts_slug UNIQUE (slug),
-    CONSTRAINT ck_districts_status CHECK (status IN ('active', 'suspended'))
+    CONSTRAINT ck_districts_status CHECK (status IN ('active', 'suspended')),
+    CONSTRAINT ck_districts_slug_not_blank CHECK (LEN(LTRIM(RTRIM(slug))) > 0),
+    CONSTRAINT ck_districts_jdbc_url_not_blank CHECK (LEN(LTRIM(RTRIM(jdbc_url))) > 0)
 );
 
 -- A hostname is the primary key, so it can never route to two districts.
