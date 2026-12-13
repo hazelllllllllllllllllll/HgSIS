@@ -175,7 +175,6 @@ predicate
     | valueExpression NOT? IN LPAREN (subquery | expressionList) RPAREN                     # inPredicate
     | valueExpression NOT? BETWEEN valueExpression AND valueExpression                      # betweenPredicate
     | valueExpression NOT? LIKE valueExpression (ESCAPE valueExpression)?                   # likePredicate
-    | LPAREN expression RPAREN                                                              # parenthesizedPredicate
     | valueExpression                                                                       # valuePredicate
     ;
 

@@ -15,6 +15,7 @@ import org.antlr.v4.runtime.CommonTokenStream;
 import org.antlr.v4.runtime.RecognitionException;
 import org.antlr.v4.runtime.Recognizer;
 import org.antlr.v4.runtime.Token;
+import org.antlr.v4.runtime.atn.PredictionMode;
 import org.antlr.v4.runtime.misc.Interval;
 import org.antlr.v4.runtime.misc.ParseCancellationException;
 import org.hydrogen.reporting.tsql.grammar.TsqlSelectLexer;
@@ -79,6 +80,9 @@ public final class TsqlAllowlistValidator {
             return ValidationResult.rejected(rejection.code, rejection.getMessage());
         } catch (StackOverflowError tooDeep) {
             return ValidationResult.rejected(ErrorCode.QUERY_TOO_COMPLEX, "Query is nested too deeply to check.");
+        } catch (RuntimeException unexpected) {
+            // Fail closed: a query this class cannot finish checking is never accepted.
+            return ValidationResult.rejected(ErrorCode.SYNTAX_ERROR, "Query could not be checked: " + unexpected);
         }
     }
 
@@ -105,16 +109,7 @@ public final class TsqlAllowlistValidator {
         }
         scanTokens(code);
 
-        TsqlSelectParser parser = new TsqlSelectParser(tokens);
-        parser.removeErrorListeners();
-        parser.addErrorListener(ThrowingErrorListener.INSTANCE);
-        parser.setErrorHandler(new BailErrorStrategy());
-        TsqlSelectParser.BatchContext batch;
-        try {
-            batch = parser.batch();
-        } catch (ParseCancellationException e) {
-            throw new Rejection(ErrorCode.SYNTAX_ERROR, "Invalid SQL syntax" + describe(e.getCause()) + ".");
-        }
+        TsqlSelectParser.BatchContext batch = parse(tokens);
         if (batch.selectStatement().size() > 1) {
             throw new Rejection(ErrorCode.MULTIPLE_STATEMENTS, "Only a single SELECT statement is allowed.");
         }
@@ -127,6 +122,30 @@ public final class TsqlAllowlistValidator {
                 normalizedSql(sql, input, trailingSemicolon),
                 walker.referencedViews(),
                 projectedColumnCount(statement.queryExpression()));
+    }
+
+    /**
+     * Parses in ANTLR's fast SLL mode first and, only if that fails, again in full LL mode, which is
+     * exact but slower. Either way the first error rejects: nothing is recovered from.
+     */
+    private static TsqlSelectParser.BatchContext parse(CommonTokenStream tokens) {
+        TsqlSelectParser parser = new TsqlSelectParser(tokens);
+        parser.removeErrorListeners();
+        parser.setErrorHandler(new BailErrorStrategy());
+        parser.getInterpreter().setPredictionMode(PredictionMode.SLL);
+        try {
+            return parser.batch();
+        } catch (ParseCancellationException sllFailed) {
+            tokens.seek(0);
+            parser.reset();
+            parser.addErrorListener(ThrowingErrorListener.INSTANCE);
+            parser.getInterpreter().setPredictionMode(PredictionMode.LL);
+            try {
+                return parser.batch();
+            } catch (ParseCancellationException e) {
+                throw new Rejection(ErrorCode.SYNTAX_ERROR, "Invalid SQL syntax" + describe(e.getCause()) + ".");
+            }
+        }
     }
 
     /** Checks every code token in source order; the first offending one decides the error. */

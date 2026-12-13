@@ -98,6 +98,11 @@ final class AllowlistWalker extends TsqlSelectParserBaseVisitor<Void> {
             throw reject(ErrorCode.CROSS_DATABASE_REFERENCE, ctx,
                     "Cross-database reference '" + written + "' is not allowed. Use a two-part reporting.view name.");
         }
+        if (parts.size() != partCount) {
+            // ".object": two parts, the schema left empty, which SQL Server resolves to the default (dbo).
+            throw reject(ErrorCode.SCHEMA_NOT_ALLOWED, ctx, "'" + written
+                    + "' has no schema. Queries may read only reporting and reporting_plans views.");
+        }
         if (partCount == 1) {
             TsqlSelectParser.TableNamePartContext only = parts.getFirst();
             if (only.TEMP_ID() != null) {

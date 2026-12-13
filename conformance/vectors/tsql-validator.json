@@ -95,6 +95,12 @@
     {"id": "reject-dbcc", "sql": "DBCC CHECKDB", "expect": {"valid": false, "errorCode": "FORBIDDEN_STATEMENT"}},
     {"id": "reject-shutdown", "sql": "SHUTDOWN WITH NOWAIT", "expect": {"valid": false, "errorCode": "FORBIDDEN_STATEMENT"}},
     {"id": "reject-backup", "sql": "BACKUP DATABASE district TO DISK = 'C:\\temp\\x.bak'", "expect": {"valid": false, "errorCode": "FORBIDDEN_STATEMENT"}},
+    {"id": "reject-restore", "sql": "RESTORE DATABASE district FROM DISK = 'C:\\temp\\x.bak'", "expect": {"valid": false, "errorCode": "FORBIDDEN_STATEMENT"}},
+    {"id": "reject-revoke", "sql": "REVOKE SELECT ON reporting.students FROM public", "expect": {"valid": false, "errorCode": "FORBIDDEN_STATEMENT"}},
+    {"id": "reject-deny", "sql": "DENY SELECT ON reporting.students TO public", "expect": {"valid": false, "errorCode": "FORBIDDEN_STATEMENT"}},
+    {"id": "reject-print", "sql": "PRINT @@VERSION", "expect": {"valid": false, "errorCode": "FORBIDDEN_STATEMENT"}},
+    {"id": "reject-while", "sql": "WHILE 1 = 1 SELECT 1", "expect": {"valid": false, "errorCode": "FORBIDDEN_STATEMENT"}},
+    {"id": "reject-return", "sql": "SELECT 1 RETURN", "expect": {"valid": false, "errorCode": "FORBIDDEN_STATEMENT"}},
     {"id": "reject-cte-delete", "source": "from-l24", "sql": "WITH d AS (SELECT student_id FROM reporting.students) DELETE FROM d", "expect": {"valid": false, "errorCode": "FORBIDDEN_STATEMENT"}},
     {"id": "reject-for-update", "source": "from-l24", "sql": "SELECT * FROM reporting.students FOR UPDATE", "expect": {"valid": false, "errorCode": "FORBIDDEN_STATEMENT"}},
     {"id": "reject-go-then-drop", "sql": "SELECT 1\nGO\nDROP TABLE dbo.students", "expect": {"valid": false, "errorCode": "FORBIDDEN_STATEMENT"}},
@@ -134,6 +140,7 @@
     {"id": "reject-information-schema", "source": "from-l24", "sql": "SELECT * FROM INFORMATION_SCHEMA.TABLES", "expect": {"valid": false, "errorCode": "SCHEMA_NOT_ALLOWED"}},
     {"id": "reject-sis-internal-schema", "source": "from-l24", "sql": "SELECT * FROM sis_internal.scope_keys", "expect": {"valid": false, "errorCode": "SCHEMA_NOT_ALLOWED"}},
     {"id": "reject-msdb-as-schema", "sql": "SELECT * FROM msdb.backupset", "expect": {"valid": false, "errorCode": "SCHEMA_NOT_ALLOWED"}},
+    {"id": "reject-leading-dot-empty-schema", "sql": "SELECT * FROM .students", "expect": {"valid": false, "errorCode": "SCHEMA_NOT_ALLOWED"}},
     {"id": "reject-padded-bracketed-schema", "sql": "SELECT * FROM [reporting ].[students]", "expect": {"valid": false, "errorCode": "SCHEMA_NOT_ALLOWED"}},
     {"id": "reject-blank-quoted-schema", "source": "from-l24", "sql": "SELECT * FROM \"   \".students", "expect": {"valid": false, "errorCode": "SCHEMA_NOT_ALLOWED"}},
     {"id": "reject-cte-shadow-then-dbo", "source": "from-l24", "sql": "WITH students AS (SELECT 1 AS n) SELECT * FROM dbo.students", "expect": {"valid": false, "errorCode": "SCHEMA_NOT_ALLOWED"}},
@@ -169,6 +176,7 @@
     {"id": "reject-unqualified-xp", "sql": "SELECT xp_cmdshell('dir')", "expect": {"valid": false, "errorCode": "FORBIDDEN_FUNCTION"}},
     {"id": "reject-unqualified-sp", "sql": "SELECT sp_helptext('dbo.users')", "expect": {"valid": false, "errorCode": "FORBIDDEN_FUNCTION"}},
     {"id": "reject-sys-fn", "sql": "SELECT sys.fn_varbintohexstr(0x01)", "expect": {"valid": false, "errorCode": "FORBIDDEN_FUNCTION"}},
+    {"id": "reject-unqualified-fn", "sql": "SELECT fn_my_permissions(NULL, 'DATABASE')", "expect": {"valid": false, "errorCode": "FORBIDDEN_FUNCTION"}},
     {"id": "reject-schema-qualified-udf", "source": "from-l24 (sis_internal.can_see_student)", "sql": "SELECT sis_internal.can_see_student(1)", "expect": {"valid": false, "errorCode": "FORBIDDEN_FUNCTION"}},
     {"id": "reject-forbidden-function-in-where", "source": "from-l24", "sql": "SELECT school_id FROM reporting.schools WHERE SUSER_NAME() IS NOT NULL", "expect": {"valid": false, "errorCode": "FORBIDDEN_FUNCTION"}},
     {"id": "reject-forbidden-function-in-having", "source": "from-l24", "sql": "SELECT school_id FROM reporting.schools GROUP BY school_id HAVING DB_NAME() IS NOT NULL", "expect": {"valid": false, "errorCode": "FORBIDDEN_FUNCTION"}},
@@ -179,6 +187,9 @@
 
     {"id": "reject-global-variable-version", "sql": "SELECT @@VERSION", "expect": {"valid": false, "errorCode": "VARIABLE_NOT_ALLOWED"}},
     {"id": "reject-global-variable-servername", "sql": "SELECT student_id FROM reporting.students WHERE @@SERVERNAME IS NOT NULL", "expect": {"valid": false, "errorCode": "VARIABLE_NOT_ALLOWED"}},
+
+    {"id": "valid-nesting-at-limit", "sql": "SELECT ((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((1)))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))) AS n", "expect": {"valid": true, "referencedViews": []}},
+    {"id": "reject-nesting-over-limit", "sql": "SELECT (((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((1))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))) AS n", "expect": {"valid": false, "errorCode": "QUERY_TOO_COMPLEX"}},
 
     {"id": "reject-maxdop-4", "sql": "SELECT * FROM reporting.students OPTION (MAXDOP 4)", "expect": {"valid": false, "errorCode": "QUERY_HINT_NOT_ALLOWED"}},
     {"id": "reject-maxdop-0", "sql": "SELECT * FROM reporting.students OPTION (MAXDOP 0)", "expect": {"valid": false, "errorCode": "QUERY_HINT_NOT_ALLOWED"}},

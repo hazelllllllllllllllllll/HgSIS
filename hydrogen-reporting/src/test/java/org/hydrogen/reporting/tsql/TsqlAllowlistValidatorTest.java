@@ -104,6 +104,23 @@ class TsqlAllowlistValidatorTest {
     }
 
     @Test
+    void theDeepestAllowedNestingParsesQuicklyOnASmallStack() throws Exception {
+        int depth = TsqlAllowlistValidator.MAX_NESTING;
+        String sql = "SELECT " + "(".repeat(depth) + "1" + ")".repeat(depth) + " AS n FROM reporting.x_v WHERE "
+                + "(".repeat(depth) + "a = 1" + ")".repeat(depth);
+        ValidationResult[] result = new ValidationResult[1];
+        Thread small = new Thread(null, () -> result[0] = validator.validate(sql), "small-stack", 512 * 1024);
+
+        long started = System.nanoTime();
+        small.start();
+        small.join(10_000);
+
+        assertThat(small.isAlive()).as("still parsing after 10 s").isFalse();
+        assertThat(result[0].valid()).as("%s", result[0].reason()).isTrue();
+        assertThat((System.nanoTime() - started) / 1_000_000).isLessThan(5_000);
+    }
+
+    @Test
     void anOverlongQueryIsRejected() {
         String sql = "SELECT 1 AS x" + " ".repeat(TsqlAllowlistValidator.MAX_SQL_LENGTH);
 
