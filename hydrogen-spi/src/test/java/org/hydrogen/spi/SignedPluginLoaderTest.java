@@ -30,6 +30,9 @@ class SignedPluginLoaderTest {
     static Path signedByTrusted;
     static Path signedByUntrusted;
     static Path signedByExpired;
+    static Path signedByForgedChain;
+    static Path signedByCaIssuedLeaf;
+    static Path caCertificate;
 
     @BeforeAll
     static void buildFixtures() throws Exception {
@@ -40,6 +43,15 @@ class SignedPluginLoaderTest {
         signedByTrusted = PluginFixtures.sign(unsignedJar, trustedKeystore, "trusted", "plugin-trusted.jar");
         signedByUntrusted = PluginFixtures.sign(unsignedJar, untrustedKeystore, "rogue", "plugin-rogue.jar");
         signedByExpired = PluginFixtures.sign(unsignedJar, expiredKeystore, "expired", "plugin-expired.jar");
+
+        Path forgedKs = PluginFixtures.generateForgedChainKeystore(
+                shared, PluginFixtures.certificate(trustedKeystore, "trusted"), "attacker");
+        signedByForgedChain = PluginFixtures.sign(unsignedJar, forgedKs, "attacker", "plugin-forged-chain.jar");
+
+        Path caLeafKs = PluginFixtures.generateCaIssuedKeystore(
+                shared, "release-ca", "CN=Hydrogen Test Release CA, O=Hydrogen Test", "ca-leaf", "CA Issued Release Signing");
+        signedByCaIssuedLeaf = PluginFixtures.sign(unsignedJar, caLeafKs, "ca-leaf", "plugin-ca-issued.jar");
+        caCertificate = shared.resolve("release-ca.cer");
     }
 
     @BeforeEach
@@ -131,6 +143,35 @@ class SignedPluginLoaderTest {
     @Test
     void jarSignedByAnUntrustedKeyIsRefused() throws Exception {
         assertRefused(trustingReleaseKey().build(), signedByUntrusted, Reason.UNTRUSTED_SIGNER);
+    }
+
+    @Test
+    void aLeafThatMerelyClaimsTheTrustedCertificateAsItsIssuerIsRefused() throws Exception {
+        // The signature block carries [attacker leaf, real release cert]; names line up but the leaf was NOT signed by
+        // the release key. Trust must be decided on the leaf and verified cryptographically, never on any chain member.
+        assertRefused(trustingReleaseKey().build(), signedByForgedChain, Reason.UNTRUSTED_SIGNER);
+    }
+
+    @Test
+    void aLeafCryptographicallyIssuedByATrustedCaIsAccepted() throws Exception {
+        PluginTrust trust = PluginTrust.builder().trustCertificate(PluginFixtures.certificateFile(caCertificate)).build();
+        try (LoadedPlugins plugins = new SignedPluginLoader(trust).load(signedByCaIssuedLeaf)) {
+            assertThat(plugins.services(StateCompliancePack.class)).hasSize(1);
+            assertThat(plugins.plugins().getFirst().signerCommonNames()).containsExactly("CA Issued Release Signing");
+            assertThat(plugins.plugins().getFirst().trustedBy()).isEqualTo(PluginDescriptor.TrustBasis.TRUSTED_SIGNER);
+        }
+    }
+
+    @Test
+    void aLeafIssuedByACaThatIsNotTrustedIsRefused() throws Exception {
+        assertRefused(trustingReleaseKey().build(), signedByCaIssuedLeaf, Reason.UNTRUSTED_SIGNER);
+    }
+
+    @Test
+    void aCaIssuedLeafIsRefusedOnceItsIssuingCaCertificateExpiresAccordingToTheClock() throws Exception {
+        PluginTrust trust = PluginTrust.builder().trustCertificate(PluginFixtures.certificateFile(caCertificate))
+                .clock(Clock.offset(Clock.systemUTC(), Duration.ofDays(730))).build();
+        assertRefused(trust, signedByCaIssuedLeaf, Reason.EXPIRED_CERTIFICATE);
     }
 
     @Test

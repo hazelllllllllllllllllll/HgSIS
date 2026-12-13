@@ -1,11 +1,19 @@
 package org.hydrogen.spi;
 
+import java.security.GeneralSecurityException;
 import java.security.KeyStore;
 import java.security.KeyStoreException;
+import java.security.cert.CertPath;
+import java.security.cert.CertPathValidator;
 import java.security.cert.Certificate;
+import java.security.cert.CertificateFactory;
+import java.security.cert.PKIXCertPathValidatorResult;
+import java.security.cert.PKIXParameters;
+import java.security.cert.TrustAnchor;
 import java.security.cert.X509Certificate;
 import java.time.Clock;
 import java.util.ArrayList;
+import java.util.Date;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
@@ -17,7 +25,8 @@ import java.util.Set;
  *
  * <ul>
  *   <li><b>Trusted certificates</b> (pinned certificates or a {@link KeyStore} of trusted-certificate entries):
- *       a JAR is accepted when a signer certificate equals a trusted certificate or was issued by one.</li>
+ *       a JAR is accepted when its signer's leaf certificate equals a trusted certificate or chains to one through a
+ *       cryptographically validated PKIX path (see {@code trusts}).</li>
  *   <li><b>SHA-256 allowlist</b> of whole-JAR digests: an alternative to signer trust for one exact build. It never
  *       rescues an unsigned, tampered or expired JAR; the JAR must still carry a valid, current signature.</li>
  * </ul>
@@ -46,27 +55,46 @@ public final class PluginTrust {
         return allowedSha256.contains(sha256Hex.toLowerCase(Locale.ROOT));
     }
 
-    /** True when the certificate chain contains a trusted certificate or a certificate issued by one. */
+    /**
+     * True when the signer's LEAF certificate is trusted. The chain inside a JAR signature block is attacker-supplied
+     * and the JDK links it by issuer/subject name only, so a chain member that equals a trusted certificate proves
+     * nothing. The leaf is trusted only if it IS a trusted certificate, or if a PKIX path validated from the leaf
+     * (signatures, validity at this trust's clock, basic constraints; revocation is not checked) ends at a trusted
+     * certificate used as the trust anchor.
+     */
     boolean trusts(List<? extends Certificate> chain) {
-        for (Certificate c : chain) {
-            if (!(c instanceof X509Certificate cert)) {
-                continue;
-            }
-            for (X509Certificate anchor : anchors) {
-                if (cert.equals(anchor)) {
-                    return true;
-                }
-                if (cert.getIssuerX500Principal().equals(anchor.getSubjectX500Principal())) {
-                    try {
-                        cert.verify(anchor.getPublicKey());
-                        return true;
-                    } catch (Exception notIssuedByThisAnchor) {
-                        // keep looking
-                    }
-                }
-            }
+        if (chain.isEmpty() || anchors.isEmpty() || !(chain.getFirst() instanceof X509Certificate leaf)) {
+            return false;
         }
-        return false;
+        if (anchors.contains(leaf)) {
+            return true;
+        }
+        // The path handed to PKIX runs from the leaf up to, but excluding, the first certificate that is itself an anchor.
+        List<X509Certificate> path = new ArrayList<>();
+        for (Certificate c : chain) {
+            if (!(c instanceof X509Certificate x509)) {
+                return false;
+            }
+            if (anchors.contains(x509)) {
+                break;
+            }
+            path.add(x509);
+        }
+        try {
+            Set<TrustAnchor> trustAnchors = new HashSet<>();
+            anchors.forEach(a -> trustAnchors.add(new TrustAnchor(a, null)));
+            PKIXParameters parameters = new PKIXParameters(trustAnchors);
+            parameters.setRevocationEnabled(false);
+            parameters.setDate(Date.from(clock.instant()));
+            CertPath certPath = CertificateFactory.getInstance("X.509").generateCertPath(path);
+            PKIXCertPathValidatorResult result =
+                    (PKIXCertPathValidatorResult) CertPathValidator.getInstance("PKIX").validate(certPath, parameters);
+            // PKIX does not check the validity period of the trust anchor itself.
+            result.getTrustAnchor().getTrustedCert().checkValidity(parameters.getDate());
+            return true;
+        } catch (GeneralSecurityException | RuntimeException notTrusted) {
+            return false;
+        }
     }
 
     /** Builder; with nothing configured, no JAR is trusted. */

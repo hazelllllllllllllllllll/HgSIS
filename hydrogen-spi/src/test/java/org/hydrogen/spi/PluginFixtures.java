@@ -8,7 +8,10 @@ import java.net.URISyntaxException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.security.Key;
 import java.security.KeyStore;
+import java.security.cert.Certificate;
+import java.security.cert.CertificateFactory;
 import java.security.cert.X509Certificate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
@@ -104,6 +107,73 @@ final class PluginFixtures {
         }
         run(cmd);
         return ks;
+    }
+
+
+    /** A CA key (basicConstraints CA:true) plus a leaf issued by it; the leaf keystore carries the chain [leaf, ca]. */
+    static Path generateCaIssuedKeystore(Path dir, String caAlias, String caDname, String leafAlias, String leafCn)
+            throws Exception {
+        Path caKs = dir.resolve(caAlias + ".p12");
+        run(List.of(tool("keytool"), "-genkeypair", "-alias", caAlias, "-keyalg", "RSA", "-keysize", "2048",
+                "-dname", caDname, "-validity", "365", "-ext", "bc:c", "-keystore", caKs.toString(),
+                "-storetype", "PKCS12", "-storepass", STORE_PASSWORD));
+        Path caCer = dir.resolve(caAlias + ".cer");
+        run(List.of(tool("keytool"), "-exportcert", "-alias", caAlias, "-keystore", caKs.toString(),
+                "-storepass", STORE_PASSWORD, "-file", caCer.toString(), "-rfc"));
+
+        Path leafKs = dir.resolve(leafAlias + ".p12");
+        run(List.of(tool("keytool"), "-genkeypair", "-alias", leafAlias, "-keyalg", "RSA", "-keysize", "2048",
+                "-dname", "CN=" + leafCn + ", O=Hydrogen Test", "-validity", "365", "-keystore", leafKs.toString(),
+                "-storetype", "PKCS12", "-storepass", STORE_PASSWORD));
+        Path csr = dir.resolve(leafAlias + ".csr");
+        run(List.of(tool("keytool"), "-certreq", "-alias", leafAlias, "-keystore", leafKs.toString(),
+                "-storepass", STORE_PASSWORD, "-file", csr.toString()));
+        Path leafCer = dir.resolve(leafAlias + ".cer");
+        run(List.of(tool("keytool"), "-gencert", "-alias", caAlias, "-keystore", caKs.toString(),
+                "-storepass", STORE_PASSWORD, "-infile", csr.toString(), "-outfile", leafCer.toString(),
+                "-validity", "365", "-rfc"));
+        // Import the CA first so keytool can build the reply chain [leaf, ca].
+        run(List.of(tool("keytool"), "-importcert", "-noprompt", "-alias", caAlias + "-trust", "-file", caCer.toString(),
+                "-keystore", leafKs.toString(), "-storepass", STORE_PASSWORD));
+        run(List.of(tool("keytool"), "-importcert", "-noprompt", "-alias", leafAlias, "-file", leafCer.toString(),
+                "-keystore", leafKs.toString(), "-storepass", STORE_PASSWORD));
+        return leafKs;
+    }
+
+    /**
+     * The attack on a name-only chain check: a leaf signed by an attacker-controlled "CA" whose DN is copied from the
+     * trusted release certificate, bundled together with the (public) real release certificate. PKCS12 and the JDK
+     * only compare issuer/subject NAMES along a chain, never the signatures.
+     */
+    static Path generateForgedChainKeystore(Path dir, X509Certificate realTrusted, String leafAlias) throws Exception {
+        String forgedCaDname = realTrusted.getSubjectX500Principal().getName(
+                javax.security.auth.x500.X500Principal.RFC2253).replace(",", ", ").replace(",  ", ", ");
+        Path forged = generateCaIssuedKeystore(dir, "forged-ca-" + leafAlias, forgedCaDname, leafAlias, "Attacker Leaf");
+
+        KeyStore leafStore = KeyStore.getInstance("PKCS12");
+        try (InputStream in = Files.newInputStream(forged)) {
+            leafStore.load(in, STORE_PASSWORD.toCharArray());
+        }
+        Key leafKey = leafStore.getKey(leafAlias, STORE_PASSWORD.toCharArray());
+        Certificate attackerLeaf = leafStore.getCertificateChain(leafAlias)[0];
+        if (!((X509Certificate) attackerLeaf).getIssuerX500Principal().equals(realTrusted.getSubjectX500Principal())) {
+            throw new IllegalStateException("forged leaf must claim the trusted certificate as its issuer");
+        }
+
+        KeyStore attack = KeyStore.getInstance("PKCS12");
+        attack.load(null, null);
+        attack.setKeyEntry(leafAlias, leafKey, STORE_PASSWORD.toCharArray(), new Certificate[] {attackerLeaf, realTrusted});
+        Path out = dir.resolve("attack-" + leafAlias + ".p12");
+        try (OutputStream os = Files.newOutputStream(out)) {
+            attack.store(os, STORE_PASSWORD.toCharArray());
+        }
+        return out;
+    }
+
+    static X509Certificate certificateFile(Path pem) throws Exception {
+        try (InputStream in = Files.newInputStream(pem)) {
+            return (X509Certificate) CertificateFactory.getInstance("X.509").generateCertificate(in);
+        }
     }
 
     static X509Certificate certificate(Path keystore, String alias) throws Exception {

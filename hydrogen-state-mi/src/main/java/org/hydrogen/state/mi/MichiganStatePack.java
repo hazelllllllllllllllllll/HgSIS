@@ -4,7 +4,7 @@ import org.hydrogen.spi.CountDayAuditor;
 import org.hydrogen.spi.GraduationAuditor;
 import org.hydrogen.spi.StateCompliancePack;
 import org.hydrogen.spi.StudentFieldValidator;
-import org.hydrogen.state.mi.attendance.MichiganCountDayAuditor;
+import org.hydrogen.state.mi.attendance.MichiganCountDayAudit;
 import org.hydrogen.state.mi.grading.MichiganMmcAudit;
 
 /**
@@ -15,7 +15,7 @@ import org.hydrogen.state.mi.grading.MichiganMmcAudit;
 public abstract class MichiganStatePack implements StateCompliancePack {
 
     private final int schoolYearStart;
-    private final CountDayAuditor countDayAuditor = new MichiganCountDayAuditor();
+    private final CountDayAuditor countDayAuditor = new MichiganCountDayAudit();
     private final GraduationAuditor graduationAuditor = new MichiganMmcAudit();
     private final StudentFieldValidator studentFieldValidator = new MichiganStudentFieldValidator();
 

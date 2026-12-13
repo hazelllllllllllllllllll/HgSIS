@@ -29,7 +29,7 @@ import org.hydrogen.spi.attendance.CountDayReport.Summary;
  *
  * <p>Pure and stateless: a new evaluation context is created per call, so one instance is safe to share.
  */
-public final class MichiganCountDayAuditor implements CountDayAuditor {
+public final class MichiganCountDayAudit implements CountDayAuditor {
 
     private static final Set<String> INSTRUCTIONAL_DAY_TYPES = Set.of("instructional", "half_day", "count_day");
     private static final BigDecimal ZERO_FTE = new BigDecimal("0.00");
