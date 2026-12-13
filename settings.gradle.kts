@@ -23,4 +23,5 @@ include(
     "hydrogen-migrate",
     "hydrogen-webhooks",
     "hydrogen-loadtest",
+    "hydrogen-dr",
 )
