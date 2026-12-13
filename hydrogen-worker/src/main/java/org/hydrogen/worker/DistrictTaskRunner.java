@@ -39,6 +39,7 @@ public final class DistrictTaskRunner {
         Objects.requireNonNull(payload, "payload");
         Objects.requireNonNull(handler, "handler");
         TenantDescriptor tenant = registry.findBySlug(payload.districtSlug())
+                .filter(TenantDescriptor::isActive)
                 .orElseThrow(() -> new UnknownDistrictException(payload.districtSlug()));
         TenantContext.runAs(tenant, () -> {
             handler.handle(payload);

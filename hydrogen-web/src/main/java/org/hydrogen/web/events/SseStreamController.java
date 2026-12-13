@@ -164,7 +164,9 @@ public class SseStreamController {
             } catch (IOException clientGone) {
                 closeAndComplete();
             } catch (RuntimeException e) {
-                log.warn("Stream {} stopped after an error; the client will reconnect", channelKey, e);
+                if (!closed.get()) {
+                    log.warn("Stream {} stopped after an error; the client will reconnect", channelKey, e);
+                }
                 closeAndComplete();
             } finally {
                 close();
