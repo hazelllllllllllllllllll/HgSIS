@@ -33,12 +33,13 @@
 <div class="b3c-shell${privacyBlurred ? " is-privacy-blurred" : ""}" data-b3c-shell>
     <header class="frame-bar b3c-header">
         <button type="button" class="frame-menu-button" aria-expanded="false" aria-controls="frame-phone-menu" aria-label="Menu" data-frame-menu-button>
-            <svg class="b3c-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+            @template.layout.icon(name = "menu")
         </button>
         <a class="frame-bar__name b3c-brand" href="/home" title="${districtName}">${districtName}</a>
         <div class="frame-suite b3c-tools">
             <div class="b3c-quick" role="search">
                 <label class="visually-hidden b3c-sr-only" for="b3c-quick-jump">Jump to student, section, screen</label>
+                @template.layout.icon(name = "search", extraClass = "b3c-quick-icon")
                 <input id="b3c-quick-jump" class="b3c-quick-input" type="search" data-quick-jump
                        placeholder="Jump to student, section, screen…" autocomplete="off"
                        aria-keyshortcuts="Control+K Meta+K /">
@@ -48,16 +49,16 @@
                 @template.layout.csrf()
                 <input type="hidden" name="blur" value="${privacyBlurred ? "off" : "on"}">
                 <input type="hidden" name="next" value="${currentPath}">
-                <button type="submit" class="frame-suite__item b3c-tool" aria-pressed="${privacyBlurred ? "true" : "false"}">Privacy Blur: <span data-privacy-blur-state>${privacyBlurred ? "On" : "Off"}</span></button>
+                <button type="submit" class="frame-suite__item b3c-tool" aria-pressed="${privacyBlurred ? "true" : "false"}">@template.layout.icon(name = privacyBlurred ? "lock" : "visibility")Privacy Blur: <span data-privacy-blur-state>${privacyBlurred ? "On" : "Off"}</span></button>
             </form>
             @if(currentUser != null)
-                <span class="frame-suite__item b3c-user">${currentUser.displayName()}</span>
+                <span class="frame-suite__item b3c-user">@template.layout.icon(name = "person")${currentUser.displayName()}</span>
                 <form class="b3c-blur-form b3c-sign-out" method="post" action="/sign-out">
                     @template.layout.csrf()
-                    <button type="submit" class="frame-suite__item b3c-tool">Sign out</button>
+                    <button type="submit" class="frame-suite__item b3c-tool">@template.layout.icon(name = "logout")Sign out</button>
                 </form>
             @else
-                <span class="frame-suite__item b3c-user">Not signed in</span>
+                <span class="frame-suite__item b3c-user">@template.layout.icon(name = "person")Not signed in</span>
             @endif
         </div>
     </header>
@@ -81,10 +82,10 @@
                     <div class="frame-page-header__line">
                         <nav class="frame-history" aria-label="History">
                             <button type="button" class="frame-history__button frame-history__button--back" data-frame-history="back" aria-label="Back" title="Back" disabled>
-                                <svg class="b3c-icon frame-history__icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20 11H7.8l5.6-5.6L12 4l-8 8 8 8 1.4-1.4L7.8 13H20z"/></svg>
+                                @template.layout.icon(name = "arrow_back", extraClass = "frame-history__icon")
                             </button>
                             <button type="button" class="frame-history__button frame-history__button--forward" data-frame-history="forward" aria-label="Forward" title="Forward" disabled>
-                                <svg class="b3c-icon frame-history__icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 11h12.2l-5.6-5.6L12 4l8 8-8 8-1.4-1.4 5.6-5.6H4z"/></svg>
+                                @template.layout.icon(name = "arrow_forward", extraClass = "frame-history__icon")
                             </button>
                         </nav>
                         <nav class="frame-breadcrumb" aria-label="Breadcrumb">
@@ -123,7 +124,7 @@
                 <li>
                     <form method="post" action="/sign-out">
                         @template.layout.csrf()
-                        <button type="submit" class="frame-phone-menu__item">Sign out</button>
+                        <button type="submit" class="frame-phone-menu__item">@template.layout.icon(name = "logout")Sign out</button>
                     </form>
                 </li>
             </ul>

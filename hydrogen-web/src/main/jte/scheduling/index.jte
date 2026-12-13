@@ -57,7 +57,7 @@
             @template.students.problems(form = form)
 
             <div class="b3c-sec-head">
-                <span>Master Schedule</span>
+                <span>@template.layout.icon(name = "calendar_month")Master Schedule</span>
                 <span class="b3c-sec-meta">${schoolName}</span>
             </div>
 

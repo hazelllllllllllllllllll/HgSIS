@@ -81,7 +81,7 @@
 
             @if (canWrite)
                 <div class="b3c-sec-head" id="barcode-checkin">
-                    <span>Barcode Check-In / Tardy Scan</span>
+                    <span>@template.layout.icon(name = "qr_code_scanner")Barcode Check-In / Tardy Scan</span>
                     <span class="b3c-sec-meta">Locks current period with source = barcode and updates daily rollup</span>
                 </div>
                 <form method="post" action="/attendance/barcode" class="sx-form">

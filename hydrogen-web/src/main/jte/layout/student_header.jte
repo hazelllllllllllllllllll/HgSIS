@@ -12,7 +12,7 @@
 @param Content extraFlags = null
 <section class="b3c-strip" aria-label="Student">
     <div class="b3c-photo" aria-hidden="true">
-        <svg viewBox="0 0 24 24" focusable="false"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-7 8-7s8 3 8 7z"/></svg>
+        @template.layout.icon(name = "person", extraClass = "b3c-photo-icon")
     </div>
     <div class="b3c-strip-text">
         <h1 class="b3c-name"><span data-pii-blur>${displayName}</span>@if(generationCode != null) <span data-pii-blur>${generationCode}</span>@endif</h1>

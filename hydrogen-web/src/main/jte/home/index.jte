@@ -37,7 +37,7 @@
 
         @if(page.teacher() != null)
             <section id="teacher-now" aria-labelledby="teacher-now-title">
-                <div class="b3c-sec-head"><span id="teacher-now-title">My classes today</span><span class="b3c-sec-meta">${HomeLabels.dayState(page.teacher().state())}@if(!page.teacher().dayLabel().isEmpty()) · ${page.teacher().dayLabel()}@endif · ${page.teacher().date().toString()}</span></div>
+                <div class="b3c-sec-head"><span id="teacher-now-title">@template.layout.icon(name = "schedule")My classes today</span><span class="b3c-sec-meta">${HomeLabels.dayState(page.teacher().state())}@if(!page.teacher().dayLabel().isEmpty()) · ${page.teacher().dayLabel()}@endif · ${page.teacher().date().toString()}</span></div>
                 @if(page.teacher().isEmpty())
                     <p class="b3c-note">You have no classes today.</p>
                 @else
@@ -56,7 +56,7 @@
                                     <td><strong>${HomeLabels.slotState(slot.state())}</strong></td>
                                     <td class="b3c-num">${slot.rosterCount()}</td>
                                     <td>${HomeLabels.attendance(slot)}</td>
-                                    <td>@if(slot.attendanceHref() != null)<a class="sx-button" href="${slot.attendanceHref()}">@if(slot.attendanceSubmitted())Review attendance@else Take attendance@endif</a>@endif</td>
+                                    <td>@if(slot.attendanceHref() != null)<a class="sx-button" href="${slot.attendanceHref()}">@template.layout.icon(name = "fact_check")@if(slot.attendanceSubmitted())Review attendance@else Take attendance@endif</a>@endif</td>
                                 </tr>
                             @endfor
                         </tbody>
@@ -68,7 +68,7 @@
 
         @if(page.staff() != null)
             <section id="staff-today" aria-labelledby="staff-today-title">
-                <div class="b3c-sec-head"><span id="staff-today-title">Today at school</span><span class="b3c-sec-meta">@if(page.staff().districtWide())All schools@else@for (var name : page.staff().schoolNames())${name} @endfor@endif · ${page.staff().date().toString()}</span></div>
+                <div class="b3c-sec-head"><span id="staff-today-title">@template.layout.icon(name = "school")Today at school</span><span class="b3c-sec-meta">@if(page.staff().districtWide())All schools@else@for (var name : page.staff().schoolNames())${name} @endfor@endif · ${page.staff().date().toString()}</span></div>
                 <table class="b3c-table">
                     <caption class="b3c-sr-only">Today at school</caption>
                     <tbody>
@@ -104,7 +104,7 @@
         @endif
 
         <section id="todos" aria-labelledby="todos-title">
-            <div class="b3c-sec-head"><span id="todos-title">To do</span><span class="b3c-sec-meta">${page.todos().openCount()} open@if(page.todos().dismissedCount() > 0 && !page.showDismissed()) · <a class="sx-button sx-button-quiet" href="/home?showDismissed=true">Show ${page.todos().dismissedCount()} hidden</a>@endif@if(page.showDismissed()) · <a class="sx-button sx-button-quiet" href="/home">Hide dismissed</a>@endif</span></div>
+            <div class="b3c-sec-head"><span id="todos-title">@template.layout.icon(name = "task_alt")To do</span><span class="b3c-sec-meta">${page.todos().openCount()} open@if(page.todos().dismissedCount() > 0 && !page.showDismissed()) · <a class="sx-button sx-button-quiet" href="/home?showDismissed=true">Show ${page.todos().dismissedCount()} hidden</a>@endif@if(page.showDismissed()) · <a class="sx-button sx-button-quiet" href="/home">Hide dismissed</a>@endif</span></div>
             @if(!page.hasTodos())
                 <p class="b3c-note">Nothing needs your attention right now.</p>
             @else

@@ -4,6 +4,7 @@
    this origin: nothing here reaches the network. */
 @import url("ui/fonts.css");
 @import url("ui/tokens.css");
+@import url("ui/icons.css");
 @import url("ui/base.css");
 @import url("ui/components.css");
 @import url("ui/controls.css");
@@ -99,21 +100,66 @@
   transform: translateY(0);
 }
 
-/* Inline drawings (menu, back, forward): the icon font is not shipped, so the shell draws these itself. */
-.b3c-icon {
-  width: var(--icon-20);
-  height: var(--icon-20);
-  fill: currentColor;
+/* Icons drawn by ui/icons.css using L24 Icons and Segoe UI Symbol L24. */
+.frame-menu-button .icon {
+  font-size: var(--icon-20);
 }
 
-.frame-history__button .b3c-icon {
-  width: var(--icon-18);
-  height: var(--icon-18);
+.frame-bar .b3c-tool .icon,
+.b3c-header .b3c-tool .icon,
+.b3c-user .icon,
+.frame-phone-menu__item .icon {
+  font-size: var(--icon-16);
+  margin-right: var(--space-1);
 }
 
-.frame-history__button--forward .b3c-icon {
-  width: var(--icon-16);
-  height: var(--icon-16);
+.b3c-quick-icon {
+  position: absolute;
+  left: calc(var(--space-2) + 0.45rem);
+  top: 50%;
+  transform: translateY(-50%);
+  font-size: var(--icon-16);
+  color: var(--ui-blue-tint);
+  pointer-events: none;
+}
+
+.frame-quick-launch .frame-menu-item,
+.frame-quick-launch .b3c-tab,
+.frame-phone-menu .frame-menu-item,
+.frame-phone-menu .b3c-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+}
+
+.frame-quick-launch .frame-menu-item .icon,
+.frame-quick-launch .b3c-tab .icon {
+  font-size: var(--icon-18);
+  color: var(--ui-quiet);
+}
+
+.frame-quick-launch .b3c-tab.is-active .icon,
+.frame-quick-launch .b3c-tab[aria-current="page"] .icon,
+.frame-phone-menu .b3c-tab.is-active .icon {
+  color: var(--accent-link);
+}
+
+.b3c-primary .icon,
+.sx-button .icon,
+.app-button .icon,
+.b3c-sec-head .icon,
+.b3c-act-link .icon,
+.b3c-tree-item .icon,
+.dev-sign-in__heading .icon,
+.dev-sign-in__role .icon {
+  font-size: var(--icon-18);
+  margin-right: var(--space-1);
+}
+
+.b3c-sec-head > span:first-child {
+  display: inline-flex;
+  align-items: center;
 }
 
 .b3c-shell {
@@ -272,7 +318,7 @@
   max-width: 100%;
   height: 22px;
   margin: 0;
-  padding: 0 3.25rem 0 var(--space-2);
+  padding: 0 3.25rem 0 1.75rem;
   border: 1px solid var(--ui-on-color-line);
   border-radius: 0;
   background: var(--accent-dark);
@@ -575,12 +621,12 @@ a.b3c-act-link:hover {
   margin: 0 0 var(--space-4);
 }
 
-/* A 4:5 portrait frame with a quiet silhouette when there is no photo. */
+/* A 4:5 portrait frame with a quiet l24-ui person glyph when there is no photo. */
 .b3c-photo {
   width: 3.5rem;
   aspect-ratio: 4 / 5;
   display: flex;
-  align-items: flex-end;
+  align-items: center;
   justify-content: center;
   overflow: hidden;
   border: 1px solid var(--ui-box-border);
@@ -588,10 +634,9 @@ a.b3c-act-link:hover {
   background: var(--ui-page-alt);
 }
 
-.b3c-photo svg {
-  width: 80%;
-  height: 80%;
-  fill: var(--ui-control-border);
+.b3c-photo-icon {
+  font-size: 2.35rem;
+  color: var(--ui-control-border);
 }
 
 .b3c-strip-text {

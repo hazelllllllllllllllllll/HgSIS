@@ -1,0 +1,14 @@
+E900 accessibility
+E901 category
+E902 cloud_off
+E903 extension
+E904 fullscreen_exit
+E905 link_off
+E906 minus
+E907 money_off
+E908 plus
+E909 psychology
+E90A qr_code_scanner
+E90B smart_toy
+E90C speed
+E90D tune

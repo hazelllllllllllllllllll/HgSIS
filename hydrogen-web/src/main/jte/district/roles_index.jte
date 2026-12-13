@@ -42,7 +42,7 @@
         @if (notice != null)
             <p class="b3c-flag" role="status">${notice}</p>
         @endif
-        <div class="b3c-sec-head"><span>Roles</span><span class="b3c-sec-meta">${districtName}</span></div>
+        <div class="b3c-sec-head"><span>@template.layout.icon(name = "admin_panel_settings")Roles</span><span class="b3c-sec-meta">${districtName}</span></div>
         <table class="b3c-table">
             <caption class="b3c-sr-only">Roles in this district</caption>
             <thead>
@@ -63,7 +63,7 @@
             </tbody>
         </table>
         @if (mayEdit)
-            <div class="b3c-sec-head" id="new-role"><span>New role</span><span class="b3c-sec-meta">Starts with the permissions you tick</span></div>
+            <div class="b3c-sec-head" id="new-role"><span>@template.layout.icon(name = "add")New role</span><span class="b3c-sec-meta">Starts with the permissions you tick</span></div>
             <form method="post" action="/district/roles">
                 @template.layout.csrf()
                 <table class="b3c-table">

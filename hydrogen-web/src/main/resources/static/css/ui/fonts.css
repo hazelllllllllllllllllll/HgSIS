@@ -43,3 +43,20 @@
   font-display: swap;
   src: url("../fonts/selawik-700.woff2") format("woff2");
 }
+
+/* The icons from l24-ui, drawn by ui/icons.css: L24 Icons first, then the licensed Segoe UI Symbol subset. */
+@font-face {
+  font-family: "L24 Icons";
+  font-style: normal;
+  font-weight: 400;
+  font-display: block;
+  src: url("../fonts/l24-icons.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Segoe UI Symbol L24";
+  font-style: normal;
+  font-weight: 400;
+  font-display: block;
+  src: url("../fonts/segoe-ui-symbol-icons.woff2") format("woff2");
+}

@@ -31,7 +31,7 @@
                     <label class="app-field__label" for="sx-q">Search students</label>
                     <input id="sx-q" class="app-field__input" type="search" name="q" value="${query.text()}" placeholder="Name, student number, or grade=10;school=canton" autocomplete="off">
                 </div>
-                <button type="submit" class="app-button app-button--standard"><span class="app-button__label">Search</span></button>
+                <button type="submit" class="app-button app-button--standard">@template.layout.icon(name = "search")<span class="app-button__label">Search</span></button>
             </form>
         </div>
         <details class="sx-help">
@@ -88,9 +88,9 @@
     `,
     rail = @`
         @if(canEdit)
-            <a class="b3c-primary sx-rail-primary" href="/students/new">New Student</a>
+            <a class="b3c-primary sx-rail-primary" href="/students/new">@template.layout.icon(name = "person_add")New Student</a>
         @else
-            <button type="button" class="b3c-primary" disabled>New Student</button>
+            <button type="button" class="b3c-primary" disabled>@template.layout.icon(name = "person_add")New Student</button>
             <p class="sx-hint">Sign in to add students.</p>
         @endif
         <h2 class="b3c-act-head">Search</h2>

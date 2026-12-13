@@ -85,10 +85,10 @@
                     <label class="h-auth-field"><span>Email address</span>
                         <input type="email" name="email" autocomplete="username" required>
                     </label>
-                    <button type="submit" class="b3c-primary">Email me a code</button>
+                    <button type="submit" class="b3c-primary">@template.layout.icon(name = "mail")Email me a code</button>
                 </form>
                 <details class="h-auth-more">
-                    <summary>Emergency administrator sign-in</summary>
+                    <summary>@template.layout.icon(name = "lock")Emergency administrator sign-in</summary>
                     <form method="post" action="/sign-in/break-glass">
                         @if(page.csrf() != null)<input type="hidden" name="${page.csrf().parameterName()}" value="${page.csrf().token()}">@endif
                         <label class="h-auth-field"><span>Email address</span>
@@ -102,7 +102,7 @@
                 </details>
                 @if(page.hasDevSignIn())
                     <section class="dev-sign-in" aria-label="Development sign-in">
-                        <h2 class="dev-sign-in__heading">Development sign-in</h2>
+                        <h2 class="dev-sign-in__heading">@template.layout.icon(name = "login")Development sign-in</h2>
                         <div class="dev-sign-in__roles">
                             @for(var option : page.devOptions())
                                 <form method="post" action="${page.devSignInPath()}">

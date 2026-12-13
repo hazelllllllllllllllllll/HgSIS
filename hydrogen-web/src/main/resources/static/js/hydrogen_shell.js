@@ -99,4 +99,27 @@
     back.disabled = false;
     back.addEventListener('click', function () { window.history.back(); });
   }
+
+  /* ---- Programmatic l24-ui icons (mirrors l24-ui/app/assets/javascripts/icons.js) ---- */
+
+  var ICON_STACKS = ['person_add', 'person_remove'];
+
+  function setIcon(span, name) {
+    span.dataset.icon = name;
+    if (ICON_STACKS.indexOf(name) !== -1) {
+      span.dataset.stack = 'true';
+    } else {
+      delete span.dataset.stack;
+    }
+    return span;
+  }
+
+  function makeIcon(name, className) {
+    var span = document.createElement('span');
+    span.className = className ? 'icon ' + className : 'icon';
+    span.setAttribute('aria-hidden', 'true');
+    return setIcon(span, name);
+  }
+
+  window.L24Icon = { STACKS: ICON_STACKS, make: makeIcon, set: setIcon };
 })();

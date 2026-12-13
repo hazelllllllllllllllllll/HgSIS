@@ -318,6 +318,14 @@ class B3cShellAndCopyHygieneTest {
             assertThat(font.statusCode()).as(weight).isEqualTo(200);
             assertThat(font.body()).as(weight).isEqualTo(Files.readAllBytes(STATIC.resolve("css/fonts/selawik-" + weight + ".woff2")));
         }
+        for (String iconFont : List.of("l24-icons.woff2", "segoe-ui-symbol-icons.woff2")) {
+            HttpResponse<byte[]> font = HttpClient.newHttpClient().send(
+                    HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/css/fonts/" + iconFont))
+                            .header("X-Forwarded-Host", "district-a.test").build(),
+                    HttpResponse.BodyHandlers.ofByteArray());
+            assertThat(font.statusCode()).as(iconFont).isEqualTo(200);
+            assertThat(font.body()).as(iconFont).isEqualTo(Files.readAllBytes(STATIC.resolve("css/fonts/" + iconFont)));
+        }
     }
 
     @Test
@@ -333,6 +341,11 @@ class B3cShellAndCopyHygieneTest {
             assertThat(fonts).containsPattern("font-family: \"Selawik\";\\s+font-style: normal;\\s+font-weight: " + weight + ";");
             assertThat(fonts).contains("url(\"../fonts/selawik-" + weight + ".woff2\")");
         }
+        assertThat(fonts)
+                .contains("font-family: \"L24 Icons\";")
+                .contains("url(\"../fonts/l24-icons.woff2\")")
+                .contains("font-family: \"Segoe UI Symbol L24\";")
+                .contains("url(\"../fonts/segoe-ui-symbol-icons.woff2\")");
         assertThat(read(STATIC.resolve("css/fonts/Selawik-LICENSE.txt"))).contains("SIL Open Font License, Version 1.1");
 
         assertThat(b3c).contains("font-variant-numeric: tabular-nums");
@@ -358,7 +371,9 @@ class B3cShellAndCopyHygieneTest {
                 assertThat(file.getParent().resolve(url.group(1)).normalize()).as(file + " -> " + url.group(1)).isRegularFile();
             }
         }
-        assertThat(importsOf(b3c)).contains("ui/fonts.css", "ui/tokens.css", "ui/frame.css", "ui/sis.css");
+        assertThat(importsOf(b3c)).contains("ui/fonts.css", "ui/tokens.css", "ui/icons.css", "ui/frame.css", "ui/sis.css");
+        assertThat(read(Path.of("src/main/jte/layout/b3c_shell.jte"))).doesNotContain("<svg");
+        assertThat(read(Path.of("src/main/jte/layout/student_header.jte"))).doesNotContain("<svg");
     }
 
     @Test
