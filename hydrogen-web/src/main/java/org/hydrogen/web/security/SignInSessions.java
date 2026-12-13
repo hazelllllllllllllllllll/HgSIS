@@ -16,8 +16,9 @@ import org.springframework.security.web.context.SecurityContextRepository;
 
 /**
  * The two session states sign-in moves through: a {@link PendingSignIn} (first factor proved, second still owed),
- * then a finished {@link AuthUser}. Both changes get a new session id, so an id fixed before sign-in is useless
- * after it.
+ * then a finished {@link AuthUser}. Both changes get a new session id and drop the CSRF token, so neither an id nor
+ * a token planted before sign-in is any use after it (the OIDC path gets the same from Spring Security's session
+ * strategies).
  */
 public final class SignInSessions {
 
@@ -41,6 +42,7 @@ public final class SignInSessions {
     public void complete(HttpServletRequest request, HttpServletResponse response, AuthUser user) {
         HttpSession session = request.getSession(true);
         session.removeAttribute(PENDING_ATTRIBUTE);
+        session.removeAttribute(SessionCsrfTokenRepository.ATTRIBUTE);
         request.changeSessionId();
         SecurityContext context = holder.createEmptyContext();
         context.setAuthentication(new HydrogenAuthentication(user));
@@ -53,7 +55,9 @@ public final class SignInSessions {
         SecurityContext empty = holder.createEmptyContext();
         holder.setContext(empty);
         contexts.saveContext(empty, request, response);
-        request.getSession(true).setAttribute(PENDING_ATTRIBUTE, pending);
+        HttpSession session = request.getSession(true);
+        session.setAttribute(PENDING_ATTRIBUTE, pending);
+        session.removeAttribute(SessionCsrfTokenRepository.ATTRIBUTE);
         request.changeSessionId();
     }
 

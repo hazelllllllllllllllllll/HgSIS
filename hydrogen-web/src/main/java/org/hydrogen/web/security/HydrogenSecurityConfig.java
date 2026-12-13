@@ -1,5 +1,6 @@
 package org.hydrogen.web.security;
 
+import jakarta.servlet.DispatcherType;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.time.Clock;
@@ -103,6 +104,10 @@ public class HydrogenSecurityConfig {
                         .frameOptions(f -> f.deny())
                         .referrerPolicy(r -> r.policy(ReferrerPolicyHeaderWriter.ReferrerPolicy.SAME_ORIGIN)))
                 .authorizeHttpRequests(a -> a
+                        // An ASYNC dispatch continues a request already authorized on its REQUEST dispatch (an SSE
+                        // stream finishing); district routing binds no district on it, so the session cannot be
+                        // read there. ERROR dispatches render the error page for a request already decided.
+                        .dispatcherTypeMatchers(DispatcherType.ASYNC, DispatcherType.ERROR).permitAll()
                         .requestMatchers("/sign-in", "/sign-in/**", "/css/**", "/js/**", "/healthz", "/favicon.ico", "/error")
                         .permitAll()
                         .anyRequest().authenticated())

@@ -106,8 +106,15 @@ import tools.jackson.databind.json.JsonMapper;
             "spring.main.banner-mode=off",
             "hydrogen.auth.otp.max-per-email=5",
             "hydrogen.auth.otp.max-per-ip=8",
-            "hydrogen.auth.session.secure-cookie=false"
+            "hydrogen.auth.session.secure-cookie=false",
+            "hydrogen.sse.timeout-seconds=1",
+            "hydrogen.sse.heartbeat-seconds=1",
+            // Unlike the M0a tests, Boot's own security and OAuth2-client auto-configuration stay on, as in the
+            // assembled application, to show they back off next to HydrogenSecurityConfig. Only JDBC sessions stay
+            // off: this test's ops pool is a DataSource bean, which the application does not have.
+            "spring.autoconfigure.exclude=org.springframework.boot.session.jdbc.autoconfigure.JdbcSessionAutoConfiguration"
         })
+@org.junit.jupiter.api.extension.ExtendWith(org.springframework.boot.test.system.OutputCaptureExtension.class)
 class AuthAndSessionSecurityTest {
 
     private static final String DB_A = "district_a";
@@ -527,6 +534,25 @@ class AuthAndSessionSecurityTest {
         assertThat(browser.postWithoutToken("/sign-in/email", Map.of("email", "dana@a.test")).statusCode()).isEqualTo(403);
     }
 
+    // ---- async dispatch ----------------------------------------------------------------------------------
+
+    @Test
+    void aSignedInEventStreamRunsToItsEndWithoutTheAsyncDispatchBeingRefused(
+            org.springframework.boot.test.system.CapturedOutput output) throws Exception {
+        Browser browser = signedInWithEmailCode("district-a.test", "198.51.100.19", "dana@a.test");
+        assertThat(new Browser("district-a.test", "198.51.100.19").get("/events/stream?channel=t").statusCode())
+                .as("anonymous").isEqualTo(302);
+
+        HttpResponse<String> stream = browser.send(browser.base("/events/stream?channel=roster")
+                .header("Accept", "text/event-stream").GET());
+
+        assertThat(stream.statusCode()).isEqualTo(200);
+        assertThat(stream.body()).contains(": keep-alive");
+        Thread.sleep(500); // the completion dispatch runs after the body ends
+        assertThat(output.getAll()).doesNotContain("AccessDeniedException").doesNotContain("Cannot call sendRedirect")
+                .doesNotContain("Unable to handle the Spring Security Exception");
+    }
+
     // ---- sessions --------------------------------------------------------------------------------------
 
     @Test
@@ -795,7 +821,7 @@ class AuthAndSessionSecurityTest {
             return get("/login/oauth2/code/" + registrationId + "?code=" + encode(code) + "&state=" + encode(authorize.get("state")));
         }
 
-        private HttpRequest.Builder base(String path) {
+        HttpRequest.Builder base(String path) {
             HttpRequest.Builder builder = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path))
                     .header("X-Forwarded-Host", host)
                     .header("X-Forwarded-For", ip);
@@ -807,7 +833,7 @@ class AuthAndSessionSecurityTest {
             return builder;
         }
 
-        private HttpResponse<String> send(HttpRequest.Builder request) throws Exception {
+        HttpResponse<String> send(HttpRequest.Builder request) throws Exception {
             HttpResponse<String> response = http.send(request.build(), HttpResponse.BodyHandlers.ofString());
             for (String setCookie : response.headers().allValues("Set-Cookie")) {
                 String pair = setCookie.split(";", 2)[0];
@@ -964,7 +990,8 @@ class AuthAndSessionSecurityTest {
     @EnableAutoConfiguration(excludeName = "org.springframework.boot.jdbc.autoconfigure.DataSourceAutoConfiguration")
     @Import({HydrogenSecurityConfig.class, HydrogenSessionConfig.class, SignInController.class,
             SmokeStudentController.class, SmokeStudentRepository.class, PrivacyBlurController.class, PrivacyBlurFilter.class,
-            AccessLogWebConfig.class, AccessLogRepository.class})
+            AccessLogWebConfig.class, AccessLogRepository.class,
+            org.hydrogen.web.events.SseStreamController.class, org.hydrogen.web.events.LiveEventPublisher.class})
     static class TestApp {
 
         @Bean(destroyMethod = "close")
