@@ -21,7 +21,7 @@ The evaluator is pure. Apply a `ROTATE` decision with one atomic compare-and-set
 | Class | Job |
 |---|---|
 | `WebhookUrlGuard` | HTTPS, no userinfo or fragment, port 443 unless allowlisted, every A/AAAA answer public. |
-| `WebhookSigner` | `X-Hydrogen-Timestamp` and `X-Hydrogen-Signature-256: sha256=<hex>` over `"<ts>.<raw body>"`. |
+| `WebhookSigner` | `X-Hydrogen-Timestamp`, plus `X-Hydrogen-Signature` and `X-Hydrogen-Signature-256` with the same `sha256=<hex>` over `"<ts>.<raw body>"`. |
 | `HttpWebhookDispatcher` | One signed POST over a connection pinned to the vetted IP: strict HTTP/1.1, no redirects, no proxy, 16 KB response cap, hard total deadline over DNS, connect, TLS and the exchange. |
 | `RetryBackoffPolicy` | Six attempts, 30s to 1h backoff, bounded `Retry-After`, dead-letter rules. |
 
@@ -29,6 +29,13 @@ Call `WebhookUrlGuard.validate` when the endpoint is saved. The dispatcher valid
 send and then connects only to the addresses that validation approved, as the Rails `DeliverJob` does with
 `http.ipaddr = resolved_ip`. It never resolves the hostname a second time. TLS is layered over that pinned socket,
 sends the hostname as SNI and verifies the certificate against it (TLS 1.2 or later only).
+
+### Signatures
+
+Every delivery carries both `X-Hydrogen-Signature` (the deployed Rails/5b contract) and `X-Hydrogen-Signature-256`,
+with the identical `sha256=<lowercase hex>` value of `HMAC-SHA256(key, "<X-Hydrogen-Timestamp>.<raw body bytes>")`.
+The key is the UTF-8 bytes of the **full** `whsec_...` string, prefix included. It is not base64-decoded.
+Receivers must verify against the exact bytes received.
 
 ### Deployment requirements
 

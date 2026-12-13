@@ -285,6 +285,16 @@ class WebhookSsrfAndSigningTest {
                     .isEqualTo(independentMac("whsec_unit-test-secret-0123456789abcdef", signed.timestamp(), BODY));
             assertThat(WebhookSigner.HEADER_TIMESTAMP).isEqualTo("X-Hydrogen-Timestamp");
             assertThat(WebhookSigner.HEADER_SIGNATURE).isEqualTo("X-Hydrogen-Signature-256");
+            // The deployed Rails/5b contract name, sent alongside with the identical value.
+            assertThat(WebhookSigner.HEADER_SIGNATURE_5B).isEqualTo("X-Hydrogen-Signature");
+        }
+
+        @Test
+        void theKeyIsTheFullWhsecStringsUtf8BytesNotABase64DecodedValue() throws Exception {
+            // A Rails-generated secret: "whsec_" + SecureRandom.hex(24). Rails signs with the whole string as the key.
+            String railsSecret = "whsec_" + "0123456789abcdef".repeat(3);
+            var signed = WebhookSigner.sign(SigningSecret.of(railsSecret), NOW.getEpochSecond(), BODY);
+            assertThat(signed.signature()).isEqualTo(independentMac(railsSecret, signed.timestamp(), BODY));
         }
 
         @Test
@@ -587,18 +597,22 @@ class WebhookSsrfAndSigningTest {
             assertThat(request.body()).isEqualTo(body.getBytes(StandardCharsets.UTF_8));
             String timestamp = Long.toString(NOW.getEpochSecond());
             assertThat(request.headers().get("X-Hydrogen-Timestamp")).isEqualTo(timestamp);
-            assertThat(request.headers().get("X-Hydrogen-Signature-256"))
-                    .matches("sha256=[0-9a-f]{64}")
-                    .isEqualTo(expectedSignature("whsec_unit-test-secret-0123456789abcdef", timestamp, body));
+            String expected = expectedSignature("whsec_unit-test-secret-0123456789abcdef", timestamp, body);
+            assertThat(request.headers().get("X-Hydrogen-Signature-256")).matches("sha256=[0-9a-f]{64}")
+                    .isEqualTo(expected);
+            // The Rails/5b header name that deployed receivers already verify, with the identical value.
+            assertThat(request.headers().get("X-Hydrogen-Signature")).isEqualTo(expected);
             assertThat(request.headers().get("X-Hydrogen-Event")).isEqualTo("student.updated");
             assertThat(request.headers().get("X-Hydrogen-Delivery")).isEqualTo("dlv_0001");
             assertThat(request.headers().get("Content-Type")).isEqualTo("application/json");
             assertThat(request.headers().get("User-Agent")).isEqualTo("Hydrogen-Webhooks/1");
             assertThat(request.headers()).doesNotContainKeys("Authorization", "Cookie", "Proxy-Authorization");
             // A receiver following the docs accepts it.
-            assertThat(WebhookSigner.verify(SECRET, request.headers().get("X-Hydrogen-Timestamp"),
-                    request.headers().get("X-Hydrogen-Signature-256"), request.body(), NOW, WebhookSigner.DEFAULT_TOLERANCE))
-                    .isEqualTo(Verification.VALID);
+            for (String header : new String[] {"X-Hydrogen-Signature-256", "X-Hydrogen-Signature"}) {
+                assertThat(WebhookSigner.verify(SECRET, request.headers().get("X-Hydrogen-Timestamp"),
+                        request.headers().get(header), request.body(), NOW, WebhookSigner.DEFAULT_TOLERANCE))
+                        .as(header).isEqualTo(Verification.VALID);
+            }
         }
 
         private String expectedSignature(String secret, String timestamp, String body) throws Exception {

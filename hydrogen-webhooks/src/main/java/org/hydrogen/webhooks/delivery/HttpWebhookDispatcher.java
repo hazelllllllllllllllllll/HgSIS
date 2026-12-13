@@ -142,6 +142,7 @@ public final class HttpWebhookDispatcher implements AutoCloseable {
             headers.add(new String[] {HEADER_EVENT, webhook.eventName()});
             headers.add(new String[] {HEADER_DELIVERY, webhook.deliveryId()});
             headers.add(new String[] {WebhookSigner.HEADER_TIMESTAMP, signed.timestamp()});
+            headers.add(new String[] {WebhookSigner.HEADER_SIGNATURE_5B, signed.signature()});
             headers.add(new String[] {WebhookSigner.HEADER_SIGNATURE, signed.signature()});
             byte[] request = Http11Exchange.requestBytes(requestTarget(target), hostHeader(target, tls), headers, body);
             Http11Exchange.Response response = client.execute(target, tls, request, config.connectTimeout(),

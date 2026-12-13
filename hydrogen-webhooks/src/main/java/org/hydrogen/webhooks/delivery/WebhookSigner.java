@@ -14,8 +14,10 @@ import javax.crypto.spec.SecretKeySpec;
 /**
  * Signs and verifies webhook deliveries.
  *
- * <p>{@code X-Hydrogen-Timestamp} is epoch seconds; {@code X-Hydrogen-Signature-256} is
- * {@code sha256=<lowercase hex>} of {@code HMAC-SHA256(secret, "<timestamp>.<raw body bytes>")}. Receivers must
+ * <p>{@code X-Hydrogen-Timestamp} is epoch seconds; {@code X-Hydrogen-Signature-256} and the Rails/5b
+ * {@code X-Hydrogen-Signature} both carry {@code sha256=<lowercase hex>} of
+ * {@code HMAC-SHA256(secret, "<timestamp>.<raw body bytes>")}. The HMAC key is the UTF-8 bytes of the full
+ * {@code whsec_...} string, exactly as Rails' {@code OpenSSL::HMAC.hexdigest} uses it; it is not base64-decoded. Receivers must
  * verify against the exact bytes received, not a re-serialised form. Verification is constant-time on the MAC and
  * rejects timestamps outside a symmetric replay window.
  */
@@ -23,6 +25,11 @@ public final class WebhookSigner {
 
     public static final String HEADER_TIMESTAMP = "X-Hydrogen-Timestamp";
     public static final String HEADER_SIGNATURE = "X-Hydrogen-Signature-256";
+    /**
+     * The header name of the deployed Rails/5b contract. The dispatcher sends it alongside {@link #HEADER_SIGNATURE}
+     * with the identical {@code sha256=<hex>} value, so existing receivers keep verifying after the cutover.
+     */
+    public static final String HEADER_SIGNATURE_5B = "X-Hydrogen-Signature";
     public static final String SIGNATURE_PREFIX = "sha256=";
     public static final Duration DEFAULT_TOLERANCE = Duration.ofSeconds(300);
 
