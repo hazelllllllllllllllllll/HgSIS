@@ -14,7 +14,7 @@
     privacyBlurred = privacyBlurred,
     currentPath = query.text().isEmpty() ? "/students" : "/students?q=" + java.net.URLEncoder.encode(query.text(), java.nio.charset.StandardCharsets.UTF_8),
     activeModule = "Students",
-    stepper = @``,
+    stepper = @`<span class="b3c-list-meta"><b>${results.total()}</b> students</span>`,
     tree = @`
         <ul class="b3c-tree-list">
             <li><span class="b3c-tree-item is-active" aria-current="page">Student List</span></li>
@@ -48,9 +48,9 @@
         @if(!query.ignored().isEmpty())
             <p class="sx-warn" role="status">Not understood, so left out of the search: @for(var ignored : query.ignored())<code>${ignored}</code> @endfor</p>
         @endif
-        <p class="admin-list__help" role="status" aria-live="polite">
-            @if(query.text().isEmpty())<span class="b3c-num">${results.total()}</span> students in ${districtName}.@else<span class="b3c-num">${results.total()}</span> students matching “${query.text()}”.@endif
-        </p>
+        @if(!query.text().isEmpty())
+            <p class="admin-list__help" role="status" aria-live="polite">Students matching “${query.text()}”.</p>
+        @endif
         <div class="admin-list">
         @if(results.rows().isEmpty())
             <p class="admin-list__empty b3c-note">No students match. Try fewer words, or <a class="sx-link" href="/students?q=status%3Dall">include students who have left</a>.</p>
