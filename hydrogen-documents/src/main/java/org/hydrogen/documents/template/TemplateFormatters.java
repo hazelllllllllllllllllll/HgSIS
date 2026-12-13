@@ -52,22 +52,21 @@ final class TemplateFormatters {
         if (gpa == null) {
             return "N/A";
         }
-        return formatMinScale(gpa, 3);
+        return gpa.setScale(3, RoundingMode.HALF_UP).toPlainString();
     }
 
     static String formatCredits(BigDecimal credits) {
         if (credits == null) {
             return "-";
         }
-        return formatMinScale(credits, 2);
+        return credits.setScale(2, RoundingMode.HALF_UP).toPlainString();
     }
 
     static String formatMinScale(BigDecimal value, int minScale) {
         if (value == null) {
             return "-";
         }
-        BigDecimal scaled = value.scale() >= minScale ? value : value.setScale(minScale, RoundingMode.HALF_UP);
-        return scaled.toPlainString();
+        return value.setScale(minScale, RoundingMode.HALF_UP).toPlainString();
     }
 
     static void appendMasthead(StringBuilder sb, DistrictHeader district) {

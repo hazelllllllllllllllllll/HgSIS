@@ -465,16 +465,16 @@ class PdfDocumentRendererTest {
         assertThat(escapedControls).isEqualTo("A\t\n\rB");
         assertThat(XmlEscaper.escape(null)).isEmpty();
 
-        // Extended Unicode outside CP1252 (Polish Łukasz, smart punctuation, zero-width space) + empty optional blocks
+        // Extended Unicode outside CP1252 (Polish, Vietnamese, Cyrillic, Nordic, curly apostrophe) + empty optional blocks
         TranscriptDocument minimalFreshman = new TranscriptDocument(
                 new DistrictHeader("Detroit Public Schools Community District", "82015", "Cass Technical High School", "00533"),
-                new StudentHeader("Łukasz\u200B", "Żółć‑Kowalski", null, "", "", "09", null, null),
+                new StudentHeader("Łukasz\u200B Иван", "Żółć-Nguyễn Ångström O\u2019Brien", null, "", "", "09", null, null),
                 true,
                 LocalDate.of(2026, 9, 15),
                 List.of(),
                 new TranscriptDocument.GpaSummary(
-                        null,
-                        null,
+                        new BigDecimal("3.4567"),
+                        new BigDecimal("4"),
                         new BigDecimal("0.00"),
                         new BigDecimal("0.00"),
                         0
@@ -489,9 +489,71 @@ class PdfDocumentRendererTest {
         String freshmanText = extractText(freshmanPdf);
         assertThat(freshmanText)
                 .contains("Cass Technical High School")
+                .contains("Łukasz")
+                .contains("Иван")
+                .contains("Żółć-Nguyễn")
+                .contains("Ångström")
+                .contains("O\u2019")
+                .contains("Brien")
+                .contains("3.457")
+                .contains("4.000")
+                .doesNotContain("#ukasz")
+                .doesNotContain("Nguy#n")
                 .contains("No high school credit entries recorded.")
-                .contains("N/A")
                 .contains("Registrar Signature:");
+
+        // Fail closed rather than silently corrupting unrepresentable scripts/emoji to '#'
+        TranscriptDocument unrepresentable = new TranscriptDocument(
+                new DistrictHeader("Detroit Public Schools Community District", "82015", "Cass Technical High School", "00533"),
+                new StudentHeader("Test 😀", "Student", null, "", "", "09", null, null),
+                true,
+                LocalDate.of(2026, 9, 15),
+                List.of(),
+                new TranscriptDocument.GpaSummary(null, null, BigDecimal.ZERO, BigDecimal.ZERO, 0),
+                null,
+                List.of(),
+                null
+        );
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> renderer.renderPdf(unrepresentable))
+                .isInstanceOf(DocumentRenderException.class)
+                .hasMessageContaining("Unrepresentable Unicode character");
+
+        // Reject custom DocumentTemplatePack declaring an unsupported renderClass instead of silently ignoring it
+        org.hydrogen.spi.DocumentTemplatePack unsupportedRenderClassPack = new org.hydrogen.spi.DocumentTemplatePack() {
+            @Override
+            public String packId() {
+                return "custom-unsupported-renderer";
+            }
+
+            @Override
+            public List<DocumentTemplate> templates() {
+                return List.of(new DocumentTemplate(
+                        DocumentKind.OFFICIAL_TRANSCRIPT,
+                        "com.example.CustomTranscriptTemplate",
+                        "/org/hydrogen/documents/css/official-transcript.css"));
+            }
+        };
+        org.assertj.core.api.Assertions.assertThatThrownBy(
+                        () -> new PdfDocumentRenderer(unsupportedRenderClassPack).renderPdf(minimalFreshman))
+                .isInstanceOf(DocumentRenderException.class)
+                .hasMessageContaining("Unsupported custom renderClass");
+
+        // Blocked resource listener captures denied SSRF attempts
+        java.util.List<String> blocked = new java.util.ArrayList<>();
+        PdfDocumentRenderer auditedRenderer = new PdfDocumentRenderer(new HydrogenDocumentTemplatePack(), blocked::add);
+        auditedRenderer.renderRawXhtmlForTesting(
+                "<html xmlns=\"http://www.w3.org/1999/xhtml\"><body><img src=\"http://169.254.169.254/latest/meta-data/\"/>OK</body></html>",
+                "Audit");
+        assertThat(blocked).anyMatch(uri -> uri.contains("169.254.169.254"));
+
+        // TabularReportDocument bounds maximum row count
+        java.util.List<List<String>> tooManyRows = java.util.Collections.nCopies(
+                TabularReportDocument.MAX_ROWS + 1, List.of("x"));
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> new TabularReportDocument(
+                        "Too Large", null, Instant.parse("2026-12-13T12:00:00Z"),
+                        new DistrictHeader("Lansing", "33020", "", ""), List.of("A"), tooManyRows))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("maximum");
 
         // TabularReportDocument with null cells and 0-row state
         TabularReportDocument withNullCells = new TabularReportDocument(

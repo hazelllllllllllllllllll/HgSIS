@@ -7,7 +7,6 @@ import com.openhtmltopdf.outputdevice.helper.ExternalResourceControlPriority;
 import com.openhtmltopdf.outputdevice.helper.ExternalResourceType;
 import com.openhtmltopdf.pdfboxout.PdfBoxRenderer;
 import com.openhtmltopdf.pdfboxout.PdfRendererBuilder;
-import com.openhtmltopdf.util.XRLog;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -21,10 +20,15 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.BiPredicate;
+import java.util.function.Consumer;
 import javax.xml.XMLConstants;
 import javax.xml.parsers.DocumentBuilder;
 import javax.xml.parsers.DocumentBuilderFactory;
 import javax.xml.parsers.ParserConfigurationException;
+import org.apache.fontbox.ttf.CmapLookup;
+import org.apache.fontbox.ttf.TTFParser;
+import org.apache.fontbox.ttf.TrueTypeFont;
+import org.apache.pdfbox.io.RandomAccessReadBuffer;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.pdmodel.PDDocumentInformation;
 import org.hydrogen.documents.template.IepPlanTemplate;
@@ -36,6 +40,8 @@ import org.hydrogen.spi.DocumentTemplatePack;
 import org.hydrogen.spi.DocumentTemplatePack.DocumentKind;
 import org.hydrogen.spi.DocumentTemplatePack.DocumentTemplate;
 import org.w3c.dom.Document;
+import org.w3c.dom.Node;
+import org.w3c.dom.NodeList;
 import org.xml.sax.ErrorHandler;
 import org.xml.sax.InputSource;
 import org.xml.sax.SAXException;
@@ -62,8 +68,12 @@ public final class PdfDocumentRenderer {
     private static final String METADATA_IDENTITY = "Hydrogen SIS";
     private static final String BASE_DOCUMENT_URI = "hydrogen://classpath/org/hydrogen/documents/";
     private static final String ACTIVE_PACK_CSS_URI = "hydrogen://pack/active.css";
-    private static final String CLASSPATH_URI_PREFIX = "hydrogen://classpath/org/hydrogen/documents/";
+    private static final String CLASSPATH_CSS_URI_PREFIX = "hydrogen://classpath/org/hydrogen/documents/css/";
+    private static final String CLASSPATH_FONTS_URI_PREFIX = "hydrogen://classpath/org/hydrogen/documents/fonts/";
     private static final String TABULAR_REPORT_CSS = "/org/hydrogen/documents/css/tabular-report.css";
+    private static final String EMBEDDED_FONT_RESOURCE = "/org/apache/pdfbox/resources/ttf/LiberationSans-Regular.ttf";
+    private static final byte[] EMBEDDED_FONT_BYTES = loadEmbeddedFontBytes();
+    private static final CmapLookup EMBEDDED_FONT_CMAP = loadEmbeddedFontCmap(EMBEDDED_FONT_BYTES);
     private static final int MAX_RESOURCE_BYTES = 512 * 1024;
 
     private static final Set<String> BLOCKED_PROTOCOLS = Set.of(
@@ -71,10 +81,6 @@ public final class PdfDocumentRenderer {
     );
 
     private static final HydrogenDocumentTemplatePack DEFAULT_PACK = new HydrogenDocumentTemplatePack();
-
-    static {
-        XRLog.setLoggingEnabled(false);
-    }
 
     private static final FSStream EMPTY_REFUSED_STREAM = new FSStream() {
         @Override
@@ -88,11 +94,6 @@ public final class PdfDocumentRenderer {
         }
     };
 
-    private static final FSStreamFactory REFUSED_STREAM_FACTORY = uri -> EMPTY_REFUSED_STREAM;
-
-    private static final BiPredicate<String, ExternalResourceType> INTERNAL_RESOURCE_GUARD =
-            (uri, type) -> isAllowedInternalUri(uri);
-
     private static final FSUriResolver FAIL_CLOSED_URI_RESOLVER = (baseUri, uri) -> {
         if (uri == null || uri.isBlank()) {
             return null;
@@ -101,16 +102,14 @@ public final class PdfDocumentRenderer {
         if (containsPathTraversalOrIllegalChars(trimmed)) {
             return null;
         }
-        if (ACTIVE_PACK_CSS_URI.equals(trimmed) || trimmed.startsWith(CLASSPATH_URI_PREFIX)) {
+        if (isAllowedInternalUri(trimmed)) {
             return trimmed;
-        }
-        if (trimmed.startsWith("/org/hydrogen/documents/")) {
-            return "hydrogen://classpath" + trimmed;
         }
         return null;
     };
 
     private final DocumentTemplatePack templatePack;
+    private final Consumer<String> blockedResourceListener;
     private final OfficialTranscriptTemplate officialTranscriptTemplate = new OfficialTranscriptTemplate();
     private final UnofficialTranscriptTemplate unofficialTranscriptTemplate = new UnofficialTranscriptTemplate();
     private final ReportCardTemplate reportCardTemplate = new ReportCardTemplate();
@@ -118,11 +117,16 @@ public final class PdfDocumentRenderer {
     private final TabularReportTemplate tabularReportTemplate = new TabularReportTemplate();
 
     public PdfDocumentRenderer() {
-        this(DEFAULT_PACK);
+        this(DEFAULT_PACK, uri -> {});
     }
 
     public PdfDocumentRenderer(DocumentTemplatePack templatePack) {
+        this(templatePack, uri -> {});
+    }
+
+    public PdfDocumentRenderer(DocumentTemplatePack templatePack, Consumer<String> blockedResourceListener) {
         this.templatePack = Objects.requireNonNull(templatePack, "templatePack");
+        this.blockedResourceListener = Objects.requireNonNull(blockedResourceListener, "blockedResourceListener");
     }
 
     public DocumentTemplatePack templatePack() {
@@ -206,25 +210,41 @@ public final class PdfDocumentRenderer {
 
     private byte[] renderXhtmlToPdf(String xhtml, String sanitizedTitle, byte[] activeCssBytes) {
         Document w3cDom = parseLockedDownXhtml(xhtml);
+        verifyAllVisibleCharactersRepresentable(w3cDom);
         ByteArrayOutputStream output = new ByteArrayOutputStream(16 * 1024);
+
+        BiPredicate<String, ExternalResourceType> resourceGuard = (uri, type) -> {
+            boolean allowed = isAllowedInternalUri(uri);
+            if (!allowed && uri != null && !uri.isBlank()) {
+                blockedResourceListener.accept(uri);
+            }
+            return allowed;
+        };
+        FSStreamFactory refusedFactory = uri -> {
+            if (uri != null && !uri.isBlank()) {
+                blockedResourceListener.accept(uri);
+            }
+            return EMPTY_REFUSED_STREAM;
+        };
 
         PdfRendererBuilder builder = new PdfRendererBuilder();
         builder.useFastMode();
         builder.withProducer(METADATA_IDENTITY);
+        registerEmbeddedUnicodeFonts(builder);
         builder.withDiagnosticConsumer(diagnostic -> {
-            // Suppress console log noise when malicious external resources are intentionally denied.
+            // Diagnostics handled via blockedResourceListener; avoid noisy stderr dumps.
         });
         builder.useExternalResourceAccessControl(
-                INTERNAL_RESOURCE_GUARD,
+                resourceGuard,
                 ExternalResourceControlPriority.RUN_BEFORE_RESOLVING_URI
         );
         builder.useExternalResourceAccessControl(
-                INTERNAL_RESOURCE_GUARD,
+                resourceGuard,
                 ExternalResourceControlPriority.RUN_AFTER_RESOLVING_URI
         );
         builder.useUriResolver(FAIL_CLOSED_URI_RESOLVER);
-        builder.useHttpStreamImplementation(REFUSED_STREAM_FACTORY);
-        builder.useProtocolsStreamImplementation(REFUSED_STREAM_FACTORY, BLOCKED_PROTOCOLS);
+        builder.useHttpStreamImplementation(refusedFactory);
+        builder.useProtocolsStreamImplementation(refusedFactory, BLOCKED_PROTOCOLS);
         builder.useProtocolsStreamImplementation(createHydrogenInternalStreamFactory(activeCssBytes), "hydrogen");
         builder.withW3cDocument(w3cDom, BASE_DOCUMENT_URI);
 
@@ -240,17 +260,25 @@ public final class PdfDocumentRenderer {
     }
 
     private byte[] resolveStylesheetBytes(DocumentKind kind) {
+        DocumentTemplate defaultTemplate = DEFAULT_PACK.templates().stream()
+                .filter(t -> t.kind() == kind)
+                .findFirst()
+                .orElseThrow(() -> new DocumentRenderException("No default template registered for " + kind));
+
         Optional<DocumentTemplate> custom = templatePack.templates().stream()
                 .filter(t -> t.kind() == kind)
                 .findFirst();
         if (custom.isPresent()) {
+            String declaredRenderClass = custom.get().renderClass();
+            if (!defaultTemplate.renderClass().equals(declaredRenderClass)) {
+                throw new DocumentRenderException(
+                        "Unsupported custom renderClass '" + declaredRenderClass + "' for " + kind
+                                + "; custom DocumentTemplatePacks currently override CSS stylesheets using "
+                                + defaultTemplate.renderClass());
+            }
             return loadVerifiedClasspathCss(templatePack.getClass(), custom.get().styleSheet());
         }
-        DocumentTemplate fallback = DEFAULT_PACK.templates().stream()
-                .filter(t -> t.kind() == kind)
-                .findFirst()
-                .orElseThrow(() -> new DocumentRenderException("No default template registered for " + kind));
-        return loadVerifiedClasspathCss(HydrogenDocumentTemplatePack.class, fallback.styleSheet());
+        return loadVerifiedClasspathCss(HydrogenDocumentTemplatePack.class, defaultTemplate.styleSheet());
     }
 
     private static byte[] loadVerifiedClasspathCss(Class<?> resourceOwner, String styleSheetPath) {
@@ -287,7 +315,7 @@ public final class PdfDocumentRenderer {
             if (ACTIVE_PACK_CSS_URI.equals(uri)) {
                 return byteArrayFsStream(activeCssBytes);
             }
-            if (uri.startsWith(CLASSPATH_URI_PREFIX)) {
+            if (uri.startsWith(CLASSPATH_CSS_URI_PREFIX) || uri.startsWith(CLASSPATH_FONTS_URI_PREFIX)) {
                 String classpathPath = uri.substring("hydrogen://classpath".length());
                 try (InputStream in = PdfDocumentRenderer.class.getResourceAsStream(classpathPath)) {
                     if (in == null) {
@@ -324,7 +352,98 @@ public final class PdfDocumentRenderer {
         if (containsPathTraversalOrIllegalChars(uri)) {
             return false;
         }
-        return ACTIVE_PACK_CSS_URI.equals(uri) || uri.startsWith(CLASSPATH_URI_PREFIX);
+        return ACTIVE_PACK_CSS_URI.equals(uri)
+                || uri.startsWith(CLASSPATH_CSS_URI_PREFIX)
+                || uri.startsWith(CLASSPATH_FONTS_URI_PREFIX);
+    }
+
+    private static void registerEmbeddedUnicodeFonts(PdfRendererBuilder builder) {
+        for (String family : new String[] {"Hydrogen Sans", "Liberation Sans"}) {
+            for (int weight : new int[] {400, 700}) {
+                for (PdfRendererBuilder.FontStyle style : new PdfRendererBuilder.FontStyle[] {
+                        PdfRendererBuilder.FontStyle.NORMAL, PdfRendererBuilder.FontStyle.ITALIC}) {
+                    builder.useFont(
+                            () -> new ByteArrayInputStream(EMBEDDED_FONT_BYTES),
+                            family,
+                            weight,
+                            style,
+                            true);
+                }
+            }
+        }
+    }
+
+    private static byte[] loadEmbeddedFontBytes() {
+        try (InputStream in = PdfDocumentRenderer.class.getResourceAsStream(EMBEDDED_FONT_RESOURCE)) {
+            if (in == null) {
+                throw new IllegalStateException("Bundled Unicode font not found: " + EMBEDDED_FONT_RESOURCE);
+            }
+            return in.readAllBytes();
+        } catch (IOException e) {
+            throw new IllegalStateException("Failed to load bundled Unicode font: " + EMBEDDED_FONT_RESOURCE, e);
+        }
+    }
+
+    private static CmapLookup loadEmbeddedFontCmap(byte[] fontBytes) {
+        try (TrueTypeFont ttf = new TTFParser().parse(new RandomAccessReadBuffer(fontBytes))) {
+            CmapLookup cmap = ttf.getUnicodeCmapLookup(false);
+            if (cmap == null) {
+                throw new IllegalStateException("Bundled Unicode font has no Unicode CMAP table");
+            }
+            return cmap;
+        } catch (IOException e) {
+            throw new IllegalStateException("Failed to parse bundled Unicode font CMAP", e);
+        }
+    }
+
+    /**
+     * Fails closed if any visible text character lacks a glyph in the embedded Unicode font,
+     * preventing silent replacement with '#' on official legal records.
+     */
+    private static void verifyAllVisibleCharactersRepresentable(Document dom) {
+        Node body = dom.getElementsByTagName("body").item(0);
+        if (body == null) {
+            return;
+        }
+        verifyNodeText(body);
+    }
+
+    private static void verifyNodeText(Node node) {
+        short type = node.getNodeType();
+        if (type == Node.TEXT_NODE || type == Node.CDATA_SECTION_NODE) {
+            String text = node.getNodeValue();
+            if (text != null) {
+                for (int i = 0; i < text.length(); ) {
+                    int cp = text.codePointAt(i);
+                    i += Character.charCount(cp);
+                    if (isIgnorableForGlyphCheck(cp)) {
+                        continue;
+                    }
+                    if (EMBEDDED_FONT_CMAP.getGlyphId(cp) == 0) {
+                        throw new DocumentRenderException(String.format(
+                                Locale.ROOT,
+                                "Unrepresentable Unicode character U+%04X in PDF document; cannot silently substitute '#'.",
+                                cp));
+                    }
+                }
+            }
+            return;
+        }
+        if ("style".equalsIgnoreCase(node.getLocalName()) || "script".equalsIgnoreCase(node.getLocalName())) {
+            return;
+        }
+        NodeList children = node.getChildNodes();
+        for (int i = 0; i < children.getLength(); i++) {
+            verifyNodeText(children.item(i));
+        }
+    }
+
+    private static boolean isIgnorableForGlyphCheck(int cp) {
+        if (Character.isWhitespace(cp) || cp == 0x00A0 || cp == 0x00AD) {
+            return true;
+        }
+        int charType = Character.getType(cp);
+        return charType == Character.CONTROL || charType == Character.FORMAT;
     }
 
     private static boolean containsPathTraversalOrIllegalChars(String value) {

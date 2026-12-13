@@ -3,21 +3,21 @@
     margin: 0.5in 0.5in 0.65in 0.5in;
     @bottom-left {
         content: "Confidential Education Record — FERPA / IDEA Protected";
-        font-family: Tahoma, Geneva, Verdana, "Liberation Sans", sans-serif;
+        font-family: "Hydrogen Sans", "Liberation Sans", sans-serif;
         font-size: 7.5pt;
         font-style: italic;
         color: #4a5568;
     }
     @bottom-right {
         content: "Page " counter(page) " of " counter(pages);
-        font-family: Tahoma, Geneva, Verdana, "Liberation Sans", sans-serif;
+        font-family: "Hydrogen Sans", "Liberation Sans", sans-serif;
         font-size: 8pt;
         color: #4a5568;
     }
 }
 
 body {
-    font-family: Tahoma, Geneva, Verdana, "Liberation Sans", sans-serif;
+    font-family: "Hydrogen Sans", "Liberation Sans", sans-serif;
     font-size: 8.5pt;
     line-height: 1.35;
     color: #1a202c;

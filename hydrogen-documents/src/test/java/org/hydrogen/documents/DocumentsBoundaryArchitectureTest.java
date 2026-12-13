@@ -76,6 +76,7 @@ class DocumentsBoundaryArchitectureTest {
                         "org.hydrogen.spi..",
                         "com.openhtmltopdf..",
                         "org.apache.pdfbox..",
+                        "org.apache.fontbox..",
                         "java..",
                         "javax.xml..",
                         "org.w3c.dom..",

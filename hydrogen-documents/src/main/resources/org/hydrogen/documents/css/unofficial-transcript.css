@@ -3,27 +3,27 @@
     margin: 0.5in 0.5in 0.65in 0.5in;
     @top-right {
         content: "UNOFFICIAL COPY — NOT FOR OFFICIAL TRANSFER";
-        font-family: Tahoma, Geneva, Verdana, "Liberation Sans", sans-serif;
+        font-family: "Hydrogen Sans", "Liberation Sans", sans-serif;
         font-size: 7.5pt;
         font-weight: bold;
         color: #744210;
     }
     @bottom-left {
         content: "Hydrogen SIS — Unofficial Student Reference Copy";
-        font-family: Tahoma, Geneva, Verdana, "Liberation Sans", sans-serif;
+        font-family: "Hydrogen Sans", "Liberation Sans", sans-serif;
         font-size: 7.5pt;
         color: #4a5568;
     }
     @bottom-right {
         content: "Page " counter(page) " of " counter(pages);
-        font-family: Tahoma, Geneva, Verdana, "Liberation Sans", sans-serif;
+        font-family: "Hydrogen Sans", "Liberation Sans", sans-serif;
         font-size: 8pt;
         color: #4a5568;
     }
 }
 
 body {
-    font-family: Tahoma, Geneva, Verdana, "Liberation Sans", sans-serif;
+    font-family: "Hydrogen Sans", "Liberation Sans", sans-serif;
     font-size: 8.5pt;
     line-height: 1.35;
     color: #1a202c;

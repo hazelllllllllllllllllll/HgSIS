@@ -32,6 +32,8 @@ class DocumentTemplatePackSpiTest {
             "consolas",
             "times new roman",
             "arial",
+            "tahoma",
+            "verdana",
             "microsoft"
     );
 
@@ -84,7 +86,7 @@ class DocumentTemplatePackSpiTest {
                 .as("CSS (%s)", resourcePath)
                 .isNotBlank()
                 .contains("@page")
-                .contains("Tahoma")
+                .contains("Hydrogen Sans")
                 .contains("Liberation Sans")
                 .contains("tabular-nums");
 

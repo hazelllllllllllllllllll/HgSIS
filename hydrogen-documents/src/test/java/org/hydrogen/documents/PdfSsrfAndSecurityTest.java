@@ -199,7 +199,7 @@ class PdfSsrfAndSecurityTest {
                 @import url("%s");
                 @page { size: letter portrait; margin: 0.5in; }
                 body {
-                    font-family: Tahoma, Geneva, Verdana, "Liberation Sans", sans-serif;
+                    font-family: "Hydrogen Sans", "Liberation Sans", sans-serif;
                     background-image: url("%s");
                 }
                 """.formatted(liveLocalImport, secretFile.toUri(), liveLocalBg);

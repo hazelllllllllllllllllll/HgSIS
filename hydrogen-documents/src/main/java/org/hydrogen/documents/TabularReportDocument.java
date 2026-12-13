@@ -15,6 +15,8 @@ public record TabularReportDocument(
         List<String> columns,
         List<List<String>> rows
 ) {
+    public static final int MAX_ROWS = 10_000;
+
     public TabularReportDocument {
         Objects.requireNonNull(title, "title");
         if (title.isBlank()) {
@@ -22,6 +24,10 @@ public record TabularReportDocument(
         }
         Objects.requireNonNull(generatedAt, "generatedAt");
         Objects.requireNonNull(district, "district");
+        if (rows != null && rows.size() > MAX_ROWS) {
+            throw new IllegalArgumentException(
+                    "TabularReportDocument exceeds maximum of " + MAX_ROWS + " rows (got " + rows.size() + ")");
+        }
         subtitle = subtitle == null ? "" : subtitle;
         columns = columns == null
                 ? List.of()
