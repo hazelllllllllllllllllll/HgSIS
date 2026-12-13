@@ -20,7 +20,7 @@
 [CmdletBinding(PositionalBinding = $false)]
 param(
     [int]$Port = 1433,
-    [string]$SqlHost = 'localhost',
+    [string]$SqlHost = '127.0.0.1',
     [switch]$CleanLeaks,
     [string]$LogDir,
     [Parameter(ValueFromRemainingArguments = $true)]
@@ -63,6 +63,20 @@ function Get-Snapshot {
     @(Invoke-Sql "SELECT 'db:' + name FROM sys.databases; SELECT 'login:' + name FROM sys.server_principals WHERE type IN ('S','U','G')")
 }
 
+$before = Get-Snapshot
+
+# A killed test JVM (dropped SSH session, timeout) never runs the fixture's shutdown hook, so its
+# per-JVM sysadmin login survives. Drop those first; run one suite at a time on a server.
+foreach ($item in @($before | Where-Object { $_ -match '^login:hydrogen_test_admin_[0-9a-f]{8}$' })) {
+    $name = $item.Substring(6)
+    Invoke-Sql "DROP LOGIN [$name]" | Out-Null
+    Write-Output "Dropped stale per-JVM test login $name"
+}
+# Other leftovers from a killed run carry the fixture's _<8 hex> suffix; report them, never drop them.
+$suspects = @($before | Where-Object { $_ -match '^(db|login):[A-Za-z0-9_]+_[0-9a-f]{8}$' -and $_ -notmatch '^login:hydrogen_test_admin_' })
+if ($suspects.Count -gt 0) {
+    Write-Output ("Possible leftovers from an earlier run (not dropped): " + ($suspects -join ', '))
+}
 $before = Get-Snapshot
 $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
 $log = Join-Path $LogDir "gradle-$stamp.log"

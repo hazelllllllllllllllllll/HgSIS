@@ -19,7 +19,7 @@ On Windows the root build puts `mssql-jdbc_auth-<driver version>.x64.dll` on the
 
 ## Cleanup on a long-lived server
 
-Tests still create uniquely named databases and logins and drop them in `@AfterAll`. In external mode a JVM shutdown hook also drops every database and login whose name the fixture issued in that JVM, then the per-JVM admin login. `scripts/windows/run-tests.ps1` snapshots `sys.databases` and the server logins before and after each run and prints anything left behind. `-CleanLeaks` drops only those new leftovers, never anything that existed before the run.
+Tests still create uniquely named databases and logins and drop them in `@AfterAll`. In external mode a JVM shutdown hook also drops every database and login whose name the fixture issued in that JVM, then the per-JVM admin login. A JVM that is killed never runs the hook; the run script drops such leftover `hydrogen_test_admin_*` logins before the next run. `scripts/windows/run-tests.ps1` snapshots `sys.databases` and the server logins before and after each run and prints anything left behind. `-CleanLeaks` drops only those new leftovers, never anything that existed before the run.
 
 ## Preparing a box
 
@@ -29,7 +29,7 @@ Tests still create uniquely named databases and logins and drop them in `@AfterA
    - set `Tcp\IPAll\TcpPort` to a fixed port such as `1433` and clear `TcpDynamicPorts`;
    - set `LoginMode` to `2` (mixed);
    - restart the SQL Server service.
-   SQL Browser is not needed. Tests connect over `localhost`, so no firewall rule is needed either.
+   SQL Browser is not needed. Tests connect over loopback, so on a shared box bind TCP to loopback only: set `Tcp\ListenOnAllIPs` to `0`, enable only the `IPn` keys for `127.0.0.1` and `::1` with the fixed port, and disable the rest. Mixed mode plus a LAN-reachable port is otherwise exposed.
 3. The Windows account that runs the tests must be a sysadmin on the instance. Local Administrators usually are, through `BUILTIN\Administrators`.
 4. Clone with `git -c core.autocrlf=false clone ...`, because Git for Windows defaults to converting line endings. Tests compare checked-in text files byte for byte.
 
@@ -42,7 +42,7 @@ Tests still create uniquely named databases and logins and drop them in `@AfterA
 .\scripts\windows\run-tests.ps1 -Port 14333 cleanTest test       # rerun tests Gradle considers up to date
 ```
 
-The script finds Temurin 25 when `JAVA_HOME` is unset, sets `HYDROGEN_TEST_SQLSERVER_URL` for integrated auth on `localhost`, runs `gradlew.bat --continue`, and writes the log to `..\logs\gradle-<timestamp>.log`.
+The script finds Temurin 25 when `JAVA_HOME` is unset, sets `HYDROGEN_TEST_SQLSERVER_URL` for integrated auth on `127.0.0.1`, drops per-JVM logins a killed run left behind, reports other names with the fixture's `_<8 hex>` suffix, runs `gradlew.bat --continue`, and writes the log to `..\logs\gradle-<timestamp>.log`.
 
 ## SQL Server Express
 
