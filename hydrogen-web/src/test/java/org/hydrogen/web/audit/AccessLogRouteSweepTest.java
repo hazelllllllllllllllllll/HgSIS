@@ -36,10 +36,14 @@ import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.beans.factory.support.RootBeanDefinition;
 import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.ClassPathScanningCandidateComponentProvider;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
+import org.springframework.core.type.filter.AnnotationTypeFilter;
 import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Controller;
 import org.springframework.util.AntPathMatcher;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -96,12 +100,29 @@ class AccessLogRouteSweepTest {
     // ---- the route sweep ------------------------------------------------------------------------
 
     @Test
-    void everyStudentRouteOfTheRealApplicationIsAnnotated() {
+    void everyStudentRouteOfTheTestAppIsAnnotated() {
         assertThat(AccessLogRouteSweep.violations(handlerMapping)).isEmpty();
         // The sweep has to have looked at something: the five protected routes of this test application.
         assertThat(AccessLogRouteSweep.protectedHandlerCount(handlerMapping)).isEqualTo(5);
 
         AccessLogRouteSweep.assertNoViolations(handlerMapping);
+    }
+
+    @Test
+    void everyProductionControllerUnderOrgHydrogenIsAnnotated() throws Exception {
+        ClassPathScanningCandidateComponentProvider scanner = new ClassPathScanningCandidateComponentProvider(false);
+        scanner.addIncludeFilter(new AnnotationTypeFilter(Controller.class));
+        List<Class<?>> productionControllers = new ArrayList<>();
+        for (var candidate : scanner.findCandidateComponents("org.hydrogen")) {
+            Class<?> type = Class.forName(candidate.getBeanClassName());
+            if (!type.getName().contains("Test")) {
+                productionControllers.add(type);
+            }
+        }
+        assertThat(productionControllers).isNotEmpty();
+
+        RequestMappingHandlerMapping productionMapping = mappingOf(productionControllers.toArray(Class<?>[]::new));
+        AccessLogRouteSweep.assertNoViolations(productionMapping);
     }
 
     @Test
@@ -195,6 +216,7 @@ class AccessLogRouteSweepTest {
 
         assertThat(notFound.statusCode()).isEqualTo(404);
         assertThat(awaitRow(DB_A, "/students/3003/missing").httpStatus()).isEqualTo(404);
+        assertThat(rows(DB_A, "/error")).isEmpty();
     }
 
     @Test
@@ -203,6 +225,7 @@ class AccessLogRouteSweepTest {
 
         assertThat(failed.statusCode()).isEqualTo(500);
         assertThat(awaitRow(DB_A, "/students/4004/boom").httpStatus()).isEqualTo(500);
+        assertThat(rows(DB_A, "/error")).isEmpty();
     }
 
     @Test
@@ -282,10 +305,14 @@ class AccessLogRouteSweepTest {
                 SQL_SERVER.getUsername(), SQL_SERVER.getPassword(), null, null, TenantDescriptor.STATUS_ACTIVE);
     }
 
-    /** A request mapping registry holding only the routes of {@code controller}, built the way Spring builds it. */
-    private static RequestMappingHandlerMapping mappingOf(Class<?> controller) {
+    /** A request mapping registry holding only the routes of {@code controllers}, built without instantiating them. */
+    private static RequestMappingHandlerMapping mappingOf(Class<?>... controllers) {
         GenericWebApplicationContext context = new GenericWebApplicationContext();
-        context.registerBean(controller);
+        for (Class<?> controller : controllers) {
+            RootBeanDefinition bd = new RootBeanDefinition(controller);
+            bd.setLazyInit(true);
+            context.registerBeanDefinition(controller.getName(), bd);
+        }
         context.refresh();
         RequestMappingHandlerMapping mapping = new RequestMappingHandlerMapping();
         mapping.setApplicationContext(context);

@@ -1,5 +1,6 @@
 package org.hydrogen.web.audit;
 
+import jakarta.servlet.DispatcherType;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.util.Objects;
@@ -49,8 +50,10 @@ public class AccessLogInterceptor implements HandlerInterceptor {
 
     @Override
     public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) {
-        if (!(handler instanceof HandlerMethod method) || request.getAttribute(PENDING_ATTRIBUTE) != null) {
-            return true; // not a controller, or the second pass of an async request, already noted
+        if (request.getDispatcherType() == DispatcherType.ERROR
+                || !(handler instanceof HandlerMethod method)
+                || request.getAttribute(PENDING_ATTRIBUTE) != null) {
+            return true; // error dispatch, not a controller, or the second pass of an async request
         }
         AuditsStudentAccess audits = AuditMarkers.of(method).audits();
         if (audits == null) {
@@ -66,7 +69,12 @@ public class AccessLogInterceptor implements HandlerInterceptor {
 
     @Override
     public void afterCompletion(HttpServletRequest request, HttpServletResponse response, Object handler, Exception ex) {
-        if (!(request.getAttribute(PENDING_ATTRIBUTE) instanceof Pending pending)) {
+        if (request.getDispatcherType() == DispatcherType.ERROR) {
+            return;
+        }
+        Object attr = request.getAttribute(PENDING_ATTRIBUTE);
+        request.removeAttribute(PENDING_ATTRIBUTE);
+        if (!(attr instanceof Pending pending)) {
             return;
         }
         // An exception nobody handled has not yet turned into a 500 on the response.
