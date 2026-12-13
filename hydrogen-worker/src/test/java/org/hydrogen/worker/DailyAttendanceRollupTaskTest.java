@@ -9,11 +9,9 @@ import com.zaxxer.hikari.HikariDataSource;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
-import java.sql.DriverManager;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
-import java.sql.Statement;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -27,6 +25,7 @@ import org.hydrogen.db.migration.HydrogenMigrator;
 import org.hydrogen.db.ops.OpsDataSourceProvider;
 import org.hydrogen.db.tenancy.TenantPoolManager;
 import org.hydrogen.db.tenancy.TenantRegistry;
+import org.hydrogen.db.test.SharedSqlServer;
 import org.hydrogen.domain.attendance.AttendanceDomainConfig;
 import org.hydrogen.domain.attendance.DailyAttendanceRollupService;
 import org.hydrogen.domain.roles.StudentScopeService;
@@ -38,7 +37,6 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.ResolvableType;
 import org.springframework.jdbc.core.simple.JdbcClient;
-import org.testcontainers.mssqlserver.MSSQLServerContainer;
 
 /**
  * Verifies {@link DailyAttendanceRollupTask} on real SQL Server 2022:
@@ -50,22 +48,9 @@ import org.testcontainers.mssqlserver.MSSQLServerContainer;
  */
 class DailyAttendanceRollupTaskTest {
 
-    /** Unique per run: the shared container outlives the run; both are dropped in {@link #closePools()}. */
-    private static final String RUN = String.format("%08x", new java.security.SecureRandom().nextInt());
-    private static final String OPS_DB = "rollup_ops_" + RUN;
-    private static final String DISTRICT_DB = "rollup_district_a_" + RUN;
+    private static String opsDb;
+    private static String districtDb;
     private static final LocalDate TARGET_DATE = LocalDate.of(2026, 9, 14);
-
-    /**
-     * The same definition as main's {@code SharedSqlServer} fixture: with reuse enabled every module and build shares
-     * one warm container. Started here, never stopped (no {@code @Container}, which would stop it after the class).
-     */
-    static final MSSQLServerContainer SQL_SERVER =
-            new MSSQLServerContainer("mcr.microsoft.com/mssql/server:2022-latest").acceptLicense().withReuse(true);
-
-    static {
-        SQL_SERVER.start();
-    }
 
     private static HikariDataSource opsDs;
     private static HikariDataSource districtDs;
@@ -74,19 +59,14 @@ class DailyAttendanceRollupTaskTest {
     private static long homeSchoolId;
 
     @BeforeAll
-    static void migrateDatabasesAndSeed() throws SQLException {
-        for (String db : List.of(OPS_DB, DISTRICT_DB)) {
-            try (Connection c = DriverManager.getConnection(
-                            SQL_SERVER.getJdbcUrl(), SQL_SERVER.getUsername(), SQL_SERVER.getPassword());
-                    Statement st = c.createStatement()) {
-                st.execute("CREATE DATABASE " + db);
-            }
-        }
-        opsDs = pool(OPS_DB);
-        districtDs = pool(DISTRICT_DB);
+    static void migrateDatabasesAndSeed() {
+        opsDb = SharedSqlServer.createDatabase("rollup_ops");
+        districtDb = SharedSqlServer.createDatabase("rollup_district_a");
+        opsDs = pool(opsDb);
+        districtDs = pool(districtDb);
         districtA = new TenantDescriptor(
                 "district-a", "District A", Set.of("district-a.test"),
-                jdbcUrl(DISTRICT_DB), null, SQL_SERVER.getUsername(), SQL_SERVER.getPassword(),
+                jdbcUrl(districtDb), null, SharedSqlServer.username(), SharedSqlServer.password(),
                 null, null, TenantDescriptor.STATUS_ACTIVE);
 
         HydrogenMigrator migrator = new HydrogenMigrator();
@@ -146,16 +126,8 @@ class DailyAttendanceRollupTaskTest {
         if (opsDs != null) {
             opsDs.close();
         }
-        for (String db : List.of(OPS_DB, DISTRICT_DB)) {
-            try (Connection c = DriverManager.getConnection(
-                            SQL_SERVER.getJdbcUrl(), SQL_SERVER.getUsername(), SQL_SERVER.getPassword());
-                    Statement st = c.createStatement()) {
-                st.execute("IF DB_ID(N'" + db + "') IS NOT NULL BEGIN ALTER DATABASE [" + db
-                        + "] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [" + db + "]; END");
-            } catch (SQLException e) {
-                System.err.println("Could not drop test database " + db + ": " + e.getMessage());
-            }
-        }
+        SharedSqlServer.dropDatabaseQuietly(opsDb);
+        SharedSqlServer.dropDatabaseQuietly(districtDb);
     }
 
     @Test
@@ -235,7 +207,7 @@ class DailyAttendanceRollupTaskTest {
     void theSweepCatchesUpFromItsWatermarkSkipsDaysOffAndAFailingDistrictDoesNotStopTheOthers() {
         TenantDescriptor broken = new TenantDescriptor(
                 "district-broken", "Broken District", Set.of("broken.test"),
-                jdbcUrl("rollup_district_missing"), null, SQL_SERVER.getUsername(), SQL_SERVER.getPassword(),
+                jdbcUrl("rollup_district_missing"), null, SharedSqlServer.username(), SharedSqlServer.password(),
                 null, null, TenantDescriptor.STATUS_ACTIVE);
         ACTIVE = List.of(broken, districtA);
         try {
@@ -368,15 +340,14 @@ class DailyAttendanceRollupTaskTest {
     private static HikariDataSource pool(String db) {
         HikariDataSource ds = new HikariDataSource();
         ds.setJdbcUrl(jdbcUrl(db));
-        ds.setUsername(SQL_SERVER.getUsername());
-        ds.setPassword(SQL_SERVER.getPassword());
+        ds.setUsername(SharedSqlServer.username());
+        ds.setPassword(SharedSqlServer.password());
         ds.setMaximumPoolSize(4);
         return ds;
     }
 
     private static String jdbcUrl(String db) {
-        return "jdbc:sqlserver://" + SQL_SERVER.getHost() + ":" + SQL_SERVER.getMappedPort(1433)
-                + ";databaseName=" + db + ";encrypt=true;trustServerCertificate=true";
+        return SharedSqlServer.jdbcUrl(db);
     }
 
     private static long insert(JdbcClient jdbc, String sql) {

@@ -26,10 +26,12 @@
             <li><a class="b3c-tree-item" href="/students/${student.id()}/record">General / Summary</a></li>
             <li><a class="b3c-tree-item" href="/students/${student.id()}/guardians">Family &amp; Contacts</a></li>
             <li><a class="b3c-tree-item" href="/students/${student.id()}/enrollments">Enrollment &amp; FTE</a></li>
-            <li><span class="b3c-tree-item" aria-disabled="true">Schedule</span></li>
+            <li><a class="b3c-tree-item" href="/students/${student.id()}/schedule">Schedule</a></li>
             <li><a class="b3c-tree-item is-active" href="/students/${student.id()}/attendance" aria-current="page">Attendance</a></li>
             <li><span class="b3c-tree-item" aria-disabled="true">Current Grades</span></li>
             <li><span class="b3c-tree-item" aria-disabled="true">Transcript</span></li>
+            <li><span class="b3c-tree-item" aria-disabled="true">IEP / 504 Plan</span></li>
+            <li><span class="b3c-tree-item" aria-disabled="true">Outreach Log</span></li>
             <li><a class="b3c-tree-item" href="/students/${student.id()}/history">Change History</a></li>
         </ul>
     `,

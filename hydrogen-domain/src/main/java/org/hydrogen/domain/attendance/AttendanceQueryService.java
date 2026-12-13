@@ -549,6 +549,11 @@ public class AttendanceQueryService {
 
     public List<ClerkStudentOption> studentsForDesk(
             DataSource ds, AttendanceAccessService.SchoolAccess access, Long schoolFilterId) {
+        return studentsForDesk(ds, access, schoolFilterId, null);
+    }
+
+    public List<ClerkStudentOption> studentsForDesk(
+            DataSource ds, AttendanceAccessService.SchoolAccess access, Long schoolFilterId, Long prioritizedStudentId) {
         Objects.requireNonNull(ds, "ds");
         if (!access.hasAny()) {
             return List.of();
@@ -558,6 +563,7 @@ public class AttendanceQueryService {
             return List.of();
         }
         String schoolJson = AttendanceDb.JSON.writeValueAsString(targetSchools);
+        long priorityId = prioritizedStudentId == null ? -1L : prioritizedStudentId;
         return JdbcClient.create(ds)
                 .sql("""
                         SELECT TOP (200)
@@ -575,9 +581,17 @@ public class AttendanceQueryService {
                                ORDER BY e.start_date DESC, e.id DESC),
                               st.school_id
                           ) IN (SELECT CAST([value] AS BIGINT) FROM OPENJSON(?))
-                        ORDER BY st.last_name, st.first_name, st.id
+                        ORDER BY
+                            CASE
+                                WHEN st.id = ? THEN 0
+                                WHEN EXISTS (SELECT 1 FROM dbo.student_schedules ss WHERE ss.student_id = st.id AND ss.status = N'active') THEN 1
+                                ELSE 2
+                            END,
+                            st.last_name,
+                            st.first_name,
+                            st.id
                         """)
-                .param(schoolJson)
+                .params(schoolJson, priorityId)
                 .query((rs, n) -> new ClerkStudentOption(
                         rs.getLong("student_id"),
                         rs.getString("sis_id"),

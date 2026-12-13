@@ -471,7 +471,7 @@ public class ClerkAttendanceController {
         model.put("canWrite", access.canRecordClerkMarksAnySchool(web.ds(), actor));
         model.put("allCodes", codes.listActive(web.ds()));
         model.put("excuses", queries.listExcuses(web.ds(), deskAccess, schoolFilter, statusFilter));
-        model.put("students", queries.studentsForDesk(web.ds(), deskAccess, schoolFilter));
+        model.put("students", queries.studentsForDesk(web.ds(), deskAccess, schoolFilter, selectedStudentId));
         model.put("selectedStudentId", selectedStudentId);
         model.put("siblings", siblingsInScope(actor, selectedStudentId));
         model.put("reasonCategories", ReviewAbsenceExcuseService.REASON_CATEGORY_LABELS);

@@ -5,25 +5,20 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.zaxxer.hikari.HikariConfig;
 import com.zaxxer.hikari.HikariDataSource;
 import java.math.BigDecimal;
-import java.sql.Connection;
-import java.sql.DriverManager;
-import java.sql.SQLException;
-import java.sql.Statement;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.List;
 import java.util.Set;
-import java.util.UUID;
 import org.hydrogen.core.tenant.TenantDescriptor;
 import org.hydrogen.db.lock.AppLockService;
 import org.hydrogen.db.migration.HydrogenMigrator;
+import org.hydrogen.db.test.SharedSqlServer;
 import org.hydrogen.domain.enrollment.ServiceResult;
 import org.hydrogen.domain.roles.StudentScopeService;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.simple.JdbcClient;
-import org.testcontainers.mssqlserver.MSSQLServerContainer;
 
 /**
  * End-to-end domain tests for {@link BellScheduleService}, {@link CourseSectionService},
@@ -31,13 +26,7 @@ import org.testcontainers.mssqlserver.MSSQLServerContainer;
  */
 class SchedulingDomainTest {
 
-    private static final MSSQLServerContainer SQL_SERVER =
-            new MSSQLServerContainer("mcr.microsoft.com/mssql/server:2022-latest").withReuse(true);
-
-    static {
-        SQL_SERVER.start();
-    }
-
+    private static String dbName;
     private static HikariDataSource ds;
     private static JdbcClient jdbc;
     private static BellScheduleService bellSchedules;
@@ -58,19 +47,13 @@ class SchedulingDomainTest {
     private static long teacherId;
 
     @BeforeAll
-    static void setUpDatabase() throws SQLException {
-        String dbName = "sched_dom_" + UUID.randomUUID().toString().replace("-", "").substring(0, 10);
-        try (Connection c = DriverManager.getConnection(
-                        SQL_SERVER.getJdbcUrl(), SQL_SERVER.getUsername(), SQL_SERVER.getPassword());
-                Statement s = c.createStatement()) {
-            s.execute("CREATE DATABASE " + dbName);
-        }
-        String url = "jdbc:sqlserver://" + SQL_SERVER.getHost() + ":" + SQL_SERVER.getMappedPort(1433)
-                + ";databaseName=" + dbName + ";encrypt=true;trustServerCertificate=true";
+    static void setUpDatabase() {
+        dbName = SharedSqlServer.createDatabase("sched_dom");
+        String url = SharedSqlServer.jdbcUrl(dbName);
         HikariConfig cfg = new HikariConfig();
         cfg.setJdbcUrl(url);
-        cfg.setUsername(SQL_SERVER.getUsername());
-        cfg.setPassword(SQL_SERVER.getPassword());
+        cfg.setUsername(SharedSqlServer.username());
+        cfg.setPassword(SharedSqlServer.password());
         cfg.setMaximumPoolSize(8);
         ds = new HikariDataSource(cfg);
 
@@ -111,6 +94,7 @@ class SchedulingDomainTest {
         if (ds != null) {
             ds.close();
         }
+        SharedSqlServer.dropDatabaseQuietly(dbName);
     }
 
     @Test

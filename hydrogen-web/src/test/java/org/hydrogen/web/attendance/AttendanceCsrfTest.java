@@ -52,15 +52,17 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import org.hydrogen.db.test.SharedSqlServer;
+import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
-import org.testcontainers.mssqlserver.MSSQLServerContainer;
 
 /**
  * Attendance POSTs with the real Spring Security chain and SQL Server-backed Spring Session: every POST under
  * {@code /attendance/**} without a CSRF token is refused, and the barcode notice that names a student reaches the
  * desk through the real (JSON-only) session store, never through the redirect URL.
  */
+@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 @SpringBootTest(
         classes = AttendanceCsrfTest.TestApp.class,
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
@@ -74,22 +76,14 @@ import org.testcontainers.mssqlserver.MSSQLServerContainer;
         })
 class AttendanceCsrfTest {
 
-    private static final String RUN = String.format("%08x", new SecureRandom().nextInt());
-    private static final String DB = "att_csrf_" + RUN;
-    private static final String DB_OPS = "att_csrf_ops_" + RUN;
+    private static String db;
+    private static String dbOps;
+    private static TenantPoolManager testPools;
     private static final String HOST = "district-c.test";
     private static final String DAY = "2026-09-15";
     private static final String MASTER_KEY = Base64.getEncoder().encodeToString(
             "0123456789abcdef0123456789abcdef".getBytes(StandardCharsets.US_ASCII));
     static final Map<String, String> OTP_CODES = new ConcurrentHashMap<>();
-
-    /** Same definition as main's SharedSqlServer fixture: one reused warm container, never stopped here. */
-    static final MSSQLServerContainer SQL_SERVER =
-            new MSSQLServerContainer("mcr.microsoft.com/mssql/server:2022-latest").acceptLicense().withReuse(true);
-
-    static {
-        SQL_SERVER.start();
-    }
 
     @Value("${local.server.port}")
     int port;
@@ -105,13 +99,12 @@ class AttendanceCsrfTest {
 
     @BeforeAll
     static void migrateAndSeed() throws Exception {
-        for (String db : List.of(DB, DB_OPS)) {
-            execute(null, "CREATE DATABASE [" + db + "]");
-        }
+        db = SharedSqlServer.createDatabase("att_csrf");
+        dbOps = SharedSqlServer.createDatabase("att_csrf_ops");
         HydrogenMigrator migrator = new HydrogenMigrator();
         migrator.migrateAllDistricts(List.of(district()), 1);
-        migrator.migrateOps(new DriverManagerDataSource(jdbcUrl(DB_OPS), SQL_SERVER.getUsername(), SQL_SERVER.getPassword()));
-        execute(DB, """
+        migrator.migrateOps(new DriverManagerDataSource(jdbcUrl(dbOps), SharedSqlServer.username(), SharedSqlServer.password()));
+        execute(db, """
                 INSERT INTO dbo.districts (slug, name) VALUES (N'district-c', N'District C');
                 INSERT INTO dbo.school_years (name, starts_on, ends_on, is_current) VALUES (N'2026-27', '2026-08-25', '2027-06-12', 1);
                 INSERT INTO dbo.schools (district_id, name) VALUES (1, N'Canton High');
@@ -144,14 +137,12 @@ class AttendanceCsrfTest {
 
     @AfterAll
     static void dropDatabases() {
-        for (String db : List.of(DB, DB_OPS)) {
-            try {
-                execute(null, "IF DB_ID(N'" + db + "') IS NOT NULL BEGIN ALTER DATABASE [" + db
-                        + "] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [" + db + "]; END");
-            } catch (SQLException e) {
-                System.err.println("Could not drop test database " + db + ": " + e.getMessage());
-            }
+        if (testPools != null) {
+            testPools.close();
+            testPools = null;
         }
+        SharedSqlServer.dropDatabaseQuietly(db);
+        SharedSqlServer.dropDatabaseQuietly(dbOps);
     }
 
     @Test
@@ -273,7 +264,7 @@ class AttendanceCsrfTest {
     }
 
     private static long queryLong(String sql) throws SQLException {
-        try (Connection c = DriverManager.getConnection(jdbcUrl(DB), SQL_SERVER.getUsername(), SQL_SERVER.getPassword());
+        try (Connection c = DriverManager.getConnection(jdbcUrl(db), SharedSqlServer.username(), SharedSqlServer.password());
                 Statement s = c.createStatement();
                 ResultSet rs = s.executeQuery(sql)) {
             rs.next();
@@ -282,21 +273,20 @@ class AttendanceCsrfTest {
     }
 
     private static void execute(String database, String sql) throws SQLException {
-        String url = database == null ? SQL_SERVER.getJdbcUrl() : jdbcUrl(database);
-        try (Connection c = DriverManager.getConnection(url, SQL_SERVER.getUsername(), SQL_SERVER.getPassword());
+        String url = database == null ? SharedSqlServer.serverJdbcUrl() : jdbcUrl(database);
+        try (Connection c = DriverManager.getConnection(url, SharedSqlServer.username(), SharedSqlServer.password());
                 Statement s = c.createStatement()) {
             s.execute(sql);
         }
     }
 
     private static String jdbcUrl(String database) {
-        return "jdbc:sqlserver://" + SQL_SERVER.getHost() + ":" + SQL_SERVER.getMappedPort(1433)
-                + ";databaseName=" + database + ";encrypt=true;trustServerCertificate=true";
+        return SharedSqlServer.jdbcUrl(database);
     }
 
     private static TenantDescriptor district() {
-        return new TenantDescriptor("district-c", "District C", Set.of(HOST), jdbcUrl(DB), null,
-                SQL_SERVER.getUsername(), SQL_SERVER.getPassword(), null, null, TenantDescriptor.STATUS_ACTIVE);
+        return new TenantDescriptor("district-c", "District C", Set.of(HOST), jdbcUrl(db), null,
+                SharedSqlServer.username(), SharedSqlServer.password(), null, null, TenantDescriptor.STATUS_ACTIVE);
     }
 
     @Configuration(proxyBeanMethods = false)
@@ -312,7 +302,8 @@ class AttendanceCsrfTest {
 
         @Bean(destroyMethod = "close")
         TenantPoolManager tenantPoolManager() {
-            return new TenantPoolManager(8, 4);
+            testPools = new TenantPoolManager(8, 4);
+            return testPools;
         }
 
         @Bean
@@ -338,7 +329,7 @@ class AttendanceCsrfTest {
 
         @Bean
         OpsDataSourceProvider opsDataSourceProvider() {
-            DataSource ops = new DriverManagerDataSource(jdbcUrl(DB_OPS), SQL_SERVER.getUsername(), SQL_SERVER.getPassword());
+            DataSource ops = new DriverManagerDataSource(jdbcUrl(dbOps), SharedSqlServer.username(), SharedSqlServer.password());
             return OpsDataSourceProvider.multi(ops);
         }
 

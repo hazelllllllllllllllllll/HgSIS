@@ -62,10 +62,11 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
 import org.springframework.core.annotation.AnnotatedElementUtils;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import org.hydrogen.db.test.SharedSqlServer;
+import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
-import org.testcontainers.mssqlserver.MSSQLServerContainer;
 
 /**
  * Smart Home end to end: the real web stack (Spring Security with sessions and CSRF, MVC, the compiled templates, the
@@ -76,6 +77,7 @@ import org.testcontainers.mssqlserver.MSSQLServerContainer;
  * year and in the future, so a 24-hour snooze is still a snooze by the database's own clock and renders in the
  * district's local time zone.
  */
+@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 @SpringBootTest(
         classes = HomeControllerTest.TestApp.class,
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
@@ -89,9 +91,9 @@ import org.testcontainers.mssqlserver.MSSQLServerContainer;
         })
 class HomeControllerTest {
 
-    private static final String SUFFIX = Long.toString(System.currentTimeMillis());
-    private static final String DB = "home_web_a_" + SUFFIX;
-    private static final String DB_OPS = "home_web_ops_" + SUFFIX;
+    private static String db;
+    private static String dbOps;
+    private static TenantPoolManager testPools;
     private static final String MASTER_KEY = Base64.getEncoder().encodeToString(
             "fedcba9876543210fedcba9876543210".getBytes(StandardCharsets.US_ASCII));
     private static final Clock CLOCK = Clock.fixed(Instant.parse("2027-03-10T15:30:00Z"), ZoneId.of("America/Detroit"));
@@ -100,14 +102,6 @@ class HomeControllerTest {
     private static final List<String> BANNED_WORDS = List.of(
             "PowerSchool", "MISTAR", "Skyward", "Infinite Campus", "Synergy", "Aeries", "Metro", "SharePoint", "Office",
             "Windows");
-
-    /** The machine's one reusable SQL Server (testcontainers.reuse.enable=true); this class only adds and drops its own databases. */
-    static final MSSQLServerContainer SQL_SERVER =
-            new MSSQLServerContainer("mcr.microsoft.com/mssql/server:2022-latest").withReuse(true);
-
-    static {
-        SQL_SERVER.start();
-    }
 
     static final Map<String, String> OTP_CODES = new ConcurrentHashMap<>();
 
@@ -127,14 +121,13 @@ class HomeControllerTest {
 
     @BeforeAll
     static void migrateAndSeed() throws Exception {
-        for (String db : List.of(DB, DB_OPS)) {
-            execute(null, "CREATE DATABASE " + db);
-        }
+        db = SharedSqlServer.createDatabase("home_web_a");
+        dbOps = SharedSqlServer.createDatabase("home_web_ops");
         HydrogenMigrator migrator = new HydrogenMigrator();
         migrator.migrateAllDistricts(List.of(district()), 2);
-        migrator.migrateOps(new DriverManagerDataSource(jdbcUrl(DB_OPS), SQL_SERVER.getUsername(), SQL_SERVER.getPassword()));
+        migrator.migrateOps(new DriverManagerDataSource(jdbcUrl(dbOps), SharedSqlServer.username(), SharedSqlServer.password()));
 
-        execute(DB, """
+        execute(db, """
                 INSERT INTO dbo.districts (slug, name) VALUES (N'district-a', N'District A');
                 INSERT INTO dbo.school_years (name, starts_on, ends_on, is_current) VALUES (N'2026-27', '2026-08-25', '2027-06-12', 1);
                 INSERT INTO dbo.schools (district_id, name) VALUES (1, N'Alder High'), (1, N'Birch Middle');
@@ -159,7 +152,7 @@ class HomeControllerTest {
                 """);
         schoolA = queryLong("SELECT id FROM dbo.schools WHERE name = N'Alder High'");
         schoolB = queryLong("SELECT id FROM dbo.schools WHERE name = N'Birch Middle'");
-        execute(DB, """
+        execute(db, """
                 INSERT INTO dbo.courses (district_id, course_code, title) VALUES (1, N'ALG', N'Algebra Quillcourse');
                 INSERT INTO dbo.bell_schedules (school_id, school_year_id, name, is_default) VALUES (%1$d, 1, N'Regular', 1), (%2$d, 1, N'Regular', 1);
                 INSERT INTO dbo.bell_periods (bell_schedule_id, period_number, code, name, starts_at, ends_at, instructional_minutes, sort_order)
@@ -182,7 +175,7 @@ class HomeControllerTest {
         student("B-1", "Tobias", "Marrowby", schoolB, null, "01");
         student("B-2", "Una", "Marrowtwo", schoolB, null, "01");
         student("B-3", "Vic", "Marrowthree", schoolB, null, "01");
-        execute(DB, """
+        execute(db, """
                 INSERT INTO dbo.guardians (first_name, last_name) VALUES (N'Rosa', N'Quillfeather');
                 INSERT INTO dbo.student_guardians (student_id, guardian_id)
                     SELECT s.id, g.id FROM dbo.students s, dbo.guardians g WHERE s.sis_id = N'A-1';
@@ -194,14 +187,13 @@ class HomeControllerTest {
     }
 
     @AfterAll
-    static void dropDatabases() throws SQLException {
-        for (String db : List.of(DB, DB_OPS)) {
-            try {
-                execute(null, "ALTER DATABASE " + db + " SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE " + db);
-            } catch (SQLException e) {
-                // best effort: a leftover uniquely named database harms nobody
-            }
+    static void dropDatabases() {
+        if (testPools != null) {
+            testPools.close();
+            testPools = null;
         }
+        SharedSqlServer.dropDatabaseQuietly(db);
+        SharedSqlServer.dropDatabaseQuietly(dbOps);
     }
 
     // ---- security and headers -----------------------------------------------------------------------------
@@ -321,8 +313,10 @@ class HomeControllerTest {
         assertThat(countFor(html, "Attendance not yet submitted")).isEqualTo(2);
         assertThat(rowFor(html, "Attendance not yet submitted")).doesNotContain("Snooze 24 hours");
         assertThat(html).doesNotContain("Missing state student ID");
-        // Teacher lacks students.menu, so /students navigation links are withheld.
-        assertThat(html).doesNotContain("href=\"/students\"");
+        // Teacher lacks students.menu, so Home's tree, rail and To-Do actions withhold /students links.
+        assertThat(html).doesNotContain("class=\"b3c-tree-item\" href=\"/students\"")
+                .doesNotContain("class=\"b3c-act-link\" href=\"/students\"")
+                .doesNotContain("class=\"sx-button\" href=\"/students\"");
     }
 
     // ---- dismiss, snooze, restore: CSRF, scope, redirects, local-TZ snooze format -----------------------------
@@ -425,7 +419,7 @@ class HomeControllerTest {
     }
 
     private static List<String> accessRows(String path) throws SQLException {
-        try (Connection c = DriverManager.getConnection(jdbcUrl(DB), SQL_SERVER.getUsername(), SQL_SERVER.getPassword());
+        try (Connection c = DriverManager.getConnection(jdbcUrl(db), SharedSqlServer.username(), SharedSqlServer.password());
                 var statement = c.prepareStatement("SELECT action, http_status, user_id FROM dbo.access_log_entries WHERE path = ? ORDER BY id DESC")) {
             statement.setString(1, path);
             List<String> rows = new ArrayList<>();
@@ -444,7 +438,7 @@ class HomeControllerTest {
 
     private static void student(String sisId, String first, String last, long school, String stateId, String entryCode)
             throws SQLException {
-        execute(DB, "INSERT INTO dbo.students (school_id, sis_id, first_name, last_name, grade_level, state_student_id) VALUES ("
+        execute(db, "INSERT INTO dbo.students (school_id, sis_id, first_name, last_name, grade_level, state_student_id) VALUES ("
                 + school + ", N'" + sisId + "', N'" + first + "', N'" + last + "', N'09', " + (stateId == null ? "NULL" : "N'" + stateId + "'") + ");"
                 + "INSERT INTO dbo.enrollments (student_id, school_id, school_year_id, grade_level, start_date, is_primary, enrollment_role, fte, entry_code) "
                 + "SELECT id, school_id, 1, N'09', '2026-08-25', 1, N'home', 1.00, "
@@ -526,7 +520,7 @@ class HomeControllerTest {
     }
 
     private static long queryLong(String sql) throws SQLException {
-        try (Connection c = DriverManager.getConnection(jdbcUrl(DB), SQL_SERVER.getUsername(), SQL_SERVER.getPassword());
+        try (Connection c = DriverManager.getConnection(jdbcUrl(db), SharedSqlServer.username(), SharedSqlServer.password());
                 Statement s = c.createStatement();
                 ResultSet rs = s.executeQuery(sql)) {
             rs.next();
@@ -535,21 +529,20 @@ class HomeControllerTest {
     }
 
     private static void execute(String database, String sql) throws SQLException {
-        String url = database == null ? SQL_SERVER.getJdbcUrl() : jdbcUrl(database);
-        try (Connection c = DriverManager.getConnection(url, SQL_SERVER.getUsername(), SQL_SERVER.getPassword());
+        String url = database == null ? SharedSqlServer.serverJdbcUrl() : jdbcUrl(database);
+        try (Connection c = DriverManager.getConnection(url, SharedSqlServer.username(), SharedSqlServer.password());
                 Statement s = c.createStatement()) {
             s.execute(sql);
         }
     }
 
     private static String jdbcUrl(String database) {
-        return "jdbc:sqlserver://" + SQL_SERVER.getHost() + ":" + SQL_SERVER.getMappedPort(1433)
-                + ";databaseName=" + database + ";encrypt=true;trustServerCertificate=true";
+        return SharedSqlServer.jdbcUrl(database);
     }
 
     private static TenantDescriptor district() {
-        return new TenantDescriptor("district-a", "District district-a", Set.of("district-a.test"), jdbcUrl(DB), null,
-                SQL_SERVER.getUsername(), SQL_SERVER.getPassword(), null, null, TenantDescriptor.STATUS_ACTIVE);
+        return new TenantDescriptor("district-a", "District district-a", Set.of("district-a.test"), jdbcUrl(db), null,
+                SharedSqlServer.username(), SharedSqlServer.password(), null, null, TenantDescriptor.STATUS_ACTIVE);
     }
 
     @Configuration(proxyBeanMethods = false)
@@ -563,7 +556,8 @@ class HomeControllerTest {
 
         @Bean(destroyMethod = "close")
         TenantPoolManager tenantPoolManager() {
-            return new TenantPoolManager(16, 4);
+            testPools = new TenantPoolManager(16, 4);
+            return testPools;
         }
 
         @Bean
@@ -589,7 +583,7 @@ class HomeControllerTest {
 
         @Bean
         OpsDataSourceProvider opsDataSourceProvider() {
-            DataSource ops = new DriverManagerDataSource(jdbcUrl(DB_OPS), SQL_SERVER.getUsername(), SQL_SERVER.getPassword());
+            DataSource ops = new DriverManagerDataSource(jdbcUrl(dbOps), SharedSqlServer.username(), SharedSqlServer.password());
             return OpsDataSourceProvider.multi(ops);
         }
 

@@ -2,36 +2,19 @@ package org.hydrogen.domain.attendance;
 
 import com.zaxxer.hikari.HikariConfig;
 import com.zaxxer.hikari.HikariDataSource;
-import java.sql.Connection;
-import java.sql.DriverManager;
 import java.sql.SQLException;
-import java.sql.Statement;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.Set;
-import java.util.concurrent.atomic.AtomicInteger;
 import org.hydrogen.core.tenant.TenantDescriptor;
 import org.hydrogen.db.migration.HydrogenMigrator;
+import org.hydrogen.db.test.SharedSqlServer;
 import org.springframework.jdbc.core.simple.JdbcClient;
-import org.testcontainers.mssqlserver.MSSQLServerContainer;
 
 /**
  * Shared real SQL Server 2022 test fixture for attendance domain tests.
  */
 final class AttendanceTestDb implements AutoCloseable {
-
-    /**
-     * The same definition as main's {@code SharedSqlServer} fixture (not on this branch yet): with
-     * {@code testcontainers.reuse.enable=true} every module and build reuses one warm container. Never stopped here.
-     */
-    static final MSSQLServerContainer SQL_SERVER =
-            new MSSQLServerContainer("mcr.microsoft.com/mssql/server:2022-latest").acceptLicense().withReuse(true);
-    private static final AtomicInteger DATABASES = new AtomicInteger();
-    private static final String RUN = String.format("%08x", new java.security.SecureRandom().nextInt());
-
-    static {
-        SQL_SERVER.start();
-    }
 
     private String database;
     final HikariDataSource ds;
@@ -90,17 +73,11 @@ final class AttendanceTestDb implements AutoCloseable {
     }
 
     static AttendanceTestDb create() throws SQLException {
-        // The container outlives this run, so names are unique per run and dropped in close().
-        String database = "att_" + RUN + "_" + DATABASES.incrementAndGet();
-        try (Connection connection = DriverManager.getConnection(
-                        SQL_SERVER.getJdbcUrl(), SQL_SERVER.getUsername(), SQL_SERVER.getPassword());
-                Statement statement = connection.createStatement()) {
-            statement.execute("CREATE DATABASE " + database);
-        }
+        String database = SharedSqlServer.createDatabase("att");
         HikariConfig config = new HikariConfig();
         config.setJdbcUrl(jdbcUrl(database));
-        config.setUsername(SQL_SERVER.getUsername());
-        config.setPassword(SQL_SERVER.getPassword());
+        config.setUsername(SharedSqlServer.username());
+        config.setPassword(SharedSqlServer.password());
         config.setMaximumPoolSize(8);
         HikariDataSource ds = new HikariDataSource(config);
         new HydrogenMigrator().migrateDistrict(new TenantDescriptor(
@@ -326,20 +303,12 @@ final class AttendanceTestDb implements AutoCloseable {
     }
 
     private static String jdbcUrl(String database) {
-        return "jdbc:sqlserver://" + SQL_SERVER.getHost() + ":" + SQL_SERVER.getMappedPort(1433)
-                + ";databaseName=" + database + ";encrypt=true;trustServerCertificate=true";
+        return SharedSqlServer.jdbcUrl(database);
     }
 
     @Override
     public void close() {
         ds.close();
-        try (Connection connection = DriverManager.getConnection(
-                        SQL_SERVER.getJdbcUrl(), SQL_SERVER.getUsername(), SQL_SERVER.getPassword());
-                Statement statement = connection.createStatement()) {
-            statement.execute("ALTER DATABASE [" + database + "] SET SINGLE_USER WITH ROLLBACK IMMEDIATE");
-            statement.execute("DROP DATABASE IF EXISTS [" + database + "]");
-        } catch (SQLException e) {
-            System.err.println("Could not drop test database " + database + ": " + e.getMessage());
-        }
+        SharedSqlServer.dropDatabaseQuietly(database);
     }
 }

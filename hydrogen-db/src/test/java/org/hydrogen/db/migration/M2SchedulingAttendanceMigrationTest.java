@@ -18,11 +18,10 @@ import org.hydrogen.core.tenant.TenantDescriptor;
 import org.hydrogen.db.query.SisQueryResult;
 import org.hydrogen.db.query.SisQueryRunner;
 import org.hydrogen.db.query.SisQueryRunner.SisQueryException;
+import org.hydrogen.db.test.SharedSqlServer;
+import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
-import org.testcontainers.mssqlserver.MSSQLServerContainer;
 
 /**
  * The M2 district migrations (V007 and V008) on a real SQL Server 2022: the scheduling and attendance tables,
@@ -33,10 +32,9 @@ import org.testcontainers.mssqlserver.MSSQLServerContainer;
  * taught at the Career Center (C) by hostTeacher. Other School (O) offers secO. Students one to four are enrolled
  * at H; four ("the visitor") sits in secB at H and in secCenter at C. Student five is enrolled at O.
  */
-@Testcontainers
 class M2SchedulingAttendanceMigrationTest {
 
-    private static final String DB = "m2_district";
+    private static String db;
     private static final String DAY = "2026-09-14";
     private static final Duration TIMEOUT = Duration.ofSeconds(30);
 
@@ -48,10 +46,6 @@ class M2SchedulingAttendanceMigrationTest {
     private static final List<String> VIEWS = List.of(
             "reporting.sections_v", "reporting.student_schedules_v",
             "reporting.attendance_records_v", "reporting.daily_attendances_v");
-
-    @Container
-    static final MSSQLServerContainer SQL_SERVER =
-            new MSSQLServerContainer("mcr.microsoft.com/mssql/server:2022-latest");
 
     private static final HydrogenMigrator MIGRATOR = new HydrogenMigrator();
     private static final SisQueryRunner RUNNER = new SisQueryRunner();
@@ -89,8 +83,8 @@ class M2SchedulingAttendanceMigrationTest {
 
     @BeforeAll
     static void migrateAndSeed() throws SQLException {
-        createDatabase(DB);
-        MIGRATOR.migrateDistrict(district(DB), dataSource());
+        db = SharedSqlServer.createDatabase("m2_district");
+        MIGRATOR.migrateDistrict(district(db), dataSource());
 
         districtId = insert("INSERT INTO dbo.districts (slug, name) VALUES (N'm2', N'M2 District')");
         home = insert("INSERT INTO dbo.schools (district_id, name) VALUES (" + districtId + ", N'Home High')");
@@ -424,7 +418,7 @@ class M2SchedulingAttendanceMigrationTest {
                 "SELECT * FROM dbo.daily_attendances", "SELECT * FROM dbo.sections",
                 "SELECT * FROM sis_internal.session_grants()")) {
             SisQueryException refused = catchThrowableOfType(SisQueryException.class,
-                    () -> RUNNER.queryAsUser(district(DB), districtAdmin, sql, TIMEOUT));
+                    () -> RUNNER.queryAsUser(district(db), districtAdmin, sql, TIMEOUT));
             assertThat(refused).as(sql).isNotNull();
             assertThat(refused.sqlErrorCode()).as(sql).isEqualTo(PERMISSION_DENIED);
         }
@@ -584,7 +578,7 @@ class M2SchedulingAttendanceMigrationTest {
     // ---- sis_query helpers -----------------------------------------------------------------------------------
 
     private static SisQueryResult asUser(long user, String sql) {
-        return RUNNER.queryAsUser(district(DB), user, sql, TIMEOUT);
+        return RUNNER.queryAsUser(district(db), user, sql, TIMEOUT);
     }
 
     private static int count(long user, String fromClause) {
@@ -689,30 +683,26 @@ class M2SchedulingAttendanceMigrationTest {
         }
     }
 
-    private static void createDatabase(String database) throws SQLException {
-        try (Connection connection = DriverManager.getConnection(
-                        SQL_SERVER.getJdbcUrl(), SQL_SERVER.getUsername(), SQL_SERVER.getPassword());
-                Statement statement = connection.createStatement()) {
-            statement.execute("CREATE DATABASE " + database);
-        }
+    @AfterAll
+    static void cleanup() {
+        SharedSqlServer.dropDatabaseQuietly(db);
     }
 
     private static Connection connect() throws SQLException {
-        return DriverManager.getConnection(jdbcUrl(DB), SQL_SERVER.getUsername(), SQL_SERVER.getPassword());
+        return DriverManager.getConnection(jdbcUrl(db), SharedSqlServer.username(), SharedSqlServer.password());
     }
 
     private static org.springframework.jdbc.datasource.DriverManagerDataSource dataSource() {
         return new org.springframework.jdbc.datasource.DriverManagerDataSource(
-                jdbcUrl(DB), SQL_SERVER.getUsername(), SQL_SERVER.getPassword());
+                jdbcUrl(db), SharedSqlServer.username(), SharedSqlServer.password());
     }
 
     private static String jdbcUrl(String database) {
-        return "jdbc:sqlserver://" + SQL_SERVER.getHost() + ":" + SQL_SERVER.getMappedPort(1433)
-                + ";databaseName=" + database + ";encrypt=true;trustServerCertificate=true";
+        return SharedSqlServer.jdbcUrl(database);
     }
 
     private static TenantDescriptor district(String database) {
         return new TenantDescriptor("m2-district", "District M2", Set.of("m2-district.test"), jdbcUrl(database),
-                null, SQL_SERVER.getUsername(), SQL_SERVER.getPassword(), null, null, TenantDescriptor.STATUS_ACTIVE);
+                null, SharedSqlServer.username(), SharedSqlServer.password(), null, null, TenantDescriptor.STATUS_ACTIVE);
     }
 }

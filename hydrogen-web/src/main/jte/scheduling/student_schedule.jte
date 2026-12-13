@@ -56,7 +56,7 @@
             <li><a class="b3c-tree-item" href="/students/${student.id()}/guardians${qSuffix}">Family &amp; Contacts</a></li>
             <li><a class="b3c-tree-item" href="/students/${student.id()}/enrollments${qSuffix}">Enrollment &amp; FTE</a></li>
             <li><a class="b3c-tree-item is-active" href="${currentPath}" aria-current="page">Schedule</a></li>
-            <li><span class="b3c-tree-item" aria-disabled="true">Attendance</span></li>
+            <li><a class="b3c-tree-item" href="/students/${student.id()}/attendance${qSuffix}">Attendance</a></li>
             <li><span class="b3c-tree-item" aria-disabled="true">Current Grades</span></li>
             <li><span class="b3c-tree-item" aria-disabled="true">Transcript</span></li>
             <li><span class="b3c-tree-item" aria-disabled="true">IEP / 504 Plan</span></li>
@@ -230,6 +230,7 @@
         <h2 class="b3c-act-head">Schedule</h2>
         <ul class="b3c-act-list">
             <li><a class="b3c-act-link" href="/scheduling">Master Schedule</a></li>
+            <li><a class="b3c-act-link" href="/students/${student.id()}/attendance${qSuffix}">Attendance</a></li>
             <li><a class="b3c-act-link" href="/students/${student.id()}/enrollments${qSuffix}">Enrollment &amp; FTE</a></li>
             <li><a class="b3c-act-link" href="/students/${student.id()}/history${qSuffix}">Change History</a></li>
         </ul>

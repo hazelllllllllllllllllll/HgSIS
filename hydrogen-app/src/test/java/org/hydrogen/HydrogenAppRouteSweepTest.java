@@ -53,7 +53,8 @@ class HydrogenAppRouteSweepTest {
                 .contains("HealthController", "RootController", "SmokeStudentController", "ConformanceOtpController",
                         "PrivacyBlurController", "SseStreamController", "SignInController", "RolesController",
                         "StudentsController", "StudentGuardiansController", "StudentEnrollmentsController",
-                        "QuickJumpController");
+                        "QuickJumpController", "HomeController", "SchedulingController",
+                        "TeacherAttendanceController", "ClerkAttendanceController", "StudentAttendanceController");
 
         GenericWebApplicationContext context = new GenericWebApplicationContext();
         for (Class<?> controller : productionControllers) {
@@ -72,12 +73,17 @@ class HydrogenAppRouteSweepTest {
 
     @Test
     @SuppressWarnings("unchecked")
-    void applicationYamlDisablesForwardHeadersStrategy() throws Exception {
+    void applicationYamlDisablesForwardHeadersStrategyAndUrlSessionTracking() throws Exception {
         try (var in = new ClassPathResource("application.yml").getInputStream()) {
             var root = (java.util.Map<String, Object>) new Yaml().load(in);
             var server = (java.util.Map<String, Object>) root.get("server");
             assertThat(server).isNotNull();
             assertThat(server.get("forward-headers-strategy")).isEqualTo("none");
+            var servlet = (java.util.Map<String, Object>) server.get("servlet");
+            assertThat(servlet).isNotNull();
+            var session = (java.util.Map<String, Object>) servlet.get("session");
+            assertThat(session).isNotNull();
+            assertThat(session.get("tracking-modes")).isEqualTo("cookie");
         }
     }
 

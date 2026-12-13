@@ -8,9 +8,6 @@ import java.net.URL;
 import java.net.URLClassLoader;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.sql.Connection;
-import java.sql.DriverManager;
-import java.sql.Statement;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -28,6 +25,7 @@ import javax.sql.DataSource;
 import org.hydrogen.core.tenant.TenantDescriptor;
 import org.hydrogen.db.migration.HydrogenMigrator;
 import org.hydrogen.db.query.SisQueryResult;
+import org.hydrogen.db.test.SharedSqlServer;
 import org.hydrogen.domain.home.TeacherNow.SlotState;
 import org.hydrogen.domain.roles.StudentScopeService;
 import org.hydrogen.spi.TodoRuleProvider;
@@ -35,7 +33,6 @@ import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.simple.JdbcClient;
-import org.testcontainers.mssqlserver.MSSQLServerContainer;
 
 /**
  * Smart Home on a real SQL Server 2022: Teacher Now, Staff Today and the To-Do engine with its permission-aligned
@@ -47,15 +44,7 @@ import org.testcontainers.mssqlserver.MSSQLServerContainer;
  */
 class SmartHomeAndTodoEngineTest {
 
-    /** The machine's one reusable SQL Server (testcontainers.reuse.enable=true); this class only adds and drops its own database. */
-    static final MSSQLServerContainer SQL_SERVER =
-            new MSSQLServerContainer("mcr.microsoft.com/mssql/server:2022-latest").withReuse(true);
-
-    static {
-        SQL_SERVER.start();
-    }
-
-    static final String DATABASE = "smart_home_" + System.currentTimeMillis();
+    static String database;
 
     static final Clock CLOCK = Clock.fixed(Instant.parse("2026-10-07T10:30:00Z"), ZoneOffset.UTC);
 
@@ -87,21 +76,16 @@ class SmartHomeAndTodoEngineTest {
 
     @BeforeAll
     static void seed() throws Exception {
-        String database = DATABASE;
-        try (Connection c = DriverManager.getConnection(SQL_SERVER.getJdbcUrl(), SQL_SERVER.getUsername(), SQL_SERVER.getPassword());
-                Statement s = c.createStatement()) {
-            s.execute("CREATE DATABASE " + database);
-        }
-        String url = "jdbc:sqlserver://" + SQL_SERVER.getHost() + ":" + SQL_SERVER.getMappedPort(1433)
-                + ";databaseName=" + database + ";encrypt=true;trustServerCertificate=true";
+        database = SharedSqlServer.createDatabase("smart_home");
+        String url = SharedSqlServer.jdbcUrl(database);
         com.zaxxer.hikari.HikariConfig pool = new com.zaxxer.hikari.HikariConfig();
         pool.setJdbcUrl(url);
-        pool.setUsername(SQL_SERVER.getUsername());
-        pool.setPassword(SQL_SERVER.getPassword());
+        pool.setUsername(SharedSqlServer.username());
+        pool.setPassword(SharedSqlServer.password());
         pool.setMaximumPoolSize(8);
         ds = new com.zaxxer.hikari.HikariDataSource(pool);
         tenant = new TenantDescriptor("smart-home", "Smart Home District", Set.of("smart-home.test"), url, null,
-                SQL_SERVER.getUsername(), SQL_SERVER.getPassword(), null, null, TenantDescriptor.STATUS_ACTIVE);
+                SharedSqlServer.username(), SharedSqlServer.password(), null, null, TenantDescriptor.STATUS_ACTIVE);
         new HydrogenMigrator().migrateDistrict(tenant, ds);
         jdbc = JdbcClient.create(ds);
 
@@ -223,14 +207,11 @@ class SmartHomeAndTodoEngineTest {
     }
 
     @AfterAll
-    static void dropDatabase() throws Exception {
+    static void dropDatabase() {
         if (ds instanceof com.zaxxer.hikari.HikariDataSource pool) {
             pool.close();
         }
-        try (Connection c = DriverManager.getConnection(SQL_SERVER.getJdbcUrl(), SQL_SERVER.getUsername(), SQL_SERVER.getPassword());
-                Statement s = c.createStatement()) {
-            s.execute("ALTER DATABASE " + DATABASE + " SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE " + DATABASE);
-        }
+        SharedSqlServer.dropDatabaseQuietly(database);
     }
 
     // ---- Teacher Now -------------------------------------------------------------------------------------------

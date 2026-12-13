@@ -72,18 +72,21 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Bean;
+import org.hydrogen.db.test.SharedSqlServer;
+import org.junit.jupiter.api.AfterAll;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
-import org.testcontainers.mssqlserver.MSSQLServerContainer;
 
 /**
  * Full Spring Boot HTTP + Spring Security + CSRF + JTE + FERPA access-log integration tests for
  * {@link SchedulingController} against SQL Server 2022.
  */
+@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 @SpringBootTest(
         classes = SchedulingControllerTest.TestApp.class,
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
@@ -97,11 +100,9 @@ import org.testcontainers.mssqlserver.MSSQLServerContainer;
         })
 class SchedulingControllerTest {
 
-    private static final MSSQLServerContainer SQL_SERVER =
-            new MSSQLServerContainer("mcr.microsoft.com/mssql/server:2022-latest").withReuse(true);
-    private static final String RUN_ID = UUID.randomUUID().toString().replace("-", "").substring(0, 8);
-    private static final String DB_DISTRICT = "sched_web_" + RUN_ID;
-    private static final String DB_OPS = "sched_ops_" + RUN_ID;
+    private static String dbDistrict;
+    private static String dbOps;
+    private static TenantPoolManager testPools;
     private static final String MASTER_KEY = Base64.getEncoder().encodeToString(
             "0123456789abcdef0123456789abcdef".getBytes(StandardCharsets.US_ASCII));
     private static final String BLUR_COOKIE = "hydrogen_privacy_blur=1";
@@ -109,10 +110,6 @@ class SchedulingControllerTest {
     private static final List<String> BANNED_WORDS = List.of(
             "PowerSchool", "MISTAR", "Skyward", "Infinite Campus", "Synergy", "Aeries",
             "Metro", "SharePoint", "Office", "Windows");
-
-    static {
-        SQL_SERVER.start();
-    }
 
     static final Map<String, String> OTP_CODES = new ConcurrentHashMap<>();
 
@@ -169,21 +166,16 @@ class SchedulingControllerTest {
 
     @BeforeAll
     static void migrateAndSeed() throws Exception {
-        for (String db : List.of(DB_DISTRICT, DB_OPS)) {
-            try (Connection c = DriverManager.getConnection(
-                            SQL_SERVER.getJdbcUrl(), SQL_SERVER.getUsername(), SQL_SERVER.getPassword());
-                    Statement s = c.createStatement()) {
-                s.execute("CREATE DATABASE " + db);
-            }
-        }
+        dbDistrict = SharedSqlServer.createDatabase("sched_web");
+        dbOps = SharedSqlServer.createDatabase("sched_ops");
         HydrogenMigrator migrator = new HydrogenMigrator();
         migrator.migrateDistrict(district(), new DriverManagerDataSource(
-                jdbcUrl(DB_DISTRICT), SQL_SERVER.getUsername(), SQL_SERVER.getPassword()));
+                jdbcUrl(dbDistrict), SharedSqlServer.username(), SharedSqlServer.password()));
         migrator.migrateOps(new DriverManagerDataSource(
-                jdbcUrl(DB_OPS), SQL_SERVER.getUsername(), SQL_SERVER.getPassword()));
+                jdbcUrl(dbOps), SharedSqlServer.username(), SharedSqlServer.password()));
 
         districtDs = new DriverManagerDataSource(
-                jdbcUrl(DB_DISTRICT), SQL_SERVER.getUsername(), SQL_SERVER.getPassword());
+                jdbcUrl(dbDistrict), SharedSqlServer.username(), SharedSqlServer.password());
 
         execute("""
                 INSERT INTO dbo.districts (slug, name) VALUES (N'sched-web', N'Lakeshore Schools');
@@ -1092,8 +1084,18 @@ class SchedulingControllerTest {
                 + " FROM dbo.roles WHERE role_key = N'" + roleKey + "'");
     }
 
+    @AfterAll
+    static void cleanup() {
+        if (testPools != null) {
+            testPools.close();
+            testPools = null;
+        }
+        SharedSqlServer.dropDatabaseQuietly(dbDistrict);
+        SharedSqlServer.dropDatabaseQuietly(dbOps);
+    }
+
     private static List<String> accessActions(String path) throws SQLException {
-        try (Connection c = DriverManager.getConnection(jdbcUrl(DB_DISTRICT), SQL_SERVER.getUsername(), SQL_SERVER.getPassword());
+        try (Connection c = DriverManager.getConnection(jdbcUrl(dbDistrict), SharedSqlServer.username(), SharedSqlServer.password());
                 var ps = c.prepareStatement("SELECT action, http_status, user_id FROM dbo.access_log_entries WHERE path = ?")) {
             ps.setString(1, path);
             List<String> rows = new ArrayList<>();
@@ -1111,7 +1113,7 @@ class SchedulingControllerTest {
     }
 
     private static String queryString(String sql) throws SQLException {
-        try (Connection c = DriverManager.getConnection(jdbcUrl(DB_DISTRICT), SQL_SERVER.getUsername(), SQL_SERVER.getPassword());
+        try (Connection c = DriverManager.getConnection(jdbcUrl(dbDistrict), SharedSqlServer.username(), SharedSqlServer.password());
                 Statement s = c.createStatement();
                 ResultSet rs = s.executeQuery(sql)) {
             rs.next();
@@ -1120,20 +1122,19 @@ class SchedulingControllerTest {
     }
 
     private static void execute(String sql) throws SQLException {
-        try (Connection c = DriverManager.getConnection(jdbcUrl(DB_DISTRICT), SQL_SERVER.getUsername(), SQL_SERVER.getPassword());
+        try (Connection c = DriverManager.getConnection(jdbcUrl(dbDistrict), SharedSqlServer.username(), SharedSqlServer.password());
                 Statement s = c.createStatement()) {
             s.execute(sql);
         }
     }
 
     private static String jdbcUrl(String database) {
-        return "jdbc:sqlserver://" + SQL_SERVER.getHost() + ":" + SQL_SERVER.getMappedPort(1433)
-                + ";databaseName=" + database + ";encrypt=true;trustServerCertificate=true";
+        return SharedSqlServer.jdbcUrl(database);
     }
 
     private static TenantDescriptor district() {
         return new TenantDescriptor("sched-web", "Lakeshore Schools", Set.of("sched-web.test"),
-                jdbcUrl(DB_DISTRICT), null, SQL_SERVER.getUsername(), SQL_SERVER.getPassword(),
+                jdbcUrl(dbDistrict), null, SharedSqlServer.username(), SharedSqlServer.password(),
                 null, null, TenantDescriptor.STATUS_ACTIVE);
     }
 
@@ -1164,6 +1165,7 @@ class SchedulingControllerTest {
             TenantPoolManager pools = org.mockito.Mockito.spy(new TenantPoolManager(16, 4));
             org.mockito.Mockito.doAnswer(inv -> CountingDataSources.wrap((DataSource) inv.callRealMethod()))
                     .when(pools).primaryFor(org.mockito.ArgumentMatchers.any());
+            testPools = pools;
             return pools;
         }
 
@@ -1191,7 +1193,7 @@ class SchedulingControllerTest {
         @Bean
         OpsDataSourceProvider opsDataSourceProvider() {
             return OpsDataSourceProvider.multi(new DriverManagerDataSource(
-                    jdbcUrl(DB_OPS), SQL_SERVER.getUsername(), SQL_SERVER.getPassword()));
+                    jdbcUrl(dbOps), SharedSqlServer.username(), SharedSqlServer.password()));
         }
 
         @Bean

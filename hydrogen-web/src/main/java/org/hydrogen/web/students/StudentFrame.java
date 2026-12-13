@@ -31,6 +31,8 @@ public record StudentFrame(
         return switch (tab) {
             case "guardians" -> "Family & Contacts";
             case "enrollments" -> "Enrollment & FTE";
+            case "schedule" -> "Schedule";
+            case "attendance" -> "Attendance";
             case "history" -> "Change History";
             default -> "General / Summary";
         };

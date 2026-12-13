@@ -52,11 +52,12 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
+import org.hydrogen.db.test.SharedSqlServer;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.web.filter.OncePerRequestFilter;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
-import org.testcontainers.mssqlserver.MSSQLServerContainer;
 
 /**
  * End-to-end Spring MVC + JTE + SQL Server 2022 tests for Attendance web routes:
@@ -64,14 +65,15 @@ import org.testcontainers.mssqlserver.MSSQLServerContainer;
  * barcode check-in, sibling excuse batching, student attendance tab, FERPA auditing,
  * cache headers, and copy hygiene.
  */
+@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 @SpringBootTest(
         classes = AttendanceControllersTest.TestApp.class,
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = {"spring.flyway.enabled=false", "spring.main.banner-mode=off"})
 class AttendanceControllersTest {
 
-    /** Unique per run: the shared container outlives the run; dropped in {@link #dropDatabase()}. */
-    private static final String DB_NAME = "att_web_" + String.format("%08x", new java.security.SecureRandom().nextInt());
+    private static String dbName;
+    private static TenantPoolManager testPools;
     private static final String HOST = "district-a.test";
     private static final LocalDate SCHOOL_DAY = LocalDate.of(2026, 9, 15);
     private static final LocalDate EXCUSE_DAY = LocalDate.of(2026, 9, 16);
@@ -81,17 +83,6 @@ class AttendanceControllersTest {
     private static final List<String> BANNED_WORDS = List.of(
             "PowerSchool", "MISTAR", "Skyward", "Infinite Campus", "Synergy", "Aeries",
             "Metro", "SharePoint", "Office", "Windows");
-
-    /**
-     * The same definition as main's {@code SharedSqlServer} fixture: with reuse enabled every module and build shares
-     * one warm container. Started here, never stopped (no {@code @Container}, which would stop it after the class).
-     */
-    static final MSSQLServerContainer SQL_SERVER =
-            new MSSQLServerContainer("mcr.microsoft.com/mssql/server:2022-latest").acceptLicense().withReuse(true);
-
-    static {
-        SQL_SERVER.start();
-    }
 
     @Value("${local.server.port}")
     int port;
@@ -103,9 +94,12 @@ class AttendanceControllersTest {
     AttendanceStatementCounter counter;
 
     @org.junit.jupiter.api.AfterAll
-    static void dropDatabase() throws SQLException {
-        execute(null, "IF DB_ID(N'" + DB_NAME + "') IS NOT NULL BEGIN ALTER DATABASE [" + DB_NAME
-                + "] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [" + DB_NAME + "]; END");
+    static void dropDatabase() {
+        if (testPools != null) {
+            testPools.close();
+            testPools = null;
+        }
+        SharedSqlServer.dropDatabaseQuietly(dbName);
     }
 
     private static long schoolA;
@@ -124,9 +118,9 @@ class AttendanceControllersTest {
 
     @BeforeAll
     static void migrateAndSeed() throws SQLException {
-        execute(null, "CREATE DATABASE " + DB_NAME);
+        dbName = SharedSqlServer.createDatabase("att_web");
         new HydrogenMigrator().migrateAllDistricts(List.of(district()), 1);
-        ds = new DriverManagerDataSource(jdbcUrl(DB_NAME), SQL_SERVER.getUsername(), SQL_SERVER.getPassword());
+        ds = new DriverManagerDataSource(jdbcUrl(dbName), SharedSqlServer.username(), SharedSqlServer.password());
         JdbcClient jdbc = JdbcClient.create(ds);
 
         long distId = insert(jdbc, "INSERT INTO dbo.districts (slug, name) VALUES (N'district-a', N'District A')");
@@ -611,7 +605,7 @@ class AttendanceControllersTest {
     }
 
     private List<String> accessLogActions() throws SQLException {
-        try (Connection c = DriverManager.getConnection(jdbcUrl(DB_NAME), SQL_SERVER.getUsername(), SQL_SERVER.getPassword());
+        try (Connection c = DriverManager.getConnection(jdbcUrl(dbName), SharedSqlServer.username(), SharedSqlServer.password());
                 Statement st = c.createStatement();
                 ResultSet rs = st.executeQuery("SELECT DISTINCT action FROM dbo.access_log_entries")) {
             List<String> actions = new ArrayList<>();
@@ -647,22 +641,21 @@ class AttendanceControllersTest {
     }
 
     private static void execute(String database, String sql) throws SQLException {
-        String url = database == null ? SQL_SERVER.getJdbcUrl() : jdbcUrl(database);
-        try (Connection c = DriverManager.getConnection(url, SQL_SERVER.getUsername(), SQL_SERVER.getPassword());
+        String url = database == null ? SharedSqlServer.serverJdbcUrl() : jdbcUrl(database);
+        try (Connection c = DriverManager.getConnection(url, SharedSqlServer.username(), SharedSqlServer.password());
                 Statement st = c.createStatement()) {
             st.execute(sql);
         }
     }
 
     private static String jdbcUrl(String database) {
-        return "jdbc:sqlserver://" + SQL_SERVER.getHost() + ":" + SQL_SERVER.getMappedPort(1433)
-                + ";databaseName=" + database + ";encrypt=true;trustServerCertificate=true";
+        return SharedSqlServer.jdbcUrl(database);
     }
 
     private static TenantDescriptor district() {
         return new TenantDescriptor(
-                "district-a", "District A", Set.of(HOST), jdbcUrl(DB_NAME),
-                null, SQL_SERVER.getUsername(), SQL_SERVER.getPassword(),
+                "district-a", "District A", Set.of(HOST), jdbcUrl(dbName),
+                null, SharedSqlServer.username(), SharedSqlServer.password(),
                 null, null, TenantDescriptor.STATUS_ACTIVE);
     }
 
@@ -684,7 +677,8 @@ class AttendanceControllersTest {
 
         @Bean(destroyMethod = "close")
         TenantPoolManager tenantPoolManager() {
-            return new TenantPoolManager(16, 4);
+            testPools = new TenantPoolManager(16, 4);
+            return testPools;
         }
 
         /** The attendance web helper, with a statement-counting district pool. */
