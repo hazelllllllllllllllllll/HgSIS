@@ -75,7 +75,7 @@
   color: var(--b3c-ink);
   background: var(--b3c-surface);
   border: 1px solid var(--b3c-line);
-  border-radius: 2px;
+  border-radius: 0;
 }
 
 .sx-field input[type="checkbox"] {
@@ -116,9 +116,9 @@ a.sx-button {
   font-weight: 600;
   text-decoration: none;
   color: var(--b3c-on-brand);
-  background: linear-gradient(180deg, var(--b3c-brand-top) 0%, var(--b3c-brand-bottom) 100%);
-  border: 1px solid var(--b3c-brand-ink);
-  border-radius: 3px;
+  background: var(--b3c-brand-top);
+  border: 1px solid var(--b3c-brand-deep);
+  border-radius: 0;
   cursor: pointer;
 }
 

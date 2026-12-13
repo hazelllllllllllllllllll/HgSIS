@@ -11,14 +11,14 @@
         /* Self-contained on purpose: this page is served before any district exists, so it cannot rely on
            the shared stylesheet. Same locked typeface and blue as the rest of the product. */
         :root {
-            --brand-top: #2b72d1;
-            --brand-bottom: #1a54a6;
-            --brand-ink: #15458a;
+            --brand-top: #0067b8;
+            --brand-bottom: #005091;
+            --brand-ink: #004c8c;
             --ink: #111827;
             --ink-muted: #4b5563;
             --surface: #ffffff;
-            --surface-cool: #f5f6f8;
-            --line: #d1d6de;
+            --surface-cool: #f3f3f3;
+            --line: #cccccc;
             --ok-ink: #14532d;
             --ok-bg: #f0fdf4;
             --alert-ink: #991b1b;
@@ -37,7 +37,7 @@
         header {
             padding: 8px 14px;
             color: #ffffff;
-            background: linear-gradient(180deg, var(--brand-top) 0%, var(--brand-bottom) 100%);
+            background: var(--brand-top);
         }
         header strong { font-size: 14px; }
         main { max-width: 640px; margin: 14px auto; padding: 0 14px; }
@@ -56,7 +56,7 @@
             color: var(--ink);
             background: var(--surface);
             border: 1px solid var(--line);
-            border-radius: 3px;
+            border-radius: 0;
         }
         .hint { margin: 2px 0 0; font-size: 11px; color: var(--ink-muted); }
         .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
@@ -68,12 +68,12 @@
             color: var(--brand-ink);
             background: var(--surface);
             border: 1px solid var(--brand-ink);
-            border-radius: 3px;
+            border-radius: 0;
             cursor: pointer;
         }
         button.primary {
             color: #ffffff;
-            background: linear-gradient(180deg, var(--brand-top) 0%, var(--brand-bottom) 100%);
+            background: var(--brand-top);
         }
         .result { margin: 0 0 10px; padding: 8px 10px; border: 1px solid var(--line); }
         .result.ok { color: var(--ok-ink); background: var(--ok-bg); }

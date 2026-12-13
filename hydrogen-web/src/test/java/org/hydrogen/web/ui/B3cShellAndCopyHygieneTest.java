@@ -356,10 +356,10 @@ class B3cShellAndCopyHygieneTest {
                     .as("%s %s on %s %s", pair[0], palette.get(pair[0]), pair[1], palette.get(pair[1]))
                     .isGreaterThanOrEqualTo(4.5);
         }
-        // The locked values from the approved visual reference.
-        assertThat(palette).containsEntry("b3c-brand-top", "#2b72d1").containsEntry("b3c-brand-bottom", "#1a54a6")
-                .containsEntry("b3c-ink", "#111827").containsEntry("b3c-brand-ink", "#15458a")
-                .containsEntry("b3c-brand-tint", "#e9eff8");
+        // The locked values from the approved flat cobalt visual reference.
+        assertThat(palette).containsEntry("b3c-brand-top", "#0067b8").containsEntry("b3c-brand-bottom", "#005091")
+                .containsEntry("b3c-ink", "#111827").containsEntry("b3c-brand-ink", "#004c8c")
+                .containsEntry("b3c-brand-tint", "#e8f3fc");
     }
 
     // ---- copy hygiene ---------------------------------------------------------------------------------
