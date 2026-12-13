@@ -38,23 +38,17 @@
         </ul>
     `,
     main = @`
-        <section class="b3c-strip" aria-label="Student">
-            <div class="b3c-photo" aria-hidden="true">
-                <svg viewBox="0 0 24 24" focusable="false"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-7 8-7s8 3 8 7z"/></svg>
-            </div>
-            <div class="b3c-strip-text">
-                <h1 class="b3c-name"><span data-pii-blur>${student.displayName()}</span></h1>
-                <p class="b3c-ids">
-                    ID <span class="b3c-num" data-pii-blur>${student.sisId()}</span>
-                    · UIC @if (student.uic() != null)<span class="b3c-num" data-pii-blur>${student.uic()}</span>@else Not on file@endif
-                    · @if (student.gradeLevel() != null)Grade <span class="b3c-num">${student.gradeLevel()}</span>@else Grade not on file@endif
-                </p>
-                <p class="b3c-ids">Home: ${student.schoolName()} · Guardian phone: <span class="b3c-num" data-pii-blur>Not on file</span></p>
-            </div>
-            <div class="b3c-flags">
-                <span class="b3c-flag@if (!"active".equalsIgnoreCase(student.status())) b3c-flag-warn@endif"><span class="b3c-dot" aria-hidden="true"></span>${student.statusLabel()}</span>
-            </div>
-        </section>
+        @template.layout.student_header(
+            displayName = student.displayName(),
+            sisId = student.sisId(),
+            stateIdLabel = "UIC",
+            stateId = student.uic(),
+            gradeLevel = student.gradeLevel(),
+            schoolName = student.schoolName(),
+            status = student.status(),
+            statusLabel = student.statusLabel(),
+            extraMeta = @`Guardian phone: <span class="b3c-num" data-pii-blur>Not on file</span>`
+        )
         <div class="b3c-sec-head"><span>Student Summary</span><span class="b3c-sec-meta">From the ${districtName} record</span></div>
         <table class="b3c-table">
             <caption class="b3c-sr-only">Student summary</caption>

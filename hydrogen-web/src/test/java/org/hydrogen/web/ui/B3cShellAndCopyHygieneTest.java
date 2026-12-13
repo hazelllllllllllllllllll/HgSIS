@@ -337,9 +337,11 @@ class B3cShellAndCopyHygieneTest {
                 new String[] {"b3c-on-brand", "b3c-brand-deep"}, // Quick Jump field
                 new String[] {"b3c-on-brand-soft", "b3c-brand-deep"}, // Quick Jump hint text
                 new String[] {"b3c-ink", "b3c-surface"},
+                new String[] {"b3c-ink", "b3c-surface-strip"},
                 new String[] {"b3c-ink", "b3c-surface-cool"},
                 new String[] {"b3c-ink", "b3c-surface-head"},
                 new String[] {"b3c-ink-muted", "b3c-surface"},
+                new String[] {"b3c-ink-muted", "b3c-surface-strip"},
                 new String[] {"b3c-ink-muted", "b3c-surface-cool"},
                 new String[] {"b3c-ink-muted", "b3c-surface-head"},
                 new String[] {"b3c-ink-muted", "b3c-surface-table-head"},

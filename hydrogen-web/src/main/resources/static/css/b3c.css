@@ -15,6 +15,7 @@
   --b3c-ink: #111827;
   --b3c-ink-muted: #4b5563;
   --b3c-surface: #ffffff;
+  --b3c-surface-strip: #f8fafc;
   --b3c-surface-cool: #f3f3f3;
   --b3c-surface-head: #eaeaea;
   --b3c-surface-table-head: #f7f7f7;
@@ -312,17 +313,17 @@ legend {
 .b3c-strip {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
-  gap: 10px;
+  gap: 16px;
   align-items: center;
-  margin-bottom: 9px;
-  padding: 6px 9px;
-  background: var(--b3c-surface);
+  margin-bottom: 10px;
+  padding: 12px 16px;
+  background: var(--b3c-surface-strip);
   border: 1px solid var(--b3c-line);
-  border-left: 3px solid var(--b3c-brand-edge);
+  border-left: 5px solid var(--b3c-brand-edge);
 }
 
 .b3c-photo {
-  width: 40px;
+  width: 68px;
   aspect-ratio: 4 / 5;
   display: flex;
   align-items: flex-end;
@@ -334,21 +335,22 @@ legend {
 }
 
 .b3c-photo svg {
-  width: 30px;
-  height: 36px;
+  width: 52px;
+  height: 62px;
   fill: #64748b;
 }
 
 .b3c-name {
   margin: 0;
-  font-size: 13px;
+  font-size: 22px;
   font-weight: 700;
+  line-height: 1.15;
   color: var(--b3c-ink);
 }
 
 .b3c-ids {
-  margin: 2px 0 0;
-  font-size: 11px;
+  margin: 4px 0 0;
+  font-size: 12.5px;
   color: var(--b3c-ink-muted);
 }
 
@@ -362,9 +364,9 @@ legend {
 .b3c-flag {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  padding: 1px 6px;
-  font-size: 10.5px;
+  gap: 5px;
+  padding: 2px 8px;
+  font-size: 11px;
   font-weight: 600;
   color: var(--b3c-flag-ink);
   background: var(--b3c-flag-bg);
@@ -576,6 +578,17 @@ legend {
 
   .b3c-strip {
     grid-template-columns: auto minmax(0, 1fr);
+    gap: 12px;
+    padding: 10px 12px;
+  }
+
+  .b3c-photo {
+    width: 52px;
+  }
+
+  .b3c-photo svg {
+    width: 40px;
+    height: 48px;
   }
 
   .b3c-flags {
@@ -583,7 +596,7 @@ legend {
   }
 
   .b3c-name {
-    font-size: 16px;
+    font-size: 18px;
   }
 
   .b3c-ids,
