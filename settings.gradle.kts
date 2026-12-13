@@ -7,4 +7,5 @@ include(
     "hydrogen-worker",
     "hydrogen-web",
     "hydrogen-app",
+    "hydrogen-reporting",
 )
