@@ -1,0 +1,137 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  gradle-check:
+    name: Gradle check (Testcontainers SQL Server)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      # Runs every module's tests, including the SQL Server isolation, leak, audit and route-sweep
+      # suites, each against a real SQL Server 2022 container started by Testcontainers.
+      - name: ./gradlew clean check
+        run: ./gradlew clean check --no-daemon
+
+      - name: Upload test reports
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gradle-test-reports
+          path: '**/build/reports/tests/'
+          if-no-files-found: ignore
+
+  playwright-conformance:
+    name: Playwright conformance (hydrogen-app + SQL Server 2022)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      HYDROGEN_SQL_URL: jdbc:sqlserver://127.0.0.1:1433;encrypt=true;trustServerCertificate=true
+      HYDROGEN_SQL_USER: sa
+      HYDROGEN_SQL_PASSWORD: Hydrogen!Test2026
+    services:
+      sqlserver:
+        image: mcr.microsoft.com/mssql/server:2022-latest
+        env:
+          ACCEPT_EULA: 'Y'
+          MSSQL_SA_PASSWORD: Hydrogen!Test2026
+        ports:
+          - 1433:1433
+        options: >-
+          --health-cmd "/opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P 'Hydrogen!Test2026' -Q 'SELECT 1' || exit 1"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 12
+          --health-start-period 20s
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Build the application jar
+        run: ./gradlew :hydrogen-app:bootJar --no-daemon
+
+      # The conformance profile creates and migrates hydrogen_control, hydrogen_ops, district_a and
+      # district_b, registers district-a/district-b.localtest.me, and seeds a different student 1 in each.
+      - name: Start hydrogen-app (conformance profile)
+        run: |
+          nohup java -jar hydrogen-app/build/libs/hydrogen-app-0.1.0-SNAPSHOT.jar \
+            --spring.profiles.active=conformance --server.port=8080 > hydrogen-app.log 2>&1 &
+          echo $! > hydrogen-app.pid
+
+      - name: Wait for /healthz
+        run: |
+          for i in $(seq 1 90); do
+            if curl -fsS http://127.0.0.1:8080/healthz > /dev/null; then
+              echo "hydrogen-app is up after ${i}s"
+              exit 0
+            fi
+            if ! kill -0 "$(cat hydrogen-app.pid)" 2>/dev/null; then
+              echo "hydrogen-app exited during startup"
+              cat hydrogen-app.log
+              exit 1
+            fi
+            sleep 1
+          done
+          echo "hydrogen-app did not become healthy within 90s"
+          cat hydrogen-app.log
+          exit 1
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: conformance/playwright/package-lock.json
+
+      - name: Install Playwright and Chromium
+        working-directory: conformance/playwright
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+
+      - name: Run conformance specs
+        working-directory: conformance/playwright
+        env:
+          BASE_URL: http://127.0.0.1:8080
+        run: npx playwright test
+
+      - name: Show hydrogen-app log
+        if: failure()
+        run: cat hydrogen-app.log || true
+
+      - name: Upload Playwright traces and app log
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-conformance-diagnostics
+          path: |
+            conformance/playwright/test-results/
+            hydrogen-app.log
+          if-no-files-found: ignore
+
+      - name: Stop hydrogen-app
+        if: always()
+        run: kill "$(cat hydrogen-app.pid)" 2>/dev/null || true

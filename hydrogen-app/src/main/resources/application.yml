@@ -4,6 +4,17 @@ spring:
   threads:
     virtual:
       enabled: true
+  autoconfigure:
+    # Tenant databases are opened and migrated by TenantPoolManager and HydrogenMigrator, never by Boot's
+    # single default DataSource or its Flyway runner (which would scan every db/migration/* folder at once).
+    exclude:
+      - org.springframework.boot.jdbc.autoconfigure.DataSourceAutoConfiguration
+      - org.springframework.boot.flyway.autoconfigure.FlywayAutoConfiguration
+
+server:
+  # DistrictRoutingFilter decides whether X-Forwarded-Host may be believed from the TCP peer address, so
+  # Tomcat and Spring must not strip those headers or rewrite getRemoteAddr() before it runs.
+  forward-headers-strategy: none
 
 gg:
   jte:
@@ -14,3 +25,10 @@ gg:
 hydrogen:
   # all | comma-separated subset of: web, worker, voice, reporting, hub
   roles: all
+  db:
+    # The most connections all district pools may open between them, and each district's share.
+    max-total-connections: 20
+    per-district-max-pool-size: 4
+  proxy:
+    # Peers allowed to set X-Forwarded-Host. Loopback only until a deployment lists its reverse proxies.
+    trusted-cidrs: 127.0.0.1/32,::1/128

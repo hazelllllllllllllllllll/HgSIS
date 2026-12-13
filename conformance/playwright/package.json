@@ -1,0 +1,14 @@
+{
+  "name": "hydrogen-conformance-playwright",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Language-agnostic conformance suite for Hydrogen SIS. Drives any running implementation over HTTP; set BASE_URL.",
+  "scripts": {
+    "test": "playwright test"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@playwright/test": "^1.66.0",
+    "@types/node": "^26.6.12"
+  }
+}
