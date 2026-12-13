@@ -6,6 +6,7 @@ include(
     "hydrogen-domain",
     "hydrogen-worker",
     "hydrogen-web",
+    "hydrogen-hub",
     "hydrogen-app",
     "hydrogen-installer",
 )
