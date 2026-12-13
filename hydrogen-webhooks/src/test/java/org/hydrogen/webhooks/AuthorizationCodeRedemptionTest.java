@@ -158,6 +158,19 @@ class AuthorizationCodeRedemptionTest {
     }
 
     @Test
+    void anUnpairedSurrogateNeverMatchesTheCharacterAnEncoderWouldSubstitute() {
+        // String.getBytes(UTF_8) turns a lone surrogate into '?', so an encoding-based compare would accept this.
+        AuthorizationCodeRecord stored = new AuthorizationCodeRecord("hash-4", DISTRICT, CLIENT,
+                "https://app.example.com/cb?x", CHALLENGE, PkceVerifier.METHOD_S256, SCOPES, T0,
+                T0.plus(Duration.ofMinutes(2)), null);
+        assertThat(rejection(redeem(stored, "https://app.example.com/cb\uD800x")))
+                .isEqualTo(CodeRedemption.Reason.REDIRECT_URI_MISMATCH);
+        assertThat(rejection(redeem(stored, "https://app.example.com/cb\uDFFFx")))
+                .isEqualTo(CodeRedemption.Reason.REDIRECT_URI_MISMATCH);
+        assertThat(redeem(stored, "https://app.example.com/cb?x")).isInstanceOf(CodeRedemption.Redeem.class);
+    }
+
+    @Test
     void customSchemeRedirectsMatchExactlyToo() {
         AuthorizationCodeRecord mobile = new AuthorizationCodeRecord("hash-2", DISTRICT, CLIENT,
                 "familyaccess://signed-in", CHALLENGE, PkceVerifier.METHOD_S256, SCOPES, T0,

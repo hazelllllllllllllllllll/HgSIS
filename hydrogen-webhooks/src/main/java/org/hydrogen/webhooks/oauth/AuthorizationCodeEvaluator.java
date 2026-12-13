@@ -1,7 +1,5 @@
 package org.hydrogen.webhooks.oauth;
 
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Objects;
@@ -84,11 +82,12 @@ public final class AuthorizationCodeEvaluator {
                 stored.districtSlug(), stored.clientId(), stored.scopes());
     }
 
-    /** Byte-for-byte equality of the UTF-8 encodings; {@code null} never matches. */
+    /**
+     * Exact equality of the strings, UTF-16 unit for unit; {@code null} never matches. Deliberately not a comparison
+     * of encoded bytes: {@code getBytes(UTF_8)} maps every unpaired surrogate to {@code ?}, which would make distinct
+     * strings compare equal. The value is not secret, so a constant-time compare buys nothing.
+     */
     private static boolean exactlyEqual(String stored, String presented) {
-        if (presented == null) {
-            return false;
-        }
-        return MessageDigest.isEqual(stored.getBytes(StandardCharsets.UTF_8), presented.getBytes(StandardCharsets.UTF_8));
+        return stored.equals(presented);
     }
 }
