@@ -14,6 +14,7 @@ include(
     "hydrogen-reporting",
     "hydrogen-voice-twilio",
     "hydrogen-ai-bedrock",
+    "hydrogen-lms-canvas",
     "hydrogen-app",
     "hydrogen-cli",
     "hydrogen-installer",
