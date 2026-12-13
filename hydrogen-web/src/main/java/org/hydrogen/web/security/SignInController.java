@@ -20,6 +20,7 @@ import org.hydrogen.domain.auth.PendingSignIn;
 import org.hydrogen.domain.auth.TotpService;
 import org.hydrogen.web.audit.NonStudentEndpoint;
 import org.hydrogen.web.tenancy.TrustedProxyMatcher;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -66,11 +67,13 @@ public class SignInController {
     private final SignInRateLimiter limiter;
     private final SignInRateLimiter.Limit attemptLimit;
     private final TrustedProxyMatcher trustedProxies;
+    private final DevSignInOptionsProvider devSignInOptions;
 
     public SignInController(TenantPoolManager pools, TenantClientRegistrationRepository registrations,
             EmailOtpService emailCodes, BreakGlassAuthService breakGlass, TotpService totp,
             org.hydrogen.domain.auth.AuthIdentityRepository identities, SignInSessions sessions, SignInRateLimiter limiter,
-            SignInRateLimiter.Limit signInAttemptLimit, TrustedProxyMatcher trustedProxies) {
+            SignInRateLimiter.Limit signInAttemptLimit, TrustedProxyMatcher trustedProxies,
+            ObjectProvider<DevSignInOptionsProvider> devSignInOptions) {
         this.pools = Objects.requireNonNull(pools, "pools");
         this.registrations = Objects.requireNonNull(registrations, "registrations");
         this.emailCodes = Objects.requireNonNull(emailCodes, "emailCodes");
@@ -81,6 +84,7 @@ public class SignInController {
         this.limiter = Objects.requireNonNull(limiter, "limiter");
         this.attemptLimit = Objects.requireNonNull(signInAttemptLimit, "signInAttemptLimit");
         this.trustedProxies = Objects.requireNonNull(trustedProxies, "trustedProxies");
+        this.devSignInOptions = devSignInOptions == null ? null : devSignInOptions.getIfAvailable();
     }
 
     @GetMapping("/sign-in")
@@ -248,8 +252,12 @@ public class SignInController {
         List<SignInPage.Provider> providers = registrations.currentDistrictProviders().stream()
                 .map(c -> new SignInPage.Provider(c.displayName(), "/oauth2/authorization/" + c.registrationId()))
                 .toList();
+        String devPath = devSignInOptions == null ? null : devSignInOptions.postPath();
+        List<SignInPage.DevOption> devOptions = devSignInOptions == null
+                ? List.of()
+                : devSignInOptions.optionsFor(tenant);
         model.addAttribute("page", new SignInPage(tenant.displayName(), providers, step, email, error,
-                TemplateSecurity.csrf(), TemplateSecurity.cspNonce()));
+                TemplateSecurity.csrf(), TemplateSecurity.cspNonce(), devPath, devOptions));
         return "auth/sign_in";
     }
 

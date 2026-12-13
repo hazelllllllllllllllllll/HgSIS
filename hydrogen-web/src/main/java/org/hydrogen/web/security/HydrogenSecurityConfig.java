@@ -128,7 +128,7 @@ public class HydrogenSecurityConfig {
                         a.requestMatchers("/setup", "/setup/**").permitAll();
                     }
                     if (conformance) {
-                        a.requestMatchers("/_conformance/otp").permitAll();
+                        a.requestMatchers("/_conformance/otp", "/_conformance/dev-sign-in").permitAll();
                     }
                     a.anyRequest().authenticated();
                 })

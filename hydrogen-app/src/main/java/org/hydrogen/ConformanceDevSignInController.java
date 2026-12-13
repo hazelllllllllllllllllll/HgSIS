@@ -1,0 +1,165 @@
+package org.hydrogen;
+
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+import javax.sql.DataSource;
+import org.hydrogen.core.role.ConditionalOnHydrogenRole;
+import org.hydrogen.core.role.HydrogenRole;
+import org.hydrogen.core.tenant.TenantContext;
+import org.hydrogen.core.tenant.TenantDescriptor;
+import org.hydrogen.db.tenancy.TenantPoolManager;
+import org.hydrogen.domain.auth.AuthIdentityRepository;
+import org.hydrogen.domain.auth.AuthMethod;
+import org.hydrogen.domain.auth.AuthUser;
+import org.hydrogen.domain.auth.DirectoryUser;
+import org.hydrogen.domain.auth.EmailOtpService;
+import org.hydrogen.web.audit.NonStudentEndpoint;
+import org.hydrogen.web.security.DevSignInOptionsProvider;
+import org.hydrogen.web.security.SignInPage;
+import org.hydrogen.web.security.SignInSessions;
+import org.springframework.context.annotation.Profile;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Controller;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+
+/**
+ * Conformance- and development-only quick sign-in: one click per seeded role, plus an email box to jump into
+ * any active user in the current district without running the email OTP loop.
+ *
+ * <p>Strictly gated to {@code @Profile("conformance")}. Absent from production builds and contexts.
+ * Every sign-in POST remains CSRF-protected and scoped to the host-bound district.
+ */
+@Controller
+@Profile("conformance")
+@ConditionalOnHydrogenRole(HydrogenRole.WEB)
+@NonStudentEndpoint("Conformance-only quick development sign-in")
+class ConformanceDevSignInController implements DevSignInOptionsProvider {
+
+    static final String POST_PATH = "/_conformance/dev-sign-in";
+
+    private static final String LIST_OPTIONS_SQL = """
+            WITH ranked AS (
+                SELECT
+                    u.id,
+                    u.email,
+                    u.display_name,
+                    COALESCE(r.name, N'Staff (no role)') AS role_label,
+                    s.name AS school_name,
+                    CASE r.role_key
+                        WHEN N'district_admin' THEN 1
+                        WHEN N'school_admin' THEN 2
+                        WHEN N'registrar' THEN 3
+                        WHEN N'attendance_clerk' THEN 4
+                        WHEN N'teacher' THEN 5
+                        WHEN N'counselor' THEN 6
+                        WHEN N'case_manager' THEN 7
+                        WHEN N'sped_director' THEN 8
+                        WHEN N'pupil_accountant' THEN 9
+                        WHEN NULL THEN 99
+                        ELSE 50
+                    END AS role_rank,
+                    ROW_NUMBER() OVER (
+                        PARTITION BY u.id
+                        ORDER BY
+                            CASE r.role_key
+                                WHEN N'district_admin' THEN 1
+                                WHEN N'school_admin' THEN 2
+                                WHEN N'registrar' THEN 3
+                                WHEN N'attendance_clerk' THEN 4
+                                WHEN N'teacher' THEN 5
+                                ELSE 50
+                            END,
+                            ura.id
+                    ) AS rn
+                FROM dbo.users u
+                LEFT JOIN dbo.user_role_assignments ura
+                       ON ura.user_id = u.id
+                      AND ura.active = 1
+                      AND ura.ended_at IS NULL
+                LEFT JOIN dbo.roles r
+                       ON r.id = ura.role_id
+                LEFT JOIN dbo.schools s
+                       ON s.id = ura.school_id
+                WHERE u.status = N'active'
+            )
+            SELECT TOP 12
+                role_label,
+                display_name,
+                school_name,
+                email
+            FROM ranked
+            WHERE rn = 1
+            ORDER BY role_rank, school_name, display_name, id
+            """;
+
+    private final TenantPoolManager pools;
+    private final AuthIdentityRepository identities;
+    private final SignInSessions sessions;
+
+    ConformanceDevSignInController(
+            TenantPoolManager pools,
+            AuthIdentityRepository identities,
+            SignInSessions sessions) {
+        this.pools = Objects.requireNonNull(pools, "pools");
+        this.identities = Objects.requireNonNull(identities, "identities");
+        this.sessions = Objects.requireNonNull(sessions, "sessions");
+    }
+
+    @Override
+    public String postPath() {
+        return POST_PATH;
+    }
+
+    @Override
+    public List<SignInPage.DevOption> optionsFor(TenantDescriptor tenant) {
+        DataSource ds = pools.primaryFor(tenant);
+        return JdbcClient.create(ds)
+                .sql(LIST_OPTIONS_SQL)
+                .query((rs, rowNum) -> {
+                    String roleLabel = rs.getString("role_label");
+                    String displayName = rs.getString("display_name");
+                    String schoolName = rs.getString("school_name");
+                    String email = rs.getString("email");
+                    String who = (schoolName == null || schoolName.isBlank())
+                            ? displayName
+                            : displayName + " · " + schoolName;
+                    return new SignInPage.DevOption(roleLabel, who, email);
+                })
+                .list();
+    }
+
+    @PostMapping(POST_PATH)
+    String signIn(
+            @RequestParam(name = "email", defaultValue = "") String email,
+            HttpServletRequest request,
+            HttpServletResponse response) {
+        String address = EmailOtpService.normalize(email);
+        if (address.isEmpty()) {
+            return "redirect:/sign-in?error=1";
+        }
+        TenantDescriptor tenant = TenantContext.requireCurrent();
+        DataSource ds = pools.primaryFor(tenant);
+        Optional<DirectoryUser> found = identities.findActiveUserByEmail(ds, address);
+        if (found.isEmpty()) {
+            return "redirect:/sign-in?error=1";
+        }
+        DirectoryUser user = found.get();
+        identities.recordSignIn(ds, user.id(), AuthMethod.EMAIL_OTP, null, null, user.email());
+        sessions.complete(
+                request,
+                response,
+                new AuthUser(
+                        user.id(),
+                        tenant.slug(),
+                        user.email(),
+                        user.displayName(),
+                        AuthMethod.EMAIL_OTP,
+                        false,
+                        sessions.clock().instant()));
+        return "redirect:/home";
+    }
+}

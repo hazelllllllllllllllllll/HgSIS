@@ -246,6 +246,42 @@ class M2BootIntegrationTest {
         assertThat(hostTeacher.get("/students/1/attendance").statusCode()).isEqualTo(403);
     }
 
+    @Test
+    void quickDevSignInRendersDistrictButtonsEnforcesCsrfAndIsolatesTenants() throws Exception {
+        Browser browser = new Browser(HOST_A);
+        HttpResponse<String> signInPage = browser.get("/sign-in");
+        assertThat(signInPage.statusCode()).isEqualTo(200);
+        String html = signInPage.body();
+        assertThat(html)
+                .contains("Development sign-in")
+                .contains("action=\"/_conformance/dev-sign-in\"")
+                .contains("value=\"admin@a.test\"")
+                .contains("value=\"teacher.a@a.test\"")
+                .contains("value=\"clerk.a@a.test\"")
+                .doesNotContain("admin@b.test");
+        String csrf = extractCsrf(html);
+
+        // CSRF is still enforced on the dev sign-in endpoint.
+        HttpResponse<String> noCsrf = browser.post("/_conformance/dev-sign-in", Map.of("email", "admin@a.test"));
+        assertThat(noCsrf.statusCode()).isEqualTo(403);
+
+        // Cross-district email is rejected on District A.
+        HttpResponse<String> crossDistrict = browser.post(
+                "/_conformance/dev-sign-in", Map.of("_csrf", csrf, "email", "admin@b.test"));
+        assertThat(crossDistrict.statusCode()).isEqualTo(302);
+        assertThat(crossDistrict.headers().firstValue("Location").orElseThrow()).endsWith("/sign-in?error=1");
+        assertThat(browser.get("/home").statusCode()).isEqualTo(302);
+
+        // Valid District A quick sign-in creates a real session and lands on /home.
+        HttpResponse<String> ok = browser.post(
+                "/_conformance/dev-sign-in", Map.of("_csrf", csrf, "email", "teacher.a@a.test"));
+        assertThat(ok.statusCode()).isEqualTo(302);
+        assertThat(ok.headers().firstValue("Location").orElseThrow()).endsWith("/home");
+        HttpResponse<String> home = browser.get("/home");
+        assertThat(home.statusCode()).isEqualTo(200);
+        assertThat(home.body()).contains("Morgan Teacher");
+    }
+
     private static long sectionId(String database, String courseCode, String sectionNumber) throws Exception {
         try (Connection c = DriverManager.getConnection(
                         SharedSqlServer.jdbcUrl(database), SharedSqlServer.username(), SharedSqlServer.password());

@@ -14,12 +14,37 @@ public record SignInPage(
         String email,
         String error,
         TemplateSecurity.Csrf csrf,
-        String nonce) {
+        String nonce,
+        String devSignInPath,
+        List<DevOption> devOptions) {
+
+    public SignInPage {
+        providers = providers == null ? List.of() : List.copyOf(providers);
+        devOptions = devOptions == null ? List.of() : List.copyOf(devOptions);
+    }
+
+    public SignInPage(
+            String districtName,
+            List<Provider> providers,
+            String step,
+            String email,
+            String error,
+            TemplateSecurity.Csrf csrf,
+            String nonce) {
+        this(districtName, providers, step, email, error, csrf, nonce, null, List.of());
+    }
 
     /** An identity provider link. */
     public record Provider(String name, String href) {}
 
+    /** A conformance/development-only quick sign-in button. */
+    public record DevOption(String roleLabel, String displayName, String email) {}
+
     public boolean codeStep() {
         return "code".equals(step);
+    }
+
+    public boolean hasDevSignIn() {
+        return devSignInPath != null && !devSignInPath.isBlank() && !devOptions.isEmpty();
     }
 }
