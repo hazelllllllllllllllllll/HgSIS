@@ -330,33 +330,35 @@ class SchedulingDomainTest {
 
         long student = createEnrolledStudent("TRV-1", "Jordan", "Miles", homeSchoolId);
         LocalDate start = LocalDate.of(2026, 9, 1);
+        // Seats cover only the dates both calendars list; other weekdays would count as unknown school days
+        LocalDate travelEnd = LocalDate.of(2026, 9, 2);
 
         assertThat(studentSchedules.enrollInSection(ds, registrarId,
-                new EnrollStudentRequest(student, secHomeP1A, start, null, null)).ok()).isTrue();
+                new EnrollStudentRequest(student, secHomeP1A, start, travelEnd, null)).ok()).isTrue();
 
         // 10 min gap < 15 min buffer on same Day A -> REFUSED
         ServiceResult<Long> tightRefused = studentSchedules.enrollInSection(ds, registrarId,
-                new EnrollStudentRequest(student, secCenterTightA, start, null, null));
+                new EnrollStudentRequest(student, secCenterTightA, start, travelEnd, null));
         assertThat(tightRefused.ok()).isFalse();
         assertThat(tightRefused.problems()).anyMatch(p -> p.message().contains("15") && p.message().contains("10"));
 
         // 15 min gap < 20 min school_program_links fallback buffer -> REFUSED
         ServiceResult<Long> annexRefused = studentSchedules.enrollInSection(ds, registrarId,
-                new EnrollStudentRequest(student, secAnnexTightA, start, null, null));
+                new EnrollStudentRequest(student, secAnnexTightA, start, travelEnd, null));
         assertThat(annexRefused.ok()).isFalse();
         assertThat(annexRefused.problems()).anyMatch(p -> p.message().contains("20"));
 
         // 10 min gap on Day B (different day from Day A) -> ALLOWED
         assertThat(studentSchedules.enrollInSection(ds, registrarId,
-                new EnrollStudentRequest(student, secCenterTightB, start, null, null)).ok()).isTrue();
+                new EnrollStudentRequest(student, secCenterTightB, start, travelEnd, null)).ok()).isTrue();
 
         // 20 min gap >= 15 min buffer on Day A -> ALLOWED
         assertThat(studentSchedules.enrollInSection(ds, registrarId,
-                new EnrollStudentRequest(student, secCenterOkA, start, null, null)).ok()).isTrue();
+                new EnrollStudentRequest(student, secCenterOkA, start, travelEnd, null)).ok()).isTrue();
 
         // Symmetric reverse check (Career Center -> Home High, 10:05 to 10:15 = 10 min gap < 15 min buffer) -> REFUSED
         ServiceResult<Long> returnRefused = studentSchedules.enrollInSection(ds, registrarId,
-                new EnrollStudentRequest(student, secHomeReturnTightA, start, null, null));
+                new EnrollStudentRequest(student, secHomeReturnTightA, start, travelEnd, null));
         assertThat(returnRefused.ok()).isFalse();
         assertThat(returnRefused.problems()).anyMatch(p -> p.message().contains("15"));
     }

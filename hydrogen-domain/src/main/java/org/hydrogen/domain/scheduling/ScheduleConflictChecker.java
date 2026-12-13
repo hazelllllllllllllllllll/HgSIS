@@ -23,32 +23,31 @@ import org.springframework.jdbc.core.simple.JdbcClient;
  * classes — enforcing both period clock-time overlap and cross-campus travel buffers across different physical
  * buildings ({@code COALESCE(host_school_id, school_id)}).
  *
- * <p><b>Day codes are opaque rotation codes</b> ({@code A}, {@code F}, {@code MWF} are just labels) unless the
- * school's calendar defines weekday semantics: it has {@code rotation_days} rows for the year and none of them
- * carries a day code (a weekday-only school). Only then is a code made of the letters {@code M T W R F} read as
- * those weekdays. Consequence: at a school with no calendar yet, or one running a rotation, {@code MWF} and
- * {@code F} are different labels and do not conflict in the same building.
+ * <p><b>Day codes.</b> {@code NULL} (or {@code DAILY}/{@code MTWRF}/{@code ALL}) meets every school day and
+ * identical codes always coincide. Two codes made only of the weekday letters {@code M T W R F} are compared as
+ * weekday sets, whatever the calendar says ({@code MWF} meets {@code M}, {@code F} and {@code MW}, not
+ * {@code TR}). Any other pair of differing codes are separate rotation labels ({@code A} vs {@code F},
+ * {@code A} vs {@code MWF}) and do not coincide in the same building.
  *
  * <p><b>Same building.</b> Two sections meeting in the same building share one rotation calendar, so their
- * day codes are compared directly ({@link #rotationDaysOverlap(String, String, boolean)}).
+ * day codes are compared directly ({@link #rotationDaysOverlap(String, String)}).
  *
  * <p><b>Different buildings.</b> Each school keeps its own {@code rotation_days}, so "A" at one building says
  * nothing about "A" at another. The conflict is decided by actual meeting dates: over the dates both seats are
- * held, a date counts when both sections meet on it, using each building's calendar:
+ * held (clamped to the school year), a date counts when both sections meet on it, using each building's
+ * calendar. Every unknown fails safe, so a partial calendar never switches checking off:
  * <ul>
- *   <li>A school with {@code rotation_days} rows in the year is in session only on rows with
- *       {@code in_session = 1}; dates without a row are not school days (as in
- *       {@link BellScheduleService#resolveDay}).
- *   <li>A school with no rows yet is assumed in session every Monday to Friday, with an unknown day code.
- *   <li>A section with no day code (or {@code DAILY}/{@code MTWRF}/{@code ALL}) meets every session day. A code
- *       the school's calendar uses meets on days carrying that code. Where the calendar defines weekday
- *       semantics, a code made only of {@code M T W R F} meets on those weekdays. Any other code, or any code on
- *       a day whose code is unknown, is assumed to meet, so a missing calendar never hides a double booking.
- *   <li>Times come from the section's own bell period, unless that day's {@code rotation_days} row names a
- *       different bell schedule: then the period with the same code on that schedule gives the times, and a
- *       section whose period that schedule omits does not meet that day. A day with no named schedule uses
- *       the section's own period times (not the school's default schedule, unlike
- *       {@link BellScheduleService#resolveDay}), since a section's period already belongs to its regular bells.
+ *   <li>Only an explicit row with {@code in_session = 0} marks a day off. A date with an in-session row carries
+ *       that row's day code and bell schedule. A date with no row (no calendar yet, or one that lists only
+ *       holidays or only September) is a school day Monday to Friday with an unknown day code; weekends
+ *       without a row are not school days.
+ *   <li>A section with no day code meets every school day. A code that the school's in-session rows use meets on
+ *       days carrying it, and on days whose code is unknown. A weekday-letter code meets on those weekdays.
+ *       Any other code is assumed to meet.
+ *   <li>Times come from the section's own bell period. When that day's row names a different bell schedule,
+ *       the period with the same code on that schedule gives the times; if that schedule has no such period,
+ *       the section's own times are used (fail safe). A day with no named schedule uses the section's own
+ *       period times, not the school's default schedule as {@link BellScheduleService#resolveDay} does.
  * </ul>
  */
 public final class ScheduleConflictChecker {
@@ -86,14 +85,6 @@ public final class ScheduleConflictChecker {
     private record SchoolCalendar(
             Map<LocalDate, DayRow> days, Set<String> definedCodes, Map<Long, Map<String, Times>> alternatePeriods) {
 
-        boolean seeded() {
-            return !days.isEmpty();
-        }
-
-        /** A calendar with rows but no rotation codes: weekday letters mean weekdays here. */
-        boolean weekdaySemantics() {
-            return seeded() && definedCodes.isEmpty();
-        }
     }
 
     public List<ScheduleConflict> checkConflicts(
@@ -151,8 +142,7 @@ public final class ScheduleConflictChecker {
 
     private ScheduleConflict sameBuildingConflict(
             JdbcClient jdbc, SectionSlot candidate, SectionSlot other, Map<Long, SchoolCalendar> calendars) {
-        SchoolCalendar calendar = calendar(jdbc, candidate.effectiveSchoolId(), candidate, calendars);
-        if (!rotationDaysOverlap(candidate.rotationDayCode(), other.rotationDayCode(), calendar.weekdaySemantics())) {
+        if (!rotationDaysOverlap(candidate.rotationDayCode(), other.rotationDayCode())) {
             return null;
         }
         if (overlaps(candidate.startsAt(), candidate.endsAt(), other.startsAt(), other.endsAt())) {
@@ -165,7 +155,7 @@ public final class ScheduleConflictChecker {
             JdbcClient jdbc, SectionSlot candidate, SectionSlot other, Map<Long, SchoolCalendar> calendars) {
         SchoolCalendar candidateCalendar = calendar(jdbc, candidate.effectiveSchoolId(), candidate, calendars);
         SchoolCalendar otherCalendar = calendar(jdbc, other.effectiveSchoolId(), candidate, calendars);
-        LocalDate from = max(effectiveStart(candidate), effectiveStart(other));
+        LocalDate from = max(max(effectiveStart(candidate), effectiveStart(other)), candidate.yearStartsOn());
         LocalDate to = min(effectiveEnd(candidate), effectiveEnd(other));
         Map<Boolean, Integer> buffers = new HashMap<>(); // keyed by "other section comes first", one lookup each way
         int checked = 0;
@@ -216,9 +206,9 @@ public final class ScheduleConflictChecker {
     private static Times meetingTimes(SectionSlot slot, LocalDate date, SchoolCalendar calendar) {
         String dayCode;
         Long daySchedule;
-        if (calendar.seeded()) {
-            DayRow row = calendar.days().get(date);
-            if (row == null || !row.inSession()) {
+        DayRow row = calendar.days().get(date);
+        if (row != null) {
+            if (!row.inSession()) {
                 return null;
             }
             dayCode = SchedulingDb.cleanUpper(row.dayCode());
@@ -236,7 +226,8 @@ public final class ScheduleConflictChecker {
         if (daySchedule != null && slot.bellScheduleId() != null && !daySchedule.equals(slot.bellScheduleId())) {
             Map<String, Times> alternate = calendar.alternatePeriods().getOrDefault(daySchedule, Map.of());
             String code = slot.periodCode() == null ? null : slot.periodCode().toUpperCase(Locale.ROOT);
-            return code == null ? null : alternate.get(code);
+            Times onThatSchedule = code == null ? null : alternate.get(code);
+            return onThatSchedule != null ? onThatSchedule : new Times(slot.startsAt(), slot.endsAt());
         }
         return new Times(slot.startsAt(), slot.endsAt());
     }
@@ -248,7 +239,7 @@ public final class ScheduleConflictChecker {
         if (calendar.definedCodes().contains(sectionCode)) {
             return dayCode == null || dayCode.equals(sectionCode);
         }
-        if (calendar.weekdaySemantics() && isPureWeekdayPattern(sectionCode)) {
+        if (isPureWeekdayPattern(sectionCode)) {
             Character letter = weekdayLetter(date);
             return letter != null && sectionCode.indexOf(letter) >= 0;
         }
@@ -287,7 +278,7 @@ public final class ScheduleConflictChecker {
                     days.put(rs.getObject("calendar_date", LocalDate.class),
                             new DayRow(rs.getBoolean("in_session"), code, scheduleId));
                     String clean = SchedulingDb.cleanUpper(code);
-                    if (clean != null) {
+                    if (clean != null && rs.getBoolean("in_session")) {
                         codes.add(clean);
                     }
                 });
@@ -368,20 +359,13 @@ public final class ScheduleConflictChecker {
         return sharedCampusPassing.orElse(0);
     }
 
-    /** {@link #rotationDaysOverlap(String, String, boolean)} with opaque codes (no weekday semantics). */
-    public static boolean rotationDaysOverlap(String codeA, String codeB) {
-        return rotationDaysOverlap(codeA, codeB, false);
-    }
-
     /**
-     * Day-code compatibility for two sections in the same building. {@code NULL} (daily) conflicts with any
-     * day; equal codes conflict; otherwise codes are opaque rotation codes and do not conflict, so an A–F
-     * rotation never reads {@code F} as Friday. Only when {@code weekdaySemantics} (the building's calendar is a
-     * weekday calendar, see the class note) is a code of {@code M T W R F} letters read as weekdays:
-     * {@code MWF} vs {@code TR} do not conflict, {@code MWF} vs {@code F} do, and any other code is assumed to
-     * fall on some weekday and so overlaps a weekday pattern.
+     * Day-code compatibility for two sections in the same building: {@code NULL} (daily) coincides with any
+     * day and identical codes coincide. Two codes made only of {@code M T W R F} are weekday sets and coincide
+     * when they share a weekday ({@code MWF} vs {@code M}, {@code F} or {@code MW}), whatever the calendar says.
+     * Any other differing codes are separate rotation labels and do not coincide ({@code A} vs {@code F}).
      */
-    public static boolean rotationDaysOverlap(String codeA, String codeB, boolean weekdaySemantics) {
+    public static boolean rotationDaysOverlap(String codeA, String codeB) {
         String a = normalizeDayCode(codeA);
         String b = normalizeDayCode(codeB);
         if (a == null || b == null) {
@@ -390,20 +374,14 @@ public final class ScheduleConflictChecker {
         if (a.equals(b)) {
             return true;
         }
-        if (!weekdaySemantics) {
-            return false;
-        }
-        boolean aWeekdays = isPureWeekdayPattern(a);
-        boolean bWeekdays = isPureWeekdayPattern(b);
-        if (aWeekdays && bWeekdays) {
+        if (isPureWeekdayPattern(a) && isPureWeekdayPattern(b)) {
             for (int i = 0; i < b.length(); i++) {
                 if (a.indexOf(b.charAt(i)) >= 0) {
                     return true;
                 }
             }
-            return false;
         }
-        return aWeekdays != bWeekdays;
+        return false;
     }
 
     private static String normalizeDayCode(String code) {

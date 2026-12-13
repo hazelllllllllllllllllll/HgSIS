@@ -218,6 +218,7 @@ class SchedulingReviewFixesDomainTest {
         // Home runs A/B, the host runs its own C/D/A days on different dates
         day(home, LocalDate.of(2026, 9, 1), "A");
         day(home, LocalDate.of(2026, 9, 2), "B");
+        day(home, LocalDate.of(2026, 9, 3), "B");
         day(host, LocalDate.of(2026, 9, 1), "C");
         day(host, LocalDate.of(2026, 9, 2), "D");
         day(host, LocalDate.of(2026, 9, 3), "A");
@@ -232,18 +233,18 @@ class SchedulingReviewFixesDomainTest {
         // Home A and host C both meet on 2026-09-01 at 08:00: a real conflict, although "A" <> "C"
         long s1 = student(home, "CAL-S1");
         assertThat(studentSchedules.enrollInSection(ds, registrarId,
-                new EnrollStudentRequest(s1, homeA, start, null, null)).ok()).isTrue();
+                new EnrollStudentRequest(s1, homeA, start, LocalDate.of(2026, 9, 3), null)).ok()).isTrue();
         ServiceResult<Long> clash = studentSchedules.enrollInSection(ds, registrarId,
-                new EnrollStudentRequest(s1, hostC, start, null, null));
+                new EnrollStudentRequest(s1, hostC, start, LocalDate.of(2026, 9, 3), null));
         assertThat(clash.ok()).isFalse();
         assertThat(clash.problems()).anyMatch(p -> p.message().contains("CAL-HA"));
 
         // Home A (2026-09-01) and host A (2026-09-03) never share a date: no conflict, although "A" = "A"
         long s2 = student(home, "CAL-S2");
         assertThat(studentSchedules.enrollInSection(ds, registrarId,
-                new EnrollStudentRequest(s2, homeA2, start, null, null)).ok()).isTrue();
+                new EnrollStudentRequest(s2, homeA2, start, LocalDate.of(2026, 9, 3), null)).ok()).isTrue();
         ServiceResult<Long> disjoint = studentSchedules.enrollInSection(ds, registrarId,
-                new EnrollStudentRequest(s2, hostA2, start, null, null));
+                new EnrollStudentRequest(s2, hostA2, start, LocalDate.of(2026, 9, 3), null));
         assertThat(disjoint.ok()).as("%s", disjoint.problems()).isTrue();
     }
 
@@ -274,9 +275,9 @@ class SchedulingReviewFixesDomainTest {
         long student = student(home, "BELL-S1");
         LocalDate start = LocalDate.of(2026, 9, 1);
         assertThat(studentSchedules.enrollInSection(ds, registrarId,
-                new EnrollStudentRequest(student, homeDaily, start, null, null)).ok()).isTrue();
+                new EnrollStudentRequest(student, homeDaily, start, LocalDate.of(2026, 9, 1), null)).ok()).isTrue();
         ServiceResult<Long> result = studentSchedules.enrollInSection(ds, registrarId,
-                new EnrollStudentRequest(student, hostDaily, start, null, null));
+                new EnrollStudentRequest(student, hostDaily, start, LocalDate.of(2026, 9, 1), null));
         assertThat(result.ok()).as("%s", result.problems()).isTrue();
     }
 
@@ -315,25 +316,27 @@ class SchedulingReviewFixesDomainTest {
         long centerF = section(school, other, course, "SIX-F2", otherP2, "F", null);
         long student2 = student(school, "SIX-S2");
         assertThat(studentSchedules.enrollInSection(ds, registrarId,
-                new EnrollStudentRequest(student2, homeA, start, null, null)).ok()).isTrue();
+                new EnrollStudentRequest(student2, homeA, start, LocalDate.of(2026, 9, 6), null)).ok()).isTrue();
         // home A = 2026-09-01; the center's F = 2026-09-01 too, so this one IS a conflict...
         assertThat(studentSchedules.enrollInSection(ds, registrarId,
-                new EnrollStudentRequest(student2, centerF, start, null, null)).ok()).isFalse();
+                new EnrollStudentRequest(student2, centerF, start, LocalDate.of(2026, 9, 6), null)).ok()).isFalse();
         // ...while the center's A (2026-09-06, a Sunday nobody listed as F at home) is not
         long centerA = section(school, other, course, "SIX-A3", otherP2, "A", null);
         long student3 = student(school, "SIX-S3");
         assertThat(studentSchedules.enrollInSection(ds, registrarId,
-                new EnrollStudentRequest(student3, homeA, start, null, null)).ok()).isTrue();
+                new EnrollStudentRequest(student3, homeA, start, LocalDate.of(2026, 9, 6), null)).ok()).isTrue();
         ServiceResult<Long> crossAF = studentSchedules.enrollInSection(ds, registrarId,
-                new EnrollStudentRequest(student3, centerA, start, null, null));
+                new EnrollStudentRequest(student3, centerA, start, LocalDate.of(2026, 9, 6), null));
         assertThat(crossAF.ok()).as("%s", crossAF.problems()).isTrue();
 
-        // Codes are opaque unless the calendar defines weekday semantics
+        // Two weekday-letter codes compare as weekday sets; anything else differing is a separate label
         assertThat(ScheduleConflictChecker.rotationDaysOverlap("A", "F")).isFalse();
-        assertThat(ScheduleConflictChecker.rotationDaysOverlap("MWF", "F", false)).isFalse();
-        assertThat(ScheduleConflictChecker.rotationDaysOverlap("MWF", "TR", true)).isFalse();
-        assertThat(ScheduleConflictChecker.rotationDaysOverlap("MWF", "F", true)).isTrue();
-        assertThat(ScheduleConflictChecker.rotationDaysOverlap("A", "MWF", true)).isTrue();
+        assertThat(ScheduleConflictChecker.rotationDaysOverlap("MWF", "F")).isTrue();
+        assertThat(ScheduleConflictChecker.rotationDaysOverlap("MWF", "M")).isTrue();
+        assertThat(ScheduleConflictChecker.rotationDaysOverlap("MWF", "MW")).isTrue();
+        assertThat(ScheduleConflictChecker.rotationDaysOverlap("MWF", "TR")).isFalse();
+        assertThat(ScheduleConflictChecker.rotationDaysOverlap("A", "MWF")).isFalse();
+        assertThat(ScheduleConflictChecker.rotationDaysOverlap(null, "A")).isTrue();
     }
 
     @Test
@@ -365,6 +368,171 @@ class SchedulingReviewFixesDomainTest {
                 new EnrollStudentRequest(student2, tr, start, null, null)).ok()).isTrue();
         assertThat(studentSchedules.enrollInSection(ds, registrarId,
                 new EnrollStudentRequest(student2, mon, start, null, null)).ok()).isFalse();
+    }
+
+    // ---- Re-review: partly seeded calendars (C-1), day-code semantics (I-1), bell fallback (M-2) -----
+
+    @Test
+    void holidayOnlyCalendarStillChecksEveryOtherWeekday() {
+        long home = school("Holiday Home");
+        long center = school("Holiday Center");
+        link(home, center, true);
+        // The center has entered only its winter break
+        dayOff(center, LocalDate.of(2026, 12, 24));
+        long homeP = period(home, "HH1", LocalTime.of(8, 0), LocalTime.of(8, 50));
+        long centerP = period(center, "HC1", LocalTime.of(8, 0), LocalTime.of(8, 50));
+        long course = course("HOL-1");
+        long homeDaily = section(home, null, course, "HOL-H", homeP, null, null);
+        long centerDaily = section(home, center, course, "HOL-C", centerP, null, null);
+        long student = student(home, "HOL-S1");
+        LocalDate spring = LocalDate.of(2027, 3, 1);
+        assertThat(studentSchedules.enrollInSection(ds, registrarId,
+                new EnrollStudentRequest(student, homeDaily, spring, null, null)).ok()).isTrue();
+        ServiceResult<Long> clash = studentSchedules.enrollInSection(ds, registrarId,
+                new EnrollStudentRequest(student, centerDaily, spring, null, null));
+        assertThat(clash.ok()).isFalse();
+        assertThat(clash.problems()).anyMatch(p -> p.message().contains("HOL-H"));
+    }
+
+    @Test
+    void septemberOnlyCalendarStillChecksSpringDates() {
+        long home = school("Sept Home");
+        long center = school("Sept Center");
+        link(home, center, true);
+        for (int d = 1; d <= 4; d++) {
+            day(center, LocalDate.of(2026, 9, d), d % 2 == 1 ? "A" : "B");
+        }
+        long homeP = period(home, "SH1", LocalTime.of(8, 0), LocalTime.of(8, 50));
+        long centerP = period(center, "SC1", LocalTime.of(8, 0), LocalTime.of(8, 50));
+        long course = course("SEPT-1");
+        long homeDaily = section(home, null, course, "SEPT-H", homeP, null, null);
+        long centerA = section(home, center, course, "SEPT-C", centerP, "A", null);
+        long student = student(home, "SEPT-S1");
+        LocalDate spring = LocalDate.of(2027, 3, 1);
+        assertThat(studentSchedules.enrollInSection(ds, registrarId,
+                new EnrollStudentRequest(student, homeDaily, spring, null, null)).ok()).isTrue();
+        // Spring dates have no row, so the day code is unknown and the Day A class is assumed to meet
+        assertThat(studentSchedules.enrollInSection(ds, registrarId,
+                new EnrollStudentRequest(student, centerA, spring, null, null)).ok()).isFalse();
+    }
+
+    @Test
+    void travelBufferIsEnforcedOnDatesWithoutACalendarRow() {
+        long home = school("Gap Home");
+        long center = school("Gap Center");
+        link(home, center, true);
+        courseSections.setTravelBuffer(ds, home, center, 15);
+        dayOff(center, LocalDate.of(2026, 11, 26));
+        long homeP = period(home, "GH1", LocalTime.of(8, 0), LocalTime.of(8, 50));
+        long centerP = period(center, "GC1", LocalTime.of(9, 0), LocalTime.of(9, 50));
+        long course = course("GAP-1");
+        long homeDaily = section(home, null, course, "GAP-H", homeP, null, null);
+        long centerDaily = section(home, center, course, "GAP-C", centerP, null, null);
+        long student = student(home, "GAP-S1");
+        LocalDate spring = LocalDate.of(2027, 3, 1);
+        assertThat(studentSchedules.enrollInSection(ds, registrarId,
+                new EnrollStudentRequest(student, homeDaily, spring, null, null)).ok()).isTrue();
+        ServiceResult<Long> refused = studentSchedules.enrollInSection(ds, registrarId,
+                new EnrollStudentRequest(student, centerDaily, spring, null, null));
+        assertThat(refused.ok()).isFalse();
+        assertThat(refused.problems()).anyMatch(p -> p.message().contains("15") && p.message().contains("10"));
+    }
+
+    @Test
+    void weekdayLetterCodesCompareAsWeekdaysWhileRotationLabelsStaySeparate() {
+        // Same building, no calendar: MWF and M share Mondays
+        long plain = school("Letters High");
+        long p1 = period(plain, "LT1", LocalTime.of(8, 0), LocalTime.of(8, 50));
+        long course = course("LET-1");
+        long mwf = section(plain, null, course, "LET-MWF", p1, "MWF", null);
+        long mon = section(plain, null, course, "LET-M", p1, "M", null);
+        long s1 = student(plain, "LET-S1");
+        LocalDate start = LocalDate.of(2026, 9, 1);
+        assertThat(studentSchedules.enrollInSection(ds, registrarId,
+                new EnrollStudentRequest(s1, mwf, start, null, null)).ok()).isTrue();
+        assertThat(studentSchedules.enrollInSection(ds, registrarId,
+                new EnrollStudentRequest(s1, mon, start, null, null)).ok()).isFalse();
+
+        // Same building, holiday-only calendar: A and F are still separate labels
+        long holiday = school("Holiday Rotation High");
+        dayOff(holiday, LocalDate.of(2026, 12, 24));
+        long h1 = period(holiday, "HR1", LocalTime.of(8, 0), LocalTime.of(8, 50));
+        long dayA = section(holiday, null, course, "HR-A", h1, "A", null);
+        long dayF = section(holiday, null, course, "HR-F", h1, "F", null);
+        long s2 = student(holiday, "HR-S1");
+        assertThat(studentSchedules.enrollInSection(ds, registrarId,
+                new EnrollStudentRequest(s2, dayA, start, null, null)).ok()).isTrue();
+        ServiceResult<Long> af = studentSchedules.enrollInSection(ds, registrarId,
+                new EnrollStudentRequest(s2, dayF, start, null, null));
+        assertThat(af.ok()).as("%s", af.problems()).isTrue();
+
+        // Across buildings, A vs B is decided by real dates: home A and center B both fall on 2026-09-01
+        long home = school("AB Home");
+        long center = school("AB Center");
+        link(home, center, true);
+        day(home, LocalDate.of(2026, 9, 1), "A");
+        day(home, LocalDate.of(2026, 9, 2), "B");
+        day(center, LocalDate.of(2026, 9, 1), "B");
+        day(center, LocalDate.of(2026, 9, 2), "A");
+        long homeP = period(home, "AB1", LocalTime.of(8, 0), LocalTime.of(8, 50));
+        long centerP = period(center, "AC1", LocalTime.of(8, 0), LocalTime.of(8, 50));
+        long homeA = section(home, null, course, "AB-HA", homeP, "A", null);
+        long centerB = section(home, center, course, "AB-CB", centerP, "B", null);
+        long centerA = section(home, center, course, "AB-CA", centerP, "A", null);
+        LocalDate end = LocalDate.of(2026, 9, 2);
+        long s3 = student(home, "AB-S1");
+        assertThat(studentSchedules.enrollInSection(ds, registrarId,
+                new EnrollStudentRequest(s3, homeA, start, end, null)).ok()).isTrue();
+        assertThat(studentSchedules.enrollInSection(ds, registrarId,
+                new EnrollStudentRequest(s3, centerB, start, end, null)).ok()).isFalse();
+        ServiceResult<Long> disjoint = studentSchedules.enrollInSection(ds, registrarId,
+                new EnrollStudentRequest(s3, centerA, start, end, null));
+        assertThat(disjoint.ok()).as("%s", disjoint.problems()).isTrue();
+    }
+
+    @Test
+    void aDayScheduleWithoutTheSectionsPeriodFallsBackToTheSectionsOwnTimes() {
+        long home = school("Fallback Home");
+        long host = school("Fallback Host");
+        link(home, host, true);
+        long regular = bellSchedules.createSchedule(ds, new BellScheduleInput(
+                home, schoolYearId, "Fallback Regular", "regular", true)).value();
+        long testing = bellSchedules.createSchedule(ds, new BellScheduleInput(
+                home, schoolYearId, "Fallback Testing", "testing", false)).value();
+        long homeP1 = bellSchedules.createPeriod(ds, new BellPeriodInput(
+                regular, 1, "FB1", "Period 1", LocalTime.of(8, 0), LocalTime.of(8, 50), 50, false, true, 1)).value();
+        // The testing schedule has no FB1 at all
+        bellSchedules.createPeriod(ds, new BellPeriodInput(
+                testing, 1, "TEST", "Testing block", LocalTime.of(8, 0), LocalTime.of(11, 0), 180, false, true, 1));
+        bellSchedules.upsertRotationDay(ds, new RotationDayInput(
+                home, schoolYearId, LocalDate.of(2026, 9, 1), true, null, testing, "State testing"));
+        day(host, LocalDate.of(2026, 9, 1), null);
+        long hostP1 = period(host, "FX1", LocalTime.of(8, 0), LocalTime.of(8, 50));
+        long course = course("FALL-1");
+        long homeDaily = section(home, null, course, "FALL-H", homeP1, null, null);
+        long hostDaily = section(home, host, course, "FALL-X", hostP1, null, null);
+        long student = student(home, "FALL-S1");
+        LocalDate day = LocalDate.of(2026, 9, 1);
+        assertThat(studentSchedules.enrollInSection(ds, registrarId,
+                new EnrollStudentRequest(student, homeDaily, day, day, null)).ok()).isTrue();
+        assertThat(studentSchedules.enrollInSection(ds, registrarId,
+                new EnrollStudentRequest(student, hostDaily, day, day, null)).ok()).isFalse();
+    }
+
+    @Test
+    void hostStaffWithoutASchedulingOrSectionsPermissionCannotSeeHostedRosters() {
+        long home = school("Nurse Home");
+        long host = school("Nurse Host");
+        link(home, host, true);
+        long section = section(home, host, course("NURSE-1"), "NU-1", null, null, null);
+        jdbc.sql("""
+                INSERT INTO dbo.roles (role_key, name, built_in, reach, scope_rule, assignable_by)
+                VALUES (N'test_nurse', N'Test nurse', 0, N'open_enrollments', N'either', N'school_admins')
+                """).update();
+        long nurse = insert("INSERT INTO dbo.users (email, display_name) VALUES (N'nurse@schedfix.test', N'Nico Nurse')");
+        assignRole(nurse, "test_nurse", host);
+        Section sec = courseSections.findSection(ds, section).orElseThrow();
+        assertThat(schedulingScope.rosterVisibility(ds, nurse, sec)).isEmpty();
     }
 
     // ---- Capacity: warning with override, peak seats, future drops, last-seat race ------------------
@@ -435,6 +603,10 @@ class SchedulingReviewFixesDomainTest {
                 .extracting(RosterEntry::studentId).containsExactly(leaver);
         // ...but gone on the drop date
         assertThat(studentSchedules.sectionRoster(ds, section, dropDate)).isEmpty();
+        // The student's own schedule on a given date follows the same leave-day rule
+        assertThat(studentSchedules.studentSchedule(ds, leaver, dropDate.minusDays(1)))
+                .extracting(StudentScheduleEntry::sectionId).containsExactly(section);
+        assertThat(studentSchedules.studentSchedule(ds, leaver, dropDate)).isEmpty();
         // The seat count and the student's own tab agree, and the pending seat cannot be taken twice
         assertThat(courseSections.findSection(ds, section).orElseThrow().activeEnrollmentCount()).isEqualTo(1);
         assertThat(studentSchedules.studentSchedule(ds, leaver, null)).extracting(StudentScheduleEntry::sectionId).containsExactly(section);
@@ -614,6 +786,11 @@ class SchedulingReviewFixesDomainTest {
                 schoolYearId, null, schoolId, hostId, courseId, number, periodId, day, null, max, true));
         assertThat(result.ok()).as("creating section %s: %s", number, result.problems()).isTrue();
         return result.value();
+    }
+
+    private static void dayOff(long schoolId, LocalDate date) {
+        assertThat(bellSchedules.upsertRotationDay(ds, new RotationDayInput(
+                schoolId, schoolYearId, date, false, null, null, "Closed")).ok()).isTrue();
     }
 
     private static void day(long schoolId, LocalDate date, String code) {

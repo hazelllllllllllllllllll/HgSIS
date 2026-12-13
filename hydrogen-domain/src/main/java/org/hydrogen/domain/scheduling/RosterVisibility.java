@@ -12,14 +12,19 @@ import java.util.Objects;
  * @param rowParams      parameters for {@code rowSql}, in order
  * @param fullViewSql    the predicate for students whose own record and full schedule the viewer may open
  * @param fullViewParams parameters for {@code fullViewSql}, in order
+ * @param editSql        the predicate for students whose schedule the viewer may change
+ * @param editParams     parameters for {@code editSql}, in order
  */
 public record RosterVisibility(
-        boolean allRows, String rowSql, List<Object> rowParams, String fullViewSql, List<Object> fullViewParams) {
+        boolean allRows, String rowSql, List<Object> rowParams, String fullViewSql, List<Object> fullViewParams,
+        String editSql, List<Object> editParams) {
 
     public RosterVisibility {
         Objects.requireNonNull(rowSql, "rowSql");
         Objects.requireNonNull(fullViewSql, "fullViewSql");
+        Objects.requireNonNull(editSql, "editSql");
         rowParams = List.copyOf(rowParams);
         fullViewParams = List.copyOf(fullViewParams);
+        editParams = List.copyOf(editParams);
     }
 }

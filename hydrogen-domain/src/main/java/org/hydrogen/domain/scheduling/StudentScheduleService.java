@@ -220,7 +220,8 @@ public final class StudentScheduleService {
     public List<RosterEntry> sectionRoster(DataSource ds, long sectionId, LocalDate asOfDate) {
         Objects.requireNonNull(ds, "ds");
         List<Object> params = new ArrayList<>();
-        String sql = ROSTER_SELECT + " FROM " + ROSTER_FROM + rosterWhere(sectionId, asOfDate, params) + ROSTER_ORDER;
+        String sql = ROSTER_SELECT + " FROM " + ROSTER_FROM
+                + rosterWhere(sectionId, asOfDate, SchedulingClock.today(), params) + ROSTER_ORDER;
         return JdbcClient.create(ds).sql(sql).params(params).query(StudentScheduleService::mapRosterEntry).list();
     }
 
@@ -229,28 +230,43 @@ public final class StudentScheduleService {
      * {@code visibility} are left out and rows the viewer may not open in full lose the student number.
      */
     public ScopedRoster sectionRoster(DataSource ds, long sectionId, LocalDate asOfDate, RosterVisibility visibility) {
+        return sectionRoster(ds, sectionId, asOfDate, visibility, SchedulingClock.today());
+    }
+
+    /**
+     * {@link #sectionRoster(DataSource, long, LocalDate, RosterVisibility)} with an explicit {@code today}, so
+     * one request uses one date for the roster, its seat count and the student tab.
+     */
+    public ScopedRoster sectionRoster(
+            DataSource ds, long sectionId, LocalDate asOfDate, RosterVisibility visibility, LocalDate today) {
         Objects.requireNonNull(ds, "ds");
         Objects.requireNonNull(visibility, "visibility");
         List<Object> params = new ArrayList<>(visibility.fullViewParams());
+        params.addAll(visibility.editParams());
         StringBuilder sql = new StringBuilder(ROSTER_SELECT)
                 .append(", CASE WHEN ").append(visibility.fullViewSql()).append(" THEN 1 ELSE 0 END AS full_view")
+                .append(", CASE WHEN ").append(visibility.editSql()).append(" THEN 1 ELSE 0 END AS can_edit")
                 .append(" FROM ").append(ROSTER_FROM)
-                .append(rosterWhere(sectionId, asOfDate, params));
+                .append(rosterWhere(sectionId, asOfDate, today, params));
         if (!visibility.allRows()) {
             sql.append(" AND ").append(visibility.rowSql());
             params.addAll(visibility.rowParams());
         }
         sql.append(ROSTER_ORDER);
         Set<Long> fullView = new LinkedHashSet<>();
+        Set<Long> editable = new LinkedHashSet<>();
         List<RosterEntry> rows = JdbcClient.create(ds).sql(sql.toString()).params(params).query((rs, n) -> {
             RosterEntry entry = mapRosterEntry(rs, n);
+            if (rs.getInt("can_edit") == 1) {
+                editable.add(entry.studentId());
+            }
             if (rs.getInt("full_view") == 1) {
                 fullView.add(entry.studentId());
                 return entry;
             }
             return entry.withoutStudentNumber();
         }).list();
-        return new ScopedRoster(rows, fullView);
+        return new ScopedRoster(rows, fullView, editable, !visibility.allRows());
     }
 
     private static final String ROSTER_SELECT = """
@@ -266,10 +282,10 @@ public final class StudentScheduleService {
 
     private static final String ROSTER_ORDER = " ORDER BY s.last_name ASC, s.first_name ASC, s.id ASC";
 
-    private static String rosterWhere(long sectionId, LocalDate asOfDate, List<Object> params) {
+    private static String rosterWhere(long sectionId, LocalDate asOfDate, LocalDate today, List<Object> params) {
         params.add(sectionId);
         if (asOfDate == null) {
-            params.add(SchedulingDb.date(LocalDate.now()));
+            params.add(SchedulingDb.date(today));
             return " WHERE ss.section_id = ? AND (ss.status = N'active' OR (ss.status = N'dropped' AND ss.end_date > ?))";
         }
         Object d = SchedulingDb.date(asOfDate);
@@ -282,40 +298,52 @@ public final class StudentScheduleService {
                 + " OR (ss.status <> N'dropped' AND ss.end_date >= ?))";
     }
 
-    /**
-     * Returns a student's current classes: active seats plus future-dated drops that have not reached their
-     * drop date. When {@code asOfDate} is non-null, filters active rows to those whose
-     * {@code [start_date, end_date]} covers {@code asOfDate}.
-     */
+    /** {@link #studentSchedule(DataSource, long, LocalDate, LocalDate)} as of the district's today. */
     public List<StudentScheduleEntry> studentSchedule(DataSource ds, long studentId, LocalDate asOfDate) {
+        return studentSchedule(ds, studentId, asOfDate, SchedulingClock.today());
+    }
+
+    /**
+     * Returns a student's classes. When {@code asOfDate} is null: active seats plus future-dated drops that
+     * have not reached their drop date on {@code today}. Otherwise: the seats held on {@code asOfDate}, with
+     * the same leave-day rule as the roster (a dropped seat is held on the days before its drop date).
+     */
+    public List<StudentScheduleEntry> studentSchedule(
+            DataSource ds, long studentId, LocalDate asOfDate, LocalDate today) {
         Objects.requireNonNull(ds, "ds");
         List<Object> params = new ArrayList<>();
         params.add(studentId);
-        StringBuilder sql = new StringBuilder(SELECT_STUDENT_SCHEDULE);
+        StringBuilder sql = new StringBuilder(SELECT_STUDENT_SCHEDULE).append(" WHERE ss.student_id = ?");
         if (asOfDate == null) {
-            sql.append(" WHERE ss.student_id = ? AND (ss.status = N'active' OR (ss.status = N'dropped' AND ss.end_date > ?))");
-            params.add(SchedulingDb.date(LocalDate.now()));
+            sql.append(" AND (ss.status = N'active' OR (ss.status = N'dropped' AND ss.end_date > ?))");
+            params.add(SchedulingDb.date(today));
         } else {
-            sql.append(" WHERE ss.student_id = ? AND ss.status = N'active'");
-        }
-        if (asOfDate != null) {
-            sql.append(" AND ss.start_date <= ? AND (ss.end_date IS NULL OR ss.end_date >= ?)");
-            params.add(SchedulingDb.date(asOfDate));
-            params.add(SchedulingDb.date(asOfDate));
+            Object d = SchedulingDb.date(asOfDate);
+            sql.append(" AND ss.status IN (N'active', N'dropped') AND ss.start_date <= ? AND (ss.end_date IS NULL"
+                    + " OR (ss.status = N'dropped' AND ss.end_date > ?)"
+                    + " OR (ss.status <> N'dropped' AND ss.end_date >= ?))");
+            params.add(d);
+            params.add(d);
+            params.add(d);
         }
         sql.append(" ORDER BY COALESCE(bp.sort_order, 9999) ASC, bp.starts_at ASC, c.course_code ASC, ss.id ASC");
         return JdbcClient.create(ds).sql(sql.toString()).params(params).query(StudentScheduleService::mapStudentSchedule).list();
     }
 
-    /** Returns completed rows and drops that have reached their drop date for {@code studentId}, newest first. */
+    /** {@link #studentPastSchedule(DataSource, long, LocalDate)} as of the district's today. */
     public List<StudentScheduleEntry> studentPastSchedule(DataSource ds, long studentId) {
+        return studentPastSchedule(ds, studentId, SchedulingClock.today());
+    }
+
+    /** Returns completed rows and drops that have reached their drop date by {@code today}, newest first. */
+    public List<StudentScheduleEntry> studentPastSchedule(DataSource ds, long studentId, LocalDate today) {
         Objects.requireNonNull(ds, "ds");
         return JdbcClient.create(ds)
                 .sql(SELECT_STUDENT_SCHEDULE
                         + " WHERE ss.student_id = ? AND ss.status <> N'active'"
                         + " AND NOT (ss.status = N'dropped' AND ss.end_date > ?)"
                         + " ORDER BY ss.end_date DESC, ss.id DESC")
-                .params(studentId, SchedulingDb.date(LocalDate.now()))
+                .params(studentId, SchedulingDb.date(today))
                 .query(StudentScheduleService::mapStudentSchedule)
                 .list();
     }

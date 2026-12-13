@@ -83,8 +83,9 @@ public final class SchedulingScopeService {
      * What {@code userId} may see of {@code section}'s roster, or empty when the roster page is closed to them.
      * Every grant counted is active and covers the offering school, the host school, or the whole district.
      * <ul>
-     *   <li><b>Every seat:</b> a role with {@code open_enrollments} or {@code all_enrollments} reach (scheduling,
-     *       registrar and admin staff, including host-building staff for a hosted section), or a teacher
+     *   <li><b>Every seat:</b> a role with {@code open_enrollments} or {@code all_enrollments} reach that also
+     *       holds one of the permissions below (scheduling, registrar and admin staff, including host-building
+     *       staff for a hosted section; a nurse or other wide-reach role without them sees nothing), or a teacher
      *       ({@code own_classes}) with an active, in-date {@code section_teachers} row on the section.
      *   <li><b>Only students in reach:</b> a role holding {@code sections.view_any}, {@code scheduling.view},
      *       {@code scheduling.edit_master} or {@code district.settings} whose reach is narrower (such as a
@@ -105,7 +106,9 @@ public final class SchedulingScopeService {
         }
         ScopeFilter view = studentScope.viewFilter(ds, userId);
         Fragment full = fullScheduleView(view, userId);
-        return Optional.of(new RosterVisibility(allRows, view.sql(), view.params(), full.sql(), full.params()));
+        Fragment edit = scheduleEdit(view, userId);
+        return Optional.of(new RosterVisibility(
+                allRows, view.sql(), view.params(), full.sql(), full.params(), edit.sql(), edit.params()));
     }
 
     /**
@@ -238,7 +241,7 @@ public final class SchedulingScopeService {
         long offering = section.schoolId();
         long host = section.effectiveSchoolId();
         return jdbc.sql("""
-                SELECT COALESCE(MAX(g.wide), 0) AS wide, COALESCE(MAX(g.perm), 0) AS perm, COALESCE(MAX(g.teaches), 0) AS teaches
+                SELECT COALESCE(MAX(CASE WHEN g.wide = 1 AND g.perm = 1 THEN 1 ELSE 0 END), 0) AS wide, COALESCE(MAX(g.perm), 0) AS perm, COALESCE(MAX(g.teaches), 0) AS teaches
                 FROM (
                     SELECT CASE WHEN r.reach IN (N'open_enrollments', N'all_enrollments') THEN 1 ELSE 0 END AS wide,
                            CASE WHEN EXISTS (

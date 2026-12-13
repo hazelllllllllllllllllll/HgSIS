@@ -38,7 +38,7 @@ public final class CourseSectionService {
                    (SELECT COUNT(*) FROM dbo.student_schedules ss
                     WHERE ss.section_id = s.id
                       AND (ss.status = N'active'
-                           OR (ss.status = N'dropped' AND ss.end_date > CAST(SYSDATETIME() AS DATE)))) AS active_enrollment_count,
+                           OR (ss.status = N'dropped' AND ss.end_date > ?))) AS active_enrollment_count,
                    (SELECT STRING_AGG(u.display_name, N', ') WITHIN GROUP (ORDER BY st.teacher_role, u.display_name)
                     FROM dbo.section_teachers st
                     JOIN dbo.users u ON u.id = st.user_id
@@ -278,9 +278,14 @@ public final class CourseSectionService {
     }
 
     public Optional<Section> findSection(DataSource ds, long sectionId) {
+        return findSection(ds, sectionId, SchedulingClock.today());
+    }
+
+    /** The section, with its seat count taken as of {@code today} (pending drops still hold a seat). */
+    public Optional<Section> findSection(DataSource ds, long sectionId, LocalDate today) {
         return JdbcClient.create(ds)
                 .sql(SELECT_SECTION + " WHERE s.id = ?")
-                .param(sectionId)
+                .params(SchedulingDb.date(today), sectionId)
                 .query(CourseSectionService::mapSection)
                 .optional();
     }
@@ -297,11 +302,26 @@ public final class CourseSectionService {
             String periodCode,
             String rotationDayCode,
             Set<Long> allowedSchoolIds) {
+        return listSections(ds, schoolYearId, schoolId, termId, periodCode, rotationDayCode, allowedSchoolIds,
+                SchedulingClock.today());
+    }
+
+    /** {@link #listSections(DataSource, Long, Long, Long, String, String, Set)} with seat counts as of {@code today}. */
+    public List<Section> listSections(
+            DataSource ds,
+            Long schoolYearId,
+            Long schoolId,
+            Long termId,
+            String periodCode,
+            String rotationDayCode,
+            Set<Long> allowedSchoolIds,
+            LocalDate today) {
         if (allowedSchoolIds != null && allowedSchoolIds.isEmpty()) {
             return List.of();
         }
         StringBuilder sql = new StringBuilder(SELECT_SECTION).append(" WHERE s.active = 1");
         List<Object> params = new ArrayList<>();
+        params.add(SchedulingDb.date(today));
         if (schoolYearId != null) {
             sql.append(" AND s.school_year_id = ?");
             params.add(schoolYearId);
@@ -393,7 +413,7 @@ public final class CourseSectionService {
             return ServiceResult.failed("assignmentId", "That teacher assignment was not found.");
         }
         SectionTeacher st = existing.get();
-        LocalDate effectiveEnd = endsOn == null ? LocalDate.now() : endsOn;
+        LocalDate effectiveEnd = endsOn == null ? SchedulingClock.today() : endsOn;
         if (st.startsOn() != null && effectiveEnd.isBefore(st.startsOn())) {
             return ServiceResult.failed("endsOn", "The assignment end date cannot be before its start date.");
         }
