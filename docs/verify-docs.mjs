@@ -11,9 +11,10 @@
 //   4. no banned competitor name appears in index.html, docs.css or docs.js;
 //   5. every text/background pair of docs.css custom properties listed in PAIRS meets WCAG 2.1 AA
 //      (4.5:1), no colour literal appears in docs.css outside :root, and every var(--x) used is defined;
-//   6. flat style: no gradients, non-zero border-radius or drop shadows; landmarks and skip link exist.
+//   6. the design system's flat style: Selawik (shipped in fonts/), light titles, no gradients, non-zero
+//      border-radius or drop shadows; landmarks and skip link exist.
 
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -42,18 +43,18 @@ const PAIRS = [
   ['--link', '--surface'],
   ['--link', '--surface-strip'],
   ['--link', '--surface-cool'],
-  ['--link', '--brand-tint'],
-  ['--link', '--warn-bg'],
-  ['--link', '--alert-bg'],
-  ['--link', '--note-bg'],
-  ['--link', '--ok-bg'],
+  ['--ink', '--brand-tint'],
+  ['--ink-strong', '--brand-tint'],
+  ['--ink-strong', '--surface'],
+  ['--ink-strong', '--surface-cool'],
+  ['--ink-muted', '--surface-code'],
   ['--shot-ink', '--surface'],
   ['--brand-ink', '--brand-tint'],
   ['--brand-ink', '--surface'],
   ['--on-brand', '--brand-top'],
   ['--on-brand', '--brand-bottom'],
   ['--on-brand', '--brand-deep'],
-  ['--on-brand-soft', '--brand-top'],
+  ['--on-brand', '--overlay'],
   ['--on-brand-soft', '--brand-bottom'],
   ['--on-brand-soft', '--brand-deep'],
   ['--shot-ink', '--shot-bg'],
@@ -257,7 +258,15 @@ function check(name, problems) {
     if (!isFocus || !spreadOnly) problems.push(`docs.css:${lineOf(css, m.index)} box-shadow "${shadow[1].trim()}" outside the focus ring`);
   }
   for (const m of css.matchAll(/text-shadow\s*:/gi)) problems.push(`docs.css:${lineOf(css, m.index)} uses text-shadow`);
-  if (!/font-family:\s*Tahoma, Geneva, Verdana, sans-serif/.test(css)) problems.push('docs.css does not set Tahoma, Geneva, Verdana, sans-serif');
+  // The design system's type, served from fonts/ with its licence, so the portal looks like the product offline.
+  if (!/font-family:\s*"Selawik", "Segoe UI", sans-serif/.test(css)) problems.push('docs.css does not set "Selawik", "Segoe UI", sans-serif');
+  for (const weight of ['300', '400', '600']) {
+    if (!css.includes(`url("fonts/selawik-${weight}.woff2")`)) problems.push(`docs.css does not load fonts/selawik-${weight}.woff2`);
+    if (!existsSync(join(DOCS, 'fonts', `selawik-${weight}.woff2`))) problems.push(`fonts/selawik-${weight}.woff2 is missing`);
+  }
+  if (!existsSync(join(DOCS, 'fonts', 'Selawik-LICENSE.txt'))) problems.push('fonts/Selawik-LICENSE.txt (the font licence) is missing');
+  // Light titles, as the product draws them.
+  if (!/\.doc-hero h1\s*\{[^}]*font-weight:\s*300;/.test(css)) problems.push('the page title is not Light (300)');
   if (!/font-variant-numeric:\s*tabular-nums/.test(css)) problems.push('docs.css does not set tabular-nums');
   if (!/:focus-visible\s*\{/.test(css)) problems.push('docs.css has no :focus-visible ring');
   if (!/class="skip-link"\s+href="#main"/.test(html)) problems.push('index.html has no skip-to-content link');
