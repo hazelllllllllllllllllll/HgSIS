@@ -11,6 +11,8 @@
 @param List<RosterEntry> roster
 @param String rosterTsv
 @param Set<Long> viewableStudentIds
+@param Set<Long> editableStudentIds
+@param boolean partialRoster
 @param boolean canManageRoster
 @param String studentQ
 @param List<SchedulableStudent> studentMatches
@@ -58,7 +60,7 @@
                     </p>
                 </div>
                 <div class="b3c-flags">
-                    <span class="b3c-flag"><span class="b3c-dot" aria-hidden="true"></span><span class="b3c-num">${section.activeEnrollmentCount()}</span>@if(section.maxEnrollment() != null) of <span class="b3c-num">${section.maxEnrollment()}</span>@endif enrolled</span>
+                    <span class="b3c-flag"><span class="b3c-dot" aria-hidden="true"></span><span class="b3c-num">${section.activeEnrollmentCount()}</span>@if(section.maxEnrollment() != null) of <span class="b3c-num">${section.maxEnrollment()}</span>@endif enrolled@if(partialRoster) · @if(roster.isEmpty())none in your caseload@else<span class="b3c-num">${roster.size()}</span> in your caseload@endif@endif</span>
                 </div>
             </section>
 
@@ -74,7 +76,9 @@
             <label for="section-roster-tsv" class="b3c-sr-only">Roster as tab-separated text</label>
             <textarea id="section-roster-tsv" class="b3c-sr-only" readonly tabindex="-1" aria-hidden="true">${rosterTsv}</textarea>
 
-            @if(roster.isEmpty())
+            @if(roster.isEmpty() && partialRoster && section.activeEnrollmentCount() > 0)
+                <p class="b3c-note">None of the <span class="b3c-num">${section.activeEnrollmentCount()}</span> students enrolled in this section are in your caseload.</p>
+            @elseif(roster.isEmpty())
                 <p class="b3c-note">No students are currently enrolled in this section.</p>
             @else
                 <div class="sx-table-wrap">
@@ -112,6 +116,8 @@
                                         <td>
                                             @if("dropped".equals(entry.status()) && entry.endDate() != null)
                                                 Leaves <span class="b3c-num">${entry.endDate().toString()}</span>
+                                            @elseif(!editableStudentIds.contains(entry.studentId()))
+                                                —
                                             @else
                                                 <form method="post" action="/scheduling/sections/${section.id()}/schedules/${entry.scheduleId()}/drop" class="sx-inline">
                                                     @template.layout.csrf()

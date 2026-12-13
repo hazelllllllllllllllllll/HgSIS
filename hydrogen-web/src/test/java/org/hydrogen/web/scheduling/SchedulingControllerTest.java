@@ -738,7 +738,9 @@ class SchedulingControllerTest {
         assertThat(roster.body())
                 .doesNotContain("Quillfeather")
                 .doesNotContain("SUM(1,2)")
-                .contains("No students are currently enrolled");
+                // header and table agree: the seats exist, none of them are in the counselor's caseload
+                .contains("none in your caseload")
+                .contains("are in your caseload");
         HttpResponse<String> csv = counselor.get("/scheduling/sections/" + hostedWeldOkSectionId + "/export.csv");
         assertThat(csv.statusCode()).isEqualTo(200);
         assertThat(csv.body()).doesNotContain("Quillfeather");
@@ -818,6 +820,46 @@ class SchedulingControllerTest {
         Browser hostReg = new Browser("198.51.100.67");
         hostReg.signInWithOtp("host.reg@sched.test");
         assertThat(hostReg.get(searchPath + "?q=Load").statusCode()).isEqualTo(403);
+    }
+
+    @Test
+    void studentTabDropFollowsTheSameRuleAsTheRosterDrop() throws Exception {
+        // A section offered by the Career Center itself, which Lakeshore High staff cannot edit
+        long centerSection = courseSections.createSection(districtDs, new SectionInput(
+                schoolYearId, null, careerCenterId, null, bioCourseId, "CC-OWN", null, null, "C-9", null, true)).value();
+        long student = enrolledStudent("LHS-7001", "Dee", "Dropcheck", homeSchoolId);
+        long scheduleId = studentSchedules.enrollInSection(districtDs, adminUserId,
+                new EnrollStudentRequest(student, centerSection, LocalDate.of(2026, 9, 1), null, null)).value();
+
+        Browser homeReg = new Browser("198.51.100.68");
+        homeReg.signInWithOtp("home.reg@sched.test");
+        HttpResponse<String> tab = homeReg.get("/students/" + student + "/schedule");
+        assertThat(tab.statusCode()).isEqualTo(200);
+        String dropAction = "/students/" + student + "/schedule/" + scheduleId + "/drop";
+        assertThat(tab.body()).contains("CC-OWN").doesNotContain(dropAction);
+        assertThat(homeReg.post(dropAction, Map.of("_csrf", extractCsrf(tab.body()), "endDate", "2026-09-10"))
+                .statusCode()).isEqualTo(403);
+        assertThat(queryString("SELECT status FROM dbo.student_schedules WHERE id = " + scheduleId)).isEqualTo("active");
+    }
+
+    @Test
+    void rosterHidesDropButtonsForStudentsTheViewerCannotDrop() throws Exception {
+        long section = courseSections.createSection(districtDs, new SectionInput(
+                schoolYearId, null, homeSchoolId, null, bioCourseId, "MIXED", null, null, "403", null, true)).value();
+        long own = enrolledStudent("LHS-8001", "Oli", "Ownschool", homeSchoolId);
+        long visitor = enrolledStudent("NM-8002", "Vic", "Visitormiddle", otherSchoolId);
+        long ownSeat = studentSchedules.enrollInSection(districtDs, adminUserId,
+                new EnrollStudentRequest(own, section, LocalDate.of(2026, 9, 1), null, null)).value();
+        long visitorSeat = studentSchedules.enrollInSection(districtDs, adminUserId,
+                new EnrollStudentRequest(visitor, section, LocalDate.of(2026, 9, 1), null, null)).value();
+
+        Browser homeReg = new Browser("198.51.100.69");
+        homeReg.signInWithOtp("home.reg@sched.test");
+        String body = homeReg.get("/scheduling/sections/" + section).body();
+        assertThat(body)
+                .contains("/scheduling/sections/" + section + "/schedules/" + ownSeat + "/drop")
+                .doesNotContain("/scheduling/sections/" + section + "/schedules/" + visitorSeat + "/drop")
+                .contains("Visitormiddle");
     }
 
     private static void seedRoster(long schoolId, long sectionId, String prefix, int count) throws SQLException {

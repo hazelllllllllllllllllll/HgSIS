@@ -16,6 +16,7 @@
 @param List<StudentScheduleEntry> pastSchedule
 @param List<Section> availableSections
 @param boolean offerOverride
+@param java.util.Set<Long> droppableScheduleIds
 @param String today
 @param String notice
 @param FormState form
@@ -123,6 +124,8 @@
                                         <td>
                                             @if("dropped".equals(entry.status()) && entry.endDate() != null)
                                                 Leaves <span class="b3c-num">${entry.endDate().toString()}</span>
+                                            @elseif(!droppableScheduleIds.contains(entry.scheduleId()))
+                                                —
                                             @else
                                                 <form method="post" action="/students/${student.id()}/schedule/${entry.scheduleId()}/drop" class="sx-inline">
                                                     @template.layout.csrf()

@@ -175,7 +175,7 @@ public class SchedulingController {
             HttpServletResponse response) {
         web.noStore(response);
         long actor = SchedulingWeb.actor(request);
-        ViewableSection viewable = requireViewableSection(actor, sectionId);
+        ViewableSection viewable = requireViewableSection(request, actor, sectionId);
         LocalDate asOfDate = parseOptionalDate(asOf);
         return web.page("scheduling/section_roster",
                 sectionRosterModel(request, actor, viewable, asOfDate, studentQ, notice, FormState.empty(), false));
@@ -195,7 +195,7 @@ public class SchedulingController {
             HttpServletResponse response) {
         web.noStore(response);
         long actor = SchedulingWeb.actor(request);
-        Section section = requireViewableSection(actor, sectionId).section();
+        Section section = requireViewableSection(request, actor, sectionId).section();
         if (!schedulingScope.canEditMasterAtSchool(web.ds(), actor, section.schoolId())) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN);
         }
@@ -215,10 +215,10 @@ public class SchedulingController {
             HttpServletResponse response) {
         web.noStore(response);
         long actor = SchedulingWeb.actor(request);
-        ViewableSection viewable = requireViewableSection(actor, sectionId);
+        ViewableSection viewable = requireViewableSection(request, actor, sectionId);
         LocalDate asOfDate = parseOptionalDate(asOf);
         ScopedRoster roster = studentSchedules.sectionRoster(
-                web.ds(), viewable.section().id(), asOfDate, viewable.visibility());
+                web.ds(), viewable.section().id(), asOfDate, viewable.visibility(), SchedulingWeb.today(request));
         // UTF-8 byte-order mark so spreadsheet apps read accented names correctly
         String csv = "﻿" + studentSchedules.exportRosterCsv(roster.rows());
         return ResponseEntity.ok()
@@ -239,13 +239,13 @@ public class SchedulingController {
             HttpServletResponse response) {
         web.noStore(response);
         long actor = SchedulingWeb.actor(request);
-        ViewableSection viewable = requireViewableSection(actor, sectionId);
+        ViewableSection viewable = requireViewableSection(request, actor, sectionId);
         Section section = viewable.section();
 
         List<Problem> problems = new ArrayList<>();
         long studentId = SchedulingWeb.requiredLong(form, "studentId", problems, "Choose a student to enroll.");
         requireCanPlace(actor, section, studentId > 0 ? studentId : null);
-        LocalDate startDate = SchedulingWeb.dateOrDefault(form, "startDate", LocalDate.now(), problems);
+        LocalDate startDate = SchedulingWeb.dateOrDefault(form, "startDate", SchedulingWeb.today(request), problems);
         String seatNumber = SchedulingWeb.fieldOrNull(form, "seatNumber");
 
         ServiceResult<Long> result = problems.isEmpty()
@@ -269,7 +269,7 @@ public class SchedulingController {
             HttpServletResponse response) {
         web.noStore(response);
         long actor = SchedulingWeb.actor(request);
-        ViewableSection viewable = requireViewableSection(actor, sectionId);
+        ViewableSection viewable = requireViewableSection(request, actor, sectionId);
         Section section = viewable.section();
         requireCanPlace(actor, section, null);
         StudentScheduleEntry entry = studentSchedules.findScheduleEntry(web.ds(), scheduleId)
@@ -278,7 +278,7 @@ public class SchedulingController {
         web.requireEditableStudentSchedule(actor, entry.studentId());
 
         List<Problem> problems = new ArrayList<>();
-        LocalDate endDate = SchedulingWeb.dateOrDefault(form, "endDate", LocalDate.now(), problems);
+        LocalDate endDate = SchedulingWeb.dateOrDefault(form, "endDate", SchedulingWeb.today(request), problems);
         ServiceResult<Void> result = problems.isEmpty()
                 ? studentSchedules.dropFromSection(web.ds(), actor, scheduleId, endDate)
                 : ServiceResult.failed(problems);
@@ -321,14 +321,14 @@ public class SchedulingController {
         List<Problem> problems = new ArrayList<>();
         long sectionId = SchedulingWeb.requiredLong(form, "sectionId", problems, "Choose a section to add.");
         if (sectionId > 0) {
-            Section target = courseSections.findSection(web.ds(), sectionId).orElse(null);
+            Section target = courseSections.findSection(web.ds(), sectionId, SchedulingWeb.today(request)).orElse(null);
             if (target == null || !target.active()) {
                 problems.add(Problem.of("sectionId", "That section was not found or is inactive."));
             } else {
                 requireCanPlace(actor, target, student.id());
             }
         }
-        LocalDate startDate = SchedulingWeb.dateOrDefault(form, "startDate", LocalDate.now(), problems);
+        LocalDate startDate = SchedulingWeb.dateOrDefault(form, "startDate", SchedulingWeb.today(request), problems);
         String seatNumber = SchedulingWeb.fieldOrNull(form, "seatNumber");
 
         ServiceResult<Long> result = problems.isEmpty()
@@ -353,13 +353,17 @@ public class SchedulingController {
         web.noStore(response);
         long actor = SchedulingWeb.actor(request);
         Student student = web.requireEditableStudentSchedule(actor, id);
-        studentSchedules.findScheduleEntry(web.ds(), scheduleId)
-                .filter(entry -> entry.studentId() == student.id())
+        StudentScheduleEntry entry = studentSchedules.findScheduleEntry(web.ds(), scheduleId)
+                .filter(e -> e.studentId() == student.id())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+        Section section = courseSections.findSection(web.ds(), entry.sectionId(), SchedulingWeb.today(request))
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+        // Same rule as the roster drop: edit rights at the section's offering school plus the student's schedule.
+        requireCanPlace(actor, section, student.id());
 
         String q = SchedulingWeb.field(form, "q");
         List<Problem> problems = new ArrayList<>();
-        LocalDate endDate = SchedulingWeb.dateOrDefault(form, "endDate", LocalDate.now(), problems);
+        LocalDate endDate = SchedulingWeb.dateOrDefault(form, "endDate", SchedulingWeb.today(request), problems);
         ServiceResult<Void> result = problems.isEmpty()
                 ? studentSchedules.dropFromSection(web.ds(), actor, scheduleId, endDate)
                 : ServiceResult.failed(problems);
@@ -372,8 +376,8 @@ public class SchedulingController {
 
     // ---- authorization ------------------------------------------------------------------------------
 
-    private ViewableSection requireViewableSection(long actor, long sectionId) {
-        Section section = courseSections.findSection(web.ds(), sectionId)
+    private ViewableSection requireViewableSection(HttpServletRequest request, long actor, long sectionId) {
+        Section section = courseSections.findSection(web.ds(), sectionId, SchedulingWeb.today(request))
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
         RosterVisibility visibility = schedulingScope.rosterVisibility(web.ds(), actor, section)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.FORBIDDEN));
@@ -434,7 +438,7 @@ public class SchedulingController {
                 .toList();
 
         List<Section> sections = courseSections.listSections(
-                web.ds(), yearId, schoolId, termId, periodCode, dayCode, allowedSchools);
+                web.ds(), yearId, schoolId, termId, periodCode, dayCode, allowedSchools, SchedulingWeb.today(request));
         List<TermOption> terms = courseSections.listTerms(web.ds(), yearId, schoolId);
         List<BellPeriod> periods = bellSchedules.listSchoolPeriods(web.ds(), schoolId, yearId);
 
@@ -517,7 +521,8 @@ public class SchedulingController {
             boolean offerOverride) {
         Section section = viewable.section();
         // One query for the rows, which of them the viewer sees, and which in full.
-        ScopedRoster roster = studentSchedules.sectionRoster(web.ds(), section.id(), asOfDate, viewable.visibility());
+        ScopedRoster roster = studentSchedules.sectionRoster(
+                web.ds(), section.id(), asOfDate, viewable.visibility(), SchedulingWeb.today(request));
         boolean canManageRoster = schedulingScope.canEditMasterAtSchool(web.ds(), actor, section.schoolId());
         String cleanQ = studentQ == null ? "" : studentQ.trim();
         List<SchedulableStudent> matches = canManageRoster && !cleanQ.isEmpty()
@@ -532,11 +537,13 @@ public class SchedulingController {
         model.put("roster", roster.rows());
         model.put("rosterTsv", studentSchedules.exportRosterTsv(roster.rows()));
         model.put("viewableStudentIds", roster.fullViewStudentIds());
+        model.put("editableStudentIds", roster.editableStudentIds());
+        model.put("partialRoster", roster.partial());
         model.put("canManageRoster", canManageRoster);
         model.put("studentQ", cleanQ);
         model.put("studentMatches", matches);
         model.put("offerOverride", offerOverride && canManageRoster);
-        model.put("today", LocalDate.now().toString());
+        model.put("today", SchedulingWeb.today(request).toString());
         model.put("notice", SchedulingWeb.noticeText(notice));
         model.put("form", form);
         return model;
@@ -553,15 +560,25 @@ public class SchedulingController {
         String cleanQ = q == null ? "" : q.trim();
         boolean canEdit = schedulingScope.canEditStudentSchedule(web.ds(), actor, student.id());
         Long yearId = courseSections.currentSchoolYearId(web.ds()).orElse(null);
-        List<StudentScheduleEntry> activeSchedule = studentSchedules.studentSchedule(web.ds(), student.id(), null);
-        List<StudentScheduleEntry> pastSchedule = studentSchedules.studentPastSchedule(web.ds(), student.id());
+        List<StudentScheduleEntry> activeSchedule = studentSchedules.studentSchedule(
+                web.ds(), student.id(), null, SchedulingWeb.today(request));
+        List<StudentScheduleEntry> pastSchedule = studentSchedules.studentPastSchedule(
+                web.ds(), student.id(), SchedulingWeb.today(request));
 
         // Sections offered or hosted at the student's home school, limited to offering schools the actor may
         // place students into (the same rule the add route enforces).
         List<Section> availableSections = List.of();
+        Set<Long> droppableScheduleIds = new LinkedHashSet<>();
         if (canEdit) {
             SchoolScope editScope = schedulingScope.masterEditScope(web.ds(), actor);
-            availableSections = courseSections.listSections(web.ds(), yearId, student.schoolId(), null, null, null, null)
+            // Drop buttons only where the drop route would allow it (edit rights at the offering school)
+            for (StudentScheduleEntry e : activeSchedule) {
+                if (editScope.allows(e.schoolId())) {
+                    droppableScheduleIds.add(e.scheduleId());
+                }
+            }
+            availableSections = courseSections.listSections(web.ds(), yearId, student.schoolId(), null, null, null, null,
+                            SchedulingWeb.today(request))
                     .stream()
                     .filter(s -> editScope.allows(s.schoolId()))
                     .toList();
@@ -577,8 +594,9 @@ public class SchedulingController {
         model.put("activeSchedule", activeSchedule);
         model.put("pastSchedule", pastSchedule);
         model.put("availableSections", availableSections);
+        model.put("droppableScheduleIds", droppableScheduleIds);
         model.put("offerOverride", offerOverride && canEdit);
-        model.put("today", LocalDate.now().toString());
+        model.put("today", SchedulingWeb.today(request).toString());
         model.put("notice", SchedulingWeb.noticeText(notice));
         model.put("form", form);
         return model;

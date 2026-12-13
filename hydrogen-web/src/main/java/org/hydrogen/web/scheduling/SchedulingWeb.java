@@ -85,6 +85,21 @@ public class SchedulingWeb {
         throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Sign in to continue.");
     }
 
+    private static final String TODAY_ATTRIBUTE = SchedulingWeb.class.getName() + ".TODAY";
+
+    /**
+     * The district's today ({@link org.hydrogen.domain.scheduling.SchedulingClock}), computed once per request so
+     * the seat count, roster, student tab and form defaults all use the same date.
+     */
+    public static LocalDate today(HttpServletRequest request) {
+        if (request.getAttribute(TODAY_ATTRIBUTE) instanceof LocalDate cached) {
+            return cached;
+        }
+        LocalDate today = org.hydrogen.domain.scheduling.SchedulingClock.today();
+        request.setAttribute(TODAY_ATTRIBUTE, today);
+        return today;
+    }
+
     public static String noticeText(String code) {
         return code == null ? null : NOTICES.get(code);
     }
