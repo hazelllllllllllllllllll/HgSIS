@@ -218,9 +218,10 @@ test('3. Teacher Attendance (/attendance/sections/{id}): desktop keyboard/click 
   await expect(row2.locator('input[type="radio"][value="T"]')).toBeChecked();
 
   await Promise.all([
-    desktopPage.waitForLoadState('load'),
+    desktopPage.waitForResponse((r) => r.request().method() === 'POST' && r.status() === 303),
     desktopPage.locator('[data-attendance-submit]').click(),
   ]);
+  await expect(desktopPage.locator('[role="status"]')).toBeVisible();
   await expect(desktopPage.locator('main')).toContainText('Submitted');
   await desktopCtx.close();
 
@@ -286,7 +287,7 @@ test('4. Clerk Attendance (/attendance/clerk & /attendance/excuses): clerk lock 
   await clerkForm.locator('#cm-comment').fill('Medical clinic visit');
   await expect(clerkForm.locator('#cm-lock')).toBeChecked();
   await Promise.all([
-    clerkPage.waitForLoadState('load'),
+    clerkPage.waitForResponse((r) => r.request().method() === 'POST' && r.status() === 303),
     clerkForm.locator('button[type="submit"]').click(),
   ]);
   await expect(clerkPage.locator('[role="status"]')).toBeVisible();
@@ -294,8 +295,8 @@ test('4. Clerk Attendance (/attendance/clerk & /attendance/excuses): clerk lock 
   // Excuse queue renders seeded pending excuse cleanly with 0 WCAG violations
   const excusesResp = await clerkPage.goto('/attendance/excuses');
   expect(excusesResp?.status()).toBe(200);
-  await expect(clerkPage.locator('main')).toContainText('Hernandez, Maya');
-  await expect(clerkPage.locator('main')).toContainText('pending');
+  await expect(clerkPage.locator('main table')).toContainText('Maya Hernandez');
+  await expect(clerkPage.locator('main table')).toContainText('pending');
   await assertCleanPage(clerkPage, clerkCtx, '/attendance/excuses');
   await clerkCtx.close();
 
@@ -314,9 +315,10 @@ test('4. Clerk Attendance (/attendance/clerk & /attendance/excuses): clerk lock 
   // Resubmit the sheet as teacher (marking Noor Plainwell Present)
   await teacherPage.locator('[data-attendance-row][data-student-id="2"] [data-code-option="P"]').click();
   await Promise.all([
-    teacherPage.waitForLoadState('load'),
+    teacherPage.waitForResponse((r) => r.request().method() === 'POST' && r.status() === 303),
     teacherPage.locator('[data-attendance-submit]').click(),
   ]);
+  await expect(teacherPage.locator('[role="status"]')).toBeVisible();
   // Maya Hernandez's row MUST remain locked after teacher resubmit
   await expect(teacherPage.locator('[data-attendance-row][data-student-id="1"] [data-locked-badge]')).toBeVisible();
   await teacherCtx.close();

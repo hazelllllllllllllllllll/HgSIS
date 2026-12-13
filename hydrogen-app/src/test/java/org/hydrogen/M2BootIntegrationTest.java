@@ -77,8 +77,9 @@ class M2BootIntegrationTest {
     }
 
     @BeforeAll
-    static void ensureSqlServerStarted() {
-        SharedSqlServer.container();
+    static void ensureSqlServerReady() {
+        // Resolves external SQL Server URL (e.g. HYDROGEN_TEST_SQLSERVER_URL) or lazily starts the shared container.
+        SharedSqlServer.serverJdbcUrl();
     }
 
     @AfterAll
@@ -242,6 +243,7 @@ class M2BootIntegrationTest {
         assertThat(hostedAtt.body()).contains("Maya Hernandez");
         assertThat(hostTeacher.get("/students/1/record").statusCode()).isEqualTo(403);
         assertThat(hostTeacher.get("/students/1/schedule").statusCode()).isEqualTo(403);
+        assertThat(hostTeacher.get("/students/1/attendance").statusCode()).isEqualTo(403);
     }
 
     private static long sectionId(String database, String courseCode, String sectionNumber) throws Exception {

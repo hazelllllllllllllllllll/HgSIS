@@ -188,7 +188,7 @@ public class AttendanceAccessService {
                                 AND ura.active = 1
                                 AND (ura.ended_at IS NULL OR ura.ended_at > SYSUTCDATETIME())
                                 AND r.reach = N'own_classes'
-                                AND (ura.school_id IS NULL OR ura.school_id = s.school_id OR ura.school_id = s.host_school_id)
+                                AND (ura.school_id IS NULL OR ura.school_id = s.school_id)
                           )
                         """)
                 .params(studentId, AttendanceDb.date(today), AttendanceDb.date(today), userId,
