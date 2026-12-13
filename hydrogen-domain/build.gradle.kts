@@ -2,6 +2,13 @@ dependencies {
     api(project(":hydrogen-core"))
     api(project(":hydrogen-db"))
 
+    // Smart Home To-Dos: external rules come in through the SPI, the Count Day audit runs from the state pack,
+    // and a rule's SQL passes the T-SQL allowlist validator before it runs as sis_query. None of these types
+    // appear in this module's public signatures, so hydrogen-web needs no new dependency.
+    implementation(project(":hydrogen-spi"))
+    implementation(project(":hydrogen-state-mi"))
+    implementation(project(":hydrogen-reporting"))
+
     // The enrollment services read and write the JSON columns (state_fields_json) and the Edlink roster file.
     implementation("tools.jackson.core:jackson-databind")
 

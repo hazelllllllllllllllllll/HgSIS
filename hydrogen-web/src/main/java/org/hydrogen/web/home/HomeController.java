@@ -1,0 +1,143 @@
+package org.hydrogen.web.home;
+
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import java.net.URI;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.NoSuchElementException;
+import javax.sql.DataSource;
+import org.hydrogen.core.role.ConditionalOnHydrogenRole;
+import org.hydrogen.core.role.HydrogenRole;
+import org.hydrogen.core.tenant.TenantContext;
+import org.hydrogen.core.tenant.TenantDescriptor;
+import org.hydrogen.db.tenancy.TenantPoolManager;
+import org.hydrogen.domain.home.StaffTodayService;
+import org.hydrogen.domain.home.TeacherNowService;
+import org.hydrogen.domain.home.TodoEngine;
+import org.hydrogen.domain.home.TodoResult;
+import org.hydrogen.web.audit.AccessLogInterceptor;
+import org.hydrogen.web.audit.AuditsStudentAccess;
+import org.hydrogen.web.security.TemplateSecurity;
+import org.hydrogen.web.ui.PrivacyBlurFilter;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Controller;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.server.ResponseStatusException;
+import org.springframework.web.servlet.ModelAndView;
+import org.springframework.web.servlet.view.RedirectView;
+
+/**
+ * Smart Home: today's classes for a teacher, the day's pulse for the Attendance Desk and administrators, and the To-Do
+ * list for everyone, each limited to what the signed-in person's roles reach.
+ *
+ * <p>Every route is audited (the FERPA access log has a row for each request, refused ones included), carries
+ * {@code Cache-Control: private, no-store} and {@code Vary: Cookie}, and needs a signed-in user (401 without one).
+ * The two POSTs change data, so they are also behind CSRF protection. Home shows counts and class names, never a
+ * student's name, because it can be on a classroom screen.
+ */
+@Controller
+@ConditionalOnHydrogenRole(HydrogenRole.WEB)
+@AuditsStudentAccess(action = "home")
+public class HomeController {
+
+    private final TenantPoolManager pools;
+    private final TeacherNowService teacherNow;
+    private final StaffTodayService staffToday;
+    private final TodoEngine todos;
+
+    public HomeController(TenantPoolManager pools, TeacherNowService teacherNow, StaffTodayService staffToday,
+            TodoEngine todos) {
+        this.pools = pools;
+        this.teacherNow = teacherNow;
+        this.staffToday = staffToday;
+        this.todos = todos;
+    }
+
+    @GetMapping("/home")
+    @AuditsStudentAccess(action = "viewed_home")
+    public ModelAndView home(
+            @RequestParam(name = "showDismissed", defaultValue = "false") boolean showDismissed,
+            @RequestParam(name = "notice", defaultValue = "") String notice,
+            HttpServletRequest request,
+            HttpServletResponse response) {
+        noStore(response);
+        long actor = actor(request);
+        TenantDescriptor tenant = TenantContext.requireCurrent();
+        DataSource ds = pools.primaryFor(tenant);
+        TodoResult result = todos.compute(ds, tenant, actor, showDismissed);
+        var user = TemplateSecurity.currentUser();
+        HomePage page = new HomePage(tenant.displayName(), PrivacyBlurFilter.isBlurred(request),
+                user == null ? "Welcome" : "Welcome, " + user.displayName(), teacherNow.forUser(ds, actor),
+                staffToday.forUser(ds, actor), result, showDismissed, noticeText(notice));
+        Map<String, Object> model = new LinkedHashMap<>();
+        model.put("page", page);
+        return new ModelAndView("home/index", model);
+    }
+
+    /** Hides one of the signed-in person's To-Dos: for 24 hours with {@code snooze=true}, until restored otherwise. */
+    @PostMapping("/home/todos/{key:[A-Za-z0-9][A-Za-z0-9._:-]{0,119}}/dismiss")
+    @AuditsStudentAccess(action = "dismissed_todo")
+    public ModelAndView dismiss(
+            @PathVariable("key") String key,
+            @RequestParam(name = "snooze", defaultValue = "false") boolean snooze,
+            HttpServletRequest request,
+            HttpServletResponse response) {
+        noStore(response);
+        long actor = actor(request);
+        TenantDescriptor tenant = TenantContext.requireCurrent();
+        try {
+            todos.dismiss(pools.primaryFor(tenant), tenant, actor, key, snooze);
+        } catch (NoSuchElementException e) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND); // not an item this person has
+        }
+        return redirect(snooze ? "/home?notice=snoozed" : "/home?notice=dismissed");
+    }
+
+    /** Brings back a To-Do the signed-in person dismissed or snoozed. */
+    @PostMapping("/home/todos/{key:[A-Za-z0-9][A-Za-z0-9._:-]{0,119}}/restore")
+    @AuditsStudentAccess(action = "restored_todo")
+    public ModelAndView restore(
+            @PathVariable("key") String key, HttpServletRequest request, HttpServletResponse response) {
+        noStore(response);
+        long actor = actor(request);
+        TenantDescriptor tenant = TenantContext.requireCurrent();
+        todos.restoreTodo(pools.primaryFor(tenant), actor, key);
+        return redirect("/home?showDismissed=true&notice=restored");
+    }
+
+    // ---- small steps --------------------------------------------------------------------------------------
+
+    private static void noStore(HttpServletResponse response) {
+        response.setHeader(HttpHeaders.CACHE_CONTROL, "private, no-store");
+        response.setHeader(HttpHeaders.VARY, "Cookie");
+    }
+
+    /** The signed-in user's id; a request with none is refused with 401 before anything is read or written. */
+    private static long actor(HttpServletRequest request) {
+        if (request.getAttribute(AccessLogInterceptor.USER_ID_ATTRIBUTE) instanceof Number id && id.longValue() > 0) {
+            return id.longValue();
+        }
+        throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Sign in to continue.");
+    }
+
+    /** 303 See Other to a path on this site: after a change the browser asks for the page with GET. */
+    private static ModelAndView redirect(String path) {
+        RedirectView view = new RedirectView(URI.create(path).toString(), true, false, false);
+        view.setStatusCode(HttpStatus.SEE_OTHER);
+        return new ModelAndView(view);
+    }
+
+    private static String noticeText(String notice) {
+        return switch (notice) {
+            case "dismissed" -> "That To-Do is hidden until you restore it.";
+            case "snoozed" -> "That To-Do is hidden for 24 hours.";
+            case "restored" -> "That To-Do is back on your list.";
+            default -> "";
+        };
+    }
+}
