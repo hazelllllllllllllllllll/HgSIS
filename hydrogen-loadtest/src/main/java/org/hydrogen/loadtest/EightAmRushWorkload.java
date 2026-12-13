@@ -59,7 +59,7 @@ public final class EightAmRushWorkload {
         List<SyntheticDistrictPlan.LoadRequestSpec> warmup = plan.buildWarmupSchedule(config.warmupRequests());
         List<SyntheticDistrictPlan.LoadRequestSpec> measured = plan.buildMeasuredSchedule(config.measuredRequests());
         CrossTenantLeakVerifier verifier = new CrossTenantLeakVerifier(plan, config.requireOwnMarker());
-        Diagnostics diagnostics = new Diagnostics(config.credentials());
+        Diagnostics diagnostics = new Diagnostics(config::allSecrets);
         AtomicBoolean leakAbort = new AtomicBoolean(false);
         long deadline = System.nanoTime() + config.maxDuration().toNanos();
 
@@ -349,7 +349,8 @@ public final class EightAmRushWorkload {
                     // the client derives Host from the rewritten URI
                 }
             }
-            config.credentials().apply(builder, "POST".equals(spec.method()));
+            // each district's own credential: a probe carries the asking district's, a control the owner's
+            config.credentialsFor(spec.targetDistrict().hostname()).apply(builder, "POST".equals(spec.method()));
             if ("POST".equals(spec.method())) {
                 if (spec.contentType() != null) {
                     builder.header("Content-Type", spec.contentType());
@@ -379,19 +380,23 @@ public final class EightAmRushWorkload {
      * per kind of problem, so a flood of one error cannot hide the first of another.
      */
     static final class Diagnostics {
-        private final CredentialProvider credentials;
+        private final java.util.function.Supplier<? extends java.util.Collection<String>> secrets;
         private final List<String> messages = new ArrayList<>();
         private final java.util.Map<String, Integer> perKind = new java.util.HashMap<>();
 
+        Diagnostics(java.util.function.Supplier<? extends java.util.Collection<String>> secrets) {
+            this.secrets = secrets;
+        }
+
         Diagnostics(CredentialProvider credentials) {
-            this.credentials = credentials;
+            this(credentials::currentSecrets);
         }
 
         synchronized void add(String kind, String message) {
             int seen = perKind.merge(kind, 1, Integer::sum);
             if (messages.size() < MAX_DIAGNOSTICS && seen <= MAX_DIAGNOSTICS_PER_KIND) {
                 // redact against the secrets as they are now, not as they were when the run started
-                messages.add(SecretRedactor.redact(message, credentials.currentSecrets()));
+                messages.add(SecretRedactor.redact(message, secrets.get()));
             }
         }
 

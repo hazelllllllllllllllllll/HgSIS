@@ -161,4 +161,23 @@ class LoadTestConfigTest {
                 .hasMessageContaining("at least 4");
         assertThat(LoadTestConfig.minimumMeasuredRequests(2)).isEqualTo(10);
     }
+
+    @Test
+    void perDistrictCredentialsMustCoverEveryDistrictAndExcludeTheSharedOne() {
+        CredentialProvider one = CredentialProvider.sessionCookie("HYDROGEN_SESSION", "a");
+        assertThatThrownBy(() -> LoadTestConfig.builder().districtCount(2).totalStudents(400)
+                        .districtCredentials(java.util.Map.of("district-01.localtest.me", one)).build())
+                .hasMessageContaining("district-02.localtest.me");
+        assertThatThrownBy(() -> LoadTestConfig.builder().districtCount(2).totalStudents(400)
+                        .credentials(one)
+                        .districtCredentials(java.util.Map.of("district-01.localtest.me", one, "district-02.localtest.me", one))
+                        .build())
+                .hasMessageContaining("either");
+        LoadTestConfig c = LoadTestConfig.builder().districtCount(2).totalStudents(400)
+                .districtCredentials(java.util.Map.of("district-01.localtest.me", one,
+                        "district-02.localtest.me", CredentialProvider.sessionCookie("HYDROGEN_SESSION", "b")))
+                .build();
+        assertThat(c.credentialsFor("district-02.localtest.me").currentSecret()).isEqualTo("b");
+        assertThat(c.allSecrets()).containsExactlyInAnyOrder("a", "b");
+    }
 }

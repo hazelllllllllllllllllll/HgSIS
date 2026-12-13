@@ -169,7 +169,7 @@ class LoadTestCliTest {
 
         Run below = run(List.of("--base-url", "http://127.0.0.1:1", "--districts", "2", "--students", "300",
                 "--warmup", "0", "--requests", "20", "--max-error-rate", "0.99", "--timeout-ms", "2000",
-                "--format", "text"), Map.of());
+                "--allow-synthetic-ids", "--format", "text"), Map.of());
         assertThat(below.exit()).isEqualTo(LoadTestCli.EXIT_SLO_FAILURE);
         assertThat(below.out()).contains("SLO verdict:** FAIL").contains("Every measured request failed");
     }
@@ -242,9 +242,16 @@ class LoadTestCliTest {
         assertThat(JsonMapper.builder().build().readTree(live.out()).path("config").path("studentIds").asString())
                 .contains("fixture").contains("2 ids");
 
+        // a live multi-district run without real IDs is guaranteed to fail, so it is refused up front
         Run noFixture = run(List.of("--base-url", "http://127.0.0.1:1", "--districts", "2", "--students", "400",
                 "--warmup", "0", "--requests", "10", "--timeout-ms", "1000", "--format", "json"), Map.of());
-        assertThat(noFixture.err()).contains("Warning:").contains("synthetic student IDs").contains("inconclusive");
+        assertThat(noFixture.exit()).isEqualTo(LoadTestCli.EXIT_USAGE_ERROR);
+        assertThat(noFixture.err()).contains("--student-ids").contains("--allow-synthetic-ids");
+        Run allowed = run(List.of("--base-url", "http://127.0.0.1:1", "--districts", "2", "--students", "400",
+                "--warmup", "0", "--requests", "10", "--timeout-ms", "1000", "--allow-synthetic-ids", "--format", "json"),
+                Map.of());
+        assertThat(allowed.exit()).isEqualTo(LoadTestCli.EXIT_SLO_FAILURE);
+        assertThat(allowed.err()).contains("Warning:").contains("synthetic student IDs").contains("inconclusive");
 
         Files.writeString(ids, "wayne.sis.test,abc\n");
         Run bad = run(List.of("--base-url", "http://127.0.0.1:1", "--hosts", "wayne.sis.test,oakland.sis.test",
@@ -268,7 +275,8 @@ class LoadTestCliTest {
     void runtimeIllegalStateExitsOneNotTwoAndIsRedacted() {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         ByteArrayOutputStream err = new ByteArrayOutputStream();
-        int exit = LoadTestCli.run(new String[] {"--base-url", "http://127.0.0.1:1", "--bearer-token-env", "T"},
+        int exit = LoadTestCli.run(new String[] {"--base-url", "http://127.0.0.1:1", "--bearer-token-env", "T",
+                        "--unsafe-shared-credential", "--allow-synthetic-ids"},
                 new PrintStream(out, true, StandardCharsets.UTF_8), new PrintStream(err, true, StandardCharsets.UTF_8),
                 Map.of("T", "tok-secret-9999")::get,
                 config -> {
@@ -319,5 +327,49 @@ class LoadTestCliTest {
                 "--unsafe-allow-expect-error-status", "--format", "text"), Map.of());
         assertThat(unsafe.out()).contains("UNSAFE");
         assertThat(unsafe.err()).contains("UNSAFE");
+    }
+
+    @Test
+    void perDistrictCredentialsComeFromAFileOfEnvironmentVariableNames() throws Exception {
+        Path creds = tempDir.resolve("creds.csv");
+        Files.writeString(creds, "# host,cookie env,csrf env\n"
+                + "district-01.localtest.me,C1,X1\ndistrict-02.localtest.me,C2,\ndistrict-03.localtest.me,C3,X3\n");
+        Map<String, String> env = Map.of("C1", "cookie-1-secret", "C2", "cookie-2-secret", "C3", "cookie-3-secret",
+                "X1", "csrf-1-secret", "X3", "csrf-3-secret");
+        Run r = run(List.of("--offline", "--districts", "3", "--students", "900", "--warmup", "0", "--requests", "60",
+                "--p95-ms", "5000", "--p99-ms", "10000", "--credentials", creds.toString()), env);
+        assertThat(r.exit()).as(r.out() + r.err()).isZero();
+        assertThat(r.out()).doesNotContain("cookie-1-secret", "cookie-2-secret", "cookie-3-secret", "csrf-1-secret")
+                .contains("per-district");
+
+        Run unset = run(List.of("--offline", "--districts", "3", "--students", "900", "--credentials", creds.toString()),
+                Map.of("C1", "x", "X1", "y"));
+        assertThat(unset.exit()).isEqualTo(LoadTestCli.EXIT_USAGE_ERROR);
+        assertThat(unset.err()).contains("C2");
+        Run both = run(List.of("--offline", "--districts", "3", "--students", "900", "--credentials", creds.toString(),
+                "--session-cookie-env", "C1"), env);
+        assertThat(both.exit()).isEqualTo(LoadTestCli.EXIT_USAGE_ERROR);
+    }
+
+    @Test
+    void aSharedCredentialIsRefusedForLiveMultiDistrictRunsUnlessExplicitlyUnsafe() throws Exception {
+        Path ids = tempDir.resolve("ids2.csv");
+        Files.writeString(ids, "district-01.localtest.me,1000001\ndistrict-02.localtest.me,2000001\n");
+        List<String> live = List.of("--base-url", "http://127.0.0.1:1", "--districts", "2", "--students", "400",
+                "--warmup", "0", "--requests", "10", "--timeout-ms", "1000", "--student-ids", ids.toString(),
+                "--session-cookie-env", "C", "--format", "json");
+        Run refused = run(live, Map.of("C", "shared-cookie-777"));
+        assertThat(refused.exit()).isEqualTo(LoadTestCli.EXIT_USAGE_ERROR);
+        assertThat(refused.err()).contains("--credentials").contains("--unsafe-shared-credential")
+                .doesNotContain("shared-cookie-777");
+        Run unsafe = run(with(live, "--unsafe-shared-credential"), Map.of("C", "shared-cookie-777"));
+        assertThat(unsafe.exit()).isEqualTo(LoadTestCli.EXIT_SLO_FAILURE);
+        assertThat(unsafe.err()).contains("UNSAFE").doesNotContain("shared-cookie-777");
+        // offline and single-district live runs may still share one credential
+        assertThat(run(List.of("--offline", "--districts", "3", "--students", "900", "--warmup", "0", "--requests", "60",
+                "--p95-ms", "5000", "--p99-ms", "10000", "--session-cookie-env", "C"), Map.of("C", "x")).exit()).isZero();
+        Run single = run(List.of("--base-url", "http://127.0.0.1:1", "--districts", "1", "--students", "100",
+                "--warmup", "0", "--requests", "4", "--timeout-ms", "1000", "--session-cookie-env", "C"), Map.of("C", "x"));
+        assertThat(single.exit()).isEqualTo(LoadTestCli.EXIT_SLO_FAILURE);
     }
 }

@@ -45,7 +45,8 @@ public record LoadTestConfig(
         boolean requireOwnMarker,
         boolean failFastOnLeak,
         boolean offline,
-        CredentialProvider credentials) {
+        CredentialProvider credentials,
+        Map<String, CredentialProvider> districtCredentials) {
 
     public static final int MAX_DISTRICTS = 20;
     /** Virtual users; far above any real bell rush, low enough not to exhaust the client's sockets. */
@@ -168,6 +169,10 @@ public record LoadTestConfig(
         studentIdFixtures = normalizeFixtures(studentIdFixtures, districtHostnames, districtCount);
         expectedLocationPrefixes = normalizeLocationPrefixes(expectedLocationPrefixes);
         credentials = credentials == null ? CredentialProvider.none() : credentials;
+        districtCredentials = normalizeDistrictCredentials(districtCredentials, districtHostnames, districtCount);
+        if (!districtCredentials.isEmpty() && credentials.kind() != CredentialProvider.Kind.NONE) {
+            throw new IllegalArgumentException("use either one shared credential or per-district credentials, not both");
+        }
     }
 
     /**
@@ -207,6 +212,31 @@ public record LoadTestConfig(
         return byKey;
     }
 
+    /** The credential a request to {@code hostname} carries: that district's own, or the shared one. */
+    public CredentialProvider credentialsFor(String hostname) {
+        CredentialProvider own = districtCredentials.get(hostname);
+        return own == null ? credentials : own;
+    }
+
+    /** Every secret as it is right now, across the shared and per-district credentials, for redaction. */
+    public List<String> allSecrets() {
+        List<String> out = new ArrayList<>(credentials.currentSecrets());
+        districtCredentials.values().forEach(c -> out.addAll(c.currentSecrets()));
+        return out;
+    }
+
+    /** A redacted description of the credentials, for reports. */
+    public String describeCredentials() {
+        if (districtCredentials.isEmpty()) {
+            return credentials.describe()
+                    + (credentials.kind() != CredentialProvider.Kind.NONE && districtCount > 1 ? " (shared by every district)" : "");
+        }
+        StringBuilder sb = new StringBuilder("per-district (" + districtCredentials.size() + "): ");
+        List<String> parts = new ArrayList<>();
+        districtCredentials.forEach((host, c) -> parts.add(host + " " + c.describe()));
+        return sb.append(String.join("; ", parts)).toString();
+    }
+
     /** Where probe and student record IDs come from, for reports. */
     public String studentIdSource() {
         if (studentIdFixtures.isEmpty()) {
@@ -240,7 +270,7 @@ public record LoadTestConfig(
                 warmupRequests, measuredRequests, maxDuration, requestTimeout, maxRequestsPerSecond, seed,
                 hostRoutingMode, p95BudgetsMs, p99BudgetsMs, pathTemplates, expectedStatuses, expectedLocationPrefixes,
                 maxErrorRate, studentIdFixtures, allowExpectErrorStatus, requireOwnMarker,
-                failFastOnLeak, offline, credentials);
+                failFastOnLeak, offline, credentials, districtCredentials);
     }
 
     @Override
@@ -265,7 +295,7 @@ public record LoadTestConfig(
                 + ", requireOwnMarker=" + requireOwnMarker
                 + ", failFastOnLeak=" + failFastOnLeak
                 + ", offline=" + offline
-                + ", credentials=" + credentials.describe()
+                + ", credentials=" + describeCredentials()
                 + "]";
     }
 
@@ -311,15 +341,49 @@ public record LoadTestConfig(
         return Collections.unmodifiableMap(out);
     }
 
+    private static List<String> districtHosts(List<String> hostnames, int districtCount) {
+        List<String> districts = new ArrayList<>();
+        for (int n = 1; n <= districtCount; n++) {
+            districts.add(hostnames.isEmpty() ? SyntheticDistrictPlan.syntheticHostname(n, districtCount) : hostnames.get(n - 1));
+        }
+        return districts;
+    }
+
+    private static Map<String, CredentialProvider> normalizeDistrictCredentials(
+            Map<String, CredentialProvider> given, List<String> hostnames, int districtCount) {
+        if (given == null || given.isEmpty()) {
+            return Map.of();
+        }
+        List<String> districts = districtHosts(hostnames, districtCount);
+        Map<String, CredentialProvider> byHost = new java.util.HashMap<>();
+        given.forEach((rawHost, provider) -> {
+            String host = Objects.requireNonNull(rawHost, "credential hostname").strip().toLowerCase(Locale.ROOT);
+            if (!districts.contains(host)) {
+                throw new IllegalArgumentException("credentials name '" + host + "', which is not one of the districts "
+                        + districts);
+            }
+            if (byHost.put(host, Objects.requireNonNull(provider, "credential")) != null) {
+                throw new IllegalArgumentException("credentials list " + host + " more than once");
+            }
+        });
+        Map<String, CredentialProvider> ordered = new java.util.LinkedHashMap<>();
+        for (String host : districts) {
+            CredentialProvider c = byHost.get(host);
+            if (c == null) {
+                throw new IllegalArgumentException("credentials have no entry for district " + host
+                        + "; every district needs its own");
+            }
+            ordered.put(host, c);
+        }
+        return Collections.unmodifiableMap(ordered);
+    }
+
     private static Map<String, List<Long>> normalizeFixtures(
             Map<String, List<Long>> given, List<String> hostnames, int districtCount) {
         if (given == null || given.isEmpty()) {
             return Map.of();
         }
-        List<String> districts = new ArrayList<>();
-        for (int n = 1; n <= districtCount; n++) {
-            districts.add(hostnames.isEmpty() ? SyntheticDistrictPlan.syntheticHostname(n, districtCount) : hostnames.get(n - 1));
-        }
+        List<String> districts = districtHosts(hostnames, districtCount);
         Map<String, List<Long>> out = new java.util.LinkedHashMap<>();
         given.forEach((rawHost, ids) -> {
             String host = Objects.requireNonNull(rawHost, "fixture hostname").strip().toLowerCase(Locale.ROOT);
@@ -459,6 +523,7 @@ public record LoadTestConfig(
         private boolean failFastOnLeak = true;
         private boolean offline;
         private CredentialProvider credentials = CredentialProvider.none();
+        private Map<String, CredentialProvider> districtCredentials = Map.of();
 
         private Builder(URI baseUri) {
             this.baseUri = Objects.requireNonNull(baseUri, "baseUri");
@@ -604,6 +669,12 @@ public record LoadTestConfig(
             return this;
         }
 
+        /** Each district's own credential, by hostname; Hydrogen sessions only exist on their own district. */
+        public Builder districtCredentials(Map<String, CredentialProvider> value) {
+            this.districtCredentials = Objects.requireNonNull(value, "districtCredentials");
+            return this;
+        }
+
         public Builder credentials(CredentialProvider value) {
             this.credentials = Objects.requireNonNull(value, "credentials");
             return this;
@@ -614,7 +685,7 @@ public record LoadTestConfig(
                     warmupRequests, measuredRequests, maxDuration, requestTimeout, maxRequestsPerSecond, seed,
                     hostRoutingMode, p95BudgetsMs, p99BudgetsMs, pathTemplates, expectedStatuses, expectedLocationPrefixes,
                 maxErrorRate, studentIdFixtures, allowExpectErrorStatus, requireOwnMarker,
-                    failFastOnLeak, offline, credentials);
+                    failFastOnLeak, offline, credentials, districtCredentials);
         }
     }
 }

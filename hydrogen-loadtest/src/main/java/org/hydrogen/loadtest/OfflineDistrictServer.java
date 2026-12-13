@@ -49,6 +49,8 @@ public final class OfflineDistrictServer implements AutoCloseable {
     private volatile String contentEncoding;
     private final Set<String> acceptEncodingsSeen = ConcurrentHashMap.newKeySet();
     private final Set<String> csrfSeen = ConcurrentHashMap.newKeySet();
+    private final Map<String, String> districtCookies = new ConcurrentHashMap<>();
+    private final Map<String, Set<String>> cookiesByHost = new ConcurrentHashMap<>();
     private final EnumMap<EndpointKind, AtomicLong> delayMillis = new EnumMap<>(EndpointKind.class);
     private final AtomicLong handled = new AtomicLong();
     private final Set<String> hostsSeen = ConcurrentHashMap.newKeySet();
@@ -137,6 +139,22 @@ public final class OfflineDistrictServer implements AutoCloseable {
         return Set.copyOf(csrfSeen);
     }
 
+    /**
+     * Like {@code DistrictSessionRepository}: a request whose {@code Cookie} header is not its own
+     * district's (hostname to exact header value) is anonymous there and is sent to {@code /sign-in}.
+     */
+    public OfflineDistrictServer requireDistrictCookies(Map<String, String> cookieHeaderByHost) {
+        districtCookies.putAll(cookieHeaderByHost);
+        return this;
+    }
+
+    /** {@code Cookie} header values received, by the district each request was routed to. */
+    public Map<String, Set<String>> cookiesByHost() {
+        Map<String, Set<String>> copy = new HashMap<>();
+        cookiesByHost.forEach((h, v) -> copy.put(h, Set.copyOf(v)));
+        return copy;
+    }
+
     public OfflineDistrictServer delay(EndpointKind kind, long millis) {
         delayMillis.get(kind).set(millis);
         return this;
@@ -192,6 +210,14 @@ public final class OfflineDistrictServer implements AutoCloseable {
             }
             hostsSeen.add(tenant.hostname());
 
+            if (cookie != null) {
+                cookiesByHost.computeIfAbsent(tenant.hostname(), h -> ConcurrentHashMap.newKeySet()).add(cookie);
+            }
+            String ownCookie = districtCookies.get(tenant.hostname());
+            if (!districtCookies.isEmpty() && (ownCookie == null || !ownCookie.equals(cookie))) {
+                redirect(exchange, 302, "/sign-in");
+                return;
+            }
             if (requireSignIn.get() && auth == null && cookie == null) {
                 redirect(exchange, 302, "/sign-in");
                 return;

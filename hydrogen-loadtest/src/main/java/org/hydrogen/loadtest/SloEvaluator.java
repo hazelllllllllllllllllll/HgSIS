@@ -81,6 +81,11 @@ public final class SloEvaluator {
                     + "student from its own district, so a 403/404 from the sibling proves nothing.",
                     completion.probeControlFailures(), completion.probeControls()));
         }
+        if (!singleDistrict && !config.offline() && config.districtCredentials().isEmpty()
+                && config.credentials().kind() != CredentialProvider.Kind.NONE) {
+            warnings.add("UNSAFE: one credential is shared by every district, but a Hydrogen session is anonymous on "
+                    + "any other district's host; expect sign-in redirects. Use --credentials <file>.");
+        }
         if (!singleDistrict && !config.offline() && config.studentIdFixtures().isEmpty()) {
             warnings.add("Live run with synthetic student IDs: they do not exist on a real Hydrogen, so every probe's "
                     + "positive control will fail and the probes are inconclusive. Pass --student-ids <file>.");

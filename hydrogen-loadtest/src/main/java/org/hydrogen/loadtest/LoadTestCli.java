@@ -34,9 +34,10 @@ public final class LoadTestCli {
             "base-url", "hosts", "districts", "students", "concurrency", "warmup", "requests", "duration",
             "timeout-ms", "rate-limit", "seed", "host-mode", "p95-ms", "p99-ms", "max-error-rate", "path",
             "bearer-token-env", "session-cookie-env", "session-cookie-name", "format", "out-json", "out-md",
-            "offline-delay", "expect", "expect-location", "student-ids", "csrf-token-env", "csrf-header-name");
+            "offline-delay", "expect", "expect-location", "student-ids", "csrf-token-env", "csrf-header-name", "credentials");
     private static final Set<String> FLAG_OPTIONS = Set.of(
-            "offline", "offline-leak", "require-own-marker", "no-fail-fast", "unsafe-allow-expect-error-status");
+            "offline", "offline-leak", "require-own-marker", "no-fail-fast", "unsafe-allow-expect-error-status",
+            "unsafe-shared-credential", "allow-synthetic-ids");
     private static final Set<String> FORBIDDEN_SECRET_OPTIONS = Set.of(
             "token", "bearer-token", "bearer", "password", "secret", "api-key", "cookie", "session-cookie", "csrf-token",
             "csrf");
@@ -103,7 +104,7 @@ public final class LoadTestCli {
             return EXIT_USAGE_ERROR;
         } catch (RuntimeException failure) {
             // includes IllegalStateException: a runtime failure, not bad usage, so exit 1
-            err.println("Run failed: " + SecretRedactor.redact(String.valueOf(failure), config.credentials().currentSecrets()));
+            err.println("Run failed: " + SecretRedactor.redact(String.valueOf(failure), config.allSecrets()));
             return EXIT_SLO_FAILURE;
         }
 
@@ -251,7 +252,7 @@ public final class LoadTestCli {
         if (v.containsKey("bearer-token-env") && v.containsKey("session-cookie-env")) {
             throw new UsageException("Use either --bearer-token-env or --session-cookie-env, not both.");
         }
-        if (v.containsKey("session-cookie-name") && !v.containsKey("session-cookie-env")) {
+        if (v.containsKey("session-cookie-name") && !v.containsKey("session-cookie-env") && !v.containsKey("credentials")) {
             throw new UsageException("--session-cookie-name needs --session-cookie-env.");
         }
         CredentialProvider credentials = CredentialProvider.none();
@@ -266,7 +267,7 @@ public final class LoadTestCli {
                 throw new UsageException(bad.getMessage() + ".");
             }
         }
-        if (v.containsKey("csrf-header-name") && !v.containsKey("csrf-token-env")) {
+        if (v.containsKey("csrf-header-name") && !v.containsKey("csrf-token-env") && !v.containsKey("credentials")) {
             throw new UsageException("--csrf-header-name needs --csrf-token-env.");
         }
         if (v.containsKey("csrf-token-env")) {
@@ -279,15 +280,84 @@ public final class LoadTestCli {
             }
         }
         b.credentials(credentials);
+        if (v.containsKey("credentials")) {
+            if (v.containsKey("bearer-token-env") || v.containsKey("session-cookie-env") || v.containsKey("csrf-token-env")) {
+                throw new UsageException("--credentials gives every district its own cookie and CSRF token; do not "
+                        + "combine it with --bearer-token-env, --session-cookie-env or --csrf-token-env.");
+            }
+            b.districtCredentials(readCredentials(v.get("credentials").strip(), env,
+                    v.getOrDefault("session-cookie-name", "HYDROGEN_SESSION"),
+                    v.getOrDefault("csrf-header-name", CredentialProvider.DEFAULT_CSRF_HEADER).strip()));
+        }
         String format = v.getOrDefault("format", "both");
         if (!Set.of("both", "json", "text").contains(format)) {
             throw new UsageException("--format must be both, json or text.");
         }
+        LoadTestConfig config;
         try {
-            return b.build();
+            config = b.build();
         } catch (IllegalArgumentException invalid) {
             throw new UsageException(invalid.getMessage() + ".");
         }
+        boolean liveMulti = !offline && config.districtCount() > 1;
+        if (liveMulti && config.credentials().kind() != CredentialProvider.Kind.NONE
+                && !o.flags.contains("unsafe-shared-credential")) {
+            throw new UsageException("a Hydrogen session only exists on its own district's hosts, so one shared credential "
+                    + "is anonymous in every other district. Give each district its own with --credentials <file>, or "
+                    + "pass --unsafe-shared-credential if your deployment really shares sessions.");
+        }
+        if (liveMulti && config.studentIdFixtures().isEmpty() && !o.flags.contains("allow-synthetic-ids")) {
+            throw new UsageException("a live run across districts needs real student IDs (--student-ids <file>); with "
+                    + "synthetic IDs every probe's positive control fails, so the run is guaranteed to FAIL. Pass "
+                    + "--allow-synthetic-ids to run it anyway.");
+        }
+        return config;
+    }
+
+    /**
+     * Reads per-district credentials: one {@code <district hostname>,<cookie env var>,<csrf env var>} per line
+     * (the CSRF column may be empty). The file names environment variables only; secrets never live in it.
+     */
+    private static Map<String, CredentialProvider> readCredentials(String file, Function<String, String> env,
+            String cookieName, String csrfHeader) {
+        List<String> lines;
+        try {
+            lines = java.nio.file.Files.readAllLines(Path.of(file), java.nio.charset.StandardCharsets.UTF_8);
+        } catch (IOException | RuntimeException unreadable) {
+            throw new UsageException("--credentials: cannot read " + file + ".");
+        }
+        Map<String, CredentialProvider> out = new LinkedHashMap<>();
+        int lineNo = 0;
+        for (String line : lines) {
+            lineNo++;
+            String t = line.strip();
+            if (t.isEmpty() || t.startsWith("#")) {
+                continue;
+            }
+            String[] parts = t.split(",", -1);
+            if (parts.length < 2 || parts.length > 3 || parts[0].isBlank() || parts[1].isBlank()) {
+                throw new UsageException("--credentials line " + lineNo
+                        + " must be <district hostname>,<cookie env var>,<csrf env var (optional)>.");
+            }
+            String host = parts[0].strip().toLowerCase(Locale.ROOT);
+            CredentialProvider provider;
+            try {
+                provider = CredentialProvider.sessionCookie(cookieName, secretFromEnv(env, parts[1]));
+                if (parts.length == 3 && !parts[2].isBlank()) {
+                    String csrf = secretFromEnv(env, parts[2]);
+                    provider = provider.withCsrfToken(csrfHeader, () -> csrf);
+                }
+            } catch (IllegalArgumentException bad) {
+                throw new UsageException("--credentials line " + lineNo + ": " + bad.getMessage() + ".");
+            }
+            if (out.put(host, provider) != null) {
+                throw new UsageException("--credentials lists " + host + " more than once.");
+            }
+        }
+        if (out.isEmpty()) {
+            throw new UsageException("--credentials: " + file + " lists no districts.");
+        }
+        return out;
     }
 
     private static String secretFromEnv(Function<String, String> env, String variable) {
@@ -533,7 +603,11 @@ public final class LoadTestCli {
                   --session-cookie-name <name>  Cookie name (default HYDROGEN_SESSION, as hydrogen-web names it)
                   --csrf-token-env <VAR>        Send "<header>: $VAR" on POSTs (attendance submit needs it)
                   --csrf-header-name <name>     CSRF header (default X-CSRF-TOKEN)
-                  The same credential is sent to every district.
+                  --credentials <file>          Per-district credentials, one line each:
+                                                <district hostname>,<cookie env var>,<csrf env var or empty>
+                                                (env var names only; required for live multi-district runs)
+                  --unsafe-shared-credential    Allow one shared credential on a live multi-district run
+                  --allow-synthetic-ids         Allow a live multi-district run without --student-ids
 
                 Output
                   --format <both|json|text>     stdout format (default both)

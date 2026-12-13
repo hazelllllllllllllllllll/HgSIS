@@ -7,8 +7,9 @@ import java.util.regex.Pattern;
 
 /**
  * Optional credentials attached to every request: none, a bearer token, or a session cookie, plus an
- * optional CSRF token sent as a header on unsafe (POST) requests only. The same credential goes to
- * every district. Secrets come from a {@link Supplier} so they can be read from the environment (or
+ * optional CSRF token sent as a header on unsafe (POST) requests only. A run has either one shared
+ * provider or one per district ({@link LoadTestConfig#credentialsFor}); Hydrogen sessions only exist on
+ * their own district's hosts, so live multi-district runs need one per district. Secrets come from a {@link Supplier} so they can be read from the environment (or
  * rotated) and are never printed: {@link #toString()} and {@link #describe()} redact them.
  */
 public final class CredentialProvider {
@@ -82,12 +83,12 @@ public final class CredentialProvider {
     }
 
     /** The current secret, for redaction only; {@code null} when there is none. */
-    String currentSecret() {
+    public String currentSecret() {
         return kind == Kind.NONE ? null : secret.get();
     }
 
     /** Every secret as it is right now (credential and CSRF token), for redaction only. */
-    java.util.List<String> currentSecrets() {
+    public java.util.List<String> currentSecrets() {
         java.util.List<String> out = new java.util.ArrayList<>(2);
         String credential = currentSecret();
         if (credential != null) {

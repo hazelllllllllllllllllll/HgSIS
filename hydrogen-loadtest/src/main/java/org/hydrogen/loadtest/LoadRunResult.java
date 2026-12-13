@@ -132,7 +132,7 @@ public record LoadRunResult(
                     config.hostRoutingMode().name(),
                     config.requireOwnMarker(),
                     config.failFastOnLeak(),
-                    config.credentials().describe(),
+                    config.describeCredentials(),
                     LoadTestConfig.statusesByKey(config.expectedStatuses()),
                     LoadTestConfig.pathsByKey(config.expectedLocationPrefixes()),
                     config.pathTemplatesByKey(),

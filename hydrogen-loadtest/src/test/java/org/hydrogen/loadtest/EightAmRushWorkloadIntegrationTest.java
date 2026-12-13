@@ -345,4 +345,69 @@ class EightAmRushWorkloadIntegrationTest {
             assertThat(result.verdict().passed()).isFalse();
         }
     }
+
+    private static java.util.Map<String, CredentialProvider> ownCookies(SyntheticDistrictPlan plan) {
+        java.util.Map<String, CredentialProvider> creds = new java.util.LinkedHashMap<>();
+        for (SyntheticDistrictPlan.SyntheticDistrict d : plan.districts()) {
+            creds.put(d.hostname(), CredentialProvider.sessionCookie("HYDROGEN_SESSION", "sess-" + d.slug()));
+        }
+        return creds;
+    }
+
+    private static java.util.Map<String, String> expectedCookieHeaders(SyntheticDistrictPlan plan) {
+        java.util.Map<String, String> cookies = new java.util.LinkedHashMap<>();
+        for (SyntheticDistrictPlan.SyntheticDistrict d : plan.districts()) {
+            cookies.put(d.hostname(), "HYDROGEN_SESSION=sess-" + d.slug());
+        }
+        return cookies;
+    }
+
+    @Test
+    void eachDistrictGetsItsOwnCredentialIncludingProbesAndControls() {
+        LoadTestConfig shape = LoadTestConfig.builder(URI.create("http://127.0.0.1:1"))
+                .districtCount(3).totalStudents(900).concurrency(16).warmupRequests(0).measuredRequests(300)
+                .allP95BudgetsMs(5_000).allP99BudgetsMs(10_000).build();
+        SyntheticDistrictPlan plan = SyntheticDistrictPlan.generate(shape);
+        LoadTestConfig config = LoadTestConfig.builder(URI.create("http://127.0.0.1:1"))
+                .districtCount(3).totalStudents(900).concurrency(16).warmupRequests(0).measuredRequests(300)
+                .allP95BudgetsMs(5_000).allP99BudgetsMs(10_000)
+                .districtCredentials(ownCookies(plan)).build();
+        // like DistrictSessionRepository: a session is anonymous on any other district's host
+        try (OfflineDistrictServer server = new OfflineDistrictServer(plan).requireDistrictCookies(expectedCookieHeaders(plan))) {
+            LoadRunResult result = new EightAmRushWorkload().run(config.withBaseUri(server.baseUri()), plan);
+            assertThat(result.verdict().violations()).isEmpty();
+            assertThat(result.completion().probeControlFailures()).isZero();
+            for (SyntheticDistrictPlan.SyntheticDistrict d : plan.districts()) {
+                assertThat(server.cookiesByHost().get(d.hostname())).containsExactly("HYDROGEN_SESSION=sess-" + d.slug());
+            }
+            String json = BenchmarkReportWriter.toJson(result);
+            assertThat(json).doesNotContain("sess-district").contains("per-district");
+        }
+        // one shared cookie is anonymous in two of the three districts, so the run fails
+        LoadTestConfig shared = LoadTestConfig.builder(URI.create("http://127.0.0.1:1"))
+                .districtCount(3).totalStudents(900).concurrency(16).warmupRequests(0).measuredRequests(300)
+                .allP95BudgetsMs(5_000).allP99BudgetsMs(10_000).maxErrorRate(0.9)
+                .credentials(CredentialProvider.sessionCookie("HYDROGEN_SESSION", "sess-district-01")).build();
+        try (OfflineDistrictServer server = new OfflineDistrictServer(plan).requireDistrictCookies(expectedCookieHeaders(plan))) {
+            LoadRunResult result = new EightAmRushWorkload().run(shared.withBaseUri(server.baseUri()), plan);
+            assertThat(result.verdict().passed()).isFalse();
+            assertThat(result.overall().errorBreakdown()).containsKey("AUTH_REDIRECT");
+        }
+    }
+
+    @Test
+    void diagnosticsRedactEveryDistrictsSecrets() {
+        SyntheticDistrictPlan plan = SyntheticDistrictPlan.generate(
+                LoadTestConfig.builder().districtCount(2).totalStudents(400).build());
+        java.util.Map<String, CredentialProvider> creds = new java.util.LinkedHashMap<>();
+        creds.put("district-01.localtest.me", CredentialProvider.sessionCookie("HYDROGEN_SESSION", "cookie-one-111")
+                .withCsrfToken("X-CSRF-TOKEN", () -> "csrf-one-222"));
+        creds.put("district-02.localtest.me", CredentialProvider.sessionCookie("HYDROGEN_SESSION", "cookie-two-333"));
+        LoadTestConfig config = LoadTestConfig.builder().districtCount(2).totalStudents(400).districtCredentials(creds).build();
+        EightAmRushWorkload.Diagnostics diagnostics = new EightAmRushWorkload.Diagnostics(config::allSecrets);
+        diagnostics.add("A", "cookie-one-111 csrf-one-222 cookie-two-333");
+        assertThat(diagnostics.snapshot().get(0)).doesNotContain("cookie-one-111", "csrf-one-222", "cookie-two-333");
+        assertThat(config.toString()).doesNotContain("cookie-one-111").doesNotContain("cookie-two-333");
+        assertThat(plan.districts()).hasSize(2);
+    }
 }
