@@ -25,28 +25,43 @@ import org.hydrogen.dr.sqlserver.DrRehearsalReport.Status;
 
 /**
  * Proves a single district can leave (or be recovered) as a SQL Server {@code .bak}: takes a
- * {@code COPY_ONLY} + {@code CHECKSUM} full backup of the district database, verifies it, restores it
- * under a new throwaway name, checks the restored database is the same district database, and always
- * drops the throwaway.
+ * {@code COPY_ONLY} + {@code CHECKSUM} full backup of the district database into a new file, verifies it,
+ * restores it under a throwaway rehearsal name, checks the restored database is the same district database,
+ * then drops the rehearsal database and deletes the {@code .bak}.
  *
  * <p>Safety rules, each enforced here and exercised by tests:
  * <ul>
- *   <li>Database names must match {@code ^[a-z0-9_]{1,64}$} before they are bracket-quoted into SQL;
- *       file paths and logical file names are always bound as parameters. System databases are refused.</li>
- *   <li>{@code COPY_ONLY} means the production differential and log backup chain is never reset. The
- *       service checks msdb and the source's {@code differential_base_lsn} to prove it.</li>
- *   <li>The restore never uses {@code REPLACE}, never targets the source name, and refuses a rehearsal
- *       name that already exists. The database is dropped only after this run's restore completed, or if
- *       it is stuck in RESTORING from this run's failed restore; an ONLINE database this run did not
- *       restore is left alone (random 32-bit name suffix makes a name collision very unlikely).</li>
- *   <li>The service does not delete the {@code .bak}; it lives on the SQL Server host, so the caller
- *       (script or test) disposes of {@link DrRehearsalReport#backupPath()} per its retention policy.</li>
+ *   <li>District database names must match {@code ^[a-z0-9_]{1,64}\z}; system databases are refused. A
+ *       rehearsal database name, generated or passed in, must match {@code ^rh_[0-9a-f]{8}_[a-z0-9_]{1,52}\z},
+ *       so no tenant database can ever be named as the restore (or drop) target. Names are re-checked
+ *       wherever they are bracket-quoted into SQL; paths and logical file names are always bound parameters.</li>
+ *   <li>{@code COPY_ONLY} means the production differential and log backup chain is never reset. The service
+ *       checks msdb and the source's {@code differential_base_lsn}. A non-COPY_ONLY full backup by another job
+ *       (e.g. the nightly) landing mid-rehearsal also moves the base; msdb shows it, and the report says
+ *       "base moved by another backup" (WARN) instead of a bare FAIL.</li>
+ *   <li>The backup goes to a new file with a random name and {@code NOINIT, NOSKIP, MEDIANAME = <per-run>}: SQL
+ *       Server itself refuses to write to any file that already exists, and msdb must show the set at
+ *       {@code position = 1}. Only then is the file treated as this run's to delete.</li>
+ *   <li>The restore never uses {@code REPLACE} and refuses a rehearsal name that already exists. Its data and log
+ *       files are named with a per-run random nonce. The rehearsal database is dropped only when it is provably
+ *       this run's: every one of its files carries the nonce, it is RESTORING (failed restore) or this run's
+ *       restore completed, and after a completed restore its {@code database_id} and {@code create_date} still
+ *       match what was recorded straight after the restore. The check, {@code SET SINGLE_USER} and {@code DROP}
+ *       run as one batch. Anything else is left in place and reported
+ *       ({@link DrRehearsalReport#rehearsalDatabaseLeftInPlace()}).</li>
+ *   <li>The {@code .bak} holds the district's data in plaintext unless a server certificate is configured
+ *       ({@link RehearsalOptions#backupEncryptionCertificate()}). The service deletes it with
+ *       {@code sys.xp_delete_files} when it is done, pass or fail, and confirms with {@code sys.dm_os_file_exists}.
+ *       If it cannot, the report FAILs and names the file in {@link DrRehearsalReport#backupFileLeftAt()}.</li>
  * </ul>
  */
 public final class DistrictBackupRehearsalService {
 
-    private static final Pattern DB_NAME = Pattern.compile("^[a-z0-9_]{1,64}$");
-    private static final Pattern SAFE_PATH = Pattern.compile("^[A-Za-z0-9_:\\\\/. -]{1,240}$");
+    private static final Pattern DB_NAME = Pattern.compile("[a-z0-9_]{1,64}");
+    private static final Pattern REHEARSAL_NAME = Pattern.compile("rh_[0-9a-f]{8}_[a-z0-9_]{1,52}");
+    private static final int REHEARSAL_SOURCE_CHARS = 52;
+    private static final Pattern SAFE_PATH_CHARS = Pattern.compile("[A-Za-z0-9_:\\\\/. -]{1,240}");
+    private static final Pattern WINDOWS_DIR = Pattern.compile("[a-z]:\\\\windows(\\\\.*)?");
     private static final Set<String> SYSTEM_DBS = Set.of("master", "model", "msdb", "tempdb", "distribution");
     private static final List<String> COMPARED_TABLES = List.of("students", "record_changes", "schools");
     private static final int PERMISSION_DENIED = 229;
@@ -65,39 +80,55 @@ public final class DistrictBackupRehearsalService {
         }
     }
 
-    /** @return true when {@code name} is an acceptable district / rehearsal database name */
+    /** @return true when {@code name} is an acceptable district database name */
     public static boolean isAllowedDatabaseName(String name) {
         return name != null && DB_NAME.matcher(name).matches() && !SYSTEM_DBS.contains(name);
     }
 
+    /** @return true when {@code name} has the rehearsal shape {@code rh_<8 hex>_<1..52 of [a-z0-9_]>} */
+    public static boolean isAllowedRehearsalName(String name) {
+        return name != null && REHEARSAL_NAME.matcher(name).matches();
+    }
+
+    /** A fresh rehearsal name for {@code districtDatabase}: {@code rh_<8 random hex>_<first 52 chars>}. */
+    static String rehearsalNameFor(String districtDatabase) {
+        requireAllowedName(districtDatabase, "districtDatabase");
+        String tail = districtDatabase.length() > REHEARSAL_SOURCE_CHARS
+                ? districtDatabase.substring(0, REHEARSAL_SOURCE_CHARS) : districtDatabase;
+        return "rh_" + hex(4) + "_" + tail;
+    }
+
     /** Rehearses with a generated throwaway name. */
     public DrRehearsalReport rehearse(String districtDatabase) {
-        requireAllowedName(districtDatabase, "districtDatabase");
-        String name = "rh_" + HexFormat.of().formatHex(randomBytes(4)) + "_" + districtDatabase;
-        return rehearse(districtDatabase, name.length() > 64 ? name.substring(0, 64) : name);
+        return rehearse(districtDatabase, rehearsalNameFor(districtDatabase));
     }
 
     /**
-     * @throws IllegalArgumentException for a name that fails the allowlist, a system database, or
-     *         identical source and rehearsal names; nothing touches the server in that case.
-     *         Operational failures (missing database, SQL errors) come back as a {@code FAILED} report.
+     * @throws IllegalArgumentException for a district name that fails the allowlist or is a system database, a
+     *         rehearsal name without the {@code rh_<8 hex>_} shape, or identical names; nothing touches the
+     *         server in that case. Operational failures (missing database, SQL errors) come back as a
+     *         {@code FAILED} report.
      */
     public DrRehearsalReport rehearse(String districtDatabase, String rehearsalDatabase) {
         requireAllowedName(districtDatabase, "districtDatabase");
-        requireAllowedName(rehearsalDatabase, "rehearsalDatabase");
+        requireRehearsalName(rehearsalDatabase);
         if (districtDatabase.equals(rehearsalDatabase)) {
             throw new IllegalArgumentException("The rehearsal database must differ from the district database");
         }
 
         Instant started = Instant.now();
+        String nonce = hex(8); // in every restored file name: the proof a database is this run's
         List<Check> checks = new ArrayList<>();
         List<BackupFile> files = new ArrayList<>();
         BackupInfo backupInfo = null;
         String backupPath = null;
-        boolean createdRehearsal = false;
+        boolean backupOurs = false;
+        boolean restoreAttempted = false;
         boolean restoreCompleted = false;
-        boolean dropped = false;
-        boolean dropRefused = false;
+        Ownership ownership = null;
+        DropOutcome drop = null;
+        boolean backupDeleted = false;
+        String backupLeftAt = null;
 
         try (Connection server = connections.open(null)) {
             server.setAutoCommit(true); // BACKUP and RESTORE are refused inside a transaction.
@@ -112,23 +143,45 @@ public final class DistrictBackupRehearsalService {
 
                 TableState before = tableState(server, districtDatabase);
                 String lsnBefore = differentialBaseLsn(server, districtDatabase);
+                long lastBackupSetBefore = scalarLong(server, "SELECT ISNULL(MAX(backup_set_id), 0) FROM msdb.dbo.backupset");
 
-                execute(server, "BACKUP DATABASE " + quote(districtDatabase) + " TO DISK = ? WITH COPY_ONLY, CHECKSUM, "
-                        + (options.compression() ? "COMPRESSION, " : "NO_COMPRESSION, ")
-                        + "FORMAT, INIT, NAME = N'hydrogen-dr-rehearsal'", backupPath);
+                try {
+                    execute(server, "BACKUP DATABASE " + quote(districtDatabase) + " TO DISK = ? WITH COPY_ONLY, CHECKSUM, "
+                            + (options.compression() ? "COMPRESSION, " : "NO_COMPRESSION, ")
+                            + encryptionClause()
+                            + "NOFORMAT, NOINIT, NOSKIP, MEDIANAME = N'hydrogen-dr-" + nonce + "', "
+                            + "NAME = N'hydrogen-dr-rehearsal'", backupPath);
+                } catch (SQLException e) {
+                    // NOINIT + MEDIANAME: SQL Server refuses an existing file (error 4037) without touching it.
+                    // Any other failure may have left a partial file of ours: report it, never delete blind.
+                    if (e.getErrorCode() != 4037 && fileExists(server, backupPath)) {
+                        backupLeftAt = backupPath;
+                    }
+                    throw e;
+                }
 
                 String lsnAfter = differentialBaseLsn(server, districtDatabase);
                 backupInfo = readBackupInfo(server, districtDatabase, backupPath);
+                backupOurs = backupInfo.position() == 1;
+                checks.add(new Check("backup-own-file", backupOurs ? Outcome.PASS : Outcome.FAIL,
+                        "msdb position=" + backupInfo.position()
+                                + (backupOurs ? "" : "; the file held other backup sets, so it is not this run's to delete")));
+                if (!backupOurs) {
+                    backupLeftAt = backupPath;
+                }
                 checks.add(new Check("backup-copy-only", backupInfo.copyOnly() ? Outcome.PASS : Outcome.FAIL,
                         "msdb is_copy_only=" + backupInfo.copyOnly()));
                 checks.add(new Check("backup-has-checksums", backupInfo.hasChecksums() ? Outcome.PASS : Outcome.FAIL,
                         "msdb has_backup_checksums=" + backupInfo.hasChecksums()));
-                checks.add(new Check("backup-chain-untouched", Objects.equals(lsnBefore, lsnAfter) ? Outcome.PASS : Outcome.FAIL,
-                        "differential_base_lsn " + lsnBefore + " -> " + lsnAfter));
+                checks.add(chainCheck(server, districtDatabase, lsnBefore, lsnAfter, lastBackupSetBefore));
+                if (options.backupEncryptionCertificate() != null) {
+                    checks.add(encryptionCheck(server, districtDatabase, backupPath));
+                }
 
                 execute(server, "RESTORE VERIFYONLY FROM DISK = ? WITH CHECKSUM", backupPath);
                 backupInfo = new BackupInfo(backupInfo.copyOnly(), backupInfo.hasChecksums(), backupInfo.compressed(),
-                        backupInfo.backupSizeBytes(), backupInfo.compressedSizeBytes(), true);
+                        backupInfo.backupSizeBytes(), backupInfo.compressedSizeBytes(), true, backupInfo.position(),
+                        backupInfo.encrypted());
                 checks.add(new Check("restore-verifyonly", Outcome.PASS, "RESTORE VERIFYONLY ... WITH CHECKSUM succeeded"));
 
                 List<String[]> fileList = fileList(server, backupPath);
@@ -136,9 +189,10 @@ public final class DistrictBackupRehearsalService {
                     files.add(new BackupFile(f[0], f[1]));
                 }
 
-                createdRehearsal = true; // from here the finally block owns dropping it
-                restore(server, rehearsalDatabase, backupPath, fileList, paths);
+                restoreAttempted = true; // from here the finally block owns the drop decision
+                restore(server, rehearsalDatabase, nonce, backupPath, fileList, paths);
                 restoreCompleted = true;
+                ownership = recordOwnership(server, rehearsalDatabase, nonce);
                 checks.add(new Check("restore-isolated", Outcome.PASS,
                         "restored as " + rehearsalDatabase + " with MOVE and RECOVERY, no REPLACE"));
 
@@ -146,32 +200,101 @@ public final class DistrictBackupRehearsalService {
             } catch (SQLException | RuntimeException e) {
                 checks.add(new Check("rehearsal-aborted", Outcome.FAIL, describe(e)));
             } finally {
-                if (createdRehearsal) {
-                    // A failed restore leaves either nothing or a database in RESTORING. If it is ONLINE
-                    // anyway, something else created that name after our existence check: leave it alone.
-                    DropOutcome outcome = dropQuietly(server, rehearsalDatabase, restoreCompleted);
-                    dropped = outcome == DropOutcome.DROPPED;
-                    dropRefused = outcome == DropOutcome.NOT_OURS;
+                if (restoreAttempted) {
+                    drop = dropIfOurs(server, rehearsalDatabase, nonce, restoreCompleted, ownership);
+                }
+                if (backupOurs && !options.keepBackupFile()) {
+                    String error = deleteBackupFile(server, backupPath);
+                    backupDeleted = error == null;
+                    if (!backupDeleted) {
+                        backupLeftAt = backupPath;
+                        checks.add(new Check("backup-file-deleted", Outcome.FAIL, backupPath + " was NOT deleted ("
+                                + error + "). It holds the district's data (PII)"
+                                + (options.backupEncryptionCertificate() == null ? " unencrypted" : "")
+                                + "; delete it manually or secure it now"));
+                    } else {
+                        checks.add(new Check("backup-file-deleted", Outcome.PASS, backupPath + " deleted"));
+                    }
+                } else if (backupOurs) {
+                    backupLeftAt = backupPath;
+                    checks.add(new Check("backup-file-kept", Outcome.WARN, backupPath + " kept by option; it holds the "
+                            + "district's data (PII); delete or secure it per policy"));
+                } else if (backupLeftAt != null) {
+                    checks.add(new Check("backup-file-deleted", Outcome.FAIL, backupLeftAt + " was left in place "
+                            + "(not provably this run's file alone); inspect it and delete it by hand"));
                 }
             }
         } catch (SQLException e) {
             checks.add(new Check("server-connection", Outcome.FAIL, describe(e)));
         }
 
-        if (createdRehearsal) {
-            String detail = dropped ? rehearsalDatabase + " dropped"
-                    : dropRefused ? rehearsalDatabase + " is online but this run's restore did not create it; left untouched"
-                    : rehearsalDatabase + " could not be dropped; drop it manually";
-            checks.add(new Check("rehearsal-dropped", dropped ? Outcome.PASS : Outcome.FAIL, detail));
+        boolean dropped = drop != null && drop.outcome() == DropOutcome.Kind.DROPPED;
+        boolean leftInPlace = drop != null
+                && (drop.outcome() == DropOutcome.Kind.NOT_OURS || drop.outcome() == DropOutcome.Kind.FAILED);
+        String leftReason = leftInPlace ? drop.reason() : null;
+        if (drop != null) {
+            String detail = switch (drop.outcome()) {
+                case DROPPED -> rehearsalDatabase + " dropped";
+                case NOTHING_THERE -> "no database named " + rehearsalDatabase + " exists; nothing to drop";
+                case NOT_OURS, FAILED -> rehearsalDatabase + " left in place: " + drop.reason();
+            };
+            boolean ok = drop.outcome() == DropOutcome.Kind.DROPPED || drop.outcome() == DropOutcome.Kind.NOTHING_THERE;
+            checks.add(new Check("rehearsal-dropped", ok ? Outcome.PASS : Outcome.FAIL, detail));
         }
 
         Instant finished = Instant.now();
         boolean anyFail = checks.stream().anyMatch(c -> c.outcome() == Outcome.FAIL);
         boolean anyWarn = checks.stream().anyMatch(c -> c.outcome() == Outcome.WARN);
         Status status = anyFail ? Status.FAILED : anyWarn ? Status.PASSED_WITH_WARNINGS : Status.PASSED;
-        return new DrRehearsalReport(districtDatabase, rehearsalDatabase, backupPath, status,
-                !createdRehearsal || dropped || dropRefused, started, finished,
+        return new DrRehearsalReport(districtDatabase, rehearsalDatabase, backupPath, backupDeleted, backupLeftAt,
+                status, dropped, leftInPlace, leftReason, started, finished,
                 finished.toEpochMilli() - started.toEpochMilli(), backupInfo, List.copyOf(files), List.copyOf(checks));
+    }
+
+    private String encryptionClause() {
+        String cert = options.backupEncryptionCertificate();
+        return cert == null ? "" : "ENCRYPTION (ALGORITHM = AES_256, SERVER CERTIFICATE = [" + cert + "]), ";
+    }
+
+    /** COPY_ONLY must leave the differential base alone; if it moved, say whether another backup moved it. */
+    private Check chainCheck(Connection server, String db, String lsnBefore, String lsnAfter, long lastSetBefore)
+            throws SQLException {
+        if (Objects.equals(lsnBefore, lsnAfter)) {
+            return new Check("backup-chain-untouched", Outcome.PASS, "differential_base_lsn " + lsnBefore + " -> " + lsnAfter);
+        }
+        try (PreparedStatement ps = server.prepareStatement(
+                "SELECT TOP (1) backup_set_id, CONVERT(NVARCHAR(30), backup_finish_date, 126) FROM msdb.dbo.backupset "
+                        + "WHERE database_name = ? AND type = 'D' AND is_copy_only = 0 AND backup_set_id > ? "
+                        + "ORDER BY backup_set_id DESC")) {
+            ps.setString(1, db);
+            ps.setLong(2, lastSetBefore);
+            try (ResultSet rs = ps.executeQuery()) {
+                if (rs.next()) {
+                    return new Check("backup-chain-untouched", Outcome.WARN, "differential_base_lsn " + lsnBefore + " -> "
+                            + lsnAfter + ": base moved by another backup (non-COPY_ONLY full backup set " + rs.getLong(1)
+                            + " finished " + rs.getString(2) + " during the rehearsal), not by this COPY_ONLY backup");
+                }
+            }
+        }
+        return new Check("backup-chain-untouched", Outcome.FAIL, "differential_base_lsn " + lsnBefore + " -> " + lsnAfter
+                + " and msdb shows no other full backup that would explain it");
+    }
+
+    private Check encryptionCheck(Connection server, String db, String backupPath) throws SQLException {
+        try (PreparedStatement ps = server.prepareStatement(
+                "SELECT TOP (1) bs.key_algorithm, bs.encryptor_type FROM msdb.dbo.backupset bs "
+                        + "JOIN msdb.dbo.backupmediafamily mf ON mf.media_set_id = bs.media_set_id "
+                        + "WHERE bs.database_name = ? AND mf.physical_device_name = ? ORDER BY bs.backup_set_id DESC")) {
+            ps.setString(1, db);
+            ps.setString(2, backupPath);
+            try (ResultSet rs = ps.executeQuery()) {
+                String algorithm = rs.next() ? rs.getString(1) : null;
+                String encryptor = algorithm == null ? null : rs.getString(2);
+                boolean ok = "aes_256".equalsIgnoreCase(algorithm) && "CERTIFICATE".equalsIgnoreCase(encryptor);
+                return new Check("backup-encrypted", ok ? Outcome.PASS : Outcome.FAIL, "msdb key_algorithm=" + algorithm
+                        + " encryptor_type=" + encryptor + " certificate=" + options.backupEncryptionCertificate());
+            }
+        }
     }
 
     // ---- verification of the restored database -----------------------------------------------
@@ -255,8 +378,9 @@ public final class DistrictBackupRehearsalService {
 
     // ---- backup / restore plumbing --------------------------------------------------------------
 
-    private void restore(Connection server, String rehearsal, String backupPath, List<String[]> fileList,
+    private void restore(Connection server, String rehearsal, String nonce, String backupPath, List<String[]> fileList,
             ServerPaths paths) throws SQLException {
+        requireRehearsalName(rehearsal);
         StringBuilder sql = new StringBuilder("RESTORE DATABASE ").append(quote(rehearsal)).append(" FROM DISK = ? WITH ");
         List<String> args = new ArrayList<>();
         args.add(backupPath);
@@ -270,7 +394,7 @@ public final class DistrictBackupRehearsalService {
             boolean log = type.equals("L");
             String dir = log ? paths.logDir() : paths.dataDir();
             String ext = log ? ".ldf" : ordinal == 0 ? ".mdf" : ".ndf";
-            String target = join(dir, rehearsal + "_" + (ordinal++) + ext);
+            String target = join(dir, rehearsal + "_" + nonce + "_" + (ordinal++) + ext);
             requireSafePath(target);
             sql.append("MOVE ? TO ?, ");
             args.add(f[0]);
@@ -299,7 +423,8 @@ public final class DistrictBackupRehearsalService {
 
     private BackupInfo readBackupInfo(Connection server, String db, String backupPath) throws SQLException {
         try (PreparedStatement ps = server.prepareStatement(
-                "SELECT TOP (1) bs.is_copy_only, bs.has_backup_checksums, bs.backup_size, bs.compressed_backup_size "
+                "SELECT TOP (1) bs.is_copy_only, bs.has_backup_checksums, bs.backup_size, bs.compressed_backup_size, "
+                        + "bs.position, bs.key_algorithm "
                         + "FROM msdb.dbo.backupset bs JOIN msdb.dbo.backupmediafamily mf ON mf.media_set_id = bs.media_set_id "
                         + "WHERE bs.database_name = ? AND bs.type = 'D' AND mf.physical_device_name = ? "
                         + "ORDER BY bs.backup_set_id DESC")) {
@@ -312,7 +437,7 @@ public final class DistrictBackupRehearsalService {
                 long size = rs.getLong(3);
                 long compressed = rs.getLong(4);
                 return new BackupInfo(rs.getBoolean(1), rs.getBoolean(2), compressed > 0 && compressed < size,
-                        size, compressed, false);
+                        size, compressed, false, rs.getInt(5), rs.getString(6) != null);
             }
         }
     }
@@ -383,50 +508,130 @@ public final class DistrictBackupRehearsalService {
     }
 
     private String backupPathFor(ServerPaths paths, String db) {
-        String file = db + "_rehearsal_" + STAMP.format(Instant.now()) + "_"
-                + HexFormat.of().formatHex(randomBytes(4)) + ".bak";
+        String file = db + "_rehearsal_" + STAMP.format(Instant.now()) + "_" + hex(8) + ".bak";
         String path = join(paths.backupDir(), file);
         requireSafePath(path);
         return path;
     }
 
-    private enum DropOutcome { DROPPED, NOT_OURS, FAILED }
+    private record Ownership(int databaseId, String createDate) {}
+
+    private record DropOutcome(Kind outcome, String reason) {
+        enum Kind { DROPPED, NOTHING_THERE, NOT_OURS, FAILED }
+    }
 
     /**
-     * Never throws: a failed drop is reported, not allowed to mask the real result. After a failed
-     * restore only a database stuck in RESTORING (our partial restore) is dropped.
+     * Straight after a successful restore: the restored database's id and create date, read only if every
+     * one of its files carries this run's nonce. Throws if the database is not provably the one just restored.
      */
-    private DropOutcome dropQuietly(Connection server, String db, boolean restoreCompleted) {
-        try {
-            requireAllowedName(db, "rehearsalDatabase");
-            String state = databaseState(server, db);
-            if (state == null) {
-                return DropOutcome.DROPPED;
-            }
-            if (!restoreCompleted && !"RESTORING".equals(state)) {
-                return DropOutcome.NOT_OURS;
-            }
-            try (Statement s = server.createStatement()) {
-                try {
-                    s.execute("ALTER DATABASE " + quote(db) + " SET SINGLE_USER WITH ROLLBACK IMMEDIATE");
-                } catch (SQLException ignored) {
-                    // A database stuck in RESTORING cannot be altered but can still be dropped.
+    private Ownership recordOwnership(Connection server, String db, String nonce) throws SQLException {
+        try (PreparedStatement ps = server.prepareStatement("/* hydrogen-dr:ownership */ "
+                + "SELECT d.database_id, CONVERT(NVARCHAR(30), d.create_date, 126) FROM sys.databases d "
+                + "WHERE d.name = ? AND EXISTS (SELECT 1 FROM sys.master_files f WHERE f.database_id = d.database_id) "
+                + "AND NOT EXISTS (SELECT 1 FROM sys.master_files f WHERE f.database_id = d.database_id "
+                + "AND f.physical_name NOT LIKE ?)")) {
+            ps.setString(1, db);
+            ps.setString(2, "%" + nonce + "%");
+            try (ResultSet rs = ps.executeQuery()) {
+                if (!rs.next()) {
+                    throw new IllegalStateException("The restored " + db + " is not the database this run restored");
                 }
-                s.execute("DROP DATABASE " + quote(db));
+                return new Ownership(rs.getInt(1), rs.getString(2));
             }
-            return databaseExists(server, db) ? DropOutcome.FAILED : DropOutcome.DROPPED;
-        } catch (SQLException | RuntimeException e) {
-            return DropOutcome.FAILED;
         }
     }
 
-    private String databaseState(Connection server, String db) throws SQLException {
-        try (PreparedStatement ps = server.prepareStatement("SELECT state_desc FROM sys.databases WHERE name = ?")) {
-            ps.setString(1, db);
+    /**
+     * Never throws: a failed drop is reported, not allowed to mask the real result. Drops {@code db} only if,
+     * at the moment of the drop (one batch: check, SINGLE_USER, DROP), every file of it carries this run's
+     * nonce, it is RESTORING or this run's restore completed, and a recorded ownership still matches.
+     */
+    private DropOutcome dropIfOurs(Connection server, String db, String nonce, boolean restoreCompleted,
+            Ownership ownership) {
+        try {
+            requireRehearsalName(db);
+            String q = quote(db);
+            String batch = "DECLARE @name SYSNAME = ?, @files NVARCHAR(100) = ?, @completed BIT = ?, "
+                    + "@expectedId INT = ?, @expectedCreated NVARCHAR(30) = ?; "
+                    + "DECLARE @id INT = DB_ID(@name), @state NVARCHAR(60), @created NVARCHAR(30); "
+                    + "SELECT @state = state_desc, @created = CONVERT(NVARCHAR(30), create_date, 126) "
+                    + "FROM sys.databases WHERE database_id = @id; "
+                    + "IF @id IS NULL SELECT N'NOTHING_THERE', N'' "
+                    + "ELSE IF @expectedId IS NOT NULL AND (@id <> @expectedId OR @created <> @expectedCreated) "
+                    + "  SELECT N'NOT_OURS', N'not created by this run: database_id/create_date differ from those recorded after the restore' "
+                    + "ELSE IF NOT EXISTS (SELECT 1 FROM sys.master_files WHERE database_id = @id) "
+                    + "  OR EXISTS (SELECT 1 FROM sys.master_files WHERE database_id = @id AND physical_name NOT LIKE @files) "
+                    + "  SELECT N'NOT_OURS', N'not created by this run: its files do not carry this run''s nonce' "
+                    + "ELSE IF @completed = 0 AND @state <> N'RESTORING' "
+                    + "  SELECT N'NOT_OURS', N'not created by this run: the restore failed yet the database is ' + @state "
+                    + "ELSE BEGIN "
+                    + "  IF @state = N'ONLINE' ALTER DATABASE " + q + " SET SINGLE_USER WITH ROLLBACK IMMEDIATE; "
+                    + "  DROP DATABASE " + q + "; "
+                    + "  SELECT N'DROPPED', N''; "
+                    + "END";
+            String kind;
+            String reason;
+            try (PreparedStatement ps = server.prepareStatement(batch)) {
+                ps.setQueryTimeout(options.commandTimeoutSeconds());
+                ps.setString(1, db);
+                ps.setString(2, "%" + nonce + "%");
+                ps.setBoolean(3, restoreCompleted);
+                if (ownership == null) {
+                    ps.setNull(4, java.sql.Types.INTEGER);
+                    ps.setNull(5, java.sql.Types.NVARCHAR);
+                } else {
+                    ps.setInt(4, ownership.databaseId());
+                    ps.setString(5, ownership.createDate());
+                }
+                try (ResultSet rs = firstResultSet(ps)) {
+                    rs.next();
+                    kind = rs.getString(1);
+                    reason = rs.getString(2);
+                }
+            }
+            DropOutcome.Kind outcome = DropOutcome.Kind.valueOf(kind);
+            if (outcome == DropOutcome.Kind.DROPPED && databaseExists(server, db)) {
+                return new DropOutcome(DropOutcome.Kind.FAILED, "DROP DATABASE ran but the database still exists; drop it manually");
+            }
+            return new DropOutcome(outcome, reason == null || reason.isEmpty() ? null : reason);
+        } catch (SQLException | RuntimeException e) {
+            return new DropOutcome(DropOutcome.Kind.FAILED, "the drop failed (" + describe(e) + "); drop it manually");
+        }
+    }
+
+    /** Deletes this run's .bak on the server and confirms it is gone. @return null on success, else why not. */
+    private String deleteBackupFile(Connection server, String path) {
+        try {
+            execute(server, "EXEC master.sys.xp_delete_files ?", path);
+        } catch (SQLException e) {
+            return "sys.xp_delete_files is unavailable or not permitted: " + describe(e);
+        }
+        try {
+            return fileExists(server, path) ? "sys.xp_delete_files ran but the file is still there" : null;
+        } catch (SQLException e) {
+            return "could not confirm the deletion: " + describe(e);
+        }
+    }
+
+    private boolean fileExists(Connection server, String path) throws SQLException {
+        try (PreparedStatement ps = server.prepareStatement("SELECT file_exists FROM sys.dm_os_file_exists(?)")) {
+            ps.setString(1, path);
             try (ResultSet rs = ps.executeQuery()) {
-                return rs.next() ? rs.getString(1) : null;
+                return rs.next() && rs.getBoolean(1);
             }
         }
+    }
+
+    /** Skips update counts (ALTER/DROP inside a batch) to the first result set. */
+    private static ResultSet firstResultSet(PreparedStatement ps) throws SQLException {
+        boolean isResultSet = ps.execute();
+        while (!isResultSet) {
+            if (ps.getUpdateCount() == -1) {
+                throw new SQLException("The statement returned no result set");
+            }
+            isResultSet = ps.getMoreResults();
+        }
+        return ps.getResultSet();
     }
 
     /** Runs one statement with bound parameters and drains every result so a late error is not missed. */
@@ -468,14 +673,61 @@ public final class DistrictBackupRehearsalService {
 
     private static void requireAllowedName(String name, String label) {
         if (!isAllowedDatabaseName(name)) {
-            throw new IllegalArgumentException(label + " must match ^[a-z0-9_]{1,64}$ and not be a system database");
+            throw new IllegalArgumentException(label + " must match ^[a-z0-9_]{1,64}\\z and not be a system database");
         }
     }
 
-    private static void requireSafePath(String path) {
-        if (path == null || !SAFE_PATH.matcher(path).matches() || path.contains("..")) {
-            throw new IllegalArgumentException("Unsafe server path (allowed: letters, digits, _ : \\ / . - space; no ..)");
+    private static void requireRehearsalName(String name) {
+        if (!isAllowedRehearsalName(name)) {
+            throw new IllegalArgumentException("rehearsalDatabase must match ^rh_[0-9a-f]{8}_[a-z0-9_]{1,52}\\z; "
+                    + "a tenant database name is never a valid rehearsal target");
         }
+    }
+
+    private void requireSafePath(String path) {
+        checkServerPath(path, options.allowUncPaths());
+    }
+
+    /**
+     * Allow-list for directories and files on the SQL Server host: absolute ({@code X:\\} or {@code /}), letters,
+     * digits, {@code _ : \\ / . -} and space only; {@code :} only as a drive letter's; no {@code .} or {@code ..}
+     * segment and no segment ending in a dot or space (Windows silently strips those); nothing under
+     * {@code <drive>:\\Windows}; no UNC ({@code \\\\host\\share}) unless explicitly allowed.
+     */
+    static void checkServerPath(String path, boolean allowUnc) {
+        if (path == null || !SAFE_PATH_CHARS.matcher(path).matches()) {
+            throw unsafe(path, "only letters, digits, _ : \\ / . - and space, at most 240 characters");
+        }
+        boolean unc = path.startsWith("\\\\") || path.startsWith("//");
+        if (unc && !allowUnc) {
+            throw unsafe(path, "UNC paths are refused unless allowUncPaths is set");
+        }
+        int colon = path.indexOf(':');
+        boolean drive = path.length() >= 3 && Character.isLetter(path.charAt(0)) && path.charAt(0) < 128
+                && path.charAt(1) == ':' && (path.charAt(2) == '\\' || path.charAt(2) == '/');
+        if (colon >= 0 && (!drive || path.indexOf(':', 2) >= 0)) {
+            throw unsafe(path, "':' is allowed only after a drive letter, as in D:\\");
+        }
+        if (!drive && !unc && !path.startsWith("/")) {
+            throw unsafe(path, "the path must be absolute");
+        }
+        for (String segment : path.substring(drive ? 3 : 0).split("[\\\\/]")) {
+            if (segment.isEmpty()) {
+                continue;
+            }
+            if (segment.chars().allMatch(ch -> ch == '.') || segment.endsWith(".") || segment.endsWith(" ")) {
+                throw unsafe(path, "no '.' or '..' segments and no segment ending in '.' or space");
+            }
+        }
+        String normalized = path.replace('/', '\\').toLowerCase(java.util.Locale.ROOT);
+        if (drive && WINDOWS_DIR.matcher(normalized).matches()) {
+            throw unsafe(path, "nothing under the Windows directory");
+        }
+    }
+
+    private static IllegalArgumentException unsafe(String path, String rule) {
+        String shown = path == null ? "null" : path.replaceAll("[^\\x20-\\x7e]", "?");
+        return new IllegalArgumentException("Unsafe server path " + shown + ": " + rule);
     }
 
     private static String join(String dir, String file) {
@@ -484,10 +736,10 @@ public final class DistrictBackupRehearsalService {
         return dir.endsWith("/") || dir.endsWith("\\") ? dir + file : dir + sep + file;
     }
 
-    private static byte[] randomBytes(int n) {
-        byte[] b = new byte[n];
+    private static String hex(int bytes) {
+        byte[] b = new byte[bytes];
         RANDOM.nextBytes(b);
-        return b;
+        return HexFormat.of().formatHex(b);
     }
 
     private static String describe(Exception e) {

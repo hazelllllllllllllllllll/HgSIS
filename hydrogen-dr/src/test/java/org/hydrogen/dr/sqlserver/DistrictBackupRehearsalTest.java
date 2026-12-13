@@ -10,6 +10,7 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.ArrayList;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Set;
 import org.hydrogen.core.tenant.TenantDescriptor;
@@ -54,7 +55,9 @@ class DistrictBackupRehearsalTest {
             deleteBackupFile(file);
         }
         List<String> extras = List.copyOf(EXTRA_DATABASES);
-        extras.forEach(SharedSqlServer::dropDatabaseQuietly);
+        for (String extra : extras) {
+            forceDrop(extra);
+        }
         SharedSqlServer.dropDatabaseQuietly(source);
         SharedSqlServer.dropDatabaseQuietly(sibling);
         for (String extra : extras) {
@@ -92,21 +95,32 @@ class DistrictBackupRehearsalTest {
 
         assertThat(report.status()).as(report.toJson()).isEqualTo(Status.PASSED);
         assertThat(report.districtDatabase()).isEqualTo(source);
-        assertThat(report.rehearsalDatabase()).startsWith("rh_").endsWith(source).isNotEqualTo(source);
-        assertThat(DistrictBackupRehearsalService.isAllowedDatabaseName(report.rehearsalDatabase())).isTrue();
+        assertThat(report.rehearsalDatabase()).startsWith("rh_").endsWith(source).isNotEqualTo(source)
+                .matches("rh_[0-9a-f]{8}_[a-z0-9_]{1,52}");
+        assertThat(DistrictBackupRehearsalService.isAllowedRehearsalName(report.rehearsalDatabase())).isTrue();
         assertThat(report.rehearsalDatabaseDropped()).isTrue();
+        assertThat(report.rehearsalDatabaseLeftInPlace()).isFalse();
+        assertThat(report.rehearsalDatabaseLeftInPlaceReason()).isNull();
 
         // Backup facts, as recorded by msdb.
         assertThat(report.backup().copyOnly()).isTrue();
         assertThat(report.backup().hasChecksums()).isTrue();
         assertThat(report.backup().verifyOnlyPassed()).isTrue();
         assertThat(report.backup().backupSizeBytes()).isPositive();
+        assertThat(report.backup().position()).as("the only backup set in its own new file").isEqualTo(1);
+        assertThat(report.backup().encrypted()).isFalse();
         assertThat(report.files()).extracting(DrRehearsalReport.BackupFile::type).containsExactlyInAnyOrder("D", "L");
-        assertThat(fileExists(report.backupPath())).as(".bak exists on the SQL Server host").isTrue();
+
+        // The plaintext .bak is gone: the service deletes what it made.
+        assertThat(report.backupPath()).isNotNull();
+        assertThat(report.backupFileDeleted()).isTrue();
+        assertThat(report.backupFileLeftAt()).isNull();
+        assertThat(fileExists(report.backupPath())).as(".bak removed from the SQL Server host").isFalse();
 
         // Every check passed, and the ones the brief names are present.
         assertThat(report.checks()).extracting(DrRehearsalReport.Check::outcome).containsOnly(Outcome.PASS);
         assertThat(report.check("backup-copy-only").outcome()).isEqualTo(Outcome.PASS);
+        assertThat(report.check("backup-own-file").detail()).contains("position=1");
         assertThat(report.check("backup-chain-untouched").detail()).contains(baseLsnBefore);
         assertThat(report.check("restore-verifyonly").outcome()).isEqualTo(Outcome.PASS);
         assertThat(report.check("read-committed-snapshot-on").detail()).contains("=1");
@@ -120,10 +134,11 @@ class DistrictBackupRehearsalTest {
         assertThat(report.check("table-record_changes").detail()).contains("rows=" + sourceChanges);
         assertThat(report.check("table-schools").detail()).contains("rows=2");
         assertThat(report.check("rehearsal-dropped").outcome()).isEqualTo(Outcome.PASS);
+        assertThat(report.check("backup-file-deleted").outcome()).isEqualTo(Outcome.PASS);
 
-        // The rehearsal database is gone, and nothing on the server is left named after it.
+        // The rehearsal database is gone. (Interloper tests leave their own rh_ databases until @AfterAll,
+        // which then proves nothing named after the source survives.)
         assertThat(databasesLike(report.rehearsalDatabase())).isEmpty();
-        assertThat(databasesLike("rh[_]%" + source)).isEmpty();
 
         // The live source and the sibling district are untouched.
         assertThat(count(source, "dbo.students")).isEqualTo(sourceStudents);
@@ -138,16 +153,13 @@ class DistrictBackupRehearsalTest {
 
         // The report is JSON (Jackson 3) and carries no credential or connection string.
         String json = report.toJson();
-        assertThat(json).contains("\"status\" : \"PASSED\"").contains("\"districtDatabase\"");
+        assertThat(json).contains("\"status\" : \"PASSED\"").contains("\"districtDatabase\"")
+                .contains("\"rehearsalDatabaseLeftInPlace\" : false").contains("\"backupFileDeleted\" : true");
         assertThat(json).doesNotContain(SharedSqlServer.password()).doesNotContain("jdbc:");
-
-        // Dispose of the backup on the server host, and prove it is gone.
-        deleteBackupFile(report.backupPath());
-        assertThat(fileExists(report.backupPath())).isFalse();
     }
 
     @Test
-    void theRehearsalDatabaseIsStillDroppedWhenAFailureHitsAfterARealRestore() throws Exception {
+    void theRehearsalDatabaseAndBackupAreStillRemovedWhenAFailureHitsAfterARealRestore() throws Exception {
         // Fail the moment the service opens the restored database (the sis_query isolation step), i.e.
         // after the backup, VERIFYONLY and a real RESTORE have all succeeded.
         ConnectionFactory failsOnRestored = database -> {
@@ -166,19 +178,16 @@ class DistrictBackupRehearsalTest {
         assertThat(report.check("rehearsal-aborted").detail()).contains("simulated failure");
         assertThat(report.check("rehearsal-dropped").outcome()).isEqualTo(Outcome.PASS);
         assertThat(report.rehearsalDatabaseDropped()).isTrue();
+        assertThat(report.rehearsalDatabaseLeftInPlace()).isFalse();
         assertThat(databasesLike(report.rehearsalDatabase())).isEmpty();
-        assertThat(databasesLike("rh[_]%" + source)).isEmpty();
-        deleteBackupFile(report.backupPath());
+        assertThat(report.backupFileDeleted()).as("deleted on failure too").isTrue();
         assertThat(fileExists(report.backupPath())).isFalse();
     }
 
     @Test
-    void rehearsalRefusesToTouchAnExistingDatabaseOfTheSameName() throws Exception {
-        String taken = SharedSqlServer.createDatabase("dr_taken");
-        EXTRA_DATABASES.add(taken);
-        try (Connection c = connect(taken); Statement s = c.createStatement()) {
-            s.execute("CREATE TABLE dbo.precious (id INT NOT NULL); INSERT INTO dbo.precious VALUES (1)");
-        }
+    void aPreExistingDatabaseWithTheRehearsalNameIsRefusedAndNeverTouched() throws Exception {
+        String taken = "rh_" + HexFormat.of().formatHex(new byte[] {1, 2, 3, 4}) + "_" + SharedSqlServer.uniqueIdentifier("taken");
+        createDatabaseWithMarker(taken);
 
         DrRehearsalReport report = new DistrictBackupRehearsalService(connections(), RehearsalOptions.defaults())
                 .rehearse(source, taken);
@@ -186,7 +195,168 @@ class DistrictBackupRehearsalTest {
         assertThat(report.status()).isEqualTo(Status.FAILED);
         assertThat(report.check("rehearsal-aborted").detail()).contains("already exists");
         assertThat(report.backupPath()).isNull(); // refused before any backup was taken
+        assertThat(report.rehearsalDatabaseDropped()).isFalse();
         assertThat(count(taken, "dbo.precious")).as("an existing database must never be dropped or restored over").isEqualTo(1);
+    }
+
+    @Test
+    void aDatabaseCreatedBetweenTheCheckAndTheRestoreIsLeftInPlace() throws Exception {
+        // A concurrent actor creates a database under the rehearsal name after the existence check passed and
+        // just before RESTORE runs. The restore fails; the service must not drop what it did not create.
+        String[] interloper = new String[1];
+        InterceptingConnections conns = new InterceptingConnections(connections())
+                .before("RESTORE DATABASE ", sql -> {
+                    interloper[0] = bracketName(sql);
+                    createDatabaseWithMarker(interloper[0]);
+                });
+
+        DrRehearsalReport report = new DistrictBackupRehearsalService(conns, RehearsalOptions.defaults()).rehearse(source);
+        BACKUP_FILES.add(report.backupPath());
+
+        assertThat(conns.fired("RESTORE DATABASE ")).isTrue();
+        assertThat(report.rehearsalDatabase()).isEqualTo(interloper[0]);
+        assertThat(report.status()).isEqualTo(Status.FAILED);
+        assertThat(report.rehearsalDatabaseDropped()).isFalse();
+        assertThat(report.rehearsalDatabaseLeftInPlace()).isTrue();
+        assertThat(report.rehearsalDatabaseLeftInPlaceReason()).contains("not created by this run").contains("nonce");
+        assertThat(report.check("rehearsal-dropped").outcome()).isEqualTo(Outcome.FAIL);
+        assertThat(count(interloper[0], "dbo.precious")).as("the interloper's database is intact").isEqualTo(1);
+        assertThat(report.backupFileDeleted()).isTrue();
+    }
+
+    @Test
+    void someoneElsesRestoringDatabaseUnderTheRehearsalNameIsNeverDropped() throws Exception {
+        // The nastier race: the interloper's database is itself in RESTORING, which is exactly the state a
+        // failed restore of ours would leave. Its files do not carry this run's nonce, so it is left alone.
+        String siblingBak = copyOnlyBackup(sibling);
+        String[] interloper = new String[1];
+        InterceptingConnections conns = new InterceptingConnections(connections())
+                .before("RESTORE DATABASE ", sql -> {
+                    interloper[0] = bracketName(sql);
+                    EXTRA_DATABASES.add(interloper[0]);
+                    restoreAs(siblingBak, interloper[0], "_interloper", false);
+                });
+
+        DrRehearsalReport report = new DistrictBackupRehearsalService(conns, RehearsalOptions.defaults()).rehearse(source);
+        BACKUP_FILES.add(report.backupPath());
+
+        assertThat(report.status()).isEqualTo(Status.FAILED);
+        assertThat(report.check("rehearsal-aborted").outcome()).isEqualTo(Outcome.FAIL); // our RESTORE failed
+        assertThat(report.rehearsalDatabaseDropped()).isFalse();
+        assertThat(report.rehearsalDatabaseLeftInPlace()).isTrue();
+        assertThat(report.rehearsalDatabaseLeftInPlaceReason()).contains("not created by this run").contains("nonce");
+        assertThat(scalarString(server -> "SELECT state_desc FROM sys.databases WHERE name = '" + interloper[0] + "'"))
+                .isEqualTo("RESTORING");
+    }
+
+    @Test
+    void aRehearsalDatabaseReplacedAfterTheRestoreIsLeftInPlace() throws Exception {
+        // After our restore succeeded and ownership (database_id + create_date) was recorded, someone drops it
+        // and restores another database under the same name onto the very same file paths (so even the file
+        // nonce matches; database ids are reused, so only create_date tells them apart). Not ours: left alone.
+        String siblingBak = copyOnlyBackup(sibling);
+        String[] name = new String[1];
+        InterceptingConnections conns = new InterceptingConnections(connections())
+                .before("RESTORE DATABASE ", sql -> name[0] = bracketName(sql))
+                .after("hydrogen-dr:ownership", sql -> {
+                    EXTRA_DATABASES.add(name[0]);
+                    List<String[]> files = filesOf(name[0]);
+                    forceDrop(name[0]);
+                    Thread.sleep(50); // create_date has ~3 ms resolution
+                    restoreOnto(siblingBak, name[0], files);
+                });
+
+        DrRehearsalReport report = new DistrictBackupRehearsalService(conns, RehearsalOptions.defaults()).rehearse(source);
+        BACKUP_FILES.add(report.backupPath());
+
+        assertThat(conns.fired("hydrogen-dr:ownership")).isTrue();
+        assertThat(report.status()).isEqualTo(Status.FAILED);
+        assertThat(report.rehearsalDatabaseDropped()).isFalse();
+        assertThat(report.rehearsalDatabaseLeftInPlace()).isTrue();
+        assertThat(report.rehearsalDatabaseLeftInPlaceReason()).contains("not created by this run").contains("create_date");
+        assertThat(count(name[0], "dbo.students")).as("the replacement (sibling data) is intact").isEqualTo(2);
+    }
+
+    @Test
+    void aNightlyFullBackupLandingMidRehearsalIsReportedAsTheCauseOfAMovedBase() throws Exception {
+        InterceptingConnections conns = new InterceptingConnections(connections())
+                .after("BACKUP DATABASE [" + source + "]", sql -> BACKUP_FILES.add(fullBackupOutsideTheService(source)));
+
+        DrRehearsalReport report = new DistrictBackupRehearsalService(conns, RehearsalOptions.defaults()).rehearse(source);
+        BACKUP_FILES.add(report.backupPath());
+
+        assertThat(conns.fired("BACKUP DATABASE [" + source + "]")).isTrue();
+        assertThat(report.check("backup-chain-untouched").outcome()).as(report.toJson()).isEqualTo(Outcome.WARN);
+        assertThat(report.check("backup-chain-untouched").detail()).contains("base moved by another backup");
+        assertThat(report.check("backup-copy-only").outcome()).isEqualTo(Outcome.PASS);
+        assertThat(report.status()).isEqualTo(Status.PASSED_WITH_WARNINGS);
+    }
+
+    @Test
+    void aBackupFileThatCannotBeDeletedIsReportedLoudly() throws Exception {
+        InterceptingConnections conns = new InterceptingConnections(connections())
+                .before("xp_delete_files", sql -> {
+                    throw new SQLException("simulated: EXECUTE permission denied on xp_delete_files", "42000", 229);
+                });
+
+        DrRehearsalReport report = new DistrictBackupRehearsalService(conns, RehearsalOptions.defaults()).rehearse(source);
+        BACKUP_FILES.add(report.backupPath());
+
+        assertThat(report.status()).isEqualTo(Status.FAILED);
+        assertThat(report.backupFileDeleted()).isFalse();
+        assertThat(report.backupFileLeftAt()).isEqualTo(report.backupPath());
+        assertThat(report.check("backup-file-deleted").outcome()).isEqualTo(Outcome.FAIL);
+        assertThat(report.check("backup-file-deleted").detail()).contains(report.backupPath()).contains("PII")
+                .contains("permission denied");
+        assertThat(fileExists(report.backupPath())).isTrue();
+        assertThat(report.rehearsalDatabaseDropped()).isTrue();
+    }
+
+    @Test
+    void keepingTheBackupIsAnExplicitWarnedChoice() throws Exception {
+        DrRehearsalReport report = new DistrictBackupRehearsalService(connections(),
+                RehearsalOptions.defaults().withKeepBackupFile(true)).rehearse(source);
+        BACKUP_FILES.add(report.backupPath());
+
+        assertThat(report.status()).isEqualTo(Status.PASSED_WITH_WARNINGS);
+        assertThat(report.backupFileLeftAt()).isEqualTo(report.backupPath());
+        assertThat(report.check("backup-file-kept").outcome()).isEqualTo(Outcome.WARN);
+        assertThat(fileExists(report.backupPath())).isTrue();
+    }
+
+    @Test
+    void aBackupCanBeEncryptedWithAServerCertificate() throws Exception {
+        String cert = "hydrogen_dr_test_" + HexFormat.of().formatHex(java.security.SecureRandom.getSeed(4));
+        boolean createdMasterKey = false;
+        try (Connection c = connections().open(null); Statement s = c.createStatement()) {
+            try (ResultSet rs = s.executeQuery(
+                    "SELECT COUNT(*) FROM master.sys.symmetric_keys WHERE name = '##MS_DatabaseMasterKey##'")) {
+                rs.next();
+                if (rs.getInt(1) == 0) {
+                    s.execute("USE master; CREATE MASTER KEY ENCRYPTION BY PASSWORD = N'Dr-Test-"
+                            + HexFormat.of().formatHex(java.security.SecureRandom.getSeed(16)) + "!'");
+                    createdMasterKey = true;
+                }
+            }
+            s.execute("USE master; CREATE CERTIFICATE [" + cert + "] WITH SUBJECT = N'hydrogen-dr test'");
+        }
+        try {
+            DrRehearsalReport report = new DistrictBackupRehearsalService(connections(),
+                    RehearsalOptions.defaults().withBackupEncryptionCertificate(cert)).rehearse(source);
+            BACKUP_FILES.add(report.backupPath());
+
+            assertThat(report.status()).as(report.toJson()).isEqualTo(Status.PASSED);
+            assertThat(report.backup().encrypted()).isTrue();
+            assertThat(report.check("backup-encrypted").detail()).contains("aes_256").contains(cert);
+            assertThat(report.backupFileDeleted()).isTrue();
+        } finally {
+            try (Connection c = connections().open(null); Statement s = c.createStatement()) {
+                s.execute("USE master; DROP CERTIFICATE [" + cert + "]");
+                if (createdMasterKey) {
+                    s.execute("USE master; DROP MASTER KEY");
+                }
+            }
+        }
     }
 
     @Test
@@ -198,11 +368,14 @@ class DistrictBackupRehearsalTest {
 
         assertThat(report.status()).isEqualTo(Status.FAILED);
         assertThat(report.check("rehearsal-aborted").detail()).contains("does not exist");
-        assertThat(report.rehearsalDatabaseDropped()).isTrue(); // nothing was created, so nothing is left
+        assertThat(report.rehearsalDatabaseDropped()).as("nothing was created, so nothing was dropped").isFalse();
+        assertThat(report.rehearsalDatabaseLeftInPlace()).isFalse();
+        assertThat(report.backupPath()).isNull();
+        assertThat(report.backupFileLeftAt()).isNull();
     }
 
     @Test
-    void sqlInjectionAndSystemDatabaseNamesNeverReachTheServer() {
+    void sqlInjectionSystemAndTenantShapedNamesNeverReachTheServer() {
         ConnectionFactory exploding = database -> {
             throw new AssertionError("the service must reject the name before opening any connection");
         };
@@ -210,25 +383,180 @@ class DistrictBackupRehearsalTest {
 
         for (String bad : List.of(
                 "x]; DROP DATABASE master; --", "dr_src; SHUTDOWN", "Dr_Upper", "dr-hyphen", "dr src", "",
-                "a".repeat(65), "master", "tempdb", "msdb", "model", "dаta", "db\n", "db'--", "[dr_src]")) {
+                "a".repeat(65), "master", "tempdb", "msdb", "model", "distribution", "dаta", "db\n", "db'--", "[dr_src]")) {
             assertThatThrownBy(() -> service.rehearse(bad)).as("source name: %s", bad)
                     .isInstanceOf(IllegalArgumentException.class);
             assertThatThrownBy(() -> service.rehearse(source, bad)).as("rehearsal name: %s", bad)
                     .isInstanceOf(IllegalArgumentException.class);
         }
+        // A rehearsal name must look like a rehearsal name: a real tenant database can never be the target.
+        for (String tenantShaped : List.of(
+                "district_b", sibling, "dr_taken_0123abcd", "rh_district_b", "rh_0123abc_x", "rh_0123ABCD_x",
+                "rh_0123abcd_", "rh_0123abcd_" + "x".repeat(53), "rh_0123abcd_x\n", "xrh_0123abcd_x")) {
+            assertThatThrownBy(() -> service.rehearse(source, tenantShaped)).as("rehearsal name: %s", tenantShaped)
+                    .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("rh_");
+            assertThat(DistrictBackupRehearsalService.isAllowedRehearsalName(tenantShaped)).isFalse();
+        }
+        assertThat(DistrictBackupRehearsalService.isAllowedRehearsalName("rh_0123abcd_" + "x".repeat(52))).isTrue();
         assertThatThrownBy(() -> service.rehearse(null)).isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> service.rehearse(source, source)).isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> new DistrictBackupRehearsalService(exploding,
-                RehearsalOptions.defaults().withBackupDirectory("/var/opt/mssql/data/../../etc")))
-                .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> new DistrictBackupRehearsalService(exploding,
-                RehearsalOptions.defaults().withBackupDirectory("/tmp/x'; DROP DATABASE master; --")))
-                .isInstanceOf(IllegalArgumentException.class);
         assertThat(DistrictBackupRehearsalService.isAllowedDatabaseName("dr_src_0123abcd")).isTrue();
         assertThat(DistrictBackupRehearsalService.isAllowedDatabaseName("a".repeat(64))).isTrue();
+        // The generated name for a 64-character source still fits the rule.
+        assertThat(DistrictBackupRehearsalService.rehearsalNameFor("a".repeat(64)))
+                .matches("rh_[0-9a-f]{8}_a{52}");
+    }
+
+    @Test
+    void serverPathsAreAllowListed() {
+        ConnectionFactory exploding = database -> {
+            throw new AssertionError("no connection for a path check");
+        };
+        for (String ok : List.of(
+                "/var/opt/mssql/data", "/var/opt/mssql/data/", "D:\\Backups\\dr", "E:/sql/backups",
+                "C:\\Program Files\\Microsoft SQL Server\\MSSQL16.MSSQLSERVER\\MSSQL\\DATA\\")) {
+            new DistrictBackupRehearsalService(exploding, RehearsalOptions.defaults().withBackupDirectory(ok));
+        }
+        for (String bad : List.of(
+                "\\\\evilhost\\share", "//evilhost/share", "D:\\bak\\x.bak:stream", "D:\\bak\n", "C:\\Windows\\System32",
+                "c:/windows/temp", "C:\\WINDOWS", "c:\\Windows", "D:\\windows\\x", "/tmp/../etc",
+                "/var/opt/mssql/data/../../etc", "D:\\a\\.\\b", "D:\\a\\..\\b", "D:\\a\\b.", "D:\\a\\...\\b",
+                ":D\\x", "1:\\x", "D:x", "relative\\dir", "D:\\bak\\…", "D:\\Program Files (x86)\\x",
+                "/tmp/x'; DROP DATABASE master; --", "D:\\" + "a".repeat(240))) {
+            assertThatThrownBy(() -> new DistrictBackupRehearsalService(exploding,
+                    RehearsalOptions.defaults().withBackupDirectory(bad))).as("path %s", bad)
+                    .isInstanceOf(IllegalArgumentException.class);
+        }
+        // UNC only with the explicit opt-in, and still with the other rules.
+        new DistrictBackupRehearsalService(exploding,
+                RehearsalOptions.defaults().withAllowUncPaths(true).withBackupDirectory("\\\\backup01\\dr"));
+        assertThatThrownBy(() -> new DistrictBackupRehearsalService(exploding,
+                RehearsalOptions.defaults().withAllowUncPaths(true).withBackupDirectory("\\\\backup01\\..\\c")))
+                .isInstanceOf(IllegalArgumentException.class);
     }
 
     // ---- helpers -------------------------------------------------------------------------------
+
+    /** The bracket-quoted name after the statement keyword, e.g. RESTORE DATABASE [name] ... */
+    private static String bracketName(String sql) {
+        int open = sql.indexOf('[');
+        return sql.substring(open + 1, sql.indexOf(']', open));
+    }
+
+    private static void createDatabaseWithMarker(String name) throws SQLException {
+        EXTRA_DATABASES.add(name);
+        try (Connection c = connections().open(null); Statement s = c.createStatement()) {
+            s.execute("CREATE DATABASE [" + name + "]");
+        }
+        try (Connection c = connect(name); Statement s = c.createStatement()) {
+            s.execute("CREATE TABLE dbo.precious (id INT NOT NULL); INSERT INTO dbo.precious VALUES (1)");
+        }
+    }
+
+    private static String copyOnlyBackup(String database) throws SQLException {
+        try (Connection c = connections().open(null); Statement s = c.createStatement()) {
+            String dir;
+            try (ResultSet rs = s.executeQuery("SELECT CAST(SERVERPROPERTY('InstanceDefaultBackupPath') AS NVARCHAR(400))")) {
+                rs.next();
+                dir = rs.getString(1);
+            }
+            String path = dir.replaceAll("/$", "") + "/" + database + "_copy_" + System.nanoTime() + ".bak";
+            try (PreparedStatement ps = c.prepareStatement("BACKUP DATABASE [" + database + "] TO DISK = ? WITH COPY_ONLY, INIT")) {
+                ps.setString(1, path);
+                ps.execute();
+            }
+            BACKUP_FILES.add(path);
+            return path;
+        }
+    }
+
+    /** Restores {@code bak} as {@code name}, files named after it with {@code suffix}; RECOVERY or NORECOVERY. */
+    private static void restoreAs(String bak, String name, String suffix, boolean recovery) throws SQLException {
+        try (Connection c = connections().open(null)) {
+            List<String[]> logical = new ArrayList<>();
+            try (PreparedStatement ps = c.prepareStatement("RESTORE FILELISTONLY FROM DISK = ?")) {
+                ps.setString(1, bak);
+                try (ResultSet rs = ps.executeQuery()) {
+                    while (rs.next()) {
+                        logical.add(new String[] {rs.getString("LogicalName"), rs.getString("Type")});
+                    }
+                }
+            }
+            List<String[]> targets = new ArrayList<>();
+            int i = 0;
+            for (String[] f : logical) {
+                targets.add(new String[] {f[0], "/var/opt/mssql/data/" + name + suffix + "_" + (i++) + (f[1].equals("L") ? ".ldf" : ".mdf")});
+            }
+            restore(c, bak, name, targets, recovery);
+        }
+    }
+
+    /** Restores {@code bak} as {@code name} onto exactly the given physical paths (logical name, path). */
+    private static void restoreOnto(String bak, String name, List<String[]> physicalByType) throws SQLException {
+        try (Connection c = connections().open(null)) {
+            List<String[]> logical = new ArrayList<>();
+            try (PreparedStatement ps = c.prepareStatement("RESTORE FILELISTONLY FROM DISK = ?")) {
+                ps.setString(1, bak);
+                try (ResultSet rs = ps.executeQuery()) {
+                    while (rs.next()) {
+                        logical.add(new String[] {rs.getString("LogicalName"), rs.getString("Type")});
+                    }
+                }
+            }
+            List<String[]> targets = new ArrayList<>();
+            for (String[] f : logical) {
+                String type = f[1].equals("L") ? "1" : "0";
+                String path = physicalByType.stream().filter(p -> p[0].equals(type)).findFirst().orElseThrow()[1];
+                targets.add(new String[] {f[0], path});
+            }
+            restore(c, bak, name, targets, true);
+        }
+    }
+
+    private static void restore(Connection c, String bak, String name, List<String[]> moves, boolean recovery)
+            throws SQLException {
+        StringBuilder sql = new StringBuilder("RESTORE DATABASE [" + name + "] FROM DISK = ? WITH ");
+        for (int i = 0; i < moves.size(); i++) {
+            sql.append("MOVE ? TO ?, ");
+        }
+        sql.append(recovery ? "RECOVERY" : "NORECOVERY");
+        try (PreparedStatement ps = c.prepareStatement(sql.toString())) {
+            int p = 1;
+            ps.setString(p++, bak);
+            for (String[] m : moves) {
+                ps.setString(p++, m[0]);
+                ps.setString(p++, m[1]);
+            }
+            ps.execute();
+        }
+    }
+
+    /** (type, physical_name) for each file of {@code db}: type 0 = data, 1 = log. */
+    private static List<String[]> filesOf(String db) throws SQLException {
+        List<String[]> out = new ArrayList<>();
+        try (Connection c = connections().open(null);
+                PreparedStatement ps = c.prepareStatement(
+                        "SELECT CAST(type AS NVARCHAR(4)), physical_name FROM sys.master_files WHERE database_id = DB_ID(?)")) {
+            ps.setString(1, db);
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    out.add(new String[] {rs.getString(1), rs.getString(2)});
+                }
+            }
+        }
+        return out;
+    }
+
+    /** Drops {@code db} whatever its state (RESTORING databases cannot be set SINGLE_USER first). */
+    private static void forceDrop(String db) throws SQLException {
+        try (Connection c = connections().open(null); Statement s = c.createStatement()) {
+            try {
+                s.execute("ALTER DATABASE [" + db + "] SET SINGLE_USER WITH ROLLBACK IMMEDIATE");
+            } catch (SQLException ignored) {
+                // RESTORING or already gone
+            }
+            s.execute("DROP DATABASE IF EXISTS [" + db + "]");
+        }
+    }
 
     private static ConnectionFactory connections() {
         return database -> database == null
