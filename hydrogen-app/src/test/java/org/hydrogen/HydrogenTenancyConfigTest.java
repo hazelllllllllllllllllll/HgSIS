@@ -1,8 +1,10 @@
 package org.hydrogen;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.zaxxer.hikari.HikariDataSource;
+import java.sql.SQLException;
 import java.util.List;
 import org.hydrogen.db.ops.OpsDataSourceProvider;
 import org.hydrogen.db.tenancy.MultiTenantRegistry;
@@ -158,6 +160,39 @@ class HydrogenTenancyConfigTest {
                     .contains("multi")
                     .contains("hydrogen.tenancy.single.jdbc-url")
                     .contains("hydrogen.tenancy.multi.control.jdbc-url");
+        });
+    }
+
+    @Test
+    void firstRunSetupWithoutAModeBootsWithNoDistrictsAndNoDatabase() {
+        // A fresh .msi install: the bootstrap application.yml turns /setup on and names no database yet.
+        runner.withPropertyValues("hydrogen.setup.enabled=true").run(context -> {
+            assertThat(context).hasNotFailed();
+            TenantRegistry registry = context.getBean(TenantRegistry.class);
+            assertThat(registry.listActive()).isEmpty();
+            assertThat(registry.findByHost("sis.lincoln.example")).isEmpty();
+            assertThat(registry.findBySlug("lincoln")).isEmpty();
+            OpsDataSourceProvider ops = context.getBean(OpsDataSourceProvider.class);
+            assertThatThrownBy(() -> ops.opsDataSource().getConnection())
+                    .isInstanceOf(SQLException.class)
+                    .hasMessageContaining("first-run setup")
+                    .hasMessageContaining("hydrogen.tenancy.mode");
+        });
+    }
+
+    @Test
+    void firstRunSetupDoesNotHideAnUnknownMode() {
+        runner.withPropertyValues("hydrogen.setup.enabled=true", "hydrogen.tenancy.mode=cluster").run(context -> {
+            assertThat(context).hasFailed();
+            assertThat(rootMessages(context.getStartupFailure())).contains("cluster");
+        });
+    }
+
+    @Test
+    void firstRunSetupWithAModeStillUsesThatMode() {
+        runner.withPropertyValues(SINGLE).withPropertyValues("hydrogen.setup.enabled=true").run(context -> {
+            assertThat(context).hasNotFailed();
+            assertThat(context.getBean(TenantRegistry.class)).isInstanceOf(SingleTenantRegistry.class);
         });
     }
 

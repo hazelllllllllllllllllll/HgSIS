@@ -12,6 +12,7 @@ import org.hydrogen.core.role.HydrogenRole;
 import org.hydrogen.db.ops.OpsDataSourceProvider;
 import org.hydrogen.db.tenancy.TenantRegistry;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.env.Environment;
@@ -41,7 +42,13 @@ public class WorkerSchedulerConfig {
         return new DistrictTaskRunner(registry);
     }
 
+    /**
+     * Left out during first-run setup ({@code hydrogen.setup.enabled=true} with no
+     * {@code hydrogen.tenancy.mode} yet): there is no ops database to poll, and the scheduler would log a
+     * connection failure every polling interval until setup is finished and the service restarted.
+     */
     @Bean(initMethod = "start", destroyMethod = "stop")
+    @ConditionalOnExpression("!(${hydrogen.setup.enabled:false} and '${hydrogen.tenancy.mode:}'.trim().isEmpty())")
     Scheduler hydrogenScheduler(
             OpsDataSourceProvider ops,
             JsonTaskSerializer serializer,

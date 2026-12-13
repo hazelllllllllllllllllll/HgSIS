@@ -4,6 +4,7 @@ import com.zaxxer.hikari.HikariConfig;
 import com.zaxxer.hikari.HikariDataSource;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import org.hydrogen.core.tenant.TenantDescriptor;
 import org.hydrogen.db.ops.OpsDataSourceProvider;
@@ -11,6 +12,7 @@ import org.hydrogen.db.tenancy.MultiTenantRegistry;
 import org.hydrogen.db.tenancy.SingleTenantRegistry;
 import org.hydrogen.db.tenancy.TenantPoolManager;
 import org.hydrogen.db.tenancy.TenantRegistry;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -22,7 +24,9 @@ import org.springframework.context.annotation.Profile;
  * so this configuration steps aside there.
  *
  * <p>A process with no mode, or one this does not know, refuses to start and says which properties to
- * set: starting anyway would mean answering requests with no idea which district they belong to.
+ * set: starting anyway would mean answering requests with no idea which district they belong to. The one
+ * exception is first-run setup ({@code hydrogen.setup.enabled=true} and no mode at all), which starts
+ * with no districts and no database so that the {@code /setup} wizard can be reached.
  *
  * <p>The multi-mode control and ops pools are not exposed as {@code DataSource} beans. With one in the
  * context, Spring Boot's JDBC auto-configuration would start treating it as the application's default
@@ -37,11 +41,20 @@ class HydrogenTenancyConfig {
     private static final int DEFAULT_OPS_POOL_SIZE = 10;
 
     @Bean(destroyMethod = "close")
-    TenancyWiring tenancyWiring(HydrogenTenancyProperties properties, TenantPoolManager pools) {
+    TenancyWiring tenancyWiring(
+            HydrogenTenancyProperties properties,
+            TenantPoolManager pools,
+            @Value("${hydrogen.setup.enabled:false}") boolean setupEnabled) {
         String mode = properties.mode() == null ? "" : properties.mode().trim();
         return switch (mode) {
             case "single" -> single(properties.single(), pools);
             case "multi" -> multi(properties.multi());
+            case "" -> {
+                if (!setupEnabled) {
+                    throw new IllegalStateException(notConfigured(mode));
+                }
+                yield firstRunSetup();
+            }
             default -> throw new IllegalStateException(notConfigured(mode));
         };
     }
@@ -96,6 +109,37 @@ class HydrogenTenancyConfig {
                 }
             }
         }
+    }
+
+    /**
+     * A fresh install with {@code hydrogen.setup.enabled=true} and no mode yet: no districts, so every
+     * request but the {@code /setup} wizard answers 404, and no database, so anything that reaches for one
+     * is told to finish setup. The wizard prints the {@code hydrogen.tenancy.*} lines to add.
+     */
+    private static TenancyWiring firstRunSetup() {
+        TenantRegistry none = new TenantRegistry() {
+            @Override
+            public Optional<TenantDescriptor> findByHost(String normalizedHost) {
+                return Optional.empty();
+            }
+
+            @Override
+            public Optional<TenantDescriptor> findBySlug(String slug) {
+                return Optional.empty();
+            }
+
+            @Override
+            public List<TenantDescriptor> listActive() {
+                return List.of();
+            }
+        };
+        return new TenancyWiring(
+                none,
+                OpsDataSourceProvider.unavailable("Hydrogen is in first-run setup: no database is configured yet. "
+                        + "Finish /setup, put the hydrogen.tenancy.mode lines it prints into application.yml, "
+                        + "and restart the service."),
+                null,
+                null);
     }
 
     private static TenancyWiring single(HydrogenTenancyProperties.Single single, TenantPoolManager pools) {
@@ -204,6 +248,7 @@ class HydrogenTenancyConfig {
                 + "hydrogen.tenancy.multi.control.username, hydrogen.tenancy.multi.control.password, "
                 + "hydrogen.tenancy.multi.ops.jdbc-url, hydrogen.tenancy.multi.ops.username and "
                 + "hydrogen.tenancy.multi.ops.password. Environment variables work too, for example "
-                + "HYDROGEN_TENANCY_MODE=single. Only the conformance profile starts without a mode.";
+                + "HYDROGEN_TENANCY_MODE=single. Only the conformance profile, and first-run setup "
+                + "(hydrogen.setup.enabled=true), start without a mode.";
     }
 }

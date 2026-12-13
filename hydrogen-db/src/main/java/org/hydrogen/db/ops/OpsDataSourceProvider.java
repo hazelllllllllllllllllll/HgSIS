@@ -1,10 +1,13 @@
 package org.hydrogen.db.ops;
 
+import java.sql.Connection;
+import java.sql.SQLException;
 import java.util.Objects;
 import java.util.function.Supplier;
 import javax.sql.DataSource;
 import org.hydrogen.core.tenant.TenantDescriptor;
 import org.hydrogen.db.tenancy.TenantPoolManager;
+import org.springframework.jdbc.datasource.AbstractDataSource;
 
 /**
  * Where the operational tables (jobs, sessions, live events) live: the district's own database in
@@ -32,6 +35,26 @@ public final class OpsDataSourceProvider {
     public static OpsDataSourceProvider multi(DataSource opsDataSource) {
         Objects.requireNonNull(opsDataSource, "opsDataSource");
         return new OpsDataSourceProvider(() -> opsDataSource);
+    }
+
+    /**
+     * No database yet (first-run setup before any district exists): every connection attempt fails with
+     * {@code reason}, so anything that reaches for the ops database says why instead of hanging.
+     */
+    public static OpsDataSourceProvider unavailable(String reason) {
+        Objects.requireNonNull(reason, "reason");
+        DataSource none = new AbstractDataSource() {
+            @Override
+            public Connection getConnection() throws SQLException {
+                throw new SQLException(reason);
+            }
+
+            @Override
+            public Connection getConnection(String username, String password) throws SQLException {
+                throw new SQLException(reason);
+            }
+        };
+        return new OpsDataSourceProvider(() -> none);
     }
 
     public DataSource opsDataSource() {
