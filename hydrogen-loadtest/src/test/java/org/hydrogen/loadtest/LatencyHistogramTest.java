@@ -119,7 +119,7 @@ class LatencyHistogramTest {
         LatencyHistogram.Snapshot s = h.snapshot(MS);
         assertThat(s.overflowCount()).isEqualTo(2);
         assertThat(s.totalRequests()).isEqualTo(5);
-        assertThat(s.maxNanos()).isZero(); // no successes
+        assertThat(s.maxNanos()).isEqualTo(3 * MS); // timeouts stay in the percentiles
         assertThat(s.errorLatency().maxNanos()).isEqualTo(3 * MS);
         assertThat(s.errorBreakdown()).containsEntry("TIMEOUT", 5L);
         assertThat(s.statusCounts()).isEmpty();

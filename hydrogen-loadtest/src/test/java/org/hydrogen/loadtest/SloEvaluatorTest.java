@@ -226,4 +226,43 @@ class SloEvaluatorTest {
         assertThat(failed.passed()).isFalse();
         assertThat(failed.violations()).anyMatch(s -> s.contains("2 warm-up request(s) got a 5xx"));
     }
+
+    @Test
+    void timeoutsStayInTheLatencyPercentilesSoTheyCannotVanish() {
+        // the reviewer's example: 98 requests at 10 ms and 2 timeouts at 5 s, with a 2% error budget
+        LatencyHistogram h = new LatencyHistogram(100);
+        for (int i = 0; i < 98; i++) {
+            h.recordSuccess(10 * MS, 200);
+        }
+        for (int i = 0; i < 2; i++) {
+            h.record(5_000 * MS, 0, LatencyHistogram.ErrorCategory.TIMEOUT, false, true);
+        }
+        LatencyHistogram.Snapshot s = h.snapshot(MS);
+        assertThat(s.p99Ms()).isEqualTo(5_000.0);
+        assertThat(s.errorLatency().count()).isEqualTo(2);
+        assertThat(s.totalRequests()).isEqualTo(100);
+
+        Map<EndpointKind, LatencyHistogram.Snapshot> m = allFast();
+        m.put(EndpointKind.SMART_HOME, s);
+        LoadTestConfig twoPercent = LoadTestConfig.builder().maxErrorRate(0.02).build();
+        SloVerdict v = SloEvaluator.evaluate(twoPercent, complete(500), uniform(500, MS, 0), m);
+        assertThat(v.passed()).isFalse();
+        assertThat(v.violations()).anyMatch(x -> x.startsWith("smart_home: p99"));
+    }
+
+    @Test
+    void timeoutsAndFailuresSlowerThanTheBudgetCountTowardLatencyButFastFailuresDoNot() {
+        LoadTestConfig c = LoadTestConfig.builder().build(); // smart_home p95 budget 150 ms
+        assertThat(EightAmRushWorkload.countsTowardLatency(c, EndpointKind.SMART_HOME,
+                LatencyHistogram.ErrorCategory.TIMEOUT, MS)).isTrue();
+        assertThat(EightAmRushWorkload.countsTowardLatency(c, EndpointKind.SMART_HOME,
+                LatencyHistogram.ErrorCategory.HTTP_5XX, 300 * MS)).isTrue();
+        assertThat(EightAmRushWorkload.countsTowardLatency(c, EndpointKind.SMART_HOME,
+                LatencyHistogram.ErrorCategory.TRANSPORT, 151 * MS)).isTrue();
+        assertThat(EightAmRushWorkload.countsTowardLatency(c, EndpointKind.SMART_HOME,
+                LatencyHistogram.ErrorCategory.TRANSPORT, MS)).isFalse();
+        assertThat(EightAmRushWorkload.countsTowardLatency(c, EndpointKind.SMART_HOME,
+                LatencyHistogram.ErrorCategory.HTTP_5XX, 2 * MS)).isFalse();
+        assertThat(EightAmRushWorkload.countsTowardLatency(c, EndpointKind.SMART_HOME, null, 2 * MS)).isTrue();
+    }
 }

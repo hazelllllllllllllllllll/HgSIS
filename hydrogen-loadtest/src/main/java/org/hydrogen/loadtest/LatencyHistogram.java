@@ -23,10 +23,11 @@ import java.util.concurrent.atomic.LongAdder;
  * <p>{@link #snapshot} sorts a copy of the stored samples and reports exact nearest-rank
  * percentiles: rank {@code ceil(p/100 * N)}, 1-indexed.
  *
- * <p>Only successful, non-leaking responses feed the latency percentiles. A failed request (any
- * error category) or a leaking response is stored in a separate error histogram, reported as
- * {@link Snapshot#errorLatency()}, so a fast connection refusal or an instant 500 can never pull the
- * percentiles under their budgets.
+ * <p>Successful responses and slow failures (timeouts, and failures slower than the endpoint's p95
+ * budget) feed the latency percentiles, so a timeout can never vanish from p95/p99. Fast failures
+ * (refused connections, instant 4xx/5xx) and leaking responses stay out of them, so they can never
+ * pull the percentiles under budget. Every failure is also stored in a separate error histogram,
+ * reported as {@link Snapshot#errorLatency()}.
  */
 public final class LatencyHistogram {
 
@@ -57,6 +58,7 @@ public final class LatencyHistogram {
     private final AtomicLongArray errorSamples;
     private final AtomicInteger nextErrorSlot = new AtomicInteger();
     private final LongAdder overflow = new LongAdder();
+    private final LongAdder requests = new LongAdder();
     private final LongAdder errors = new LongAdder();
     private final LongAdder leaks = new LongAdder();
     private final EnumMap<ErrorCategory, LongAdder> errorsByCategory = new EnumMap<>(ErrorCategory.class);
@@ -90,16 +92,34 @@ public final class LatencyHistogram {
      * @param crossTenantLeak whether the response exposed another district's data
      */
     public void record(long latencyNanos, int httpStatus, ErrorCategory error, boolean crossTenantLeak) {
+        record(latencyNanos, httpStatus, error, crossTenantLeak,
+                (error == null && !crossTenantLeak) || error == ErrorCategory.TIMEOUT);
+    }
+
+    /**
+     * Records one request.
+     *
+     * @param countsTowardLatency whether this request's latency feeds the p50/p95/p99 percentiles.
+     *     Successes always do. A failure does when it was slow (a timeout, or slower than its endpoint's
+     *     p95 budget), so slow failures cannot vanish from the percentiles; fast failures (refused
+     *     connections, instant 4xx/5xx) do not, so they cannot pull the percentiles down. Every failure
+     *     is also stored in the error histogram.
+     */
+    public void record(long latencyNanos, int httpStatus, ErrorCategory error, boolean crossTenantLeak,
+            boolean countsTowardLatency) {
         boolean failed = error != null || crossTenantLeak;
-        AtomicLongArray target = failed ? errorSamples : samples;
-        AtomicInteger cursor = failed ? nextErrorSlot : nextSlot;
-        int slot = cursor.getAndIncrement();
-        if (slot >= 0 && slot < target.length()) {
-            target.set(slot, Math.max(0L, latencyNanos));
-        } else {
-            cursor.set(target.length()); // keep the counter from ever wrapping negative
+        boolean overflowed = false;
+        long value = Math.max(0L, latencyNanos);
+        if (countsTowardLatency || !failed) {
+            overflowed |= !store(samples, nextSlot, value);
+        }
+        if (failed) {
+            overflowed |= !store(errorSamples, nextErrorSlot, value);
+        }
+        if (overflowed) {
             overflow.increment();
         }
+        requests.increment();
         if (httpStatus > 0) {
             statusCounts.computeIfAbsent(httpStatus, k -> new LongAdder()).increment();
         }
@@ -112,10 +132,19 @@ public final class LatencyHistogram {
         }
     }
 
-    /** Stored + overflowed samples so far. */
+    private static boolean store(AtomicLongArray target, AtomicInteger cursor, long value) {
+        int slot = cursor.getAndIncrement();
+        if (slot >= 0 && slot < target.length()) {
+            target.set(slot, value);
+            return true;
+        }
+        cursor.set(target.length()); // keep the counter from ever wrapping negative
+        return false;
+    }
+
+    /** Requests recorded so far. */
     public long count() {
-        return Math.min(nextSlot.get(), samples.length())
-                + Math.min(nextErrorSlot.get(), errorSamples.length()) + overflow.sum();
+        return requests.sum();
     }
 
     /** Snapshot over all samples recorded so far; call once recording has finished for exact results. */
@@ -140,7 +169,7 @@ public final class LatencyHistogram {
         statusCounts.forEach((status, adder) -> statuses.put(status, adder.sum()));
 
         long overflowCount = overflow.sum();
-        long total = stored + storedErrors + overflowCount;
+        long total = requests.sum();
         long elapsed = Math.max(0L, elapsedWallNanos);
         double rps = elapsed > 0L ? total / (elapsed / NANOS_PER_SEC) : 0.0;
         if (stored == 0) {

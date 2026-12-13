@@ -75,7 +75,7 @@ public final class BenchmarkReportWriter {
         sb.append(fmt("- **Latency (all):** min %.2f | p50 %.2f | p95 %.2f | p99 %.2f | max %.2f | mean %.2f ms%n",
                 o.minMs(), o.p50Ms(), o.p95Ms(), o.p99Ms(), o.maxMs(), o.meanMs()));
         LatencyHistogram.ErrorLatency el = o.errorLatency();
-        sb.append(fmt("- **Failed-request latency (kept out of the percentiles):** %d request(s) | p50 %.2f | p95 %.2f | max %.2f ms%n",
+        sb.append(fmt("- **Failed-request latency (all failures; only fast ones are kept out of the percentiles):** %d request(s) | p50 %.2f | p95 %.2f | max %.2f ms%n",
                 el.count(), el.p50Ms(), el.p95Ms(), el.maxMs()));
         sb.append(fmt("- **Errors:** %d of %d (rate %.4f, budget %.4f) | **Cross-district leaks:** %d%n%n",
                 o.errorCount(), o.totalRequests(), o.errorRate(), v.maxErrorRateBudget(), v.totalCrossTenantLeaks()));

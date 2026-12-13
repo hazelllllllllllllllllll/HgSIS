@@ -35,7 +35,8 @@ import java.util.concurrent.locks.LockSupport;
  * an error. Each probe is preceded by an untimed positive control that asks the student's own
  * district for the same path; if that does not get the student record's expected status, the probe
  * is {@code PROBE_INCONCLUSIVE}, because a 404 for a student who exists nowhere proves nothing.
- * Failed requests are timed into a separate error histogram, never into the percentiles.
+ * Every failed request is timed into a separate error histogram; timeouts and failures slower than
+ * the endpoint's p95 budget also stay in the percentiles, so they cannot vanish from p95/p99.
  */
 public final class EightAmRushWorkload {
 
@@ -110,6 +111,18 @@ public final class EightAmRushWorkload {
                     verdict,
                     diagnostics.snapshot());
         }
+    }
+
+    /**
+     * Whether a request's latency feeds the p50/p95/p99 percentiles: every success, every timeout, and
+     * every other failure slower than its endpoint's p95 budget. Only fast failures stay out.
+     */
+    static boolean countsTowardLatency(LoadTestConfig config, EndpointKind kind,
+            LatencyHistogram.ErrorCategory error, long latencyNanos) {
+        if (error == null || error == LatencyHistogram.ErrorCategory.TIMEOUT) {
+            return true;
+        }
+        return latencyNanos > config.p95BudgetMs(kind) * 1_000_000.0;
     }
 
     /** Fails early, with a clear message, when the JDK client would refuse to send a Host header. */
@@ -272,8 +285,9 @@ public final class EightAmRushWorkload {
                     }
                 }
                 if (overall != null) {
-                    overall.record(latency, status, error, leak != null);
-                    perEndpoint.get(spec.endpointKind()).record(latency, status, error, leak != null);
+                    boolean timed = leak == null && countsTowardLatency(config, spec.endpointKind(), error, latency);
+                    overall.record(latency, status, error, leak != null, timed);
+                    perEndpoint.get(spec.endpointKind()).record(latency, status, error, leak != null, timed);
                 }
             } catch (InterruptedException interrupted) {
                 Thread.currentThread().interrupt();
@@ -291,8 +305,9 @@ public final class EightAmRushWorkload {
             long latency = Math.max(1L, System.nanoTime() - start);
             errors.incrementAndGet();
             if (overall != null) {
-                overall.record(latency, 0, category, false);
-                perEndpoint.get(spec.endpointKind()).record(latency, 0, category, false);
+                boolean timed = countsTowardLatency(config, spec.endpointKind(), category, latency);
+                overall.record(latency, 0, category, false, timed);
+                perEndpoint.get(spec.endpointKind()).record(latency, 0, category, false, timed);
             }
             diagnostics.add(category.name(), (overall == null ? "[warm-up] " : "") + category + " on " + spec.method() + " "
                     + spec.pathAndQuery() + " for " + spec.targetDistrict().slug() + ": "
