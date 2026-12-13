@@ -81,6 +81,24 @@
   border: 0;
 }
 
+/* The earlier skip link's class, for a page that prints <a class="b3c-skip"> on its own (base.css .skip-link). */
+.b3c-skip {
+  position: absolute;
+  z-index: 10;
+  top: 0.5rem;
+  left: 0.5rem;
+  padding: var(--space-2) var(--space-3);
+  transform: translateY(-150%);
+  border-radius: 0;
+  background: var(--ui-box);
+  color: var(--accent-link);
+  box-shadow: var(--ui-callout-shadow);
+}
+
+.b3c-skip:focus {
+  transform: translateY(0);
+}
+
 /* Inline drawings (menu, back, forward): the icon font is not shipped, so the shell draws these itself. */
 .b3c-icon {
   width: var(--icon-20);
