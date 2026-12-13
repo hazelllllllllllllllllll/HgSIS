@@ -34,6 +34,8 @@
         </div>
         <div class="b3c-tools">
             <form class="b3c-blur-form" method="post" action="/ui/privacy-blur" data-privacy-blur-toggle>
+                !{var csrf = org.hydrogen.web.security.TemplateSecurity.csrf();}
+                @if(csrf != null)<input type="hidden" name="${csrf.parameterName()}" value="${csrf.token()}">@endif
                 <input type="hidden" name="blur" value="${privacyBlurred ? "off" : "on"}">
                 <input type="hidden" name="next" value="${currentPath}">
                 <button type="submit" class="b3c-tool" aria-pressed="${privacyBlurred ? "true" : "false"}">Privacy Blur: <span data-privacy-blur-state>${privacyBlurred ? "On" : "Off"}</span></button>
@@ -62,6 +64,6 @@
         <aside class="b3c-actions" aria-label="Actions" data-b3c-actions>${rail}</aside>
     </div>
 </div>
-<script src="/js/hydrogen_shell.js" defer></script>
+<script src="/js/hydrogen_shell.js" defer nonce="${org.hydrogen.web.security.TemplateSecurity.cspNonce()}"></script>
 </body>
 </html>

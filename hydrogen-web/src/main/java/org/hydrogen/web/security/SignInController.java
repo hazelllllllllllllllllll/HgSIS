@@ -1,0 +1,252 @@
+package org.hydrogen.web.security;
+
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+import javax.sql.DataSource;
+import org.hydrogen.core.role.ConditionalOnHydrogenRole;
+import org.hydrogen.core.role.HydrogenRole;
+import org.hydrogen.core.tenant.TenantContext;
+import org.hydrogen.core.tenant.TenantDescriptor;
+import org.hydrogen.db.tenancy.TenantPoolManager;
+import org.hydrogen.domain.auth.AuthMethod;
+import org.hydrogen.domain.auth.AuthUser;
+import org.hydrogen.domain.auth.BreakGlassAuthService;
+import org.hydrogen.domain.auth.DirectoryUser;
+import org.hydrogen.domain.auth.EmailOtpService;
+import org.hydrogen.domain.auth.PendingSignIn;
+import org.hydrogen.domain.auth.TotpService;
+import org.hydrogen.web.audit.NonStudentEndpoint;
+import org.hydrogen.web.tenancy.TrustedProxyMatcher;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+
+/**
+ * The sign-in pages: the district's identity providers, a passwordless email code, the break-glass password, and
+ * the second-factor step.
+ *
+ * <ul>
+ *   <li>{@code GET /sign-in}: the choices. OIDC links go to Spring Security's {@code /oauth2/authorization/{id}}.
+ *   <li>{@code POST /sign-in/email}, then {@code POST /sign-in/email/verify}: the email code. The answer to a code
+ *       request is the same whether or not the address is a user. A user with an authenticator still owes TOTP.
+ *   <li>{@code POST /sign-in/break-glass}: password, then always TOTP.
+ *   <li>{@code GET/POST /sign-in/verify-2fa}: the second factor, a TOTP or recovery code. A user sent here by an OIDC
+ *       provider without a multi-factor {@code amr} and with no authenticator yet sets one up on this page
+ *       ({@code POST /sign-in/verify-2fa/enrol}) and is shown recovery codes once.
+ * </ul>
+ *
+ * <p>Every post is CSRF-protected and rate limited per client address ({@link SignInRateLimiter}); refusals never say
+ * which part was wrong.
+ */
+@Controller
+@ConditionalOnHydrogenRole(HydrogenRole.WEB)
+@NonStudentEndpoint("Authentication")
+public class SignInController {
+
+    /** Session attribute of a pending second factor (see {@link SignInSessions}). */
+    public static final String PENDING_ATTRIBUTE = SignInSessions.PENDING_ATTRIBUTE;
+
+    static final int TOO_MANY_REQUESTS = 429;
+    private static final String VERIFY_PATH = "/sign-in/verify-2fa";
+
+    private final TenantPoolManager pools;
+    private final TenantClientRegistrationRepository registrations;
+    private final EmailOtpService emailCodes;
+    private final BreakGlassAuthService breakGlass;
+    private final TotpService totp;
+    private final org.hydrogen.domain.auth.AuthIdentityRepository identities;
+    private final SignInSessions sessions;
+    private final SignInRateLimiter limiter;
+    private final SignInRateLimiter.Limit attemptLimit;
+    private final TrustedProxyMatcher trustedProxies;
+
+    public SignInController(TenantPoolManager pools, TenantClientRegistrationRepository registrations,
+            EmailOtpService emailCodes, BreakGlassAuthService breakGlass, TotpService totp,
+            org.hydrogen.domain.auth.AuthIdentityRepository identities, SignInSessions sessions, SignInRateLimiter limiter,
+            SignInRateLimiter.Limit signInAttemptLimit, TrustedProxyMatcher trustedProxies) {
+        this.pools = Objects.requireNonNull(pools, "pools");
+        this.registrations = Objects.requireNonNull(registrations, "registrations");
+        this.emailCodes = Objects.requireNonNull(emailCodes, "emailCodes");
+        this.breakGlass = Objects.requireNonNull(breakGlass, "breakGlass");
+        this.totp = Objects.requireNonNull(totp, "totp");
+        this.identities = Objects.requireNonNull(identities, "identities");
+        this.sessions = Objects.requireNonNull(sessions, "sessions");
+        this.limiter = Objects.requireNonNull(limiter, "limiter");
+        this.attemptLimit = Objects.requireNonNull(signInAttemptLimit, "signInAttemptLimit");
+        this.trustedProxies = Objects.requireNonNull(trustedProxies, "trustedProxies");
+    }
+
+    @GetMapping("/sign-in")
+    public String signIn(@RequestParam(name = "error", required = false) String error, HttpServletRequest request, Model model) {
+        if (AuthUserSecurityContextRepository.currentUser(request).isPresent()) {
+            return "redirect:/";
+        }
+        String message = error == null ? null : "That sign-in could not be finished. Try again, or choose another way to sign in.";
+        return signInPage(model, "start", null, message);
+    }
+
+    @PostMapping("/sign-in/email")
+    public String requestCode(@RequestParam(name = "email", defaultValue = "") String email, HttpServletRequest request,
+            HttpServletResponse response, Model model) {
+        if (!withinLimit(request, "sign-in")) {
+            return tooMany(response, model, "start", null);
+        }
+        TenantDescriptor tenant = TenantContext.requireCurrent();
+        String address = EmailOtpService.normalize(email);
+        return switch (emailCodes.issue(district(tenant), tenant.slug(), address, client(request))) {
+            case SENT -> signInPage(model, "code", address, null);
+            case INVALID -> signInPage(model, "start", null, "Enter your email address.");
+            case RATE_LIMITED -> tooMany(response, model, "start", null);
+        };
+    }
+
+    @PostMapping("/sign-in/email/verify")
+    public String verifyCode(@RequestParam(name = "email", defaultValue = "") String email,
+            @RequestParam(name = "code", defaultValue = "") String code, HttpServletRequest request,
+            HttpServletResponse response, Model model) {
+        String address = EmailOtpService.normalize(email);
+        if (!withinLimit(request, "sign-in")) {
+            return tooMany(response, model, "code", address);
+        }
+        TenantDescriptor tenant = TenantContext.requireCurrent();
+        DataSource ds = district(tenant);
+        Optional<DirectoryUser> user = emailCodes.verify(ds, tenant.slug(), address, code);
+        if (user.isEmpty()) {
+            return signInPage(model, "code", address, "That code did not work. Check it, or ask for a new one.");
+        }
+        DirectoryUser found = user.get();
+        identities.recordSignIn(ds, found.id(), AuthMethod.EMAIL_OTP, null, null, address);
+        if (totp.hasConfirmed(ds, found.id())) {
+            sessions.startPending(request, response, pending(found, tenant, AuthMethod.EMAIL_OTP, false));
+            return "redirect:" + VERIFY_PATH;
+        }
+        sessions.complete(request, response, new AuthUser(found.id(), tenant.slug(), found.email(), found.displayName(),
+                AuthMethod.EMAIL_OTP, false, sessions.clock().instant()));
+        return "redirect:/";
+    }
+
+    @PostMapping("/sign-in/break-glass")
+    public String breakGlass(@RequestParam(name = "email", defaultValue = "") String email,
+            @RequestParam(name = "password", defaultValue = "") String password, HttpServletRequest request,
+            HttpServletResponse response, Model model) {
+        String address = EmailOtpService.normalize(email);
+        if (!withinLimit(request, "sign-in") || !limiter.tryAcquire("break-glass-account", address, attemptLimit)) {
+            return tooMany(response, model, "start", null);
+        }
+        TenantDescriptor tenant = TenantContext.requireCurrent();
+        Optional<DirectoryUser> user = breakGlass.checkPassword(district(tenant), tenant.slug(), address, password);
+        if (user.isEmpty()) {
+            return signInPage(model, "start", null, "Those details did not work.");
+        }
+        sessions.startPending(request, response, pending(user.get(), tenant, AuthMethod.BREAK_GLASS, false));
+        return "redirect:" + VERIFY_PATH;
+    }
+
+    @GetMapping(VERIFY_PATH)
+    public String secondFactor(HttpServletRequest request, Model model) {
+        Optional<PendingSignIn> pending = sessions.pending(request);
+        if (pending.isEmpty()) {
+            return "redirect:/sign-in";
+        }
+        return secondFactorPage(model, pending.get(), null);
+    }
+
+    @PostMapping(VERIFY_PATH)
+    public String checkSecondFactor(@RequestParam(name = "code", defaultValue = "") String code, HttpServletRequest request,
+            HttpServletResponse response, Model model) {
+        Optional<PendingSignIn> pending = sessions.pending(request);
+        if (pending.isEmpty()) {
+            return "redirect:/sign-in";
+        }
+        PendingSignIn p = pending.get();
+        if (!withinLimit(request, "second-factor") || !limiter.tryAcquire("second-factor-user", p.districtSlug() + ":" + p.userId(), attemptLimit)) {
+            response.setStatus(TOO_MANY_REQUESTS);
+            return secondFactorPage(model, p, "Too many attempts. Wait a few minutes and try again.");
+        }
+        DataSource ds = district(TenantContext.requireCurrent());
+        boolean ok = totp.verify(ds, p.districtSlug(), p.userId(), code) || totp.useRecoveryCode(ds, p.userId(), code);
+        if (!ok) {
+            return secondFactorPage(model, p, "That code did not work.");
+        }
+        sessions.complete(request, response, p.complete(sessions.clock().instant()));
+        return "redirect:/";
+    }
+
+    @PostMapping(VERIFY_PATH + "/enrol")
+    public String confirmEnrolment(@RequestParam(name = "code", defaultValue = "") String code, HttpServletRequest request,
+            HttpServletResponse response, Model model) {
+        Optional<PendingSignIn> pending = sessions.pending(request);
+        if (pending.isEmpty() || !pending.get().mayEnrol()) {
+            return "redirect:/sign-in";
+        }
+        PendingSignIn p = pending.get();
+        if (!withinLimit(request, "second-factor") || !limiter.tryAcquire("second-factor-user", p.districtSlug() + ":" + p.userId(), attemptLimit)) {
+            response.setStatus(TOO_MANY_REQUESTS);
+            return secondFactorPage(model, p, "Too many attempts. Wait a few minutes and try again.");
+        }
+        DataSource ds = district(TenantContext.requireCurrent());
+        if (!totp.confirm(ds, p.districtSlug(), p.userId(), code)) {
+            return secondFactorPage(model, p, "That code did not work. Check the time on your phone and try the newest code.");
+        }
+        List<String> recoveryCodes = totp.regenerateRecoveryCodes(ds, p.userId());
+        sessions.complete(request, response, p.complete(sessions.clock().instant()));
+        model.addAttribute("page", new SecondFactorPage(TenantContext.requireCurrent().displayName(), p.displayName(),
+                "recovery", null, null, recoveryCodes, null, TemplateSecurity.csrf(), TemplateSecurity.cspNonce()));
+        return "auth/verify_2fa";
+    }
+
+    private String secondFactorPage(Model model, PendingSignIn p, String error) {
+        TenantDescriptor tenant = TenantContext.requireCurrent();
+        String mode = "code";
+        String secret = null;
+        String uri = null;
+        DataSource ds = district(tenant);
+        if (p.mayEnrol() && !totp.hasConfirmed(ds, p.userId())) {
+            TotpService.Enrolment enrolment = totp.pendingEnrolment(ds, tenant.slug(), p.userId(), p.email())
+                    .orElseGet(() -> totp.enrol(ds, tenant.slug(), p.userId(), p.email()));
+            mode = "enrol";
+            secret = enrolment.secretBase32();
+            uri = enrolment.otpauthUri();
+        }
+        model.addAttribute("page", new SecondFactorPage(tenant.displayName(), p.displayName(), mode, secret, uri, List.of(),
+                error, TemplateSecurity.csrf(), TemplateSecurity.cspNonce()));
+        return "auth/verify_2fa";
+    }
+
+    private String signInPage(Model model, String step, String email, String error) {
+        TenantDescriptor tenant = TenantContext.requireCurrent();
+        List<SignInPage.Provider> providers = registrations.currentDistrictProviders().stream()
+                .map(c -> new SignInPage.Provider(c.displayName(), "/oauth2/authorization/" + c.registrationId()))
+                .toList();
+        model.addAttribute("page", new SignInPage(tenant.displayName(), providers, step, email, error,
+                TemplateSecurity.csrf(), TemplateSecurity.cspNonce()));
+        return "auth/sign_in";
+    }
+
+    private String tooMany(HttpServletResponse response, Model model, String step, String email) {
+        response.setStatus(TOO_MANY_REQUESTS);
+        return signInPage(model, step, email, "Too many attempts. Wait a few minutes and try again.");
+    }
+
+    private boolean withinLimit(HttpServletRequest request, String bucket) {
+        return limiter.tryAcquire(bucket, client(request), attemptLimit);
+    }
+
+    private String client(HttpServletRequest request) {
+        return ClientAddress.of(request, trustedProxies);
+    }
+
+    private DataSource district(TenantDescriptor tenant) {
+        return pools.primaryFor(tenant);
+    }
+
+    private PendingSignIn pending(DirectoryUser user, TenantDescriptor tenant, AuthMethod method, boolean mayEnrol) {
+        return new PendingSignIn(user.id(), tenant.slug(), user.email(), user.displayName(), method, mayEnrol,
+                sessions.clock().instant());
+    }
+}
