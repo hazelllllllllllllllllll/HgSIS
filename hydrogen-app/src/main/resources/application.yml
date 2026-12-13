@@ -32,3 +32,55 @@ hydrogen:
   proxy:
     # Peers allowed to set X-Forwarded-Host. Loopback only until a deployment lists its reverse proxies.
     trusted-cidrs: 127.0.0.1/32,::1/128
+  # Where the district database(s) are. There is no default: a production process without a mode refuses to
+  # start (see HydrogenTenancyConfig). Environment variables work too, e.g. HYDROGEN_TENANCY_MODE=single.
+  #
+  # tenancy:
+  #   mode: single               # one district, no control database
+  #   single:
+  #     slug: lincoln            # lowercase letters, digits and hyphens
+  #     display-name: Lincoln Public Schools
+  #     hostnames: sis.lincoln.example
+  #     jdbc-url: jdbc:sqlserver://db.internal:1433;databaseName=lincoln;encrypt=true
+  #     # replica-jdbc-url: jdbc:sqlserver://replica.internal:1433;databaseName=lincoln;encrypt=true
+  #     username: hydrogen_runtime   # db_datareader + db_datawriter + IMPERSONATE on sis_query; never db_owner
+  #     password: ${HYDROGEN_DB_PASSWORD}
+  #     # allow-any-host: false  # true accepts any Host header; leave off unless you mean it
+  #
+  # tenancy:
+  #   mode: multi                # many districts, listed in the control database
+  #   multi:
+  #     control:
+  #       jdbc-url: jdbc:sqlserver://db.internal:1433;databaseName=hydrogen_control;encrypt=true
+  #       username: hydrogen_control
+  #       password: ${HYDROGEN_CONTROL_DB_PASSWORD}
+  #     ops:
+  #       jdbc-url: jdbc:sqlserver://db.internal:1433;databaseName=hydrogen_ops;encrypt=true
+  #       username: hydrogen_ops
+  #       password: ${HYDROGEN_OPS_DB_PASSWORD}
+  #     registry-cache-ttl: 30s  # how long a new or suspended district can take to be noticed
+
+# TLS is served by Spring Boot itself, from an SSL bundle, so no reverse proxy is needed to terminate it.
+# Uncomment one bundle, name it under server.ssl, and restart. Paths may be file: or classpath: URLs, and a
+# bundle with reload-on-update picks up a renewed certificate without a restart.
+#
+# server:
+#   ssl:
+#     bundle: hydrogen
+#   port: 8443
+#
+# spring:
+#   ssl:
+#     bundle:
+#       pem:                     # a certificate chain and private key in PEM files
+#         hydrogen:
+#           reload-on-update: true
+#           keystore:
+#             certificate: file:C:/ProgramData/Hydrogen/tls/sis.crt
+#             private-key: file:C:/ProgramData/Hydrogen/tls/sis.key
+#       # jks:                   # or a Java keystore (JKS or PKCS12) instead of the pem bundle
+#       #   hydrogen:
+#       #     keystore:
+#       #       location: file:C:/ProgramData/Hydrogen/tls/sis.p12
+#       #       password: ${HYDROGEN_TLS_KEYSTORE_PASSWORD}
+#       #       type: PKCS12
