@@ -1,0 +1,1122 @@
+/* Hydrogen SIS documentation portal.
+   The same flat cobalt workstation look as the product shell: Tahoma, tabular figures, 1px gray rules,
+   sharp 90-degree corners, no gradients and no drop shadows. Every colour is a token in :root, and every
+   text/background pair is checked for WCAG 2.1 AA (4.5:1) by verify-docs.mjs. */
+
+:root {
+  --brand-top: #0067b8;
+  --brand-bottom: #005091;
+  --brand-deep: #003e73;
+  --brand-edge: #0067b8;
+  --brand-tint: #e8f3fc;
+  --brand-ink: #004c8c;
+  --on-brand: #ffffff;
+  --on-brand-soft: #e8f3fc;
+  --link: #005091;
+  --ink: #111827;
+  --ink-muted: #4b5563;
+  --surface: #ffffff;
+  --surface-strip: #f8fafc;
+  --surface-cool: #f3f3f3;
+  --surface-head: #eaeaea;
+  --surface-code: #f8fafc;
+  --line: #cccccc;
+  --line-soft: #e5e5e5;
+  --line-strong: #4b5563;
+  --mark-bg: #fde68a;
+  --shot-ink: #003e73;
+  --shot-bg: #e8f3fc;
+  --shot-line: #005091;
+  --ok-ink: #166534;
+  --ok-bg: #f0fdf4;
+  --warn-ink: #9a3412;
+  --warn-bg: #fff7ed;
+  --alert-ink: #991b1b;
+  --alert-bg: #fdf4f4;
+  --planned-ink: #374151;
+  --planned-bg: #f3f4f6;
+  --note-ink: #004c8c;
+  --note-bg: #e8f3fc;
+  --code-ink: #111827;
+  --code-muted: #4b5563;
+  --code-bg: #f8fafc;
+  --overlay: #111827;
+  --on-overlay: #ffffff;
+  --font-ui: Tahoma, Geneva, Verdana, sans-serif;
+  --font-mono: Consolas, "Lucida Console", "Courier New", monospace;
+  --cmd-h: 52px;
+  --sub-h: 44px;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  border-radius: 0;
+}
+
+html {
+  scroll-padding-top: calc(var(--cmd-h) + var(--sub-h) + 12px);
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  font-family: Tahoma, Geneva, Verdana, sans-serif;
+  font-size: 14px;
+  line-height: 1.5;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+  background: var(--surface);
+}
+
+button,
+input,
+select {
+  font: inherit;
+  border-radius: 0;
+}
+
+a {
+  color: var(--link);
+}
+
+a:hover {
+  text-decoration-thickness: 2px;
+}
+
+/* Two-tone ring, as in the product: the white band shows on the blue bars, the dark band on white. */
+:focus-visible {
+  outline: 2px solid var(--surface);
+  outline-offset: 0;
+  box-shadow: 0 0 0 4px var(--ink);
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+.skip-link {
+  position: absolute;
+  left: 8px;
+  top: -100px;
+  z-index: 100;
+  padding: 12px 16px;
+  background: var(--brand-deep);
+  color: var(--on-brand);
+  font-weight: bold;
+}
+
+.skip-link:focus {
+  top: 8px;
+}
+
+/* ---- Command bar ------------------------------------------------------------------------------ */
+
+.cmdbar {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  background: var(--brand-top);
+  color: var(--on-brand);
+  border-bottom: 1px solid var(--brand-deep);
+}
+
+.cmdbar-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: var(--cmd-h);
+  padding: 4px 16px;
+}
+
+.cmdbar-title {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0;
+  font-size: 16px;
+  font-weight: bold;
+  white-space: nowrap;
+}
+
+.cmdbar-title a {
+  color: var(--on-brand);
+  text-decoration: none;
+}
+
+.cmdbar-title small {
+  font-size: 12px;
+  font-weight: normal;
+  color: var(--on-brand-soft);
+}
+
+.search {
+  position: relative;
+  flex: 1 1 320px;
+  max-width: 560px;
+  margin-left: auto;
+}
+
+.search input {
+  width: 100%;
+  min-height: 36px;
+  padding: 6px 76px 6px 10px;
+  border: 1px solid var(--on-brand-soft);
+  background: var(--brand-deep);
+  color: var(--on-brand);
+}
+
+.search input::placeholder {
+  color: var(--on-brand-soft);
+  opacity: 1;
+}
+
+.search kbd {
+  position: absolute;
+  right: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+  padding: 1px 6px;
+  border: 1px solid var(--on-brand-soft);
+  background: var(--brand-bottom);
+  color: var(--on-brand-soft);
+  font-family: var(--font-ui);
+  font-size: 11px;
+}
+
+.cmd-button {
+  min-height: 36px;
+  padding: 6px 12px;
+  border: 1px solid var(--on-brand-soft);
+  background: var(--brand-deep);
+  color: var(--on-brand);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.cmd-button:hover {
+  background: var(--brand-bottom);
+}
+
+.nav-toggle {
+  display: none;
+}
+
+/* ---- Persona sub-bar --------------------------------------------------------------------------- */
+
+.subbar {
+  display: flex;
+  align-items: stretch;
+  gap: 0;
+  min-height: var(--sub-h);
+  padding: 0 16px;
+  background: var(--brand-bottom);
+  overflow-x: auto;
+}
+
+.subbar-label {
+  align-self: center;
+  margin-right: 8px;
+  color: var(--on-brand-soft);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.persona-tab {
+  min-height: var(--sub-h);
+  padding: 0 14px;
+  border: 0;
+  border-right: 1px solid var(--brand-deep);
+  background: var(--brand-bottom);
+  color: var(--on-brand);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.persona-tab:first-of-type {
+  border-left: 1px solid var(--brand-deep);
+}
+
+.persona-tab:hover {
+  background: var(--brand-deep);
+}
+
+.persona-tab[aria-pressed="true"] {
+  background: var(--brand-tint);
+  color: var(--brand-ink);
+  font-weight: bold;
+}
+
+.search-status {
+  align-self: center;
+  margin-left: auto;
+  padding-left: 12px;
+  color: var(--on-brand-soft);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+/* ---- Three-pane layout ------------------------------------------------------------------------- */
+
+.layout {
+  display: grid;
+  grid-template-columns: 272px minmax(0, 1fr) 248px;
+  align-items: start;
+  min-height: 100vh;
+}
+
+.tree {
+  position: sticky;
+  top: calc(var(--cmd-h) + var(--sub-h));
+  max-height: calc(100vh - var(--cmd-h) - var(--sub-h));
+  overflow-y: auto;
+  background: var(--surface-cool);
+  border-right: 1px solid var(--line);
+  padding: 8px 0 24px;
+}
+
+.tree h2 {
+  margin: 8px 16px 4px;
+  font-size: 11px;
+  font-weight: bold;
+  letter-spacing: 0;
+  color: var(--ink-muted);
+}
+
+.tree ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.tree ul ul a {
+  padding-left: 32px;
+  font-size: 13px;
+}
+
+.tree a {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 4px 12px 4px 13px;
+  border-left: 3px solid transparent;
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.tree a:hover {
+  background: var(--surface-head);
+}
+
+.tree a.is-active,
+.tree a[aria-current="true"] {
+  border-left-color: var(--brand-edge);
+  background: var(--brand-tint);
+  color: var(--brand-ink);
+  font-weight: bold;
+}
+
+.tree .tree-num {
+  min-width: 18px;
+  color: var(--ink-muted);
+  font-weight: normal;
+}
+
+.tree a.is-active .tree-num {
+  color: var(--brand-ink);
+}
+
+.content {
+  min-width: 0;
+  padding: 16px 32px 64px;
+}
+
+.rail {
+  position: sticky;
+  top: calc(var(--cmd-h) + var(--sub-h));
+  max-height: calc(100vh - var(--cmd-h) - var(--sub-h));
+  overflow-y: auto;
+  padding: 16px 16px 24px;
+  border-left: 1px solid var(--line);
+  background: var(--surface-strip);
+  font-size: 13px;
+}
+
+.rail h2 {
+  margin: 0 0 6px;
+  padding-bottom: 4px;
+  border-bottom: 1px solid var(--line);
+  font-size: 12px;
+  color: var(--ink-muted);
+}
+
+.rail ul {
+  list-style: none;
+  margin: 0 0 16px;
+  padding: 0;
+}
+
+.rail li a {
+  display: block;
+  padding: 3px 0 3px 8px;
+  border-left: 2px solid var(--line-soft);
+  color: var(--link);
+  text-decoration: none;
+}
+
+.rail li a:hover,
+.rail li a.is-active {
+  border-left-color: var(--brand-edge);
+  color: var(--brand-ink);
+  background: var(--brand-tint);
+}
+
+.quickref {
+  margin: 0;
+  border: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.quickref dt {
+  padding: 4px 8px 0;
+  color: var(--ink-muted);
+  font-size: 11px;
+}
+
+.quickref dd {
+  margin: 0;
+  padding: 0 8px 6px;
+  border-bottom: 1px solid var(--line-soft);
+  overflow-wrap: anywhere;
+}
+
+.quickref dd:last-child {
+  border-bottom: 0;
+}
+
+/* ---- Documentation sections -------------------------------------------------------------------- */
+
+.doc-hero {
+  margin: 0 0 24px;
+  padding: 20px 24px;
+  border: 1px solid var(--line);
+  border-left: 5px solid var(--brand-edge);
+  background: var(--surface-strip);
+}
+
+.doc-hero h1 {
+  margin: 0 0 6px;
+  font-size: 24px;
+}
+
+.doc-hero p {
+  margin: 0 0 8px;
+  max-width: 80ch;
+}
+
+.doc-section {
+  margin: 0 0 40px;
+  border: 1px solid var(--line);
+}
+
+.doc-section > header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 10px 16px;
+  background: var(--surface-head);
+  border-bottom: 1px solid var(--line);
+}
+
+.doc-section > header h2 {
+  margin: 0;
+  font-size: 19px;
+}
+
+.section-num {
+  color: var(--ink-muted);
+  font-weight: normal;
+  margin-right: 4px;
+}
+
+.personas {
+  margin-left: auto;
+  color: var(--ink-muted);
+  font-size: 12px;
+}
+
+.doc-section > .lede {
+  margin: 0;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--line-soft);
+  background: var(--surface-strip);
+  max-width: none;
+}
+
+.sub {
+  padding: 4px 16px 16px;
+  border-top: 1px solid var(--line-soft);
+}
+
+.sub:first-of-type {
+  border-top: 0;
+}
+
+.sub h3 {
+  margin: 16px 0 8px;
+  font-size: 16px;
+}
+
+.sub h4 {
+  margin: 16px 0 6px;
+  font-size: 14px;
+}
+
+.sub p,
+.sub li {
+  max-width: 88ch;
+}
+
+.sub ul,
+.sub ol {
+  padding-left: 22px;
+}
+
+.sub li {
+  margin: 2px 0;
+}
+
+code,
+kbd,
+samp {
+  font-family: var(--font-mono);
+  font-size: 0.92em;
+}
+
+:not(pre) > code {
+  padding: 0 3px;
+  border: 1px solid var(--line-soft);
+  background: var(--surface-code);
+  overflow-wrap: anywhere;
+}
+
+kbd {
+  display: inline-block;
+  min-width: 20px;
+  padding: 0 5px;
+  border: 1px solid var(--line-strong);
+  background: var(--surface);
+  color: var(--ink);
+  text-align: center;
+}
+
+.codeblock {
+  position: relative;
+  margin: 8px 0 12px;
+  border: 1px solid var(--line);
+  background: var(--code-bg);
+}
+
+.codeblock-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 32px;
+  padding: 0 0 0 10px;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface-cool);
+  color: var(--ink-muted);
+  font-size: 12px;
+}
+
+.copy-btn {
+  min-height: 32px;
+  min-width: 64px;
+  padding: 0 12px;
+  border: 0;
+  border-left: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--link);
+  cursor: pointer;
+}
+
+.copy-btn:hover {
+  background: var(--brand-tint);
+  color: var(--brand-ink);
+}
+
+.copy-btn.is-copied {
+  color: var(--ok-ink);
+  background: var(--ok-bg);
+}
+
+pre {
+  margin: 0;
+  padding: 10px 12px;
+  overflow-x: auto;
+  color: var(--code-ink);
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  line-height: 1.5;
+  tab-size: 4;
+}
+
+pre .c {
+  color: var(--code-muted);
+}
+
+table {
+  width: 100%;
+  margin: 8px 0 12px;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.table-wrap {
+  overflow-x: auto;
+}
+
+th,
+td {
+  padding: 5px 8px;
+  border: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+}
+
+thead th {
+  background: var(--surface-cool);
+  font-weight: bold;
+}
+
+tbody tr:nth-child(even) td {
+  background: var(--surface-strip);
+}
+
+td.num,
+th.num {
+  text-align: right;
+  white-space: nowrap;
+}
+
+/* ---- Callouts and badges ----------------------------------------------------------------------- */
+
+.callout {
+  margin: 10px 0 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-left-width: 4px;
+}
+
+.callout > :first-child {
+  margin-top: 0;
+}
+
+.callout > :last-child {
+  margin-bottom: 0;
+}
+
+.callout-title {
+  display: block;
+  margin-bottom: 4px;
+  font-weight: bold;
+}
+
+.callout.note {
+  border-left-color: var(--note-ink);
+  background: var(--note-bg);
+  color: var(--note-ink);
+}
+
+.callout.ok {
+  border-left-color: var(--ok-ink);
+  background: var(--ok-bg);
+  color: var(--ok-ink);
+}
+
+.callout.warn {
+  border-left-color: var(--warn-ink);
+  background: var(--warn-bg);
+  color: var(--warn-ink);
+}
+
+.callout.alert {
+  border-left-color: var(--alert-ink);
+  background: var(--alert-bg);
+  color: var(--alert-ink);
+}
+
+.callout code {
+  color: var(--ink);
+}
+
+.badge {
+  display: inline-block;
+  padding: 1px 8px;
+  border: 1px solid currentColor;
+  font-size: 12px;
+  font-weight: bold;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+
+.badge-shipped {
+  color: var(--ok-ink);
+  background: var(--ok-bg);
+}
+
+.badge-progress {
+  color: var(--warn-ink);
+  background: var(--warn-bg);
+}
+
+.badge-planned {
+  color: var(--planned-ink);
+  background: var(--planned-bg);
+}
+
+.badge-library {
+  color: var(--note-ink);
+  background: var(--note-bg);
+}
+
+mark {
+  background: var(--mark-bg);
+  color: var(--ink);
+  padding: 0;
+}
+
+/* ---- Cards ------------------------------------------------------------------------------------- */
+
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 0;
+  margin: 12px 0;
+  border-top: 1px solid var(--line);
+  border-left: 1px solid var(--line);
+}
+
+.card {
+  padding: 10px 12px;
+  border-right: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.card h4 {
+  margin: 0 0 4px;
+  font-size: 14px;
+}
+
+.card p {
+  margin: 0;
+  color: var(--ink-muted);
+  font-size: 13px;
+}
+
+.card a {
+  font-weight: bold;
+}
+
+/* ---- Diagrams ---------------------------------------------------------------------------------- */
+
+.diagram {
+  margin: 12px 0;
+  padding: 12px;
+  border: 1px solid var(--line);
+  background: var(--surface-strip);
+  overflow-x: auto;
+}
+
+.diagram svg {
+  display: block;
+  width: 100%;
+  min-width: 640px;
+  height: auto;
+}
+
+.diagram figcaption {
+  margin-top: 8px;
+  color: var(--ink-muted);
+  font-size: 12px;
+}
+
+.svg-box {
+  fill: var(--surface);
+  stroke: var(--line-strong);
+  stroke-width: 1;
+}
+
+.svg-brand {
+  fill: var(--brand-top);
+  stroke: var(--brand-deep);
+}
+
+.svg-tint {
+  fill: var(--brand-tint);
+  stroke: var(--brand-bottom);
+}
+
+.svg-opt {
+  fill: var(--surface-cool);
+  stroke: var(--line-strong);
+  stroke-dasharray: 5 3;
+}
+
+.svg-db {
+  fill: var(--surface-head);
+  stroke: var(--line-strong);
+}
+
+.svg-line {
+  stroke: var(--line-strong);
+  stroke-width: 1.5;
+  fill: none;
+}
+
+.svg-text {
+  fill: var(--ink);
+  font-family: var(--font-ui);
+  font-size: 12px;
+}
+
+.svg-text-sm {
+  fill: var(--ink-muted);
+  font-family: var(--font-ui);
+  font-size: 10.5px;
+}
+
+.svg-text-on {
+  fill: var(--on-brand);
+  font-family: var(--font-ui);
+  font-size: 12px;
+  font-weight: bold;
+}
+
+.svg-arrow {
+  fill: var(--line-strong);
+}
+
+/* ---- Screenshots ------------------------------------------------------------------------------- */
+
+.doc-shot {
+  margin: 12px 0 16px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.shot-frame {
+  position: relative;
+  aspect-ratio: 1280 / 800;
+  overflow: hidden;
+  background: var(--shot-bg);
+}
+
+.doc-shot[data-viewport="390x844"] .shot-frame {
+  aspect-ratio: 390 / 844;
+  max-width: 320px;
+  margin: 0 auto;
+}
+
+/* The image sits under the placeholder with a real layout box, so lazy loading still fetches it;
+   docs.js reveals it once it has actually loaded. */
+.shot-frame img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: top left;
+  opacity: 0;
+}
+
+.shot-placeholder {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 16px;
+  border: 2px dashed var(--shot-line);
+  outline: 1px solid var(--shot-line);
+  outline-offset: -10px;
+  background: var(--shot-bg);
+  color: var(--shot-ink);
+  text-align: center;
+}
+
+.shot-placeholder strong {
+  font-size: 14px;
+}
+
+.shot-placeholder code {
+  background: var(--surface);
+  color: var(--shot-ink);
+}
+
+.shot-placeholder span {
+  background: var(--shot-bg);
+  padding: 0 4px;
+}
+
+/* Until the PNG exists, a short blueprint card instead of an empty 1280x800 box. The image keeps a real
+   layout box inside it, so lazy loading still requests it. */
+.doc-shot:not(.is-captured) .shot-frame {
+  aspect-ratio: auto;
+  height: 168px;
+}
+
+.doc-shot.is-captured .shot-frame img {
+  opacity: 1;
+  cursor: zoom-in;
+}
+
+.doc-shot.is-captured .shot-placeholder {
+  display: none;
+}
+
+.doc-shot figcaption {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  justify-content: space-between;
+  padding: 6px 10px;
+  border-top: 1px solid var(--line);
+  background: var(--surface-strip);
+  color: var(--ink-muted);
+  font-size: 12px;
+}
+
+.doc-shot figcaption b {
+  color: var(--ink);
+}
+
+.lightbox {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 16px;
+  background: var(--overlay);
+  color: var(--on-overlay);
+}
+
+.lightbox[hidden] {
+  display: none;
+}
+
+.lightbox img {
+  max-width: 100%;
+  max-height: calc(100vh - 96px);
+  border: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.lightbox button {
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1px solid var(--on-overlay);
+  background: var(--overlay);
+  color: var(--on-overlay);
+  cursor: pointer;
+}
+
+/* ---- Search and persona filtering -------------------------------------------------------------- */
+
+.is-filtered-out {
+  display: none !important;
+}
+
+.no-results {
+  padding: 16px;
+  border: 1px solid var(--line);
+  background: var(--warn-bg);
+  color: var(--warn-ink);
+}
+
+.no-results[hidden] {
+  display: none;
+}
+
+.site-footer {
+  margin-top: 32px;
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+  color: var(--ink-muted);
+  font-size: 12px;
+}
+
+/* ---- Responsive -------------------------------------------------------------------------------- */
+
+@media (max-width: 1180px) {
+  .layout {
+    grid-template-columns: 248px minmax(0, 1fr);
+  }
+
+  .rail {
+    display: none;
+  }
+}
+
+@media (max-width: 860px) {
+  :root {
+    --cmd-h: 104px;
+  }
+
+  .cmdbar-row {
+    flex-wrap: wrap;
+    padding: 6px 12px;
+  }
+
+  .search {
+    order: 3;
+    flex-basis: 100%;
+    max-width: none;
+    margin-left: 0;
+  }
+
+  .search input,
+  .cmd-button {
+    min-height: 44px;
+  }
+
+  .nav-toggle {
+    display: inline-block;
+    margin-left: auto;
+  }
+
+  .layout {
+    display: block;
+  }
+
+  .tree {
+    position: static;
+    max-height: none;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .tree.is-collapsed {
+    display: none;
+  }
+
+  .tree a {
+    min-height: 44px;
+  }
+
+  .subbar {
+    padding: 0 8px;
+  }
+
+  .persona-tab {
+    min-height: 44px;
+  }
+
+  .search-status {
+    display: none;
+  }
+
+  .content {
+    padding: 12px 16px 48px;
+  }
+
+  .sub {
+    padding: 4px 12px 12px;
+  }
+
+  .copy-btn {
+    min-height: 44px;
+  }
+
+  .personas {
+    margin-left: 0;
+    flex-basis: 100%;
+  }
+}
+
+@media (max-width: 480px) {
+  .cmdbar-title small {
+    display: none;
+  }
+
+  .doc-hero {
+    padding: 14px 16px;
+  }
+
+  .doc-hero h1 {
+    font-size: 20px;
+  }
+}
+
+/* ---- Print / Export: every section, no chrome -------------------------------------------------- */
+
+@media print {
+  .cmdbar,
+  .subbar,
+  .tree,
+  .rail,
+  .skip-link,
+  .copy-btn,
+  .lightbox,
+  .no-results {
+    display: none !important;
+  }
+
+  .layout {
+    display: block;
+  }
+
+  .content {
+    padding: 0;
+  }
+
+  .is-filtered-out {
+    display: block !important;
+  }
+
+  .doc-section {
+    break-inside: auto;
+  }
+
+  .sub,
+  .codeblock,
+  table,
+  .doc-shot {
+    break-inside: avoid;
+  }
+
+  pre {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
+  a {
+    color: var(--ink);
+  }
+
+  mark {
+    background: transparent;
+  }
+}
