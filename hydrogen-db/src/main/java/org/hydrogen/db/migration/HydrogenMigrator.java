@@ -70,9 +70,8 @@ public final class HydrogenMigrator {
 
     /**
      * Migrates one district's database. {@code migrationDs} must connect to that district's database
-     * as a user who may alter it. The first run against a new
-     * database disconnects every other session in it, including idle connections a pool
-     * holds.
+     * as a user who may alter it. The first run against a new database disconnects every other
+     * session in it, including idle connections a pool holds.
      */
     public void migrateDistrict(TenantDescriptor tenant, DataSource migrationDs) {
         Objects.requireNonNull(tenant, "tenant");

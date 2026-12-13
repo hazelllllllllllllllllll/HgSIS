@@ -5,11 +5,11 @@
 -- script in one. This script refuses to go on if they are off, so a district database can never be
 -- built without them (for example by running Flyway directly instead of through HydrogenMigrator).
 
-IF EXISTS (SELECT 1 FROM sys.databases WHERE database_id = DB_ID() AND is_read_committed_snapshot_on = 0)
+IF NOT EXISTS (SELECT 1 FROM sys.databases WHERE database_id = DB_ID() AND is_read_committed_snapshot_on = 1)
     THROW 51001, 'READ_COMMITTED_SNAPSHOT is off. Migrate district databases through HydrogenMigrator, or run: ALTER DATABASE CURRENT SET READ_COMMITTED_SNAPSHOT ON WITH ROLLBACK IMMEDIATE', 1;
 GO
 
-IF EXISTS (SELECT 1 FROM sys.databases WHERE database_id = DB_ID() AND snapshot_isolation_state <> 1)
+IF NOT EXISTS (SELECT 1 FROM sys.databases WHERE database_id = DB_ID() AND snapshot_isolation_state = 1)
     THROW 51002, 'ALLOW_SNAPSHOT_ISOLATION is off. Migrate district databases through HydrogenMigrator, or run: ALTER DATABASE CURRENT SET ALLOW_SNAPSHOT_ISOLATION ON', 1;
 GO
 

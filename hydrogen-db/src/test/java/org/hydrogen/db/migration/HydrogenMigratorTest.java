@@ -236,9 +236,9 @@ class HydrogenMigratorTest {
         execute(A, "INSERT INTO dbo.students (school_id, sis_id, first_name, last_name, uic) "
                 + "VALUES (" + schoolOne + ", N'UIC-3', N'Has', N'Uic', N'1234567890')");
 
-        assertThat(errorCode(A,
-                "INSERT INTO dbo.students (school_id, sis_id, first_name, last_name, uic) "
-                        + "VALUES (" + schoolOne + ", N'UIC-4', N'Same', N'Uic', N'1234567890')")).isEqualTo(UNIQUE_INDEX_VIOLATION);
+        assertThat(errorCode(A, "INSERT INTO dbo.students (school_id, sis_id, first_name, last_name, uic) "
+                + "VALUES (" + schoolOne + ", N'UIC-4', N'Same', N'Uic', N'1234567890')"))
+                .isEqualTo(UNIQUE_INDEX_VIOLATION);
         assertThat(scalar(A, "SELECT COUNT(*) FROM dbo.students WHERE sis_id IN (N'UIC-1', N'UIC-2') "
                 + "AND uic IS NULL")).isEqualTo(2);
     }
@@ -290,6 +290,47 @@ class HydrogenMigratorTest {
             sql.execute("EXEC sp_set_session_context N'sis_user_id', 999999, @read_only = 1");
             sql.execute("EXECUTE AS USER = 'sis_query' WITH NO REVERT");
             assertThat(strings(sql, "SELECT sis_id FROM reporting.students_v")).isEmpty();
+        }
+    }
+
+    @Test
+    void aDistrictMigratedByAnOrdinaryDatabaseOwnerLoginStillChainsViewsAndDeniesTables() throws SQLException {
+        String database = "district_owner_login";
+        String login = "hydrogen_migrator";
+        String password = "Migr8tor-Test-Pass";
+        createDatabase(database);
+        execute("master", "CREATE LOGIN " + login + " WITH PASSWORD = '" + password + "', CHECK_POLICY = OFF");
+        execute(database, "CREATE USER " + login + " FOR LOGIN " + login);
+        execute(database, "ALTER ROLE db_owner ADD MEMBER " + login);
+        TenantDescriptor tenant = new TenantDescriptor(
+                "district-owner-login", "Owner Login", Set.of("owner-login.test"), jdbcUrl(database), null,
+                login, password, null, null, TenantDescriptor.STATUS_ACTIVE);
+
+        // Not sa: a login that is only db_owner of this one database, as a district's migration login is.
+        MIGRATOR.migrateAllDistricts(List.of(tenant), 1);
+
+        assertThat(scalar(database, "SELECT CAST(is_read_committed_snapshot_on AS INT) FROM sys.databases "
+                + "WHERE database_id = DB_ID()")).isEqualTo(1);
+        try (Connection connection = DriverManager.getConnection(jdbcUrl(database), login, password);
+                Statement sql = connection.createStatement()) {
+            assertThat(strings(sql, "SELECT USER_NAME()")).containsExactly(login);
+            sql.execute("INSERT INTO dbo.districts (slug, name) VALUES (N'owner-login', N'Owner Login')");
+            sql.execute("INSERT INTO dbo.schools (district_id, name) SELECT id, N'Mine' FROM dbo.districts");
+            sql.execute("INSERT INTO dbo.schools (district_id, name) SELECT id, N'Theirs' FROM dbo.districts");
+            sql.execute("INSERT INTO dbo.users (email, display_name) VALUES (N't@owner.test', N'Teacher')");
+            sql.execute("INSERT INTO dbo.user_school_scopes (user_id, school_id) "
+                    + "SELECT u.id, s.id FROM dbo.users u CROSS JOIN dbo.schools s WHERE s.name = N'Mine'");
+            sql.execute("INSERT INTO dbo.students (school_id, sis_id, first_name, last_name) "
+                    + "SELECT id, CONCAT(N'OWN-', name), N'A', N'Student' FROM dbo.schools");
+            assertThat(strings(sql, "SELECT COUNT(*) FROM dbo.record_changes WHERE operation = 'INSERT' "
+                    + "AND column_name = N'sis_id'")).containsExactly("2");
+
+            sql.execute("DECLARE @uid BIGINT = (SELECT id FROM dbo.users); "
+                    + "EXEC sp_set_session_context N'sis_user_id', @uid, @read_only = 1");
+            sql.execute("EXECUTE AS USER = 'sis_query' WITH NO REVERT");
+
+            assertThat(strings(sql, "SELECT sis_id FROM reporting.students_v")).containsExactly("OWN-Mine");
+            assertThat(errorCode(sql, "SELECT * FROM dbo.students")).isEqualTo(PERMISSION_DENIED);
         }
     }
 
