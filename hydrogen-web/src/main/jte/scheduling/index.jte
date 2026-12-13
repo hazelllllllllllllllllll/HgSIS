@@ -13,11 +13,15 @@
 @param String currentPath
 @param List<Section> sections
 @param List<SchoolOption> viewableSchools
-@param List<SchoolOption> allSchools
+@param List<SchoolOption> hostSchools
+@param java.util.Map<Long, String> hostSending
 @param List<SchoolOption> editableSchools
 @param List<TermOption> terms
 @param List<BellPeriod> periods
-@param List<Course> courses
+@param List<TermOption> formTerms
+@param List<BellPeriod> formPeriods
+@param java.util.Map<Long, Long> periodSchools
+@param List<Course> formCourses
 @param Long selectedSchoolId
 @param Long selectedTermId
 @param String selectedPeriodCode
@@ -165,8 +169,8 @@
                         <label for="cs-host">Host building (cross-campus)</label>
                         <select id="cs-host" name="hostSchoolId">
                             <option value="">Same as offering school</option>
-                            @for (var school : allSchools)
-                                <option value="${school.id()}" selected="${form.is("hostSchoolId", Long.toString(school.id()))}">${school.name()}</option>
+                            @for (var school : hostSchools)
+                                <option value="${school.id()}" data-sending="${hostSending.get(school.id())}" selected="${form.is("hostSchoolId", Long.toString(school.id()))}">${school.name()}</option>
                             @endfor
                         </select>
                     </div>
@@ -174,8 +178,8 @@
                         <label for="cs-course">Course <span class="sx-req">(required)</span></label>
                         <select id="cs-course" name="courseId" required>
                             <option value="">Choose course</option>
-                            @for (var course : courses)
-                                <option value="${course.id()}" selected="${form.is("courseId", Long.toString(course.id()))}">${course.courseCode()} · ${course.title()}</option>
+                            @for (var course : formCourses)
+                                <option value="${course.id()}" data-school="${course.schoolId() == null ? "" : Long.toString(course.schoolId())}" selected="${form.is("courseId", Long.toString(course.id()))}">${course.courseCode()} · ${course.title()}</option>
                             @endfor
                         </select>
                     </div>
@@ -183,8 +187,8 @@
                         <label for="cs-term">Term</label>
                         <select id="cs-term" name="termId">
                             <option value="">Full school year</option>
-                            @for (var term : terms)
-                                <option value="${term.id()}" selected="${form.is("termId", Long.toString(term.id()))}">${term.name()}</option>
+                            @for (var term : formTerms)
+                                <option value="${term.id()}" data-school="${term.schoolId() == null ? "" : Long.toString(term.schoolId())}" selected="${form.is("termId", Long.toString(term.id()))}">${term.name()}</option>
                             @endfor
                         </select>
                     </div>
@@ -196,8 +200,8 @@
                         <label for="cs-period">Bell period</label>
                         <select id="cs-period" name="bellPeriodId">
                             <option value="">Unscheduled</option>
-                            @for (var period : periods)
-                                <option value="${period.id()}" selected="${form.is("bellPeriodId", Long.toString(period.id()))}">${period.code()} · ${period.name()} (${period.startsAt().toString()}–${period.endsAt().toString()})</option>
+                            @for (var period : formPeriods)
+                                <option value="${period.id()}" data-school="${String.valueOf(periodSchools.get(period.id()))}" selected="${form.is("bellPeriodId", Long.toString(period.id()))}">${period.code()} · ${period.name()} (${period.startsAt().toString()}–${period.endsAt().toString()})</option>
                             @endfor
                         </select>
                     </div>
@@ -217,6 +221,50 @@
                         <button type="submit" class="sx-button">Create Section</button>
                     </div>
                 </form>
+                <script nonce="${org.hydrogen.web.security.TemplateSecurity.cspNonce()}">
+                    (function () {
+                        // Offer only the chosen school's parts: hosts linked to the offering school, courses and
+                        // terms of the offering school or the district, periods of the building the section meets in.
+                        // The server checks the same rules on submit.
+                        var school = document.getElementById('cs-school');
+                        var host = document.getElementById('cs-host');
+                        if (!school || !host) {
+                            return;
+                        }
+                        function show(select, keep) {
+                            Array.prototype.forEach.call(select.options, function (option) {
+                                if (option.value === '') {
+                                    return;
+                                }
+                                var ok = keep(option);
+                                option.hidden = !ok;
+                                option.disabled = !ok;
+                                if (!ok && option.selected) {
+                                    select.value = '';
+                                }
+                            });
+                        }
+                        function refresh() {
+                            var offering = school.value;
+                            show(host, function (o) {
+                                return offering === '' || (o.getAttribute('data-sending') || '').split(' ').indexOf(offering) >= 0;
+                            });
+                            var meetsAt = host.value || offering;
+                            var ownOrDistrict = function (o) {
+                                var s = o.getAttribute('data-school') || '';
+                                return s === '' || offering === '' || s === offering;
+                            };
+                            show(document.getElementById('cs-course'), ownOrDistrict);
+                            show(document.getElementById('cs-term'), ownOrDistrict);
+                            show(document.getElementById('cs-period'), function (o) {
+                                return meetsAt === '' || o.getAttribute('data-school') === meetsAt;
+                            });
+                        }
+                        school.addEventListener('change', refresh);
+                        host.addEventListener('change', refresh);
+                        refresh();
+                    })();
+                </script>
             @endif
         </div>
     `,

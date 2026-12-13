@@ -481,6 +481,18 @@ public final class CourseSectionService {
                 .list();
     }
 
+    /** Host buildings each school may place sections at: active {@code school_program_links}, keyed by sending school. */
+    public java.util.Map<Long, Set<Long>> activeHostLinks(DataSource ds) {
+        java.util.Map<Long, Set<Long>> links = new java.util.LinkedHashMap<>();
+        JdbcClient.create(ds)
+                .sql("SELECT sending_school_id, host_school_id FROM dbo.school_program_links WHERE active = 1")
+                .query(rs -> {
+                    links.computeIfAbsent(rs.getLong("sending_school_id"), k -> new java.util.LinkedHashSet<>())
+                            .add(rs.getLong("host_school_id"));
+                });
+        return links;
+    }
+
     public Optional<Long> currentSchoolYearId(DataSource ds) {
         return JdbcClient.create(ds)
                 .sql("SELECT TOP (1) id FROM dbo.school_years ORDER BY is_current DESC, ends_on DESC, id DESC")

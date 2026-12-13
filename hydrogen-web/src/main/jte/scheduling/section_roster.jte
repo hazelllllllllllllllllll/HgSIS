@@ -1,7 +1,7 @@
 @import java.util.List
 @import java.util.Set
-@import org.hydrogen.domain.enrollment.StudentSummary
 @import org.hydrogen.domain.scheduling.RosterEntry
+@import org.hydrogen.domain.scheduling.SchedulableStudent
 @import org.hydrogen.domain.scheduling.Section
 @import org.hydrogen.web.students.FormState
 @param String districtName
@@ -12,7 +12,9 @@
 @param String rosterTsv
 @param Set<Long> viewableStudentIds
 @param boolean canManageRoster
-@param List<StudentSummary> eligibleStudents
+@param String studentQ
+@param List<SchedulableStudent> studentMatches
+@param boolean offerOverride
 @param String today
 @param String notice
 @param FormState form
@@ -25,7 +27,7 @@
     activeModule = "Scheduling",
     stepper = @`
         <a class="b3c-step" href="/scheduling">‹ Master schedule</a>
-        <span class="b3c-list-meta"><b class="b3c-num">${roster.size()}</b>@if(section.maxEnrollment() != null) / <b class="b3c-num">${section.maxEnrollment()}</b>@endif seats</span>
+        <span class="b3c-list-meta"><b class="b3c-num">${section.activeEnrollmentCount()}</b>@if(section.maxEnrollment() != null) / <b class="b3c-num">${section.maxEnrollment()}</b>@endif seats</span>
     `,
     tree = @`
         <ul class="b3c-tree-list">
@@ -56,7 +58,7 @@
                     </p>
                 </div>
                 <div class="b3c-flags">
-                    <span class="b3c-flag"><span class="b3c-dot" aria-hidden="true"></span><span class="b3c-num">${roster.size()}</span>@if(section.maxEnrollment() != null) of <span class="b3c-num">${section.maxEnrollment()}</span>@endif enrolled</span>
+                    <span class="b3c-flag"><span class="b3c-dot" aria-hidden="true"></span><span class="b3c-num">${section.activeEnrollmentCount()}</span>@if(section.maxEnrollment() != null) of <span class="b3c-num">${section.maxEnrollment()}</span>@endif enrolled</span>
                 </div>
             </section>
 
@@ -69,6 +71,7 @@
                 <button type="button" class="sx-button sx-button-quiet" data-copy-tsv>Copy TSV</button>
                 <a class="sx-button sx-button-quiet" href="/scheduling/sections/${section.id()}/export.csv">Export CSV</a>
             </div>
+            <label for="section-roster-tsv" class="b3c-sr-only">Roster as tab-separated text</label>
             <textarea id="section-roster-tsv" class="b3c-sr-only" readonly tabindex="-1" aria-hidden="true">${rosterTsv}</textarea>
 
             @if(roster.isEmpty())
@@ -107,11 +110,15 @@
                                     <td class="b3c-num">${entry.startDate().toString()}</td>
                                     @if(canManageRoster)
                                         <td>
-                                            <form method="post" action="/scheduling/sections/${section.id()}/schedules/${entry.scheduleId()}/drop" class="sx-inline">
-                                                @template.layout.csrf()
-                                                <input type="hidden" name="endDate" value="${today}">
-                                                <button type="submit" class="sx-button sx-button-quiet">Drop</button>
-                                            </form>
+                                            @if("dropped".equals(entry.status()) && entry.endDate() != null)
+                                                Leaves <span class="b3c-num">${entry.endDate().toString()}</span>
+                                            @else
+                                                <form method="post" action="/scheduling/sections/${section.id()}/schedules/${entry.scheduleId()}/drop" class="sx-inline">
+                                                    @template.layout.csrf()
+                                                    <input type="hidden" name="endDate" value="${today}">
+                                                    <button type="submit" class="sx-button sx-button-quiet">Drop</button>
+                                                </form>
+                                            @endif
                                         </td>
                                     @endif
                                 </tr>
@@ -126,16 +133,35 @@
                     <span>Enroll Student</span>
                     <span class="b3c-sec-meta">Checks seat capacity, period overlap, and cross-campus travel buffer</span>
                 </div>
+                @if(offerOverride)
+                    <form method="post" action="/scheduling/sections/${section.id()}/enroll" class="sx-form" aria-label="Confirm enrolling over capacity">
+                        @template.layout.csrf()
+                        <p class="sx-notice" role="alert">This section is full. Enrolling this student anyway puts the class over its seat limit, and the override is recorded under your name.</p>
+                        <input type="hidden" name="studentId" value="${form.v("studentId")}">
+                        <input type="hidden" name="startDate" value="${form.v("startDate")}">
+                        <input type="hidden" name="seatNumber" value="${form.v("seatNumber")}">
+                        <input type="hidden" name="overrideCapacity" value="1">
+                        <div class="sx-actions">
+                            <button type="submit" class="sx-button">Enroll anyway</button>
+                            <a class="sx-button sx-button-quiet" href="/scheduling/sections/${section.id()}">Cancel</a>
+                        </div>
+                    </form>
+                @endif
+                <form method="get" action="/scheduling/sections/${section.id()}#enroll-student" class="sx-search" role="search" aria-label="Find a student to enroll">
+                    <label for="er-q">Find student</label>
+                    <input id="er-q" type="search" name="studentQ" value="${studentQ}" autocomplete="off"
+                           placeholder="Last name, first name or student number"
+                           data-student-search="/scheduling/sections/${section.id()}/students">
+                    <button type="submit" class="sx-button sx-button-quiet">Search</button>
+                </form>
                 <form method="post" action="/scheduling/sections/${section.id()}/enroll" class="sx-form">
                     @template.layout.csrf()
                     <div class="sx-field">
                         <label for="er-student">Student <span class="sx-req">(required)</span></label>
-                        <select id="er-student" name="studentId" required>
-                            <option value="">Choose student</option>
-                            @for (var st : eligibleStudents)
-                                <option value="${st.id()}" selected="${form.is("studentId", Long.toString(st.id()))}">${st.displayName()} (${st.sisId()} · Grade ${st.gradeLevel() != null ? st.gradeLevel() : "?"})</option>
-                            @endfor
+                        <select id="er-student" name="studentId" required aria-describedby="er-student-hint">
+                            @template.scheduling.student_options(matches = studentMatches, q = studentQ, selectedId = form.v("studentId"))
                         </select>
+                        <span class="b3c-note" id="er-student-hint">Shows up to 20 matching students you may schedule.</span>
                     </div>
                     <div class="sx-field">
                         <label for="er-start">Start date <span class="sx-req">(required)</span></label>
@@ -156,13 +182,49 @@
                 var btn = document.querySelector('[data-copy-tsv]');
                 var src = document.getElementById('section-roster-tsv');
                 var status = document.getElementById('tsv-copy-status');
-                if (btn && src && navigator.clipboard) {
+                function say(text) {
+                    if (status) {
+                        status.textContent = text;
+                    }
+                }
+                function selectForManualCopy() {
+                    src.classList.remove('b3c-sr-only');
+                    src.removeAttribute('aria-hidden');
+                    src.removeAttribute('tabindex');
+                    src.focus();
+                    src.select();
+                    say('Press Ctrl+C (Cmd+C on a Mac) to copy the selected roster.');
+                }
+                if (btn && src) {
                     btn.addEventListener('click', function () {
-                        navigator.clipboard.writeText(src.value).then(function () {
-                            if (status) {
-                                status.textContent = 'Copied TSV to clipboard';
-                            }
-                        });
+                        if (navigator.clipboard && window.isSecureContext) {
+                            navigator.clipboard.writeText(src.value).then(function () {
+                                say('Copied TSV to clipboard');
+                            }, selectForManualCopy);
+                        } else {
+                            selectForManualCopy();
+                        }
+                    });
+                }
+
+                var search = document.querySelector('[data-student-search]');
+                var picker = document.getElementById('er-student');
+                if (search && picker && window.fetch) {
+                    var timer = null;
+                    var latest = 0;
+                    search.addEventListener('input', function () {
+                        clearTimeout(timer);
+                        timer = setTimeout(function () {
+                            var ticket = ++latest;
+                            var url = search.getAttribute('data-student-search') + '?q=' + encodeURIComponent(search.value);
+                            fetch(url, {credentials: 'same-origin', headers: {'Accept': 'text/html'}})
+                                .then(function (r) { return r.ok ? r.text() : null; })
+                                .then(function (html) {
+                                    if (html !== null && ticket === latest) {
+                                        picker.innerHTML = html;
+                                    }
+                                });
+                        }, 250);
                     });
                 }
             })();

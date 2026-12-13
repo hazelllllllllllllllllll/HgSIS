@@ -6,9 +6,12 @@ import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 import org.hydrogen.core.role.ConditionalOnHydrogenRole;
 import org.hydrogen.core.role.HydrogenRole;
 import org.hydrogen.domain.enrollment.Problem;
@@ -21,9 +24,11 @@ import org.hydrogen.domain.scheduling.BellScheduleService;
 import org.hydrogen.domain.scheduling.Course;
 import org.hydrogen.domain.scheduling.CourseSectionService;
 import org.hydrogen.domain.scheduling.EnrollStudentRequest;
-import org.hydrogen.domain.scheduling.RosterEntry;
+import org.hydrogen.domain.scheduling.RosterVisibility;
+import org.hydrogen.domain.scheduling.SchedulableStudent;
 import org.hydrogen.domain.scheduling.SchedulingScopeService;
 import org.hydrogen.domain.scheduling.SchedulingScopeService.SchoolScope;
+import org.hydrogen.domain.scheduling.ScopedRoster;
 import org.hydrogen.domain.scheduling.Section;
 import org.hydrogen.domain.scheduling.SectionInput;
 import org.hydrogen.domain.scheduling.StudentScheduleEntry;
@@ -48,11 +53,20 @@ import org.springframework.web.servlet.ModelAndView;
  * Web routes for the Master Schedule matrix ({@code /scheduling}), cross-campus section creation and
  * section rosters ({@code /scheduling/sections/**}), and the conflict-aware Student Schedule tab
  * ({@code /students/{id}/schedule/**}).
+ *
+ * <p>Scheduling pages never link host-building staff to a visiting student's profile: roster names link to
+ * the student's schedule only for viewers who may open that student in full, and the student tab itself is
+ * closed to them.
  */
 @Controller
 @ConditionalOnHydrogenRole(HydrogenRole.WEB)
 @AuditsStudentAccess(action = "scheduling")
 public class SchedulingController {
+
+    /** Most students the enroll picker's search returns. */
+    static final int STUDENT_SEARCH_LIMIT = 20;
+
+    private record ViewableSection(Section section, RosterVisibility visibility) {}
 
     private final SchedulingWeb web;
     private final BellScheduleService bellSchedules;
@@ -134,8 +148,9 @@ public class SchedulingController {
             problems.add(Problem.of("schoolYearId", "No school year is configured yet."));
         }
 
+        // The service checks the host link, and that the period, course and term belong to the right schools.
         ServiceResult<Long> result = problems.isEmpty()
-                ? courseSections.createSection(web.ds(), new SectionInput(
+                ? courseSections.createSection(web.ds(), actor, new SectionInput(
                         schoolYearId, termId, schoolId, hostSchoolId, courseId, sectionNumber,
                         bellPeriodId, rotationDayCode, room, maxEnrollment, true))
                 : ServiceResult.failed(problems);
@@ -154,15 +169,41 @@ public class SchedulingController {
     public ModelAndView sectionRoster(
             @PathVariable("sectionId") long sectionId,
             @RequestParam(name = "asOf", required = false) String asOf,
+            @RequestParam(name = "studentQ", required = false) String studentQ,
             @RequestParam(name = "notice", required = false) String notice,
             HttpServletRequest request,
             HttpServletResponse response) {
         web.noStore(response);
         long actor = SchedulingWeb.actor(request);
-        Section section = requireViewableSection(actor, sectionId);
+        ViewableSection viewable = requireViewableSection(actor, sectionId);
         LocalDate asOfDate = parseOptionalDate(asOf);
         return web.page("scheduling/section_roster",
-                sectionRosterModel(request, actor, section, asOfDate, notice, FormState.empty()));
+                sectionRosterModel(request, actor, viewable, asOfDate, studentQ, notice, FormState.empty(), false));
+    }
+
+    /**
+     * The enroll picker's search: students whose schedule the viewer may edit, matched and capped in SQL
+     * ({@value #STUDENT_SEARCH_LIMIT} at most), as {@code <option>} elements. Only master-schedule editors at
+     * the section's offering school may search.
+     */
+    @GetMapping("/scheduling/sections/{sectionId}/students")
+    @AuditsStudentAccess(action = "searched_schedulable_students")
+    public ModelAndView searchStudentsForSection(
+            @PathVariable("sectionId") long sectionId,
+            @RequestParam(name = "q", defaultValue = "") String q,
+            HttpServletRequest request,
+            HttpServletResponse response) {
+        web.noStore(response);
+        long actor = SchedulingWeb.actor(request);
+        Section section = requireViewableSection(actor, sectionId).section();
+        if (!schedulingScope.canEditMasterAtSchool(web.ds(), actor, section.schoolId())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        }
+        Map<String, Object> model = SchedulingWeb.model();
+        model.put("matches", schedulingScope.searchSchedulableStudents(web.ds(), actor, q, STUDENT_SEARCH_LIMIT));
+        model.put("q", q.trim());
+        model.put("selectedId", "");
+        return web.page("scheduling/student_options", model);
     }
 
     @GetMapping("/scheduling/sections/{sectionId}/export.csv")
@@ -174,15 +215,17 @@ public class SchedulingController {
             HttpServletResponse response) {
         web.noStore(response);
         long actor = SchedulingWeb.actor(request);
-        Section section = requireViewableSection(actor, sectionId);
+        ViewableSection viewable = requireViewableSection(actor, sectionId);
         LocalDate asOfDate = parseOptionalDate(asOf);
-        String csv = studentSchedules.exportRosterCsv(
-                web.rosterFor(actor, studentSchedules.sectionRoster(web.ds(), section.id(), asOfDate)));
+        ScopedRoster roster = studentSchedules.sectionRoster(
+                web.ds(), viewable.section().id(), asOfDate, viewable.visibility());
+        // UTF-8 byte-order mark so spreadsheet apps read accented names correctly
+        String csv = "﻿" + studentSchedules.exportRosterCsv(roster.rows());
         return ResponseEntity.ok()
                 .header(HttpHeaders.CACHE_CONTROL, "private, no-store")
                 .header(HttpHeaders.VARY, "Cookie")
                 .header(HttpHeaders.CONTENT_DISPOSITION,
-                        "attachment; filename=\"section-" + section.id() + "-roster.csv\"")
+                        "attachment; filename=\"section-" + viewable.section().id() + "-roster.csv\"")
                 .contentType(new MediaType("text", "csv", StandardCharsets.UTF_8))
                 .body(csv);
     }
@@ -196,28 +239,24 @@ public class SchedulingController {
             HttpServletResponse response) {
         web.noStore(response);
         long actor = SchedulingWeb.actor(request);
-        Section section = requireViewableSection(actor, sectionId);
-        if (!schedulingScope.canEditMasterAtSchool(web.ds(), actor, section.schoolId())) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN);
-        }
+        ViewableSection viewable = requireViewableSection(actor, sectionId);
+        Section section = viewable.section();
 
         List<Problem> problems = new ArrayList<>();
         long studentId = SchedulingWeb.requiredLong(form, "studentId", problems, "Choose a student to enroll.");
-        if (studentId > 0) {
-            web.requireEditableStudentSchedule(actor, studentId);
-        }
+        requireCanPlace(actor, section, studentId > 0 ? studentId : null);
         LocalDate startDate = SchedulingWeb.dateOrDefault(form, "startDate", LocalDate.now(), problems);
         String seatNumber = SchedulingWeb.fieldOrNull(form, "seatNumber");
 
         ServiceResult<Long> result = problems.isEmpty()
                 ? studentSchedules.enrollInSection(web.ds(), actor, new EnrollStudentRequest(
-                        studentId, section.id(), startDate, null, seatNumber))
+                        studentId, section.id(), startDate, null, seatNumber, overrideRequested(form)))
                 : ServiceResult.failed(problems);
         if (result.ok()) {
             return web.redirect("/scheduling/sections/" + section.id() + "?notice=student_enrolled");
         }
-        return web.refused("scheduling/section_roster",
-                sectionRosterModel(request, actor, section, null, null, FormState.of(form, result.problems())));
+        return web.refused("scheduling/section_roster", sectionRosterModel(
+                request, actor, viewable, null, null, null, FormState.of(form, result.problems()), isCapacityWarning(result)));
     }
 
     @PostMapping("/scheduling/sections/{sectionId}/schedules/{scheduleId}/drop")
@@ -230,10 +269,9 @@ public class SchedulingController {
             HttpServletResponse response) {
         web.noStore(response);
         long actor = SchedulingWeb.actor(request);
-        Section section = requireViewableSection(actor, sectionId);
-        if (!schedulingScope.canEditMasterAtSchool(web.ds(), actor, section.schoolId())) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN);
-        }
+        ViewableSection viewable = requireViewableSection(actor, sectionId);
+        Section section = viewable.section();
+        requireCanPlace(actor, section, null);
         StudentScheduleEntry entry = studentSchedules.findScheduleEntry(web.ds(), scheduleId)
                 .filter(e -> e.sectionId() == section.id())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
@@ -247,8 +285,8 @@ public class SchedulingController {
         if (result.ok()) {
             return web.redirect("/scheduling/sections/" + section.id() + "?notice=student_dropped");
         }
-        return web.refused("scheduling/section_roster",
-                sectionRosterModel(request, actor, section, null, null, FormState.of(form, result.problems())));
+        return web.refused("scheduling/section_roster", sectionRosterModel(
+                request, actor, viewable, null, null, null, FormState.of(form, result.problems()), false));
     }
 
     // ---- Student schedule tab (/students/{id}/schedule) ---------------------------------------------
@@ -265,7 +303,7 @@ public class SchedulingController {
         long actor = SchedulingWeb.actor(request);
         Student student = web.requireViewableStudentSchedule(actor, id);
         return web.page("scheduling/student_schedule",
-                studentScheduleModel(request, actor, student, q, notice, FormState.empty()));
+                studentScheduleModel(request, actor, student, q, notice, FormState.empty(), false));
     }
 
     @PostMapping("/students/{id}/schedule")
@@ -287,10 +325,7 @@ public class SchedulingController {
             if (target == null || !target.active()) {
                 problems.add(Problem.of("sectionId", "That section was not found or is inactive."));
             } else {
-                SchoolScope viewScope = schedulingScope.masterViewScope(web.ds(), actor);
-                if (!viewScope.allows(target.schoolId()) && !viewScope.allows(target.effectiveSchoolId())) {
-                    throw new ResponseStatusException(HttpStatus.FORBIDDEN);
-                }
+                requireCanPlace(actor, target, student.id());
             }
         }
         LocalDate startDate = SchedulingWeb.dateOrDefault(form, "startDate", LocalDate.now(), problems);
@@ -298,13 +333,13 @@ public class SchedulingController {
 
         ServiceResult<Long> result = problems.isEmpty()
                 ? studentSchedules.enrollInSection(web.ds(), actor, new EnrollStudentRequest(
-                        student.id(), sectionId, startDate, null, seatNumber))
+                        student.id(), sectionId, startDate, null, seatNumber, overrideRequested(form)))
                 : ServiceResult.failed(problems);
         if (result.ok()) {
             return web.redirect("/students/" + student.id() + "/schedule?notice=section_added" + qSuffix(q));
         }
-        return web.refused("scheduling/student_schedule",
-                studentScheduleModel(request, actor, student, q, null, FormState.of(form, result.problems())));
+        return web.refused("scheduling/student_schedule", studentScheduleModel(
+                request, actor, student, q, null, FormState.of(form, result.problems()), isCapacityWarning(result)));
     }
 
     @PostMapping("/students/{id}/schedule/{scheduleId}/drop")
@@ -332,19 +367,47 @@ public class SchedulingController {
             return web.redirect("/students/" + student.id() + "/schedule?notice=section_dropped" + qSuffix(q));
         }
         return web.refused("scheduling/student_schedule",
-                studentScheduleModel(request, actor, student, q, null, FormState.of(form, result.problems())));
+                studentScheduleModel(request, actor, student, q, null, FormState.of(form, result.problems()), false));
+    }
+
+    // ---- authorization ------------------------------------------------------------------------------
+
+    private ViewableSection requireViewableSection(long actor, long sectionId) {
+        Section section = courseSections.findSection(web.ds(), sectionId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+        RosterVisibility visibility = schedulingScope.rosterVisibility(web.ds(), actor, section)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.FORBIDDEN));
+        return new ViewableSection(section, visibility);
+    }
+
+    /**
+     * The one check for every route that places or removes a student in a section, whichever page it comes
+     * from: master-schedule edit rights at the section's <b>offering</b> school (host-building staff cannot
+     * place students into another school's section), plus edit rights on the student's own schedule.
+     */
+    private void requireCanPlace(long actor, Section section, Long studentId) {
+        if (!schedulingScope.canEditMasterAtSchool(web.ds(), actor, section.schoolId())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        }
+        if (studentId != null) {
+            web.requireEditableStudentSchedule(actor, studentId);
+        }
+    }
+
+    /**
+     * The confirmed capacity override. Every caller has already passed {@link #requireCanPlace}, so only
+     * master-schedule editors at the offering school can send it.
+     */
+    private static boolean overrideRequested(Map<String, String> form) {
+        return "1".equals(SchedulingWeb.field(form, "overrideCapacity"));
+    }
+
+    private static boolean isCapacityWarning(ServiceResult<?> result) {
+        return !result.ok() && result.problems().stream()
+                .allMatch(p -> StudentScheduleService.CAPACITY_FIELD.equals(p.field()));
     }
 
     // ---- view models --------------------------------------------------------------------------------
-
-    private Section requireViewableSection(long actor, long sectionId) {
-        Section section = courseSections.findSection(web.ds(), sectionId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
-        if (!schedulingScope.canViewSectionRoster(web.ds(), actor, section)) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN);
-        }
-        return section;
-    }
 
     private Map<String, Object> masterModel(
             HttpServletRequest request,
@@ -359,19 +422,55 @@ public class SchedulingController {
         Long yearId = courseSections.currentSchoolYearId(web.ds()).orElse(null);
         Set<Long> allowedSchools = viewScope.unrestricted() ? null : viewScope.schoolIds();
         List<SchoolOption> allActiveSchools = schools.active(web.ds());
+        Map<Long, SchoolOption> byId = allActiveSchools.stream()
+                .collect(Collectors.toMap(SchoolOption::id, s -> s, (a, b) -> a, LinkedHashMap::new));
         List<SchoolOption> viewableSchools = allActiveSchools.stream()
                 .filter(s -> viewScope.allows(s.id()))
                 .toList();
         SchoolScope editScope = schedulingScope.masterEditScope(web.ds(), actor);
         List<SchoolOption> editableSchools = allActiveSchools.stream()
                 .filter(s -> editScope.allows(s.id()))
+                .filter(s -> schoolId == null || s.id() == schoolId)
                 .toList();
 
         List<Section> sections = courseSections.listSections(
                 web.ds(), yearId, schoolId, termId, periodCode, dayCode, allowedSchools);
         List<TermOption> terms = courseSections.listTerms(web.ds(), yearId, schoolId);
         List<BellPeriod> periods = bellSchedules.listSchoolPeriods(web.ds(), schoolId, yearId);
-        List<Course> courses = courseSections.listCourses(web.ds(), schoolId, true);
+
+        // Create-section options, limited to the schools the form can choose (see the page script):
+        // courses and terms of the offering school or the district, periods of the building the section meets in.
+        Set<Long> offeringIds = editableSchools.stream().map(SchoolOption::id)
+                .collect(Collectors.toCollection(LinkedHashSet::new));
+        Map<Long, Set<Long>> links = courseSections.activeHostLinks(web.ds());
+        Map<Long, List<Long>> hostSenders = new LinkedHashMap<>();
+        for (long sending : offeringIds) {
+            for (long host : links.getOrDefault(sending, Set.of())) {
+                if (byId.containsKey(host)) {
+                    hostSenders.computeIfAbsent(host, k -> new ArrayList<>()).add(sending);
+                }
+            }
+        }
+        List<SchoolOption> hostSchools = hostSenders.keySet().stream().map(byId::get).toList();
+        Map<Long, String> hostSending = new LinkedHashMap<>();
+        hostSenders.forEach((host, senders) -> hostSending.put(host,
+                senders.stream().map(String::valueOf).collect(Collectors.joining(" "))));
+        Set<Long> meetingSchools = new LinkedHashSet<>(offeringIds);
+        meetingSchools.addAll(hostSenders.keySet());
+        List<BellPeriod> formPeriods = new ArrayList<>();
+        Map<Long, Long> periodSchools = new LinkedHashMap<>();
+        for (long school : meetingSchools) {
+            for (BellPeriod p : bellSchedules.listSchoolPeriods(web.ds(), school, yearId)) {
+                formPeriods.add(p);
+                periodSchools.put(p.id(), school);
+            }
+        }
+        List<Course> formCourses = courseSections.listCourses(web.ds(), schoolId, true).stream()
+                .filter(c -> c.schoolId() == null || offeringIds.contains(c.schoolId()))
+                .toList();
+        List<TermOption> formTerms = courseSections.listTerms(web.ds(), yearId, schoolId).stream()
+                .filter(t -> t.schoolId() == null || offeringIds.contains(t.schoolId()))
+                .toList();
 
         String selectedSchoolName = schoolId == null
                 ? "All schools"
@@ -388,11 +487,15 @@ public class SchedulingController {
         model.put("currentPath", "/scheduling");
         model.put("sections", sections);
         model.put("viewableSchools", viewableSchools);
-        model.put("allSchools", allActiveSchools);
+        model.put("hostSchools", hostSchools);
+        model.put("hostSending", hostSending);
         model.put("editableSchools", editableSchools);
         model.put("terms", terms);
         model.put("periods", periods);
-        model.put("courses", courses);
+        model.put("formTerms", formTerms);
+        model.put("formPeriods", formPeriods);
+        model.put("periodSchools", periodSchools);
+        model.put("formCourses", formCourses);
         model.put("selectedSchoolId", schoolId);
         model.put("selectedTermId", termId);
         model.put("selectedPeriodCode", periodCode == null ? "" : periodCode.trim());
@@ -406,25 +509,33 @@ public class SchedulingController {
     private Map<String, Object> sectionRosterModel(
             HttpServletRequest request,
             long actor,
-            Section section,
+            ViewableSection viewable,
             LocalDate asOfDate,
+            String studentQ,
             String notice,
-            FormState form) {
-        List<RosterEntry> fullRoster = studentSchedules.sectionRoster(web.ds(), section.id(), asOfDate);
-        List<RosterEntry> roster = web.rosterFor(actor, fullRoster);
-        String rosterTsv = studentSchedules.exportRosterTsv(roster);
+            FormState form,
+            boolean offerOverride) {
+        Section section = viewable.section();
+        // One query for the rows, which of them the viewer sees, and which in full.
+        ScopedRoster roster = studentSchedules.sectionRoster(web.ds(), section.id(), asOfDate, viewable.visibility());
         boolean canManageRoster = schedulingScope.canEditMasterAtSchool(web.ds(), actor, section.schoolId());
+        String cleanQ = studentQ == null ? "" : studentQ.trim();
+        List<SchedulableStudent> matches = canManageRoster && !cleanQ.isEmpty()
+                ? schedulingScope.searchSchedulableStudents(web.ds(), actor, cleanQ, STUDENT_SEARCH_LIMIT)
+                : List.of();
 
         Map<String, Object> model = SchedulingWeb.model();
         model.put("districtName", web.tenant().displayName());
         model.put("privacyBlurred", PrivacyBlurFilter.isBlurred(request));
         model.put("currentPath", "/scheduling/sections/" + section.id());
         model.put("section", section);
-        model.put("roster", roster);
-        model.put("rosterTsv", rosterTsv);
-        model.put("viewableStudentIds", web.viewableScheduleStudentIds(actor, fullRoster));
+        model.put("roster", roster.rows());
+        model.put("rosterTsv", studentSchedules.exportRosterTsv(roster.rows()));
+        model.put("viewableStudentIds", roster.fullViewStudentIds());
         model.put("canManageRoster", canManageRoster);
-        model.put("eligibleStudents", canManageRoster ? web.schedulableStudents(actor, section) : List.of());
+        model.put("studentQ", cleanQ);
+        model.put("studentMatches", matches);
+        model.put("offerOverride", offerOverride && canManageRoster);
         model.put("today", LocalDate.now().toString());
         model.put("notice", SchedulingWeb.noticeText(notice));
         model.put("form", form);
@@ -437,17 +548,24 @@ public class SchedulingController {
             Student student,
             String q,
             String notice,
-            FormState form) {
+            FormState form,
+            boolean offerOverride) {
         String cleanQ = q == null ? "" : q.trim();
         boolean canEdit = schedulingScope.canEditStudentSchedule(web.ds(), actor, student.id());
         Long yearId = courseSections.currentSchoolYearId(web.ds()).orElse(null);
         List<StudentScheduleEntry> activeSchedule = studentSchedules.studentSchedule(web.ds(), student.id(), null);
         List<StudentScheduleEntry> pastSchedule = studentSchedules.studentPastSchedule(web.ds(), student.id());
 
-        // Available sections offered by the student's home school (including cross-campus sections hosted elsewhere)
-        List<Section> availableSections = canEdit
-                ? courseSections.listSections(web.ds(), yearId, student.schoolId(), null, null, null, null)
-                : List.of();
+        // Sections offered or hosted at the student's home school, limited to offering schools the actor may
+        // place students into (the same rule the add route enforces).
+        List<Section> availableSections = List.of();
+        if (canEdit) {
+            SchoolScope editScope = schedulingScope.masterEditScope(web.ds(), actor);
+            availableSections = courseSections.listSections(web.ds(), yearId, student.schoolId(), null, null, null, null)
+                    .stream()
+                    .filter(s -> editScope.allows(s.schoolId()))
+                    .toList();
+        }
 
         Map<String, Object> model = SchedulingWeb.model();
         model.put("districtName", web.tenant().displayName());
@@ -459,6 +577,7 @@ public class SchedulingController {
         model.put("activeSchedule", activeSchedule);
         model.put("pastSchedule", pastSchedule);
         model.put("availableSections", availableSections);
+        model.put("offerOverride", offerOverride && canEdit);
         model.put("today", LocalDate.now().toString());
         model.put("notice", SchedulingWeb.noticeText(notice));
         model.put("form", form);

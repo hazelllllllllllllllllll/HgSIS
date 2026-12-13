@@ -6,10 +6,8 @@ import java.net.URI;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import javax.sql.DataSource;
 import org.hydrogen.core.role.ConditionalOnHydrogenRole;
 import org.hydrogen.core.role.HydrogenRole;
@@ -22,12 +20,9 @@ import org.hydrogen.domain.enrollment.SearchQuery;
 import org.hydrogen.domain.enrollment.Student;
 import org.hydrogen.domain.enrollment.StudentSearchService;
 import org.hydrogen.domain.enrollment.StudentService;
-import org.hydrogen.domain.enrollment.StudentSummary;
 import org.hydrogen.domain.roles.StudentScopeService;
 import org.hydrogen.domain.roles.StudentScopeService.ScopeFilter;
-import org.hydrogen.domain.scheduling.RosterEntry;
 import org.hydrogen.domain.scheduling.SchedulingScopeService;
-import org.hydrogen.domain.scheduling.Section;
 import org.hydrogen.web.audit.AccessLogInterceptor;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -121,42 +116,6 @@ public class SchedulingWeb {
             found = search.neighbors(ds(), query.withAllStatuses(), student.id(), filter);
         }
         return found.position() > 0 ? found : Neighbors.none();
-    }
-
-    /**
-     * Returns the subset of roster student IDs whose full home-school schedule {@code actor} is permitted
-     * to open. Host-building teachers and registrars viewing visiting students get no full-schedule links.
-     */
-    public Set<Long> viewableScheduleStudentIds(long actor, List<RosterEntry> roster) {
-        Set<Long> allowed = new LinkedHashSet<>();
-        for (RosterEntry entry : roster) {
-            if (schedulingScope.canViewStudentSchedule(ds(), actor, entry.studentId())) {
-                allowed.add(entry.studentId());
-            }
-        }
-        return allowed;
-    }
-
-    /**
-     * The roster as {@code actor} may see it across the cross-campus boundary: a visiting student's row keeps
-     * name, grade, home school and seat, but the student number is dropped unless the actor may open that
-     * student's own record.
-     */
-    public List<RosterEntry> rosterFor(long actor, List<RosterEntry> roster) {
-        Set<Long> viewable = viewableScheduleStudentIds(actor, roster);
-        return roster.stream()
-                .map(entry -> viewable.contains(entry.studentId()) ? entry : entry.withoutStudentNumber())
-                .toList();
-    }
-
-    public List<StudentSummary> schedulableStudents(long actor, Section section) {
-        if (!schedulingScope.canEditMasterAtSchool(ds(), actor, section.schoolId())) {
-            return List.of();
-        }
-        ScopeFilter filter = studentScope.viewFilter(ds(), actor);
-        return search.search(ds(), SearchQuery.parse(""), 200, 0, filter).rows().stream()
-                .filter(row -> schedulingScope.canEditStudentSchedule(ds(), actor, row.id()))
-                .toList();
     }
 
     public ModelAndView page(String view, Map<String, Object> model) {

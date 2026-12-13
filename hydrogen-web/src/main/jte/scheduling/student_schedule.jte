@@ -15,6 +15,7 @@
 @param List<StudentScheduleEntry> activeSchedule
 @param List<StudentScheduleEntry> pastSchedule
 @param List<Section> availableSections
+@param boolean offerOverride
 @param String today
 @param String notice
 @param FormState form
@@ -140,6 +141,20 @@
                     <span>Add Class Section</span>
                     <span class="b3c-sec-meta">Enforces period overlap, rotation days, and cross-campus travel buffers</span>
                 </div>
+                @if(offerOverride)
+                    <form method="post" action="/students/${student.id()}/schedule" class="sx-form" aria-label="Confirm adding over capacity">
+                        @template.layout.csrf()
+                        <p class="sx-notice" role="alert">This section is full. Adding the class anyway puts it over its seat limit, and the override is recorded under your name.</p>
+                        <input type="hidden" name="q" value="${q}">
+                        <input type="hidden" name="sectionId" value="${form.v("sectionId")}">
+                        <input type="hidden" name="startDate" value="${form.v("startDate")}">
+                        <input type="hidden" name="seatNumber" value="${form.v("seatNumber")}">
+                        <input type="hidden" name="overrideCapacity" value="1">
+                        <div class="sx-actions">
+                            <button type="submit" class="sx-button">Add anyway</button>
+                        </div>
+                    </form>
+                @endif
                 <form method="post" action="/students/${student.id()}/schedule" class="sx-form">
                     @template.layout.csrf()
                     <input type="hidden" name="q" value="${q}">

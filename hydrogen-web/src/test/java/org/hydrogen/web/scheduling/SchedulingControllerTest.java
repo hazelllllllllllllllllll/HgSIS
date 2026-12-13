@@ -226,6 +226,10 @@ class SchedulingControllerTest {
         assignRole(hostTeacherId, "teacher", careerCenterId);
         assignRole(otherRegistrarId, "registrar", otherSchoolId);
 
+        // Lakeshore High sends students to the County Career Center (hosted sections need this link)
+        execute("INSERT INTO dbo.school_program_links (sending_school_id, host_school_id, program_name) VALUES ("
+                + homeSchoolId + ", " + careerCenterId + ", N'Career Center CTE')");
+
         // Configure 15-minute cross-campus travel buffer between Lakeshore High and County Career Center
         BellScheduleService bells = new BellScheduleService();
         CourseSectionService cs = new CourseSectionService();
@@ -412,6 +416,7 @@ class SchedulingControllerTest {
                     .contains("/scheduling/sections/" + hostedWeldOkSectionId + "/export.csv")
                     // NEVER links visiting student to home-school /students/{id}/schedule or leaks home-school ALG-2 class!
                     .doesNotContain("/students/" + visitingStudentId + "/schedule")
+                    .doesNotContain("/students/" + visitingStudentId + "/record")
                     .doesNotContain("ALG-2")
                     .doesNotContain("9940281701");
 
@@ -429,6 +434,8 @@ class SchedulingControllerTest {
         assertThat(csvResp.statusCode()).isEqualTo(200);
         assertNoStoreHeaders(csvResp);
         assertThat(csvResp.headers().firstValue("Content-Type")).hasValueSatisfying(v -> assertThat(v).contains("text/csv"));
+        // UTF-8 byte-order mark so spreadsheet apps read accented names correctly
+        assertThat(csvResp.body()).startsWith("\uFEFFStudent ID,");
         assertThat(csvResp.body())
                 .contains(",\"Quillfeather, Maya\",11,Lakeshore High,W-4")
                 .contains(",\"'=SUM(1,2), Alex\",11,Lakeshore High,'-Seat9")
@@ -584,7 +591,16 @@ class SchedulingControllerTest {
         homeReg.signInWithOtp("home.reg@sched.test");
         HttpResponse<String> page = homeReg.get("/scheduling/sections/" + rosterSectionId);
         assertThat(page.statusCode()).isEqualTo(200);
-        assertThat(page.body()).contains("Enroll Student").contains("Rostertest");
+        assertThat(page.body()).contains("Enroll Student").doesNotContain("Rostertest");
+        // The student picker is a scoped search, not a list of every student
+        HttpResponse<String> found = homeReg.get("/scheduling/sections/" + rosterSectionId + "/students?q=Rostertest");
+        assertThat(found.statusCode()).isEqualTo(200);
+        assertNoStoreHeaders(found);
+        assertThat(found.body()).contains("value=\"" + robinId + "\"").contains("Rostertest, Robin");
+        assertThat(homeReg.get("/scheduling/sections/" + rosterSectionId + "?studentQ=Rostertest").body())
+                .contains("value=\"" + robinId + "\"");
+        // Copy TSV falls back to a selected textarea when the clipboard API is unavailable
+        assertThat(page.body()).contains("Press Ctrl+C");
         String csrf = extractCsrf(page.body());
 
         String enrollPath = "/scheduling/sections/" + rosterSectionId + "/enroll";
@@ -640,6 +656,276 @@ class SchedulingControllerTest {
             hits.addAll(bannedWordsIn("GET " + path, resp.body()));
         }
         assertThat(hits).as("banned trademark words").isEmpty();
+    }
+
+    // ---- review fixes --------------------------------------------------------------------------------
+
+    @Test
+    void uncappedSectionAcceptsEnrollmentsThroughBothEnrollRoutes() throws Exception {
+        long uncapped = courseSections.createSection(districtDs, new SectionInput(
+                schoolYearId, sem1TermId, homeSchoolId, null, bioCourseId, "UNCAP", null, null, "401", null, true)).value();
+        long first = enrolledStudent("LHS-4001", "Uma", "Uncapped", homeSchoolId);
+        long second = enrolledStudent("LHS-4002", "Ugo", "Uncapped", homeSchoolId);
+
+        Browser homeReg = new Browser("198.51.100.61");
+        homeReg.signInWithOtp("home.reg@sched.test");
+        String csrf = extractCsrf(homeReg.get("/scheduling/sections/" + uncapped).body());
+        assertThat(homeReg.post("/scheduling/sections/" + uncapped + "/enroll", Map.of(
+                "_csrf", csrf, "studentId", Long.toString(first), "startDate", "2026-09-02")).statusCode()).isEqualTo(303);
+        assertThat(homeReg.post("/students/" + second + "/schedule", Map.of(
+                "_csrf", csrf, "sectionId", Long.toString(uncapped), "startDate", "2026-09-02")).statusCode()).isEqualTo(303);
+    }
+
+    @Test
+    void sectionCreateRefusesUnlinkedHostAndForeignPeriodWith422() throws Exception {
+        Browser homeReg = new Browser("198.51.100.62");
+        homeReg.signInWithOtp("home.reg@sched.test");
+        String csrf = extractCsrf(homeReg.get("/scheduling").body());
+        Map<String, String> form = new LinkedHashMap<>();
+        form.put("_csrf", csrf);
+        form.put("schoolId", Long.toString(homeSchoolId));
+        form.put("courseId", Long.toString(weldCourseId));
+        form.put("sectionNumber", "LINK-X");
+
+        // North Middle has no program link from Lakeshore High
+        Map<String, String> unlinked = new LinkedHashMap<>(form);
+        unlinked.put("hostSchoolId", Long.toString(otherSchoolId));
+        HttpResponse<String> refused = homeReg.post("/scheduling/sections", unlinked);
+        assertThat(refused.statusCode()).isEqualTo(422);
+        assertThat(refused.body()).contains("no active program link");
+
+        // A hosted section meets on the host's bells, so a Lakeshore High period is refused
+        Map<String, String> foreignPeriod = new LinkedHashMap<>(form);
+        foreignPeriod.put("hostSchoolId", Long.toString(careerCenterId));
+        foreignPeriod.put("bellPeriodId", Long.toString(homeP1Id));
+        assertThat(homeReg.post("/scheduling/sections", foreignPeriod).statusCode()).isEqualTo(422);
+
+        // The create form offers only the chosen school's periods
+        HttpResponse<String> filtered = homeReg.get("/scheduling?schoolId=" + homeSchoolId);
+        assertThat(filtered.body()).contains("value=\"" + homeP1Id + "\"").doesNotContain("Middle Period 1");
+    }
+
+    @Test
+    void hostRegistrarCannotPlaceStudentsIntoAnotherSchoolsSectionFromTheStudentTab() throws Exception {
+        // This student's primary school is the Career Center, so its registrar may edit their schedule...
+        long centerStudent = enrolledStudent("CC-5001", "Casey", "Centerkid", careerCenterId);
+        Browser hostReg = new Browser("198.51.100.63");
+        hostReg.signInWithOtp("host.reg@sched.test");
+        HttpResponse<String> tab = hostReg.get("/students/" + centerStudent + "/schedule");
+        assertThat(tab.statusCode()).isEqualTo(200);
+        // ...but Lakeshore High offers the hosted Welding section, so it is neither offered nor accepted
+        assertThat(tab.body()).doesNotContain("CT-2");
+        HttpResponse<String> add = hostReg.post("/students/" + centerStudent + "/schedule", Map.of(
+                "_csrf", extractCsrf(tab.body()),
+                "sectionId", Long.toString(hostedWeldOkSectionId),
+                "startDate", "2026-09-02"));
+        assertThat(add.statusCode()).isEqualTo(403);
+        assertThat(queryLong("SELECT COUNT(*) FROM dbo.student_schedules WHERE student_id = " + centerStudent)).isZero();
+    }
+
+    @Test
+    void counselorSeesTheHostedSectionButNoUnrelatedNamesOnItsRoster() throws Exception {
+        execute("INSERT INTO dbo.users (email, display_name) VALUES (N'counselor@sched.test', N'Cam Counselor')");
+        long counselorId = queryLong("SELECT id FROM dbo.users WHERE email = N'counselor@sched.test'");
+        assignRole(counselorId, "counselor", homeSchoolId);
+        Browser counselor = new Browser("198.51.100.64");
+        counselor.signInWithOtp("counselor@sched.test");
+
+        HttpResponse<String> roster = counselor.get("/scheduling/sections/" + hostedWeldOkSectionId);
+        // Documented choice: the section opens (200) but shows only students the scope service resolves
+        // for the counselor, which is nobody until caseloads exist.
+        assertThat(roster.statusCode()).isEqualTo(200);
+        assertThat(roster.body())
+                .doesNotContain("Quillfeather")
+                .doesNotContain("SUM(1,2)")
+                .contains("No students are currently enrolled");
+        HttpResponse<String> csv = counselor.get("/scheduling/sections/" + hostedWeldOkSectionId + "/export.csv");
+        assertThat(csv.statusCode()).isEqualTo(200);
+        assertThat(csv.body()).doesNotContain("Quillfeather");
+    }
+
+    @Test
+    void fullSectionAsksEditorsToConfirmAnOverrideAndRecordsIt() throws Exception {
+        long full = courseSections.createSection(districtDs, new SectionInput(
+                schoolYearId, sem1TermId, homeSchoolId, null, bioCourseId, "FULL-1", null, null, "402", 1, true)).value();
+        long seated = enrolledStudent("LHS-6001", "Sam", "Seated", homeSchoolId);
+        long extra = enrolledStudent("LHS-6002", "Eve", "Extra", homeSchoolId);
+        studentSchedules.enrollInSection(districtDs, homeRegistrarId,
+                new EnrollStudentRequest(seated, full, LocalDate.of(2026, 9, 1), null, null));
+
+        Browser homeReg = new Browser("198.51.100.65");
+        homeReg.signInWithOtp("home.reg@sched.test");
+        String csrf = extractCsrf(homeReg.get("/scheduling/sections/" + full).body());
+        Map<String, String> enroll = new LinkedHashMap<>();
+        enroll.put("_csrf", csrf);
+        enroll.put("studentId", Long.toString(extra));
+        enroll.put("startDate", "2026-09-02");
+        HttpResponse<String> warned = homeReg.post("/scheduling/sections/" + full + "/enroll", enroll);
+        assertThat(warned.statusCode()).isEqualTo(422);
+        assertThat(warned.body())
+                .contains("This section is full")
+                .contains("name=\"overrideCapacity\"")
+                .contains("Enroll anyway");
+        assertThat(queryLong("SELECT COUNT(*) FROM dbo.student_schedules WHERE student_id = " + extra)).isZero();
+
+        enroll.put("overrideCapacity", "1");
+        assertThat(homeReg.post("/scheduling/sections/" + full + "/enroll", enroll).statusCode()).isEqualTo(303);
+        long scheduleId = queryLong("SELECT id FROM dbo.student_schedules WHERE student_id = " + extra);
+        assertThat(queryString("SELECT CONCAT(new_value, '@', actor_user_id) FROM dbo.record_changes "
+                + "WHERE table_name = N'student_schedules' AND record_id = " + scheduleId
+                + " AND column_name = N'capacity_override'"))
+                .contains("1 of 1")
+                .endsWith("@" + homeRegistrarId);
+    }
+
+    @Test
+    void rosterGetIssuesTheSameNumberOfQueriesFor30And300RowsAndSearchIsCappedAndAudited() throws Exception {
+        execute("INSERT INTO dbo.schools (district_id, name) VALUES (" + districtId + ", N'Roster Load High')");
+        long loadSchool = queryLong("SELECT id FROM dbo.schools WHERE name = N'Roster Load High'");
+        execute("INSERT INTO dbo.users (email, display_name) VALUES (N'load.reg@sched.test', N'Lee LoadReg')");
+        long loadRegId = queryLong("SELECT id FROM dbo.users WHERE email = N'load.reg@sched.test'");
+        assignRole(loadRegId, "registrar", loadSchool);
+        long small = courseSections.createSection(districtDs, new SectionInput(
+                schoolYearId, null, loadSchool, null, bioCourseId, "LOAD-30", null, null, null, null, true)).value();
+        long large = courseSections.createSection(districtDs, new SectionInput(
+                schoolYearId, null, loadSchool, null, bioCourseId, "LOAD-300", null, null, null, null, true)).value();
+        seedRoster(loadSchool, small, "L30-", 30);
+        seedRoster(loadSchool, large, "L300-", 300);
+
+        Browser loadReg = new Browser("198.51.100.66");
+        loadReg.signInWithOtp("load.reg@sched.test");
+        // Warm up templates and caches
+        assertThat(loadReg.get("/scheduling/sections/" + small).statusCode()).isEqualTo(200);
+        assertThat(loadReg.get("/scheduling/sections/" + large).statusCode()).isEqualTo(200);
+
+        int smallQueries = countRequestStatements(() -> loadReg.get("/scheduling/sections/" + small));
+        int largeQueries = countRequestStatements(() -> loadReg.get("/scheduling/sections/" + large));
+        assertThat(largeQueries).as("statements for a 300-row roster vs a 30-row roster").isEqualTo(smallQueries);
+        assertThat(smallQueries).isPositive().isLessThan(25);
+
+        HttpResponse<String> largePage = loadReg.get("/scheduling/sections/" + large);
+        assertThat(countOccurrences(largePage.body(), "<tr>")).isEqualTo(301); // header + 300 seats
+        System.out.println("ROSTER_TIMING rows=30 statements=" + smallQueries + " medianMs=" + medianMillis(loadReg, small));
+        System.out.println("ROSTER_TIMING rows=300 statements=" + largeQueries + " medianMs=" + medianMillis(loadReg, large));
+
+        HttpResponse<String> search = loadReg.get("/scheduling/sections/" + small + "/students?q=Load");
+        assertThat(search.statusCode()).isEqualTo(200);
+        assertThat(Pattern.compile("<option value=\"\\d+\"").matcher(search.body()).results().count()).isEqualTo(20L);
+        String searchPath = "/scheduling/sections/" + small + "/students";
+        Awaitility.await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> assertThat(accessActions(searchPath))
+                .contains("searched_schedulable_students|200|" + loadRegId));
+        // Staff without edit rights at the offering school get no search
+        Browser hostReg = new Browser("198.51.100.67");
+        hostReg.signInWithOtp("host.reg@sched.test");
+        assertThat(hostReg.get(searchPath + "?q=Load").statusCode()).isEqualTo(403);
+    }
+
+    private static void seedRoster(long schoolId, long sectionId, String prefix, int count) throws SQLException {
+        execute("""
+                WITH n AS (SELECT TOP (%d) ROW_NUMBER() OVER (ORDER BY (SELECT NULL)) AS i FROM sys.all_objects)
+                INSERT INTO dbo.students (school_id, sis_id, first_name, last_name, grade_level, status)
+                SELECT %d, CONCAT(N'%s', i), N'Pat', CONCAT(N'Loadtest', RIGHT(CONCAT(N'0000', i), 4), N'%s'), N'10', N'active' FROM n;
+                INSERT INTO dbo.enrollments (student_id, school_id, school_year_id, grade_level, start_date, status, is_primary, enrollment_role, fte)
+                SELECT id, %d, %d, N'10', '2026-08-25', N'active', 1, N'home', 1.00 FROM dbo.students WHERE sis_id LIKE N'%s%%';
+                INSERT INTO dbo.student_schedules (student_id, section_id, start_date, status)
+                SELECT id, %d, '2026-09-01', N'active' FROM dbo.students WHERE sis_id LIKE N'%s%%';
+                """.formatted(count, schoolId, prefix, prefix, schoolId, schoolYearId, prefix, sectionId, prefix));
+    }
+
+    private int countRequestStatements(ThrowingRequest request) throws Exception {
+        CountingDataSources.reset();
+        CountingDataSources.enabled = true;
+        try {
+            assertThat(request.send().statusCode()).isEqualTo(200);
+        } finally {
+            CountingDataSources.enabled = false;
+        }
+        return CountingDataSources.requestStatements();
+    }
+
+    private long medianMillis(Browser browser, long sectionId) throws Exception {
+        List<Long> samples = new ArrayList<>();
+        for (int i = 0; i < 7; i++) {
+            long t0 = System.nanoTime();
+            assertThat(browser.get("/scheduling/sections/" + sectionId).statusCode()).isEqualTo(200);
+            samples.add((System.nanoTime() - t0) / 1_000_000);
+        }
+        samples.sort(null);
+        return samples.get(samples.size() / 2);
+    }
+
+    private static int countOccurrences(String text, String needle) {
+        int count = 0;
+        for (int i = text.indexOf(needle); i >= 0; i = text.indexOf(needle, i + needle.length())) {
+            count++;
+        }
+        return count;
+    }
+
+    private static long enrolledStudent(String sisId, String first, String last, long schoolId) throws SQLException {
+        execute("INSERT INTO dbo.students (school_id, sis_id, first_name, last_name, grade_level, status) VALUES ("
+                + schoolId + ", N'" + sisId + "', N'" + first + "', N'" + last + "', N'10', N'active')");
+        long id = queryLong("SELECT id FROM dbo.students WHERE sis_id = N'" + sisId + "'");
+        execute("INSERT INTO dbo.enrollments (student_id, school_id, school_year_id, grade_level, start_date, status, is_primary, enrollment_role, fte) VALUES ("
+                + id + ", " + schoolId + ", " + schoolYearId + ", N'10', '2026-08-25', N'active', 1, N'home', 1.00)");
+        return id;
+    }
+
+    @FunctionalInterface
+    private interface ThrowingRequest {
+        HttpResponse<String> send() throws Exception;
+    }
+
+    /**
+     * Wraps the district pool so a test can count the JDBC statements one request prepares. Only statements
+     * prepared on Tomcat request threads ({@code http-nio-*}) count, so background writers do not add noise.
+     * One wrapper per pool keeps Spring's connection-per-transaction binding intact.
+     */
+    static final class CountingDataSources {
+        static volatile boolean enabled;
+        private static final Map<String, java.util.concurrent.atomic.AtomicInteger> PER_THREAD = new ConcurrentHashMap<>();
+        private static final Map<DataSource, DataSource> WRAPPERS = java.util.Collections.synchronizedMap(new java.util.IdentityHashMap<>());
+
+        static void reset() {
+            PER_THREAD.clear();
+        }
+
+        static int requestStatements() {
+            return PER_THREAD.entrySet().stream()
+                    .filter(e -> e.getKey().startsWith("http-nio"))
+                    .mapToInt(e -> e.getValue().get())
+                    .sum();
+        }
+
+        static DataSource wrap(DataSource target) {
+            return WRAPPERS.computeIfAbsent(target, t -> (DataSource) java.lang.reflect.Proxy.newProxyInstance(
+                    DataSource.class.getClassLoader(), new Class<?>[] {DataSource.class}, (proxy, method, args) -> {
+                        Object result = invoke(t, method, args);
+                        return result instanceof Connection c && method.getName().equals("getConnection")
+                                ? countingConnection(c)
+                                : result;
+                    }));
+        }
+
+        private static Connection countingConnection(Connection target) {
+            return (Connection) java.lang.reflect.Proxy.newProxyInstance(
+                    Connection.class.getClassLoader(), new Class<?>[] {Connection.class}, (proxy, method, args) -> {
+                        String name = method.getName();
+                        if (enabled && (name.equals("prepareStatement") || name.equals("createStatement") || name.equals("prepareCall"))) {
+                            PER_THREAD.computeIfAbsent(Thread.currentThread().getName(),
+                                    k -> new java.util.concurrent.atomic.AtomicInteger()).incrementAndGet();
+                        }
+                        return invoke(target, method, args);
+                    });
+        }
+
+        private static Object invoke(Object target, java.lang.reflect.Method method, Object[] args) throws Throwable {
+            try {
+                return method.invoke(target, args);
+            } catch (java.lang.reflect.InvocationTargetException e) {
+                throw e.getCause();
+            }
+        }
     }
 
     // ---- helpers -----------------------------------------------------------------------------------
@@ -832,7 +1118,11 @@ class SchedulingControllerTest {
 
         @Bean(destroyMethod = "close")
         TenantPoolManager tenantPoolManager() {
-            return new TenantPoolManager(16, 4);
+            // A spy whose district pool counts statements, for the roster query-count test
+            TenantPoolManager pools = org.mockito.Mockito.spy(new TenantPoolManager(16, 4));
+            org.mockito.Mockito.doAnswer(inv -> CountingDataSources.wrap((DataSource) inv.callRealMethod()))
+                    .when(pools).primaryFor(org.mockito.ArgumentMatchers.any());
+            return pools;
         }
 
         @Bean
