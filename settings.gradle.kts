@@ -5,6 +5,7 @@ include(
     "hydrogen-spi",
     "hydrogen-documents",
     "hydrogen-state-mi",
+    "hydrogen-cepi-mi",
     "hydrogen-db",
     "hydrogen-domain",
     "hydrogen-worker",
