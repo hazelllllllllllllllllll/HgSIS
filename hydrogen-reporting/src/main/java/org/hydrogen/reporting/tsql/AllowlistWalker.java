@@ -33,15 +33,19 @@ final class AllowlistWalker extends TsqlSelectParserBaseVisitor<Void> {
     static final Set<String> FORBIDDEN_FUNCTIONS = Set.of(
             "suser_name", "suser_sname", "suser_id", "suser_sid", "original_login", "user_name", "user_id",
             "system_user", "session_user", "current_user", "user",
-            "host_name", "host_id", "app_name", "db_name", "db_id", "serverproperty",
+            "host_name", "host_id", "app_name", "db_name", "db_id", "original_db_name", "database_principal_id",
+            "serverproperty", "publishingservername", "is_objectsigned",
             "has_perms_by_name", "has_dbaccess", "permissions", "session_context", "context_info",
             "is_member", "is_rolemember", "is_srvrolemember", "pwdcompare", "pwdencrypt",
             "object_id", "object_name", "object_schema_name", "object_definition", "schema_id", "schema_name",
-            "col_name", "col_length", "type_id", "type_name", "file_id", "file_idex", "file_name",
+            "col_name", "col_length", "index_col", "stats_date", "type_id", "type_name",
+            "file_id", "file_idex", "file_name",
             "filegroup_id", "filegroup_name", "ident_current", "ident_incr", "ident_seed",
             "certencoded", "certprivatekey", "cert_id", "asymkey_id", "symkey_id", "key_id", "key_guid", "key_name",
-            "current_request_id", "current_transaction_id", "eventdata", "applock_mode", "applock_test",
-            "get_filestream_transaction_context");
+            "current_request_id", "current_transaction_id", "xact_state", "min_active_rowversion",
+            "eventdata", "applock_mode", "applock_test", "get_filestream_transaction_context",
+            "openrowset", "openquery", "opendatasource", "openxml",
+            "freetexttable", "containstable", "changetable");
 
     private static final List<String> FORBIDDEN_FUNCTION_PREFIXES =
             List.of("sp_", "xp_", "fn_", "dm_", "encryptby", "decryptby", "signby", "verifysignedby");

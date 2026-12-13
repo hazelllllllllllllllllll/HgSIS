@@ -5,10 +5,9 @@ plugins {
 val antlrVersion = "4.13.2"
 
 dependencies {
-    // The sis_query contract only: SisQueryRunner and TenantDescriptor. ReportingBoundaryArchitectureTest
-    // fails the build if anything here reaches for TenantPoolManager, a Hikari pool, or DriverManager.
+    // Pure reporting boundary: no dependency on hydrogen-db (HikariCP, TenantPoolManager, mssql-jdbc)
+    // or hydrogen-domain. Execution is injected strictly via ReportingQueryExecutor (backed by sis_query).
     api(project(":hydrogen-core"))
-    implementation(project(":hydrogen-db"))
 
     antlr("org.antlr:antlr4:$antlrVersion")
     implementation("org.antlr:antlr4-runtime:$antlrVersion")

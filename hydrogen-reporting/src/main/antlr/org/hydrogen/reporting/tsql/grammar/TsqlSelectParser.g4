@@ -192,7 +192,8 @@ valueExpression
 
 primary
     : literal                                                                       # literalPrimary
-    | CASE expression? (WHEN expression THEN expression)+ (ELSE expression)? END     # caseExpression
+    | CASE (WHEN expression THEN expression)+ (ELSE expression)? END                # searchedCaseExpression
+    | CASE expression (WHEN expression THEN expression)+ (ELSE expression)? END     # simpleCaseExpression
     | (CAST | TRY_CAST) LPAREN expression AS dataType RPAREN                        # castExpression
     | functionCall                                                                  # functionCallPrimary
     | LPAREN subquery RPAREN                                                        # scalarSubquery

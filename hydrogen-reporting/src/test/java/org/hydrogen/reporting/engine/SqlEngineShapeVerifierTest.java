@@ -143,4 +143,14 @@ class SqlEngineShapeVerifierTest {
         assertThat(result.ok()).isTrue();
         assertThat(result.columns()).containsExactly(new ResultColumn("a", "int"));
     }
+
+    @Test
+    void nullDescribeResultFailsClosedAsVerifierUnavailable() {
+        SqlEngineShapeVerifier verifier = new SqlEngineShapeVerifier(new FakeReportingQueryExecutor((sql, params) -> null));
+
+        ShapeVerification result = verifier.verify(validator.validate("SELECT a FROM reporting.x"));
+
+        assertThat(result.ok()).isFalse();
+        assertThat(result.failure()).isEqualTo(ShapeFailure.VERIFIER_UNAVAILABLE);
+    }
 }

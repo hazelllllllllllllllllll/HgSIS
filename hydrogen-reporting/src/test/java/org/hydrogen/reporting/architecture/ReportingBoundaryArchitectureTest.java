@@ -26,17 +26,18 @@ class ReportingBoundaryArchitectureTest {
                 .resideInAPackage("org.hydrogen.reporting..")
                 .should()
                 .dependOnClassesThat()
-                .haveFullyQualifiedName("org.hydrogen.db.tenancy.TenantPoolManager")
-                .orShould()
-                .dependOnClassesThat()
-                .haveFullyQualifiedName("com.zaxxer.hikari.HikariDataSource")
-                .orShould()
-                .dependOnClassesThat()
-                .haveFullyQualifiedName("java.sql.DriverManager")
-                .orShould()
-                .dependOnClassesThat()
-                .resideInAPackage("org.hydrogen.domain..")
-                .because("reporting reaches SQL Server only through the sis_query contract");
+                .resideInAnyPackage(
+                        "org.hydrogen.db.tenancy..",
+                        "org.hydrogen.db.ops..",
+                        "org.hydrogen.db.migration..",
+                        "com.zaxxer.hikari..",
+                        "java.sql..",
+                        "javax.sql..",
+                        "org.hydrogen.domain..",
+                        "com.fasterxml.jackson..",
+                        "jakarta.persistence..",
+                        "org.hibernate..")
+                .because("reporting reaches SQL Server only through the sis_query ReportingQueryExecutor contract");
     }
 
     @Test

@@ -54,6 +54,10 @@ public final class SqlEngineShapeVerifier {
             return ShapeVerification.failed(ShapeFailure.VERIFIER_UNAVAILABLE,
                     "SQL Server could not check the query: " + e.getMessage());
         }
+        if (described == null || described.rows() == null) {
+            return ShapeVerification.failed(ShapeFailure.VERIFIER_UNAVAILABLE,
+                    "SQL Server describe executor returned no result.");
+        }
 
         List<ResultColumn> visible = new ArrayList<>();
         for (Map<String, Object> row : described.rows()) {

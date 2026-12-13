@@ -136,4 +136,23 @@ class TsqlAllowlistValidatorTest {
         assertThat(result.valid()).isFalse();
         assertThat(result.errorCode()).isEqualTo(ErrorCode.QUERY_TOO_COMPLEX);
     }
+
+    @Test
+    void dosPayloadsRejectInMilliseconds() {
+        String unclosedComments = "SELECT 1 " + "/*".repeat(20_000);
+        String deepComments = "/*".repeat(5_000) + "*/".repeat(5_000) + " SELECT 1";
+        String deepCase = "SELECT " + "CASE WHEN 1=1 THEN ".repeat(1_000) + "1" + " END".repeat(1_000);
+        String unaryChain = "SELECT " + "+".repeat(20_000) + "1";
+
+        long start = System.nanoTime();
+        assertThat(validator.validate(unclosedComments).errorCode()).isEqualTo(ErrorCode.QUERY_TOO_COMPLEX);
+        assertThat(validator.validate(deepComments).errorCode()).isEqualTo(ErrorCode.QUERY_TOO_COMPLEX);
+        assertThat(validator.validate(deepCase).errorCode()).isEqualTo(ErrorCode.QUERY_TOO_COMPLEX);
+        assertThat(validator.validate(unaryChain).errorCode()).isEqualTo(ErrorCode.QUERY_TOO_COMPLEX);
+        assertThat(validator.validate("SELECT 1 /* unclosed").errorCode()).isEqualTo(ErrorCode.SYNTAX_ERROR);
+        assertThat(validator.validate("SELECT 1) FROM reporting.students").errorCode()).isEqualTo(ErrorCode.SYNTAX_ERROR);
+        long elapsedMs = (System.nanoTime() - start) / 1_000_000;
+
+        assertThat(elapsedMs).as("all DoS vectors combined must reject quickly").isLessThan(1_000);
+    }
 }

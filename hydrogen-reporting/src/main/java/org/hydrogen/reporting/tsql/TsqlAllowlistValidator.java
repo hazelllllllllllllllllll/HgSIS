@@ -46,6 +46,18 @@ public final class TsqlAllowlistValidator {
     /** Deepest parenthesis nesting accepted; deeper queries could exhaust the parser's stack. */
     public static final int MAX_NESTING = 128;
 
+    /** Deepest nested block comment accepted ({@code /* /* ... *\/ *\/}). */
+    public static final int MAX_COMMENT_NESTING = 64;
+
+    /** Deepest nested {@code CASE ... END} accepted without exhausting parser prediction. */
+    public static final int MAX_CASE_NESTING = 32;
+
+    /** Longest run of consecutive unary prefix operators ({@code +}, {@code -}, {@code ~}, {@code NOT}). */
+    public static final int MAX_UNARY_CHAIN = 16;
+
+    /** Maximum number of non-whitespace/non-comment tokens accepted in a single query. */
+    public static final int MAX_TOKENS = 10_000;
+
     /** Statement keywords the grammar never accepts, reported by name. {@code INTO} is reported apart. */
     private static final Set<Integer> FORBIDDEN_KEYWORDS = Set.of(
             ALTER, BACKUP, BEGIN, BREAK, BULK, CHECKPOINT, CLOSE, COMMIT, CONTINUE, CREATE, CURSOR, DBCC,
@@ -87,6 +99,7 @@ public final class TsqlAllowlistValidator {
     }
 
     private static ValidationResult check(String sql, ValidationPolicy policy) {
+        checkBlockComments(sql);
         CodePointCharStream input = CharStreams.fromString(sql);
         TsqlSelectLexer lexer = new TsqlSelectLexer(input);
         lexer.removeErrorListeners();
@@ -148,24 +161,129 @@ public final class TsqlAllowlistValidator {
         }
     }
 
+    /**
+     * Linear {@code O(N)} pre-lex scan ensuring nested {@code /* ... *\/} block comments are bounded
+     * in depth and properly terminated before ANTLR lexes the input.
+     */
+    private static void checkBlockComments(String sql) {
+        int len = sql.length();
+        int i = 0;
+        int commentDepth = 0;
+        while (i < len) {
+            char c = sql.charAt(i);
+            if (commentDepth > 0) {
+                if (c == '/' && i + 1 < len && sql.charAt(i + 1) == '*') {
+                    commentDepth++;
+                    if (commentDepth > MAX_COMMENT_NESTING) {
+                        throw new Rejection(ErrorCode.QUERY_TOO_COMPLEX,
+                                "Query nests block comments deeper than " + MAX_COMMENT_NESTING + " levels.");
+                    }
+                    i += 2;
+                } else if (c == '*' && i + 1 < len && sql.charAt(i + 1) == '/') {
+                    commentDepth--;
+                    i += 2;
+                } else {
+                    i++;
+                }
+                continue;
+            }
+            if (c == '/' && i + 1 < len && sql.charAt(i + 1) == '*') {
+                commentDepth = 1;
+                i += 2;
+            } else if (c == '-' && i + 1 < len && sql.charAt(i + 1) == '-') {
+                i += 2;
+                while (i < len && sql.charAt(i) != '\n' && sql.charAt(i) != '\r') {
+                    i++;
+                }
+            } else if (c == '\'') {
+                i++;
+                while (i < len) {
+                    if (sql.charAt(i) == '\'') {
+                        if (i + 1 < len && sql.charAt(i + 1) == '\'') {
+                            i += 2;
+                        } else {
+                            i++;
+                            break;
+                        }
+                    } else {
+                        i++;
+                    }
+                }
+            } else if (c == '[') {
+                i++;
+                while (i < len) {
+                    if (sql.charAt(i) == ']') {
+                        if (i + 1 < len && sql.charAt(i + 1) == ']') {
+                            i += 2;
+                        } else {
+                            i++;
+                            break;
+                        }
+                    } else {
+                        i++;
+                    }
+                }
+            } else if (c == '"') {
+                i++;
+                while (i < len) {
+                    if (sql.charAt(i) == '"') {
+                        if (i + 1 < len && sql.charAt(i + 1) == '"') {
+                            i += 2;
+                        } else {
+                            i++;
+                            break;
+                        }
+                    } else {
+                        i++;
+                    }
+                }
+            } else {
+                i++;
+            }
+        }
+        if (commentDepth > 0) {
+            throw new Rejection(ErrorCode.SYNTAX_ERROR, "Invalid SQL syntax: unterminated /* comment.");
+        }
+    }
+
     /** Checks every code token in source order; the first offending one decides the error. */
     private static void scanTokens(List<Token> code) {
+        if (code.size() > MAX_TOKENS) {
+            throw new Rejection(ErrorCode.QUERY_TOO_COMPLEX,
+                    "Query contains more than " + MAX_TOKENS + " tokens.");
+        }
         int depth = 0;
+        int caseDepth = 0;
+        int unaryRun = 0;
         for (int i = 0; i < code.size(); i++) {
             Token token = code.get(i);
-            // A block comment the lexer could not close comes back as '/' then '*', touching. Outside
-            // a comment that pair is never valid, so it always means an unterminated comment.
-            if (token.getType() == DIVIDE && i + 1 < code.size()) {
-                Token next = code.get(i + 1);
-                if (next.getType() == STAR && next.getStartIndex() == token.getStopIndex() + 1) {
-                    throw new Rejection(ErrorCode.SYNTAX_ERROR, "Invalid SQL syntax: unterminated /* comment.");
+            int type = token.getType();
+            if (type == LPAREN) {
+                if (++depth > MAX_NESTING) {
+                    throw new Rejection(ErrorCode.QUERY_TOO_COMPLEX,
+                            "Query nests parentheses deeper than " + MAX_NESTING + " levels.");
+                }
+            } else if (type == RPAREN) {
+                if (depth > 0) {
+                    depth--;
+                }
+            } else if (type == CASE) {
+                if (++caseDepth > MAX_CASE_NESTING) {
+                    throw new Rejection(ErrorCode.QUERY_TOO_COMPLEX,
+                            "Query nests CASE expressions deeper than " + MAX_CASE_NESTING + " levels.");
+                }
+            } else if (type == END) {
+                if (caseDepth > 0) {
+                    caseDepth--;
                 }
             }
-            if (token.getType() == LPAREN && ++depth > MAX_NESTING) {
-                throw new Rejection(ErrorCode.QUERY_TOO_COMPLEX,
-                        "Query nests parentheses deeper than " + MAX_NESTING + " levels.");
-            } else if (token.getType() == RPAREN) {
-                depth--;
+            if (type == PLUS || type == MINUS || type == TILDE || type == NOT) {
+                if (++unaryRun > MAX_UNARY_CHAIN) {
+                    throw new Rejection(ErrorCode.QUERY_TOO_COMPLEX,
+                            "Query chains more than " + MAX_UNARY_CHAIN + " consecutive unary operators.");
+                }
+            } else {
+                unaryRun = 0;
             }
         }
         for (Token token : code) {

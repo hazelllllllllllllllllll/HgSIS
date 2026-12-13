@@ -184,6 +184,9 @@
     {"id": "reject-forbidden-function-in-join-on", "source": "from-l24", "sql": "SELECT s.school_id FROM reporting.schools s JOIN reporting.terms t ON APP_NAME() IS NOT NULL", "expect": {"valid": false, "errorCode": "FORBIDDEN_FUNCTION"}},
     {"id": "reject-forbidden-function-in-over", "source": "from-l24", "sql": "SELECT ROW_NUMBER() OVER (ORDER BY ORIGINAL_LOGIN()) FROM reporting.schools", "expect": {"valid": false, "errorCode": "FORBIDDEN_FUNCTION"}},
     {"id": "reject-forbidden-function-in-cte", "source": "from-l24", "sql": "WITH unused AS (SELECT SUSER_SNAME() AS w) SELECT 1", "expect": {"valid": false, "errorCode": "FORBIDDEN_FUNCTION"}},
+    {"id": "reject-original-db-name", "sql": "SELECT ORIGINAL_DB_NAME() AS db", "expect": {"valid": false, "errorCode": "FORBIDDEN_FUNCTION"}},
+    {"id": "reject-database-principal-id", "sql": "SELECT DATABASE_PRINCIPAL_ID() AS pid", "expect": {"valid": false, "errorCode": "FORBIDDEN_FUNCTION"}},
+    {"id": "reject-empty-dquote-identifier", "sql": "SELECT * FROM reporting.\"\"", "expect": {"valid": false, "errorCode": "SYNTAX_ERROR"}},
 
     {"id": "reject-global-variable-version", "sql": "SELECT @@VERSION", "expect": {"valid": false, "errorCode": "VARIABLE_NOT_ALLOWED"}},
     {"id": "reject-global-variable-servername", "sql": "SELECT student_id FROM reporting.students WHERE @@SERVERNAME IS NOT NULL", "expect": {"valid": false, "errorCode": "VARIABLE_NOT_ALLOWED"}},

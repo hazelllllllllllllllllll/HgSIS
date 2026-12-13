@@ -143,8 +143,8 @@ INTEGER: DIGITS;
 
 // {@code [name]}, with {@code ]]} for a literal {@code ]}.
 BRACKET_ID: '[' ( ~']' | ']]' )+ ']';
-// {@code "name"}, with {@code ""} for a literal {@code "}.
-DQUOTE_ID: '"' ( ~'"' | '""' )* '"';
+// {@code "name"}, with {@code ""} for a literal {@code "}. Non-empty so {@code ""} is rejected.
+DQUOTE_ID: '"' ( ~'"' | '""' )+ '"';
 // {@code @local} or {@code @@global}.
 LOCAL_ID: '@' '@'? ID_PART*;
 // {@code #temp} or {@code ##global_temp}.
@@ -174,12 +174,9 @@ LT: '<';
 GT: '>';
 
 // ---- Hidden ---------------------------------------------------------------------------------
-// SQL Server nests block comments: a '/*' inside one opens another that needs its own '*/'. So a
-// '/' may only be plain text when no '*' follows it, and a '*' only when no '/' follows it.
-BLOCK_COMMENT
-    : '/*' ( BLOCK_COMMENT | '/' {_input.LA(1) != '*'}? | '*' {_input.LA(1) != '/'}? | ~[/*] )* '*/'
-      -> channel(HIDDEN)
-    ;
+// SQL Server nests block comments. Use a linear O(N) lexer mode (never recursive lexer rules) so
+// unclosed or deeply nested comments cannot cause quadratic backtracking.
+BLOCK_COMMENT_START: '/*' -> pushMode(IN_BLOCK_COMMENT), channel(HIDDEN);
 LINE_COMMENT: '--' ~[\r\n]* -> channel(HIDDEN);
 WS: [ \t\r\n\f\u000B ﻿]+ -> channel(HIDDEN);
 
@@ -187,3 +184,9 @@ fragment DIGIT: [0-9];
 fragment DIGITS: [0-9]+;
 fragment ID_START: [\p{L}_];
 fragment ID_PART: [\p{L}\p{Nd}_@$#];
+
+mode IN_BLOCK_COMMENT;
+BLOCK_COMMENT_NEST: '/*' -> pushMode(IN_BLOCK_COMMENT), channel(HIDDEN);
+BLOCK_COMMENT_END: '*/' -> popMode, channel(HIDDEN);
+BLOCK_COMMENT_BODY: ~[/*]+ -> channel(HIDDEN);
+BLOCK_COMMENT_CHAR: [/*] -> channel(HIDDEN);
