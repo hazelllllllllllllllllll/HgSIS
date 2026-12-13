@@ -189,6 +189,7 @@ END
 }
 
 $conn = New-SqlConnection 'master'
+$hashOk = $false
 $restoreAttempted = $false
 $restoreCompleted = $false
 $ownership = $null
@@ -301,7 +302,10 @@ finally {
 # The rehearsal .bak is plaintext district data: delete it (and its manifest) now, pass or fail. Exit backups stay.
 $backupDeleted = $false
 $backupLeftAt = $BackupFile
-if ($purpose -eq 'Rehearsal' -and -not $KeepBackup) {
+if ($purpose -eq 'Rehearsal' -and -not $hashOk) {
+    # The manifest was never shown to describe this file, so its 'Rehearsal' purpose cannot be trusted for a delete.
+    Add-Check 'backup-file-deleted' 'FAIL' "$BackupFile was NOT deleted because it does not match its manifest; it may hold a district's data (PII): inspect it and delete it by hand"
+} elseif ($purpose -eq 'Rehearsal' -and -not $KeepBackup) {
     try {
         Remove-Item -LiteralPath $BackupFile -Force
         Remove-Item -LiteralPath $manifestFile -Force

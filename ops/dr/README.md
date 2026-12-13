@@ -73,6 +73,9 @@ holds the purpose, SHA-256, msdb LSNs, and row counts from before and after the 
 - **COPY_ONLY.** The backup never resets the differential base or breaks the nightly differential/log chain. The
   script checks that msdb recorded `is_copy_only` and `has_backup_checksums`, then runs `RESTORE VERIFYONLY ... WITH
   CHECKSUM`.
+- **No orphaned file.** If anything fails after the BACKUP (verification, the msdb lookup, the hash), a
+  `Rehearsal` file proven to be this run's is deleted. Any other file (an `Exit` backup, or one not provably this
+  run's alone) is named in the error as left without a manifest.
 - **Always a new file.** The name has a random suffix, and the backup runs `WITH NOFORMAT, NOINIT, NOSKIP, MEDIANAME
   = <per-run>`. SQL Server itself then refuses (error 4037) to write into any file that already exists, and msdb
   must show the set at position 1.
@@ -116,13 +119,18 @@ What the script does:
    - Otherwise the database is left in place and the report says why (`rehearsalDatabaseLeftInPlace`,
      `rehearsalDatabaseLeftInPlaceReason`).
 5. **Deletes a `Rehearsal`-purpose `.bak` and its manifest**, pass or fail. `-KeepBackup` keeps them and gives a
-   WARN. A delete that fails is a FAIL. An `Exit` backup is never deleted.
+   WARN. A delete that fails is a FAIL. An `Exit` backup is never deleted, and neither is a file whose SHA-256 does
+   not match its manifest (FAIL: the manifest's purpose cannot be trusted for that file).
 6. **Writes `<bak>.rehearsal-report.json`.** Exit code 0 means no FAIL; 1 means a FAIL.
 
 To restore on a *different server*, copy the `.bak` and manifest there and run the script there.
 
 `DistrictBackupRehearsalService` (Java) does the same against a live district in one call: back up, restore, verify,
-drop, and delete its own `.bak` with `sys.xp_delete_files` (SQL Server 2019+, needs `sysadmin`). Setting
+drop, and delete its own `.bak` with `sys.xp_delete_files`.
+
+- Verified on SQL Server 2022. Availability on earlier versions has not been verified.
+- A non-sysadmin login is denied `EXECUTE` on `sys.xp_delete_files` by default (error 229, verified), so run the
+  rehearsal as `sysadmin`, or accept that the report will FAIL with `backupFileLeftAt` set. Setting
 `RehearsalOptions.withBackupEncryptionCertificate("cert")` makes it encrypt that rehearsal backup `WITH ENCRYPTION
 (ALGORITHM = AES_256, SERVER CERTIFICATE = [cert])`. The certificate must be in `master`. **Back the certificate up**
 (`BACKUP CERTIFICATE`), or an encrypted backup cannot be restored on another server.
@@ -221,7 +229,10 @@ derives every KEK version of the old escrow.
 ## 5. Checking the scripts
 
 ```powershell
-pwsh -NoProfile -File ops/dr/tests/Test-DrScriptValidation.ps1     # or: powershell.exe -File ... on Windows PowerShell 5.1
+pwsh -NoProfile -File ops/dr/tests/Test-DrScriptValidation.ps1
 ```
 
 This runs both scripts' validation paths (names, paths, manifest checks, rehearsal-name rule) without a SQL Server.
+So far it has run only under PowerShell 7.4 on Linux. Running it under Windows PowerShell 5.1 (`powershell.exe
+-File ...`) has not been tried. Its child-process argument passing, especially for the path with a space and a
+trailing backslash, may need adjusting there.

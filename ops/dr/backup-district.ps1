@@ -150,49 +150,73 @@ try {
 
     $countsBefore = Get-RowCounts $conn
     $compression = if ($NoCompression) { 'NO_COMPRESSION' } else { 'COMPRESSION' }
-    # Database name is allowlisted above, so bracket-quoting is safe; the media name is hex. The path is a bound
-    # parameter. NOINIT + NOSKIP + MEDIANAME: SQL Server refuses (error 4037) to append to any existing file.
-    Invoke-Sql $conn ("BACKUP DATABASE [$Database] TO DISK = @path WITH COPY_ONLY, CHECKSUM, $compression, " +
-        "NOFORMAT, NOINIT, NOSKIP, MEDIANAME = N'hydrogen-dr-$suffix', NAME = N'hydrogen-dr-$($Purpose.ToLowerInvariant())', STATS = 10") @{ '@path' = $backupFile } | Out-Null
-    $countsAfter = Get-RowCounts $conn
-    Invoke-Sql $conn 'RESTORE VERIFYONLY FROM DISK = @path WITH CHECKSUM' @{ '@path' = $backupFile } | Out-Null
+    $backupStarted = $false
+    $positionOk = $false
+    $published = $false
+    try {
+        $backupStarted = $true
+        # Database name is allowlisted above, so bracket-quoting is safe; the media name is hex. The path is a bound
+        # parameter. NOINIT + NOSKIP + MEDIANAME: SQL Server refuses (error 4037) to append to any existing file.
+        Invoke-Sql $conn ("BACKUP DATABASE [$Database] TO DISK = @path WITH COPY_ONLY, CHECKSUM, $compression, " +
+            "NOFORMAT, NOINIT, NOSKIP, MEDIANAME = N'hydrogen-dr-$suffix', NAME = N'hydrogen-dr-$($Purpose.ToLowerInvariant())', STATS = 10") @{ '@path' = $backupFile } | Out-Null
 
-    $set = (Invoke-Sql $conn @'
+        $set = (Invoke-Sql $conn @'
 SELECT TOP (1) bs.backup_set_id, bs.is_copy_only, bs.has_backup_checksums, bs.backup_size, bs.compressed_backup_size,
        bs.first_lsn, bs.last_lsn, bs.database_backup_lsn, bs.position
 FROM msdb.dbo.backupset bs JOIN msdb.dbo.backupmediafamily mf ON mf.media_set_id = bs.media_set_id
 WHERE bs.database_name = @n AND bs.type = 'D' AND mf.physical_device_name = @p
 ORDER BY bs.backup_set_id DESC
 '@ @{ '@n' = $Database; '@p' = $backupFile }).Rows
-    if ($set.Count -ne 1) { throw 'msdb has no record of the backup just taken.' }
-    if ([int]$set[0]['position'] -ne 1) { throw "Backup set is at position $($set[0]['position']) in $backupFile; the file is not this run's alone." }
-    if (-not $set[0]['is_copy_only'] -or -not $set[0]['has_backup_checksums']) { throw 'Backup is not COPY_ONLY with checksums; refusing to publish a manifest.' }
+        if ($set.Count -ne 1) { throw 'msdb has no record of the backup just taken.' }
+        if ([int]$set[0]['position'] -ne 1) { throw "Backup set is at position $($set[0]['position']) in $backupFile; the file is not this run's alone." }
+        $positionOk = $true
+        $countsAfter = Get-RowCounts $conn
+        Invoke-Sql $conn 'RESTORE VERIFYONLY FROM DISK = @path WITH CHECKSUM' @{ '@path' = $backupFile } | Out-Null
+        if (-not $set[0]['is_copy_only'] -or -not $set[0]['has_backup_checksums']) { throw 'Backup is not COPY_ONLY with checksums; refusing to publish a manifest.' }
 
-    $stable = $true
-    foreach ($t in $countsBefore.Keys) { if ($countsBefore[$t] -ne $countsAfter[$t]) { $stable = $false } }
+        $stable = $true
+        foreach ($t in $countsBefore.Keys) { if ($countsBefore[$t] -ne $countsAfter[$t]) { $stable = $false } }
 
-    $hash = (Get-FileHash -LiteralPath $backupFile -Algorithm SHA256).Hash.ToLowerInvariant()
-    $manifest = [ordered]@{
-        formatVersion       = 2
-        purpose             = $Purpose
-        database            = $Database
-        serverInstance      = $ServerInstance
-        createdUtc          = (Get-Date).ToUniversalTime().ToString('o')
-        file                = (Split-Path -Leaf $backupFile)
-        sizeBytes           = (Get-Item -LiteralPath $backupFile).Length
-        sha256              = $hash
-        copyOnly            = [bool]$set[0]['is_copy_only']
-        hasBackupChecksums  = [bool]$set[0]['has_backup_checksums']
-        backupSizeBytes     = [int64]$set[0]['backup_size']
-        compressedSizeBytes = [int64]$set[0]['compressed_backup_size']
-        firstLsn            = [string]$set[0]['first_lsn']
-        lastLsn             = [string]$set[0]['last_lsn']
-        rowCountsBefore     = $countsBefore
-        rowCountsAfter      = $countsAfter
-        rowCountsStable     = $stable
+        $hash = (Get-FileHash -LiteralPath $backupFile -Algorithm SHA256).Hash.ToLowerInvariant()
+        $manifest = [ordered]@{
+            formatVersion       = 2
+            purpose             = $Purpose
+            database            = $Database
+            serverInstance      = $ServerInstance
+            createdUtc          = (Get-Date).ToUniversalTime().ToString('o')
+            file                = (Split-Path -Leaf $backupFile)
+            sizeBytes           = (Get-Item -LiteralPath $backupFile).Length
+            sha256              = $hash
+            copyOnly            = [bool]$set[0]['is_copy_only']
+            hasBackupChecksums  = [bool]$set[0]['has_backup_checksums']
+            backupSizeBytes     = [int64]$set[0]['backup_size']
+            compressedSizeBytes = [int64]$set[0]['compressed_backup_size']
+            firstLsn            = [string]$set[0]['first_lsn']
+            lastLsn             = [string]$set[0]['last_lsn']
+            rowCountsBefore     = $countsBefore
+            rowCountsAfter      = $countsAfter
+            rowCountsStable     = $stable
+        }
+        $manifestFile = "$backupFile.manifest.json"
+        $manifest | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $manifestFile -Encoding UTF8
+        $published = $true
     }
-    $manifestFile = "$backupFile.manifest.json"
-    $manifest | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $manifestFile -Encoding UTF8
+    catch {
+        # Never leave an unmanifested .bak behind silently: the rehearsal script would refuse it and nothing would
+        # ever delete it. A rehearsal file proven to be ours (position 1) is deleted; anything else is named.
+        $problem = $_.Exception.Message
+        if ($backupStarted -and -not $published -and (Test-Path -LiteralPath $backupFile)) {
+            if ($Purpose -eq 'Rehearsal' -and $positionOk) {
+                Remove-Item -LiteralPath $backupFile -Force -ErrorAction SilentlyContinue
+                Remove-Item -LiteralPath "$backupFile.manifest.json" -Force -ErrorAction SilentlyContinue
+            }
+            if (Test-Path -LiteralPath $backupFile) {
+                throw "$problem The backup file $backupFile was left WITHOUT a manifest. It holds the district's data (PII): inspect it and delete it by hand."
+            }
+            throw "$problem The unpublished rehearsal backup $backupFile was deleted."
+        }
+        throw
+    }
 
     Write-Host "Backup:   $backupFile"
     Write-Host "Manifest: $manifestFile"

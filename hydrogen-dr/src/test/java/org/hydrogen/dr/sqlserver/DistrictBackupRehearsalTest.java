@@ -331,6 +331,26 @@ class DistrictBackupRehearsalTest {
     }
 
     @Test
+    void aBackupWrittenBeforeAnMsdbFailureIsStillDeletedOrReported() throws Exception {
+        // BACKUP succeeded, then reading msdb fails. The complete plaintext .bak must not be orphaned silently.
+        InterceptingConnections conns = new InterceptingConnections(connections())
+                .before("backupmediafamily", sql -> {
+                    throw new SQLException("simulated msdb failure after the backup was written");
+                });
+
+        DrRehearsalReport report = new DistrictBackupRehearsalService(conns, RehearsalOptions.defaults()).rehearse(source);
+        BACKUP_FILES.add(report.backupPath());
+
+        assertThat(conns.fired("backupmediafamily")).isTrue();
+        assertThat(report.status()).isEqualTo(Status.FAILED);
+        assertThat(report.check("rehearsal-aborted").detail()).contains("simulated msdb failure");
+        assertThat(report.backupPath()).isNotNull();
+        assertThat(report.backupFileDeleted()).as(report.toJson()).isTrue();
+        assertThat(report.backupFileLeftAt()).isNull();
+        assertThat(fileExists(report.backupPath())).isFalse();
+    }
+
+    @Test
     void keepingTheBackupIsAnExplicitWarnedChoice() throws Exception {
         DrRehearsalReport report = new DistrictBackupRehearsalService(connections(),
                 RehearsalOptions.defaults().withKeepBackupFile(true)).rehearse(source);

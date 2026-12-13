@@ -122,7 +122,10 @@ public final class DistrictBackupRehearsalService {
         List<BackupFile> files = new ArrayList<>();
         BackupInfo backupInfo = null;
         String backupPath = null;
-        boolean backupOurs = false;
+        // A BACKUP that returned success wrote a new file (NOINIT + per-run MEDIANAME refuse any existing one), so
+        // the file is this run's to delete unless msdb then shows otherwise (position != 1).
+        boolean backupWritten = false;
+        boolean backupNotSolelyOurs = false;
         boolean restoreAttempted = false;
         boolean restoreCompleted = false;
         Ownership ownership = null;
@@ -151,22 +154,29 @@ public final class DistrictBackupRehearsalService {
                             + encryptionClause()
                             + "NOFORMAT, NOINIT, NOSKIP, MEDIANAME = N'hydrogen-dr-" + nonce + "', "
                             + "NAME = N'hydrogen-dr-rehearsal'", backupPath);
+                    backupWritten = true;
                 } catch (SQLException e) {
                     // NOINIT + MEDIANAME: SQL Server refuses an existing file (error 4037) without touching it.
-                    // Any other failure may have left a partial file of ours: report it, never delete blind.
-                    if (e.getErrorCode() != 4037 && fileExists(server, backupPath)) {
-                        backupLeftAt = backupPath;
+                    // Any other failure may have left a partial file: report it, never delete blind.
+                    if (e.getErrorCode() != 4037) {
+                        try {
+                            if (fileExists(server, backupPath)) {
+                                backupLeftAt = backupPath;
+                            }
+                        } catch (SQLException probe) {
+                            backupLeftAt = backupPath; // cannot tell whether a partial file is there: say so
+                        }
                     }
                     throw e;
                 }
 
                 String lsnAfter = differentialBaseLsn(server, districtDatabase);
                 backupInfo = readBackupInfo(server, districtDatabase, backupPath);
-                backupOurs = backupInfo.position() == 1;
-                checks.add(new Check("backup-own-file", backupOurs ? Outcome.PASS : Outcome.FAIL,
+                backupNotSolelyOurs = backupInfo.position() != 1;
+                checks.add(new Check("backup-own-file", backupNotSolelyOurs ? Outcome.FAIL : Outcome.PASS,
                         "msdb position=" + backupInfo.position()
-                                + (backupOurs ? "" : "; the file held other backup sets, so it is not this run's to delete")));
-                if (!backupOurs) {
+                                + (backupNotSolelyOurs ? "; the file held other backup sets, so it is not this run's to delete" : "")));
+                if (backupNotSolelyOurs) {
                     backupLeftAt = backupPath;
                 }
                 checks.add(new Check("backup-copy-only", backupInfo.copyOnly() ? Outcome.PASS : Outcome.FAIL,
@@ -203,6 +213,7 @@ public final class DistrictBackupRehearsalService {
                 // Cleanup must survive a killed main session (a DBA's ROLLBACK IMMEDIATE, a network blip).
                 Connection cleanup = server;
                 Connection reopened = null;
+                boolean backupOurs = backupWritten && !backupNotSolelyOurs;
                 if ((restoreAttempted || backupOurs) && !usable(server)) {
                     try {
                         reopened = connections.open(null);
@@ -233,8 +244,9 @@ public final class DistrictBackupRehearsalService {
                         checks.add(new Check("backup-file-kept", Outcome.WARN, backupPath + " kept by option; it holds the "
                                 + "district's data (PII); delete or secure it per policy"));
                     } else if (backupLeftAt != null) {
-                        checks.add(new Check("backup-file-deleted", Outcome.FAIL, backupLeftAt + " was left in place "
-                                + "(not provably this run's file alone); inspect it and delete it by hand"));
+                        checks.add(new Check("backup-file-deleted", Outcome.FAIL, backupLeftAt + " may still be on the "
+                                + "server (a failed or partial backup, or a file not solely this run's); it can hold the "
+                                + "district's data (PII): inspect it and delete it by hand"));
                     }
                 } finally {
                     closeQuietly(reopened);
