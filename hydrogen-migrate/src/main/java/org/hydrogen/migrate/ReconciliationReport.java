@@ -8,8 +8,11 @@ import java.util.Map;
 import java.util.Objects;
 
 /**
- * Deterministic outcome of a cutover preflight. The same input bytes (in any row order, with LF or CRLF, with
- * or without a byte order mark) always give an equal report, including {@link #contentDigest()}.
+ * Deterministic outcome of a cutover preflight. The same records (in any row order, with LF or CRLF, with or
+ * without a byte order mark, with {@code 1.0} or {@code 1.00}) always give the same counts, totals and
+ * {@link #contentDigest()}. Findings refer to source line numbers, so they follow the file's row order; the same
+ * file always gives the same findings and the same {@link #summary()}, which uses {@code \n} line breaks on every
+ * platform.
  *
  * <p>Nothing here holds student data: findings refer to rows by line number, and the digest is a one-way hash.
  *
@@ -69,7 +72,7 @@ public record ReconciliationReport(
                 .append(warnings().size()).append(" warnings)\n");
         for (CutoverEntity e : CutoverEntity.values()) {
             EntityCounts c = counts(e);
-            sb.append(String.format(java.util.Locale.ROOT, "  %-10s source=%d accepted=%d rejected=%d warned=%d%n",
+            sb.append(String.format(java.util.Locale.ROOT, "  %-10s source=%d accepted=%d rejected=%d warned=%d\n",
                     e.label(), c.source(), c.accepted(), c.rejected(), c.warned()));
         }
         sb.append("Total open FTE: ").append(totalOpenFte.toPlainString()).append('\n');

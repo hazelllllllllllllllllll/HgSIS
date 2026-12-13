@@ -141,7 +141,16 @@ class CutoverMigrationPlannerTest {
 
         List<String> rescaled = new ArrayList<>(ENROLLMENTS);
         rescaled.set(0, "S100,01001,2026-2027,2026-08-25,,1.0000,primary");
-        assertThat(plan(STUDENTS, rescaled, GUARDIANS, TRANSCRIPTS).report().contentDigest()).isEqualTo(digest);
+        List<String> rescaledTranscripts = new ArrayList<>(TRANSCRIPTS);
+        rescaledTranscripts.set(0, "S101,2025-2026,MATH9,\"Algebra I, Honors\",A,,1.000,1.000");
+        ReconciliationReport base = plan(STUDENTS, ENROLLMENTS, GUARDIANS, TRANSCRIPTS).report();
+        ReconciliationReport rescaledReport = plan(STUDENTS, rescaled, GUARDIANS, rescaledTranscripts).report();
+        assertThat(rescaledReport.contentDigest()).isEqualTo(digest);
+        assertThat(rescaledReport.totalOpenFte()).isEqualTo(base.totalOpenFte()).isEqualTo(new BigDecimal("3.00"));
+        assertThat(rescaledReport.totalEarnedCredits()).isEqualTo(base.totalEarnedCredits());
+        assertThat(rescaledReport.summary()).isEqualTo(base.summary()).doesNotContain("\r");
+        assertThat(shuffled.report().counts()).isEqualTo(base.counts());
+        assertThat(shuffled.report().totalOpenFte()).isEqualTo(base.totalOpenFte());
 
         List<String> changed = new ArrayList<>(STUDENTS);
         changed.set(2, "S102,1000000003,Amir,Haddad,2012-01-02,01001,09");
@@ -214,6 +223,18 @@ class CutoverMigrationPlannerTest {
         // Rejected rows are left out of the FTE total: 1.00 (S100) + 1 (S102 open).
         assertThat(report.totalOpenFte()).isEqualByComparingTo("2");
         assertNoPii(report);
+    }
+
+    @Test
+    void unreadableSchoolYearIsRejectedWithoutReachingFteMessages() {
+        List<String> enrollments = new ArrayList<>(ENROLLMENTS);
+        enrollments.set(1, "S101,01002,Zelphinia Q,8/25/2026,,0.75,primary");
+        enrollments.set(2, "S101,01001,Zelphinia Q,8/25/2026,,0.75,primary");
+        ReconciliationReport report = plan(STUDENTS, enrollments, GUARDIANS, TRANSCRIPTS).report();
+        assertThat(report.cutoverAllowed()).isFalse();
+        assertThat(report.errors()).extracting(Finding::code).containsOnly("INVALID_SCHOOL_YEAR");
+        assertThat(report.summary()).doesNotContain("Zelphinia");
+        assertThat(report.counts(CutoverEntity.ENROLLMENT)).isEqualTo(new EntityCounts(5, 3, 2, 0));
     }
 
     @Test
@@ -307,7 +328,23 @@ class CutoverMigrationPlannerTest {
                         csv("Student Number,First,Last,Building", List.of("S100,Jane,Doe,01001"), "\n"),
                         csv(ENROLLMENT_HEADER, ENROLLMENTS, "\n"), null, null)))
                 .isInstanceOf(CutoverRefusedException.class)
-                .hasMessage("student file is missing mapped column(s) 'dob' (birth_date)");
+                .hasMessage("student file is missing mapped column(s) 'uic' (state_student_id), 'dob' (birth_date), "
+                        + "'grade' (grade_level)");
+
+        // A mapped optional column that is absent must not silently disable the duplicate state id check.
+        assertThatThrownBy(() -> planner.plan(PROFILE, new CutoverSources(
+                        csv("Student Number,First,Last,DOB,Building,Grade",
+                                List.of("S100,Jane,Doe,3/4/2011,01001,09"), "\n"),
+                        csv(ENROLLMENT_HEADER, ENROLLMENTS, "\n"), null, null)))
+                .isInstanceOf(CutoverRefusedException.class)
+                .hasMessage("student file is missing mapped column(s) 'uic' (state_student_id)");
+        // Likewise a missing exit date column would make every enrollment look open.
+        assertThatThrownBy(() -> planner.plan(PROFILE, new CutoverSources(
+                        csv(STUDENT_HEADER, STUDENTS, "\n"),
+                        csv("Student Number,Building,Year,Entry,FTE,Type",
+                                List.of("S100,01001,2026-2027,8/25/2026,1.00,primary"), "\n"), null, null)))
+                .isInstanceOf(CutoverRefusedException.class)
+                .hasMessage("enrollment file is missing mapped column(s) 'exit' (exit_date)");
 
         List<String> broken = new ArrayList<>(STUDENTS);
         broken.set(1, "S101,1000000002,José,\"Núñez,7/15/2010,01002,10");

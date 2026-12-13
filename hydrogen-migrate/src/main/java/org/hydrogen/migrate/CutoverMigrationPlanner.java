@@ -82,6 +82,7 @@ public final class CutoverMigrationPlanner {
         BigDecimal earned;
         EnrollmentType type;
         boolean open;
+        boolean yearValid = true;
 
         Row(CutoverEntity entity, long line) {
             this.entity = entity;
@@ -148,7 +149,10 @@ public final class CutoverMigrationPlanner {
             List<String> missing = new ArrayList<>();
             for (String field : entity.fields()) {
                 String column = profile.column(entity, field);
-                if (entity.required().contains(field) && !csv.hasColumn(column)) {
+                // A required field, or one the profile maps to a differently named column, must be present:
+                // silently reading blanks would switch off checks such as duplicate state ids or open FTE.
+                boolean mustExist = entity.required().contains(field) || !column.equals(field);
+                if (mustExist && !csv.hasColumn(column)) {
                     missing.add("'" + column + "' (" + field + ")");
                 }
             }
@@ -270,6 +274,7 @@ public final class CutoverMigrationPlanner {
         var m = SCHOOL_YEAR.matcher(year);
         if (!m.matches() || Integer.parseInt(m.group(2)) != Integer.parseInt(m.group(1)) + 1) {
             row.error("INVALID_SCHOOL_YEAR", "school_year is not in YYYY-YYYY form");
+            row.yearValid = false;
         }
     }
 
@@ -356,7 +361,9 @@ public final class CutoverMigrationPlanner {
         FteRules rules = profile.fteRules();
         Map<String, List<Row>> groups = new TreeMap<>();
         for (Row r : enrollments) {
-            if (r.open && r.fte != null && r.type != null && !r.get("sis_id").isEmpty()) {
+            // Rows with an unreadable school year are already rejected and stay out of the groups, so the raw
+            // year text never reaches a message.
+            if (r.open && r.yearValid && r.fte != null && r.type != null && !r.get("sis_id").isEmpty()) {
                 groups.computeIfAbsent(r.get("sis_id") + '\u0000' + r.get("school_year"), k -> new ArrayList<>()).add(r);
             }
         }
@@ -455,8 +462,10 @@ public final class CutoverMigrationPlanner {
         return s.toPlainString();
     }
 
+    /** Scale-independent total: trailing zeros stripped, then at least two decimal places. */
     private static BigDecimal atLeastTwoPlaces(BigDecimal v) {
-        return v.scale() < 2 ? v.setScale(2) : v;
+        BigDecimal s = new BigDecimal(canonical(v));
+        return s.scale() < 2 ? s.setScale(2) : s;
     }
 
     private static BigDecimal sum(List<Row> rows, Function<Row, BigDecimal> value) {

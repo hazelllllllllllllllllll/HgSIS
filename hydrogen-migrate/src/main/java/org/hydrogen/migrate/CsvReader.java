@@ -56,6 +56,12 @@ public final class CsvReader implements AutoCloseable {
         public boolean has(String column) {
             return values.containsKey(normalizeHeader(column));
         }
+
+        /** Column names only; cell values are student data and stay out of logs. */
+        @Override
+        public String toString() {
+            return "Row[line " + lineNumber + " columns=" + values.keySet() + "]";
+        }
     }
 
     private static final int EOF = -1;

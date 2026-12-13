@@ -21,6 +21,9 @@ import java.util.regex.Pattern;
  * <p>A canonical field with no mapping is read from a column of the same name. Column names are matched after
  * {@link CsvReader#normalizeHeader} (trimmed, lower-case).
  *
+ * <p>Fail-closed: the planner refuses a file that lacks the column of a required field, or of any field the
+ * profile maps to a differently named column. An unmapped optional field may be absent.
+ *
  * @param name                  label shown in the report, e.g. {@code "legacy-export-v3"}
  * @param stateCode             two-letter state code, e.g. {@code MI}
  * @param schoolYear            {@code YYYY-YYYY}, e.g. {@code 2026-2027}; the default for rows without one

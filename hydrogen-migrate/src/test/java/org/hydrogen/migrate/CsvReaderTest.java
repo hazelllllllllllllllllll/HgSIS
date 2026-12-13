@@ -43,6 +43,13 @@ class CsvReaderTest {
     }
 
     @Test
+    void rowToStringShowsColumnsButNotValues() {
+        try (CsvReader r = csv("first,last\nZelphinia,Quartermaine\n")) {
+            assertThat(r.next().toString()).contains("line 2").contains("first").doesNotContain("Zelphinia");
+        }
+    }
+
+    @Test
     void lfCrlfAndCrOnlyEndingsAgree() {
         for (String eol : List.of("\n", "\r\n", "\r")) {
             try (CsvReader r = csv("a,b" + eol + "1,2" + eol + "3,4" + eol)) {
