@@ -1,0 +1,21 @@
+# Keep the build context small and free of local state.
+.git
+.gitignore
+.github
+.gradle
+**/.gradle
+**/build
+**/out
+.idea
+.vscode
+**/*.iml
+.DS_Store
+**/.DS_Store
+*.log
+**/*.log
+conformance/playwright/node_modules
+conformance/playwright/test-results
+conformance/playwright/playwright-report
+**/node_modules
+# Windows-only installer: not part of the container image.
+hydrogen-installer/build

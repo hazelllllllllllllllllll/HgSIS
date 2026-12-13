@@ -1,0 +1,126 @@
+name: MSI CI
+
+# Builds the Windows installer, then installs, upgrades and uninstalls it on a real Windows Server runner.
+# It lives apart from ci.yml because it needs windows-latest and runs for minutes of msiexec, not seconds.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: msi-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  msi:
+    name: Windows .msi (build, install, upgrade, uninstall)
+    runs-on: windows-latest
+    timeout-minutes: 45
+    env:
+      MSI_STAGE: ${{ github.workspace }}\msi-stage
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Install the WiX v4 CLI and util extension
+        shell: pwsh
+        run: |
+          dotnet tool install --global wix --version 4.0.6
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          # dotnet tools live here; later steps need it on PATH.
+          "$env:USERPROFILE\.dotnet\tools" | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+          & "$env:USERPROFILE\.dotnet\tools\wix.exe" extension add --global WixToolset.Util.wixext/4.0.6
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & "$env:USERPROFILE\.dotnet\tools\wix.exe" --version
+
+      # On Windows the tests also link the windows: modules (jdk.crypto.mscapi) and boot the jar on the
+      # Windows runtime; buildMsi then compiles HydrogenSIS.wxs, which no other job can.
+      - name: gradlew :hydrogen-installer:test :hydrogen-installer:buildMsi
+        shell: pwsh
+        run: .\gradlew.bat :hydrogen-installer:test :hydrogen-installer:buildMsi --no-daemon
+
+      - name: Check the bundled runtime
+        shell: pwsh
+        run: |
+          $java = "hydrogen-installer\build\installer\payload\runtime\bin\java.exe"
+          & $java -version
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $modules = & $java --list-modules
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $modules | ForEach-Object { "  $_" }
+          foreach ($m in 'java.base', 'java.sql', 'java.naming', 'jdk.crypto.mscapi', 'jdk.security.jgss') {
+            if (-not ($modules | Where-Object { $_ -like "$m@*" })) { throw "the bundled runtime lacks module $m" }
+          }
+          if (-not ($modules | Where-Object { $_ -like 'java.base@25*' })) { throw 'the bundled runtime is not Java 25' }
+
+      - name: Keep the .msi
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path $env:MSI_STAGE | Out-Null
+          $msi = Get-ChildItem hydrogen-installer\build\installer\HydrogenSIS-*.msi
+          if (@($msi).Count -ne 1) { throw "expected one .msi, found $(@($msi).Count)" }
+          Copy-Item $msi.FullName (Join-Path $env:MSI_STAGE $msi.Name)
+          Get-ChildItem $env:MSI_STAGE
+
+      - name: Upload the .msi
+        uses: actions/upload-artifact@v4
+        with:
+          name: hydrogen-sis-msi
+          path: ${{ env.MSI_STAGE }}\HydrogenSIS-0.1.0-x64.msi
+          if-no-files-found: error
+
+      # Same sources at 0.1.1, only to have something for the major upgrade to replace 0.1.0 with.
+      - name: Build the 0.1.1 .msi (upgrade target, not uploaded)
+        shell: pwsh
+        run: .\gradlew.bat :hydrogen-installer:buildMsi -PhydrogenVersion=0.1.1 --no-daemon
+
+      - name: Keep the 0.1.1 .msi
+        shell: pwsh
+        run: |
+          $msi = Get-Item hydrogen-installer\build\installer\HydrogenSIS-0.1.1-x64.msi
+          Copy-Item $msi.FullName (Join-Path $env:MSI_STAGE $msi.Name)
+
+      - name: Install, upgrade and uninstall on Windows
+        shell: pwsh
+        run: >
+          .\hydrogen-installer\ci\msi-smoke-test.ps1
+          -InstallMsi "$env:MSI_STAGE\HydrogenSIS-0.1.0-x64.msi"
+          -UpgradeMsi "$env:MSI_STAGE\HydrogenSIS-0.1.1-x64.msi"
+          -LogDir "${{ github.workspace }}\msi-logs"
+
+      - name: Collect service logs
+        if: failure()
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path msi-logs | Out-Null
+          Stop-Service HydrogenSisService -ErrorAction SilentlyContinue
+          Copy-Item "$env:ProgramData\HydrogenSIS\logs\*" msi-logs -ErrorAction SilentlyContinue
+          Copy-Item "$env:ProgramFiles\HydrogenSIS\HydrogenSisService.xml" msi-logs -ErrorAction SilentlyContinue
+          Get-ChildItem msi-logs -ErrorAction SilentlyContinue
+
+      - name: Upload install and upgrade logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: msi-logs
+          path: msi-logs/
+          if-no-files-found: ignore
+
+      - name: Upload test reports
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-installer-test-reports
+          path: hydrogen-installer/build/reports/tests/
+          if-no-files-found: ignore

@@ -122,6 +122,10 @@ Hydrogen serves HTTPS itself (see the TLS section of `application.example.yml`),
 
 The generated `web.config` keeps the original `Host` header (multi-district routing depends on it), turns off ARR response buffering for `/events` and `/ai` (server-sent events), and allows WebSockets. It has not yet been loaded by a real IIS either.
 
+## Windows CI
+
+`.github/workflows/msi-ci.yml` runs on `windows-latest` for every pull request, every push to `main` and on demand. It builds the `.msi`, then `ci/msi-smoke-test.ps1` installs it silently (`ROLES=web PORT=9090`), checks the service, `/healthz`, the remembered settings and the locked-down ACLs on `C:\ProgramData\HydrogenSIS`, appends a sentinel line to `config\application.yml`, major-upgrades to a second build (`-PhydrogenVersion=0.1.1`) without repeating `ROLES` or `PORT`, checks that the settings, the sentinel and the ACLs survived, and finally uninstalls and checks that the data folder stays. A passing run is the only proof that WiX accepts `HydrogenSIS.wxs`; the install logs are uploaded when it fails.
+
 ## What the tests prove
 
 `./gradlew :hydrogen-installer:test` (`InstallerArtifactsTest`) runs on any OS and checks the following:
