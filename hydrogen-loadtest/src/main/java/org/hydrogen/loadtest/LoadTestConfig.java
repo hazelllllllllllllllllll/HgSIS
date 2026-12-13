@@ -37,6 +37,8 @@ public record LoadTestConfig(
         Map<EndpointKind, Double> p95BudgetsMs,
         Map<EndpointKind, Double> p99BudgetsMs,
         Map<EndpointKind, String> pathTemplates,
+        Map<EndpointKind, Set<Integer>> expectedStatuses,
+        Map<EndpointKind, String> expectedLocationPrefixes,
         double maxErrorRate,
         boolean requireOwnMarker,
         boolean failFastOnLeak,
@@ -110,8 +112,9 @@ public record LoadTestConfig(
             throw new IllegalArgumentException("maxRequestsPerSecond must be >= 0, got " + maxRequestsPerSecond);
         }
         Objects.requireNonNull(hostRoutingMode, "hostRoutingMode");
-        if (Double.isNaN(maxErrorRate) || maxErrorRate < 0.0 || maxErrorRate > 1.0) {
-            throw new IllegalArgumentException("maxErrorRate must be within [0.0, 1.0], got " + maxErrorRate);
+        if (Double.isNaN(maxErrorRate) || maxErrorRate < 0.0 || maxErrorRate >= 1.0) {
+            throw new IllegalArgumentException(
+                    "maxErrorRate must be at least 0.0 and strictly below 1.0, got " + maxErrorRate);
         }
 
         p95BudgetsMs = normalizeBudgets(p95BudgetsMs, true, "p95");
@@ -130,6 +133,8 @@ public record LoadTestConfig(
             });
         }
         pathTemplates = Collections.unmodifiableMap(paths);
+        expectedStatuses = normalizeExpectedStatuses(expectedStatuses);
+        expectedLocationPrefixes = normalizeLocationPrefixes(expectedLocationPrefixes);
         credentials = credentials == null ? CredentialProvider.none() : credentials;
     }
 
@@ -151,6 +156,16 @@ public record LoadTestConfig(
         return pathTemplates.get(Objects.requireNonNull(kind, "kind"));
     }
 
+    /** The statuses that count as success for {@code kind}. */
+    public Set<Integer> expectedStatuses(EndpointKind kind) {
+        return expectedStatuses.get(Objects.requireNonNull(kind, "kind"));
+    }
+
+    /** The path an expected redirect must stay under, or {@code null} for any same-host path. */
+    public String expectedLocationPrefix(EndpointKind kind) {
+        return expectedLocationPrefixes.get(Objects.requireNonNull(kind, "kind"));
+    }
+
     public static Builder builder() {
         return builder(DEFAULT_BASE_URI);
     }
@@ -163,7 +178,8 @@ public record LoadTestConfig(
     public LoadTestConfig withBaseUri(URI newBaseUri) {
         return new LoadTestConfig(newBaseUri, districtHostnames, districtCount, totalStudents, concurrency,
                 warmupRequests, measuredRequests, maxDuration, requestTimeout, maxRequestsPerSecond, seed,
-                hostRoutingMode, p95BudgetsMs, p99BudgetsMs, pathTemplates, maxErrorRate, requireOwnMarker,
+                hostRoutingMode, p95BudgetsMs, p99BudgetsMs, pathTemplates, expectedStatuses, expectedLocationPrefixes,
+                maxErrorRate, requireOwnMarker,
                 failFastOnLeak, credentials);
     }
 
@@ -181,11 +197,31 @@ public record LoadTestConfig(
                 + ", hostRoutingMode=" + hostRoutingMode
                 + ", p95BudgetsMs=" + budgetsByKey(p95BudgetsMs)
                 + ", p99BudgetsMs=" + budgetsByKey(p99BudgetsMs)
+                + ", pathTemplates=" + pathsByKey(pathTemplates)
+                + ", expectedStatuses=" + statusesByKey(expectedStatuses)
                 + ", maxErrorRate=" + maxErrorRate
                 + ", requireOwnMarker=" + requireOwnMarker
                 + ", failFastOnLeak=" + failFastOnLeak
                 + ", credentials=" + credentials.describe()
                 + "]";
+    }
+
+    static Map<String, String> pathsByKey(Map<EndpointKind, String> paths) {
+        Map<String, String> byKey = new java.util.LinkedHashMap<>();
+        for (EndpointKind kind : EndpointKind.values()) {
+            if (paths.get(kind) != null) {
+                byKey.put(kind.key(), paths.get(kind));
+            }
+        }
+        return byKey;
+    }
+
+    static Map<String, List<Integer>> statusesByKey(Map<EndpointKind, Set<Integer>> statuses) {
+        Map<String, List<Integer>> byKey = new java.util.LinkedHashMap<>();
+        for (EndpointKind kind : EndpointKind.values()) {
+            byKey.put(kind.key(), statuses.get(kind).stream().sorted().toList());
+        }
+        return byKey;
     }
 
     private static Map<String, Double> budgetsByKey(Map<EndpointKind, Double> budgets) {
@@ -207,6 +243,56 @@ public record LoadTestConfig(
                     throw new IllegalArgumentException(label + " budget for " + kind.key() + " must be > 0 ms");
                 }
                 out.put(kind, value);
+            });
+        }
+        return Collections.unmodifiableMap(out);
+    }
+
+    private static Map<EndpointKind, Set<Integer>> normalizeExpectedStatuses(Map<EndpointKind, Set<Integer>> given) {
+        EnumMap<EndpointKind, Set<Integer>> out = new EnumMap<>(EndpointKind.class);
+        for (EndpointKind kind : EndpointKind.values()) {
+            out.put(kind, kind.defaultExpectedStatuses());
+        }
+        if (given != null) {
+            given.forEach((kind, statuses) -> {
+                Objects.requireNonNull(kind, "expected status endpoint");
+                if (statuses == null || statuses.isEmpty()) {
+                    throw new IllegalArgumentException("expected statuses for " + kind.key() + " must not be empty");
+                }
+                for (Integer status : statuses) {
+                    if (status == null || status < 100 || status > 599) {
+                        throw new IllegalArgumentException("expected statuses for " + kind.key()
+                                + " must be HTTP statuses from 100 to 599, got " + status);
+                    }
+                }
+                out.put(kind, Set.copyOf(statuses));
+            });
+        }
+        return Collections.unmodifiableMap(out);
+    }
+
+    private static Map<EndpointKind, String> normalizeLocationPrefixes(Map<EndpointKind, String> given) {
+        Map<EndpointKind, String> out = new java.util.HashMap<>();
+        for (EndpointKind kind : EndpointKind.values()) {
+            out.put(kind, kind.defaultLocationPrefix());
+        }
+        if (given != null) {
+            given.forEach((kind, prefix) -> {
+                Objects.requireNonNull(kind, "location prefix endpoint");
+                if (prefix == null) {
+                    out.put(kind, null); // no prefix: any same-host path
+                    return;
+                }
+                if (!prefix.startsWith("/") || prefix.startsWith("//")
+                        || prefix.chars().anyMatch(Character::isWhitespace)) {
+                    throw new IllegalArgumentException("redirect prefix for " + kind.key()
+                            + " must be a path starting with a single '/'");
+                }
+                if (ResponseClassifier.isSignInPath(prefix)) {
+                    throw new IllegalArgumentException("redirect prefix for " + kind.key()
+                            + " cannot be the sign-in page; a redirect to sign-in is always an error");
+                }
+                out.put(kind, prefix);
             });
         }
         return Collections.unmodifiableMap(out);
@@ -235,6 +321,8 @@ public record LoadTestConfig(
         private final EnumMap<EndpointKind, Double> p95BudgetsMs = new EnumMap<>(EndpointKind.class);
         private final EnumMap<EndpointKind, Double> p99BudgetsMs = new EnumMap<>(EndpointKind.class);
         private final EnumMap<EndpointKind, String> pathTemplates = new EnumMap<>(EndpointKind.class);
+        private final EnumMap<EndpointKind, Set<Integer>> expectedStatuses = new EnumMap<>(EndpointKind.class);
+        private final EnumMap<EndpointKind, String> expectedLocationPrefixes = new EnumMap<>(EndpointKind.class);
         private double maxErrorRate;
         private boolean requireOwnMarker;
         private boolean failFastOnLeak = true;
@@ -336,6 +424,18 @@ public record LoadTestConfig(
             return this;
         }
 
+        /** The statuses that count as success for {@code kind} (replaces the default set). */
+        public Builder expectedStatuses(EndpointKind kind, Set<Integer> statuses) {
+            this.expectedStatuses.put(Objects.requireNonNull(kind, "kind"), statuses);
+            return this;
+        }
+
+        /** The path an expected redirect from {@code kind} must stay under. */
+        public Builder expectedLocationPrefix(EndpointKind kind, String prefix) {
+            this.expectedLocationPrefixes.put(Objects.requireNonNull(kind, "kind"), prefix);
+            return this;
+        }
+
         public Builder maxErrorRate(double value) {
             this.maxErrorRate = value;
             return this;
@@ -359,7 +459,8 @@ public record LoadTestConfig(
         public LoadTestConfig build() {
             return new LoadTestConfig(baseUri, districtHostnames, districtCount, totalStudents, concurrency,
                     warmupRequests, measuredRequests, maxDuration, requestTimeout, maxRequestsPerSecond, seed,
-                    hostRoutingMode, p95BudgetsMs, p99BudgetsMs, pathTemplates, maxErrorRate, requireOwnMarker,
+                    hostRoutingMode, p95BudgetsMs, p99BudgetsMs, pathTemplates, expectedStatuses, expectedLocationPrefixes,
+                maxErrorRate, requireOwnMarker,
                     failFastOnLeak, credentials);
         }
     }

@@ -25,8 +25,11 @@ import java.util.concurrent.atomic.AtomicLong;
  * peer.
  *
  * <p>It picks the district from {@code X-Forwarded-Host} when present, otherwise from
- * {@code Host}, serves the default routes of every {@link EndpointKind}, stamps every answer with
- * the district's marker, and returns 404 for a student or section of another district. For tests
+ * {@code Host}, serves the default routes of every {@link EndpointKind} with the statuses
+ * {@code hydrogen-web} on {@code main} uses (quick-jump answers 303 to {@code /students?q=}, {@code /}
+ * redirects to {@code /students}), stamps every 2xx body with the district's marker, and returns 404
+ * for a student or section of another district. It can also bounce signed-out requests to
+ * {@code /sign-in}. For tests
  * and demos it can be told to leak (serve a sibling's student, and name a sibling in quick-jump
  * results for the first district) or to slow one endpoint down.
  */
@@ -37,6 +40,7 @@ public final class OfflineDistrictServer implements AutoCloseable {
     private final Map<String, SyntheticDistrictPlan.SyntheticDistrict> districtsByHost = new HashMap<>();
     private final SyntheticDistrictPlan plan;
     private final AtomicBoolean leakMode = new AtomicBoolean();
+    private final AtomicBoolean requireSignIn = new AtomicBoolean();
     private final EnumMap<EndpointKind, AtomicLong> delayMillis = new EnumMap<>(EndpointKind.class);
     private final AtomicLong handled = new AtomicLong();
     private final Set<String> hostsSeen = ConcurrentHashMap.newKeySet();
@@ -67,6 +71,15 @@ public final class OfflineDistrictServer implements AutoCloseable {
 
     public OfflineDistrictServer injectCrossTenantLeak(boolean enabled) {
         leakMode.set(enabled);
+        return this;
+    }
+
+    /**
+     * When enabled, a request with neither an {@code Authorization} nor a {@code Cookie} header is
+     * answered {@code 302 Location: /sign-in}, as Hydrogen does for a signed-out browser.
+     */
+    public OfflineDistrictServer requireSignIn(boolean enabled) {
+        requireSignIn.set(enabled);
         return this;
     }
 
@@ -113,6 +126,11 @@ public final class OfflineDistrictServer implements AutoCloseable {
             }
             hostsSeen.add(tenant.hostname());
 
+            if (requireSignIn.get() && auth == null && cookie == null) {
+                redirect(exchange, 302, "/sign-in");
+                return;
+            }
+
             String method = exchange.getRequestMethod();
             String path = exchange.getRequestURI().getRawPath();
             String marker = tenant.markerToken();
@@ -128,13 +146,16 @@ public final class OfflineDistrictServer implements AutoCloseable {
                 return;
             }
             if ("GET".equals(method) && path.equals("/quick-jump")) {
+                // like hydrogen-web on main: always 303 to the student list (or one student's record)
                 pause(EndpointKind.QUICK_JUMP_SEARCH);
+                String query = exchange.getRequestURI().getRawQuery();
+                String q = query != null && query.startsWith("q=") ? query.substring(2) : "";
                 if (leakMode.get() && tenant.districtNumber() == 1 && plan.districts().size() > 1) {
                     String sibling = plan.districts().getLast().markerToken();
-                    send(exchange, 200, "{\"results\":[\"" + sibling + "\"],\"district\":\"" + marker + "\"}");
+                    redirect(exchange, 303, "/students?q=" + q, "{\"results\":[\"" + sibling + "\"]}");
                     return;
                 }
-                send(exchange, 200, "{\"results\":[],\"district\":\"" + marker + "\"}");
+                redirect(exchange, 303, "/students?q=" + q, "");
                 return;
             }
             if ("GET".equals(method) && path.startsWith("/students/") && path.endsWith("/record")) {
@@ -154,8 +175,13 @@ public final class OfflineDistrictServer implements AutoCloseable {
                 return;
             }
             if ("GET".equals(method) && path.equals("/")) {
+                // like hydrogen-web on main: the root only redirects to the signed-in landing page
+                redirect(exchange, 302, "/students");
+                return;
+            }
+            if ("GET".equals(method) && path.equals("/students")) {
                 pause(EndpointKind.SMART_HOME);
-                send(exchange, 200, "<!doctype html><title>Home</title><main data-district=\"" + marker
+                send(exchange, 200, "<!doctype html><title>Students</title><main data-district=\"" + marker
                         + "\">Good morning, " + tenant.hostname() + "</main>");
                 return;
             }
@@ -198,13 +224,24 @@ public final class OfflineDistrictServer implements AutoCloseable {
         }
     }
 
+    private static void redirect(HttpExchange exchange, int status, String location) throws IOException {
+        redirect(exchange, status, location, "");
+    }
+
+    private static void redirect(HttpExchange exchange, int status, String location, String body) throws IOException {
+        exchange.getResponseHeaders().set("Location", location);
+        send(exchange, status, body);
+    }
+
     private static void send(HttpExchange exchange, int status, String body) throws IOException {
         byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
         exchange.getResponseHeaders().set("Content-Type",
                 body.startsWith("<") ? "text/html; charset=utf-8" : "application/json; charset=utf-8");
-        exchange.sendResponseHeaders(status, bytes.length);
-        try (OutputStream os = exchange.getResponseBody()) {
-            os.write(bytes);
+        exchange.sendResponseHeaders(status, bytes.length == 0 ? -1 : bytes.length);
+        if (bytes.length > 0) {
+            try (OutputStream os = exchange.getResponseBody()) {
+                os.write(bytes);
+            }
         }
     }
 

@@ -1,5 +1,6 @@
 package org.hydrogen.loadtest;
 
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -13,7 +14,9 @@ import java.util.Objects;
  *   <li>any cross-district leak, in warm-up or measured traffic;</li>
  *   <li>samples overflowed the histogram;</li>
  *   <li>the error rate, overall or for one endpoint, exceeds {@code maxErrorRate}
- *       (with the default {@code 0.0}, a single error fails);</li>
+ *       (with the default {@code 0.0}, a single error fails), compared exactly in decimal;</li>
+ *   <li>every request failed, overall or for one endpoint, whatever {@code maxErrorRate} allows
+ *       ({@code maxErrorRate} is always below 1.0, and this rule holds even so);</li>
  *   <li>any endpoint's p95 or p99 exceeds its budget.</li>
  * </ul>
  */
@@ -53,6 +56,11 @@ public final class SloEvaluator {
             violations.add(fmt("%d sample(s) overflowed the latency histogram; percentiles would be partial.",
                     overall.overflowCount()));
         }
+        if (allFailed(overall)) {
+            violations.add(fmt("Every measured request failed (%d of %d); breakdown %s.",
+                    overall.errorCount() + overall.crossTenantLeakCount(), overall.totalRequests(),
+                    overall.errorBreakdown()));
+        }
         if (errorBudgetBreached(config, overall)) {
             violations.add(fmt("Error rate %.4f (%d of %d requests) exceeds the %.4f budget; breakdown %s.",
                     overall.errorRate(), overall.errorCount(), overall.totalRequests(), config.maxErrorRate(),
@@ -68,6 +76,11 @@ public final class SloEvaluator {
             if (s.crossTenantLeakCount() > 0L) {
                 ok = false;
                 violations.add(fmt("%s: %d cross-district leak(s).", kind.key(), s.crossTenantLeakCount()));
+            }
+            if (allFailed(s)) {
+                ok = false;
+                violations.add(fmt("%s: every request failed (%d of %d) %s.",
+                        kind.key(), s.errorCount() + s.crossTenantLeakCount(), s.totalRequests(), s.errorBreakdown()));
             }
             if (errorBudgetBreached(config, s)) {
                 ok = false;
@@ -99,8 +112,25 @@ public final class SloEvaluator {
                 violations);
     }
 
-    private static boolean errorBudgetBreached(LoadTestConfig config, LatencyHistogram.Snapshot s) {
-        return config.maxErrorRate() == 0.0 ? s.errorCount() > 0L : s.errorRate() > config.maxErrorRate();
+    /**
+     * True when {@code errors / total > maxErrorRate}, compared as {@code errors > maxErrorRate * total}
+     * in exact decimal, so a budget of 0.07 lets 7 errors in 100 through even though
+     * {@code 0.07 * 100} is a hair above 7 in binary floating point.
+     */
+    static boolean errorBudgetBreached(LoadTestConfig config, LatencyHistogram.Snapshot s) {
+        if (s.errorCount() <= 0L) {
+            return false;
+        }
+        if (s.errorCount() >= s.totalRequests()) {
+            return true;
+        }
+        BigDecimal allowed = BigDecimal.valueOf(config.maxErrorRate()).multiply(BigDecimal.valueOf(s.totalRequests()));
+        return BigDecimal.valueOf(s.errorCount()).compareTo(allowed) > 0;
+    }
+
+    /** True when there were requests and none of them succeeded cleanly. */
+    static boolean allFailed(LatencyHistogram.Snapshot s) {
+        return s.totalRequests() > 0L && s.errorCount() + s.crossTenantLeakCount() >= s.totalRequests();
     }
 
     private static String fmt(String format, Object... args) {

@@ -44,8 +44,9 @@ class EightAmRushWorkloadIntegrationTest {
             for (EndpointKind kind : EndpointKind.values()) {
                 assertThat(result.perEndpoint().get(kind).totalRequests()).as(kind.key()).isPositive();
             }
-            // probes were refused with 404 by every district; everything else 200
-            assertThat(result.overall().statusCounts()).containsOnlyKeys(200, 404);
+            // probes were refused with 404 by every district; quick-jump answered 303 like main; the rest 200
+            assertThat(result.overall().statusCounts()).containsOnlyKeys(200, 303, 404);
+            assertThat(result.perEndpoint().get(EndpointKind.QUICK_JUMP_SEARCH).statusCounts()).containsOnlyKeys(303);
             assertThat(result.perEndpoint().get(EndpointKind.CROSS_TENANT_PROBE).statusCounts()).containsOnlyKeys(404);
             // the server saw all 20 districts through the Host header alone
             assertThat(server.hostsSeen()).hasSize(20);
@@ -188,5 +189,32 @@ class EightAmRushWorkloadIntegrationTest {
         assertThat(result.overall().errorBreakdown()).containsKey("TRANSPORT");
         assertThat(BenchmarkReportWriter.toMarkdown(result)).doesNotContain(token).doesNotContain("topSecretPass123");
         assertThat(BenchmarkReportWriter.toJson(result)).doesNotContain(token).doesNotContain("topSecretPass123");
+    }
+
+    @Test
+    void bouncingEveryRequestToSignInFailsEvenWhenTheRedirectStatusIsExpected() {
+        LoadTestConfig config = generous(URI.create("http://127.0.0.1:1"))
+                .warmupRequests(0).measuredRequests(200).maxErrorRate(0.99)
+                .expectedStatuses(EndpointKind.SMART_HOME, java.util.Set.of(302))
+                .build();
+        SyntheticDistrictPlan plan = SyntheticDistrictPlan.generate(config);
+        try (OfflineDistrictServer server = new OfflineDistrictServer(plan).requireSignIn(true)) {
+            LoadRunResult result = new EightAmRushWorkload().run(config.withBaseUri(server.baseUri()), plan);
+            assertThat(result.verdict().passed()).isFalse();
+            assertThat(result.perEndpoint().get(EndpointKind.SMART_HOME).errorBreakdown()).containsKey("AUTH_REDIRECT");
+            assertThat(result.verdict().violations()).anyMatch(v -> v.startsWith("Every measured request failed"));
+        }
+    }
+
+    @Test
+    void allRequestsRefusedFailsWithTheLooseBudgetAndReportsFailedRequestLatency() {
+        LoadTestConfig config = LoadTestConfig.builder(URI.create("http://127.0.0.1:1"))
+                .districtCount(2).totalStudents(300).concurrency(4).warmupRequests(0).measuredRequests(20)
+                .maxErrorRate(0.99).requestTimeout(Duration.ofSeconds(2)).build();
+        LoadRunResult result = new EightAmRushWorkload().run(config);
+        assertThat(result.verdict().passed()).isFalse();
+        assertThat(result.overall().errorLatency().count()).isEqualTo(20);
+        assertThat(result.overall().p95Nanos()).isZero();
+        assertThat(BenchmarkReportWriter.toMarkdown(result)).contains("Failed-request latency");
     }
 }

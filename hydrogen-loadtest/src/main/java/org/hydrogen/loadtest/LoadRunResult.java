@@ -61,10 +61,14 @@ public record LoadRunResult(
             String hostRoutingMode,
             boolean requireOwnMarker,
             boolean failFastOnLeak,
-            String credentials) {
+            String credentials,
+            Map<String, List<Integer>> expectedStatuses,
+            Map<String, String> expectedLocationPrefixes) {
 
         public ConfigSummary {
             districtHostnames = List.copyOf(districtHostnames);
+            expectedStatuses = Collections.unmodifiableMap(new java.util.LinkedHashMap<>(expectedStatuses));
+            expectedLocationPrefixes = Collections.unmodifiableMap(new java.util.LinkedHashMap<>(expectedLocationPrefixes));
         }
 
         static ConfigSummary from(LoadTestConfig config, SyntheticDistrictPlan plan) {
@@ -80,7 +84,9 @@ public record LoadRunResult(
                     config.hostRoutingMode().name(),
                     config.requireOwnMarker(),
                     config.failFastOnLeak(),
-                    config.credentials().describe());
+                    config.credentials().describe(),
+                    LoadTestConfig.statusesByKey(config.expectedStatuses()),
+                    LoadTestConfig.pathsByKey(config.expectedLocationPrefixes()));
         }
     }
 }

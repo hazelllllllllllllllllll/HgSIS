@@ -159,4 +159,32 @@ class LoadTestCliTest {
         assertThat(r.exit()).isZero();
         assertThat(r.out()).contains("Exit codes").contains("--hosts");
     }
+
+    @Test
+    void reviewersAllErrorRunIsRejectedAtOneAndFailsJustBelowIt() {
+        Run atOne = run(List.of("--base-url", "http://127.0.0.1:1", "--districts", "2", "--students", "300",
+                "--warmup", "0", "--requests", "20", "--max-error-rate", "1"), Map.of());
+        assertThat(atOne.exit()).isEqualTo(LoadTestCli.EXIT_USAGE_ERROR);
+        assertThat(atOne.err()).contains("below 1.0");
+
+        Run below = run(List.of("--base-url", "http://127.0.0.1:1", "--districts", "2", "--students", "300",
+                "--warmup", "0", "--requests", "20", "--max-error-rate", "0.99", "--timeout-ms", "2000",
+                "--format", "text"), Map.of());
+        assertThat(below.exit()).isEqualTo(LoadTestCli.EXIT_SLO_FAILURE);
+        assertThat(below.out()).contains("SLO verdict:** FAIL").contains("Every measured request failed");
+    }
+
+    @Test
+    void expectedStatusesAndRedirectPrefixesCanBeOverriddenPerEndpoint() {
+        Run r = run(with(FAST_OFFLINE, "--expect", "quick_jump_search=303|302", "--expect-location",
+                "quick_jump_search=/students", "--format", "json"), Map.of());
+        assertThat(r.exit()).as(r.err()).isZero();
+        JsonNode root = JsonMapper.builder().build().readTree(r.out());
+        assertThat(root.path("config").path("expectedStatuses").path("quick_jump_search").toString()).contains("302", "303");
+
+        Run bad = run(List.of("--offline", "--expect", "smart_home=abc"), Map.of());
+        assertThat(bad.exit()).isEqualTo(LoadTestCli.EXIT_USAGE_ERROR);
+        Run wrongSignIn = run(List.of("--offline", "--expect", "smart_home=302", "--expect-location", "smart_home=nope"), Map.of());
+        assertThat(wrongSignIn.exit()).isEqualTo(LoadTestCli.EXIT_USAGE_ERROR);
+    }
 }

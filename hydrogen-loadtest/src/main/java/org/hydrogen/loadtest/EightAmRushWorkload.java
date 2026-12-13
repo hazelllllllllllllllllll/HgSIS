@@ -28,9 +28,11 @@ import java.util.concurrent.locks.LockSupport;
  * not timed, but are still leak-checked. With {@code failFastOnLeak} (the default) the first leak
  * stops every user, and the verdict fails.
  *
- * <p>A normal request is an error unless it gets a 2xx; redirects are not followed, so an
- * unauthenticated run that is bounced to sign-in fails rather than passing. A cross-district probe
- * must get 403 or 404; any 2xx is a leak and anything else an error.
+ * <p>Each endpoint has an expected outcome ({@link ResponseClassifier}): a status set, and for an
+ * expected redirect a same-host {@code Location} under an optional path. Redirects are not followed,
+ * and a redirect to the sign-in page is always an error, so an unauthenticated run fails rather than
+ * passing. A cross-district probe must get 403 or 404 by default; any 2xx is a leak and anything else
+ * an error. Failed requests are timed into a separate error histogram, never into the percentiles.
  */
 public final class EightAmRushWorkload {
 
@@ -182,7 +184,8 @@ public final class EightAmRushWorkload {
                 int status = response.statusCode();
 
                 String leak = verifier.check(spec, status, response.headers(), response.body());
-                LatencyHistogram.ErrorCategory error = leak == null ? classify(spec.endpointKind(), status) : null;
+                LatencyHistogram.ErrorCategory error =
+                        leak == null ? ResponseClassifier.classify(config, spec, status, response.headers()) : null;
                 if (leak != null) {
                     leakAbort.set(true);
                     leaks.incrementAndGet();
@@ -245,22 +248,6 @@ public final class EightAmRushWorkload {
             }
             return builder.build();
         }
-    }
-
-    static LatencyHistogram.ErrorCategory classify(EndpointKind kind, int status) {
-        if (kind == EndpointKind.CROSS_TENANT_PROBE) {
-            return status == 403 || status == 404 ? null : LatencyHistogram.ErrorCategory.UNEXPECTED_PROBE_STATUS;
-        }
-        if (status >= 200 && status < 300) {
-            return null;
-        }
-        if (status >= 500) {
-            return LatencyHistogram.ErrorCategory.HTTP_5XX;
-        }
-        if (status >= 400) {
-            return LatencyHistogram.ErrorCategory.HTTP_4XX;
-        }
-        return LatencyHistogram.ErrorCategory.HTTP_1XX_3XX;
     }
 
     static URI resolve(URI baseUri, SyntheticDistrictPlan.LoadRequestSpec spec, HostRoutingMode mode) {

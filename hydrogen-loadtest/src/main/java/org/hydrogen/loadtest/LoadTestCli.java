@@ -34,7 +34,7 @@ public final class LoadTestCli {
             "base-url", "hosts", "districts", "students", "concurrency", "warmup", "requests", "duration",
             "timeout-ms", "rate-limit", "seed", "host-mode", "p95-ms", "p99-ms", "max-error-rate", "path",
             "bearer-token-env", "session-cookie-env", "session-cookie-name", "format", "out-json", "out-md",
-            "offline-delay");
+            "offline-delay", "expect", "expect-location");
     private static final Set<String> FLAG_OPTIONS = Set.of(
             "offline", "offline-leak", "require-own-marker", "no-fail-fast");
     private static final Set<String> FORBIDDEN_SECRET_OPTIONS = Set.of(
@@ -224,6 +224,12 @@ public final class LoadTestCli {
                 b.pathTemplate(e.getKey(), e.getValue());
             }
         }
+        if (v.containsKey("expect")) {
+            keyed("expect", v.get("expect")).forEach((kind, raw) -> b.expectedStatuses(kind, statuses(kind, raw)));
+        }
+        if (v.containsKey("expect-location")) {
+            keyed("expect-location", v.get("expect-location")).forEach(b::expectedLocationPrefix);
+        }
         b.requireOwnMarker(o.flags.contains("require-own-marker"));
         b.failFastOnLeak(!o.flags.contains("no-fail-fast"));
 
@@ -297,6 +303,19 @@ public final class LoadTestCli {
                         + "'; expected one of " + Arrays.stream(EndpointKind.values()).map(EndpointKind::key).toList() + ".");
             }
             out.put(kind, part.substring(eq + 1).strip());
+        }
+        return out;
+    }
+
+    /** {@code 303} or {@code 200|304}: the statuses that count as success for one endpoint. */
+    private static java.util.Set<Integer> statuses(EndpointKind kind, String raw) {
+        java.util.Set<Integer> out = new java.util.LinkedHashSet<>();
+        for (String part : raw.split("\\|")) {
+            try {
+                out.add(Integer.parseInt(part.strip()));
+            } catch (NumberFormatException e) {
+                throw new UsageException("--expect " + kind.key() + " needs HTTP statuses such as 303 or 200|304.");
+            }
         }
         return out;
     }
@@ -408,6 +427,14 @@ public final class LoadTestCli {
                   --districts <n>               Number of synthetic districts, 1-20 (default 20)
                   --host-mode <mode>            host-header (default), x-forwarded-host or subdomain
                   --path <endpoint>=<template>  Override routes, e.g. attendance_submit=/att/{sectionId}
+                                                or smart_home=/home (default /students, see README)
+                  --expect <endpoint>=<s|s>,... Statuses that count as success, e.g. quick_jump_search=303
+                                                (defaults: quick_jump_search 303, smart_home 200,
+                                                student_record 200, attendance_submit 200|201|204,
+                                                cross_tenant_probe 403|404)
+                  --expect-location <endpoint>=<path>,...  An expected redirect must stay on the
+                                                district host under this path (quick_jump_search: /students).
+                                                A redirect to /sign-in is always an error.
 
                 Load shape
                   --students <n>                Students across all districts (default 50000)
@@ -422,7 +449,8 @@ public final class LoadTestCli {
                 SLOs
                   --p95-ms <ms | endpoint=ms,...>  p95 budgets (defaults 100-200 ms per endpoint)
                   --p99-ms <ms | endpoint=ms,...>  p99 budgets (defaults 250-400 ms per endpoint)
-                  --max-error-rate <0..1>       Allowed error rate (default 0: one error fails)
+                  --max-error-rate <0..0.99>    Allowed error rate, below 1 (default 0: one error fails);
+                                                a run where every request failed always fails
                   --require-own-marker          Every 2xx body must name its own district
                   --no-fail-fast                Keep going after the first cross-district leak
 

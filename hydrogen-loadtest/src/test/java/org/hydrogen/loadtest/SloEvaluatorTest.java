@@ -117,4 +117,66 @@ class SloEvaluatorTest {
         SloVerdict none = SloEvaluator.evaluate(CONFIG, complete(0), LatencyHistogram.Snapshot.empty(), Map.of());
         assertThat(none.passed()).isFalse();
     }
+
+    private static Map<EndpointKind, LatencyHistogram.Snapshot> all(LatencyHistogram.Snapshot each) {
+        Map<EndpointKind, LatencyHistogram.Snapshot> m = new EnumMap<>(EndpointKind.class);
+        for (EndpointKind k : EndpointKind.values()) {
+            m.put(k, each);
+        }
+        return m;
+    }
+
+    @Test
+    void anAllErrorRunFailsWhateverTheBudget() {
+        LoadTestConfig loose = LoadTestConfig.builder().maxErrorRate(0.99).build();
+        LatencyHistogram.Snapshot allErrors = uniform(100, MS, 100);
+        SloVerdict v = SloEvaluator.evaluate(loose, complete(100), allErrors, all(allErrors));
+        assertThat(v.passed()).isFalse();
+        assertThat(v.violations()).anyMatch(s -> s.startsWith("Every measured request failed"));
+        assertThat(v.violations()).anyMatch(s -> s.startsWith("smart_home: every request failed"));
+        assertThat(v.endpointResults()).allMatch(r -> !r.passed());
+
+        // one endpoint failing every request fails even when the overall rate fits the budget
+        Map<EndpointKind, LatencyHistogram.Snapshot> m = allFast();
+        m.put(EndpointKind.SMART_HOME, uniform(3, MS, 3));
+        LoadTestConfig half = LoadTestConfig.builder().maxErrorRate(0.5).build();
+        SloVerdict one = SloEvaluator.evaluate(half, complete(500), uniform(500, MS, 3), m);
+        assertThat(one.passed()).isFalse();
+        assertThat(one.violations()).anyMatch(s -> s.startsWith("smart_home: every request failed"));
+    }
+
+    @Test
+    void errorBudgetComparesExactlyAtTheBoundary() {
+        LoadTestConfig fivePercent = LoadTestConfig.builder().maxErrorRate(0.05).build();
+        Map<EndpointKind, LatencyHistogram.Snapshot> atBudget = all(uniform(100, MS, 5));
+        assertThat(SloEvaluator.evaluate(fivePercent, complete(100), uniform(100, MS, 5), atBudget).passed()).isTrue();
+        Map<EndpointKind, LatencyHistogram.Snapshot> over = all(uniform(100, MS, 6));
+        assertThat(SloEvaluator.evaluate(fivePercent, complete(100), uniform(100, MS, 6), over).passed()).isFalse();
+        // 0.07 * 100 is 7.000000000000001 in binary floating point; 7 errors must still fit
+        LoadTestConfig seven = LoadTestConfig.builder().maxErrorRate(0.07).build();
+        assertThat(SloEvaluator.evaluate(seven, complete(100), uniform(100, MS, 7), all(uniform(100, MS, 7))).passed())
+                .isTrue();
+    }
+
+    @Test
+    void failedRequestsDoNotCountTowardsTheLatencyBudgets() {
+        // a fast connection refusal on 10% of requests must not pull p95 down below a slow success
+        LatencyHistogram h = new LatencyHistogram(100);
+        for (int i = 0; i < 90; i++) {
+            h.recordSuccess(400 * MS, 200);
+        }
+        for (int i = 0; i < 10; i++) {
+            h.record(MS / 10, 0, LatencyHistogram.ErrorCategory.TRANSPORT, false);
+        }
+        LatencyHistogram.Snapshot s = h.snapshot(MS);
+        assertThat(s.p50Ms()).isEqualTo(400.0);
+        assertThat(s.minMs()).isEqualTo(400.0);
+        assertThat(s.errorLatency().count()).isEqualTo(10);
+        assertThat(s.errorLatency().maxNanos()).isEqualTo(MS / 10);
+        Map<EndpointKind, LatencyHistogram.Snapshot> m = allFast();
+        m.put(EndpointKind.SMART_HOME, s);
+        LoadTestConfig loose = LoadTestConfig.builder().maxErrorRate(0.5).build();
+        assertThat(SloEvaluator.evaluate(loose, complete(500), uniform(500, MS, 0), m).violations())
+                .anyMatch(v -> v.startsWith("smart_home: p95"));
+    }
 }

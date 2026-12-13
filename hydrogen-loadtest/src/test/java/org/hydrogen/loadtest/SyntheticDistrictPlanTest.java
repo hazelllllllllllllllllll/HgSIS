@@ -77,7 +77,7 @@ class SyntheticDistrictPlanTest {
                 }
                 case QUICK_JUMP_SEARCH -> assertThat(spec.pathAndQuery()).matches("/quick-jump\\?q=[A-Za-z]+");
                 case STUDENT_RECORD, CROSS_TENANT_PROBE -> assertThat(spec.pathAndQuery()).matches("/students/\\d+/record");
-                case SMART_HOME -> assertThat(spec.pathAndQuery()).isEqualTo("/");
+                case SMART_HOME -> assertThat(spec.pathAndQuery()).isEqualTo("/students");
             }
         }
     }

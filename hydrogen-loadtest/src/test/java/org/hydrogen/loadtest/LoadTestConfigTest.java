@@ -85,4 +85,35 @@ class LoadTestConfigTest {
         assertThatThrownBy(() -> CredentialProvider.sessionCookie("bad name", "v")).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> CredentialProvider.bearer("two\nlines")).isInstanceOf(IllegalArgumentException.class);
     }
+
+    @Test
+    void maxErrorRateMustStayStrictlyBelowOne() {
+        assertThatThrownBy(() -> LoadTestConfig.builder().maxErrorRate(1.0).build())
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("below 1.0");
+        assertThat(LoadTestConfig.builder().maxErrorRate(0.99).build().maxErrorRate()).isEqualTo(0.99);
+    }
+
+    @Test
+    void expectedOutcomesFollowTheRealRoutesAndCanBeOverridden() {
+        LoadTestConfig c = LoadTestConfig.builder().build();
+        assertThat(c.expectedStatuses(EndpointKind.QUICK_JUMP_SEARCH)).containsExactly(303);
+        assertThat(c.expectedLocationPrefix(EndpointKind.QUICK_JUMP_SEARCH)).isEqualTo("/students");
+        assertThat(c.pathTemplate(EndpointKind.SMART_HOME)).isEqualTo("/students");
+        assertThat(c.expectedStatuses(EndpointKind.SMART_HOME)).containsExactly(200);
+        assertThat(c.expectedStatuses(EndpointKind.STUDENT_RECORD)).containsExactly(200);
+        assertThat(c.expectedStatuses(EndpointKind.CROSS_TENANT_PROBE)).containsExactlyInAnyOrder(403, 404);
+
+        LoadTestConfig home = LoadTestConfig.builder()
+                .pathTemplate(EndpointKind.SMART_HOME, "/home")
+                .expectedStatuses(EndpointKind.SMART_HOME, java.util.Set.of(200, 304))
+                .expectedLocationPrefix(EndpointKind.QUICK_JUMP_SEARCH, "/students/")
+                .build();
+        assertThat(home.expectedStatuses(EndpointKind.SMART_HOME)).containsExactlyInAnyOrder(200, 304);
+        assertThat(home.expectedLocationPrefix(EndpointKind.QUICK_JUMP_SEARCH)).isEqualTo("/students/");
+        assertThatThrownBy(() -> LoadTestConfig.builder().expectedStatuses(EndpointKind.SMART_HOME, java.util.Set.of()).build())
+                .hasMessageContaining("smart_home");
+        assertThatThrownBy(() -> LoadTestConfig.builder().expectedStatuses(EndpointKind.SMART_HOME, java.util.Set.of(99)).build())
+                .hasMessageContaining("100");
+    }
 }

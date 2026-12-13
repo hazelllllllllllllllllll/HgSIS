@@ -94,13 +94,16 @@ class LatencyHistogramTest {
         LatencyHistogram.Snapshot s = h.snapshot(1_000 * MS);
         assertThat(s.totalRequests()).isEqualTo(64_000);
         assertThat(s.overflowCount()).isZero();
-        assertThat(s.minNanos()).isEqualTo(1_000L);
-        assertThat(s.maxNanos()).isEqualTo(1_000_000L);
-        // every thread recorded 1..1000 µs once, so the exact percentiles are those of 1..1000
-        assertThat(s.p50Nanos()).isEqualTo(500_000L);
+        // every thread recorded 1..1000 µs once; the leak (1) and the errors (multiples of 100) go to
+        // the error histogram, so the exact percentiles are those of the 989 other values
+        assertThat(s.minNanos()).isEqualTo(2_000L);
+        assertThat(s.maxNanos()).isEqualTo(999_000L);
+        assertThat(s.p50Nanos()).isEqualTo(501_000L);
         assertThat(s.p95Nanos()).isEqualTo(950_000L);
         assertThat(s.p99Nanos()).isEqualTo(990_000L);
-        assertThat(s.meanNanos()).isCloseTo(500_500.0, within(1e-6));
+        assertThat(s.meanNanos()).isCloseTo(500_504.55005055613, within(1e-3));
+        assertThat(s.errorLatency().count()).isEqualTo(64L * 11);
+        assertThat(s.errorLatency().maxNanos()).isEqualTo(1_000_000L);
         assertThat(s.errorCount()).isEqualTo(64L * 10);
         assertThat(s.errorBreakdown()).containsExactlyEntriesOf(Map.of("HTTP_5XX", 640L));
         assertThat(s.crossTenantLeakCount()).isEqualTo(64);
@@ -116,10 +119,31 @@ class LatencyHistogramTest {
         LatencyHistogram.Snapshot s = h.snapshot(MS);
         assertThat(s.overflowCount()).isEqualTo(2);
         assertThat(s.totalRequests()).isEqualTo(5);
-        assertThat(s.maxNanos()).isEqualTo(3 * MS);
+        assertThat(s.maxNanos()).isZero(); // no successes
+        assertThat(s.errorLatency().maxNanos()).isEqualTo(3 * MS);
         assertThat(s.errorBreakdown()).containsEntry("TIMEOUT", 5L);
         assertThat(s.statusCounts()).isEmpty();
         assertThat(h.count()).isEqualTo(5);
         assertThatThrownBy(() -> new LatencyHistogram(0)).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void failedAndLeakingRequestsGoToTheirOwnLatencyHistogram() {
+        LatencyHistogram h = new LatencyHistogram(10);
+        h.recordSuccess(50 * MS, 200);
+        h.recordSuccess(60 * MS, 200);
+        h.record(MS, 0, LatencyHistogram.ErrorCategory.TRANSPORT, false);
+        h.record(2 * MS, 503, LatencyHistogram.ErrorCategory.HTTP_5XX, false);
+        h.record(3 * MS, 200, null, true);
+        LatencyHistogram.Snapshot s = h.snapshot(MS);
+        assertThat(s.totalRequests()).isEqualTo(5);
+        assertThat(s.minNanos()).isEqualTo(50 * MS);
+        assertThat(s.maxNanos()).isEqualTo(60 * MS);
+        assertThat(s.p50Nanos()).isEqualTo(50 * MS);
+        assertThat(s.errorLatency().count()).isEqualTo(3);
+        assertThat(s.errorLatency().p50Nanos()).isEqualTo(2 * MS);
+        assertThat(s.errorLatency().maxNanos()).isEqualTo(3 * MS);
+        assertThat(s.errorCount()).isEqualTo(2);
+        assertThat(s.crossTenantLeakCount()).isEqualTo(1);
     }
 }

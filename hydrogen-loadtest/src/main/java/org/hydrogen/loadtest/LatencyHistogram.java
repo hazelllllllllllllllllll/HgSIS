@@ -22,12 +22,22 @@ import java.util.concurrent.atomic.LongAdder;
  *
  * <p>{@link #snapshot} sorts a copy of the stored samples and reports exact nearest-rank
  * percentiles: rank {@code ceil(p/100 * N)}, 1-indexed.
+ *
+ * <p>Only successful, non-leaking responses feed the latency percentiles. A failed request (any
+ * error category) or a leaking response is stored in a separate error histogram, reported as
+ * {@link Snapshot#errorLatency()}, so a fast connection refusal or an instant 500 can never pull the
+ * percentiles under their budgets.
  */
 public final class LatencyHistogram {
 
     /** Why a request counted as an error. Cross-district leaks are counted separately. */
     public enum ErrorCategory {
-        HTTP_1XX_3XX,
+        /** A status outside the endpoint's expected set that is not 4xx or 5xx. */
+        UNEXPECTED_STATUS,
+        /** A redirect to the sign-in page: the run is not authenticated. Always an error. */
+        AUTH_REDIRECT,
+        /** An expected redirect with no Location, another host, or a path outside the expected one. */
+        BAD_REDIRECT,
         HTTP_4XX,
         HTTP_5XX,
         UNEXPECTED_PROBE_STATUS,
@@ -40,6 +50,8 @@ public final class LatencyHistogram {
 
     private final AtomicLongArray samples;
     private final AtomicInteger nextSlot = new AtomicInteger();
+    private final AtomicLongArray errorSamples;
+    private final AtomicInteger nextErrorSlot = new AtomicInteger();
     private final LongAdder overflow = new LongAdder();
     private final LongAdder errors = new LongAdder();
     private final LongAdder leaks = new LongAdder();
@@ -51,6 +63,7 @@ public final class LatencyHistogram {
             throw new IllegalArgumentException("capacity must be >= 1, got " + capacity);
         }
         this.samples = new AtomicLongArray(capacity);
+        this.errorSamples = new AtomicLongArray(capacity);
         for (ErrorCategory category : ErrorCategory.values()) {
             errorsByCategory.put(category, new LongAdder());
         }
@@ -73,11 +86,14 @@ public final class LatencyHistogram {
      * @param crossTenantLeak whether the response exposed another district's data
      */
     public void record(long latencyNanos, int httpStatus, ErrorCategory error, boolean crossTenantLeak) {
-        int slot = nextSlot.getAndIncrement();
-        if (slot >= 0 && slot < samples.length()) {
-            samples.set(slot, Math.max(0L, latencyNanos));
+        boolean failed = error != null || crossTenantLeak;
+        AtomicLongArray target = failed ? errorSamples : samples;
+        AtomicInteger cursor = failed ? nextErrorSlot : nextSlot;
+        int slot = cursor.getAndIncrement();
+        if (slot >= 0 && slot < target.length()) {
+            target.set(slot, Math.max(0L, latencyNanos));
         } else {
-            nextSlot.set(samples.length()); // keep the counter from ever wrapping negative
+            cursor.set(target.length()); // keep the counter from ever wrapping negative
             overflow.increment();
         }
         if (httpStatus > 0) {
@@ -94,17 +110,20 @@ public final class LatencyHistogram {
 
     /** Stored + overflowed samples so far. */
     public long count() {
-        return Math.min(nextSlot.get(), samples.length()) + overflow.sum();
+        return Math.min(nextSlot.get(), samples.length())
+                + Math.min(nextErrorSlot.get(), errorSamples.length()) + overflow.sum();
     }
 
     /** Snapshot over all samples recorded so far; call once recording has finished for exact results. */
     public Snapshot snapshot(long elapsedWallNanos) {
         int stored = Math.min(nextSlot.get(), samples.length());
-        long[] sorted = new long[stored];
-        for (int i = 0; i < stored; i++) {
-            sorted[i] = samples.get(i);
-        }
-        Arrays.sort(sorted);
+        long[] sorted = sortedCopy(samples, stored);
+        int storedErrors = Math.min(nextErrorSlot.get(), errorSamples.length());
+        long[] sortedErrors = sortedCopy(errorSamples, storedErrors);
+        ErrorLatency errorLatency = storedErrors == 0
+                ? ErrorLatency.NONE
+                : new ErrorLatency(storedErrors, nearestRank(sortedErrors, 50), nearestRank(sortedErrors, 95),
+                        nearestRank(sortedErrors, 99), sortedErrors[storedErrors - 1]);
 
         Map<String, Long> breakdown = new LinkedHashMap<>();
         errorsByCategory.forEach((category, adder) -> {
@@ -117,17 +136,17 @@ public final class LatencyHistogram {
         statusCounts.forEach((status, adder) -> statuses.put(status, adder.sum()));
 
         long overflowCount = overflow.sum();
-        long total = stored + overflowCount;
+        long total = stored + storedErrors + overflowCount;
         long elapsed = Math.max(0L, elapsedWallNanos);
+        double rps = elapsed > 0L ? total / (elapsed / NANOS_PER_SEC) : 0.0;
         if (stored == 0) {
             return new Snapshot(total, errors.sum(), leaks.sum(), overflowCount, elapsed,
-                    0L, 0L, 0L, 0L, 0L, 0.0, 0.0, breakdown, statuses);
+                    0L, 0L, 0L, 0L, 0L, 0.0, rps, breakdown, statuses, errorLatency);
         }
         double sum = 0.0;
         for (long sample : sorted) {
             sum += sample;
         }
-        double rps = elapsed > 0L ? total / (elapsed / NANOS_PER_SEC) : 0.0;
         return new Snapshot(
                 total,
                 errors.sum(),
@@ -142,7 +161,17 @@ public final class LatencyHistogram {
                 sum / stored,
                 rps,
                 breakdown,
-                statuses);
+                statuses,
+                errorLatency);
+    }
+
+    private static long[] sortedCopy(AtomicLongArray source, int stored) {
+        long[] sorted = new long[stored];
+        for (int i = 0; i < stored; i++) {
+            sorted[i] = source.get(i);
+        }
+        Arrays.sort(sorted);
+        return sorted;
     }
 
     /** Exact nearest-rank percentile of an ascending array; {@code 0} when empty. */
@@ -161,7 +190,31 @@ public final class LatencyHistogram {
         return sortedAscending[Math.clamp(rank - 1, 0, n - 1)];
     }
 
-    /** Immutable result of {@link #snapshot}. */
+    /**
+     * Latency of failed or leaking requests, kept apart from the success percentiles.
+     *
+     * @param count failed or leaking requests stored (overflowed ones are only in the overflow count)
+     */
+    public record ErrorLatency(long count, long p50Nanos, long p95Nanos, long p99Nanos, long maxNanos) {
+        public static final ErrorLatency NONE = new ErrorLatency(0, 0, 0, 0, 0);
+
+        public double p50Ms() {
+            return p50Nanos / NANOS_PER_MS;
+        }
+
+        public double p95Ms() {
+            return p95Nanos / NANOS_PER_MS;
+        }
+
+        public double maxMs() {
+            return maxNanos / NANOS_PER_MS;
+        }
+    }
+
+    /**
+     * Immutable result of {@link #snapshot}. {@code totalRequests} counts every request; the latency
+     * fields ({@code min..mean}) cover successful, non-leaking responses only.
+     */
     public record Snapshot(
             long totalRequests,
             long errorCount,
@@ -176,15 +229,17 @@ public final class LatencyHistogram {
             double meanNanos,
             double throughputRps,
             Map<String, Long> errorBreakdown,
-            Map<Integer, Long> statusCounts) {
+            Map<Integer, Long> statusCounts,
+            ErrorLatency errorLatency) {
 
         public Snapshot {
+            errorLatency = errorLatency == null ? ErrorLatency.NONE : errorLatency;
             errorBreakdown = Collections.unmodifiableMap(new LinkedHashMap<>(errorBreakdown));
             statusCounts = Collections.unmodifiableMap(new TreeMap<>(statusCounts));
         }
 
         public static Snapshot empty() {
-            return new Snapshot(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0.0, 0.0, Map.of(), Map.of());
+            return new Snapshot(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0.0, 0.0, Map.of(), Map.of(), ErrorLatency.NONE);
         }
 
         public double minMs() {

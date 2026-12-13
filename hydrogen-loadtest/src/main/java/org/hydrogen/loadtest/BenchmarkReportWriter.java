@@ -48,6 +48,12 @@ public final class BenchmarkReportWriter {
                 .append(v.leakDetected() ? " (cross-district leak)" : "").append('\n');
         sb.append("- **Target:** `").append(c.sanitizedBaseUrl()).append("` routed by ")
                 .append(c.hostRoutingMode()).append(", credentials ").append(c.credentials()).append('\n');
+        sb.append("- **Expected outcomes:** ");
+        sb.append(String.join("; ", c.expectedStatuses().entrySet().stream()
+                .map(e -> e.getKey() + " " + e.getValue()
+                        + (c.expectedLocationPrefixes().containsKey(e.getKey())
+                                ? " to " + c.expectedLocationPrefixes().get(e.getKey()) : ""))
+                .toList())).append('\n');
         sb.append("- **Districts:** ").append(c.districtHostnames().size()).append(" (")
                 .append(String.join(", ", c.districtHostnames())).append(")\n");
         sb.append(fmt("- **Students:** %,d | **Virtual users:** %d%n", c.totalStudents(), c.concurrency()));
@@ -58,6 +64,9 @@ public final class BenchmarkReportWriter {
         sb.append(fmt("- **Throughput:** %.2f req/s over %.2f ms%n", o.throughputRps(), o.elapsedWallNanos() / 1_000_000.0));
         sb.append(fmt("- **Latency (all):** min %.2f | p50 %.2f | p95 %.2f | p99 %.2f | max %.2f | mean %.2f ms%n",
                 o.minMs(), o.p50Ms(), o.p95Ms(), o.p99Ms(), o.maxMs(), o.meanMs()));
+        LatencyHistogram.ErrorLatency el = o.errorLatency();
+        sb.append(fmt("- **Failed-request latency (kept out of the percentiles):** %d request(s) | p50 %.2f | p95 %.2f | max %.2f ms%n",
+                el.count(), el.p50Ms(), el.p95Ms(), el.maxMs()));
         sb.append(fmt("- **Errors:** %d of %d (rate %.4f, budget %.4f) | **Cross-district leaks:** %d%n%n",
                 o.errorCount(), o.totalRequests(), o.errorRate(), v.maxErrorRateBudget(), v.totalCrossTenantLeaks()));
 
