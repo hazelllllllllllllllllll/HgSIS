@@ -308,6 +308,13 @@ details.sx-details > summary {
   display: inline;
 }
 
+/* Attendance mark buttons: 44x44 tap targets on both phones and classroom touch boards. */
+[data-attendance-sheet] [data-code-option] {
+  min-width: 44px;
+  min-height: 44px;
+  justify-content: center;
+}
+
 /* Phones: 44px fields and buttons, bigger words. */
 @media (max-width: 599px) {
   .sx-form {
