@@ -42,6 +42,8 @@ public class ReviewAbsenceExcuseService {
             "transportation", "Transportation",
             "other", "Other");
 
+    private static final System.Logger LOG = System.getLogger(ReviewAbsenceExcuseService.class.getName());
+
     /** The longest date range one excuse may cover; approval writes marks for every day in it. */
     public static final int MAX_EXCUSE_DAYS = 31;
 
@@ -430,9 +432,10 @@ public class ReviewAbsenceExcuseService {
 
     /**
      * Writes one approved excuse onto one day for one student, at the sections the clerk's schools cover: a period
-     * with an absence mark becomes the excused code, locked; a period with no mark yet gets it unlocked, so a teacher
-     * who sees the student can still mark them present; a period the student attended keeps its mark. Takes the
-     * student's attendance-day lock and recomputes the daily rollup. Returns the rows written.
+     * with an absence mark becomes the excused code, locked; a period with no mark yet gets it too, locked on a past
+     * day but unlocked today or later, so a teacher who sees the student can still mark them present; a period the
+     * student attended keeps its mark. Takes the student's attendance-day lock and recomputes the daily rollup.
+     * Returns the rows written.
      */
     private int applyExcuseForDay(
             java.sql.Connection connection,
@@ -458,10 +461,13 @@ public class ReviewAbsenceExcuseService {
             (marked.contains(t.sectionId()) ? withMark : unmarked).add(t);
         }
         String label = structuredNoteFor(excuse.reasonCategory());
+        // A past day is over: the desk's excuse is locked everywhere. Today, a period nobody has taken yet stays open
+        // so a teacher who sees the student can still mark them present.
+        boolean pastDay = day.isBefore(rollupService.settings().today());
         int written = clerkMarkService.upsertExcuseRowsInTransaction(
                 connection, actorUserId, day, excuse.studentId(), withMark, code, label, true)
                 + clerkMarkService.upsertExcuseRowsInTransaction(
-                        connection, actorUserId, day, excuse.studentId(), unmarked, code, label, false);
+                        connection, actorUserId, day, excuse.studentId(), unmarked, code, label, pastDay);
         if (written > 0) {
             rollupService.recomputeInTransaction(connection, day, List.of(excuse.studentId()), true);
         }
@@ -497,6 +503,9 @@ public class ReviewAbsenceExcuseService {
         for (Approved a : approved) {
             AttendanceAccessService.SchoolAccess access = accessService.clerkWriteAccess(ds, a.reviewerId());
             if (!access.hasAny()) {
+                LOG.log(System.Logger.Level.WARNING,
+                        "Approved excuse {0} was not applied on {1}: its reviewer no longer records attendance marks; "
+                                + "the Attendance Desk must mark the day", a.excuse().id(), day);
                 continue;
             }
             total += AttendanceDb.auditedInTransaction(ds, a.reviewerId(), connection -> {

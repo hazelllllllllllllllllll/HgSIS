@@ -88,12 +88,14 @@ public class TakeClassAttendanceService {
 
     private record RosterExisting(long studentId, boolean clerkLocked, Long existingCodeId, String existingComment) {}
 
+    /** {@code explicit = 0} marks a default-Present row, which may only insert: it never replaces a mark. */
     private record UpsertMarkJson(
             long studentId,
             long attendanceCodeId,
             int minutesPresent,
             int minutesPossible,
-            String comment) {}
+            String comment,
+            int explicit) {}
 
     private static final String BATCH_READ_SECTION_CODES_ROSTER = """
             SET NOCOUNT ON;
@@ -166,19 +168,22 @@ public class TakeClassAttendanceService {
                     @actor BIGINT = ?;
             MERGE dbo.attendance_records WITH (HOLDLOCK) AS target
             USING (
-                SELECT student_id, attendance_code_id, minutes_present, minutes_possible, comment
+                SELECT student_id, attendance_code_id, minutes_present, minutes_possible, comment, explicit
                 FROM OPENJSON(@marks) WITH (
                     student_id BIGINT '$.studentId',
                     attendance_code_id BIGINT '$.attendanceCodeId',
                     minutes_present INT '$.minutesPresent',
                     minutes_possible INT '$.minutesPossible',
-                    comment NVARCHAR(400) '$.comment'
+                    comment NVARCHAR(400) '$.comment',
+                    explicit BIT '$.explicit'
                 )
             ) AS src
                ON target.student_id = src.student_id
               AND target.section_id = @section_id
               AND target.attendance_date = @day
-            WHEN MATCHED AND target.clerk_locked = 0
+            -- A default Present (no mark when the roster was read) never replaces a mark written since, such as the
+            -- desk's, before this transaction took the day locks.
+            WHEN MATCHED AND target.clerk_locked = 0 AND src.explicit = 1
                          AND (target.attendance_code_id <> src.attendance_code_id
                            OR ISNULL(target.minutes_present, -1) <> src.minutes_present
                            OR ISNULL(target.minutes_possible, -1) <> src.minutes_possible
@@ -202,13 +207,13 @@ public class TakeClassAttendanceService {
                         src.minutes_present, src.minutes_possible, src.comment, N'teacher', @actor,
                         SYSUTCDATETIME(), 0, NULL, NULL, SYSUTCDATETIME(), SYSUTCDATETIME());
 
-            -- What the write actually did: marks now standing as the teacher's (inserted, updated or already equal),
-            -- and every roster student whose row the desk holds locked at write time.
+            -- What the write actually did: marks now standing as the teacher sent them (inserted, updated or already
+            -- equal), and every roster student whose row the desk holds locked at write time.
             SELECT COUNT(*) AS saved
-            FROM OPENJSON(@marks) WITH (student_id BIGINT '$.studentId') AS src
+            FROM OPENJSON(@marks) WITH (student_id BIGINT '$.studentId', attendance_code_id BIGINT '$.attendanceCodeId') AS src
             JOIN dbo.attendance_records ar
               ON ar.student_id = src.student_id AND ar.section_id = @section_id AND ar.attendance_date = @day
-            WHERE ar.clerk_locked = 0;
+            WHERE ar.clerk_locked = 0 AND ar.attendance_code_id = src.attendance_code_id;
 
             SELECT ar.student_id
             FROM OPENJSON(@lock_ids) WITH (student_id BIGINT '$') AS r
@@ -410,7 +415,8 @@ public class TakeClassAttendanceService {
                     resolvedCode.id(),
                     minutesPresent,
                     minutesPossible,
-                    comment));
+                    comment,
+                    noInput ? 0 : 1));
         }
 
         // Trip 2: locks + marks MERGE + accepted/locked read-back + submission MERGE + submission id.

@@ -92,7 +92,7 @@ public class TeacherAttendanceController {
                 .loadSectionSheet(web.ds(), sectionId, date)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
         return web.page("attendance/section_take",
-                sheetModel(request, actor, sheet, AttendanceWeb.takeNotice(request), null));
+                sheetModel(request, actor, sheet, AttendanceWeb.takeNotice(request, AttendanceWeb.NoticePage.SHEET), null));
     }
 
     @PostMapping("/{sectionId}")
@@ -130,7 +130,7 @@ public class TeacherAttendanceController {
                     sheetModel(request, actor, loadSheet(sectionId, date), null, result.error()));
         }
 
-        AttendanceWeb.flashNotice(request, result.skippedLockedCount() > 0
+        AttendanceWeb.flashNotice(request, AttendanceWeb.NoticePage.SHEET, result.skippedLockedCount() > 0
                 ? "Attendance submitted for " + date + ": " + result.savedCount() + " marks saved. "
                         + result.skippedLockedCount() + " locked by Attendance Desk were preserved unchanged."
                 : "Attendance submitted for " + date + ": " + result.savedCount() + " marks saved.");

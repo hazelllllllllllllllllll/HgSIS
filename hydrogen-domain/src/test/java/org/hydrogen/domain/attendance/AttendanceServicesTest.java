@@ -338,8 +338,8 @@ class AttendanceServicesTest {
         assertThat(approved.updatedPeriodRecordsCount()).isEqualTo(4); // 2 siblings × 2 days
         assertThat(approved.affectedDatesCount()).isEqualTo(2);
 
-        // Verify attendance_records has structured non-narrative comment (never leaks raw medical note). These periods had
-        // no mark yet, so the excuse is written unlocked (review I7): a teacher who sees the student can still mark P.
+        // Verify attendance_records has structured non-narrative comment (never leaks raw medical note) and clerk_locked = 1
+        // (these days are past; only today's untaken periods are left unlocked, review I7).
         List<String> markComments = db.jdbc()
                 .sql("""
                         SELECT ar.comment + N'|' + ar.source + N'|' + CAST(ar.clerk_locked AS NVARCHAR(1))
@@ -351,7 +351,7 @@ class AttendanceServicesTest {
                 .list();
         assertThat(markComments)
                 .hasSize(4)
-                .allMatch(v -> v.equals("Parent excuse: Illness|excuse|0"));
+                .allMatch(v -> v.equals("Parent excuse: Illness|excuse|1"));
 
         // Daily rollup updated to absent_excused for both siblings on both days!
         for (long sid : List.of(sib1, sib2)) {

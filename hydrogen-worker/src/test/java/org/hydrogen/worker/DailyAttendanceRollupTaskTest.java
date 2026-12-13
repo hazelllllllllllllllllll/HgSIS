@@ -271,6 +271,15 @@ class DailyAttendanceRollupTaskTest {
                                 .single();
                         assertThat(weekendOrEmptyRows).isZero();
 
+                        // The state db-scheduler stores between runs survives its JSON serializer, empty or populated.
+                        JsonTaskSerializer serializer = new JsonTaskSerializer();
+                        assertThat(serializer.deserialize(DailyAttendanceRollupTask.SweepState.class,
+                                serializer.serialize(outcome.state()))).isEqualTo(outcome.state());
+                        assertThat(serializer.deserialize(DailyAttendanceRollupTask.SweepState.class,
+                                serializer.serialize(DailyAttendanceRollupTask.SweepState.empty())).lastReconciled()).isEmpty();
+                        assertThat(new String(serializer.serialize(outcome.state()), StandardCharsets.UTF_8))
+                                .contains("\"district-a\":\"" + TARGET_DATE + "\"");
+
                         // A district that failed keeps no mark; one that is up to date runs today again.
                         assertThat(DailyAttendanceRollupTask.firstDateToReconcile(null, TARGET_DATE)).isEqualTo(TARGET_DATE);
                         assertThat(DailyAttendanceRollupTask.firstDateToReconcile("2026-09-14", TARGET_DATE))

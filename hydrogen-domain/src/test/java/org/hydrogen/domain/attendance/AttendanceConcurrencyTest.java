@@ -140,6 +140,50 @@ class AttendanceConcurrencyTest {
     }
 
     @Test
+    void aDefaultPresentNeverOverwritesADeskMarkWrittenAfterTheRosterWasRead() throws Exception {
+        long course = db.createCourse(db.homeSchoolId, "CR-1", "Race");
+        long section = db.createSection(db.homeSchoolId, null, course, "01", db.period1Home, null);
+        long student = db.createStudentWithEnrollment(db.homeSchoolId, "CR-001", "Rae", "Race", "10");
+        db.enrollInSection(student, section, LocalDate.of(2026, 8, 25));
+        LocalDate day = LocalDate.of(2026, 11, 17);
+        long codeE = db.jdbc().sql("SELECT id FROM dbo.attendance_codes WHERE code = N'E'").query(Long.class).single();
+
+        // The desk holds the student's day lock and has written an unlocked E it has not committed yet.
+        AppLockService locks = new AppLockService();
+        CountDownLatch written = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        try (ExecutorService pool = Executors.newVirtualThreadPerTaskExecutor()) {
+            Future<?> desk = pool.submit(() -> locks.withTransactionLock(
+                    db.ds, AttendanceDb.lockKey(student, day), 30, jdbc -> {
+                        jdbc.sql("""
+                                        INSERT INTO dbo.attendance_records (student_id, section_id, school_id, attendance_date,
+                                            attendance_code_id, minutes_present, minutes_possible, source, clerk_locked)
+                                        VALUES (?, ?, ?, ?, ?, 0, 50, N'clerk', 0)
+                                        """)
+                                .params(student, section, db.homeSchoolId, AttendanceDb.date(day), codeE)
+                                .update();
+                        written.countDown();
+                        try {
+                            release.await(30, TimeUnit.SECONDS);
+                        } catch (InterruptedException e) {
+                            Thread.currentThread().interrupt();
+                        }
+                        return null;
+                    }));
+            assertThat(written.await(30, TimeUnit.SECONDS)).isTrue();
+            // The teacher's submit reads the roster (no mark yet: the E is uncommitted), queues a default Present,
+            // then waits for the day lock.
+            Future<Boolean> submit = pool.submit(() ->
+                    takeClass.submitSectionAttendance(db.ds, db.teacherUser, section, day, Map.of()).ok());
+            Thread.sleep(1_000);
+            release.countDown();
+            desk.get(30, TimeUnit.SECONDS);
+            assertThat(submit.get(30, TimeUnit.SECONDS)).isTrue();
+        }
+        assertThat(db.markOf(student, section, day)).isEqualTo("E|clerk|0");
+    }
+
+    @Test
     void aDeadlockVictimIsRetriedUpToThreeAttemptsAndOtherErrorsAreNot() {
         AtomicInteger calls = new AtomicInteger();
         String result = AttendanceDb.withDeadlockRetry(() -> {

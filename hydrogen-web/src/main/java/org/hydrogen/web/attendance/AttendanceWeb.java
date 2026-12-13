@@ -29,8 +29,14 @@ import org.springframework.web.servlet.View;
 @ConditionalOnHydrogenRole(HydrogenRole.WEB)
 public class AttendanceWeb {
 
-    /** Session attribute holding the one-shot notice shown after a redirect. A plain String: sessions are JSON. */
-    static final String NOTICE_ATTRIBUTE = "hydrogen.attendance.notice";
+    /**
+     * Session attributes holding the one-shot notice shown after a redirect, one per page, so a desk notice that names
+     * a student can never come up on a class sheet that happens to load first. Plain Strings: sessions are JSON.
+     */
+    static final String NOTICE_ATTRIBUTE = "hydrogen.attendance.notice.";
+
+    /** The pages a notice can be kept for. */
+    enum NoticePage { SHEET, DESK, EXCUSES }
 
     /** Cookie remembering, per signed-in user, that they turned on SIS IDs on the class sheet. */
     static final String SHOW_IDS_COOKIE = "HY_ATT_SHOW_IDS";
@@ -45,21 +51,22 @@ public class AttendanceWeb {
      * Keeps {@code notice} for the next page this browser loads, instead of putting it in the redirect's query
      * string, where a student's name or ID would land in browser history, proxy logs and the access log.
      */
-    static void flashNotice(HttpServletRequest request, String notice) {
+    static void flashNotice(HttpServletRequest request, NoticePage page, String notice) {
         if (notice != null && !notice.isBlank()) {
-            request.getSession(true).setAttribute(NOTICE_ATTRIBUTE, notice);
+            request.getSession(true).setAttribute(NOTICE_ATTRIBUTE + page.name().toLowerCase(java.util.Locale.ROOT), notice);
         }
     }
 
-    /** The notice kept by {@link #flashNotice}, removed so it shows once. */
-    static String takeNotice(HttpServletRequest request) {
+    /** The notice kept by {@link #flashNotice} for {@code page}, removed so it shows once. */
+    static String takeNotice(HttpServletRequest request, NoticePage page) {
         jakarta.servlet.http.HttpSession session = request.getSession(false);
         if (session == null) {
             return null;
         }
-        Object notice = session.getAttribute(NOTICE_ATTRIBUTE);
+        String key = NOTICE_ATTRIBUTE + page.name().toLowerCase(java.util.Locale.ROOT);
+        Object notice = session.getAttribute(key);
         if (notice != null) {
-            session.removeAttribute(NOTICE_ATTRIBUTE);
+            session.removeAttribute(key);
         }
         return notice instanceof String s ? s : null;
     }

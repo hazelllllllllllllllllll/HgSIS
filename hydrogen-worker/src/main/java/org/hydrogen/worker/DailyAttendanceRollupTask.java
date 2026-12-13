@@ -39,7 +39,8 @@ import tools.jackson.databind.json.JsonMapper;
  *       last date that reconciled successfully; each run reconciles every date after that one up to today (at most
  *       {@value #MAX_CATCH_UP_DAYS} days back), so a night the worker was down is caught up. A district that fails
  *       keeps its old mark and is retried the next night; the others still advance. Days that are not school days
- *       anywhere in the district are skipped.</li>
+ *       anywhere in the district are skipped. Each date also re-applies approved excuses (idempotent), so a morning
+ *       the excuse step missed is caught up.</li>
  *   <li>{@value #EXCUSE_TASK_NAME}: each morning before school, writes approved excuses that cover today as
  *       unlocked desk marks (approval itself writes only up to the day it is approved).</li>
  * </ul>
@@ -156,7 +157,11 @@ public class DailyAttendanceRollupTask {
             try {
                 for (LocalDate d = from; !d.isAfter(today); d = d.plusDays(1)) {
                     LocalDate day = d;
-                    runner.runUnchecked(payload(tenant.slug(), day), p -> count[0] += reconcileBoundDistrict(p));
+                    runner.runUnchecked(payload(tenant.slug(), day), p -> {
+                        // Re-applying approved excuses is idempotent; it catches a day the 05:00 step missed or failed.
+                        excuseService.applyApprovedExcusesForDate(pools.primaryFor(TenantContext.requireCurrent()), day);
+                        count[0] += reconcileBoundDistrict(p);
+                    });
                 }
                 marks.put(tenant.slug(), today.toString());
                 total += count[0];

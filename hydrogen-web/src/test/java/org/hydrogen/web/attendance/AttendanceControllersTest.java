@@ -430,6 +430,9 @@ class AttendanceControllersTest {
         String location = scan.headers().firstValue("Location").orElseThrow();
         assertThat(location).doesNotContain("notice").doesNotContain("W-1001").doesNotContain("Maya")
                 .doesNotContain("Rivera");
+        // A class sheet opened first (perhaps on a smart board) never shows the desk's notice.
+        assertThat(clerk.get("/attendance/sections/" + sectionA + "?date=" + BARCODE_DAY).body())
+                .doesNotContain("Barcode check-in").doesNotContain("W-1001");
         String desk = clerk.get(location).body();
         assertThat(desk).contains("Barcode check-in: Maya Rivera (W-1001)");
         // Shown once.
