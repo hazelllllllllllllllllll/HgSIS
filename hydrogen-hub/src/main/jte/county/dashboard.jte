@@ -116,7 +116,7 @@
                             <span>District Aggregate Snapshots</span>
                             <span class="b3c-sec-meta">${summary.districts().size()} districts · ${summary.suppressedDistrictCount()} with small-cell suppression</span>
                         </div>
-                        <div class="b3c-table-wrap">
+                        <div class="b3c-table-wrap" role="region" aria-label="District aggregate snapshots" tabindex="0">
                             <table class="b3c-table">
                                 <thead>
                                 <tr>
@@ -192,7 +192,7 @@
                         <span>Active County Alerts</span>
                         <span class="b3c-sec-meta">${summary.alerts().size()} unacknowledged</span>
                     </div>
-                    <div class="b3c-table-wrap">
+                    <div class="b3c-table-wrap" role="region" aria-label="Active county alerts" tabindex="0">
                         <table class="b3c-table">
                             <thead>
                             <tr>

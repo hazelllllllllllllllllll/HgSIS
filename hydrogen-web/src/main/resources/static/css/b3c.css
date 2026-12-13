@@ -199,6 +199,42 @@
   cursor: default;
 }
 
+/* From 600px up the bar is one row: the name, then Quick Jump, Blur, the person and Sign out. Quick Jump and the
+   name give way first, so the bar never pushes the page wider than the window. */
+@media (min-width: 600px) {
+  /* The tools keep their own minimum (Quick Jump shrinks to 7rem); the district name gives way and ends in "…". */
+  .frame-bar.b3c-header .frame-suite.b3c-tools {
+    flex: 0 1 auto;
+    min-width: min-content;
+  }
+
+  .frame-bar .b3c-quick {
+    flex: 0 1 19rem;
+    min-width: 7rem;
+  }
+
+  .frame-bar .b3c-quick-input {
+    width: 100%;
+  }
+
+  .frame-bar .b3c-user {
+    flex: 0 1 auto;
+    min-width: 0;
+  }
+}
+
+@media (min-width: 600px) and (max-width: 899px) {
+  /* Narrow desktops: the shortcut hint and the person's name make room (the name is still in the page's menu). */
+  .frame-bar .b3c-kbd,
+  .frame-bar .b3c-user {
+    display: none;
+  }
+
+  .frame-bar .b3c-quick-input {
+    padding-right: var(--space-2);
+  }
+}
+
 /* Quick Jump: a field in the accent's dark shade with white words (6.9:1), a white edge, and the shortcut. */
 .b3c-quick {
   position: relative;
@@ -246,6 +282,19 @@
 }
 
 /* ---- quick launch: modules this build doesn't have yet are words, not links ---------------------------------- */
+
+.frame-quick-launch .b3c-tab,
+.frame-phone-menu .b3c-tab {
+  padding: var(--space-1) var(--space-2);
+  line-height: 1.3;
+}
+
+.frame-phone-menu .b3c-tab {
+  min-height: 44px;
+  padding-inline: 0;
+  font-size: var(--type-hub);
+  text-transform: lowercase;
+}
 
 .b3c-menu-off,
 .b3c-menu-off:hover {
@@ -652,12 +701,15 @@ p.b3c-flag {
 }
 
 /* Bare form controls in the sheet (pages that write <input> and <select> without classes): the design's field
-   (controls.css .app-field__input). :where() keeps these at zero weight, so any classed control wins. */
-.b3c-sheet :where(input:not([type]), input[type="text"], input[type="email"], input[type="search"], input[type="number"],
-  input[type="date"], input[type="tel"], input[type="password"], input[type="time"], select, textarea) {
+   (controls.css .app-field__input). Only controls with no class at all: a classed control keeps its own rules. */
+.b3c-sheet :where(input:not([type], [class]), input[type="text"]:not([class]), input[type="email"]:not([class]),
+  input[type="search"]:not([class]), input[type="number"]:not([class]), input[type="date"]:not([class]),
+  input[type="tel"]:not([class]), input[type="password"]:not([class]), input[type="time"]:not([class]),
+  select:not([class]), textarea:not([class])) {
   box-sizing: border-box;
   max-width: 100%;
   height: var(--control-height);
+  min-height: 0; /* app.css gives bare selects 2.5rem; the phone rule below sets 44px again */
   margin: 0;
   padding: 0 var(--space-2);
   border: 1px solid var(--ui-control-border);
@@ -668,13 +720,13 @@ p.b3c-flag {
   font-size: var(--type-body);
 }
 
-.b3c-sheet :where(textarea) {
+.b3c-sheet :where(textarea:not([class])) {
   height: auto;
   min-height: 5rem;
   padding-block: var(--space-1);
 }
 
-.b3c-sheet :where(input, select, textarea):focus {
+.b3c-sheet :where(input:not([class]), select:not([class]), textarea:not([class])):focus {
   border-color: var(--field-focus);
   outline: 1px solid var(--field-focus);
   outline-offset: -2px;
@@ -758,8 +810,12 @@ p.b3c-flag {
 
   .frame-bar .b3c-blur-form {
     order: 1;
+    padding: var(--space-1) var(--space-2) 0 0;
+  }
+
+  /* Privacy Blur and Sign out sit at the end of the first row; Sign out needs no script to reach. */
+  .frame-bar .b3c-blur-form:not(.b3c-sign-out) {
     margin-inline-start: auto;
-    padding: var(--space-1) var(--space-2) 0;
   }
 
   .b3c-quick {
@@ -780,9 +836,8 @@ p.b3c-flag {
     font-size: var(--type-subheading);
   }
 
-  /* The person and Sign out are in the phone menu. */
-  .frame-bar .b3c-user,
-  .frame-bar .b3c-sign-out {
+  /* The person's name is in the phone menu; Sign out stays in the bar. */
+  .frame-bar .b3c-user {
     display: none;
   }
 
@@ -795,7 +850,7 @@ p.b3c-flag {
 
   .b3c-step,
   .b3c-primary,
-  .b3c-sheet :where(input:not([type="checkbox"], [type="radio"], [type="hidden"]), select, button:not([class])) {
+  .b3c-sheet :where(input:not([type="checkbox"], [type="radio"], [type="hidden"], [class]), select:not([class]), button:not([class])) {
     min-height: 44px;
     font-size: var(--type-subheading);
   }

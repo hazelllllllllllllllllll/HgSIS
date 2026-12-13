@@ -86,6 +86,11 @@
   font-size: var(--type-body);
 }
 
+/* app.css gives bare selects 2.5rem; a field select is as tall as the inputs beside it. */
+.sx-field select {
+  min-height: 0;
+}
+
 .sx-field textarea {
   height: auto;
   min-height: 5rem;

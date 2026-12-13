@@ -497,9 +497,15 @@ h2 {
   font-weight: var(--type-regular);
 }
 
+/* A table that may scroll sideways on a phone is a focusable region, so keyboard users can scroll it too. */
 .b3c-table-wrap {
   overflow-x: auto;
   margin-bottom: var(--space-3);
+}
+
+.b3c-table-wrap:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
 }
 
 /* admin_hub.css .admin-list__table: quiet heads over a line, lighter lines between rows. */
