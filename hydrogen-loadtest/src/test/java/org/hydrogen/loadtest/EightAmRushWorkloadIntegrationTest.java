@@ -50,7 +50,10 @@ class EightAmRushWorkloadIntegrationTest {
             assertThat(result.perEndpoint().get(EndpointKind.CROSS_TENANT_PROBE).statusCounts()).containsOnlyKeys(404);
             // the server saw all 20 districts through the Host header alone
             assertThat(server.hostsSeen()).hasSize(20);
-            assertThat(server.handledRequests()).isEqualTo(2_100);
+            // 100 warm-up + 2,000 measured + one untimed positive control per probe
+            long probes = result.perEndpoint().get(EndpointKind.CROSS_TENANT_PROBE).totalRequests();
+            assertThat(result.completion().probeControls()).isEqualTo(probes);
+            assertThat(server.handledRequests()).isEqualTo(2_100 + probes);
         }
     }
 
@@ -216,5 +219,39 @@ class EightAmRushWorkloadIntegrationTest {
         assertThat(result.overall().errorLatency().count()).isEqualTo(20);
         assertThat(result.overall().p95Nanos()).isZero();
         assertThat(BenchmarkReportWriter.toMarkdown(result)).contains("Failed-request latency");
+    }
+
+    @Test
+    void aProbeRefusedOnlyBecauseTheStudentIsMissingEverywhereIsInconclusiveAndFails() {
+        LoadTestConfig config = generous(URI.create("http://127.0.0.1:1"))
+                .warmupRequests(0).measuredRequests(200).maxErrorRate(0.99).build();
+        SyntheticDistrictPlan plan = SyntheticDistrictPlan.generate(config);
+        try (OfflineDistrictServer server = new OfflineDistrictServer(plan).studentRecordsMissing(true)) {
+            LoadRunResult result = new EightAmRushWorkload().run(config.withBaseUri(server.baseUri()), plan);
+            LatencyHistogram.Snapshot probes = result.perEndpoint().get(EndpointKind.CROSS_TENANT_PROBE);
+            assertThat(probes.statusCounts()).containsOnlyKeys(404);
+            assertThat(probes.errorBreakdown()).containsEntry("PROBE_INCONCLUSIVE", probes.totalRequests());
+            assertThat(result.completion().probeControls()).isEqualTo(probes.totalRequests());
+            assertThat(result.completion().probeControlFailures()).isEqualTo(probes.totalRequests());
+            assertThat(result.verdict().passed()).isFalse();
+            assertThat(result.verdict().violations()).anyMatch(v -> v.contains("positive control"));
+            assertThat(result.diagnostics()).anyMatch(d -> d.contains("inconclusive"));
+        }
+    }
+
+    @Test
+    void probeControlsFetchTheSameStudentFromItsOwnDistrictAndStayOutOfTheMeasurements() {
+        LoadTestConfig config = generous(URI.create("http://127.0.0.1:1")).warmupRequests(0).measuredRequests(400).build();
+        SyntheticDistrictPlan plan = SyntheticDistrictPlan.generate(config);
+        try (OfflineDistrictServer server = new OfflineDistrictServer(plan)) {
+            LoadRunResult result = new EightAmRushWorkload().run(config.withBaseUri(server.baseUri()), plan);
+            assertThat(result.verdict().violations()).isEmpty();
+            long probes = result.perEndpoint().get(EndpointKind.CROSS_TENANT_PROBE).totalRequests();
+            assertThat(probes).isEqualTo(20);
+            assertThat(result.completion().probeControls()).isEqualTo(probes);
+            assertThat(result.completion().probeControlFailures()).isZero();
+            assertThat(result.overall().totalRequests()).isEqualTo(400);
+            assertThat(server.handledRequests()).isEqualTo(400 + probes);
+        }
     }
 }

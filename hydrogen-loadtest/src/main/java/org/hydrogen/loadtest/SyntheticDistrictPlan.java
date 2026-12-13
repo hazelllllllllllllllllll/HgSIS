@@ -89,8 +89,10 @@ public record SyntheticDistrictPlan(
             String markerToken,
             List<SyntheticSchool> schools,
             List<SyntheticSection> sections,
-            List<SyntheticStudent> students) {
+            List<SyntheticStudent> students,
+            List<Long> fixtureStudentIds) {
         public SyntheticDistrict {
+            fixtureStudentIds = fixtureStudentIds == null ? List.of() : List.copyOf(fixtureStudentIds);
             schools = List.copyOf(schools);
             sections = List.copyOf(sections);
             students = students instanceof StudentSliceList ? students : List.copyOf(students);
@@ -113,6 +115,21 @@ public record SyntheticDistrictPlan(
         return "TENANT_MARKER:" + slug;
     }
 
+    /** The synthetic hostname of district {@code number} of {@code count}, e.g. {@code district-07.localtest.me}. */
+    public static String syntheticHostname(int number, int count) {
+        return "district-" + zeroPad(number, Math.max(2, String.valueOf(count).length())) + ".localtest.me";
+    }
+
+    /** The district with this slug, or {@code null}. */
+    public SyntheticDistrict districtBySlug(String slug) {
+        for (SyntheticDistrict d : districts) {
+            if (d.slug().equals(slug)) {
+                return d;
+            }
+        }
+        return null;
+    }
+
     public static SyntheticDistrictPlan generate(LoadTestConfig config) {
         Objects.requireNonNull(config, "config");
         SplittableRandom rng = new SplittableRandom(config.seed());
@@ -121,14 +138,13 @@ public record SyntheticDistrictPlan(
         int totalStudents = config.totalStudents();
         int[] countsPerDistrict = partitionStudentsAcrossDistricts(totalStudents, districtCount, rng);
 
-        int padWidth = Math.max(2, String.valueOf(districtCount).length());
         List<SyntheticDistrict> districts = new ArrayList<>(districtCount);
         int totalSections = 0;
 
         for (int d = 0; d < districtCount; d++) {
             int districtNum = d + 1;
             String hostname = config.districtHostnames().isEmpty()
-                    ? "district-" + zeroPad(districtNum, padWidth) + ".localtest.me"
+                    ? syntheticHostname(districtNum, districtCount)
                     : config.districtHostnames().get(d);
             String slug = LoadTestConfig.slugOf(hostname);
             String markerToken = markerFor(slug);
@@ -220,7 +236,8 @@ public record SyntheticDistrictPlan(
                     markerToken,
                     schools,
                     districtSections,
-                    districtStudents));
+                    districtStudents,
+                    config.studentIdFixtures().getOrDefault(hostname, List.of())));
         }
 
         return new SyntheticDistrictPlan(
@@ -309,10 +326,13 @@ public record SyntheticDistrictPlan(
                 SyntheticDistrict target = districts.get(targetIdx);
                 SyntheticDistrict foreign = districts.get(foreignIdx);
                 SyntheticStudent foreignStudent = foreign.students().get(rng.nextInt(foreign.students().size()));
-                String path = expand(kind, 0L, foreignStudent.studentId(), foreignStudent.lastName());
+                long foreignId = foreign.fixtureStudentIds().isEmpty()
+                        ? foreignStudent.studentId()
+                        : foreign.fixtureStudentIds().get(rng.nextInt(foreign.fixtureStudentIds().size()));
+                String path = expand(kind, 0L, foreignId, foreignStudent.lastName());
                 schedule.add(new LoadRequestSpec(
                         seq, target, kind, kind.method(), path, null, null,
-                        foreign.slug(), foreignStudent.studentId()));
+                        foreign.slug(), foreignId));
             } else {
                 // Round-robin with jitter so every district takes part in the rush
                 SyntheticDistrict target = districts.get((seq + rng.nextInt(districtCount)) % districtCount);
@@ -337,7 +357,10 @@ public record SyntheticDistrictPlan(
         SyntheticSection section = district.sections().get(rng.nextInt(district.sections().size()));
         List<SyntheticStudent> roster = section.roster();
         SyntheticStudent student = roster.get(rng.nextInt(roster.size()));
-        String path = expand(kind, section.sectionId(), student.studentId(), student.lastName());
+        long studentId = kind == EndpointKind.STUDENT_RECORD && !district.fixtureStudentIds().isEmpty()
+                ? district.fixtureStudentIds().get(rng.nextInt(district.fixtureStudentIds().size()))
+                : student.studentId();
+        String path = expand(kind, section.sectionId(), studentId, student.lastName());
         if (kind == EndpointKind.ATTENDANCE_SUBMIT) {
             String payload = "{\"sectionId\":" + section.sectionId()
                     + ",\"period\":1"
@@ -349,7 +372,8 @@ public record SyntheticDistrictPlan(
     }
 
     private String expand(EndpointKind kind, long sectionId, long studentId, String query) {
-        String template = pathTemplates.getOrDefault(kind, kind.defaultPathTemplate());
+        EndpointKind route = kind == EndpointKind.CROSS_TENANT_PROBE ? EndpointKind.STUDENT_RECORD : kind;
+        String template = pathTemplates.getOrDefault(route, route.defaultPathTemplate());
         return template
                 .replace("{sectionId}", Long.toString(sectionId))
                 .replace("{studentId}", Long.toString(studentId))

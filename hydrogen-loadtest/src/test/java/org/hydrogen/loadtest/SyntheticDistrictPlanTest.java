@@ -103,4 +103,47 @@ class SyntheticDistrictPlanTest {
         assertThat(two.buildMeasuredSchedule(5)).extracting(SyntheticDistrictPlan.LoadRequestSpec::endpointKind)
                 .containsExactlyInAnyOrder(EndpointKind.values());
     }
+
+    @Test
+    void probesFollowTheStudentRecordRouteOverride() {
+        LoadTestConfig custom = LoadTestConfig.builder()
+                .districtCount(3).totalStudents(600)
+                .pathTemplate(EndpointKind.STUDENT_RECORD, "/api/v2/students/{studentId}")
+                .build();
+        assertThat(custom.pathTemplate(EndpointKind.CROSS_TENANT_PROBE)).isEqualTo("/api/v2/students/{studentId}");
+        List<SyntheticDistrictPlan.LoadRequestSpec> schedule = SyntheticDistrictPlan.generate(custom).buildMeasuredSchedule(100);
+        assertThat(schedule).filteredOn(s -> s.endpointKind() == EndpointKind.CROSS_TENANT_PROBE).isNotEmpty()
+                .allSatisfy(s -> assertThat(s.pathAndQuery()).isEqualTo("/api/v2/students/" + s.probedForeignStudentId()));
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> LoadTestConfig.builder()
+                        .pathTemplate(EndpointKind.CROSS_TENANT_PROBE, "/x/{studentId}").build())
+                .hasMessageContaining("student_record");
+    }
+
+    @Test
+    void fixtureStudentIdsReplaceSyntheticOnesForRecordsAndProbes() {
+        LoadTestConfig fixtures = LoadTestConfig.builder()
+                .districtHostnames(List.of("wayne.sis.test", "oakland.sis.test"))
+                .totalStudents(400)
+                .studentIdFixtures(Map.of("wayne.sis.test", List.of(77L, 78L), "oakland.sis.test", List.of(91L)))
+                .build();
+        SyntheticDistrictPlan plan = SyntheticDistrictPlan.generate(fixtures);
+        for (SyntheticDistrictPlan.LoadRequestSpec spec : plan.buildMeasuredSchedule(200)) {
+            if (spec.endpointKind() == EndpointKind.CROSS_TENANT_PROBE) {
+                assertThat(spec.probedForeignStudentId())
+                        .isIn("wayne".equals(spec.probedForeignDistrictSlug()) ? List.of(77L, 78L) : List.of(91L));
+            } else if (spec.endpointKind() == EndpointKind.STUDENT_RECORD) {
+                long id = Long.parseLong(spec.pathAndQuery().replaceAll("\\D", ""));
+                assertThat(id).isIn("wayne".equals(spec.targetDistrict().slug()) ? List.of(77L, 78L) : List.of(91L));
+            }
+        }
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> LoadTestConfig.builder()
+                        .districtHostnames(List.of("wayne.sis.test", "oakland.sis.test")).totalStudents(400)
+                        .studentIdFixtures(Map.of("wayne.sis.test", List.of(1L))).build())
+                .hasMessageContaining("oakland.sis.test");
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> LoadTestConfig.builder()
+                        .districtCount(2).totalStudents(400)
+                        .studentIdFixtures(Map.of("district-01.localtest.me", List.of(1L), "district-02.localtest.me",
+                                List.of(2L), "elsewhere.test", List.of(3L))).build())
+                .hasMessageContaining("elsewhere.test");
+    }
 }

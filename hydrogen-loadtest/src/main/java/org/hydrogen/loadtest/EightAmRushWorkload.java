@@ -32,11 +32,15 @@ import java.util.concurrent.locks.LockSupport;
  * expected redirect a same-host {@code Location} under an optional path. Redirects are not followed,
  * and a redirect to the sign-in page is always an error, so an unauthenticated run fails rather than
  * passing. A cross-district probe must get 403 or 404 by default; any 2xx is a leak and anything else
- * an error. Failed requests are timed into a separate error histogram, never into the percentiles.
+ * an error. Each probe is preceded by an untimed positive control that asks the student's own
+ * district for the same path; if that does not get the student record's expected status, the probe
+ * is {@code PROBE_INCONCLUSIVE}, because a 404 for a student who exists nowhere proves nothing.
+ * Failed requests are timed into a separate error histogram, never into the percentiles.
  */
 public final class EightAmRushWorkload {
 
-    private static final int MAX_DIAGNOSTICS = 12;
+    private static final int MAX_DIAGNOSTICS = 24;
+    private static final int MAX_DIAGNOSTICS_PER_KIND = 4;
     private static final String RESTRICTED_HEADERS_PROPERTY = "jdk.httpclient.allowRestrictedHeaders";
 
     public LoadRunResult run(LoadTestConfig config) {
@@ -64,7 +68,7 @@ public final class EightAmRushWorkload {
                 .followRedirects(HttpClient.Redirect.NEVER)
                 .build()) {
 
-            Phase warm = new Phase(config, client, verifier, diagnostics, leakAbort, deadline, null, null);
+            Phase warm = new Phase(config, plan, client, verifier, diagnostics, leakAbort, deadline, null, null);
             warm.execute(warmup);
 
             LatencyHistogram overall = new LatencyHistogram(Math.max(1, measured.size()));
@@ -72,7 +76,7 @@ public final class EightAmRushWorkload {
             for (EndpointKind kind : EndpointKind.values()) {
                 perEndpoint.put(kind, new LatencyHistogram(Math.max(1, measured.size())));
             }
-            Phase rush = new Phase(config, client, verifier, diagnostics, leakAbort, deadline, overall, perEndpoint);
+            Phase rush = new Phase(config, plan, client, verifier, diagnostics, leakAbort, deadline, overall, perEndpoint);
             long start = System.nanoTime();
             boolean stopped = leakAbort.get() && config.failFastOnLeak();
             if (!stopped) {
@@ -91,7 +95,10 @@ public final class EightAmRushWorkload {
                     rush.executed.get(),
                     warm.leaks.get(),
                     leakAbort.get() && config.failFastOnLeak(),
-                    warm.deadlineHit.get() || rush.deadlineHit.get());
+                    warm.deadlineHit.get() || rush.deadlineHit.get(),
+                    rush.probeControls.get(),
+                    rush.probeControlFailures.get(),
+                    warm.controlLeaks.get() + rush.controlLeaks.get());
             SloVerdict verdict = SloEvaluator.evaluate(config, completion, overallSnapshot, endpointSnapshots);
             return new LoadRunResult(
                     LoadRunResult.ConfigSummary.from(config, plan),
@@ -116,6 +123,7 @@ public final class EightAmRushWorkload {
 
     private static final class Phase {
         private final LoadTestConfig config;
+        private final SyntheticDistrictPlan plan;
         private final HttpClient client;
         private final CrossTenantLeakVerifier verifier;
         private final Diagnostics diagnostics;
@@ -127,11 +135,15 @@ public final class EightAmRushWorkload {
         final AtomicInteger executed = new AtomicInteger();
         final AtomicLong leaks = new AtomicLong();
         final AtomicBoolean deadlineHit = new AtomicBoolean();
+        final AtomicLong probeControls = new AtomicLong();
+        final AtomicLong probeControlFailures = new AtomicLong();
+        final AtomicLong controlLeaks = new AtomicLong();
 
-        Phase(LoadTestConfig config, HttpClient client, CrossTenantLeakVerifier verifier, Diagnostics diagnostics,
+        Phase(LoadTestConfig config, SyntheticDistrictPlan plan, HttpClient client, CrossTenantLeakVerifier verifier, Diagnostics diagnostics,
                 AtomicBoolean leakAbort, long deadline, LatencyHistogram overall,
                 EnumMap<EndpointKind, LatencyHistogram> perEndpoint) {
             this.config = config;
+            this.plan = plan;
             this.client = client;
             this.verifier = verifier;
             this.diagnostics = diagnostics;
@@ -166,7 +178,10 @@ public final class EightAmRushWorkload {
                             if (pacer != null) {
                                 pacer.awaitSlot();
                             }
-                            send(schedule.get(index));
+                            SyntheticDistrictPlan.LoadRequestSpec spec = schedule.get(index);
+                            String failedControl = spec.endpointKind() == EndpointKind.CROSS_TENANT_PROBE
+                                    ? sendControl(spec) : null;
+                            send(spec, failedControl);
                             executed.incrementAndGet();
                         }
                     });
@@ -174,7 +189,45 @@ public final class EightAmRushWorkload {
             } // close() waits for every user; that also publishes their writes to this thread
         }
 
-        private void send(SyntheticDistrictPlan.LoadRequestSpec spec) {
+        /**
+         * The probe's positive control: asks the student's own district for the same path, which must
+         * get the student record's expected status. Untimed, but leak-checked. Returns why it failed,
+         * or {@code null} when the control succeeded.
+         */
+        private String sendControl(SyntheticDistrictPlan.LoadRequestSpec probe) {
+            probeControls.incrementAndGet();
+            SyntheticDistrictPlan.SyntheticDistrict owner = plan.districtBySlug(probe.probedForeignDistrictSlug());
+            SyntheticDistrictPlan.LoadRequestSpec control = new SyntheticDistrictPlan.LoadRequestSpec(
+                    probe.sequence(), owner, EndpointKind.STUDENT_RECORD, EndpointKind.STUDENT_RECORD.method(),
+                    probe.pathAndQuery(), null, null, null, -1L);
+            String failure;
+            try {
+                HttpResponse<String> response = client.send(buildRequest(control),
+                        HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+                String leak = verifier.check(control, response.statusCode(), response.headers(), response.body());
+                if (leak != null) {
+                    controlLeaks.incrementAndGet();
+                    leakAbort.set(true);
+                    diagnostics.add("LEAK", "[probe control] " + leak);
+                    failure = "leaked";
+                } else {
+                    LatencyHistogram.ErrorCategory error =
+                            ResponseClassifier.classify(config, control, response.statusCode(), response.headers());
+                    failure = error == null ? null : "HTTP " + response.statusCode() + " (" + error + ")";
+                }
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                failure = "interrupted";
+            } catch (Exception transport) {
+                failure = transport.getClass().getSimpleName();
+            }
+            if (failure != null) {
+                probeControlFailures.incrementAndGet();
+            }
+            return failure;
+        }
+
+        private void send(SyntheticDistrictPlan.LoadRequestSpec spec, String failedControl) {
             long start = System.nanoTime();
             try {
                 HttpRequest request = buildRequest(spec);
@@ -186,12 +239,17 @@ public final class EightAmRushWorkload {
                 String leak = verifier.check(spec, status, response.headers(), response.body());
                 LatencyHistogram.ErrorCategory error =
                         leak == null ? ResponseClassifier.classify(config, spec, status, response.headers()) : null;
-                if (leak != null) {
+                if (leak == null && error == null && failedControl != null) {
+                    error = LatencyHistogram.ErrorCategory.PROBE_INCONCLUSIVE;
+                    diagnostics.add("PROBE_INCONCLUSIVE", "Probe inconclusive: " + spec.targetDistrict().slug() + " answered HTTP " + status
+                            + " for student " + spec.probedForeignStudentId() + ", but the positive control asking "
+                            + spec.probedForeignDistrictSlug() + " itself got " + failedControl);
+                } else if (leak != null) {
                     leakAbort.set(true);
                     leaks.incrementAndGet();
-                    diagnostics.add((overall == null ? "[warm-up] " : "") + leak);
+                    diagnostics.add("LEAK", (overall == null ? "[warm-up] " : "") + leak);
                 } else if (error != null) {
-                    diagnostics.add((overall == null ? "[warm-up] " : "") + "HTTP " + status + " on " + spec.method()
+                    diagnostics.add(error.name(), (overall == null ? "[warm-up] " : "") + "HTTP " + status + " on " + spec.method()
                             + " " + spec.pathAndQuery() + " for " + spec.targetDistrict().slug());
                 }
                 if (overall != null) {
@@ -216,7 +274,7 @@ public final class EightAmRushWorkload {
                 overall.record(latency, 0, category, false);
                 perEndpoint.get(spec.endpointKind()).record(latency, 0, category, false);
             }
-            diagnostics.add((overall == null ? "[warm-up] " : "") + category + " on " + spec.method() + " "
+            diagnostics.add(category.name(), (overall == null ? "[warm-up] " : "") + category + " on " + spec.method() + " "
                     + spec.pathAndQuery() + " for " + spec.targetDistrict().slug() + ": "
                     + failure.getClass().getSimpleName()
                     + (failure.getMessage() == null ? "" : " " + failure.getMessage()));
@@ -261,17 +319,22 @@ public final class EightAmRushWorkload {
         return URI.create(baseUri.getScheme() + "://" + authority + basePath + spec.pathAndQuery());
     }
 
-    /** Bounded, redacted list of the first few problems seen. */
+    /**
+     * Bounded, redacted list of the first few problems seen: at most {@value #MAX_DIAGNOSTICS_PER_KIND}
+     * per kind of problem, so a flood of one error cannot hide the first of another.
+     */
     private static final class Diagnostics {
         private final String secret;
         private final List<String> messages = new ArrayList<>();
+        private final java.util.Map<String, Integer> perKind = new java.util.HashMap<>();
 
         Diagnostics(String secret) {
             this.secret = secret;
         }
 
-        synchronized void add(String message) {
-            if (messages.size() < MAX_DIAGNOSTICS) {
+        synchronized void add(String kind, String message) {
+            int seen = perKind.merge(kind, 1, Integer::sum);
+            if (messages.size() < MAX_DIAGNOSTICS && seen <= MAX_DIAGNOSTICS_PER_KIND) {
                 messages.add(SecretRedactor.redact(message, secret));
             }
         }

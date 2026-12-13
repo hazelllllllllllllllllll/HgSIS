@@ -204,4 +204,49 @@ class LoadTestCliTest {
         assertThat(r.out()).contains("isolation was not exercised");
         assertThat(r.err()).contains("isolation was not exercised");
     }
+
+    @Test
+    void reportsCarryTheSettingsThatShapedTheRun() {
+        Run r = run(List.of("--offline", "--districts", "2", "--students", "400", "--warmup", "0", "--requests", "40",
+                "--p95-ms", "5000", "--p99-ms", "10000", "--seed", "42", "--timeout-ms", "1500",
+                "--path", "smart_home=/students", "--format", "both"), Map.of());
+        assertThat(r.exit()).as(r.out() + r.err()).isZero();
+        String json = r.out().substring(r.out().indexOf("## JSON") + "## JSON".length());
+        JsonNode config = JsonMapper.builder().build().readTree(json).path("config");
+        assertThat(config.path("seed").asLong()).isEqualTo(42);
+        assertThat(config.path("requestTimeoutMillis").asLong()).isEqualTo(1500);
+        assertThat(config.path("hostRoutingMode").asString()).isEqualTo("HOST_HEADER");
+        assertThat(config.path("pathTemplates").path("cross_tenant_probe").asString()).isEqualTo("/students/{studentId}/record");
+        assertThat(config.path("expectedStatuses").path("cross_tenant_probe").toString()).contains("403", "404");
+        assertThat(config.path("studentIds").asString()).contains("synthetic");
+        assertThat(r.out()).contains("Seed:** 42").contains("Request timeout:** 1500 ms")
+                .contains("/students/{studentId}/record").contains("Student IDs:** synthetic");
+    }
+
+    @Test
+    void studentIdsComeFromAFixtureFileAndLiveRunsWithoutOneAreWarned() throws Exception {
+        Path ids = tempDir.resolve("ids.csv");
+        Files.writeString(ids, "# host,studentId\nwayne.sis.test,1000001\noakland.sis.test, 2000001\n\n");
+        Run live = run(List.of("--base-url", "http://127.0.0.1:1", "--hosts", "wayne.sis.test,oakland.sis.test",
+                "--students", "400", "--warmup", "0", "--requests", "10", "--timeout-ms", "1000",
+                "--student-ids", ids.toString(), "--format", "json"), Map.of());
+        assertThat(live.exit()).isEqualTo(LoadTestCli.EXIT_SLO_FAILURE);
+        assertThat(live.err()).doesNotContain("inconclusive");
+        assertThat(JsonMapper.builder().build().readTree(live.out()).path("config").path("studentIds").asString())
+                .contains("fixture").contains("2 ids");
+
+        Run noFixture = run(List.of("--base-url", "http://127.0.0.1:1", "--districts", "2", "--students", "400",
+                "--warmup", "0", "--requests", "10", "--timeout-ms", "1000", "--format", "json"), Map.of());
+        assertThat(noFixture.err()).contains("Warning:").contains("synthetic student IDs").contains("inconclusive");
+
+        Files.writeString(ids, "wayne.sis.test,abc\n");
+        Run bad = run(List.of("--base-url", "http://127.0.0.1:1", "--hosts", "wayne.sis.test,oakland.sis.test",
+                "--student-ids", ids.toString()), Map.of());
+        assertThat(bad.exit()).isEqualTo(LoadTestCli.EXIT_USAGE_ERROR);
+        Run missing = run(List.of("--base-url", "http://127.0.0.1:1", "--student-ids", tempDir.resolve("nope").toString()), Map.of());
+        assertThat(missing.exit()).isEqualTo(LoadTestCli.EXIT_USAGE_ERROR);
+        Run probePath = run(List.of("--offline", "--path", "cross_tenant_probe=/x/{studentId}"), Map.of());
+        assertThat(probePath.exit()).isEqualTo(LoadTestCli.EXIT_USAGE_ERROR);
+        assertThat(probePath.err()).contains("student_record");
+    }
 }

@@ -41,6 +41,8 @@ public final class LatencyHistogram {
         HTTP_4XX,
         HTTP_5XX,
         UNEXPECTED_PROBE_STATUS,
+        /** The probe was refused, but its positive control failed too, so the refusal proves nothing. */
+        PROBE_INCONCLUSIVE,
         TIMEOUT,
         TRANSPORT
     }

@@ -48,6 +48,13 @@ public final class BenchmarkReportWriter {
                 .append(v.leakDetected() ? " (cross-district leak)" : "").append('\n');
         sb.append("- **Target:** `").append(c.sanitizedBaseUrl()).append("` routed by ")
                 .append(c.hostRoutingMode()).append(", credentials ").append(c.credentials()).append('\n');
+        sb.append(fmt("- **Seed:** %d | **Request timeout:** %d ms | **Max duration:** %d ms | **Rate limit:** %s%n",
+                c.seed(), c.requestTimeoutMillis(), c.maxDurationMillis(),
+                c.maxRequestsPerSecond() == 0 ? "none" : c.maxRequestsPerSecond() + " req/s"));
+        sb.append("- **Student IDs:** ").append(c.studentIds()).append(c.offline() ? " (offline stand-in)" : "")
+                .append('\n');
+        sb.append("- **Routes:** ").append(String.join("; ", c.pathTemplates().entrySet().stream()
+                .map(e -> e.getKey() + " `" + e.getValue() + "`").toList())).append('\n');
         sb.append("- **Expected outcomes:** ");
         sb.append(String.join("; ", c.expectedStatuses().entrySet().stream()
                 .map(e -> e.getKey() + " " + e.getValue()
@@ -57,6 +64,8 @@ public final class BenchmarkReportWriter {
         sb.append("- **Districts:** ").append(c.districtHostnames().size()).append(" (")
                 .append(String.join(", ", c.districtHostnames())).append(")\n");
         sb.append(fmt("- **Students:** %,d | **Virtual users:** %d%n", c.totalStudents(), c.concurrency()));
+        sb.append(fmt("- **Probe controls:** %d sent, %d failed (a failed control makes its probe inconclusive)%n",
+                done.probeControls(), done.probeControlFailures()));
         sb.append(fmt("- **Requests:** warm-up %d/%d, measured %d/%d%s%s%n",
                 done.executedWarmup(), done.plannedWarmup(), done.executedMeasured(), done.plannedMeasured(),
                 done.abortedOnLeak() ? " (stopped at first leak)" : "",

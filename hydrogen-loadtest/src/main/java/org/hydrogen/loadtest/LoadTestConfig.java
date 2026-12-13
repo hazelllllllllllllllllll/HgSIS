@@ -40,6 +40,7 @@ public record LoadTestConfig(
         Map<EndpointKind, Set<Integer>> expectedStatuses,
         Map<EndpointKind, String> expectedLocationPrefixes,
         double maxErrorRate,
+        Map<String, List<Long>> studentIdFixtures,
         boolean requireOwnMarker,
         boolean failFastOnLeak,
         boolean offline,
@@ -122,11 +123,17 @@ public record LoadTestConfig(
         p99BudgetsMs = normalizeBudgets(p99BudgetsMs, false, "p99");
         EnumMap<EndpointKind, String> paths = new EnumMap<>(EndpointKind.class);
         for (EndpointKind kind : EndpointKind.values()) {
-            paths.put(kind, kind.defaultPathTemplate());
+            if (kind.defaultPathTemplate() != null) {
+                paths.put(kind, kind.defaultPathTemplate());
+            }
         }
         if (pathTemplates != null) {
             pathTemplates.forEach((kind, template) -> {
                 Objects.requireNonNull(kind, "path endpoint");
+                if (kind == EndpointKind.CROSS_TENANT_PROBE) {
+                    throw new IllegalArgumentException("cross_tenant_probe has no path of its own; it follows "
+                            + "student_record, so set the path for student_record instead");
+                }
                 if (template == null || !template.startsWith("/") || template.chars().anyMatch(Character::isWhitespace)) {
                     throw new IllegalArgumentException("path for " + kind.key() + " must start with '/' and have no spaces");
                 }
@@ -135,6 +142,7 @@ public record LoadTestConfig(
         }
         pathTemplates = Collections.unmodifiableMap(paths);
         expectedStatuses = normalizeExpectedStatuses(expectedStatuses);
+        studentIdFixtures = normalizeFixtures(studentIdFixtures, districtHostnames, districtCount);
         expectedLocationPrefixes = normalizeLocationPrefixes(expectedLocationPrefixes);
         credentials = credentials == null ? CredentialProvider.none() : credentials;
     }
@@ -153,8 +161,28 @@ public record LoadTestConfig(
         return p99BudgetsMs.get(Objects.requireNonNull(kind, "kind"));
     }
 
+    /** The path template for {@code kind}; the probe always uses the student record template. */
     public String pathTemplate(EndpointKind kind) {
-        return pathTemplates.get(Objects.requireNonNull(kind, "kind"));
+        Objects.requireNonNull(kind, "kind");
+        return pathTemplates.get(kind == EndpointKind.CROSS_TENANT_PROBE ? EndpointKind.STUDENT_RECORD : kind);
+    }
+
+    /** Every endpoint's path template by key, the probe included. */
+    public Map<String, String> pathTemplatesByKey() {
+        Map<String, String> byKey = new java.util.LinkedHashMap<>();
+        for (EndpointKind kind : EndpointKind.values()) {
+            byKey.put(kind.key(), pathTemplate(kind));
+        }
+        return byKey;
+    }
+
+    /** Where probe and student record IDs come from, for reports. */
+    public String studentIdSource() {
+        if (studentIdFixtures.isEmpty()) {
+            return "synthetic (generated; they only exist on the offline stand-in)";
+        }
+        int total = studentIdFixtures.values().stream().mapToInt(List::size).sum();
+        return "fixture file (" + total + " ids across " + studentIdFixtures.size() + " districts)";
     }
 
     /** The statuses that count as success for {@code kind}. */
@@ -180,7 +208,7 @@ public record LoadTestConfig(
         return new LoadTestConfig(newBaseUri, districtHostnames, districtCount, totalStudents, concurrency,
                 warmupRequests, measuredRequests, maxDuration, requestTimeout, maxRequestsPerSecond, seed,
                 hostRoutingMode, p95BudgetsMs, p99BudgetsMs, pathTemplates, expectedStatuses, expectedLocationPrefixes,
-                maxErrorRate, requireOwnMarker,
+                maxErrorRate, studentIdFixtures, requireOwnMarker,
                 failFastOnLeak, offline, credentials);
     }
 
@@ -198,7 +226,9 @@ public record LoadTestConfig(
                 + ", hostRoutingMode=" + hostRoutingMode
                 + ", p95BudgetsMs=" + budgetsByKey(p95BudgetsMs)
                 + ", p99BudgetsMs=" + budgetsByKey(p99BudgetsMs)
-                + ", pathTemplates=" + pathsByKey(pathTemplates)
+                + ", seed=" + seed
+                + ", pathTemplates=" + pathTemplatesByKey()
+                + ", studentIds=" + studentIdSource()
                 + ", expectedStatuses=" + statusesByKey(expectedStatuses)
                 + ", maxErrorRate=" + maxErrorRate
                 + ", requireOwnMarker=" + requireOwnMarker
@@ -248,6 +278,42 @@ public record LoadTestConfig(
             });
         }
         return Collections.unmodifiableMap(out);
+    }
+
+    private static Map<String, List<Long>> normalizeFixtures(
+            Map<String, List<Long>> given, List<String> hostnames, int districtCount) {
+        if (given == null || given.isEmpty()) {
+            return Map.of();
+        }
+        List<String> districts = new ArrayList<>();
+        for (int n = 1; n <= districtCount; n++) {
+            districts.add(hostnames.isEmpty() ? SyntheticDistrictPlan.syntheticHostname(n, districtCount) : hostnames.get(n - 1));
+        }
+        Map<String, List<Long>> out = new java.util.LinkedHashMap<>();
+        given.forEach((rawHost, ids) -> {
+            String host = Objects.requireNonNull(rawHost, "fixture hostname").strip().toLowerCase(Locale.ROOT);
+            if (!districts.contains(host)) {
+                throw new IllegalArgumentException("student ID fixture names '" + host
+                        + "', which is not one of the districts " + districts);
+            }
+            if (ids == null || ids.isEmpty() || ids.stream().anyMatch(id -> id == null || id < 1L)) {
+                throw new IllegalArgumentException("student ID fixture for " + host + " needs positive IDs");
+            }
+            out.merge(host, List.copyOf(ids), (a, b) -> {
+                List<Long> both = new ArrayList<>(a);
+                both.addAll(b);
+                return List.copyOf(both);
+            });
+        });
+        for (String host : districts) {
+            if (!out.containsKey(host)) {
+                throw new IllegalArgumentException("student ID fixture has no IDs for district " + host
+                        + "; every district needs at least one");
+            }
+        }
+        Map<String, List<Long>> ordered = new java.util.LinkedHashMap<>();
+        districts.forEach(h -> ordered.put(h, out.get(h)));
+        return Collections.unmodifiableMap(ordered);
     }
 
     private static Map<EndpointKind, Set<Integer>> normalizeExpectedStatuses(Map<EndpointKind, Set<Integer>> given) {
@@ -326,6 +392,7 @@ public record LoadTestConfig(
         private final EnumMap<EndpointKind, Set<Integer>> expectedStatuses = new EnumMap<>(EndpointKind.class);
         private final EnumMap<EndpointKind, String> expectedLocationPrefixes = new EnumMap<>(EndpointKind.class);
         private double maxErrorRate;
+        private Map<String, List<Long>> studentIdFixtures = Map.of();
         private boolean requireOwnMarker;
         private boolean failFastOnLeak = true;
         private boolean offline;
@@ -439,6 +506,15 @@ public record LoadTestConfig(
             return this;
         }
 
+        /**
+         * Real student IDs per district hostname, used for student record requests, probes and their
+         * positive controls instead of synthetic IDs. Every district needs at least one.
+         */
+        public Builder studentIdFixtures(Map<String, List<Long>> value) {
+            this.studentIdFixtures = Objects.requireNonNull(value, "studentIdFixtures");
+            return this;
+        }
+
         public Builder maxErrorRate(double value) {
             this.maxErrorRate = value;
             return this;
@@ -469,7 +545,7 @@ public record LoadTestConfig(
             return new LoadTestConfig(baseUri, districtHostnames, districtCount, totalStudents, concurrency,
                     warmupRequests, measuredRequests, maxDuration, requestTimeout, maxRequestsPerSecond, seed,
                     hostRoutingMode, p95BudgetsMs, p99BudgetsMs, pathTemplates, expectedStatuses, expectedLocationPrefixes,
-                maxErrorRate, requireOwnMarker,
+                maxErrorRate, studentIdFixtures, requireOwnMarker,
                     failFastOnLeak, offline, credentials);
         }
     }

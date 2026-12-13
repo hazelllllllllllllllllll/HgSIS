@@ -38,6 +38,10 @@ public record LoadRunResult(
      * @param warmupLeaks leaks seen in warm-up responses (warm-up latencies are not measured)
      * @param abortedOnLeak whether the run stopped early because a leak was found
      * @param deadlineReached whether {@code maxDuration} cut the run short
+     * @param probeControls positive-control fetches sent: each probe's student asked of its own district
+     * @param probeControlFailures controls that did not get the student record's expected status, which
+     *     makes their probe inconclusive
+     * @param controlLeaks leaks seen in control responses (controls are not timed)
      */
     public record RunCompletion(
             int plannedWarmup,
@@ -46,7 +50,18 @@ public record LoadRunResult(
             int executedMeasured,
             long warmupLeaks,
             boolean abortedOnLeak,
-            boolean deadlineReached) {}
+            boolean deadlineReached,
+            long probeControls,
+            long probeControlFailures,
+            long controlLeaks) {
+
+        /** A completion with no probe controls (for runs without probes, and tests). */
+        public RunCompletion(int plannedWarmup, int executedWarmup, int plannedMeasured, int executedMeasured,
+                long warmupLeaks, boolean abortedOnLeak, boolean deadlineReached) {
+            this(plannedWarmup, executedWarmup, plannedMeasured, executedMeasured, warmupLeaks, abortedOnLeak,
+                    deadlineReached, 0L, 0L, 0L);
+        }
+    }
 
     /** The settings that shaped the run, without secrets. */
     public record ConfigSummary(
@@ -57,18 +72,24 @@ public record LoadRunResult(
             int warmupRequests,
             int measuredRequests,
             long maxDurationMillis,
+            long requestTimeoutMillis,
+            long seed,
             int maxRequestsPerSecond,
             String hostRoutingMode,
             boolean requireOwnMarker,
             boolean failFastOnLeak,
             String credentials,
             Map<String, List<Integer>> expectedStatuses,
-            Map<String, String> expectedLocationPrefixes) {
+            Map<String, String> expectedLocationPrefixes,
+            Map<String, String> pathTemplates,
+            String studentIds,
+            boolean offline) {
 
         public ConfigSummary {
             districtHostnames = List.copyOf(districtHostnames);
             expectedStatuses = Collections.unmodifiableMap(new java.util.LinkedHashMap<>(expectedStatuses));
             expectedLocationPrefixes = Collections.unmodifiableMap(new java.util.LinkedHashMap<>(expectedLocationPrefixes));
+            pathTemplates = Collections.unmodifiableMap(new java.util.LinkedHashMap<>(pathTemplates));
         }
 
         static ConfigSummary from(LoadTestConfig config, SyntheticDistrictPlan plan) {
@@ -80,13 +101,18 @@ public record LoadRunResult(
                     config.warmupRequests(),
                     config.measuredRequests(),
                     config.maxDuration().toMillis(),
+                    config.requestTimeout().toMillis(),
+                    config.seed(),
                     config.maxRequestsPerSecond(),
                     config.hostRoutingMode().name(),
                     config.requireOwnMarker(),
                     config.failFastOnLeak(),
                     config.credentials().describe(),
                     LoadTestConfig.statusesByKey(config.expectedStatuses()),
-                    LoadTestConfig.pathsByKey(config.expectedLocationPrefixes()));
+                    LoadTestConfig.pathsByKey(config.expectedLocationPrefixes()),
+                    config.pathTemplatesByKey(),
+                    config.studentIdSource(),
+                    config.offline());
         }
     }
 }

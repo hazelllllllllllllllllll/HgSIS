@@ -23,7 +23,8 @@ class LoadTestConfigTest {
         for (EndpointKind kind : EndpointKind.values()) {
             assertThat(c.p95BudgetMs(kind)).isEqualTo(kind.defaultP95BudgetMs());
             assertThat(c.p99BudgetMs(kind)).isEqualTo(kind.defaultP99BudgetMs());
-            assertThat(c.pathTemplate(kind)).isEqualTo(kind.defaultPathTemplate());
+            assertThat(c.pathTemplate(kind)).isEqualTo(kind == EndpointKind.CROSS_TENANT_PROBE
+                    ? EndpointKind.STUDENT_RECORD.defaultPathTemplate() : kind.defaultPathTemplate());
         }
     }
 

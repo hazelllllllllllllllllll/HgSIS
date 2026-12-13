@@ -34,7 +34,7 @@ public final class LoadTestCli {
             "base-url", "hosts", "districts", "students", "concurrency", "warmup", "requests", "duration",
             "timeout-ms", "rate-limit", "seed", "host-mode", "p95-ms", "p99-ms", "max-error-rate", "path",
             "bearer-token-env", "session-cookie-env", "session-cookie-name", "format", "out-json", "out-md",
-            "offline-delay", "expect", "expect-location");
+            "offline-delay", "expect", "expect-location", "student-ids");
     private static final Set<String> FLAG_OPTIONS = Set.of(
             "offline", "offline-leak", "require-own-marker", "no-fail-fast");
     private static final Set<String> FORBIDDEN_SECRET_OPTIONS = Set.of(
@@ -231,6 +231,9 @@ public final class LoadTestCli {
         if (v.containsKey("expect-location")) {
             keyed("expect-location", v.get("expect-location")).forEach(b::expectedLocationPrefix);
         }
+        if (v.containsKey("student-ids")) {
+            b.studentIdFixtures(readStudentIds(v.get("student-ids").strip()));
+        }
         b.offline(offline);
         b.requireOwnMarker(o.flags.contains("require-own-marker"));
         b.failFastOnLeak(!o.flags.contains("no-fail-fast"));
@@ -305,6 +308,42 @@ public final class LoadTestCli {
                         + "'; expected one of " + Arrays.stream(EndpointKind.values()).map(EndpointKind::key).toList() + ".");
             }
             out.put(kind, part.substring(eq + 1).strip());
+        }
+        return out;
+    }
+
+    /**
+     * Reads a student ID fixture: one {@code <district hostname>,<student id>} per line; blank lines and
+     * lines starting with {@code #} are skipped.
+     */
+    private static Map<String, List<Long>> readStudentIds(String file) {
+        List<String> lines;
+        try {
+            lines = java.nio.file.Files.readAllLines(Path.of(file), java.nio.charset.StandardCharsets.UTF_8);
+        } catch (IOException | RuntimeException unreadable) {
+            throw new UsageException("--student-ids: cannot read " + file + ".");
+        }
+        Map<String, List<Long>> out = new LinkedHashMap<>();
+        int lineNo = 0;
+        for (String line : lines) {
+            lineNo++;
+            String t = line.strip();
+            if (t.isEmpty() || t.startsWith("#")) {
+                continue;
+            }
+            String[] parts = t.split(",");
+            if (parts.length != 2) {
+                throw new UsageException("--student-ids line " + lineNo + " must be <district hostname>,<student id>.");
+            }
+            try {
+                out.computeIfAbsent(parts[0].strip().toLowerCase(Locale.ROOT), k -> new java.util.ArrayList<>())
+                        .add(Long.parseLong(parts[1].strip()));
+            } catch (NumberFormatException e) {
+                throw new UsageException("--student-ids line " + lineNo + ": the student id must be a whole number.");
+            }
+        }
+        if (out.isEmpty()) {
+            throw new UsageException("--student-ids: " + file + " has no student IDs.");
         }
         return out;
     }
@@ -428,6 +467,9 @@ public final class LoadTestCli {
                   --hosts <h1,h2,...>           District hostnames, at most 20 (default: synthetic district-NN.localtest.me)
                   --districts <n>               Number of synthetic districts, 1-20 (default 20)
                   --host-mode <mode>            host-header (default), x-forwarded-host or subdomain
+                  --student-ids <file>          Real student IDs, one "<district hostname>,<id>" per line, for
+                                                student records, probes and their positive controls
+                                                (without it, a live run's probes are inconclusive)
                   --path <endpoint>=<template>  Override routes, e.g. attendance_submit=/att/{sectionId}
                                                 or smart_home=/home (default /students, see README)
                   --expect <endpoint>=<s|s>,... Statuses that count as success, e.g. quick_jump_search=303

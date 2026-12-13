@@ -34,9 +34,13 @@ public enum EndpointKind {
             "/students/{studentId}/record", Set.of(200), null, 200.0, 400.0),
     SMART_HOME("smart_home", "Smart Home", "GET",
             "/students", Set.of(200), null, 150.0, 300.0),
-    /** Asks one district for a student who belongs to a sibling district; must answer 403/404. */
+    /**
+     * Asks one district for a student who belongs to a sibling district; must answer 403/404. It has no
+     * path of its own: it always uses the {@link #STUDENT_RECORD} path, so {@link #defaultPathTemplate()}
+     * is {@code null}.
+     */
     CROSS_TENANT_PROBE("cross_tenant_probe", "Cross-District Probe", "GET",
-            "/students/{studentId}/record", Set.of(403, 404), null, 200.0, 400.0);
+            null, Set.of(403, 404), null, 200.0, 400.0);
 
     private final String key;
     private final String displayName;
@@ -78,6 +82,7 @@ public enum EndpointKind {
         return method;
     }
 
+    /** The default path template, or {@code null} for the probe, which follows {@link #STUDENT_RECORD}. */
     public String defaultPathTemplate() {
         return defaultPathTemplate;
     }

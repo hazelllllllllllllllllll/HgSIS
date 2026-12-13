@@ -41,6 +41,7 @@ public final class OfflineDistrictServer implements AutoCloseable {
     private final SyntheticDistrictPlan plan;
     private final AtomicBoolean leakMode = new AtomicBoolean();
     private final AtomicBoolean requireSignIn = new AtomicBoolean();
+    private final AtomicBoolean studentRecordsMissing = new AtomicBoolean();
     private final EnumMap<EndpointKind, AtomicLong> delayMillis = new EnumMap<>(EndpointKind.class);
     private final AtomicLong handled = new AtomicLong();
     private final Set<String> hostsSeen = ConcurrentHashMap.newKeySet();
@@ -80,6 +81,12 @@ public final class OfflineDistrictServer implements AutoCloseable {
      */
     public OfflineDistrictServer requireSignIn(boolean enabled) {
         requireSignIn.set(enabled);
+        return this;
+    }
+
+    /** When enabled, every student record answers 404, as if no student existed in any district. */
+    public OfflineDistrictServer studentRecordsMissing(boolean enabled) {
+        studentRecordsMissing.set(enabled);
         return this;
     }
 
@@ -161,7 +168,7 @@ public final class OfflineDistrictServer implements AutoCloseable {
             if ("GET".equals(method) && path.startsWith("/students/") && path.endsWith("/record")) {
                 pause(EndpointKind.STUDENT_RECORD);
                 long studentId = parseId(path.substring("/students/".length(), path.length() - "/record".length()));
-                SyntheticDistrictPlan.SyntheticDistrict owner = ownerOf(studentId);
+                SyntheticDistrictPlan.SyntheticDistrict owner = studentRecordsMissing.get() ? null : ownerOf(studentId);
                 if (owner == null) {
                     send(exchange, 404, "{\"error\":\"not_found\",\"district\":\"" + marker + "\"}");
                 } else if (owner.districtNumber() == tenant.districtNumber()) {

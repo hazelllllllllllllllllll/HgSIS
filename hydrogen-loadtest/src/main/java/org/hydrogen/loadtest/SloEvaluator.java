@@ -14,7 +14,9 @@ import java.util.Objects;
  *   <li>any endpoint had no measured requests (the probe is exempt only with one district);</li>
  *   <li>only one district was configured and the run was not offline, because cross-district
  *       isolation was not exercised (offline single-district runs pass with a warning);</li>
- *   <li>any cross-district leak, in warm-up or measured traffic;</li>
+ *   <li>any cross-district leak, in warm-up, measured or probe-control traffic;</li>
+ *   <li>any probe whose positive control (the same student fetched from its own district) did not
+ *       get the student record's expected status, because its 403/404 proves nothing;</li>
  *   <li>samples overflowed the histogram;</li>
  *   <li>the error rate, overall or for one endpoint, exceeds {@code maxErrorRate}
  *       (with the default {@code 0.0}, a single error fails), compared exactly in decimal;</li>
@@ -47,7 +49,7 @@ public final class SloEvaluator {
                         + "a live run needs at least two districts.");
             }
         }
-        long totalLeaks = overall.crossTenantLeakCount() + completion.warmupLeaks();
+        long totalLeaks = overall.crossTenantLeakCount() + completion.warmupLeaks() + completion.controlLeaks();
 
         if (totalLeaks > 0L) {
             violations.add(fmt("Cross-district leak: %d response(s) exposed another district's data (expected 0)%s.",
@@ -55,6 +57,18 @@ public final class SloEvaluator {
         }
         if (completion.warmupLeaks() > 0L) {
             violations.add(fmt("%d of those leaks happened during warm-up.", completion.warmupLeaks()));
+        }
+        if (completion.controlLeaks() > 0L) {
+            violations.add(fmt("%d of those leaks happened in probe positive-control responses.", completion.controlLeaks()));
+        }
+        if (completion.probeControlFailures() > 0L) {
+            violations.add(fmt("%d of %d probe(s) were inconclusive: their positive control could not fetch the same "
+                    + "student from its own district, so a 403/404 from the sibling proves nothing.",
+                    completion.probeControlFailures(), completion.probeControls()));
+        }
+        if (!singleDistrict && !config.offline() && config.studentIdFixtures().isEmpty()) {
+            warnings.add("Live run with synthetic student IDs: they do not exist on a real Hydrogen, so every probe's "
+                    + "positive control will fail and the probes are inconclusive. Pass --student-ids <file>.");
         }
         if (overall.totalRequests() == 0L) {
             violations.add("No measured requests completed.");
