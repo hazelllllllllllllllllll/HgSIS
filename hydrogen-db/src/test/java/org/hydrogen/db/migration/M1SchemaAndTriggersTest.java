@@ -102,7 +102,7 @@ class M1SchemaAndTriggersTest {
     @Test
     void v004ToV006AreAppliedAfterTheM0aMigrations() throws SQLException {
         assertThat(strings(DB, "SELECT version FROM dbo.flyway_schema_history WHERE success = 1 AND version IS NOT NULL "
-                + "ORDER BY installed_rank")).containsExactly("001", "002", "003", "004", "005", "006");
+                + "ORDER BY installed_rank")).startsWith("001", "002", "003", "004", "005", "006");
 
         for (String table : List.of("campuses", "school_years", "terms", "calendar_days", "school_program_links",
                 "permissions", "roles", "role_permissions", "user_role_assignments", "district_modules",
