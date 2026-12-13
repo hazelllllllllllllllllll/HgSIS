@@ -323,6 +323,34 @@ class WayneFeedProvidersTest {
                 .hasSize(2);
     }
 
+    @Test
+    void aRestrictedGuardianListedTwiceIsDroppedEvenWhenTheDuplicateRowLooksClean() {
+        String payload =
+                """
+                {"districtSlug":"wayne-demo","asOfDate":"2026-12-13",
+                 "students":[{"sisId":"1","lastName":"A","firstName":"B","schoolCode":"S","gradeLevel":"01",
+                              "enrollmentStatus":"ACTIVE","courtOrderRestricted":false}],
+                 "guardians":[
+                  {"studentSisId":"1","guardianName":"Rex Hale","relationship":"Father",
+                   "pickupAuthorized":true,"custodyRestricted":false},
+                  {"studentSisId":"1","guardianName":"  rex   HALE ","relationship":"Dad",
+                   "pickupAuthorized":true,"custodyRestricted":true},
+                  {"studentSisId":"1","guardianName":"Una Hale","relationship":"Mother",
+                   "pickupAuthorized":true,"custodyRestricted":false},
+                  {"studentSisId":"1","guardianName":"Ivy Hale","relationship":"Aunt",
+                   "pickupAuthorized":false,"custodyRestricted":false},
+                  {"studentSisId":"1","guardianName":"Ivy Hale","relationship":"Aunt",
+                   "pickupAuthorized":true,"custodyRestricted":false}],
+                 "staff":[]}
+                """;
+
+        List<List<String>> rows = parse(export(VISITOR, payload));
+
+        assertThat(column(rows, "guardianName")).containsExactly("Una Hale");
+        assertThat(column(rows, "custodyAlert")).containsExactly("CHECK_OFFICE");
+        assertThat(text(export(VISITOR, payload))).doesNotContain("Rex").doesNotContain("Ivy");
+    }
+
     private static String singleGuardianPayload(String flags) {
         return """
                 {"districtSlug":"wayne-demo","asOfDate":"2026-12-13",
@@ -431,6 +459,15 @@ class WayneFeedProvidersTest {
         assertThat(SafeCsvWriter.escapeCell("a\r\nb\nc\rd\te", ',')).isEqualTo("a b c d e");
         assertThat(SafeCsvWriter.escapeCell("a\u0000b\u0007c\u007fd‮e﻿", ',')).isEqualTo("abcde");
         assertThat(SafeCsvWriter.escapeCell("Zoë 日本", ',')).isEqualTo("Zoë 日本");
+        // XML-illegal characters: U+FFFE/U+FFFF, noncharacters and lone surrogates are dropped; valid pairs survive.
+        assertThat(SafeCsvWriter.escapeCell("a\uFFFEb\uFFFFc\uFDD0d", ',')).isEqualTo("abcd");
+        assertThat(SafeCsvWriter.escapeCell("a\uD800b", ',')).isEqualTo("ab");
+        assertThat(SafeCsvWriter.escapeCell("a\uDC00b", ',')).isEqualTo("ab");
+        assertThat(SafeCsvWriter.escapeCell("x\uD800", ',')).isEqualTo("x");
+        assertThat(SafeCsvWriter.escapeCell("ok \uD83D\uDE00!", ',')).isEqualTo("ok \uD83D\uDE00!");
+        assertThat(SafeCsvWriter.csv(List.of("n")).row("ok \uD83D\uDE00 \uD800").toBytes())
+                .isEqualTo("n\r\nok \uD83D\uDE00 \r\n".getBytes(StandardCharsets.UTF_8))
+                .doesNotContain((byte) '?');
         assertThat(SafeCsvWriter.escapeCell(null, ',')).isEmpty();
         assertThat(SafeCsvWriter.escapeCell("", ',')).isEmpty();
     }

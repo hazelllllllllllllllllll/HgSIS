@@ -16,7 +16,9 @@ import java.util.stream.Collectors;
  * explicitly {@code pickupAuthorized = true} AND explicitly {@code custodyRestricted = false}. Missing/unknown values
  * exclude the guardian. A student with a court-order restriction (or any restricted guardian, or an unknown
  * court-order status) carries {@code custodyAlert = CHECK_OFFICE}, a fixed token that discloses nothing about the
- * order. No guardian phone, address, DOB, meal, IEP/504 or email data is exported.
+ * order. Guardians have no id in the snapshot, so a person is (student, case-insensitive name): one non-clean row
+ * for that person suppresses all of their rows. Limitation: the same person restricted for one child but authorized for
+ * a sibling is indistinguishable without a guardian id and is handled per student. No guardian phone, address, DOB, meal, IEP/504 or email data is exported.
  */
 public final class VisitorAuthFeedProvider extends AbstractWayneFeedProvider {
 
@@ -57,10 +59,19 @@ public final class VisitorAuthFeedProvider extends AbstractWayneFeedProvider {
             }
         }
 
+        // The model has no guardian id, so identity is (student, normalized name). If ANY row for that person is not
+        // explicitly clean, every row for them is dropped: a restricted guardian must not slip through on a clean duplicate.
+        Set<String> blockedPeople = new HashSet<>();
+        for (FeedPayload.Guardian g : payload.guardians()) {
+            if (!g.mayPickUp()) {
+                blockedPeople.add(personKey(g));
+            }
+        }
+
         List<List<String>> rows = new ArrayList<>();
         for (FeedPayload.Guardian g : payload.guardians()) {
             FeedPayload.Student s = activeStudents.get(nz(g.studentSisId()));
-            if (s == null || !g.mayPickUp()) {
+            if (s == null || !g.mayPickUp() || blockedPeople.contains(personKey(g))) {
                 continue;
             }
             boolean alert = s.courtOrderAssumed() || studentsWithRestrictedGuardian.contains(nz(s.sisId()));
@@ -79,5 +90,10 @@ public final class VisitorAuthFeedProvider extends AbstractWayneFeedProvider {
                 .thenComparing(r -> r.get(5))
                 .thenComparing(r -> r.get(6)));
         return rows;
+    }
+
+    private static String personKey(FeedPayload.Guardian g) {
+        return nz(g.studentSisId()) + "\u0000"
+                + nz(g.guardianName()).replaceAll("\\s+", " ").toLowerCase(java.util.Locale.ROOT);
     }
 }

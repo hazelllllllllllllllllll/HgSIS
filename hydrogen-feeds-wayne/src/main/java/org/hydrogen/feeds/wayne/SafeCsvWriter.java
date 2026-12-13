@@ -102,20 +102,24 @@ public final class SafeCsvWriter {
     private static String stripControls(String raw) {
         StringBuilder sb = new StringBuilder(raw.length());
         boolean pendingSpace = false;
-        for (int i = 0; i < raw.length(); i++) {
-            char c = raw.charAt(i);
-            if (c == '\r' || c == '\n' || c == '\t') {
+        int i = 0;
+        while (i < raw.length()) {
+            int cp = raw.codePointAt(i);
+            int width = Character.charCount(cp);
+            i += width;
+            if (cp == '\r' || cp == '\n' || cp == '\t') {
                 pendingSpace = true;
                 continue;
             }
-            if (isDropped(c)) {
+            // codePointAt returns a lone surrogate as-is (it would encode to '?'); a valid pair is one code point.
+            if (isDropped(cp) || (width == 1 && Character.isSurrogate((char) cp))) {
                 continue;
             }
             if (pendingSpace) {
                 sb.append(' ');
                 pendingSpace = false;
             }
-            sb.append(c);
+            sb.appendCodePoint(cp);
         }
         if (pendingSpace) {
             sb.append(' ');
@@ -123,7 +127,8 @@ public final class SafeCsvWriter {
         return sb.toString();
     }
 
-    private static boolean isDropped(char c) {
+    /** C0/C1 controls, DEL, line/paragraph separators, bidi/zero-width format chars, BOM and XML-illegal non-characters. */
+    private static boolean isDropped(int c) {
         return c < 0x20
                 || (c >= 0x7F && c <= 0x9F)
                 || c == 0x2028
@@ -132,6 +137,8 @@ public final class SafeCsvWriter {
                 || (c >= 0x202A && c <= 0x202E)
                 || (c >= 0x2060 && c <= 0x2064)
                 || (c >= 0x2066 && c <= 0x2069)
-                || c == 0xFEFF;
+                || (c >= 0xFDD0 && c <= 0xFDEF)
+                || c == 0xFEFF
+                || (c & 0xFFFE) == 0xFFFE;
     }
 }
