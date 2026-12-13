@@ -69,7 +69,7 @@
                 <button type="button" class="sx-button sx-button-quiet" data-copy-tsv>Copy TSV</button>
                 <a class="sx-button sx-button-quiet" href="/scheduling/sections/${section.id()}/export.csv">Export CSV</a>
             </div>
-            <textarea id="section-roster-tsv" class="b3c-sr-only" readonly aria-hidden="true">${rosterTsv}</textarea>
+            <textarea id="section-roster-tsv" class="b3c-sr-only" readonly tabindex="-1" aria-hidden="true">${rosterTsv}</textarea>
 
             @if(roster.isEmpty())
                 <p class="b3c-note">No students are currently enrolled in this section.</p>
@@ -100,7 +100,7 @@
                                             <span data-pii-blur>${entry.displayName()}</span>
                                         @endif
                                     </td>
-                                    <td class="b3c-num"><span data-pii-blur>${entry.sisId()}</span></td>
+                                    <td class="b3c-num">@if(entry.sisId() != null)<span data-pii-blur>${entry.sisId()}</span>@else —@endif</td>
                                     <td class="b3c-num">@if(entry.gradeLevel() != null)${entry.gradeLevel()}@else Not on file@endif</td>
                                     <td>${entry.homeSchoolName()}</td>
                                     <td class="b3c-num">@if(entry.seatNumber() != null)${entry.seatNumber()}@else —@endif</td>

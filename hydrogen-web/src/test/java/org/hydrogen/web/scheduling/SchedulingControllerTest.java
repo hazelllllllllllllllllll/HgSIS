@@ -404,9 +404,10 @@ class SchedulingControllerTest {
             String html = roster.body();
             assertThat(html)
                     .contains("Quillfeather, Maya")
-                    .contains("LHS-1001")
                     .contains("Lakeshore High")
                     .contains("W-4")
+                    // Host staff get name, grade, home school and seat for the hosted row, not the student number
+                    .doesNotContain("LHS-1001")
                     .contains("Copy TSV")
                     .contains("/scheduling/sections/" + hostedWeldOkSectionId + "/export.csv")
                     // NEVER links visiting student to home-school /students/{id}/schedule or leaks home-school ALG-2 class!
@@ -429,8 +430,24 @@ class SchedulingControllerTest {
         assertNoStoreHeaders(csvResp);
         assertThat(csvResp.headers().firstValue("Content-Type")).hasValueSatisfying(v -> assertThat(v).contains("text/csv"));
         assertThat(csvResp.body())
+                .contains(",\"Quillfeather, Maya\",11,Lakeshore High,W-4")
+                .contains(",\"'=SUM(1,2), Alex\",11,Lakeshore High,'-Seat9")
+                .doesNotContain("LHS-1001")
+                .doesNotContain("9001");
+
+        // The offering school's registrar may open these students' records, so keeps the student number
+        // and the formula-injection neutralization shows on it too
+        Browser homeReg = new Browser("198.51.100.24");
+        homeReg.signInWithOtp("home.reg@sched.test");
+        HttpResponse<String> homeCsv = homeReg.get("/scheduling/sections/" + hostedWeldOkSectionId + "/export.csv");
+        assertThat(homeCsv.statusCode()).isEqualTo(200);
+        assertNoStoreHeaders(homeCsv);
+        assertThat(homeCsv.body())
                 .contains("LHS-1001,\"Quillfeather, Maya\",11,Lakeshore High,W-4")
                 .contains("'+9001,\"'=SUM(1,2), Alex\",11,Lakeshore High,'-Seat9");
+        assertThat(homeReg.get("/scheduling/sections/" + hostedWeldOkSectionId).body())
+                .contains("LHS-1001")
+                .contains("/students/" + visitingStudentId + "/schedule");
 
         // Unrelated school registrar (North Middle) gets 403 on hosted section, home section, CSV export, and student schedule
         assertThat(otherReg.get("/scheduling/sections/" + hostedWeldOkSectionId).statusCode()).isEqualTo(403);
@@ -440,6 +457,12 @@ class SchedulingControllerTest {
         // Missing section / missing student -> 404
         assertThat(otherReg.get("/scheduling/sections/999999").statusCode()).isEqualTo(404);
         assertThat(otherReg.get("/students/999999/schedule").statusCode()).isEqualTo(404);
+        // ...and an unfiltered master schedule shows that school's own sections only
+        HttpResponse<String> otherMaster = otherReg.get("/scheduling");
+        assertThat(otherMaster.statusCode()).isEqualTo(200);
+        // (the course catalog in the create form is district-wide, so check section-only values: rooms and numbers)
+        assertThat(otherMaster.body()).contains("M-12").doesNotContain("Shop 2").doesNotContain("CT-2");
+        assertThat(otherReg.get("/scheduling?schoolId=" + homeSchoolId).statusCode()).isEqualTo(403);
     }
 
     @Test
@@ -535,14 +558,65 @@ class SchedulingControllerTest {
 
         // FERPA access_log_entries recorded our requests
         String schedPath = "/students/" + visitingStudentId + "/schedule";
-        Awaitility.await().atMost(Duration.ofSeconds(10)).until(() -> !accessActions(schedPath).isEmpty());
-        assertThat(accessActions(schedPath)).contains(
+        Awaitility.await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> assertThat(accessActions(schedPath)).contains(
                 "viewed_student_schedule|200|" + homeRegistrarId,
                 "added_student_schedule|422|" + homeRegistrarId,
-                "added_student_schedule|303|" + homeRegistrarId);
-        assertThat(accessActions("/scheduling")).contains("viewed_master_schedule|200|" + homeRegistrarId);
-        assertThat(accessActions("/scheduling/sections/" + hostedWeldOkSectionId))
-                .anyMatch(r -> r.startsWith("viewed_section_roster|200|"));
+                "added_student_schedule|303|" + homeRegistrarId));
+        Awaitility.await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> {
+            assertThat(accessActions("/scheduling")).contains("viewed_master_schedule|200|" + homeRegistrarId);
+            assertThat(accessActions("/scheduling/sections/" + hostedWeldOkSectionId))
+                    .anyMatch(r -> r.startsWith("viewed_section_roster|200|"));
+        });
+    }
+
+    @Test
+    void rosterEnrollAndDropRequireCsrfAndKeepTheRowWithTheRealActor() throws Exception {
+        execute("INSERT INTO dbo.students (school_id, sis_id, first_name, last_name, grade_level, status) "
+                + "VALUES (" + homeSchoolId + ", N'LHS-3003', N'Robin', N'Rostertest', N'10', N'active')");
+        long robinId = queryLong("SELECT id FROM dbo.students WHERE sis_id = N'LHS-3003'");
+        execute("INSERT INTO dbo.enrollments (student_id, school_id, school_year_id, grade_level, start_date, status, is_primary, enrollment_role, fte) VALUES "
+                + "(" + robinId + ", " + homeSchoolId + ", " + schoolYearId + ", N'10', '2026-08-25', N'active', 1, N'home', 1.00)");
+        long rosterSectionId = courseSections.createSection(districtDs, new SectionInput(
+                schoolYearId, sem1TermId, homeSchoolId, null, bioCourseId, "ROSTER-T",
+                homeP2Id, null, "313", 2, true)).value();
+
+        Browser homeReg = new Browser("198.51.100.51");
+        homeReg.signInWithOtp("home.reg@sched.test");
+        HttpResponse<String> page = homeReg.get("/scheduling/sections/" + rosterSectionId);
+        assertThat(page.statusCode()).isEqualTo(200);
+        assertThat(page.body()).contains("Enroll Student").contains("Rostertest");
+        String csrf = extractCsrf(page.body());
+
+        String enrollPath = "/scheduling/sections/" + rosterSectionId + "/enroll";
+        Map<String, String> enroll = Map.of("studentId", Long.toString(robinId), "startDate", "2026-09-02", "seatNumber", "R-1");
+        assertThat(homeReg.post(enrollPath, enroll).statusCode()).isEqualTo(403);
+
+        Map<String, String> withCsrf = new LinkedHashMap<>(enroll);
+        withCsrf.put("_csrf", csrf);
+        assertThat(homeReg.post(enrollPath, withCsrf).statusCode()).isEqualTo(303);
+        long scheduleId = queryLong("SELECT id FROM dbo.student_schedules WHERE student_id = " + robinId
+                + " AND section_id = " + rosterSectionId + " AND status = N'active'");
+        assertThat(queryLong("SELECT TOP (1) actor_user_id FROM dbo.record_changes WHERE table_name = N'student_schedules' "
+                + "AND record_id = " + scheduleId + " AND operation = 'INSERT'")).isEqualTo(homeRegistrarId);
+        // enrolling the same student twice is refused with a friendly 422
+        assertThat(homeReg.post(enrollPath, withCsrf).statusCode()).isEqualTo(422);
+
+        String dropPath = "/scheduling/sections/" + rosterSectionId + "/schedules/" + scheduleId + "/drop";
+        assertThat(homeReg.post(dropPath, Map.of("endDate", "2026-09-10")).statusCode()).isEqualTo(403);
+        // a schedule id from another section is not found (IDOR)
+        long otherScheduleId = queryLong("SELECT TOP (1) id FROM dbo.student_schedules WHERE section_id = " + homeAlgSectionId);
+        assertThat(homeReg.post("/scheduling/sections/" + rosterSectionId + "/schedules/" + otherScheduleId + "/drop",
+                Map.of("_csrf", csrf, "endDate", "2026-09-10")).statusCode()).isEqualTo(404);
+        assertThat(homeReg.post(dropPath, Map.of("_csrf", csrf, "endDate", "2026-09-10")).statusCode()).isEqualTo(303);
+        assertThat(queryString("SELECT status FROM dbo.student_schedules WHERE id = " + scheduleId)).isEqualTo("dropped");
+        assertThat(queryLong("SELECT COUNT(*) FROM dbo.student_schedules WHERE id = " + scheduleId)).isEqualTo(1L);
+
+        // staff outside the offering school cannot enroll into the section
+        Browser otherReg = new Browser("198.51.100.52");
+        otherReg.signInWithOtp("other.reg@sched.test");
+        Map<String, String> otherEnroll = new LinkedHashMap<>(enroll);
+        otherEnroll.put("_csrf", extractCsrf(otherReg.get("/scheduling").body()));
+        assertThat(otherReg.post(enrollPath, otherEnroll).statusCode()).isEqualTo(403);
     }
 
     @Test

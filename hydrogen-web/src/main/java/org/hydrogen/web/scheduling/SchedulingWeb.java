@@ -137,12 +137,24 @@ public class SchedulingWeb {
         return allowed;
     }
 
+    /**
+     * The roster as {@code actor} may see it across the cross-campus boundary: a visiting student's row keeps
+     * name, grade, home school and seat, but the student number is dropped unless the actor may open that
+     * student's own record.
+     */
+    public List<RosterEntry> rosterFor(long actor, List<RosterEntry> roster) {
+        Set<Long> viewable = viewableScheduleStudentIds(actor, roster);
+        return roster.stream()
+                .map(entry -> viewable.contains(entry.studentId()) ? entry : entry.withoutStudentNumber())
+                .toList();
+    }
+
     public List<StudentSummary> schedulableStudents(long actor, Section section) {
         if (!schedulingScope.canEditMasterAtSchool(ds(), actor, section.schoolId())) {
             return List.of();
         }
         ScopeFilter filter = studentScope.viewFilter(ds(), actor);
-        return search.search(ds(), SearchQuery.parse(""), 1, 200, filter).rows().stream()
+        return search.search(ds(), SearchQuery.parse(""), 200, 0, filter).rows().stream()
                 .filter(row -> schedulingScope.canEditStudentSchedule(ds(), actor, row.id()))
                 .toList();
     }

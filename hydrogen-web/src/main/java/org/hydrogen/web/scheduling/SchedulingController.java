@@ -176,7 +176,8 @@ public class SchedulingController {
         long actor = SchedulingWeb.actor(request);
         Section section = requireViewableSection(actor, sectionId);
         LocalDate asOfDate = parseOptionalDate(asOf);
-        String csv = studentSchedules.exportRosterCsv(web.ds(), section.id(), asOfDate);
+        String csv = studentSchedules.exportRosterCsv(
+                web.rosterFor(actor, studentSchedules.sectionRoster(web.ds(), section.id(), asOfDate)));
         return ResponseEntity.ok()
                 .header(HttpHeaders.CACHE_CONTROL, "private, no-store")
                 .header(HttpHeaders.VARY, "Cookie")
@@ -409,7 +410,8 @@ public class SchedulingController {
             LocalDate asOfDate,
             String notice,
             FormState form) {
-        List<RosterEntry> roster = studentSchedules.sectionRoster(web.ds(), section.id(), asOfDate);
+        List<RosterEntry> fullRoster = studentSchedules.sectionRoster(web.ds(), section.id(), asOfDate);
+        List<RosterEntry> roster = web.rosterFor(actor, fullRoster);
         String rosterTsv = studentSchedules.exportRosterTsv(roster);
         boolean canManageRoster = schedulingScope.canEditMasterAtSchool(web.ds(), actor, section.schoolId());
 
@@ -420,7 +422,7 @@ public class SchedulingController {
         model.put("section", section);
         model.put("roster", roster);
         model.put("rosterTsv", rosterTsv);
-        model.put("viewableStudentIds", web.viewableScheduleStudentIds(actor, roster));
+        model.put("viewableStudentIds", web.viewableScheduleStudentIds(actor, fullRoster));
         model.put("canManageRoster", canManageRoster);
         model.put("eligibleStudents", canManageRoster ? web.schedulableStudents(actor, section) : List.of());
         model.put("today", LocalDate.now().toString());
