@@ -3,6 +3,7 @@ rootProject.name = "hydrogen-sis"
 include(
     "hydrogen-core",
     "hydrogen-spi",
+    "hydrogen-documents",
     "hydrogen-state-mi",
     "hydrogen-db",
     "hydrogen-domain",

