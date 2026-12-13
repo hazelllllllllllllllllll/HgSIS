@@ -215,7 +215,7 @@ class CutoverMigrationPlannerTest {
                 .containsExactly(3L, 4L);
         assertThat(report.errors()).filteredOn(f -> f.code().equals("FTE_TOTAL_EXCEEDED")).first()
                 .extracting(Finding::message)
-                .isEqualTo("open FTE for this student in 2026-2027 totals 1.25, above the 1.00 limit (lines 3, 4)");
+                .isEqualTo("concurrent FTE for this student in 2026-2027 totals 1.25, above the 1.00 limit (lines 3, 4)");
         assertThat(report.errors()).filteredOn(f -> f.code().equals("NONPUBLIC_FTE_EXCEEDED"))
                 .extracting(Finding::lineNumber)
                 .containsExactly(7L, 8L);
@@ -255,7 +255,7 @@ class CutoverMigrationPlannerTest {
         assertThat(report.errors()).extracting(Finding::code).containsOnly("MULTIPLE_OPEN_PRIMARY");
         assertThat(report.errors()).extracting(Finding::lineNumber).containsExactly(3L, 4L);
         assertThat(report.errors().getFirst().message())
-                .isEqualTo("2 open primary enrollments for this student in 2026-2027, at most 1 allowed (lines 3, 4)");
+                .isEqualTo("2 concurrent primary enrollments for this student in 2026-2027, at most 1 allowed (lines 3, 4)");
     }
 
     @Test

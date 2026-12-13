@@ -21,7 +21,10 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.Comparator;
+import java.util.PriorityQueue;
 import java.util.TreeMap;
+import java.util.TreeSet;
 import java.util.function.Function;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -34,21 +37,26 @@ import java.util.stream.Collectors;
  * <ul>
  *   <li>required values present; dates, decimals, school years and enrollment types parse. Decimals are bounded
  *       to six digits before and six after the point, so no value can make arithmetic or messages expensive;</li>
- *   <li>{@code INVALID_ID_CHARACTER}: an identifier field ({@code sis_id}, {@code state_student_id},
- *       {@code guardian_id}, {@code enrollment_id}, {@code school_code}, {@code course_code}) holds a control or
- *       format character, or only spacing;</li>
+ *   <li>{@code INVALID_ID_LENGTH}: an identifier field ({@code sis_id}, {@code state_student_id},
+ *       {@code guardian_id}, {@code enrollment_id}, {@code school_code}, {@code course_code}) is longer than
+ *       {@value #MAX_ID_LENGTH} characters, checked before any normalisation;
+ *       {@code INVALID_ID_CHARACTER}: it holds a control or format character, or a space character other than
+ *       U+0020;</li>
+ *   <li>{@code INVALID_CHARACTER}: any other mapped field holds a C0 or C1 control character other than tab;</li>
  *   <li>{@code DUPLICATE_SIS_ID} / {@code DUPLICATE_STATE_STUDENT_ID}: every row sharing the value is rejected,
  *       so the outcome does not depend on row order. Identifiers are compared under a fold (NFKC, then spacing,
  *       format and control characters removed, then case-folded), so {@code S1}, {@code s1}, {@code S1} plus a
  *       no-break or zero-width space, and full-width {@code Ｓ１} are one id. The same fold groups FTE. It is a
- *       comparison key only: accepted records and the digest keep the cleaned source value;</li>
+ *       comparison key only: accepted records and the digest keep the cleaned source value. Look-alike letters from different scripts (Cyrillic
+ *       {@code С} and Latin {@code C}) are not folded; that is a known limitation;</li>
  *   <li>{@code STUDENT_ID_VARIANT}: an enrollment, guardian or transcript {@code sis_id} matches a student only
  *       under that fold. A loader joining on the stored value would miss the student, so the row is rejected;
  *       {@code ORPHAN_STUDENT} when it matches no student at all;</li>
  *   <li>{@code FUZZY_DUPLICATE_STUDENT} (warning): different sis_id but the same birth date, last name and first
  *       initial, compared without accents or case;</li>
- *   <li>per student and school year, on any single day (see {@link CutoverMappingProfile} for which enrollments
- *       take part and how a same-day handoff is treated): total FTE at most {@link FteRules#maxTotalOpen()}, nonpublic
+ *   <li>per student and school year, over every enrollment row of that year in the export, whatever the
+ *       profile's cutover date, and at any single moment (see {@link CutoverMappingProfile} for how handoffs and
+ *       same-day enrollments are treated): total FTE at most {@link FteRules#maxTotalOpen()}, nonpublic
  *       shared time at most {@link FteRules#maxNonpublicShared()}, and at most {@link FteRules#maxOpenPrimary()}
  *       primary enrollments;</li>
  *   <li>orphans: enrollments, guardian links and transcript rows naming an unknown student, and enrollments or
@@ -59,7 +67,10 @@ import java.util.stream.Collectors;
  *
  * <p>Structural problems (malformed CSV, a mapped or checked column missing from the header, input over the
  * per-file or per-run size cap) throw instead of producing a report, because no row from that file can be
- * trusted.
+ * trusted. The report keeps at most {@link ReconciliationReport#MAX_FINDINGS_PER_CODE} findings per file and code
+ * and counts the rest, so a file of millions of bad rows cannot exhaust the heap. The error codes
+ * {@code FTE_TOTAL_EXCEEDED}, {@code NONPUBLIC_FTE_EXCEEDED} and {@code MULTIPLE_OPEN_PRIMARY} keep their names;
+ * "open" in a code means held at the same moment.
  */
 public final class CutoverMigrationPlanner {
 
@@ -71,6 +82,11 @@ public final class CutoverMigrationPlanner {
     private static final Set<String> ID_FIELDS = Set.of(
             "sis_id", "state_student_id", "guardian_id", "enrollment_id", "school_code", "course_code");
     private static final Pattern CONTROL_OR_FORMAT = Pattern.compile("[\\p{Cc}\\p{Cf}]");
+    /** C0 and C1 controls except tab, which {@link #clean} turns into a space. */
+    private static final Pattern CONTROL_EXCEPT_TAB = Pattern.compile("[\\p{Cc}&&[^\\t]]");
+    private static final Pattern NON_ASCII_SPACE = Pattern.compile("[\\p{Z}&&[^ ]]");
+    /** Longest identifier accepted, checked on the raw value before any normalisation can expand it. */
+    static final int MAX_ID_LENGTH = 64;
     private static final Pattern FOLD_REMOVED = Pattern.compile("[\\p{Z}\\p{Cf}\\p{Cc}]+");
     /** Most line numbers a message lists; the rest are counted. */
     private static final int MAX_LISTED_LINES = 10;
@@ -114,12 +130,56 @@ public final class CutoverMigrationPlanner {
         }
     }
 
-    /** One parsed source row with its findings and typed values. */
+    /**
+     * Keeps, per file and code, the {@link ReconciliationReport#MAX_FINDINGS_PER_CODE} findings with the lowest
+     * line numbers whatever order they are raised in, and counts the rest.
+     */
+    private static final class Findings {
+        private final Map<String, PriorityQueue<Finding>> kept = new LinkedHashMap<>();
+        private final Map<String, Long> raised = new LinkedHashMap<>();
+        private final Map<String, Finding> sample = new LinkedHashMap<>();
+
+        void add(Finding f) {
+            String key = f.entity().name() + '|' + f.code();
+            raised.merge(key, 1L, Long::sum);
+            sample.putIfAbsent(key, f);
+            PriorityQueue<Finding> q = kept.computeIfAbsent(key, k -> new PriorityQueue<>(Comparator.reverseOrder()));
+            if (q.size() < ReconciliationReport.MAX_FINDINGS_PER_CODE) {
+                q.add(f);
+            } else if (f.compareTo(q.peek()) < 0) {
+                q.poll();
+                q.add(f);
+            }
+        }
+
+        List<Finding> kept() {
+            List<Finding> out = new ArrayList<>();
+            kept.values().forEach(out::addAll);
+            return out;
+        }
+
+        List<Finding.Suppressed> suppressed() {
+            List<Finding.Suppressed> out = new ArrayList<>();
+            raised.forEach((key, n) -> {
+                long extra = n - kept.get(key).size();
+                if (extra > 0) {
+                    Finding f = sample.get(key);
+                    out.add(new Finding.Suppressed(f.severity(), f.code(), f.entity(), extra));
+                }
+            });
+            return out;
+        }
+    }
+
+    /** One parsed source row with its typed values and how many findings it raised. */
     private static final class Row {
         final CutoverEntity entity;
         final long line;
+        final Findings sink;
         final Map<String, String> fields = new LinkedHashMap<>();
-        final List<Finding> findings = new ArrayList<>();
+        int errors;
+        int warnings;
+        boolean birthDateInvalid;
         BigDecimal fte;
         BigDecimal attempted;
         BigDecimal earned;
@@ -130,9 +190,10 @@ public final class CutoverMigrationPlanner {
         LocalDate exit;
         boolean datesValid = true;
 
-        Row(CutoverEntity entity, long line) {
+        Row(CutoverEntity entity, long line, Findings sink) {
             this.entity = entity;
             this.line = line;
+            this.sink = sink;
         }
 
         String get(String field) {
@@ -140,19 +201,21 @@ public final class CutoverMigrationPlanner {
         }
 
         void error(String code, String message) {
-            findings.add(new Finding(Finding.Severity.ERROR, code, entity, line, message));
+            errors++;
+            sink.add(new Finding(Finding.Severity.ERROR, code, entity, line, message));
         }
 
         void warn(String code, String message) {
-            findings.add(new Finding(Finding.Severity.WARNING, code, entity, line, message));
+            warnings++;
+            sink.add(new Finding(Finding.Severity.WARNING, code, entity, line, message));
         }
 
         boolean rejected() {
-            return findings.stream().anyMatch(f -> f.severity() == Finding.Severity.ERROR);
+            return errors > 0;
         }
 
         boolean warned() {
-            return findings.stream().anyMatch(f -> f.severity() == Finding.Severity.WARNING);
+            return warnings > 0;
         }
     }
 
@@ -162,11 +225,12 @@ public final class CutoverMigrationPlanner {
         Objects.requireNonNull(sources, "sources");
         Context ctx = Context.of(profile);
         CsvReader.Budget budget = new CsvReader.Budget(maxRunChars);
+        Findings sink = new Findings();
         Map<CutoverEntity, List<Row>> rows = new EnumMap<>(CutoverEntity.class);
         try {
             for (CutoverEntity e : CutoverEntity.values()) {
                 InputStream in = sources.stream(e);
-                rows.put(e, in == null ? List.of() : read(ctx, e, in, budget));
+                rows.put(e, in == null ? List.of() : read(ctx, e, in, budget, sink));
             }
         } finally {
             closeAll(sources);
@@ -200,10 +264,11 @@ public final class CutoverMigrationPlanner {
         }
         checkFte(profile, rows.get(CutoverEntity.ENROLLMENT));
 
-        return reconcile(profile, rows);
+        return reconcile(profile, rows, sink);
     }
 
-    private List<Row> read(Context ctx, CutoverEntity entity, InputStream in, CsvReader.Budget budget) {
+    private List<Row> read(Context ctx, CutoverEntity entity, InputStream in, CsvReader.Budget budget,
+            Findings sink) {
         CutoverMappingProfile profile = ctx.profile();
         String source = entity.label() + " file";
         List<Row> out = new ArrayList<>();
@@ -225,14 +290,32 @@ public final class CutoverMigrationPlanner {
                         source + " is missing mapped column(s) " + String.join(", ", missing));
             }
             for (CsvReader.Row raw = csv.next(); raw != null; raw = csv.next()) {
-                Row row = new Row(entity, raw.lineNumber());
+                Row row = new Row(entity, raw.lineNumber(), sink);
                 for (String field : entity.fields()) {
-                    String stripped = raw.get(profile.column(entity, field));
+                    String column = profile.column(entity, field);
+                    String unstripped = raw.values().getOrDefault(column, "");
+                    String stripped = raw.get(column);
+                    boolean id = ID_FIELDS.contains(field);
+                    if (id && stripped.length() > MAX_ID_LENGTH) {
+                        // Before any normalisation: NFKC can expand one character into eighteen.
+                        row.error("INVALID_ID_LENGTH", field + " is longer than " + MAX_ID_LENGTH + " characters");
+                        continue;
+                    }
+                    // Checked on the raw cell, before strip() or clean() can remove or fold anything.
+                    if (!id && CONTROL_EXCEPT_TAB.matcher(unstripped).find()) {
+                        row.error("INVALID_CHARACTER", field + " contains a control character");
+                    }
                     String v = clean(stripped);
-                    if (ID_FIELDS.contains(field) && !v.isEmpty()) {
-                        // Checked before clean() folds tabs and line breaks into spaces.
-                        if (CONTROL_OR_FORMAT.matcher(stripped).find()) {
+                    if (v.length() > stripped.length() && !budget.charge(v.length() - stripped.length())) {
+                        // NFC can expand text up to threefold; the growth counts against the run budget.
+                        throw new CsvFormatException(source, raw.lineNumber(), "input exceeds the run size cap of "
+                                + budget.max() + " characters across all files");
+                    }
+                    if (id && !v.isEmpty()) {
+                        if (CONTROL_OR_FORMAT.matcher(unstripped).find()) {
                             row.error("INVALID_ID_CHARACTER", field + " contains a control or format character");
+                        } else if (NON_ASCII_SPACE.matcher(unstripped).find()) {
+                            row.error("INVALID_ID_CHARACTER", field + " contains a non-ASCII space character");
                         } else if (idKey(v).isEmpty()) {
                             row.error("INVALID_ID_CHARACTER", field + " contains only spacing characters");
                         }
@@ -257,7 +340,7 @@ public final class CutoverMigrationPlanner {
 
     private static void parseStudent(Context ctx, Row row) {
         CutoverMappingProfile profile = ctx.profile();
-        date(ctx, row, "birth_date");
+        row.birthDateInvalid = !row.get("birth_date").isEmpty() && date(ctx, row, "birth_date") == null;
         String ssid = row.get("state_student_id");
         if (!ssid.isEmpty() && ctx.stateId() != null && !ctx.stateId().matcher(ssid).matches()) {
             row.error("INVALID_STATE_STUDENT_ID", "state_student_id does not match the profile's "
@@ -403,8 +486,7 @@ public final class CutoverMigrationPlanner {
             String dob = r.get("birth_date");
             String last = fold(r.get("last_name"));
             String first = fold(r.get("first_name"));
-            if (dob.isEmpty() || last.isEmpty() || first.isEmpty() || r.findings.stream()
-                    .anyMatch(f -> f.code().equals("INVALID_DATE"))) {
+            if (dob.isEmpty() || last.isEmpty() || first.isEmpty() || r.birthDateInvalid) {
                 continue;
             }
             fuzzy.computeIfAbsent(dob + '|' + last + '|' + first.charAt(0), k -> new ArrayList<>()).add(r);
@@ -442,16 +524,14 @@ public final class CutoverMigrationPlanner {
 
     private static void checkFte(CutoverMappingProfile profile, List<Row> enrollments) {
         FteRules rules = profile.fteRules();
-        // Limits apply to the peak held on any single day. With a cutover date only open rows (exit blank or on or
-        // after it) take part; without one, every row of the year does.
-        boolean cutoverMode = profile.cutoverDate() != null;
+        // Every row of each school year takes part, whatever the cutover date: the cutover date only decides which
+        // enrollments are imported as open, not which rows are checked for overlap.
         Map<String, List<Row>> groups = new TreeMap<>();
         for (Row r : enrollments) {
             // Rows with an unreadable school year or unreadable dates are already rejected and stay out of the
             // groups, so the raw text never reaches a message.
-            boolean counted = r.datesValid && (!cutoverMode || r.open);
             String key = idKey(r.get("sis_id"));
-            if (counted && r.yearValid && r.fte != null && r.type != null && !key.isEmpty()) {
+            if (r.datesValid && r.yearValid && r.fte != null && r.type != null && !key.isEmpty()) {
                 groups.computeIfAbsent(key + '\u0000' + r.get("school_year"), k -> new ArrayList<>()).add(r);
             }
         }
@@ -459,18 +539,18 @@ public final class CutoverMigrationPlanner {
             String year = group.getFirst().get("school_year");
             // Each message is built once per group and shared by its rows, so a huge group stays linear.
             Peak total = peak(group, r -> r.fte, rules.maxTotalOpen());
-            flag(total, "FTE_TOTAL_EXCEEDED", "open FTE for this student in " + year + " totals "
+            flag(total, "FTE_TOTAL_EXCEEDED", "concurrent FTE for this student in " + year + " totals "
                     + total.value().toPlainString() + ", above the " + rules.maxTotalOpen().toPlainString()
                     + " limit");
             List<Row> nonpublic = group.stream().filter(r -> r.type == EnrollmentType.NONPUBLIC_SHARED).toList();
             Peak shared = peak(nonpublic, r -> r.fte, rules.maxNonpublicShared());
-            flag(shared, "NONPUBLIC_FTE_EXCEEDED", "open nonpublic shared-time FTE for this student in " + year
+            flag(shared, "NONPUBLIC_FTE_EXCEEDED", "concurrent nonpublic shared-time FTE for this student in " + year
                     + " totals " + shared.value().toPlainString() + ", above the "
                     + rules.maxNonpublicShared().toPlainString() + " limit");
             List<Row> primary = group.stream().filter(r -> r.type == EnrollmentType.PRIMARY).toList();
             Peak primaries = peak(primary, r -> BigDecimal.ONE, BigDecimal.valueOf(rules.maxOpenPrimary()));
             flag(primaries, "MULTIPLE_OPEN_PRIMARY", primaries.value().toPlainString()
-                    + " open primary enrollments for this student in " + year + ", at most "
+                    + " concurrent primary enrollments for this student in " + year + ", at most "
                     + rules.maxOpenPrimary() + " allowed");
         }
     }
@@ -490,70 +570,96 @@ public final class CutoverMigrationPlanner {
     }
 
     /**
-     * The most any single day holds; the rows flagged are those enrolled on some day whose total is above
-     * {@code limit}. An enrollment occupies [entry, exit): an exit date equal to another enrollment's entry date is
-     * a handoff, not an overlap, so overlapping needs at least one shared day beyond the handoff day. A blank exit
-     * is open-ended, and an enrollment that enters and exits on the same day occupies that day. A sweep over entry
-     * and exit dates keeps this O(n log n), so a hostile file with one huge group cannot make it quadratic.
+     * The most {@code rows} hold at any single moment, and the rows that take part in a total above
+     * {@code limit}.
+     *
+     * <p>Time is continuous and measured in epoch days. An enrollment with entry before exit occupies the open
+     * interval (entry, exit), or (entry, infinity) with a blank exit; a same-day enrollment (entry equal to exit)
+     * occupies the single moment at its date. So:
+     * <ul>
+     *   <li>an exit date equal to another enrollment's entry date is a handoff, not an overlap, including when
+     *       either one is a same-day enrollment (a chain exiting 12/01, same-day 12/01, entering 12/01 passes);</li>
+     *   <li>ranges overlap when they share any time beyond the handoff day (exit 12/02 against entry 12/01);</li>
+     *   <li>two enrollments with identical ranges always overlap, including two identical same-day ones;</li>
+     *   <li>a same-day enrollment strictly inside another's range overlaps it.</li>
+     * </ul>
+     * A sweep over the dates keeps this O(n log n), so one huge group cannot make it quadratic.
      */
     private static Peak peak(List<Row> rows, Function<Row, BigDecimal> weight, BigDecimal limit) {
         if (rows.isEmpty()) {
             return new Peak(BigDecimal.ZERO, List.of());
         }
-        TreeMap<LocalDate, BigDecimal> delta = new TreeMap<>();
+        TreeMap<Long, BigDecimal> starts = new TreeMap<>();
+        TreeMap<Long, BigDecimal> ends = new TreeMap<>();
+        TreeMap<Long, BigDecimal> points = new TreeMap<>();
+        TreeSet<Long> dates = new TreeSet<>();
         for (Row r : rows) {
             BigDecimal w = weight.apply(r);
-            delta.merge(r.entry, w, BigDecimal::add);
-            LocalDate end = endExclusive(r);
-            if (end != null) {
-                delta.merge(end, w.negate(), BigDecimal::add);
+            long entry = r.entry.toEpochDay();
+            dates.add(entry);
+            if (isSameDay(r)) {
+                points.merge(entry, w, BigDecimal::add);
+            } else {
+                starts.merge(entry, w, BigDecimal::add);
+                if (r.exit != null) {
+                    long exit = r.exit.toEpochDay();
+                    ends.merge(exit, w, BigDecimal::add);
+                    dates.add(exit);
+                }
             }
         }
-        // Windows [start, end) on which the running total is above the limit; end null means open-ended.
-        TreeMap<LocalDate, LocalDate> windows = new TreeMap<>();
+        // At each date d: first the total at the moment d (ranges strictly around d plus same-day enrollments on
+        // d), then the total over the period from d to the next date (ranges that started by d and end after it).
+        TreeSet<Long> overMoments = new TreeSet<>();
+        TreeSet<Long> overPeriods = new TreeSet<>();
         BigDecimal running = BigDecimal.ZERO;
         BigDecimal max = BigDecimal.ZERO;
-        for (Map.Entry<LocalDate, BigDecimal> e : delta.entrySet()) {
-            running = running.add(e.getValue());
+        for (long d : dates) {
+            running = running.subtract(ends.getOrDefault(d, BigDecimal.ZERO));
+            BigDecimal moment = running.add(points.getOrDefault(d, BigDecimal.ZERO));
+            if (moment.compareTo(max) > 0) {
+                max = moment;
+            }
+            if (moment.compareTo(limit) > 0) {
+                overMoments.add(d);
+            }
+            running = running.add(starts.getOrDefault(d, BigDecimal.ZERO));
             if (running.compareTo(max) > 0) {
                 max = running;
             }
             if (running.compareTo(limit) > 0) {
-                windows.put(e.getKey(), delta.higherKey(e.getKey()));
+                overPeriods.add(d);
             }
         }
-        if (windows.isEmpty()) {
+        if (overMoments.isEmpty() && overPeriods.isEmpty()) {
             return new Peak(max, List.of());
         }
         List<Row> flagged = new ArrayList<>();
         for (Row r : rows) {
-            LocalDate end = endExclusive(r);
-            // Windows are disjoint and sorted, so only the last one starting before this row ends can overlap it.
-            Map.Entry<LocalDate, LocalDate> w = end == null ? windows.lastEntry() : windows.lowerEntry(end);
-            if (w != null && (w.getValue() == null || w.getValue().isAfter(r.entry))) {
+            long entry = r.entry.toEpochDay();
+            boolean over;
+            if (isSameDay(r)) {
+                over = overMoments.contains(entry);
+            } else {
+                long exit = r.exit == null ? Long.MAX_VALUE : r.exit.toEpochDay();
+                Long moment = overMoments.higher(entry);
+                Long period = overPeriods.ceiling(entry);
+                over = (moment != null && moment < exit) || (period != null && period < exit);
+            }
+            if (over) {
                 flagged.add(r);
             }
         }
         return new Peak(max, flagged);
     }
 
-    /**
-     * The first day the enrollment no longer occupies: its exit date (the handoff day belongs to whoever enters
-     * on it), the day after entry for a same-day enrollment, or {@code null} while it is open-ended.
-     */
-    private static LocalDate endExclusive(Row r) {
-        if (r.exit == null) {
-            return null;
-        }
-        if (r.exit.isAfter(r.entry)) {
-            return r.exit;
-        }
-        return r.entry.equals(LocalDate.MAX) ? null : r.entry.plusDays(1);
+    private static boolean isSameDay(Row r) {
+        return r.exit != null && r.exit.equals(r.entry);
     }
 
-    private static CutoverPlan reconcile(CutoverMappingProfile profile, Map<CutoverEntity, List<Row>> rows) {
+    private static CutoverPlan reconcile(CutoverMappingProfile profile, Map<CutoverEntity, List<Row>> rows,
+            Findings sink) {
         Map<CutoverEntity, EntityCounts> counts = new EnumMap<>(CutoverEntity.class);
-        List<Finding> findings = new ArrayList<>();
         List<CanonicalRecord> accepted = new ArrayList<>();
         BigDecimal fte = BigDecimal.ZERO;
         BigDecimal credits = BigDecimal.ZERO;
@@ -562,7 +668,6 @@ public final class CutoverMigrationPlanner {
             long bad = 0;
             long warned = 0;
             for (Row r : rows.get(e)) {
-                findings.addAll(r.findings);
                 if (r.warned()) {
                     warned++;
                 }
@@ -582,20 +687,27 @@ public final class CutoverMigrationPlanner {
             counts.put(e, new EntityCounts(ok + bad, ok, bad, warned));
         }
 
-        accepted.sort((a, b) -> a.canonicalLine().compareTo(b.canonicalLine()));
+        // Each canonical line is built once, not once per comparison.
+        record Keyed(String line, CanonicalRecord record) {
+        }
+        List<Keyed> keyed = new ArrayList<>(accepted.size());
+        accepted.forEach(r -> keyed.add(new Keyed(r.canonicalLine(), r)));
+        keyed.sort(Comparator.comparing(Keyed::line));
         StringBuilder text = new StringBuilder(CANONICAL_HEADER)
                 .append("\tstate=").append(profile.stateCode())
                 .append("\tschoolYear=").append(profile.schoolYear())
                 .append('\n');
-        for (CanonicalRecord r : accepted) {
-            text.append(r.canonicalLine()).append('\n');
+        List<CanonicalRecord> sorted = new ArrayList<>(keyed.size());
+        for (Keyed k : keyed) {
+            text.append(k.line()).append('\n');
+            sorted.add(k.record());
         }
         String canonicalText = text.toString();
 
         ReconciliationReport report = new ReconciliationReport(profile.name(), profile.stateCode(),
                 profile.schoolYear(), counts, atLeastTwoPlaces(fte), atLeastTwoPlaces(credits),
-                sha256(canonicalText), findings);
-        return new CutoverPlan(report, accepted, canonicalText);
+                sha256(canonicalText), sink.kept(), sink.suppressed());
+        return new CutoverPlan(report, sorted, canonicalText);
     }
 
     /** SHA-256 of the UTF-8 bytes, lower-case hex. */

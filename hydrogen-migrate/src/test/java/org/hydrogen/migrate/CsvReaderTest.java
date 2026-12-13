@@ -248,12 +248,15 @@ class CsvReaderTest {
         assertThat(CsvReader.Limits.DEFAULT.maxTotalChars()).isEqualTo(CsvReader.Limits.DEFAULT_MAX_TOTAL_CHARS);
         assertThat(new CsvReader.Limits(5, 5, 5).maxTotalChars()).isEqualTo(CsvReader.Limits.DEFAULT_MAX_TOTAL_CHARS);
         assertThat(CsvReader.Budget.DEFAULT_MAX_RUN_CHARS).isGreaterThan(CsvReader.Limits.DEFAULT_MAX_TOTAL_CHARS);
-        // The run default never exceeds a quarter of the heap, so the cap trips before an OutOfMemoryError.
+        // The run default is at most a quarter of the heap, even on a small heap. It bounds input only; the
+        // planner caps findings separately (see CutoverPlannerHardeningTest).
         long runDefault = CsvReader.Budget.defaultRun().max();
         assertThat(runDefault).isLessThanOrEqualTo(CsvReader.Budget.DEFAULT_MAX_RUN_CHARS)
-                .isLessThanOrEqualTo(Math.max(CsvReader.Budget.MIN_RUN_CHARS, Runtime.getRuntime().maxMemory() / 4));
+                .isLessThanOrEqualTo(Runtime.getRuntime().maxMemory() / 4);
         assertThat(CsvReader.Budget.defaultRunChars(8L * 1024 * 1024 * 1024)).isEqualTo(CsvReader.Budget.DEFAULT_MAX_RUN_CHARS);
         assertThat(CsvReader.Budget.defaultRunChars(400L * 1024 * 1024)).isEqualTo(100L * 1024 * 1024);
-        assertThat(CsvReader.Budget.defaultRunChars(1024)).isEqualTo(CsvReader.Budget.MIN_RUN_CHARS);
+        assertThat(CsvReader.Budget.defaultRunChars(64L * 1024 * 1024)).isEqualTo(16L * 1024 * 1024);
+        assertThat(CsvReader.Budget.defaultRunChars(1024)).isEqualTo(256);
+        assertThat(CsvReader.Budget.defaultRunChars(2)).isEqualTo(1);
     }
 }

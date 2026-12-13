@@ -11,6 +11,8 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.api.Test;
@@ -78,7 +80,7 @@ class CutoverPlannerHardeningTest {
                         "3:sis_id contains a control or format character",
                         "4:sis_id contains a control or format character",
                         "5:state_student_id contains a control or format character",
-                        "6:sis_id contains only spacing characters",
+                        "6:sis_id contains a non-ASCII space character",
                         "7:school_code contains a control or format character");
         assertNoPii(report);
     }
@@ -114,13 +116,17 @@ class CutoverPlannerHardeningTest {
         }
         ReconciliationReport report = assertTimeoutPreemptively(Duration.ofSeconds(10),
                 () -> plan(PROFILE, students.toString(), enrollments.toString()).report());
-        assertThat(report.errors()).filteredOn(f -> f.code().equals("DUPLICATE_SIS_ID")).hasSize(n).first()
+        assertThat(report.errors()).filteredOn(f -> f.code().equals("DUPLICATE_SIS_ID"))
+                .hasSize((int) ReconciliationReport.MAX_FINDINGS_PER_CODE).first()
                 .extracting(Finding::message)
                 .isEqualTo("sis_id is also used on lines 3, 4, 5, 6, 7, 8, 9, 10, 11, 12 and " + (n - 11) + " more");
-        assertThat(report.errors()).filteredOn(f -> f.code().equals("FTE_TOTAL_EXCEEDED")).hasSize(n).first()
+        assertThat(report.errors()).filteredOn(f -> f.code().equals("FTE_TOTAL_EXCEEDED"))
+                .hasSize((int) ReconciliationReport.MAX_FINDINGS_PER_CODE).first()
                 .extracting(Finding::message)
-                .isEqualTo("open FTE for this student in 2026-2027 totals 30000.0, above the 1.00 limit "
+                .isEqualTo("concurrent FTE for this student in 2026-2027 totals 30000.0, above the 1.00 limit "
                         + "(lines 2, 3, 4, 5, 6, 7, 8, 9, 10, 11 and " + (n - 10) + " more)");
+        // Every row was still flagged: the rest are counted, not listed.
+        assertThat(report.errorCount()).isEqualTo(2L * n);
     }
 
     @Test
@@ -145,7 +151,7 @@ class CutoverPlannerHardeningTest {
                         "2:MULTIPLE_OPEN_PRIMARY", "3:MULTIPLE_OPEN_PRIMARY");
         assertThat(report.errors()).filteredOn(f -> f.code().equals("FTE_TOTAL_EXCEEDED")).first()
                 .extracting(Finding::message)
-                .isEqualTo("open FTE for this student in 2026-2027 totals 2.00, above the 1.00 limit (lines 2, 3)");
+                .isEqualTo("concurrent FTE for this student in 2026-2027 totals 2.00, above the 1.00 limit (lines 2, 3)");
         assertNoPii(report);
     }
 
@@ -190,7 +196,7 @@ class CutoverPlannerHardeningTest {
         assertThat(report.errors()).extracting(f -> f.lineNumber() + ":" + f.code())
                 .containsExactly("2:FTE_TOTAL_EXCEEDED", "3:FTE_TOTAL_EXCEEDED");
         assertThat(report.errors().getFirst().message())
-                .isEqualTo("open FTE for this student in 2026-2027 totals 1.20, above the 1.00 limit (lines 2, 3)");
+                .isEqualTo("concurrent FTE for this student in 2026-2027 totals 1.20, above the 1.00 limit (lines 2, 3)");
     }
 
     // Orchestrator ruling: an exit date equal to another enrollment's entry date is a handoff, not an overlap.
@@ -337,6 +343,165 @@ class CutoverPlannerHardeningTest {
         String students = STU + "A,1234567890,Zelphinia,Quartermaine,2010-01-01,100\nB,12345,Bob,Ray,2011-01-01,100\n";
         assertThat(plan(p, students, ENR).report().errors())
                 .extracting(f -> f.lineNumber() + ":" + f.code()).containsExactly("3:INVALID_STATE_STUDENT_ID");
+    }
+
+
+    // ---- re-review N-1: identifiers are length-capped before any normalisation ----------------------------
+
+    @Test
+    void overlongIdsAreRefusedBeforeNormalisation() {
+        // U+FDFA expands 18-fold under NFKC; forty such ids used to exhaust a 1 GB heap in idKey.
+        String expanding = "ﷺ".repeat(100_000);
+        StringBuilder students = new StringBuilder(STU);
+        for (int i = 0; i < 40; i++) {
+            students.append(expanding).append(",,Zelphinia,Quartermaine,2010-01-01,100\n");
+        }
+        ReconciliationReport report = assertTimeoutPreemptively(Duration.ofSeconds(10),
+                () -> plan(PROFILE, students.toString(), ENR).report());
+        assertThat(report.errors()).extracting(Finding::code).containsOnly("INVALID_ID_LENGTH");
+        assertThat(report.errors()).hasSize(40).first().extracting(Finding::message)
+                .isEqualTo("sis_id is longer than 64 characters");
+        assertThat(report.summary()).doesNotContain("ﷺ");
+
+        String sixtyFour = "A".repeat(64);
+        String students2 = STU + sixtyFour + ",,Zelphinia,Quartermaine,2010-01-01,100\n"
+                + "B" + sixtyFour + ",,Bob,Ray,2011-01-01,100\n";
+        assertThat(plan(PROFILE, students2, ENR).report().errors())
+                .extracting(f -> f.lineNumber() + ":" + f.code()).containsExactly("3:INVALID_ID_LENGTH");
+    }
+
+    @Test
+    void nfcExpansionOfOrdinaryFieldsIsChargedToTheRunBudget() {
+        // U+0958 (DEVANAGARI QA) is a composition exclusion: NFC turns each one into two chars.
+        String name = "क़".repeat(2_000);
+        String students = STU + "S1,,Zelphinia," + name + ",2010-01-01,100\n";
+        long fileCost = students.length() + 12L * CsvReader.CELL_OVERHEAD_CHARS + 16;
+        CutoverMigrationPlanner tight = new CutoverMigrationPlanner(CsvReader.Limits.DEFAULT, fileCost + 1_000);
+        // Control: the same length without NFC expansion fits the same budget.
+        String stable = STU + "S1,,Zelphinia," + "\u0915".repeat(2_000) + ",2010-01-01,100\n";
+        assertThat(tight.plan(PROFILE, new CutoverSources(in(stable), in(ENR), null, null)).report().findings())
+                .isEmpty();
+        assertThatThrownBy(() -> tight.plan(PROFILE, new CutoverSources(in(students), in(ENR), null, null)))
+                .isInstanceOf(CsvFormatException.class)
+                .hasMessageContaining("student file line 2")
+                .hasMessageContaining("run size cap");
+    }
+
+    // ---- re-review N-2: findings are capped per code and per file ------------------------------------------
+
+    @Test
+    void manyErrorsAreCappedPerCodeAndCountedAndThePlanIsStillRefused() {
+        // The re-review input: 600k rows each raising about ten errors exhausted a 1 GB heap (the test JVM's).
+        int n = 600_000;
+        StringBuilder enrollments = new StringBuilder(
+                "enrollment_id,sis_id,school_code,school_year,entry_date,exit_date,fte,enrollment_type\n");
+        for (int i = 0; i < n; i++) {
+            enrollments.append(",,,x,x,x,x,x\n");
+        }
+        CutoverPlan plan = assertTimeoutPreemptively(Duration.ofSeconds(60), () -> new CutoverMigrationPlanner(
+                CsvReader.Limits.DEFAULT, Long.MAX_VALUE / 4).plan(PROFILE,
+                new CutoverSources(in(ONE_STUDENT), in(enrollments.toString()), null, null)));
+        enrollments.setLength(0);
+        ReconciliationReport report = plan.report();
+        assertThat(report.cutoverAllowed()).isFalse();
+        assertThat(report.counts(CutoverEntity.ENROLLMENT)).isEqualTo(new EntityCounts(n, 0, n, 0));
+        // MISSING_VALUE twice per row (sis_id, school_code), then year, entry, exit, fte and type.
+        assertThat(report.errorCount()).isEqualTo(7L * n);
+        Map<String, Long> kept = report.errors().stream()
+                .collect(Collectors.groupingBy(Finding::code, Collectors.counting()));
+        assertThat(kept).containsOnlyKeys("MISSING_VALUE", "INVALID_SCHOOL_YEAR", "INVALID_DATE",
+                "INVALID_DECIMAL", "INVALID_ENROLLMENT_TYPE");
+        assertThat(kept.values()).allSatisfy(c -> assertThat(c).isEqualTo(ReconciliationReport.MAX_FINDINGS_PER_CODE));
+        // The kept findings are the lowest line numbers, whatever order they were raised in.
+        assertThat(report.errors()).filteredOn(f -> f.code().equals("INVALID_DECIMAL"))
+                .extracting(Finding::lineNumber).first().isEqualTo(2L);
+        assertThat(report.suppressed()).contains(new Finding.Suppressed(Finding.Severity.ERROR, "INVALID_DECIMAL",
+                CutoverEntity.ENROLLMENT, n - ReconciliationReport.MAX_FINDINGS_PER_CODE));
+        assertThat(report.summary())
+                .contains("Status: BLOCKED (" + (7L * n) + " errors, 0 warnings)")
+                .contains("ERROR INVALID_DECIMAL enrollment: and " + (n - 1000) + " more not listed");
+        assertThatThrownBy(plan::requireCutoverReady).hasMessageContaining((7L * n) + " preflight error(s)");
+    }
+
+    // ---- re-review N-3 and N-5: handoffs, same-day enrollments and closed overlaps --------------------------
+
+    @Test
+    void handoffChainThroughASameDayEnrollmentPassesInEitherOrder() {
+        String a = "S1,100,2026-2027,2026-09-01,2026-12-01,1.00,primary\n";
+        String b = "S1,100,2026-2027,2026-12-01,2026-12-01,1.00,primary\n";
+        String c = "S1,100,2026-2027,2026-12-01,,1.00,primary\n";
+        for (String order : List.of(a + b + c, c + b + a, b + a + c, c + a + b)) {
+            assertThat(plan(PROFILE, ONE_STUDENT, ENR + order).report().findings()).as(order).isEmpty();
+        }
+    }
+
+    @Test
+    void identicalSameDayEnrollmentsAndASameDayInsideARangeStillOverlap() {
+        String pair = ENR
+                + "S1,100,2026-2027,2026-12-01,2026-12-01,1.00,primary\n"
+                + "S1,100,2026-2027,2026-12-01,2026-12-01,1.00,primary\n";
+        assertThat(plan(PROFILE, ONE_STUDENT, pair).report().errors()).extracting(f -> f.lineNumber() + ":" + f.code())
+                .containsExactlyInAnyOrder("2:FTE_TOTAL_EXCEEDED", "3:FTE_TOTAL_EXCEEDED",
+                        "2:MULTIPLE_OPEN_PRIMARY", "3:MULTIPLE_OPEN_PRIMARY");
+        String inside = ENR
+                + "S1,100,2026-2027,2026-11-01,2026-12-05,1.00,primary\n"
+                + "S1,100,2026-2027,2026-12-01,2026-12-01,1.00,primary\n"
+                + "S1,100,2026-2027,2026-12-05,,1.00,primary\n";
+        // Line 3 sits strictly inside line 2; line 4 is a handoff from line 2 and never meets line 3.
+        assertThat(plan(PROFILE, ONE_STUDENT, inside).report().errors()).extracting(f -> f.lineNumber() + ":" + f.code())
+                .containsExactlyInAnyOrder("2:FTE_TOTAL_EXCEEDED", "3:FTE_TOTAL_EXCEEDED",
+                        "2:MULTIPLE_OPEN_PRIMARY", "3:MULTIPLE_OPEN_PRIMARY");
+    }
+
+    @Test
+    void overlapsThatClosedBeforeTheCutoverAreStillRefused() {
+        CutoverMappingProfile summer = CutoverMappingProfile.builder("p", "MI", "2026-2027").schools("100")
+                .cutoverDate(LocalDate.of(2027, 7, 15)).build();
+        ReconciliationReport report = plan(summer, ONE_STUDENT, TWO_FULL_YEAR_PRIMARIES).report();
+        assertThat(report.cutoverAllowed()).isFalse();
+        assertThat(report.errors()).extracting(f -> f.lineNumber() + ":" + f.code())
+                .containsExactlyInAnyOrder("2:FTE_TOTAL_EXCEEDED", "3:FTE_TOTAL_EXCEEDED",
+                        "2:MULTIPLE_OPEN_PRIMARY", "3:MULTIPLE_OPEN_PRIMARY");
+        // The cutover date still decides what is open: neither row is, so nothing counts toward open FTE.
+        String closedTransfer = ENR
+                + "S1,100,2026-2027,2026-09-01,2026-12-01,1.00,primary\n"
+                + "S1,100,2026-2027,2026-12-01,2027-06-30,1.00,primary\n";
+        ReconciliationReport ok = plan(summer, ONE_STUDENT, closedTransfer).report();
+        assertThat(ok.findings()).isEmpty();
+        assertThat(ok.totalOpenFte()).isEqualByComparingTo("0");
+    }
+
+    // ---- re-review minors: control characters in every field, non-ASCII spaces in ids -------------------------
+
+    @Test
+    void controlCharactersAreRefusedInEveryMappedField() {
+        String students = STU
+                + "S1,,Zelphinia\u0001,Quartermaine,2010-01-01,100\n"
+                + "S2,,\u0000Bob,Ray,2011-01-01,100\n"
+                + "S3,,Bob,Ray\u0085,2011-01-02,100\n"
+                + "S4,,\"Bob\tJr\",Ray,2011-01-03,100\n"
+                + "S5,,\"Bob\nJr\",Ray,2011-01-04,100\n";
+        ReconciliationReport report = plan(PROFILE, students, ENR).report();
+        assertThat(report.errors()).extracting(f -> f.lineNumber() + ":" + f.code() + ":" + f.message())
+                .containsExactly(
+                        "2:INVALID_CHARACTER:first_name contains a control character",
+                        "3:INVALID_CHARACTER:first_name contains a control character",
+                        "4:INVALID_CHARACTER:last_name contains a control character",
+                        "6:INVALID_CHARACTER:first_name contains a control character");
+        assertNoPii(report);
+    }
+
+    @Test
+    void nonAsciiSpacesInsideIdsAreRefusedButAsciiSpacesAreKept() {
+        String students = STU
+                + "S 1,,Zelphinia,Quartermaine,2010-01-01,100\n"
+                + "S 2,,Bob,Ray,2011-01-01,100\n"
+                + "S 3,,Bob,Ray,2011-01-02,100\n";
+        CutoverPlan plan = plan(PROFILE, students, ENR);
+        assertThat(plan.report().errors()).extracting(f -> f.lineNumber() + ":" + f.message())
+                .containsExactly("2:sis_id contains a non-ASCII space character",
+                        "3:sis_id contains a non-ASCII space character");
+        assertThat(plan.report().counts(CutoverEntity.STUDENT).accepted()).isEqualTo(1);
     }
 
     // ---- helpers ------------------------------------------------------------------------------------------

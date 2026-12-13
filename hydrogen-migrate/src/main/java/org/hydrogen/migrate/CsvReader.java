@@ -70,8 +70,6 @@ public final class CsvReader implements AutoCloseable {
     public static final class Budget {
         /** Upper bound of the default per-run cap: {@value}, about 1 to 1.5 GB of heap. */
         public static final long DEFAULT_MAX_RUN_CHARS = 512L * 1024 * 1024;
-        /** Lower bound of the default per-run cap, so a tiny heap still reads small files: {@value}. */
-        public static final long MIN_RUN_CHARS = 16L * 1024 * 1024;
 
         private final long max;
         private long used;
@@ -90,15 +88,16 @@ public final class CsvReader implements AutoCloseable {
 
         /**
          * The default per-run cap for this JVM: a quarter of {@link Runtime#maxMemory()}, at most
-         * {@link #DEFAULT_MAX_RUN_CHARS} and at least {@link #MIN_RUN_CHARS}. With three bytes of heap per unit at
-         * worst, a run refused at the cap has used about three quarters of the heap, not all of it.
+         * {@link #DEFAULT_MAX_RUN_CHARS}, even on a small heap. With three bytes of heap per unit at worst, a run
+         * refused at the cap has used about three quarters of the heap for input, not all of it. The cap bounds
+         * input only; the planner bounds its findings separately.
          */
         public static long defaultRunChars() {
             return defaultRunChars(Runtime.getRuntime().maxMemory());
         }
 
         static long defaultRunChars(long maxHeapBytes) {
-            return Math.max(MIN_RUN_CHARS, Math.min(DEFAULT_MAX_RUN_CHARS, maxHeapBytes / 4));
+            return Math.min(DEFAULT_MAX_RUN_CHARS, Math.max(1, maxHeapBytes / 4));
         }
 
         static Budget unbounded() {

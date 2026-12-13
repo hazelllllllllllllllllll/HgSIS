@@ -16,6 +16,34 @@ public record Finding(Severity severity, String code, CutoverEntity entity, long
         WARNING
     }
 
+    /**
+     * Findings of one code in one file beyond the {@link ReconciliationReport#MAX_FINDINGS_PER_CODE} that are kept;
+     * only their number is reported.
+     */
+    public record Suppressed(Severity severity, String code, CutoverEntity entity, long count)
+            implements Comparable<Suppressed> {
+        public Suppressed {
+            Objects.requireNonNull(severity, "severity");
+            Objects.requireNonNull(code, "code");
+            Objects.requireNonNull(entity, "entity");
+        }
+
+        @Override
+        public int compareTo(Suppressed o) {
+            int c = entity.compareTo(o.entity);
+            if (c == 0) {
+                c = severity.compareTo(o.severity);
+            }
+            return c == 0 ? code.compareTo(o.code) : c;
+        }
+
+        /** {@code ERROR INVALID_DECIMAL enrollment: and 599000 more not listed} */
+        @Override
+        public String toString() {
+            return severity + " " + code + " " + entity.label() + ": and " + count + " more not listed";
+        }
+    }
+
     public Finding {
         Objects.requireNonNull(severity, "severity");
         Objects.requireNonNull(code, "code");

@@ -28,13 +28,19 @@ import java.util.regex.Pattern;
  * {@code exit_date}) unless {@code absentFields} lists it as intentionally absent. Other unmapped optional fields
  * may be absent.
  *
- * <p>Open enrollments and overlap: the FTE limits apply to the most FTE (and primary enrollments) a student holds
- * on any single day of a school year. With a {@code cutoverDate}, only open enrollments take part: those whose
- * exit date is blank or on or after that date (inclusive). Without one, every enrollment of the year takes part.
- * When two enrollments are compared, an exit date equal to the other's entry date is a handoff, not an overlap:
- * a transfer recorded as exit 12/01 and entry 12/01 passes, while exit 12/02 against entry 12/01 overlaps. A blank
- * exit date means still enrolled, and an enrollment entering and exiting on the same day occupies that day. Either
- * way two overlapping full-time primary enrollments are refused, whatever their exit dates.
+ * <p>Open enrollments: {@code cutoverDate} decides which enrollments are imported as open (active). With a cutover
+ * date, an enrollment is open when its exit date is blank or on or after that date (inclusive); without one, when
+ * its exit date is blank. Open enrollments make up the report's total open FTE.
+ *
+ * <p>Overlap: the FTE limits (total FTE, nonpublic shared time, primary enrollments) are checked over every
+ * enrollment row of each school year in the export, whatever the cutover date, at any single moment. So two
+ * identical full-time primaries that both closed before a summer cutover are still refused. When enrollments are
+ * compared, an exit date equal to another enrollment's entry date is a handoff, not an overlap, including when
+ * either one is a same-day enrollment (entry equal to exit): a transfer recorded as exit 12/01 and entry 12/01
+ * passes, and so does the chain exit 12/01, same-day 12/01, entry 12/01. Ranges overlap when they share any time
+ * beyond the handoff day, so exit 12/02 against entry 12/01 overlaps. Two enrollments with identical ranges always
+ * overlap, including two identical same-day enrollments, and a same-day enrollment strictly inside another's range
+ * overlaps it. A blank exit date means still enrolled.
  *
  * @param name                  label shown in the report, e.g. {@code "legacy-export-v3"}
  * @param stateCode             two-letter state code, e.g. {@code MI}
@@ -48,8 +54,8 @@ import java.util.regex.Pattern;
  * @param datePatterns          accepted date patterns, tried in order
  * @param stateStudentIdPattern regex a state student id must match, or empty for no check
  * @param fteRules              FTE limits
- * @param cutoverDate           the switch-over date, or {@code null} (the default) to check overlapping date
- *                              ranges instead
+ * @param cutoverDate           the switch-over date, deciding which enrollments are open; {@code null} (the
+ *                              default) means only enrollments with a blank exit date are open
  * @param absentFields          per entity, optional checked fields the legacy export intentionally lacks; a
  *                              required field cannot be listed. Default: none
  */
@@ -249,7 +255,7 @@ public record CutoverMappingProfile(
             return this;
         }
 
-        /** The switch-over date; enrollments exiting on or after it count as open. */
+        /** The switch-over date; enrollments exiting on or after it are open. Overlap checks ignore it. */
         public Builder cutoverDate(LocalDate date) {
             this.cutoverDate = date;
             return this;

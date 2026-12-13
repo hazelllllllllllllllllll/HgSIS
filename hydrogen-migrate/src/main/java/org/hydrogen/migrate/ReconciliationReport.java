@@ -24,7 +24,11 @@ import java.util.Objects;
  * @param totalEarnedCredits sum of earned credits over accepted transcript rows
  * @param contentDigest      lower-case hex SHA-256 of the canonical text of the accepted records; run it on the
  *                           legacy export and on the loaded data to prove parity before switching over
- * @param findings           every error and warning, sorted by entity, line, severity and code
+ * @param findings           errors and warnings, sorted by entity, line, severity and code: per file and code at
+ *                           most {@link #MAX_FINDINGS_PER_CODE}, those with the lowest line numbers
+ * @param suppressed         per file and code, how many further findings were raised but not kept, so a file of
+ *                           millions of bad rows cannot exhaust the heap; they still count in
+ *                           {@link #errorCount()} and still block the cutover
  */
 public record ReconciliationReport(
         String profileName,
@@ -34,7 +38,11 @@ public record ReconciliationReport(
         BigDecimal totalOpenFte,
         BigDecimal totalEarnedCredits,
         String contentDigest,
-        List<Finding> findings) {
+        List<Finding> findings,
+        List<Finding.Suppressed> suppressed) {
+
+    /** Findings kept per file and code; the rest are only counted. */
+    public static final long MAX_FINDINGS_PER_CODE = 1_000;
 
     public ReconciliationReport {
         Objects.requireNonNull(totalOpenFte, "totalOpenFte");
@@ -42,11 +50,26 @@ public record ReconciliationReport(
         Objects.requireNonNull(contentDigest, "contentDigest");
         counts = Collections.unmodifiableMap(new EnumMap<>(counts));
         findings = findings.stream().sorted().toList();
+        suppressed = suppressed == null ? List.of() : suppressed.stream().sorted().toList();
     }
 
     /** True when preflight found no errors. Warnings never block. */
     public boolean cutoverAllowed() {
-        return errors().isEmpty();
+        return errorCount() == 0;
+    }
+
+    /** Every error raised, including those counted in {@link #suppressed()} but not listed. */
+    public long errorCount() {
+        return errors().size() + suppressedCount(Finding.Severity.ERROR);
+    }
+
+    /** Every warning raised, including those counted in {@link #suppressed()} but not listed. */
+    public long warningCount() {
+        return warnings().size() + suppressedCount(Finding.Severity.WARNING);
+    }
+
+    private long suppressedCount(Finding.Severity severity) {
+        return suppressed.stream().filter(s -> s.severity() == severity).mapToLong(Finding.Suppressed::count).sum();
     }
 
     public List<Finding> errors() {
@@ -68,8 +91,8 @@ public record ReconciliationReport(
                 .append(", state ").append(stateCode)
                 .append(", school year ").append(schoolYear).append('\n');
         sb.append("Status: ").append(cutoverAllowed() ? "READY" : "BLOCKED")
-                .append(" (").append(errors().size()).append(" errors, ")
-                .append(warnings().size()).append(" warnings)\n");
+                .append(" (").append(errorCount()).append(" errors, ")
+                .append(warningCount()).append(" warnings)\n");
         for (CutoverEntity e : CutoverEntity.values()) {
             EntityCounts c = counts(e);
             sb.append(String.format(java.util.Locale.ROOT, "  %-10s source=%d accepted=%d rejected=%d warned=%d\n",
@@ -80,6 +103,9 @@ public record ReconciliationReport(
         sb.append("Content digest (SHA-256): ").append(contentDigest).append('\n');
         for (Finding f : findings) {
             sb.append("  ").append(f).append('\n');
+        }
+        for (Finding.Suppressed s : suppressed) {
+            sb.append("  ").append(s).append('\n');
         }
         return sb.toString();
     }

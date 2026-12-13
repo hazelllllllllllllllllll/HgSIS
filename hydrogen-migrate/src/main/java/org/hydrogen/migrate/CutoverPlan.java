@@ -26,7 +26,7 @@ public final class CutoverPlan {
     /** Throws unless preflight found no errors. */
     public void requireCutoverReady() {
         if (!report.cutoverAllowed()) {
-            throw new CutoverRefusedException("PREFLIGHT_ERRORS", "cutover blocked by " + report.errors().size()
+            throw new CutoverRefusedException("PREFLIGHT_ERRORS", "cutover blocked by " + report.errorCount()
                     + " preflight error(s); see the reconciliation report");
         }
     }
