@@ -1,0 +1,69 @@
+/* Hydrogen B3-C shell behaviour. Everything here is an enhancement: the page works without it. */
+(function () {
+  'use strict';
+
+  var COOKIE = 'hydrogen_privacy_blur';
+  var BLURRED = 'is-privacy-blurred';
+
+  /* ---- Quick Jump: Ctrl+K, Cmd+K, or "/" outside a text field focuses it ---- */
+
+  var quickJump = document.querySelector('[data-quick-jump]');
+
+  function inTextField(element) {
+    if (!element) { return false; }
+    var tag = element.tagName;
+    return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || element.isContentEditable;
+  }
+
+  if (quickJump) {
+    var hint = document.querySelector('[data-quick-jump-hint]');
+    if (hint && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent || '')) {
+      hint.textContent = '⌘K';
+    }
+
+    document.addEventListener('keydown', function (event) {
+      var isChord = (event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey &&
+        (event.key === 'k' || event.key === 'K');
+      var isSlash = event.key === '/' && !event.ctrlKey && !event.metaKey && !event.altKey &&
+        !inTextField(event.target);
+      if (isChord || isSlash) {
+        event.preventDefault();
+        quickJump.focus();
+        quickJump.select();
+      }
+    });
+
+    // A student number jumps straight to that student; anything else is not wired up yet.
+    quickJump.addEventListener('keydown', function (event) {
+      if (event.key === 'Escape') {
+        quickJump.blur();
+      } else if (event.key === 'Enter') {
+        var digits = quickJump.value.trim();
+        if (/^[0-9]{1,18}$/.test(digits)) {
+          event.preventDefault();
+          window.location.assign('/students/' + digits);
+        }
+      }
+    });
+  }
+
+  /* ---- Privacy Blur: flip the class and the cookie now; the form post does the same without script ---- */
+
+  var form = document.querySelector('[data-privacy-blur-toggle]');
+  if (form) {
+    form.addEventListener('submit', function (event) {
+      event.preventDefault();
+      var turnOn = form.elements.blur.value === 'on';
+      document.cookie = COOKIE + '=' + (turnOn ? '1; Path=/; SameSite=Lax' :
+        '; Path=/; SameSite=Lax; Max-Age=0');
+      Array.prototype.forEach.call(document.querySelectorAll('body, [data-b3c-shell]'), function (element) {
+        element.classList.toggle(BLURRED, turnOn);
+      });
+      var button = form.querySelector('button');
+      var state = form.querySelector('[data-privacy-blur-state]');
+      button.setAttribute('aria-pressed', turnOn ? 'true' : 'false');
+      if (state) { state.textContent = turnOn ? 'On' : 'Off'; }
+      form.elements.blur.value = turnOn ? 'off' : 'on';
+    });
+  }
+})();

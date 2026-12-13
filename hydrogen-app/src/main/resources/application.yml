@@ -5,6 +5,12 @@ spring:
     virtual:
       enabled: true
 
+gg:
+  jte:
+    # Templates are compiled to classes by the Gradle build (see hydrogen-web/build.gradle.kts).
+    # For live template editing in development, set gg.jte.development-mode=true instead.
+    use-precompiled-templates: true
+
 hydrogen:
   # all | comma-separated subset of: web, worker, voice, reporting, hub
   roles: all
