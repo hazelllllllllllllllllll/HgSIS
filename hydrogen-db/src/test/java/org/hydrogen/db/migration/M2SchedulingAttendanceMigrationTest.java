@@ -135,6 +135,12 @@ class M2SchedulingAttendanceMigrationTest {
         s3 = student(home);
         visitor = student(home);
         s5 = student(other);
+        // The realistic cross-campus case: the visitor also holds a non-primary center_program enrollment at the
+        // center. That must not give the center's office reach to the visitor's home-school rows.
+        execute("UPDATE dbo.enrollments SET fte = 0.50 WHERE student_id = " + visitor);
+        execute("INSERT INTO dbo.enrollments (student_id, school_id, school_year_id, start_date, fte, enrollment_role, "
+                + "is_primary) VALUES (" + visitor + ", " + center + ", " + schoolYear + ", '2026-09-01', 0.50, "
+                + "N'center_program', 0)");
 
         seat(s1, secA);
         seat(s2, secA);
@@ -183,6 +189,8 @@ class M2SchedulingAttendanceMigrationTest {
                 .containsExactly("P:present:1", "A:absent_unexcused:0", "E:absent_excused:0", "T:tardy:1",
                         "TE:tardy_excused:1", "SR:school_related:1", "ISS:suspended:1", "OSS:suspended:0");
         assertThat(strings("SELECT code FROM dbo.attendance_codes WHERE is_default_present = 1")).containsExactly("P");
+        assertThat(strings("SELECT code FROM dbo.attendance_codes WHERE teacher_selectable = 1 ORDER BY sort_order"))
+                .containsExactly("P", "A", "T");
         assertThat(errorCode("UPDATE dbo.attendance_codes SET is_default_present = 1 WHERE code = N'T'"))
                 .isIn(CHECK_OR_FK_VIOLATION, UNIQUE_INDEX_VIOLATION);
     }
@@ -328,6 +336,35 @@ class M2SchedulingAttendanceMigrationTest {
         for (String view : VIEWS) {
             assertThat(count(unassigned, view)).as(view).isZero();
         }
+    }
+
+    @Test
+    void anEndedAssignmentAnInactiveUserOrAnEndedTeachingRowRevokesReach() throws SQLException {
+        seedMarksAndDailies();
+        long ended = user("ended-teacher");
+        assign(ended, "teacher", home);
+        teach(secA, ended);
+        execute("UPDATE dbo.user_role_assignments SET active = 0, ended_at = SYSUTCDATETIME() WHERE user_id = " + ended);
+
+        long inactive = user("inactive-teacher");
+        assign(inactive, "teacher", home);
+        teach(secA, inactive);
+        execute("UPDATE dbo.users SET status = N'inactive' WHERE id = " + inactive);
+
+        for (long revoked : List.of(ended, inactive)) {
+            for (String view : VIEWS) {
+                assertThat(count(revoked, view)).as(view + " for " + revoked).isZero();
+            }
+        }
+
+        long dropped = user("dropped-teacher");
+        assign(dropped, "teacher", home);
+        teach(secA, dropped);
+        assertThat(count(dropped, "reporting.student_schedules_v WHERE student_id IN (" + s1 + ", " + s2 + ")"))
+                .isEqualTo(2);
+        execute("UPDATE dbo.section_teachers SET active = 0, ends_on = '2026-09-30' WHERE user_id = " + dropped);
+        assertThat(count(dropped, "reporting.student_schedules_v")).isZero();
+        assertThat(count(dropped, "reporting.attendance_records_v")).isZero();
     }
 
     @Test

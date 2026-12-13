@@ -15,6 +15,7 @@
 -- school that owns the student's daily rollup.
 
 -- ---- Terms: V004's table, with a short code, a kind and a current flag ------------------------------------
+-- Terms that already exist get term_kind 'semester' and is_current 0; correct them after the migration.
 
 ALTER TABLE dbo.terms ADD
     code        NVARCHAR(20) COLLATE Latin1_General_100_CI_AS NULL,
@@ -141,6 +142,7 @@ CREATE TABLE dbo.courses (
     mmc_requirement_area  NVARCHAR(40)  NULL,
     high_school_credit    BIT           NOT NULL CONSTRAINT df_courses_high_school_credit DEFAULT 1,
     active                BIT           NOT NULL CONSTRAINT df_courses_active DEFAULT 1,
+    edlink_id             NVARCHAR(64)  COLLATE Latin1_General_100_CI_AS NULL,
     created_at            DATETIME2(3)  NOT NULL CONSTRAINT df_courses_created_at DEFAULT SYSUTCDATETIME(),
     updated_at            DATETIME2(3)  NOT NULL CONSTRAINT df_courses_updated_at DEFAULT SYSUTCDATETIME(),
     CONSTRAINT pk_courses PRIMARY KEY (id),
@@ -153,10 +155,12 @@ CREATE TABLE dbo.courses (
 
 -- A NULL school_id counts as one value, so a district-wide code is unique too.
 CREATE UNIQUE INDEX ux_courses_code ON dbo.courses (district_id, school_id, course_code);
+CREATE UNIQUE INDEX ux_courses_edlink_id ON dbo.courses (edlink_id) WHERE edlink_id IS NOT NULL;
 
 -- One class: a course offered by school_id in a year (and optionally a term), meeting in bell_period_id on every
 -- day (rotation_day_code null) or only on one rotation day. host_school_id is the building where it is taught
--- when that is not school_id. row_version supports optimistic locking in the master schedule editor.
+-- when that is not school_id. row_version supports optimistic locking in the master schedule editor. edlink_id,
+-- here and on courses, section_teachers and student_schedules, marks a row the Edlink sync owns.
 CREATE TABLE dbo.sections (
     id                 BIGINT IDENTITY(1,1) NOT NULL,
     school_year_id     BIGINT       NOT NULL,
@@ -171,6 +175,7 @@ CREATE TABLE dbo.sections (
     max_enrollment     INT          NULL,
     takes_attendance   BIT          NOT NULL CONSTRAINT df_sections_takes_attendance DEFAULT 1,
     active             BIT          NOT NULL CONSTRAINT df_sections_active DEFAULT 1,
+    edlink_id          NVARCHAR(64) COLLATE Latin1_General_100_CI_AS NULL,
     row_version        ROWVERSION   NOT NULL,
     created_at         DATETIME2(3) NOT NULL CONSTRAINT df_sections_created_at DEFAULT SYSUTCDATETIME(),
     updated_at         DATETIME2(3) NOT NULL CONSTRAINT df_sections_updated_at DEFAULT SYSUTCDATETIME(),
@@ -184,7 +189,9 @@ CREATE TABLE dbo.sections (
     CONSTRAINT ck_sections_max_enrollment CHECK (max_enrollment IS NULL OR max_enrollment >= 0)
 );
 
-CREATE UNIQUE INDEX ux_sections_number ON dbo.sections (school_year_id, school_id, course_id, section_number);
+-- Not unique: synced districts can send repeated or placeholder section numbers (l24 has no such key either).
+CREATE INDEX ix_sections_course ON dbo.sections (course_id, school_year_id, term_id) INCLUDE (section_number);
+CREATE UNIQUE INDEX ux_sections_edlink_id ON dbo.sections (edlink_id) WHERE edlink_id IS NOT NULL;
 CREATE INDEX ix_sections_school ON dbo.sections (school_id, school_year_id) INCLUDE (active, bell_period_id);
 CREATE INDEX ix_sections_host_school ON dbo.sections (host_school_id, school_year_id) WHERE host_school_id IS NOT NULL;
 CREATE INDEX ix_sections_bell_period ON dbo.sections (bell_period_id) WHERE bell_period_id IS NOT NULL;
@@ -198,6 +205,7 @@ CREATE TABLE dbo.section_teachers (
     starts_on     DATE         NULL,
     ends_on       DATE         NULL,
     active        BIT          NOT NULL CONSTRAINT df_section_teachers_active DEFAULT 1,
+    edlink_id     NVARCHAR(64) COLLATE Latin1_General_100_CI_AS NULL,
     created_at    DATETIME2(3) NOT NULL CONSTRAINT df_section_teachers_created_at DEFAULT SYSUTCDATETIME(),
     updated_at    DATETIME2(3) NOT NULL CONSTRAINT df_section_teachers_updated_at DEFAULT SYSUTCDATETIME(),
     CONSTRAINT pk_section_teachers PRIMARY KEY (id),
@@ -211,6 +219,7 @@ CREATE UNIQUE INDEX ux_section_teachers_active
     ON dbo.section_teachers (section_id, user_id, teacher_role) WHERE active = 1;
 -- What the own_classes reach and Teacher Now read: a teacher's live sections.
 CREATE INDEX ix_section_teachers_user ON dbo.section_teachers (user_id, active) INCLUDE (section_id);
+CREATE UNIQUE INDEX ux_section_teachers_edlink_id ON dbo.section_teachers (edlink_id) WHERE edlink_id IS NOT NULL;
 GO
 
 -- ---- Student schedules -------------------------------------------------------------------------------------
@@ -226,6 +235,7 @@ CREATE TABLE dbo.student_schedules (
     end_date       DATE         NULL,
     seat_number    NVARCHAR(16) NULL,
     status         NVARCHAR(20) NOT NULL CONSTRAINT df_student_schedules_status DEFAULT N'active',
+    edlink_id      NVARCHAR(64) COLLATE Latin1_General_100_CI_AS NULL,
     created_at     DATETIME2(3) NOT NULL CONSTRAINT df_student_schedules_created_at DEFAULT SYSUTCDATETIME(),
     updated_at     DATETIME2(3) NOT NULL CONSTRAINT df_student_schedules_updated_at DEFAULT SYSUTCDATETIME(),
     CONSTRAINT pk_student_schedules PRIMARY KEY (id),
@@ -246,12 +256,15 @@ CREATE INDEX ix_student_schedules_roster
 CREATE INDEX ix_student_schedules_student
     ON dbo.student_schedules (student_id, status, end_date) INCLUDE (section_id, start_date);
 CREATE INDEX ix_student_schedules_enrollment ON dbo.student_schedules (enrollment_id) WHERE enrollment_id IS NOT NULL;
+CREATE UNIQUE INDEX ux_student_schedules_edlink_id ON dbo.student_schedules (edlink_id) WHERE edlink_id IS NOT NULL;
 GO
 
 -- ---- Attendance codes --------------------------------------------------------------------------------------
 
 -- The district's marks. counts_as_present feeds instructional minutes; counts_for_count_day says whether the mark
--- counts the student as in attendance on a state count day. Exactly one active code is the default present mark.
+-- counts the student as in attendance on a state count day. teacher_selectable codes appear on the teacher's
+-- roll-call stamp; the rest are office-only (an excused absence is the office's call, as in l24). At most one
+-- active code is the default present mark.
 CREATE TABLE dbo.attendance_codes (
     id                    BIGINT IDENTITY(1,1) NOT NULL,
     code                  NVARCHAR(16) COLLATE Latin1_General_100_CI_AS NOT NULL,
@@ -261,6 +274,7 @@ CREATE TABLE dbo.attendance_codes (
     counts_for_count_day  BIT          NOT NULL,
     is_default_present    BIT          NOT NULL CONSTRAINT df_attendance_codes_is_default_present DEFAULT 0,
     requires_note         BIT          NOT NULL CONSTRAINT df_attendance_codes_requires_note DEFAULT 0,
+    teacher_selectable    BIT          NOT NULL CONSTRAINT df_attendance_codes_teacher_selectable DEFAULT 0,
     sort_order            INT          NOT NULL,
     active                BIT          NOT NULL CONSTRAINT df_attendance_codes_active DEFAULT 1,
     created_at            DATETIME2(3) NOT NULL CONSTRAINT df_attendance_codes_created_at DEFAULT SYSUTCDATETIME(),
@@ -278,19 +292,21 @@ CREATE UNIQUE INDEX ux_attendance_codes_one_default
 
 -- The standard K-12 set. Idempotent: a code the district already has (or has renamed) is left alone.
 INSERT INTO dbo.attendance_codes
-    (code, label, category, counts_as_present, counts_for_count_day, is_default_present, requires_note, sort_order)
+    (code, label, category, counts_as_present, counts_for_count_day, is_default_present, requires_note,
+     teacher_selectable, sort_order)
 SELECT v.code, v.label, v.category, v.counts_as_present, v.counts_for_count_day, v.is_default_present,
-       v.requires_note, v.sort_order
+       v.requires_note, v.teacher_selectable, v.sort_order
 FROM (VALUES
-    (N'P',   N'Present',                   N'present',          1, 1, 1, 0, 10),
-    (N'A',   N'Absent (unexcused)',        N'absent_unexcused', 0, 0, 0, 0, 20),
-    (N'E',   N'Absent (excused)',          N'absent_excused',   0, 0, 0, 1, 30),
-    (N'T',   N'Tardy',                     N'tardy',            1, 1, 0, 0, 40),
-    (N'TE',  N'Tardy (excused)',           N'tardy_excused',    1, 1, 0, 1, 50),
-    (N'SR',  N'School related',            N'school_related',   1, 1, 0, 1, 60),
-    (N'ISS', N'In-school suspension',      N'suspended',        1, 1, 0, 0, 70),
-    (N'OSS', N'Out-of-school suspension',  N'suspended',        0, 0, 0, 0, 80)
-) AS v (code, label, category, counts_as_present, counts_for_count_day, is_default_present, requires_note, sort_order)
+    (N'P',   N'Present',                   N'present',          1, 1, 1, 0, 1, 10),
+    (N'A',   N'Absent (unexcused)',        N'absent_unexcused', 0, 0, 0, 0, 1, 20),
+    (N'E',   N'Absent (excused)',          N'absent_excused',   0, 0, 0, 1, 0, 30),
+    (N'T',   N'Tardy',                     N'tardy',            1, 1, 0, 0, 1, 40),
+    (N'TE',  N'Tardy (excused)',           N'tardy_excused',    1, 1, 0, 1, 0, 50),
+    (N'SR',  N'School related',            N'school_related',   1, 1, 0, 1, 0, 60),
+    (N'ISS', N'In-school suspension',      N'suspended',        1, 1, 0, 0, 0, 70),
+    (N'OSS', N'Out-of-school suspension',  N'suspended',        0, 0, 0, 0, 0, 80)
+) AS v (code, label, category, counts_as_present, counts_for_count_day, is_default_present, requires_note,
+        teacher_selectable, sort_order)
 WHERE NOT EXISTS (SELECT 1 FROM dbo.attendance_codes AS c WHERE c.code = v.code);
 GO
 
@@ -501,7 +517,8 @@ BEGIN
         (N'start_date', CAST(d.start_date AS NVARCHAR(4000)) COLLATE Latin1_General_100_BIN2, CAST(i.start_date AS NVARCHAR(4000)) COLLATE Latin1_General_100_BIN2),
         (N'end_date', CAST(d.end_date AS NVARCHAR(4000)) COLLATE Latin1_General_100_BIN2, CAST(i.end_date AS NVARCHAR(4000)) COLLATE Latin1_General_100_BIN2),
         (N'seat_number', CAST(d.seat_number AS NVARCHAR(4000)) COLLATE Latin1_General_100_BIN2, CAST(i.seat_number AS NVARCHAR(4000)) COLLATE Latin1_General_100_BIN2),
-        (N'status', CAST(d.status AS NVARCHAR(4000)) COLLATE Latin1_General_100_BIN2, CAST(i.status AS NVARCHAR(4000)) COLLATE Latin1_General_100_BIN2)
+        (N'status', CAST(d.status AS NVARCHAR(4000)) COLLATE Latin1_General_100_BIN2, CAST(i.status AS NVARCHAR(4000)) COLLATE Latin1_General_100_BIN2),
+        (N'edlink_id', CAST(d.edlink_id AS NVARCHAR(4000)) COLLATE Latin1_General_100_BIN2, CAST(i.edlink_id AS NVARCHAR(4000)) COLLATE Latin1_General_100_BIN2)
     ) AS c (column_name, old_value, new_value)
     WHERE (c.old_value IS NULL AND c.new_value IS NOT NULL)
        OR (c.old_value IS NOT NULL AND c.new_value IS NULL)

@@ -10,10 +10,12 @@
 -- rather than an error. An inactive user, or one with no active assignment, sees no rows.
 --
 -- How an assignment reaches rows (school_id null on the assignment means every school):
---   * open_enrollments / all_enrollments ("office" reach): the students with an enrollment at the assignment's
---     school (open_enrollments: end_date IS NULL; all_enrollments: any), and every row of theirs; plus the rows of
---     any section the school offers (sections.school_id) or hosts (sections.host_school_id), so a center's
---     office sees the visiting students in its sections, and only in those sections.
+--   * open_enrollments / all_enrollments ("office" reach): every row of a student whose PRIMARY enrollment is at
+--     the assignment's school (open_enrollments: end_date IS NULL; all_enrollments: any), or any student at all
+--     when the assignment is district-wide; plus the rows of any section the school offers (sections.school_id)
+--     or hosts (sections.host_school_id). A non-primary enrollment (center program, shared time) does not give
+--     whole-student reach, so a center's office sees a visiting student in the center's sections only, even when
+--     the student holds a center_program enrollment there.
 --   * own_classes: the rows of the sections the user actively teaches (section_teachers), at the assignment's
 --     school or host school, and nothing else.
 --   * caseload, iep_caseload, none: no student rows here yet (the caseload tables arrive later).
@@ -34,8 +36,10 @@ RETURN
       AND ura.user_id = TRY_CAST(SESSION_CONTEXT(N'sis_user_id') AS BIGINT);
 GO
 
--- One row when an office-reach assignment reaches the student through an enrollment. @school_id limits which
--- assignments count to those at that school (and district-wide ones); null lets any school's count.
+-- One row when an office-reach assignment reaches the student through an enrollment.
+--   @school_id null: whole-student reach; a school assignment needs the student's primary enrollment there.
+--   @school_id set: reach to that school's own record of the student (the daily rollup); only assignments at that
+--   school (with an enrollment there) or district-wide count.
 CREATE FUNCTION sis_internal.student_reached_by_enrollment(@student_id BIGINT, @school_id BIGINT)
 RETURNS TABLE
 AS
@@ -49,7 +53,10 @@ RETURN
          AND (g.school_id IS NULL OR e.school_id = g.school_id)
          AND (g.reach = N'all_enrollments' OR e.end_date IS NULL)
         WHERE g.reach IN (N'open_enrollments', N'all_enrollments')
-          AND (@school_id IS NULL OR g.school_id IS NULL OR g.school_id = @school_id)
+          AND (
+            (@school_id IS NULL AND (g.school_id IS NULL OR e.is_primary = 1))
+            OR (@school_id IS NOT NULL AND (g.school_id IS NULL OR g.school_id = @school_id))
+          )
     );
 GO
 
@@ -88,7 +95,8 @@ RETURN
 GO
 
 -- Active sections the session user may see: any active assignment district-wide or at the offering or host
--- school, or a section the user actively teaches. Section details are not student data, so every reach counts.
+-- school, or a section the user actively teaches while holding some active assignment. Section details are not
+-- student data, so every reach counts.
 CREATE VIEW reporting.sections_v
 AS
 SELECT
@@ -117,13 +125,15 @@ WHERE s.active = 1
         FROM sis_internal.session_grants() AS g
         WHERE g.school_id IS NULL OR g.school_id = s.school_id OR g.school_id = s.host_school_id
     )
-    OR EXISTS (
-        SELECT 1
-        FROM dbo.section_teachers AS st
-        JOIN dbo.users AS u ON u.id = st.user_id AND u.status = N'active'
-        WHERE st.section_id = s.id
-          AND st.active = 1
-          AND st.user_id = TRY_CAST(SESSION_CONTEXT(N'sis_user_id') AS BIGINT)
+    OR (
+        EXISTS (
+            SELECT 1
+            FROM dbo.section_teachers AS st
+            WHERE st.section_id = s.id
+              AND st.active = 1
+              AND st.user_id = TRY_CAST(SESSION_CONTEXT(N'sis_user_id') AS BIGINT)
+        )
+        AND EXISTS (SELECT 1 FROM sis_internal.session_grants())
     )
   );
 GO
