@@ -1,0 +1,214 @@
+package org.hydrogen.migrate;
+
+import java.time.format.DateTimeFormatter;
+import java.time.format.ResolverStyle;
+import java.util.ArrayList;
+import java.util.EnumMap;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.regex.Pattern;
+
+/**
+ * Declarative description of one legacy export: which source column feeds each canonical field, which school
+ * codes exist, how enrollment types and marks are spelled, and the FTE limits. Districts write one profile per
+ * legacy system instead of the importer hard-coding any vendor's layout.
+ *
+ * <p>A canonical field with no mapping is read from a column of the same name. Column names are matched after
+ * {@link CsvReader#normalizeHeader} (trimmed, lower-case).
+ *
+ * @param name                  label shown in the report, e.g. {@code "legacy-export-v3"}
+ * @param stateCode             two-letter state code, e.g. {@code MI}
+ * @param schoolYear            {@code YYYY-YYYY}, e.g. {@code 2026-2027}; the default for rows without one
+ * @param columns               canonical field -> source column, per entity
+ * @param schoolCodes           every valid school / building code; enrollments elsewhere are orphans
+ * @param enrollmentTypeCodes   source value (lower-case) -> enrollment type
+ * @param validMarks            accepted transcript marks (upper-case)
+ * @param numericMarks          whether a numeric mark from 0 to 100 is accepted
+ * @param explicitStatuses      transcript statuses (lower-case) that make a row valid without a mark
+ * @param datePatterns          accepted date patterns, tried in order
+ * @param stateStudentIdPattern regex a state student id must match, or empty for no check
+ * @param fteRules              FTE limits
+ */
+public record CutoverMappingProfile(
+        String name,
+        String stateCode,
+        String schoolYear,
+        Map<CutoverEntity, Map<String, String>> columns,
+        Set<String> schoolCodes,
+        Map<String, EnrollmentType> enrollmentTypeCodes,
+        Set<String> validMarks,
+        boolean numericMarks,
+        Set<String> explicitStatuses,
+        List<String> datePatterns,
+        String stateStudentIdPattern,
+        FteRules fteRules) {
+
+    public static final Map<String, EnrollmentType> DEFAULT_ENROLLMENT_TYPE_CODES = Map.of(
+            "primary", EnrollmentType.PRIMARY,
+            "p", EnrollmentType.PRIMARY,
+            "secondary", EnrollmentType.SECONDARY,
+            "s", EnrollmentType.SECONDARY,
+            "nonpublic", EnrollmentType.NONPUBLIC_SHARED,
+            "nonpublic_shared", EnrollmentType.NONPUBLIC_SHARED,
+            "shared", EnrollmentType.NONPUBLIC_SHARED);
+
+    public static final Set<String> DEFAULT_MARKS = Set.of(
+            "A+", "A", "A-", "B+", "B", "B-", "C+", "C", "C-", "D+", "D", "D-", "E", "F",
+            "P", "NP", "PASS", "FAIL", "S", "U", "CR", "NC", "I", "W", "WP", "WF", "AU");
+
+    public static final Set<String> DEFAULT_STATUSES = Set.of(
+            "in_progress", "transfer", "withdrawn", "audit", "incomplete", "waived");
+
+    private static final Pattern YEAR = Pattern.compile("(\\d{4})-(\\d{4})");
+
+    public CutoverMappingProfile {
+        Objects.requireNonNull(name, "name");
+        Objects.requireNonNull(stateCode, "stateCode");
+        if (!stateCode.matches("[A-Z]{2}")) {
+            throw new IllegalArgumentException("stateCode must be two upper-case letters");
+        }
+        var m = YEAR.matcher(Objects.requireNonNull(schoolYear, "schoolYear"));
+        if (!m.matches() || Integer.parseInt(m.group(2)) != Integer.parseInt(m.group(1)) + 1) {
+            throw new IllegalArgumentException("schoolYear must look like 2026-2027");
+        }
+        Map<CutoverEntity, Map<String, String>> cols = new EnumMap<>(CutoverEntity.class);
+        for (CutoverEntity e : CutoverEntity.values()) {
+            Map<String, String> given = columns == null ? Map.of() : columns.getOrDefault(e, Map.of());
+            for (String field : given.keySet()) {
+                if (!e.fields().contains(field)) {
+                    throw new IllegalArgumentException(e.label() + " has no canonical field '" + field + "'");
+                }
+            }
+            Map<String, String> resolved = new LinkedHashMap<>();
+            for (String field : e.fields()) {
+                resolved.put(field, CsvReader.normalizeHeader(given.getOrDefault(field, field)));
+            }
+            cols.put(e, java.util.Collections.unmodifiableMap(resolved));
+        }
+        columns = java.util.Collections.unmodifiableMap(cols);
+        schoolCodes = Set.copyOf(Objects.requireNonNull(schoolCodes, "schoolCodes"));
+        if (schoolCodes.isEmpty()) {
+            throw new IllegalArgumentException("schoolCodes must list at least one school");
+        }
+        Map<String, EnrollmentType> codes = new LinkedHashMap<>();
+        Objects.requireNonNull(enrollmentTypeCodes, "enrollmentTypeCodes")
+                .forEach((k, v) -> codes.put(k.trim().toLowerCase(Locale.ROOT), v));
+        enrollmentTypeCodes = Map.copyOf(codes);
+        validMarks = upper(Objects.requireNonNull(validMarks, "validMarks"));
+        explicitStatuses = lower(Objects.requireNonNull(explicitStatuses, "explicitStatuses"));
+        List<String> patterns = new ArrayList<>();
+        for (String p : Objects.requireNonNull(datePatterns, "datePatterns")) {
+            String fixed = p.replace("yyyy", "uuuu");
+            DateTimeFormatter.ofPattern(fixed).withResolverStyle(ResolverStyle.STRICT);
+            patterns.add(fixed);
+        }
+        if (patterns.isEmpty()) {
+            throw new IllegalArgumentException("datePatterns must not be empty");
+        }
+        datePatterns = List.copyOf(patterns);
+        stateStudentIdPattern = stateStudentIdPattern == null ? "" : stateStudentIdPattern;
+        if (!stateStudentIdPattern.isEmpty()) {
+            Pattern.compile(stateStudentIdPattern);
+        }
+        Objects.requireNonNull(fteRules, "fteRules");
+    }
+
+    /** The normalized source column for {@code field}. */
+    public String column(CutoverEntity entity, String field) {
+        return columns.get(entity).get(field);
+    }
+
+    public static Builder builder(String name, String stateCode, String schoolYear) {
+        return new Builder(name, stateCode, schoolYear);
+    }
+
+    private static Set<String> upper(Set<String> in) {
+        Set<String> out = new LinkedHashSet<>();
+        in.forEach(s -> out.add(s.trim().toUpperCase(Locale.ROOT)));
+        return Set.copyOf(out);
+    }
+
+    private static Set<String> lower(Set<String> in) {
+        Set<String> out = new LinkedHashSet<>();
+        in.forEach(s -> out.add(s.trim().toLowerCase(Locale.ROOT)));
+        return Set.copyOf(out);
+    }
+
+    /** Fluent construction with the defaults above. */
+    public static final class Builder {
+        private final String name;
+        private final String stateCode;
+        private final String schoolYear;
+        private final Map<CutoverEntity, Map<String, String>> columns = new EnumMap<>(CutoverEntity.class);
+        private final Set<String> schoolCodes = new LinkedHashSet<>();
+        private Map<String, EnrollmentType> enrollmentTypeCodes = DEFAULT_ENROLLMENT_TYPE_CODES;
+        private Set<String> validMarks = DEFAULT_MARKS;
+        private boolean numericMarks = true;
+        private Set<String> explicitStatuses = DEFAULT_STATUSES;
+        private List<String> datePatterns = List.of("uuuu-MM-dd");
+        private String stateStudentIdPattern = "";
+        private FteRules fteRules = FteRules.DEFAULT;
+
+        private Builder(String name, String stateCode, String schoolYear) {
+            this.name = name;
+            this.stateCode = stateCode;
+            this.schoolYear = schoolYear;
+        }
+
+        /** Maps canonical {@code field} of {@code entity} to the legacy {@code sourceColumn}. */
+        public Builder map(CutoverEntity entity, String field, String sourceColumn) {
+            columns.computeIfAbsent(entity, e -> new LinkedHashMap<>()).put(field, sourceColumn);
+            return this;
+        }
+
+        public Builder schools(String... codes) {
+            schoolCodes.addAll(List.of(codes));
+            return this;
+        }
+
+        public Builder enrollmentTypeCodes(Map<String, EnrollmentType> codes) {
+            this.enrollmentTypeCodes = codes;
+            return this;
+        }
+
+        public Builder validMarks(Set<String> marks) {
+            this.validMarks = marks;
+            return this;
+        }
+
+        public Builder numericMarks(boolean allowed) {
+            this.numericMarks = allowed;
+            return this;
+        }
+
+        public Builder explicitStatuses(Set<String> statuses) {
+            this.explicitStatuses = statuses;
+            return this;
+        }
+
+        public Builder datePatterns(String... patterns) {
+            this.datePatterns = List.of(patterns);
+            return this;
+        }
+
+        public Builder stateStudentIdPattern(String regex) {
+            this.stateStudentIdPattern = regex;
+            return this;
+        }
+
+        public Builder fteRules(FteRules rules) {
+            this.fteRules = rules;
+            return this;
+        }
+
+        public CutoverMappingProfile build() {
+            return new CutoverMappingProfile(name, stateCode, schoolYear, columns, schoolCodes, enrollmentTypeCodes,
+                    validMarks, numericMarks, explicitStatuses, datePatterns, stateStudentIdPattern, fteRules);
+        }
+    }
+}

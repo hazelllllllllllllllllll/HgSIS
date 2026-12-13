@@ -16,4 +16,5 @@ include(
     "hydrogen-app",
     "hydrogen-cli",
     "hydrogen-installer",
+    "hydrogen-migrate",
 )
