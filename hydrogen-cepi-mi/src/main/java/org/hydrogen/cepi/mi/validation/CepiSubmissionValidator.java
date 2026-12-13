@@ -1,0 +1,635 @@
+package org.hydrogen.cepi.mi.validation;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.regex.Pattern;
+import org.hydrogen.cepi.mi.CepiCollectionFamily;
+import org.hydrogen.cepi.mi.CepiGradeCodes;
+import org.hydrogen.cepi.mi.eem.EemValidator;
+import org.hydrogen.cepi.mi.msds.MsdsStudentRecord;
+import org.hydrogen.cepi.mi.msds.MsdsSubmission;
+import org.hydrogen.cepi.mi.msds.MsdsXmlGenerator;
+import org.hydrogen.cepi.mi.rep.RepStaffRecord;
+import org.hydrogen.cepi.mi.rep.RepSubmission;
+import org.hydrogen.cepi.mi.rep.RepXmlGenerator;
+import org.hydrogen.cepi.mi.tsdl.TsdlCompletionStatus;
+import org.hydrogen.cepi.mi.tsdl.TsdlCourseRecord;
+import org.hydrogen.cepi.mi.tsdl.TsdlSubmission;
+import org.hydrogen.cepi.mi.tsdl.TsdlXmlGenerator;
+import org.hydrogen.cepi.mi.xml.CepiXmlVerifier;
+import org.hydrogen.state.mi.MichiganStudentFieldValidator;
+
+/**
+ * Pre-upload structural and business-rule validator for Michigan CEPI MSDS, TSDL, and REP submissions.
+ *
+ * <p>Reuses {@link MichiganStudentFieldValidator} from {@code hydrogen-state-mi} for 10-digit UIC checks,
+ * cross-checks district/building codes against {@link EemValidator} when supplied, and performs XXE-locked
+ * round-trip XML verification via {@link CepiXmlVerifier}.
+ */
+public final class CepiSubmissionValidator {
+
+    private static final Pattern FIVE_DIGITS = Pattern.compile("\\d{5}");
+    private static final Pattern TWO_DIGITS = Pattern.compile("\\d{2}");
+    private static final Pattern PIC_PATTERN = Pattern.compile("\\d{6,10}");
+    private static final Set<String> VALID_GENDERS = Set.of("M", "F", "X");
+    private static final Set<String> VALID_FRL_CODES = Set.of("F", "R", "N");
+    private static final Set<String> UNCREDENTIALED_STATUSES = Set.of("EXPIRED", "NONE");
+
+    private static final BigDecimal ZERO = BigDecimal.ZERO;
+    private static final BigDecimal MAX_FTE = new BigDecimal("1.00");
+    private static final BigDecimal MAX_NONPUBLIC_SHARED_TIME_FTE = new BigDecimal("0.75");
+    private static final BigDecimal MAX_PERCENT = new BigDecimal("100.00");
+
+    private final MichiganStudentFieldValidator uicValidator = new MichiganStudentFieldValidator();
+    private final MsdsXmlGenerator msdsXmlGenerator = new MsdsXmlGenerator();
+    private final TsdlXmlGenerator tsdlXmlGenerator = new TsdlXmlGenerator();
+    private final RepXmlGenerator repXmlGenerator = new RepXmlGenerator();
+
+    // ---- MSDS ------------------------------------------------------------------------------------------
+
+    public CepiValidationReport validateMsds(MsdsSubmission submission) {
+        return validateMsds(submission, null);
+    }
+
+    public CepiValidationReport validateMsds(MsdsSubmission submission, EemValidator eemValidator) {
+        Objects.requireNonNull(submission, "submission");
+        List<CepiValidationIssue> issues = new ArrayList<>();
+
+        validateSubmissionHeader(
+                submission.submittingEntityCode(),
+                submission.schoolYear(),
+                eemValidator,
+                issues);
+
+        if (submission.students().isEmpty()) {
+            issues.add(CepiValidationIssue.warning(
+                    "MSDS_EMPTY_SUBMISSION", "submission", "students",
+                    "MSDS submission contains zero student records."));
+            return CepiValidationReport.of(issues);
+        }
+
+        Set<MsdsBuildingUicKey> seenUicAtBuilding = new HashSet<>();
+        Map<String, List<Integer>> indicesByUic = new LinkedHashMap<>();
+        Map<String, BigDecimal> totalFteByUic = new LinkedHashMap<>();
+        Map<String, BigDecimal> totalNonpublicFteByUic = new LinkedHashMap<>();
+
+        LocalDate dobCeiling = submission.submissionDate() != null ? submission.submissionDate() : LocalDate.now();
+
+        for (int i = 0; i < submission.students().size(); i++) {
+            MsdsStudentRecord s = submission.students().get(i);
+            String path = "students[" + i + "]";
+            if (s == null) {
+                issues.add(CepiValidationIssue.error(
+                        "MSDS_NULL_RECORD", path, "record", "Student record must not be null."));
+                continue;
+            }
+
+            boolean validUic = validateUic(s.uic(), path, "MSDS_INVALID_UIC", issues);
+            requireNonBlank(s.legalFirstName(), path, "legalFirstName", "MSDS_REQUIRED_FIELD", issues);
+            requireNonBlank(s.legalLastName(), path, "legalLastName", "MSDS_REQUIRED_FIELD", issues);
+
+            if (s.dateOfBirth() == null) {
+                issues.add(CepiValidationIssue.error(
+                        "MSDS_REQUIRED_FIELD", path, "dateOfBirth", "Date of birth is required."));
+            } else if (s.dateOfBirth().isAfter(dobCeiling)) {
+                issues.add(CepiValidationIssue.error(
+                        "MSDS_INVALID_DOB", path, "dateOfBirth",
+                        "Date of birth (" + s.dateOfBirth() + ") cannot be after " + dobCeiling + "."));
+            }
+
+            if (s.gender() == null || !VALID_GENDERS.contains(s.gender().strip())) {
+                issues.add(CepiValidationIssue.error(
+                        "MSDS_INVALID_GENDER", path, "gender",
+                        "Gender must be M, F, or X, got '" + s.gender() + "'."));
+            }
+
+            boolean validDistrict = validateFiveDigitCode(
+                    s.operatingDistrictCode(), path, "operatingDistrictCode", "MSDS_INVALID_DISTRICT_CODE", issues);
+            boolean validBuilding = validateFiveDigitCode(
+                    s.buildingCode(), path, "buildingCode", "MSDS_INVALID_BUILDING_CODE", issues);
+
+            if (!CepiGradeCodes.isValid(s.gradeCode())) {
+                issues.add(CepiValidationIssue.error(
+                        "MSDS_INVALID_GRADE", path, "gradeCode",
+                        "Invalid Michigan CEPI grade code '" + s.gradeCode()
+                                + "'. Allowed: PK, KG, 01-12, 14, 20."));
+            }
+
+            if (eemValidator != null && validDistrict && validBuilding) {
+                issues.addAll(eemValidator.validateBuilding(
+                        s.operatingDistrictCode(), s.buildingCode(), s.gradeCode(), path));
+            }
+
+            if (s.entryDate() == null) {
+                issues.add(CepiValidationIssue.error(
+                        "MSDS_REQUIRED_FIELD", path, "entryDate", "Enrollment entry date is required."));
+            }
+            requireNonBlank(s.entryCode(), path, "entryCode", "MSDS_REQUIRED_FIELD", issues);
+
+            if (s.exitDate() != null) {
+                if (s.entryDate() != null && s.exitDate().isBefore(s.entryDate())) {
+                    issues.add(CepiValidationIssue.error(
+                            "MSDS_EXIT_BEFORE_ENTRY", path, "exitDate",
+                            "Exit date (" + s.exitDate() + ") cannot precede entry date (" + s.entryDate() + ")."));
+                }
+                if (s.exitCode() == null || s.exitCode().isBlank()) {
+                    issues.add(CepiValidationIssue.error(
+                            "MSDS_EXIT_CODE_REQUIRED", path, "exitCode",
+                            "Exit code is required whenever exitDate is populated."));
+                }
+            } else if (s.exitCode() != null && !s.exitCode().isBlank()) {
+                issues.add(CepiValidationIssue.error(
+                        "MSDS_EXIT_DATE_REQUIRED", path, "exitDate",
+                        "Exit date is required whenever exitCode ('" + s.exitCode() + "') is populated."));
+            }
+
+            if (s.residencyCode() == null || !TWO_DIGITS.matcher(s.residencyCode().strip()).matches()) {
+                issues.add(CepiValidationIssue.error(
+                        "MSDS_INVALID_RESIDENCY_CODE", path, "residencyCode",
+                        "Residency code must be exactly 2 digits, got '" + s.residencyCode() + "'."));
+            }
+
+            // FTE rules: > 0.00, <= 1.00, nonpublic shared-time <= 0.75
+            if (s.fte() == null) {
+                issues.add(CepiValidationIssue.error(
+                        "MSDS_FTE_OUT_OF_BOUNDS", path, "fte", "FTE is required and must be > 0.00 and <= 1.00."));
+            } else {
+                if (s.fte().compareTo(ZERO) <= 0 || s.fte().compareTo(MAX_FTE) > 0) {
+                    issues.add(CepiValidationIssue.error(
+                            "MSDS_FTE_OUT_OF_BOUNDS", path, "fte",
+                            "FTE must be > 0.00 and <= 1.00, got " + s.fte().toPlainString() + "."));
+                }
+                if (s.nonpublicSharedTime() && s.fte().compareTo(MAX_NONPUBLIC_SHARED_TIME_FTE) > 0) {
+                    issues.add(CepiValidationIssue.error(
+                            "MSDS_NONPUBLIC_FTE_EXCEEDS_CAP", path, "fte",
+                            "Nonpublic shared-time FTE cannot exceed 0.75, got " + s.fte().toPlainString() + "."));
+                }
+            }
+
+            validateAttendance(s, path, issues);
+
+            if (s.specialEdEligible()
+                    && (s.primaryDisabilityCode() == null || s.primaryDisabilityCode().isBlank())) {
+                issues.add(CepiValidationIssue.warning(
+                        "MSDS_SPED_MISSING_DISABILITY", path, "primaryDisabilityCode",
+                        "Special education eligible student has no primaryDisabilityCode specified."));
+            }
+
+            if (s.freeReducedLunchCode() != null && !s.freeReducedLunchCode().isBlank()
+                    && !VALID_FRL_CODES.contains(s.freeReducedLunchCode().strip())) {
+                issues.add(CepiValidationIssue.error(
+                        "MSDS_INVALID_FRL_CODE", path, "freeReducedLunchCode",
+                        "Free/reduced lunch code must be F, R, or N, got '" + s.freeReducedLunchCode() + "'."));
+            }
+
+            if (validUic) {
+                String normalizedUic = s.uic().strip();
+                String dKey = s.operatingDistrictCode() == null ? "" : s.operatingDistrictCode().strip();
+                String bKey = s.buildingCode() == null ? "" : s.buildingCode().strip();
+                if (!seenUicAtBuilding.add(new MsdsBuildingUicKey(normalizedUic, dKey, bKey))) {
+                    issues.add(CepiValidationIssue.error(
+                            "MSDS_DUPLICATE_UIC", path, "uic",
+                            "Duplicate UIC " + normalizedUic + " in the same collection for building " + bKey + "."));
+                }
+                indicesByUic.computeIfAbsent(normalizedUic, k -> new ArrayList<>()).add(i);
+                if (s.fte() != null && s.fte().compareTo(ZERO) > 0) {
+                    totalFteByUic.merge(normalizedUic, s.fte(), BigDecimal::add);
+                    if (s.nonpublicSharedTime()) {
+                        totalNonpublicFteByUic.merge(normalizedUic, s.fte(), BigDecimal::add);
+                    }
+                }
+            }
+        }
+
+        // Cross-record UIC aggregation rules
+        for (Map.Entry<String, List<Integer>> entry : indicesByUic.entrySet()) {
+            String uic = entry.getKey();
+            List<Integer> indices = entry.getValue();
+            if (indices.size() > 1) {
+                BigDecimal totalFte = totalFteByUic.getOrDefault(uic, ZERO);
+                if (totalFte.compareTo(MAX_FTE) > 0) {
+                    issues.add(CepiValidationIssue.error(
+                            "MSDS_TOTAL_FTE_EXCEEDS_MAX", "students[" + indices.getLast() + "]", "fte",
+                            "Total FTE across enrollments for UIC " + uic + " is "
+                                    + totalFte.toPlainString() + ", exceeding 1.00."));
+                }
+                BigDecimal totalSharedTime = totalNonpublicFteByUic.getOrDefault(uic, ZERO);
+                if (totalSharedTime.compareTo(MAX_NONPUBLIC_SHARED_TIME_FTE) > 0) {
+                    issues.add(CepiValidationIssue.error(
+                            "MSDS_NONPUBLIC_FTE_EXCEEDS_CAP", "students[" + indices.getLast() + "]", "fte",
+                            "Total nonpublic shared-time FTE across enrollments for UIC " + uic + " is "
+                                    + totalSharedTime.toPlainString() + ", exceeding 0.75."));
+                }
+                // Surface multi-building split enrollment as a warning when not already a same-building duplicate
+                Set<String> distinctBuildings = new HashSet<>();
+                for (int idx : indices) {
+                    String b = submission.students().get(idx).buildingCode();
+                    distinctBuildings.add(b == null ? "" : b.strip());
+                }
+                if (distinctBuildings.size() > 1) {
+                    issues.add(CepiValidationIssue.warning(
+                            "MSDS_MULTIPLE_ENROLLMENTS_SAME_UIC", "students[" + indices.getLast() + "]", "uic",
+                            "UIC " + uic + " appears across " + distinctBuildings.size()
+                                    + " buildings in this collection (combined FTE=" + totalFte.toPlainString() + ")."));
+                }
+            }
+        }
+
+        return CepiValidationReport.of(issues);
+    }
+
+    // ---- TSDL ------------------------------------------------------------------------------------------
+
+    public CepiValidationReport validateTsdl(TsdlSubmission submission) {
+        return validateTsdl(submission, null);
+    }
+
+    public CepiValidationReport validateTsdl(TsdlSubmission submission, EemValidator eemValidator) {
+        Objects.requireNonNull(submission, "submission");
+        List<CepiValidationIssue> issues = new ArrayList<>();
+
+        validateSubmissionHeader(
+                submission.submittingEntityCode(),
+                submission.schoolYear(),
+                eemValidator,
+                issues);
+
+        if (submission.records().isEmpty()) {
+            issues.add(CepiValidationIssue.warning(
+                    "TSDL_EMPTY_SUBMISSION", "submission", "records",
+                    "TSDL submission contains zero course records."));
+            return CepiValidationReport.of(issues);
+        }
+
+        Set<TsdlRecordKey> seenRecords = new HashSet<>();
+        for (int i = 0; i < submission.records().size(); i++) {
+            TsdlCourseRecord r = submission.records().get(i);
+            String path = "records[" + i + "]";
+            if (r == null) {
+                issues.add(CepiValidationIssue.error(
+                        "TSDL_NULL_RECORD", path, "record", "TSDL course record must not be null."));
+                continue;
+            }
+
+            boolean validUic = validateUic(r.uic(), path, "TSDL_INVALID_UIC", issues);
+            validatePic(r.pic(), path, "TSDL_INVALID_PIC", issues);
+
+            boolean validDistrict = validateFiveDigitCode(
+                    r.operatingDistrictCode(), path, "operatingDistrictCode", "TSDL_INVALID_DISTRICT_CODE", issues);
+            boolean validBuilding = validateFiveDigitCode(
+                    r.buildingCode(), path, "buildingCode", "TSDL_INVALID_BUILDING_CODE", issues);
+
+            if (eemValidator != null && validDistrict && validBuilding) {
+                issues.addAll(eemValidator.validateBuilding(
+                        r.operatingDistrictCode(), r.buildingCode(), null, path));
+            }
+
+            boolean validSced = r.scedCourseCode() != null && FIVE_DIGITS.matcher(r.scedCourseCode().strip()).matches();
+            if (!validSced) {
+                issues.add(CepiValidationIssue.error(
+                        "TSDL_INVALID_SCED", path, "scedCourseCode",
+                        "SCED course code must be exactly 5 digits, got '" + r.scedCourseCode() + "'."));
+            }
+
+            if (r.subjectAreaCode() != null && !r.subjectAreaCode().isBlank()) {
+                String subj = r.subjectAreaCode().strip();
+                if (!TWO_DIGITS.matcher(subj).matches()) {
+                    issues.add(CepiValidationIssue.error(
+                            "TSDL_INVALID_SUBJECT_AREA", path, "subjectAreaCode",
+                            "Subject area code must be exactly 2 digits, got '" + r.subjectAreaCode() + "'."));
+                } else if (validSced && !r.scedCourseCode().strip().startsWith(subj)) {
+                    issues.add(CepiValidationIssue.error(
+                            "TSDL_SUBJECT_AREA_MISMATCH", path, "subjectAreaCode",
+                            "Subject area code '" + subj + "' does not match SCED course code '"
+                                    + r.scedCourseCode().strip() + "'."));
+                }
+            }
+
+            requireNonBlank(r.localCourseId(), path, "localCourseId", "TSDL_REQUIRED_FIELD", issues);
+
+            if (!TsdlCompletionStatus.isValidCode(r.completionStatus())) {
+                issues.add(CepiValidationIssue.error(
+                        "TSDL_INVALID_COMPLETION_STATUS", path, "completionStatus",
+                        "Completion status must be CP, FA, IN, WD, or TR, got '" + r.completionStatus() + "'."));
+            }
+
+            if (r.creditsAttempted() == null || r.creditsAttempted().compareTo(ZERO) < 0) {
+                issues.add(CepiValidationIssue.error(
+                        "TSDL_NEGATIVE_CREDITS", path, "creditsAttempted",
+                        "Credits attempted must be non-null and >= 0.00."));
+            }
+            if (r.creditsEarned() == null || r.creditsEarned().compareTo(ZERO) < 0) {
+                issues.add(CepiValidationIssue.error(
+                        "TSDL_NEGATIVE_CREDITS", path, "creditsEarned",
+                        "Credits earned must be non-null and >= 0.00."));
+            }
+            if (r.creditsAttempted() != null && r.creditsEarned() != null
+                    && r.creditsEarned().compareTo(r.creditsAttempted()) > 0) {
+                issues.add(CepiValidationIssue.error(
+                        "TSDL_EARNED_EXCEEDS_ATTEMPTED", path, "creditsEarned",
+                        "Credits earned (" + r.creditsEarned().toPlainString()
+                                + ") cannot exceed credits attempted (" + r.creditsAttempted().toPlainString() + ")."));
+            }
+
+            if (validUic && validSced && r.localCourseId() != null && !r.localCourseId().isBlank()) {
+                TsdlRecordKey key = new TsdlRecordKey(
+                        r.uic().strip(),
+                        r.buildingCode() == null ? "" : r.buildingCode().strip(),
+                        r.localCourseId().strip(),
+                        r.scedCourseCode().strip(),
+                        r.termCode() == null ? "" : r.termCode().strip());
+                if (!seenRecords.add(key)) {
+                    issues.add(CepiValidationIssue.error(
+                            "TSDL_DUPLICATE_COURSE_RECORD", path, "localCourseId",
+                            "Duplicate TSDL course record for UIC " + key.uic()
+                                    + ", course " + key.localCourseId() + " (" + key.scedCourseCode() + ")."));
+                }
+            }
+        }
+
+        return CepiValidationReport.of(issues);
+    }
+
+    // ---- REP -------------------------------------------------------------------------------------------
+
+    public CepiValidationReport validateRep(RepSubmission submission) {
+        return validateRep(submission, null);
+    }
+
+    public CepiValidationReport validateRep(RepSubmission submission, EemValidator eemValidator) {
+        Objects.requireNonNull(submission, "submission");
+        List<CepiValidationIssue> issues = new ArrayList<>();
+
+        validateSubmissionHeader(
+                submission.submittingEntityCode(),
+                submission.schoolYear(),
+                eemValidator,
+                issues);
+
+        if (submission.staff().isEmpty()) {
+            issues.add(CepiValidationIssue.warning(
+                    "REP_EMPTY_SUBMISSION", "submission", "staff",
+                    "REP submission contains zero staff records."));
+            return CepiValidationReport.of(issues);
+        }
+
+        Set<RepAssignmentKey> seenAssignments = new HashSet<>();
+        Map<String, BigDecimal> totalFteByPic = new HashMap<>();
+        Map<String, Integer> lastIndexByPic = new HashMap<>();
+
+        for (int i = 0; i < submission.staff().size(); i++) {
+            RepStaffRecord s = submission.staff().get(i);
+            String path = "staff[" + i + "]";
+            if (s == null) {
+                issues.add(CepiValidationIssue.error(
+                        "REP_NULL_RECORD", path, "record", "REP staff record must not be null."));
+                continue;
+            }
+
+            boolean validPic = validatePic(s.pic(), path, "REP_INVALID_PIC", issues);
+            requireNonBlank(s.legalFirstName(), path, "legalFirstName", "REP_REQUIRED_FIELD", issues);
+            requireNonBlank(s.legalLastName(), path, "legalLastName", "REP_REQUIRED_FIELD", issues);
+            if (s.dateOfBirth() == null) {
+                issues.add(CepiValidationIssue.error(
+                        "REP_REQUIRED_FIELD", path, "dateOfBirth", "Date of birth is required."));
+            }
+
+            boolean validDistrict = validateFiveDigitCode(
+                    s.operatingDistrictCode(), path, "operatingDistrictCode", "REP_INVALID_DISTRICT_CODE", issues);
+            boolean validBuilding = validateFiveDigitCode(
+                    s.buildingCode(), path, "buildingCode", "REP_INVALID_BUILDING_CODE", issues);
+
+            if (eemValidator != null && validDistrict && validBuilding) {
+                issues.addAll(eemValidator.validateBuilding(
+                        s.operatingDistrictCode(), s.buildingCode(), null, path));
+            }
+
+            boolean validAssignment = validateFiveDigitCode(
+                    s.assignmentCode(), path, "assignmentCode", "REP_INVALID_ASSIGNMENT_CODE", issues);
+
+            if (s.fte() == null || s.fte().compareTo(ZERO) <= 0 || s.fte().compareTo(MAX_FTE) > 0) {
+                issues.add(CepiValidationIssue.error(
+                        "REP_FTE_OUT_OF_BOUNDS", path, "fte",
+                        "Staff assignment FTE must be > 0.00 and <= 1.00, got "
+                                + (s.fte() == null ? "null" : s.fte().toPlainString()) + "."));
+            } else if (validPic) {
+                String pic = s.pic().strip();
+                totalFteByPic.merge(pic, s.fte(), BigDecimal::add);
+                lastIndexByPic.put(pic, i);
+            }
+
+            if (s.credentialStatus() == null || s.credentialStatus().isBlank()) {
+                issues.add(CepiValidationIssue.error(
+                        "REP_REQUIRED_FIELD", path, "credentialStatus", "Credential status is required."));
+            } else if (UNCREDENTIALED_STATUSES.contains(s.credentialStatus().strip().toUpperCase(Locale.ROOT))) {
+                issues.add(CepiValidationIssue.warning(
+                        "REP_UNCREDENTIALED_ASSIGNMENT", path, "credentialStatus",
+                        "Staff member has credential status '" + s.credentialStatus() + "'."));
+            }
+
+            if (validPic && validDistrict && validBuilding && validAssignment) {
+                RepAssignmentKey key = new RepAssignmentKey(
+                        s.pic().strip(),
+                        s.operatingDistrictCode().strip(),
+                        s.buildingCode().strip(),
+                        s.assignmentCode().strip());
+                if (!seenAssignments.add(key)) {
+                    issues.add(CepiValidationIssue.error(
+                            "REP_DUPLICATE_ASSIGNMENT", path, "assignmentCode",
+                            "Duplicate REP assignment " + key.assignmentCode()
+                                    + " for PIC " + key.pic() + " at building " + key.buildingCode() + "."));
+                }
+            }
+        }
+
+        for (Map.Entry<String, BigDecimal> entry : totalFteByPic.entrySet()) {
+            if (entry.getValue().compareTo(MAX_FTE) > 0) {
+                issues.add(CepiValidationIssue.error(
+                        "REP_TOTAL_FTE_EXCEEDS_MAX", "staff[" + lastIndexByPic.get(entry.getKey()) + "]", "fte",
+                        "Total FTE across REP assignments for PIC " + entry.getKey() + " is "
+                                + entry.getValue().toPlainString() + ", exceeding 1.00."));
+            }
+        }
+
+        return CepiValidationReport.of(issues);
+    }
+
+    // ---- XML Round-Trip & Validated Generation ---------------------------------------------------------
+
+    /**
+     * Performs XXE-locked XML round-trip well-formedness and CEPI structure verification.
+     */
+    public CepiValidationReport verifyXml(byte[] xmlBytes, CepiCollectionFamily family) {
+        return CepiValidationReport.of(CepiXmlVerifier.verifyStructure(xmlBytes, family));
+    }
+
+    /**
+     * Validates an MSDS submission (and EEM if provided), generates deterministic UTF-8 XML,
+     * verifies the XML with the XXE-locked parser, and throws {@link CepiValidationException} fail-closed on errors.
+     */
+    public byte[] validateAndGenerateMsds(MsdsSubmission submission, EemValidator eemValidator) {
+        CepiValidationReport report = validateMsds(submission, eemValidator);
+        if (!report.valid()) {
+            throw new CepiValidationException(report);
+        }
+        byte[] bytes = msdsXmlGenerator.generateBytes(submission);
+        CepiValidationReport xmlReport = verifyXml(bytes, CepiCollectionFamily.MSDS);
+        if (!xmlReport.valid()) {
+            throw new CepiValidationException(xmlReport);
+        }
+        return bytes;
+    }
+
+    /**
+     * Validates a TSDL submission (and EEM if provided), generates deterministic UTF-8 XML,
+     * verifies the XML with the XXE-locked parser, and throws {@link CepiValidationException} fail-closed on errors.
+     */
+    public byte[] validateAndGenerateTsdl(TsdlSubmission submission, EemValidator eemValidator) {
+        CepiValidationReport report = validateTsdl(submission, eemValidator);
+        if (!report.valid()) {
+            throw new CepiValidationException(report);
+        }
+        byte[] bytes = tsdlXmlGenerator.generateBytes(submission);
+        CepiValidationReport xmlReport = verifyXml(bytes, CepiCollectionFamily.TSDL);
+        if (!xmlReport.valid()) {
+            throw new CepiValidationException(xmlReport);
+        }
+        return bytes;
+    }
+
+    /**
+     * Validates a REP submission (and EEM if provided), generates deterministic UTF-8 XML,
+     * verifies the XML with the XXE-locked parser, and throws {@link CepiValidationException} fail-closed on errors.
+     */
+    public byte[] validateAndGenerateRep(RepSubmission submission, EemValidator eemValidator) {
+        CepiValidationReport report = validateRep(submission, eemValidator);
+        if (!report.valid()) {
+            throw new CepiValidationException(report);
+        }
+        byte[] bytes = repXmlGenerator.generateBytes(submission);
+        CepiValidationReport xmlReport = verifyXml(bytes, CepiCollectionFamily.REP);
+        if (!xmlReport.valid()) {
+            throw new CepiValidationException(xmlReport);
+        }
+        return bytes;
+    }
+
+    // ---- Shared Field Checks ---------------------------------------------------------------------------
+
+    private void validateSubmissionHeader(
+            String submittingEntityCode,
+            String schoolYear,
+            EemValidator eemValidator,
+            List<CepiValidationIssue> issues) {
+        boolean validSubmittingCode = validateFiveDigitCode(
+                submittingEntityCode, "submission", "submittingEntityCode", "CEPI_INVALID_SUBMITTING_ENTITY", issues);
+        requireNonBlank(schoolYear, "submission", "schoolYear", "CEPI_REQUIRED_FIELD", issues);
+        if (eemValidator != null && validSubmittingCode) {
+            issues.addAll(eemValidator.validateDistrict(submittingEntityCode, "submission", "submittingEntityCode"));
+        }
+    }
+
+    private boolean validateUic(String uic, String path, String errorCode, List<CepiValidationIssue> issues) {
+        if (uic == null || uic.isBlank()) {
+            issues.add(CepiValidationIssue.error(
+                    errorCode, path, "uic", "10-digit Michigan UIC is required."));
+            return false;
+        }
+        var violations = uicValidator.validate(Map.of("uic", uic));
+        if (!violations.isEmpty()) {
+            issues.add(CepiValidationIssue.error(
+                    errorCode, path, "uic", violations.getFirst().message() + " Got '" + uic + "'."));
+            return false;
+        }
+        return true;
+    }
+
+    private static boolean validatePic(String pic, String path, String errorCode, List<CepiValidationIssue> issues) {
+        if (pic == null || !PIC_PATTERN.matcher(pic.strip()).matches()) {
+            issues.add(CepiValidationIssue.error(
+                    errorCode, path, "pic",
+                    "Michigan PIC must be 6 to 10 numeric digits, got '" + pic + "'."));
+            return false;
+        }
+        return true;
+    }
+
+    private static boolean validateFiveDigitCode(
+            String value,
+            String path,
+            String field,
+            String errorCode,
+            List<CepiValidationIssue> issues) {
+        if (value == null || !FIVE_DIGITS.matcher(value.strip()).matches()) {
+            issues.add(CepiValidationIssue.error(
+                    errorCode, path, field,
+                    field + " must be exactly 5 digits, got '" + value + "'."));
+            return false;
+        }
+        return true;
+    }
+
+    private static void requireNonBlank(
+            String value,
+            String path,
+            String field,
+            String errorCode,
+            List<CepiValidationIssue> issues) {
+        if (value == null || value.isBlank()) {
+            issues.add(CepiValidationIssue.error(
+                    errorCode, path, field, field + " is required and must not be blank."));
+        }
+    }
+
+    private static void validateAttendance(MsdsStudentRecord s, String path, List<CepiValidationIssue> issues) {
+        if (s.daysAttended() != null && s.daysAttended().compareTo(ZERO) < 0) {
+            issues.add(CepiValidationIssue.error(
+                    "MSDS_INVALID_ATTENDANCE", path, "daysAttended",
+                    "Days attended cannot be negative: " + s.daysAttended().toPlainString()));
+        }
+        if (s.daysPossible() != null && s.daysPossible().compareTo(ZERO) < 0) {
+            issues.add(CepiValidationIssue.error(
+                    "MSDS_INVALID_ATTENDANCE", path, "daysPossible",
+                    "Days possible cannot be negative: " + s.daysPossible().toPlainString()));
+        }
+        if (s.daysAttended() != null && s.daysPossible() != null
+                && s.daysAttended().compareTo(s.daysPossible()) > 0) {
+            issues.add(CepiValidationIssue.error(
+                    "MSDS_INVALID_ATTENDANCE", path, "daysAttended",
+                    "Days attended (" + s.daysAttended().toPlainString()
+                            + ") cannot exceed days possible (" + s.daysPossible().toPlainString() + ")."));
+        }
+        if (s.attendancePercent() != null
+                && (s.attendancePercent().compareTo(ZERO) < 0
+                        || s.attendancePercent().compareTo(MAX_PERCENT) > 0)) {
+            issues.add(CepiValidationIssue.error(
+                    "MSDS_INVALID_ATTENDANCE", path, "attendancePercent",
+                    "Attendance percent must be between 0.00 and 100.00, got "
+                            + s.attendancePercent().toPlainString() + "."));
+        }
+    }
+
+    private record MsdsBuildingUicKey(String uic, String operatingDistrictCode, String buildingCode) {}
+
+    private record TsdlRecordKey(
+            String uic,
+            String buildingCode,
+            String localCourseId,
+            String scedCourseCode,
+            String termCode) {}
+
+    private record RepAssignmentKey(
+            String pic,
+            String operatingDistrictCode,
+            String buildingCode,
+            String assignmentCode) {}
+}
