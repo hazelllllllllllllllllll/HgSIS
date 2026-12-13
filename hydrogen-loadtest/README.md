@@ -24,7 +24,7 @@ hydrogen-loadtest/build/install/hydrogen-loadtest/bin/hydrogen-loadtest \
   --base-url http://127.0.0.1:8080 \
   --hosts wayne.sis.example,oakland.sis.example \
   --student-ids ids.csv \
-  --session-cookie-env H2_SESSION --session-cookie-name HYDROGEN_SESSION \
+  --session-cookie-env H2_SESSION \
   --csrf-token-env H2_CSRF \
   --path attendance_submit=/your/attendance/route/{sectionId}
 ```
@@ -56,8 +56,8 @@ fails (see [Cross-district probes](#cross-district-probes)).
   cookie, and it attaches it to every request, whatever district the request goes to. That credential
   must be valid in every district under test. Otherwise those districts answer with sign-in redirects,
   and the run fails.
-- The session cookie name defaults to `SESSION`. `hydrogen-web` names its cookie `HYDROGEN_SESSION`, so
-  live runs need `--session-cookie-name HYDROGEN_SESSION`.
+- The session cookie name defaults to `HYDROGEN_SESSION`, the name `hydrogen-web` uses. Pass
+  `--session-cookie-name` only if a deployment renames it.
 - **Attendance submit is a POST, so it needs a CSRF token.** Hydrogen requires a CSRF token on every
   unsafe method. Pass one with `--csrf-token-env <VAR>`. It is sent as `X-CSRF-TOKEN` (change the
   header with `--csrf-header-name`) on POST requests only, and it is redacted like the credential.

@@ -260,7 +260,7 @@ public final class LoadTestCli {
         if (v.containsKey("session-cookie-env")) {
             String value = secretFromEnv(env, v.get("session-cookie-env"));
             try {
-                credentials = CredentialProvider.sessionCookie(v.getOrDefault("session-cookie-name", "SESSION"), value);
+                credentials = CredentialProvider.sessionCookie(v.getOrDefault("session-cookie-name", "HYDROGEN_SESSION"), value);
             } catch (IllegalArgumentException bad) {
                 throw new UsageException(bad.getMessage() + ".");
             }
@@ -527,7 +527,7 @@ public final class LoadTestCli {
                 Credentials (read from the environment, never from arguments)
                   --bearer-token-env <VAR>      Send "Authorization: Bearer $VAR"
                   --session-cookie-env <VAR>    Send "Cookie: <name>=$VAR"
-                  --session-cookie-name <name>  Cookie name (default SESSION; hydrogen-web names it HYDROGEN_SESSION)
+                  --session-cookie-name <name>  Cookie name (default HYDROGEN_SESSION, as hydrogen-web names it)
                   --csrf-token-env <VAR>        Send "<header>: $VAR" on POSTs (attendance submit needs it)
                   --csrf-header-name <name>     CSRF header (default X-CSRF-TOKEN)
                   The same credential is sent to every district.
