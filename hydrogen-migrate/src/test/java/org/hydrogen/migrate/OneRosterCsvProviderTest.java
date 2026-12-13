@@ -235,6 +235,58 @@ class OneRosterCsvProviderTest {
                 .hasMessageContaining("users.csv is not a regular file");
     }
 
+    // Re-review N-4: blank ids got past the integrity checks.
+    @Test
+    void blankIdsAreRefusedInEveryFile() throws IOException {
+        Path dir = Files.createDirectory(tmp.resolve("d"));
+        write(dir, "orgs.csv", "sourcedId,status,name,type\n,active,Blank,school\nsch1,active,A,school\n");
+        write(dir, "courses.csv", "sourcedId,status,title\n,active,T\n");
+        write(dir, "users.csv", "sourcedId,status,role,givenName\n,active,student,Zelphinia\nU1,active,student,Y\n");
+        write(dir, "roles.csv", "sourcedId,status,userSourcedId,roleType,role\n,active,U1,primary,student\n"
+                + "r2,active,,primary,student\n");
+        write(dir, "demographics.csv", "sourcedId,status,birthDate\n,active,2010-01-01\n");
+        write(dir, "classes.csv", "sourcedId,status,title\n,active,Blank\nC1,active,Math\n");
+        write(dir, "enrollments.csv", "sourcedId,status,classSourcedId,userSourcedId,role\n"
+                + "E1,active,,,student\n"
+                + "E2,active,C1,,student\n"
+                + "E3,active,,U1,student\n"
+                + ",active,C1,U1,student\n");
+        assertThatThrownBy(() -> fetch("d"))
+                .isInstanceOf(CutoverRefusedException.class)
+                .satisfies(e -> assertThat(((CutoverRefusedException) e).code()).isEqualTo("ROSTER_INTEGRITY"))
+                .hasMessageContaining("orgs.csv line 2 MISSING_ID")
+                .hasMessageContaining("courses.csv line 2 MISSING_ID")
+                .hasMessageContaining("classes.csv line 2 MISSING_ID")
+                .hasMessageContaining("roles.csv line 2 MISSING_ID")
+                .hasMessageContaining("roles.csv line 3 MISSING_ID")
+                .hasMessageContaining("demographics.csv line 2 MISSING_ID")
+                .hasMessageContaining("users.csv line 2 MISSING_ID")
+                .hasMessageContaining("enrollments.csv line 2 MISSING_ID")
+                .hasMessageContaining("enrollments.csv line 3 MISSING_ID")
+                .hasMessageContaining("enrollments.csv line 4 MISSING_ID")
+                .hasMessageContaining("enrollments.csv line 5 MISSING_ID")
+                .satisfies(e -> assertThat(e.getMessage()).doesNotContain("DANGLING").doesNotContain("Zelphinia"));
+    }
+
+    // Re-review: a hard link can point outside baseDir without being a symlink.
+    @Test
+    void hardLinkedCsvFileIsRefusedWhereTheFilesystemReportsLinkCounts() throws IOException {
+        Path base = Files.createDirectory(tmp.resolve("base"));
+        Path inside = Files.createDirectory(base.resolve("inside"));
+        Path outside = Files.createDirectory(tmp.resolve("outside"));
+        write(outside, "users.csv", "sourcedId,status,role,givenName\nu9,active,student,Zelphinia\n");
+        try {
+            Files.createLink(inside.resolve("users.csv"), outside.resolve("users.csv"));
+            Files.getAttribute(inside.resolve("users.csv"), "unix:nlink");
+        } catch (UnsupportedOperationException | IllegalArgumentException | IOException | SecurityException e) {
+            Assumptions.abort("this filesystem cannot create or count hard links: " + e.getClass().getSimpleName());
+        }
+        assertThatThrownBy(() -> new OneRosterCsvProvider().fetch(Map.of("dir", "inside", "baseDir", base.toString())))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("oneroster-csv: users.csv has more than one hard link; refused")
+                .satisfies(e -> assertThat(e.getMessage()).doesNotContain("Zelphinia"));
+    }
+
     // M-3: maxRows may lower the built-in cap but never raise it.
     @Test
     void maxRowsMayOnlyLowerTheBuiltInCap() throws IOException {

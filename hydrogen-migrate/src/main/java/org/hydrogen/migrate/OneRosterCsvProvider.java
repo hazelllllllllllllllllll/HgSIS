@@ -29,14 +29,18 @@ import org.hydrogen.spi.RosterImportProvider;
  *       provider refuses to run without it.</li>
  *   <li>{@code dir} (required): the directory holding the CSV files, relative to {@code baseDir}. Absolute, UNC,
  *       drive-letter and rooted paths and any {@code ..} segment are refused lexically, before the filesystem is
- *       touched (on Windows, merely probing {@code \\host\share} sends the service account's credentials to
- *       that host). The real path (symlinks followed) must then stay inside {@code baseDir}.</li>
+ *       touched (on some hosts, merely probing a UNC path sends the service account's credentials to that host).
+ *       The real path (symlinks followed) must then stay inside {@code baseDir}.</li>
  *   <li>{@code maxRows} (optional): per-file row cap. It may only lower the built-in cap of
  *       {@link CsvReader.Limits#DEFAULT}, never raise it.</li>
  * </ul>
  *
  * <p>Each CSV file is opened without following symbolic links: a file that is a symlink, or is not a regular
- * file, is refused, and its real path must also lie inside {@code baseDir}. Input is capped per file
+ * file, is refused, and its real path must also lie inside {@code baseDir}. Where the filesystem reports link
+ * counts ({@code unix:nlink}), a file with more than one hard link is refused too, since a hard link can reach
+ * data outside {@code baseDir}. Swapping a directory inside {@code baseDir} for a link between the checks and the
+ * open needs write access to {@code baseDir}; {@code baseDir} must therefore be writable only by the import
+ * service account. Input is capped per file
  * ({@link CsvReader.Limits#maxTotalChars()}) and per fetch ({@link CsvReader.Budget#defaultRunChars()}).
  *
  * <p>Every file is optional ({@code orgs.csv}, {@code users.csv}, {@code roles.csv}, {@code courses.csv},
@@ -49,7 +53,9 @@ import org.hydrogen.spi.RosterImportProvider;
  * class deleted in the same export are dropped too. The export is refused ({@link CutoverRefusedException} with
  * code {@code ROSTER_INTEGRITY}, listing file and line only) when a user has a blank or unrecognised role
  * ({@code UNKNOWN_ROLE}), or an enrollment names a user or class that is not in the export
- * ({@code DANGLING_USER}, {@code DANGLING_CLASS}). An {@code enrollments.csv} without {@code users.csv} or
+ * ({@code DANGLING_USER}, {@code DANGLING_CLASS}), or a row in any file has a blank {@code sourcedId}, or a
+ * {@code roles.csv} or {@code enrollments.csv} row has a blank {@code userSourcedId} or {@code classSourcedId}
+ * ({@code MISSING_ID}). An {@code enrollments.csv} without {@code users.csv} or
  * {@code classes.csv} therefore refuses every enrollment, so no dangling enrollment reaches the host. Demographics are
  * merged into the matching student record. Every record keeps its {@code sourcedId} plus {@code sourceFile} and
  * {@code sourceLine} provenance. Kinds emitted: {@code school}, {@code course}, {@code section}, {@code student},
@@ -131,11 +137,17 @@ public final class OneRosterCsvProvider implements RosterImportProvider {
         List<String> problems = new ArrayList<>();
 
         forEachRow(root, "orgs.csv", limits, budget, row -> {
+            if (missingId(row, "orgs.csv", problems, "sourcedId")) {
+                return;
+            }
             if (!isDeleted(row) && "school".equals(row.get("type").toLowerCase(Locale.ROOT))) {
                 out.add(record("school", row, ORG_FIELDS, "orgs.csv"));
             }
         });
         forEachRow(root, "courses.csv", limits, budget, row -> {
+            if (missingId(row, "courses.csv", problems, "sourcedId")) {
+                return;
+            }
             if (!isDeleted(row)) {
                 out.add(record("course", row, COURSE_FIELDS, "courses.csv"));
             }
@@ -143,6 +155,9 @@ public final class OneRosterCsvProvider implements RosterImportProvider {
         Set<String> deletedClasses = new HashSet<>();
         Set<String> classes = new HashSet<>();
         forEachRow(root, "classes.csv", limits, budget, row -> {
+            if (missingId(row, "classes.csv", problems, "sourcedId")) {
+                return;
+            }
             if (isDeleted(row)) {
                 deletedClasses.add(row.get("sourcedId"));
             } else {
@@ -151,9 +166,12 @@ public final class OneRosterCsvProvider implements RosterImportProvider {
             }
         });
 
-        Map<String, String[]> rolesByUser = rolesFromRolesFile(root, limits, budget);
+        Map<String, String[]> rolesByUser = rolesFromRolesFile(root, limits, budget, problems);
         Map<String, Map<String, String>> demographics = new HashMap<>();
         forEachRow(root, "demographics.csv", limits, budget, row -> {
+            if (missingId(row, "demographics.csv", problems, "sourcedId")) {
+                return;
+            }
             if (!isDeleted(row)) {
                 demographics.put(row.get("sourcedId"), copy(row, DEMOGRAPHIC_FIELDS));
             }
@@ -162,6 +180,9 @@ public final class OneRosterCsvProvider implements RosterImportProvider {
         Set<String> deletedUsers = new HashSet<>();
         Set<String> users = new HashSet<>();
         forEachRow(root, "users.csv", limits, budget, row -> {
+            if (missingId(row, "users.csv", problems, "sourcedId")) {
+                return;
+            }
             String id = row.get("sourcedId");
             if (isDeleted(row)) {
                 deletedUsers.add(id);
@@ -192,6 +213,9 @@ public final class OneRosterCsvProvider implements RosterImportProvider {
         });
 
         forEachRow(root, "enrollments.csv", limits, budget, row -> {
+            if (missingId(row, "enrollments.csv", problems, "sourcedId", "userSourcedId", "classSourcedId")) {
+                return;
+            }
             String user = row.get("userSourcedId");
             String section = row.get("classSourcedId");
             if (isDeleted(row) || deletedUsers.contains(user) || deletedClasses.contains(section)) {
@@ -224,11 +248,11 @@ public final class OneRosterCsvProvider implements RosterImportProvider {
 
     /** Returns userSourcedId -> {role, orgSourcedId}; a {@code primary} roleType beats any other. */
     private static Map<String, String[]> rolesFromRolesFile(Root root, CsvReader.Limits limits,
-            CsvReader.Budget budget) {
+            CsvReader.Budget budget, List<String> problems) {
         Map<String, String[]> roles = new HashMap<>();
         Set<String> primary = new HashSet<>();
         forEachRow(root, "roles.csv", limits, budget, row -> {
-            if (isDeleted(row)) {
+            if (missingId(row, "roles.csv", problems, "sourcedId", "userSourcedId") || isDeleted(row)) {
                 return;
             }
             String user = row.get("userSourcedId");
@@ -347,6 +371,9 @@ public final class OneRosterCsvProvider implements RosterImportProvider {
         if (!Files.isRegularFile(p, LinkOption.NOFOLLOW_LINKS)) {
             throw new IllegalArgumentException("oneroster-csv: " + file + " is not a regular file");
         }
+        if (linkCount(p) > 1) {
+            throw new IllegalArgumentException("oneroster-csv: " + file + " has more than one hard link; refused");
+        }
         try {
             if (!p.toRealPath().startsWith(root.base())) {
                 throw new IllegalArgumentException("oneroster-csv: " + file + " resolves outside 'baseDir'");
@@ -355,6 +382,18 @@ public final class OneRosterCsvProvider implements RosterImportProvider {
             throw new IllegalArgumentException("oneroster-csv: " + file + " could not be resolved");
         }
         return p;
+    }
+
+    /** The file's hard link count, or 1 where the filesystem does not report one. */
+    private static long linkCount(Path p) {
+        try {
+            Object n = Files.getAttribute(p, "unix:nlink", LinkOption.NOFOLLOW_LINKS);
+            return n instanceof Number num ? num.longValue() : 1;
+        } catch (UnsupportedOperationException | IllegalArgumentException e) {
+            return 1;
+        } catch (IOException e) {
+            throw new IllegalArgumentException("oneroster-csv: a CSV file could not be inspected");
+        }
     }
 
     /** Streams the rows of {@code file}, if present, opening it with {@link LinkOption#NOFOLLOW_LINKS}. */
@@ -374,6 +413,20 @@ public final class OneRosterCsvProvider implements RosterImportProvider {
         } catch (IOException e) {
             throw new UncheckedIOException("oneroster-csv: " + file + " could not be read", e);
         }
+    }
+
+    /**
+     * Records one {@code MISSING_ID} problem when any of {@code columns} is blank; a blank id would let a row slip
+     * past every reference check. Deleted rows are included: without an id nobody can tell what was deleted.
+     */
+    private static boolean missingId(CsvReader.Row row, String file, List<String> problems, String... columns) {
+        for (String c : columns) {
+            if (row.get(c).isEmpty()) {
+                problems.add(file + " line " + row.lineNumber() + " MISSING_ID");
+                return true;
+            }
+        }
+        return false;
     }
 
     private static boolean isDeleted(CsvReader.Row row) {
