@@ -115,7 +115,10 @@ class AccessLogRouteSweepTest {
         List<Class<?>> productionControllers = new ArrayList<>();
         for (var candidate : scanner.findCandidateComponents("org.hydrogen")) {
             Class<?> type = Class.forName(candidate.getBeanClassName());
-            if (!type.getName().contains("Test")) {
+            String codeSource = type.getProtectionDomain().getCodeSource() == null
+                    ? ""
+                    : type.getProtectionDomain().getCodeSource().getLocation().toString();
+            if (!codeSource.contains("/classes/java/test") && !codeSource.contains("/test-classes")) {
                 productionControllers.add(type);
             }
         }

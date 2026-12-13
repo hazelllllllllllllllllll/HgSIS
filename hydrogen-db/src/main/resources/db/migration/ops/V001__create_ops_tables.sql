@@ -38,7 +38,7 @@ CREATE TABLE dbo.spring_session (
     max_inactive_interval  INT          NOT NULL,
     expiry_time            BIGINT       NOT NULL,
     principal_name         VARCHAR(100) NULL,
-    district_slug          NVARCHAR(64) NULL,
+    district_slug          NVARCHAR(63) NULL,
     CONSTRAINT pk_spring_session PRIMARY KEY (primary_id)
 );
 
@@ -52,7 +52,7 @@ CREATE TABLE dbo.spring_session_attributes (
     session_primary_id  CHAR(36)       NOT NULL,
     attribute_name      VARCHAR(200)   NOT NULL,
     attribute_bytes     VARBINARY(MAX) NOT NULL,
-    district_slug       NVARCHAR(64)   NULL,
+    district_slug       NVARCHAR(63)   NULL,
     CONSTRAINT pk_spring_session_attributes PRIMARY KEY (session_primary_id, attribute_name),
     CONSTRAINT fk_spring_session_attributes_session FOREIGN KEY (session_primary_id)
         REFERENCES dbo.spring_session (primary_id) ON DELETE CASCADE
@@ -64,7 +64,7 @@ CREATE INDEX ix_spring_session_attributes_district_slug ON dbo.spring_session_at
 -- stream for that channel polls for rows with a larger id. channel_key is "<district slug>:<channel>".
 CREATE TABLE dbo.live_events (
     id             BIGINT IDENTITY(1,1) NOT NULL,
-    district_slug  NVARCHAR(64)         NOT NULL,
+    district_slug  NVARCHAR(63)         NOT NULL,
     channel_key    NVARCHAR(256)        NOT NULL,
     event_name     NVARCHAR(64)         NOT NULL,
     payload_html   NVARCHAR(MAX)        NOT NULL,

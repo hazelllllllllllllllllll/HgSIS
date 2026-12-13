@@ -19,6 +19,13 @@ CREATE TABLE dbo.districts (
     CONSTRAINT uq_districts_slug UNIQUE (slug),
     CONSTRAINT ck_districts_status CHECK (status IN ('active', 'suspended')),
     CONSTRAINT ck_districts_slug_not_blank CHECK (LEN(LTRIM(RTRIM(slug))) > 0),
+    CONSTRAINT ck_districts_slug_format CHECK (
+        LEN(slug) BETWEEN 1 AND 63
+        AND slug NOT LIKE '%[^a-z0-9-]%'
+        AND slug NOT LIKE '-%'
+        AND slug NOT LIKE '%-'
+        AND slug = LOWER(slug) COLLATE Latin1_General_100_BIN2
+    ),
     CONSTRAINT ck_districts_jdbc_url_not_blank CHECK (LEN(LTRIM(RTRIM(jdbc_url))) > 0)
 );
 

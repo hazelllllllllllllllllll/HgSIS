@@ -13,7 +13,7 @@ const UNKNOWN = 'unknown.localtest.me';
 const STUDENT_A = { name: 'Hernandez, Maya', school: 'Alder Ridge High School', sisId: 'A-1001' };
 const STUDENT_B = { name: 'Patel, Devon', school: 'Birchwood Middle School', sisId: 'B-2001' };
 
-/** Words the product must never print. Same list, and same case-sensitive match, as the Java copy test. */
+/** Words the product must never print. Same list and case-insensitive match as the Java copy test. */
 const BANNED = [
   'PowerSchool', 'MISTAR', 'Skyward', 'Infinite Campus', 'Synergy', 'Aeries', 'Metro', 'SharePoint', 'Office', 'Windows',
 ];
@@ -62,9 +62,9 @@ test('renders B3-C desktop shell with zero WCAG 2.1 AA violations and zero banne
     expect(assetResponse.status(), asset).toBe(200);
     printed.push(await assetResponse.text());
   }
-  const text = printed.join('\n');
+  const text = printed.join('\n').toLowerCase();
   for (const word of BANNED) {
-    expect(text, `banned word "${word}"`).not.toContain(word);
+    expect(text, `banned word "${word}"`).not.toContain(word.toLowerCase());
   }
   await context.close();
 });

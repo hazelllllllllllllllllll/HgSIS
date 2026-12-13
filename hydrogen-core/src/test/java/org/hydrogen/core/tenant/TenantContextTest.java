@@ -96,4 +96,17 @@ class TenantContextTest {
         assertThat(tenant.isActive()).isTrue();
         assertThat(tenant.toString()).contains("district-a").doesNotContain("app-secret").doesNotContain("query-secret");
     }
+
+    @Test
+    void descriptorRejectsSlugsOutsideDnsLabelCharset() {
+        for (String bad : new String[] {
+                "", " ", "district_a", "district:a", "district%a", "District-A", "-leading", "trailing-", "a".repeat(64)
+        }) {
+            assertThatThrownBy(() -> district(bad))
+                    .as("slug '%s'", bad)
+                    .isInstanceOf(IllegalArgumentException.class);
+        }
+        assertThat(district("a").slug()).isEqualTo("a");
+        assertThat(district("a".repeat(63)).slug()).hasSize(63);
+    }
 }

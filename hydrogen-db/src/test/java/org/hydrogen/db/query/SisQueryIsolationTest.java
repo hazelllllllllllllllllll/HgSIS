@@ -234,7 +234,7 @@ class SisQueryIsolationTest {
         assertThatThrownBy(() -> RUNNER.queryAsUser(
                         district(A, app), 42, "WAITFOR DELAY '00:00:20'; " + ALL_STUDENTS, Duration.ofMillis(900)))
                 .isInstanceOf(SisQueryException.class)
-                .hasMessageContaining("district-" + A);
+                .hasMessageContaining(A.replace('_', '-'));
 
         assertThat(Duration.ofNanos(System.nanoTime() - started)).isLessThan(Duration.ofSeconds(10));
         assertThat(sessionsNamed(app)).isZero();
@@ -568,8 +568,9 @@ class SisQueryIsolationTest {
 
     /** {@code applicationName} becomes the session's program_name, so the test can find its sessions. */
     private static TenantDescriptor district(String database, String applicationName) {
+        String slug = database.replace('_', '-');
         return new TenantDescriptor(
-                "district-" + database, "District " + database, Set.of(database + ".test"),
+                slug, "District " + database, Set.of(slug + ".test"),
                 jdbcUrl(database) + ";applicationName=" + applicationName, null,
                 SQL_SERVER.getUsername(), SQL_SERVER.getPassword(), null, null, TenantDescriptor.STATUS_ACTIVE);
     }

@@ -17,7 +17,7 @@ import org.springframework.stereotype.Component;
 @Component
 public class LiveEventPublisher {
 
-    static final int MAX_SLUG_LENGTH = 64;
+    static final int MAX_SLUG_LENGTH = 63;
     static final int MAX_CHANNEL_KEY_LENGTH = 256;
     private static final Pattern EVENT_NAME = Pattern.compile("[A-Za-z0-9_.-]{1,64}");
 
