@@ -11,20 +11,19 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 /**
  * Checks whether an active user may open the Data Workspace and share saved queries district-wide.
  *
- * <p>Recognizes the V004 built-in {@code data.query} permission as well as the reporting aliases
- * {@code reports.sql_workspace} and {@code reports.view}, and honors the district's {@code data_workspace}
- * module switch.
+ * <p>Recognizes the V004 built-in {@code data.query} permission as well as the reporting alias
+ * {@code reports.sql_workspace}, and honors the district's {@code data_workspace}
+ * module switch (a missing module row means disabled).
  */
 public class DataWorkspaceAccessService {
 
     public static final String MODULE_KEY = "data_workspace";
     public static final String PERM_DATA_QUERY = "data.query";
     public static final String PERM_REPORTS_SQL_WORKSPACE = "reports.sql_workspace";
-    public static final String PERM_REPORTS_VIEW = "reports.view";
     public static final String PERM_SHARE_DISTRICT = "data.share_district";
 
     private static final Set<String> WORKSPACE_PERMISSIONS =
-            Set.of(PERM_DATA_QUERY, PERM_REPORTS_SQL_WORKSPACE, PERM_REPORTS_VIEW);
+            Set.of(PERM_DATA_QUERY, PERM_REPORTS_SQL_WORKSPACE);
 
     public DataWorkspaceAccess accessOf(DataSource ds, long userId) {
         Objects.requireNonNull(ds, "ds");
@@ -40,7 +39,7 @@ public class DataWorkspaceAccessService {
                 .param(MODULE_KEY)
                 .query(Boolean.class)
                 .optional()
-                .orElse(Boolean.TRUE);
+                .orElse(Boolean.FALSE);
         if (!Boolean.TRUE.equals(moduleEnabled)) {
             return DataWorkspaceAccess.DENIED;
         }
@@ -56,7 +55,7 @@ public class DataWorkspaceAccessService {
                           AND ura.active = 1
                           AND (ura.ended_at IS NULL OR ura.ended_at > SYSUTCDATETIME())
                           AND u.status = N'active'
-                          AND rp.permission_key IN (N'data.query', N'reports.sql_workspace', N'reports.view', N'data.share_district')
+                          AND rp.permission_key IN (N'data.query', N'reports.sql_workspace', N'data.share_district')
                         ORDER BY sc.name, ura.school_id""")
                 .param(userId)
                 .query((rs, rowNum) -> {

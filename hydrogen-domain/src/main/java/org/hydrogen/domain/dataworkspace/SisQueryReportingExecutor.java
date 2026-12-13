@@ -126,6 +126,7 @@ final class SisQueryReportingExecutor implements ReportingQueryExecutor {
             throws SQLException {
         String hinted = withMaxdopOne(sql);
         try (Statement stmt = connection.createStatement()) {
+            stmt.setEscapeProcessing(false);
             stmt.setQueryTimeout(timeoutSeconds);
             // Fetch at most maxRows + 1 so we can detect truncation without pulling unbounded rows.
             stmt.setMaxRows(maxRows == Integer.MAX_VALUE ? Integer.MAX_VALUE : maxRows + 1);

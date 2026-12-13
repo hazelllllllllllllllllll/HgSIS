@@ -42,7 +42,7 @@ public class DataWorkspaceWeb {
 
     public void noStore(HttpServletResponse response) {
         response.setHeader(HttpHeaders.CACHE_CONTROL, "private, no-store");
-        response.setHeader(HttpHeaders.VARY, "Cookie");
+        response.addHeader(HttpHeaders.VARY, "Cookie");
     }
 
     public static long actor(HttpServletRequest request) {

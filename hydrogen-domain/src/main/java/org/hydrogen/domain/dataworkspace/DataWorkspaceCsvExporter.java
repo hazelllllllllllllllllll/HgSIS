@@ -1,5 +1,6 @@
 package org.hydrogen.domain.dataworkspace;
 
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -36,12 +37,28 @@ public class DataWorkspaceCsvExporter {
                 if (i > 0) {
                     out.append(',');
                 }
-                Object value = row.get(columns.get(i));
-                out.append(csvCell(value == null ? "" : value.toString()));
+                out.append(cell(row.get(columns.get(i))));
             }
             out.append("\r\n");
         }
         return out.toString();
+    }
+
+    /**
+     * Renders one typed value. Numbers are written as-is (a negative number is data, not a formula), binary
+     * values as hex, and everything else is neutralized like text.
+     */
+    static String cell(Object value) {
+        if (value == null) {
+            return "";
+        }
+        if (value instanceof Number number) {
+            return csvCell(number.toString(), false);
+        }
+        if (value instanceof byte[] bytes) {
+            return csvCell("0x" + HexFormat.of().withUpperCase().formatHex(bytes), false);
+        }
+        return csvCell(value.toString());
     }
 
     public String export(QueryExecutionResult result) {
@@ -57,9 +74,13 @@ public class DataWorkspaceCsvExporter {
         if (first == '=' || first == '+' || first == '-' || first == '@' || first == '\t' || first == '\r') {
             return "'" + raw;
         }
-        String stripped = raw.stripLeading();
-        if (!stripped.isEmpty()) {
-            char firstNonWs = stripped.charAt(0);
+        // Whitespace and control characters before the trigger character must not hide it.
+        int idx = 0;
+        while (idx < raw.length() && (raw.charAt(idx) <= ' ' || Character.isWhitespace(raw.charAt(idx)))) {
+            idx++;
+        }
+        if (idx < raw.length()) {
+            char firstNonWs = raw.charAt(idx);
             if (firstNonWs == '=' || firstNonWs == '+' || firstNonWs == '-' || firstNonWs == '@') {
                 return "'" + raw;
             }
@@ -68,7 +89,11 @@ public class DataWorkspaceCsvExporter {
     }
 
     public static String csvCell(String raw) {
-        String safe = neutralizeFormula(raw);
+        return csvCell(raw, true);
+    }
+
+    private static String csvCell(String raw, boolean neutralize) {
+        String safe = neutralize ? neutralizeFormula(raw) : raw;
         boolean needsQuotes = safe.indexOf(',') >= 0
                 || safe.indexOf('"') >= 0
                 || safe.indexOf('\r') >= 0

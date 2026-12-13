@@ -16,6 +16,11 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import javax.sql.DataSource;
 import org.hydrogen.core.tenant.TenantDescriptor;
 import org.hydrogen.db.migration.HydrogenMigrator;
@@ -46,6 +51,8 @@ class DataWorkspaceServiceTest {
     private static long teacherId;
     private static long rateLimitUserId;
     private static long reportsPermUserId;
+    private static long concurrentUserId;
+    private static long reportsViewUserId;
 
     private final SchemaCatalogService catalogService = new SchemaCatalogService();
     private final SavedQueryService savedQueryService = new SavedQueryService();
@@ -89,6 +96,8 @@ class DataWorkspaceServiceTest {
         teacherId = insertUser("teacher@dw.test", "Classroom Teacher");
         rateLimitUserId = insertUser("ratelimit@dw.test", "Rate Limit Tester");
         reportsPermUserId = insertUser("reports-perm@dw.test", "Reports Perm User");
+        concurrentUserId = insertUser("concurrent@dw.test", "Concurrent Tester");
+        reportsViewUserId = insertUser("reports-view@dw.test", "Reports View User");
 
         assignRole(schoolARegistrarId, "registrar", schoolAId);
         assignRole(schoolBRegistrarId, "registrar", schoolBId);
@@ -104,6 +113,16 @@ class DataWorkspaceServiceTest {
         execute("INSERT INTO dbo.role_permissions (role_id, permission_key) "
                 + "SELECT id, N'reports.sql_workspace' FROM dbo.roles WHERE role_key = N'sql_analyst'");
         assignRole(reportsPermUserId, "sql_analyst", schoolAId);
+        assignRole(concurrentUserId, "registrar", schoolAId);
+
+        // reports.view is NOT a Data Workspace permission: holding it alone must grant nothing.
+        execute("INSERT INTO dbo.permissions (permission_key, area, label, description, sensitive, default_role_keys, sort_order) "
+                + "VALUES (N'reports.view', N'Data & reports', N'View reports', N'Undeclared alias', 0, N'', 998)");
+        execute("INSERT INTO dbo.roles (role_key, name, built_in, reach, scope_rule, assignable_by) "
+                + "VALUES (N'report_viewer', N'Report Viewer', 0, N'open_enrollments', N'either', N'district_admins')");
+        execute("INSERT INTO dbo.role_permissions (role_id, permission_key) "
+                + "SELECT id, N'reports.view' FROM dbo.roles WHERE role_key = N'report_viewer'");
+        assignRole(reportsViewUserId, "report_viewer", schoolAId);
 
         // Seed students in School A (3 students, including one with formula-like name) and School B (2 students)
         long sA1 = insertStudent(schoolAId, "A-101", "Maya", "Quillfeather", "11");
@@ -362,6 +381,116 @@ class DataWorkspaceServiceTest {
     }
 
     @Test
+    void reportsViewAliasNoLongerGrantsAccessAndMissingModuleRowFailsClosed() throws SQLException {
+        assertThat(accessService.accessOf(ds, reportsViewUserId).canUseWorkspace()).isFalse();
+
+        assertThat(accessService.accessOf(ds, schoolARegistrarId).canUseWorkspace()).isTrue();
+        execute("DELETE FROM dbo.district_modules WHERE module_key = N'data_workspace'");
+        try {
+            assertThat(accessService.accessOf(ds, schoolARegistrarId).canUseWorkspace()).isFalse();
+        } finally {
+            execute("INSERT INTO dbo.district_modules (module_key, enabled) VALUES (N'data_workspace', 1)");
+        }
+        assertThat(accessService.accessOf(ds, schoolARegistrarId).canUseWorkspace()).isTrue();
+    }
+
+    @Test
+    void sqlOverTwentyThousandCharactersIsRejectedBeforeAnyLogWrite() throws SQLException {
+        long before = queryLong("SELECT COUNT(*) FROM dbo.query_log_entries WHERE user_id = " + schoolARegistrarId);
+        String atLimit = "SELECT sis_id FROM reporting.students_v -- "
+                + "x".repeat(DataWorkspaceService.MAX_SQL_LENGTH - "SELECT sis_id FROM reporting.students_v -- ".length());
+        assertThat(atLimit).hasSize(DataWorkspaceService.MAX_SQL_LENGTH);
+        String tooLong = atLimit + "x";
+
+        QueryExecutionResult result = workspaceService.executePreview(ds, tenant, schoolARegistrarId, tooLong);
+
+        assertThat(result.ok()).isFalse();
+        assertThat(result.status()).isEqualTo(QueryExecutionStatus.REJECTED);
+        assertThat(result.errorCode()).isEqualTo(DataWorkspaceService.ERROR_SQL_TOO_LONG);
+        assertThat(result.queryLogId()).isNull();
+        assertThat(queryLong("SELECT COUNT(*) FROM dbo.query_log_entries WHERE user_id = " + schoolARegistrarId))
+                .isEqualTo(before);
+
+        ServiceResult<SavedQuery> saved = savedQueryService.create(
+                ds, schoolARegistrarId, new SavedQueryInput("Too long", null, tooLong, false, null), false);
+        assertThat(saved.ok()).isFalse();
+    }
+
+    @Test
+    void perUserConcurrencyGuardReturnsRateLimitedWithoutStoringSqlText() throws Exception {
+        CountDownLatch entered = new CountDownLatch(DataWorkspaceService.MAX_CONCURRENT_PER_USER);
+        CountDownLatch release = new CountDownLatch(1);
+        DataWorkspaceService blocking = new DataWorkspaceService(
+                DataWorkspaceSettings.DEFAULT,
+                Clock.systemUTC(),
+                new org.hydrogen.reporting.tsql.TsqlAllowlistValidator(),
+                (t, userId, settings, rowCap) -> new DataWorkspaceService.ExecutorHandle() {
+                    @Override
+                    public org.hydrogen.reporting.engine.ReportingQueryExecutor executor() {
+                        return (sql, params) -> {
+                            entered.countDown();
+                            try {
+                                release.await(30, TimeUnit.SECONDS);
+                            } catch (InterruptedException e) {
+                                Thread.currentThread().interrupt();
+                            }
+                            throw new IllegalStateException("released");
+                        };
+                    }
+
+                    @Override
+                    public boolean wasTruncated() {
+                        return false;
+                    }
+                });
+        String sql = "SELECT sis_id FROM reporting.students_v";
+        ExecutorService pool = Executors.newFixedThreadPool(DataWorkspaceService.MAX_CONCURRENT_PER_USER);
+        try {
+            List<Future<QueryExecutionResult>> running = new ArrayList<>();
+            for (int i = 0; i < DataWorkspaceService.MAX_CONCURRENT_PER_USER; i++) {
+                running.add(pool.submit(() -> blocking.executePreview(ds, tenant, concurrentUserId, sql)));
+            }
+            assertThat(entered.await(30, TimeUnit.SECONDS)).isTrue();
+
+            QueryExecutionResult blocked = blocking.executePreview(ds, tenant, concurrentUserId, sql);
+            assertThat(blocked.status()).isEqualTo(QueryExecutionStatus.RATE_LIMITED);
+            assertThat(blocked.rateLimited()).isTrue();
+            assertThat(blocked.queryLogId()).isNotNull();
+            assertThat(queryString("SELECT sql_text FROM dbo.query_log_entries WHERE id = " + blocked.queryLogId()))
+                    .isEmpty();
+            assertThat(queryString("SELECT sql_hash FROM dbo.query_log_entries WHERE id = " + blocked.queryLogId()))
+                    .isEqualTo(DataWorkspaceService.sha256Hex(sql));
+
+            release.countDown();
+            for (Future<QueryExecutionResult> f : running) {
+                assertThat(f.get(30, TimeUnit.SECONDS).rateLimited()).isFalse();
+            }
+            // Permits are released in finally, so the user can run again.
+            assertThat(blocking.executePreview(ds, tenant, concurrentUserId, sql).rateLimited()).isFalse();
+        } finally {
+            release.countDown();
+            pool.shutdownNow();
+        }
+    }
+
+    @Test
+    void csvKeepsNegativeNumbersAndHexEncodesBytesWhileStillNeutralizingStrings() {
+        Map<String, Object> row = new LinkedHashMap<>();
+        row.put("balance", -42);
+        row.put("ratio", new java.math.BigDecimal("-0.5"));
+        row.put("evil", "=-CMD()");
+        row.put("neg_text", "-5");
+        row.put("ctl", "\u0001=1+1");
+        row.put("bin", new byte[] {0x0A, (byte) 0xFF});
+        List<String> cols = List.of("balance", "ratio", "evil", "neg_text", "ctl", "bin");
+
+        String csv = csvExporter.export(cols, List.of(row));
+
+        assertThat(csv).isEqualTo("balance,ratio,evil,neg_text,ctl,bin\r\n"
+                + "-42,-0.5,'=-CMD(),'-5,'\u0001=1+1,0x0AFF\r\n");
+    }
+
+    @Test
     void queryTimeoutLogsTimedOutStatusWithoutLeakingDetails() throws SQLException {
         DataWorkspaceService timingOutService = new DataWorkspaceService(
                 DataWorkspaceSettings.DEFAULT,
@@ -451,6 +580,16 @@ class DataWorkspaceServiceTest {
     private static void insertEnrollment(long studentId, long schoolId) throws SQLException {
         execute("INSERT INTO dbo.enrollments (student_id, school_id, school_year_id, start_date, grade_level, is_primary) "
                 + "VALUES (" + studentId + ", " + schoolId + ", " + schoolYearId + ", '2026-09-01', N'10', 1)");
+    }
+
+    private static String queryString(String sql) throws SQLException {
+        try (Connection c = DriverManager.getConnection(
+                        SharedSqlServer.jdbcUrl(dbName), SharedSqlServer.username(), SharedSqlServer.password());
+                Statement s = c.createStatement();
+                ResultSet rs = s.executeQuery(sql)) {
+            rs.next();
+            return rs.getString(1);
+        }
     }
 
     private static long queryLong(String sql) throws SQLException {

@@ -13,6 +13,8 @@ import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.HexFormat;
 import java.util.Objects;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.Semaphore;
 import javax.sql.DataSource;
 import org.hydrogen.core.tenant.TenantDescriptor;
 import org.hydrogen.db.audit.ActorContextConnection;
@@ -48,6 +50,13 @@ public class DataWorkspaceService {
     public static final String ERROR_RATE_LIMITED = "RATE_LIMITED";
     public static final String ERROR_QUERY_TIMEOUT = "QUERY_TIMEOUT";
     public static final String ERROR_EXECUTION_FAILED = "EXECUTION_FAILED";
+    public static final String ERROR_SQL_TOO_LONG = "SQL_TOO_LONG";
+
+    /** Longest SQL text (in characters) accepted for execution or saving; longer input is rejected up front. */
+    public static final int MAX_SQL_LENGTH = 20_000;
+
+    /** Most queries one user may have in flight at once within a district. */
+    public static final int MAX_CONCURRENT_PER_USER = 2;
 
     private static final int MAX_ERROR_CODE_LENGTH = 64;
     private static final Logger log = LoggerFactory.getLogger(DataWorkspaceService.class);
@@ -67,6 +76,7 @@ public class DataWorkspaceService {
     private final Clock clock;
     private final TsqlAllowlistValidator validator;
     private final ExecutorFactory executorFactory;
+    private final ConcurrentHashMap<String, Semaphore> inFlight = new ConcurrentHashMap<>();
 
     public DataWorkspaceService() {
         this(DataWorkspaceSettings.DEFAULT, Clock.systemUTC());
@@ -146,19 +156,78 @@ public class DataWorkspaceService {
         String sqlHash = sha256Hex(sqlText);
         long startedNanos = System.nanoTime();
 
+        // 0. Oversized SQL is refused before any rate-limit read, parsing, or audit write.
+        if (sqlText.length() > MAX_SQL_LENGTH) {
+            return QueryExecutionResult.failure(
+                    QueryExecutionStatus.REJECTED,
+                    rowCap,
+                    elapsedMs(startedNanos),
+                    null,
+                    sqlHash,
+                    ERROR_SQL_TOO_LONG,
+                    "The query is too long. Queries are limited to " + MAX_SQL_LENGTH + " characters.");
+        }
+
+        // 0b. Per-user in-flight cap: throttled attempts never reach the database or the parser.
+        Semaphore permits = inFlight.computeIfAbsent(
+                tenant.slug() + ":" + userId, k -> new Semaphore(MAX_CONCURRENT_PER_USER));
+        if (!permits.tryAcquire()) {
+            return rateLimited(ds, userId, sqlHash, settings, rowCap, startedNanos);
+        }
+        try {
+            return executeGuarded(ds, tenant, userId, rawSql, sqlText, sqlHash, settings, rowCap, startedNanos);
+        } finally {
+            permits.release();
+        }
+    }
+
+    private QueryExecutionResult rateLimited(
+            DataSource ds,
+            long userId,
+            String sqlHash,
+            DataWorkspaceSettings settings,
+            int rowCap,
+            long startedNanos) {
+        long elapsedMs = elapsedMs(startedNanos);
+        // Throttled retries keep only the hash: storing their text would let a blocked client bloat the log.
+        Long logId = logAttempt(
+                ds, userId, sqlHash, "", QueryExecutionStatus.RATE_LIMITED, null, elapsedMs, ERROR_RATE_LIMITED);
+        long windowMinutes = Math.max(1L, settings.rateLimitWindow().toMinutes());
+        String message = "Rate limit reached (" + settings.rateLimitMaxQueries()
+                + " queries per " + windowMinutes + " minutes, " + MAX_CONCURRENT_PER_USER
+                + " at a time). Please wait before running another query.";
+        return QueryExecutionResult.failure(
+                QueryExecutionStatus.RATE_LIMITED, rowCap, elapsedMs, logId, sqlHash, ERROR_RATE_LIMITED, message);
+    }
+
+    private QueryExecutionResult executeGuarded(
+            DataSource ds,
+            TenantDescriptor tenant,
+            long userId,
+            String rawSql,
+            String sqlText,
+            String sqlHash,
+            DataWorkspaceSettings settings,
+            int rowCap,
+            long startedNanos) {
         // 1. Per-user sliding-window rate limit check against dbo.query_log_entries.
         int recentCount = countRecentQueries(ds, userId, settings);
         if (recentCount >= settings.rateLimitMaxQueries()) {
-            long elapsedMs = elapsedMs(startedNanos);
-            Long logId = logAttempt(
-                    ds, userId, sqlHash, sqlText, QueryExecutionStatus.RATE_LIMITED, null, elapsedMs, ERROR_RATE_LIMITED);
-            long windowMinutes = Math.max(1L, settings.rateLimitWindow().toMinutes());
-            String message = "Rate limit reached (" + settings.rateLimitMaxQueries()
-                    + " queries per " + windowMinutes + " minutes). Please wait before running another query.";
-            return QueryExecutionResult.failure(
-                    QueryExecutionStatus.RATE_LIMITED, rowCap, elapsedMs, logId, sqlHash, ERROR_RATE_LIMITED, message);
+            return rateLimited(ds, userId, sqlHash, settings, rowCap, startedNanos);
         }
+        return executeValidated(ds, tenant, userId, rawSql, sqlText, sqlHash, settings, rowCap, startedNanos);
+    }
 
+    private QueryExecutionResult executeValidated(
+            DataSource ds,
+            TenantDescriptor tenant,
+            long userId,
+            String rawSql,
+            String sqlText,
+            String sqlHash,
+            DataWorkspaceSettings settings,
+            int rowCap,
+            long startedNanos) {
         // 2. Layers 1 (ANTLR4 allowlist), 2 (sys.dm_exec_describe_first_result_set), and 3 (sis_query).
         ExecutorHandle handle = executorFactory.create(tenant, userId, settings, rowCap);
         ValidatedReportingRunner runner = new ValidatedReportingRunner(

@@ -121,14 +121,24 @@ public class SavedQueryService {
         }
 
         String rawSql = input.sqlText() == null ? "" : input.sqlText();
-        ValidationResult validated = validator.validate(rawSql, ValidationPolicy.DEFAULT);
-        if (!validated.valid()) {
-            problems.add(Problem.of("sql", validated.reason()));
+        // Oversized SQL is refused before the ANTLR parse.
+        String storedSql = null;
+        if (rawSql.length() > DataWorkspaceService.MAX_SQL_LENGTH) {
+            problems.add(Problem.of(
+                    "sql", "SQL must be " + DataWorkspaceService.MAX_SQL_LENGTH + " characters or fewer."));
+        } else {
+            ValidationResult validated = validator.validate(rawSql, ValidationPolicy.DEFAULT);
+            if (validated.valid()) {
+                storedSql = validated.sql();
+            } else {
+                problems.add(Problem.of("sql", validated.reason()));
+            }
         }
 
         if (!problems.isEmpty()) {
             return ServiceResult.failed(problems);
         }
+        final String sqlToStore = storedSql;
 
         long insertedId;
         try {
@@ -150,7 +160,7 @@ public class SavedQueryService {
                     } else {
                         ps.setNString(4, descriptionOrNull);
                     }
-                    ps.setNString(5, validated.sql());
+                    ps.setNString(5, sqlToStore);
                     ps.setBoolean(6, input.sharedWithDistrict());
                     try (ResultSet rs = ps.executeQuery()) {
                         if (!rs.next()) {
