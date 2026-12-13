@@ -1,0 +1,96 @@
+/* Base rules every page shares: the body, links, focus rings, headings, the
+   page margin and card padding. Loaded after tokens.css and before every other
+   app stylesheet, so area files override these on a tie. */
+body {
+  min-width: 20rem;
+  min-height: 100vh;
+  margin: 0;
+  background: var(--ui-page);
+  color: var(--ui-text);
+  font-family: var(--type-family);
+  font-size: var(--type-body);
+}
+
+a {
+  color: var(--accent-link);
+}
+
+/* --focus is the strongest gray, and white on colored surfaces (components.css). */
+a:focus-visible,
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.skip-link {
+  position: absolute;
+  z-index: 10;
+  top: 0.5rem;
+  left: 0.5rem;
+  padding: var(--space-2) var(--space-3);
+  transform: translateY(-150%);
+  border-radius: 0;
+  background: var(--mdc-theme-surface);
+  box-shadow: var(--ui-callout-shadow);
+}
+
+.skip-link:focus {
+  transform: translateY(0);
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  clip-path: inset(50%);
+}
+
+/* design headings: the page title and section headings in Light, subheadings in
+   Regular, all in the strongest gray. No border or background: space separates
+   sections. */
+h1,
+h2,
+h3 {
+  color: var(--ui-strong);
+}
+
+h1 {
+  margin: 0 0 var(--space-3);
+  font-size: var(--type-title);
+  font-weight: var(--type-light);
+  line-height: 2rem;
+}
+
+h2 {
+  margin: var(--section-gap) 0 var(--space-2);
+  font-size: var(--type-heading);
+  font-weight: var(--type-light);
+  line-height: 1.75rem;
+}
+
+h3 {
+  margin: var(--space-3) 0 var(--space-2);
+  font-size: var(--type-subheading);
+  font-weight: var(--type-regular);
+  line-height: 1.5rem;
+}
+
+:is(h1, h2, h3):first-child {
+  margin-top: 0;
+}
+
+#main-content {
+  padding-inline: var(--page-margin);
+}
+
+/* The only rule that pads a card. */
+.app-card {
+  padding: var(--card-padding);
+}
+

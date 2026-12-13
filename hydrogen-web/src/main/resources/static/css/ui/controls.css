@@ -1,0 +1,1442 @@
+/* Form controls: the buttons that ApplicationHelper prints (mdc_link_to,
+   mdc_button_to, mdc_submit and the icon buttons), and the fields, selects,
+   checkboxes, radios and switches that MaterialFieldsHelper prints, and the display
+   pieces: tables and lists. Sizes and colors come from foundation/tokens.css.
+   Loaded after components.css and before frame.css.
+
+   The bridge. Views and scripts that write MDC's markup by hand keep its classes
+   until the area sweeps, so each rule here also styles the MDC twin. MDC's own
+   stylesheet sets a button's layout at 0,1,0 (.mdc-button) and its colors at 0,2,0
+   (.mdc-button--raised:not(:disabled)). The rules here keep those weights for both
+   the app- classes and the twins: layout rules name one class, color rules double it.
+   They win ties against MDC, which loads first, and an area stylesheet's override
+   still wins as it did before, because it loads after. States sit inside :where(),
+   so a state never adds weight: order inside this file decides. */
+
+/* Colored surfaces: the bar, tiles, solid cards, the video player's control bar and
+   the other colored blocks. Controls on them turn white. They read these variables, and
+   dialogs and callouts on a surface are white boxes, so they set them back. Only the
+   video player's dark parts are listed: its transcript and check-in card are white boxes. */
+:where(.frame-bar, .app-card--solid, .app-stat, .read-aloud-bar, .kiosk-card,
+  .video-player__controls, .video-player__resume, .quiz-band, .home-celebration, .family-student--open,
+  .family-course, .app-toast, .app-surface--band, .app-bar) {
+  --control-edge: var(--ui-on-color);
+  --control-face: transparent;
+  --control-words: var(--ui-on-color);
+  --control-hover-edge: var(--ui-on-color);
+  --control-hover-face: var(--ui-on-color-fill);
+  --control-pressed-face: var(--ui-on-color-fill);
+  --control-link-words: var(--ui-on-color);
+  --control-main-face: var(--ui-on-color);
+  --control-main-words: var(--accent);
+  --control-main-hover-face: var(--ui-on-color);
+  --control-main-hover-words: var(--accent-dark);
+  --control-focus-edge: var(--ui-on-color);
+}
+
+/* Progress bars and the loading dots on a colored surface: white on a faint white
+   track. A surface is often a course-colored card, and the course color classes set
+   these tokens too (foundation/tokens.css), so these rules match their weight, 0,1,0
+   and 0,2,0 in dark mode, and win by coming later. Dialogs and callouts on a surface
+   are white boxes, so they take the accent again. */
+:is(.frame-bar, .app-card--solid, .app-stat, .read-aloud-bar, .kiosk-card,
+  .video-player__controls, .video-player__resume, .quiz-band, .home-celebration, .family-student--open,
+  .family-course, .app-surface--band, .app-bar),
+:is(.dark-mode, .ui-preview--dark, .ui-preview--dark-phone) :is(.frame-bar, .app-card--solid, .app-stat,
+  .read-aloud-bar, .kiosk-card, .video-player__controls, .video-player__resume, .quiz-band,
+  .home-celebration, .family-student--open, .family-course, .app-surface--band, .app-bar) {
+  --progress-fill: var(--ui-on-color);
+  --progress-track: var(--ui-on-color-line);
+}
+
+:where(.frame-bar, .app-card--solid, .app-stat, .read-aloud-bar, .kiosk-card,
+  .video-player__controls, .video-player__resume, .quiz-band, .home-celebration, .family-student--open,
+  .family-course, .app-surface--band, .app-bar) :is(dialog, .frame-callout) {
+  --progress-fill: var(--accent);
+  --progress-track: var(--ui-line);
+}
+
+:is(.dark-mode, .ui-preview--dark, .ui-preview--dark-phone) :where(.frame-bar, .app-card--solid, .app-stat,
+  .read-aloud-bar, .kiosk-card, .video-player__controls, .video-player__resume, .quiz-band,
+  .home-celebration, .family-student--open, .family-course, .app-surface--band, .app-bar) :is(dialog, .frame-callout) {
+  --progress-fill: var(--accent-light);
+}
+
+:where(.frame-bar, .app-card--solid, .app-stat, .read-aloud-bar, .kiosk-card,
+  .video-player__controls, .video-player__resume, .quiz-band, .home-celebration, .family-student--open,
+  .family-course, .app-surface--band, .app-bar) :where(dialog, .frame-callout) {
+  --control-edge: initial;
+  --control-face: initial;
+  --control-words: initial;
+  --control-hover-edge: initial;
+  --control-hover-face: initial;
+  --control-pressed-face: initial;
+  --control-link-words: initial;
+  --control-main-face: initial;
+  --control-main-words: initial;
+  --control-main-hover-face: initial;
+  --control-main-hover-words: initial;
+  --control-main-edge: initial;
+  --control-main-hover-edge: initial;
+  --control-focus-edge: initial;
+}
+
+/* Danger buttons: red words on a standard or text button, a red fill on a main one. */
+.app-button--danger {
+  --control-words: var(--ui-red-text);
+  --control-link-words: var(--ui-red-text);
+  --control-main-face: var(--ui-red);
+  --control-main-words: var(--ui-on-color);
+  --control-main-hover-face: var(--ui-red-dark);
+  --control-main-hover-words: var(--ui-on-color);
+}
+
+/* Buttons. The standard button (:outlined) is the gray one: a gray edge on the
+   control face, in the text color. No capitals, ripples, shadows or corners. */
+.app-button,
+.mdc-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  box-sizing: border-box;
+  min-width: 5rem;
+  height: var(--control-height);
+  padding: 0 calc(3 * var(--space-1)); /* 12px */
+  border-width: 1px;
+  border-style: solid;
+  border-radius: 0;
+  font-family: inherit;
+  font-size: var(--type-body);
+  font-weight: var(--type-regular);
+  line-height: normal;
+  letter-spacing: normal;
+  text-transform: none;
+  text-decoration: none;
+  white-space: nowrap;
+  vertical-align: middle;
+  box-shadow: none;
+  cursor: pointer;
+}
+
+/* Text buttons (:text, and MDC's plain button): link-style words with no box, on a
+   target as tall as the other controls. */
+.app-button--text,
+.mdc-button:where(:not(.mdc-button--raised, .mdc-button--unelevated, .mdc-button--outlined)) {
+  min-width: 0;
+  padding: 0;
+}
+
+.app-button:where(:disabled),
+.mdc-button:where(:disabled) {
+  cursor: default;
+}
+
+/* Colors. */
+.app-button.app-button,
+.mdc-button.mdc-button {
+  border-color: var(--control-edge, var(--ui-control-border));
+  background-color: var(--control-face, var(--ui-control-face));
+  color: var(--control-words, var(--ui-text));
+}
+
+.app-button.app-button:where(:hover),
+.mdc-button.mdc-button:where(:hover) {
+  border-color: var(--control-hover-edge, var(--accent-light));
+  background-color: var(--control-hover-face, var(--accent-hover));
+}
+
+.app-button.app-button:where(:active),
+.mdc-button.mdc-button:where(:active) {
+  border-color: var(--control-hover-edge, var(--accent-light));
+  background-color: var(--control-pressed-face, var(--accent-selected));
+}
+
+/* The main action (:raised): filled with the accent. Its edge is its face, unless a
+   notice strip outlines it (--control-main-edge). */
+.app-button--main.app-button--main,
+.mdc-button--raised.mdc-button--raised,
+.mdc-button--unelevated.mdc-button--unelevated {
+  border-color: var(--control-main-edge, var(--control-main-face, var(--accent)));
+  background-color: var(--control-main-face, var(--accent));
+  color: var(--control-main-words, var(--ui-on-color));
+}
+
+.app-button--main.app-button--main:where(:hover, :active),
+.mdc-button--raised.mdc-button--raised:where(:hover, :active),
+.mdc-button--unelevated.mdc-button--unelevated:where(:hover, :active) {
+  border-color: var(--control-main-hover-edge, var(--control-main-hover-face, var(--accent-dark)));
+  background-color: var(--control-main-hover-face, var(--accent-dark));
+  color: var(--control-main-hover-words, var(--ui-on-color));
+}
+
+.app-button--text.app-button--text,
+.mdc-button:not(.mdc-button--raised, .mdc-button--unelevated, .mdc-button--outlined) {
+  border-color: transparent;
+  background-color: transparent;
+  color: var(--control-link-words, var(--accent-link));
+}
+
+.app-button--text.app-button--text:where(:hover),
+.mdc-button:not(.mdc-button--raised, .mdc-button--unelevated, .mdc-button--outlined):where(:hover) {
+  text-decoration: underline;
+}
+
+/* Disabled: gray, on any surface. After the colors above, so it wins their ties. */
+.app-button.app-button:where(:disabled),
+.mdc-button.mdc-button:where(:disabled) {
+  border-color: var(--control-disabled-border);
+  background-color: var(--control-disabled-face);
+  color: var(--control-disabled-text);
+}
+
+.app-button--text.app-button--text:where(:disabled),
+.mdc-button:not(.mdc-button--raised, .mdc-button--unelevated, .mdc-button--outlined):where(:disabled) {
+  border-color: transparent;
+  background-color: transparent;
+  color: var(--control-disabled-text);
+  text-decoration: none;
+}
+
+/* Icon buttons: a square as tall as the controls, the icon in the text color. One
+   class throughout, like the rule they replace, so an area's color still wins. */
+.app-icon-button,
+.mdc-icon-button {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: var(--control-height);
+  height: var(--control-height);
+  padding: 0;
+  overflow: hidden;
+  line-height: 1;
+  vertical-align: middle;
+  border: 0;
+  border-radius: 0;
+  background-color: transparent;
+  color: var(--control-words, var(--ui-text));
+  font-size: var(--icon-20);
+  text-decoration: none;
+  cursor: pointer;
+}
+
+/* The icon is the button's size: a rule that sizes an icon button sizes its icon. */
+:is(.app-icon-button, .mdc-icon-button) > .icon {
+  font-size: 100%;
+}
+
+.app-icon-button:where(:hover),
+.mdc-icon-button:where(:hover) {
+  background-color: var(--control-hover-face, var(--accent-hover));
+}
+
+.app-icon-button:where(:disabled),
+.mdc-icon-button.mdc-icon-button:where(:disabled) {
+  background-color: transparent;
+  color: var(--control-disabled-text);
+  cursor: default;
+}
+
+/* Keyboard focus: the focus outline, 2px, 2px out. */
+.app-button:where(:focus-visible),
+.mdc-button:where(:focus-visible),
+.app-icon-button:where(:focus-visible),
+.mdc-icon-button:where(:focus-visible) {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* Fields (mdc_text_field, mdc_text_field_tag) and selects (mdc_select): the label above
+   a box as tall as the other controls, with a 1px gray edge. Hover gives the edge the
+   accent's light shade. Focus and errors give a 2px edge: the border and a 1px outline
+   just inside it. */
+.app-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.app-field__label {
+  color: inherit;
+  font-size: var(--type-body);
+  font-weight: var(--type-regular);
+}
+
+.app-field__input,
+.app-field__select {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  height: var(--control-height);
+  margin: 0;
+  padding: 0 var(--space-2);
+  border: 1px solid var(--control-edge, var(--ui-control-border));
+  border-radius: 0;
+  background-color: var(--control-face, var(--ui-box));
+  color: var(--control-words, var(--ui-strong));
+  font-family: inherit;
+  font-size: var(--type-body);
+  font-weight: var(--type-regular);
+  line-height: normal;
+}
+
+.app-field__input::placeholder {
+  color: var(--ui-quiet);
+  opacity: 1;
+}
+
+/* Text areas: at least three lines, taller by their rows, and the reader can drag them taller. */
+.app-field__input--multiline {
+  height: auto;
+  min-height: calc(3lh + var(--space-2));
+  padding: var(--space-1) var(--space-2);
+  line-height: 1.4;
+  resize: vertical;
+}
+
+.app-field__input:where(:hover),
+.app-field__select:where(:hover) {
+  border-color: var(--control-hover-edge, var(--accent-light));
+}
+
+.app-field__input--error {
+  border-color: var(--field-error);
+  outline: 1px solid var(--field-error);
+  outline-offset: -2px;
+}
+
+/* After the error, so the edge still shows where the focus is. :focus counts here, so
+   the field's own edge beats base.css's focus outline (input:focus-visible). */
+.app-field__input:focus,
+.app-field__select:focus {
+  border-color: var(--control-focus-edge, var(--field-focus));
+  outline: 1px solid var(--control-focus-edge, var(--field-focus));
+  outline-offset: -2px;
+}
+
+.app-field__input:where(:disabled),
+.app-field__select:where(:disabled) {
+  border-color: var(--control-disabled-border);
+  background-color: var(--control-disabled-face);
+  color: var(--control-disabled-text);
+}
+
+/* Selects: the browser's own list, with the arrow drawn here as two triangles in the
+   text color (white on a colored surface, gray when disabled). The list keeps the
+   box and text colors, so it stays readable when the select is on a color. */
+.app-field__select {
+  --select-arrow: var(--control-words, var(--ui-text));
+  min-height: 0; /* application.css gives bare selects 2.5rem */
+  padding-right: var(--space-5);
+  appearance: none;
+  background-image:
+    linear-gradient(45deg, transparent 50%, var(--select-arrow) 50%),
+    linear-gradient(135deg, var(--select-arrow) 50%, transparent 50%);
+  background-position: right 17px center, right 12px center;
+  background-size: 5px 5px;
+  background-repeat: no-repeat;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+
+.app-field__select:where(:disabled) {
+  --select-arrow: var(--control-disabled-text);
+  cursor: default;
+}
+
+.app-field__select :is(option, optgroup) {
+  background-color: var(--ui-box);
+  color: var(--ui-text);
+}
+
+/* Menu selects (mdc_menu_select_tag): a select in a toolbar, with its label beside it. */
+.app-menu-select {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  max-width: 100%;
+  vertical-align: middle;
+}
+
+.app-menu-select__label {
+  font-weight: var(--type-regular);
+  white-space: nowrap;
+}
+
+.app-menu-select__select {
+  width: auto;
+}
+
+/* Compact fields (compact: true): a blank inside a sentence. */
+.app-field--compact {
+  display: inline-flex;
+  width: auto;
+  min-width: 6rem;
+  max-width: 100%;
+  vertical-align: middle;
+}
+
+.app-field--compact > .app-field__input {
+  width: auto;
+}
+
+/* Words before the input, inside its edge: the "$" before an amount. */
+.app-field__control {
+  position: relative;
+  display: block;
+}
+
+.app-field__affix {
+  position: absolute;
+  top: 50%;
+  left: var(--space-2);
+  color: var(--ui-quiet);
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+.app-field__control > .app-field__input {
+  padding-left: var(--space-4);
+}
+
+/* Checkbox, radio and switch rows (mdc_check_box, mdc_radio_button, mdc_switch): the
+   control, then its label, 8px apart. Labels take the surrounding text color, so they
+   read on colored surfaces too. */
+.app-check,
+.app-toggle {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--control-height);
+  color: inherit;
+}
+
+:is(.app-check, .app-toggle) + :is(.app-check, .app-toggle) {
+  margin-top: var(--space-1);
+}
+
+/* Checkboxes and radios: the input itself is the box, so a click on it works. The tick
+   and the dot are drawn with ::after: the tick with a border, so forced colors keep it. */
+.app-check__input {
+  appearance: none;
+  position: relative;
+  flex: none;
+  box-sizing: border-box;
+  width: var(--check-size);
+  height: var(--check-size);
+  margin: 0;
+  border: 1px solid var(--control-edge, var(--ui-text));
+  border-radius: 0;
+  background-color: var(--control-face, var(--ui-box));
+  cursor: pointer;
+}
+
+.app-check__input[type=radio] {
+  border-radius: 50%;
+}
+
+.app-check__input:where(:checked)::after {
+  content: "";
+  position: absolute;
+}
+
+.app-check__input[type=checkbox]:where(:checked)::after {
+  top: 0;
+  left: 0.1875rem;
+  box-sizing: border-box;
+  width: 0.25rem;
+  height: 0.5rem;
+  border: solid var(--control-words, var(--ui-strong));
+  border-width: 0 0.125rem 0.125rem 0;
+  transform: rotate(45deg);
+}
+
+.app-check__input[type=radio]:where(:checked)::after {
+  top: 0.125rem;
+  left: 0.125rem;
+  width: 0.4375rem;
+  height: 0.4375rem;
+  border-radius: 50%;
+  background-color: var(--control-words, var(--ui-strong));
+}
+
+.app-check__input:where(:hover) {
+  border-color: var(--control-hover-edge, var(--accent-light));
+}
+
+/* Switches (mdc_switch): the 50x20 box with a 2px edge, and a 12x20 thumb that sits over
+   the edge, drawn with a border so forced colors keep it. When on, the accent fills the
+   inside 2px in from the edge and 2px short of the thumb, and the thumb moves right. The
+   gap before the thumb keeps a white thumb apart from a white fill on colored surfaces. */
+.app-toggle__input {
+  appearance: none;
+  position: relative;
+  flex: none;
+  box-sizing: border-box;
+  width: var(--toggle-width);
+  height: var(--toggle-height);
+  margin: 0;
+  border: 0.125rem solid var(--control-edge, var(--ui-text));
+  border-radius: 0;
+  background-color: var(--control-face, var(--ui-box));
+  background-position: 0.125rem 0.125rem;
+  background-size: calc(100% - 0.875rem) calc(100% - 0.25rem);
+  background-repeat: no-repeat;
+  cursor: pointer;
+}
+
+.app-toggle__input::before {
+  content: "";
+  position: absolute;
+  top: -0.125rem;
+  left: -0.125rem;
+  box-sizing: border-box;
+  width: 0.75rem;
+  height: var(--toggle-height);
+  border: 0.375rem solid var(--control-words, var(--ui-strong));
+}
+
+.app-toggle__input:where(:checked) {
+  --toggle-fill: var(--control-main-face, var(--accent));
+  background-image: linear-gradient(var(--toggle-fill), var(--toggle-fill));
+}
+
+.app-toggle__input:where(:checked)::before {
+  left: auto;
+  right: -0.125rem;
+}
+
+/* "On" or "Off" beside the switch, from :checked. Hidden from screen readers, since the
+   switch says its own state. */
+.app-toggle__state {
+  min-width: 1.375rem;
+}
+
+.app-toggle__input:checked + .app-toggle__state .app-toggle__off,
+.app-toggle__input:not(:checked) + .app-toggle__state .app-toggle__on {
+  display: none;
+}
+
+/* Disabled checks and switches: the gray edge and face. Their words go to the hint gray,
+   not the disabled gray, so a locked setting (a reading tool set by a plan) still reads. */
+:is(.app-check__input, .app-toggle__input):where(:disabled) {
+  border-color: var(--control-disabled-border);
+  background-color: var(--control-disabled-face);
+  cursor: default;
+}
+
+.app-check__input[type=checkbox]:where(:disabled)::after {
+  border-color: var(--control-disabled-text);
+}
+
+.app-check__input[type=radio]:where(:disabled)::after {
+  background-color: var(--control-disabled-text);
+}
+
+.app-toggle__input:where(:disabled) {
+  --toggle-fill: var(--control-disabled-border);
+}
+
+.app-toggle__input:where(:disabled)::before {
+  border-color: var(--control-disabled-text);
+}
+
+:is(.app-check__input, .app-toggle__input):where(:disabled) ~ :is(label, .app-toggle__state) {
+  color: var(--ui-quiet);
+}
+
+/* Fields one after another in a form, and fields next to checkbox or switch rows. */
+.app-field:not(.app-field--compact) + .app-field:not(.app-field--compact),
+:is(.app-check, .app-toggle) + .app-field:not(.app-field--compact),
+.app-field:not(.app-field--compact) + :is(.app-check, .app-toggle) {
+  margin-top: var(--space-3);
+}
+
+/* Tables (mdc_data_table prints .app-table; views that write MDC's table by hand keep
+   .mdc-data-table, and a few have only .mdc-data-table__table, with no box around it).
+   Rows and cells keep whatever classes the view writes, so these name
+   the elements. MDC sets its cells at 0,1,0, so these win at 0,1,1, and an area rule that
+   names a cell class (0,2,0) still wins over them. Only MDC's row hover is heavier
+   (0,3,0), so the fills below copy its :not() to win. */
+:is(.app-table, .mdc-data-table) {
+  position: relative; /* clips visually hidden text instead of widening the page */
+  box-sizing: border-box;
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  border: 0;
+  background: transparent;
+}
+
+.app-table {
+  overflow-x: auto;
+}
+
+:is(.app-table > table, .mdc-data-table__table) {
+  min-width: 100%;
+  border: 0;
+  border-spacing: 0;
+  white-space: nowrap;
+  table-layout: fixed;
+}
+
+:is(.app-table, .mdc-data-table, .mdc-data-table__table) tr {
+  height: 2rem;
+  background-color: transparent;
+}
+
+:is(.app-table, .mdc-data-table, .mdc-data-table__table) :is(th, td) {
+  padding: var(--space-1) var(--space-2);
+  border-bottom: 1px solid var(--ui-line);
+  background-color: transparent;
+  color: var(--ui-text);
+  font-size: var(--type-body);
+  font-weight: var(--type-regular);
+  letter-spacing: normal;
+}
+
+:is(.app-table, .mdc-data-table, .mdc-data-table__table) thead th {
+  color: var(--ui-quiet);
+  font-size: var(--type-small);
+}
+
+:is(.app-table, .mdc-data-table, .mdc-data-table__table) tbody tr:last-child > :is(th, td) {
+  border-bottom: 0;
+}
+
+:is(.app-table, .mdc-data-table, .mdc-data-table__table) tbody tr:hover:not(.mdc-data-table__row--selected) {
+  background-color: transparent;
+}
+
+/* Rows that do something fill on hover; a ticked row stays filled. A switch is a
+   setting, not a choice of rows, so it doesn't count. */
+:is(.app-table, .mdc-data-table, .mdc-data-table__table) tbody tr:has(a, button, input, select):hover:not(.mdc-data-table__row--selected) {
+  background-color: var(--accent-hover);
+}
+
+:is(.app-table, .mdc-data-table, .mdc-data-table__table) tbody tr:has(input[type="checkbox"]:not([role="switch"]):checked) {
+  background-color: var(--accent-selected);
+}
+
+/* Words on the fills are --ui-text or --ui-strong: links, hints and chip colors
+   fall under 4.5:1 there. Links keep an underline, so they still read as links. */
+:is(.app-table, .mdc-data-table, .mdc-data-table__table) tbody tr:has(a, button, input, select):hover:not(.mdc-data-table__row--selected),
+:is(.app-table, .mdc-data-table, .mdc-data-table__table) tbody tr:has(input[type="checkbox"]:not([role="switch"]):checked) {
+  --accent-link: var(--ui-strong);
+  --ui-quiet: var(--ui-text);
+  --app-secondary-text: var(--ui-text); /* .app-muted: worked out at the root, so set again */
+}
+
+:is(.app-table, .mdc-data-table, .mdc-data-table__table) tbody tr:has(a, button, input, select):hover:not(.mdc-data-table__row--selected) a,
+:is(.app-table, .mdc-data-table, .mdc-data-table__table) tbody tr:has(input[type="checkbox"]:not([role="switch"]):checked) a {
+  text-decoration-line: underline;
+}
+
+:is(.app-table, .mdc-data-table, .mdc-data-table__table) tbody tr:has(a, button, input, select):hover:not(.mdc-data-table__row--selected) .app-chip,
+:is(.app-table, .mdc-data-table, .mdc-data-table__table) tbody tr:has(input[type="checkbox"]:not([role="switch"]):checked) .app-chip {
+  color: var(--ui-text);
+}
+
+/* Lists: only views write MDC's list markup (and the hub helpers, whose look is step 5's).
+   A line between items, the main line strong and the second quiet, a fill on links. The
+   hub and equipment menus keep their own look, current item included, so every rule
+   here skips them; the :where() keeps each at the weight it would have without it. */
+.app-list,
+.mdc-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+:where(.app-list, .mdc-list:not(.admin-hub-sidebar .mdc-list)) > :where(li, .app-hub-item, .mdc-list-item):not(:last-child) {
+  border-bottom: 1px solid var(--ui-line);
+}
+
+.app-list .app-hub-item__primary,
+.mdc-list:where(:not(.admin-hub-sidebar .mdc-list)) .mdc-list-item__primary-text {
+  color: var(--ui-strong);
+}
+
+.app-list .app-hub-item__secondary,
+.mdc-list:where(:not(.admin-hub-sidebar .mdc-list)) .mdc-list-item__secondary-text {
+  color: var(--ui-quiet);
+}
+
+.mdc-list:where(:not(.admin-hub-sidebar .mdc-list)) [class*="__ripple"] {
+  display: none;
+}
+
+.app-list :is(a, button).app-hub-item:hover,
+.mdc-list:where(:not(.admin-hub-sidebar .mdc-list)) :is(a, button).mdc-list-item:hover {
+  background-color: var(--accent-hover);
+}
+
+.app-hub-item:focus-visible,
+.mdc-list-item:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+.app-table__scroll {
+  overflow-x: auto;
+}
+
+.app-table__cell--numeric {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Chips: a 22px tag of words with a thin line in their own color, and no fill. Each
+   chip's modifier sets only its color, a -text token that switches by itself on dark
+   pages. The words carry the state, so a chip written by hand with an icon hides it. */
+.app-chip {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  height: 1.375rem;
+  padding: 0 var(--space-2);
+  border: 1px solid currentColor;
+  border-radius: 0;
+  background: transparent;
+  color: var(--ui-text);
+  font-size: var(--type-small);
+  font-weight: var(--type-regular);
+}
+
+.app-chip > .icon {
+  display: none;
+}
+
+/* The chosen one of a pair of chips ("My students" or "All students") is bold, so the
+   choice doesn't rest on color alone. Links mark it with aria-current, buttons with
+   aria-pressed. */
+.app-chip:is([aria-current], [aria-pressed="true"]) {
+  font-weight: var(--type-semibold);
+}
+
+/* Chips on a colored surface, or on Live's colored tiles (not Offline's outline), are white: their state colors
+   are made for the page and boxes. A chip in a dialog or callout there is on a white box,
+   so it keeps its color. This outweighs the areas' modifiers (0,2,0). */
+:is(.frame-bar, .app-card--solid, .app-stat, .read-aloud-bar, .kiosk-card,
+  .video-player__controls, .video-player__resume, .quiz-band, .home-celebration, .family-student--open,
+  .family-course, .live-card:not(.live-card--offline)) .app-chip:not(:is(dialog, .frame-callout) .app-chip) {
+  color: var(--ui-on-color);
+}
+
+/* Row menus (row_menu, row_menu.js): a <details> whose "…" button opens a flat white
+   list of words under it. The button is 48px wide, a tablet target, and as tall as a
+   control, so it sits in a 32px row. On a colored surface its words turn white, like
+   the other controls. */
+.row-menu {
+  position: relative;
+}
+
+.row-menu__button {
+  display: inline-grid;
+  place-items: center;
+  box-sizing: border-box;
+  width: 3rem;
+  height: var(--control-height);
+  padding: 0;
+  border-radius: 0;
+  color: var(--control-words, var(--ui-text));
+  font-size: var(--type-body);
+  line-height: 1;
+  list-style: none;
+  cursor: pointer;
+}
+
+.row-menu__button::-webkit-details-marker {
+  display: none;
+}
+
+.row-menu__button:where(:hover),
+.row-menu:where([open]) > .row-menu__button {
+  background-color: var(--control-hover-face, var(--accent-hover));
+}
+
+.row-menu__button:where(:focus-visible) {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.row-menu__list {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  z-index: 5;
+  box-sizing: border-box;
+  min-width: 12rem;
+  max-width: calc(100vw - 2rem);
+  margin: 0;
+  padding: var(--space-1) 0;
+  border: 1px solid var(--ui-box-border);
+  border-radius: 0;
+  background-color: var(--ui-box);
+  box-shadow: var(--ui-callout-shadow);
+  color: var(--ui-text);
+  list-style: none;
+}
+
+.row-menu__list > li[role="separator"] {
+  height: 0;
+  margin: var(--space-1) 0;
+  border-top: 1px solid var(--ui-line);
+}
+
+.row-menu__form {
+  display: block;
+  margin: 0;
+}
+
+.row-menu__item {
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: var(--control-height);
+  padding: var(--space-1) var(--space-3);
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--ui-text);
+  font: inherit;
+  font-size: var(--type-body);
+  font-weight: var(--type-regular);
+  text-align: left;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.row-menu__item:where(:hover, :focus-visible) {
+  background-color: var(--accent-hover);
+}
+
+.row-menu__item:where(:focus-visible) {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+.row-menu__item--danger {
+  color: var(--ui-red-text);
+}
+
+/* Notice strips (app_notice): a solid strip of words, the same in every mode. A strip
+   acts like a colored surface: its buttons are outlined in its word color with a
+   transparent face, and the text tokens turn to its word color, so links, hints,
+   lists, headings and the focus outline inside take it with no rule per child.
+   Error boxes not yet made with app_notice (.form-errors) are error strips. */
+.app-notice {
+  display: flex;
+  flex-direction: column;
+  padding: var(--space-3);
+  border-radius: 0;
+  background: var(--app-notice-surface);
+  color: var(--app-notice-text);
+  outline: 1px solid transparent; /* forced colors paints it, so the strip keeps an edge */
+  outline-offset: -1px;
+}
+
+/* display: flex above would otherwise show a strip that is hidden (the tutor panel's error
+   strip, and strips waiting to grow open). */
+.app-notice[hidden] {
+  display: none;
+}
+
+.app-notice--info {
+  --app-notice-surface: var(--app-notice-info-surface);
+  --app-notice-text: var(--app-notice-info-text);
+}
+
+.app-notice--success {
+  --app-notice-surface: var(--app-notice-success-surface);
+  --app-notice-text: var(--app-notice-success-text);
+}
+
+.app-notice--warning {
+  --app-notice-surface: var(--app-notice-warning-surface);
+  --app-notice-text: var(--app-notice-warning-text);
+  --app-notice-fill: var(--ui-ink-fill);
+}
+
+.app-notice--error,
+.form-errors:not(.app-notice) {
+  --app-notice-surface: var(--app-notice-error-surface);
+  --app-notice-text: var(--app-notice-error-text);
+}
+
+:is(.app-notice, .form-errors) {
+  --ui-text: var(--app-notice-text);
+  --ui-strong: var(--app-notice-text);
+  --ui-quiet: var(--app-notice-text);
+  --app-secondary-text: var(--app-notice-text); /* .app-muted: worked out at the root, so set again */
+  --accent-link: var(--app-notice-text);
+  --accent-text: var(--app-notice-text);
+  --focus: var(--app-notice-text);
+  --control-edge: var(--app-notice-text);
+  --control-face: transparent;
+  --control-words: var(--app-notice-text);
+  --control-hover-edge: var(--app-notice-text);
+  --control-hover-face: var(--app-notice-fill, var(--ui-on-color-fill));
+  --control-pressed-face: var(--app-notice-fill, var(--ui-on-color-fill));
+  --control-link-words: var(--app-notice-text);
+  --control-main-edge: var(--app-notice-text);
+  --control-main-face: transparent;
+  --control-main-words: var(--app-notice-text);
+  --control-main-hover-edge: var(--app-notice-text);
+  --control-main-hover-face: var(--app-notice-fill, var(--ui-on-color-fill));
+  --control-main-hover-words: var(--app-notice-text);
+  --control-focus-edge: var(--app-notice-text);
+}
+
+.app-notice__body {
+  min-width: 0;
+}
+
+.app-notice a,
+.form-errors a {
+  color: inherit;
+  text-decoration-line: underline;
+}
+
+.app-notice__body :is(h1, h2, h3, h4, ul, ol, li) {
+  color: inherit;
+}
+
+.app-notice__body > :first-child {
+  margin-top: 0;
+}
+
+.app-notice__body > :last-child {
+  margin-bottom: 0;
+}
+
+/* Progress bars (<progress>, and .app-progress with a span as wide as the share done):
+   5px, the done part in --progress-fill on a --progress-track track. Both tokens follow
+   the course color, dark mode and colored surfaces. Area rules set widths only. The
+   WebKit and Mozilla parts stay in separate rules: one unknown part drops the rule. */
+progress {
+  appearance: none;
+  width: 100%;
+  max-width: 24rem;
+  height: 0.3125rem;
+  border: 0;
+  border-radius: 0;
+  background: var(--progress-track);
+}
+
+progress::-webkit-progress-bar {
+  background: var(--progress-track);
+}
+
+progress::-webkit-progress-value {
+  background: var(--progress-fill);
+}
+
+progress::-moz-progress-bar {
+  background: var(--progress-fill);
+}
+
+.app-progress {
+  display: block;
+  width: 7rem;
+  height: 0.3125rem;
+  margin-bottom: var(--space-1);
+  overflow: hidden;
+  background: var(--progress-track);
+}
+
+.app-progress > span {
+  display: block;
+  height: 100%;
+  background: var(--progress-fill);
+}
+
+/* The flying dots (L24Loading.indicator): five dots fly in from the left, glide through
+   the middle and leave on the right, one after another. "Loading…" is hidden from sight
+   but read out. The inline set (an AI status line) is smaller and decorative. */
+.app-dots {
+  position: relative;
+  display: block;
+  width: 3rem;
+  height: 4px;
+  margin: var(--space-6) auto;
+  overflow: hidden;
+}
+
+.app-dots--inline {
+  display: inline-block;
+  width: 1.5rem;
+  height: 3px;
+  margin: 0;
+  vertical-align: middle;
+}
+
+.app-dots__dot {
+  position: absolute;
+  top: 0;
+  left: -0.5rem;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--progress-fill);
+  animation: app-dots-fly 3.5s infinite;
+}
+
+.app-dots--inline .app-dots__dot {
+  width: 3px;
+  height: 3px;
+}
+
+.app-dots__dot:nth-child(2) { animation-delay: 0.2s; }
+.app-dots__dot:nth-child(3) { animation-delay: 0.4s; }
+.app-dots__dot:nth-child(4) { animation-delay: 0.6s; }
+.app-dots__dot:nth-child(5) { animation-delay: 0.8s; }
+
+.app-dots__label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  clip-path: inset(50%);
+}
+
+/* The curves are --motion-ease-enter and --motion-ease-exit, written out: Chrome reads a
+   keyframe's easing when it reads the rule, so var() isn't safe here. */
+@keyframes app-dots-fly {
+  0% {
+    left: -0.5rem;
+    animation-timing-function: cubic-bezier(0.1, 0.9, 0.2, 1);
+  }
+
+  12% {
+    left: 20%;
+    animation-timing-function: linear;
+  }
+
+  32% {
+    left: 80%;
+    animation-timing-function: cubic-bezier(0.7, 0, 1, 0.5);
+  }
+
+  44%,
+  100% {
+    left: 100%;
+  }
+}
+
+/* Reduced motion (the system setting, or the reading tool): no dots, and the loader is
+   the word "Loading…". */
+@media (prefers-reduced-motion: reduce) {
+  .app-dots {
+    width: auto;
+    height: auto;
+    overflow: visible;
+  }
+
+  .app-dots__dot,
+  .app-dots--inline {
+    display: none;
+  }
+
+  .app-dots__label {
+    position: static;
+    width: auto;
+    height: auto;
+    overflow: visible;
+    clip: auto;
+    white-space: normal;
+    clip-path: none;
+    color: var(--ui-quiet);
+  }
+}
+
+body.a11y-reduced-motion .app-dots {
+  width: auto;
+  height: auto;
+  overflow: visible;
+}
+
+body.a11y-reduced-motion :is(.app-dots__dot, .app-dots--inline) {
+  display: none;
+}
+
+body.a11y-reduced-motion .app-dots__label {
+  position: static;
+  width: auto;
+  height: auto;
+  overflow: visible;
+  clip: auto;
+  white-space: normal;
+  clip-path: none;
+  color: var(--ui-quiet);
+}
+
+/* Pivots (shared/_tabs): lowercase links in light type on the page, the current one in the
+   strongest gray. 28px when the row fits; tabs.js adds --small (19px) when it doesn't, and
+   then the row scrolls sideways with the current pivot in the middle. The row's padding keeps
+   focus outlines from being cut off, and its negative margin keeps the words in line. */
+.app-pivots {
+  position: relative;
+  display: flex;
+  gap: var(--space-4);
+  margin: 0 calc(var(--space-1) * -1) var(--space-3);
+  padding: var(--space-1);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+@media (pointer: fine) {
+  .app-pivots {
+    scrollbar-width: thin;
+  }
+}
+
+/* The spec's 20px falls between the spacing tokens; 16px is the nearest below it. */
+.app-pivots--small {
+  gap: var(--space-3);
+}
+
+.app-pivot {
+  flex: none;
+  color: var(--ui-pivot-off);
+  font-size: var(--type-pivot);
+  font-weight: var(--type-light);
+  text-decoration: none;
+  text-transform: lowercase;
+  white-space: nowrap;
+}
+
+.app-pivots--small .app-pivot {
+  font-size: var(--type-pivot-small);
+}
+
+.app-pivot:hover {
+  color: var(--ui-text);
+}
+
+.app-pivot[aria-current="page"] {
+  color: var(--ui-strong);
+}
+
+/* Toasts (toasts.js, and the layout's flash messages): words on the school color, 8px
+   under the bar and 16px from the right, alerts in red with an icon. On phones they float
+   8px from each side. They stack in the order they came, alerts first. The holder lets
+   clicks through; only the toasts take them. */
+.app-toasts {
+  position: fixed;
+  top: calc(var(--frame-bar-height) + var(--space-2));
+  right: var(--space-3);
+  z-index: 50;
+  display: grid;
+  gap: var(--space-2);
+  width: min(var(--toast-width), calc(100vw - 2 * var(--space-3)));
+  pointer-events: none;
+}
+
+@media (max-width: 599px) {
+  .app-toasts {
+    right: var(--space-2);
+    left: var(--space-2);
+    width: auto;
+  }
+}
+
+.app-toast {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--control-height);
+  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-3);
+  background: var(--school-color);
+  color: var(--ui-on-color);
+  box-shadow: var(--ui-callout-shadow);
+  pointer-events: auto;
+}
+
+.app-toast--alert {
+  background: var(--ui-red);
+}
+
+/* Red notices would look like alerts, so a red school's are near black, and a custom color nearest red's too. */
+.school-color--red .app-toast--notice,
+[data-school-color-near="red"] .app-toast--notice {
+  background: var(--ui-ink);
+}
+
+.dark-mode.school-color--red .app-toast--notice,
+.dark-mode[data-school-color-near="red"] .app-toast--notice {
+  border: 1px solid var(--ui-box-border);
+  background: var(--ui-box);
+}
+
+.app-toast__icon {
+  flex: none;
+  font-size: var(--icon-20);
+}
+
+.app-toast__words {
+  flex: 1;
+  margin: 0;
+  font-size: var(--type-subheading);
+  font-weight: var(--type-regular);
+  overflow-wrap: anywhere;
+}
+
+.app-toast__action,
+.app-toast__close {
+  flex: none;
+}
+
+@media print {
+  .app-toasts {
+    display: none;
+  }
+}
+
+/* Forced colors (a contrast theme in the system settings). The browser drops background
+   images and repaints backgrounds there, which would lose the select's arrow, a checked
+   switch's fill, a radio's dot, a bar's done part and the dots. These opt out and use
+   the system colors. */
+@media (forced-colors: active) {
+  .app-field__select,
+  .app-check__input,
+  .app-toggle__input,
+  progress,
+  .app-progress,
+  .app-progress > span,
+  .app-dots__dot {
+    forced-color-adjust: none;
+  }
+
+  progress,
+  .app-progress {
+    --progress-fill: Highlight;
+    --progress-track: GrayText;
+  }
+
+  .app-dots__dot {
+    background: CanvasText;
+  }
+
+  .app-field__select {
+    --select-arrow: FieldText;
+    border-color: FieldText;
+    background-color: Field;
+    color: FieldText;
+  }
+
+  .app-field__select :is(option, optgroup) {
+    background-color: Field;
+    color: FieldText;
+  }
+
+  .app-check__input,
+  .app-toggle__input {
+    border-color: CanvasText;
+    background-color: Canvas;
+  }
+
+  .app-check__input[type=checkbox]:checked::after,
+  .app-toggle__input::before {
+    border-color: CanvasText;
+  }
+
+  .app-check__input[type=radio]:checked::after {
+    background-color: CanvasText;
+  }
+
+  .app-toggle__input:checked {
+    --toggle-fill: Highlight;
+  }
+
+  :is(.app-field__select, .app-check__input, .app-toggle__input):focus-visible,
+  .app-field__select:focus {
+    border-color: Highlight;
+    outline-color: Highlight;
+  }
+
+  :is(.app-field__select, .app-check__input, .app-toggle__input):disabled {
+    --select-arrow: GrayText;
+    border-color: GrayText;
+    color: GrayText;
+  }
+
+  .app-check__input[type=checkbox]:checked:disabled::after,
+  .app-toggle__input:disabled::before {
+    border-color: GrayText;
+  }
+
+  .app-check__input[type=radio]:checked:disabled::after {
+    background-color: GrayText;
+  }
+
+  .app-toggle__input:checked:disabled {
+    --toggle-fill: GrayText;
+  }
+}
+
+/* The people picker (people_picker helper, people_picker.js; design step 6d): a box like the text field holding
+   the chips and the field, with the matches in a flat list under it. Chips have the selected fill; the match
+   the arrow keys are on has it too, with the focus edge, so it doesn't rely on the fill alone. */
+.frame .people-picker {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.frame .people-picker__control {
+  position: relative;
+}
+
+.frame .people-picker__box {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
+  box-sizing: border-box;
+  min-height: var(--control-height);
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--control-edge, var(--ui-control-border));
+  background-color: var(--control-face, var(--ui-box));
+  cursor: text;
+}
+
+.frame .people-picker__box:hover {
+  border-color: var(--control-hover-edge, var(--accent-light));
+}
+
+.frame .people-picker__box:has(.people-picker__field[aria-invalid="true"]) {
+  border-color: var(--field-error);
+  outline: 1px solid var(--field-error);
+  outline-offset: -2px;
+}
+
+.frame .people-picker__box:focus-within {
+  border-color: var(--control-focus-edge, var(--field-focus));
+  outline: 1px solid var(--control-focus-edge, var(--field-focus));
+  outline-offset: -2px;
+}
+
+.frame .people-picker__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.frame .people-picker__chips:empty {
+  display: none;
+}
+
+.frame .people-picker__chip {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  padding: 0 0 0 var(--space-2);
+  background-color: var(--accent-selected);
+  color: var(--ui-text);
+  font-size: var(--type-body);
+}
+
+.frame .people-picker__chip-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.frame .people-picker__remove {
+  display: inline-grid;
+  place-items: center;
+  min-width: 1.5rem;
+  min-height: 1.5rem;
+  margin: 0;
+  padding: 0 var(--space-1);
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.frame .people-picker__remove:hover {
+  background-color: var(--accent-hover);
+}
+
+.frame .people-picker__field {
+  flex: 1 1 8rem;
+  min-width: 0;
+  height: calc(var(--control-height) - var(--space-2) - 2px);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--control-words, var(--ui-strong));
+  font-family: inherit;
+  font-size: var(--type-body);
+}
+
+/* The box shows where the focus is. */
+.frame .people-picker__field:focus-visible {
+  outline: none;
+}
+
+.frame .people-picker__list {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  left: 0;
+  z-index: 5;
+  box-sizing: border-box;
+  max-height: 18rem;
+  margin: 0;
+  padding: var(--space-1) 0;
+  overflow-y: auto;
+  border: 1px solid var(--ui-box-border);
+  background-color: var(--ui-box);
+  box-shadow: var(--ui-callout-shadow);
+  color: var(--ui-text);
+  list-style: none;
+}
+
+.frame .people-picker__list > [role="option"] {
+  padding: var(--space-1) var(--space-2);
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.frame .people-picker__list > [role="option"]:hover {
+  background-color: var(--accent-hover);
+}
+
+.frame .people-picker__list > [role="option"][aria-selected="true"] {
+  --ui-quiet: var(--ui-text);
+  background-color: var(--accent-selected);
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+.frame .people-picker__detail {
+  color: var(--ui-quiet);
+}
+
+.frame .people-picker__error,
+.frame .people-picker__limit {
+  margin: 0;
+  color: var(--field-error);
+}
+
+/* High contrast: the chips' fill is black too, so each gets an edge. */
+body.a11y-contrast.frame .people-picker__chip {
+  border: 1px solid var(--a11y-contrast-fg);
+}

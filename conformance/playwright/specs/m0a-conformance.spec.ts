@@ -18,7 +18,7 @@ const STUDENT_B = { name: 'Patel, Devon', school: 'Birchwood Middle School', sis
 
 const BLUR_COOKIE = 'hydrogen_privacy_blur';
 
-test('renders B3-C desktop shell with zero WCAG 2.1 AA violations and zero banned trademarks', async ({ browser }) => {
+test('renders the desktop shell with zero WCAG 2.1 AA violations and zero banned trademarks', async ({ browser }) => {
   const context = await districtContext(browser, DISTRICT_A, { viewport: { width: 1280, height: 800 } });
   const page = await context.newPage();
   await signInBrowser(page, 'admin@a.test');
@@ -30,7 +30,7 @@ test('renders B3-C desktop shell with zero WCAG 2.1 AA violations and zero banne
   expect(headers['cache-control']).toBe('private, no-store');
   expect(headers['vary']).toContain('Cookie');
 
-  // The workstation: command bar, folder tabs, record tree, sheet, action rail.
+  // The workstation in the design system's frame: the bar, quick launch (modules), record sections, sheet, actions.
   await expect(page.locator('[data-b3c-shell]')).toBeVisible();
   await expect(page.locator('header')).toBeVisible();
   await expect(page.locator('[data-b3c-tabstrip]')).toBeVisible();
@@ -44,11 +44,21 @@ test('renders B3-C desktop shell with zero WCAG 2.1 AA violations and zero banne
 
   // Nothing the product prints names another product: the page text, its markup, and what it loads.
   const printed = [await page.locator('body').innerText(), await page.content()];
-  for (const asset of ['/css/b3c.css', '/js/hydrogen_shell.js']) {
+  const assets = ['/css/b3c.css', '/js/hydrogen_shell.js'];
+  for (const asset of assets) {
     const assetResponse = await context.request.get(asset);
     expect(assetResponse.status(), asset).toBe(200);
-    printed.push(await assetResponse.text());
+    const body = await assetResponse.text();
+    printed.push(body);
+    // b3c.css imports the design system's stylesheets: scan each of those too, so none slips past.
+    for (const m of body.matchAll(/@import url\("([^"]+)"\)/g)) {
+      const imported = new URL(m[1], new URL(asset, BASE_URL)).pathname;
+      const importedResponse = await context.request.get(imported);
+      expect(importedResponse.status(), imported).toBe(200);
+      printed.push(await importedResponse.text());
+    }
   }
+  expect(printed.length, 'the scan reached the imported design stylesheets').toBeGreaterThan(10);
   const text = printed.join('\n').toLowerCase();
   for (const word of BANNED_WORDS) {
     expect(text, `banned word "${word}"`).not.toContain(word.toLowerCase());

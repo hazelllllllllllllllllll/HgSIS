@@ -100,51 +100,55 @@ class CopyHygieneTest {
     }
 
     @Test
-    void stylesheetEnforcesB3cTypographyMobileCollapseAndZeroExternalUrls() throws IOException {
+    void stylesheetCarriesTheDesignTypeMobileLayoutAndNoExternalUrls() throws IOException {
         String css = Files.readString(Path.of("src/main/resources/static/css/county_hub.css"));
 
-        assertThat(css).contains("font-family: Tahoma, Geneva, Verdana, sans-serif;");
+        // The Rails SIS's type, served from this origin with its licence.
+        assertThat(css).contains("--type-family: \"Selawik\", \"Segoe UI\", sans-serif;");
+        for (String weight : List.of("300", "400", "600")) {
+            assertThat(css).contains("url(\"fonts/selawik-" + weight + ".woff2\")");
+            assertThat(Path.of("src/main/resources/static/css/fonts/selawik-" + weight + ".woff2")).isRegularFile();
+        }
+        assertThat(Files.readString(Path.of("src/main/resources/static/css/fonts/Selawik-LICENSE.txt")))
+                .contains("SIL Open Font License, Version 1.1");
         assertThat(css).contains("font-variant-numeric: tabular-nums");
-        assertThat(css).contains("background: var(--b3c-brand-top);");
-        assertThat(css).contains("border-radius: 0;");
+        assertThat(css).contains("background: var(--school-color);");
+        assertThat(css).contains("border-radius: 0;").doesNotContain("border-radius: 2").doesNotContain("border-radius: 4");
         assertThat(css).contains(":focus-visible");
-        assertThat(css).contains("@media (max-width: 767px)");
+        assertThat(css).contains("@media (max-width: 599px)");
         assertThat(css).contains("min-height: 44px");
         assertThat(css).contains("min-width: 0").contains("minmax(0, 1fr)");
-        assertThat(css).doesNotContain("http://").doesNotContain("https://").doesNotContain("@import");
+        assertThat(css).doesNotContain("http://").doesNotContain("https://").doesNotContain("@import").doesNotContain("url(\"/");
     }
 
     @Test
     void everyTextColourPairInCountyStylesheetMeetsWcagAa() throws IOException {
-        String css = Files.readString(Path.of("src/main/resources/static/css/county_hub.css"));
-        Map<String, String> palette = new HashMap<>();
-        Matcher token = Pattern.compile("--(b3c-[a-z0-9-]+):\\s*(#[0-9a-fA-F]{6})\\s*;").matcher(css);
-        while (token.find()) {
-            palette.put(token.group(1), token.group(2));
-        }
+        Map<String, String> palette = tokens(Files.readString(Path.of("src/main/resources/static/css/county_hub.css")));
+        // A rename that leaves the regex matching nothing must fail here, not pass with nothing checked.
+        assertThat(palette).as("--ui-* tokens in county_hub.css").hasSizeGreaterThanOrEqualTo(20);
 
         List<String[]> pairs = List.of(
-                new String[] {"b3c-on-brand", "b3c-brand-top"},
-                new String[] {"b3c-on-brand", "b3c-brand-bottom"},
-                new String[] {"b3c-on-brand", "b3c-brand-deep"},
-                new String[] {"b3c-on-brand-soft", "b3c-brand-deep"},
-                new String[] {"b3c-on-brand-soft", "b3c-brand-bottom"},
-                new String[] {"b3c-ink", "b3c-surface"},
-                new String[] {"b3c-ink", "b3c-surface-cool"},
-                new String[] {"b3c-ink", "b3c-surface-head"},
-                new String[] {"b3c-ink", "b3c-surface-zebra"},
-                new String[] {"b3c-ink-muted", "b3c-surface"},
-                new String[] {"b3c-ink-muted", "b3c-surface-cool"},
-                new String[] {"b3c-ink-muted", "b3c-surface-head"},
-                new String[] {"b3c-ink-muted", "b3c-surface-table-head"},
-                new String[] {"b3c-brand-ink", "b3c-brand-tint"},
-                new String[] {"b3c-brand-ink", "b3c-surface"},
-                new String[] {"b3c-link", "b3c-surface-cool"},
-                new String[] {"b3c-link", "b3c-surface"},
-                new String[] {"b3c-flag-ink", "b3c-flag-bg"},
-                new String[] {"b3c-alert-ink", "b3c-alert-bg"},
-                new String[] {"b3c-warn-ink", "b3c-warn-bg"},
-                new String[] {"b3c-info-ink", "b3c-info-bg"});
+                new String[] {"ui-on-color", "ui-blue"}, // the bar, the county total tiles, the main button
+                new String[] {"ui-on-color", "ui-blue-dark"},
+                new String[] {"ui-text", "ui-page"},
+                new String[] {"ui-strong", "ui-page"},
+                new String[] {"ui-quiet", "ui-page"},
+                new String[] {"ui-text", "ui-page-alt"}, // quick launch
+                new String[] {"ui-quiet", "ui-page-alt"},
+                new String[] {"ui-strong", "ui-page-alt"},
+                new String[] {"ui-blue", "ui-page"}, // links
+                new String[] {"ui-blue", "ui-page-alt"},
+                new String[] {"ui-blue-dark", "ui-page"}, // info chips
+                new String[] {"ui-blue-dark", "ui-blue-tint"},
+                new String[] {"ui-red-dark", "ui-red-tint"}, // critical chips
+                new String[] {"ui-orange-dark", "ui-orange-tint"}, // warning chips
+                new String[] {"ui-green-dark", "ui-green-tint"},
+                new String[] {"ui-text", "ui-box"},
+                new String[] {"ui-quiet", "ui-box"},
+                new String[] {"ui-on-color", "ui-red"},
+                new String[] {"ui-on-color", "ui-green"},
+                new String[] {"ui-strong", "ui-box"},
+                new String[] {"ui-text", "ui-control-face"});
 
         for (String[] pair : pairs) {
             assertThat(palette).as("palette defines %s and %s", pair[0], pair[1]).containsKeys(pair[0], pair[1]);
@@ -154,10 +158,32 @@ class CopyHygieneTest {
         }
 
         assertThat(palette)
-                .containsEntry("b3c-brand-top", "#0067b8")
-                .containsEntry("b3c-brand-bottom", "#005091")
-                .containsEntry("b3c-ink", "#111827")
-                .containsEntry("b3c-brand-ink", "#004c8c");
+                .containsEntry("ui-blue", "#0072c6")
+                .containsEntry("ui-text", "#444444")
+                .containsEntry("ui-strong", "#262626")
+                .containsEntry("ui-quiet", "#666666");
+    }
+
+    @Test
+    void theHubsTokensMatchHydrogenWebsDesignTokens() throws IOException {
+        // The hub carries its own copy so the stripped build needs nothing from hydrogen-web; it must not drift.
+        Map<String, String> hub = tokens(Files.readString(Path.of("src/main/resources/static/css/county_hub.css")));
+        Map<String, String> web = tokens(Files.readString(Path.of("../hydrogen-web/src/main/resources/static/css/ui/tokens.css")));
+        assertThat(hub).isNotEmpty();
+        for (Map.Entry<String, String> entry : hub.entrySet()) {
+            assertThat(web).as("hydrogen-web defines %s", entry.getKey()).containsKey(entry.getKey());
+            assertThat(entry.getValue()).as(entry.getKey()).isEqualTo(web.get(entry.getKey()));
+        }
+    }
+
+    /** The light value of every 6-digit --ui-* token: the first definition wins, dark mode comes later. */
+    private static Map<String, String> tokens(String css) {
+        Map<String, String> palette = new HashMap<>();
+        Matcher token = Pattern.compile("--(ui-[a-z0-9-]+):\\s*(#[0-9a-fA-F]{6})\\s*;").matcher(css);
+        while (token.find()) {
+            palette.putIfAbsent(token.group(1), token.group(2).toLowerCase(Locale.ROOT));
+        }
+        return palette;
     }
 
     private static List<String> bannedWordsIn(String where, String text) {

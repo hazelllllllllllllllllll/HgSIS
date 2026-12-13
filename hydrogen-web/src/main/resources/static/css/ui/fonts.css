@@ -1,0 +1,45 @@
+/* The type: Selawik 1.01 (SIL Open Font License 1.1, css/fonts/Selawik-LICENSE.txt), served from this origin so the
+   app never reaches the network. tokens.css names it after "Segoe UI Variable" and "Segoe UI", so a computer that
+   has those installed draws them, and every other computer draws Selawik, their open stand-in.
+
+   Selawik has every character in U+0020-U+007E and U+00A0-U+017F except U+00A0 (no-break space), U+00AA and U+00BA
+   (the ordinal signs) and 25 rare letters in Latin Extended-A. Characters it lacks come from the system's sans-serif. */
+@font-face {
+  font-family: "Selawik";
+  font-style: normal;
+  font-weight: 300;
+  font-display: swap;
+  src: url("../fonts/selawik-300.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Selawik";
+  font-style: normal;
+  font-weight: 350;
+  font-display: swap;
+  src: url("../fonts/selawik-350.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Selawik";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("../fonts/selawik-400.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Selawik";
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url("../fonts/selawik-600.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Selawik";
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url("../fonts/selawik-700.woff2") format("woff2");
+}

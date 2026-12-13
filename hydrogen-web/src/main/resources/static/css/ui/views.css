@@ -1,0 +1,90 @@
+/* A views list beside a table (shared/_views_list, design step 7c), in the Students list's look (7a keeps its own
+   .students-views rules for students_list.js). Under 62rem the list goes above the table, its links side by side;
+   under 600px a View select takes its place. foundation/ loads before application.css, so these sit under .frame. */
+.frame .app-views__heading {
+  margin: 0 0 var(--space-1);
+  color: var(--ui-strong);
+  font-size: var(--type-pivot-small);
+  font-weight: var(--type-light);
+  text-transform: lowercase;
+}
+
+.frame .app-views__list + .app-views__heading {
+  margin-top: var(--space-4);
+}
+
+.frame .app-views__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.frame .app-views__link {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-2);
+  color: var(--ui-text);
+  font-size: var(--type-body);
+  text-decoration: none;
+}
+
+.frame .app-views__link:hover {
+  background: var(--accent-hover);
+}
+
+.frame .app-views__link[aria-current="page"] {
+  background: var(--accent-selected);
+  color: var(--ui-text);
+}
+
+.frame .app-views__link:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+.frame .app-views__count {
+  color: var(--ui-quiet);
+}
+
+/* Red and semibold, and the link's name says "needs you". */
+.frame .app-views__count--urgent {
+  color: var(--ui-red-text);
+  font-weight: var(--type-semibold);
+}
+
+.frame .app-views__select {
+  display: none;
+}
+
+@media (max-width: 62rem) {
+  .frame .app-views {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(13rem, 100%), 1fr));
+    column-gap: var(--space-4);
+  }
+
+  .frame .app-views__heading {
+    grid-column: 1 / -1;
+  }
+
+  .frame .app-views__list {
+    display: contents;
+  }
+}
+
+@media (max-width: 599.98px) {
+  .frame .app-views {
+    display: block;
+  }
+
+  .frame .app-views :is(.app-views__heading, .app-views__list) {
+    display: none;
+  }
+
+  .frame .app-views__select {
+    display: grid;
+    gap: var(--space-1);
+    margin-bottom: var(--space-3);
+  }
+}

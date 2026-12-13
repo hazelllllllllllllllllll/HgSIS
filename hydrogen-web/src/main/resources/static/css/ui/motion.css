@@ -1,0 +1,409 @@
+/* Motion (docs/superpowers/specs/2026-11-07-ui-surfaces-motion-4a-design.md, section 1).
+   Durations and curves are the tokens in tokens.css; motion.js does the motion a script starts.
+   Reduced motion, from the system setting or the reading tool, and printing turn all of it off
+   in the last block, which every rule here that animates must join. */
+
+/* The page entrance. The head script puts motion-entering on <html> before the first paint, and
+   motion.js takes it away once the pieces have arrived, so nothing shown later replays it.
+   The pieces are #page-content's children, or the children of its single wrapper. The page header
+   (the tile, Back and Forward, the title) stays still. Scripts, dialogs and other things that aren't drawn don't count against "single". */
+html.motion-entering {
+  --motion-piece: motion-piece-in;
+}
+
+html.motion-entering.motion-back {
+  --motion-piece: motion-piece-in-back;
+}
+
+html.motion-entering :where(
+  #page-content:has(> :not(script, template, style, link, dialog, [hidden], input[type="hidden"]) ~ :not(script, template, style, link, dialog, [hidden], input[type="hidden"])) > *,
+  #page-content:not(:has(> :not(script, template, style, link, dialog, [hidden], input[type="hidden"]) ~ :not(script, template, style, link, dialog, [hidden], input[type="hidden"]))) > :not(script, template, style, link, dialog, [hidden], input[type="hidden"]) > *
+):not(dialog, script, template, style, [hidden], .app-notice) {
+  /* backwards, never forwards or both: once a piece lands it keeps no transform. */
+  animation: var(--motion-piece) var(--motion-enter) var(--motion-ease-enter) var(--motion-piece-delay, 0ms) backwards;
+}
+
+/* Pieces start 40px to the side, so while they come in the page mustn't scroll sideways (a
+   phone would let the page pan, or zoom out to fit). The same goes for a pivot's new panel or a
+   list brought in as one piece (motion-sliding, from L24Motion.enter). clip, unlike hidden,
+   keeps sticky bars. */
+html:is(.motion-entering, .motion-sliding) #main-content {
+  overflow-x: clip;
+}
+
+/* The first six pieces follow 50ms apart, and later ones with the sixth. */
+html.motion-entering :where(#page-content > :nth-child(1), #page-content > * > :nth-child(1)) { --motion-piece-delay: calc(var(--motion-stagger) * 1); }
+html.motion-entering :where(#page-content > :nth-child(2), #page-content > * > :nth-child(2)) { --motion-piece-delay: calc(var(--motion-stagger) * 2); }
+html.motion-entering :where(#page-content > :nth-child(3), #page-content > * > :nth-child(3)) { --motion-piece-delay: calc(var(--motion-stagger) * 3); }
+html.motion-entering :where(#page-content > :nth-child(4), #page-content > * > :nth-child(4)) { --motion-piece-delay: calc(var(--motion-stagger) * 4); }
+html.motion-entering :where(#page-content > :nth-child(5), #page-content > * > :nth-child(5)) { --motion-piece-delay: calc(var(--motion-stagger) * 5); }
+html.motion-entering :where(#page-content > :nth-child(n + 6), #page-content > * > :nth-child(n + 6)) { --motion-piece-delay: calc(var(--motion-stagger) * 6); }
+
+@keyframes motion-piece-in {
+  from {
+    opacity: 0;
+    transform: translateX(var(--motion-offset));
+  }
+}
+
+@keyframes motion-piece-in-back {
+  from {
+    opacity: 0;
+    transform: translateX(calc(var(--motion-offset) * -1));
+  }
+}
+
+/* Home comes in like a start screen instead (home_entrance.js): the usual pieces stay put,
+   and the header and page stay hidden until that script has set its pieces at their starting places,
+   so nothing shows at rest first. Should the script never start, they show when motion.js ends the
+   entrance. Notice strips still unroll. With reduced motion nothing is hidden (and nothing moves). */
+html.motion-entering:has(.app-hub[data-home-entrance], .home-board[data-home-entrance]) {
+  --motion-piece: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html.motion-entering:not(.home-entrance-started):has(.app-hub[data-home-entrance], .home-board[data-home-entrance]) body:not(.a11y-reduced-motion) :where(.frame-page-header, #page-content) {
+    opacity: 0;
+  }
+}
+
+/* Notice strips that are pieces of the page, and the trial strip above the header, unroll
+   downward in their turn instead: the strip opens from its top edge while its words drop 12px
+   into place. Its space is there from the start, so nothing below jumps. Strips that come later
+   grow open (L24Motion.grow). */
+html.motion-entering :where(
+  .frame-trial,
+  #page-content > .app-notice,
+  #page-content:not(:has(> :not(script, template, style, link, dialog, [hidden], input[type="hidden"]) ~ :not(script, template, style, link, dialog, [hidden], input[type="hidden"]))) > :not(script, template, style, link, dialog, [hidden], input[type="hidden"]) > .app-notice
+) {
+  animation: motion-strip-unroll var(--motion-enter) var(--motion-ease-enter) var(--motion-piece-delay, 0ms) backwards;
+}
+
+html.motion-entering :where(
+  .frame-trial,
+  #page-content > .app-notice,
+  #page-content:not(:has(> :not(script, template, style, link, dialog, [hidden], input[type="hidden"]) ~ :not(script, template, style, link, dialog, [hidden], input[type="hidden"]))) > :not(script, template, style, link, dialog, [hidden], input[type="hidden"]) > .app-notice
+) > .app-notice__body {
+  animation: motion-strip-words var(--motion-enter) var(--motion-ease-enter) backwards;
+  animation-delay: inherit; /* the strip's turn, not the body's own place among its siblings */
+}
+
+@keyframes motion-strip-unroll {
+  from {
+    clip-path: inset(0 0 100% 0);
+  }
+}
+
+@keyframes motion-strip-words {
+  from {
+    opacity: 0;
+    transform: translateY(-12px);
+  }
+}
+
+/* Popups: the bar's callouts and row menus drop 12px into place as they show. They fade out as
+   they close (frame.js and row_menu.js, through L24Motion.leave). */
+.frame-callout:not([hidden]),
+details[data-row-menu][open] > .row-menu__list {
+  animation: motion-popup-in var(--motion-enter) var(--motion-ease-enter) backwards;
+}
+
+@keyframes motion-popup-in {
+  from {
+    opacity: 0;
+    transform: translateY(-12px);
+  }
+}
+
+/* The phone menu turns in item by item, hinged on its left edge, 30ms apart up to the twelfth
+   (the view puts each item's place in --turnstile-index). It turns out all at once. */
+.frame-phone-menu:not([hidden]) li {
+  transform-origin: left center;
+  animation: motion-turnstile-in var(--motion-enter) var(--motion-ease-enter) backwards;
+  animation-delay: calc(min(var(--turnstile-index, 0), 11) * 30ms);
+}
+
+.frame-phone-menu.motion-turnstile-out li {
+  animation: motion-turnstile-out var(--motion-exit) var(--motion-ease-exit) forwards;
+  animation-delay: 0ms;
+}
+
+@keyframes motion-turnstile-in {
+  from {
+    opacity: 0;
+    transform: perspective(600px) rotateY(-80deg);
+  }
+}
+
+@keyframes motion-turnstile-out {
+  to {
+    opacity: 0;
+    transform: perspective(600px) rotateY(80deg);
+  }
+}
+
+/* The admin hub's menu links move the current section back, then bring the next one in
+   (admin_hub.js). Only the section column moves; the header and the menu stay still. */
+.admin-hub__main--leaving {
+  animation: admin-hub-section-out var(--motion-exit) var(--motion-ease-exit) both;
+  pointer-events: none;
+}
+
+.admin-hub__main--entering {
+  animation: admin-hub-section-in var(--motion-enter) var(--motion-ease-enter) both;
+}
+
+@keyframes admin-hub-section-out {
+  to {
+    opacity: 0.45;
+    transform: scale(0.975);
+  }
+}
+
+@keyframes admin-hub-section-in {
+  from {
+    opacity: 0.8;
+    /* Small, so the column doesn't slide over the menu. */
+    transform: translateX(-2rem);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+/* A video's question or end card. */
+.video-player__card {
+  animation: video-card-in var(--motion-enter) var(--motion-ease-enter);
+}
+
+@keyframes video-card-in {
+  from { opacity: 0; transform: scale(0.98); }
+  to { opacity: 1; transform: none; }
+}
+
+/* A linked or just-changed item lights up and fades back. */
+@media (prefers-reduced-motion: no-preference) {
+  .course-module-card:target,
+  .course-lesson:target,
+  .quiz-question-card:target,
+  .app-flash {
+    animation: app-flash 2s ease-out;
+  }
+}
+
+@keyframes app-flash {
+  from {
+    background-color: var(--app-primary-tint);
+  }
+}
+
+/* Flyouts and bands (surfaces.js). A flyout slides in from the right edge and back out; a band
+   rises 50px as it fades in, and fades out. The dim fades with them. Out animations hold their last
+   frame until L24Surface.close closes the dialog. */
+dialog.app-surface--flyout[open] {
+  animation: motion-flyout-in var(--motion-enter) var(--motion-ease-enter);
+}
+
+dialog.app-surface--band[open] {
+  animation: motion-band-in var(--motion-enter) var(--motion-ease-enter);
+}
+
+dialog.app-surface[open]::backdrop {
+  animation: motion-dim-in var(--motion-enter) var(--motion-ease-enter);
+}
+
+/* A changed flyout that the browser closed and surfaces.js opened again stays where it was. */
+dialog.app-surface.app-surface--again,
+dialog.app-surface.app-surface--again::backdrop {
+  animation: none;
+}
+
+dialog.app-surface--flyout.app-surface--leaving {
+  animation: motion-flyout-out var(--motion-exit) var(--motion-ease-exit) forwards;
+}
+
+dialog.app-surface--band.app-surface--leaving {
+  animation: motion-band-out var(--motion-exit) var(--motion-ease-exit) forwards;
+}
+
+dialog.app-surface.app-surface--leaving::backdrop {
+  animation: motion-dim-out var(--motion-exit) var(--motion-ease-exit) forwards;
+}
+
+@keyframes motion-flyout-in {
+  from { transform: translateX(100%); }
+}
+
+@keyframes motion-flyout-out {
+  to { transform: translateX(100%); }
+}
+
+@keyframes motion-band-in {
+  from {
+    opacity: 0;
+    transform: translateY(50px);
+  }
+}
+
+@keyframes motion-band-out {
+  to { opacity: 0; }
+}
+
+@keyframes motion-dim-in {
+  from { opacity: 0; }
+}
+
+@keyframes motion-dim-out {
+  to { opacity: 0; }
+}
+
+/* Popups (the chart popup): the panel and its dim fade in and out. With reduced motion they still
+   fade, over --motion-fade, which reduced motion leaves alone: a fade doesn't move. The chart flip
+   (surface_flip.js) draws its own opening and closing instead. */
+dialog.app-surface--popup[open] :is(.app-surface__panel, .app-surface__dim) {
+  animation: motion-panel-in var(--motion-enter) var(--motion-ease-enter);
+}
+
+dialog.app-surface--popup.app-surface--leaving :is(.app-surface__panel, .app-surface__dim) {
+  animation: motion-panel-out var(--motion-exit) var(--motion-ease-exit) forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  dialog.app-surface--popup[open] :is(.app-surface__panel, .app-surface__dim) {
+    animation-duration: var(--motion-fade);
+  }
+}
+
+/* The reading tool cuts every animation to 0.01ms with !important (accessibility.css); a fade is let through. */
+body.a11y-reduced-motion dialog.app-surface--popup[open] :is(.app-surface__panel, .app-surface__dim) {
+  animation-duration: var(--motion-fade) !important;
+}
+
+/* The chart flip draws the panel and the dim itself, frame by frame. */
+dialog.app-surface--popup.app-surface--flipping :is(.app-surface__panel, .app-surface__dim) {
+  animation: none;
+}
+
+@keyframes motion-panel-in {
+  from { opacity: 0; }
+}
+
+@keyframes motion-panel-out {
+  to { opacity: 0; }
+}
+
+/* Changing page. The bar, the menu and the page header stay where they are; only what is under the header
+   changes. The old content slides a short way off and fades (to the left, or to the right after Back) while
+   the new content's pieces come in from the other side, as above. The browser does it with a view transition:
+   it keeps a picture of the old page, and the new page is live underneath. Full loads take part through
+   @view-transition (browsers without it just change). A page changed without reloading (navigate.js) and a
+   pivot's new panel (tabs.js) start the same transition through L24Motion.changePage.
+
+   motion-changing is on <html> only while a page changes (the layout's head script, motion.js), because a
+   named element is its own layer: #page-content mustn't be one at rest, or its menus would open under the bar.
+   The bar is named too, so the old content, scrolled, never shows over it. A pivot names its panel instead
+   (page-part, set by motion.js), so the pivot row and everything above the panel stay still. */
+@media (prefers-reduced-motion: no-preference) {
+  @view-transition {
+    navigation: auto;
+  }
+}
+
+html.motion-changing #page-content {
+  view-transition-name: page-content;
+}
+
+html:is(.motion-changing, .motion-changing-part) .frame-bar {
+  view-transition-name: frame-bar;
+}
+
+/* Nothing here is moved or resized by the browser, and the pictures are laid over each other plainly (the
+   browser's own blend adds the two together, which whites the page out unless both fade). */
+::view-transition-group(*) {
+  animation: none;
+}
+
+::view-transition-old(*),
+::view-transition-new(*) {
+  mix-blend-mode: normal;
+  animation: none;
+}
+
+/* The new page shows live from the first frame. Whatever is the same on both pages doesn't change at all. */
+::view-transition-old(root),
+::view-transition-old(frame-bar) {
+  display: none;
+}
+
+/* The old content leaves over the new. Its picture keeps its own size, so a longer new page doesn't stretch it. */
+::view-transition-old(page-content),
+::view-transition-old(page-part) {
+  z-index: 1;
+  height: auto;
+  animation: motion-content-out var(--motion-exit) var(--motion-ease-exit) forwards;
+}
+
+html.motion-back::view-transition-old(page-content),
+html.motion-part-back::view-transition-old(page-part) {
+  animation-name: motion-content-out-back;
+}
+
+@keyframes motion-content-out {
+  to {
+    opacity: 0;
+    transform: translateX(calc(var(--motion-offset) * -0.5));
+  }
+}
+
+@keyframes motion-content-out-back {
+  to {
+    opacity: 0;
+    transform: translateX(calc(var(--motion-offset) * 0.5));
+  }
+}
+
+/* Reduced motion and printing: nothing moves. Shortening the animations isn't enough, because
+   staggered pieces would still sit hidden through their delay. */
+@media (prefers-reduced-motion: reduce), print {
+  html.motion-entering :where(.frame-page-header, #page-content > *, #page-content > * > *, .app-notice, .app-notice > .app-notice__body),
+  :where(.admin-hub__main--leaving, .admin-hub__main--entering, .video-player__card, .app-flash, .frame-callout, .row-menu__list, .frame-phone-menu li,
+    .course-module-card:target, .course-lesson:target, .quiz-question-card:target, .app-surface),
+  .app-surface::backdrop,
+  ::view-transition-old(*) {
+    animation: none !important;
+  }
+}
+
+html.motion-entering body.a11y-reduced-motion :where(.frame-page-header, #page-content > *, #page-content > * > *, .app-notice, .app-notice > .app-notice__body),
+body.a11y-reduced-motion :where(.admin-hub__main--leaving, .admin-hub__main--entering, .video-player__card, .app-flash, .frame-callout, .row-menu__list, .frame-phone-menu li,
+  .course-module-card:target, .course-lesson:target, .quiz-question-card:target, .app-surface),
+body.a11y-reduced-motion .app-surface::backdrop,
+html:has(> body.a11y-reduced-motion)::view-transition-old(*) {
+  animation: none !important;
+}
+
+/* Live tiles stay on their front (tiles.js doesn't peek them either). */
+@media (prefers-reduced-motion: reduce), print {
+  .app-stat__strip {
+    transform: none !important;
+    transition: none !important;
+  }
+}
+
+body.a11y-reduced-motion .app-stat__strip {
+  transform: none !important;
+  transition: none !important;
+}
+
+/* Tiles don't tilt (tiles.js); a pressed tile darkens a little instead, as on hover. */
+@media (prefers-reduced-motion: reduce) {
+  .frame :is([data-tile], .app-tile):active {
+    filter: brightness(0.9);
+  }
+}
+
+body.a11y-reduced-motion :is([data-tile], .app-tile):active {
+  filter: brightness(0.9);
+}

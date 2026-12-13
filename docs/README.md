@@ -5,7 +5,8 @@
 | File | What it is |
 |---|---|
 | `index.html` | All content. Every section and topic carries `data-persona` for the persona filter. |
-| `docs.css` | The flat cobalt look: Tahoma, tabular figures, 1px rules, square corners. Every colour is a token in `:root`. |
+| `docs.css` | The product's design system (the Rails SIS's l24-ui look): Selawik, light titles, flat white boxes on a light gray page, tabular figures, square corners. Every colour is a token in `:root`, with the same values as `hydrogen-web`'s `css/ui/tokens.css`. |
+| `fonts/` | Selawik 300, 400 and 600 and its licence (`Selawik-LICENSE.txt`, SIL Open Font License 1.1), loaded by `docs.css` from disk. |
 | `docs.js` | Plain script, no modules: search (`/` or `Ctrl+K`), persona filter, copy buttons, the screenshot placeholders and lightbox, navigation. The page still reads fine without it. |
 | `screenshots/manifest.json` | Every screenshot: id, route, district host, viewport, persona, cookies, and whether it can be captured yet (`ready`). |
 | `screenshots/capture.mjs` | Captures the `ready` screenshots from a running conformance server with the Playwright package in `conformance/playwright`. |
@@ -25,7 +26,7 @@ node --check docs/docs.js && node --check docs/screenshots/capture.mjs
 - nothing is loaded over `http(s)`: scripts, stylesheets, images, `@import` and `url()`;
 - none of the banned competitor names appears in `index.html`, `docs.css` or `docs.js`;
 - every text/background token pair in its `PAIRS` list meets WCAG 2.1 AA (4.5:1), with no colour literals outside `:root`;
-- the style stays flat (no gradients, rounded corners or drop shadows), and the landmarks and skip link are present.
+- the style is the design system's: Selawik loaded from `fonts/` (with its licence beside it), light titles, flat (no gradients, rounded corners or drop shadows), and the landmarks and skip link are present.
 
 If you add a colour token that text is drawn on, add the pair to `PAIRS`.
 

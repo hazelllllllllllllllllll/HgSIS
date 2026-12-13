@@ -1,51 +1,79 @@
-/* Hydrogen SIS documentation portal.
-   The same flat cobalt workstation look as the product shell: Tahoma, tabular figures, 1px gray rules,
-   sharp 90-degree corners, no gradients and no drop shadows. Every colour is a token in :root, and every
-   text/background pair is checked for WCAG 2.1 AA (4.5:1) by verify-docs.mjs. */
+/* Hydrogen SIS documentation portal, in the design system the product uses (the Rails SIS's l24-ui look): the
+   Selawik type (fonts/, SIL Open Font License 1.1), the light token values from hydrogen-web's css/ui/tokens.css,
+   light titles, flat white boxes on a light gray page, square corners, no gradients and no drop shadows. Every
+   colour is a token in :root, and every text/background pair is checked for WCAG 2.1 AA (4.5:1) by verify-docs.mjs. */
+
+@font-face {
+  font-family: "Selawik";
+  font-style: normal;
+  font-weight: 300;
+  font-display: swap;
+  src: url("fonts/selawik-300.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Selawik";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("fonts/selawik-400.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Selawik";
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url("fonts/selawik-600.woff2") format("woff2");
+}
 
 :root {
-  --brand-top: #0067b8;
-  --brand-bottom: #005091;
-  --brand-deep: #003e73;
-  --brand-edge: #0067b8;
-  --brand-tint: #e8f3fc;
-  --brand-ink: #004c8c;
-  --on-brand: #ffffff;
-  --on-brand-soft: #e8f3fc;
-  --link: #005091;
-  --ink: #111827;
-  --ink-muted: #4b5563;
-  --surface: #ffffff;
-  --surface-strip: #f8fafc;
-  --surface-cool: #f3f3f3;
-  --surface-head: #eaeaea;
-  --surface-code: #f8fafc;
-  --line: #cccccc;
-  --line-soft: #e5e5e5;
-  --line-strong: #4b5563;
-  --mark-bg: #fde68a;
-  --shot-ink: #003e73;
-  --shot-bg: #e8f3fc;
-  --shot-line: #005091;
-  --ok-ink: #166534;
-  --ok-bg: #f0fdf4;
-  --warn-ink: #9a3412;
-  --warn-bg: #fff7ed;
-  --alert-ink: #991b1b;
-  --alert-bg: #fdf4f4;
-  --planned-ink: #374151;
-  --planned-bg: #f3f4f6;
-  --note-ink: #004c8c;
-  --note-bg: #e8f3fc;
-  --code-ink: #111827;
-  --code-muted: #4b5563;
-  --code-bg: #f8fafc;
-  --overlay: #111827;
-  --on-overlay: #ffffff;
-  --font-ui: Tahoma, Geneva, Verdana, sans-serif;
-  --font-mono: Consolas, "Lucida Console", "Courier New", monospace;
-  --cmd-h: 52px;
-  --sub-h: 44px;
+  /* The bar in the school colour (--ui-blue) and its dark shade (--ui-blue-dark). */
+  --brand-top: #0072C6;
+  --brand-bottom: #005B9E;
+  --brand-deep: #005B9E;
+  --brand-edge: #0072C6;
+  --brand-tint: #E0EEF8;
+  --brand-ink: #005B9E;
+  --on-brand: #FFFFFF;
+  --on-brand-soft: #E0EEF8;
+  --link: #0072C6;
+  /* The grays: text, the strongest (titles), quiet (labels), the page, the gray page, box edges and lines. */
+  --ink: #444444;
+  --ink-strong: #262626;
+  --ink-muted: #666666;
+  --surface: #FFFFFF;
+  --surface-strip: #FFFFFF;
+  --surface-cool: #F4F4F4;
+  --surface-head: #F4F4F4;
+  --surface-code: #F4F4F4;
+  --line: #DADADA;
+  --line-soft: #E1E1E1;
+  --line-strong: #8D8D8D;
+  --mark-bg: #FFCC00;
+  --shot-ink: #005B9E;
+  --shot-bg: #E0EEF8;
+  --shot-line: #0072C6;
+  /* Each hue's dark shade on its tint, as the design's -text on -surface. */
+  --ok-ink: #1A5C38;
+  --ok-bg: #E4EEE9;
+  --warn-ink: #8F4700;
+  --warn-bg: #F6EBE0;
+  --alert-ink: #B71000;
+  --alert-bg: #FCE3E0;
+  --planned-ink: #505E6C;
+  --planned-bg: #ECEFF1;
+  --note-ink: #005B9E;
+  --note-bg: #E0EEF8;
+  --code-ink: #262626;
+  --code-muted: #666666;
+  --code-bg: #F4F4F4;
+  --overlay: #262626;
+  --on-overlay: #FFFFFF;
+  --font-ui: "Selawik", "Segoe UI", sans-serif;
+  --font-mono: "Roboto Mono", ui-monospace, Consolas, monospace;
+  --cmd-h: 40px;
+  --sub-h: 40px;
 }
 
 *,
@@ -66,12 +94,19 @@ body {
 }
 
 body {
-  font-family: Tahoma, Geneva, Verdana, sans-serif;
-  font-size: 14px;
+  font-family: "Selawik", "Segoe UI", sans-serif;
+  font-size: 15px;
   line-height: 1.5;
   font-variant-numeric: tabular-nums;
   color: var(--ink);
-  background: var(--surface);
+  background: var(--surface-cool);
+}
+
+h1,
+h2,
+h3,
+h4 {
+  color: var(--ink-strong);
 }
 
 button,
@@ -89,11 +124,15 @@ a:hover {
   text-decoration-thickness: 2px;
 }
 
-/* Two-tone ring, as in the product: the white band shows on the blue bars, the dark band on white. */
+/* The design's focus ring: 2px in the strongest gray, 2px out; white on the blue bar. */
 :focus-visible {
-  outline: 2px solid var(--surface);
-  outline-offset: 0;
-  box-shadow: 0 0 0 4px var(--ink);
+  outline: 2px solid var(--ink-strong);
+  outline-offset: 2px;
+}
+
+.cmdbar :focus-visible {
+  outline-color: var(--on-brand);
+  outline-offset: -2px;
 }
 
 .sr-only {
@@ -114,9 +153,8 @@ a:hover {
   top: -100px;
   z-index: 100;
   padding: 12px 16px;
-  background: var(--brand-deep);
-  color: var(--on-brand);
-  font-weight: bold;
+  background: var(--surface);
+  color: var(--link);
 }
 
 .skip-link:focus {
@@ -131,7 +169,6 @@ a:hover {
   z-index: 40;
   background: var(--brand-top);
   color: var(--on-brand);
-  border-bottom: 1px solid var(--brand-deep);
 }
 
 .cmdbar-row {
@@ -139,7 +176,7 @@ a:hover {
   align-items: center;
   gap: 12px;
   min-height: var(--cmd-h);
-  padding: 4px 16px;
+  padding: 4px 12px;
 }
 
 .cmdbar-title {
@@ -147,8 +184,8 @@ a:hover {
   align-items: baseline;
   gap: 8px;
   margin: 0;
-  font-size: 16px;
-  font-weight: bold;
+  font-size: 15px;
+  font-weight: 400;
   white-space: nowrap;
 }
 
@@ -158,9 +195,9 @@ a:hover {
 }
 
 .cmdbar-title small {
-  font-size: 12px;
+  font-size: 13px;
   font-weight: normal;
-  color: var(--on-brand-soft);
+  color: var(--on-brand);
 }
 
 .search {
@@ -174,8 +211,8 @@ a:hover {
   -webkit-appearance: none;
   appearance: none;
   width: 100%;
-  min-height: 36px;
-  padding: 6px 76px 6px 10px;
+  min-height: 30px;
+  padding: 2px 76px 2px 8px;
   border: 1px solid var(--on-brand-soft);
   background: var(--brand-deep);
   color: var(--on-brand);
@@ -200,17 +237,17 @@ a:hover {
 }
 
 .cmd-button {
-  min-height: 36px;
-  padding: 6px 12px;
+  min-height: 30px;
+  padding: 2px 12px;
   border: 1px solid var(--on-brand-soft);
-  background: var(--brand-deep);
+  background: var(--brand-top);
   color: var(--on-brand);
   cursor: pointer;
   white-space: nowrap;
 }
 
 .cmd-button:hover {
-  background: var(--brand-bottom);
+  background: var(--brand-deep);
 }
 
 .nav-toggle {
@@ -222,52 +259,53 @@ a:hover {
 .subbar {
   display: flex;
   align-items: stretch;
-  gap: 0;
+  gap: 0 4px;
   min-height: var(--sub-h);
   padding: 0 16px;
-  background: var(--brand-bottom);
+  border-bottom: 1px solid var(--line-soft);
+  background: var(--surface);
   overflow-x: auto;
 }
 
 .subbar-label {
   align-self: center;
   margin-right: 8px;
-  color: var(--on-brand-soft);
-  font-size: 12px;
+  color: var(--ink-muted);
+  font-size: 13px;
   white-space: nowrap;
 }
 
+/* The design's pivots: words in the text gray; the chosen one in the strongest gray, semibold and underlined,
+   so the choice never rests on colour alone. */
 .persona-tab {
   min-height: var(--sub-h);
-  padding: 0 14px;
+  padding: 0 10px;
   border: 0;
-  border-right: 1px solid var(--brand-deep);
-  background: var(--brand-bottom);
-  color: var(--on-brand);
+  border-bottom: 3px solid transparent;
+  background: transparent;
+  color: var(--ink);
+  font-size: 15px;
   cursor: pointer;
   white-space: nowrap;
 }
 
-.persona-tab:first-of-type {
-  border-left: 1px solid var(--brand-deep);
-}
-
 .persona-tab:hover {
-  background: var(--brand-deep);
+  background: var(--brand-tint);
+  color: var(--ink-strong);
 }
 
 .persona-tab[aria-pressed="true"] {
-  background: var(--brand-tint);
-  color: var(--brand-ink);
-  font-weight: bold;
+  border-bottom-color: var(--brand-edge);
+  color: var(--ink-strong);
+  font-weight: 600;
 }
 
 .search-status {
   align-self: center;
   margin-left: auto;
   padding-left: 12px;
-  color: var(--on-brand-soft);
-  font-size: 12px;
+  color: var(--ink-muted);
+  font-size: 13px;
   white-space: nowrap;
 }
 
@@ -286,16 +324,17 @@ a:hover {
   max-height: calc(100vh - var(--cmd-h) - var(--sub-h));
   overflow-y: auto;
   background: var(--surface-cool);
-  border-right: 1px solid var(--line);
-  padding: 8px 0 24px;
+  border-right: 1px solid var(--line-soft);
+  padding: 12px 0 24px;
 }
 
 .tree h2 {
-  margin: 8px 16px 4px;
-  font-size: 11px;
-  font-weight: bold;
+  margin: 0 16px 4px;
+  font-size: 19px;
+  font-weight: 300;
   letter-spacing: 0;
-  color: var(--ink-muted);
+  text-transform: lowercase;
+  color: var(--ink-strong);
 }
 
 .tree ul {
@@ -314,22 +353,20 @@ a:hover {
   align-items: center;
   gap: 6px;
   min-height: 32px;
-  padding: 4px 12px 4px 13px;
-  border-left: 3px solid transparent;
+  padding: 4px 12px 4px 16px;
   color: var(--ink);
   text-decoration: none;
 }
 
 .tree a:hover {
-  background: var(--surface-head);
+  background: var(--brand-tint);
 }
 
 .tree a.is-active,
 .tree a[aria-current="true"] {
-  border-left-color: var(--brand-edge);
   background: var(--brand-tint);
-  color: var(--brand-ink);
-  font-weight: bold;
+  color: var(--ink-strong);
+  font-weight: 600;
 }
 
 .tree .tree-num {
@@ -339,7 +376,7 @@ a:hover {
 }
 
 .tree a.is-active .tree-num {
-  color: var(--brand-ink);
+  color: var(--ink);
 }
 
 .content {
@@ -353,17 +390,15 @@ a:hover {
   max-height: calc(100vh - var(--cmd-h) - var(--sub-h));
   overflow-y: auto;
   padding: 16px 16px 24px;
-  border-left: 1px solid var(--line);
-  background: var(--surface-strip);
   font-size: 13px;
 }
 
 .rail h2 {
   margin: 0 0 6px;
-  padding-bottom: 4px;
-  border-bottom: 1px solid var(--line);
-  font-size: 12px;
-  color: var(--ink-muted);
+  font-size: 19px;
+  font-weight: 300;
+  text-transform: lowercase;
+  color: var(--ink-strong);
 }
 
 .rail ul {
@@ -374,17 +409,19 @@ a:hover {
 
 .rail li a {
   display: block;
-  padding: 3px 0 3px 8px;
-  border-left: 2px solid var(--line-soft);
+  padding: 3px 8px;
   color: var(--link);
   text-decoration: none;
 }
 
 .rail li a:hover,
 .rail li a.is-active {
-  border-left-color: var(--brand-edge);
-  color: var(--brand-ink);
+  color: var(--ink-strong);
   background: var(--brand-tint);
+}
+
+.rail li a.is-active {
+  font-weight: 600;
 }
 
 .quickref {
@@ -414,15 +451,14 @@ a:hover {
 
 .doc-hero {
   margin: 0 0 24px;
-  padding: 20px 24px;
-  border: 1px solid var(--line);
-  border-left: 5px solid var(--brand-edge);
-  background: var(--surface-strip);
+  padding: 8px 0 0;
 }
 
 .doc-hero h1 {
-  margin: 0 0 6px;
-  font-size: 24px;
+  margin: 0 0 12px;
+  font-size: 31px;
+  font-weight: 300;
+  line-height: 1.2;
 }
 
 .doc-hero p {
@@ -431,8 +467,9 @@ a:hover {
 }
 
 .doc-section {
-  margin: 0 0 40px;
+  margin: 0 0 24px;
   border: 1px solid var(--line);
+  background: var(--surface);
 }
 
 .doc-section > header {
@@ -440,14 +477,13 @@ a:hover {
   flex-wrap: wrap;
   align-items: center;
   gap: 8px 12px;
-  padding: 10px 16px;
-  background: var(--surface-head);
-  border-bottom: 1px solid var(--line);
+  padding: 14px 18px 4px;
 }
 
 .doc-section > header h2 {
   margin: 0;
-  font-size: 19px;
+  font-size: 23px;
+  font-weight: 300;
 }
 
 .section-num {
@@ -464,14 +500,14 @@ a:hover {
 
 .doc-section > .lede {
   margin: 0;
-  padding: 12px 16px;
+  padding: 4px 18px 12px;
   border-bottom: 1px solid var(--line-soft);
-  background: var(--surface-strip);
+  color: var(--ink-muted);
   max-width: none;
 }
 
 .sub {
-  padding: 4px 16px 16px;
+  padding: 4px 18px 16px;
   border-top: 1px solid var(--line-soft);
 }
 
@@ -481,12 +517,14 @@ a:hover {
 
 .sub h3 {
   margin: 16px 0 8px;
-  font-size: 16px;
+  font-size: 19px;
+  font-weight: 300;
 }
 
 .sub h4 {
   margin: 16px 0 6px;
-  font-size: 14px;
+  font-size: 15px;
+  font-weight: 600;
 }
 
 .sub p,
@@ -595,19 +633,17 @@ table {
 
 th,
 td {
-  padding: 5px 8px;
-  border: 1px solid var(--line);
+  padding: 6px 8px;
+  border: 0;
+  border-bottom: 1px solid var(--line-soft);
   text-align: left;
   vertical-align: top;
 }
 
 thead th {
-  background: var(--surface-cool);
-  font-weight: bold;
-}
-
-tbody tr:nth-child(even) td {
-  background: var(--surface-strip);
+  border-bottom-color: var(--line);
+  color: var(--ink-muted);
+  font-weight: 400;
 }
 
 td.num,
@@ -620,9 +656,8 @@ th.num {
 
 .callout {
   margin: 10px 0 12px;
-  padding: 10px 12px;
-  border: 1px solid var(--line);
-  border-left-width: 4px;
+  padding: 12px 16px;
+  border: 0;
 }
 
 .callout > :first-child {
@@ -636,31 +671,32 @@ th.num {
 .callout-title {
   display: block;
   margin-bottom: 4px;
-  font-weight: bold;
+  font-weight: 600;
 }
 
 .callout.note {
-  border-left-color: var(--note-ink);
   background: var(--note-bg);
   color: var(--note-ink);
 }
 
 .callout.ok {
-  border-left-color: var(--ok-ink);
   background: var(--ok-bg);
   color: var(--ok-ink);
 }
 
 .callout.warn {
-  border-left-color: var(--warn-ink);
   background: var(--warn-bg);
   color: var(--warn-ink);
 }
 
 .callout.alert {
-  border-left-color: var(--alert-ink);
   background: var(--alert-bg);
   color: var(--alert-ink);
+}
+
+/* Links in a callout take its words' colour and keep their underline, as links in the design's notices do. */
+.callout a {
+  color: inherit;
 }
 
 .callout code {
@@ -672,7 +708,7 @@ th.num {
   padding: 1px 8px;
   border: 1px solid currentColor;
   font-size: 12px;
-  font-weight: bold;
+  font-weight: 400;
   white-space: nowrap;
   vertical-align: middle;
 }
@@ -733,7 +769,7 @@ mark {
 }
 
 .card a {
-  font-weight: bold;
+  font-weight: 600;
 }
 
 /* ---- Diagrams ---------------------------------------------------------------------------------- */
@@ -808,7 +844,7 @@ mark {
   fill: var(--on-brand);
   font-family: var(--font-ui);
   font-size: 12px;
-  font-weight: bold;
+  font-weight: 600;
 }
 
 .svg-arrow {

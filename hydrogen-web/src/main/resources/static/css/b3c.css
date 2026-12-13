@@ -1,32 +1,60 @@
-/* B3-C workstation shell: a dense, flat desktop layout with sharp 90-degree corners. Most of the surface
-   is white or neutral gray; flat cobalt blue is used on the command bar, the tab strip and primary actions. */
+/* The design system, in the Rails SIS's load order: the type, the tokens, the foundation, the reading tools, the
+   application rules and the SIS rules. Every page links this one file, so a page that links only /css/b3c.css (the
+   sign-in pages, and any page written for the earlier shell) still gets the whole design. All of it is served from
+   this origin: nothing here reaches the network. */
+@import url("ui/fonts.css");
+@import url("ui/tokens.css");
+@import url("ui/base.css");
+@import url("ui/components.css");
+@import url("ui/controls.css");
+@import url("ui/frame.css");
+@import url("ui/surfaces.css");
+@import url("ui/motion.css");
+@import url("ui/hub.css");
+@import url("ui/admin_hub.css");
+@import url("ui/views.css");
+@import url("ui/accessibility.css");
+@import url("ui/app.css");
+@import url("ui/sis.css");
+
+/* The Hydrogen workstation on the design system (css/ui/*, ported from the Rails SIS: the same tokens, frame and
+   SIS rules). This file loads last and does three things:
+
+   1. Lays out what the Rails frame has no place for: Quick Jump and Privacy Blur in the bar, the Working List
+      stepper in the page header's actions, and the record sections, sheet and actions around the page.
+   2. Keeps every class and custom property the earlier shell defined (b3c-*, --b3c-*) working, drawn in the new
+      look, so pages written against them need no edits. Each alias below names the design piece it copies.
+   3. Holds the Privacy Blur rule: the server puts .is-privacy-blurred on <body> from the cookie, before any script.
+
+   Colors come only from the tokens in ui/tokens.css; B3cShellAndCopyHygieneTest checks their contrast. */
+
+/* ---- the earlier custom properties, pointed at the design tokens ----------------------------------------- */
 
 :root {
-  /* Every text/background pair below is checked for WCAG 2.1 AA (4.5:1) by B3cShellAndCopyHygieneTest. */
-  --b3c-brand-top: #0067b8;
-  --b3c-brand-bottom: #005091;
-  --b3c-brand-deep: #003e73;
-  --b3c-on-brand: #ffffff;
-  --b3c-on-brand-soft: #e8f3fc;
-  --b3c-brand-ink: #004c8c;
-  --b3c-brand-tint: #e8f3fc;
-  --b3c-brand-edge: #0067b8;
-  --b3c-link: #005091;
-  --b3c-ink: #111827;
-  --b3c-ink-muted: #4b5563;
-  --b3c-surface: #ffffff;
-  --b3c-surface-strip: #f8fafc;
-  --b3c-surface-cool: #f3f3f3;
-  --b3c-surface-head: #eaeaea;
-  --b3c-surface-table-head: #f7f7f7;
-  --b3c-line: #cccccc;
-  --b3c-line-soft: #e5e5e5;
-  --b3c-flag-ink: #374151;
-  --b3c-flag-bg: #f3f4f6;
-  --b3c-alert-ink: #991b1b;
-  --b3c-alert-bg: #fdf4f4;
-  --b3c-warn-ink: #9a3412;
-  --b3c-warn-bg: #fff7ed;
+  --b3c-brand-top: var(--accent);
+  --b3c-brand-bottom: var(--accent-dark);
+  --b3c-brand-deep: var(--accent-dark);
+  --b3c-on-brand: var(--ui-on-color);
+  --b3c-on-brand-soft: var(--ui-blue-tint);
+  --b3c-brand-ink: var(--accent-text);
+  --b3c-brand-tint: var(--accent-surface);
+  --b3c-brand-edge: var(--accent);
+  --b3c-link: var(--accent-link);
+  --b3c-ink: var(--ui-strong);
+  --b3c-ink-muted: var(--ui-quiet);
+  --b3c-surface: var(--ui-box);
+  --b3c-surface-strip: var(--ui-page-alt);
+  --b3c-surface-cool: var(--ui-page-alt);
+  --b3c-surface-head: var(--ui-page-alt);
+  --b3c-surface-table-head: var(--ui-box);
+  --b3c-line: var(--ui-box-border);
+  --b3c-line-soft: var(--ui-line);
+  --b3c-flag-ink: var(--ui-text);
+  --b3c-flag-bg: var(--ui-box);
+  --b3c-alert-ink: var(--ui-red-text);
+  --b3c-alert-bg: var(--ui-red-surface);
+  --b3c-warn-ink: var(--ui-orange-text);
+  --b3c-warn-bg: var(--ui-orange-surface);
 }
 
 *,
@@ -35,35 +63,12 @@
   box-sizing: border-box;
 }
 
-html,
-body {
-  margin: 0;
-  padding: 0;
-  font-family: Tahoma, Geneva, Verdana, sans-serif;
-  font-size: 12px;
-  line-height: 1.3;
-  color: var(--b3c-ink);
-  background: var(--b3c-surface);
+/* Every figure in a column lines up: IDs, grades, dates, counts. */
+.b3c-num {
+  font-variant-numeric: tabular-nums;
 }
 
-button,
-input {
-  font: inherit;
-}
-
-select,
-fieldset,
-legend {
-  font-family: inherit;
-}
-
-/* A two-tone ring: the white band stands out on the blue bars, the dark band on the white sheet. */
-:focus-visible {
-  outline: 2px solid var(--b3c-surface);
-  outline-offset: 0;
-  box-shadow: 0 0 0 4px var(--b3c-ink);
-}
-
+/* The earlier name for .visually-hidden (base.css). */
 .b3c-sr-only {
   position: absolute;
   width: 1px;
@@ -76,141 +81,254 @@ legend {
   border: 0;
 }
 
+/* The earlier skip link's class, for a page that prints <a class="b3c-skip"> on its own (base.css .skip-link). */
 .b3c-skip {
   position: absolute;
-  left: 8px;
-  top: -80px;
-  z-index: 10;
-  padding: 8px 12px;
-  background: var(--b3c-surface);
-  color: var(--b3c-link);
-  border: 1px solid var(--b3c-line);
+  z-index: 50;
+  top: 0.5rem;
+  left: 0.5rem;
+  padding: var(--space-2) var(--space-3);
+  transform: translateY(-150%);
+  border-radius: 0;
+  background: var(--ui-box);
+  color: var(--accent-link);
+  box-shadow: var(--ui-callout-shadow);
 }
 
 .b3c-skip:focus {
-  top: 8px;
+  transform: translateY(0);
 }
 
-.b3c-num {
-  font-variant-numeric: tabular-nums;
+/* Inline drawings (menu, back, forward): the icon font is not shipped, so the shell draws these itself. */
+.b3c-icon {
+  width: var(--icon-20);
+  height: var(--icon-20);
+  fill: currentColor;
+}
+
+.frame-history__button .b3c-icon {
+  width: var(--icon-18);
+  height: var(--icon-18);
+}
+
+.frame-history__button--forward .b3c-icon {
+  width: var(--icon-16);
+  height: var(--icon-16);
 }
 
 .b3c-shell {
   min-width: 0;
   min-height: 100vh;
-  display: flex;
-  flex-direction: column;
-  background: var(--b3c-surface);
 }
 
-/* ---- command bar ------------------------------------------------------------------------------- */
+/* ---- the bar: Quick Jump, Privacy Blur and the person ------------------------------------------------------ */
 
+/* The earlier bar, for a page that still prints <header class="b3c-header"> on its own: the frame bar. */
 .b3c-header {
-  min-height: 36px;
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 0 12px;
-  color: var(--b3c-on-brand);
-  background: var(--b3c-brand-top);
+  align-items: stretch;
+  gap: var(--space-2);
+  min-height: 30px;
+  padding-inline: var(--space-1);
+  background: var(--school-color);
+  color: var(--ui-on-color);
 }
 
 .b3c-brand {
   min-width: 0;
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
+}
+
+.b3c-brand-name,
+.b3c-brand-scope {
+  padding-inline: var(--space-2);
+  color: var(--ui-on-color);
+  font-size: var(--type-subheading);
+  font-weight: var(--type-regular);
+  line-height: 30px;
   white-space: nowrap;
 }
 
-.b3c-brand-name {
-  font-size: 13px;
+.b3c-brand-scope {
+  font-size: var(--type-body);
 }
 
-.b3c-brand-scope {
-  font-size: 11px;
+.b3c-tools {
+  min-width: 0;
+  align-items: center;
+}
+
+.b3c-blur-form {
+  display: flex;
+  align-self: stretch;
+  margin: 0;
+}
+
+/* Controls using .b3c-tool outside the header bar (e.g. role-assignment End button inside .b3c-sheet):
+   standard control appearance with visible border and dark ink on the light page. */
+.b3c-tool {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: var(--control-height);
+  margin: 0;
+  padding-inline: var(--space-3);
+  border: 1px solid var(--ui-control-border);
+  border-radius: 0;
+  background: var(--ui-control-face);
+  color: var(--ui-text);
+  font-family: inherit;
+  font-size: var(--type-body);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.b3c-tool:hover {
+  border-color: var(--accent-light);
+  background: var(--accent-hover);
+}
+
+/* The bar's commands (.frame-suite__item): white words on the school color. The pressed one is semibold, and
+   its words say On or Off, so the state never rests on weight alone. */
+.frame-bar .b3c-tool,
+.b3c-header .b3c-tool,
+.b3c-user {
+  display: inline-flex;
+  align-items: center;
+  height: auto;
+  margin: 0;
+  padding-inline: var(--space-2);
+  border: 0;
+  background: transparent;
+  color: var(--ui-on-color);
+  font-family: inherit;
+  font-size: var(--type-body);
+  white-space: nowrap;
+}
+
+.frame-bar .b3c-tool:hover,
+.b3c-header .b3c-tool:hover {
+  border: 0;
+  background: var(--ui-on-color-fill);
+}
+
+.b3c-tool[aria-pressed="true"] {
+  font-weight: var(--type-semibold);
+  text-decoration: underline;
+}
+
+.b3c-user {
+  max-width: 16rem;
   overflow: hidden;
   text-overflow: ellipsis;
+  cursor: default;
 }
 
+/* From 600px up the bar is one row: the name, then Quick Jump, Blur, the person and Sign out. Quick Jump and the
+   name give way first, so the bar never pushes the page wider than the window. */
+@media (min-width: 600px) {
+  /* The tools keep their own minimum (Quick Jump shrinks to 7rem); the district name gives way and ends in "…". */
+  .frame-bar.b3c-header .frame-suite.b3c-tools {
+    flex: 0 1 auto;
+    min-width: min-content;
+  }
+
+  .frame-bar .b3c-quick {
+    flex: 0 1 19rem;
+    min-width: 7rem;
+  }
+
+  .frame-bar .b3c-quick-input {
+    width: 100%;
+  }
+
+  .frame-bar .b3c-user {
+    flex: 0 1 auto;
+    min-width: 0;
+  }
+}
+
+@media (min-width: 600px) and (max-width: 899px) {
+  /* Narrow desktops: the shortcut hint and the person's name make room (the name is still in the page's menu). */
+  .frame-bar .b3c-kbd,
+  .frame-bar .b3c-user {
+    display: none;
+  }
+
+  .frame-bar .b3c-quick-input {
+    padding-right: var(--space-2);
+  }
+}
+
+/* Quick Jump: a field in the accent's dark shade with white words (6.9:1), a white edge, and the shortcut. */
 .b3c-quick {
   position: relative;
-  width: 290px;
-  max-width: 100%;
+  display: flex;
+  align-items: center;
+  padding-inline: var(--space-2);
 }
 
 .b3c-quick-input {
-  width: 100%;
-  min-height: 24px;
-  padding: 2px 44px 2px 8px;
+  width: 19rem;
+  max-width: 100%;
+  height: 22px;
+  margin: 0;
+  padding: 0 3.25rem 0 var(--space-2);
+  border: 1px solid var(--ui-on-color-line);
   border-radius: 0;
-  font-size: 11.5px;
-  color: var(--b3c-on-brand);
-  background: var(--b3c-brand-deep);
-  border: 1px solid #6fb2e8;
+  background: var(--accent-dark);
+  color: var(--ui-on-color);
+  font-family: inherit;
+  font-size: var(--type-body);
 }
 
 .b3c-quick-input::placeholder {
-  color: var(--b3c-on-brand-soft);
+  color: var(--ui-blue-tint);
   opacity: 1;
+}
+
+.b3c-quick-input:focus-visible {
+  outline: 2px solid var(--ui-on-color);
+  outline-offset: 1px;
 }
 
 .b3c-kbd {
   position: absolute;
-  right: 6px;
+  right: calc(var(--space-2) + var(--space-1));
   top: 50%;
   transform: translateY(-50%);
-  padding: 0 4px;
-  font-family: inherit;
-  font-size: 10px;
-  font-weight: 700;
-  color: var(--b3c-on-brand-soft);
-  border: 1px solid #6fb2e8;
+  padding: 0 var(--space-1);
+  border: 1px solid var(--ui-on-color-line);
   border-radius: 0;
+  color: var(--ui-blue-tint);
+  font-family: inherit;
+  font-size: var(--type-caps);
   pointer-events: none;
 }
 
-.b3c-tools {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  white-space: nowrap;
-  font-size: 11px;
+/* ---- quick launch: modules this build doesn't have yet are words, not links ---------------------------------- */
+
+.frame-quick-launch .b3c-tab,
+.frame-phone-menu .b3c-tab {
+  padding: var(--space-1) var(--space-2);
+  line-height: 1.3;
 }
 
-.b3c-blur-form {
-  margin: 0;
+.frame-phone-menu .b3c-tab {
+  min-height: 44px;
+  padding-inline: 0;
+  font-size: var(--type-hub);
+  text-transform: lowercase;
 }
 
-.b3c-tool {
-  min-height: 24px;
-  padding: 2px 8px;
-  font-size: 11px;
-  color: var(--b3c-on-brand);
-  background: var(--b3c-brand-deep);
-  border: 1px solid #6fb2e8;
-  border-radius: 0;
-  cursor: pointer;
+.b3c-menu-off,
+.b3c-menu-off:hover {
+  background: transparent;
+  color: var(--ui-quiet);
+  cursor: default;
 }
 
-.b3c-tool[aria-pressed="true"] {
-  font-weight: 700;
-  border-color: var(--b3c-on-brand);
-}
-
-/* ---- folder-tab ribbon -------------------------------------------------------------------------- */
-
-.b3c-tabstrip {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 0 10px;
-  background: var(--b3c-brand-bottom);
-  border-bottom: 1px solid var(--b3c-line);
-}
-
+/* The earlier folder-tab ribbon, for a page that still prints one: the quick launch items, side by side. */
+.b3c-tabstrip,
 .b3c-modules {
   min-width: 0;
 }
@@ -218,7 +336,7 @@ legend {
 .b3c-tabs {
   display: flex;
   flex-wrap: wrap;
-  gap: 2px;
+  gap: var(--space-1) var(--space-3);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -226,60 +344,123 @@ legend {
 
 .b3c-tab {
   display: block;
-  padding: 4px 10px;
-  font-size: 11.5px;
-  color: var(--b3c-on-brand);
-  border: 1px solid transparent;
-  border-bottom: none;
-  border-radius: 0;
+  padding: var(--space-1) 0;
+  color: var(--ui-text);
+  font-size: var(--type-subheading);
+  text-decoration: none;
 }
 
-.b3c-tab.is-active {
-  padding-bottom: 5px;
-  margin-bottom: -1px;
-  font-weight: 700;
-  color: var(--b3c-brand-ink);
-  background: var(--b3c-surface);
-  border-color: var(--b3c-brand-deep);
+.b3c-tab.is-active,
+.b3c-tab[aria-current="page"] {
+  color: var(--accent-link);
+  font-weight: var(--type-semibold);
 }
+
+/* ---- the page header: the Working List stepper sits in the actions row, as the Rails header's switchers do ---- */
 
 .b3c-stepper {
-  display: flex;
+  gap: var(--space-2);
+  color: var(--ui-quiet);
+  font-size: var(--type-body);
+}
+
+.b3c-stepper:empty {
+  display: none;
+}
+
+.b3c-list-meta {
+  color: var(--ui-quiet);
+  font-variant-numeric: tabular-nums;
+}
+
+.b3c-list-meta b {
+  color: var(--ui-strong);
+  font-weight: var(--type-semibold);
+}
+
+/* Prev, Next and "‹ Student list": the standard button (controls.css .app-button--standard). */
+.b3c-step {
+  display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding-bottom: 4px;
-  font-size: 11px;
-  color: var(--b3c-on-brand);
+  justify-content: center;
+  box-sizing: border-box;
+  min-width: 5rem;
+  height: var(--control-height);
+  padding: 0 calc(3 * var(--space-1));
+  border: 1px solid var(--ui-control-border);
+  border-radius: 0;
+  background: var(--ui-control-face);
+  color: var(--ui-text);
+  font-size: var(--type-body);
+  text-decoration: none;
   white-space: nowrap;
 }
 
-.b3c-step {
-  display: inline-block;
-  padding: 1px 6px;
-  font-size: 10.5px;
-  color: var(--b3c-on-brand);
-  text-decoration: none;
-  background: var(--b3c-brand-deep);
-  border: 1px solid #6fb2e8;
-  border-radius: 0;
+a.b3c-step:hover {
+  border-color: var(--accent-light);
+  background: var(--accent-hover);
 }
 
-/* ---- three-column body --------------------------------------------------------------------------- */
+/* Nowhere to step: the disabled border and face, with words in the quiet gray so they still read (5.7:1). */
+.b3c-step[aria-disabled="true"] {
+  border-color: var(--control-disabled-border);
+  background: var(--control-disabled-face);
+  color: var(--ui-quiet);
+}
+
+/* ---- the page: record sections, the sheet, the actions ------------------------------------------------------- */
+
+.b3c-main {
+  min-width: 0;
+}
+
+.b3c-main:focus {
+  outline: none;
+}
 
 .b3c-body {
-  flex: 1;
   display: grid;
-  grid-template-columns: 152px minmax(0, 1fr) 136px;
-  min-height: 288px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+  align-items: start;
+  padding-bottom: var(--space-5);
 }
 
-.b3c-tree {
+/* Desktop: the record sections and, under them, the actions share a column beside the sheet, so the sheet keeps
+   the width the Rails pages have. */
+@media (min-width: 62rem) {
+  .b3c-body {
+    grid-template-columns: 12rem minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
+    grid-template-areas:
+      "tree sheet"
+      "actions sheet";
+  }
+
+  .b3c-tree {
+    grid-area: tree;
+  }
+
+  .b3c-sheet {
+    grid-area: sheet;
+  }
+
+  .b3c-actions {
+    grid-area: actions;
+  }
+}
+
+.b3c-tree,
+.b3c-sheet,
+.b3c-actions {
   min-width: 0;
-  padding: 6px 0;
-  background: var(--b3c-surface-cool);
-  border-right: 1px solid var(--b3c-line);
 }
 
+.b3c-sheet {
+  overflow-wrap: anywhere;
+}
+
+/* The record sections: a views list beside the sheet (views.css .app-views__link). */
 .b3c-tree-list,
 .b3c-act-list {
   margin: 0;
@@ -288,96 +469,184 @@ legend {
 }
 
 .b3c-tree-item {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-2);
+  color: var(--ui-text);
+  font-size: var(--type-body);
+  line-height: 1.4;
+  text-decoration: none;
+}
+
+a.b3c-tree-item:hover {
+  background: var(--accent-hover);
+}
+
+.b3c-tree-item.is-active,
+.b3c-tree-item[aria-current="page"] {
+  background: var(--accent-selected);
+  color: var(--ui-strong);
+  font-weight: var(--type-semibold);
+}
+
+.b3c-tree-item[aria-disabled="true"] {
+  color: var(--ui-quiet);
+}
+
+.b3c-tree-item:focus-visible,
+.b3c-act-link:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+/* The actions: the main button on top (controls.css .app-button--main), then light lower-case headings over text
+   links, as the admin hub's boxes of links. */
+.b3c-primary {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: var(--control-height);
+  margin: 0 0 var(--space-3);
+  padding: 0 calc(3 * var(--space-1));
+  border: 1px solid var(--accent);
+  border-radius: 0;
+  background: var(--accent);
+  color: var(--ui-on-color);
+  font-family: inherit;
+  font-size: var(--type-body);
+  font-weight: var(--type-regular);
+  text-align: center;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.b3c-primary:hover {
+  border-color: var(--accent-dark);
+  background: var(--accent-dark);
+}
+
+.b3c-primary:disabled {
+  border-color: var(--control-disabled-border);
+  background: var(--control-disabled-face);
+  color: var(--ui-quiet);
+  cursor: not-allowed;
+}
+
+.b3c-act-head {
+  margin: var(--space-3) 0 var(--space-1);
+  color: var(--ui-strong);
+  font-size: var(--type-pivot-small);
+  font-weight: var(--type-light);
+  line-height: 1.3;
+  text-transform: lowercase;
+}
+
+.b3c-act-head:first-child {
+  margin-top: 0;
+}
+
+.b3c-act-link {
   display: block;
-  padding: 4px 10px;
-  font-size: 11.5px;
-  color: var(--b3c-ink);
-  border-left: 3px solid transparent;
+  padding: var(--space-1) var(--space-2);
+  color: var(--accent-link);
+  font-size: var(--type-body);
+  text-decoration: none;
 }
 
-.b3c-tree-item.is-active {
-  font-weight: 700;
-  color: var(--b3c-brand-ink);
-  background: var(--b3c-brand-tint);
-  border-left-color: var(--b3c-brand-edge);
+a.b3c-act-link:hover {
+  background: var(--accent-hover);
+  text-decoration: underline;
 }
 
-.b3c-sheet {
-  min-width: 0;
-  padding: 9px 12px;
-  background: var(--b3c-surface);
-  border-right: 1px solid var(--b3c-line);
-  overflow-wrap: anywhere;
+.b3c-act-link[aria-disabled="true"] {
+  color: var(--ui-quiet);
 }
+
+/* ---- the student header: the name as the page title, then the IDs and the status chips ------------------------ */
 
 .b3c-strip {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
-  gap: 16px;
+  gap: var(--space-3);
   align-items: center;
-  margin-bottom: 10px;
-  padding: 12px 16px;
-  background: var(--b3c-surface-strip);
-  border: 1px solid var(--b3c-line);
-  border-left: 5px solid var(--b3c-brand-edge);
+  margin: 0 0 var(--space-4);
 }
 
+/* A 4:5 portrait frame with a quiet silhouette when there is no photo. */
 .b3c-photo {
-  width: 68px;
+  width: 3.5rem;
   aspect-ratio: 4 / 5;
   display: flex;
   align-items: flex-end;
   justify-content: center;
   overflow: hidden;
-  background: linear-gradient(180deg, #e2e8f0 0%, #cbd5e1 100%);
-  border: 1px solid #cbd5e1;
-  border-radius: 3px;
+  border: 1px solid var(--ui-box-border);
+  border-radius: 0;
+  background: var(--ui-page-alt);
 }
 
 .b3c-photo svg {
-  width: 52px;
-  height: 62px;
-  fill: #64748b;
+  width: 80%;
+  height: 80%;
+  fill: var(--ui-control-border);
 }
 
+.b3c-strip-text {
+  min-width: 0;
+}
+
+/* The title (frame.css .app-header-title, base.css h1): 31px Light in the strongest gray. */
 .b3c-name {
   margin: 0;
-  font-size: 22px;
-  font-weight: 700;
-  line-height: 1.15;
-  color: var(--b3c-ink);
+  color: var(--ui-strong);
+  font-size: var(--type-title);
+  font-weight: var(--type-light);
+  line-height: 2.25rem;
+  overflow-wrap: anywhere;
 }
 
 .b3c-ids {
-  margin: 4px 0 0;
-  font-size: 12.5px;
-  color: var(--b3c-ink-muted);
+  margin: var(--space-1) 0 0;
+  color: var(--ui-quiet);
+  font-size: var(--type-body);
 }
 
 .b3c-flags {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px;
+  gap: var(--space-1);
 }
 
-/* A flag always carries its word; the dot only repeats it. */
+/* A flag is a chip (controls.css .app-chip): its words carry the state, the line and the dot only repeat it. */
 .b3c-flag {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  padding: 2px 8px;
-  font-size: 11px;
-  font-weight: 600;
-  color: var(--b3c-flag-ink);
-  background: var(--b3c-flag-bg);
-  border: 1px solid var(--b3c-line);
+  gap: var(--space-1);
+  min-height: 1.375rem;
+  margin: 0;
+  padding: 0 var(--space-2);
+  border: 1px solid currentColor;
   border-radius: 0;
+  background: transparent;
+  color: var(--ui-text);
+  font-size: var(--type-small);
+  font-weight: var(--type-regular);
+}
+
+p.b3c-flag {
+  display: flex;
+  min-height: 0;
+  margin: 0 0 var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  font-size: var(--type-body);
 }
 
 .b3c-flag-warn {
-  color: var(--b3c-warn-ink);
-  background: var(--b3c-warn-bg);
-  border-color: #fed7aa;
+  background: var(--ui-orange-surface);
+  color: var(--ui-orange-text);
 }
 
 .b3c-dot {
@@ -388,103 +657,129 @@ legend {
   background: currentColor;
 }
 
+/* ---- sections, tables and notes --------------------------------------------------------------------------------- */
+
+/* A section heading (base.css h2): 19px Light, the meta in small quiet words at its end. Space, not a bar,
+   separates sections. */
 .b3c-sec-head {
   display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
   justify-content: space-between;
-  gap: 8px;
-  padding: 3.5px 8px;
-  font-size: 11px;
-  font-weight: 700;
-  color: var(--b3c-ink);
-  background: var(--b3c-surface-head);
-  border: 1px solid var(--b3c-line);
-  border-bottom: none;
+  gap: var(--space-1) var(--space-3);
+  margin: var(--space-4) 0 var(--space-2);
+  color: var(--ui-strong);
+  font-size: var(--type-heading);
+  font-weight: var(--type-light);
+  line-height: 1.75rem;
+}
+
+.b3c-sec-head:first-child,
+.b3c-strip + .b3c-sec-head {
+  margin-top: 0;
 }
 
 .b3c-sec-meta {
-  font-weight: 500;
-  color: var(--b3c-ink-muted);
+  color: var(--ui-quiet);
+  font-size: var(--type-small);
+  font-weight: var(--type-regular);
 }
 
+/* A table (admin_hub.css .admin-list__table): quiet heads over a line, lighter lines between rows. */
 .b3c-table {
   width: 100%;
-  margin-bottom: 8px;
+  margin: 0 0 var(--space-3);
   border-collapse: collapse;
-  font-size: 11.5px;
-  border: 1px solid var(--b3c-line);
+  font-size: var(--type-body);
 }
 
 .b3c-table th,
 .b3c-table td {
-  padding: 3.5px 7px;
-  text-align: left;
-  border-bottom: 1px solid var(--b3c-line-soft);
-  border-right: 1px solid var(--b3c-line-soft);
+  padding: var(--space-2);
+  border-bottom: 1px solid var(--ui-line);
+  color: var(--ui-text);
+  font-weight: var(--type-regular);
+  text-align: start;
+  vertical-align: top;
 }
 
 .b3c-table th {
   width: 38%;
-  font-weight: 600;
-  color: var(--b3c-ink-muted);
-  background: var(--b3c-surface-table-head);
+  color: var(--ui-quiet);
+}
+
+.b3c-table thead th {
+  width: auto;
+  font-size: var(--type-small);
+  white-space: nowrap;
+}
+
+.b3c-table td {
+  color: var(--ui-strong);
 }
 
 .b3c-note {
+  margin: 0 0 var(--space-3);
+  color: var(--ui-quiet);
+  font-size: var(--type-body);
+}
+
+/* Bare form controls in the sheet (pages that write <input> and <select> without classes): the design's field
+   (controls.css .app-field__input). Only controls with no class at all: a classed control keeps its own rules. */
+.b3c-sheet :where(input:not([type], [class]), input[type="text"]:not([class]), input[type="email"]:not([class]),
+  input[type="search"]:not([class]), input[type="number"]:not([class]), input[type="date"]:not([class]),
+  input[type="tel"]:not([class]), input[type="password"]:not([class]), input[type="time"]:not([class]),
+  select:not([class]), textarea:not([class])) {
+  box-sizing: border-box;
+  max-width: 100%;
+  height: var(--control-height);
+  min-height: 0; /* app.css gives bare selects 2.5rem; the phone rule below sets 44px again */
   margin: 0;
-  padding: 5px 8px;
-  font-size: 11px;
-  color: var(--b3c-ink-muted);
-  background: var(--b3c-surface-table-head);
-  border: 1px solid var(--b3c-line);
-}
-
-/* ---- right action rail --------------------------------------------------------------------------- */
-
-.b3c-actions {
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: 8px 9px;
-  background: var(--b3c-surface-cool);
-}
-
-.b3c-primary {
-  margin-bottom: 6px;
-  min-height: 28px;
-  padding: 5px 8px;
-  font-size: 11.5px;
-  font-weight: 700;
-  text-align: center;
-  color: var(--b3c-on-brand);
-  background: var(--b3c-brand-top);
-  border: 1px solid var(--b3c-brand-deep);
+  padding: 0 var(--space-2);
+  border: 1px solid var(--ui-control-border);
   border-radius: 0;
+  background-color: var(--ui-box);
+  color: var(--ui-strong);
+  font-family: inherit;
+  font-size: var(--type-body);
 }
 
-.b3c-primary:disabled {
-  cursor: not-allowed;
+.b3c-sheet :where(textarea:not([class])) {
+  height: auto;
+  min-height: 5rem;
+  padding-block: var(--space-1);
 }
 
-.b3c-act-head {
-  margin: 5px 0 2px;
-  padding-left: 2px;
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--b3c-ink-muted);
+.b3c-sheet :where(input:not([class]), select:not([class]), textarea:not([class])):focus {
+  border-color: var(--field-focus);
+  outline: 1px solid var(--field-focus);
+  outline-offset: -2px;
 }
 
-.b3c-act-link {
-  display: block;
-  padding: 3.5px 5px;
-  font-size: 11.5px;
-  color: var(--b3c-link);
-  border-bottom: 1px solid var(--b3c-line-soft);
+.b3c-sheet :where(fieldset) {
+  margin: 0 0 var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--ui-line);
 }
 
-/* ---- Privacy Blur: sensitive values are blurred, not removed; the server sets the class ------------ */
+.b3c-sheet :where(legend) {
+  padding: 0 var(--space-1);
+  color: var(--ui-strong);
+}
+
+.b3c-sheet :where(button:not([class])) {
+  height: var(--control-height);
+  padding: 0 calc(3 * var(--space-1));
+  border: 1px solid var(--ui-control-border);
+  border-radius: 0;
+  background: var(--ui-control-face);
+  color: var(--ui-text);
+  font-family: inherit;
+  font-size: var(--type-body);
+  cursor: pointer;
+}
+
+/* ---- Privacy Blur: sensitive values are blurred, not removed; the server sets the class ------------------------ */
 
 .is-privacy-blurred [data-pii-blur] {
   filter: blur(6px);
@@ -492,103 +787,153 @@ legend {
   user-select: none;
 }
 
-/* ---- narrow screens: one column, 44px touch targets, nothing wider than the screen ---------------- */
+/* ---- tablets: the record sections run across above the sheet, the actions follow it ------------------------- */
 
-@media (max-width: 767px) {
-  .b3c-header {
-    flex-wrap: wrap;
-    padding: 6px 12px;
+@media (min-width: 600px) and (max-width: 61.99rem) {
+  .b3c-tree-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(12rem, 100%), 1fr));
+    column-gap: var(--space-3);
   }
 
-  .b3c-brand,
-  .b3c-quick,
-  .b3c-tools {
-    width: 100%;
+  .b3c-actions {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(15rem, 100%), 1fr));
+    column-gap: var(--space-4);
   }
 
-  .b3c-brand {
-    flex-wrap: wrap;
-    white-space: normal;
-  }
-
-  .b3c-tools {
-    flex-wrap: wrap;
-    justify-content: space-between;
-  }
-
-  .b3c-quick-input,
-  .b3c-tool,
   .b3c-primary {
+    grid-column: 1 / -1;
+    width: auto;
+    justify-self: start;
+  }
+}
+
+/* Attendance mark buttons: 44x44 tap targets on both phones and classroom touch boards. */
+[data-attendance-sheet] [data-code-option] {
+  min-width: 44px;
+  min-height: 44px;
+  justify-content: center;
+}
+
+/* ---- phones: the bar wraps to a second row for Quick Jump and Privacy Blur; 44px targets; nothing wider than
+   the screen ------------------------------------------------------------------------------------------------------ */
+
+@media (max-width: 599px) {
+  :root {
+    --control-height: 2.75rem;
+  }
+
+  .frame-bar.b3c-header {
+    position: static;
+    flex-wrap: wrap;
+    height: auto;
     min-height: 44px;
-    font-size: 14px;
+    padding: 0 0 var(--space-2);
+    row-gap: var(--space-1);
   }
 
-  .b3c-tabstrip {
-    flex-direction: column;
-    align-items: stretch;
-    padding-top: 4px;
+  body.frame-phone-open .frame-bar.b3c-header {
+    flex-wrap: nowrap;
+    justify-content: flex-start;
+    height: 44px;
+    padding: 0;
   }
 
-  .b3c-tab {
+  body.frame-phone-open .frame-bar__name {
+    line-height: 44px;
+  }
+
+  body.frame-phone-open .frame-phone-menu {
+    top: 44px;
+  }
+
+  .frame-bar .frame-menu-button {
+    width: 44px;
+    height: 44px;
+  }
+
+  /* The bar's pieces join its own rows: the menu button and Privacy Blur on the first, Quick Jump under them. */
+  .frame-bar .b3c-tools {
+    display: contents;
+  }
+
+  .frame-bar .b3c-blur-form {
+    order: 1;
+    padding: var(--space-1) var(--space-2) 0 0;
+  }
+
+  /* Privacy Blur and Sign out sit at the end of the first row; Sign out needs no script to reach. */
+  .frame-bar .b3c-blur-form:not(.b3c-sign-out) {
+    margin-inline-start: auto;
+  }
+
+  .b3c-quick {
+    order: 2;
+    flex: 1 1 100%;
+    padding: 0 var(--space-2);
+  }
+
+  .b3c-quick-input {
+    width: 100%;
+    height: 44px;
+    font-size: var(--type-subheading);
+  }
+
+  .b3c-tool {
+    min-height: 44px;
+    font-size: var(--type-subheading);
+  }
+
+  .frame-bar .b3c-tool,
+  .b3c-header .b3c-tool {
+    border: 1px solid var(--ui-on-color-line);
+  }
+
+  /* The person's name is in the phone menu; Sign out stays in the bar. */
+  .frame-bar .b3c-user {
+    display: none;
+  }
+
+  .frame-phone-menu .frame-menu-item,
+  .frame-phone-menu__item,
+  .frame-phone-menu .b3c-tab {
     min-height: 44px;
     display: flex;
     align-items: center;
-    font-size: 13px;
   }
 
-  .b3c-stepper {
-    flex-wrap: wrap;
-    padding: 4px 0 6px;
-    font-size: 13px;
-    white-space: normal;
-  }
-
-  .b3c-step {
+  .b3c-step,
+  .b3c-primary,
+  .b3c-sheet :where(input:not([type="checkbox"], [type="radio"], [type="hidden"], [class]), select:not([class]), button:not([class])) {
     min-height: 44px;
-    display: inline-flex;
-    align-items: center;
-    padding: 0 14px;
-    font-size: 13px;
-  }
-
-  .b3c-body {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .b3c-tree {
-    border-right: none;
-    border-bottom: 1px solid var(--b3c-line);
+    font-size: var(--type-subheading);
   }
 
   .b3c-tree-list {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: var(--space-2);
   }
 
-  .b3c-tree-item {
+  .b3c-tree-item,
+  .b3c-act-link {
     min-height: 44px;
-    display: flex;
     align-items: center;
-    font-size: 13px;
+    font-size: var(--type-subheading);
   }
 
-  .b3c-sheet {
-    border-right: none;
+  .b3c-act-link {
+    display: flex;
   }
 
   .b3c-strip {
     grid-template-columns: auto minmax(0, 1fr);
-    gap: 12px;
-    padding: 10px 12px;
+    gap: var(--space-2) var(--space-3);
   }
 
   .b3c-photo {
-    width: 52px;
-  }
-
-  .b3c-photo svg {
-    width: 40px;
-    height: 48px;
+    width: 2.75rem;
   }
 
   .b3c-flags {
@@ -596,19 +941,20 @@ legend {
   }
 
   .b3c-name {
-    font-size: 18px;
+    font-size: var(--type-hub);
+    line-height: 1.75rem;
   }
 
-  .b3c-ids,
   .b3c-table,
-  .b3c-note {
-    font-size: 13px;
+  .b3c-note,
+  .b3c-ids {
+    font-size: var(--type-subheading);
   }
+}
 
-  .b3c-act-link {
-    min-height: 44px;
-    display: flex;
-    align-items: center;
-    font-size: 13px;
-  }
+/* Two enrollments in one box: a line between them. */
+.app-flat-box .sis-kv + .sis-kv {
+  margin-top: var(--space-3);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--ui-line);
 }
