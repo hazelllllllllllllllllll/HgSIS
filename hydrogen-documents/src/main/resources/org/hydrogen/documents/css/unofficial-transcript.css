@@ -1,0 +1,180 @@
+@page {
+    size: letter portrait;
+    margin: 0.5in 0.5in 0.65in 0.5in;
+    @top-right {
+        content: "UNOFFICIAL COPY — NOT FOR OFFICIAL TRANSFER";
+        font-family: Tahoma, Geneva, Verdana, "Liberation Sans", sans-serif;
+        font-size: 7.5pt;
+        font-weight: bold;
+        color: #744210;
+    }
+    @bottom-left {
+        content: "Hydrogen SIS — Unofficial Student Reference Copy";
+        font-family: Tahoma, Geneva, Verdana, "Liberation Sans", sans-serif;
+        font-size: 7.5pt;
+        color: #4a5568;
+    }
+    @bottom-right {
+        content: "Page " counter(page) " of " counter(pages);
+        font-family: Tahoma, Geneva, Verdana, "Liberation Sans", sans-serif;
+        font-size: 8pt;
+        color: #4a5568;
+    }
+}
+
+body {
+    font-family: Tahoma, Geneva, Verdana, "Liberation Sans", sans-serif;
+    font-size: 8.5pt;
+    line-height: 1.35;
+    color: #1a202c;
+    margin: 0;
+    padding: 0;
+}
+
+.unofficial-watermark {
+    position: fixed;
+    top: 40%;
+    left: 8%;
+    width: 84%;
+    text-align: center;
+    font-size: 36pt;
+    font-weight: bold;
+    color: #64748b;
+    opacity: 0.20;
+    transform: rotate(-32deg);
+    z-index: -1;
+}
+
+.masthead-district {
+    font-size: 11.5pt;
+    font-weight: bold;
+    color: #1a202c;
+    margin: 0 0 2pt 0;
+}
+
+.masthead-school {
+    font-size: 9.5pt;
+    color: #2d3748;
+    margin: 0 0 6pt 0;
+}
+
+.banner-table {
+    width: 100%;
+    border-collapse: collapse;
+    margin-bottom: 10pt;
+}
+
+.banner-unofficial td {
+    background-color: #744210;
+    color: #ffffff;
+    padding: 5pt 8pt;
+    border: none;
+}
+
+.banner-title {
+    font-size: 10pt;
+    font-weight: bold;
+    letter-spacing: 0.3pt;
+}
+
+.banner-date {
+    font-size: 8.5pt;
+    text-align: right;
+}
+
+.section-heading {
+    font-size: 9.5pt;
+    font-weight: bold;
+    color: #1a202c;
+    text-transform: uppercase;
+    margin: 10pt 0 4pt 0;
+    border-bottom: 1pt solid #cbd5e0;
+    padding-bottom: 2pt;
+    page-break-after: avoid;
+}
+
+.term-heading {
+    font-size: 8.5pt;
+    font-weight: bold;
+    color: #1b365d;
+    margin: 7pt 0 2pt 0;
+    page-break-after: avoid;
+}
+
+table.grid {
+    width: 100%;
+    border-collapse: collapse;
+    margin-bottom: 8pt;
+    -fs-table-paginate: paginate;
+}
+
+table.grid thead {
+    display: table-header-group;
+}
+
+table.grid tr {
+    page-break-inside: avoid;
+}
+
+table.grid th {
+    background-color: #edf2f7;
+    color: #1a202c;
+    font-weight: bold;
+    font-size: 8pt;
+    text-align: left;
+    padding: 3.5pt 5pt;
+    border: 0.5pt solid #cbd5e0;
+}
+
+table.grid td {
+    font-size: 8pt;
+    padding: 3.5pt 5pt;
+    border: 0.5pt solid #cbd5e0;
+    vertical-align: top;
+}
+
+table.kv td.label {
+    background-color: #f7fafc;
+    font-weight: bold;
+    width: 20%;
+}
+
+table.kv td.val {
+    width: 30%;
+}
+
+.num {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+}
+
+.muted {
+    color: #4a5568;
+    font-style: italic;
+}
+
+.signature-table {
+    width: 100%;
+    border-collapse: collapse;
+    margin-top: 12pt;
+    page-break-inside: avoid;
+}
+
+.signature-cell {
+    padding: 8pt;
+    border: 0.5pt solid #cbd5e0;
+    font-size: 8.5pt;
+    vertical-align: top;
+}
+
+.seal-cell {
+    width: 150pt;
+    padding: 10pt 8pt;
+    border: 1pt dashed #744210;
+    background-color: #fffaf0;
+    text-align: center;
+    vertical-align: middle;
+    font-weight: bold;
+    font-size: 8.5pt;
+    color: #744210;
+}

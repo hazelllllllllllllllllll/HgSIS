@@ -1,0 +1,85 @@
+@page {
+    size: letter portrait;
+    margin: 0.5in 0.5in 0.65in 0.5in;
+    @bottom-left {
+        content: "Hydrogen SIS — Tabular Report Export";
+        font-family: Tahoma, Geneva, Verdana, "Liberation Sans", sans-serif;
+        font-size: 7.5pt;
+        color: #4a5568;
+    }
+    @bottom-right {
+        content: "Page " counter(page) " of " counter(pages);
+        font-family: Tahoma, Geneva, Verdana, "Liberation Sans", sans-serif;
+        font-size: 8pt;
+        color: #4a5568;
+    }
+}
+
+body {
+    font-family: Tahoma, Geneva, Verdana, "Liberation Sans", sans-serif;
+    font-size: 8.5pt;
+    line-height: 1.35;
+    color: #1a202c;
+    margin: 0;
+    padding: 0;
+}
+
+.masthead-district {
+    font-size: 10pt;
+    font-weight: bold;
+    color: #2d3748;
+    margin: 0 0 2pt 0;
+}
+
+.report-title {
+    font-size: 14pt;
+    font-weight: bold;
+    color: #1a202c;
+    margin: 2pt 0 3pt 0;
+}
+
+.report-meta {
+    font-size: 8.5pt;
+    color: #4a5568;
+    margin: 0 0 10pt 0;
+    padding-bottom: 5pt;
+    border-bottom: 1pt solid #cbd5e0;
+}
+
+table.grid {
+    width: 100%;
+    border-collapse: collapse;
+    margin-bottom: 8pt;
+    -fs-table-paginate: paginate;
+}
+
+table.grid thead {
+    display: table-header-group;
+}
+
+table.grid tr {
+    page-break-inside: avoid;
+}
+
+table.grid th {
+    background-color: #edf2f7;
+    color: #1a202c;
+    font-weight: bold;
+    font-size: 8pt;
+    text-align: left;
+    padding: 4pt 5pt;
+    border: 0.5pt solid #cbd5e0;
+}
+
+table.grid td {
+    font-size: 8pt;
+    padding: 3.5pt 5pt;
+    border: 0.5pt solid #cbd5e0;
+    vertical-align: top;
+    font-variant-numeric: tabular-nums;
+}
+
+.muted {
+    color: #4a5568;
+    font-style: italic;
+}
