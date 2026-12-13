@@ -1,17 +1,25 @@
-@import org.hydrogen.domain.attendance.AttendanceCode
+@import java.util.List
 @import org.hydrogen.domain.attendance.AttendanceQueryService.SectionAttendanceSheet
+@import org.hydrogen.web.attendance.TeacherAttendanceController.CodeOption
 @import org.hydrogen.web.security.TemplateSecurity
 @param String districtName
 @param boolean privacyBlurred
 @param String currentPath
 @param SectionAttendanceSheet sheet
+@param List<CodeOption> codeOptions
+@param boolean idsToggleOn
+@param boolean showIds
 @param String notice
 @param String error
 @param boolean canOpenDesk
 !{var sec = sheet.section();}
 !{var buildingName = sec.hostSchoolName() != null ? sec.hostSchoolName() : sec.schoolName();}
-<%-- This sheet may be shown on a classroom display, so it carries roll-call only: no clerk comments, excuse
-     reasons or office codes. A row the Attendance Desk has locked shows the lock and nothing about the mark. --%>
+!{var defaultCode = codeOptions.stream().filter(CodeOption::defaultPresent).map(CodeOption::code).findFirst().orElse(codeOptions.isEmpty() ? "" : codeOptions.get(0).code());}
+!{var withKeys = codeOptions.stream().filter(o -> o.shortcut() != null).toList();}
+<%-- This sheet may be shown on a classroom smart board, so the class can see it. It carries roll-call for this class
+     only: no marks from the student's other periods, no desk codes or their labels, no comments or excuse reasons, no
+     links into student records, and SIS IDs only when the user turned them on and privacy blur is off. A row the
+     Attendance Desk locked or set shows only that the desk did. --%>
 @template.layout.b3c_shell(
     pageTitle = "Take Attendance · " + sec.courseCode() + " §" + sec.sectionNumber(),
     districtName = districtName,
@@ -37,7 +45,7 @@
     `,
     main = @`
         <link rel="stylesheet" href="/css/students.css">
-        <div class="sx-page" data-attendance-sheet>
+        <div class="sx-page" data-attendance-sheet data-default-code="${defaultCode}">
             <div class="b3c-sec-head">
                 <span>${sec.courseCode()} · ${sec.courseTitle()} (§${sec.sectionNumber()})</span>
                 <span class="b3c-sec-meta">
@@ -62,6 +70,17 @@
                 </div>
             </form>
 
+            @if (!privacyBlurred)
+                <form method="post" action="/attendance/sections/${sec.sectionId()}/ids" class="sx-inline">
+                    @template.layout.csrf()
+                    <input type="hidden" name="date" value="${sheet.attendanceDate().toString()}">
+                    <input type="hidden" name="show" value="${idsToggleOn ? "false" : "true"}">
+                    <button type="submit" class="sx-button sx-button-quiet" aria-pressed="${idsToggleOn ? "true" : "false"}" data-show-ids-toggle>
+                        ${idsToggleOn ? "Hide IDs" : "Show IDs"}
+                    </button>
+                </form>
+            @endif
+
             @if (notice != null)
                 <p class="sx-notice" role="status">${notice}</p>
             @endif
@@ -69,10 +88,13 @@
                 <div class="sx-problems" role="alert">${error}</div>
             @endif
 
-            <p class="b3c-note" id="att-keys">
-                Keyboard: focus a row and press <kbd>P</kbd>, <kbd>A</kbd> or <kbd>T</kbd> to mark it and move to the next
-                student; <kbd>↑</kbd> and <kbd>↓</kbd> move between students.
-            </p>
+            @if (!withKeys.isEmpty())
+                <p class="b3c-note" id="att-keys">
+                    Keyboard: focus a row and press
+                    @for (var o : withKeys)<kbd>${o.shortcut()}</kbd> (${o.label()}) @endfor
+                    to mark it and move to the next student; <kbd>↑</kbd> and <kbd>↓</kbd> move between students.
+                </p>
+            @endif
 
             <form method="post" action="/attendance/sections/${sec.sectionId()}">
                 @template.layout.csrf()
@@ -90,42 +112,40 @@
                     <table class="b3c-table" aria-describedby="att-keys">
                         <caption class="b3c-sr-only">Roster for ${sec.courseCode()} §${sec.sectionNumber()} on ${sheet.attendanceDate().toString()}</caption>
                         <thead>
-                            <tr><th scope="col">Student</th><th scope="col">Mark</th></tr>
+                            <tr><th scope="col">Student and mark</th></tr>
                         </thead>
                         <tbody>
                             @for (var row : sheet.roster())
                                 <tr data-attendance-row
                                     data-student-id="${row.studentId()}"
                                     data-locked="${row.clerkLocked() ? "true" : "false"}"
+                                    data-desk-set="${row.deskSet() ? "true" : "false"}"
                                     tabindex="${row.clerkLocked() ? "-1" : "0"}"
                                     aria-label="${row.displayName()}">
                                     <td>
-                                        <a href="/students/${row.studentId()}/attendance" data-pii-blur>${row.displayName()}</a>
-                                        <br><span class="b3c-sec-meta">ID <span class="b3c-num" data-pii-blur>${row.sisId()}</span>@if (row.gradeLevel() != null) · Grade <span class="b3c-num">${row.gradeLevel()}</span>@endif@if (row.seatNumber() != null) · Seat <span class="b3c-num">${row.seatNumber()}</span>@endif</span>
-                                        @if (!row.earlierMarks().isEmpty())
-                                            <br><span class="b3c-sec-meta">Earlier today:
-                                            @for (var prev : row.earlierMarks())
-                                                !{var teacherCode = sheet.teacherCodes().stream().anyMatch(c -> c.code().equalsIgnoreCase(prev.code()));}
-                                                <span class="b3c-num">${prev.periodCode()}</span> @if (teacherCode)${prev.code()}@else Desk@endif
-                                            @endfor
-                                            </span>
+                                        <span data-pii-blur>${row.displayName()}</span>
+                                        @if (showIds || row.gradeLevel() != null || row.seatNumber() != null)
+                                            <span class="b3c-sec-meta">@if (showIds) ID <span class="b3c-num" data-pii-blur>${row.sisId()}</span>@endif@if (row.gradeLevel() != null) · Grade <span class="b3c-num">${row.gradeLevel()}</span>@endif@if (row.seatNumber() != null) · Seat <span class="b3c-num">${row.seatNumber()}</span>@endif</span>
                                         @endif
-                                    </td>
-                                    <td>
+                                        <br>
                                         @if (row.clerkLocked())
                                             <span class="b3c-flag b3c-flag-warn" data-locked-badge><span class="b3c-dot" aria-hidden="true"></span>Locked by Attendance Desk</span>
                                             <span class="b3c-sr-only">The Attendance Desk's mark stands and cannot be changed here.</span>
                                         @else
-                                            <span role="radiogroup" aria-label="Mark for ${row.displayName()}">
-                                            @for (AttendanceCode code : sheet.teacherCodes())
-                                                !{var isChecked = code.code().equalsIgnoreCase(row.currentCode());}
-                                                <label class="sx-button@if (!isChecked) sx-button-quiet@endif" data-code-option="${code.code()}">
+                                            @if (row.deskSet())
+                                                <span class="b3c-flag" data-desk-set-badge><span class="b3c-dot" aria-hidden="true"></span>Set by Attendance Desk</span>
+                                                <span class="b3c-sr-only">Leave it, or choose a mark below to change it.</span>
+                                            @endif
+                                            <span class="sx-actions" role="radiogroup" aria-label="Mark for ${row.displayName()}">
+                                            @for (var o : codeOptions)
+                                                !{var isChecked = !row.deskSet() && o.code().equalsIgnoreCase(row.currentCode());}
+                                                <label class="sx-button@if (!isChecked) sx-button-quiet@endif" data-code-option="${o.code()}" data-code-label="${o.label()}" data-shortcut="${o.shortcut()}">
                                                     <input type="radio"
                                                            data-attendance-radio
                                                            name="marks[${row.studentId()}]"
-                                                           value="${code.code()}"
+                                                           value="${o.code()}"
                                                            checked="${isChecked}">
-                                                    ${code.code()} ${code.label()}
+                                                    ${o.code()}<span class="b3c-sr-only"> ${o.label()}</span>
                                                 </label>
                                             @endfor
                                             </span>
@@ -138,7 +158,7 @@
                 @endif
 
                 <div class="sx-actions">
-                    <span class="sx-hint">Students left unmarked are saved as Present. Rows locked by the Attendance Desk are never changed.</span>
+                    <span class="sx-hint">Students with no mark yet are saved as Present; marks already recorded stay as they are unless you change them. Rows locked by the Attendance Desk are never changed.</span>
                     <button type="submit" class="sx-button">Submit Attendance</button>
                 </div>
             </form>
@@ -154,6 +174,6 @@
             @endif
         </ul>
         <h2 class="b3c-act-head">Marks</h2>
-        <p class="b3c-note">P Present · A Absent · T Tardy. Excused and other marks are recorded by the Attendance Desk.</p>
+        <p class="b3c-note">@for (var o : codeOptions)${o.code()} ${o.label()} · @endfor Other marks are recorded by the Attendance Desk.</p>
     `
 )

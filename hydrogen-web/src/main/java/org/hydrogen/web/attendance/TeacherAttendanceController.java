@@ -3,13 +3,19 @@ package org.hydrogen.web.attendance;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.hydrogen.core.role.ConditionalOnHydrogenRole;
 import org.hydrogen.core.role.HydrogenRole;
 import org.hydrogen.domain.attendance.AttendanceAccessService;
+import org.hydrogen.domain.attendance.AttendanceCode;
 import org.hydrogen.domain.attendance.AttendanceQueryService;
 import org.hydrogen.domain.attendance.TakeClassAttendanceService;
 import org.hydrogen.web.audit.AuditsStudentAccess;
@@ -28,8 +34,14 @@ import org.springframework.web.servlet.ModelAndView;
  * Teacher Take-Attendance screen ({@code GET /attendance/sections/{sectionId}} and
  * {@code POST /attendance/sections/{sectionId}}).
  *
- * <p>Enforces authentication, section teacher assignment (active + in-date {@code dbo.section_teachers}) or
- * school clerk scope, FERPA access auditing, CSRF protection, and {@code Cache-Control: private, no-store}.
+ * <p>Enforces authentication, section teacher assignment (active + in-date {@code dbo.section_teachers} with a
+ * teaching role) or school clerk scope, FERPA access auditing, CSRF protection, and
+ * {@code Cache-Control: private, no-store}. A teacher may submit for today and the 7 days before it, never a future
+ * date; the Attendance Desk may submit any date.
+ *
+ * <p>The sheet may be on a classroom smart board, so it shows roll-call only: no marks from other periods, no desk
+ * codes, no comments, no links into student records, and SIS IDs only when the user has turned them on and privacy
+ * blur is off.
  */
 @Controller
 @ConditionalOnHydrogenRole(HydrogenRole.WEB)
@@ -37,7 +49,13 @@ import org.springframework.web.servlet.ModelAndView;
 @AuditsStudentAccess(action = "attendance")
 public class TeacherAttendanceController {
 
-    private static final Pattern MARK_PARAM = Pattern.compile("^marks\\[(\\d+)]$");
+    /** How many days back a teacher may still submit. */
+    static final int TEACHER_DAYS_BACK = 7;
+
+    private static final Pattern MARK_PARAM = Pattern.compile("^marks\\[(.*)]$");
+
+    /** One teacher-selectable code as the sheet shows it, with its keyboard shortcut (null when none is free). */
+    public record CodeOption(String code, String label, String shortcut, boolean defaultPresent) {}
 
     private final AttendanceWeb web;
     private final AttendanceAccessService access;
@@ -60,13 +78,11 @@ public class TeacherAttendanceController {
     public ModelAndView show(
             @PathVariable("sectionId") long sectionId,
             @RequestParam(name = "date", required = false) String dateParam,
-            @RequestParam(name = "saved", required = false) Integer savedCount,
-            @RequestParam(name = "locked", required = false) Integer lockedCount,
             HttpServletRequest request,
             HttpServletResponse response) {
         web.noStore(response);
         long actor = AttendanceWeb.actor(request);
-        LocalDate date = AttendanceWeb.parseDateOrDefault(dateParam, LocalDate.now());
+        LocalDate date = AttendanceWeb.parseDateOrDefault(dateParam, access.today());
 
         // Access first: a section the user may not open is refused the same way whether or not it exists.
         if (!access.canTakeAttendanceForSection(web.ds(), actor, sectionId, date)) {
@@ -75,17 +91,8 @@ public class TeacherAttendanceController {
         AttendanceQueryService.SectionAttendanceSheet sheet = queries
                 .loadSectionSheet(web.ds(), sectionId, date)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
-
-        String notice = null;
-        if (savedCount != null) {
-            int locked = lockedCount == null ? 0 : lockedCount;
-            notice = locked > 0
-                    ? "Saved " + savedCount + " marks. " + locked
-                            + " locked by Attendance Desk were preserved unchanged."
-                    : "Saved " + savedCount + " marks for " + date + ".";
-        }
-
-        return web.page("attendance/section_take", sheetModel(request, actor, sheet, notice, null));
+        return web.page("attendance/section_take",
+                sheetModel(request, actor, sheet, AttendanceWeb.takeNotice(request), null));
     }
 
     @PostMapping("/{sectionId}")
@@ -97,27 +104,60 @@ public class TeacherAttendanceController {
             HttpServletResponse response) {
         web.noStore(response);
         long actor = AttendanceWeb.actor(request);
-        LocalDate date = AttendanceWeb.parseDateOrDefault(form.get("date"), LocalDate.now());
-
-        // Access first: a section the user may not open is refused the same way whether or not it exists.
-        if (!access.canTakeAttendanceForSection(web.ds(), actor, sectionId, date)) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN);
-        }
-        AttendanceQueryService.SectionAttendanceSheet sheet = queries
-                .loadSectionSheet(web.ds(), sectionId, date)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
-
+        LocalDate today = access.today();
+        LocalDate date = AttendanceWeb.parseDateOrDefault(form.get("date"), today);
         Map<Long, TakeClassAttendanceService.MarkInput> marks = parseMarks(form);
+
+        // Access first: a section the user may not open is refused the same way whether or not it exists. A teacher
+        // inside the date window costs one query; the desk check runs only when that is not enough.
+        boolean teacher = access.isAssignedTeacher(web.ds(), actor, sectionId, date);
+        boolean inWindow = !date.isAfter(today) && !date.isBefore(today.minusDays(TEACHER_DAYS_BACK));
+        if (!(teacher && inWindow) && !access.canRecordClerkMarksForSection(web.ds(), actor, sectionId)) {
+            if (!teacher) {
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+            }
+            String why = date.isAfter(today)
+                    ? "Attendance can't be taken for a future date (" + date + ")."
+                    : "Attendance for " + date + " is more than " + TEACHER_DAYS_BACK
+                            + " days ago; ask the Attendance Desk to change it.";
+            return web.refused("attendance/section_take", sheetModel(request, actor, loadSheet(sectionId, date), null, why));
+        }
+
         TakeClassAttendanceService.SubmitResult result =
                 takeClass.submitSectionAttendance(web.ds(), actor, sectionId, date, marks);
         if (!result.ok()) {
-            return web.refused("attendance/section_take", sheetModel(request, actor, sheet, null, result.error()));
+            return web.refused("attendance/section_take",
+                    sheetModel(request, actor, loadSheet(sectionId, date), null, result.error()));
         }
 
-        return web.redirect("/attendance/sections/" + sectionId
-                + "?date=" + date
-                + "&saved=" + result.savedCount()
-                + "&locked=" + result.skippedLockedCount());
+        AttendanceWeb.flashNotice(request, result.skippedLockedCount() > 0
+                ? "Attendance submitted for " + date + ": " + result.savedCount() + " marks saved. "
+                        + result.skippedLockedCount() + " locked by Attendance Desk were preserved unchanged."
+                : "Attendance submitted for " + date + ": " + result.savedCount() + " marks saved.");
+        return web.redirect("/attendance/sections/" + sectionId + "?date=" + date);
+    }
+
+    /** Turns SIS IDs on or off on the class sheet for this user, then goes back to the sheet. */
+    @PostMapping("/{sectionId}/ids")
+    @AuditsStudentAccess(action = "changed_class_sheet_id_display")
+    public ModelAndView showIds(
+            @PathVariable("sectionId") long sectionId,
+            @RequestParam Map<String, String> form,
+            HttpServletRequest request,
+            HttpServletResponse response) {
+        web.noStore(response);
+        long actor = AttendanceWeb.actor(request);
+        LocalDate date = AttendanceWeb.parseDateOrDefault(form.get("date"), access.today());
+        if (!access.canTakeAttendanceForSection(web.ds(), actor, sectionId, date)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        }
+        AttendanceWeb.setShowIds(request, response, actor, AttendanceWeb.ticked(form.get("show")));
+        return web.redirect("/attendance/sections/" + sectionId + "?date=" + date);
+    }
+
+    private AttendanceQueryService.SectionAttendanceSheet loadSheet(long sectionId, LocalDate date) {
+        return queries.loadSectionSheet(web.ds(), sectionId, date)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
     }
 
     private Map<String, Object> sheetModel(
@@ -126,25 +166,59 @@ public class TeacherAttendanceController {
             AttendanceQueryService.SectionAttendanceSheet sheet,
             String notice,
             String error) {
+        boolean blurred = PrivacyBlurFilter.isBlurred(request);
         Map<String, Object> model = AttendanceWeb.model();
         model.put("districtName", web.tenant().displayName());
-        model.put("privacyBlurred", PrivacyBlurFilter.isBlurred(request));
+        model.put("privacyBlurred", blurred);
         model.put("currentPath", "/attendance/sections/" + sheet.section().sectionId() + "?date=" + sheet.attendanceDate());
         model.put("sheet", sheet);
+        model.put("codeOptions", codeOptions(sheet.teacherCodes()));
+        model.put("idsToggleOn", AttendanceWeb.showIdsOn(request, actor));
+        model.put("showIds", !blurred && AttendanceWeb.showIdsOn(request, actor));
         model.put("notice", notice);
         model.put("error", error);
         model.put("canOpenDesk", access.canViewAttendanceDesk(web.ds(), actor));
         return model;
     }
 
-    private static Map<Long, TakeClassAttendanceService.MarkInput> parseMarks(Map<String, String> form) {
+    /**
+     * The teacher codes with a one-key shortcut each: the code's first letter, or when another code already has it,
+     * the next free letter of the code, then of its label. A code with no free letter has no shortcut.
+     */
+    static List<CodeOption> codeOptions(List<AttendanceCode> codes) {
+        Set<String> used = new LinkedHashSet<>();
+        List<CodeOption> options = new ArrayList<>(codes.size());
+        for (AttendanceCode c : codes) {
+            String shortcut = null;
+            for (char ch : (c.code() + (c.label() == null ? "" : c.label())).toUpperCase(Locale.ROOT).toCharArray()) {
+                String key = String.valueOf(ch);
+                if (ch >= 'A' && ch <= 'Z' && used.add(key)) {
+                    shortcut = key;
+                    break;
+                }
+            }
+            options.add(new CodeOption(c.code(), c.label(), shortcut, c.defaultPresent()));
+        }
+        return List.copyOf(options);
+    }
+
+    /** {@code marks[<studentId>]=<code>} fields; an id that is not a positive whole number is a 400. */
+    static Map<Long, TakeClassAttendanceService.MarkInput> parseMarks(Map<String, String> form) {
         Map<Long, TakeClassAttendanceService.MarkInput> marks = new LinkedHashMap<>();
         for (Map.Entry<String, String> entry : form.entrySet()) {
             Matcher m = MARK_PARAM.matcher(entry.getKey());
             if (!m.matches()) {
                 continue;
             }
-            long studentId = Long.parseLong(m.group(1));
+            long studentId;
+            try {
+                studentId = Long.parseLong(m.group(1));
+            } catch (NumberFormatException e) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid student in the marks.");
+            }
+            if (studentId <= 0) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid student in the marks.");
+            }
             String code = AttendanceWeb.clean(entry.getValue());
             Integer minutesPresent = AttendanceWeb.parseIntOrNull(form.get("minutes[" + studentId + "]"));
             String commentKey = "comments[" + studentId + "]";

@@ -20,7 +20,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.ModelAndView;
-import org.springframework.web.servlet.view.RedirectView;
+import org.springframework.web.servlet.View;
 
 /**
  * Shared request, tenant, response-header, and form helpers for attendance controllers.
@@ -29,10 +29,63 @@ import org.springframework.web.servlet.view.RedirectView;
 @ConditionalOnHydrogenRole(HydrogenRole.WEB)
 public class AttendanceWeb {
 
+    /** Session attribute holding the one-shot notice shown after a redirect. A plain String: sessions are JSON. */
+    static final String NOTICE_ATTRIBUTE = "hydrogen.attendance.notice";
+
+    /** Cookie remembering, per signed-in user, that they turned on SIS IDs on the class sheet. */
+    static final String SHOW_IDS_COOKIE = "HY_ATT_SHOW_IDS";
+
     private final TenantPoolManager pools;
 
     public AttendanceWeb(TenantPoolManager pools) {
         this.pools = pools;
+    }
+
+    /**
+     * Keeps {@code notice} for the next page this browser loads, instead of putting it in the redirect's query
+     * string, where a student's name or ID would land in browser history, proxy logs and the access log.
+     */
+    static void flashNotice(HttpServletRequest request, String notice) {
+        if (notice != null && !notice.isBlank()) {
+            request.getSession(true).setAttribute(NOTICE_ATTRIBUTE, notice);
+        }
+    }
+
+    /** The notice kept by {@link #flashNotice}, removed so it shows once. */
+    static String takeNotice(HttpServletRequest request) {
+        jakarta.servlet.http.HttpSession session = request.getSession(false);
+        if (session == null) {
+            return null;
+        }
+        Object notice = session.getAttribute(NOTICE_ATTRIBUTE);
+        if (notice != null) {
+            session.removeAttribute(NOTICE_ATTRIBUTE);
+        }
+        return notice instanceof String s ? s : null;
+    }
+
+    /** Whether this user turned on SIS IDs on the class sheet (the cookie names the user it was set for). */
+    static boolean showIdsOn(HttpServletRequest request, long actor) {
+        jakarta.servlet.http.Cookie[] cookies = request.getCookies();
+        if (cookies == null) {
+            return false;
+        }
+        for (jakarta.servlet.http.Cookie c : cookies) {
+            if (SHOW_IDS_COOKIE.equals(c.getName()) && Long.toString(actor).equals(c.getValue())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    static void setShowIds(HttpServletRequest request, HttpServletResponse response, long actor, boolean on) {
+        jakarta.servlet.http.Cookie cookie = new jakarta.servlet.http.Cookie(SHOW_IDS_COOKIE, on ? Long.toString(actor) : "");
+        cookie.setPath("/attendance");
+        cookie.setHttpOnly(true);
+        cookie.setSecure(request.isSecure());
+        cookie.setMaxAge(on ? 60 * 60 * 24 * 365 : 0);
+        cookie.setAttribute("SameSite", "Lax");
+        response.addCookie(cookie);
     }
 
     TenantDescriptor tenant() {
@@ -70,9 +123,20 @@ public class AttendanceWeb {
         return new ModelAndView(view, model, HttpStatus.UNPROCESSABLE_ENTITY);
     }
 
+    /**
+     * A 303 to {@code path} on this site. The Location header is written as given, never through
+     * {@code encodeRedirectURL}, so the servlet container cannot add {@code ;jsessionid=...} to it when the browser
+     * has not sent a session cookie yet (a notice kept in the session creates one).
+     */
     ModelAndView redirect(String path) {
-        RedirectView view = new RedirectView(URI.create(path).toString(), true, false, false);
-        view.setStatusCode(HttpStatus.SEE_OTHER);
+        String target = URI.create(path).toString();
+        if (!target.startsWith("/") || target.startsWith("//")) {
+            throw new IllegalArgumentException("Attendance redirects stay on this site: " + path);
+        }
+        View view = (model, request, response) -> {
+            response.setStatus(HttpStatus.SEE_OTHER.value());
+            response.setHeader(HttpHeaders.LOCATION, request.getContextPath() + target);
+        };
         return new ModelAndView(view);
     }
 

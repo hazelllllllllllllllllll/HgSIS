@@ -56,8 +56,6 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.web.filter.OncePerRequestFilter;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.mssqlserver.MSSQLServerContainer;
 
 /**
@@ -66,33 +64,49 @@ import org.testcontainers.mssqlserver.MSSQLServerContainer;
  * barcode check-in, sibling excuse batching, student attendance tab, FERPA auditing,
  * cache headers, and copy hygiene.
  */
-@Testcontainers
 @SpringBootTest(
         classes = AttendanceControllersTest.TestApp.class,
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = {"spring.flyway.enabled=false", "spring.main.banner-mode=off"})
 class AttendanceControllersTest {
 
-    private static final String DB_NAME = "att_web_a";
+    /** Unique per run: the shared container outlives the run; dropped in {@link #dropDatabase()}. */
+    private static final String DB_NAME = "att_web_" + String.format("%08x", new java.security.SecureRandom().nextInt());
     private static final String HOST = "district-a.test";
     private static final LocalDate SCHOOL_DAY = LocalDate.of(2026, 9, 15);
     private static final LocalDate EXCUSE_DAY = LocalDate.of(2026, 9, 16);
+    /** Wednesday 9/9: the barcode tests lock marks, so they keep off the days other tests edit. */
+    private static final LocalDate BARCODE_DAY = LocalDate.of(2026, 9, 9);
 
     private static final List<String> BANNED_WORDS = List.of(
             "PowerSchool", "MISTAR", "Skyward", "Infinite Campus", "Synergy", "Aeries",
             "Metro", "SharePoint", "Office", "Windows");
 
-    @Container
+    /**
+     * The same definition as main's {@code SharedSqlServer} fixture: with reuse enabled every module and build shares
+     * one warm container. Started here, never stopped (no {@code @Container}, which would stop it after the class).
+     */
     static final MSSQLServerContainer SQL_SERVER =
-            new MSSQLServerContainer("mcr.microsoft.com/mssql/server:2022-latest")
-                    .withStartupTimeout(Duration.ofMinutes(5))
-                    .withConnectTimeoutSeconds(300);
+            new MSSQLServerContainer("mcr.microsoft.com/mssql/server:2022-latest").acceptLicense().withReuse(true);
+
+    static {
+        SQL_SERVER.start();
+    }
 
     @Value("${local.server.port}")
     int port;
 
     @Autowired
     RequestMappingHandlerMapping handlerMapping;
+
+    @Autowired
+    AttendanceStatementCounter counter;
+
+    @org.junit.jupiter.api.AfterAll
+    static void dropDatabase() throws SQLException {
+        execute(null, "IF DB_ID(N'" + DB_NAME + "') IS NOT NULL BEGIN ALTER DATABASE [" + DB_NAME
+                + "] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [" + DB_NAME + "]; END");
+    }
 
     private static long schoolA;
     private static long schoolB;
@@ -272,7 +286,7 @@ class AttendanceControllersTest {
                 "text/html");
         assertThat(teacherPost.statusCode()).isEqualTo(303);
         assertThat(teacherPost.headers().firstValue("Location"))
-                .hasValueSatisfying(loc -> assertThat(loc).contains("saved=1").contains("locked=1"));
+                .hasValue("/attendance/sections/" + sectionA + "?date=" + SCHOOL_DAY);
 
         // 5. Barcode check-in JSON endpoint for student2 at 08:15 (15 min into Period 1) -> 200 JSON!
         HttpResponse<String> barcode = post(
@@ -338,6 +352,213 @@ class AttendanceControllersTest {
                     "viewed_attendance_desk",
                     "viewed_student_attendance");
         });
+    }
+
+    // ---- review fixes -------------------------------------------------------------------------------
+
+    @Test
+    void theClassSheetShowsNothingAClassroomShouldNotSee() throws Exception {
+        LocalDate day = SCHOOL_DAY.minusDays(1);
+        JdbcClient jdbc = JdbcClient.create(ds);
+        long codeA = jdbc.sql("SELECT id FROM dbo.attendance_codes WHERE code = N'A'").query(Long.class).single();
+        long codeSr = jdbc.sql("SELECT id FROM dbo.attendance_codes WHERE code = N'SR'").query(Long.class).single();
+        long codeOss = jdbc.sql("SELECT id FROM dbo.attendance_codes WHERE code = N'OSS'").query(Long.class).single();
+        // student1 was absent in the CTE block earlier (another period); student2's mark here is OSS, locked by the desk
+        // with a comment; then the lock is replaced by an unlocked SR to show a desk-set row.
+        jdbc.sql("INSERT INTO dbo.attendance_records (student_id, section_id, school_id, attendance_date, attendance_code_id, "
+                        + "minutes_present, minutes_possible, source, comment) VALUES (?, ?, ?, ?, ?, 0, 150, N'teacher', N'Skipped CTE')")
+                .params(student1, sectionHost, hostCenter, java.sql.Date.valueOf(day), codeA).update();
+        jdbc.sql("INSERT INTO dbo.attendance_records (student_id, section_id, school_id, attendance_date, attendance_code_id, "
+                        + "minutes_present, minutes_possible, source, comment, clerk_locked, locked_by_user_id, locked_at) "
+                        + "VALUES (?, ?, ?, ?, ?, 0, 50, N'clerk', N'Fight in hallway', 1, ?, SYSUTCDATETIME())")
+                .params(student2, sectionA, schoolA, java.sql.Date.valueOf(day), codeOss, clerkA).update();
+
+        String locked = get("/attendance/sections/" + sectionA + "?date=" + day, teacherA).body();
+        assertThat(locked)
+                .contains("Locked by Attendance Desk")
+                .doesNotContain("Earlier today").doesNotContain("Skipped CTE").doesNotContain("Fight in hallway")
+                .doesNotContain("Out-of-school").doesNotContain("OSS")
+                .doesNotContain("href=\"/students/" + student1).doesNotContain("href=\"/students/" + student2)
+                .doesNotContain("W-1001").doesNotContain("W-1002")
+                .contains("Show IDs");
+
+        jdbc.sql("UPDATE dbo.attendance_records SET attendance_code_id = ?, clerk_locked = 0, locked_by_user_id = NULL, "
+                        + "locked_at = NULL WHERE student_id = ? AND section_id = ? AND attendance_date = ?")
+                .params(codeSr, student2, sectionA, java.sql.Date.valueOf(day)).update();
+        String deskSet = get("/attendance/sections/" + sectionA + "?date=" + day, teacherA).body();
+        assertThat(deskSet).contains("Set by Attendance Desk").contains("data-desk-set=\"true\"")
+                .doesNotContain("School related").doesNotContain(">SR<");
+
+        // IDs appear only once the teacher turns them on, and never under privacy blur.
+        Session teacher = new Session(teacherA);
+        String sheetPage = teacher.get("/attendance/sections/" + sectionA + "?date=" + day).body();
+        assertThat(sheetPage).doesNotContain("W-1001");
+        HttpResponse<String> toggled = teacher.post("/attendance/sections/" + sectionA + "/ids",
+                "date=" + day + "&show=true");
+        assertThat(toggled.statusCode()).isEqualTo(303);
+        assertThat(teacher.get("/attendance/sections/" + sectionA + "?date=" + day).body())
+                .contains("W-1001").contains("Hide IDs");
+        teacher.cookie(PrivacyBlurFilter.COOKIE_NAME, PrivacyBlurFilter.BLURRED_VALUE);
+        assertThat(teacher.get("/attendance/sections/" + sectionA + "?date=" + day).body()).doesNotContain("W-1001");
+        // Another user on the same browser does not inherit the choice.
+        Session other = new Session(clerkA);
+        other.cookie(AttendanceWeb.SHOW_IDS_COOKIE, Long.toString(teacherA));
+        assertThat(other.get("/attendance/sections/" + sectionA + "?date=" + day).body()).doesNotContain("W-1001");
+    }
+
+    @Test
+    void shortcutsAndTotalsComeFromTheDistrictsTeacherCodes() throws Exception {
+        String sheet = get("/attendance/sections/" + sectionA + "?date=" + SCHOOL_DAY, teacherA).body();
+        assertThat(sheet).contains("data-shortcut=\"P\"").contains("data-shortcut=\"A\"").contains("data-shortcut=\"T\"")
+                .contains("data-default-code=\"P\"");
+        String js = get("/js/attendance_grid.js", null).body();
+        assertThat(js).doesNotContain("'P'").doesNotContain("'A'").doesNotContain("'T'").contains("data-shortcut");
+
+        var options = TeacherAttendanceController.codeOptions(List.of(
+                code("P", "Present", true), code("PR", "Present remote", false), code("A", "Absent", false),
+                code("AA", "Absent again", false)));
+        assertThat(options).extracting(TeacherAttendanceController.CodeOption::shortcut)
+                .containsExactly("P", "R", "A", "B");
+    }
+
+    @Test
+    void barcodeNoticesTravelInTheSessionNeverInTheRedirectUrl() throws Exception {
+        Session clerk = new Session(clerkA);
+        HttpResponse<String> scan = clerk.post("/attendance/barcode",
+                "sisId=W-1001&schoolId=" + schoolA + "&date=" + BARCODE_DAY + "&scanTime=08:05");
+        assertThat(scan.statusCode()).isEqualTo(303);
+        String location = scan.headers().firstValue("Location").orElseThrow();
+        assertThat(location).doesNotContain("notice").doesNotContain("W-1001").doesNotContain("Maya")
+                .doesNotContain("Rivera");
+        String desk = clerk.get(location).body();
+        assertThat(desk).contains("Barcode check-in: Maya Rivera (W-1001)");
+        // Shown once.
+        assertThat(clerk.get(location).body()).doesNotContain("Barcode check-in: Maya Rivera");
+
+        // A scan of another school's student gets the generic answer with no name or ID echoed back.
+        HttpResponse<String> foreign = post("/attendance/barcode",
+                "sisId=W-2001&date=" + BARCODE_DAY + "&scanTime=08:05", clerkA, "application/json");
+        assertThat(foreign.statusCode()).isEqualTo(422);
+        assertThat(foreign.body()).contains("No match for that ID at your schools").doesNotContain("Zoe")
+                .doesNotContain("Salem");
+
+        // Check-out: desk only, same generic answer, CSRF-protected like every POST (see AttendanceCsrfTest).
+        assertThat(post("/attendance/barcode/checkout", "sisId=W-1001&date=" + BARCODE_DAY, teacherA, "application/json")
+                .statusCode()).isEqualTo(403);
+        HttpResponse<String> out = post("/attendance/barcode/checkout",
+                "sisId=W-1002&schoolId=" + schoolA + "&date=" + BARCODE_DAY + "&scanTime=08:20", clerkA, "application/json");
+        assertThat(out.statusCode()).isEqualTo(200);
+        assertThat(out.body()).contains("\"ok\":true").contains("\"periodsUpdated\":1");
+        HttpResponse<String> outForeign = post("/attendance/barcode/checkout",
+                "sisId=W-2001&date=" + BARCODE_DAY + "&scanTime=08:20", clerkA, "application/json");
+        assertThat(outForeign.body()).contains("No match for that ID at your schools").doesNotContain("Zoe");
+    }
+
+    @Test
+    void teachersSubmitOnlyTodayAndTheSevenDaysBeforeWhileTheDeskIsUnaffected() throws Exception {
+        LocalDate tomorrow = SCHOOL_DAY.plusDays(1);
+        LocalDate eightBack = SCHOOL_DAY.minusDays(8);
+        LocalDate sevenBack = SCHOOL_DAY.minusDays(7);
+        HttpResponse<String> future = post("/attendance/sections/" + sectionA,
+                "date=" + tomorrow + "&marks[" + student1 + "]=P", teacherA, "text/html");
+        assertThat(future.statusCode()).isEqualTo(422);
+        assertThat(future.body()).contains("future date");
+        HttpResponse<String> old = post("/attendance/sections/" + sectionA,
+                "date=" + eightBack + "&marks[" + student1 + "]=P", teacherA, "text/html");
+        assertThat(old.statusCode()).isEqualTo(422);
+        assertThat(old.body()).contains("more than 7 days ago");
+        assertThat(post("/attendance/sections/" + sectionA, "date=" + sevenBack + "&marks[" + student1 + "]=P",
+                teacherA, "text/html").statusCode()).isEqualTo(303);
+        assertThat(post("/attendance/sections/" + sectionA, "date=" + eightBack + "&marks[" + student1 + "]=P",
+                clerkA, "text/html").statusCode()).isEqualTo(303);
+    }
+
+    @Test
+    void aBadOrOverflowingStudentIdInTheMarksIsA400() throws Exception {
+        for (String key : List.of("abc", "99999999999999999999999", "-5", "")) {
+            HttpResponse<String> bad = post("/attendance/sections/" + sectionA,
+                    "date=" + SCHOOL_DAY + "&" + URLEncoder.encode("marks[" + key + "]", StandardCharsets.UTF_8) + "=P",
+                    teacherA, "text/html");
+            assertThat(bad.statusCode()).as("marks[%s]", key).isEqualTo(400);
+        }
+    }
+
+    @Test
+    void theDeskLockCheckboxCanBeTurnedOff() throws Exception {
+        LocalDate day = SCHOOL_DAY.minusDays(2);
+        assertThat(post("/attendance/clerk/mark", "studentId=" + student2 + "&sectionId=" + sectionA + "&date=" + day
+                + "&attendanceCode=E&lock=false", clerkA, "text/html").statusCode()).isEqualTo(303);
+        assertThat(lockedFlag(student2, sectionA, day)).isFalse();
+        assertThat(post("/attendance/clerk/mark", "studentId=" + student2 + "&sectionId=" + sectionA + "&date=" + day
+                + "&attendanceCode=E&lock=false&lock=true", clerkA, "text/html").statusCode()).isEqualTo(303);
+        assertThat(lockedFlag(student2, sectionA, day)).isTrue();
+        String desk = get("/attendance/clerk?date=" + day, clerkA).body();
+        assertThat(desk).contains("type=\"hidden\" name=\"lock\" value=\"false\"");
+    }
+
+    @Test
+    void theTeacherPostMakesAFixedSmallNumberOfStatementsAndDoesNotLoadTheSheet() throws Exception {
+        LocalDate day = SCHOOL_DAY.minusDays(5); // Thursday 9/10
+        counter.reset();
+        HttpResponse<String> submitted = post("/attendance/sections/" + sectionA,
+                "date=" + day + "&marks[" + student1 + "]=P&marks[" + student2 + "]=A", teacherA, "text/html");
+        int statements = counter.statements();
+        assertThat(submitted.statusCode()).isEqualTo(303);
+        System.out.println("Statements for POST /attendance/sections/{id}: " + statements);
+        // 1 teacher check + 6 for the submit (set actor, read, locks+write, rollup read, rollup write, clear actor).
+        assertThat(statements).isEqualTo(7);
+    }
+
+    private static org.hydrogen.domain.attendance.AttendanceCode code(String code, String label, boolean dflt) {
+        return new org.hydrogen.domain.attendance.AttendanceCode(
+                1, code, label, "present", true, true, dflt, false, true, 1, true);
+    }
+
+    private static boolean lockedFlag(long studentId, long sectionId, LocalDate day) {
+        return JdbcClient.create(ds).sql("SELECT clerk_locked FROM dbo.attendance_records "
+                        + "WHERE student_id = ? AND section_id = ? AND attendance_date = ?")
+                .params(studentId, sectionId, java.sql.Date.valueOf(day))
+                .query(Boolean.class)
+                .single();
+    }
+
+    /** A browser: keeps cookies (the servlet session, the IDs and privacy cookies) across requests. */
+    private final class Session {
+        private final long userId;
+        private final java.net.CookieManager cookies = new java.net.CookieManager(null, java.net.CookiePolicy.ACCEPT_ALL);
+        private final HttpClient http = HttpClient.newBuilder()
+                .followRedirects(HttpClient.Redirect.NEVER)
+                .cookieHandler(cookies)
+                .build();
+
+        Session(long userId) {
+            this.userId = userId;
+        }
+
+        void cookie(String name, String value) {
+            java.net.HttpCookie c = new java.net.HttpCookie(name, value);
+            c.setPath("/");
+            c.setVersion(0);
+            cookies.getCookieStore().add(URI.create("http://127.0.0.1:" + port + "/"), c);
+        }
+
+        HttpResponse<String> get(String path) throws Exception {
+            return http.send(HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path))
+                    .header("X-Forwarded-Host", HOST)
+                    .header("Accept", "text/html")
+                    .header("X-Test-User", String.valueOf(userId))
+                    .build(), HttpResponse.BodyHandlers.ofString());
+        }
+
+        HttpResponse<String> post(String path, String form) throws Exception {
+            return http.send(HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path))
+                    .header("X-Forwarded-Host", HOST)
+                    .header("Accept", "text/html")
+                    .header("Content-Type", "application/x-www-form-urlencoded")
+                    .header("X-Test-User", String.valueOf(userId))
+                    .POST(HttpRequest.BodyPublishers.ofString(form))
+                    .build(), HttpResponse.BodyHandlers.ofString());
+        }
     }
 
     // ---- helpers ------------------------------------------------------------------------------------
@@ -437,7 +658,6 @@ class AttendanceControllersTest {
         EnrollmentDomainConfig.class,
         AttendanceDomainConfig.class,
         StudentScopeService.class,
-        AttendanceWeb.class,
         TeacherAttendanceController.class,
         ClerkAttendanceController.class,
         StudentAttendanceController.class,
@@ -451,6 +671,19 @@ class AttendanceControllersTest {
         @Bean(destroyMethod = "close")
         TenantPoolManager tenantPoolManager() {
             return new TenantPoolManager(16, 4);
+        }
+
+        /** The attendance web helper, with a statement-counting district pool. */
+        @Bean
+        AttendanceStatementCounter attendanceWeb(TenantPoolManager pools) {
+            return new AttendanceStatementCounter(pools);
+        }
+
+        /** The district's "now": 10:00 on SCHOOL_DAY in Detroit, so the teacher date window is stable. */
+        @Bean
+        java.time.Clock attendanceClock() {
+            java.time.ZoneId zone = java.time.ZoneId.of("America/Detroit");
+            return java.time.Clock.fixed(SCHOOL_DAY.atTime(10, 0).atZone(zone).toInstant(), zone);
         }
 
         @Bean

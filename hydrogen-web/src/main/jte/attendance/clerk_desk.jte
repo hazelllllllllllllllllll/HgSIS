@@ -40,6 +40,7 @@
             <li><a class="b3c-tree-item is-active" href="/attendance/clerk?date=${date.toString()}" aria-current="page">Attendance Desk</a></li>
             <li><a class="b3c-tree-item" href="/attendance/excuses">Absence Excuses</a></li>
             <li><a class="b3c-tree-item" href="#barcode-checkin">Barcode Check-In</a></li>
+            <li><a class="b3c-tree-item" href="#barcode-checkout">Barcode Check-Out</a></li>
             <li><a class="b3c-tree-item" href="#unsubmitted-sections">Missing Classes</a></li>
             <li><a class="b3c-tree-item" href="#clerk-override">Clerk Override</a></li>
             <li><a class="b3c-tree-item" href="#daily-rollup">Daily Rollup</a></li>
@@ -115,6 +116,44 @@
                     </div>
                 </form>
 
+                <div class="b3c-sec-head" id="barcode-checkout">
+                    <span>Barcode Check-Out / Early Dismissal</span>
+                    <span class="b3c-sec-meta">Ends the current period at the scan time and marks the rest of the day</span>
+                </div>
+                <form method="post" action="/attendance/barcode/checkout" class="sx-form">
+                    @template.layout.csrf()
+                    <input type="hidden" name="date" value="${date.toString()}">
+                    @if (schoolFilter != null)
+                        <input type="hidden" name="schoolId" value="${schoolFilter}">
+                    @endif
+                    <div class="sx-field">
+                        <label for="checkout-sis">Student ID Scan <span class="sx-req">(required)</span></label>
+                        <input id="checkout-sis" name="sisId" type="text" required autocomplete="off" placeholder="Scan badge or type SIS ID">
+                    </div>
+                    <div class="sx-field">
+                        <label for="checkout-time">Departure Time</label>
+                        <input id="checkout-time" name="scanTime" type="time">
+                    </div>
+                    <div class="sx-field">
+                        <label for="checkout-reason">Code for the Rest of the Day (blank = excused)</label>
+                        <select id="checkout-reason" name="reasonCode">
+                            <option value="">Excused absence</option>
+                            @for (var code : allCodes)
+                                @if (!code.countsAsPresent())
+                                    <option value="${code.code()}">${code.code()} · ${code.label()}</option>
+                                @endif
+                            @endfor
+                        </select>
+                    </div>
+                    <div class="sx-field">
+                        <label for="checkout-comment">Note</label>
+                        <input id="checkout-comment" name="comment" type="text" maxlength="400" autocomplete="off">
+                    </div>
+                    <div class="sx-actions">
+                        <button type="submit" class="sx-button">Record Barcode Check-Out</button>
+                    </div>
+                </form>
+
                 <div class="b3c-sec-head" id="clerk-override">
                     <span>Record Clerk Mark / Lock Override</span>
                     <span class="b3c-sec-meta">All active codes available; locked rows cannot be overwritten by teachers</span>
@@ -148,6 +187,8 @@
                     </div>
                     <div class="sx-field">
                         <label for="cm-lock">Lock Against Teacher Overwrite</label>
+                        <%-- An unticked box sends nothing, so the hidden field says "false" and the box adds "true". --%>
+                        <input type="hidden" name="lock" value="false">
                         <input id="cm-lock" type="checkbox" name="lock" value="true" checked>
                     </div>
                     <div class="sx-actions">

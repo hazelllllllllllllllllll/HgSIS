@@ -2,8 +2,6 @@ package org.hydrogen.web.attendance;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import java.net.URLEncoder;
-import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.ArrayList;
@@ -71,7 +69,6 @@ public class ClerkAttendanceController {
     public ModelAndView clerkDesk(
             @RequestParam(name = "date", required = false) String dateParam,
             @RequestParam(name = "schoolId", required = false) String schoolIdParam,
-            @RequestParam(name = "notice", required = false) String notice,
             HttpServletRequest request,
             HttpServletResponse response) {
         web.noStore(response);
@@ -84,8 +81,9 @@ public class ClerkAttendanceController {
         if (schoolFilter != null && !deskAccess.covers(schoolFilter)) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN);
         }
-        LocalDate date = AttendanceWeb.parseDateOrDefault(dateParam, LocalDate.now());
-        return web.page("attendance/clerk_desk", deskModel(request, actor, deskAccess, schoolFilter, date, notice, null));
+        LocalDate date = AttendanceWeb.parseDateOrDefault(dateParam, access.today());
+        return web.page("attendance/clerk_desk", deskModel(
+                request, actor, deskAccess, schoolFilter, date, AttendanceWeb.takeNotice(request), null));
     }
 
     @PostMapping("/clerk/mark")
@@ -101,7 +99,7 @@ public class ClerkAttendanceController {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN);
         }
 
-        LocalDate date = AttendanceWeb.parseDateOrDefault(form.get("date"), LocalDate.now());
+        LocalDate date = AttendanceWeb.parseDateOrDefault(form.get("date"), access.today());
         Long schoolFilter = AttendanceWeb.parseLongOrNull(form.get("schoolId"));
         Long studentId = AttendanceWeb.parseLongOrNull(form.get("studentId"));
         Long sectionId = AttendanceWeb.parseLongOrNull(form.get("sectionId"));
@@ -120,11 +118,12 @@ public class ClerkAttendanceController {
                         request, actor, access.deskViewAccess(web.ds(), actor), schoolFilter, date,
                         null, unlock.error()));
             }
-            return web.redirect(deskRedirect(date, schoolFilter, "Unlocked clerk mark."));
+            AttendanceWeb.flashNotice(request, "Unlocked clerk mark.");
+            return web.redirect(deskRedirect(date, schoolFilter));
         }
 
         String code = AttendanceWeb.clean(form.get("attendanceCode"));
-        boolean lock = !form.containsKey("lock") || AttendanceWeb.ticked(form.get("lock"));
+        boolean lock = lockRequested(request);
         Integer minutesPresent = AttendanceWeb.parseIntOrNull(form.get("minutesPresent"));
         String comment = AttendanceWeb.clean(form.get("comment"));
         List<Long> sectionIds = sectionId == null ? List.of() : List.of(sectionId);
@@ -142,7 +141,25 @@ public class ClerkAttendanceController {
 
         String msg = "Recorded " + code + " across " + result.updatedCount() + " period(s)"
                 + (lock ? " (locked by Attendance Desk)." : ".");
-        return web.redirect(deskRedirect(date, schoolFilter, msg));
+        AttendanceWeb.flashNotice(request, msg);
+        return web.redirect(deskRedirect(date, schoolFilter));
+    }
+
+    /**
+     * The desk form sends a hidden {@code lock=false} and, when the box is ticked, {@code lock=true} as well; so any
+     * ticked value locks and an unticked box does not. A caller that sends no {@code lock} at all gets a lock.
+     */
+    static boolean lockRequested(HttpServletRequest request) {
+        String[] values = request.getParameterValues("lock");
+        if (values == null || values.length == 0) {
+            return true;
+        }
+        for (String v : values) {
+            if (AttendanceWeb.ticked(v)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     // ---- Barcode Check-In / Tardy -------------------------------------------------------------------
@@ -165,7 +182,7 @@ public class ClerkAttendanceController {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN);
         }
         String sisId = AttendanceWeb.clean(form.get("sisId"));
-        LocalDate date = AttendanceWeb.parseDateOrDefault(form.get("date"), LocalDate.now());
+        LocalDate date = AttendanceWeb.parseDateOrDefault(form.get("date"), access.today());
         LocalTime scanTime = AttendanceWeb.parseTimeOrNull(form.get("scanTime"));
         String reasonCode = AttendanceWeb.clean(form.get("reasonCode"));
         String comment = AttendanceWeb.clean(form.get("comment"));
@@ -200,10 +217,63 @@ public class ClerkAttendanceController {
                     request, actor, access.deskViewAccess(web.ds(), actor), schoolId, date, null, result.error()));
         }
 
-        String msg = "Barcode check-in: " + result.studentName() + " (" + result.sisId() + ") marked "
-                + result.attendanceCode() + " in " + result.sectionLabel()
-                + " (" + result.minutesPresent() + "/" + result.minutesPossible() + " min).";
-        return web.redirect(deskRedirect(date, schoolId, msg));
+        // The notice names the student, so it travels in the session, never in the redirect URL.
+        AttendanceWeb.flashNotice(request, "Barcode check-in: " + result.studentName() + " (" + result.sisId()
+                + ") marked " + result.attendanceCode() + " in " + result.sectionLabel()
+                + " (" + result.minutesPresent() + "/" + result.minutesPossible() + " min).");
+        return web.redirect(deskRedirect(date, schoolId));
+    }
+
+    /** Barcode check-out (early dismissal): desk staff only, scoped lookup, one generic answer for any miss. */
+    @PostMapping("/barcode/checkout")
+    @AuditsStudentAccess(action = "recorded_barcode_checkout")
+    public Object barcodeCheckOut(
+            @RequestParam Map<String, String> form,
+            HttpServletRequest request,
+            HttpServletResponse response) {
+        web.noStore(response);
+        long actor = AttendanceWeb.actor(request);
+        AttendanceAccessService.SchoolAccess writeAccess = access.clerkWriteAccess(web.ds(), actor);
+        if (!writeAccess.hasAny()) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        }
+        Long schoolId = AttendanceWeb.parseLongOrNull(form.get("schoolId"));
+        if (schoolId != null && !writeAccess.covers(schoolId)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        }
+        LocalDate date = AttendanceWeb.parseDateOrDefault(form.get("date"), access.today());
+        var result = clerkMarks.recordBarcodeCheckOut(
+                web.ds(),
+                actor,
+                schoolId,
+                AttendanceWeb.clean(form.get("sisId")),
+                date,
+                AttendanceWeb.parseTimeOrNull(form.get("scanTime")),
+                AttendanceWeb.clean(form.get("reasonCode")),
+                AttendanceWeb.clean(form.get("comment")));
+
+        if (AttendanceWeb.wantsJson(request)) {
+            Map<String, Object> body = new LinkedHashMap<>();
+            body.put("ok", result.ok());
+            if (result.ok()) {
+                body.put("studentId", result.studentId());
+                body.put("sisId", result.sisId());
+                body.put("studentName", result.studentName());
+                body.put("periodsUpdated", result.periodsUpdated());
+                body.put("attendanceCode", result.attendanceCode());
+                body.put("dailyStatus", result.dailyAttendance() == null ? null : result.dailyAttendance().dailyStatus());
+                return ResponseEntity.ok().contentType(MediaType.APPLICATION_JSON).body(body);
+            }
+            body.put("error", result.error());
+            return ResponseEntity.status(HttpStatus.UNPROCESSABLE_ENTITY).contentType(MediaType.APPLICATION_JSON).body(body);
+        }
+        if (!result.ok()) {
+            return web.refused("attendance/clerk_desk", deskModel(
+                    request, actor, access.deskViewAccess(web.ds(), actor), schoolId, date, null, result.error()));
+        }
+        AttendanceWeb.flashNotice(request, "Barcode check-out: " + result.studentName() + " (" + result.sisId()
+                + ") checked out; " + result.periodsUpdated() + " period(s) updated.");
+        return web.redirect(deskRedirect(date, schoolId));
     }
 
     // ---- Absence Excuses & Sibling Batching ---------------------------------------------------------
@@ -214,7 +284,6 @@ public class ClerkAttendanceController {
             @RequestParam(name = "schoolId", required = false) String schoolIdParam,
             @RequestParam(name = "studentId", required = false) String studentIdParam,
             @RequestParam(name = "status", required = false) String statusParam,
-            @RequestParam(name = "notice", required = false) String notice,
             HttpServletRequest request,
             HttpServletResponse response) {
         web.noStore(response);
@@ -229,7 +298,8 @@ public class ClerkAttendanceController {
         }
         Long selectedStudentId = AttendanceWeb.parseLongOrNull(studentIdParam);
         return web.page("attendance/excuses", excusesModel(
-                request, actor, deskAccess, schoolFilter, selectedStudentId, statusParam, notice, null));
+                request, actor, deskAccess, schoolFilter, selectedStudentId, statusParam,
+                AttendanceWeb.takeNotice(request), null));
     }
 
     @PostMapping("/excuses")
@@ -287,7 +357,8 @@ public class ClerkAttendanceController {
         String msg = result.excuseIds().size() > 1
                 ? "Submitted sibling absence excuse batch for " + result.excuseIds().size() + " students."
                 : "Submitted absence excuse for review.";
-        return web.redirect("/attendance/excuses?notice=" + encode(msg));
+        AttendanceWeb.flashNotice(request, msg);
+        return web.redirect("/attendance/excuses");
     }
 
     @PostMapping("/excuses/{id}/approve")
@@ -314,13 +385,11 @@ public class ClerkAttendanceController {
                     request, actor, access.deskViewAccess(web.ds(), actor), null, null, null, null, result.error()));
         }
 
-        String msg = "Approved " + result.reviewedCount() + " excuse(s) and locked "
-                + result.updatedPeriodRecordsCount() + " period mark(s).";
-        String returnTo = AttendanceWeb.clean(form.get("returnTo"));
-        if ("clerk".equals(returnTo)) {
-            return web.redirect("/attendance/clerk?notice=" + encode(msg));
-        }
-        return web.redirect("/attendance/excuses?notice=" + encode(msg));
+        AttendanceWeb.flashNotice(request, "Approved " + result.reviewedCount() + " excuse(s) and recorded "
+                + result.updatedPeriodRecordsCount() + " period mark(s) up to today; later days are applied each morning.");
+        return web.redirect("clerk".equals(AttendanceWeb.clean(form.get("returnTo")))
+                ? "/attendance/clerk"
+                : "/attendance/excuses");
     }
 
     @PostMapping("/excuses/{id}/deny")
@@ -341,11 +410,10 @@ public class ClerkAttendanceController {
             return web.refused("attendance/excuses", excusesModel(
                     request, actor, access.deskViewAccess(web.ds(), actor), null, null, null, null, result.error()));
         }
-        String returnTo = AttendanceWeb.clean(form.get("returnTo"));
-        if ("clerk".equals(returnTo)) {
-            return web.redirect("/attendance/clerk?notice=" + encode("Denied absence excuse."));
-        }
-        return web.redirect("/attendance/excuses?notice=" + encode("Denied absence excuse."));
+        AttendanceWeb.flashNotice(request, "Denied absence excuse.");
+        return web.redirect("clerk".equals(AttendanceWeb.clean(form.get("returnTo")))
+                ? "/attendance/clerk"
+                : "/attendance/excuses");
     }
 
     // ---- models -------------------------------------------------------------------------------------
@@ -407,7 +475,7 @@ public class ClerkAttendanceController {
         model.put("selectedStudentId", selectedStudentId);
         model.put("siblings", siblingsInScope(actor, selectedStudentId));
         model.put("reasonCategories", ReviewAbsenceExcuseService.REASON_CATEGORY_LABELS);
-        model.put("today", LocalDate.now().toString());
+        model.put("today", access.today().toString());
         model.put("notice", notice);
         model.put("error", error);
         return model;
@@ -432,18 +500,12 @@ public class ClerkAttendanceController {
                 .toList();
     }
 
-    private static String deskRedirect(LocalDate date, Long schoolId, String notice) {
+    /** Back to the desk for {@code date} and school; the notice, if any, is in the session (see flashNotice). */
+    private static String deskRedirect(LocalDate date, Long schoolId) {
         StringBuilder sb = new StringBuilder("/attendance/clerk?date=").append(date);
         if (schoolId != null) {
             sb.append("&schoolId=").append(schoolId);
         }
-        if (notice != null && !notice.isBlank()) {
-            sb.append("&notice=").append(encode(notice));
-        }
         return sb.toString();
-    }
-
-    private static String encode(String value) {
-        return URLEncoder.encode(value, StandardCharsets.UTF_8);
     }
 }
