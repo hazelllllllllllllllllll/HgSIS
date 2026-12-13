@@ -106,6 +106,8 @@ class AttendanceServicesTest {
         System.out.printf("35-student batched submit latencies (ms): %s (min=%d ms, median=%d ms, max=%d ms)%n",
                 durationsMs, minMs, medianMs, maxMs);
 
+        printHostDiagnostics();
+
         assertThat(medianMs)
                 .as("35-student batched submit median latency must stay under 100 ms (observed %s)", durationsMs)
                 .isLessThan(100L);
@@ -516,5 +518,48 @@ class AttendanceServicesTest {
                 .query(Long.class)
                 .single();
         assertThat(stray).isZero();
+    }
+
+    /**
+     * Prints what separates a slow host from slow SQL: the median {@code SELECT 1} round trip on one pooled
+     * connection (a submit makes about nine round trips including begin and commit), and for each submit
+     * statement its plan generation (climbing means recompiles) and its average CPU and elapsed time per run.
+     */
+    private static void printHostDiagnostics() {
+        try (java.sql.Connection c = db.ds.getConnection();
+                java.sql.PreparedStatement ping = c.prepareStatement("SELECT 1")) {
+            List<Double> pings = new ArrayList<>();
+            for (int i = 0; i < 30; i++) {
+                long t = System.nanoTime();
+                try (java.sql.ResultSet rs = ping.executeQuery()) {
+                    rs.next();
+                }
+                pings.add((System.nanoTime() - t) / 1_000_000.0);
+            }
+            pings.sort(null);
+            System.out.printf("Round-trip floor: median SELECT 1 = %.2f ms (min %.2f, max %.2f); JVM os.arch=%s%n",
+                    pings.get(15), pings.get(0), pings.get(29), System.getProperty("os.arch"));
+        } catch (java.sql.SQLException e) {
+            System.out.println("Round-trip floor: unavailable (" + e.getMessage() + ")");
+        }
+        db.jdbc().sql("""
+                        SELECT qs.plan_generation_num, qs.execution_count,
+                               qs.total_worker_time / qs.execution_count / 1000.0 AS avg_cpu_ms,
+                               qs.total_elapsed_time / qs.execution_count / 1000.0 AS avg_elapsed_ms,
+                               REPLACE(REPLACE(LEFT(LTRIM(SUBSTRING(st.text, qs.statement_start_offset / 2 + 1, 400)), 70),
+                                   CHAR(10), N' '), CHAR(13), N' ') AS stmt
+                        FROM sys.dm_exec_query_stats qs
+                        CROSS APPLY sys.dm_exec_sql_text(qs.sql_handle) st
+                        WHERE qs.execution_count >= 10
+                          AND st.text NOT LIKE N'%dm_exec_query_stats%'
+                        ORDER BY qs.total_elapsed_time DESC
+                        """)
+                .query((rs, n) -> String.format("  plan_gen=%d runs=%d avg_cpu=%.1f ms avg_elapsed=%.1f ms | %s",
+                        rs.getLong("plan_generation_num"), rs.getLong("execution_count"),
+                        rs.getDouble("avg_cpu_ms"), rs.getDouble("avg_elapsed_ms"), rs.getString("stmt")))
+                .list()
+                .stream()
+                .limit(15)
+                .forEach(System.out::println);
     }
 }
