@@ -32,29 +32,46 @@ import java.util.stream.Collectors;
  *
  * <p>Checks, all reported with line numbers and canonical field names only:
  * <ul>
- *   <li>required values present; dates, decimals, school years and enrollment types parse;</li>
+ *   <li>required values present; dates, decimals, school years and enrollment types parse. Decimals are bounded
+ *       to six digits before and six after the point, so no value can make arithmetic or messages expensive;</li>
+ *   <li>{@code INVALID_ID_CHARACTER}: an identifier field ({@code sis_id}, {@code state_student_id},
+ *       {@code guardian_id}, {@code enrollment_id}, {@code school_code}, {@code course_code}) holds a control or
+ *       format character, or only spacing;</li>
  *   <li>{@code DUPLICATE_SIS_ID} / {@code DUPLICATE_STATE_STUDENT_ID}: every row sharing the value is rejected,
- *       so the outcome does not depend on row order;</li>
+ *       so the outcome does not depend on row order. Identifiers are compared under a fold (NFKC, then spacing,
+ *       format and control characters removed, then case-folded), so {@code S1}, {@code s1}, {@code S1} plus a
+ *       no-break or zero-width space, and full-width {@code Ｓ１} are one id. The same fold matches enrollment,
+ *       guardian and transcript rows to students and groups FTE. It is a comparison key only: accepted records
+ *       and the digest keep the cleaned source value;</li>
  *   <li>{@code FUZZY_DUPLICATE_STUDENT} (warning): different sis_id but the same birth date, last name and first
  *       initial, compared without accents or case;</li>
- *   <li>per student and school year, over open enrollments (blank exit date): total FTE at most
- *       {@link FteRules#maxTotalOpen()}, nonpublic shared time at most {@link FteRules#maxNonpublicShared()},
- *       and at most {@link FteRules#maxOpenPrimary()} primary enrollments;</li>
+ *   <li>per student and school year, over open enrollments (see {@link CutoverMappingProfile} for what counts as
+ *       open with and without a cutover date): total FTE at most {@link FteRules#maxTotalOpen()}, nonpublic
+ *       shared time at most {@link FteRules#maxNonpublicShared()}, and at most {@link FteRules#maxOpenPrimary()}
+ *       primary enrollments;</li>
  *   <li>orphans: enrollments, guardian links and transcript rows naming an unknown student, and enrollments or
  *       students naming a school code the profile does not list;</li>
  *   <li>transcript credits: attempted and earned not negative, earned not above attempted, and a mark on the
  *       profile's grade scale or an explicit status.</li>
  * </ul>
  *
- * <p>Structural problems (malformed CSV, a mapped column missing from the header) throw instead of producing a
- * report, because no row from that file can be trusted.
+ * <p>Structural problems (malformed CSV, a mapped or checked column missing from the header, input over the
+ * per-file or per-run size cap) throw instead of producing a report, because no row from that file can be
+ * trusted.
  */
 public final class CutoverMigrationPlanner {
 
     /** First line of the canonical text; bump the version if the encoding ever changes. */
     public static final String CANONICAL_HEADER = "hydrogen-cutover-canonical/1";
 
-    private static final Pattern DECIMAL = Pattern.compile("[+-]?(\\d+(\\.\\d*)?|\\.\\d+)");
+    /** Bounded: parse cost and printed totals stay small whatever the input. */
+    private static final Pattern DECIMAL = Pattern.compile("[+-]?(\\d{1,6}(\\.\\d{0,6})?|\\.\\d{1,6})");
+    private static final Set<String> ID_FIELDS = Set.of(
+            "sis_id", "state_student_id", "guardian_id", "enrollment_id", "school_code", "course_code");
+    private static final Pattern CONTROL_OR_FORMAT = Pattern.compile("[\\p{Cc}\\p{Cf}]");
+    private static final Pattern FOLD_REMOVED = Pattern.compile("[\\p{Z}\\p{Cf}\\p{Cc}]+");
+    /** Most line numbers a message lists; the rest are counted. */
+    private static final int MAX_LISTED_LINES = 10;
     private static final Pattern SCHOOL_YEAR = Pattern.compile("(\\d{4})-(\\d{4})");
     private static final Pattern WHITESPACE = Pattern.compile("\\s+");
     private static final Pattern MARKS = Pattern.compile("\\p{M}+");
@@ -62,13 +79,37 @@ public final class CutoverMigrationPlanner {
     private static final BigDecimal HUNDRED = new BigDecimal("100");
 
     private final CsvReader.Limits limits;
+    private final long maxRunChars;
 
+    /** Default caps: {@link CsvReader.Limits#DEFAULT} per file, {@link CsvReader.Budget#DEFAULT_MAX_RUN_CHARS} per plan. */
     public CutoverMigrationPlanner() {
         this(CsvReader.Limits.DEFAULT);
     }
 
     public CutoverMigrationPlanner(CsvReader.Limits limits) {
+        this(limits, CsvReader.Budget.DEFAULT_MAX_RUN_CHARS);
+    }
+
+    /** {@code maxRunChars} caps all four files of one {@link #plan} together. */
+    public CutoverMigrationPlanner(CsvReader.Limits limits, long maxRunChars) {
         this.limits = Objects.requireNonNull(limits, "limits");
+        if (maxRunChars < 1) {
+            throw new IllegalArgumentException("maxRunChars must be positive");
+        }
+        this.maxRunChars = maxRunChars;
+    }
+
+    /** The profile with its patterns compiled once per plan instead of once per row. */
+    private record Context(CutoverMappingProfile profile, Pattern stateId, List<DateTimeFormatter> dates) {
+        static Context of(CutoverMappingProfile profile) {
+            Pattern stateId = profile.stateStudentIdPattern().isEmpty()
+                    ? null
+                    : Pattern.compile(profile.stateStudentIdPattern());
+            List<DateTimeFormatter> dates = profile.datePatterns().stream()
+                    .map(p -> DateTimeFormatter.ofPattern(p, Locale.ROOT).withResolverStyle(ResolverStyle.STRICT))
+                    .toList();
+            return new Context(profile, stateId, dates);
+        }
     }
 
     /** One parsed source row with its findings and typed values. */
@@ -83,6 +124,9 @@ public final class CutoverMigrationPlanner {
         EnrollmentType type;
         boolean open;
         boolean yearValid = true;
+        LocalDate entry;
+        LocalDate exit;
+        boolean datesValid = true;
 
         Row(CutoverEntity entity, long line) {
             this.entity = entity;
@@ -114,24 +158,26 @@ public final class CutoverMigrationPlanner {
     public CutoverPlan plan(CutoverMappingProfile profile, CutoverSources sources) {
         Objects.requireNonNull(profile, "profile");
         Objects.requireNonNull(sources, "sources");
+        Context ctx = Context.of(profile);
+        CsvReader.Budget budget = new CsvReader.Budget(maxRunChars);
         Map<CutoverEntity, List<Row>> rows = new EnumMap<>(CutoverEntity.class);
         try {
             for (CutoverEntity e : CutoverEntity.values()) {
                 InputStream in = sources.stream(e);
-                rows.put(e, in == null ? List.of() : read(profile, e, in));
+                rows.put(e, in == null ? List.of() : read(ctx, e, in, budget));
             }
         } finally {
             closeAll(sources);
         }
 
-        checkStudents(profile, rows.get(CutoverEntity.STUDENT));
+        checkStudents(rows.get(CutoverEntity.STUDENT));
         Set<String> studentIds = rows.get(CutoverEntity.STUDENT).stream()
-                .map(r -> r.get("sis_id"))
+                .map(r -> idKey(r.get("sis_id")))
                 .filter(s -> !s.isEmpty())
                 .collect(Collectors.toSet());
         for (CutoverEntity e : List.of(CutoverEntity.ENROLLMENT, CutoverEntity.GUARDIAN, CutoverEntity.TRANSCRIPT)) {
             for (Row r : rows.get(e)) {
-                String id = r.get("sis_id");
+                String id = idKey(r.get("sis_id"));
                 if (!id.isEmpty() && !studentIds.contains(id)) {
                     r.error("ORPHAN_STUDENT", "sis_id does not match any row in the student file");
                 }
@@ -142,27 +188,40 @@ public final class CutoverMigrationPlanner {
         return reconcile(profile, rows);
     }
 
-    private List<Row> read(CutoverMappingProfile profile, CutoverEntity entity, InputStream in) {
+    private List<Row> read(Context ctx, CutoverEntity entity, InputStream in, CsvReader.Budget budget) {
+        CutoverMappingProfile profile = ctx.profile();
         String source = entity.label() + " file";
         List<Row> out = new ArrayList<>();
-        try (CsvReader csv = CsvReader.open(in, source, limits)) {
+        try (CsvReader csv = CsvReader.open(in, source, limits, budget)) {
             List<String> missing = new ArrayList<>();
             for (String field : entity.fields()) {
                 String column = profile.column(entity, field);
-                // A required field, or one the profile maps to a differently named column, must be present:
-                // silently reading blanks would switch off checks such as duplicate state ids or open FTE.
-                boolean mustExist = entity.required().contains(field) || !column.equals(field);
+                // A required field, one the profile maps to a differently named column, or one that feeds a check
+                // must be present: silently reading blanks would switch off checks such as duplicate state ids or
+                // open FTE. The profile can declare a checked field intentionally absent.
+                boolean mustExist = entity.required().contains(field) || !column.equals(field)
+                        || (entity.checked().contains(field) && !profile.declaredAbsent(entity, field));
                 if (mustExist && !csv.hasColumn(column)) {
                     missing.add("'" + column + "' (" + field + ")");
                 }
             }
             if (!missing.isEmpty()) {
-                throw new CutoverRefusedException(source + " is missing mapped column(s) " + String.join(", ", missing));
+                throw new CutoverRefusedException("MISSING_COLUMN",
+                        source + " is missing mapped column(s) " + String.join(", ", missing));
             }
             for (CsvReader.Row raw = csv.next(); raw != null; raw = csv.next()) {
                 Row row = new Row(entity, raw.lineNumber());
                 for (String field : entity.fields()) {
-                    String v = clean(raw.get(profile.column(entity, field)));
+                    String stripped = raw.get(profile.column(entity, field));
+                    String v = clean(stripped);
+                    if (ID_FIELDS.contains(field) && !v.isEmpty()) {
+                        // Checked before clean() folds tabs and line breaks into spaces.
+                        if (CONTROL_OR_FORMAT.matcher(stripped).find()) {
+                            row.error("INVALID_ID_CHARACTER", field + " contains a control or format character");
+                        } else if (idKey(v).isEmpty()) {
+                            row.error("INVALID_ID_CHARACTER", field + " contains only spacing characters");
+                        }
+                    }
                     if (!v.isEmpty()) {
                         row.fields.put(field, v);
                     } else if (entity.required().contains(field)) {
@@ -170,8 +229,8 @@ public final class CutoverMigrationPlanner {
                     }
                 }
                 switch (entity) {
-                    case STUDENT -> parseStudent(profile, row);
-                    case ENROLLMENT -> parseEnrollment(profile, row);
+                    case STUDENT -> parseStudent(ctx, row);
+                    case ENROLLMENT -> parseEnrollment(ctx, row);
                     case GUARDIAN -> { }
                     case TRANSCRIPT -> parseTranscript(profile, row);
                 }
@@ -181,28 +240,35 @@ public final class CutoverMigrationPlanner {
         return out;
     }
 
-    private static void parseStudent(CutoverMappingProfile profile, Row row) {
-        date(profile, row, "birth_date");
+    private static void parseStudent(Context ctx, Row row) {
+        CutoverMappingProfile profile = ctx.profile();
+        date(ctx, row, "birth_date");
         String ssid = row.get("state_student_id");
-        if (!ssid.isEmpty() && !profile.stateStudentIdPattern().isEmpty()
-                && !ssid.matches(profile.stateStudentIdPattern())) {
+        if (!ssid.isEmpty() && ctx.stateId() != null && !ctx.stateId().matcher(ssid).matches()) {
             row.error("INVALID_STATE_STUDENT_ID", "state_student_id does not match the profile's "
                     + profile.stateCode() + " format");
         }
         school(profile, row);
     }
 
-    private static void parseEnrollment(CutoverMappingProfile profile, Row row) {
+    private static void parseEnrollment(Context ctx, Row row) {
+        CutoverMappingProfile profile = ctx.profile();
         if (row.get("school_year").isEmpty()) {
             row.fields.put("school_year", profile.schoolYear());
         }
         schoolYear(row);
         school(profile, row);
-        LocalDate entry = date(profile, row, "entry_date");
-        LocalDate exit = date(profile, row, "exit_date");
-        row.open = row.get("exit_date").isEmpty();
+        boolean exitBlank = row.get("exit_date").isEmpty();
+        LocalDate entry = date(ctx, row, "entry_date");
+        LocalDate exit = date(ctx, row, "exit_date");
+        row.entry = entry;
+        row.exit = exit;
+        row.datesValid = entry != null && (exitBlank || exit != null);
+        LocalDate cutover = profile.cutoverDate();
+        row.open = exitBlank || (cutover != null && exit != null && !exit.isBefore(cutover));
         if (entry != null && exit != null && exit.isBefore(entry)) {
             row.error("INVALID_DATE_RANGE", "exit_date is before entry_date");
+            row.datesValid = false;
         }
         row.fte = decimal(row, "fte");
         if (row.fte != null && row.fte.signum() < 0) {
@@ -279,15 +345,14 @@ public final class CutoverMigrationPlanner {
     }
 
     /** Parses and rewrites the field as ISO-8601; never puts the raw text in a message. */
-    private static LocalDate date(CutoverMappingProfile profile, Row row, String field) {
+    private static LocalDate date(Context ctx, Row row, String field) {
         String raw = row.get(field);
         if (raw.isEmpty()) {
             return null;
         }
-        for (String pattern : profile.datePatterns()) {
+        for (DateTimeFormatter format : ctx.dates()) {
             try {
-                LocalDate d = LocalDate.parse(raw,
-                        DateTimeFormatter.ofPattern(pattern, Locale.ROOT).withResolverStyle(ResolverStyle.STRICT));
+                LocalDate d = LocalDate.parse(raw, format);
                 row.fields.put(field, d.toString());
                 return d;
             } catch (DateTimeParseException ignored) {
@@ -305,7 +370,8 @@ public final class CutoverMigrationPlanner {
             return null;
         }
         if (!DECIMAL.matcher(raw).matches()) {
-            row.error("INVALID_DECIMAL", field + " is not a decimal number");
+            row.error("INVALID_DECIMAL", field
+                    + " is not a decimal number with at most 6 digits before and 6 after the point");
             return null;
         }
         BigDecimal v = new BigDecimal(raw);
@@ -313,7 +379,7 @@ public final class CutoverMigrationPlanner {
         return v;
     }
 
-    private static void checkStudents(CutoverMappingProfile profile, List<Row> students) {
+    private static void checkStudents(List<Row> students) {
         duplicates(students, "sis_id", "DUPLICATE_SIS_ID");
         duplicates(students, "state_student_id", "DUPLICATE_STATE_STUDENT_ID");
 
@@ -343,7 +409,7 @@ public final class CutoverMigrationPlanner {
     private static void duplicates(List<Row> rows, String field, String code) {
         Map<String, List<Row>> byValue = new LinkedHashMap<>();
         for (Row r : rows) {
-            String v = r.get(field);
+            String v = idKey(r.get(field));
             if (!v.isEmpty()) {
                 byValue.computeIfAbsent(v, k -> new ArrayList<>()).add(r);
             }
@@ -359,41 +425,101 @@ public final class CutoverMigrationPlanner {
 
     private static void checkFte(CutoverMappingProfile profile, List<Row> enrollments) {
         FteRules rules = profile.fteRules();
+        // With a cutover date the open rows are summed; without one, the peak on any single date is measured.
+        boolean overlap = profile.cutoverDate() == null;
         Map<String, List<Row>> groups = new TreeMap<>();
         for (Row r : enrollments) {
             // Rows with an unreadable school year are already rejected and stay out of the groups, so the raw
-            // year text never reaches a message.
-            if (r.open && r.yearValid && r.fte != null && r.type != null && !r.get("sis_id").isEmpty()) {
-                groups.computeIfAbsent(r.get("sis_id") + '\u0000' + r.get("school_year"), k -> new ArrayList<>()).add(r);
+            // year text never reaches a message. In overlap mode rows without readable dates are rejected too.
+            boolean counted = overlap ? r.datesValid : r.open;
+            String key = idKey(r.get("sis_id"));
+            if (counted && r.yearValid && r.fte != null && r.type != null && !key.isEmpty()) {
+                groups.computeIfAbsent(key + '\u0000' + r.get("school_year"), k -> new ArrayList<>()).add(r);
             }
         }
         for (List<Row> group : groups.values()) {
             String year = group.getFirst().get("school_year");
-            BigDecimal total = sum(group, r -> r.fte);
-            if (total.compareTo(rules.maxTotalOpen()) > 0) {
-                for (Row r : group) {
-                    r.error("FTE_TOTAL_EXCEEDED", "open FTE for this student in " + year + " totals "
-                            + total.toPlainString() + ", above the " + rules.maxTotalOpen().toPlainString()
-                            + " limit (" + lines(group) + ")");
-                }
+            Peak total = peak(group, r -> r.fte, rules.maxTotalOpen(), overlap);
+            for (Row r : total.flagged()) {
+                r.error("FTE_TOTAL_EXCEEDED", "open FTE for this student in " + year + " totals "
+                        + total.value().toPlainString() + ", above the " + rules.maxTotalOpen().toPlainString()
+                        + " limit (" + lines(total.flagged()) + ")");
             }
             List<Row> nonpublic = group.stream().filter(r -> r.type == EnrollmentType.NONPUBLIC_SHARED).toList();
-            BigDecimal shared = sum(nonpublic, r -> r.fte);
-            if (shared.compareTo(rules.maxNonpublicShared()) > 0) {
-                for (Row r : nonpublic) {
-                    r.error("NONPUBLIC_FTE_EXCEEDED", "open nonpublic shared-time FTE for this student in " + year
-                            + " totals " + shared.toPlainString() + ", above the "
-                            + rules.maxNonpublicShared().toPlainString() + " limit (" + lines(nonpublic) + ")");
-                }
+            Peak shared = peak(nonpublic, r -> r.fte, rules.maxNonpublicShared(), overlap);
+            for (Row r : shared.flagged()) {
+                r.error("NONPUBLIC_FTE_EXCEEDED", "open nonpublic shared-time FTE for this student in " + year
+                        + " totals " + shared.value().toPlainString() + ", above the "
+                        + rules.maxNonpublicShared().toPlainString() + " limit (" + lines(shared.flagged()) + ")");
             }
             List<Row> primary = group.stream().filter(r -> r.type == EnrollmentType.PRIMARY).toList();
-            if (primary.size() > rules.maxOpenPrimary()) {
-                for (Row r : primary) {
-                    r.error("MULTIPLE_OPEN_PRIMARY", primary.size() + " open primary enrollments for this student in "
-                            + year + ", at most " + rules.maxOpenPrimary() + " allowed (" + lines(primary) + ")");
-                }
+            Peak primaries = peak(primary, r -> BigDecimal.ONE, BigDecimal.valueOf(rules.maxOpenPrimary()), overlap);
+            for (Row r : primaries.flagged()) {
+                r.error("MULTIPLE_OPEN_PRIMARY", primaries.value().toPlainString()
+                        + " open primary enrollments for this student in " + year + ", at most "
+                        + rules.maxOpenPrimary() + " allowed (" + lines(primaries.flagged()) + ")");
             }
         }
+    }
+
+    /** The highest total of {@code weight} and the rows that make up any total above the limit. */
+    private record Peak(BigDecimal value, List<Row> flagged) {
+    }
+
+    /**
+     * Without {@code overlap}, the plain sum of every row. With it, the most any single date holds, taking entry
+     * and exit dates as inclusive and a blank exit as open-ended; the rows flagged are those enrolled on some date
+     * whose total is above {@code limit}. A sweep over entry and exit dates keeps this O(n log n), so a hostile
+     * file with one huge group cannot make it quadratic.
+     */
+    private static Peak peak(List<Row> rows, Function<Row, BigDecimal> weight, BigDecimal limit, boolean overlap) {
+        if (rows.isEmpty()) {
+            return new Peak(BigDecimal.ZERO, List.of());
+        }
+        if (!overlap) {
+            BigDecimal total = sum(rows, weight);
+            return new Peak(total, total.compareTo(limit) > 0 ? rows : List.of());
+        }
+        TreeMap<LocalDate, BigDecimal> delta = new TreeMap<>();
+        for (Row r : rows) {
+            BigDecimal w = weight.apply(r);
+            delta.merge(r.entry, w, BigDecimal::add);
+            LocalDate end = endExclusive(r);
+            if (end != null) {
+                delta.merge(end, w.negate(), BigDecimal::add);
+            }
+        }
+        // Windows [start, end) on which the running total is above the limit; end null means open-ended.
+        TreeMap<LocalDate, LocalDate> windows = new TreeMap<>();
+        BigDecimal running = BigDecimal.ZERO;
+        BigDecimal max = BigDecimal.ZERO;
+        for (Map.Entry<LocalDate, BigDecimal> e : delta.entrySet()) {
+            running = running.add(e.getValue());
+            if (running.compareTo(max) > 0) {
+                max = running;
+            }
+            if (running.compareTo(limit) > 0) {
+                windows.put(e.getKey(), delta.higherKey(e.getKey()));
+            }
+        }
+        if (windows.isEmpty()) {
+            return new Peak(max, List.of());
+        }
+        List<Row> flagged = new ArrayList<>();
+        for (Row r : rows) {
+            LocalDate end = endExclusive(r);
+            // Windows are disjoint and sorted, so only the last one starting before this row ends can overlap it.
+            Map.Entry<LocalDate, LocalDate> w = end == null ? windows.lastEntry() : windows.lowerEntry(end);
+            if (w != null && (w.getValue() == null || w.getValue().isAfter(r.entry))) {
+                flagged.add(r);
+            }
+        }
+        return new Peak(max, flagged);
+    }
+
+    /** The day after the exit date, or {@code null} while the enrollment is open-ended. */
+    private static LocalDate endExclusive(Row r) {
+        return r.exit == null || r.exit.equals(LocalDate.MAX) ? null : r.exit.plusDays(1);
     }
 
     private static CutoverPlan reconcile(CutoverMappingProfile profile, Map<CutoverEntity, List<Row>> rows) {
@@ -482,6 +608,15 @@ public final class CutoverMigrationPlanner {
         return WHITESPACE.matcher(v).replaceAll(" ");
     }
 
+    /**
+     * Comparison key for identifiers: NFKC (full-width and compatibility forms fold to plain ones), then every
+     * spacing, format and control character removed, then case-folded. Never written into a record.
+     */
+    static String idKey(String id) {
+        String k = FOLD_REMOVED.matcher(Normalizer.normalize(id, Normalizer.Form.NFKC)).replaceAll("");
+        return k.toUpperCase(Locale.ROOT).toLowerCase(Locale.ROOT);
+    }
+
     /** Accent-, case- and punctuation-insensitive form for fuzzy matching. */
     static String fold(String name) {
         String d = MARKS.matcher(Normalizer.normalize(name, Normalizer.Form.NFD)).replaceAll("");
@@ -490,13 +625,17 @@ public final class CutoverMigrationPlanner {
 
     private static String others(List<Row> group, Row self) {
         List<Long> l = group.stream().filter(r -> r != self).map(r -> r.line).sorted().toList();
-        return (l.size() == 1 ? "line " : "lines ")
-                + l.stream().map(String::valueOf).collect(Collectors.joining(", "));
+        return (l.size() == 1 ? "line " : "lines ") + listLines(l);
     }
 
     private static String lines(List<Row> group) {
-        return "lines " + group.stream().map(r -> r.line).sorted().map(String::valueOf)
-                .collect(Collectors.joining(", "));
+        return "lines " + listLines(group.stream().map(r -> r.line).sorted().toList());
+    }
+
+    /** At most {@value #MAX_LISTED_LINES} line numbers, so a huge group cannot make every message huge. */
+    private static String listLines(List<Long> sorted) {
+        String shown = sorted.stream().limit(MAX_LISTED_LINES).map(String::valueOf).collect(Collectors.joining(", "));
+        return sorted.size() > MAX_LISTED_LINES ? shown + " and " + (sorted.size() - MAX_LISTED_LINES) + " more" : shown;
     }
 
     private static void closeAll(CutoverSources sources) {

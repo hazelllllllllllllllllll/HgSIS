@@ -1,5 +1,6 @@
 package org.hydrogen.migrate;
 
+import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.time.format.ResolverStyle;
 import java.util.ArrayList;
@@ -21,8 +22,17 @@ import java.util.regex.Pattern;
  * <p>A canonical field with no mapping is read from a column of the same name. Column names are matched after
  * {@link CsvReader#normalizeHeader} (trimmed, lower-case).
  *
- * <p>Fail-closed: the planner refuses a file that lacks the column of a required field, or of any field the
- * profile maps to a differently named column. An unmapped optional field may be absent.
+ * <p>Fail-closed: the planner refuses a file (code {@code MISSING_COLUMN}) that lacks the column of a required
+ * field, of any field the profile maps to a differently named column, or of a field that feeds a check
+ * ({@link CutoverEntity#checked()}: {@code state_student_id}, and the enrollment {@code school_year} and
+ * {@code exit_date}) unless {@code absentFields} lists it as intentionally absent. Other unmapped optional fields
+ * may be absent.
+ *
+ * <p>Open enrollments: with a {@code cutoverDate}, an enrollment is open when its exit date is blank or on or after
+ * that date, and the FTE limits apply to the sum of a student's open enrollments in a school year. Without one,
+ * the limits apply to the most FTE (and primary enrollments) a student holds on any single date of the year,
+ * taking entry and exit dates as inclusive and a blank exit date as still enrolled. Either way two overlapping
+ * full-time primary enrollments are refused, whatever their exit dates.
  *
  * @param name                  label shown in the report, e.g. {@code "legacy-export-v3"}
  * @param stateCode             two-letter state code, e.g. {@code MI}
@@ -36,6 +46,10 @@ import java.util.regex.Pattern;
  * @param datePatterns          accepted date patterns, tried in order
  * @param stateStudentIdPattern regex a state student id must match, or empty for no check
  * @param fteRules              FTE limits
+ * @param cutoverDate           the switch-over date, or {@code null} (the default) to check overlapping date
+ *                              ranges instead
+ * @param absentFields          per entity, optional checked fields the legacy export intentionally lacks; a
+ *                              required field cannot be listed. Default: none
  */
 public record CutoverMappingProfile(
         String name,
@@ -49,7 +63,9 @@ public record CutoverMappingProfile(
         Set<String> explicitStatuses,
         List<String> datePatterns,
         String stateStudentIdPattern,
-        FteRules fteRules) {
+        FteRules fteRules,
+        LocalDate cutoverDate,
+        Map<CutoverEntity, Set<String>> absentFields) {
 
     public static final Map<String, EnrollmentType> DEFAULT_ENROLLMENT_TYPE_CODES = Map.of(
             "primary", EnrollmentType.PRIMARY,
@@ -119,6 +135,26 @@ public record CutoverMappingProfile(
             Pattern.compile(stateStudentIdPattern);
         }
         Objects.requireNonNull(fteRules, "fteRules");
+        Map<CutoverEntity, Set<String>> absent = new EnumMap<>(CutoverEntity.class);
+        for (CutoverEntity e : CutoverEntity.values()) {
+            Set<String> given = absentFields == null ? Set.of() : absentFields.getOrDefault(e, Set.of());
+            for (String field : given) {
+                if (!e.fields().contains(field)) {
+                    throw new IllegalArgumentException(e.label() + " has no canonical field '" + field + "'");
+                }
+                if (e.required().contains(field)) {
+                    throw new IllegalArgumentException(e.label() + " field '" + field
+                            + "' is required and cannot be declared absent");
+                }
+            }
+            absent.put(e, Set.copyOf(given));
+        }
+        absentFields = java.util.Collections.unmodifiableMap(absent);
+    }
+
+    /** Whether the profile declares {@code field} of {@code entity} intentionally absent from the export. */
+    public boolean declaredAbsent(CutoverEntity entity, String field) {
+        return absentFields.get(entity).contains(field);
     }
 
     /** The normalized source column for {@code field}. */
@@ -156,6 +192,8 @@ public record CutoverMappingProfile(
         private List<String> datePatterns = List.of("uuuu-MM-dd");
         private String stateStudentIdPattern = "";
         private FteRules fteRules = FteRules.DEFAULT;
+        private LocalDate cutoverDate;
+        private final Map<CutoverEntity, Set<String>> absentFields = new EnumMap<>(CutoverEntity.class);
 
         private Builder(String name, String stateCode, String schoolYear) {
             this.name = name;
@@ -209,9 +247,22 @@ public record CutoverMappingProfile(
             return this;
         }
 
+        /** The switch-over date; enrollments exiting on or after it count as open. */
+        public Builder cutoverDate(LocalDate date) {
+            this.cutoverDate = date;
+            return this;
+        }
+
+        /** Declares that the export intentionally has no column for optional {@code field}. */
+        public Builder absent(CutoverEntity entity, String field) {
+            absentFields.computeIfAbsent(entity, e -> new LinkedHashSet<>()).add(field);
+            return this;
+        }
+
         public CutoverMappingProfile build() {
             return new CutoverMappingProfile(name, stateCode, schoolYear, columns, schoolCodes, enrollmentTypeCodes,
-                    validMarks, numericMarks, explicitStatuses, datePatterns, stateStudentIdPattern, fteRules);
+                    validMarks, numericMarks, explicitStatuses, datePatterns, stateStudentIdPattern, fteRules,
+                    cutoverDate, absentFields);
         }
     }
 }

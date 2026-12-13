@@ -1,0 +1,295 @@
+package org.hydrogen.migrate;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
+
+import java.io.ByteArrayInputStream;
+import java.io.InputStream;
+import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.time.LocalDate;
+import java.util.List;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.api.Test;
+
+/** Regression tests for the M7-1 review findings on the cutover planner (I-1 to I-5, M-6). */
+class CutoverPlannerHardeningTest {
+
+    private static final CutoverMappingProfile PROFILE = CutoverMappingProfile.builder("p", "MI", "2026-2027")
+            .schools("100")
+            .build();
+
+    private static final String STU = "sis_id,state_student_id,first_name,last_name,birth_date,school_code\n";
+    private static final String ENR = "sis_id,school_code,school_year,entry_date,exit_date,fte,enrollment_type\n";
+    private static final String ONE_STUDENT = STU + "S1,,Zelphinia,Quartermaine,2010-01-01,100\n";
+
+    private static final List<String> PII = List.of("Zelphinia", "Quartermaine", "Bob", "Ray", "S1", "SQ", "2010-01-01");
+
+    // ---- I-1: identifier variants -------------------------------------------------------------------------
+
+    static List<String[]> idVariants() {
+        return List.of(
+                new String[] {"case", "S1", "s1"},
+                new String[] {"nbsp", "S1", "S1 "},
+                new String[] {"zero-width space", "S1", "S1​"},
+                new String[] {"internal NUL", "S1", "S\u00001"},
+                new String[] {"full width", "ＳＱ", "SQ"});
+    }
+
+    @ParameterizedTest(name = "duplicate sis_id under fold: {0}")
+    @MethodSource("idVariants")
+    void sisIdVariantsAreDuplicates(String label, String a, String b) {
+        String students = STU + a + ",,Zelphinia,Quartermaine,2010-01-01,100\n" + b + ",,Bob,Ray,2011-01-01,100\n";
+        ReconciliationReport report = plan(PROFILE, students, ENR).report();
+        assertThat(report.cutoverAllowed()).as(label).isFalse();
+        assertThat(report.errors()).filteredOn(f -> f.code().equals("DUPLICATE_SIS_ID"))
+                .extracting(Finding::lineNumber).containsExactly(2L, 3L);
+        assertNoPii(report);
+    }
+
+    @ParameterizedTest(name = "duplicate state_student_id under fold: {0}")
+    @MethodSource("idVariants")
+    void stateIdVariantsAreDuplicates(String label, String a, String b) {
+        String students = STU + "A," + a + ",Zelphinia,Quartermaine,2010-01-01,100\nB," + b + ",Bob,Ray,2011-01-01,100\n";
+        ReconciliationReport report = plan(PROFILE, students, ENR).report();
+        assertThat(report.cutoverAllowed()).as(label).isFalse();
+        assertThat(report.errors()).filteredOn(f -> f.code().equals("DUPLICATE_STATE_STUDENT_ID"))
+                .extracting(Finding::lineNumber).containsExactly(2L, 3L);
+        assertNoPii(report);
+    }
+
+    @Test
+    void controlAndFormatCharactersInIdsAreRefusedWithAClearCode() {
+        String students = STU
+                + "S\u00001,,Zelphinia,Quartermaine,2010-01-01,100\n"
+                + "\"S\t2\",,Bob,Ray,2011-01-01,100\n"
+                + "S3​,,Bob,Ray,2011-01-02,100\n"
+                + "S4,\u00851234,Bob,Ray,2011-01-03,100\n"
+                + " 　 ,,Bob,Ray,2011-01-04,100\n"
+                + "S6,,Bob,Ray,2011-01-05,1\u000300\n";
+        ReconciliationReport report = plan(PROFILE, students, ENR).report();
+        assertThat(report.errors()).filteredOn(f -> f.code().equals("INVALID_ID_CHARACTER"))
+                .extracting(f -> f.lineNumber() + ":" + f.message())
+                .containsExactly(
+                        "2:sis_id contains a control or format character",
+                        "3:sis_id contains a control or format character",
+                        "4:sis_id contains a control or format character",
+                        "5:state_student_id contains a control or format character",
+                        "6:sis_id contains only spacing characters",
+                        "7:school_code contains a control or format character");
+        assertNoPii(report);
+    }
+
+    @Test
+    void foldedIdsKeyTheOrphanAndFteChecksToo() {
+        // The enrollment spells the id in lower case: it is the same student, so it is not an orphan, and its FTE
+        // is added to the other row's.
+        String enrollments = ENR
+                + "S1,100,2026-2027,2026-09-01,,1.00,primary\n"
+                + "s1,100,2026-2027,2026-09-01,,0.50,secondary\n";
+        ReconciliationReport report = plan(PROFILE, ONE_STUDENT, enrollments).report();
+        assertThat(report.errors()).extracting(Finding::code).containsOnly("FTE_TOTAL_EXCEEDED");
+    }
+
+    @Test
+    void foldIsAComparisonKeyOnlyAndLeavesTheDigestAlone() {
+        CutoverPlan plan = plan(PROFILE, STU + "Ab1,,Zelphinia,Quartermaine,2010-01-01,100\n", ENR);
+        assertThat(plan.acceptedRecords()).singleElement().extracting(r -> r.get("sis_id")).isEqualTo("Ab1");
+        assertThat(plan.canonicalText()).contains("sis_id=3:Ab1");
+    }
+
+    // ---- I-2: open enrollments ----------------------------------------------------------------------------
+
+    private static final String TWO_FULL_YEAR_PRIMARIES = ENR
+            + "S1,100,2026-2027,2026-09-01,2027-06-30,1.00,primary\n"
+            + "S1,100,2026-2027,2026-09-01,2027-06-30,1.00,primary\n";
+
+    @Test
+    void overlappingFutureExitPrimariesTripTheChecksWithoutACutoverDate() {
+        ReconciliationReport report = plan(PROFILE, ONE_STUDENT, TWO_FULL_YEAR_PRIMARIES).report();
+        assertThat(report.cutoverAllowed()).isFalse();
+        assertThat(report.errors()).extracting(f -> f.lineNumber() + ":" + f.code())
+                .containsExactlyInAnyOrder("2:FTE_TOTAL_EXCEEDED", "3:FTE_TOTAL_EXCEEDED",
+                        "2:MULTIPLE_OPEN_PRIMARY", "3:MULTIPLE_OPEN_PRIMARY");
+        assertThat(report.errors()).filteredOn(f -> f.code().equals("FTE_TOTAL_EXCEEDED")).first()
+                .extracting(Finding::message)
+                .isEqualTo("open FTE for this student in 2026-2027 totals 2.00, above the 1.00 limit (lines 2, 3)");
+        assertNoPii(report);
+    }
+
+    @Test
+    void overlappingFutureExitPrimariesTripTheChecksWithACutoverDate() {
+        CutoverMappingProfile withDate = CutoverMappingProfile.builder("p", "MI", "2026-2027").schools("100")
+                .cutoverDate(LocalDate.of(2026, 12, 13)).build();
+        ReconciliationReport report = plan(withDate, ONE_STUDENT, TWO_FULL_YEAR_PRIMARIES).report();
+        assertThat(report.errors()).extracting(f -> f.lineNumber() + ":" + f.code())
+                .containsExactlyInAnyOrder("2:FTE_TOTAL_EXCEEDED", "3:FTE_TOTAL_EXCEEDED",
+                        "2:MULTIPLE_OPEN_PRIMARY", "3:MULTIPLE_OPEN_PRIMARY");
+    }
+
+    @Test
+    void sequentialMidYearTransferIsAcceptedInBothModes() {
+        String transfer = ENR
+                + "S1,100,2026-2027,2026-09-01,2026-12-01,1.00,primary\n"
+                + "S1,100,2026-2027,2026-12-02,,1.00,primary\n";
+        assertThat(plan(PROFILE, ONE_STUDENT, transfer).report().findings()).isEmpty();
+        CutoverMappingProfile withDate = CutoverMappingProfile.builder("p", "MI", "2026-2027").schools("100")
+                .cutoverDate(LocalDate.of(2026, 12, 13)).build();
+        ReconciliationReport report = plan(withDate, ONE_STUDENT, transfer).report();
+        assertThat(report.findings()).isEmpty();
+        assertThat(report.totalOpenFte()).isEqualTo(new BigDecimal("1.00"));
+    }
+
+    @Test
+    void overlapIsMeasuredAtEachDateNotPairwise() {
+        // A overlaps B and B overlaps C, but no date has more than 1.00 enrolled.
+        String chain = ENR
+                + "S1,100,2026-2027,2026-09-01,2026-10-31,0.50,secondary\n"
+                + "S1,100,2026-2027,2026-10-01,2026-12-31,0.50,secondary\n"
+                + "S1,100,2026-2027,2026-11-01,,0.50,secondary\n";
+        assertThat(plan(PROFILE, ONE_STUDENT, chain).report().findings()).isEmpty();
+
+        // Only the rows enrolled on an over-limit date are flagged: line 4 never overlaps line 3.
+        String peak = ENR
+                + "S1,100,2026-2027,2026-09-01,,0.60,primary\n"
+                + "S1,100,2026-2027,2026-10-01,2026-10-31,0.60,secondary\n"
+                + "S1,100,2026-2027,2026-12-01,,0.30,secondary\n";
+        ReconciliationReport report = plan(PROFILE, ONE_STUDENT, peak).report();
+        assertThat(report.errors()).extracting(f -> f.lineNumber() + ":" + f.code())
+                .containsExactly("2:FTE_TOTAL_EXCEEDED", "3:FTE_TOTAL_EXCEEDED");
+        assertThat(report.errors().getFirst().message())
+                .isEqualTo("open FTE for this student in 2026-2027 totals 1.20, above the 1.00 limit (lines 2, 3)");
+    }
+
+    @Test
+    void sameDayHandoffCountsAsOverlapBecauseExitDatesAreInclusive() {
+        String handoff = ENR
+                + "S1,100,2026-2027,2026-09-01,2026-12-01,1.00,primary\n"
+                + "S1,100,2026-2027,2026-12-01,,1.00,primary\n";
+        assertThat(plan(PROFILE, ONE_STUDENT, handoff).report().errors()).extracting(Finding::code)
+                .contains("FTE_TOTAL_EXCEEDED", "MULTIPLE_OPEN_PRIMARY");
+    }
+
+    // ---- I-3: optional columns that carry checks ----------------------------------------------------------
+
+    @Test
+    void missingCheckColumnsAreRefusedUnlessDeclaredAbsent() {
+        String noStateId = "sis_id,first_name,last_name,birth_date,school_code\n"
+                + "A,Zelphinia,Quartermaine,2010-01-01,100\n";
+        assertThatThrownBy(() -> plan(PROFILE, noStateId, ENR))
+                .isInstanceOf(CutoverRefusedException.class)
+                .hasMessage("student file is missing mapped column(s) 'state_student_id' (state_student_id)")
+                .satisfies(e -> assertThat(((CutoverRefusedException) e).code()).isEqualTo("MISSING_COLUMN"));
+
+        String noExitOrYear = "sis_id,school_code,entry_date,fte,enrollment_type\n";
+        assertThatThrownBy(() -> plan(PROFILE, ONE_STUDENT, noExitOrYear))
+                .isInstanceOf(CutoverRefusedException.class)
+                .hasMessage("enrollment file is missing mapped column(s) 'school_year' (school_year), "
+                        + "'exit_date' (exit_date)");
+
+        CutoverMappingProfile declared = CutoverMappingProfile.builder("p", "MI", "2026-2027").schools("100")
+                .absent(CutoverEntity.STUDENT, "state_student_id")
+                .absent(CutoverEntity.ENROLLMENT, "school_year")
+                .absent(CutoverEntity.ENROLLMENT, "exit_date")
+                .build();
+        ReconciliationReport report = plan(declared, noStateId, noExitOrYear + "A,100,2026-09-01,1,primary\n").report();
+        assertThat(report.cutoverAllowed()).isTrue();
+    }
+
+    @Test
+    void requiredOrUnknownFieldsCannotBeDeclaredAbsent() {
+        assertThatThrownBy(() -> CutoverMappingProfile.builder("p", "MI", "2026-2027").schools("1")
+                        .absent(CutoverEntity.STUDENT, "sis_id").build())
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("required");
+        assertThatThrownBy(() -> CutoverMappingProfile.builder("p", "MI", "2026-2027").schools("1")
+                        .absent(CutoverEntity.STUDENT, "ssn").build())
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("ssn");
+    }
+
+    // ---- I-4: bounded decimals ----------------------------------------------------------------------------
+
+    @Test
+    void hugeDecimalsAreRefusedQuicklyAndNeverPrinted() {
+        String hugeFte = "1" + "0".repeat(200_000);
+        String tinyCredits = "0." + "0".repeat(200_000) + "1";
+        ReconciliationReport report = assertTimeoutPreemptively(Duration.ofSeconds(1), () -> plan(PROFILE,
+                ONE_STUDENT,
+                ENR + "S1,100,2026-2027,2026-09-01,," + hugeFte + ",primary\n"
+                        + "S1,100,2026-2027,2026-09-01,," + hugeFte + ",secondary\n").report());
+        assertThat(report.errors()).extracting(Finding::code).containsOnly("INVALID_DECIMAL");
+        assertThat(report.summary().length()).isLessThan(2_000);
+
+        CutoverPlan transcripts = assertTimeoutPreemptively(Duration.ofSeconds(1), () -> new CutoverMigrationPlanner()
+                .plan(PROFILE, new CutoverSources(in(ONE_STUDENT), in(ENR), null,
+                        in("sis_id,school_year,course_code,mark,credits_attempted,credits_earned\n"
+                                + "S1,2025-2026,M1,A,1," + tinyCredits + "\n"))));
+        assertThat(transcripts.report().errors()).extracting(Finding::code).containsOnly("INVALID_DECIMAL");
+    }
+
+    @Test
+    void decimalsAreBoundedToSixDigitsEachSide() {
+        String enrollments = ENR
+                + "S1,100,2026-2027,2026-09-01,2026-09-02,999999.999999,secondary\n"
+                + "S1,100,2026-2027,2026-09-03,2026-09-04,1234567,secondary\n"
+                + "S1,100,2026-2027,2026-09-05,2026-09-06,0.1234567,secondary\n"
+                + "S1,100,2026-2027,2026-09-07,,.5,primary\n";
+        ReconciliationReport report = plan(PROFILE, ONE_STUDENT, enrollments).report();
+        assertThat(report.errors()).filteredOn(f -> f.code().equals("INVALID_DECIMAL"))
+                .extracting(Finding::lineNumber).containsExactly(3L, 4L);
+    }
+
+    // ---- I-5: one budget per plan -------------------------------------------------------------------------
+
+    @Test
+    void planRunSizeCapCoversAllFiles() {
+        StringBuilder enrollments = new StringBuilder(ENR);
+        for (int i = 0; i < 50; i++) {
+            enrollments.append("S1,100,2026-2027,2026-09-01,2026-09-02,0.1,secondary\n");
+        }
+        CutoverMigrationPlanner small = new CutoverMigrationPlanner(CsvReader.Limits.DEFAULT, 5_000);
+        assertThatThrownBy(() -> small.plan(PROFILE, new CutoverSources(in(ONE_STUDENT), in(enrollments.toString()),
+                        null, null)))
+                .isInstanceOf(CsvFormatException.class)
+                .hasMessageContaining("enrollment file")
+                .hasMessageContaining("run size cap of 5000");
+        assertThat(new CutoverMigrationPlanner(CsvReader.Limits.DEFAULT, 1_000_000).plan(PROFILE,
+                new CutoverSources(in(ONE_STUDENT), in(enrollments.toString()), null, null)).report()
+                .counts(CutoverEntity.ENROLLMENT).source())
+                .isEqualTo(50);
+    }
+
+    // ---- M-6: the profile regex is applied per row --------------------------------------------------------
+
+    @Test
+    void stateIdPatternIsStillAppliedToEveryRow() {
+        CutoverMappingProfile p = CutoverMappingProfile.builder("p", "MI", "2026-2027").schools("100")
+                .stateStudentIdPattern("\\d{10}").build();
+        String students = STU + "A,1234567890,Zelphinia,Quartermaine,2010-01-01,100\nB,12345,Bob,Ray,2011-01-01,100\n";
+        assertThat(plan(p, students, ENR).report().errors())
+                .extracting(f -> f.lineNumber() + ":" + f.code()).containsExactly("3:INVALID_STATE_STUDENT_ID");
+    }
+
+    // ---- helpers ------------------------------------------------------------------------------------------
+
+    private static CutoverPlan plan(CutoverMappingProfile profile, String students, String enrollments) {
+        return new CutoverMigrationPlanner().plan(profile, new CutoverSources(in(students), in(enrollments), null, null));
+    }
+
+    private static InputStream in(String text) {
+        return new ByteArrayInputStream(text.getBytes(StandardCharsets.UTF_8));
+    }
+
+    private static void assertNoPii(ReconciliationReport report) {
+        for (String text : List.of(report.summary(), report.toString())) {
+            for (String p : PII) {
+                assertThat(text).as("diagnostic text must not contain fixture PII").doesNotContain(p);
+            }
+        }
+        report.findings().forEach(f -> assertThat(f.message()).doesNotContainPattern("[\\p{Cc}\\p{Cf}]"));
+    }
+}
