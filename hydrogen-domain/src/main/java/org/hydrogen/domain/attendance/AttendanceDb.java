@@ -194,7 +194,9 @@ final class AttendanceDb {
                     }
                 }
             }
-            if (t instanceof AppLockService.LockNotAcquiredException refused && refused.returnCode() == -3) {
+            // -1 timed out, -3 deadlock victim: both are worth another bounded attempt, like the batch paths' 51205.
+            if (t instanceof AppLockService.LockNotAcquiredException refused
+                    && (refused.returnCode() == -1 || refused.returnCode() == -3)) {
                 return true;
             }
         }

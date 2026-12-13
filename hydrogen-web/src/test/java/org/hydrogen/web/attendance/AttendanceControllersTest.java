@@ -407,6 +407,17 @@ class AttendanceControllersTest {
     }
 
     @Test
+    void theClassSheetHasNoDeskLinksEvenForDeskStaff() throws Exception {
+        for (long user : List.of(teacherA, clerkA)) {
+            String sheet = get("/attendance/sections/" + sectionA + "?date=" + SCHOOL_DAY, user).body();
+            assertThat(sheet).as("sheet for user %d", user)
+                    .contains("data-attendance-sheet")
+                    .doesNotContain("href=\"/attendance/clerk").doesNotContain("href=\"/attendance/excuses")
+                    .doesNotContain("Absence Excuses");
+        }
+    }
+
+    @Test
     void shortcutsAndTotalsComeFromTheDistrictsTeacherCodes() throws Exception {
         String sheet = get("/attendance/sections/" + sectionA + "?date=" + SCHOOL_DAY, teacherA).body();
         assertThat(sheet).contains("data-shortcut=\"P\"").contains("data-shortcut=\"A\"").contains("data-shortcut=\"T\"")

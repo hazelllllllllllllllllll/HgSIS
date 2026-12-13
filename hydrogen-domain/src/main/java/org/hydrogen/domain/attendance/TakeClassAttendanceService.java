@@ -183,12 +183,14 @@ public class TakeClassAttendanceService {
               AND target.attendance_date = @day
             -- A default Present (no mark when the roster was read) never replaces a mark written since, such as the
             -- desk's, before this transaction took the day locks.
+            -- A mark someone else recorded (desk, barcode, excuse) is replaced only when the teacher picks a different
+            -- code; resubmitting the same code never re-stamps its source or recorder.
             WHEN MATCHED AND target.clerk_locked = 0 AND src.explicit = 1
                          AND (target.attendance_code_id <> src.attendance_code_id
-                           OR ISNULL(target.minutes_present, -1) <> src.minutes_present
-                           OR ISNULL(target.minutes_possible, -1) <> src.minutes_possible
-                           OR ISNULL(target.comment, N'') <> ISNULL(src.comment, N'')
-                           OR target.source <> N'teacher') THEN
+                           OR (target.source = N'teacher'
+                               AND (ISNULL(target.minutes_present, -1) <> src.minutes_present
+                                 OR ISNULL(target.minutes_possible, -1) <> src.minutes_possible
+                                 OR ISNULL(target.comment, N'') <> ISNULL(src.comment, N'')))) THEN
                 UPDATE SET
                     school_id = @school_id,
                     attendance_code_id = src.attendance_code_id,

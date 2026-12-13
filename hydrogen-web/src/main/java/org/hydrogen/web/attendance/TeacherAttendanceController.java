@@ -177,7 +177,6 @@ public class TeacherAttendanceController {
         model.put("showIds", !blurred && AttendanceWeb.showIdsOn(request, actor));
         model.put("notice", notice);
         model.put("error", error);
-        model.put("canOpenDesk", access.canViewAttendanceDesk(web.ds(), actor));
         return model;
     }
 

@@ -250,7 +250,18 @@ class DailyAttendanceRollupTaskTest {
                     .run(context -> {
                         assertThat(context).hasBean("dailyAttendanceExcuseTask");
                         DailyAttendanceRollupTask task = context.getBean(DailyAttendanceRollupTask.class);
-                        JdbcClient.create(districtDs).sql("DELETE FROM dbo.daily_attendances").update();
+                        JdbcClient jdbc = JdbcClient.create(districtDs);
+                        jdbc.sql("DELETE FROM dbo.daily_attendances").update();
+                        // An excuse mark the morning step left unlocked on Saturday 9/12, a past day by tonight.
+                        jdbc.sql("""
+                                        INSERT INTO dbo.attendance_records (student_id, section_id, school_id, attendance_date,
+                                            attendance_code_id, minutes_present, minutes_possible, source, clerk_locked)
+                                        SELECT TOP (1) ar.student_id, ar.section_id, ar.school_id, '2026-09-12',
+                                               (SELECT id FROM dbo.attendance_codes WHERE code = N'E'), 0, 50, N'excuse', 0
+                                        FROM dbo.attendance_records ar WHERE ar.attendance_date = ?
+                                        """)
+                                .param(java.sql.Date.valueOf(TARGET_DATE))
+                                .update();
 
                         // District A last reconciled Thursday 9/10; the broken district has never run.
                         var outcome = task.sweep(context.getBean(DistrictTaskRunner.class),
@@ -270,6 +281,10 @@ class DailyAttendanceRollupTaskTest {
                                 .query(Long.class)
                                 .single();
                         assertThat(weekendOrEmptyRows).isZero();
+                        // Past days end up locked: the sweep locked Saturday's excuse mark.
+                        assertThat(jdbc.sql("SELECT clerk_locked FROM dbo.attendance_records "
+                                        + "WHERE attendance_date = '2026-09-12' AND source = N'excuse'")
+                                .query(Boolean.class).single()).isTrue();
 
                         // The state db-scheduler stores between runs survives its JSON serializer, empty or populated.
                         JsonTaskSerializer serializer = new JsonTaskSerializer();

@@ -163,6 +163,8 @@ public class DailyAttendanceRollupTask {
                         count[0] += reconcileBoundDistrict(p);
                     });
                 }
+                runner.runUnchecked(payload(tenant.slug(), today), p ->
+                        excuseService.lockPastExcuseMarks(pools.primaryFor(TenantContext.requireCurrent()), today));
                 marks.put(tenant.slug(), today.toString());
                 total += count[0];
             } catch (RuntimeException e) {

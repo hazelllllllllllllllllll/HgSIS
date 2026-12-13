@@ -11,7 +11,6 @@
 @param boolean showIds
 @param String notice
 @param String error
-@param boolean canOpenDesk
 !{var sec = sheet.section();}
 !{var buildingName = sec.hostSchoolName() != null ? sec.hostSchoolName() : sec.schoolName();}
 !{var defaultCode = codeOptions.stream().filter(CodeOption::defaultPresent).map(CodeOption::code).findFirst().orElse(codeOptions.isEmpty() ? "" : codeOptions.get(0).code());}
@@ -37,10 +36,6 @@
     tree = @`
         <ul class="b3c-tree-list">
             <li><span class="b3c-tree-item is-active" aria-current="page">Take Class Attendance</span></li>
-            @if (canOpenDesk)
-                <li><a class="b3c-tree-item" href="/attendance/clerk?date=${sheet.attendanceDate().toString()}">Attendance Desk</a></li>
-                <li><a class="b3c-tree-item" href="/attendance/excuses">Absence Excuses</a></li>
-            @endif
         </ul>
     `,
     main = @`
@@ -166,13 +161,6 @@
         <script src="/js/attendance_grid.js" defer nonce="${TemplateSecurity.cspNonce()}"></script>
     `,
     rail = @`
-        <h2 class="b3c-act-head">Attendance</h2>
-        <ul class="b3c-act-list">
-            @if (canOpenDesk)
-                <li><a class="b3c-act-link" href="/attendance/clerk?date=${sheet.attendanceDate().toString()}">Attendance Desk</a></li>
-                <li><a class="b3c-act-link" href="/attendance/excuses">Absence Excuses</a></li>
-            @endif
-        </ul>
         <h2 class="b3c-act-head">Marks</h2>
         <p class="b3c-note">@for (var o : codeOptions)${o.code()} ${o.label()} · @endfor Other marks are recorded by the Attendance Desk.</p>
     `

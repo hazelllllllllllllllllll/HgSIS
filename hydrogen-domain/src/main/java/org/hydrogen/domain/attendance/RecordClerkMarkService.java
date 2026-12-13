@@ -110,6 +110,9 @@ public class RecordClerkMarkService {
      */
     public static final String NO_MATCH_AT_YOUR_SCHOOLS = "No match for that ID at your schools.";
 
+    /** A scanned ID longer than this is a miss (the generic answer), never truncated. */
+    static final int MAX_SCANNED_ID_LENGTH = 64;
+
     record ScheduledSectionTarget(
             long sectionId,
             long offeringSchoolId,
@@ -267,7 +270,8 @@ public class RecordClerkMarkService {
                          AND NOT EXISTS (
                              SELECT 1 FROM dbo.attendance_codes present_code
                              WHERE present_code.id = target.attendance_code_id
-                               AND present_code.counts_as_present = 1) THEN
+                               AND present_code.counts_as_present = 1)
+                         /*AUTOMATIC*/ THEN
                 UPDATE SET
                     school_id = src.school_id,
                     attendance_code_id = src.attendance_code_id,
@@ -295,6 +299,14 @@ public class RecordClerkMarkService {
                         SYSUTCDATETIME(), SYSUTCDATETIME());
             SELECT @@ROWCOUNT;
             """;
+
+    /**
+     * The automatic excuse write (the 05:00 step and the nightly catch-up): like {@link #MERGE_EXCUSE_MARKS}, but it
+     * replaces only an unlocked TEACHER mark. A desk, barcode or excuse row, or any locked row, is never touched, so a
+     * desk mark recorded after approval stands, and a second excuse on the same day (or a rerun) changes nothing.
+     */
+    private static final String MERGE_AUTOMATIC_EXCUSE_MARKS = MERGE_EXCUSE_MARKS.replace(
+            "/*AUTOMATIC*/", "AND target.source = N'teacher' AND target.clerk_locked = 0");
 
     private final AttendanceAccessService accessService;
     private final AttendanceCodeRepository codeRepository;
@@ -486,7 +498,7 @@ public class RecordClerkMarkService {
             if (code == null) {
                 return ClerkMarkResult.failure("Attendance code is invalid or inactive: " + normalizedCode + ".");
             }
-            Long homeSchoolId = findStudentHomeSchool(connection, studentId);
+            Long homeSchoolId = findStudentHomeSchool(connection, studentId, attendanceDate);
             if (homeSchoolId == null) {
                 return ClerkMarkResult.failure("Student was not found.");
             }
@@ -791,7 +803,8 @@ public class RecordClerkMarkService {
 
     /**
      * An approved excuse's write for one student and date: only periods that have no mark, or whose mark does not
-     * count as present, take {@code code}; an existing lock is never lowered. Returns the rows written.
+     * count as present, take {@code code}; an existing lock is never lowered. With {@code automatic} (no clerk at the
+     * keyboard), only empty periods and unlocked teacher absences are filled. Returns the rows written.
      */
     int upsertExcuseRowsInTransaction(
             Connection connection,
@@ -801,7 +814,8 @@ public class RecordClerkMarkService {
             List<ScheduledSectionTarget> targets,
             AttendanceCode code,
             String comment,
-            boolean lock) throws SQLException {
+            boolean lock,
+            boolean automatic) throws SQLException {
         if (targets.isEmpty()) {
             return 0;
         }
@@ -813,7 +827,7 @@ public class RecordClerkMarkService {
         }
         rows.sort((a, b) -> Long.compare(a.sectionId(), b.sectionId()));
         Date sqlDate = Date.valueOf(attendanceDate);
-        try (PreparedStatement ps = connection.prepareStatement(MERGE_EXCUSE_MARKS)) {
+        try (PreparedStatement ps = connection.prepareStatement(automatic ? MERGE_AUTOMATIC_EXCUSE_MARKS : MERGE_EXCUSE_MARKS)) {
             ps.setString(1, AttendanceDb.JSON.writeValueAsString(rows));
             ps.setDate(2, sqlDate);
             ps.setLong(3, actorUserId);
@@ -1008,21 +1022,25 @@ public class RecordClerkMarkService {
         }
     }
 
-    private static Long findStudentHomeSchool(Connection connection, long studentId) throws SQLException {
+    /** The student's home school on {@code date}: the primary enrollment covering it, else {@code students.school_id}. */
+    private static Long findStudentHomeSchool(Connection connection, long studentId, LocalDate date) throws SQLException {
         try (PreparedStatement ps = connection.prepareStatement("""
                 SELECT COALESCE(
                     (SELECT TOP (1) e.school_id
                      FROM dbo.enrollments e
                      WHERE e.student_id = st.id
                        AND e.is_primary = 1
-                       AND e.end_date IS NULL
+                       AND e.start_date <= ?
+                       AND (e.end_date IS NULL OR e.end_date >= ?)
                      ORDER BY e.start_date DESC, e.id DESC),
                     st.school_id
                 )
                 FROM dbo.students st
                 WHERE st.id = ?
                 """)) {
-            ps.setLong(1, studentId);
+            ps.setDate(1, Date.valueOf(date));
+            ps.setDate(2, Date.valueOf(date));
+            ps.setLong(3, studentId);
             try (ResultSet rs = ps.executeQuery()) {
                 return rs.next() ? rs.getLong(1) : null;
             }
@@ -1038,6 +1056,9 @@ public class RecordClerkMarkService {
      */
     private static StudentLookup findStudentInScope(
             DataSource ds, String sisId, AttendanceAccessService.SchoolAccess access, LocalDate date) {
+        if (sisId.length() > MAX_SCANNED_ID_LENGTH) {
+            return null; // never truncated to look for a partial match
+        }
         String schoolsJson = AttendanceDb.JSON.writeValueAsString(List.copyOf(new java.util.TreeSet<>(access.schoolIds())));
         Date sqlDate = Date.valueOf(date);
         return org.springframework.jdbc.core.simple.JdbcClient.create(ds)
@@ -1070,7 +1091,7 @@ public class RecordClerkMarkService {
                           )
                         ORDER BY st.id
                         """)
-                .params(sisId.length() > 64 ? sisId.substring(0, 64) : sisId, access.districtWide(), schoolsJson, sqlDate)
+                .params(sisId, access.districtWide(), schoolsJson, sqlDate)
                 .query((rs, n) -> {
                     String pref = AttendanceDb.clean(rs.getString("preferred_first_name"));
                     String first = pref != null ? pref : rs.getString("first_name");
