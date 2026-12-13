@@ -12,5 +12,6 @@ include(
     "hydrogen-reporting",
     "hydrogen-voice-twilio",
     "hydrogen-app",
+    "hydrogen-cli",
     "hydrogen-installer",
 )
