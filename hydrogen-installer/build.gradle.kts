@@ -83,7 +83,9 @@ tasks.test {
     // The boot test runs the real jar on a jlinked runtime with the shipped bootstrap configuration.
     dependsOn(appJar)
     inputs.file(appJar.flatMap { it.archiveFile }).withPropertyName("appJar")
-    systemProperty("hydrogen.app.jar", appJar.get().archiveFile.get().asFile.absolutePath)
+    jvmArgumentProviders.add(CommandLineArgumentProvider {
+        listOf("-Dhydrogen.app.jar=${appJar.get().archiveFile.get().asFile.absolutePath}")
+    })
 }
 
 val assembleJlinkRuntime by tasks.registering(Exec::class) {
@@ -205,6 +207,10 @@ val buildMsi by tasks.registering(Exec::class) {
     description = "Builds build/installer/HydrogenSIS-<version>-x64.msi with WiX v4 (Windows only)."
     dependsOn(generateRuntimeFragment)
     val msi = installerDir.map { it.file("HydrogenSIS-$msiVersion-x64.msi") }
+    inputs.property("msiVersion", msiVersion)
+    inputs.dir(payloadDir)
+    inputs.dir(resourcesDir)
+    inputs.file(layout.buildDirectory.file("installer/Runtime.wxs"))
     outputs.file(msi)
     doFirst {
         if (!hostIsWindows) {

@@ -78,16 +78,16 @@ msiexec /i HydrogenSIS-0.1.0-x64.msi /qn ROLES=web PORT=8080 CONFIG_FILE=\\files
 msiexec /i HydrogenSIS-0.1.0-x64.msi /qn ROLES=worker CONFIG_FILE=\\fileserver\deploy\worker-node.yml
 ```
 
-**Never put a password, key or token on the msiexec command line.** Windows Installer writes every property into its log (`/l*v`, and `%TEMP%\MSI*.LOG` when logging policy is on) in plain text. That is why the installer has no password property. Put credentials in the `CONFIG_FILE` you prepare: keep that share readable only by the computer accounts that install it. Better still, use Windows Integrated Auth with a gMSA, which needs no password anywhere.
+**Never put a password, key or token on the msiexec command line.** Windows Installer writes every property into its log (`/l*v`, and `%TEMP%\MSI*.LOG` when logging policy is on) in plain text. That is why the installer has no password property. Put credentials in the `CONFIG_FILE` you prepare and ensure the UNC share grants read access to the installing server's computer account (`DOMAIN\HOST$`, because Windows Installer copies files as `LocalSystem`). Note: `HydrogenSisService` installs as `LocalSystem` by default; using SQL Server Windows Integrated Auth via a domain gMSA currently requires configuring the service logon account and granting that gMSA read/write access to `C:\ProgramData\HydrogenSIS` after install (and after upgrades until a service-account property is added).
 
-`CONFIG_FILE` replaces `config\application.yml` even if one is already there, on upgrades too. Leave it off when upgrading a server whose configuration you edit in place.
+`CONFIG_FILE` is copied into `config\application.yml` **only when `config\application.yml` does not already exist**, so GPO/SCCM/Intune rollouts that repeat the same `msiexec` command on upgrade never overwrite an existing operator configuration. Double-check that the `CONFIG_FILE` path is reachable before deploying: Windows Installer skips missing `CopyFile` sources silently.
 
-`ROLES` and `PORT` are written into `HydrogenSisService.xml` as the `HYDROGEN_ROLES` and `SERVER_PORT` environment variables. These beat `hydrogen.roles` and `server.port` in `application.yml`. The installer remembers both values in `HKLM\Software\HydrogenSIS`, so later upgrades keep them without being told again.
+`ROLES` and `PORT` are written into `HydrogenSisService.xml` as the `HYDROGEN_ROLES` and `SERVER_PORT` environment variables. These beat `hydrogen.roles` and `server.port` in `application.yml`. The installer remembers both values in `HKLM\Software\HydrogenSIS`, so later upgrades keep them without being told again. Any hand-edits to JVM flags or environment variables in `HydrogenSisService.xml` are overwritten on upgrade.
 
-To change one on an installed server, either:
+To change `ROLES` or `PORT` on an installed server, either:
 
-- edit the `value` in `C:\Program Files\HydrogenSIS\HydrogenSisService.xml`, run `Restart-Service HydrogenSisService`, and pass the same `ROLES=`/`PORT=` to the next upgrade (otherwise the remembered old value comes back); or
-- reinstall in place with the new value: `msiexec /i HydrogenSIS-0.1.0-x64.msi /qn REINSTALL=ALL REINSTALLMODE=amus PORT=9090`. *Not yet tried on Windows.* A plain `msiexec /i` of the version already installed only opens maintenance mode and changes nothing.
+- update the `Roles` / `Port` values under `HKLM\Software\HydrogenSIS`, update `C:\Program Files\HydrogenSIS\HydrogenSisService.xml`, and run `Restart-Service HydrogenSisService` (updating the registry ensures the next upgrade preserves your change); or
+- pass the new `ROLES=` / `PORT=` on the next major upgrade (or test `msiexec /i HydrogenSIS-0.1.0-x64.msi /qn REINSTALL=ALL REINSTALLMODE=amus PORT=9090` on Windows).
 
 ## Upgrading
 
@@ -97,7 +97,7 @@ Run the new `.msi`, by hand or with the same silent command. It is a major upgra
 2. leaves `C:\ProgramData\HydrogenSIS` alone (its components are permanent),
 3. installs the new binaries, writes the remembered `ROLES` and `PORT` into the new service descriptor, and starts the service.
 
-`config\application.yml` is never overwritten, even though the new `.msi` carries a fresh first-run copy, unless you pass `CONFIG_FILE`. Database migrations are not run by the installer. Run them with the migration credential as part of the release, before or after the upgrade as that release's notes say.
+`config\application.yml` is never overwritten — even when `CONFIG_FILE` is repeated on upgrade — and the new `.msi` never replaces it with the bootstrap file. Database migrations are not run by the installer. Run them with the migration credential as part of the release, before or after the upgrade as that release's notes say.
 
 Installing an older version over a newer one is refused. A rebuilt `.msi` with the *same* version is not an upgrade either: every `-SNAPSHOT` build is MSI version `0.1.0`, so on a test server, uninstall before installing a newer snapshot.
 

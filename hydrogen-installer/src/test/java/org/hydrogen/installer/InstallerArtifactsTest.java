@@ -98,7 +98,10 @@ class InstallerArtifactsTest {
         List<String> publicIds = new ArrayList<>();
         for (Element p : all(wxs, WIX, "Property")) {
             String id = p.getAttribute("Id");
-            if (id.equals(id.toUpperCase(Locale.ROOT)) && !id.startsWith("SAVED_") && !id.startsWith("WIX")) {
+            if (id.equals(id.toUpperCase(Locale.ROOT))
+                    && !id.startsWith("SAVED_")
+                    && !id.startsWith("EXISTING_")
+                    && !id.startsWith("WIX")) {
                 publicIds.add(id);
                 assertThat(p.getAttribute("Secure")).as(id + " Secure").isEqualTo("yes");
             }
@@ -138,8 +141,8 @@ class InstallerArtifactsTest {
         assertThat(component.getAttribute("NeverOverwrite")).isEqualTo("yes");
         assertThat(component.getAttribute("Guid")).as("a stable GUID, so upgrades recognise it").matches("[0-9A-F-]{36}");
         assertThat(directoryOf(component)).isEqualTo("CONFIGDIR");
-        // An operator-supplied CONFIG_FILE wins over the bootstrap file instead of being overwritten by it.
-        assertThat(component.getAttribute("Condition")).isEqualTo("NOT CONFIG_FILE");
+        // An operator-supplied CONFIG_FILE or an already-present application.yml wins over bootstrap.
+        assertThat(component.getAttribute("Condition")).isEqualTo("NOT CONFIG_FILE AND NOT EXISTING_APP_YML");
     }
 
     @Test
@@ -149,12 +152,17 @@ class InstallerArtifactsTest {
     }
 
     @Test
-    void anOperatorConfigFileIsCopiedIntoPlace() {
+    void anOperatorConfigFileIsCopiedOnlyWhenNoConfigExistsYet() {
         Element copy = single(wxs, WIX, "CopyFile");
         assertThat(copy.getAttribute("SourceProperty")).isEqualTo("CONFIG_FILE");
         assertThat(copy.getAttribute("DestinationDirectory")).isEqualTo("CONFIGDIR");
         assertThat(copy.getAttribute("DestinationName")).isEqualTo("application.yml");
         assertThat(copy.hasAttribute("SourceName")).as("blank SourceName makes CONFIG_FILE a full path").isFalse();
+        Element component = (Element) copy.getParentNode();
+        assertThat(component.getAttribute("Permanent")).isEqualTo("yes");
+        assertThat(component.getAttribute("Condition")).isEqualTo("CONFIG_FILE AND NOT EXISTING_APP_YML");
+        Element existingProp = byId(wxs, WIX, "Property", "EXISTING_APP_YML");
+        assertThat(children(existingProp, WIX, "DirectorySearch")).hasSize(1);
     }
 
     @Test

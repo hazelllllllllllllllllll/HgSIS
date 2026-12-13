@@ -10,13 +10,15 @@
 #      paste them into a new file beside this one, config\application.properties (Hydrogen reads both
 #      files), and add hydrogen.tenancy.single.username, .password and .hostnames there too (or write
 #      the same settings here as YAML, as application.example.yml shows).
-#   4. Restart the service: Restart-Service HydrogenSisService
+#   4. Set hydrogen.setup.enabled: false below (optional — setup.lock also locks /setup and enforces
+#      fail-fast startup on missing tenancy config), then run: Restart-Service HydrogenSisService
 # Setup then closes for good. application.example.yml beside this file lists every other setting.
 #
-# The database password belongs in this file (or, better, no password at all: Windows Integrated Auth
-# with a gMSA). This folder is closed to ordinary users. Never pass a password to msiexec, which logs its
-# properties in plain text, and never put one in HydrogenSisService.xml or a machine-wide environment
-# variable, both of which every local user can read.
+# The database password belongs in this file (or, if you switch the Windows service account to a
+# domain gMSA and grant it access to this folder, Windows Integrated Auth with no password). This
+# folder is closed to ordinary users. Never pass a password to msiexec, which logs its properties in
+# plain text, and never put one in HydrogenSisService.xml or a machine-wide environment variable, both
+# of which every local user can read.
 
 hydrogen:
   setup:

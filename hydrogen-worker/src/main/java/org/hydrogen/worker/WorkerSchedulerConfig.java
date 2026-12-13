@@ -12,10 +12,13 @@ import org.hydrogen.core.role.HydrogenRole;
 import org.hydrogen.db.ops.OpsDataSourceProvider;
 import org.hydrogen.db.tenancy.TenantRegistry;
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression;
 import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Condition;
+import org.springframework.context.annotation.ConditionContext;
+import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.env.Environment;
+import org.springframework.core.type.AnnotatedTypeMetadata;
 import org.springframework.jdbc.datasource.AbstractDataSource;
 
 /**
@@ -48,7 +51,7 @@ public class WorkerSchedulerConfig {
      * connection failure every polling interval until setup is finished and the service restarted.
      */
     @Bean(initMethod = "start", destroyMethod = "stop")
-    @ConditionalOnExpression("!(${hydrogen.setup.enabled:false} and '${hydrogen.tenancy.mode:}'.trim().isEmpty())")
+    @Conditional(NotFirstRunSetupCondition.class)
     Scheduler hydrogenScheduler(
             OpsDataSourceProvider ops,
             JsonTaskSerializer serializer,
@@ -84,6 +87,21 @@ public class WorkerSchedulerConfig {
         @Override
         public Connection getConnection(String username, String password) throws SQLException {
             return ops.opsDataSource().getConnection(username, password);
+        }
+    }
+
+    /**
+     * Matches whenever the process is NOT in first-run setup without a configured tenancy mode. Reads the
+     * Spring {@link Environment} directly instead of interpolating properties into a SpEL string literal.
+     */
+    static final class NotFirstRunSetupCondition implements Condition {
+        @Override
+        public boolean matches(ConditionContext context, AnnotatedTypeMetadata metadata) {
+            Environment env = context.getEnvironment();
+            boolean setupEnabled = Boolean.parseBoolean(env.getProperty("hydrogen.setup.enabled", "false").trim());
+            String mode = env.getProperty("hydrogen.tenancy.mode", "");
+            boolean blankMode = mode == null || mode.trim().isEmpty();
+            return !(setupEnabled && blankMode);
         }
     }
 }

@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.zaxxer.hikari.HikariDataSource;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.sql.SQLException;
 import java.util.List;
 import org.hydrogen.db.ops.OpsDataSourceProvider;
@@ -13,6 +15,7 @@ import org.hydrogen.db.tenancy.TenantPoolManager;
 import org.hydrogen.db.tenancy.TenantRegistry;
 import org.hydrogen.web.smoke.SmokeStudentController;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -164,9 +167,10 @@ class HydrogenTenancyConfigTest {
     }
 
     @Test
-    void firstRunSetupWithoutAModeBootsWithNoDistrictsAndNoDatabase() {
+    void firstRunSetupWithoutAModeBootsWithNoDistrictsAndNoDatabase(@TempDir Path tempDir) {
         // A fresh .msi install: the bootstrap application.yml turns /setup on and names no database yet.
-        runner.withPropertyValues("hydrogen.setup.enabled=true").run(context -> {
+        Path tokenFile = tempDir.resolve("setup-token.txt");
+        runner.withPropertyValues("hydrogen.setup.enabled=true", "hydrogen.setup.token-file=" + tokenFile).run(context -> {
             assertThat(context).hasNotFailed();
             TenantRegistry registry = context.getBean(TenantRegistry.class);
             assertThat(registry.listActive()).isEmpty();
@@ -177,6 +181,20 @@ class HydrogenTenancyConfigTest {
                     .isInstanceOf(SQLException.class)
                     .hasMessageContaining("first-run setup")
                     .hasMessageContaining("hydrogen.tenancy.mode");
+        });
+    }
+
+    @Test
+    void lockedSetupWithBlankModeFailsFast(@TempDir Path tempDir) throws Exception {
+        // Once setup.lock exists, a node with hydrogen.setup.enabled=true left in application.yml
+        // MUST fail fast if hydrogen.tenancy.mode goes missing — never silently boot with 0 districts.
+        Path tokenFile = tempDir.resolve("setup-token.txt");
+        Files.createFile(tempDir.resolve("setup.lock"));
+        runner.withPropertyValues("hydrogen.setup.enabled=true", "hydrogen.setup.token-file=" + tokenFile).run(context -> {
+            assertThat(context).hasFailed();
+            assertThat(rootMessages(context.getStartupFailure()))
+                    .contains("setup.lock")
+                    .contains("hydrogen.tenancy.mode");
         });
     }
 

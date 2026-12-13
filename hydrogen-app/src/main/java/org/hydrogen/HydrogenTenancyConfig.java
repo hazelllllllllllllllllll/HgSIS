@@ -6,12 +6,18 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import org.hydrogen.core.role.HydrogenRole;
+import org.hydrogen.core.role.HydrogenRoleProperties;
 import org.hydrogen.core.tenant.TenantDescriptor;
 import org.hydrogen.db.ops.OpsDataSourceProvider;
 import org.hydrogen.db.tenancy.MultiTenantRegistry;
 import org.hydrogen.db.tenancy.SingleTenantRegistry;
 import org.hydrogen.db.tenancy.TenantPoolManager;
 import org.hydrogen.db.tenancy.TenantRegistry;
+import org.hydrogen.web.setup.SetupTokenService;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
@@ -37,6 +43,7 @@ import org.springframework.context.annotation.Profile;
 @EnableConfigurationProperties(HydrogenTenancyProperties.class)
 class HydrogenTenancyConfig {
 
+    private static final Logger log = LoggerFactory.getLogger(HydrogenTenancyConfig.class);
     private static final int DEFAULT_CONTROL_POOL_SIZE = 2;
     private static final int DEFAULT_OPS_POOL_SIZE = 10;
 
@@ -44,7 +51,9 @@ class HydrogenTenancyConfig {
     TenancyWiring tenancyWiring(
             HydrogenTenancyProperties properties,
             TenantPoolManager pools,
-            @Value("${hydrogen.setup.enabled:false}") boolean setupEnabled) {
+            ObjectProvider<HydrogenRoleProperties> roleProperties,
+            @Value("${hydrogen.setup.enabled:false}") boolean setupEnabled,
+            @Value("${hydrogen.setup.token-file:}") String setupTokenFile) {
         String mode = properties.mode() == null ? "" : properties.mode().trim();
         return switch (mode) {
             case "single" -> single(properties.single(), pools);
@@ -52,6 +61,17 @@ class HydrogenTenancyConfig {
             case "" -> {
                 if (!setupEnabled) {
                     throw new IllegalStateException(notConfigured(mode));
+                }
+                if (SetupTokenService.isLocked(setupTokenFile)) {
+                    throw new IllegalStateException(
+                            "First-run setup is already completed and locked (setup.lock exists beside "
+                                    + SetupTokenService.resolveTokenFile(setupTokenFile)
+                                    + "), so Hydrogen will not start without a tenancy mode. "
+                                    + notConfigured(mode));
+                }
+                HydrogenRoleProperties roles = roleProperties.getIfAvailable();
+                if (roles != null && !roles.isEnabled(HydrogenRole.WEB)) {
+                    log.warn("Starting in first-run setup mode without the WEB role enabled; /setup will not be served on this node.");
                 }
                 yield firstRunSetup();
             }

@@ -68,9 +68,25 @@ public final class SetupTokenService {
     /** @param configured {@code hydrogen.setup.token-file}; blank means the platform default */
     @Autowired
     public SetupTokenService(@Value("${hydrogen.setup.token-file:}") String configured) {
-        this(configured == null || configured.isBlank()
-                ? defaultTokenFile(System.getProperty("os.name", ""))
-                : Path.of(configured.trim()));
+        this(resolveTokenFile(configured));
+    }
+
+    /** Resolves the configured setup token file path, or the platform default when blank. */
+    public static Path resolveTokenFile(String configured) {
+        if (configured == null || configured.isBlank()) {
+            return defaultTokenFile(System.getProperty("os.name", "")).toAbsolutePath();
+        }
+        return Path.of(configured.trim()).toAbsolutePath();
+    }
+
+    /** Returns the {@code setup.lock} sentinel path beside the given token file. */
+    public static Path lockFileFor(Path tokenFile) {
+        return tokenFile.toAbsolutePath().resolveSibling(LOCK_NAME);
+    }
+
+    /** True when first-run setup has already completed and written {@code setup.lock}. */
+    public static boolean isLocked(String configuredTokenFile) {
+        return Files.exists(lockFileFor(resolveTokenFile(configuredTokenFile)));
     }
 
     public SetupTokenService(Path tokenFile) {
