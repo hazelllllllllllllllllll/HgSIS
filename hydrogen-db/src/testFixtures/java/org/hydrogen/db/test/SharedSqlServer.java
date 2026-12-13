@@ -165,6 +165,7 @@ public final class SharedSqlServer {
                 String dbName = uniqueIdentifier(prefix);
                 try (ResultSet existing = statement.executeQuery("SELECT DB_ID(N'" + dbName + "')")) {
                     if (existing.next() && existing.getObject(1) != null) {
+                        issuedNames.remove(dbName);
                         continue;
                     }
                 }
@@ -202,6 +203,7 @@ public final class SharedSqlServer {
                 }
                 statement.execute("ALTER DATABASE [" + dbName + "] SET SINGLE_USER WITH ROLLBACK IMMEDIATE");
                 statement.execute("DROP DATABASE IF EXISTS [" + dbName + "]");
+                issuedNames.remove(dbName);
             }
         } catch (Exception e) {
             log.warn("Failed to drop test database {}: {}", dbName, e.getMessage());
@@ -348,11 +350,16 @@ public final class SharedSqlServer {
         }
 
         private void createBootstrapLogin() {
+            boolean created = false;
             try (Connection connection = adminConnection(); Statement statement = connection.createStatement()) {
                 statement.execute("CREATE LOGIN [" + username + "] WITH PASSWORD = N'" + password
                         + "', CHECK_POLICY = OFF, CHECK_EXPIRATION = OFF");
+                created = true;
                 statement.execute("ALTER SERVER ROLE [sysadmin] ADD MEMBER [" + username + "]");
             } catch (SQLException e) {
+                if (created) {
+                    dropBootstrapLogin();
+                }
                 throw new IllegalStateException("Could not create the per-JVM test login over integrated auth at "
                         + host + ":" + port + " (is the Windows account running the tests a sysadmin?)", e);
             }

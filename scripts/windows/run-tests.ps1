@@ -67,10 +67,43 @@ $before = Get-Snapshot
 
 # A killed test JVM (dropped SSH session, timeout) never runs the fixture's shutdown hook, so its
 # per-JVM sysadmin login survives. Drop those first; run one suite at a time on a server.
+function Drop-TestLoginSafe([string] $LoginName) {
+    if ($LoginName -ieq 'sa' -or $LoginName -notmatch '^[A-Za-z0-9_]+$') {
+        Write-Warning "Refusing to drop protected or malformed login $LoginName"
+        return $false
+    }
+    $sql = @"
+DECLARE @spid INT;
+DECLARE c CURSOR LOCAL FAST_FORWARD FOR
+    SELECT session_id FROM sys.dm_exec_sessions
+    WHERE session_id <> @@SPID AND (login_name = N'$LoginName' OR original_login_name = N'$LoginName');
+OPEN c;
+FETCH NEXT FROM c INTO @spid;
+WHILE @@FETCH_STATUS = 0
+BEGIN
+    DECLARE @k NVARCHAR(32) = N'KILL ' + CAST(@spid AS NVARCHAR(10));
+    BEGIN TRY EXEC sp_executesql @k; END TRY BEGIN CATCH END CATCH;
+    FETCH NEXT FROM c INTO @spid;
+END;
+CLOSE c;
+DEALLOCATE c;
+IF EXISTS (SELECT 1 FROM sys.server_principals WHERE name = N'$LoginName' AND type = 'S')
+    DROP LOGIN [$LoginName];
+"@
+    try {
+        Invoke-Sql $sql | Out-Null
+        return $true
+    } catch {
+        Write-Warning "Could not drop login ${LoginName}: $($_.Exception.Message)"
+        return $false
+    }
+}
+
 foreach ($item in @($before | Where-Object { $_ -match '^login:hydrogen_test_admin_[0-9a-f]{8}$' })) {
     $name = $item.Substring(6)
-    Invoke-Sql "DROP LOGIN [$name]" | Out-Null
-    Write-Output "Dropped stale per-JVM test login $name"
+    if (Drop-TestLoginSafe $name) {
+        Write-Output "Dropped stale per-JVM test login $name"
+    }
 }
 # Other leftovers from a killed run carry the fixture's _<8 hex> suffix; report them, never drop them.
 $suspects = @($before | Where-Object { $_ -match '^(db|login):[A-Za-z0-9_]+_[0-9a-f]{8}$' -and $_ -notmatch '^login:hydrogen_test_admin_' })
@@ -99,15 +132,23 @@ if ($leaked.Count -eq 0) {
 } else {
     Write-Output ("Cleanup check: left behind on the server: " + ($leaked -join ', '))
     if ($CleanLeaks) {
+        $systemDbs = @('master', 'tempdb', 'model', 'msdb', 'distribution')
         foreach ($item in $leaked) {
             $name = $item.Substring($item.IndexOf(':') + 1)
             if ($name -notmatch '^[A-Za-z0-9_]+$') { Write-Warning "Skipping $name"; continue }
             if ($item.StartsWith('db:')) {
-                Invoke-Sql "ALTER DATABASE [$name] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [$name]" | Out-Null
+                if ($systemDbs -contains $name.ToLowerInvariant()) { Write-Warning "Refusing to drop system database $name"; continue }
+                try {
+                    Invoke-Sql "ALTER DATABASE [$name] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [$name]" | Out-Null
+                    Write-Output "Dropped $item"
+                } catch {
+                    Write-Warning "Could not drop database ${name}: $($_.Exception.Message)"
+                }
             } else {
-                Invoke-Sql "DROP LOGIN [$name]" | Out-Null
+                if (Drop-TestLoginSafe $name) {
+                    Write-Output "Dropped $item"
+                }
             }
-            Write-Output "Dropped $item"
         }
     }
 }
