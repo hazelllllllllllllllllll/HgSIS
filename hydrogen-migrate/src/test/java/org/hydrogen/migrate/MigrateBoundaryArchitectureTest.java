@@ -1,5 +1,6 @@
 package org.hydrogen.migrate;
 
+import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noFields;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noMethods;
@@ -25,7 +26,8 @@ import org.junit.jupiter.api.Test;
 /**
  * Proves {@code hydrogen-migrate} stays a pure-JVM disposable ETL: zero Spring, JDBC, JPA / Hibernate, Jackson 2
  * or host-internal ({@code hydrogen-core} / {@code -db} / {@code -domain}) dependencies, no binary floating
- * point anywhere money-like or FTE-like values could leak, and no competitor trademarks in shipped code.
+ * point anywhere money-like or FTE-like values could leak, and no competitor trademarks in shipped code. Main
+ * classes must also pass an allow-list: core JDK packages, {@code org.hydrogen.spi} and the module itself.
  */
 class MigrateBoundaryArchitectureTest {
 
@@ -48,6 +50,28 @@ class MigrateBoundaryArchitectureTest {
                     "javax.servlet..",
                     "com.zaxxer.hikari..")
             .because("hydrogen-migrate is a pure-JVM cutover tool that depends only on hydrogen-spi");
+
+    /**
+     * Allow-list: main code may use only these JDK packages, the SPI and itself. A new dependency of any kind,
+     * including a JDK one such as {@code java.sql} or {@code java.net}, fails until it is added here on purpose.
+     * The deny rule above stays as a second, explicit statement of the forbidden frameworks.
+     */
+    private static final ArchRule ONLY_JDK_CORE_AND_SPI = classes()
+            .should()
+            .onlyDependOnClassesThat()
+            .resideInAnyPackage(
+                    "java.lang..",
+                    "java.util..",
+                    "java.io..",
+                    "java.nio..",
+                    "java.math..",
+                    "java.text..",
+                    "java.time..",
+                    "java.security..",
+                    "org.hydrogen.spi..",
+                    "org.hydrogen.migrate..")
+            .because("hydrogen-migrate is a pure-JVM cutover tool that depends only on core JDK packages and"
+                    + " hydrogen-spi");
 
     private static final ArchRule NO_BINARY_FLOATING_POINT = CompositeArchRule
             .of(noFields().should().haveRawType(double.class))
@@ -72,6 +96,23 @@ class MigrateBoundaryArchitectureTest {
         assertThat(main.contain(CutoverMigrationPlanner.class)).isTrue();
         assertThat(main.contain(ReconciliationReport.class)).isTrue();
         NO_FORBIDDEN_DEPENDENCIES.check(main);
+        ONLY_JDK_CORE_AND_SPI.check(main);
+    }
+
+    @Test
+    void negativeControlsViolateTheAllowList() {
+        JavaClasses jdbc = new ClassFileImporter().importClasses(JdbcControlFixture.class);
+        assertThat(ONLY_JDK_CORE_AND_SPI.evaluate(jdbc).hasViolation())
+                .as("java.sql is a JDK package but not on the allow-list")
+                .isTrue();
+        JavaClasses net = new ClassFileImporter().importClasses(NetworkControlFixture.class);
+        assertThat(ONLY_JDK_CORE_AND_SPI.evaluate(net).hasViolation())
+                .as("a class holding java.net.URL must violate the allow-list")
+                .isTrue();
+        JavaClasses clean = new ClassFileImporter().importClasses(AllowedControlFixture.class);
+        assertThat(ONLY_JDK_CORE_AND_SPI.evaluate(clean).hasViolation())
+                .as("a class using only java.util and the SPI passes")
+                .isFalse();
     }
 
     @Test
@@ -146,6 +187,17 @@ class MigrateBoundaryArchitectureTest {
     /** Test-only negative control: references {@code java.sql.Connection}. */
     static final class JdbcControlFixture {
         java.sql.Connection forbiddenJdbcReference;
+    }
+
+    /** Test-only negative control: references {@code java.net.URL}. */
+    static final class NetworkControlFixture {
+        java.net.URL forbiddenNetworkReference;
+    }
+
+    /** Test-only positive control: only allowed packages. */
+    static final class AllowedControlFixture {
+        java.util.List<org.hydrogen.spi.RosterImportProvider.RosterRecord> records;
+        byte[] bytes;
     }
 
     /** Test-only negative control: holds a {@code double}. */
