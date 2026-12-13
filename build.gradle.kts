@@ -1,0 +1,36 @@
+plugins {
+    java
+    id("org.springframework.boot") version "4.0.10" apply false
+    id("io.spring.dependency-management") version "1.1.7" apply false
+}
+
+allprojects {
+    group = "org.hydrogen"
+    version = "0.1.0-SNAPSHOT"
+
+    repositories {
+        mavenCentral()
+    }
+}
+
+subprojects {
+    apply(plugin = "java-library")
+    apply(plugin = "io.spring.dependency-management")
+
+    // Spring Boot 4 BOM for every module; the boot plugin itself is applied only to hydrogen-app.
+    the<io.spring.gradle.dependencymanagement.dsl.DependencyManagementExtension>().apply {
+        imports {
+            mavenBom(org.springframework.boot.gradle.plugin.SpringBootPlugin.BOM_COORDINATES)
+        }
+    }
+
+    // Java 25 LTS bytecode, even when the build JDK is newer.
+    tasks.withType<JavaCompile>().configureEach {
+        options.release.set(25)
+        options.encoding = "UTF-8"
+    }
+
+    tasks.withType<Test>().configureEach {
+        useJUnitPlatform()
+    }
+}

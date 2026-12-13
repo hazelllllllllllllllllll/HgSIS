@@ -1,0 +1,10 @@
+spring:
+  application:
+    name: hydrogen-sis
+  threads:
+    virtual:
+      enabled: true
+
+hydrogen:
+  # all | comma-separated subset of: web, worker, voice, reporting, hub
+  roles: all
