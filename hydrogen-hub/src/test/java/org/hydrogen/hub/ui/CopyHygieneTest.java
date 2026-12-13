@@ -105,7 +105,8 @@ class CopyHygieneTest {
 
         assertThat(css).contains("font-family: Tahoma, Geneva, Verdana, sans-serif;");
         assertThat(css).contains("font-variant-numeric: tabular-nums");
-        assertThat(css).contains("linear-gradient(180deg, var(--b3c-brand-top) 0%, var(--b3c-brand-bottom) 100%)");
+        assertThat(css).contains("background: var(--b3c-brand-top);");
+        assertThat(css).contains("border-radius: 0;");
         assertThat(css).contains(":focus-visible");
         assertThat(css).contains("@media (max-width: 767px)");
         assertThat(css).contains("min-height: 44px");
@@ -153,10 +154,10 @@ class CopyHygieneTest {
         }
 
         assertThat(palette)
-                .containsEntry("b3c-brand-top", "#2b72d1")
-                .containsEntry("b3c-brand-bottom", "#1a54a6")
+                .containsEntry("b3c-brand-top", "#0067b8")
+                .containsEntry("b3c-brand-bottom", "#005091")
                 .containsEntry("b3c-ink", "#111827")
-                .containsEntry("b3c-brand-ink", "#15458a");
+                .containsEntry("b3c-brand-ink", "#004c8c");
     }
 
     private static List<String> bannedWordsIn(String where, String text) {

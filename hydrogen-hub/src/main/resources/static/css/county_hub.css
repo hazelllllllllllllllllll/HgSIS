@@ -2,32 +2,32 @@
    Standalone asset so stripped DMZ hub builds render identically without hydrogen-web. */
 
 :root {
-  --b3c-brand-top: #2b72d1;
-  --b3c-brand-bottom: #1a54a6;
-  --b3c-brand-deep: #123f80;
+  --b3c-brand-top: #0067b8;
+  --b3c-brand-bottom: #005091;
+  --b3c-brand-deep: #003e73;
   --b3c-on-brand: #ffffff;
-  --b3c-on-brand-soft: #e6eefb;
-  --b3c-brand-ink: #15458a;
-  --b3c-brand-tint: #e9eff8;
-  --b3c-brand-edge: #2163bf;
-  --b3c-link: #1a4d94;
+  --b3c-on-brand-soft: #e8f3fc;
+  --b3c-brand-ink: #004c8c;
+  --b3c-brand-tint: #e8f3fc;
+  --b3c-brand-edge: #0067b8;
+  --b3c-link: #005091;
   --b3c-ink: #111827;
   --b3c-ink-muted: #4b5563;
   --b3c-surface: #ffffff;
-  --b3c-surface-cool: #f5f6f8;
-  --b3c-surface-head: #edf0f4;
-  --b3c-surface-table-head: #f8f9fb;
+  --b3c-surface-cool: #f3f3f3;
+  --b3c-surface-head: #eaeaea;
+  --b3c-surface-table-head: #f7f7f7;
   --b3c-surface-zebra: #f9fafb;
-  --b3c-line: #d1d6de;
-  --b3c-line-soft: #e5e8ee;
+  --b3c-line: #cccccc;
+  --b3c-line-soft: #e5e5e5;
   --b3c-flag-ink: #374151;
-  --b3c-flag-bg: #f9fafb;
+  --b3c-flag-bg: #f3f4f6;
   --b3c-alert-ink: #991b1b;
   --b3c-alert-bg: #fdf4f4;
   --b3c-warn-ink: #9a3412;
   --b3c-warn-bg: #fff7ed;
-  --b3c-info-ink: #15458a;
-  --b3c-info-bg: #eff6ff;
+  --b3c-info-ink: #004c8c;
+  --b3c-info-bg: #e8f3fc;
 }
 
 *,
@@ -85,7 +85,7 @@ a {
   background: var(--b3c-surface);
 }
 
-/* ---- Row 1: royal-cerulean gradient header (strictly on the top bar) ----------------------------- */
+/* ---- Row 1: flat cobalt command bar -------------------------------------------------------------- */
 
 .b3c-header {
   min-height: 36px;
@@ -95,8 +95,7 @@ a {
   gap: 10px;
   padding: 4px 12px;
   color: var(--b3c-on-brand);
-  background: linear-gradient(180deg, var(--b3c-brand-top) 0%, var(--b3c-brand-bottom) 100%);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25);
+  background: var(--b3c-brand-top);
 }
 
 .b3c-brand {
@@ -135,8 +134,8 @@ a {
   font-weight: 700;
   color: var(--b3c-on-brand);
   background: var(--b3c-brand-deep);
-  border: 1px solid #8fb0e0;
-  border-radius: 3px;
+  border: 1px solid #6fb2e8;
+  border-radius: 0;
 }
 
 /* ---- Row 2: connected folder-tab ribbon ---------------------------------------------------------- */
@@ -172,7 +171,7 @@ a {
   text-decoration: none;
   border: 1px solid transparent;
   border-bottom: none;
-  border-radius: 4px 4px 0 0;
+  border-radius: 0;
 }
 
 .b3c-tab:hover {
@@ -382,7 +381,7 @@ a {
   color: var(--b3c-flag-ink);
   background: var(--b3c-flag-bg);
   border: 1px solid var(--b3c-line);
-  border-radius: 2px;
+  border-radius: 0;
 }
 
 /* Badges always carry explicit text labels (never color-dot-only). */
@@ -393,7 +392,7 @@ a {
   padding: 1px 6px;
   font-size: 10.5px;
   font-weight: 700;
-  border-radius: 3px;
+  border-radius: 0;
   border: 1px solid var(--b3c-line);
   color: var(--b3c-flag-ink);
   background: var(--b3c-flag-bg);
@@ -447,10 +446,9 @@ a {
   text-align: center;
   text-decoration: none;
   color: var(--b3c-on-brand);
-  background: linear-gradient(180deg, var(--b3c-brand-top) 0%, var(--b3c-brand-bottom) 100%);
-  border: 1px solid var(--b3c-brand-ink);
-  border-radius: 3px;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24);
+  background: var(--b3c-brand-top);
+  border: 1px solid var(--b3c-brand-deep);
+  border-radius: 0;
 }
 
 .b3c-act-head {
