@@ -189,4 +189,15 @@ class LoadTestConfigTest {
         assertThatThrownBy(() -> LoadTestConfig.builder().maxBodyBytes(10).build())
                 .hasMessageContaining("maxBodyBytes must be between");
     }
+
+    @Test
+    void studentsTimeoutAndDurationHaveSaneMaximums() {
+        assertThatThrownBy(() -> LoadTestConfig.builder().districtCount(2)
+                        .totalStudents(2 * LoadTestConfig.MAX_STUDENTS_PER_DISTRICT + 1).build())
+                .hasMessageContaining("totalStudents must be at most " + 2 * LoadTestConfig.MAX_STUDENTS_PER_DISTRICT);
+        assertThatThrownBy(() -> LoadTestConfig.builder().requestTimeout(LoadTestConfig.MAX_REQUEST_TIMEOUT.plusMillis(1)).build())
+                .hasMessageContaining("requestTimeout must be at most");
+        assertThatThrownBy(() -> LoadTestConfig.builder().maxDuration(LoadTestConfig.MAX_DURATION.plusSeconds(1)).build())
+                .hasMessageContaining("maxDuration must be at most");
+    }
 }

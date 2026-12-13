@@ -55,6 +55,10 @@ public record LoadTestConfig(
     /** Measured requests; every one keeps an exact latency sample, so this bounds memory (~32 MB). */
     public static final int MAX_MEASURED_REQUESTS = 2_000_000;
     public static final int MAX_WARMUP_REQUESTS = 1_000_000;
+    /** Each district's student IDs live in a block of a million, so a district can hold at most this many. */
+    public static final int MAX_STUDENTS_PER_DISTRICT = 999_999;
+    public static final Duration MAX_REQUEST_TIMEOUT = Duration.ofMinutes(5);
+    public static final Duration MAX_DURATION = Duration.ofHours(24);
     public static final int DEFAULT_MAX_BODY_BYTES = 2 * 1024 * 1024;
     public static final int MIN_BODY_BYTES_LIMIT = 1_024;
     public static final int MAX_BODY_BYTES_LIMIT = 64 * 1024 * 1024;
@@ -110,6 +114,12 @@ public record LoadTestConfig(
             throw new IllegalArgumentException(
                     "totalStudents (" + totalStudents + ") must be >= district count (" + districtCount + ")");
         }
+        long maxStudents = (long) districtCount * MAX_STUDENTS_PER_DISTRICT;
+        if (totalStudents > maxStudents) {
+            throw new IllegalArgumentException("totalStudents must be at most " + maxStudents + " ("
+                    + MAX_STUDENTS_PER_DISTRICT + " per district) for " + districtCount + " district(s), got "
+                    + totalStudents);
+        }
         if (concurrency < 1) {
             throw new IllegalArgumentException("concurrency must be >= 1, got " + concurrency);
         }
@@ -142,6 +152,14 @@ public record LoadTestConfig(
         }
         requirePositive(maxDuration, "maxDuration");
         requirePositive(requestTimeout, "requestTimeout");
+        if (maxDuration.compareTo(MAX_DURATION) > 0) {
+            throw new IllegalArgumentException("maxDuration must be at most " + MAX_DURATION.toHours() + " hours, got "
+                    + maxDuration.toSeconds() + " s");
+        }
+        if (requestTimeout.compareTo(MAX_REQUEST_TIMEOUT) > 0) {
+            throw new IllegalArgumentException("requestTimeout must be at most " + MAX_REQUEST_TIMEOUT.toMillis()
+                    + " ms, got " + requestTimeout.toMillis() + " ms");
+        }
         if (maxRequestsPerSecond < 0) {
             throw new IllegalArgumentException("maxRequestsPerSecond must be >= 0, got " + maxRequestsPerSecond);
         }

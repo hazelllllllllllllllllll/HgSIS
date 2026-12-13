@@ -391,4 +391,17 @@ class LoadTestCliTest {
         assertThat(JsonMapper.builder().build().readTree(json.out()).path("verdict").path("evidence").asString())
                 .isEqualTo("OFFLINE STAND-IN, not pilot evidence");
     }
+
+    @Test
+    void oversizedStudentsTimeoutOrDurationIsAUsageErrorNotAnOutOfMemory() {
+        Run students = run(List.of("--offline", "--students", "2000000000"), Map.of());
+        assertThat(students.exit()).isEqualTo(LoadTestCli.EXIT_USAGE_ERROR);
+        assertThat(students.err()).contains("totalStudents must be at most");
+        Run timeout = run(List.of("--offline", "--timeout-ms", "999999999"), Map.of());
+        assertThat(timeout.exit()).isEqualTo(LoadTestCli.EXIT_USAGE_ERROR);
+        assertThat(timeout.err()).contains("requestTimeout must be at most");
+        Run duration = run(List.of("--offline", "--duration", "999999999"), Map.of());
+        assertThat(duration.exit()).isEqualTo(LoadTestCli.EXIT_USAGE_ERROR);
+        assertThat(duration.err()).contains("maxDuration must be at most");
+    }
 }

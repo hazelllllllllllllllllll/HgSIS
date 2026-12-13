@@ -157,4 +157,15 @@ class SyntheticDistrictPlanTest {
         assertThat(served).hasSize(20);
         assertThat(served.values()).allSatisfy(kinds -> assertThat(kinds).containsExactlyInAnyOrder(EndpointKind.values()));
     }
+
+    @Test
+    void theStudentCapPerDistrictHoldsEvenWithUnevenWeights() {
+        LoadTestConfig full = LoadTestConfig.builder().districtCount(3)
+                .totalStudents(3 * LoadTestConfig.MAX_STUDENTS_PER_DISTRICT).build();
+        SyntheticDistrictPlan plan = SyntheticDistrictPlan.generate(full);
+        assertThat(plan.districts()).allSatisfy(d ->
+                assertThat(d.students().size()).isLessThanOrEqualTo(LoadTestConfig.MAX_STUDENTS_PER_DISTRICT));
+        assertThat(plan.districts().stream().mapToInt(d -> d.students().size()).sum())
+                .isEqualTo(3 * LoadTestConfig.MAX_STUDENTS_PER_DISTRICT);
+    }
 }

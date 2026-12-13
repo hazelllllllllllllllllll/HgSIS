@@ -424,6 +424,20 @@ public record SyntheticDistrictPlan(
         for (int i = 0; i < leftover; i++) {
             counts[i % districtCount]++;
         }
+        // no district may outgrow its million-ID block; move any excess to districts with room
+        long excess = 0L;
+        for (int i = 0; i < districtCount; i++) {
+            if (counts[i] > LoadTestConfig.MAX_STUDENTS_PER_DISTRICT) {
+                excess += counts[i] - LoadTestConfig.MAX_STUDENTS_PER_DISTRICT;
+                counts[i] = LoadTestConfig.MAX_STUDENTS_PER_DISTRICT;
+            }
+        }
+        for (int i = 0; i < districtCount && excess > 0L; i++) {
+            int room = LoadTestConfig.MAX_STUDENTS_PER_DISTRICT - counts[i];
+            int moved = (int) Math.min(room, excess);
+            counts[i] += moved;
+            excess -= moved;
+        }
         return counts;
     }
 
