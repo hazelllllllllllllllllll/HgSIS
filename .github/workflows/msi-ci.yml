@@ -83,7 +83,7 @@ jobs:
       # Same sources at 0.1.1, only to have something for the major upgrade to replace 0.1.0 with.
       - name: Build the 0.1.1 .msi (upgrade target, not uploaded)
         shell: pwsh
-        run: .\gradlew.bat :hydrogen-installer:buildMsi -PhydrogenVersion=0.1.1 --no-daemon
+        run: .\gradlew.bat :hydrogen-installer:buildMsi "-PhydrogenVersion=0.1.1" --no-daemon
 
       - name: Keep the 0.1.1 .msi
         shell: pwsh

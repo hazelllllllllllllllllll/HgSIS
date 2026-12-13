@@ -6,7 +6,7 @@
 #   docker run -p 8080:8080 -v /srv/hydrogen/config:/etc/hydrogen hydrogen-sis
 #
 # Configuration: a mounted folder at /etc/hydrogen is read as extra Spring config (application.yml /
-# application.properties there), and environment variables work too (HYDROGEN_ROLES, SERVER_PORT,
+# application.properties there), and environment variables, which win over it, work too (HYDROGEN_ROLES, SERVER_PORT,
 # HYDROGEN_SETUP_ENABLED, HYDROGEN_SETUP_TOKEN_FILE, HYDROGEN_TENANCY_MODE, ...). Put database passwords in
 # the mounted config or an orchestrator secret, never in the image. /var/lib/hydrogen holds local state
 # (setup token and lock, file storage); mount a volume there to keep it across container replacements.
@@ -49,9 +49,11 @@ COPY --from=build --chown=root:root /hydrogen-app.jar /app/hydrogen-app.jar
 USER hydrogen
 WORKDIR /var/lib/hydrogen
 
-ENV HYDROGEN_ROLES=all \
-    SERVER_PORT=8080 \
-    HYDROGEN_SETUP_TOKEN_FILE=/var/lib/hydrogen/setup-token.txt \
+# HYDROGEN_ROLES and SERVER_PORT are deliberately not set here: an environment variable beats the mounted
+# application.yml, so setting them in the image would stop hydrogen.roles / server.port in /etc/hydrogen
+# from working. The jar's own defaults are roles=all, port 8080. HYDROGEN_SETUP_TOKEN_FILE below does beat a
+# token-file in the YAML; it only matters when setup is switched on.
+ENV HYDROGEN_SETUP_TOKEN_FILE=/var/lib/hydrogen/setup-token.txt \
     JAVA_TOOL_OPTIONS="-XX:MaxRAMPercentage=60 -XX:+ExitOnOutOfMemoryError -Dfile.encoding=UTF-8"
 
 VOLUME ["/etc/hydrogen", "/var/lib/hydrogen"]

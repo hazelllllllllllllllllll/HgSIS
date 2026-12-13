@@ -71,8 +71,8 @@ function Assert-Installed([string] $expectRoles, [string] $expectPort) {
     if ($svc.Status -ne 'Running') { throw "$Service is $($svc.Status), expected Running" }
 
     [xml] $xml = Get-Content -LiteralPath $Descriptor -Raw
-    $roles = ($xml.service.env | Where-Object { $_.name -eq 'HYDROGEN_ROLES' }).value
-    $port  = ($xml.service.env | Where-Object { $_.name -eq 'SERVER_PORT' }).value
+    $roles = $xml.SelectSingleNode("/service/env[@name='HYDROGEN_ROLES']").GetAttribute('value')
+    $port  = $xml.SelectSingleNode("/service/env[@name='SERVER_PORT']").GetAttribute('value')
     if ($roles -ne $expectRoles) { throw "HydrogenSisService.xml has HYDROGEN_ROLES=$roles, expected $expectRoles" }
     if ($port  -ne $expectPort)  { throw "HydrogenSisService.xml has SERVER_PORT=$port, expected $expectPort" }
 
@@ -82,7 +82,8 @@ function Assert-Installed([string] $expectRoles, [string] $expectPort) {
     }
 
     if (-not (Test-Path -LiteralPath $ConfigFile)) { throw "$ConfigFile is missing" }
-    foreach ($sub in @('', 'config', 'logs', 'plugins', 'storage')) {
+    Assert-LockedDown $DataDir $true
+    foreach ($sub in @('config', 'logs', 'plugins', 'storage')) {
         Assert-LockedDown (Join-Path $DataDir $sub) $true
     }
     Assert-LockedDown $ConfigFile $false
@@ -102,7 +103,7 @@ Step '3. Major upgrade without ROLES or PORT'
 Invoke-Msiexec "/i `"$UpgradeMsi`" /qn /l*v `"$(Join-Path $LogDir 'upgrade.log')`"" 'upgrade'
 Assert-Installed $Roles $Port
 if (-not (Select-String -LiteralPath $ConfigFile -SimpleMatch -Quiet $Sentinel)) {
-    throw "the upgrade overwrote $ConfigFile: '$Sentinel' is gone"
+    throw "the upgrade overwrote ${ConfigFile}: '$Sentinel' is gone"
 }
 $productVersion = (Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*' |
     Where-Object { $_.PSObject.Properties['DisplayName'] -and $_.DisplayName -eq 'Hydrogen SIS' }).DisplayVersion
