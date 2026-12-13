@@ -40,8 +40,10 @@ class AttendanceServicesTest {
     static void startDb() throws SQLException {
         db = AttendanceTestDb.create();
         codes = new AttendanceCodeRepository();
-        access = new AttendanceAccessService(new StudentScopeService());
-        rollup = new DailyAttendanceRollupService();
+        // "Today" is pinned after every date these tests use, so excuse approvals write their whole range.
+        AttendanceSettings settings = AttendanceTestDb.settingsAt(LocalDate.of(2026, 12, 10), LocalTime.of(16, 0));
+        access = new AttendanceAccessService(new StudentScopeService(), settings);
+        rollup = new DailyAttendanceRollupService(settings);
         takeClass = new TakeClassAttendanceService(codes, rollup);
         clerkMark = new RecordClerkMarkService(access, codes, rollup);
         excuses = new ReviewAbsenceExcuseService(access, codes, clerkMark, rollup);
@@ -55,7 +57,7 @@ class AttendanceServicesTest {
     }
 
     @Test
-    void batched35StudentSubmissionCompletesWellUnder100MsAndAuditsActor() {
+    void batched35StudentSubmissionDoesNotCrawlAndAuditsActor() {
         long course = db.createCourse(db.homeSchoolId, "SPEED-101", "Algebra 1");
         long section = db.createSection(db.homeSchoolId, null, course, "01", db.period1Home, null);
         db.assignTeacher(section, db.teacherUser, LocalDate.of(2026, 8, 25), null, true);
@@ -108,9 +110,11 @@ class AttendanceServicesTest {
 
         printHostDiagnostics();
 
+        // Only a crash guard here: the 100 ms p95 budget is AttendanceSubmitPerfTest (tag "perf"), which is left out
+        // of the default run so a slow or emulated CI host cannot fail the build on wall-clock time.
         assertThat(medianMs)
-                .as("35-student batched submit median latency must stay under 100 ms (observed %s)", durationsMs)
-                .isLessThan(100L);
+                .as("35-student batched submit median latency crash guard (observed %s)", durationsMs)
+                .isLessThan(500L);
 
         // Verify audit trigger recorded the teacher as actor_user_id on dbo.record_changes.
         Long auditedCount = db.jdbc()
@@ -218,7 +222,8 @@ class AttendanceServicesTest {
         db.enrollInSection(student, secHome2, LocalDate.of(2026, 8, 25));
         db.enrollInSection(student, secHost, LocalDate.of(2026, 8, 25));
 
-        // Monday: Present at Home (50 + 50 = 100 min), Absent at Host CTE (150 min) -> 100/250 = 0.4000 -> half_day_present
+        // Monday: Present at Home (50 + 50 = 100 min), Absent at Host CTE (150 min) -> 100/250 = 0.4000, under spec 3a's
+        // 0.50 half-day threshold (review I9; the old 0.25 made this a half day) -> absent_unexcused
         assertThat(takeClass.submitSectionAttendance(
                 db.ds, db.teacherUser, secHome1, mon, Map.of(student, TakeClassAttendanceService.MarkInput.ofCode("P"))).ok()).isTrue();
         assertThat(takeClass.submitSectionAttendance(
@@ -231,7 +236,7 @@ class AttendanceServicesTest {
         assertThat(monRollup.minutesScheduled()).isEqualTo(250);
         assertThat(monRollup.minutesPresent()).isEqualTo(100);
         assertThat(monRollup.attendanceRatio()).isEqualByComparingTo(new BigDecimal("0.4000"));
-        assertThat(monRollup.dailyStatus()).isEqualTo("half_day_present");
+        assertThat(monRollup.dailyStatus()).isEqualTo("absent_unexcused");
 
         // Now Host CTE marks Present -> 250/250 = 1.0000 -> present!
         assertThat(takeClass.submitSectionAttendance(
@@ -333,7 +338,8 @@ class AttendanceServicesTest {
         assertThat(approved.updatedPeriodRecordsCount()).isEqualTo(4); // 2 siblings × 2 days
         assertThat(approved.affectedDatesCount()).isEqualTo(2);
 
-        // Verify attendance_records has structured non-narrative comment (never leaks raw medical note) and clerk_locked = 1.
+        // Verify attendance_records has structured non-narrative comment (never leaks raw medical note). These periods had
+        // no mark yet, so the excuse is written unlocked (review I7): a teacher who sees the student can still mark P.
         List<String> markComments = db.jdbc()
                 .sql("""
                         SELECT ar.comment + N'|' + ar.source + N'|' + CAST(ar.clerk_locked AS NVARCHAR(1))
@@ -345,7 +351,7 @@ class AttendanceServicesTest {
                 .list();
         assertThat(markComments)
                 .hasSize(4)
-                .allMatch(v -> v.equals("Parent excuse: Illness|excuse|1"));
+                .allMatch(v -> v.equals("Parent excuse: Illness|excuse|0"));
 
         // Daily rollup updated to absent_excused for both siblings on both days!
         for (long sid : List.of(sib1, sib2)) {

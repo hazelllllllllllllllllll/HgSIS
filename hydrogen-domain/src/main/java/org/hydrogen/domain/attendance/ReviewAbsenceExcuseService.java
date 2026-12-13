@@ -384,6 +384,11 @@ public class ReviewAbsenceExcuseService {
 
             int totalPeriodRecords = 0;
             Set<LocalDate> affectedDates = new LinkedHashSet<>();
+            LocalDate today = rollupService.settings().today();
+            // Locks are taken in (student id, date) order, the same order every attendance writer uses.
+            targets.sort((a, b) -> a.studentId() != b.studentId()
+                    ? Long.compare(a.studentId(), b.studentId())
+                    : Long.compare(a.id(), b.id()));
 
             for (ExcuseRow excuse : targets) {
                 try (PreparedStatement ps = connection.prepareStatement("""
@@ -407,23 +412,13 @@ public class ReviewAbsenceExcuseService {
                     ps.executeUpdate();
                 }
 
-                String structuredLabel = structuredNoteFor(excuse.reasonCategory());
-                for (LocalDate d = excuse.startDate(); !d.isAfter(excuse.endDate()); d = d.plusDays(1)) {
-                    List<RecordClerkMarkService.ScheduledSectionTarget> scheduled =
-                            clerkMarkService.loadScheduledSectionsForStudent(connection, excuse.studentId(), d);
-                    if (!scheduled.isEmpty()) {
-                        clerkMarkService.upsertClerkRowsInTransaction(
-                                connection,
-                                actorUserId,
-                                d,
-                                excuse.studentId(),
-                                scheduled,
-                                resolvedCode,
-                                structuredLabel,
-                                "excuse",
-                                true);
-                        totalPeriodRecords += scheduled.size();
-                        rollupService.recomputeInTransaction(connection, d, List.of(excuse.studentId()));
+                // Days up to today are written now; later days are applied on the morning of each day by
+                // applyApprovedExcusesForDate, as unlocked marks a teacher can still change if the student turns up.
+                LocalDate lastNow = excuse.endDate().isAfter(today) ? today : excuse.endDate();
+                for (LocalDate d = excuse.startDate(); !d.isAfter(lastNow); d = d.plusDays(1)) {
+                    int written = applyExcuseForDay(connection, ds, actorUserId, writeAccess, excuse, resolvedCode, d);
+                    if (written > 0) {
+                        totalPeriodRecords += written;
                         affectedDates.add(d);
                     }
                 }
@@ -431,6 +426,107 @@ public class ReviewAbsenceExcuseService {
 
             return new ReviewResult(true, targets.size(), totalPeriodRecords, affectedDates.size(), "approved", null);
         });
+    }
+
+    /**
+     * Writes one approved excuse onto one day for one student, at the sections the clerk's schools cover: a period
+     * with an absence mark becomes the excused code, locked; a period with no mark yet gets it unlocked, so a teacher
+     * who sees the student can still mark them present; a period the student attended keeps its mark. Takes the
+     * student's attendance-day lock and recomputes the daily rollup. Returns the rows written.
+     */
+    private int applyExcuseForDay(
+            java.sql.Connection connection,
+            DataSource ds,
+            long actorUserId,
+            AttendanceAccessService.SchoolAccess writeAccess,
+            ExcuseRow excuse,
+            AttendanceCode code,
+            LocalDate day) throws SQLException {
+        List<RecordClerkMarkService.ScheduledSectionTarget> scheduled = clerkMarkService
+                .loadScheduledSectionsForStudent(connection, excuse.studentId(), day)
+                .stream()
+                .filter(t -> RecordClerkMarkService.coversSection(writeAccess, t))
+                .toList();
+        if (scheduled.isEmpty()) {
+            return 0;
+        }
+        AttendanceDb.lockStudentDay(ds, excuse.studentId(), day);
+        Set<Long> marked = markedSections(connection, excuse.studentId(), day);
+        List<RecordClerkMarkService.ScheduledSectionTarget> withMark = new ArrayList<>();
+        List<RecordClerkMarkService.ScheduledSectionTarget> unmarked = new ArrayList<>();
+        for (var t : scheduled) {
+            (marked.contains(t.sectionId()) ? withMark : unmarked).add(t);
+        }
+        String label = structuredNoteFor(excuse.reasonCategory());
+        int written = clerkMarkService.upsertExcuseRowsInTransaction(
+                connection, actorUserId, day, excuse.studentId(), withMark, code, label, true)
+                + clerkMarkService.upsertExcuseRowsInTransaction(
+                        connection, actorUserId, day, excuse.studentId(), unmarked, code, label, false);
+        if (written > 0) {
+            rollupService.recomputeInTransaction(connection, day, List.of(excuse.studentId()), true);
+        }
+        return written;
+    }
+
+    /**
+     * The morning step: applies every approved excuse that covers {@code day} as unlocked desk marks (see
+     * {@link #applyExcuseForDay}), each under its reviewer as the audit actor and within that reviewer's current
+     * schools. Safe to run more than once: a period already carrying the excuse's code, or any present mark, is left
+     * alone. Returns the rows written.
+     */
+    public int applyApprovedExcusesForDate(DataSource ds, LocalDate day) {
+        Objects.requireNonNull(ds, "ds");
+        Objects.requireNonNull(day, "day");
+        record Approved(ExcuseRow excuse, long reviewerId, long codeId) {}
+        List<Approved> approved = JdbcClient.create(ds)
+                .sql("""
+                        SELECT id, student_id, school_id, batch_token, start_date, end_date, reason_category, status,
+                               reviewed_by_user_id, applied_attendance_code_id
+                        FROM dbo.absence_excuses
+                        WHERE status = N'approved'
+                          AND start_date <= ? AND end_date >= ?
+                          AND reviewed_by_user_id IS NOT NULL
+                          AND applied_attendance_code_id IS NOT NULL
+                        ORDER BY student_id, id
+                        """)
+                .params(Date.valueOf(day), Date.valueOf(day))
+                .query((rs, n) -> new Approved(
+                        mapExcuse(rs), rs.getLong("reviewed_by_user_id"), rs.getLong("applied_attendance_code_id")))
+                .list();
+        int total = 0;
+        for (Approved a : approved) {
+            AttendanceAccessService.SchoolAccess access = accessService.clerkWriteAccess(ds, a.reviewerId());
+            if (!access.hasAny()) {
+                continue;
+            }
+            total += AttendanceDb.auditedInTransaction(ds, a.reviewerId(), connection -> {
+                AttendanceCode code = codeRepository.activeList(connection).stream()
+                        .filter(c -> c.id() == a.codeId() && c.isAbsentExcused())
+                        .findFirst()
+                        .orElse(null);
+                if (code == null) {
+                    return 0;
+                }
+                return applyExcuseForDay(connection, ds, a.reviewerId(), access, a.excuse(), code, day);
+            });
+        }
+        return total;
+    }
+
+    private static Set<Long> markedSections(java.sql.Connection connection, long studentId, LocalDate day)
+            throws SQLException {
+        Set<Long> sections = new java.util.HashSet<>();
+        try (PreparedStatement ps = connection.prepareStatement(
+                "SELECT section_id FROM dbo.attendance_records WHERE student_id = ? AND attendance_date = ?")) {
+            ps.setLong(1, studentId);
+            ps.setDate(2, Date.valueOf(day));
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    sections.add(rs.getLong(1));
+                }
+            }
+        }
+        return sections;
     }
 
     /** Denies one pending absence excuse. */

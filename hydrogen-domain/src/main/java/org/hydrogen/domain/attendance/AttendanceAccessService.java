@@ -47,9 +47,34 @@ public class AttendanceAccessService {
     }
 
     private final StudentScopeService studentScope;
+    private final AttendanceSettings settings;
 
     public AttendanceAccessService(StudentScopeService studentScope) {
+        this(studentScope, AttendanceSettings.defaults());
+    }
+
+    public AttendanceAccessService(StudentScopeService studentScope, AttendanceSettings settings) {
         this.studentScope = Objects.requireNonNull(studentScope, "studentScope");
+        this.settings = Objects.requireNonNull(settings, "settings");
+    }
+
+    /** Whether the user records marks as the desk at the section's offering or host school. */
+    public boolean canRecordClerkMarksForSection(DataSource ds, long userId, long sectionId) {
+        var sectionSchools = JdbcClient.create(ds)
+                .sql("SELECT school_id, host_school_id FROM dbo.sections WHERE id = ? AND active = 1")
+                .param(sectionId)
+                .query((rs, n) -> {
+                    long schoolId = rs.getLong("school_id");
+                    long host = rs.getLong("host_school_id");
+                    return new long[] {schoolId, rs.wasNull() ? -1L : host};
+                })
+                .optional();
+        if (sectionSchools.isEmpty()) {
+            return false;
+        }
+        SchoolAccess write = clerkWriteAccess(ds, userId);
+        long[] ids = sectionSchools.get();
+        return write.covers(ids[0]) || (ids[1] > 0 && write.covers(ids[1]));
     }
 
     /** Schools where the user holds {@code attendance.record_marks}. */
@@ -76,12 +101,14 @@ public class AttendanceAccessService {
     }
 
     /**
-     * Whether the user is an active, in-date assigned teacher of {@code sectionId} on {@code onDate}
-     * with an active role assignment covering the section's offering or host school.
+     * Whether the user is an active, in-date assigned teacher of {@code sectionId} on {@code onDate} with an active
+     * teaching role assignment (reach {@code own_classes}, as {@code reporting.sections_v} requires) at the section's
+     * offering or host school, or district-wide. Any other role, such as a counselor who is also listed on a section,
+     * does not make someone its teacher here.
      */
     public boolean isAssignedTeacher(DataSource ds, long userId, long sectionId, LocalDate onDate) {
         Objects.requireNonNull(ds, "ds");
-        LocalDate effectiveDate = onDate == null ? LocalDate.now() : onDate;
+        LocalDate effectiveDate = onDate == null ? settings.today() : onDate;
         Integer count = JdbcClient.create(ds)
                 .sql("""
                         SELECT COUNT(*)
@@ -102,6 +129,7 @@ public class AttendanceAccessService {
                               WHERE ura.user_id = u.id
                                 AND ura.active = 1
                                 AND (ura.ended_at IS NULL OR ura.ended_at > SYSUTCDATETIME())
+                                AND r.reach = N'own_classes'
                                 AND (ura.school_id IS NULL OR ura.school_id = s.school_id OR ura.school_id = s.host_school_id)
                           )
                         """)
@@ -117,24 +145,12 @@ public class AttendanceAccessService {
      * host school.
      */
     public boolean canTakeAttendanceForSection(DataSource ds, long userId, long sectionId, LocalDate onDate) {
-        if (isAssignedTeacher(ds, userId, sectionId, onDate)) {
-            return true;
-        }
-        var sectionSchools = JdbcClient.create(ds)
-                .sql("SELECT school_id, host_school_id FROM dbo.sections WHERE id = ? AND active = 1")
-                .param(sectionId)
-                .query((rs, n) -> {
-                    long schoolId = rs.getLong("school_id");
-                    long host = rs.getLong("host_school_id");
-                    return new long[] {schoolId, rs.wasNull() ? -1L : host};
-                })
-                .optional();
-        if (sectionSchools.isEmpty()) {
-            return false;
-        }
-        SchoolAccess write = clerkWriteAccess(ds, userId);
-        long[] ids = sectionSchools.get();
-        return write.covers(ids[0]) || (ids[1] > 0 && write.covers(ids[1]));
+        return isAssignedTeacher(ds, userId, sectionId, onDate) || canRecordClerkMarksForSection(ds, userId, sectionId);
+    }
+
+    /** Today in the district's time zone. */
+    public LocalDate today() {
+        return settings.today();
     }
 
     /**
@@ -146,7 +162,7 @@ public class AttendanceAccessService {
         if (studentScope.canView(ds, userId, studentId)) {
             return true;
         }
-        LocalDate today = LocalDate.now();
+        LocalDate today = settings.today();
         Integer count = JdbcClient.create(ds)
                 .sql("""
                         SELECT COUNT(*)
@@ -156,6 +172,8 @@ public class AttendanceAccessService {
                         JOIN dbo.users u ON u.id = st.user_id
                         WHERE ss.student_id = ?
                           AND ss.status = N'active'
+                          AND ss.start_date <= ?
+                          AND (ss.end_date IS NULL OR ss.end_date >= ?)
                           AND s.active = 1
                           AND st.user_id = ?
                           AND st.active = 1
@@ -165,13 +183,16 @@ public class AttendanceAccessService {
                           AND EXISTS (
                               SELECT 1
                               FROM dbo.user_role_assignments ura
+                              JOIN dbo.roles r ON r.id = ura.role_id
                               WHERE ura.user_id = u.id
                                 AND ura.active = 1
                                 AND (ura.ended_at IS NULL OR ura.ended_at > SYSUTCDATETIME())
+                                AND r.reach = N'own_classes'
                                 AND (ura.school_id IS NULL OR ura.school_id = s.school_id OR ura.school_id = s.host_school_id)
                           )
                         """)
-                .params(studentId, userId, AttendanceDb.date(today), AttendanceDb.date(today))
+                .params(studentId, AttendanceDb.date(today), AttendanceDb.date(today), userId,
+                        AttendanceDb.date(today), AttendanceDb.date(today))
                 .query(Integer.class)
                 .single();
         return count != null && count > 0;

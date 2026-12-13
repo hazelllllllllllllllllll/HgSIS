@@ -88,6 +88,28 @@ public class RecordClerkMarkService {
         }
     }
 
+    /** Result of a barcode check-out (early dismissal). */
+    public record BarcodeCheckOutResult(
+            boolean ok,
+            Long studentId,
+            String sisId,
+            String studentName,
+            int periodsUpdated,
+            String attendanceCode,
+            DailyAttendanceRollupService.DailyAttendanceSummary dailyAttendance,
+            String error) {
+
+        static BarcodeCheckOutResult failure(String error) {
+            return new BarcodeCheckOutResult(false, null, null, null, 0, null, null, error);
+        }
+    }
+
+    /**
+     * The one answer a barcode scan gives for an unknown ID, a student outside the clerk's schools, or a student with
+     * no class at them that day, so a scan can never reveal that a student exists, let alone their name.
+     */
+    public static final String NO_MATCH_AT_YOUR_SCHOOLS = "No match for that ID at your schools.";
+
     record ScheduledSectionTarget(
             long sectionId,
             long offeringSchoolId,
@@ -217,9 +239,67 @@ public class RecordClerkMarkService {
                         SYSUTCDATETIME(), SYSUTCDATETIME());
             """;
 
+    /**
+     * An excuse's write: like {@link #MERGE_CLERK_MARKS}, but an existing mark is replaced only when its code does
+     * not count as present, so a period the student attended (P, T, ...) keeps its mark. Same parameters.
+     */
+    private static final String MERGE_EXCUSE_MARKS = """
+            MERGE dbo.attendance_records WITH (HOLDLOCK) AS target
+            USING (
+                SELECT student_id, section_id, school_id, attendance_code_id,
+                       minutes_present, minutes_possible, comment, source, clerk_locked
+                FROM OPENJSON(?) WITH (
+                    student_id BIGINT '$.studentId',
+                    section_id BIGINT '$.sectionId',
+                    school_id BIGINT '$.schoolId',
+                    attendance_code_id BIGINT '$.attendanceCodeId',
+                    minutes_present INT '$.minutesPresent',
+                    minutes_possible INT '$.minutesPossible',
+                    comment NVARCHAR(400) '$.comment',
+                    source NVARCHAR(24) '$.source',
+                    clerk_locked BIT '$.clerkLocked'
+                )
+            ) AS src
+               ON target.student_id = src.student_id
+              AND target.section_id = src.section_id
+              AND target.attendance_date = ?
+            WHEN MATCHED AND target.attendance_code_id <> src.attendance_code_id
+                         AND NOT EXISTS (
+                             SELECT 1 FROM dbo.attendance_codes present_code
+                             WHERE present_code.id = target.attendance_code_id
+                               AND present_code.counts_as_present = 1) THEN
+                UPDATE SET
+                    school_id = src.school_id,
+                    attendance_code_id = src.attendance_code_id,
+                    minutes_present = src.minutes_present,
+                    minutes_possible = src.minutes_possible,
+                    comment = src.comment,
+                    source = src.source,
+                    recorded_by_user_id = ?,
+                    recorded_at = SYSUTCDATETIME(),
+                    clerk_locked = CASE WHEN target.clerk_locked = 1 OR src.clerk_locked = 1 THEN 1 ELSE 0 END,
+                    locked_by_user_id = CASE WHEN target.clerk_locked = 1 THEN target.locked_by_user_id
+                                             WHEN src.clerk_locked = 1 THEN ? ELSE NULL END,
+                    locked_at = CASE WHEN target.clerk_locked = 1 THEN target.locked_at
+                                     WHEN src.clerk_locked = 1 THEN SYSUTCDATETIME() ELSE NULL END,
+                    updated_at = SYSUTCDATETIME()
+            WHEN NOT MATCHED THEN
+                INSERT (student_id, section_id, school_id, attendance_date, attendance_code_id,
+                        minutes_present, minutes_possible, comment, source, recorded_by_user_id,
+                        recorded_at, clerk_locked, locked_by_user_id, locked_at, created_at, updated_at)
+                VALUES (src.student_id, src.section_id, src.school_id, ?, src.attendance_code_id,
+                        src.minutes_present, src.minutes_possible, src.comment, src.source, ?,
+                        SYSUTCDATETIME(), src.clerk_locked,
+                        CASE WHEN src.clerk_locked = 1 THEN ? ELSE NULL END,
+                        CASE WHEN src.clerk_locked = 1 THEN SYSUTCDATETIME() ELSE NULL END,
+                        SYSUTCDATETIME(), SYSUTCDATETIME());
+            SELECT @@ROWCOUNT;
+            """;
+
     private final AttendanceAccessService accessService;
     private final AttendanceCodeRepository codeRepository;
     private final DailyAttendanceRollupService rollupService;
+    private final AttendanceSettings settings;
 
     public RecordClerkMarkService(
             AttendanceAccessService accessService,
@@ -228,6 +308,7 @@ public class RecordClerkMarkService {
         this.accessService = Objects.requireNonNull(accessService, "accessService");
         this.codeRepository = Objects.requireNonNull(codeRepository, "codeRepository");
         this.rollupService = Objects.requireNonNull(rollupService, "rollupService");
+        this.settings = rollupService.settings();
     }
 
     /** Records clerk-verified attendance mark(s), locking against teacher overwrite when {@code request.lock()} is true. */
@@ -252,6 +333,7 @@ public class RecordClerkMarkService {
         final String effectiveSource = source;
 
         ClerkMarkResult result = AttendanceDb.auditedInTransaction(ds, actorUserId, connection -> {
+            AttendanceDb.lockStudentDay(ds, request.studentId(), request.attendanceDate());
             Map<String, AttendanceCode> codes = codeRepository.activeByCode(connection);
             AttendanceCode code = codes.get(normalizedCode);
             if (code == null) {
@@ -328,7 +410,8 @@ public class RecordClerkMarkService {
             }
 
             upsertClerkRows(connection, actorUserId, request.attendanceDate(), rows);
-            rollupService.recomputeInTransaction(connection, request.attendanceDate(), List.of(request.studentId()));
+            rollupService.recomputeInTransaction(
+                    connection, request.attendanceDate(), List.of(request.studentId()), true);
             return ClerkMarkResult.success(rows.size(), null);
         });
 
@@ -398,6 +481,7 @@ public class RecordClerkMarkService {
         }
 
         ClerkMarkResult res = AttendanceDb.auditedInTransaction(ds, actorUserId, connection -> {
+            AttendanceDb.lockStudentDay(ds, studentId, attendanceDate);
             AttendanceCode code = codeRepository.activeByCode(connection).get(normalizedCode);
             if (code == null) {
                 return ClerkMarkResult.failure("Attendance code is invalid or inactive: " + normalizedCode + ".");
@@ -485,13 +569,15 @@ public class RecordClerkMarkService {
         if (schoolId != null && !writeAccess.covers(schoolId)) {
             return BarcodeCheckInResult.failure("You do not have attendance clerk access at this school.");
         }
-        LocalTime effectiveTime = scanTime != null ? scanTime : LocalTime.now();
+        LocalTime effectiveTime = scanTime != null ? scanTime : settings.now();
+        StudentLookup found = findStudentInScope(ds, cleanedSisId, writeAccess, attendanceDate);
+        if (found == null) {
+            return BarcodeCheckInResult.failure(NO_MATCH_AT_YOUR_SCHOOLS);
+        }
 
         BarcodeCheckInResult result = AttendanceDb.auditedInTransaction(ds, actorUserId, connection -> {
-            StudentLookup student = findStudentBySisId(connection, cleanedSisId);
-            if (student == null) {
-                return BarcodeCheckInResult.failure("No student was found with ID " + cleanedSisId + ".");
-            }
+            AttendanceDb.lockStudentDay(ds, found.id(), attendanceDate);
+            StudentLookup student = found;
 
             List<ScheduledSectionTarget> scheduled =
                     loadScheduledSectionsForStudent(connection, student.id(), attendanceDate);
@@ -504,8 +590,7 @@ public class RecordClerkMarkService {
                     .toList();
 
             if (eligible.isEmpty()) {
-                return BarcodeCheckInResult.failure("No scheduled class was found for "
-                        + student.displayName() + " on " + attendanceDate + ".");
+                return BarcodeCheckInResult.failure(NO_MATCH_AT_YOUR_SCHOOLS);
             }
 
             ScheduledSectionTarget target = selectCurrentPeriod(eligible, effectiveTime);
@@ -567,7 +652,7 @@ public class RecordClerkMarkService {
                             resolvedComment,
                             "barcode",
                             1)));
-            rollupService.recomputeInTransaction(connection, attendanceDate, List.of(student.id()));
+            rollupService.recomputeInTransaction(connection, attendanceDate, List.of(student.id()), true);
 
             return new BarcodeCheckInResult(
                     true,
@@ -603,8 +688,112 @@ public class RecordClerkMarkService {
                 null);
     }
 
-    /** Package-private batch upsert reused by {@link ReviewAbsenceExcuseService}. */
-    void upsertClerkRowsInTransaction(
+    /**
+     * Barcode check-out (early dismissal): finds the student the same scoped way as a check-in, cuts the period in
+     * progress at {@code scanTime} short (present for the minutes already attended, keeping a present mark's code),
+     * and writes {@code reasonCode} (default: the first active excused-absence code) as a clerk-locked
+     * {@code source = 'barcode'} mark on every later class at the clerk's schools that day. Earlier periods are not
+     * touched.
+     */
+    public BarcodeCheckOutResult recordBarcodeCheckOut(
+            DataSource ds,
+            long actorUserId,
+            Long schoolId,
+            String sisId,
+            LocalDate attendanceDate,
+            LocalTime scanTime,
+            String reasonCode,
+            String comment) {
+        Objects.requireNonNull(ds, "ds");
+        String cleanedSisId = AttendanceDb.clean(sisId);
+        if (actorUserId <= 0 || cleanedSisId == null || attendanceDate == null) {
+            return BarcodeCheckOutResult.failure("Student ID and attendance date are required.");
+        }
+        AttendanceAccessService.SchoolAccess writeAccess = accessService.clerkWriteAccess(ds, actorUserId);
+        if (!writeAccess.hasAny()) {
+            return BarcodeCheckOutResult.failure("You do not have permission to record barcode check-outs.");
+        }
+        if (schoolId != null && !writeAccess.covers(schoolId)) {
+            return BarcodeCheckOutResult.failure("You do not have attendance clerk access at this school.");
+        }
+        String resolvedComment = AttendanceDb.clean(comment);
+        if (resolvedComment != null && resolvedComment.length() > 400) {
+            return BarcodeCheckOutResult.failure("The comment can be at most 400 characters.");
+        }
+        LocalTime at = scanTime != null ? scanTime : settings.now();
+        StudentLookup student = findStudentInScope(ds, cleanedSisId, writeAccess, attendanceDate);
+        if (student == null) {
+            return BarcodeCheckOutResult.failure(NO_MATCH_AT_YOUR_SCHOOLS);
+        }
+        String note = resolvedComment != null ? resolvedComment : "Barcode check-out at " + at;
+
+        BarcodeCheckOutResult result = AttendanceDb.auditedInTransaction(ds, actorUserId, connection -> {
+            AttendanceDb.lockStudentDay(ds, student.id(), attendanceDate);
+            List<ScheduledSectionTarget> eligible = loadScheduledSectionsForStudent(connection, student.id(), attendanceDate)
+                    .stream()
+                    .filter(s -> schoolId == null || s.takenAtSchoolId() == schoolId || s.offeringSchoolId() == schoolId)
+                    .filter(s -> covers(writeAccess, s))
+                    .toList();
+            if (eligible.isEmpty()) {
+                return BarcodeCheckOutResult.failure(NO_MATCH_AT_YOUR_SCHOOLS);
+            }
+            Map<String, AttendanceCode> codes = codeRepository.activeByCode(connection);
+            String normalizedReason = AttendanceCodeRepository.normalizeCode(reasonCode);
+            AttendanceCode reason = normalizedReason != null
+                    ? codes.get(normalizedReason)
+                    : codes.values().stream().filter(AttendanceCode::isAbsentExcused).findFirst().orElse(null);
+            if (reason == null) {
+                return BarcodeCheckOutResult.failure(normalizedReason != null
+                        ? "Unknown or inactive attendance code: " + normalizedReason + "."
+                        : "No active excused-absence code is set up for check-outs.");
+            }
+            AttendanceCode defaultPresent = codes.values().stream()
+                    .filter(AttendanceCode::defaultPresent).findFirst().orElse(codes.get("P"));
+            Map<Long, Long> existingCodes = existingCodeIds(connection, student.id(), attendanceDate);
+            Map<Long, AttendanceCode> codesById = new java.util.HashMap<>();
+            codes.values().forEach(c -> codesById.put(c.id(), c));
+
+            List<ClerkUpsertJson> rows = new ArrayList<>();
+            for (ScheduledSectionTarget t : eligible) {
+                int possible = t.instructionalMinutes();
+                boolean inProgress = t.startsAt() != null && t.endsAt() != null
+                        && !at.isBefore(t.startsAt()) && at.isBefore(t.endsAt());
+                boolean later = t.startsAt() != null && !at.isAfter(t.startsAt()) && !inProgress;
+                if (inProgress) {
+                    Long existing = existingCodes.get(t.sectionId());
+                    AttendanceCode kept = existing == null ? defaultPresent : codesById.get(existing);
+                    if (kept == null || !kept.countsAsPresent()) {
+                        continue; // marked absent for this period already: leave it
+                    }
+                    int attended = (int) Math.max(0, Math.min(possible, Duration.between(t.startsAt(), at).toMinutes()));
+                    rows.add(new ClerkUpsertJson(student.id(), t.sectionId(), t.takenAtSchoolId(), kept.id(),
+                            attended, possible, note, "barcode", 1));
+                } else if (later) {
+                    rows.add(new ClerkUpsertJson(student.id(), t.sectionId(), t.takenAtSchoolId(), reason.id(),
+                            reason.countsAsPresent() ? possible : 0, possible, note, "barcode", 1));
+                }
+            }
+            if (rows.isEmpty()) {
+                return BarcodeCheckOutResult.failure("No classes remain today after " + at + ".");
+            }
+            upsertClerkRows(connection, actorUserId, attendanceDate, rows);
+            rollupService.recomputeInTransaction(connection, attendanceDate, List.of(student.id()), true);
+            return new BarcodeCheckOutResult(
+                    true, student.id(), student.sisId(), student.displayName(), rows.size(), reason.code(), null, null);
+        });
+        if (!result.ok()) {
+            return result;
+        }
+        return new BarcodeCheckOutResult(true, result.studentId(), result.sisId(), result.studentName(),
+                result.periodsUpdated(), result.attendanceCode(),
+                rollupService.findDailyAttendance(ds, result.studentId(), attendanceDate).orElse(null), null);
+    }
+
+    /**
+     * An approved excuse's write for one student and date: only periods that have no mark, or whose mark does not
+     * count as present, take {@code code}; an existing lock is never lowered. Returns the rows written.
+     */
+    int upsertExcuseRowsInTransaction(
             Connection connection,
             long actorUserId,
             LocalDate attendanceDate,
@@ -612,27 +801,54 @@ public class RecordClerkMarkService {
             List<ScheduledSectionTarget> targets,
             AttendanceCode code,
             String comment,
-            String source,
             boolean lock) throws SQLException {
         if (targets.isEmpty()) {
-            return;
+            return 0;
         }
         List<ClerkUpsertJson> rows = new ArrayList<>(targets.size());
         for (ScheduledSectionTarget t : targets) {
             int possible = t.instructionalMinutes();
-            int present = code.countsAsPresent() ? possible : 0;
-            rows.add(new ClerkUpsertJson(
-                    studentId,
-                    t.sectionId(),
-                    t.takenAtSchoolId(),
-                    code.id(),
-                    present,
-                    possible,
-                    comment,
-                    source,
-                    lock ? 1 : 0));
+            rows.add(new ClerkUpsertJson(studentId, t.sectionId(), t.takenAtSchoolId(), code.id(),
+                    code.countsAsPresent() ? possible : 0, possible, comment, "excuse", lock ? 1 : 0));
         }
-        upsertClerkRows(connection, actorUserId, attendanceDate, rows);
+        rows.sort((a, b) -> Long.compare(a.sectionId(), b.sectionId()));
+        Date sqlDate = Date.valueOf(attendanceDate);
+        try (PreparedStatement ps = connection.prepareStatement(MERGE_EXCUSE_MARKS)) {
+            ps.setString(1, AttendanceDb.JSON.writeValueAsString(rows));
+            ps.setDate(2, sqlDate);
+            ps.setLong(3, actorUserId);
+            ps.setLong(4, actorUserId);
+            ps.setDate(5, sqlDate);
+            ps.setLong(6, actorUserId);
+            ps.setLong(7, actorUserId);
+            if (DailyAttendanceRollupService.advanceToNextResultSet(ps, ps.execute())) {
+                try (ResultSet rs = ps.getResultSet()) {
+                    return rs.next() ? rs.getInt(1) : 0;
+                }
+            }
+            return 0;
+        }
+    }
+
+    /** Whether the clerk's schools cover the section's offering or host school. */
+    static boolean coversSection(AttendanceAccessService.SchoolAccess access, ScheduledSectionTarget t) {
+        return covers(access, t);
+    }
+
+    private static Map<Long, Long> existingCodeIds(Connection connection, long studentId, LocalDate date)
+            throws SQLException {
+        Map<Long, Long> bySection = new java.util.HashMap<>();
+        try (PreparedStatement ps = connection.prepareStatement(
+                "SELECT section_id, attendance_code_id FROM dbo.attendance_records WHERE student_id = ? AND attendance_date = ?")) {
+            ps.setLong(1, studentId);
+            ps.setDate(2, Date.valueOf(date));
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    bySection.put(rs.getLong(1), rs.getLong(2));
+                }
+            }
+        }
+        return bySection;
     }
 
     List<ScheduledSectionTarget> loadScheduledSectionsForStudent(
@@ -815,22 +1031,52 @@ public class RecordClerkMarkService {
 
     private record StudentLookup(long id, String sisId, String displayName) {}
 
-    private static StudentLookup findStudentBySisId(Connection connection, String sisId) throws SQLException {
-        try (PreparedStatement ps = connection.prepareStatement("""
-                SELECT id, sis_id, first_name, preferred_first_name, last_name
-                FROM dbo.students
-                WHERE sis_id = ?
-                """)) {
-            ps.setString(1, sisId);
-            try (ResultSet rs = ps.executeQuery()) {
-                if (!rs.next()) {
-                    return null;
-                }
-                String pref = AttendanceDb.clean(rs.getString("preferred_first_name"));
-                String first = pref != null ? pref : rs.getString("first_name");
-                String last = rs.getString("last_name");
-                return new StudentLookup(rs.getLong("id"), rs.getString("sis_id"), first + " " + last);
-            }
-        }
+    /**
+     * The student with {@code sisId}, only if their home school on {@code date} (primary enrollment covering it, else
+     * {@code students.school_id}) or a section they are actively scheduled in that day (offering or host school) is
+     * one of the clerk's schools. Anyone else is {@code null}, exactly like an unknown ID.
+     */
+    private static StudentLookup findStudentInScope(
+            DataSource ds, String sisId, AttendanceAccessService.SchoolAccess access, LocalDate date) {
+        String schoolsJson = AttendanceDb.JSON.writeValueAsString(List.copyOf(new java.util.TreeSet<>(access.schoolIds())));
+        Date sqlDate = Date.valueOf(date);
+        return org.springframework.jdbc.core.simple.JdbcClient.create(ds)
+                .sql("""
+                        DECLARE @sis NVARCHAR(64) = ?, @district_wide BIT = ?, @schools NVARCHAR(MAX) = ?, @day DATE = ?;
+                        SELECT TOP (1) st.id, st.sis_id, st.first_name, st.preferred_first_name, st.last_name
+                        FROM dbo.students st
+                        WHERE st.sis_id = @sis
+                          AND (
+                              @district_wide = 1
+                              OR COALESCE(
+                                     (SELECT TOP (1) e.school_id
+                                      FROM dbo.enrollments e
+                                      WHERE e.student_id = st.id AND e.is_primary = 1
+                                        AND e.start_date <= @day AND (e.end_date IS NULL OR e.end_date >= @day)
+                                      ORDER BY e.start_date DESC, e.id DESC),
+                                     st.school_id
+                                 ) IN (SELECT CAST([value] AS BIGINT) FROM OPENJSON(@schools))
+                              OR EXISTS (
+                                  SELECT 1
+                                  FROM dbo.student_schedules ss
+                                  JOIN dbo.sections s ON s.id = ss.section_id
+                                  WHERE ss.student_id = st.id
+                                    AND ss.status = N'active'
+                                    AND ss.start_date <= @day
+                                    AND (ss.end_date IS NULL OR ss.end_date >= @day)
+                                    AND s.active = 1
+                                    AND (s.school_id IN (SELECT CAST([value] AS BIGINT) FROM OPENJSON(@schools))
+                                         OR s.host_school_id IN (SELECT CAST([value] AS BIGINT) FROM OPENJSON(@schools))))
+                          )
+                        ORDER BY st.id
+                        """)
+                .params(sisId.length() > 64 ? sisId.substring(0, 64) : sisId, access.districtWide(), schoolsJson, sqlDate)
+                .query((rs, n) -> {
+                    String pref = AttendanceDb.clean(rs.getString("preferred_first_name"));
+                    String first = pref != null ? pref : rs.getString("first_name");
+                    return new StudentLookup(rs.getLong("id"), rs.getString("sis_id"), first + " " + rs.getString("last_name"));
+                })
+                .optional()
+                .orElse(null);
     }
 }

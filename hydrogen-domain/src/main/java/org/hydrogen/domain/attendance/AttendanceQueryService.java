@@ -42,8 +42,12 @@ public class AttendanceQueryService {
             String submittedByName,
             Instant submittedAt) {}
 
-    public record EarlierPeriodMark(String periodCode, String code, String category) {}
-
+    /**
+     * One roster row on the teacher's sheet. The sheet may be on a classroom display, so it carries this class's mark
+     * only: nothing from the student's other periods, and for a row the desk set or locked, not even the code.
+     *
+     * @param deskSet the row has an unlocked mark in a code teachers cannot choose (set by the Attendance Desk)
+     */
     public record RosterStudentRow(
             long studentId,
             String sisId,
@@ -58,7 +62,7 @@ public class AttendanceQueryService {
             String source,
             boolean clerkLocked,
             String lockedByName,
-            List<EarlierPeriodMark> earlierMarks) {}
+            boolean deskSet) {}
 
     public record SectionAttendanceSheet(
             SectionHeader section,
@@ -284,41 +288,14 @@ public class AttendanceQueryService {
                 })
                 .list();
 
-        // Single batched query for earlier/other period marks on the same date (zero N+1).
-        Map<Long, List<EarlierPeriodMark>> otherMarksByStudent = new LinkedHashMap<>();
-        if (!rawRows.isEmpty()) {
-            List<Long> studentIds = rawRows.stream().map(RawRoster::studentId).toList();
-            String idsJson = AttendanceDb.JSON.writeValueAsString(studentIds);
-            jdbc.sql("""
-                            SELECT ar.student_id,
-                                   COALESCE(bp.code, s.section_number) AS period_code,
-                                   ac.code,
-                                   ac.category
-                            FROM dbo.attendance_records ar
-                            JOIN (SELECT CAST([value] AS BIGINT) AS student_id FROM OPENJSON(?)) ids
-                              ON ids.student_id = ar.student_id
-                            JOIN dbo.sections s ON s.id = ar.section_id
-                            LEFT JOIN dbo.bell_periods bp ON bp.id = s.bell_period_id
-                            JOIN dbo.attendance_codes ac ON ac.id = ar.attendance_code_id
-                            WHERE ar.attendance_date = ?
-                              AND ar.section_id <> ?
-                            ORDER BY COALESCE(bp.sort_order, 999), ar.section_id
-                            """)
-                    .params(idsJson, sqlDate, sectionId)
-                    .query((rs, n) -> {
-                        otherMarksByStudent
-                                .computeIfAbsent(rs.getLong("student_id"), k -> new ArrayList<>())
-                                .add(new EarlierPeriodMark(
-                                        rs.getString("period_code"),
-                                        rs.getString("code"),
-                                        rs.getString("category")));
-                        return null;
-                    })
-                    .list();
-        }
+        List<AttendanceCode> teacherCodes = new AttendanceCodeRepository().listTeacherSelectable(ds);
+        java.util.Set<String> teacherCodeSet = new java.util.HashSet<>();
+        teacherCodes.forEach(c -> teacherCodeSet.add(c.code().toUpperCase(java.util.Locale.ROOT)));
 
         List<RosterStudentRow> roster = new ArrayList<>(rawRows.size());
         for (RawRoster r : rawRows) {
+            boolean deskSet = !r.clerkLocked() && r.currentCode() != null
+                    && !teacherCodeSet.contains(r.currentCode().toUpperCase(java.util.Locale.ROOT));
             roster.add(new RosterStudentRow(
                     r.studentId(),
                     r.sisId(),
@@ -333,10 +310,9 @@ public class AttendanceQueryService {
                     r.source(),
                     r.clerkLocked(),
                     r.lockedByName(),
-                    List.copyOf(otherMarksByStudent.getOrDefault(r.studentId(), List.of()))));
+                    deskSet));
         }
 
-        List<AttendanceCode> teacherCodes = new AttendanceCodeRepository().listTeacherSelectable(ds);
         return Optional.of(new SectionAttendanceSheet(headerOpt.get(), attendanceDate, List.copyOf(roster), teacherCodes));
     }
 

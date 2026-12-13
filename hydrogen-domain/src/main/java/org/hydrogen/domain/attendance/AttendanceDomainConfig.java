@@ -1,12 +1,24 @@
 package org.hydrogen.domain.attendance;
 
+import java.time.Clock;
 import org.hydrogen.domain.roles.StudentScopeService;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.env.Environment;
 
 /** Wires the attendance domain services. */
 @Configuration(proxyBeanMethods = false)
 public class AttendanceDomainConfig {
+
+    /** A {@link Clock} bean with this name, if one exists (tests define one), replaces the system clock. */
+    public static final String CLOCK_BEAN = "attendanceClock";
+
+    @Bean
+    AttendanceSettings attendanceSettings(Environment environment, @Qualifier(CLOCK_BEAN) ObjectProvider<Clock> clock) {
+        return AttendanceSettings.from(environment, clock.getIfAvailable());
+    }
 
     @Bean
     AttendanceCodeRepository attendanceCodeRepository() {
@@ -14,13 +26,13 @@ public class AttendanceDomainConfig {
     }
 
     @Bean
-    AttendanceAccessService attendanceAccessService(StudentScopeService studentScopeService) {
-        return new AttendanceAccessService(studentScopeService);
+    AttendanceAccessService attendanceAccessService(StudentScopeService studentScopeService, AttendanceSettings settings) {
+        return new AttendanceAccessService(studentScopeService, settings);
     }
 
     @Bean
-    DailyAttendanceRollupService dailyAttendanceRollupService() {
-        return new DailyAttendanceRollupService();
+    DailyAttendanceRollupService dailyAttendanceRollupService(AttendanceSettings settings) {
+        return new DailyAttendanceRollupService(settings);
     }
 
     @Bean

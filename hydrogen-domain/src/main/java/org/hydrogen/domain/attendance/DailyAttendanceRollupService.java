@@ -12,13 +12,14 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
-import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeMap;
+import java.util.TreeSet;
 import javax.sql.DataSource;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
@@ -28,35 +29,33 @@ import org.springframework.jdbc.core.simple.JdbcClient;
  * <p>Executes in 2 batched SQL round-trips per student batch (1 multi-resultset read + 1 set-based
  * {@code MERGE} via {@code OPENJSON}), zero N+1 queries:
  * <ol>
+ *   <li>Takes each student's attendance-day application lock ({@code attendance-day:<id>:<date>}) in ascending
+ *       student-id order, unless the caller already holds them, so two saves for the same student and date never
+ *       compute from each other's half-written marks.</li>
  *   <li>Inspects every active scheduled section across BOTH the student's home school and any host school
  *       ({@code COALESCE(s.host_school_id, s.school_id)}) that is in session on {@code attendance_date},
  *       respecting {@code rotation_days.in_session}, {@code rotation_days.day_code}, alternate bell schedules,
- *       and {@code calendar_days}.</li>
- *   <li>Weights each in-session scheduled section by {@code bell_periods.instructional_minutes}
- *       (defaulting to {@value #DEFAULT_PERIOD_MINUTES} minutes when no bell period is assigned).</li>
- *   <li>Sums {@code minutes_scheduled} and {@code minutes_present} from {@code dbo.attendance_records} where
- *       {@code attendance_codes.counts_as_present = 1} (using explicit {@code minutes_present} when set, else
- *       the period's instructional minutes; unmarked scheduled periods contribute {@code 0} present minutes while
- *       remaining in {@code minutes_scheduled} until marked). This differs from l24's {@code rollup.rb}, which
- *       divides by recorded periods only: here a day that is only partly marked reads low (often
- *       {@code absent_unexcused}) until the remaining periods are taken, and the nightly reconciliation settles
- *       it. An unmarked period never counts as excused.</li>
- *   <li>Computes {@code attendance_ratio} as an exact {@link BigDecimal} ({@code scale = 4, HALF_UP}) and
- *       classifies {@code daily_status}: {@code not_in_session} if {@code minutes_scheduled == 0},
- *       {@code present} if {@code ratio >= 0.75}, {@code half_day_present} if {@code ratio >= 0.25}, else
- *       {@code absent_excused} if all non-present scheduled periods are excused absences, else
- *       {@code absent_unexcused}.</li>
- *   <li>Upserts ONE {@code dbo.daily_attendances} row at the student's home school (open primary enrollment's
- *       {@code school_id}, falling back to {@code students.school_id}), preserving any existing
+ *       and {@code calendar_days}, weighting each by {@code bell_periods.instructional_minutes} (defaulting to
+ *       {@value #DEFAULT_PERIOD_MINUTES} minutes when no bell period is assigned).</li>
+ *   <li>Like l24's {@code Attendance::Rollup}, divides by RECORDED time only: the ratio is present minutes over the
+ *       minutes of the periods that have an {@code attendance_records} row. A period nobody has taken yet is left
+ *       out, so a student marked Present in 1st hour reads present at 8:05, not absent, and a section whose teacher
+ *       never submits never counts against the student. {@code minutes_scheduled} still holds every scheduled
+ *       minute. A mark on a section the calendar leaves out that day still counts, at its own
+ *       {@code minutes_possible}, as l24 unions recorded periods into the day.</li>
+ *   <li>Classifies with the district's thresholds ({@link AttendanceSettings}, default 0.75 and 0.50):
+ *       {@code present} at or above the present threshold, {@code half_day_present} at or above the half-day one,
+ *       else {@code absent_excused} if every absent mark is an excused absence, else {@code absent_unexcused}.</li>
+ *   <li>When no period is recorded at all, writes nothing and leaves any existing row alone: the schema has no
+ *       "not yet taken" status, so the day simply has no row until the first mark.</li>
+ *   <li>Upserts ONE {@code dbo.daily_attendances} row at the student's home school AS OF the date (the primary
+ *       enrollment covering it, falling back to {@code students.school_id}), preserving any existing
  *       {@code clerk_override = 1} row without overwriting it.</li>
  * </ol>
  */
 public class DailyAttendanceRollupService {
 
     public static final int DEFAULT_PERIOD_MINUTES = 50;
-    public static final BigDecimal PRESENT_THRESHOLD = new BigDecimal("0.7500");
-    public static final BigDecimal HALF_DAY_THRESHOLD = new BigDecimal("0.2500");
-    private static final int DISTRICT_BATCH_SIZE = 500;
 
     /** One computed or persisted daily attendance summary row. */
     public record DailyAttendanceSummary(
@@ -72,7 +71,8 @@ public class DailyAttendanceRollupService {
 
     private record ScheduledSlot(long studentId, long sectionId, int minutes) {}
 
-    private record PeriodMark(int minutesPresentOrNegative, boolean countsAsPresent, String category) {}
+    private record PeriodMark(
+            int minutesPresentOrNegative, int minutesPossibleOrNegative, boolean countsAsPresent, String category) {}
 
     private record CalendarDayInfo(String dayType, String rotation) {}
 
@@ -100,24 +100,25 @@ public class DailyAttendanceRollupService {
             int minutesScheduled,
             BigDecimal attendanceRatio) {}
 
-    private static final String BATCH_READ_ROLLUP_INPUTS = """
+    /** The student ids come in once, as the 1st parameter, and are read through OPENJSON (no table variable). */
+    private static final String READ_ROLLUP_INPUTS = """
             SET NOCOUNT ON;
-            DECLARE @ids TABLE (student_id BIGINT NOT NULL PRIMARY KEY);
-            INSERT INTO @ids (student_id)
-            SELECT DISTINCT CAST([value] AS BIGINT) FROM OPENJSON(?);
+            DECLARE @ids NVARCHAR(MAX) = ?, @day DATE = ?;
 
             SELECT st.id AS student_id,
                    COALESCE(e.school_id, st.school_id) AS home_school_id
-            FROM @ids ids
+            FROM OPENJSON(@ids) WITH (student_id BIGINT '$') AS ids
             JOIN dbo.students st ON st.id = ids.student_id
             OUTER APPLY (
                 SELECT TOP (1) pe.school_id
                 FROM dbo.enrollments pe
                 WHERE pe.student_id = st.id
                   AND pe.is_primary = 1
-                  AND pe.end_date IS NULL
+                  AND pe.start_date <= @day
+                  AND (pe.end_date IS NULL OR pe.end_date >= @day)
                 ORDER BY pe.start_date DESC, pe.id DESC
-            ) e;
+            ) e
+            ORDER BY st.id;
 
             SELECT ss.student_id,
                    s.id AS section_id,
@@ -133,39 +134,42 @@ public class DailyAttendanceRollupService {
                    rbp.id AS override_period_id,
                    rbp.instructional_minutes AS override_minutes,
                    rbp.is_attendance_period AS override_attendance_period
-            FROM @ids ids
+            FROM OPENJSON(@ids) WITH (student_id BIGINT '$') AS ids
             JOIN dbo.student_schedules ss ON ss.student_id = ids.student_id
             JOIN dbo.sections s ON s.id = ss.section_id
             LEFT JOIN dbo.terms t ON t.id = s.term_id
             LEFT JOIN dbo.bell_periods bp ON bp.id = s.bell_period_id
             LEFT JOIN dbo.rotation_days rd
               ON rd.school_id = COALESCE(s.host_school_id, s.school_id)
-             AND rd.calendar_date = ?
+             AND rd.calendar_date = @day
             LEFT JOIN dbo.bell_periods rbp
               ON rd.bell_schedule_id IS NOT NULL
              AND bp.id IS NOT NULL
              AND rbp.bell_schedule_id = rd.bell_schedule_id
              AND rbp.code = bp.code
             WHERE ss.status = N'active'
-              AND ss.start_date <= ?
-              AND (ss.end_date IS NULL OR ss.end_date >= ?)
+              AND ss.start_date <= @day
+              AND (ss.end_date IS NULL OR ss.end_date >= @day)
               AND s.active = 1
               AND s.takes_attendance = 1
-              AND (s.term_id IS NULL OR (t.starts_on <= ? AND t.ends_on >= ?));
+              AND (s.term_id IS NULL OR (t.starts_on <= @day AND t.ends_on >= @day))
+            ORDER BY ss.student_id, s.id;
 
             SELECT school_id, day_type, rotation
             FROM dbo.calendar_days
-            WHERE calendar_date = ?;
+            WHERE calendar_date = @day;
 
             SELECT ar.student_id,
                    ar.section_id,
                    ar.minutes_present,
+                   ar.minutes_possible,
                    ac.counts_as_present,
                    ac.category
-            FROM @ids ids
+            FROM OPENJSON(@ids) WITH (student_id BIGINT '$') AS ids
             JOIN dbo.attendance_records ar ON ar.student_id = ids.student_id
             JOIN dbo.attendance_codes ac ON ac.id = ar.attendance_code_id
-            WHERE ar.attendance_date = ?;
+            WHERE ar.attendance_date = @day
+            ORDER BY ar.student_id, ar.section_id;
             """;
 
     private static final String MERGE_DAILY_ATTENDANCES = """
@@ -205,6 +209,37 @@ public class DailyAttendanceRollupService {
                         src.minutes_scheduled, src.attendance_ratio, 0, SYSUTCDATETIME(), SYSUTCDATETIME());
             """;
 
+    /**
+     * Whether the date is a school day anywhere in the district: a rotation day in session, or a calendar day that
+     * is not a no-school or staff-only day; otherwise a weekend, a district-wide day off, or a date every rotation
+     * calendar marks out of session is not one. A weekday with no calendar data is a school day.
+     */
+    private static final String IS_INSTRUCTIONAL_DAY = """
+            SELECT CASE
+                WHEN EXISTS (SELECT 1 FROM dbo.rotation_days WHERE calendar_date = ? AND in_session = 1) THEN 1
+                WHEN EXISTS (SELECT 1 FROM dbo.calendar_days
+                             WHERE calendar_date = ? AND day_type NOT IN (N'no_school', N'staff_only')) THEN 1
+                WHEN EXISTS (SELECT 1 FROM dbo.rotation_days WHERE calendar_date = ?) THEN 0
+                WHEN EXISTS (SELECT 1 FROM dbo.calendar_days WHERE calendar_date = ? AND school_id IS NULL) THEN 0
+                WHEN ? = 1 THEN 0
+                ELSE 1
+            END
+            """;
+
+    private final AttendanceSettings settings;
+
+    public DailyAttendanceRollupService() {
+        this(AttendanceSettings.defaults());
+    }
+
+    public DailyAttendanceRollupService(AttendanceSettings settings) {
+        this.settings = Objects.requireNonNull(settings, "settings");
+    }
+
+    public AttendanceSettings settings() {
+        return settings;
+    }
+
     /** Recomputes and upserts the daily rollup for one student on {@code attendanceDate}. */
     public Optional<DailyAttendanceSummary> recomputeForStudent(
             DataSource ds, Long actorUserId, long studentId, LocalDate attendanceDate) {
@@ -217,7 +252,10 @@ public class DailyAttendanceRollupService {
         return findDailyAttendance(ds, studentId, attendanceDate);
     }
 
-    /** Recomputes and upserts daily rollups for a batch of students inside an audited transaction. */
+    /**
+     * Recomputes and upserts daily rollups for a batch of students inside an audited transaction (retried on a
+     * deadlock). Returns how many students had a recorded period and so a computed row.
+     */
     public int recomputeForStudents(
             DataSource ds, Long actorUserId, LocalDate attendanceDate, Collection<Long> studentIds) {
         Objects.requireNonNull(ds, "ds");
@@ -226,16 +264,21 @@ public class DailyAttendanceRollupService {
             return 0;
         }
         return AttendanceDb.auditedInTransaction(
-                ds, actorUserId, connection -> recomputeInTransaction(connection, attendanceDate, studentIds));
+                ds, actorUserId, connection -> recomputeInTransaction(connection, attendanceDate, studentIds, false));
     }
 
     /**
-     * Reconciles daily rollups across the entire district for {@code attendanceDate}: every student with
-     * an active schedule or any attendance mark on that date.
+     * Reconciles daily rollups across the entire district for {@code attendanceDate}: every student with an active
+     * schedule in a section that takes attendance, or any mark, on that date, in batches of
+     * {@link AttendanceSettings#rollupBatchSize()}. A date that is not a school day anywhere in the district is
+     * skipped entirely, and students with nothing scheduled or recorded get no row.
      */
     public int recomputeDistrictForDate(DataSource ds, Long actorUserId, LocalDate attendanceDate) {
         Objects.requireNonNull(ds, "ds");
         Objects.requireNonNull(attendanceDate, "attendanceDate");
+        if (!isInstructionalDay(ds, attendanceDate)) {
+            return 0;
+        }
         Date sqlDate = Date.valueOf(attendanceDate);
         List<Long> allStudentIds = JdbcClient.create(ds)
                 .sql("""
@@ -259,12 +302,24 @@ public class DailyAttendanceRollupService {
                 .params(sqlDate, sqlDate, sqlDate)
                 .query(Long.class)
                 .list();
+        int batch = settings.rollupBatchSize();
         int total = 0;
-        for (int i = 0; i < allStudentIds.size(); i += DISTRICT_BATCH_SIZE) {
-            List<Long> chunk = allStudentIds.subList(i, Math.min(allStudentIds.size(), i + DISTRICT_BATCH_SIZE));
+        for (int i = 0; i < allStudentIds.size(); i += batch) {
+            List<Long> chunk = allStudentIds.subList(i, Math.min(allStudentIds.size(), i + batch));
             total += recomputeForStudents(ds, actorUserId, attendanceDate, chunk);
         }
         return total;
+    }
+
+    /** Whether {@code date} is a school day anywhere in the district (see {@link #IS_INSTRUCTIONAL_DAY}). */
+    public boolean isInstructionalDay(DataSource ds, LocalDate date) {
+        Date sqlDate = Date.valueOf(date);
+        Integer flag = JdbcClient.create(ds)
+                .sql(IS_INSTRUCTIONAL_DAY)
+                .params(sqlDate, sqlDate, sqlDate, sqlDate, isWeekend(date) ? 1 : 0)
+                .query(Integer.class)
+                .single();
+        return flag != null && flag == 1;
     }
 
     public Optional<DailyAttendanceSummary> findDailyAttendance(
@@ -297,42 +352,39 @@ public class DailyAttendanceRollupService {
     /**
      * Runs batched rollup computation and single-statement {@code MERGE} on an already-open transactional
      * connection in 2 total SQL round-trips (1 multi-resultset read + 1 {@code MERGE}).
+     *
+     * @param locksHeld true when the caller already holds every student's attendance-day lock for the date; otherwise
+     *     the read takes them first, in ascending student-id order
      */
-    int recomputeInTransaction(Connection connection, LocalDate attendanceDate, Collection<Long> rawStudentIds)
+    int recomputeInTransaction(
+            Connection connection, LocalDate attendanceDate, Collection<Long> rawStudentIds, boolean locksHeld)
             throws SQLException {
-        Set<Long> uniqueIds = new LinkedHashSet<>();
-        for (Long id : rawStudentIds) {
-            if (id != null && id > 0) {
-                uniqueIds.add(id);
-            }
-        }
-        if (uniqueIds.isEmpty()) {
+        String idsJson = AttendanceDb.sortedIdsJson(rawStudentIds);
+        if ("[]".equals(idsJson)) {
             return 0;
         }
-        String idsJson = AttendanceDb.JSON.writeValueAsString(uniqueIds);
         Date sqlDate = Date.valueOf(attendanceDate);
         boolean weekend = isWeekend(attendanceDate);
 
-        Map<Long, Long> homeSchools = new LinkedHashMap<>();
+        Map<Long, Long> homeSchools = new TreeMap<>();
         List<RawSectionRow> rawSections = new ArrayList<>();
         Map<Long, CalendarDayInfo> schoolCalDays = new HashMap<>();
         CalendarDayInfo districtCalDay = null;
         Map<Long, Map<Long, PeriodMark>> marksByStudent = new HashMap<>();
 
-        // Trip 1: Read home schools, scheduled sections, calendar_days, and period marks in ONE batch.
-        try (PreparedStatement ps = connection.prepareStatement(BATCH_READ_ROLLUP_INPUTS)) {
-            ps.setString(1, idsJson);
-            ps.setDate(2, sqlDate);
-            ps.setDate(3, sqlDate);
-            ps.setDate(4, sqlDate);
-            ps.setDate(5, sqlDate);
-            ps.setDate(6, sqlDate);
-            ps.setDate(7, sqlDate);
-            ps.setDate(8, sqlDate);
+        String sql = locksHeld ? READ_ROLLUP_INPUTS : "SET NOCOUNT ON;\n" + AttendanceDb.LOCK_STUDENT_DAYS + READ_ROLLUP_INPUTS;
+        // Trip 1: (locks), home schools, scheduled sections, calendar_days, and period marks in ONE batch.
+        try (PreparedStatement ps = connection.prepareStatement(sql)) {
+            int p = 1;
+            if (!locksHeld) {
+                ps.setString(p++, idsJson);
+                ps.setDate(p++, sqlDate);
+            }
+            ps.setString(p++, idsJson);
+            ps.setDate(p, sqlDate);
 
             // RS 1: home schools
-            boolean hasRs = advanceToNextResultSet(ps, ps.execute());
-            if (hasRs) {
+            if (advanceToNextResultSet(ps, ps.execute())) {
                 try (ResultSet rs = ps.getResultSet()) {
                     while (rs.next()) {
                         homeSchools.putIfAbsent(rs.getLong("student_id"), rs.getLong("home_school_id"));
@@ -402,10 +454,13 @@ public class DailyAttendanceRollupService {
                         long sectionId = rs.getLong("section_id");
                         int mp = rs.getInt("minutes_present");
                         int minutesPresentOrNeg = rs.wasNull() ? -1 : mp;
+                        int mpos = rs.getInt("minutes_possible");
+                        int minutesPossibleOrNeg = rs.wasNull() ? -1 : mpos;
                         marksByStudent
                                 .computeIfAbsent(studentId, k -> new HashMap<>())
                                 .put(sectionId, new PeriodMark(
                                         minutesPresentOrNeg,
+                                        minutesPossibleOrNeg,
                                         rs.getBoolean("counts_as_present"),
                                         rs.getString("category")));
                     }
@@ -442,16 +497,25 @@ public class DailyAttendanceRollupService {
             }
         }
 
+        AttendanceSettings.Thresholds thresholds = settings.currentThresholds();
         List<RollupRowJson> rows = new ArrayList<>(homeSchools.size());
         for (Map.Entry<Long, Long> entry : homeSchools.entrySet()) {
             long studentId = entry.getKey();
-            long homeSchoolId = entry.getValue();
-            List<ScheduledSlot> slots = slotsByStudent.getOrDefault(studentId, List.of());
-            Map<Long, PeriodMark> studentMarks = marksByStudent.getOrDefault(studentId, Map.of());
-            rows.add(computeRow(studentId, homeSchoolId, slots, studentMarks));
+            RollupRowJson row = computeRow(
+                    studentId,
+                    entry.getValue(),
+                    slotsByStudent.getOrDefault(studentId, List.of()),
+                    marksByStudent.getOrDefault(studentId, Map.of()),
+                    thresholds);
+            if (row != null) {
+                rows.add(row);
+            }
+        }
+        if (rows.isEmpty()) {
+            return 0;
         }
 
-        // Trip 2: Single set-based MERGE into dbo.daily_attendances.
+        // Trip 2: Single set-based MERGE into dbo.daily_attendances, rows in student-id order.
         String rowsJson = AttendanceDb.JSON.writeValueAsString(rows);
         try (PreparedStatement ps = connection.prepareStatement(MERGE_DAILY_ATTENDANCES)) {
             ps.setString(1, rowsJson);
@@ -473,66 +537,83 @@ public class DailyAttendanceRollupService {
         return true;
     }
 
-    private static RollupRowJson computeRow(
+    /**
+     * The day's row for one student, or {@code null} when no period has a mark yet. The ratio is present minutes over
+     * recorded minutes; {@code minutesScheduled} is every scheduled minute plus any recorded period outside them.
+     */
+    static RollupRowJson computeRow(
             long studentId,
             long homeSchoolId,
             List<ScheduledSlot> slots,
-            Map<Long, PeriodMark> marks) {
+            Map<Long, PeriodMark> marks,
+            AttendanceSettings.Thresholds thresholds) {
         int minutesScheduled = 0;
+        int minutesRecorded = 0;
         int minutesPresent = 0;
         int absentMarkCount = 0;
         int excusedAbsentMarkCount = 0;
-        int unmarkedCount = 0;
+        Set<Long> slotSections = new HashSet<>();
 
         for (ScheduledSlot slot : slots) {
+            if (!slotSections.add(slot.sectionId())) {
+                continue;
+            }
             minutesScheduled += slot.minutes();
             PeriodMark mark = marks.get(slot.sectionId());
-            if (mark == null) {
-                unmarkedCount++;
-            } else if (mark.countsAsPresent()) {
-                int present = mark.minutesPresentOrNegative() >= 0
-                        ? Math.min(mark.minutesPresentOrNegative(), slot.minutes())
-                        : slot.minutes();
-                minutesPresent += Math.max(0, present);
-            } else {
-                absentMarkCount++;
-                if ("absent_excused".equals(mark.category())) {
-                    excusedAbsentMarkCount++;
-                }
+            if (mark != null) {
+                minutesRecorded += slot.minutes();
+                int[] tally = tally(mark, slot.minutes());
+                minutesPresent += tally[0];
+                absentMarkCount += tally[1];
+                excusedAbsentMarkCount += tally[2];
             }
         }
-
-        if (minutesScheduled <= 0) {
-            return new RollupRowJson(
-                    studentId,
-                    homeSchoolId,
-                    "not_in_session",
-                    0,
-                    0,
-                    BigDecimal.ZERO.setScale(4, RoundingMode.HALF_UP));
+        // l24 unions recorded periods into the day: a mark on a section the calendar leaves out today still counts.
+        for (Long sectionId : new TreeSet<>(marks.keySet())) {
+            if (slotSections.contains(sectionId)) {
+                continue;
+            }
+            PeriodMark mark = marks.get(sectionId);
+            int minutes = mark.minutesPossibleOrNegative() > 0 ? mark.minutesPossibleOrNegative() : DEFAULT_PERIOD_MINUTES;
+            minutesScheduled += minutes;
+            minutesRecorded += minutes;
+            int[] tally = tally(mark, minutes);
+            minutesPresent += tally[0];
+            absentMarkCount += tally[1];
+            excusedAbsentMarkCount += tally[2];
         }
 
-        int clampedPresent = Math.min(minutesPresent, minutesScheduled);
+        if (minutesRecorded <= 0) {
+            return null;
+        }
+
+        int clampedPresent = Math.min(minutesPresent, minutesRecorded);
         BigDecimal ratio = BigDecimal.valueOf(clampedPresent)
-                .divide(BigDecimal.valueOf(minutesScheduled), 4, RoundingMode.HALF_UP);
-        if (ratio.compareTo(BigDecimal.ONE) > 0) {
-            ratio = BigDecimal.ONE.setScale(4, RoundingMode.HALF_UP);
-        } else if (ratio.compareTo(BigDecimal.ZERO) < 0) {
-            ratio = BigDecimal.ZERO.setScale(4, RoundingMode.HALF_UP);
-        }
+                .divide(BigDecimal.valueOf(minutesRecorded), 4, RoundingMode.HALF_UP);
 
         String status;
-        if (ratio.compareTo(PRESENT_THRESHOLD) >= 0) {
+        if (ratio.compareTo(thresholds.present()) >= 0) {
             status = "present";
-        } else if (ratio.compareTo(HALF_DAY_THRESHOLD) >= 0) {
+        } else if (ratio.compareTo(thresholds.halfDay()) >= 0) {
             status = "half_day_present";
-        } else if (absentMarkCount > 0 && absentMarkCount == excusedAbsentMarkCount && unmarkedCount == 0) {
+        } else if (absentMarkCount > 0 && absentMarkCount == excusedAbsentMarkCount) {
             status = "absent_excused";
         } else {
             status = "absent_unexcused";
         }
 
         return new RollupRowJson(studentId, homeSchoolId, status, clampedPresent, minutesScheduled, ratio);
+    }
+
+    /** {present minutes, 1 if an absent mark, 1 if an excused absent mark}. */
+    private static int[] tally(PeriodMark mark, int periodMinutes) {
+        if (mark.countsAsPresent()) {
+            int present = mark.minutesPresentOrNegative() >= 0
+                    ? Math.min(mark.minutesPresentOrNegative(), periodMinutes)
+                    : periodMinutes;
+            return new int[] {Math.max(0, present), 0, 0};
+        }
+        return new int[] {0, 1, "absent_excused".equals(mark.category()) ? 1 : 0};
     }
 
     /**

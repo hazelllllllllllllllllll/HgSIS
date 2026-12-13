@@ -18,13 +18,15 @@ import javax.sql.DataSource;
  * 8 a.m. fast batched class attendance submission service ({@code <= 100 ms} budget for a 35-student section).
  *
  * <p>Executes inside ONE transaction under {@link org.hydrogen.db.audit.ActorContextConnection} with zero
- * per-student SQL round-trips (4 total batched SQL trips across read, write, and daily rollup):
+ * per-student SQL round-trips (4 batched SQL trips across read, write, and daily rollup):
  * <ol>
  *   <li>Single multi-resultset read for section + rotation/calendar day, active attendance codes, and active
  *       roster joined with existing {@code dbo.attendance_records}.</li>
- *   <li>Single combined write batch executing set-based {@code MERGE dbo.attendance_records} (skipping any
- *       {@code clerk_locked = 1} row) plus {@code MERGE dbo.attendance_submissions}.</li>
- *   <li>Batched {@link DailyAttendanceRollupService#recomputeInTransaction} pass in the same transaction.</li>
+ *   <li>Single combined write batch: takes every roster student's attendance-day lock in student-id order, runs the
+ *       set-based {@code MERGE dbo.attendance_records} (skipping any {@code clerk_locked = 1} row), reads back how many
+ *       marks were accepted and which students the desk has locked, and upserts {@code dbo.attendance_submissions}.</li>
+ *   <li>Batched {@link DailyAttendanceRollupService#recomputeInTransaction} pass in the same transaction, under the
+ *       locks already held.</li>
  * </ol>
  */
 public class TakeClassAttendanceService {
@@ -84,7 +86,7 @@ public class TakeClassAttendanceService {
             boolean inSession,
             String notInSessionReason) {}
 
-    private record RosterExisting(long studentId, boolean clerkLocked, String existingComment) {}
+    private record RosterExisting(long studentId, boolean clerkLocked, Long existingCodeId, String existingComment) {}
 
     private record UpsertMarkJson(
             long studentId,
@@ -140,6 +142,7 @@ public class TakeClassAttendanceService {
 
             SELECT ss.student_id,
                    ISNULL(ar.clerk_locked, 0) AS clerk_locked,
+                   ar.attendance_code_id AS existing_code_id,
                    ar.comment AS existing_comment
             FROM dbo.student_schedules ss
             LEFT JOIN dbo.attendance_records ar
@@ -153,12 +156,18 @@ public class TakeClassAttendanceService {
             ORDER BY ss.student_id;
             """;
 
-    private static final String BATCH_WRITE_MARKS_AND_SUBMISSION = """
-            SET NOCOUNT ON;
+    /**
+     * Parameters: (lock prelude) roster ids JSON, date; then marks JSON, section, date, school, actor, section,
+     * school, date, actor; roster ids JSON, section, date; submission section, date, actor, count, actor, count;
+     * section, date.
+     */
+    private static final String BATCH_WRITE_MARKS_AND_SUBMISSION = "SET NOCOUNT ON;\n" + AttendanceDb.LOCK_STUDENT_DAYS + """
+            DECLARE @marks NVARCHAR(MAX) = ?, @section_id BIGINT = ?, @day DATE = ?, @school_id BIGINT = ?,
+                    @actor BIGINT = ?;
             MERGE dbo.attendance_records WITH (HOLDLOCK) AS target
             USING (
                 SELECT student_id, attendance_code_id, minutes_present, minutes_possible, comment
-                FROM OPENJSON(?) WITH (
+                FROM OPENJSON(@marks) WITH (
                     student_id BIGINT '$.studentId',
                     attendance_code_id BIGINT '$.attendanceCodeId',
                     minutes_present INT '$.minutesPresent',
@@ -167,8 +176,8 @@ public class TakeClassAttendanceService {
                 )
             ) AS src
                ON target.student_id = src.student_id
-              AND target.section_id = ?
-              AND target.attendance_date = ?
+              AND target.section_id = @section_id
+              AND target.attendance_date = @day
             WHEN MATCHED AND target.clerk_locked = 0
                          AND (target.attendance_code_id <> src.attendance_code_id
                            OR ISNULL(target.minutes_present, -1) <> src.minutes_present
@@ -176,55 +185,52 @@ public class TakeClassAttendanceService {
                            OR ISNULL(target.comment, N'') <> ISNULL(src.comment, N'')
                            OR target.source <> N'teacher') THEN
                 UPDATE SET
-                    school_id = ?,
+                    school_id = @school_id,
                     attendance_code_id = src.attendance_code_id,
                     minutes_present = src.minutes_present,
                     minutes_possible = src.minutes_possible,
                     comment = src.comment,
                     source = N'teacher',
-                    recorded_by_user_id = ?,
+                    recorded_by_user_id = @actor,
                     recorded_at = SYSUTCDATETIME(),
                     updated_at = SYSUTCDATETIME()
             WHEN NOT MATCHED THEN
                 INSERT (student_id, section_id, school_id, attendance_date, attendance_code_id,
                         minutes_present, minutes_possible, comment, source, recorded_by_user_id,
                         recorded_at, clerk_locked, locked_by_user_id, locked_at, created_at, updated_at)
-                VALUES (src.student_id, ?, ?, ?, src.attendance_code_id,
-                        src.minutes_present, src.minutes_possible, src.comment, N'teacher', ?,
+                VALUES (src.student_id, @section_id, @school_id, @day, src.attendance_code_id,
+                        src.minutes_present, src.minutes_possible, src.comment, N'teacher', @actor,
                         SYSUTCDATETIME(), 0, NULL, NULL, SYSUTCDATETIME(), SYSUTCDATETIME());
 
+            -- What the write actually did: marks now standing as the teacher's (inserted, updated or already equal),
+            -- and every roster student whose row the desk holds locked at write time.
+            SELECT COUNT(*) AS saved
+            FROM OPENJSON(@marks) WITH (student_id BIGINT '$.studentId') AS src
+            JOIN dbo.attendance_records ar
+              ON ar.student_id = src.student_id AND ar.section_id = @section_id AND ar.attendance_date = @day
+            WHERE ar.clerk_locked = 0;
+
+            SELECT ar.student_id
+            FROM OPENJSON(@lock_ids) WITH (student_id BIGINT '$') AS r
+            JOIN dbo.attendance_records ar
+              ON ar.student_id = r.student_id AND ar.section_id = @section_id AND ar.attendance_date = @day
+            WHERE ar.clerk_locked = 1
+            ORDER BY ar.student_id;
+
             MERGE dbo.attendance_submissions WITH (HOLDLOCK) AS target
-            USING (SELECT ? AS section_id, ? AS attendance_date) AS src
+            USING (SELECT @section_id AS section_id, @day AS attendance_date) AS src
                ON target.section_id = src.section_id
               AND target.attendance_date = src.attendance_date
             WHEN MATCHED THEN
                 UPDATE SET
-                    submitted_by_user_id = ?,
+                    submitted_by_user_id = @actor,
                     submitted_at = SYSUTCDATETIME(),
                     student_count = ?
             WHEN NOT MATCHED THEN
                 INSERT (section_id, attendance_date, submitted_by_user_id, submitted_at, student_count)
-                VALUES (src.section_id, src.attendance_date, ?, SYSUTCDATETIME(), ?);
+                VALUES (src.section_id, src.attendance_date, @actor, SYSUTCDATETIME(), ?);
 
-            SELECT id FROM dbo.attendance_submissions WHERE section_id = ? AND attendance_date = ?;
-            """;
-
-    private static final String MERGE_SUBMISSION_ONLY = """
-            SET NOCOUNT ON;
-            MERGE dbo.attendance_submissions WITH (HOLDLOCK) AS target
-            USING (SELECT ? AS section_id, ? AS attendance_date) AS src
-               ON target.section_id = src.section_id
-              AND target.attendance_date = src.attendance_date
-            WHEN MATCHED THEN
-                UPDATE SET
-                    submitted_by_user_id = ?,
-                    submitted_at = SYSUTCDATETIME(),
-                    student_count = ?
-            WHEN NOT MATCHED THEN
-                INSERT (section_id, attendance_date, submitted_by_user_id, submitted_at, student_count)
-                VALUES (src.section_id, src.attendance_date, ?, SYSUTCDATETIME(), ?);
-
-            SELECT id FROM dbo.attendance_submissions WHERE section_id = ? AND attendance_date = ?;
+            SELECT id FROM dbo.attendance_submissions WHERE section_id = @section_id AND attendance_date = @day;
             """;
 
     private final AttendanceCodeRepository codeRepository;
@@ -240,10 +246,10 @@ public class TakeClassAttendanceService {
     /**
      * Submits teacher attendance for {@code sectionId} on {@code attendanceDate}.
      *
-     * <p>Restricts codes strictly to {@code teacher_selectable = 1}, never overwrites any
-     * {@code clerk_locked = 1} row, defaults omitted active roster students to the default Present code,
-     * upserts {@code dbo.attendance_submissions}, and recomputes {@code dbo.daily_attendances} in the same
-     * transaction.
+     * <p>Restricts codes strictly to {@code teacher_selectable = 1}, never overwrites any {@code clerk_locked = 1}
+     * row, defaults only students who have NO mark yet to the default Present code, keeps any existing mark the
+     * teacher did not change (including a desk-only code the desk set without locking), upserts
+     * {@code dbo.attendance_submissions}, and recomputes {@code dbo.daily_attendances} in the same transaction.
      */
     public SubmitResult submitSectionAttendance(
             DataSource ds,
@@ -272,6 +278,7 @@ public class TakeClassAttendanceService {
         // Trip 1: Load section context, active attendance codes, and roster + existing marks in ONE round-trip.
         SectionInfo section = null;
         Map<String, AttendanceCode> activeCodes = new LinkedHashMap<>();
+        Map<Long, AttendanceCode> codesById = new LinkedHashMap<>();
         List<RosterExisting> roster = new ArrayList<>();
 
         try (PreparedStatement ps = connection.prepareStatement(BATCH_READ_SECTION_CODES_ROSTER)) {
@@ -308,6 +315,7 @@ public class TakeClassAttendanceService {
                                 rs.getInt("sort_order"),
                                 rs.getBoolean("active"));
                         activeCodes.put(c.code().toUpperCase(Locale.ROOT), c);
+                        codesById.put(c.id(), c);
                     }
                 }
             }
@@ -315,9 +323,12 @@ public class TakeClassAttendanceService {
             if (DailyAttendanceRollupService.advanceToNextResultSet(ps, ps.getMoreResults())) {
                 try (ResultSet rs = ps.getResultSet()) {
                     while (rs.next()) {
+                        long codeId = rs.getLong("existing_code_id");
+                        Long existingCodeId = rs.wasNull() ? null : codeId;
                         roster.add(new RosterExisting(
                                 rs.getLong("student_id"),
                                 rs.getBoolean("clerk_locked"),
+                                existingCodeId,
                                 rs.getString("existing_comment")));
                     }
                 }
@@ -347,20 +358,23 @@ public class TakeClassAttendanceService {
 
         List<Long> rosterStudentIds = new ArrayList<>(roster.size());
         List<UpsertMarkJson> toUpsert = new ArrayList<>(roster.size());
-        List<Long> skippedLockedIds = new ArrayList<>();
         int minutesPossible = section.instructionalMinutes();
 
         for (RosterExisting r : roster) {
             rosterStudentIds.add(r.studentId());
             if (r.clerkLocked()) {
-                skippedLockedIds.add(r.studentId());
                 continue;
             }
             MarkInput input = inputs.get(r.studentId());
+            boolean noInput = input == null || AttendanceDb.clean(input.code()) == null;
+            if (noInput && r.existingCodeId() != null) {
+                // Already marked and not touched this time: keep it, whoever set it.
+                continue;
+            }
             AttendanceCode resolvedCode;
             Integer requestedMinutes = null;
             String comment;
-            if (input == null || AttendanceDb.clean(input.code()) == null) {
+            if (noInput) {
                 resolvedCode = defaultPresent;
                 comment = r.existingComment();
             } else {
@@ -368,6 +382,11 @@ public class TakeClassAttendanceService {
                 resolvedCode = activeCodes.get(normalized);
                 if (resolvedCode == null) {
                     return SubmitResult.failure("Unknown or inactive attendance code: " + normalized + ".");
+                }
+                if (r.existingCodeId() != null && r.existingCodeId() == resolvedCode.id()
+                        && !resolvedCode.teacherSelectable()) {
+                    // The desk's own code sent back unchanged (a stale form): the teacher did not change it.
+                    continue;
                 }
                 if (!resolvedCode.teacherSelectable()) {
                     return SubmitResult.failure(
@@ -394,67 +413,57 @@ public class TakeClassAttendanceService {
                     comment));
         }
 
-        // Trip 2: Combined write batch (marks MERGE + submission MERGE + submission id).
+        // Trip 2: locks + marks MERGE + accepted/locked read-back + submission MERGE + submission id.
+        String rosterJson = AttendanceDb.sortedIdsJson(rosterStudentIds);
+        toUpsert.sort((a, b) -> Long.compare(a.studentId(), b.studentId()));
+        String marksJson = AttendanceDb.JSON.writeValueAsString(toUpsert);
+        int saved = 0;
+        List<Long> lockedIds = new ArrayList<>();
         Long submissionId = null;
-        if (!toUpsert.isEmpty()) {
-            String marksJson = AttendanceDb.JSON.writeValueAsString(toUpsert);
-            try (PreparedStatement ps = connection.prepareStatement(BATCH_WRITE_MARKS_AND_SUBMISSION)) {
-                ps.setString(1, marksJson);
-                ps.setLong(2, sectionId);
-                ps.setDate(3, sqlDate);
-                ps.setLong(4, section.takenAtSchoolId());
-                ps.setLong(5, actorUserId);
-                ps.setLong(6, sectionId);
-                ps.setLong(7, section.takenAtSchoolId());
-                ps.setDate(8, sqlDate);
-                ps.setLong(9, actorUserId);
-                ps.setLong(10, sectionId);
-                ps.setDate(11, sqlDate);
-                ps.setLong(12, actorUserId);
-                ps.setInt(13, roster.size());
-                ps.setLong(14, actorUserId);
-                ps.setInt(15, roster.size());
-                ps.setLong(16, sectionId);
-                ps.setDate(17, sqlDate);
-                if (DailyAttendanceRollupService.advanceToNextResultSet(ps, ps.execute())) {
-                    try (ResultSet rs = ps.getResultSet()) {
-                        if (rs.next()) {
-                            submissionId = rs.getLong(1);
-                        }
+        try (PreparedStatement ps = connection.prepareStatement(BATCH_WRITE_MARKS_AND_SUBMISSION)) {
+            int p = 1;
+            ps.setString(p++, rosterJson);
+            ps.setDate(p++, sqlDate);
+            ps.setString(p++, marksJson);
+            ps.setLong(p++, sectionId);
+            ps.setDate(p++, sqlDate);
+            ps.setLong(p++, section.takenAtSchoolId());
+            ps.setLong(p++, actorUserId);
+            ps.setInt(p++, roster.size());
+            ps.setInt(p, roster.size());
+            boolean hasResult = ps.execute();
+            // RS 1: accepted marks
+            if (DailyAttendanceRollupService.advanceToNextResultSet(ps, hasResult)) {
+                try (ResultSet rs = ps.getResultSet()) {
+                    if (rs.next()) {
+                        saved = rs.getInt(1);
                     }
                 }
             }
-        } else {
-            try (PreparedStatement ps = connection.prepareStatement(MERGE_SUBMISSION_ONLY)) {
-                ps.setLong(1, sectionId);
-                ps.setDate(2, sqlDate);
-                ps.setLong(3, actorUserId);
-                ps.setInt(4, roster.size());
-                ps.setLong(5, actorUserId);
-                ps.setInt(6, roster.size());
-                ps.setLong(7, sectionId);
-                ps.setDate(8, sqlDate);
-                if (DailyAttendanceRollupService.advanceToNextResultSet(ps, ps.execute())) {
-                    try (ResultSet rs = ps.getResultSet()) {
-                        if (rs.next()) {
-                            submissionId = rs.getLong(1);
-                        }
+            // RS 2: locked students
+            if (DailyAttendanceRollupService.advanceToNextResultSet(ps, ps.getMoreResults())) {
+                try (ResultSet rs = ps.getResultSet()) {
+                    while (rs.next()) {
+                        lockedIds.add(rs.getLong(1));
+                    }
+                }
+            }
+            // RS 3: submission id
+            if (DailyAttendanceRollupService.advanceToNextResultSet(ps, ps.getMoreResults())) {
+                try (ResultSet rs = ps.getResultSet()) {
+                    if (rs.next()) {
+                        submissionId = rs.getLong(1);
                     }
                 }
             }
         }
 
-        // Trips 3-4: Recompute daily rollups for all roster students in 2 batched round-trips.
+        // Trips 3-4: Recompute daily rollups for all roster students in 2 batched round-trips (locks already held).
         if (!rosterStudentIds.isEmpty()) {
-            rollupService.recomputeInTransaction(connection, attendanceDate, rosterStudentIds);
+            rollupService.recomputeInTransaction(connection, attendanceDate, rosterStudentIds, true);
         }
 
-        return SubmitResult.success(
-                toUpsert.size(),
-                skippedLockedIds.size(),
-                roster.size(),
-                skippedLockedIds,
-                submissionId);
+        return SubmitResult.success(saved, lockedIds.size(), roster.size(), lockedIds, submissionId);
     }
 
     private static SectionInfo mapSectionInfo(ResultSet rs, LocalDate attendanceDate) throws SQLException {

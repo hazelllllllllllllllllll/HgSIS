@@ -20,16 +20,20 @@ import org.testcontainers.mssqlserver.MSSQLServerContainer;
  */
 final class AttendanceTestDb implements AutoCloseable {
 
-    private static final MSSQLServerContainer SQL_SERVER =
-            new MSSQLServerContainer("mcr.microsoft.com/mssql/server:2022-latest")
-                    .withStartupTimeout(java.time.Duration.ofMinutes(5))
-                    .withConnectTimeoutSeconds(300);
+    /**
+     * The same definition as main's {@code SharedSqlServer} fixture (not on this branch yet): with
+     * {@code testcontainers.reuse.enable=true} every module and build reuses one warm container. Never stopped here.
+     */
+    static final MSSQLServerContainer SQL_SERVER =
+            new MSSQLServerContainer("mcr.microsoft.com/mssql/server:2022-latest").acceptLicense().withReuse(true);
     private static final AtomicInteger DATABASES = new AtomicInteger();
+    private static final String RUN = String.format("%08x", new java.security.SecureRandom().nextInt());
 
     static {
         SQL_SERVER.start();
     }
 
+    private String database;
     final HikariDataSource ds;
     final long districtId;
     final long homeSchoolId;
@@ -86,7 +90,8 @@ final class AttendanceTestDb implements AutoCloseable {
     }
 
     static AttendanceTestDb create() throws SQLException {
-        String database = "att_" + DATABASES.incrementAndGet();
+        // The container outlives this run, so names are unique per run and dropped in close().
+        String database = "att_" + RUN + "_" + DATABASES.incrementAndGet();
         try (Connection connection = DriverManager.getConnection(
                         SQL_SERVER.getJdbcUrl(), SQL_SERVER.getUsername(), SQL_SERVER.getPassword());
                 Statement statement = connection.createStatement()) {
@@ -134,10 +139,12 @@ final class AttendanceTestDb implements AutoCloseable {
         long p2 = createPeriod(jdbc, bellHome, 2, "P2", "Period 2", LocalTime.of(9, 0), LocalTime.of(9, 50), 50, 20);
         long pBlock = createPeriod(jdbc, bellHost, 3, "CTE-PM", "Afternoon CTE Block", LocalTime.of(12, 0), LocalTime.of(14, 30), 150, 30);
 
-        return new AttendanceTestDb(
+        AttendanceTestDb created = new AttendanceTestDb(
                 ds, districtId, homeSchool, hostSchool, otherSchool, year, term,
                 admin, homeClerk, hostClerk, teacher, otherTeacher,
                 bellHome, bellHost, p1, p2, pBlock);
+        created.database = database;
+        return created;
     }
 
     JdbcClient jdbc() {
@@ -235,6 +242,60 @@ final class AttendanceTestDb implements AutoCloseable {
                 .update();
     }
 
+    /** Another period on the home school's regular bell schedule. */
+    long createHomePeriod(int num, String code, LocalTime start, LocalTime end, int minutes, int sortOrder) {
+        return createPeriod(jdbc(), bellScheduleHome, num, code, "Period " + code, start, end, minutes, sortOrder);
+    }
+
+    /** Ends the student's open primary enrollment on {@code lastDay} and opens one at {@code newSchool} the next day. */
+    void transferStudent(long studentId, long newSchool, LocalDate lastDay) {
+        jdbc().sql("UPDATE dbo.enrollments SET end_date = ?, status = N'withdrawn' WHERE student_id = ? AND end_date IS NULL")
+                .params(AttendanceDb.date(lastDay), studentId)
+                .update();
+        jdbc().sql("""
+                        INSERT INTO dbo.enrollments (student_id, school_id, school_year_id, grade_level, is_primary,
+                                                     enrollment_role, fte, start_date, status)
+                        VALUES (?, ?, ?, N'10', 1, N'home', 1.00, ?, N'active')
+                        """)
+                .params(studentId, newSchool, schoolYearId, AttendanceDb.date(lastDay.plusDays(1)))
+                .update();
+        jdbc().sql("UPDATE dbo.students SET school_id = ? WHERE id = ?").params(newSchool, studentId).update();
+    }
+
+    /** A user with the given built-in role at {@code schoolId} (null: district-wide). */
+    long createUser(String email, String name, String roleKey, Long schoolId) {
+        long id = insert(jdbc(), "INSERT INTO dbo.users (email, display_name) VALUES (N'" + email + "', N'" + name + "')");
+        assignRole(jdbc(), id, roleKey, schoolId);
+        return id;
+    }
+
+    void endSchedule(long studentId, long sectionId, LocalDate endDate) {
+        jdbc().sql("UPDATE dbo.student_schedules SET end_date = ? WHERE student_id = ? AND section_id = ?")
+                .params(AttendanceDb.date(endDate), studentId, sectionId)
+                .update();
+    }
+
+    String markOf(long studentId, long sectionId, LocalDate date) {
+        return jdbc().sql("""
+                        SELECT CONCAT(ac.code COLLATE DATABASE_DEFAULT, N'|', ar.source COLLATE DATABASE_DEFAULT, N'|',
+                                      CAST(ar.clerk_locked AS NVARCHAR(1)))
+                        FROM dbo.attendance_records ar
+                        JOIN dbo.attendance_codes ac ON ac.id = ar.attendance_code_id
+                        WHERE ar.student_id = ? AND ar.section_id = ? AND ar.attendance_date = ?
+                        """)
+                .params(studentId, sectionId, AttendanceDb.date(date))
+                .query(String.class)
+                .optional()
+                .orElse(null);
+    }
+
+    /** Settings on a clock frozen at {@code date} {@code time} in America/Detroit. */
+    static AttendanceSettings settingsAt(LocalDate date, LocalTime time) {
+        java.time.ZoneId zone = AttendanceSettings.DEFAULT_ZONE;
+        return AttendanceSettings.defaults().withClock(
+                java.time.Clock.fixed(date.atTime(time).atZone(zone).toInstant(), zone));
+    }
+
     private static long createPeriod(
             JdbcClient jdbc, long scheduleId, int num, String code, String name,
             LocalTime start, LocalTime end, int minutes, int sortOrder) {
@@ -272,5 +333,13 @@ final class AttendanceTestDb implements AutoCloseable {
     @Override
     public void close() {
         ds.close();
+        try (Connection connection = DriverManager.getConnection(
+                        SQL_SERVER.getJdbcUrl(), SQL_SERVER.getUsername(), SQL_SERVER.getPassword());
+                Statement statement = connection.createStatement()) {
+            statement.execute("ALTER DATABASE [" + database + "] SET SINGLE_USER WITH ROLLBACK IMMEDIATE");
+            statement.execute("DROP DATABASE IF EXISTS [" + database + "]");
+        } catch (SQLException e) {
+            System.err.println("Could not drop test database " + database + ": " + e.getMessage());
+        }
     }
 }
