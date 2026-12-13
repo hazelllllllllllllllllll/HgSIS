@@ -15,11 +15,10 @@ import java.util.Set;
 import org.hydrogen.core.tenant.TenantDescriptor;
 import org.hydrogen.db.migration.HydrogenMigrator;
 import org.hydrogen.db.query.SisQueryRunner.SisQueryException;
+import org.hydrogen.db.test.SharedSqlServer;
+import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
-import org.testcontainers.mssqlserver.MSSQLServerContainer;
 
 /**
  * Proves that a production install does not need to run the application as a database owner.
@@ -29,11 +28,10 @@ import org.testcontainers.mssqlserver.MSSQLServerContainer;
  * {@code sysadmin} nor {@code db_owner}. {@link SisQueryRunner} must still work through it, and
  * {@code sis_query} must still be refused the base tables and unable to rewrite its session context.
  */
-@Testcontainers
 class LeastPrivilegeRuntimeLoginTest {
 
-    private static final String DATABASE = "district_least_privilege";
-    private static final String RUNTIME_LOGIN = "hydrogen_runtime";
+    private static String database;
+    private static String runtimeLogin;
     private static final String RUNTIME_PASSWORD = "Rt!Least-Priv-9x";
 
     private static final int PERMISSION_DENIED = 229;
@@ -42,26 +40,20 @@ class LeastPrivilegeRuntimeLoginTest {
     private static final Duration TIMEOUT = Duration.ofSeconds(30);
     private static final SisQueryRunner RUNNER = new SisQueryRunner();
 
-    @Container
-    static final MSSQLServerContainer SQL_SERVER =
-            new MSSQLServerContainer("mcr.microsoft.com/mssql/server:2022-latest");
-
     @BeforeAll
     static void migrateAsOwnerThenProvisionTheRuntimeLogin() throws SQLException {
-        try (Connection connection = admin("master");
-                Statement sql = connection.createStatement()) {
-            sql.execute("CREATE DATABASE " + DATABASE);
-        }
+        database = SharedSqlServer.createDatabase("district_least_priv");
+        runtimeLogin = SharedSqlServer.uniqueIdentifier("hydrogen_runtime");
         // The migrations are run by the owner, as the installer would run them; the runtime login never is.
-        new HydrogenMigrator().migrateAllDistricts(List.of(descriptor(SQL_SERVER.getUsername(), SQL_SERVER.getPassword())), 1);
+        new HydrogenMigrator().migrateAllDistricts(List.of(descriptor(SharedSqlServer.username(), SharedSqlServer.password())), 1);
 
-        try (Connection connection = admin(DATABASE);
+        try (Connection connection = admin(database);
                 Statement sql = connection.createStatement()) {
-            sql.execute("CREATE LOGIN " + RUNTIME_LOGIN + " WITH PASSWORD = '" + RUNTIME_PASSWORD + "', CHECK_POLICY = OFF");
-            sql.execute("CREATE USER " + RUNTIME_LOGIN + " FOR LOGIN " + RUNTIME_LOGIN);
-            sql.execute("ALTER ROLE db_datareader ADD MEMBER " + RUNTIME_LOGIN);
-            sql.execute("ALTER ROLE db_datawriter ADD MEMBER " + RUNTIME_LOGIN);
-            sql.execute("GRANT IMPERSONATE ON USER::sis_query TO " + RUNTIME_LOGIN);
+            sql.execute("CREATE LOGIN " + runtimeLogin + " WITH PASSWORD = '" + RUNTIME_PASSWORD + "', CHECK_POLICY = OFF");
+            sql.execute("CREATE USER " + runtimeLogin + " FOR LOGIN " + runtimeLogin);
+            sql.execute("ALTER ROLE db_datareader ADD MEMBER " + runtimeLogin);
+            sql.execute("ALTER ROLE db_datawriter ADD MEMBER " + runtimeLogin);
+            sql.execute("GRANT IMPERSONATE ON USER::sis_query TO " + runtimeLogin);
 
             sql.execute("INSERT INTO dbo.districts (slug, name) VALUES (N'least-privilege', N'Least Privilege')");
             sql.execute("SET IDENTITY_INSERT dbo.schools ON");
@@ -74,6 +66,12 @@ class LeastPrivilegeRuntimeLoginTest {
             sql.execute("INSERT INTO dbo.students (school_id, sis_id, first_name, last_name) VALUES "
                     + "(1, N'LP-1', N'Lena', N'North'), (1, N'LP-2', N'Leo', N'North')");
         }
+    }
+
+    @AfterAll
+    static void cleanup() {
+        SharedSqlServer.dropDatabaseQuietly(database);
+        SharedSqlServer.dropLoginQuietly(runtimeLogin);
     }
 
     @Test
@@ -125,7 +123,7 @@ class LeastPrivilegeRuntimeLoginTest {
     }
 
     private static TenantDescriptor tenant() {
-        return descriptor(RUNTIME_LOGIN, RUNTIME_PASSWORD);
+        return descriptor(runtimeLogin, RUNTIME_PASSWORD);
     }
 
     private static TenantDescriptor descriptor(String username, String password) {
@@ -134,19 +132,18 @@ class LeastPrivilegeRuntimeLoginTest {
     }
 
     private static Connection runtime() throws SQLException {
-        return DriverManager.getConnection(jdbcUrl(), RUNTIME_LOGIN, RUNTIME_PASSWORD);
+        return DriverManager.getConnection(jdbcUrl(), runtimeLogin, RUNTIME_PASSWORD);
     }
 
-    private static Connection admin(String database) throws SQLException {
-        return DriverManager.getConnection(jdbcUrl(database), SQL_SERVER.getUsername(), SQL_SERVER.getPassword());
+    private static Connection admin(String db) throws SQLException {
+        return DriverManager.getConnection(jdbcUrl(db), SharedSqlServer.username(), SharedSqlServer.password());
     }
 
     private static String jdbcUrl() {
-        return jdbcUrl(DATABASE);
+        return jdbcUrl(database);
     }
 
-    private static String jdbcUrl(String database) {
-        return "jdbc:sqlserver://" + SQL_SERVER.getHost() + ":" + SQL_SERVER.getMappedPort(1433)
-                + ";databaseName=" + database + ";encrypt=true;trustServerCertificate=true";
+    private static String jdbcUrl(String db) {
+        return SharedSqlServer.jdbcUrl(db);
     }
 }

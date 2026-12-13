@@ -4,25 +4,20 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.LocalDate;
 import javax.sql.DataSource;
+import org.hydrogen.db.test.SharedSqlServer;
+import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.simple.JdbcClient;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
-import org.testcontainers.mssqlserver.MSSQLServerContainer;
 
 /**
  * What {@link StudentScopeService} does as rows change, on a real SQL Server 2022. The fixed matrix of
  * roles against students lives in the golden vectors; this class checks the moving parts: an enrollment
  * that ends, an assignment that ends, a student who does not exist, and the empty cases.
  */
-@Testcontainers
 class StudentScopeServiceTest {
 
-    @Container
-    static final MSSQLServerContainer SQL_SERVER =
-            new MSSQLServerContainer("mcr.microsoft.com/mssql/server:2022-latest");
-
+    private static String dbName;
     private static DataSource ds;
     private static JdbcClient jdbc;
     private static final StudentScopeService SCOPE = new StudentScopeService();
@@ -33,14 +28,20 @@ class StudentScopeServiceTest {
     private static int counter;
 
     @BeforeAll
-    static void migrate() throws Exception {
-        ds = RolesTestDb.createMigrated(SQL_SERVER, "scope_service");
+    static void migrate() {
+        dbName = SharedSqlServer.createDatabase("scope_service");
+        ds = RolesTestDb.migrate(dbName);
         jdbc = RolesTestDb.jdbc(ds);
         long district = RolesTestDb.insertDistrict(jdbc);
         schoolA = insert("INSERT INTO dbo.schools (district_id, name) VALUES (" + district + ", N'School A')");
         schoolB = insert("INSERT INTO dbo.schools (district_id, name) VALUES (" + district + ", N'School B')");
         year = insert("INSERT INTO dbo.school_years (name, starts_on, ends_on, is_current) "
                 + "VALUES (N'2026-27', '2026-08-24', '2027-06-11', 1)");
+    }
+
+    @AfterAll
+    static void cleanup() {
+        SharedSqlServer.dropDatabaseQuietly(dbName);
     }
 
     @Test

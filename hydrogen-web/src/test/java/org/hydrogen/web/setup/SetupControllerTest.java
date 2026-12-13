@@ -24,8 +24,10 @@ import java.util.Optional;
 import java.util.stream.Collectors;
 import org.hydrogen.core.tenant.TenantDescriptor;
 import org.hydrogen.db.tenancy.TenantRegistry;
+import org.hydrogen.db.test.SharedSqlServer;
 import org.hydrogen.web.tenancy.DistrictRoutingFilter;
 import org.hydrogen.web.tenancy.TrustedProxyMatcher;
+import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.MethodOrderer;
 import org.junit.jupiter.api.Order;
@@ -37,11 +39,9 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
+import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
-import org.testcontainers.mssqlserver.MSSQLServerContainer;
 
 /**
  * The first-run {@code /setup} wizard against the real web stack and a real SQL Server 2022 container.
@@ -54,7 +54,7 @@ import org.testcontainers.mssqlserver.MSSQLServerContainer;
  * <p>Finishing setup is permanent for the life of the shared Spring context, so the one test that does it
  * runs last (see {@link Order}).
  */
-@Testcontainers
+@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
 @SpringBootTest(
         classes = SetupControllerTest.TestApp.class,
@@ -70,9 +70,12 @@ class SetupControllerTest {
     private static final Path TOKEN_FILE = SETUP_DIR.resolve("setup-token.txt");
     private static final Path LOCK_FILE = SETUP_DIR.resolve("setup.lock");
 
-    @Container
-    static final MSSQLServerContainer SQL_SERVER =
-            new MSSQLServerContainer("mcr.microsoft.com/mssql/server:2022-latest");
+    private static String dbSingle;
+    private static String dbBad;
+    private static String dbCheck;
+    private static String dbCtl;
+    private static String dbOps;
+    private static String dbDirect;
 
     @Value("${local.server.port}")
     int port;
@@ -83,9 +86,19 @@ class SetupControllerTest {
     }
 
     @BeforeAll
-    static void createDatabases() throws SQLException {
-        for (String db : List.of("setup_single", "setup_bad", "setup_check", "setup_ctl", "setup_ops", "setup_direct")) {
-            execute("master", "CREATE DATABASE " + db);
+    static void createDatabases() {
+        dbSingle = SharedSqlServer.createDatabase("setup_single");
+        dbBad = SharedSqlServer.createDatabase("setup_bad");
+        dbCheck = SharedSqlServer.createDatabase("setup_check");
+        dbCtl = SharedSqlServer.createDatabase("setup_ctl");
+        dbOps = SharedSqlServer.createDatabase("setup_ops");
+        dbDirect = SharedSqlServer.createDatabase("setup_direct");
+    }
+
+    @AfterAll
+    static void cleanup() {
+        for (String db : List.of(dbSingle, dbBad, dbCheck, dbCtl, dbOps, dbDirect)) {
+            SharedSqlServer.dropDatabaseQuietly(db);
         }
     }
 
@@ -139,7 +152,7 @@ class SetupControllerTest {
     @Test
     @Order(10)
     void testDbWithoutATokenIs403FromLoopback() throws Exception {
-        HttpResponse<String> response = post("/setup/test-db", form(connection("setup_check")));
+        HttpResponse<String> response = post("/setup/test-db", form(connection(dbCheck)));
 
         assertThat(response.statusCode()).isEqualTo(403);
         assertThat(response.body()).doesNotContain("Connected");
@@ -149,7 +162,7 @@ class SetupControllerTest {
     @Order(11)
     void testDbWithAWrongTokenIs403() throws Exception {
         for (String wrong : List.of("", "0".repeat(64), token() + "x", token().substring(1))) {
-            Map<String, String> fields = connection("setup_check");
+            Map<String, String> fields = connection(dbCheck);
             fields.put("token", wrong);
 
             assertThat(post("/setup/test-db", form(fields)).statusCode()).as("token '%s'", wrong).isEqualTo(403);
@@ -159,12 +172,12 @@ class SetupControllerTest {
     @Test
     @Order(12)
     void initializeWithoutAValidTokenIs403AndTouchesNothing() throws Exception {
-        assertThat(post("/setup/initialize", form(withSlug(connection("setup_single")))).statusCode()).isEqualTo(403);
-        Map<String, String> wrong = withSlug(connection("setup_single"));
+        assertThat(post("/setup/initialize", form(withSlug(connection(dbSingle)))).statusCode()).isEqualTo(403);
+        Map<String, String> wrong = withSlug(connection(dbSingle));
         wrong.put("token", "0".repeat(64));
 
         assertThat(post("/setup/initialize", form(wrong)).statusCode()).isEqualTo(403);
-        assertThat(tableCount("setup_single")).as("the database is untouched").isZero();
+        assertThat(tableCount(dbSingle)).as("the database is untouched").isZero();
     }
 
     @Test
@@ -173,7 +186,7 @@ class SetupControllerTest {
         HttpRequest request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/setup/test-db"))
                 .header("X-Forwarded-Host", "sis.district.example")
                 .header("Content-Type", "application/x-www-form-urlencoded")
-                .POST(HttpRequest.BodyPublishers.ofString(form(connection("setup_check"))))
+                .POST(HttpRequest.BodyPublishers.ofString(form(connection(dbCheck))))
                 .build();
 
         assertThat(HttpClient.newHttpClient().send(request, HttpResponse.BodyHandlers.ofString()).statusCode())
@@ -183,7 +196,7 @@ class SetupControllerTest {
     @Test
     @Order(14)
     void aTokenInTheQueryStringIsRefusedSoItNeverLandsInALog() throws Exception {
-        HttpResponse<String> response = post("/setup/test-db?token=" + token(), form(connection("setup_check")));
+        HttpResponse<String> response = post("/setup/test-db?token=" + token(), form(connection(dbCheck)));
 
         assertThat(response.statusCode()).isEqualTo(400);
         assertThat(response.body()).doesNotContain("Connected");
@@ -194,23 +207,23 @@ class SetupControllerTest {
     @Test
     @Order(20)
     void testDbWithTheTokenConnectsAndReportsRowVersioningOffOnAFreshDatabase() throws Exception {
-        Map<String, String> fields = connection("setup_check");
+        Map<String, String> fields = connection(dbCheck);
         fields.put("token", token());
 
         HttpResponse<String> response = post("/setup/test-db", form(fields));
 
         assertThat(response.statusCode()).isEqualTo(200);
-        assertThat(response.body()).contains("Connected to setup_check");
+        assertThat(response.body()).contains("Connected to " + dbCheck);
         assertThat(response.body()).containsPattern("Row versioning[^<]*:\\s*off");
-        assertThat(response.body()).doesNotContain(SQL_SERVER.getPassword());
+        assertThat(response.body()).doesNotContain(SharedSqlServer.password());
         assertThat(response.body()).doesNotContain(token());
-        assertThat(rowVersioningOn("setup_check")).as("test-db only looks").isFalse();
+        assertThat(rowVersioningOn(dbCheck)).as("test-db only looks").isFalse();
     }
 
     @Test
     @Order(21)
     void testDbSaysSoWhenTheLoginIsRefusedAndNeverEchoesThePassword() throws Exception {
-        Map<String, String> fields = connection("setup_check");
+        Map<String, String> fields = connection(dbCheck);
         fields.put("password", "definitely-wrong-Pa55word");
         fields.put("token", token());
 
@@ -233,7 +246,7 @@ class SetupControllerTest {
             {"port", "70000"},
             {"port", "abc"},
             {"mode", "everything"}}) {
-            Map<String, String> fields = connection("setup_check");
+            Map<String, String> fields = connection(dbCheck);
             fields.put("token", token());
             fields.put(bad[0], bad[1]);
 
@@ -248,7 +261,7 @@ class SetupControllerTest {
     @Test
     @Order(30)
     void initializeWithBadCredentialsFailsCleanlyAndSetupStaysOpenForARetry() throws Exception {
-        Map<String, String> fields = withSlug(connection("setup_bad"));
+        Map<String, String> fields = withSlug(connection(dbBad));
         fields.put("password", "definitely-wrong-Pa55word");
         fields.put("token", token());
 
@@ -259,13 +272,13 @@ class SetupControllerTest {
         assertThat(LOCK_FILE).doesNotExist();
         assertThat(TOKEN_FILE).exists();
         assertThat(get("/setup").statusCode()).isEqualTo(200);
-        assertThat(tableCount("setup_bad")).isZero();
+        assertThat(tableCount(dbBad)).isZero();
     }
 
     @Test
     @Order(31)
     void aSlugThatIsNotADnsLabelIsRefused() throws Exception {
-        Map<String, String> fields = withSlug(connection("setup_bad"));
+        Map<String, String> fields = withSlug(connection(dbBad));
         fields.put("slug", "Not A Slug!");
         fields.put("token", token());
 
@@ -279,32 +292,32 @@ class SetupControllerTest {
     @Order(40)
     void initializingASingleDistrictMigratesItAndTurnsRowVersioningOn() throws Exception {
         SetupDatabase.Target target = new SetupDatabase.Target(
-                SQL_SERVER.getHost(), SQL_SERVER.getMappedPort(1433), "setup_direct",
-                SQL_SERVER.getUsername(), SQL_SERVER.getPassword(), true);
+                SharedSqlServer.host(), SharedSqlServer.mappedPort(), dbDirect,
+                SharedSqlServer.username(), SharedSqlServer.password(), true);
 
         new SetupDatabase().initializeSingle("direct-district", target);
 
-        assertThat(rowVersioningOn("setup_direct")).isTrue();
-        assertThat(tableExists("setup_direct", "flyway_schema_history")).isTrue();
-        assertThat(tableExists("setup_direct", "students")).isTrue();
-        assertThat(tableExists("setup_direct", "live_events")).as("the ops tables live in the district database in single mode").isTrue();
+        assertThat(rowVersioningOn(dbDirect)).isTrue();
+        assertThat(tableExists(dbDirect, "flyway_schema_history")).isTrue();
+        assertThat(tableExists(dbDirect, "students")).isTrue();
+        assertThat(tableExists(dbDirect, "live_events")).as("the ops tables live in the district database in single mode").isTrue();
     }
 
     @Test
     @Order(41)
     void initializingMultiModeMigratesTheControlAndOpsDatabases() throws Exception {
         SetupDatabase.Target control = new SetupDatabase.Target(
-                SQL_SERVER.getHost(), SQL_SERVER.getMappedPort(1433), "setup_ctl",
-                SQL_SERVER.getUsername(), SQL_SERVER.getPassword(), true);
+                SharedSqlServer.host(), SharedSqlServer.mappedPort(), dbCtl,
+                SharedSqlServer.username(), SharedSqlServer.password(), true);
         SetupDatabase.Target ops = new SetupDatabase.Target(
-                SQL_SERVER.getHost(), SQL_SERVER.getMappedPort(1433), "setup_ops",
-                SQL_SERVER.getUsername(), SQL_SERVER.getPassword(), true);
+                SharedSqlServer.host(), SharedSqlServer.mappedPort(), dbOps,
+                SharedSqlServer.username(), SharedSqlServer.password(), true);
 
         new SetupDatabase().initializeMulti(control, ops);
 
-        assertThat(tableExists("setup_ctl", "flyway_schema_history")).isTrue();
-        assertThat(tableExists("setup_ops", "live_events")).isTrue();
-        assertThat(tableExists("setup_ctl", "students")).as("no district tables in the control database").isFalse();
+        assertThat(tableExists(dbCtl, "flyway_schema_history")).isTrue();
+        assertThat(tableExists(dbOps, "live_events")).isTrue();
+        assertThat(tableExists(dbCtl, "students")).as("no district tables in the control database").isFalse();
     }
 
     @Test
@@ -335,25 +348,25 @@ class SetupControllerTest {
     @Order(99)
     void initializeWithTheTokenMigratesLocksSetupAndEveryLaterRequestIs404() throws Exception {
         String token = token();
-        Map<String, String> fields = withSlug(connection("setup_single"));
+        Map<String, String> fields = withSlug(connection(dbSingle));
         fields.put("token", token);
 
         HttpResponse<String> response = post("/setup/initialize", form(fields));
 
         assertThat(response.statusCode()).isEqualTo(200);
-        assertThat(response.body()).contains("Setup is complete").doesNotContain(token).doesNotContain(SQL_SERVER.getPassword());
-        assertThat(rowVersioningOn("setup_single")).isTrue();
-        assertThat(tableExists("setup_single", "students")).isTrue();
+        assertThat(response.body()).contains("Setup is complete").doesNotContain(token).doesNotContain(SharedSqlServer.password());
+        assertThat(rowVersioningOn(dbSingle)).isTrue();
+        assertThat(tableExists(dbSingle, "students")).isTrue();
         assertThat(LOCK_FILE).exists();
         assertThat(TOKEN_FILE).doesNotExist();
 
         // The old token, a missing token and a wrong one all meet the same 404: nothing says setup ever existed.
         assertThat(get("/setup").statusCode()).isEqualTo(404);
-        Map<String, String> again = connection("setup_check");
+        Map<String, String> again = connection(dbCheck);
         again.put("token", token);
         assertThat(post("/setup/test-db", form(again)).statusCode()).isEqualTo(404);
         assertThat(post("/setup/initialize", form(withSlug(again))).statusCode()).isEqualTo(404);
-        assertThat(post("/setup/initialize", form(withSlug(connection("setup_check")))).statusCode()).isEqualTo(404);
+        assertThat(post("/setup/initialize", form(withSlug(connection(dbCheck)))).statusCode()).isEqualTo(404);
     }
 
     // ---- helpers ----------------------------------------------------------------------------------
@@ -373,11 +386,11 @@ class SetupControllerTest {
     private static Map<String, String> connection(String database) {
         Map<String, String> fields = new LinkedHashMap<>();
         fields.put("mode", "single");
-        fields.put("host", SQL_SERVER.getHost());
-        fields.put("port", String.valueOf(SQL_SERVER.getMappedPort(1433)));
+        fields.put("host", SharedSqlServer.host());
+        fields.put("port", String.valueOf(SharedSqlServer.mappedPort()));
         fields.put("database", database);
-        fields.put("username", SQL_SERVER.getUsername());
-        fields.put("password", SQL_SERVER.getPassword());
+        fields.put("username", SharedSqlServer.username());
+        fields.put("password", SharedSqlServer.password());
         fields.put("trustServerCertificate", "true");
         return fields;
     }
@@ -412,19 +425,11 @@ class SetupControllerTest {
     }
 
     private static String jdbcUrl(String database) {
-        return "jdbc:sqlserver://" + SQL_SERVER.getHost() + ":" + SQL_SERVER.getMappedPort(1433)
-                + ";databaseName=" + database + ";encrypt=true;trustServerCertificate=true";
-    }
-
-    private static void execute(String database, String sql) throws SQLException {
-        try (Connection connection = DriverManager.getConnection(jdbcUrl(database), SQL_SERVER.getUsername(), SQL_SERVER.getPassword());
-                Statement statement = connection.createStatement()) {
-            statement.execute(sql);
-        }
+        return SharedSqlServer.jdbcUrl(database);
     }
 
     private static boolean rowVersioningOn(String database) throws SQLException {
-        try (Connection connection = DriverManager.getConnection(jdbcUrl(database), SQL_SERVER.getUsername(), SQL_SERVER.getPassword());
+        try (Connection connection = DriverManager.getConnection(jdbcUrl(database), SharedSqlServer.username(), SharedSqlServer.password());
                 Statement statement = connection.createStatement();
                 ResultSet row = statement.executeQuery(
                         "SELECT is_read_committed_snapshot_on FROM sys.databases WHERE name = '" + database + "'")) {
@@ -434,7 +439,7 @@ class SetupControllerTest {
     }
 
     private static int tableCount(String database) throws SQLException {
-        try (Connection connection = DriverManager.getConnection(jdbcUrl(database), SQL_SERVER.getUsername(), SQL_SERVER.getPassword());
+        try (Connection connection = DriverManager.getConnection(jdbcUrl(database), SharedSqlServer.username(), SharedSqlServer.password());
                 Statement statement = connection.createStatement();
                 ResultSet row = statement.executeQuery("SELECT COUNT(*) FROM sys.tables")) {
             row.next();
@@ -443,7 +448,7 @@ class SetupControllerTest {
     }
 
     private static boolean tableExists(String database, String table) throws SQLException {
-        try (Connection connection = DriverManager.getConnection(jdbcUrl(database), SQL_SERVER.getUsername(), SQL_SERVER.getPassword());
+        try (Connection connection = DriverManager.getConnection(jdbcUrl(database), SharedSqlServer.username(), SharedSqlServer.password());
                 var statement = connection.prepareStatement("SELECT COUNT(*) FROM sys.tables WHERE name = ?")) {
             statement.setString(1, table);
             try (ResultSet row = statement.executeQuery()) {

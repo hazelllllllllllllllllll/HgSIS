@@ -8,8 +8,7 @@ dependencies {
     api("com.github.kagkarlsson:db-scheduler:17.3.0")
     implementation("tools.jackson.core:jackson-databind")
 
+    testImplementation(testFixtures(project(":hydrogen-db")))
     testImplementation("org.springframework.boot:spring-boot-starter-test")
-    testImplementation("org.testcontainers:testcontainers-junit-jupiter")
-    testImplementation("org.testcontainers:testcontainers-mssqlserver")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }

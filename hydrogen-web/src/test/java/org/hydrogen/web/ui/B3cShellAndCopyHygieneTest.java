@@ -30,12 +30,14 @@ import org.hydrogen.core.tenant.TenantDescriptor;
 import org.hydrogen.db.migration.HydrogenMigrator;
 import org.hydrogen.db.tenancy.TenantPoolManager;
 import org.hydrogen.db.tenancy.TenantRegistry;
+import org.hydrogen.db.test.SharedSqlServer;
 import org.hydrogen.domain.audit.AccessLogRepository;
 import org.hydrogen.domain.student.SmokeStudentRepository;
 import org.hydrogen.web.audit.AccessLogWebConfig;
 import org.hydrogen.web.smoke.SmokeStudentController;
 import org.hydrogen.web.tenancy.DistrictRoutingFilter;
 import org.hydrogen.web.tenancy.TrustedProxyMatcher;
+import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Value;
@@ -44,10 +46,8 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
+import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
-import org.testcontainers.mssqlserver.MSSQLServerContainer;
 
 /**
  * The B3-C workstation shell: structure, the server-rendered Privacy Blur cookie, accessibility and
@@ -56,7 +56,7 @@ import org.testcontainers.mssqlserver.MSSQLServerContainer;
  * <p>Runs the real web stack (Spring MVC, the compiled JTE templates, the district routing filter and the
  * FERPA access log) against a real SQL Server 2022 container holding two districts.
  */
-@Testcontainers
+@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 @ActiveProfiles("conformance") // SmokeStudentController is registered only under this profile
 @SpringBootTest(
         classes = B3cShellAndCopyHygieneTest.TestApp.class,
@@ -64,8 +64,9 @@ import org.testcontainers.mssqlserver.MSSQLServerContainer;
         properties = {"spring.flyway.enabled=false", "spring.main.banner-mode=off"})
 class B3cShellAndCopyHygieneTest {
 
-    private static final String DB_A = "district_a";
-    private static final String DB_B = "district_b";
+    private static String DB_A;
+    private static String DB_B;
+    private static TenantPoolManager testPools;
     private static final String BLUR_COOKIE = "hydrogen_privacy_blur=1";
 
     /** Words the product must never print, in a template, a stylesheet, a script or a page. */
@@ -73,22 +74,13 @@ class B3cShellAndCopyHygieneTest {
             "PowerSchool", "MISTAR", "Skyward", "Infinite Campus", "Synergy", "Aeries", "Metro", "SharePoint",
             "Office", "Windows");
 
-    @Container
-    static final MSSQLServerContainer SQL_SERVER =
-            new MSSQLServerContainer("mcr.microsoft.com/mssql/server:2022-latest");
-
     @Value("${local.server.port}")
     int port;
 
     @BeforeAll
     static void migrateAndSeedBothDistricts() throws SQLException {
-        for (String db : List.of(DB_A, DB_B)) {
-            try (Connection connection = DriverManager.getConnection(
-                            SQL_SERVER.getJdbcUrl(), SQL_SERVER.getUsername(), SQL_SERVER.getPassword());
-                    Statement statement = connection.createStatement()) {
-                statement.execute("CREATE DATABASE " + db);
-            }
-        }
+        DB_A = SharedSqlServer.createDatabase("b3c_a");
+        DB_B = SharedSqlServer.createDatabase("b3c_b");
         new HydrogenMigrator().migrateAllDistricts(List.of(district("district-a", DB_A), district("district-b", DB_B)), 2);
 
         // District A: student 1 has every field, student 2 has no UIC, preferred name or grade, student 3 has
@@ -109,6 +101,16 @@ class B3cShellAndCopyHygieneTest {
                 INSERT INTO dbo.students (school_id, sis_id, uic, first_name, last_name, preferred_first_name, grade_level, status)
                 VALUES (1, N'B-2001', N'1234567890', N'Tobias', N'Marrowby', NULL, N'07', N'active');
                 """);
+    }
+
+    @AfterAll
+    static void cleanup() {
+        if (testPools != null) {
+            testPools.close();
+            testPools = null;
+        }
+        SharedSqlServer.dropDatabaseQuietly(DB_A);
+        SharedSqlServer.dropDatabaseQuietly(DB_B);
     }
 
     // ---- the shell ----------------------------------------------------------------------------------
@@ -475,7 +477,7 @@ class B3cShellAndCopyHygieneTest {
     }
 
     private static List<String> accessRows(String database, String path) throws SQLException {
-        try (Connection connection = DriverManager.getConnection(jdbcUrl(database), SQL_SERVER.getUsername(), SQL_SERVER.getPassword());
+        try (Connection connection = DriverManager.getConnection(jdbcUrl(database), SharedSqlServer.username(), SharedSqlServer.password());
                 var statement = connection.prepareStatement("SELECT action, http_status FROM dbo.access_log_entries WHERE path = ?")) {
             statement.setString(1, path);
             List<String> rows = new ArrayList<>();
@@ -489,20 +491,19 @@ class B3cShellAndCopyHygieneTest {
     }
 
     private static void execute(String database, String sql) throws SQLException {
-        try (Connection connection = DriverManager.getConnection(jdbcUrl(database), SQL_SERVER.getUsername(), SQL_SERVER.getPassword());
+        try (Connection connection = DriverManager.getConnection(jdbcUrl(database), SharedSqlServer.username(), SharedSqlServer.password());
                 Statement statement = connection.createStatement()) {
             statement.execute(sql);
         }
     }
 
     private static String jdbcUrl(String database) {
-        return "jdbc:sqlserver://" + SQL_SERVER.getHost() + ":" + SQL_SERVER.getMappedPort(1433)
-                + ";databaseName=" + database + ";encrypt=true;trustServerCertificate=true";
+        return SharedSqlServer.jdbcUrl(database);
     }
 
     private static TenantDescriptor district(String slug, String database) {
         return new TenantDescriptor(slug, "District " + slug, Set.of(slug + ".test"), jdbcUrl(database), null,
-                SQL_SERVER.getUsername(), SQL_SERVER.getPassword(), null, null, TenantDescriptor.STATUS_ACTIVE);
+                SharedSqlServer.username(), SharedSqlServer.password(), null, null, TenantDescriptor.STATUS_ACTIVE);
     }
 
     // ---- the application under test --------------------------------------------------------------------
@@ -516,7 +517,8 @@ class B3cShellAndCopyHygieneTest {
 
         @Bean(destroyMethod = "close")
         TenantPoolManager tenantPoolManager() {
-            return new TenantPoolManager(16, 4);
+            testPools = new TenantPoolManager(16, 4);
+            return testPools;
         }
 
         @Bean

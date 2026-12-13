@@ -24,11 +24,10 @@ import java.util.concurrent.TimeUnit;
 import org.hydrogen.core.tenant.TenantDescriptor;
 import org.hydrogen.db.migration.HydrogenMigrator;
 import org.hydrogen.db.query.SisQueryRunner.SisQueryException;
+import org.hydrogen.db.test.SharedSqlServer;
+import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
-import org.testcontainers.mssqlserver.MSSQLServerContainer;
 
 /**
  * Black-box leak suite for {@link SisQueryRunner}, against a real SQL Server 2022 container holding two
@@ -40,11 +39,10 @@ import org.testcontainers.mssqlserver.MSSQLServerContainer;
  * district_b: user 42 -> school 1 (B-N-1)          user 43 -> schools 1 and 2 (B-N-1, B-S-1)
  * </pre>
  */
-@Testcontainers
 class SisQueryIsolationTest {
 
-    private static final String A = "district_a";
-    private static final String B = "district_b";
+    private static String A;
+    private static String B;
 
     /** SQL Server error numbers. */
     private static final int PERMISSION_DENIED = 229;
@@ -58,16 +56,12 @@ class SisQueryIsolationTest {
     private static final Duration TIMEOUT = Duration.ofSeconds(30);
     private static final String ALL_STUDENTS = "SELECT sis_id FROM reporting.students_v ORDER BY sis_id";
 
-    @Container
-    static final MSSQLServerContainer SQL_SERVER =
-            new MSSQLServerContainer("mcr.microsoft.com/mssql/server:2022-latest");
-
     private static final SisQueryRunner RUNNER = new SisQueryRunner();
 
     @BeforeAll
     static void migrateAndSeedBothDistricts() throws SQLException {
-        createDatabase(A);
-        createDatabase(B);
+        A = SharedSqlServer.createDatabase("district_a");
+        B = SharedSqlServer.createDatabase("district_b");
         new HydrogenMigrator().migrateAllDistricts(List.of(district(A), district(B)), 2);
 
         seedSchoolsAndUsers(A, "A");
@@ -87,6 +81,12 @@ class SisQueryIsolationTest {
                     + "(1, N'B-N-1', N'Bea', N'North'), "
                     + "(2, N'B-S-1', N'Bob', N'South')");
         }
+    }
+
+    @AfterAll
+    static void cleanup() {
+        SharedSqlServer.dropDatabaseQuietly(A);
+        SharedSqlServer.dropDatabaseQuietly(B);
     }
 
     // ---- scope ----
@@ -546,20 +546,12 @@ class SisQueryIsolationTest {
         }
     }
 
-    private static void createDatabase(String database) throws SQLException {
-        try (Connection connection = connect("master");
-                Statement statement = connection.createStatement()) {
-            statement.execute("CREATE DATABASE " + database);
-        }
-    }
-
     private static Connection connect(String database) throws SQLException {
-        return DriverManager.getConnection(jdbcUrl(database), SQL_SERVER.getUsername(), SQL_SERVER.getPassword());
+        return DriverManager.getConnection(jdbcUrl(database), SharedSqlServer.username(), SharedSqlServer.password());
     }
 
     private static String jdbcUrl(String database) {
-        return "jdbc:sqlserver://" + SQL_SERVER.getHost() + ":" + SQL_SERVER.getMappedPort(1433)
-                + ";databaseName=" + database + ";encrypt=true;trustServerCertificate=true";
+        return SharedSqlServer.jdbcUrl(database);
     }
 
     private static TenantDescriptor district(String database) {
@@ -572,6 +564,6 @@ class SisQueryIsolationTest {
         return new TenantDescriptor(
                 slug, "District " + database, Set.of(slug + ".test"),
                 jdbcUrl(database) + ";applicationName=" + applicationName, null,
-                SQL_SERVER.getUsername(), SQL_SERVER.getPassword(), null, null, TenantDescriptor.STATUS_ACTIVE);
+                SharedSqlServer.username(), SharedSqlServer.password(), null, null, TenantDescriptor.STATUS_ACTIVE);
     }
 }

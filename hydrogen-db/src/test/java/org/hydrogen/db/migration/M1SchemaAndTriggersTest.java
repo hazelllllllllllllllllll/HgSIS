@@ -13,6 +13,7 @@ import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -21,15 +22,13 @@ import java.util.concurrent.TimeUnit;
 import org.flywaydb.core.Flyway;
 import org.hydrogen.core.tenant.TenantDescriptor;
 import org.hydrogen.db.audit.ActorContextConnection;
+import org.hydrogen.db.test.SharedSqlServer;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.jdbc.support.JdbcTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
-import org.testcontainers.mssqlserver.MSSQLServerContainer;
 
 /**
  * The M1 district migrations (V004 to V006) on a real SQL Server 2022: topology, roles and their seed,
@@ -37,10 +36,10 @@ import org.testcontainers.mssqlserver.MSSQLServerContainer;
  * triggers on the new tables, the auth tables, and {@link ActorContextConnection} never leaking an actor
  * from one pooled borrow to the next.
  */
-@Testcontainers
 class M1SchemaAndTriggersTest {
 
-    private static final String DB = "m1_district";
+    private static String DB;
+    private static final List<String> CREATED_DBS = new CopyOnWriteArrayList<>();
 
     private static final int CHECK_OR_FK_VIOLATION = 547;
     private static final int UNIQUE_INDEX_VIOLATION = 2601;
@@ -48,10 +47,6 @@ class M1SchemaAndTriggersTest {
     private static final int FTE_OVER_ONE = 51010;
     private static final int NONPUBLIC_FTE_OVER_CAP = 51011;
     private static final int DEADLOCK_VICTIM = 1205;
-
-    @Container
-    static final MSSQLServerContainer SQL_SERVER =
-            new MSSQLServerContainer("mcr.microsoft.com/mssql/server:2022-latest");
 
     private static final HydrogenMigrator MIGRATOR = new HydrogenMigrator();
 
@@ -67,7 +62,7 @@ class M1SchemaAndTriggersTest {
 
     @BeforeAll
     static void migrateAndSeed() throws SQLException {
-        createDatabase(DB);
+        DB = newDatabase("m1_district");
         MIGRATOR.migrateDistrict(district("m1-district", DB), dataSource(DB));
 
         districtId = insertReturningId(DB, "INSERT INTO dbo.districts (slug, name) VALUES (N'm1', N'M1 District')");
@@ -84,8 +79,8 @@ class M1SchemaAndTriggersTest {
 
         singleConnectionPool = new HikariDataSource();
         singleConnectionPool.setJdbcUrl(jdbcUrl(DB));
-        singleConnectionPool.setUsername(SQL_SERVER.getUsername());
-        singleConnectionPool.setPassword(SQL_SERVER.getPassword());
+        singleConnectionPool.setUsername(SharedSqlServer.username());
+        singleConnectionPool.setPassword(SharedSqlServer.password());
         singleConnectionPool.setMaximumPoolSize(1);
         singleConnectionPool.setMinimumIdle(1);
     }
@@ -95,6 +90,10 @@ class M1SchemaAndTriggersTest {
         if (singleConnectionPool != null) {
             singleConnectionPool.close();
         }
+        for (String db : CREATED_DBS) {
+            SharedSqlServer.dropDatabaseQuietly(db);
+        }
+        CREATED_DBS.clear();
     }
 
     // ---- migrations ------------------------------------------------------------------------------
@@ -117,8 +116,7 @@ class M1SchemaAndTriggersTest {
 
     @Test
     void anExistingUicIsCopiedIntoStateStudentIdWhenV005Runs() throws SQLException {
-        String db = "m1_backfill";
-        createDatabase(db);
+        String db = newDatabase("m1_backfill");
         execute(db, "ALTER DATABASE " + db + " SET READ_COMMITTED_SNAPSHOT ON WITH ROLLBACK IMMEDIATE");
         execute(db, "ALTER DATABASE " + db + " SET ALLOW_SNAPSHOT_ISOLATION ON");
         Flyway.configure().dataSource(dataSource(db)).locations("classpath:db/migration/district")
@@ -759,25 +757,22 @@ class M1SchemaAndTriggersTest {
         }
     }
 
-    private static void createDatabase(String database) throws SQLException {
-        try (Connection connection = DriverManager.getConnection(
-                        SQL_SERVER.getJdbcUrl(), SQL_SERVER.getUsername(), SQL_SERVER.getPassword());
-                Statement statement = connection.createStatement()) {
-            statement.execute("CREATE DATABASE " + database);
-        }
+    private static String newDatabase(String prefix) {
+        String created = SharedSqlServer.createDatabase(prefix);
+        CREATED_DBS.add(created);
+        return created;
     }
 
     private static Connection connect(String database) throws SQLException {
-        return DriverManager.getConnection(jdbcUrl(database), SQL_SERVER.getUsername(), SQL_SERVER.getPassword());
+        return DriverManager.getConnection(jdbcUrl(database), SharedSqlServer.username(), SharedSqlServer.password());
     }
 
     private static DriverManagerDataSource dataSource(String database) {
-        return new DriverManagerDataSource(jdbcUrl(database), SQL_SERVER.getUsername(), SQL_SERVER.getPassword());
+        return new DriverManagerDataSource(jdbcUrl(database), SharedSqlServer.username(), SharedSqlServer.password());
     }
 
     private static String jdbcUrl(String database) {
-        return "jdbc:sqlserver://" + SQL_SERVER.getHost() + ":" + SQL_SERVER.getMappedPort(1433)
-                + ";databaseName=" + database + ";encrypt=true;trustServerCertificate=true";
+        return SharedSqlServer.jdbcUrl(database);
     }
 
     private static TenantDescriptor district(String slug, String database) {
