@@ -85,7 +85,9 @@ public final class WebhookUrlGuard {
                 throw reject(WebhookUrlRejectedException.Reason.BLOCKED_ADDRESS);
             }
         }
-        if (http && !allLoopback) {
+        // The test opt-in may waive the port check and the https requirement only for pure-loopback targets.
+        boolean portOnlyAllowedByTestOptIn = !policy.isAllowedPort(port);
+        if ((http || portOnlyAllowedByTestOptIn) && !allLoopback) {
             throw reject(WebhookUrlRejectedException.Reason.BLOCKED_ADDRESS);
         }
         return new ValidatedTarget(uri, rawHost, port, addresses);

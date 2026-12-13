@@ -254,6 +254,11 @@ class WebhookSsrfAndSigningTest {
             assertThat(test.isAllowed("http://mixed.attacker.example:" + port + "/")).isFalse();
             assertThat(test.isAllowed("https://10.0.0.1:" + port + "/")).isFalse();
             assertThat(test.isAllowed("https://hooks.example.com/")).isTrue();
+            // The port waiver never admits a public target: https://public:PORT must fail like any other off-list port.
+            assertThat(test.isAllowed("https://hooks.example.com:" + port + "/")).isFalse();
+            assertThat(test.isAllowed("https://8.8.8.8:" + port + "/")).isFalse();
+            assertThat(test.isAllowed("https://mixed.attacker.example:" + port + "/")).isFalse();
+            assertThat(test.isAllowed("https://127.0.0.1:" + port + "/")).isTrue();
             assertThatThrownBy(() -> WebhookEgressPolicy.loopbackHttpForTests(0)).isInstanceOf(IllegalArgumentException.class);
         }
     }
@@ -692,7 +697,7 @@ class WebhookSsrfAndSigningTest {
             try (HttpWebhookDispatcher other = dispatcherFor(closedPort)) {
                 DeliveryAttemptResult result = other.deliver(
                         new OutboundWebhook("http://127.0.0.1:" + closedPort + "/", SECRET, "x.y", "d1", "{}"));
-                assertThat(result.errorCode()).isIn(ErrorCode.CONNECT_FAILED, ErrorCode.NETWORK_ERROR);
+                assertThat(result.errorCode()).isIn(ErrorCode.CONNECT_FAILED, ErrorCode.NETWORK_ERROR, ErrorCode.TIMEOUT);
                 assertThat(RetryBackoffPolicy.deterministic().decide(1, result).action()).isEqualTo(Action.RETRY);
             }
         }

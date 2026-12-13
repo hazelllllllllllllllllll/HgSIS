@@ -96,21 +96,20 @@ public final class HttpWebhookDispatcher implements AutoCloseable {
         }
 
         Instant now = clock.instant();
-        WebhookSigner.SignedHeaders signed = WebhookSigner.sign(webhook.secret(), now.getEpochSecond(), body);
-        HttpRequest request = HttpRequest.newBuilder(target.uri())
-                .timeout(config.requestTimeout())
-                .header("Content-Type", "application/json")
-                .header("User-Agent", USER_AGENT)
-                .header(HEADER_EVENT, webhook.eventName())
-                .header(HEADER_DELIVERY, webhook.deliveryId())
-                .header(WebhookSigner.HEADER_TIMESTAMP, signed.timestamp())
-                .header(WebhookSigner.HEADER_SIGNATURE, signed.signature())
-                .POST(HttpRequest.BodyPublishers.ofByteArray(body))
-                .build();
-
-        CompletableFuture<HttpResponse<BoundedBody>> future =
-                client.sendAsync(request, info -> new BoundedBodySubscriber(MAX_RESPONSE_BYTES));
+        CompletableFuture<HttpResponse<BoundedBody>> future = null;
         try {
+            WebhookSigner.SignedHeaders signed = WebhookSigner.sign(webhook.secret(), now.getEpochSecond(), body);
+            HttpRequest request = HttpRequest.newBuilder(target.uri())
+                    .timeout(config.requestTimeout())
+                    .header("Content-Type", "application/json")
+                    .header("User-Agent", USER_AGENT)
+                    .header(HEADER_EVENT, webhook.eventName())
+                    .header(HEADER_DELIVERY, webhook.deliveryId())
+                    .header(WebhookSigner.HEADER_TIMESTAMP, signed.timestamp())
+                    .header(WebhookSigner.HEADER_SIGNATURE, signed.signature())
+                    .POST(HttpRequest.BodyPublishers.ofByteArray(body))
+                    .build();
+            future = client.sendAsync(request, info -> new BoundedBodySubscriber(MAX_RESPONSE_BYTES));
             HttpResponse<BoundedBody> response = future.get(config.totalTimeout().toMillis(), TimeUnit.MILLISECONDS);
             return classify(response, now, elapsed(started));
         } catch (TimeoutException e) {
@@ -123,7 +122,10 @@ public final class HttpWebhookDispatcher implements AutoCloseable {
         } catch (ExecutionException e) {
             return DeliveryAttemptResult.failure(errorCodeFor(e), elapsed(started));
         } catch (RuntimeException e) {
-            future.cancel(true);
+            // Never let a request-building or client failure escape deliver(); it carries URLs in its message.
+            if (future != null) {
+                future.cancel(true);
+            }
             return DeliveryAttemptResult.failure(DeliveryAttemptResult.ErrorCode.NETWORK_ERROR, elapsed(started));
         }
     }
