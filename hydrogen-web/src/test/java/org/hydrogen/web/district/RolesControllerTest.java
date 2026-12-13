@@ -31,11 +31,13 @@ import org.hydrogen.core.tenant.TenantDescriptor;
 import org.hydrogen.db.migration.HydrogenMigrator;
 import org.hydrogen.db.tenancy.TenantPoolManager;
 import org.hydrogen.db.tenancy.TenantRegistry;
+import org.hydrogen.db.test.SharedSqlServer;
 import org.hydrogen.domain.roles.RoleRepository;
 import org.hydrogen.domain.roles.RoleService;
 import org.hydrogen.web.audit.AccessLogInterceptor;
 import org.hydrogen.web.tenancy.DistrictRoutingFilter;
 import org.hydrogen.web.tenancy.TrustedProxyMatcher;
+import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Value;
@@ -44,34 +46,29 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
+import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.web.filter.OncePerRequestFilter;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
-import org.testcontainers.mssqlserver.MSSQLServerContainer;
 
 /**
  * The district role administration pages, through the real web stack on a real SQL Server 2022 with two
  * districts. The signed-in person is set by a test-only filter that stands in for sign-in, which another
  * milestone builds: it copies the {@code X-Test-User} header into the request attribute the access log reads.
  */
-@Testcontainers
+@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 @SpringBootTest(
         classes = RolesControllerTest.TestApp.class,
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = {"spring.flyway.enabled=false", "spring.main.banner-mode=off"})
 class RolesControllerTest {
 
-    private static final String DB_A = "roles_district_a";
-    private static final String DB_B = "roles_district_b";
+    private static String DB_A;
+    private static String DB_B;
+    private static TenantPoolManager testPools;
 
     /** Words the product must never print, as in B3cShellAndCopyHygieneTest. */
     private static final List<String> BANNED_WORDS = List.of(
             "PowerSchool", "MISTAR", "Skyward", "Infinite Campus", "Synergy", "Aeries", "Metro", "SharePoint",
             "Office", "Windows");
-
-    @Container
-    static final MSSQLServerContainer SQL_SERVER =
-            new MSSQLServerContainer("mcr.microsoft.com/mssql/server:2022-latest");
 
     @Value("${local.server.port}")
     int port;
@@ -84,13 +81,8 @@ class RolesControllerTest {
 
     @BeforeAll
     static void migrateAndSeed() throws SQLException {
-        for (String db : List.of(DB_A, DB_B)) {
-            try (Connection connection = DriverManager.getConnection(
-                            SQL_SERVER.getJdbcUrl(), SQL_SERVER.getUsername(), SQL_SERVER.getPassword());
-                    Statement statement = connection.createStatement()) {
-                statement.execute("CREATE DATABASE " + db);
-            }
-        }
+        DB_A = SharedSqlServer.createDatabase("roles_district_a");
+        DB_B = SharedSqlServer.createDatabase("roles_district_b");
         new HydrogenMigrator().migrateAllDistricts(
                 List.of(district("district-a", DB_A), district("district-b", DB_B)), 2);
         for (String db : List.of(DB_A, DB_B)) {
@@ -110,6 +102,16 @@ class RolesControllerTest {
                         SELECT 3, id, 1 FROM dbo.roles WHERE role_key = N'teacher';
                     """);
         }
+    }
+
+    @AfterAll
+    static void cleanup() {
+        if (testPools != null) {
+            testPools.close();
+            testPools = null;
+        }
+        SharedSqlServer.dropDatabaseQuietly(DB_A);
+        SharedSqlServer.dropDatabaseQuietly(DB_B);
     }
 
     // ---- who may open the pages -----------------------------------------------------------------------
@@ -436,17 +438,16 @@ class RolesControllerTest {
     }
 
     private static Connection connect(String database) throws SQLException {
-        return DriverManager.getConnection(jdbcUrl(database), SQL_SERVER.getUsername(), SQL_SERVER.getPassword());
+        return DriverManager.getConnection(jdbcUrl(database), SharedSqlServer.username(), SharedSqlServer.password());
     }
 
     private static String jdbcUrl(String database) {
-        return "jdbc:sqlserver://" + SQL_SERVER.getHost() + ":" + SQL_SERVER.getMappedPort(1433)
-                + ";databaseName=" + database + ";encrypt=true;trustServerCertificate=true";
+        return SharedSqlServer.jdbcUrl(database);
     }
 
     private static TenantDescriptor district(String slug, String database) {
         return new TenantDescriptor(slug, "District " + slug.substring(slug.length() - 1).toUpperCase(Locale.ROOT),
-                Set.of(slug + ".test"), jdbcUrl(database), null, SQL_SERVER.getUsername(), SQL_SERVER.getPassword(),
+                Set.of(slug + ".test"), jdbcUrl(database), null, SharedSqlServer.username(), SharedSqlServer.password(),
                 null, null, TenantDescriptor.STATUS_ACTIVE);
     }
 
@@ -471,7 +472,8 @@ class RolesControllerTest {
 
         @Bean(destroyMethod = "close")
         TenantPoolManager tenantPoolManager() {
-            return new TenantPoolManager(16, 4);
+            testPools = new TenantPoolManager(16, 4);
+            return testPools;
         }
 
         @Bean

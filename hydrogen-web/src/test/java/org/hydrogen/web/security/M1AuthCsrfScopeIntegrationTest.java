@@ -28,6 +28,7 @@ import org.hydrogen.db.migration.HydrogenMigrator;
 import org.hydrogen.db.ops.OpsDataSourceProvider;
 import org.hydrogen.db.tenancy.TenantPoolManager;
 import org.hydrogen.db.tenancy.TenantRegistry;
+import org.hydrogen.db.test.SharedSqlServer;
 import org.hydrogen.domain.audit.AccessLogRepository;
 import org.hydrogen.domain.auth.OtpDelivery;
 import org.hydrogen.domain.enrollment.EnrollmentDomainConfig;
@@ -46,26 +47,25 @@ import org.hydrogen.web.tenancy.TrustedProxyMatcher;
 import org.hydrogen.web.ui.PrivacyBlurController;
 import org.hydrogen.web.ui.PrivacyBlurFilter;
 import org.hydrogen.web.ui.RootController;
+import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.SmartInitializingSingleton;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
-import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
-import org.testcontainers.mssqlserver.MSSQLServerContainer;
 
 /**
  * Full M1 vertical integration test: real Spring Security + Spring Session JDBC + CSRF + Root redirect +
  * Role Editor + Student/Guardian/Enrollment/QuickJump + StudentScopeService against SQL Server 2022.
  */
-@Testcontainers
+@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 @SpringBootTest(
         classes = M1AuthCsrfScopeIntegrationTest.TestApp.class,
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
@@ -79,15 +79,13 @@ import org.testcontainers.mssqlserver.MSSQLServerContainer;
         })
 class M1AuthCsrfScopeIntegrationTest {
 
-    private static final String DB_A = "m1_int_a";
-    private static final String DB_B = "m1_int_b";
-    private static final String DB_OPS = "m1_int_ops";
+    private static String DB_A;
+    private static String DB_B;
+    private static String DB_OPS;
+    private static TenantPoolManager testPools;
+    private static DistrictSessionRepository testSessionRepo;
     private static final String MASTER_KEY = Base64.getEncoder().encodeToString(
             "fedcba9876543210fedcba9876543210".getBytes(StandardCharsets.US_ASCII));
-
-    @Container
-    static final MSSQLServerContainer SQL_SERVER =
-            new MSSQLServerContainer("mcr.microsoft.com/mssql/server:2022-latest");
 
     static final Map<String, String> OTP_CODES = new ConcurrentHashMap<>();
 
@@ -106,15 +104,13 @@ class M1AuthCsrfScopeIntegrationTest {
 
     @BeforeAll
     static void migrateAndSeed() throws Exception {
-        for (String db : List.of(DB_A, DB_B, DB_OPS)) {
-            try (Connection c = DriverManager.getConnection(SQL_SERVER.getJdbcUrl(), SQL_SERVER.getUsername(), SQL_SERVER.getPassword());
-                    Statement s = c.createStatement()) {
-                s.execute("CREATE DATABASE " + db);
-            }
-        }
+        OTP_CODES.clear();
+        DB_A = SharedSqlServer.createDatabase("m1_int_a");
+        DB_B = SharedSqlServer.createDatabase("m1_int_b");
+        DB_OPS = SharedSqlServer.createDatabase("m1_int_ops");
         HydrogenMigrator migrator = new HydrogenMigrator();
         migrator.migrateAllDistricts(List.of(district("district-a", DB_A), district("district-b", DB_B)), 2);
-        migrator.migrateOps(new DriverManagerDataSource(jdbcUrl(DB_OPS), SQL_SERVER.getUsername(), SQL_SERVER.getPassword()));
+        migrator.migrateOps(SharedSqlServer.dataSource(DB_OPS));
 
         execute(DB_A, """
                 INSERT INTO dbo.districts (slug, name) VALUES (N'district-a', N'District A');
@@ -153,6 +149,21 @@ class M1AuthCsrfScopeIntegrationTest {
         schoolBId = queryLong(DB_A, "SELECT id FROM dbo.schools WHERE name = N'Cedar Creek Elementary'");
         studentAId = queryLong(DB_A, "SELECT id FROM dbo.students WHERE sis_id = N'A-1001'");
         studentBId = queryLong(DB_A, "SELECT id FROM dbo.students WHERE sis_id = N'A-2001'");
+    }
+
+    @AfterAll
+    static void cleanup() {
+        if (testSessionRepo != null) {
+            testSessionRepo.close();
+            testSessionRepo = null;
+        }
+        if (testPools != null) {
+            testPools.close();
+            testPools = null;
+        }
+        SharedSqlServer.dropDatabaseQuietly(DB_A);
+        SharedSqlServer.dropDatabaseQuietly(DB_B);
+        SharedSqlServer.dropDatabaseQuietly(DB_OPS);
     }
 
     @Test
@@ -446,7 +457,7 @@ class M1AuthCsrfScopeIntegrationTest {
     }
 
     private static long queryLong(String database, String sql) throws SQLException {
-        try (Connection c = DriverManager.getConnection(jdbcUrl(database), SQL_SERVER.getUsername(), SQL_SERVER.getPassword());
+        try (Connection c = DriverManager.getConnection(jdbcUrl(database), SharedSqlServer.username(), SharedSqlServer.password());
                 Statement s = c.createStatement();
                 ResultSet rs = s.executeQuery(sql)) {
             rs.next();
@@ -455,20 +466,19 @@ class M1AuthCsrfScopeIntegrationTest {
     }
 
     private static void execute(String database, String sql) throws SQLException {
-        try (Connection c = DriverManager.getConnection(jdbcUrl(database), SQL_SERVER.getUsername(), SQL_SERVER.getPassword());
+        try (Connection c = DriverManager.getConnection(jdbcUrl(database), SharedSqlServer.username(), SharedSqlServer.password());
                 Statement s = c.createStatement()) {
             s.execute(sql);
         }
     }
 
     private static String jdbcUrl(String database) {
-        return "jdbc:sqlserver://" + SQL_SERVER.getHost() + ":" + SQL_SERVER.getMappedPort(1433)
-                + ";databaseName=" + database + ";encrypt=true;trustServerCertificate=true";
+        return SharedSqlServer.jdbcUrl(database);
     }
 
     private static TenantDescriptor district(String slug, String database) {
         return new TenantDescriptor(slug, "District " + slug, Set.of(slug + ".test"), jdbcUrl(database), null,
-                SQL_SERVER.getUsername(), SQL_SERVER.getPassword(), null, null, TenantDescriptor.STATUS_ACTIVE);
+                SharedSqlServer.username(), SharedSqlServer.password(), null, null, TenantDescriptor.STATUS_ACTIVE);
     }
 
     @Configuration(proxyBeanMethods = false)
@@ -482,9 +492,15 @@ class M1AuthCsrfScopeIntegrationTest {
     })
     static class TestApp {
 
+        @Bean
+        SmartInitializingSingleton captureSessionRepository(DistrictSessionRepository sessionRepository) {
+            return () -> testSessionRepo = sessionRepository;
+        }
+
         @Bean(destroyMethod = "close")
         TenantPoolManager tenantPoolManager() {
-            return new TenantPoolManager(16, 4);
+            testPools = new TenantPoolManager(16, 4);
+            return testPools;
         }
 
         @Bean
@@ -510,7 +526,7 @@ class M1AuthCsrfScopeIntegrationTest {
 
         @Bean
         OpsDataSourceProvider opsDataSourceProvider() {
-            DataSource ops = new DriverManagerDataSource(jdbcUrl(DB_OPS), SQL_SERVER.getUsername(), SQL_SERVER.getPassword());
+            DataSource ops = SharedSqlServer.dataSource(DB_OPS);
             return OpsDataSourceProvider.multi(ops);
         }
 

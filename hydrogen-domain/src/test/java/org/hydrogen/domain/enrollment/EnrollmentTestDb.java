@@ -3,34 +3,24 @@ package org.hydrogen.domain.enrollment;
 import com.zaxxer.hikari.HikariConfig;
 import com.zaxxer.hikari.HikariDataSource;
 import java.sql.Connection;
-import java.sql.DriverManager;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
-import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
-import java.util.concurrent.atomic.AtomicInteger;
 import org.hydrogen.core.tenant.TenantDescriptor;
 import org.hydrogen.db.migration.HydrogenMigrator;
+import org.hydrogen.db.test.SharedSqlServer;
 import org.springframework.jdbc.core.simple.JdbcClient;
-import org.testcontainers.mssqlserver.MSSQLServerContainer;
 
 /**
- * One real SQL Server 2022 for every enrollment test class in the JVM, and a freshly migrated district
- * database for each test class: a district row, two schools, the current school year and one staff user.
+ * Shares the warm {@link SharedSqlServer} container across every enrollment test class, creating and
+ * dropping a freshly migrated district database per {@link #create()} / {@link #close()} lifecycle.
  */
 final class EnrollmentTestDb implements AutoCloseable {
 
-    private static final MSSQLServerContainer SQL_SERVER =
-            new MSSQLServerContainer("mcr.microsoft.com/mssql/server:2022-latest");
-    private static final AtomicInteger DATABASES = new AtomicInteger();
-
-    static {
-        SQL_SERVER.start();
-    }
-
+    final String database;
     final HikariDataSource ds;
     final long districtId;
     final long schoolA;
@@ -39,8 +29,9 @@ final class EnrollmentTestDb implements AutoCloseable {
     final long staffUser;
     final long otherStaffUser;
 
-    private EnrollmentTestDb(HikariDataSource ds, long districtId, long schoolA, long schoolB, long schoolYearId,
-            long staffUser, long otherStaffUser) {
+    private EnrollmentTestDb(String database, HikariDataSource ds, long districtId, long schoolA, long schoolB,
+            long schoolYearId, long staffUser, long otherStaffUser) {
+        this.database = database;
         this.ds = ds;
         this.districtId = districtId;
         this.schoolA = schoolA;
@@ -51,16 +42,11 @@ final class EnrollmentTestDb implements AutoCloseable {
     }
 
     static EnrollmentTestDb create() throws SQLException {
-        String database = "enroll_" + DATABASES.incrementAndGet();
-        try (Connection connection = DriverManager.getConnection(
-                        SQL_SERVER.getJdbcUrl(), SQL_SERVER.getUsername(), SQL_SERVER.getPassword());
-                Statement statement = connection.createStatement()) {
-            statement.execute("CREATE DATABASE " + database);
-        }
+        String database = SharedSqlServer.createDatabase("enroll");
         HikariConfig config = new HikariConfig();
         config.setJdbcUrl(jdbcUrl(database));
-        config.setUsername(SQL_SERVER.getUsername());
-        config.setPassword(SQL_SERVER.getPassword());
+        config.setUsername(SharedSqlServer.username());
+        config.setPassword(SharedSqlServer.password());
         config.setMaximumPoolSize(8);
         HikariDataSource ds = new HikariDataSource(config);
         new HydrogenMigrator().migrateDistrict(new TenantDescriptor("enroll", "Enroll District",
@@ -75,7 +61,7 @@ final class EnrollmentTestDb implements AutoCloseable {
                 + "VALUES (N'2026-27', '2026-08-25', '2027-06-12', 1)");
         long staff = insert(jdbc, "INSERT INTO dbo.users (email, display_name) VALUES (N'registrar@enroll.test', N'Ms. Alvarez')");
         long other = insert(jdbc, "INSERT INTO dbo.users (email, display_name) VALUES (N'clerk@enroll.test', N'Mr. Chen')");
-        return new EnrollmentTestDb(ds, districtId, schoolA, schoolB, year, staff, other);
+        return new EnrollmentTestDb(database, ds, districtId, schoolA, schoolB, year, staff, other);
     }
 
     JdbcClient jdbc() {
@@ -136,12 +122,15 @@ final class EnrollmentTestDb implements AutoCloseable {
     }
 
     private static String jdbcUrl(String database) {
-        return "jdbc:sqlserver://" + SQL_SERVER.getHost() + ":" + SQL_SERVER.getMappedPort(1433)
-                + ";databaseName=" + database + ";encrypt=true;trustServerCertificate=true";
+        return SharedSqlServer.jdbcUrl(database);
     }
 
     @Override
     public void close() {
-        ds.close();
+        try {
+            ds.close();
+        } finally {
+            SharedSqlServer.dropDatabaseQuietly(database);
+        }
     }
 }

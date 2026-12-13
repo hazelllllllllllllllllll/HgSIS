@@ -19,9 +19,8 @@ dependencies {
     // Argon2id password hashing for break-glass accounts (Spring Security's Argon2PasswordEncoder).
     implementation("org.bouncycastle:bcprov-jdk18on:1.79")
 
+    testImplementation(testFixtures(project(":hydrogen-db")))
     testImplementation("org.springframework.boot:spring-boot-starter-webmvc-test")
-    testImplementation("org.testcontainers:testcontainers-junit-jupiter")
-    testImplementation("org.testcontainers:testcontainers-mssqlserver")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
 

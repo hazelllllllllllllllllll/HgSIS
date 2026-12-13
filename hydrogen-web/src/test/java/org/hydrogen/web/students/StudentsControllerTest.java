@@ -35,6 +35,7 @@ import org.hydrogen.db.lock.AppLockService;
 import org.hydrogen.db.migration.HydrogenMigrator;
 import org.hydrogen.db.tenancy.TenantPoolManager;
 import org.hydrogen.db.tenancy.TenantRegistry;
+import org.hydrogen.db.test.SharedSqlServer;
 import org.hydrogen.domain.audit.AccessLogRepository;
 import org.hydrogen.domain.enrollment.EnrollmentDomainConfig;
 import org.hydrogen.domain.enrollment.EnrollmentRequest;
@@ -54,6 +55,7 @@ import org.hydrogen.web.tenancy.DistrictRoutingFilter;
 import org.hydrogen.web.tenancy.TrustedProxyMatcher;
 import org.hydrogen.web.ui.PrivacyBlurController;
 import org.hydrogen.web.ui.PrivacyBlurFilter;
+import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -66,12 +68,10 @@ import org.springframework.context.annotation.Import;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.web.filter.OncePerRequestFilter;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
-import org.testcontainers.mssqlserver.MSSQLServerContainer;
 
 /**
  * The student screens end to end: the real web stack (Spring MVC, the compiled JTE templates, the district
@@ -80,7 +80,7 @@ import org.testcontainers.mssqlserver.MSSQLServerContainer;
  * <p>The walking-skeleton {@code SmokeStudentController} is in the same application on purpose: the full
  * profile is at {@code /students/{id}/record} so the two never claim one address.
  */
-@Testcontainers
+@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 @ActiveProfiles("conformance") // SmokeStudentController is registered only under this profile
 @SpringBootTest(
         classes = StudentsControllerTest.TestApp.class,
@@ -88,8 +88,9 @@ import org.testcontainers.mssqlserver.MSSQLServerContainer;
         properties = {"spring.flyway.enabled=false", "spring.main.banner-mode=off"})
 class StudentsControllerTest {
 
-    private static final String DB_A = "students_a";
-    private static final String DB_B = "students_b";
+    private static String DB_A;
+    private static String DB_B;
+    private static TenantPoolManager testPools;
     private static final long REGISTRAR = 1;
     private static final long CLERK = 2;
     private static final long SCHOOL_A_REGISTRAR = 3;
@@ -99,9 +100,6 @@ class StudentsControllerTest {
 
     private static final List<String> BANNED_WORDS = List.of(
             "PowerSchool", "MISTAR", "Skyward", "Infinite Campus", "Synergy", "Aeries", "Metro", "SharePoint", "Office", "Windows");
-
-    @Container
-    static final MSSQLServerContainer SQL_SERVER = new MSSQLServerContainer("mcr.microsoft.com/mssql/server:2022-latest");
 
     @Value("${local.server.port}")
     int port;
@@ -119,9 +117,8 @@ class StudentsControllerTest {
 
     @BeforeAll
     static void migrateAndSeed() throws SQLException {
-        for (String db : List.of(DB_A, DB_B)) {
-            execute(null, "CREATE DATABASE " + db);
-        }
+        DB_A = SharedSqlServer.createDatabase("students_a");
+        DB_B = SharedSqlServer.createDatabase("students_b");
         new HydrogenMigrator().migrateAllDistricts(List.of(district("district-a", DB_A), district("district-b", DB_B)), 2);
         for (String db : List.of(DB_A, DB_B)) {
             execute(db, """
@@ -148,7 +145,7 @@ class StudentsControllerTest {
                     WHERE r.role_key = N'teacher' AND s.name = N'Canton High';
                 """);
         execute(DB_B, "INSERT INTO dbo.schools (district_id, name) VALUES (1, N'Birchwood Middle School');");
-        dsA = new DriverManagerDataSource(jdbcUrl(DB_A), SQL_SERVER.getUsername(), SQL_SERVER.getPassword());
+        dsA = new DriverManagerDataSource(jdbcUrl(DB_A), SharedSqlServer.username(), SharedSqlServer.password());
         AppLockService locks = new AppLockService();
         MichiganStateCompliancePack pack = new MichiganStateCompliancePack();
         enrollments = new EnrollmentService(pack, locks);
@@ -156,6 +153,16 @@ class StudentsControllerTest {
         guardians = new GuardianService();
         schoolA = Long.parseLong(scalar(DB_A, "SELECT id FROM dbo.schools WHERE name = N'Canton High'"));
         schoolB = Long.parseLong(scalar(DB_A, "SELECT id FROM dbo.schools WHERE name = N'Ford Career Center'"));
+    }
+
+    @AfterAll
+    static void cleanup() {
+        if (testPools != null) {
+            testPools.close();
+            testPools = null;
+        }
+        SharedSqlServer.dropDatabaseQuietly(DB_A);
+        SharedSqlServer.dropDatabaseQuietly(DB_B);
     }
 
     // ---- routes ---------------------------------------------------------------------------------------
@@ -796,7 +803,7 @@ class StudentsControllerTest {
     }
 
     private static List<String> accessRows(String database, String path) throws SQLException {
-        try (Connection connection = DriverManager.getConnection(jdbcUrl(database), SQL_SERVER.getUsername(), SQL_SERVER.getPassword());
+        try (Connection connection = DriverManager.getConnection(jdbcUrl(database), SharedSqlServer.username(), SharedSqlServer.password());
                 var statement = connection.prepareStatement("SELECT action, http_status, user_id FROM dbo.access_log_entries WHERE path = ?")) {
             statement.setString(1, path);
             List<String> rows = new ArrayList<>();
@@ -814,7 +821,7 @@ class StudentsControllerTest {
     }
 
     private static String scalar(String database, String sql) throws SQLException {
-        try (Connection connection = DriverManager.getConnection(jdbcUrl(database), SQL_SERVER.getUsername(), SQL_SERVER.getPassword());
+        try (Connection connection = DriverManager.getConnection(jdbcUrl(database), SharedSqlServer.username(), SharedSqlServer.password());
                 Statement statement = connection.createStatement();
                 ResultSet result = statement.executeQuery(sql)) {
             return result.next() ? result.getString(1) : null;
@@ -822,21 +829,20 @@ class StudentsControllerTest {
     }
 
     private static void execute(String database, String sql) throws SQLException {
-        String url = database == null ? SQL_SERVER.getJdbcUrl() : jdbcUrl(database);
-        try (Connection connection = DriverManager.getConnection(url, SQL_SERVER.getUsername(), SQL_SERVER.getPassword());
+        String url = database == null ? SharedSqlServer.serverJdbcUrl() : jdbcUrl(database);
+        try (Connection connection = DriverManager.getConnection(url, SharedSqlServer.username(), SharedSqlServer.password());
                 Statement statement = connection.createStatement()) {
             statement.execute(sql);
         }
     }
 
     private static String jdbcUrl(String database) {
-        return "jdbc:sqlserver://" + SQL_SERVER.getHost() + ":" + SQL_SERVER.getMappedPort(1433)
-                + ";databaseName=" + database + ";encrypt=true;trustServerCertificate=true";
+        return SharedSqlServer.jdbcUrl(database);
     }
 
     private static TenantDescriptor district(String slug, String database) {
         return new TenantDescriptor(slug, "District " + slug, Set.of(slug + ".test"), jdbcUrl(database), null,
-                SQL_SERVER.getUsername(), SQL_SERVER.getPassword(), null, null, TenantDescriptor.STATUS_ACTIVE);
+                SharedSqlServer.username(), SharedSqlServer.password(), null, null, TenantDescriptor.STATUS_ACTIVE);
     }
 
     // ---- the application under test --------------------------------------------------------------------------------
@@ -868,7 +874,8 @@ class StudentsControllerTest {
 
         @Bean(destroyMethod = "close")
         TenantPoolManager tenantPoolManager() {
-            return new TenantPoolManager(16, 4);
+            testPools = new TenantPoolManager(16, 4);
+            return testPools;
         }
 
         @Bean

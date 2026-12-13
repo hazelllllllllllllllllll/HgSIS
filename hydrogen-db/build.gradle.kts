@@ -1,3 +1,7 @@
+plugins {
+    `java-test-fixtures`
+}
+
 dependencies {
     api(project(":hydrogen-core"))
     api("org.springframework.boot:spring-boot-starter-jdbc")
@@ -7,10 +11,11 @@ dependencies {
     implementation("org.flywaydb:flyway-sqlserver")
     runtimeOnly("com.microsoft.sqlserver:mssql-jdbc")
 
+    testFixturesApi("org.testcontainers:testcontainers-mssqlserver")
+    testFixturesImplementation("org.springframework.boot:spring-boot-starter-jdbc")
+    testFixturesImplementation("com.microsoft.sqlserver:mssql-jdbc")
+
     testImplementation("org.springframework.boot:spring-boot-starter-jdbc-test")
-    testImplementation("org.springframework.boot:spring-boot-testcontainers")
-    testImplementation("org.testcontainers:testcontainers-junit-jupiter")
-    testImplementation("org.testcontainers:testcontainers-mssqlserver")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
 

@@ -20,26 +20,19 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.hydrogen.db.lock.AppLockService.LockNotAcquiredException;
+import org.hydrogen.db.test.SharedSqlServer;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
-import org.testcontainers.mssqlserver.MSSQLServerContainer;
 
 /**
  * Runs against a real SQL Server 2022 container, through a HikariCP pool: a pooled connection stays
  * open after the transaction, so a lock owned by the session instead of the transaction would still be
  * held and these tests would see it.
  */
-@Testcontainers
 class AppLockServiceTest {
 
-    private static final String DB = "applock_db";
-
-    @Container
-    static final MSSQLServerContainer SQL_SERVER =
-            new MSSQLServerContainer("mcr.microsoft.com/mssql/server:2022-latest");
+    private static String db;
 
     private static HikariDataSource pool;
 
@@ -47,11 +40,7 @@ class AppLockServiceTest {
 
     @BeforeAll
     static void createDatabaseAndPool() throws SQLException {
-        try (Connection connection = DriverManager.getConnection(
-                        SQL_SERVER.getJdbcUrl(), SQL_SERVER.getUsername(), SQL_SERVER.getPassword());
-                Statement sql = connection.createStatement()) {
-            sql.execute("CREATE DATABASE " + DB);
-        }
+        db = SharedSqlServer.createDatabase("applock_db");
         execute("CREATE TABLE dbo.lock_notes (note NVARCHAR(100) NOT NULL)");
         pool = pool(4);
     }
@@ -61,6 +50,7 @@ class AppLockServiceTest {
         if (pool != null) {
             pool.close();
         }
+        SharedSqlServer.dropDatabaseQuietly(db);
     }
 
     @Test
@@ -315,20 +305,19 @@ class AppLockServiceTest {
     }
 
     private static Connection connect() throws SQLException {
-        return DriverManager.getConnection(jdbcUrl(), SQL_SERVER.getUsername(), SQL_SERVER.getPassword());
+        return DriverManager.getConnection(jdbcUrl(), SharedSqlServer.username(), SharedSqlServer.password());
     }
 
     private static HikariDataSource pool(int size) {
         HikariDataSource created = new HikariDataSource();
         created.setJdbcUrl(jdbcUrl());
-        created.setUsername(SQL_SERVER.getUsername());
-        created.setPassword(SQL_SERVER.getPassword());
+        created.setUsername(SharedSqlServer.username());
+        created.setPassword(SharedSqlServer.password());
         created.setMaximumPoolSize(size);
         return created;
     }
 
     private static String jdbcUrl() {
-        return "jdbc:sqlserver://" + SQL_SERVER.getHost() + ":" + SQL_SERVER.getMappedPort(1433)
-                + ";databaseName=" + DB + ";encrypt=true;trustServerCertificate=true";
+        return SharedSqlServer.jdbcUrl(db);
     }
 }
