@@ -561,6 +561,53 @@ class CepiXmlGeneratorAndValidatorTest {
                 .isEqualTo(validator.validateAndGenerateMsds(msds, sampleEem()));
     }
 
+    @Test
+    void validationExceptionNeverLeaksRawPiiAndRejectsExtremeBigDecimalScale() {
+        MsdsStudentRecord badStudent = new MsdsStudentRecord(
+                "12345-SECRET-UIC", "S-1", "SecretFirst", null, "SecretLast", null,
+                LocalDate.of(2050, 1, 1), "BADGENDER", DISTRICT, HIGH_SCHOOL, "10",
+                LocalDate.of(2026, 9, 1), "01", null, null, "06",
+                new BigDecimal("1e99999999"), false, null, null, null,
+                false, null, null, false, "N", false, null);
+
+        MsdsSubmission sub = new MsdsSubmission(
+                MsdsCollectionType.GENERAL_COLLECTION, "Fall", "2026-2027", DISTRICT, "D",
+                LocalDate.of(2026, 10, 7), List.of(badStudent));
+
+        assertThatThrownBy(() -> validator.validateAndGenerateMsds(sub, sampleEem()))
+                .isInstanceOf(CepiValidationException.class)
+                .satisfies(ex -> {
+                    String msg = ex.getMessage();
+                    assertThat(msg).doesNotContain("12345-SECRET-UIC");
+                    assertThat(msg).doesNotContain("SecretFirst");
+                    assertThat(msg).doesNotContain("SecretLast");
+                    assertThat(msg).doesNotContain("2050-01-01");
+                    assertThat(msg).doesNotContain("BADGENDER");
+                    assertThat(((CepiValidationException) ex).report().hasErrorCode("MSDS_FTE_OUT_OF_BOUNDS")).isTrue();
+                });
+    }
+
+    @Test
+    void paddedIdentifiersAreNormalizedBeforeXmlEmission() throws Exception {
+        MsdsStudentRecord padded = new MsdsStudentRecord(
+                " 1234567890 ", "S-PAD", "Avery", null, "Stone", null,
+                LocalDate.of(2011, 5, 14), "M", " " + DISTRICT + " ", " " + HIGH_SCHOOL + " ", "10",
+                LocalDate.of(2026, 9, 1), "01", null, null, "06",
+                new BigDecimal("1.00"), false, null, null, null,
+                false, null, null, false, "N", false, null);
+
+        MsdsSubmission sub = new MsdsSubmission(
+                MsdsCollectionType.GENERAL_COLLECTION, "Fall", "2026-2027", " " + DISTRICT + " ", "D",
+                LocalDate.of(2026, 10, 7), List.of(padded));
+
+        byte[] xml = validator.validateAndGenerateMsds(sub, sampleEem());
+        Document doc = CepiXmlVerifier.parseSecurely(xml);
+        assertThat(textOf(doc, "UIC")).isEqualTo("1234567890");
+        assertThat(textOf(doc, "SubmittingEntityCode")).isEqualTo(DISTRICT);
+        assertThat(textOf(doc, "OperatingDistrictNumber")).isEqualTo(DISTRICT);
+        assertThat(textOf(doc, "SchoolFacilityNumber")).isEqualTo(HIGH_SCHOOL);
+    }
+
     private static String textOf(Document doc, String tagName) {
         NodeList nodes = doc.getElementsByTagName(tagName);
         assertThat(nodes.getLength()).as("element <%s>", tagName).isGreaterThan(0);

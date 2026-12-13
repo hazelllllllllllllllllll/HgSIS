@@ -37,10 +37,16 @@ public final class EemValidator {
 
         for (EemEntity entity : this.entities) {
             if (!entity.buildingLevel()) {
-                districtMap.put(entity.districtCode(), entity);
+                if (districtMap.putIfAbsent(entity.districtCode(), entity) != null) {
+                    throw new IllegalArgumentException("Duplicate EEM district entry for code " + entity.districtCode());
+                }
             } else {
                 byDistrict.computeIfAbsent(entity.districtCode(), k -> new ArrayList<>()).add(entity);
-                byPair.put(new DistrictBuildingKey(entity.districtCode(), entity.buildingCode()), entity);
+                DistrictBuildingKey key = new DistrictBuildingKey(entity.districtCode(), entity.buildingCode());
+                if (byPair.putIfAbsent(key, entity) != null) {
+                    throw new IllegalArgumentException(
+                            "Duplicate EEM building entry for " + entity.districtCode() + "/" + entity.buildingCode());
+                }
                 byBuildingCode.computeIfAbsent(entity.buildingCode(), k -> new ArrayList<>()).add(entity);
             }
         }

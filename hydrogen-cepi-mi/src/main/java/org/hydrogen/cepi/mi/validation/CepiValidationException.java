@@ -21,7 +21,7 @@ public final class CepiValidationException extends IllegalArgumentException {
 
     private static String formatMessage(CepiValidationReport report) {
         String details = report.errors().stream()
-                .map(e -> e.code() + " [" + e.recordPath() + "." + e.field() + "]: " + e.message())
+                .map(e -> e.code() + " [" + e.recordPath() + "." + e.field() + "]")
                 .collect(Collectors.joining("; "));
         return "Michigan CEPI validation failed with " + report.errors().size() + " error(s): " + details;
     }

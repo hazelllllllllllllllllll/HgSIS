@@ -48,6 +48,10 @@ public final class CepiSubmissionValidator {
     private static final BigDecimal MAX_FTE = new BigDecimal("1.00");
     private static final BigDecimal MAX_NONPUBLIC_SHARED_TIME_FTE = new BigDecimal("0.75");
     private static final BigDecimal MAX_PERCENT = new BigDecimal("100.00");
+    private static final BigDecimal MAX_CREDITS = new BigDecimal("100.00");
+    private static final BigDecimal MAX_ATTENDANCE_DAYS = new BigDecimal("366.00");
+    private static final int MAX_DECIMAL_PRECISION = 12;
+    private static final int MAX_DECIMAL_SCALE = 10;
 
     private final MichiganStudentFieldValidator uicValidator = new MichiganStudentFieldValidator();
     private final MsdsXmlGenerator msdsXmlGenerator = new MsdsXmlGenerator();
@@ -103,13 +107,13 @@ public final class CepiSubmissionValidator {
             } else if (s.dateOfBirth().isAfter(dobCeiling)) {
                 issues.add(CepiValidationIssue.error(
                         "MSDS_INVALID_DOB", path, "dateOfBirth",
-                        "Date of birth (" + s.dateOfBirth() + ") cannot be after " + dobCeiling + "."));
+                        "Date of birth cannot be after the submission date."));
             }
 
             if (s.gender() == null || !VALID_GENDERS.contains(s.gender().strip())) {
                 issues.add(CepiValidationIssue.error(
                         "MSDS_INVALID_GENDER", path, "gender",
-                        "Gender must be M, F, or X, got '" + s.gender() + "'."));
+                        "Gender must be M, F, or X."));
             }
 
             boolean validDistrict = validateFiveDigitCode(
@@ -149,29 +153,32 @@ public final class CepiSubmissionValidator {
             } else if (s.exitCode() != null && !s.exitCode().isBlank()) {
                 issues.add(CepiValidationIssue.error(
                         "MSDS_EXIT_DATE_REQUIRED", path, "exitDate",
-                        "Exit date is required whenever exitCode ('" + s.exitCode() + "') is populated."));
+                        "Exit date is required whenever exitCode is populated."));
             }
 
             if (s.residencyCode() == null || !TWO_DIGITS.matcher(s.residencyCode().strip()).matches()) {
                 issues.add(CepiValidationIssue.error(
                         "MSDS_INVALID_RESIDENCY_CODE", path, "residencyCode",
-                        "Residency code must be exactly 2 digits, got '" + s.residencyCode() + "'."));
+                        "Residency code must be exactly 2 digits."));
             }
 
-            // FTE rules: > 0.00, <= 1.00, nonpublic shared-time <= 0.75
-            if (s.fte() == null) {
+            // FTE rules: bounded decimal, > 0.00, <= 1.00, nonpublic shared-time <= 0.75
+            boolean validFte = false;
+            if (!isBoundedDecimal(s.fte())) {
                 issues.add(CepiValidationIssue.error(
-                        "MSDS_FTE_OUT_OF_BOUNDS", path, "fte", "FTE is required and must be > 0.00 and <= 1.00."));
+                        "MSDS_FTE_OUT_OF_BOUNDS", path, "fte", "FTE is required and must be a bounded decimal > 0.00 and <= 1.00."));
             } else {
                 if (s.fte().compareTo(ZERO) <= 0 || s.fte().compareTo(MAX_FTE) > 0) {
                     issues.add(CepiValidationIssue.error(
                             "MSDS_FTE_OUT_OF_BOUNDS", path, "fte",
-                            "FTE must be > 0.00 and <= 1.00, got " + s.fte().toPlainString() + "."));
+                            "FTE must be > 0.00 and <= 1.00."));
+                } else {
+                    validFte = true;
                 }
                 if (s.nonpublicSharedTime() && s.fte().compareTo(MAX_NONPUBLIC_SHARED_TIME_FTE) > 0) {
                     issues.add(CepiValidationIssue.error(
                             "MSDS_NONPUBLIC_FTE_EXCEEDS_CAP", path, "fte",
-                            "Nonpublic shared-time FTE cannot exceed 0.75, got " + s.fte().toPlainString() + "."));
+                            "Nonpublic shared-time FTE cannot exceed 0.75."));
                 }
             }
 
@@ -198,10 +205,10 @@ public final class CepiSubmissionValidator {
                 if (!seenUicAtBuilding.add(new MsdsBuildingUicKey(normalizedUic, dKey, bKey))) {
                     issues.add(CepiValidationIssue.error(
                             "MSDS_DUPLICATE_UIC", path, "uic",
-                            "Duplicate UIC " + normalizedUic + " in the same collection for building " + bKey + "."));
+                            "Duplicate student UIC in the same collection for this building."));
                 }
                 indicesByUic.computeIfAbsent(normalizedUic, k -> new ArrayList<>()).add(i);
-                if (s.fte() != null && s.fte().compareTo(ZERO) > 0) {
+                if (validFte) {
                     totalFteByUic.merge(normalizedUic, s.fte(), BigDecimal::add);
                     if (s.nonpublicSharedTime()) {
                         totalNonpublicFteByUic.merge(normalizedUic, s.fte(), BigDecimal::add);
@@ -219,15 +226,13 @@ public final class CepiSubmissionValidator {
                 if (totalFte.compareTo(MAX_FTE) > 0) {
                     issues.add(CepiValidationIssue.error(
                             "MSDS_TOTAL_FTE_EXCEEDS_MAX", "students[" + indices.getLast() + "]", "fte",
-                            "Total FTE across enrollments for UIC " + uic + " is "
-                                    + totalFte.toPlainString() + ", exceeding 1.00."));
+                            "Total FTE across enrollments for the same student exceeds 1.00."));
                 }
                 BigDecimal totalSharedTime = totalNonpublicFteByUic.getOrDefault(uic, ZERO);
                 if (totalSharedTime.compareTo(MAX_NONPUBLIC_SHARED_TIME_FTE) > 0) {
                     issues.add(CepiValidationIssue.error(
                             "MSDS_NONPUBLIC_FTE_EXCEEDS_CAP", "students[" + indices.getLast() + "]", "fte",
-                            "Total nonpublic shared-time FTE across enrollments for UIC " + uic + " is "
-                                    + totalSharedTime.toPlainString() + ", exceeding 0.75."));
+                            "Total nonpublic shared-time FTE across enrollments for the same student exceeds 0.75."));
                 }
                 // Surface multi-building split enrollment as a warning when not already a same-building duplicate
                 Set<String> distinctBuildings = new HashSet<>();
@@ -238,8 +243,7 @@ public final class CepiSubmissionValidator {
                 if (distinctBuildings.size() > 1) {
                     issues.add(CepiValidationIssue.warning(
                             "MSDS_MULTIPLE_ENROLLMENTS_SAME_UIC", "students[" + indices.getLast() + "]", "uic",
-                            "UIC " + uic + " appears across " + distinctBuildings.size()
-                                    + " buildings in this collection (combined FTE=" + totalFte.toPlainString() + ")."));
+                            "Student appears across " + distinctBuildings.size() + " buildings in this collection."));
                 }
             }
         }
@@ -322,22 +326,26 @@ public final class CepiSubmissionValidator {
                         "Completion status must be CP, FA, IN, WD, or TR, got '" + r.completionStatus() + "'."));
             }
 
-            if (r.creditsAttempted() == null || r.creditsAttempted().compareTo(ZERO) < 0) {
+            boolean attemptedOk = isBoundedDecimal(r.creditsAttempted())
+                    && r.creditsAttempted().compareTo(ZERO) >= 0
+                    && r.creditsAttempted().compareTo(MAX_CREDITS) <= 0;
+            if (!attemptedOk) {
                 issues.add(CepiValidationIssue.error(
                         "TSDL_NEGATIVE_CREDITS", path, "creditsAttempted",
-                        "Credits attempted must be non-null and >= 0.00."));
+                        "Credits attempted must be between 0.00 and 100.00."));
             }
-            if (r.creditsEarned() == null || r.creditsEarned().compareTo(ZERO) < 0) {
+            boolean earnedOk = isBoundedDecimal(r.creditsEarned())
+                    && r.creditsEarned().compareTo(ZERO) >= 0
+                    && r.creditsEarned().compareTo(MAX_CREDITS) <= 0;
+            if (!earnedOk) {
                 issues.add(CepiValidationIssue.error(
                         "TSDL_NEGATIVE_CREDITS", path, "creditsEarned",
-                        "Credits earned must be non-null and >= 0.00."));
+                        "Credits earned must be between 0.00 and 100.00."));
             }
-            if (r.creditsAttempted() != null && r.creditsEarned() != null
-                    && r.creditsEarned().compareTo(r.creditsAttempted()) > 0) {
+            if (attemptedOk && earnedOk && r.creditsEarned().compareTo(r.creditsAttempted()) > 0) {
                 issues.add(CepiValidationIssue.error(
                         "TSDL_EARNED_EXCEEDS_ATTEMPTED", path, "creditsEarned",
-                        "Credits earned (" + r.creditsEarned().toPlainString()
-                                + ") cannot exceed credits attempted (" + r.creditsAttempted().toPlainString() + ")."));
+                        "Credits earned cannot exceed credits attempted."));
             }
 
             if (validUic && validSced && r.localCourseId() != null && !r.localCourseId().isBlank()) {
@@ -350,8 +358,7 @@ public final class CepiSubmissionValidator {
                 if (!seenRecords.add(key)) {
                     issues.add(CepiValidationIssue.error(
                             "TSDL_DUPLICATE_COURSE_RECORD", path, "localCourseId",
-                            "Duplicate TSDL course record for UIC " + key.uic()
-                                    + ", course " + key.localCourseId() + " (" + key.scedCourseCode() + ")."));
+                            "Duplicate TSDL course record for the same student and course."));
                 }
             }
         }
@@ -416,11 +423,10 @@ public final class CepiSubmissionValidator {
             boolean validAssignment = validateFiveDigitCode(
                     s.assignmentCode(), path, "assignmentCode", "REP_INVALID_ASSIGNMENT_CODE", issues);
 
-            if (s.fte() == null || s.fte().compareTo(ZERO) <= 0 || s.fte().compareTo(MAX_FTE) > 0) {
+            if (!isBoundedDecimal(s.fte()) || s.fte().compareTo(ZERO) <= 0 || s.fte().compareTo(MAX_FTE) > 0) {
                 issues.add(CepiValidationIssue.error(
                         "REP_FTE_OUT_OF_BOUNDS", path, "fte",
-                        "Staff assignment FTE must be > 0.00 and <= 1.00, got "
-                                + (s.fte() == null ? "null" : s.fte().toPlainString()) + "."));
+                        "Staff assignment FTE must be a bounded decimal > 0.00 and <= 1.00."));
             } else if (validPic) {
                 String pic = s.pic().strip();
                 totalFteByPic.merge(pic, s.fte(), BigDecimal::add);
@@ -433,7 +439,7 @@ public final class CepiSubmissionValidator {
             } else if (UNCREDENTIALED_STATUSES.contains(s.credentialStatus().strip().toUpperCase(Locale.ROOT))) {
                 issues.add(CepiValidationIssue.warning(
                         "REP_UNCREDENTIALED_ASSIGNMENT", path, "credentialStatus",
-                        "Staff member has credential status '" + s.credentialStatus() + "'."));
+                        "Staff member has an uncredentialed assignment status."));
             }
 
             if (validPic && validDistrict && validBuilding && validAssignment) {
@@ -445,8 +451,7 @@ public final class CepiSubmissionValidator {
                 if (!seenAssignments.add(key)) {
                     issues.add(CepiValidationIssue.error(
                             "REP_DUPLICATE_ASSIGNMENT", path, "assignmentCode",
-                            "Duplicate REP assignment " + key.assignmentCode()
-                                    + " for PIC " + key.pic() + " at building " + key.buildingCode() + "."));
+                            "Duplicate REP assignment for the same staff member at this building."));
                 }
             }
         }
@@ -455,8 +460,7 @@ public final class CepiSubmissionValidator {
             if (entry.getValue().compareTo(MAX_FTE) > 0) {
                 issues.add(CepiValidationIssue.error(
                         "REP_TOTAL_FTE_EXCEEDS_MAX", "staff[" + lastIndexByPic.get(entry.getKey()) + "]", "fte",
-                        "Total FTE across REP assignments for PIC " + entry.getKey() + " is "
-                                + entry.getValue().toPlainString() + ", exceeding 1.00."));
+                        "Total FTE across REP assignments for the same staff member exceeds 1.00."));
             }
         }
 
@@ -547,7 +551,7 @@ public final class CepiSubmissionValidator {
         var violations = uicValidator.validate(Map.of("uic", uic));
         if (!violations.isEmpty()) {
             issues.add(CepiValidationIssue.error(
-                    errorCode, path, "uic", violations.getFirst().message() + " Got '" + uic + "'."));
+                    errorCode, path, "uic", "Michigan UIC must be exactly 10 numeric digits."));
             return false;
         }
         return true;
@@ -557,7 +561,7 @@ public final class CepiSubmissionValidator {
         if (pic == null || !PIC_PATTERN.matcher(pic.strip()).matches()) {
             issues.add(CepiValidationIssue.error(
                     errorCode, path, "pic",
-                    "Michigan PIC must be 6 to 10 numeric digits, got '" + pic + "'."));
+                    "Michigan PIC must be 6 to 10 numeric digits."));
             return false;
         }
         return true;
@@ -572,10 +576,16 @@ public final class CepiSubmissionValidator {
         if (value == null || !FIVE_DIGITS.matcher(value.strip()).matches()) {
             issues.add(CepiValidationIssue.error(
                     errorCode, path, field,
-                    field + " must be exactly 5 digits, got '" + value + "'."));
+                    field + " must be exactly 5 digits."));
             return false;
         }
         return true;
+    }
+
+    private static boolean isBoundedDecimal(BigDecimal value) {
+        return value != null
+                && value.precision() <= MAX_DECIMAL_PRECISION
+                && Math.abs(value.scale()) <= MAX_DECIMAL_SCALE;
     }
 
     private static void requireNonBlank(
@@ -591,30 +601,37 @@ public final class CepiSubmissionValidator {
     }
 
     private static void validateAttendance(MsdsStudentRecord s, String path, List<CepiValidationIssue> issues) {
-        if (s.daysAttended() != null && s.daysAttended().compareTo(ZERO) < 0) {
+        boolean attendedValid = s.daysAttended() == null
+                || (isBoundedDecimal(s.daysAttended())
+                        && s.daysAttended().compareTo(ZERO) >= 0
+                        && s.daysAttended().compareTo(MAX_ATTENDANCE_DAYS) <= 0);
+        if (!attendedValid) {
             issues.add(CepiValidationIssue.error(
                     "MSDS_INVALID_ATTENDANCE", path, "daysAttended",
-                    "Days attended cannot be negative: " + s.daysAttended().toPlainString()));
+                    "Days attended must be between 0.00 and 366.00."));
         }
-        if (s.daysPossible() != null && s.daysPossible().compareTo(ZERO) < 0) {
+        boolean possibleValid = s.daysPossible() == null
+                || (isBoundedDecimal(s.daysPossible())
+                        && s.daysPossible().compareTo(ZERO) >= 0
+                        && s.daysPossible().compareTo(MAX_ATTENDANCE_DAYS) <= 0);
+        if (!possibleValid) {
             issues.add(CepiValidationIssue.error(
                     "MSDS_INVALID_ATTENDANCE", path, "daysPossible",
-                    "Days possible cannot be negative: " + s.daysPossible().toPlainString()));
+                    "Days possible must be between 0.00 and 366.00."));
         }
-        if (s.daysAttended() != null && s.daysPossible() != null
+        if (attendedValid && possibleValid && s.daysAttended() != null && s.daysPossible() != null
                 && s.daysAttended().compareTo(s.daysPossible()) > 0) {
             issues.add(CepiValidationIssue.error(
                     "MSDS_INVALID_ATTENDANCE", path, "daysAttended",
-                    "Days attended (" + s.daysAttended().toPlainString()
-                            + ") cannot exceed days possible (" + s.daysPossible().toPlainString() + ")."));
+                    "Days attended cannot exceed days possible."));
         }
         if (s.attendancePercent() != null
-                && (s.attendancePercent().compareTo(ZERO) < 0
+                && (!isBoundedDecimal(s.attendancePercent())
+                        || s.attendancePercent().compareTo(ZERO) < 0
                         || s.attendancePercent().compareTo(MAX_PERCENT) > 0)) {
             issues.add(CepiValidationIssue.error(
                     "MSDS_INVALID_ATTENDANCE", path, "attendancePercent",
-                    "Attendance percent must be between 0.00 and 100.00, got "
-                            + s.attendancePercent().toPlainString() + "."));
+                    "Attendance percent must be between 0.00 and 100.00."));
         }
     }
 

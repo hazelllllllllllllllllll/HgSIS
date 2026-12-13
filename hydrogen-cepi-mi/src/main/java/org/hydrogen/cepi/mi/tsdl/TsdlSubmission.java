@@ -1,6 +1,8 @@
 package org.hydrogen.cepi.mi.tsdl;
 
 import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
 /** Immutable Michigan CEPI Teacher-Student Data Link (TSDL) submission payload. */
@@ -12,6 +14,9 @@ public record TsdlSubmission(
         List<TsdlCourseRecord> records) {
 
     public TsdlSubmission {
-        records = records == null ? List.of() : List.copyOf(records);
+        schoolYear = schoolYear == null ? null : schoolYear.strip();
+        collectionPeriod = collectionPeriod == null ? null : collectionPeriod.strip();
+        submittingEntityCode = submittingEntityCode == null ? null : submittingEntityCode.strip();
+        records = records == null ? List.of() : Collections.unmodifiableList(new ArrayList<>(records));
     }
 }

@@ -102,7 +102,7 @@ public final class MichiganCepiFeedProvider implements FeedExportProvider {
             List<EemEntity> entities = JSON_MAPPER.readValue(eemJson, new TypeReference<>() {});
             return new EemValidator(entities);
         } catch (JacksonException e) {
-            throw new IllegalArgumentException("Invalid JSON in '" + PARAM_EEM_ENTITIES + "': " + e.getMessage(), e);
+            throw new IllegalArgumentException("Invalid JSON in '" + PARAM_EEM_ENTITIES + "'.");
         }
     }
 
@@ -114,7 +114,7 @@ public final class MichiganCepiFeedProvider implements FeedExportProvider {
             }
             return parsed;
         } catch (JacksonException e) {
-            throw new IllegalArgumentException("Invalid JSON in " + label + ": " + e.getMessage(), e);
+            throw new IllegalArgumentException("Invalid JSON in " + label + ".");
         }
     }
 
@@ -125,7 +125,7 @@ public final class MichiganCepiFeedProvider implements FeedExportProvider {
         String trimmed = raw.strip();
         if (!SAFE_FILENAME.matcher(trimmed).matches() || trimmed.contains("..")) {
             throw new IllegalArgumentException(
-                    "Unsafe fileName '" + raw + "'. Only [A-Za-z0-9._-] without '..' is allowed.");
+                    "Unsafe fileName parameter. Only [A-Za-z0-9._-] without '..' is allowed.");
         }
         return trimmed;
     }

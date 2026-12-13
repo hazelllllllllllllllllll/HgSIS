@@ -20,4 +20,22 @@ public record TsdlCourseRecord(
         boolean virtualDelivery,
         boolean cte,
         String termCode) {
+
+    public TsdlCourseRecord {
+        uic = stripOrNull(uic);
+        pic = stripOrNull(pic);
+        operatingDistrictCode = stripOrNull(operatingDistrictCode);
+        buildingCode = stripOrNull(buildingCode);
+        scedCourseCode = stripOrNull(scedCourseCode);
+        subjectAreaCode = stripOrNull(subjectAreaCode);
+        localCourseId = stripOrNull(localCourseId);
+        localCourseTitle = stripOrNull(localCourseTitle);
+        completionStatus = stripOrNull(completionStatus);
+        gradeMark = stripOrNull(gradeMark);
+        termCode = stripOrNull(termCode);
+    }
+
+    private static String stripOrNull(String v) {
+        return v == null ? null : v.strip();
+    }
 }

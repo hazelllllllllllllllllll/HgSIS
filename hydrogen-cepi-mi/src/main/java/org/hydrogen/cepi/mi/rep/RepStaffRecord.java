@@ -17,4 +17,21 @@ public record RepStaffRecord(
         BigDecimal fte,
         String credentialStatus,
         String certificateNumber) {
+
+    public RepStaffRecord {
+        pic = stripOrNull(pic);
+        legalFirstName = stripOrNull(legalFirstName);
+        legalMiddleName = stripOrNull(legalMiddleName);
+        legalLastName = stripOrNull(legalLastName);
+        legalNameSuffix = stripOrNull(legalNameSuffix);
+        operatingDistrictCode = stripOrNull(operatingDistrictCode);
+        buildingCode = stripOrNull(buildingCode);
+        assignmentCode = stripOrNull(assignmentCode);
+        credentialStatus = stripOrNull(credentialStatus);
+        certificateNumber = stripOrNull(certificateNumber);
+    }
+
+    private static String stripOrNull(String v) {
+        return v == null ? null : v.strip();
+    }
 }

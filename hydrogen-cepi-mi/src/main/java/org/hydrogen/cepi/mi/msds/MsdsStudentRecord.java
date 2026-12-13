@@ -35,4 +35,28 @@ public record MsdsStudentRecord(
         String freeReducedLunchCode,
         boolean homeless,
         String homelessResidenceCode) {
+
+    public MsdsStudentRecord {
+        uic = stripOrNull(uic);
+        localStudentId = stripOrNull(localStudentId);
+        legalFirstName = stripOrNull(legalFirstName);
+        legalMiddleName = stripOrNull(legalMiddleName);
+        legalLastName = stripOrNull(legalLastName);
+        legalNameSuffix = stripOrNull(legalNameSuffix);
+        gender = stripOrNull(gender);
+        operatingDistrictCode = stripOrNull(operatingDistrictCode);
+        buildingCode = stripOrNull(buildingCode);
+        gradeCode = stripOrNull(gradeCode);
+        entryCode = stripOrNull(entryCode);
+        exitCode = stripOrNull(exitCode);
+        residencyCode = stripOrNull(residencyCode);
+        primaryDisabilityCode = stripOrNull(primaryDisabilityCode);
+        specialEdProgramCode = stripOrNull(specialEdProgramCode);
+        freeReducedLunchCode = stripOrNull(freeReducedLunchCode);
+        homelessResidenceCode = stripOrNull(homelessResidenceCode);
+    }
+
+    private static String stripOrNull(String v) {
+        return v == null ? null : v.strip();
+    }
 }
