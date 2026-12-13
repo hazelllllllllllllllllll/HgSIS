@@ -8,6 +8,7 @@ include(
     "hydrogen-web",
     "hydrogen-hub",
     "hydrogen-reporting",
+    "hydrogen-voice-twilio",
     "hydrogen-app",
     "hydrogen-installer",
 )
