@@ -45,6 +45,8 @@ public final class HttpWebhookDispatcher implements AutoCloseable {
 
     public static final int MAX_RESPONSE_BYTES = 16 * 1024;
     public static final int MAX_REQUEST_BYTES = 256 * 1024;
+    /** Upper bound on a parsed {@code Retry-After}, the same cap {@link RetryBackoffPolicy#defaults()} applies. */
+    public static final Duration MAX_RETRY_AFTER = Duration.ofHours(1);
     static final String USER_AGENT = "Hydrogen-Webhooks/1";
     static final String HEADER_EVENT = "X-Hydrogen-Event";
     static final String HEADER_DELIVERY = "X-Hydrogen-Delivery";
@@ -200,22 +202,31 @@ public final class HttpWebhookDispatcher implements AutoCloseable {
                 text, response.truncated(), null, millis);
     }
 
-    /** Delta-seconds or HTTP-date; anything else (or negative) is treated as absent. */
+    /**
+     * Delta-seconds or HTTP-date, clamped to {@link #MAX_RETRY_AFTER}; anything else (or negative) is treated as
+     * absent, so a hostile receiver can never park a delivery for longer than an hour.
+     */
     static Duration parseRetryAfter(String value, Instant now) {
         String v = value.trim();
         if (v.isEmpty()) {
             return Duration.ZERO;
         }
+        Duration parsed;
         if (v.length() <= 10 && v.chars().allMatch(c -> c >= '0' && c <= '9')) {
-            return Duration.ofSeconds(Long.parseLong(v));
+            parsed = Duration.ofSeconds(Long.parseLong(v));
+        } else {
+            try {
+                ZonedDateTime when = ZonedDateTime.parse(v,
+                        DateTimeFormatter.RFC_1123_DATE_TIME.withZone(ZoneOffset.UTC));
+                parsed = Duration.between(now, when.toInstant());
+            } catch (DateTimeParseException e) {
+                return Duration.ZERO;
+            }
         }
-        try {
-            ZonedDateTime when = ZonedDateTime.parse(v, DateTimeFormatter.RFC_1123_DATE_TIME.withZone(ZoneOffset.UTC));
-            Duration d = Duration.between(now, when.toInstant());
-            return d.isNegative() ? Duration.ZERO : d;
-        } catch (DateTimeParseException e) {
+        if (parsed.isNegative()) {
             return Duration.ZERO;
         }
+        return parsed.compareTo(MAX_RETRY_AFTER) > 0 ? MAX_RETRY_AFTER : parsed;
     }
 
     private static long elapsed(long startedNanos) {

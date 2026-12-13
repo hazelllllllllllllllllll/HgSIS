@@ -10,11 +10,16 @@ import com.tngtech.archunit.lang.EvaluationResult;
 import java.io.DataInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.net.Socket;
 import java.net.URISyntaxException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.jar.JarFile;
 import java.util.stream.Stream;
+import javax.net.ssl.SSLSocketFactory;
+import org.hydrogen.webhooks.delivery.DnsResolver;
 import org.hydrogen.webhooks.delivery.HttpWebhookDispatcher;
 import org.hydrogen.webhooks.delivery.WebhookUrlGuard;
 import org.hydrogen.webhooks.oauth.PkceVerifier;
@@ -33,6 +38,8 @@ class WebhooksBoundaryArchitectureTest {
                     "org.springframework..",
                     "java.sql..",
                     "javax.sql..",
+                    "java.net.http..",
+                    "java.lang.reflect..",
                     "jakarta..",
                     "javax.persistence..",
                     "org.hibernate..",
@@ -65,30 +72,68 @@ class WebhooksBoundaryArchitectureTest {
         NO_FORBIDDEN_DEPENDENCIES.check(classes);
     }
 
+    /** Only the JDK (minus what NO_FORBIDDEN_DEPENDENCIES removes) and this module. */
+    private static final ArchRule ONLY_JDK_AND_OWN_PACKAGES = noClasses()
+            .should().dependOnClassesThat().resideOutsideOfPackages(
+                    "org.hydrogen.webhooks..",
+                    "java..",
+                    "javax.crypto..",
+                    "javax.net.ssl..")
+            .allowEmptyShould(false);
+
+    /**
+     * Only DnsResolver may resolve names. Anything else that resolved a hostname (or built a socket address or TLS
+     * socket from one) would re-open the DNS-rebinding window the pinned client closes.
+     */
+    private static final ArchRule NO_RESOLUTION_OUTSIDE_DNS_RESOLVER = noClasses()
+            .that().doNotHaveFullyQualifiedName(DnsResolver.class.getName())
+            .should().callMethod(InetAddress.class, "getAllByName", String.class)
+            .orShould().callMethod(InetAddress.class, "getByName", String.class)
+            .orShould().callConstructor(InetSocketAddress.class, String.class, int.class)
+            .orShould().callConstructor(Socket.class, String.class, int.class)
+            .orShould().callMethod(SSLSocketFactory.class, "createSocket", String.class, int.class)
+            .orShould().callMethod(javax.net.SocketFactory.class, "createSocket", String.class, int.class)
+            .allowEmptyShould(false);
+
     @Test
-    void negativeControlCatchesAJdbcDependency() throws URISyntaxException {
-        JavaClasses control = new ClassFileImporter().importPath(classesDir(JdbcControlFixture.class));
-        assertThat(control.contain(JdbcControlFixture.class)).isTrue();
+    void negativeControlCatchesAJdbcDependency() {
+        assertViolates(NO_FORBIDDEN_DEPENDENCIES, JdbcControlFixture.class);
+    }
 
-        EvaluationResult evaluation = NO_FORBIDDEN_DEPENDENCIES.evaluate(control);
-
-        assertThat(evaluation.hasViolation())
-                .as("control fixture with a java.sql dependency must violate the boundary rule")
-                .isTrue();
+    @Test
+    void negativeControlCatchesJavaNetHttpAndReflection() {
+        assertViolates(NO_FORBIDDEN_DEPENDENCIES, JavaNetHttpControlFixture.class);
+        assertViolates(NO_FORBIDDEN_DEPENDENCIES, ReflectionControlFixture.class);
     }
 
     @Test
     void mainClassesDependOnlyOnTheJdkAndTheirOwnPackages() throws URISyntaxException, IOException {
-        JavaClasses classes = importMain();
+        ONLY_JDK_AND_OWN_PACKAGES.check(importMain());
+    }
 
-        noClasses()
-                .should().dependOnClassesThat().resideOutsideOfPackages(
-                        "org.hydrogen.webhooks..",
-                        "java..",
-                        "javax.crypto..",
-                        "javax.net.ssl..")
-                .allowEmptyShould(false)
-                .check(classes);
+    @Test
+    void negativeControlCatchesANonJdkDependencyUnderTheAllowList() {
+        assertViolates(ONLY_JDK_AND_OWN_PACKAGES, AllowListControlFixture.class);
+    }
+
+    @Test
+    void onlyDnsResolverResolvesHostnames() throws URISyntaxException, IOException {
+        NO_RESOLUTION_OUTSIDE_DNS_RESOLVER.check(importMain());
+    }
+
+    @Test
+    void negativeControlCatchesAHostnameResolution() {
+        assertViolates(NO_RESOLUTION_OUTSIDE_DNS_RESOLVER, ResolvingControlFixture.class);
+    }
+
+    /** The rule must fire on exactly this one fixture, imported on its own so the result cannot come from elsewhere. */
+    private static void assertViolates(ArchRule rule, Class<?> fixture) {
+        JavaClasses control = new ClassFileImporter().importClasses(fixture);
+        assertThat(control.contain(fixture)).isTrue();
+        EvaluationResult evaluation = rule.evaluate(control);
+        assertThat(evaluation.hasViolation()).as("%s must violate: %s", fixture.getSimpleName(), rule.getDescription())
+                .isTrue();
+        assertThat(evaluation.getFailureReport().getDetails()).anyMatch(d -> d.contains(fixture.getSimpleName()));
     }
 
     @Test
@@ -143,5 +188,23 @@ class WebhooksBoundaryArchitectureTest {
     /** Lives strictly in test sources as a negative control for ArchUnit rule non-vacuity. */
     static final class JdbcControlFixture {
         java.sql.Connection forbiddenJdbcConnection;
+    }
+
+    static final class JavaNetHttpControlFixture {
+        java.net.http.HttpClient forbiddenHttpClient;
+    }
+
+    static final class ReflectionControlFixture {
+        java.lang.reflect.Method forbiddenReflection;
+    }
+
+    static final class AllowListControlFixture {
+        org.assertj.core.api.Assertions outsideTheAllowList;
+    }
+
+    static final class ResolvingControlFixture {
+        InetAddress resolves(String host) throws java.net.UnknownHostException {
+            return InetAddress.getByName(host);
+        }
     }
 }

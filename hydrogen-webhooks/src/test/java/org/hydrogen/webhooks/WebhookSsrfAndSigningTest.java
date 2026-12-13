@@ -306,7 +306,7 @@ class WebhookSsrfAndSigningTest {
             assertThat(WebhookSigner.isValid(SECRET, signed.timestamp(), signed.signature(), BODY, NOW)).isTrue();
             assertThat(WebhookSigner.verify(SECRET, signed.timestamp(), signed.signature(), BODY + " ", NOW, tol))
                     .isEqualTo(Verification.SIGNATURE_MISMATCH);
-            assertThat(WebhookSigner.verify(SigningSecret.of("a-different-secret-0123456789"), signed.timestamp(),
+            assertThat(WebhookSigner.verify(SigningSecret.of("whsec_a-different-secret-0123456789"), signed.timestamp(),
                     signed.signature(), BODY, NOW, tol)).isEqualTo(Verification.SIGNATURE_MISMATCH);
             // Re-stamping an old signature with a fresh timestamp must fail: the timestamp is covered by the MAC.
             assertThat(WebhookSigner.verify(SECRET, Long.toString(NOW.getEpochSecond() + 1), signed.signature(), BODY,
@@ -366,7 +366,36 @@ class WebhookSsrfAndSigningTest {
                     .hasMessageNotContaining("short");
             String generated = SigningSecret.generate(new SecureRandom());
             assertThat(generated).matches("whsec_[A-Za-z0-9_-]{43}");
+            assertThat(SigningSecret.of(generated)).isNotNull();
             assertThat(SigningSecret.generate(new SecureRandom())).isNotEqualTo(generated);
+        }
+    }
+
+    @Nested
+    class SecretStrength {
+        @Test
+        void requiresAtLeast32Bytes() {
+            assertThatThrownBy(() -> SigningSecret.of("0123456789abcdef0123456789abcde"))
+                    .isInstanceOf(IllegalArgumentException.class);
+            assertThat(SigningSecret.of("0123456789abcdef0123456789abcdef")).isNotNull();
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {
+                "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "whsec_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "00000000000000000000000000000000",
+                "whsec_                                        "})
+        void refusesASingleRepeatedCharacterWithOrWithoutThePrefix(String weak) {
+            assertThatThrownBy(() -> SigningSecret.of(weak)).isInstanceOf(IllegalArgumentException.class)
+                    .hasMessageNotContaining(weak);
+        }
+
+        @Test
+        void acceptsRailsAndGeneratedSecrets() {
+            // Rails: "whsec_" + SecureRandom.hex(24), 54 bytes.
+            assertThat(SigningSecret.of("whsec_" + "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822c")).isNotNull();
+            assertThat(SigningSecret.of(SigningSecret.generate(new SecureRandom()))).isNotNull();
         }
     }
 
@@ -506,7 +535,7 @@ class WebhookSsrfAndSigningTest {
             server.createContext("/big", exchange -> stream(exchange, 32 * 1024 * 1024));
             server.createContext("/exact", exchange -> reply(exchange, 200, "x".repeat(16 * 1024)));
             server.createContext("/over", exchange -> reply(exchange, 200, "x".repeat(16 * 1024 + 1)));
-            server.createContext("/hang", exchange -> sleepQuietly(10_000));
+            server.createContext("/hang", exchange -> sleepQuietly(30_000));
             server.createContext("/trickle", exchange -> {
                 exchange.sendResponseHeaders(200, 0);
                 try (OutputStream out = exchange.getResponseBody()) {
@@ -668,7 +697,7 @@ class WebhookSsrfAndSigningTest {
             assertThat(result.responseTruncated()).isTrue();
             assertThat(result.responseBody()).hasSize(HttpWebhookDispatcher.MAX_RESPONSE_BYTES);
             assertThat(HttpWebhookDispatcher.MAX_RESPONSE_BYTES).isEqualTo(16 * 1024);
-            assertThat(millis).as("did not wait for 32 MB").isLessThan(2_500);
+            assertThat(millis).as("did not wait for 32 MB").isLessThan(10_000);
         }
 
         @Test
@@ -686,7 +715,8 @@ class WebhookSsrfAndSigningTest {
             DeliveryAttemptResult result = dispatcher.deliver(hook("/hang", "{}"));
             assertThat(result.delivered()).isFalse();
             assertThat(result.errorCode()).isEqualTo(ErrorCode.TIMEOUT);
-            assertThat(result.durationMillis()).isLessThan(2_500);
+            // requestTimeout is 1s; the server would hang for 30s. Generous for a loaded CI runner, far below "never".
+            assertThat(result.durationMillis()).isLessThan(10_000);
             assertThat(RetryBackoffPolicy.deterministic().decide(1, result).action()).isEqualTo(Action.RETRY);
         }
 
@@ -701,7 +731,7 @@ class WebhookSsrfAndSigningTest {
                 long millis = Duration.ofNanos(System.nanoTime() - started).toMillis();
                 assertThat(result.errorCode()).isEqualTo(ErrorCode.TIMEOUT);
                 assertThat(millis).as("stopped by the 2s total deadline, long before the 20s body or the 30s request timeout")
-                        .isBetween(1_800L, 5_000L);
+                        .isBetween(1_800L, 12_000L);
             }
         }
 

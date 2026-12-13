@@ -120,4 +120,22 @@ class HttpWebhookDispatcherPostureTest {
             assertThat(HttpWebhookDispatcher.parseRetryAfter(garbage, NOW)).as(garbage).isEqualTo(Duration.ZERO);
         }
     }
+
+    @Test
+    void retryAfterIsClampedToOneHourAtTheParser() {
+        assertThat(HttpWebhookDispatcher.MAX_RETRY_AFTER).isEqualTo(Duration.ofHours(1));
+        assertThat(HttpWebhookDispatcher.parseRetryAfter("3600", NOW)).isEqualTo(Duration.ofHours(1));
+        assertThat(HttpWebhookDispatcher.parseRetryAfter("3601", NOW)).isEqualTo(Duration.ofHours(1));
+        assertThat(HttpWebhookDispatcher.parseRetryAfter("9999999999", NOW)).isEqualTo(Duration.ofHours(1));
+        assertThat(HttpWebhookDispatcher.parseRetryAfter("Sun, 20 Dec 2026 12:00:00 GMT", NOW))
+                .isEqualTo(Duration.ofHours(1));
+    }
+
+    @Test
+    void validatedTargetToStringRedactsTheUrlAndHost() {
+        var target = new ValidatedTarget(URI.create("https://hooks.example.com/hook?token=SUPERSECRETTOKEN"),
+                "hooks.example.com", 443, List.of(InetAddress.ofLiteral("93.184.216.34")));
+        assertThat(target.toString()).doesNotContain("SUPERSECRETTOKEN", "hooks.example.com", "/hook", "93.184.216.34")
+                .contains("redacted", "443");
+    }
 }

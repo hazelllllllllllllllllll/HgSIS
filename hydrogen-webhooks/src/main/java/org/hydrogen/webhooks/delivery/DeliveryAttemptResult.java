@@ -9,7 +9,8 @@ import java.util.Objects;
  * {@link HttpWebhookDispatcher#MAX_RESPONSE_BYTES}; it is kept out of {@code toString()}.
  *
  * @param httpStatus   0 when no HTTP response was received
- * @param retryAfter   parsed {@code Retry-After}, or {@link Duration#ZERO} when absent/unparseable (unclamped)
+ * @param retryAfter   parsed {@code Retry-After}, or {@link Duration#ZERO} when absent/unparseable, clamped to
+ *                     {@link HttpWebhookDispatcher#MAX_RETRY_AFTER}
  * @param urlRejection set only for {@link ErrorCode#URL_REJECTED} and {@link ErrorCode#DNS_FAILURE}
  */
 public record DeliveryAttemptResult(
