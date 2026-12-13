@@ -32,8 +32,8 @@
             <li><a class="b3c-tree-item@if(frame.tab().equals("record")) is-active@endif" href="${frame.href("record")}" aria-current="${frame.tab().equals("record") ? "page" : null}">General / Summary</a></li>
             <li><a class="b3c-tree-item@if(frame.tab().equals("guardians")) is-active@endif" href="${frame.href("guardians")}" aria-current="${frame.tab().equals("guardians") ? "page" : null}">Family &amp; Contacts</a></li>
             <li><a class="b3c-tree-item@if(frame.tab().equals("enrollments")) is-active@endif" href="${frame.href("enrollments")}" aria-current="${frame.tab().equals("enrollments") ? "page" : null}">Enrollment &amp; FTE</a></li>
-            <li><span class="b3c-tree-item" aria-disabled="true">Schedule</span></li>
-            <li><span class="b3c-tree-item" aria-disabled="true">Attendance</span></li>
+            <li><a class="b3c-tree-item@if(frame.tab().equals("schedule")) is-active@endif" href="${frame.href("schedule")}" aria-current="${frame.tab().equals("schedule") ? "page" : null}">Schedule</a></li>
+            <li><a class="b3c-tree-item@if(frame.tab().equals("attendance")) is-active@endif" href="${frame.href("attendance")}" aria-current="${frame.tab().equals("attendance") ? "page" : null}">Attendance</a></li>
             <li><span class="b3c-tree-item" aria-disabled="true">Current Grades</span></li>
             <li><span class="b3c-tree-item" aria-disabled="true">Transcript</span></li>
             <li><span class="b3c-tree-item" aria-disabled="true">IEP / 504 Plan</span></li>

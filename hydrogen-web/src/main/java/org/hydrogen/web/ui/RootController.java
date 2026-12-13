@@ -10,7 +10,7 @@ import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.GetMapping;
 
 /**
- * {@code GET /}: sends signed-in users to the student list and anonymous visitors to the sign-in page.
+ * {@code GET /}: sends signed-in users to Smart Home and anonymous visitors to the sign-in page.
  */
 @Controller
 @ConditionalOnHydrogenRole(HydrogenRole.WEB)
@@ -21,6 +21,6 @@ public class RootController {
     public String root(HttpServletRequest request) {
         boolean signedIn = TemplateSecurity.currentUser() != null
                 || request.getAttribute(AccessLogInterceptor.USER_ID_ATTRIBUTE) instanceof Number;
-        return signedIn ? "redirect:/students" : "redirect:/sign-in";
+        return signedIn ? "redirect:/home" : "redirect:/sign-in";
     }
 }

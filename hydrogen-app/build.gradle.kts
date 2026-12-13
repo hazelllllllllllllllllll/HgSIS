@@ -9,6 +9,7 @@ dependencies {
     implementation(project(":hydrogen-worker"))
     implementation(project(":hydrogen-web"))
 
+    testImplementation(testFixtures(project(":hydrogen-db")))
     testImplementation("org.springframework.boot:spring-boot-starter-webmvc-test")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }

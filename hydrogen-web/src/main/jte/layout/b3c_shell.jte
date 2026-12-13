@@ -23,7 +23,7 @@
      the optional title and the Working List stepper; then the record sections, the sheet and the actions.
      The parameters and the data-b3c-* hooks are unchanged from the earlier shell, so every page keeps working.
      A page that prints its own <h1> leaves heading out; one that doesn't passes it, and the header shows it. --%>
-!{var modules = new String[] {"Home", "Students", "Attendance", "Gradebook", "Scheduling", "Special Ed", "Outreach", "Data"};}
+!{var modules = new String[] {"Home", "Students", "Attendance", "Gradebook", "Scheduling", "Special Ed", "Outreach", "Data", "Roles"};}
 !{var currentUser = org.hydrogen.web.security.TemplateSecurity.currentUser();}
 !{var scope = districtName + " · " + schoolName;}
 !{var moduleCrumb = activeModule != null && !activeModule.isEmpty() && !activeModule.equals(heading);}
@@ -35,7 +35,7 @@
         <button type="button" class="frame-menu-button" aria-expanded="false" aria-controls="frame-phone-menu" aria-label="Menu" data-frame-menu-button>
             <svg class="b3c-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
         </button>
-        <a class="frame-bar__name b3c-brand" href="/students" title="${districtName}">${districtName}</a>
+        <a class="frame-bar__name b3c-brand" href="/home" title="${districtName}">${districtName}</a>
         <div class="frame-suite b3c-tools">
             <div class="b3c-quick" role="search">
                 <label class="visually-hidden b3c-sr-only" for="b3c-quick-jump">Jump to student, section, screen</label>
@@ -67,9 +67,12 @@
                 @template.layout.module_item(module = modules[0], activeModule = activeModule, currentPath = currentPath)
             </ul>
             <ul class="frame-group">
-                @for (int i = 1; i < modules.length; i++)
+                @for (int i = 1; i < modules.length - 1; i++)
                     @template.layout.module_item(module = modules[i], activeModule = activeModule, currentPath = currentPath)
                 @endfor
+            </ul>
+            <ul class="frame-group">
+                @template.layout.module_item(module = modules[modules.length - 1], activeModule = activeModule, currentPath = currentPath)
             </ul>
         </nav>
         <main id="main-content" class="b3c-main" tabindex="-1">
@@ -88,7 +91,7 @@
                             <ol>
                                 @if (moduleCrumb)
                                     <li>${scope}</li>
-                                    <li><span id="header-back" class="app-contents">@if (activeModule.equals("Students"))<a href="/students" class="app-header-back">${activeModule}</a>@else${activeModule}@endif</span></li>
+                                    <li><span id="header-back" class="app-contents">@if (activeModule.equals("Home"))<a href="/home" class="app-header-back">${activeModule}</a>@elseif (activeModule.equals("Students"))<a href="/students" class="app-header-back">${activeModule}</a>@elseif (activeModule.equals("Scheduling"))<a href="/scheduling" class="app-header-back">${activeModule}</a>@elseif (activeModule.equals("Roles"))<a href="/district/roles" class="app-header-back">${activeModule}</a>@else${activeModule}@endif</span></li>
                                 @else
                                     <li><span id="header-back" class="app-contents">${scope}</span></li>
                                 @endif

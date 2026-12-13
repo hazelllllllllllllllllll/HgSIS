@@ -25,7 +25,7 @@
     schoolName = "District administration",
     privacyBlurred = privacyBlurred,
     currentPath = currentPath,
-    activeModule = "",
+    activeModule = "Roles",
     stepper = @`<span class="b3c-list-meta"><b>${roles.size()}</b> roles</span>`,
     tree = @`
         <ul class="b3c-tree-list">

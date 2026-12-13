@@ -187,8 +187,12 @@ public class StudentScopeService {
                                CASE WHEN EXISTS (SELECT 1 FROM dbo.role_permissions rp
                                                  WHERE rp.role_id = r.id AND rp.permission_key = ?) THEN 1 ELSE 0 END
                                    AS can_record_enrollment
-                        FROM dbo.user_role_assignments a JOIN dbo.roles r ON r.id = a.role_id
-                        WHERE a.user_id = ? AND a.active = 1""")
+                        FROM dbo.user_role_assignments a
+                        JOIN dbo.roles r ON r.id = a.role_id
+                        JOIN dbo.users u ON u.id = a.user_id AND u.status = N'active'
+                        WHERE a.user_id = ?
+                          AND a.active = 1
+                          AND (a.ended_at IS NULL OR a.ended_at > SYSUTCDATETIME())""")
                 .params(PermissionCatalog.STUDENTS_EDIT_DETAILS, PermissionCatalog.ENROLLMENT_CODES_RECORD, userId)
                 .query((rs, n) -> {
                     long school = rs.getLong("school_id");
@@ -210,7 +214,9 @@ public class StudentScopeService {
                 case OPEN_ENROLLMENTS -> {
                     String school = grant.schoolId() == null ? "" : " AND e.school_id = ?";
                     alternatives.add("EXISTS (SELECT 1 FROM dbo.enrollments e WHERE e.student_id = s.id "
-                            + "AND e.end_date IS NULL" + school + ")");
+                            + "AND e.end_date IS NULL"
+                            + " AND (e.is_primary = 1 OR e.enrollment_role <> N'center_program')"
+                            + school + ")");
                     if (grant.schoolId() != null) {
                         params.add(grant.schoolId());
                     }
@@ -220,7 +226,9 @@ public class StudentScopeService {
                         alternatives.add("1 = 1");
                     } else {
                         alternatives.add("EXISTS (SELECT 1 FROM dbo.enrollments e WHERE e.student_id = s.id "
-                                + "AND e.school_id = ? AND (e.end_date IS NULL OR e.school_year_id = "
+                                + "AND e.school_id = ?"
+                                + " AND (e.is_primary = 1 OR e.enrollment_role <> N'center_program')"
+                                + " AND (e.end_date IS NULL OR e.school_year_id = "
                                 + "(SELECT sy.id FROM dbo.school_years sy WHERE sy.is_current = 1)))");
                         params.add(grant.schoolId());
                     }

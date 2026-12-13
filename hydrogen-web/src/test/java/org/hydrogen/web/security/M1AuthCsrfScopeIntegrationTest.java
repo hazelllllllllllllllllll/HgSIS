@@ -167,7 +167,7 @@ class M1AuthCsrfScopeIntegrationTest {
     }
 
     @Test
-    void rootRedirectsAnonymousToSignInAndAuthenticatedToStudents() throws Exception {
+    void rootRedirectsAnonymousToSignInAndAuthenticatedToHome() throws Exception {
         Browser browser = new Browser("district-a.test", "198.51.100.10");
 
         HttpResponse<String> anonRoot = browser.get("/");
@@ -177,7 +177,7 @@ class M1AuthCsrfScopeIntegrationTest {
         browser.signInWithOtp("admin@a.test");
         HttpResponse<String> authedRoot = browser.get("/");
         assertThat(authedRoot.statusCode()).isEqualTo(302);
-        assertThat(authedRoot.headers().firstValue("Location")).hasValueSatisfying(l -> assertThat(l).endsWith("/students"));
+        assertThat(authedRoot.headers().firstValue("Location")).hasValueSatisfying(l -> assertThat(l).endsWith("/home"));
     }
 
     @Test

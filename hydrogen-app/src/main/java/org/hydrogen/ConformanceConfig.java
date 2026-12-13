@@ -43,11 +43,14 @@ class ConformanceConfig {
         String seedCountRaw = environment.getProperty("hydrogen.conformance.seed-count",
                 environment.getProperty("HYDROGEN_CONFORMANCE_SEED_COUNT", "0"));
         int seedCount = Integer.parseInt(seedCountRaw.trim());
+        String dbPrefix = environment.getProperty("hydrogen.conformance.db-prefix",
+                environment.getProperty("HYDROGEN_CONFORMANCE_DB_PREFIX", ""));
         DevSeedRunner runner = new DevSeedRunner(
                 environment.getProperty("HYDROGEN_SQL_URL", DEFAULT_URL),
                 environment.getProperty("HYDROGEN_SQL_USER", "sa"),
                 password,
-                seedCount);
+                seedCount,
+                dbPrefix);
         runner.seed();
         return runner;
     }

@@ -83,11 +83,13 @@
         <ul class="b3c-act-list">
             <li><a class="b3c-act-link" href="${frame.href("enrollments")}">Transfer / Withdraw</a></li>
             <li><a class="b3c-act-link" href="${frame.href("guardians")}">Guardians &amp; Contacts</a></li>
+            <li><a class="b3c-act-link" href="${frame.href("schedule")}">Schedule</a></li>
+            <li><a class="b3c-act-link" href="${frame.href("attendance")}">Attendance</a></li>
             <li><a class="b3c-act-link" href="${frame.href("history")}">Change History</a></li>
         </ul>
         <h2 class="b3c-act-head">Tools</h2>
         <ul class="b3c-act-list">
-            <li><span class="b3c-act-link" aria-disabled="true">Log Absence / Excuse</span></li>
+            <li><a class="b3c-act-link" href="/attendance/excuses?studentId=${frame.student().id()}">Log Absence / Excuse</a></li>
             <li><span class="b3c-act-link" aria-disabled="true">Print Transcript PDF</span></li>
         </ul>
     `

@@ -64,6 +64,11 @@ public class RolesController {
 
     // ---- list and create --------------------------------------------------------------------------------
 
+    @GetMapping("/roles")
+    public String rolesShortcut() {
+        return "redirect:/district/roles";
+    }
+
     @GetMapping("/district/roles")
     public String index(
             HttpServletRequest request,
