@@ -29,17 +29,32 @@ class ConformanceConfig {
 
     @Bean(destroyMethod = "close")
     DevSeedRunner devSeedRunner(Environment environment) {
+        String configuredTenancyMode = environment.getProperty("hydrogen.tenancy.mode");
+        if (configuredTenancyMode != null && !configuredTenancyMode.isBlank()) {
+            throw new IllegalStateException(
+                    "Refusing to boot: the conformance profile must never be combined with production "
+                            + "hydrogen.tenancy.mode=" + configuredTenancyMode);
+        }
         String password = environment.getProperty("HYDROGEN_SQL_PASSWORD");
         if (password == null || password.isBlank()) {
             throw new IllegalStateException("The conformance profile needs HYDROGEN_SQL_PASSWORD (and usually "
                     + "HYDROGEN_SQL_URL and HYDROGEN_SQL_USER) to reach a SQL Server");
         }
+        String seedCountRaw = environment.getProperty("hydrogen.conformance.seed-count",
+                environment.getProperty("HYDROGEN_CONFORMANCE_SEED_COUNT", "0"));
+        int seedCount = Integer.parseInt(seedCountRaw.trim());
         DevSeedRunner runner = new DevSeedRunner(
                 environment.getProperty("HYDROGEN_SQL_URL", DEFAULT_URL),
                 environment.getProperty("HYDROGEN_SQL_USER", "sa"),
-                password);
+                password,
+                seedCount);
         runner.seed();
         return runner;
+    }
+
+    @Bean
+    ConformanceOtpStore conformanceOtpStore() {
+        return new ConformanceOtpStore();
     }
 
     @Bean

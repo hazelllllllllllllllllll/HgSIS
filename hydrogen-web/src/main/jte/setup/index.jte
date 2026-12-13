@@ -7,7 +7,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="robots" content="noindex">
     <title>First-run setup · Hydrogen SIS</title>
-    <style>
+    <style nonce="${org.hydrogen.web.security.TemplateSecurity.cspNonce()}">
         /* Self-contained on purpose: this page is served before any district exists, so it cannot rely on
            the shared stylesheet. Same locked typeface and blue as the rest of the product. */
         :root {

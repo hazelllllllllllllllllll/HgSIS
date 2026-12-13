@@ -50,7 +50,10 @@ class HydrogenAppRouteSweepTest {
         }
         assertThat(productionControllers)
                 .extracting(Class::getSimpleName)
-                .contains("HealthController", "SmokeStudentController", "PrivacyBlurController", "SseStreamController");
+                .contains("HealthController", "RootController", "SmokeStudentController", "ConformanceOtpController",
+                        "PrivacyBlurController", "SseStreamController", "SignInController", "RolesController",
+                        "StudentsController", "StudentGuardiansController", "StudentEnrollmentsController",
+                        "QuickJumpController");
 
         GenericWebApplicationContext context = new GenericWebApplicationContext();
         for (Class<?> controller : productionControllers) {
@@ -83,5 +86,8 @@ class HydrogenAppRouteSweepTest {
         Profile profile = ConformanceConfig.class.getAnnotation(Profile.class);
         assertThat(profile).isNotNull();
         assertThat(profile.value()).containsExactly("conformance");
+        Profile otpProfile = ConformanceOtpController.class.getAnnotation(Profile.class);
+        assertThat(otpProfile).isNotNull();
+        assertThat(otpProfile.value()).containsExactly("conformance");
     }
 }

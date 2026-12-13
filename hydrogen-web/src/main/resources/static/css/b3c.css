@@ -50,6 +50,12 @@ input {
   font: inherit;
 }
 
+select,
+fieldset,
+legend {
+  font-family: inherit;
+}
+
 /* A two-tone ring: the white band stands out on the blue bars, the dark band on the white sheet. */
 :focus-visible {
   outline: 2px solid var(--b3c-surface);
@@ -506,6 +512,7 @@ input {
   }
 
   .b3c-tools {
+    flex-wrap: wrap;
     justify-content: space-between;
   }
 

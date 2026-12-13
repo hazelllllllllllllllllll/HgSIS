@@ -1,0 +1,229 @@
+{
+  "schemaVersion": 1,
+  "name": "role-permission-matrix",
+  "description": "Language-agnostic golden vectors for Hydrogen SIS roles, permissions, reach, school scoping and privilege-escalation denial. Transcribed from the V004 seed (the ten built-in roles and 46 permissions), the role editor spec (5b.1r, sections 5.1, 5.2 and 5.5) and the M1 Task 3 dispatch. Any implementation of the role service and student scope, in any language, must produce exactly these results.",
+  "howToRun": [
+    "Start from a district database migrated through V006 (the V004 seed present, nothing else).",
+    "Check 'catalog' and 'builtInRoles' against the database in both directions.",
+    "Create the 'fixture' rows. 'baseAssignments' are written directly (they bootstrap the people who act); 'customRoles' are created by 'createdBy' through the role service; 'customRoleAssignments' are then written directly.",
+    "Run 'assignmentCases', then 'endAssignmentCases', then 'auditExpectations', then 'studentScopeCases', then 'roleEditCases', each in the order listed. Cases within a section are stateful: an 'allowed' case leaves its change in place for the later ones.",
+    "A symbolic name (a user, school, student or role key) stands for a row of the fixture. A null school means district-wide."
+  ],
+  "notes": [
+    "A district admin is anyone who holds district.settings on an active assignment, not anyone who holds the district_admin role key.",
+    "Spec §5.5 staffing rule: the seven built-in roles explicitly marked assignable_by = school_admins (Teacher, Attendance clerk, Counselor, Registrar, Case manager, Pupil accountant, School admin) may be assigned by a School admin at their own school. Built-in roles marked district_admins remain refused to School admins, and custom roles still enforce strict privilege-escalation denial (the School admin must hold every permission and cover the reach of the custom role).",
+    "Reach is a partial order: all_enrollments covers everything, open_enrollments covers the three narrow reaches, and the narrow reaches do not cover each other. See 'reach.covers'.",
+    "The narrow reaches (own_classes, caseload, iep_caseload) have no backing tables yet (sections, counseling caseloads and IEP plans arrive in later milestones). Until then they cover no students: fail closed, never fall back to school-wide.",
+    "Editing a student needs an assignment that both reaches the student and whose role holds students.edit_details. A view-only assignment elsewhere does not help.",
+    "'Open' enrollment means end_date IS NULL. all_enrollments at a school also covers students whose enrollment there ended during the current school year; at district level it covers every student."
+  ],
+
+  "reach": {
+    "values": ["own_classes", "caseload", "iep_caseload", "open_enrollments", "all_enrollments", "none"],
+    "covers": {
+      "all_enrollments": ["all_enrollments", "open_enrollments", "own_classes", "caseload", "iep_caseload", "none"],
+      "open_enrollments": ["open_enrollments", "own_classes", "caseload", "iep_caseload", "none"],
+      "own_classes": ["own_classes", "none"],
+      "caseload": ["caseload", "none"],
+      "iep_caseload": ["iep_caseload", "none"],
+      "none": ["none"]
+    }
+  },
+
+  "catalog": {
+    "permissionCount": 46,
+    "sensitive": [
+      "data.raw_tables",
+      "roles.edit",
+      "sped.manage_504",
+      "sped.manage_iep",
+      "sped.restricted",
+      "sped.view_accommodations",
+      "sped.view_plans"
+    ],
+    "lockedOnDistrictAdmin": ["district.settings", "roles.edit", "staff.manage"]
+  },
+
+  "builtInRoles": [
+    {
+      "key": "district_admin", "reach": "all_enrollments", "scopeRule": "either", "assignableBy": "district_admins",
+      "permissions": ["students.menu", "students.edit_details", "attendance.desk", "attendance.desk_school_wide", "attendance.record_marks", "enrollment_codes.record", "sections.view_any", "gradebook.cover", "scheduling.view", "scheduling.edit_master", "scheduling.manage_courses", "transcripts.desk", "transcripts.desk_school_wide", "transcripts.view_school", "transcripts.edit", "outreach.use", "outreach.manage", "outreach.district", "data.query", "data.share_district", "data.transcripts", "sped.desk", "sped.view_accommodations", "sped.view_plans", "staff.manage", "district.settings", "roles.edit", "todos.enrollment_codes_missing", "todos.residency_requests_pending"]
+    },
+    {
+      "key": "data_admin", "reach": "all_enrollments", "scopeRule": "district_only", "assignableBy": "district_admins",
+      "permissions": ["students.menu", "data.query", "data.share_district", "data.transcripts", "data.raw_tables", "sped.view_accommodations", "sped.view_plans"]
+    },
+    {
+      "key": "school_admin", "reach": "open_enrollments", "scopeRule": "either", "assignableBy": "school_admins",
+      "permissions": ["students.menu", "students.edit_details", "attendance.desk", "attendance.desk_school_wide", "attendance.record_marks", "enrollment_codes.record", "sections.view_any", "gradebook.cover", "scheduling.view", "scheduling.edit_master", "transcripts.desk", "transcripts.desk_school_wide", "transcripts.view_school", "transcripts.edit", "outreach.use", "outreach.manage", "data.query", "data.transcripts", "sped.desk", "sped.view_accommodations", "sped.view_plans", "sped.manage_504", "staff.manage", "todos.count_day_window_risk", "todos.enrollment_codes_missing", "todos.marks_due", "todos.residency_requests_pending", "todos.outreach_unreachable_family"]
+    },
+    {
+      "key": "registrar", "reach": "open_enrollments", "scopeRule": "either", "assignableBy": "school_admins",
+      "permissions": ["students.menu", "students.edit_details", "attendance.desk", "attendance.desk_school_wide", "attendance.record_marks", "enrollment_codes.record", "sections.view_any", "gradebook.cover", "scheduling.view", "scheduling.edit_master", "transcripts.desk", "transcripts.desk_school_wide", "transcripts.view_school", "transcripts.edit", "outreach.use", "data.query", "data.transcripts", "todos.count_day_window_risk", "todos.enrollment_codes_missing", "todos.marks_due", "todos.residency_requests_pending"]
+    },
+    {
+      "key": "counselor", "reach": "caseload", "scopeRule": "either", "assignableBy": "school_admins",
+      "permissions": ["students.menu", "students.edit_details", "attendance.desk", "scheduling.view", "transcripts.desk", "transcripts.view_caseload", "data.query", "sped.desk", "sped.view_accommodations", "sped.manage_504", "todos.absence_streak_unverified", "todos.tardies_piling_up", "todos.grade_sliding"]
+    },
+    {
+      "key": "attendance_clerk", "reach": "open_enrollments", "scopeRule": "either", "assignableBy": "school_admins",
+      "permissions": ["students.menu", "students.edit_details", "attendance.desk", "attendance.desk_school_wide", "attendance.record_marks", "sections.view_any", "outreach.use", "data.query", "todos.attendance_not_taken", "todos.absence_streak_unverified", "todos.tardies_piling_up", "todos.count_day_window_risk", "todos.outreach_unreachable_family"]
+    },
+    {
+      "key": "case_manager", "reach": "iep_caseload", "scopeRule": "either", "assignableBy": "school_admins",
+      "permissions": ["students.menu", "data.query", "sped.desk", "sped.view_accommodations", "sped.view_plans", "sped.manage_iep", "sped.manage_504", "sped.restricted", "sped.import", "todos.iep_review_due", "todos.reeval_due"]
+    },
+    {
+      "key": "sped_director", "reach": "all_enrollments", "scopeRule": "either", "assignableBy": "district_admins",
+      "permissions": ["students.menu", "students.edit_details", "sections.view_any", "transcripts.view_school", "data.query", "data.transcripts", "sped.desk", "sped.view_accommodations", "sped.view_plans", "sped.manage_iep", "sped.manage_504", "sped.restricted", "sped.import", "todos.iep_review_due", "todos.reeval_due"]
+    },
+    {
+      "key": "teacher", "reach": "own_classes", "scopeRule": "either", "assignableBy": "school_admins",
+      "permissions": ["sped.view_accommodations", "todos.attendance_not_taken", "todos.absence_streak_unverified", "todos.tardies_piling_up", "todos.schedule_change", "todos.marks_due", "todos.grade_sliding"]
+    },
+    {
+      "key": "pupil_accountant", "reach": "all_enrollments", "scopeRule": "either", "assignableBy": "school_admins",
+      "permissions": ["students.menu", "students.edit_details", "attendance.desk", "attendance.desk_school_wide", "attendance.count_day_year_round", "sections.view_any", "transcripts.desk", "transcripts.desk_school_wide", "transcripts.view_school", "data.query", "data.transcripts", "todos.count_day_window_risk"]
+    }
+  ],
+
+  "fixture": {
+    "schoolYears": [
+      { "name": "2025-26", "startsOn": "2025-08-25", "endsOn": "2026-06-12", "current": false },
+      { "name": "2026-27", "startsOn": "2026-08-24", "endsOn": "2027-06-11", "current": true }
+    ],
+    "schools": ["school_a", "school_b"],
+    "users": [
+      "district_admin_user", "data_admin_user", "school_a_admin", "school_b_admin", "registrar_a",
+      "registrar_a_and_data_admin", "pupil_accountant_a", "teacher_user", "counselor_user", "case_manager_user",
+      "ended_admin", "ended_registrar", "nobody_user", "role_manager_user", "staff_only_user", "synced_user",
+      "new_hire", "school_staff_hire"
+    ],
+    "baseAssignments": [
+      { "user": "district_admin_user", "role": "district_admin", "school": null },
+      { "user": "data_admin_user", "role": "data_admin", "school": null },
+      { "user": "school_a_admin", "role": "school_admin", "school": "school_a" },
+      { "user": "school_b_admin", "role": "school_admin", "school": "school_b" },
+      { "user": "registrar_a", "role": "registrar", "school": "school_a" },
+      { "user": "registrar_a_and_data_admin", "role": "registrar", "school": "school_a" },
+      { "user": "registrar_a_and_data_admin", "role": "data_admin", "school": null },
+      { "user": "pupil_accountant_a", "role": "pupil_accountant", "school": "school_a" },
+      { "user": "teacher_user", "role": "teacher", "school": "school_a" },
+      { "user": "counselor_user", "role": "counselor", "school": "school_a" },
+      { "user": "case_manager_user", "role": "case_manager", "school": "school_a" },
+      { "user": "ended_admin", "role": "school_admin", "school": "school_a", "active": false },
+      { "user": "ended_registrar", "role": "registrar", "school": "school_a", "active": false },
+      { "user": "synced_user", "role": "registrar", "school": "school_a", "fromSync": true }
+    ],
+    "customRoles": [
+      { "createdBy": "district_admin_user", "name": "Front Desk", "expectKey": "front_desk", "reach": "open_enrollments", "scopeRule": "either", "assignableBy": "school_admins", "permissions": ["students.menu"] },
+      { "createdBy": "district_admin_user", "name": "Wide Viewer", "expectKey": "wide_viewer", "reach": "all_enrollments", "scopeRule": "either", "assignableBy": "school_admins", "permissions": ["students.menu"] },
+      { "createdBy": "district_admin_user", "name": "IEP Helper", "expectKey": "iep_helper", "reach": "own_classes", "scopeRule": "either", "assignableBy": "school_admins", "permissions": ["students.menu", "sped.manage_iep"] },
+      { "createdBy": "district_admin_user", "name": "School Desk", "expectKey": "school_desk", "reach": "open_enrollments", "scopeRule": "school_only", "assignableBy": "school_admins", "permissions": ["students.menu"] },
+      { "createdBy": "district_admin_user", "name": "Role Manager", "expectKey": "role_manager", "reach": "none", "scopeRule": "either", "assignableBy": "district_admins", "permissions": ["students.menu", "roles.edit"] },
+      { "createdBy": "district_admin_user", "name": "Staff Only", "expectKey": "staff_only", "reach": "none", "scopeRule": "either", "assignableBy": "district_admins", "permissions": ["students.edit_details"] }
+    ],
+    "customRoleAssignments": [
+      { "user": "role_manager_user", "role": "role_manager", "school": null },
+      { "user": "staff_only_user", "role": "staff_only", "school": "school_a" }
+    ],
+    "students": [
+      { "name": "stu_a_open", "homeSchool": "school_a" },
+      { "name": "stu_b_open", "homeSchool": "school_b" },
+      { "name": "stu_a_left_this_year", "homeSchool": "school_a" },
+      { "name": "stu_a_left_last_year", "homeSchool": "school_a" },
+      { "name": "stu_shared", "homeSchool": "school_a" },
+      { "name": "stu_no_enrollment", "homeSchool": "school_a" }
+    ],
+    "enrollments": [
+      { "student": "stu_a_open", "school": "school_a", "year": "2026-27", "open": true, "role": "home", "primary": true, "fte": 1.00 },
+      { "student": "stu_b_open", "school": "school_b", "year": "2026-27", "open": true, "role": "home", "primary": true, "fte": 1.00 },
+      { "student": "stu_a_left_this_year", "school": "school_a", "year": "2026-27", "open": false, "role": "home", "primary": true, "fte": 1.00 },
+      { "student": "stu_a_left_last_year", "school": "school_a", "year": "2025-26", "open": false, "role": "home", "primary": true, "fte": 1.00 },
+      { "student": "stu_shared", "school": "school_a", "year": "2026-27", "open": true, "role": "home", "primary": true, "fte": 0.60 },
+      { "student": "stu_shared", "school": "school_b", "year": "2026-27", "open": true, "role": "operating_shared_time", "primary": false, "fte": 0.40 }
+    ]
+  },
+
+  "assignmentCases": [
+    { "id": "A1", "why": "A district admin can assign District admin itself, district-wide.", "actor": "district_admin_user", "target": "new_hire", "role": "district_admin", "school": null, "expect": "allowed" },
+    { "id": "A2", "why": "A district admin can assign a role with powers it does not hold (Case manager has sped.manage_iep).", "actor": "district_admin_user", "target": "new_hire", "role": "case_manager", "school": "school_a", "expect": "allowed" },
+    { "id": "A3", "why": "The same active assignment twice is refused.", "actor": "district_admin_user", "target": "new_hire", "role": "case_manager", "school": "school_a", "expect": "duplicate_assignment" },
+    { "id": "A4", "why": "Data admin is district-only; the scope rule applies to everyone.", "actor": "district_admin_user", "target": "new_hire", "role": "data_admin", "school": "school_a", "expect": "scope_rule" },
+    { "id": "A5", "why": "A school-only role cannot be given district-wide.", "actor": "district_admin_user", "target": "new_hire", "role": "school_desk", "school": null, "expect": "scope_rule" },
+    { "id": "A6", "why": "A School admin assigns a role it fully covers (Registrar) at its own school.", "actor": "school_a_admin", "target": "new_hire", "role": "registrar", "school": "school_a", "expect": "allowed" },
+    { "id": "A7", "why": "A School admin of school A cannot assign at school B.", "actor": "school_a_admin", "target": "new_hire", "role": "registrar", "school": "school_b", "expect": "not_allowed" },
+    { "id": "A8", "why": "A school-level staff.manage does not reach district-wide.", "actor": "school_a_admin", "target": "new_hire", "role": "registrar", "school": null, "expect": "not_allowed" },
+    { "id": "A9", "why": "Built-in Teacher is assignable_by = school_admins, so a School admin can staff teachers at their own school (spec §5.5).", "actor": "school_a_admin", "target": "new_hire", "role": "teacher", "school": "school_a", "expect": "allowed" },
+    { "id": "A10", "why": "Built-in Case manager is assignable_by = school_admins, so a School admin can staff case managers at their own school (spec §5.5).", "actor": "school_a_admin", "target": "school_staff_hire", "role": "case_manager", "school": "school_a", "expect": "allowed" },
+    { "id": "A11", "why": "Built-in Pupil accountant is assignable_by = school_admins, so a School admin can staff it at their own school (spec §5.5).", "actor": "school_a_admin", "target": "new_hire", "role": "pupil_accountant", "school": "school_a", "expect": "allowed" },
+    { "id": "A12", "why": "District admin is assignable by district admins only.", "actor": "school_a_admin", "target": "new_hire", "role": "district_admin", "school": "school_a", "expect": "not_allowed" },
+    { "id": "A13", "why": "SpEd director is assignable by district admins only.", "actor": "school_a_admin", "target": "new_hire", "role": "sped_director", "school": "school_a", "expect": "not_allowed" },
+    { "id": "A14", "why": "A custom role inside the School admin's own permissions and reach is allowed.", "actor": "school_a_admin", "target": "new_hire", "role": "front_desk", "school": "school_a", "expect": "allowed" },
+    { "id": "A15", "why": "A custom role whose only excess is a wider reach (all_enrollments over open_enrollments) is refused.", "actor": "school_a_admin", "target": "new_hire", "role": "wide_viewer", "school": "school_a", "expect": "privilege_escalation", "expectReachExceeded": true },
+    { "id": "A16", "why": "A custom role whose only excess is one permission is refused.", "actor": "school_a_admin", "target": "new_hire", "role": "iep_helper", "school": "school_a", "expect": "privilege_escalation", "expectMissingPermissions": ["sped.manage_iep"] },
+    { "id": "A17", "why": "A school-only custom role is allowed at a school.", "actor": "school_a_admin", "target": "new_hire", "role": "school_desk", "school": "school_a", "expect": "allowed" },
+    { "id": "A18", "why": "A School admin may hand out School admin itself: equal permissions, equal reach.", "actor": "school_a_admin", "target": "new_hire", "role": "school_admin", "school": "school_a", "expect": "allowed" },
+    { "id": "A19", "why": "A teacher has no staff.manage.", "actor": "teacher_user", "target": "new_hire", "role": "registrar", "school": "school_a", "expect": "not_allowed" },
+    { "id": "A20", "why": "An ended assignment grants nothing.", "actor": "ended_admin", "target": "new_hire", "role": "registrar", "school": "school_a", "expect": "not_allowed" },
+    { "id": "A21", "why": "Someone with no assignments grants nothing.", "actor": "nobody_user", "target": "new_hire", "role": "registrar", "school": "school_a", "expect": "not_allowed" },
+    { "id": "A22", "why": "A Registrar has no staff.manage.", "actor": "registrar_a", "target": "new_hire", "role": "registrar", "school": "school_a", "expect": "not_allowed" },
+    { "id": "A23", "why": "Data admin has no staff.manage.", "actor": "data_admin_user", "target": "new_hire", "role": "registrar", "school": "school_a", "expect": "not_allowed" },
+    { "id": "A24", "why": "The School admin of school B has nothing at school A.", "actor": "school_b_admin", "target": "new_hire", "role": "registrar", "school": "school_a", "expect": "not_allowed" },
+    { "id": "A25", "why": "The School admin of school B assigns at school B.", "actor": "school_b_admin", "target": "new_hire", "role": "front_desk", "school": "school_b", "expect": "allowed" }
+  ],
+
+  "endAssignmentCases": [
+    { "id": "E1", "why": "A School admin ends a Registrar assignment at its school.", "actor": "school_a_admin", "target": "new_hire", "role": "registrar", "school": "school_a", "expect": "allowed" },
+    { "id": "E2", "why": "Ending Case manager is allowed: it is assignable by school admins.", "actor": "school_a_admin", "target": "new_hire", "role": "case_manager", "school": "school_a", "expect": "allowed" },
+    { "id": "E3", "why": "A School admin cannot end a district-wide District admin assignment.", "actor": "school_a_admin", "target": "new_hire", "role": "district_admin", "school": null, "expect": "not_allowed" },
+    { "id": "E4", "why": "A teacher cannot end assignments.", "actor": "teacher_user", "target": "new_hire", "role": "front_desk", "school": "school_a", "expect": "not_allowed" },
+    { "id": "E5", "why": "A School admin ends a custom role it may assign.", "actor": "school_a_admin", "target": "new_hire", "role": "front_desk", "school": "school_a", "expect": "allowed" },
+    { "id": "E6", "why": "Ending a second District admin is fine while another remains.", "actor": "district_admin_user", "target": "new_hire", "role": "district_admin", "school": null, "expect": "allowed" },
+    { "id": "E7", "why": "The last active District admin cannot be ended, even by themself.", "actor": "district_admin_user", "target": "district_admin_user", "role": "district_admin", "school": null, "expect": "last_district_admin" },
+    { "id": "E8", "why": "An assignment that is already ended is not found.", "actor": "school_a_admin", "target": "new_hire", "role": "registrar", "school": "school_a", "expect": "not_found" },
+    { "id": "E9", "why": "An assignment synced from the roster provider is read-only.", "actor": "school_a_admin", "target": "synced_user", "role": "registrar", "school": "school_a", "expect": "locked" }
+  ],
+
+  "auditExpectations": [
+    { "assignmentFromCase": "A6", "operation": "INSERT", "actor": "school_a_admin" },
+    { "assignmentFromCase": "A6", "operation": "UPDATE", "column": "active", "oldValue": "1", "newValue": "0", "actor": "school_a_admin" },
+    { "assignmentFromCase": "A1", "operation": "INSERT", "actor": "district_admin_user" },
+    { "assignmentFromCase": "A1", "operation": "UPDATE", "column": "active", "oldValue": "1", "newValue": "0", "actor": "district_admin_user" }
+  ],
+
+  "studentScopeCases": [
+    { "user": "district_admin_user", "view": ["stu_a_open", "stu_b_open", "stu_a_left_this_year", "stu_a_left_last_year", "stu_shared", "stu_no_enrollment"], "edit": ["stu_a_open", "stu_b_open", "stu_a_left_this_year", "stu_a_left_last_year", "stu_shared", "stu_no_enrollment"] },
+    { "user": "data_admin_user", "why": "Data admin is all_enrollments without students.edit_details: sees everyone, edits no one.", "view": ["stu_a_open", "stu_b_open", "stu_a_left_this_year", "stu_a_left_last_year", "stu_shared", "stu_no_enrollment"], "edit": [] },
+    { "user": "registrar_a", "why": "A school-scoped Registrar sees only open enrollments at its own school.", "view": ["stu_a_open", "stu_shared"], "edit": ["stu_a_open", "stu_shared"] },
+    { "user": "school_b_admin", "why": "stu_shared has an open operating-shared-time enrollment at school B.", "view": ["stu_b_open", "stu_shared"], "edit": ["stu_b_open", "stu_shared"] },
+    { "user": "pupil_accountant_a", "why": "all_enrollments at school A also covers a student who left school A this year, not last year.", "view": ["stu_a_open", "stu_a_left_this_year", "stu_shared"], "edit": ["stu_a_open", "stu_a_left_this_year", "stu_shared"] },
+    { "user": "registrar_a_and_data_admin", "why": "The data admin assignment views school B's student but cannot edit; the Registrar assignment edits only school A.", "view": ["stu_a_open", "stu_b_open", "stu_a_left_this_year", "stu_a_left_last_year", "stu_shared", "stu_no_enrollment"], "edit": ["stu_a_open", "stu_shared"] },
+    { "user": "teacher_user", "why": "own_classes has no sections table yet: covers no one.", "view": [], "edit": [] },
+    { "user": "counselor_user", "why": "caseload has no caseload table yet: covers no one.", "view": [], "edit": [] },
+    { "user": "case_manager_user", "why": "iep_caseload has no IEP table yet: covers no one.", "view": [], "edit": [] },
+    { "user": "staff_only_user", "why": "reach none sees zero students even with students.edit_details.", "view": [], "edit": [] },
+    { "user": "ended_registrar", "why": "An ended assignment reaches nothing.", "view": [], "edit": [] },
+    { "user": "ended_admin", "view": [], "edit": [] },
+    { "user": "nobody_user", "view": [], "edit": [] }
+  ],
+
+  "roleEditCases": [
+    { "id": "R1", "why": "A School admin has no roles.edit.", "action": "create", "actor": "school_a_admin", "name": "Hall Monitor", "reach": "none", "permissions": ["students.menu"], "expect": "not_allowed" },
+    { "id": "R2", "why": "roles.edit alone is enough to create a role the actor fully covers.", "action": "create", "actor": "role_manager_user", "name": "Hall Monitor", "reach": "none", "permissions": ["students.menu"], "expect": "allowed", "afterKey": "hall_monitor", "afterReach": "none", "afterPermissions": ["students.menu"] },
+    { "id": "R3", "why": "Role names are unique ignoring case.", "action": "create", "actor": "role_manager_user", "name": "HALL MONITOR", "reach": "none", "permissions": ["students.menu"], "expect": "name_taken" },
+    { "id": "R4", "why": "A creator cannot put a permission it lacks (sped.manage_iep) into a new role.", "action": "create", "actor": "role_manager_user", "name": "Grade Reviewer", "reach": "none", "permissions": ["students.menu", "sped.manage_iep"], "expect": "privilege_escalation" },
+    { "id": "R5", "why": "A creator cannot give a new role wider reach than its own (none).", "action": "create", "actor": "role_manager_user", "name": "Wide Reader", "reach": "all_enrollments", "permissions": ["students.menu"], "expect": "privilege_escalation" },
+    { "id": "R6", "why": "Permission keys must be in the catalog.", "action": "create", "actor": "role_manager_user", "name": "Bogus", "reach": "none", "permissions": ["no.such.permission"], "expect": "invalid" },
+    { "id": "R7", "why": "A district admin creates a role with any permissions and reach.", "action": "create", "actor": "district_admin_user", "name": "Sped Reviewer", "reach": "iep_caseload", "permissions": ["students.menu", "sped.view_plans", "sped.manage_iep"], "expect": "allowed", "afterKey": "sped_reviewer", "afterReach": "iep_caseload", "afterPermissions": ["sped.manage_iep", "sped.view_plans", "students.menu"] },
+    { "id": "R8", "why": "Adding a permission the editor lacks is refused.", "action": "update", "actor": "role_manager_user", "role": "hall_monitor", "reach": "none", "permissions": ["students.menu", "sped.restricted"], "expect": "privilege_escalation" },
+    { "id": "R9", "why": "Widening reach beyond the editor's own is refused.", "action": "update", "actor": "role_manager_user", "role": "hall_monitor", "reach": "open_enrollments", "permissions": ["students.menu"], "expect": "privilege_escalation" },
+    { "id": "R10", "why": "Adding a permission the editor holds is allowed.", "action": "update", "actor": "role_manager_user", "role": "hall_monitor", "reach": "none", "permissions": ["students.menu", "roles.edit"], "expect": "allowed", "afterKey": "hall_monitor", "afterReach": "none", "afterPermissions": ["roles.edit", "students.menu"] },
+    { "id": "R11", "why": "District admin keeps roles.edit: it is locked on.", "action": "update", "actor": "district_admin_user", "role": "district_admin", "reach": "all_enrollments", "permissions": ["students.menu", "staff.manage", "district.settings"], "expect": "locked" },
+    { "id": "R12", "why": "District admin's reach cannot change.", "action": "update", "actor": "district_admin_user", "role": "district_admin", "reach": "open_enrollments", "permissions": ["students.menu", "staff.manage", "district.settings", "roles.edit"], "expect": "locked" },
+    { "id": "R13", "why": "A district admin edits a built-in role; it becomes 'edited'.", "action": "update", "actor": "district_admin_user", "role": "teacher", "reach": "own_classes", "permissions": ["sped.view_accommodations", "students.menu"], "expect": "allowed", "afterKey": "teacher", "afterReach": "own_classes", "afterPermissions": ["sped.view_accommodations", "students.menu"], "afterEdited": true },
+    { "id": "R14", "why": "A stale row version is refused.", "action": "update", "actor": "district_admin_user", "role": "hall_monitor", "reach": "none", "permissions": ["students.menu"], "expectedVersion": "stale", "expect": "stale" },
+    { "id": "R15", "why": "A role editor cannot widen a role to a reach it lacks by editing a built-in role either.", "action": "update", "actor": "role_manager_user", "role": "registrar", "reach": "all_enrollments", "permissions": ["students.menu"], "expect": "privilege_escalation" },
+    { "id": "R16", "why": "A non-district-admin with roles.edit cannot change the District admin role at all (spec §5.5).", "action": "update", "actor": "role_manager_user", "role": "district_admin", "reach": "all_enrollments", "permissions": ["students.menu", "roles.edit", "staff.manage", "district.settings"], "expect": "not_allowed" }
+  ]
+}

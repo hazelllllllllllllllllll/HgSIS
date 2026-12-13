@@ -33,15 +33,16 @@
       }
     });
 
-    // A student number jumps straight to that student; anything else is not wired up yet.
+    // Enter hands what was typed to the server, which decides: one clear match goes straight there, anything
+    // else lands on the student list with the same search. The browser only encodes the text.
     quickJump.addEventListener('keydown', function (event) {
       if (event.key === 'Escape') {
         quickJump.blur();
       } else if (event.key === 'Enter') {
-        var digits = quickJump.value.trim();
-        if (/^[0-9]{1,18}$/.test(digits)) {
+        var typed = quickJump.value.trim();
+        if (typed.length > 0) {
           event.preventDefault();
-          window.location.assign('/students/' + digits);
+          window.location.assign('/quick-jump?q=' + encodeURIComponent(typed));
         }
       }
     });

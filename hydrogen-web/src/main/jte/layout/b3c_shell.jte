@@ -34,11 +34,21 @@
         </div>
         <div class="b3c-tools">
             <form class="b3c-blur-form" method="post" action="/ui/privacy-blur" data-privacy-blur-toggle>
+                @template.layout.csrf()
                 <input type="hidden" name="blur" value="${privacyBlurred ? "off" : "on"}">
                 <input type="hidden" name="next" value="${currentPath}">
                 <button type="submit" class="b3c-tool" aria-pressed="${privacyBlurred ? "true" : "false"}">Privacy Blur: <span data-privacy-blur-state>${privacyBlurred ? "On" : "Off"}</span></button>
             </form>
-            <span class="b3c-user">Not signed in</span>
+            !{var currentUser = org.hydrogen.web.security.TemplateSecurity.currentUser();}
+            @if(currentUser != null)
+                <span class="b3c-user">${currentUser.displayName()}</span>
+                <form class="b3c-blur-form" method="post" action="/sign-out">
+                    @template.layout.csrf()
+                    <button type="submit" class="b3c-tool">Sign out</button>
+                </form>
+            @else
+                <span class="b3c-user">Not signed in</span>
+            @endif
         </div>
     </header>
     <div class="b3c-tabstrip" data-b3c-tabstrip>
@@ -62,6 +72,6 @@
         <aside class="b3c-actions" aria-label="Actions" data-b3c-actions>${rail}</aside>
     </div>
 </div>
-<script src="/js/hydrogen_shell.js" defer></script>
+<script src="/js/hydrogen_shell.js" defer nonce="${org.hydrogen.web.security.TemplateSecurity.cspNonce()}"></script>
 </body>
 </html>

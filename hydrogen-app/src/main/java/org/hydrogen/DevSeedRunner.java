@@ -6,6 +6,8 @@ import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
@@ -13,8 +15,11 @@ import org.hydrogen.core.tenant.TenantDescriptor;
 import org.hydrogen.db.migration.HydrogenMigrator;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Builds the two-district world the language-agnostic conformance suite runs against, on a SQL Server
@@ -22,15 +27,12 @@ import org.springframework.jdbc.datasource.DriverManagerDataSource;
  *
  * <p>{@link #seed()} creates the {@code hydrogen_control}, {@code hydrogen_ops}, {@code district_a} and
  * {@code district_b} databases when missing, migrates all four, registers both districts and their hosts
- * in the control database, and gives each district a student with id 1: a different person at a different
- * school in each, so the host a request arrives on is the only thing that can pick the right row. It can
- * be run again: each step leaves what is already there alone, and the registry rows are brought back in
- * line with the server it is given.
+ * in the control database, seeds schools, current school year, users with role assignments, and students
+ * with open enrollments (giving each district a distinct student with id 1). When {@code seedCount > 0},
+ * it also batch-seeds District A up to {@code seedCount} students for latency benchmarks.
  *
  * <p>It is only ever created by {@link ConformanceConfig}, which is only active under the
- * {@code conformance} profile, and it runs while the context is being built because the worker's
- * scheduler needs the ops tables to exist before it starts. Its passwords are the SQL Server login's, so
- * nothing here is for production.
+ * {@code conformance} profile. Its passwords are the SQL Server login's, so nothing here is for production.
  */
 final class DevSeedRunner implements AutoCloseable {
 
@@ -39,39 +41,101 @@ final class DevSeedRunner implements AutoCloseable {
     static final String CONTROL_DB = "hydrogen_control";
     static final String OPS_DB = "hydrogen_ops";
 
-    /** One seeded district: its registry row, its database, and the students it gets. */
-    record SeedDistrict(String slug, String displayName, String hostname, String database, String schoolName,
+    private static final String CURRENT_YEAR_NAME = "2026-27";
+    private static final LocalDate YEAR_START = LocalDate.of(2026, 8, 25);
+    private static final LocalDate YEAR_END = LocalDate.of(2027, 6, 12);
+
+    /** One seeded district: its registry row, its database, schools, users and students. */
+    record SeedDistrict(
+            String slug,
+            String displayName,
+            String hostname,
+            String database,
+            List<String> schools,
+            List<SeedUser> users,
             List<SeedStudent> students) {}
 
-    record SeedStudent(String sisId, String uic, String firstName, String lastName, String grade) {}
+    record SeedUser(String email, String displayName, String roleKey, String schoolName) {}
+
+    record SeedStudent(
+            String sisId, String uic, String firstName, String lastName, String grade,
+            LocalDate birthDate, String schoolName) {}
 
     static final List<SeedDistrict> DISTRICTS = List.of(
-            new SeedDistrict("district-a", "District A", "district-a.localtest.me", "district_a",
-                    "Alder Ridge High School",
-                    List.of(new SeedStudent("A-1001", "9940281741", "Maya", "Hernandez", "11"),
-                            new SeedStudent("A-1002", null, "Noor", "Plainwell", "10"))),
-            new SeedDistrict("district-b", "District B", "district-b.localtest.me", "district_b",
-                    "Birchwood Middle School",
-                    List.of(new SeedStudent("B-2001", "1234567890", "Devon", "Patel", "07"),
-                            new SeedStudent("B-2002", null, "Ingrid", "Solheim", "08"))));
+            new SeedDistrict(
+                    "district-a",
+                    "District A",
+                    "district-a.localtest.me",
+                    "district_a",
+                    List.of("Alder Ridge High School", "Cedar Creek Elementary"),
+                    List.of(
+                            new SeedUser("admin@a.test", "Dana Admin", "district_admin", null),
+                            new SeedUser("registrar.a@a.test", "Riley Registrar", "registrar", "Alder Ridge High School"),
+                            new SeedUser("schooladmin.a@a.test", "Sam SchoolAdmin", "school_admin", "Alder Ridge High School"),
+                            new SeedUser("staff.a@a.test", "Taylor Staff", null, null)),
+                    List.of(
+                            new SeedStudent("A-1001", "9940281741", "Maya", "Hernandez", "11",
+                                    LocalDate.of(2010, 3, 14), "Alder Ridge High School"),
+                            new SeedStudent("A-1002", null, "Noor", "Plainwell", "10",
+                                    LocalDate.of(2011, 5, 22), "Alder Ridge High School"),
+                            new SeedStudent("A-1003", "9940281743", "Liam", "Brooks", "05",
+                                    LocalDate.of(2015, 6, 21), "Cedar Creek Elementary"))),
+            new SeedDistrict(
+                    "district-b",
+                    "District B",
+                    "district-b.localtest.me",
+                    "district_b",
+                    List.of("Birchwood Middle School"),
+                    List.of(new SeedUser("admin@b.test", "Devon Admin", "district_admin", null)),
+                    List.of(
+                            new SeedStudent("B-2001", "1234567890", "Devon", "Patel", "07",
+                                    LocalDate.of(2014, 1, 19), "Birchwood Middle School"),
+                            new SeedStudent("B-2002", null, "Ingrid", "Solheim", "08",
+                                    LocalDate.of(2013, 8, 3), "Birchwood Middle School"))));
+
+    private static final String[] BENCH_FIRST_NAMES = {
+        "Aiden", "Amara", "Aria", "Ben", "Camila", "Caleb", "Chloe", "Clara", "Daniel", "Elena",
+        "Eli", "Emma", "Ethan", "Eva", "Gabriel", "Grace", "Hannah", "Harper", "Henry", "Isaac",
+        "Isla", "Jack", "Jonas", "Julia", "Kai", "Layla", "Leo", "Lucas", "Mateo", "Mia",
+        "Milo", "Nadia", "Noah", "Nora", "Oliver", "Owen", "Priya", "Ruby", "Samuel", "Zoe"
+    };
+
+    private static final String[] BENCH_LAST_NAMES = {
+        "Abbott", "Alvarez", "Anderson", "Baird", "Baker", "Bennett", "Caldwell", "Campbell", "Carter", "Chavez",
+        "Chen", "Clark", "Collins", "Cruz", "Davis", "Diaz", "Edwards", "Ellis", "Flores", "Foster",
+        "Garcia", "Gomez", "Grant", "Green", "Hall", "Harris", "Hayes", "Henderson", "Hill", "Howard",
+        "Hughes", "Jackson", "James", "Jenkins", "Kim", "King", "Lee", "Lewis", "Lopez", "Martin",
+        "Miller", "Mitchell", "Moore", "Morales", "Morgan", "Murphy", "Nelson", "Nguyen", "Ortiz", "Parker"
+    };
+
+    private static final String[] HIGH_GRADES = {"09", "10", "11", "12"};
+    private static final String[] ELEM_GRADES = {"K", "01", "02", "03", "04", "05"};
 
     private static final int CONNECT_ATTEMPTS = 30;
     private static final long CONNECT_RETRY_MILLIS = 2_000;
+    private static final int BATCH_CHUNK_SIZE = 200;
 
     private final String serverUrl;
     private final String username;
     private final String password;
+    private final int seedCount;
     private HikariDataSource controlPool;
     private HikariDataSource opsPool;
+
+    DevSeedRunner(String serverUrl, String username, String password) {
+        this(serverUrl, username, password, 0);
+    }
 
     /**
      * @param serverUrl a SQL Server JDBC URL that names no database, such as
      *     {@code jdbc:sqlserver://localhost:1433;encrypt=true;trustServerCertificate=true}
+     * @param seedCount optional total student target in District A for latency benchmarking (0 disables bulk seed)
      */
-    DevSeedRunner(String serverUrl, String username, String password) {
+    DevSeedRunner(String serverUrl, String username, String password, int seedCount) {
         this.serverUrl = Objects.requireNonNull(serverUrl, "serverUrl");
         this.username = Objects.requireNonNull(username, "username");
         this.password = Objects.requireNonNull(password, "password");
+        this.seedCount = Math.max(0, seedCount);
     }
 
     void seed() {
@@ -87,7 +151,10 @@ final class DevSeedRunner implements AutoCloseable {
 
         for (SeedDistrict district : DISTRICTS) {
             registerInControlDatabase(district);
-            seedStudents(district);
+            seedDistrict(district);
+            if ("district-a".equals(district.slug()) && seedCount > district.students().size()) {
+                seedBenchmarkStudents(district, seedCount);
+            }
         }
         log.info("Conformance seed ready: {} districts, control and ops databases migrated", DISTRICTS.size());
     }
@@ -216,26 +283,102 @@ final class DevSeedRunner implements AutoCloseable {
                 .update();
     }
 
-    /** District row, school, then students, so a fresh database gives the first student id 1. */
-    private void seedStudents(SeedDistrict district) {
+    /** District row, current school year, schools, users + roles, then students + enrollments. */
+    private void seedDistrict(SeedDistrict district) {
         JdbcClient db = JdbcClient.create(plain(district.database()));
         db.sql("IF NOT EXISTS (SELECT 1 FROM dbo.districts WHERE slug = ?) "
                         + "INSERT INTO dbo.districts (slug, name) VALUES (?, ?)")
                 .params(district.slug(), district.slug(), district.displayName())
                 .update();
-        db.sql("IF NOT EXISTS (SELECT 1 FROM dbo.schools WHERE name = ?) "
-                        + "INSERT INTO dbo.schools (district_id, name) "
-                        + "SELECT id, ? FROM dbo.districts WHERE slug = ?")
-                .params(district.schoolName(), district.schoolName(), district.slug())
+        db.sql("""
+                        IF NOT EXISTS (SELECT 1 FROM dbo.school_years WHERE is_current = 1)
+                            INSERT INTO dbo.school_years (name, starts_on, ends_on, is_current)
+                            VALUES (?, ?, ?, 1)
+                        """)
+                .params(CURRENT_YEAR_NAME, YEAR_START, YEAR_END)
                 .update();
+        for (String schoolName : district.schools()) {
+            db.sql("IF NOT EXISTS (SELECT 1 FROM dbo.schools WHERE name = ?) "
+                            + "INSERT INTO dbo.schools (district_id, name) "
+                            + "SELECT id, ? FROM dbo.districts WHERE slug = ?")
+                    .params(schoolName, schoolName, district.slug())
+                    .update();
+        }
+        for (SeedUser user : district.users()) {
+            db.sql("""
+                            IF NOT EXISTS (SELECT 1 FROM dbo.users WHERE email = ?)
+                                INSERT INTO dbo.users (email, display_name, status) VALUES (?, ?, N'active')
+                            """)
+                    .params(user.email(), user.email(), user.displayName())
+                    .update();
+            if (user.roleKey() != null) {
+                if (user.schoolName() == null) {
+                    db.sql("""
+                                    IF NOT EXISTS (
+                                        SELECT 1 FROM dbo.user_role_assignments a
+                                        JOIN dbo.users u ON u.id = a.user_id
+                                        JOIN dbo.roles r ON r.id = a.role_id
+                                        WHERE u.email = ? AND r.role_key = ? AND a.school_id IS NULL AND a.active = 1
+                                    )
+                                        INSERT INTO dbo.user_role_assignments (user_id, role_id, school_id)
+                                        SELECT u.id, r.id, NULL
+                                        FROM dbo.users u, dbo.roles r
+                                        WHERE u.email = ? AND r.role_key = ?
+                                    """)
+                            .params(user.email(), user.roleKey(), user.email(), user.roleKey())
+                            .update();
+                } else {
+                    db.sql("""
+                                    IF NOT EXISTS (
+                                        SELECT 1 FROM dbo.user_role_assignments a
+                                        JOIN dbo.users u ON u.id = a.user_id
+                                        JOIN dbo.roles r ON r.id = a.role_id
+                                        JOIN dbo.schools s ON s.id = a.school_id
+                                        WHERE u.email = ? AND r.role_key = ? AND s.name = ? AND a.active = 1
+                                    )
+                                        INSERT INTO dbo.user_role_assignments (user_id, role_id, school_id)
+                                        SELECT u.id, r.id, s.id
+                                        FROM dbo.users u, dbo.roles r, dbo.schools s
+                                        WHERE u.email = ? AND r.role_key = ? AND s.name = ?
+                                    """)
+                            .params(user.email(), user.roleKey(), user.schoolName(),
+                                    user.email(), user.roleKey(), user.schoolName())
+                            .update();
+                }
+            }
+        }
         for (SeedStudent student : district.students()) {
             db.sql("""
                             IF NOT EXISTS (SELECT 1 FROM dbo.students WHERE sis_id = ?)
-                                INSERT INTO dbo.students (school_id, sis_id, uic, first_name, last_name, grade_level, status)
-                                SELECT id, ?, ?, ?, ?, ?, N'active' FROM dbo.schools WHERE name = ?
+                                INSERT INTO dbo.students
+                                    (school_id, sis_id, uic, state_student_id, first_name, last_name, birth_date, grade_level, status)
+                                SELECT id, ?, ?, ?, ?, ?, ?, ?, N'active' FROM dbo.schools WHERE name = ?
                             """)
-                    .params(student.sisId(), student.sisId(), student.uic(), student.firstName(),
-                            student.lastName(), student.grade(), district.schoolName())
+                    .params(student.sisId(), student.sisId(), student.uic(), student.uic(),
+                            student.firstName(), student.lastName(), student.birthDate(), student.grade(),
+                            student.schoolName())
+                    .update();
+            // Backfill state_student_id and birth_date if an earlier conformance DB already had the row.
+            if (student.uic() != null) {
+                db.sql("UPDATE dbo.students SET state_student_id = COALESCE(state_student_id, ?), "
+                                + "birth_date = COALESCE(birth_date, ?) WHERE sis_id = ?")
+                        .params(student.uic(), student.birthDate(), student.sisId())
+                        .update();
+            }
+            db.sql("""
+                            IF NOT EXISTS (
+                                SELECT 1 FROM dbo.enrollments e
+                                JOIN dbo.students s ON s.id = e.student_id
+                                WHERE s.sis_id = ? AND e.end_date IS NULL
+                            )
+                                INSERT INTO dbo.enrollments
+                                    (student_id, school_id, school_year_id, grade_level, start_date, status, is_primary, enrollment_role, fte)
+                                SELECT s.id, s.school_id, sy.id, s.grade_level, ?, N'active', 1, N'home', 1.00
+                                FROM dbo.students s
+                                CROSS JOIN dbo.school_years sy
+                                WHERE s.sis_id = ? AND sy.is_current = 1
+                            """)
+                    .params(student.sisId(), YEAR_START, student.sisId())
                     .update();
         }
 
@@ -249,5 +392,79 @@ final class DevSeedRunner implements AutoCloseable {
                     + " as student 1 but found " + lastNameOfId1
                     + "; drop the database so the conformance seed can start from empty");
         }
+    }
+
+    /**
+     * Batch-seeds District A up to {@code targetTotal} realistic students + open enrollments for SQL Server
+     * latency proof. Uses multi-row parameterized inserts inside one transaction so 3,000 rows complete in < 5s.
+     */
+    private void seedBenchmarkStudents(SeedDistrict district, int targetTotal) {
+        DriverManagerDataSource ds = plain(district.database());
+        JdbcTemplate jdbc = new JdbcTemplate(ds);
+        Integer existingObj = jdbc.queryForObject("SELECT COUNT(*) FROM dbo.students", Integer.class);
+        int existing = existingObj == null ? 0 : existingObj;
+        if (existing >= targetTotal) {
+            log.info("District {} already has {} students (target {}); skipping benchmark seed",
+                    district.slug(), existing, targetTotal);
+            return;
+        }
+        long started = System.nanoTime();
+        Long school1Id = jdbc.queryForObject(
+                "SELECT id FROM dbo.schools WHERE name = ?", Long.class, district.schools().get(0));
+        Long school2Id = jdbc.queryForObject(
+                "SELECT id FROM dbo.schools WHERE name = ?", Long.class, district.schools().get(1));
+        Long schoolYearId = jdbc.queryForObject(
+                "SELECT id FROM dbo.school_years WHERE is_current = 1", Long.class);
+        int toCreate = targetTotal - existing;
+
+        TransactionTemplate tx = new TransactionTemplate(new DataSourceTransactionManager(ds));
+        tx.executeWithoutResult(status -> {
+            int created = 0;
+            int seq = 1;
+            while (created < toCreate) {
+                int chunk = Math.min(BATCH_CHUNK_SIZE, toCreate - created);
+                StringBuilder sql = new StringBuilder(
+                        "INSERT INTO dbo.students (school_id, sis_id, state_student_id, first_name, last_name, "
+                                + "birth_date, grade_level, status) VALUES ");
+                List<Object> params = new ArrayList<>(chunk * 7);
+                for (int i = 0; i < chunk; i++) {
+                    int n = seq++;
+                    boolean highSchool = (n % 2) == 0;
+                    long schoolId = highSchool ? school1Id : school2Id;
+                    String sisId = String.format("A-%06d", 200_000 + n);
+                    String stateId = String.format("9941%06d", n);
+                    String firstName = BENCH_FIRST_NAMES[n % BENCH_FIRST_NAMES.length];
+                    String lastName = BENCH_LAST_NAMES[(n / BENCH_FIRST_NAMES.length) % BENCH_LAST_NAMES.length];
+                    String grade = highSchool
+                            ? HIGH_GRADES[n % HIGH_GRADES.length]
+                            : ELEM_GRADES[n % ELEM_GRADES.length];
+                    int birthYear = highSchool ? 2009 + (n % 4) : 2015 + (n % 6);
+                    LocalDate birthDate = LocalDate.of(birthYear, 1 + (n % 12), 1 + (n % 28));
+                    if (i > 0) {
+                        sql.append(',');
+                    }
+                    sql.append("(?,?,?,?,?,?,?,N'active')");
+                    params.add(schoolId);
+                    params.add(sisId);
+                    params.add(stateId);
+                    params.add(firstName);
+                    params.add(lastName);
+                    params.add(birthDate);
+                    params.add(grade);
+                }
+                jdbc.update(sql.toString(), params.toArray());
+                created += chunk;
+            }
+            jdbc.update("""
+                            INSERT INTO dbo.enrollments
+                                (student_id, school_id, school_year_id, grade_level, start_date, status, is_primary, enrollment_role, fte)
+                            SELECT s.id, s.school_id, ?, s.grade_level, ?, N'active', 1, N'home', 1.00
+                            FROM dbo.students s
+                            WHERE NOT EXISTS (SELECT 1 FROM dbo.enrollments e WHERE e.student_id = s.id)
+                            """, schoolYearId, YEAR_START);
+        });
+        long elapsedMs = (System.nanoTime() - started) / 1_000_000L;
+        log.info("Benchmark seed ready in {}: added {} students + enrollments (total {}) in {} ms",
+                district.slug(), toCreate, targetTotal, elapsedMs);
     }
 }

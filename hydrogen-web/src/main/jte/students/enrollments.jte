@@ -1,0 +1,180 @@
+@import java.util.Collection
+@import java.util.List
+@import java.util.Map
+@import org.hydrogen.domain.enrollment.Enrollment
+@import org.hydrogen.domain.enrollment.SchoolOption
+@import org.hydrogen.web.students.FormState
+@import org.hydrogen.web.students.StudentFrame
+@param StudentFrame frame
+@param List<Enrollment> enrollments
+@param List<SchoolOption> schools
+@param Map<String, String> exitCodes
+@param Collection<String> roles
+@param List<String> grades
+@param FormState form
+@param String activeForm
+@param long activeEnrollment
+@param String today
+@template.students.frame(
+    frame = frame,
+    main = @`
+        @if(!frame.canEdit())
+            <p class="sx-warn" role="status">Sign in to make changes. You can look at the enrollments, but the forms will not save.</p>
+        @endif
+        @if(!activeForm.isEmpty())
+            @template.students.problems(form = form)
+        @endif
+        <div class="b3c-sec-head"><span>Enrollments</span><span class="b3c-sec-meta">An enrollment is closed with an exit code, never deleted</span></div>
+        @if(enrollments.isEmpty())
+            <p class="b3c-note">This student has no enrollments yet.</p>
+        @else
+            <div class="sx-table-wrap">
+            <table class="b3c-table">
+                <caption class="b3c-sr-only">Enrollments, newest first</caption>
+                <thead>
+                    <tr><th scope="col">School</th><th scope="col">Year</th><th scope="col">Grade</th><th scope="col">From</th><th scope="col">To</th><th scope="col">FTE</th><th scope="col">Kind</th><th scope="col">Status</th></tr>
+                </thead>
+                <tbody>
+                    @for (var enrollment : enrollments)
+                        <tr>
+                            <td>${enrollment.schoolName()}</td>
+                            <td>@if(enrollment.schoolYearName() != null)${enrollment.schoolYearName()}@else Not on file@endif</td>
+                            <td class="b3c-num">${enrollment.gradeLevel()}</td>
+                            <td class="b3c-num">${enrollment.startDate().toString()}</td>
+                            <td class="b3c-num">@if(enrollment.endDate() != null)${enrollment.endDate().toString()}@if(enrollment.exitCode() != null) (exit ${enrollment.exitCode()})@endif@else Open@endif</td>
+                            <td class="b3c-num">${enrollment.fte().toPlainString()}</td>
+                            <td>${enrollment.role().replace('_', ' ')}@if(enrollment.primary() && enrollment.open()), primary@endif</td>
+                            <td>${enrollment.status()}</td>
+                        </tr>
+                    @endfor
+                </tbody>
+            </table>
+            </div>
+        @endif
+
+        @for (var enrollment : enrollments)
+            @if(enrollment.open())
+                <div class="b3c-sec-head"><span>${enrollment.schoolName()}, grade ${enrollment.gradeLevel()}</span><span class="b3c-sec-meta">Open since ${enrollment.startDate().toString()}</span></div>
+                <details class="sx-details" open="${activeForm.equals("change") && activeEnrollment == enrollment.id()}">
+                    <summary>Change grade, FTE or kind</summary>
+                    <form method="post" action="/students/${frame.student().id()}/enrollments/${enrollment.id()}" class="sx-form">
+                        @template.layout.csrf()
+                        <input type="hidden" name="q" value="${frame.q()}">
+                        <p class="sx-hint sx-span">This does not change class schedules.</p>
+                        @if(activeForm.equals("change") && activeEnrollment == enrollment.id())
+                            @template.students.field(form = form, name = "gradeLevel", label = "Grade", required = true, prefix = "c" + enrollment.id() + "-")
+                            @template.students.field(form = form, name = "fte", label = "FTE", required = true, prefix = "c" + enrollment.id() + "-")
+                        @else
+                            <div class="sx-field"><label for="c${enrollment.id()}-grade">Grade <span class="sx-req">(required)</span></label><input id="c${enrollment.id()}-grade" name="gradeLevel" value="${enrollment.gradeLevel()}" required autocomplete="off"></div>
+                            <div class="sx-field"><label for="c${enrollment.id()}-fte">FTE <span class="sx-req">(required)</span></label><input id="c${enrollment.id()}-fte" name="fte" value="${enrollment.fte().toPlainString()}" required autocomplete="off"><span class="sx-hint">1.00 is full time</span></div>
+                        @endif
+                        <div class="sx-field">
+                            <label for="c${enrollment.id()}-role">Kind of enrollment</label>
+                            <select id="c${enrollment.id()}-role" name="role">
+                                @for (var role : roles)
+                                    <option value="${role}" selected="${role.equals(enrollment.role())}">${role.replace('_', ' ')}</option>
+                                @endfor
+                            </select>
+                        </div>
+                        <div class="sx-actions"><button type="submit" class="sx-button" disabled="${!frame.canEdit()}">Save change</button></div>
+                    </form>
+                </details>
+                <details class="sx-details" open="${activeForm.equals("transfer") && activeEnrollment == enrollment.id()}">
+                    <summary>Transfer to another school</summary>
+                    <form method="post" action="/students/${frame.student().id()}/enrollments/${enrollment.id()}/transfer" class="sx-form">
+                        @template.layout.csrf()
+                        <input type="hidden" name="q" value="${frame.q()}">
+                        <p class="sx-hint sx-span">The enrollment here ends on the transfer date, and a new one starts at the other school the same day with the same grade and FTE.</p>
+                        <div class="sx-field">
+                            <label for="t${enrollment.id()}-school">New school <span class="sx-req">(required)</span></label>
+                            <select id="t${enrollment.id()}-school" name="schoolId" required>
+                                <option value="">Choose a school</option>
+                                @for (var school : schools)
+                                    @if(school.id() != enrollment.schoolId())
+                                        <option value="${school.id()}" selected="${activeForm.equals("transfer") && form.is("schoolId", Long.toString(school.id()))}">${school.name()}</option>
+                                    @endif
+                                @endfor
+                            </select>
+                        </div>
+                        <div class="sx-field"><label for="t${enrollment.id()}-date">Transfer date <span class="sx-req">(required)</span></label><input id="t${enrollment.id()}-date" type="date" name="date" value="${activeForm.equals("transfer") && !form.v("date").isEmpty() ? form.v("date") : today}" required></div>
+                        <div class="sx-field">
+                            <label for="t${enrollment.id()}-exit">Exit code <span class="sx-req">(required)</span></label>
+                            <select id="t${enrollment.id()}-exit" name="exitCode" required>
+                                <option value="">Choose the reason</option>
+                                @for (var code : exitCodes.entrySet())
+                                    <option value="${code.getKey()}" selected="${activeForm.equals("transfer") && form.is("exitCode", code.getKey())}">${code.getKey()} ${code.getValue()}</option>
+                                @endfor
+                            </select>
+                        </div>
+                        <div class="sx-field"><label for="t${enrollment.id()}-entry">Entry code at the new school</label><input id="t${enrollment.id()}-entry" name="entryCode" value="${activeForm.equals("transfer") ? form.v("entryCode") : ""}" autocomplete="off"></div>
+                        <div class="sx-actions"><button type="submit" class="sx-button" disabled="${!frame.canEdit()}">Transfer</button></div>
+                    </form>
+                </details>
+                <details class="sx-details" open="${activeForm.equals("withdraw") && activeEnrollment == enrollment.id()}">
+                    <summary>Withdraw</summary>
+                    <form method="post" action="/students/${frame.student().id()}/enrollments/${enrollment.id()}/withdraw" class="sx-form">
+                        @template.layout.csrf()
+                        <input type="hidden" name="q" value="${frame.q()}">
+                        <p class="sx-hint sx-span">Withdrawing ends this enrollment. The student, guardians, history, attendance and grades are kept.</p>
+                        <div class="sx-field"><label for="w${enrollment.id()}-date">Last day <span class="sx-req">(required)</span></label><input id="w${enrollment.id()}-date" type="date" name="date" value="${activeForm.equals("withdraw") && !form.v("date").isEmpty() ? form.v("date") : today}" required></div>
+                        <div class="sx-field">
+                            <label for="w${enrollment.id()}-exit">Exit code <span class="sx-req">(required)</span></label>
+                            <select id="w${enrollment.id()}-exit" name="exitCode" required>
+                                <option value="">Choose the reason</option>
+                                @for (var code : exitCodes.entrySet())
+                                    <option value="${code.getKey()}" selected="${activeForm.equals("withdraw") && form.is("exitCode", code.getKey())}">${code.getKey()} ${code.getValue()}</option>
+                                @endfor
+                            </select>
+                        </div>
+                        <div class="sx-actions"><button type="submit" class="sx-button" disabled="${!frame.canEdit()}">Withdraw student</button></div>
+                    </form>
+                </details>
+            @endif
+        @endfor
+
+        <div class="b3c-sec-head"><span>Enroll</span><span class="b3c-sec-meta">A new enrollment, such as a student coming back</span></div>
+        <form method="post" action="/students/${frame.student().id()}/enrollments" class="sx-form">
+            @template.layout.csrf()
+            <input type="hidden" name="q" value="${frame.q()}">
+            <div class="sx-field">
+                <label for="n-school">School <span class="sx-req">(required)</span></label>
+                <select id="n-school" name="schoolId" required>
+                    <option value="">Choose a school</option>
+                    @for (var school : schools)
+                        <option value="${school.id()}" selected="${activeForm.equals("enroll") && form.is("schoolId", Long.toString(school.id()))}">${school.name()}</option>
+                    @endfor
+                </select>
+                @if(activeForm.equals("enroll") && form.error("schoolId") != null)<span class="sx-error">${form.error("schoolId")}</span>@endif
+            </div>
+            <div class="sx-field">
+                <label for="n-grade">Grade <span class="sx-req">(required)</span></label>
+                <select id="n-grade" name="gradeLevel" required>
+                    <option value="">Choose a grade</option>
+                    @for (var grade : grades)
+                        <option value="${grade}" selected="${activeForm.equals("enroll") && form.is("gradeLevel", grade)}">${grade}</option>
+                    @endfor
+                </select>
+            </div>
+            <div class="sx-field"><label for="n-start">Start date <span class="sx-req">(required)</span></label><input id="n-start" type="date" name="startDate" value="${activeForm.equals("enroll") && !form.v("startDate").isEmpty() ? form.v("startDate") : today}" required></div>
+            <div class="sx-field"><label for="n-fte">FTE</label><input id="n-fte" name="fte" value="${activeForm.equals("enroll") && !form.v("fte").isEmpty() ? form.v("fte") : "1.00"}" autocomplete="off"><span class="sx-hint">1.00 is full time</span></div>
+            <div class="sx-field">
+                <label for="n-role">Kind of enrollment</label>
+                <select id="n-role" name="role">
+                    @for (var role : roles)
+                        <option value="${role}" selected="${activeForm.equals("enroll") && form.is("role", role)}">${role.replace('_', ' ')}</option>
+                    @endfor
+                </select>
+            </div>
+            <div class="sx-field"><label for="n-entry">Entry code</label><input id="n-entry" name="entryCode" value="${activeForm.equals("enroll") ? form.v("entryCode") : ""}" autocomplete="off"></div>
+            <div class="sx-actions"><button type="submit" class="sx-button" disabled="${!frame.canEdit()}">Enroll</button></div>
+        </form>
+    `,
+    rail = @`
+        <a class="b3c-primary sx-rail-primary" href="${frame.href("record")}">Back to Record</a>
+        <h2 class="b3c-act-head">Record Actions</h2>
+        <ul class="b3c-act-list">
+            <li><a class="b3c-act-link" href="${frame.href("guardians")}">Guardians &amp; Contacts</a></li>
+            <li><a class="b3c-act-link" href="${frame.href("history")}">Change History</a></li>
+        </ul>
+    `
+)
