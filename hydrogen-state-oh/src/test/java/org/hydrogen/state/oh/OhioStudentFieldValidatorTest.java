@@ -87,6 +87,10 @@ class OhioStudentFieldValidatorTest {
         assertThat(validate("district_relationship", code)).singleElement().satisfies(v -> {
             assertThat(v.field()).isEqualTo("district_relationship");
             assertThat(v.code()).isEqualTo("invalid_value");
+            if (code.equals(code.strip())) { // the padding message lists no labels
+                assertThat(v.message()).as("the residency labels carry their unverified status")
+                        .contains("unverified against the EMIS Manual");
+            }
         });
     }
 

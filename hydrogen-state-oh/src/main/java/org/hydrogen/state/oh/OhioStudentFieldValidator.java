@@ -16,10 +16,14 @@ import org.hydrogen.spi.StudentFieldValidator;
  *       (e.g. {@code OH1234567}). Rejects leading/trailing whitespace padding bypasses and invalid characters.</li>
  *   <li><b>IRN</b> (Information Retrieval Number): 6 ASCII digits identifying an Ohio district or building
  *       (e.g. {@code 043802}).</li>
- *   <li><b>Residency / District Relationship</b>: EMIS relationship codes {@code 1} (Resident),
+ *   <li><b>Residency / District Relationship</b>: codes {@code 1} to {@code 5}, labelled here {@code 1} (Resident),
  *       {@code 2} (Open Enrollment), {@code 3} (Tuition/Contract), {@code 4} (Court-Placed),
  *       {@code 5} (Community School).</li>
  * </ul>
+ *
+ * <p><b>Unverified against the EMIS Manual.</b> The residency code set and its labels were not checked against the
+ * current ODEW EMIS Manual. Treat them as placeholders until someone verifies them against the published manual,
+ * and do not rely on the labels in user-facing EMIS reports.
  *
  * <p>Error messages never echo raw field values so student PII is never leaked into logs or responses.
  */
@@ -135,7 +139,8 @@ public final class OhioStudentFieldValidator implements StudentFieldValidator {
                     field,
                     "invalid_value",
                     "The district relationship code must be one of 1 (Resident), 2 (Open Enrollment), "
-                            + "3 (Tuition/Contract), 4 (Court-Placed), or 5 (Community School)."));
+                            + "3 (Tuition/Contract), 4 (Court-Placed), or 5 (Community School). "
+                            + "These labels are unverified against the EMIS Manual."));
         }
     }
 }
