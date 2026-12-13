@@ -120,7 +120,8 @@ class SetupControllerTest {
         assertThat(html).contains("formaction=\"/setup/initialize\"");
         assertThat(html).containsPattern("<input[^>]*type=\"password\"[^>]*name=\"password\"|<input[^>]*name=\"password\"[^>]*type=\"password\"");
         assertThat(html).containsPattern("<label[^>]*for=\"token\"");
-        assertThat(html).contains("Tahoma");
+        // The design system's type, as on every other page.
+        assertThat(html).contains("font-family: \"Selawik\", \"Segoe UI\", sans-serif;");
     }
 
     @Test
