@@ -6,6 +6,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.regex.Pattern;
 import org.hydrogen.core.role.HydrogenRole;
 import org.hydrogen.core.role.HydrogenRoleProperties;
 import org.hydrogen.core.tenant.TenantDescriptor;
@@ -44,6 +45,8 @@ import org.springframework.context.annotation.Profile;
 class HydrogenTenancyConfig {
 
     private static final Logger log = LoggerFactory.getLogger(HydrogenTenancyConfig.class);
+    private static final Pattern INTEGRATED_SECURITY =
+            Pattern.compile("(?i)(?:^|;)\\s*integratedSecurity\\s*=\\s*true\\s*(?:;|$)");
     private static final int DEFAULT_CONTROL_POOL_SIZE = 2;
     private static final int DEFAULT_OPS_POOL_SIZE = 10;
 
@@ -169,8 +172,11 @@ class HydrogenTenancyConfig {
         }
         require(missing, "hydrogen.tenancy.single.slug", single.slug());
         require(missing, "hydrogen.tenancy.single.jdbc-url", single.jdbcUrl());
-        require(missing, "hydrogen.tenancy.single.username", single.username());
-        require(missing, "hydrogen.tenancy.single.password", single.password());
+        boolean integratedAuth = usesIntegratedSecurity(single.jdbcUrl());
+        if (!integratedAuth) {
+            require(missing, "hydrogen.tenancy.single.username", single.username());
+            require(missing, "hydrogen.tenancy.single.password", single.password());
+        }
         boolean noHosts = single.hostnames() == null || single.hostnames().stream().allMatch(HydrogenTenancyConfig::blank);
         if (noHosts && !single.allowAnyHost()) {
             missing.add("hydrogen.tenancy.single.hostnames (the host names this district answers to), or "
@@ -185,8 +191,8 @@ class HydrogenTenancyConfig {
                 hostnames,
                 single.jdbcUrl().trim(),
                 blank(single.replicaJdbcUrl()) ? null : single.replicaJdbcUrl().trim(),
-                single.username(),
-                single.password(),
+                blank(single.username()) ? null : single.username(),
+                blank(single.password()) ? null : single.password(),
                 null,
                 null,
                 TenantDescriptor.STATUS_ACTIVE);
@@ -228,8 +234,12 @@ class HydrogenTenancyConfig {
         HikariConfig config = new HikariConfig();
         config.setPoolName(name);
         config.setJdbcUrl(database.jdbcUrl().trim());
-        config.setUsername(database.username());
-        config.setPassword(database.password());
+        if (!blank(database.username())) {
+            config.setUsername(database.username());
+        }
+        if (!blank(database.password())) {
+            config.setPassword(database.password());
+        }
         config.setMaximumPoolSize(database.maxPoolSize() == null ? defaultSize : database.maxPoolSize());
         config.setMinimumIdle(0);
         config.setInitializationFailTimeout(-1);
@@ -237,9 +247,16 @@ class HydrogenTenancyConfig {
     }
 
     private static void requireDatabase(List<String> missing, String prefix, HydrogenTenancyProperties.Database database) {
-        require(missing, prefix + ".jdbc-url", database == null ? null : database.jdbcUrl());
-        require(missing, prefix + ".username", database == null ? null : database.username());
-        require(missing, prefix + ".password", database == null ? null : database.password());
+        String jdbcUrl = database == null ? null : database.jdbcUrl();
+        require(missing, prefix + ".jdbc-url", jdbcUrl);
+        if (!usesIntegratedSecurity(jdbcUrl)) {
+            require(missing, prefix + ".username", database == null ? null : database.username());
+            require(missing, prefix + ".password", database == null ? null : database.password());
+        }
+    }
+
+    private static boolean usesIntegratedSecurity(String jdbcUrl) {
+        return jdbcUrl != null && INTEGRATED_SECURITY.matcher(jdbcUrl).find();
     }
 
     private static void require(List<String> missing, String property, String value) {

@@ -65,38 +65,49 @@ jobs:
           if (-not ($modules | Where-Object { $_ -like 'java.base@25*' })) { throw 'the bundled runtime is not Java 25' }
 
       - name: Keep the .msi
+        id: stage-msi
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path $env:MSI_STAGE | Out-Null
           $msi = Get-ChildItem hydrogen-installer\build\installer\HydrogenSIS-*.msi
           if (@($msi).Count -ne 1) { throw "expected one .msi, found $(@($msi).Count)" }
           Copy-Item $msi.FullName (Join-Path $env:MSI_STAGE $msi.Name)
+          if ($msi.Name -notmatch '^HydrogenSIS-(\d+)\.(\d+)\.(\d+)-x64\.msi$') {
+            throw "unexpected .msi filename: $($msi.Name)"
+          }
+          $nextPatch = ([int]$Matches[3]) + 1
+          $upgradeVersion = "$($Matches[1]).$($Matches[2]).$nextPatch"
+          $upgradeName = "HydrogenSIS-$upgradeVersion-x64.msi"
+          "base_msi=$($msi.Name)" >> $env:GITHUB_OUTPUT
+          "upgrade_version=$upgradeVersion" >> $env:GITHUB_OUTPUT
+          "upgrade_msi=$upgradeName" >> $env:GITHUB_OUTPUT
           Get-ChildItem $env:MSI_STAGE
 
       - name: Upload the .msi
         uses: actions/upload-artifact@v4
         with:
           name: hydrogen-sis-msi
-          path: ${{ env.MSI_STAGE }}\HydrogenSIS-0.1.0-x64.msi
+          path: ${{ env.MSI_STAGE }}\${{ steps.stage-msi.outputs.base_msi }}
           if-no-files-found: error
 
-      # Same sources at 0.1.1, only to have something for the major upgrade to replace 0.1.0 with.
-      - name: Build the 0.1.1 .msi (upgrade target, not uploaded)
+      # Same sources with patch + 1, only to have a higher version for the major upgrade smoke test.
+      - name: Build the upgrade .msi (upgrade target, not uploaded)
         shell: pwsh
-        run: .\gradlew.bat :hydrogen-installer:buildMsi "-PhydrogenVersion=0.1.1" --no-daemon
+        run: .\gradlew.bat :hydrogen-installer:buildMsi "-PhydrogenVersion=${{ steps.stage-msi.outputs.upgrade_version }}" --no-daemon
 
-      - name: Keep the 0.1.1 .msi
+      - name: Keep the upgrade .msi
         shell: pwsh
         run: |
-          $msi = Get-Item hydrogen-installer\build\installer\HydrogenSIS-0.1.1-x64.msi
+          $msi = Get-Item "hydrogen-installer\build\installer\${{ steps.stage-msi.outputs.upgrade_msi }}"
           Copy-Item $msi.FullName (Join-Path $env:MSI_STAGE $msi.Name)
 
       - name: Install, upgrade and uninstall on Windows
         shell: pwsh
         run: >
           .\hydrogen-installer\ci\msi-smoke-test.ps1
-          -InstallMsi "$env:MSI_STAGE\HydrogenSIS-0.1.0-x64.msi"
-          -UpgradeMsi "$env:MSI_STAGE\HydrogenSIS-0.1.1-x64.msi"
+          -InstallMsi "$env:MSI_STAGE\${{ steps.stage-msi.outputs.base_msi }}"
+          -UpgradeMsi "$env:MSI_STAGE\${{ steps.stage-msi.outputs.upgrade_msi }}"
+          -ExpectedUpgradeVersion "${{ steps.stage-msi.outputs.upgrade_version }}"
           -LogDir "${{ github.workspace }}\msi-logs"
 
       - name: Collect service logs

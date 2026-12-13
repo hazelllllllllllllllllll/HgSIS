@@ -145,4 +145,4 @@ The tests do not cover the following:
 - whether the `windows:` modules (`jdk.crypto.mscapi`) link, unless the tests run on Windows;
 - whether the permissions, the service and the upgrade behave as described on a real Windows Server.
 
-A Windows CI job running `buildMsi` and a test install is the next step.
+The Windows CI workflow in `.github/workflows/msi-ci.yml` exercises `buildMsi`, silent install, upgrade, ACL checks, and uninstall on `windows-latest`.

@@ -12,6 +12,7 @@ param(
     [Parameter(Mandatory)] [string] $InstallMsi,
     [Parameter(Mandatory)] [string] $UpgradeMsi,
     [Parameter(Mandatory)] [string] $LogDir,
+    [string] $ExpectedUpgradeVersion = '0.1.1',
     # Not the default 8080 on purpose: if the upgrade fell back to the default instead of the remembered
     # value, a test on 8080 could not tell.
     [string] $Roles = 'web',
@@ -105,10 +106,17 @@ Assert-Installed $Roles $Port
 if (-not (Select-String -LiteralPath $ConfigFile -SimpleMatch -Quiet $Sentinel)) {
     throw "the upgrade overwrote ${ConfigFile}: '$Sentinel' is gone"
 }
-$productVersion = (Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*' |
-    Where-Object { $_.PSObject.Properties['DisplayName'] -and $_.DisplayName -eq 'Hydrogen SIS' }).DisplayVersion
+$entries = @(Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*' |
+    Where-Object { $_.PSObject.Properties['DisplayName'] -and $_.DisplayName -eq 'Hydrogen SIS' })
+if ($entries.Count -ne 1) {
+    throw "expected exactly 1 Hydrogen SIS uninstall entry after major upgrade, found $($entries.Count)"
+}
+$productVersion = $entries[0].DisplayVersion
 Write-Host "Installed Hydrogen SIS version after upgrade: $productVersion"
-if ($productVersion -notmatch '^0\.1\.1(\.|$)') { throw "expected version 0.1.1 after the upgrade, found '$productVersion'" }
+$escapedExpected = [regex]::Escape($ExpectedUpgradeVersion)
+if ($productVersion -notmatch "^$escapedExpected(\.|$)") {
+    throw "expected version $ExpectedUpgradeVersion after the upgrade, found '$productVersion'"
+}
 
 Step '4. Uninstall keeps operator data'
 Invoke-Msiexec "/x `"$UpgradeMsi`" /qn /l*v `"$(Join-Path $LogDir 'uninstall.log')`"" 'uninstall'

@@ -118,6 +118,23 @@ class HydrogenTenancyConfigTest {
     }
 
     @Test
+    void singleModeWithIntegratedSecurityAllowsBlankUsernameAndPassword() {
+        runner.withPropertyValues(
+                        "hydrogen.tenancy.mode=single",
+                        "hydrogen.tenancy.single.slug=lincoln",
+                        "hydrogen.tenancy.single.hostnames=sis.lincoln.example",
+                        "hydrogen.tenancy.single.jdbc-url=jdbc:sqlserver://db.internal:1433;databaseName=lincoln;encrypt=true;integratedSecurity=true")
+                .run(context -> {
+                    assertThat(context).hasNotFailed();
+                    TenantRegistry registry = context.getBean(TenantRegistry.class);
+                    assertThat(registry.findBySlug("lincoln")).hasValueSatisfying(t -> {
+                        assertThat(t.username()).isNull();
+                        assertThat(t.password()).isNull();
+                    });
+                });
+    }
+
+    @Test
     void multiModeBootsAMultiTenantRegistryAndADedicatedOpsPool() {
         runner.withPropertyValues(MULTI).run(context -> {
             assertThat(context).hasNotFailed();

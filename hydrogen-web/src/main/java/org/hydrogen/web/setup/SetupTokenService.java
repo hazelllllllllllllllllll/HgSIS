@@ -13,8 +13,10 @@ import java.nio.file.attribute.AclEntryType;
 import java.nio.file.attribute.AclFileAttributeView;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.nio.file.attribute.UserPrincipal;
+import java.nio.file.attribute.UserPrincipalNotFoundException;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
+import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.HexFormat;
 import java.util.List;
@@ -221,12 +223,27 @@ public final class SetupTokenService {
             return;
         }
         UserPrincipal owner = aclView.getOwner();
-        AclEntry ownerOnly = AclEntry.newBuilder()
+        List<AclEntry> entries = new ArrayList<>();
+        entries.add(AclEntry.newBuilder()
                 .setType(AclEntryType.ALLOW)
                 .setPrincipal(owner)
                 .setPermissions(EnumSet.allOf(AclEntryPermission.class))
-                .build();
-        aclView.setAcl(List.of(ownerOnly));
+                .build());
+        try {
+            UserPrincipal admins = file.getFileSystem()
+                    .getUserPrincipalLookupService()
+                    .lookupPrincipalByGroupName("BUILTIN\\Administrators");
+            if (!admins.equals(owner)) {
+                entries.add(AclEntry.newBuilder()
+                        .setType(AclEntryType.ALLOW)
+                        .setPrincipal(admins)
+                        .setPermissions(EnumSet.allOf(AclEntryPermission.class))
+                        .build());
+            }
+        } catch (UserPrincipalNotFoundException ignored) {
+            // Non-standard Windows host without BUILTIN\Administrators; owner-only ACL still protects the token.
+        }
+        aclView.setAcl(entries);
     }
 
     @Override

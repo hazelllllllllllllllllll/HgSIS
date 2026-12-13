@@ -42,7 +42,8 @@ RUN apt-get update \
  && groupadd --system --gid 10001 hydrogen \
  && useradd --system --uid 10001 --gid hydrogen --home-dir /var/lib/hydrogen --shell /usr/sbin/nologin hydrogen \
  && mkdir -p /app /etc/hydrogen /var/lib/hydrogen \
- && chown -R hydrogen:hydrogen /etc/hydrogen /var/lib/hydrogen
+ && chown -R hydrogen:hydrogen /etc/hydrogen /var/lib/hydrogen \
+ && chmod 700 /etc/hydrogen /var/lib/hydrogen
 
 COPY --from=build --chown=root:root /hydrogen-app.jar /app/hydrogen-app.jar
 
