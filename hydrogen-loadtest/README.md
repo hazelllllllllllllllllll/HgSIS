@@ -18,14 +18,17 @@ It is plain JVM code (virtual threads, the JDK HTTP client, Jackson 3). It has n
 hydrogen-loadtest/build/install/hydrogen-loadtest/bin/hydrogen-loadtest --offline
 
 # Against a live Hydrogen:
-export H2_SESSION=...   # a signed-in session cookie value
-export H2_CSRF=...      # a CSRF token from the same session
+export WAYNE_SESSION=... WAYNE_CSRF=...       # signed in on wayne.sis.example
+export OAKLAND_SESSION=... OAKLAND_CSRF=...   # signed in on oakland.sis.example
+cat > creds.csv <<'EOF'
+wayne.sis.example,WAYNE_SESSION,WAYNE_CSRF
+oakland.sis.example,OAKLAND_SESSION,OAKLAND_CSRF
+EOF
 hydrogen-loadtest/build/install/hydrogen-loadtest/bin/hydrogen-loadtest \
   --base-url http://127.0.0.1:8080 \
   --hosts wayne.sis.example,oakland.sis.example \
   --student-ids ids.csv \
-  --session-cookie-env H2_SESSION \
-  --csrf-token-env H2_CSRF \
+  --credentials creds.csv \
   --path attendance_submit=/your/attendance/route/{sectionId}
 ```
 
@@ -44,22 +47,36 @@ Run with `--help` for every option.
 **Two or more districts.** With one district no cross-district probe can run. A live single-district
 run fails, and an offline one passes with a warning that isolation was not exercised.
 
+**Enough requests.** `--requests` must be at least 4 per district, plus 1 per district for probes when
+there are two or more (100 for 20 districts). Otherwise it is a usage error that names the minimum. The
+schedule sends every endpoint to every district, and aims at least one probe at each district. The run
+fails if any district got no measured traffic or was never a probe target.
+
 **Real student IDs.** Use `--student-ids <file>`, with one `<district hostname>,<student id>` per line.
 Blank lines and lines starting with `#` are skipped, and every district needs at least one ID. These IDs
-are used for student record requests and for probes. Without the file, the harness uses synthetic IDs,
-which exist only on the offline stand-in. It then warns that the probes are inconclusive, and the run
-fails (see [Cross-district probes](#cross-district-probes)).
+are used for student record requests and for probes. Without the file, the harness would use synthetic
+IDs, which exist only on the offline stand-in, so every probe would be inconclusive and the run would
+fail (see [Cross-district probes](#cross-district-probes)). A live run with more than one district
+therefore refuses to start without `--student-ids` (exit 2), unless you pass `--allow-synthetic-ids`.
 
 **Credentials.** Secrets are read only from environment variables, never from arguments.
 
-- **One credential is sent to every district.** The harness has one bearer token or one session
-  cookie, and it attaches it to every request, whatever district the request goes to. That credential
-  must be valid in every district under test. Otherwise those districts answer with sign-in redirects,
-  and the run fails.
+- **Each district needs its own credential.** In `hydrogen-web`, `DistrictSessionRepository` finds a
+  session only on its own district's hosts, so a cookie is anonymous on every other district (and there
+  is no bearer authentication). Give each district its own cookie with `--credentials <file>`, one
+  `<district hostname>,<cookie env var>,<csrf env var>` per line. The CSRF column may be empty, and
+  `#` lines are skipped. The file holds environment variable **names** only, never secrets, and every
+  district needs a line. Each request carries its target district's credential. A probe sends the
+  asking district's own credential with a foreign student's ID. Its positive control sends the owning
+  district's credential with that district's own student.
+- A single shared credential (`--session-cookie-env`, `--bearer-token-env`, `--csrf-token-env`) is
+  kept for offline runs and single-district runs. A live run with more than one district refuses it
+  (exit 2) unless you pass `--unsafe-shared-credential`, and the verdict then warns `UNSAFE`.
 - The session cookie name defaults to `HYDROGEN_SESSION`, the name `hydrogen-web` uses. Pass
   `--session-cookie-name` only if a deployment renames it.
 - **Attendance submit is a POST, so it needs a CSRF token.** Hydrogen requires a CSRF token on every
-  unsafe method. Pass one with `--csrf-token-env <VAR>`. It is sent as `X-CSRF-TOKEN` (change the
+  unsafe method. Give it in the third column of `--credentials` (or with `--csrf-token-env <VAR>` for a
+  shared credential). It is sent as `X-CSRF-TOKEN` (change the
   header with `--csrf-header-name`) on POST requests only, and it is redacted like the credential.
   Hydrogen keeps the token in the session and masks it on each page. So copy a token value (the `_csrf`
   form field) from a page rendered for the same session as the cookie.
@@ -73,8 +90,10 @@ which needs DNS for each hostname.
 ## Endpoints and their expected outcomes
 
 Each endpoint has a set of statuses that count as success. An expected redirect must also carry a
-`Location` on the same district host, optionally under a path. A redirect to `/sign-in` is always an
-error, whatever the endpoint expects, because an unauthenticated run measures nothing real. Paths are
+`Location` on the same district origin, optionally under a path: a relative reference, or an absolute
+one with the district hostname, the base URL's scheme, and the port the district is reached on. A redirect to `/sign-in` is always an
+error, whatever the endpoint expects, because an unauthenticated run measures nothing real. `;` path
+parameters such as `;jsessionid=` are stripped before these checks. Paths are
 judged relative to the `--base-url` path, so with `--base-url http://host/app` the quick-jump redirect
 must be under `/app/students`, and `/app/sign-in` counts as sign-in.
 
@@ -93,12 +112,17 @@ To override these:
 
 - `--path <endpoint>=<template>` changes a route. `--path cross_tenant_probe=...` is rejected.
 - `--expect <endpoint>=<status>/<status>,...` replaces the expected statuses, for example
-  `--expect smart_home=200/304`. (`|` also works if quoted, but `/` needs no shell quoting.)
+  `--expect smart_home=200/304`. (`|` also works if quoted, but `/` needs no shell quoting.) For a
+  normal endpoint, 401, 403, 404, 405 and any 5xx are refused (exit 2), because they would let a missing
+  or refused route pass. `--unsafe-allow-expect-error-status` allows them, and the verdict then warns
+  `UNSAFE`. A probe can never expect a 5xx.
 - `--expect-location <endpoint>=<path>` sets the path an expected redirect must stay under. It cannot
   be the sign-in page.
 
 Requests send `Accept-Encoding: identity`. A response with any other `Content-Encoding` is an error,
-because a compressed body cannot be checked for leaks.
+because a compressed body cannot be checked for leaks. Bodies are read only up to `--max-body-bytes`
+(default 2 MB). A larger body is a `BODY_TOO_LARGE` error, and the part that was read is still checked
+for leaks.
 
 ## When a run fails
 
@@ -107,6 +131,7 @@ A run fails when any of these hold:
 - Any cross-district leak, whether in warm-up, measured traffic or a probe's positive control.
 - Any probe is inconclusive (see below).
 - Any configured endpoint had no measured requests. The probe is exempt only when there is one district.
+- Any district got no measured traffic or, with two or more districts, was never a probe target.
 - One district, on a live run.
 - Every request failed, overall or for one endpoint, whatever `--max-error-rate` allows.
 - The error rate exceeds `--max-error-rate`. The default is 0, so one error fails. The budget must be
@@ -115,17 +140,23 @@ A run fails when any of these hold:
 - Any endpoint's p95 or p99 exceeds its budget.
 - Fewer measured requests ran than planned, or the latency histogram overflowed.
 
-The p95 and p99 latencies cover successful responses only. Failed or leaking requests are timed into
-a separate histogram, reported as *Failed-request latency*. So a fast connection refusal or an instant
-500 can never pull the percentiles under budget.
+The p95 and p99 latencies cover successful responses, every timeout, and every other failure slower
+than its endpoint's p95 budget, so a timeout can never vanish from the percentiles. Fast failures
+(refused connections, instant 4xx/5xx) stay out of the percentiles, so they can never pull them under
+budget. Every failure also appears in a separate histogram, reported as *Failed-request latency*. When
+nothing was timed, latency is shown as `n/a`, not 0.
+
+A PASS against the offline stand-in is labelled `OFFLINE STAND-IN, not pilot evidence` in the verdict
+line and in the JSON (`verdict.evidence`).
 
 ## Cross-district probes
 
-The schedule sends about 5% probes, and at least one per district. Each probe asks one district for a
+The schedule sends about 5% probes, and at least one aimed at each district. Each probe asks one district for a
 student who belongs to a sibling. Any 2xx answer is a leak.
 
 Before each probe, the harness runs a **positive control**. It asks the student's own district for the
-same path, untimed, and that request must get `student_record`'s expected status. If the control fails,
+same path, untimed, with that district's credential, and that request must get a 2xx that
+`student_record` also expects. If the control fails,
 the probe is `PROBE_INCONCLUSIVE` and the run fails. A 404 for a student who exists nowhere proves
 nothing about isolation.
 
@@ -143,8 +174,10 @@ sibling district's marker (`TENANT_MARKER:<slug>`), hostname or slug (the hostna
   does not trip sibling `lincoln`. But target `lincoln` still catches `lincoln-park`, and target
   `d1.example` still catches `xd1.example`.
 - **Encoded names are decoded.** Each text is also scanned after decoding percent-escapes (`%2D`), HTML
-  character references (`&#45;`, `&#x2D;`, `&period;` and other named ones), and JSON `-` escapes.
-  Decoding repeats, so double encoding is caught too.
+  character references (`&#45;`, `&#x2D;`, `&period;` and other named ones), and JSON `\u002d` escapes.
+  Decoding repeats up to 8 times, and every intermediate pass is scanned, so double encoding and names
+  visible only half-way through decoding are caught too. Text still changing after 8 passes cannot be
+  checked, so it fails closed and is counted as a leak.
 
 With `--require-own-marker`, every 2xx body must also name its own district.
 
@@ -154,6 +187,10 @@ With `--require-own-marker`, every 2xx body must also name its own district.
 | --- | --- |
 | Districts | 20 |
 | `--concurrency` | 10,000 |
-| `--requests` | 2,000,000 (each keeps an exact latency sample) |
+| `--requests` | at least 4 per district (+1 per district for probes), at most 2,000,000 |
 | `--warmup` | 1,000,000 |
 | `--max-error-rate` | strictly below 1 |
+| `--students` | 999,999 per district |
+| `--timeout-ms` | 300,000 (5 minutes) |
+| `--duration` | 86,400 seconds (24 hours) |
+| `--max-body-bytes` | 1,024 to 67,108,864 (default 2,097,152) |
