@@ -55,6 +55,14 @@ public final class PluginTrust {
         return allowedSha256.contains(sha256Hex.toLowerCase(Locale.ROOT));
     }
 
+    boolean hasAnchors() {
+        return !anchors.isEmpty();
+    }
+
+    boolean hasSha256Allowlist() {
+        return !allowedSha256.isEmpty();
+    }
+
     /**
      * True when the signer's LEAF certificate is trusted. The chain inside a JAR signature block is attacker-supplied
      * and the JDK links it by issuer/subject name only, so a chain member that equals a trusted certificate proves
@@ -67,7 +75,12 @@ public final class PluginTrust {
             return false;
         }
         if (anchors.contains(leaf)) {
-            return true;
+            try {
+                leaf.checkValidity(Date.from(clock.instant()));
+                return true;
+            } catch (GeneralSecurityException expiredOrNotYetValid) {
+                return false;
+            }
         }
         // The path handed to PKIX runs from the leaf up to, but excluding, the first certificate that is itself an anchor.
         List<X509Certificate> path = new ArrayList<>();

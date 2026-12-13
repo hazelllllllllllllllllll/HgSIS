@@ -13,9 +13,12 @@ import java.security.cert.X509Certificate;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.Date;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.Set;
+import java.util.jar.Attributes;
 import java.util.stream.Stream;
 import org.hydrogen.spi.PluginSecurityException.Reason;
 
@@ -139,6 +142,13 @@ public final class SignedPluginLoader {
                     "archive is corrupt (" + unreadable.getMessage() + ")", unreadable);
         }
 
+        if (scan.manifest() != null) {
+            String classPath = scan.manifest().getMainAttributes().getValue(Attributes.Name.CLASS_PATH);
+            if (classPath != null && !classPath.isBlank()) {
+                throw new PluginSecurityException(original, Reason.TAMPERED,
+                        "manifest Class-Path attribute is forbidden in plugin JARs (would load unverified JARs)");
+            }
+        }
         if (!scan.unsignedEntries().isEmpty()) {
             throw new PluginSecurityException(original, Reason.UNSIGNED,
                     "entry not covered by a signature: " + scan.unsignedEntries().getFirst());
@@ -149,18 +159,45 @@ public final class SignedPluginLoader {
 
         checkValidity(original, scan);
 
-        boolean allowlisted = trust.allowlists(sha256);
-        if (!allowlisted) {
+        // When both trusted certificates and a SHA-256 allowlist are configured, require BOTH (AND),
+        // never silent OR. Also require at least one single trusted signer to cover EVERY entry so
+        // entries from two different trusted signers cannot be spliced into a Franken-JAR.
+        boolean requireSigner = trust.hasAnchors() || !trust.hasSha256Allowlist();
+        boolean requireAllowlist = trust.hasSha256Allowlist();
+
+        if (requireAllowlist && !trust.allowlists(sha256)) {
+            throw new PluginSecurityException(original, Reason.UNTRUSTED_SIGNER,
+                    "jar digest is not on the SHA-256 allowlist; sha256=" + sha256);
+        }
+        if (requireSigner) {
+            Set<CodeSigner> commonTrustedSigners = null;
             for (var entry : scan.signedEntries().entrySet()) {
-                boolean trusted = entry.getValue().stream()
-                        .anyMatch(s -> trust.trusts(s.getSignerCertPath().getCertificates()));
-                if (!trusted) {
+                Set<CodeSigner> entryTrusted = new LinkedHashSet<>();
+                for (CodeSigner signer : entry.getValue()) {
+                    if (trust.trusts(signer.getSignerCertPath().getCertificates())) {
+                        entryTrusted.add(signer);
+                    }
+                }
+                if (entryTrusted.isEmpty()) {
                     throw new PluginSecurityException(original, Reason.UNTRUSTED_SIGNER,
                             "entry " + entry.getKey() + " is not signed by a trusted certificate (signer: "
                                     + describeSigners(entry.getValue()) + "); sha256=" + sha256);
                 }
+                if (commonTrustedSigners == null) {
+                    commonTrustedSigners = entryTrusted;
+                } else {
+                    commonTrustedSigners.retainAll(entryTrusted);
+                    if (commonTrustedSigners.isEmpty()) {
+                        throw new PluginSecurityException(original, Reason.UNTRUSTED_SIGNER,
+                                "no single trusted signer covers every entry (mixed signers at " + entry.getKey()
+                                        + "); sha256=" + sha256);
+                    }
+                }
             }
         }
+
+        PluginDescriptor.TrustBasis trustBasis =
+                requireSigner ? PluginDescriptor.TrustBasis.TRUSTED_SIGNER : PluginDescriptor.TrustBasis.SHA256_ALLOWLIST;
 
         ComponentManifest manifest;
         try {
@@ -169,8 +206,7 @@ public final class SignedPluginLoader {
             throw new PluginSecurityException(original, Reason.UNREADABLE, "cannot read manifest", e);
         }
         return new PluginDescriptor(original, fileName, sha256, ComponentManifestInspector.signerCommonNames(scan),
-                allowlisted ? PluginDescriptor.TrustBasis.SHA256_ALLOWLIST : PluginDescriptor.TrustBasis.TRUSTED_SIGNER,
-                manifest);
+                trustBasis, manifest);
     }
 
     private void checkValidity(Path original, JarSignatures.Scan scan) {

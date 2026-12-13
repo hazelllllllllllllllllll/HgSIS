@@ -6,10 +6,12 @@ import java.nio.file.Path;
 import java.security.CodeSigner;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.jar.JarEntry;
 import java.util.jar.JarFile;
 import java.util.jar.Manifest;
@@ -37,6 +39,16 @@ final class JarSignatures {
         try (JarFile jf = new JarFile(jar.toFile(), true)) {
             Manifest manifest = jf.getManifest();
             List<JarEntry> entries = new ArrayList<>(Collections.list(jf.entries()));
+            Set<String> seenNames = new HashSet<>();
+            for (JarEntry entry : entries) {
+                String name = entry.getName();
+                String key = name.toUpperCase(Locale.ROOT).startsWith("META-INF/")
+                        ? name.toUpperCase(Locale.ROOT)
+                        : name;
+                if (!seenNames.add(key)) {
+                    throw new SecurityException("duplicate JAR entry: " + name);
+                }
+            }
             byte[] buffer = new byte[16 * 1024];
             for (JarEntry entry : entries) {
                 if (entry.isDirectory()) {
