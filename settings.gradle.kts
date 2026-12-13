@@ -13,5 +13,6 @@ include(
     "hydrogen-voice-twilio",
     "hydrogen-ai-bedrock",
     "hydrogen-app",
+    "hydrogen-cli",
     "hydrogen-installer",
 )
