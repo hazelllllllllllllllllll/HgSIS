@@ -32,6 +32,13 @@ hydrogen:
   proxy:
     # Peers allowed to set X-Forwarded-Host. Loopback only until a deployment lists its reverse proxies.
     trusted-cidrs: 127.0.0.1/32,::1/128
+  setup:
+    # The first-run wizard at /setup. Off unless the installer turns it on, and closed for good once it has
+    # finished. It is gated by a random token written to token-file, never by the caller's address (a
+    # reverse proxy makes every caller look like loopback). Blank token-file means
+    # C:\ProgramData\HydrogenSIS\setup-token.txt on a Windows server.
+    enabled: false
+    token-file:
   # Where the district database(s) are. There is no default: a production process without a mode refuses to
   # start (see HydrogenTenancyConfig). Environment variables work too, e.g. HYDROGEN_TENANCY_MODE=single.
   #

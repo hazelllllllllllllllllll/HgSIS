@@ -201,6 +201,60 @@ class DistrictRoutingFilterTest {
 
     // ---- helpers ---------------------------------------------------------------------------
 
+    // ---- the first-run wizard path, open only while setup is enabled ---------------------------
+
+    @Test
+    void setupPathsAreRoutedLikeAnyOtherPathWhenSetupIsNotEnabled() throws Exception {
+        for (String path : List.of("/setup", "/setup/test-db", "/setup/initialize")) {
+            MockHttpServletRequest request = request("evil.example.com", "198.51.100.1");
+            request.setRequestURI(path);
+
+            assertThat(run(filter(), request).getStatus()).as(path).isEqualTo(404);
+        }
+        assertThat(chain.calls).isZero();
+    }
+
+    @Test
+    void theThreeSetupPathsPassWithNoDistrictBoundWhenSetupIsEnabled() throws Exception {
+        for (String path : List.of("/setup", "/setup/test-db", "/setup/initialize")) {
+            MockHttpServletRequest request = request("no-such-host.example", "198.51.100.1");
+            request.setRequestURI(path);
+
+            MockHttpServletResponse response = run(setupEnabledFilter(), request);
+
+            assertThat(response.getStatus()).as(path).isEqualTo(200);
+        }
+        assertThat(chain.calls).isEqualTo(3);
+        assertThat(chain.tenantSlug).as("no district is bound on a setup request").isNull();
+        assertThat(registry.hostsLookedUp).as("the registry is never asked").isEmpty();
+    }
+
+    @Test
+    void lookAlikesOfTheSetupPathsStillNeedADistrictWhenSetupIsEnabled() throws Exception {
+        for (String path : List.of("/setup/", "/setupx", "/setup/other", "/setup/test-db/", "/setup/../students/1",
+                "/setup/%2e%2e/students/1", "/setup;x=1", "/SETUP", "/setup/initialize/extra", "/students/setup")) {
+            MockHttpServletRequest request = request("no-such-host.example", "198.51.100.1");
+            request.setRequestURI(path);
+
+            assertThat(run(setupEnabledFilter(), request).getStatus()).as(path).isEqualTo(404);
+        }
+        assertThat(chain.calls).isZero();
+    }
+
+    @Test
+    void theSetupBypassDoesNotAffectNormalRoutingWhenSetupIsEnabled() throws Exception {
+        MockHttpServletRequest request = request("district-a.test", "198.51.100.1");
+
+        MockHttpServletResponse response = run(setupEnabledFilter(), request);
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(chain.tenantSlug).isEqualTo("district-a");
+    }
+
+    private DistrictRoutingFilter setupEnabledFilter() {
+        return new DistrictRoutingFilter(registry, new TrustedProxyMatcher(List.of()), true);
+    }
+
     private DistrictRoutingFilter filter() {
         return new DistrictRoutingFilter(registry, new TrustedProxyMatcher(List.of()));
     }

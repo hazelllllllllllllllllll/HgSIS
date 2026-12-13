@@ -2,6 +2,7 @@ package org.hydrogen;
 
 import java.time.Duration;
 import java.util.Set;
+import java.util.regex.Pattern;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.bind.DefaultValue;
 
@@ -42,7 +43,16 @@ public record HydrogenTenancyProperties(String mode, Single single, Multi multi)
             String replicaJdbcUrl,
             String username,
             String password,
-            @DefaultValue("false") boolean allowAnyHost) {}
+            @DefaultValue("false") boolean allowAnyHost) {
+
+        /** Everything but the password, and with any password inside a JDBC URL hidden too. */
+        @Override
+        public String toString() {
+            return "Single[slug=" + slug + ", displayName=" + displayName + ", hostnames=" + hostnames
+                    + ", jdbcUrl=" + redactUrl(jdbcUrl) + ", replicaJdbcUrl=" + redactUrl(replicaJdbcUrl)
+                    + ", username=" + username + ", password=" + REDACTED + ", allowAnyHost=" + allowAnyHost + "]";
+        }
+    }
 
     /**
      * The control and ops databases of a {@code multi} install.
@@ -56,5 +66,21 @@ public record HydrogenTenancyProperties(String mode, Single single, Multi multi)
      *
      * @param maxPoolSize the most connections the pool may open
      */
-    public record Database(String jdbcUrl, String username, String password, Integer maxPoolSize) {}
+    public record Database(String jdbcUrl, String username, String password, Integer maxPoolSize) {
+
+        /** Everything but the password, and with any password inside the JDBC URL hidden too. */
+        @Override
+        public String toString() {
+            return "Database[jdbcUrl=" + redactUrl(jdbcUrl) + ", username=" + username + ", password=" + REDACTED
+                    + ", maxPoolSize=" + maxPoolSize + "]";
+        }
+    }
+
+    private static final String REDACTED = "****";
+    private static final Pattern URL_SECRET = Pattern.compile("(?i)(password|pwd)\\s*=\\s*[^;]*");
+
+    /** A JDBC URL that may carry {@code password=...} as a property; the value is replaced, the rest is kept. */
+    private static String redactUrl(String jdbcUrl) {
+        return jdbcUrl == null ? null : URL_SECRET.matcher(jdbcUrl).replaceAll("$1=" + REDACTED);
+    }
 }
