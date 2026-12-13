@@ -108,6 +108,7 @@ public record HomeReach(
     /** Whether the user may open office attendance routes ({@code /attendance/clerk}, {@code /attendance/excuses}, or office section rolls). */
     public boolean canOpenOfficeAttendance(Long schoolId) {
         return hasPermissionAt("attendance.record_marks", schoolId)
-                || hasPermissionAt("attendance.view", schoolId);
+                || hasPermissionAt("attendance.desk_school_wide", schoolId)
+                || hasPermissionAt("attendance.desk", schoolId);
     }
 }

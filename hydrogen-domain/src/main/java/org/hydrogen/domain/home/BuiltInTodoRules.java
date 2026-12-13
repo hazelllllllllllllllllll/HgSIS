@@ -224,7 +224,9 @@ final class BuiltInTodoRules {
                 "       OR (ss.status = N'dropped' AND ss.end_date >= :changeSince AND ss.end_date <= :today))");
         long[] row = HomeSql.bind(jdbc, sql, p).query((rs, n) -> {
             long firstSec = rs.getLong("first_section");
-            return new long[] {rs.getLong("cnt"), rs.wasNull() ? 0L : firstSec};
+            boolean firstNull = rs.wasNull();
+            long cnt = rs.getLong("cnt");
+            return new long[] {cnt, firstNull ? 0L : firstSec};
         }).single();
         if (row[0] <= 0) {
             return List.of();
@@ -431,7 +433,7 @@ final class BuiltInTodoRules {
             Map<Long, Long> partial = counts(String.join("\n",
                     "SELECT x.grp AS grp, COUNT(*) AS n FROM (",
                     "  SELECT t.grp, t.student_id FROM (",
-                    "    SELECT en.school_id AS grp, ar.student_id, ar.attendance_date, ar.section_id AS src_id",
+                    "    SELECT DISTINCT en.school_id AS grp, ar.student_id, ar.attendance_date, ar.section_id AS src_id",
                     "    FROM dbo.attendance_records ar",
                     "    JOIN dbo.attendance_codes ac ON ac.id = ar.attendance_code_id",
                     "    JOIN dbo.enrollments en ON en.student_id = ar.student_id AND en.end_date IS NULL",
@@ -521,9 +523,10 @@ final class BuiltInTodoRules {
                 Map.of("sy", schoolYear, "floor", floor, "today", today, "schools", HomeSql.idsOrNone(schoolIds)))
                 .query((rs, n) -> {
                     long sch = rs.getLong("school_id");
+                    boolean districtRow = rs.wasNull();
                     LocalDate d = rs.getDate("calendar_date").toLocalDate();
                     String type = rs.getString("day_type");
-                    if (rs.wasNull()) {
+                    if (districtRow) {
                         districtCal.put(d, type);
                     } else {
                         schoolCal.computeIfAbsent(sch, k -> new HashMap<>()).put(d, type);

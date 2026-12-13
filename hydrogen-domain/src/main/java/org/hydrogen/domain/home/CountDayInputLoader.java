@@ -159,8 +159,9 @@ final class CountDayInputLoader {
                             : List.of(new CountDayInput.Term(rs.getDate("starts_on").toLocalDate(),
                                     rs.getDate("ends_on").toLocalDate()));
                     long period = rs.getLong("bell_period_id");
+                    boolean noPeriod = rs.wasNull();
                     String rotation = rs.getString("rotation_day_code");
-                    var meetings = rs.wasNull() ? List.<CountDayInput.Meeting>of()
+                    var meetings = noPeriod ? List.<CountDayInput.Meeting>of()
                             : List.of(new CountDayInput.Meeting(period, rotation == null ? "MTWRF" : rotation));
                     return new CountDayInput.Section(rs.getLong("id"), rs.getLong("school_id"), null, terms, meetings);
                 });

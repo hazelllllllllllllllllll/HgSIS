@@ -70,7 +70,6 @@ public class StaffTodayService {
                         Map.of("ids", HomeSql.idsOrNone(reach.officeSchoolIds()))).query(String.class).list();
 
         Map<String, Object> p = new LinkedHashMap<>(HomeSql.params(reach, schoolYear, today));
-        p.put("officeAll", reach.officeDistrictWide() ? 1 : 0);
         p.put("nowTime", now.withNano(0).toString());
         p.put("dailyDue", BuiltInTodoRules.DAILY_ATTENDANCE_DUE.toString());
 

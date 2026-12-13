@@ -71,6 +71,8 @@ final class SpiTodoRules {
     static final int CACHE_MAX_ENTRIES = 512;
 
     private static final Set<Integer> FORBIDDEN_TOP_LEVEL = Set.of(
+            TsqlSelectLexer.SELECT,
+            TsqlSelectLexer.WITH,
             TsqlSelectLexer.UNION,
             TsqlSelectLexer.EXCEPT,
             TsqlSelectLexer.INTERSECT,

@@ -378,7 +378,7 @@ class SmartHomeAndTodoEngineTest {
         assertThat(all.pendingExcuses()).isEqualTo(3);
         assertThat(all.classesExpected()).isEqualTo(7);
 
-        // data_admin lacks attendance.record_marks / attendance.view, so Staff Today roster links are null.
+        // data_admin lacks attendance.record_marks / attendance.desk* permissions, so Staff Today roster links are null.
         assertThat(dataView.unsubmitted()).isNotEmpty();
         assertThat(dataView.unsubmitted()).allSatisfy(r -> assertThat(r.href()).isNull());
     }
