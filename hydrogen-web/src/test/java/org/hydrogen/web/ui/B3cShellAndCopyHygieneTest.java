@@ -372,7 +372,7 @@ class B3cShellAndCopyHygieneTest {
     void noTemplateStylesheetScriptOrRenderedPageNamesAnotherProduct() throws Exception {
         List<Path> templates = filesUnder(Path.of("src/main/jte"), ".jte");
         // A scan of the wrong folder must not pass on zero files.
-        assertThat(templates).extracting(p -> Path.of("src/main/jte").relativize(p).toString())
+        assertThat(templates).extracting(p -> Path.of("src/main/jte").relativize(p).toString().replace(java.io.File.separatorChar, '/'))
                 .contains("layout/b3c_shell.jte", "students/smoke_show.jte");
 
         List<Path> assets = new ArrayList<>(templates);

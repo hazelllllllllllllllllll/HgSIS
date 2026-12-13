@@ -68,7 +68,7 @@ class CopyHygieneTest {
     void noHubTemplateAssetOrRenderedPageContainsCompetitorOrMicrosoftTrademarks() throws Exception {
         List<Path> templates = filesUnder(Path.of("src/main/jte"), ".jte");
         assertThat(templates)
-                .extracting(p -> Path.of("src/main/jte").relativize(p).toString())
+                .extracting(p -> Path.of("src/main/jte").relativize(p).toString().replace(java.io.File.separatorChar, '/'))
                 .contains("county/dashboard.jte");
 
         List<Path> assets = new ArrayList<>(templates);
