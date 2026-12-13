@@ -3,54 +3,63 @@ package org.hydrogen.dr.crypto;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
-import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.regex.Pattern;
 
 /**
- * N-of-N split-custody escrow of a district's master recovery key (for example 2-of-2: the
- * superintendent and the ISD/RESA).
+ * k-of-n threshold escrow of a district's 32-byte master recovery key {@code R}, by Shamir secret sharing
+ * over GF(256) ({@link Shamir}). The default is 2-of-n; the recommended set-up is 2-of-3 (for example the
+ * superintendent, the ISD/RESA and the board treasurer), so one lost or unavailable custodian does not lose
+ * the district's keys and no single custodian can recover them alone. Any 2 &lt;= k &lt;= n &lt;= 8 is allowed.
  *
- * <p>The 32-byte recovery key {@code R} is split as {@code S1..S(N-1)} uniformly random and
- * {@code SN = R xor S1 xor ... xor S(N-1)}: any N-1 shares are statistically independent of {@code R}.
- * Each share carries a <em>commitment</em> {@code HKDF-SHA256(R, info = "...commit:" slug escrowId)} so
- * a recovery that combined a tampered, wrong or mixed set of shares is rejected, and so the custodians
- * can verify an escrow ({@link #verify}) with no plaintext key stored anywhere. Each share also has a
- * SHA-256 integrity tag for offline transcription checks ({@link EscrowShare#integrityHolds}).
+ * <p>Every share carries a <em>commitment</em> {@code HKDF-SHA256(R, info = "...commit/v2:" slug escrowId k n)}
+ * and the escrow's {@link EscrowAnchor} (escrow id + commitment) is returned at issuance, to be stored by the
+ * application and printed on every envelope. {@link #recover} and {@link #verify} take that anchor and refuse a
+ * share set that does not reconstruct exactly the anchored key, so a tampered share, a mixed set, or a freshly
+ * fabricated escrow for the same district is rejected.
  *
- * <p>The recovery key is turned into a working KEK with {@link #deriveKek} (HKDF-SHA256, domain
- * separated by KEK version), so a lost KEK vault is rebuilt from the custodians alone.
+ * <p>The recovery key becomes a working KEK with {@link #deriveKek} (HKDF-SHA256, domain separated by district
+ * and KEK version). {@link #deriveNextKek} additionally proves the recovered key derives the KEK the district
+ * runs on today before it will derive a new one, so rotation cannot be driven from the wrong escrow.
  *
- * <p>Not authentication: this does not stop an attacker who controls <em>all</em> custodian material
- * from fabricating a self-consistent escrow. Custodians must compare the escrow id and commitment out of band.
+ * <p>A compromised custodian (share exposed, or custodian no longer trusted) means issuing a <em>new escrow</em>
+ * with a new recovery key and re-wrapping onto KEKs derived from it, not just a KEK rotation: the old shares
+ * still reconstruct the old recovery key, which derives every old-escrow KEK version.
  */
 public final class SplitCustodyEscrow {
 
     public static final int RECOVERY_KEY_BYTES = 32;
-    private static final int MAX_CUSTODIANS = 8;
+    public static final int DEFAULT_THRESHOLD = 2;
     private static final Pattern SLUG = Pattern.compile("[a-z0-9][a-z0-9-]{0,62}");
+    private static final byte[] SALT = "hydrogen-dr-escrow-salt".getBytes(StandardCharsets.UTF_8);
     private static final SecureRandom RANDOM = new SecureRandom();
 
     private SplitCustodyEscrow() {}
 
     /**
-     * A freshly issued escrow. The recovery key is exposed once, for the caller to derive a KEK or seal
-     * a backup, and is wiped on {@link #close()}.
+     * A freshly issued escrow. The recovery key is exposed once, for the caller to derive a KEK, and is wiped
+     * on {@link #close()}. The {@link #anchor()} is not secret: store it and print it on each envelope.
      */
     public static final class Issued implements AutoCloseable {
 
         private final List<EscrowShare> shares;
+        private final EscrowAnchor anchor;
         private final byte[] recoveryKey;
 
         private Issued(List<EscrowShare> shares, byte[] recoveryKey) {
             this.shares = List.copyOf(shares);
+            EscrowShare first = shares.get(0);
+            this.anchor = new EscrowAnchor(first.escrowId(), first.commitment());
             this.recoveryKey = recoveryKey;
         }
 
         public List<EscrowShare> shares() {
             return shares;
+        }
+
+        public EscrowAnchor anchor() {
+            return anchor;
         }
 
         /** Copy of the recovery key; the caller wipes the copy. */
@@ -65,107 +74,132 @@ public final class SplitCustodyEscrow {
 
         @Override
         public String toString() {
-            return "SplitCustodyEscrow.Issued[shares=" + shares.size() + ", recoveryKey=<redacted>]";
+            return "SplitCustodyEscrow.Issued[" + anchor.escrowId() + ", shares=" + shares.size()
+                    + ", recoveryKey=<redacted>]";
         }
     }
 
-    /** Generates a random recovery key and splits it across the named custodians (2..8). */
+    /** Random recovery key, split {@value #DEFAULT_THRESHOLD}-of-n across the named custodians. */
     public static Issued issue(String districtSlug, List<String> custodians) {
+        return issue(districtSlug, custodians, DEFAULT_THRESHOLD);
+    }
+
+    /** Random recovery key, split {@code threshold}-of-n across the named custodians (n = custodians.size()). */
+    public static Issued issue(String districtSlug, List<String> custodians, int threshold) {
         byte[] key = new byte[RECOVERY_KEY_BYTES];
         RANDOM.nextBytes(key);
         try {
-            return new Issued(split(districtSlug, key, custodians), key.clone());
+            return new Issued(split(districtSlug, key, custodians, threshold), key.clone());
         } finally {
             KeyMaterialZeroizer.wipe(key);
         }
     }
 
     /** Splits an existing recovery key. The caller keeps ownership of (and wipes) {@code recoveryKey}. */
-    public static List<EscrowShare> split(String districtSlug, byte[] recoveryKey, List<String> custodians) {
-        if (districtSlug == null || !SLUG.matcher(districtSlug).matches()) {
-            throw new EnvelopeCryptoException("District slug must be lowercase letters, digits and hyphens");
-        }
-        if (recoveryKey == null || recoveryKey.length != RECOVERY_KEY_BYTES) {
-            throw new EnvelopeCryptoException("Recovery key must be exactly " + RECOVERY_KEY_BYTES + " bytes");
-        }
-        int n = custodians.size();
-        if (n < 2 || n > MAX_CUSTODIANS) {
-            throw new EnvelopeCryptoException("Escrow needs between 2 and " + MAX_CUSTODIANS + " custodians");
+    public static List<EscrowShare> split(String districtSlug, byte[] recoveryKey, List<String> custodians,
+            int threshold) {
+        return split(districtSlug, recoveryKey, custodians, threshold, RANDOM);
+    }
+
+    static List<EscrowShare> split(String districtSlug, byte[] recoveryKey, List<String> custodians, int threshold,
+            SecureRandom random) {
+        requireSlug(districtSlug);
+        requireRecoveryKey(recoveryKey);
+        int n = custodians == null ? 0 : custodians.size();
+        if (threshold < Shamir.MIN_THRESHOLD || n > Shamir.MAX_SHARES || threshold > n) {
+            throw new EnvelopeCryptoException("Escrow needs 2 <= k <= n <= " + Shamir.MAX_SHARES
+                    + " (k = threshold, n = custodians)");
         }
         if (custodians.stream().distinct().count() != n) {
             throw new EnvelopeCryptoException("Custodian labels must be distinct");
         }
         byte[] idBytes = new byte[8];
-        RANDOM.nextBytes(idBytes);
+        random.nextBytes(idBytes);
         String escrowId = HexFormat.of().formatHex(idBytes);
-        byte[] commitment = commitment(recoveryKey, districtSlug, escrowId);
-        byte[] last = recoveryKey.clone();
-        List<byte[]> raw = new ArrayList<>();
+        byte[] commitment = commitment(recoveryKey, districtSlug, escrowId, threshold, n);
+        byte[][] raw = Shamir.split(recoveryKey, threshold, n, random);
         try {
-            for (int i = 0; i < n - 1; i++) {
-                byte[] s = new byte[RECOVERY_KEY_BYTES];
-                RANDOM.nextBytes(s);
-                raw.add(s);
-                xorInto(last, s);
-            }
-            raw.add(last);
-            List<EscrowShare> shares = new ArrayList<>();
+            EscrowShare[] shares = new EscrowShare[n];
             for (int i = 0; i < n; i++) {
-                shares.add(EscrowShare.create(districtSlug, escrowId, i + 1, n, custodians.get(i), raw.get(i), commitment));
+                shares[i] = EscrowShare.create(districtSlug, escrowId, i + 1, threshold, n, custodians.get(i),
+                        raw[i], commitment);
             }
-            return shares;
+            return List.of(shares);
         } finally {
-            raw.forEach(KeyMaterialZeroizer::wipe);
+            for (byte[] r : raw) {
+                KeyMaterialZeroizer.wipe(r);
+            }
         }
     }
 
     /**
-     * Recombines every share and returns the recovery key (the caller wipes it). Rejects: a missing or
-     * duplicate share, shares from different escrows or districts, any failed integrity tag, and any
-     * combination whose commitment does not match, which is what catches a re-tagged tampered share.
+     * Recombines at least {@code k} shares of the escrow named by {@code expected} and returns the recovery
+     * key (the caller wipes it). Rejects: fewer than k shares (by the header), duplicate x, shares from
+     * different escrows or districts, a failed integrity tag, a share set for any escrow other than the
+     * anchored one, and any combination whose commitment does not match.
      */
-    public static byte[] recover(List<EscrowShare> shares) {
+    public static byte[] recover(List<EscrowShare> shares, EscrowAnchor expected) {
+        if (expected == null) {
+            throw new EnvelopeCryptoException("Recovery needs the stored escrow anchor");
+        }
         if (shares == null || shares.isEmpty()) {
             throw new EnvelopeCryptoException("No escrow shares supplied");
         }
         EscrowShare first = shares.get(0);
-        int n = first.total();
-        if (shares.size() != n) {
-            throw new EnvelopeCryptoException("Escrow is " + n + "-of-" + n + ": every custodian's share is required");
+        int k = first.threshold();
+        if (shares.size() < k) {
+            throw new EnvelopeCryptoException("Escrow is " + k + "-of-" + first.total() + ": " + k + " of "
+                    + first.total() + " shares are required, " + shares.size() + " supplied");
         }
-        List<EscrowShare> ordered = shares.stream().sorted(Comparator.comparingInt(EscrowShare::index)).toList();
-        byte[] key = new byte[RECOVERY_KEY_BYTES];
+        byte[] firstCommitment = first.commitment();
         boolean ok = true;
+        int[] xs = new int[shares.size()];
+        byte[][] ys = new byte[shares.size()][];
         try {
-            for (int i = 0; i < n; i++) {
-                EscrowShare s = ordered.get(i);
-                ok &= s.index() == i + 1;
-                ok &= s.total() == n;
+            for (int i = 0; i < shares.size(); i++) {
+                EscrowShare s = shares.get(i);
+                ok &= s.threshold() == k;
+                ok &= s.total() == first.total();
                 ok &= s.escrowId().equals(first.escrowId());
                 ok &= s.districtSlug().equals(first.districtSlug());
-                ok &= MessageDigest.isEqual(s.commitment(), first.commitment());
+                ok &= MessageDigest.isEqual(s.commitment(), firstCommitment);
                 ok &= s.integrityHolds();
-                byte[] bytes = s.shareBytes();
-                xorInto(key, bytes);
-                KeyMaterialZeroizer.wipe(bytes);
+                for (int j = 0; j < i; j++) {
+                    ok &= xs[j] != s.index();
+                }
+                xs[i] = s.index();
+                ys[i] = s.shareBytes();
             }
             if (!ok) {
-                throw new EnvelopeCryptoException("Escrow shares do not belong together or failed integrity checks");
+                throw new EnvelopeCryptoException("Escrow shares do not belong together, repeat a share, "
+                        + "or failed integrity checks");
             }
-            byte[] expected = commitment(key, first.districtSlug(), first.escrowId());
-            if (!MessageDigest.isEqual(expected, first.commitment())) {
-                throw new EnvelopeCryptoException("Escrow recovery failed commitment check: a share is wrong or tampered");
+            if (!expected.matches(first.escrowId(), firstCommitment)) {
+                throw new EnvelopeCryptoException("These shares are not from the escrow named by the stored anchor "
+                        + expected.escrowId() + "; refusing them");
             }
-            return key.clone();
+            byte[] key = Shamir.combine(xs, ys);
+            try {
+                byte[] actual = commitment(key, first.districtSlug(), first.escrowId(), k, first.total());
+                if (!expected.matches(first.escrowId(), actual)) {
+                    throw new EnvelopeCryptoException(
+                            "Escrow recovery failed the commitment check: a share is wrong or tampered");
+                }
+                return key.clone();
+            } finally {
+                KeyMaterialZeroizer.wipe(key);
+            }
         } finally {
-            KeyMaterialZeroizer.wipe(key);
+            for (byte[] y : ys) {
+                KeyMaterialZeroizer.wipe(y);
+            }
         }
     }
 
-    /** Verifies the shares reconstruct the committed key, then wipes it. Nothing plaintext is kept. */
-    public static boolean verify(List<EscrowShare> shares) {
+    /** True when the shares reconstruct the anchored key. Nothing plaintext is kept. */
+    public static boolean verify(List<EscrowShare> shares, EscrowAnchor expected) {
         try {
-            KeyMaterialZeroizer.wipe(recover(shares));
+            KeyMaterialZeroizer.wipe(recover(shares, expected));
             return true;
         } catch (EnvelopeCryptoException e) {
             return false;
@@ -174,10 +208,11 @@ public final class SplitCustodyEscrow {
 
     /** Derives the KEK for {@code version} from the recovery key (HKDF-SHA256, domain-separated). */
     public static KeyEncryptionKey deriveKek(byte[] recoveryKey, String districtSlug, String version) {
+        requireRecoveryKey(recoveryKey);
+        requireSlug(districtSlug);
         KeyEncryptionKey.validateVersion(version);
         byte[] info = ("hydrogen-dr/kek/v1:" + districtSlug + ":" + version).getBytes(StandardCharsets.UTF_8);
-        byte[] derived = Hkdf.derive(recoveryKey, "hydrogen-dr-escrow-salt".getBytes(StandardCharsets.UTF_8), info,
-                KeyEncryptionKey.KEY_BYTES);
+        byte[] derived = Hkdf.derive(recoveryKey, SALT, info, KeyEncryptionKey.KEY_BYTES);
         try {
             return new KeyEncryptionKey(version, derived);
         } finally {
@@ -185,14 +220,49 @@ public final class SplitCustodyEscrow {
         }
     }
 
-    private static byte[] commitment(byte[] recoveryKey, String slug, String escrowId) {
-        byte[] info = ("hydrogen-dr/escrow-commit/v1:" + slug + ":" + escrowId).getBytes(StandardCharsets.UTF_8);
-        return Hkdf.derive(recoveryKey, "hydrogen-dr-escrow-salt".getBytes(StandardCharsets.UTF_8), info, 32);
+    /**
+     * Derives the next KEK for a rotation, but only after proving {@code recoveryKey} derives
+     * {@code currentKek} (the KEK the district runs on now). A key from a wrong or fabricated escrow is refused
+     * here even if its anchor was substituted too.
+     */
+    public static KeyEncryptionKey deriveNextKek(byte[] recoveryKey, String districtSlug, KeyEncryptionKey currentKek,
+            String nextVersion) {
+        if (currentKek == null) {
+            throw new EnvelopeCryptoException("The current KEK is required to prove the escrow before rotating");
+        }
+        KeyEncryptionKey.validateVersion(nextVersion);
+        KeyEncryptionKey check = deriveKek(recoveryKey, districtSlug, currentKek.version());
+        try {
+            if (!check.sameKeyMaterial(currentKek)) {
+                throw new EnvelopeCryptoException("The recovered key does not derive the current KEK "
+                        + currentKek.version() + " for " + districtSlug + "; refusing to rotate from it");
+            }
+        } finally {
+            check.destroy();
+        }
+        KeyEncryptionKey next = deriveKek(recoveryKey, districtSlug, nextVersion);
+        if (next.ordinal() <= currentKek.ordinal()) {
+            next.destroy();
+            throw new EnvelopeCryptoException("The next KEK version must be newer than " + currentKek.version());
+        }
+        return next;
     }
 
-    private static void xorInto(byte[] target, byte[] other) {
-        for (int i = 0; i < target.length; i++) {
-            target[i] ^= other[i];
+    private static byte[] commitment(byte[] recoveryKey, String slug, String escrowId, int k, int n) {
+        byte[] info = ("hydrogen-dr/escrow-commit/v2:" + slug + ":" + escrowId + ":" + k + ":" + n)
+                .getBytes(StandardCharsets.UTF_8);
+        return Hkdf.derive(recoveryKey, SALT, info, 32);
+    }
+
+    private static void requireSlug(String districtSlug) {
+        if (districtSlug == null || !SLUG.matcher(districtSlug).matches()) {
+            throw new EnvelopeCryptoException("District slug must be lowercase letters, digits and hyphens");
+        }
+    }
+
+    private static void requireRecoveryKey(byte[] recoveryKey) {
+        if (recoveryKey == null || recoveryKey.length != RECOVERY_KEY_BYTES) {
+            throw new EnvelopeCryptoException("Recovery key must be exactly " + RECOVERY_KEY_BYTES + " bytes");
         }
     }
 }

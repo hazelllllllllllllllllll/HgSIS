@@ -57,7 +57,11 @@ public final class KeyEncryptionKey {
         return Integer.parseInt(version.substring("kek-v".length()));
     }
 
-    SecretKeySpec asSecretKey() {
+    /**
+     * A cipher-ready key. {@link SecretKeySpec} copies the bytes, and the copy is taken under the same lock
+     * as {@link #destroy()}, so a concurrent destroy can never hand out a half-wiped or all-zero key.
+     */
+    synchronized SecretKeySpec asSecretKey() {
         requireUsable();
         return new SecretKeySpec(key, "AES");
     }
@@ -67,13 +71,24 @@ public final class KeyEncryptionKey {
         if (other == null) {
             return false;
         }
-        requireUsable();
-        other.requireUsable();
-        return MessageDigest.isEqual(key, other.key);
+        byte[] theirs = other.copyKey(); // under other's lock; never hold both locks (no lock-order deadlock)
+        try {
+            synchronized (this) {
+                requireUsable();
+                return MessageDigest.isEqual(key, theirs);
+            }
+        } finally {
+            KeyMaterialZeroizer.wipe(theirs);
+        }
     }
 
-    /** Wipes the raw bytes. The key is unusable afterwards. */
-    public void destroy() {
+    private synchronized byte[] copyKey() {
+        requireUsable();
+        return key.clone();
+    }
+
+    /** Wipes the raw bytes. The key is unusable afterwards. Safe to call while other threads use the key. */
+    public synchronized void destroy() {
         destroyed = true;
         KeyMaterialZeroizer.wipe(key);
     }

@@ -39,25 +39,25 @@ class EnvelopeCryptoAndEscrowTest {
     void wrappedDekSurvivesStorageRoundTrip() {
         DistrictEnvelopeCipher cipher = cipherWithV1();
         WrappedDek dek = cipher.generateDek("district-a", "student-pii");
-        byte[] ct = cipher.encrypt(dek, PLAINTEXT, null);
+        byte[] ct = cipher.encrypt(dek, PLAINTEXT, "students:42");
 
         WrappedDek restored = WrappedDek.decode(dek.encode());
 
         assertThat(restored).isEqualTo(dek);
-        assertThat(cipher.decrypt(restored, ct, null)).isEqualTo(PLAINTEXT);
+        assertThat(cipher.decrypt(restored, ct, "students:42")).isEqualTo(PLAINTEXT);
     }
 
     @Test
     void aWrappedDekTransplantedToAnotherDistrictIsRejected() {
         DistrictEnvelopeCipher cipher = cipherWithV1();
         WrappedDek a = cipher.generateDek("district-a", "student-pii");
-        byte[] ctA = cipher.encrypt(a, PLAINTEXT, null);
+        byte[] ctA = cipher.encrypt(a, PLAINTEXT, "students:1");
 
         WrappedDek claimsB = a.withDistrictSlug("district-b");
 
-        assertThatThrownBy(() -> cipher.decrypt(claimsB, ctA, null))
+        assertThatThrownBy(() -> cipher.decrypt(claimsB, ctA, "students:1"))
                 .isInstanceOf(EnvelopeCryptoException.class).hasMessageContaining("Authentication failed");
-        assertThatThrownBy(() -> cipher.encrypt(claimsB, PLAINTEXT, null))
+        assertThatThrownBy(() -> cipher.encrypt(claimsB, PLAINTEXT, "students:1"))
                 .isInstanceOf(EnvelopeCryptoException.class);
         assertThatThrownBy(() -> cipher.rewrapDek(claimsB, "kek-v1"))
                 .isInstanceOf(EnvelopeCryptoException.class);
@@ -90,7 +90,7 @@ class EnvelopeCryptoAndEscrowTest {
         DistrictEnvelopeCipher cipher = new DistrictEnvelopeCipher(KeyRing.of(v1).rotateTo(v2));
         WrappedDek underV2 = cipher.rewrapDek(cipher.generateDek("district-a", "p"), "kek-v2");
 
-        assertThatThrownBy(() -> cipher.decrypt(underV2.withKekVersion("kek-v1"), new byte[40], null))
+        assertThatThrownBy(() -> cipher.decrypt(underV2.withKekVersion("kek-v1"), new byte[40], "students:1"))
                 .isInstanceOf(EnvelopeCryptoException.class);
         assertThatThrownBy(() -> cipher.rewrapDek(underV2.withKekVersion("kek-v1"), "kek-v2"))
                 .isInstanceOf(EnvelopeCryptoException.class);
@@ -189,24 +189,159 @@ class EnvelopeCryptoAndEscrowTest {
         assertThat(a.sameKeyMaterial(null)).isFalse();
     }
 
-    // ---- split-custody escrow ------------------------------------------------------------------
+    // ---- envelope format v2, row binding, DEK limits ------------------------------------------
 
     @Test
-    void twoOfTwoEscrowRecoversTheKeyAndRebuildsTheSameKek() {
-        try (SplitCustodyEscrow.Issued issued = SplitCustodyEscrow.issue("district-a", List.of("superintendent", "isd-resa"))) {
+    void contextIsRequiredAndCiphertextCannotMoveBetweenRows() {
+        DistrictEnvelopeCipher cipher = cipherWithV1();
+        WrappedDek dek = cipher.generateDek("district-a", "student-pii");
+        for (String bad : new String[] {null, "", "   "}) {
+            assertThatThrownBy(() -> cipher.encrypt(dek, PLAINTEXT, bad)).as("context %s", bad)
+                    .isInstanceOf(EnvelopeCryptoException.class).hasMessageContaining("context");
+            assertThatThrownBy(() -> cipher.decrypt(dek, new byte[64], bad)).as("context %s", bad)
+                    .isInstanceOf(EnvelopeCryptoException.class).hasMessageContaining("context");
+        }
+        byte[] row42 = cipher.encrypt(dek, PLAINTEXT, "students:42");
+        // Same table, other row; other table, same key; prefix and suffix games: all rejected.
+        for (String other : new String[] {"students:43", "staff:42", "students:4", "students:420", "students:42 "}) {
+            assertThatThrownBy(() -> cipher.decrypt(dek, row42, other)).as("moved to %s", other)
+                    .isInstanceOf(EnvelopeCryptoException.class).hasMessageContaining("Authentication failed");
+        }
+        assertThat(cipher.decrypt(dek, row42, "students:42")).isEqualTo(PLAINTEXT);
+    }
+
+    @Test
+    void theFormatByteAndDekIdAreAuthenticatedAndTheOldFormatIsRefused() {
+        DistrictEnvelopeCipher cipher = cipherWithV1();
+        WrappedDek dek = cipher.generateDek("district-a", "student-pii");
+        byte[] ct = cipher.encrypt(dek, PLAINTEXT, "students:42");
+        assertThat(ct[0]).as("envelope format byte").isEqualTo((byte) 2);
+        assertThat(HexFormat.of().formatHex(ct, 1, 9)).as("header carries the DEK id").isEqualTo(dek.dekId());
+
+        byte[] v1 = ct.clone();
+        v1[0] = 1;
+        assertThatThrownBy(() -> cipher.decrypt(dek, v1, "students:42"))
+                .isInstanceOf(EnvelopeCryptoException.class).hasMessageContaining("format");
+        byte[] v3 = ct.clone();
+        v3[0] = 3;
+        assertThatThrownBy(() -> cipher.decrypt(dek, v3, "students:42")).isInstanceOf(EnvelopeCryptoException.class);
+        for (int i = 1; i < 9; i++) {
+            byte[] flipped = ct.clone();
+            flipped[i] ^= 0x01;
+            assertThatThrownBy(() -> cipher.decrypt(dek, flipped, "students:42")).as("dek id byte %d", i)
+                    .isInstanceOf(EnvelopeCryptoException.class);
+        }
+        // A DEK's wrapped blob also carries (and authenticates) its own format byte.
+        byte[] blob = dek.blob();
+        assertThat(blob[0]).isEqualTo((byte) 2);
+        blob[0] = 1;
+        WrappedDek oldWrap = new WrappedDek(dek.districtSlug(), dek.kekVersion(), dek.purpose(), dek.dekId(), blob);
+        assertThatThrownBy(() -> cipher.decrypt(oldWrap, ct, "students:42")).isInstanceOf(EnvelopeCryptoException.class);
+        // A wrapped DEK relabelled with another DEK id fails the wrap's AAD.
+        String otherId = "0000000000000000".equals(dek.dekId()) ? "0000000000000001" : "0000000000000000";
+        assertThatThrownBy(() -> cipher.decrypt(dek.withDekId(otherId), ct, "students:42"))
+                .isInstanceOf(EnvelopeCryptoException.class);
+        // The stored form is versioned too, and the old one is refused with a clear message.
+        assertThat(dek.encode()).startsWith("wdek2:");
+        assertThatThrownBy(() -> WrappedDek.decode("district-a:kek-v1:p:AAAA"))
+                .isInstanceOf(EnvelopeCryptoException.class).hasMessageContaining("format");
+    }
+
+    @Test
+    void aDekRefusesToEncryptPastItsPerProcessLimit() {
+        DistrictEnvelopeCipher cipher = new DistrictEnvelopeCipher(KeyRing.of(KeyEncryptionKey.generate("kek-v1")), 3);
+        WrappedDek dek = cipher.generateDek("district-a", "student-pii");
+        WrappedDek other = cipher.generateDek("district-a", "student-pii");
+        for (int i = 0; i < 3; i++) {
+            cipher.encrypt(dek, PLAINTEXT, "students:" + i);
+        }
+        assertThatThrownBy(() -> cipher.encrypt(dek, PLAINTEXT, "students:9"))
+                .isInstanceOf(EnvelopeCryptoException.class).hasMessageContaining("roll the DEK");
+        // Decryption is unaffected, and other DEKs have their own count.
+        assertThat(cipher.encrypt(other, PLAINTEXT, "students:1")).isNotEmpty();
+        assertThat(DistrictEnvelopeCipher.DEFAULT_ENCRYPTIONS_PER_DEK).isLessThanOrEqualTo(1L << 32);
+    }
+
+    @Test
+    void rewrapNeverMovesADekToAnOlderKek() {
+        KeyEncryptionKey v1 = KeyEncryptionKey.generate("kek-v1");
+        KeyEncryptionKey v2 = KeyEncryptionKey.generate("kek-v2");
+        DistrictEnvelopeCipher cipher = new DistrictEnvelopeCipher(KeyRing.of(v1).rotateTo(v2));
+        WrappedDek dek = cipher.generateDek("district-a", "ssn");
+        assertThat(dek.kekVersion()).isEqualTo("kek-v2");
+        assertThatThrownBy(() -> cipher.rewrapDek(dek, "kek-v1"))
+                .isInstanceOf(EnvelopeCryptoException.class).hasMessageContaining("older");
+        assertThat(cipher.rewrapDek(dek, "kek-v2").kekVersion()).isEqualTo("kek-v2");
+    }
+
+    @Test
+    void destroyRacingWithUseNeverYieldsAnAllZeroKey() throws Exception {
+        // Many rounds of destroy() against concurrent wraps. Every wrap either fails with "destroyed" or
+        // produced a DEK that a fresh copy of the real key (not zeros) can open.
+        byte[] raw = new byte[32];
+        new java.security.SecureRandom().nextBytes(raw);
+        KeyEncryptionKey zeros = new KeyEncryptionKey("kek-v1", new byte[32]);
+        DistrictEnvelopeCipher zeroCipher = new DistrictEnvelopeCipher(KeyRing.of(zeros));
+        for (int round = 0; round < 200; round++) {
+            KeyEncryptionKey kek = new KeyEncryptionKey("kek-v1", raw);
+            DistrictEnvelopeCipher cipher = new DistrictEnvelopeCipher(KeyRing.of(kek));
+            java.util.concurrent.CountDownLatch go = new java.util.concurrent.CountDownLatch(1);
+            Thread killer = Thread.ofPlatform().start(() -> {
+                try {
+                    go.await();
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+                kek.destroy();
+            });
+            go.countDown();
+            for (int i = 0; i < 20; i++) {
+                try {
+                    WrappedDek w = cipher.generateDek("district-a", "p");
+                    assertThatThrownBy(() -> zeroCipher.encrypt(w, PLAINTEXT, "t:1"))
+                            .as("a DEK wrapped under an all-zero key").isInstanceOf(EnvelopeCryptoException.class);
+                } catch (EnvelopeCryptoException e) {
+                    assertThat(e).hasMessageContaining("destroyed");
+                }
+            }
+            killer.join();
+        }
+    }
+
+    // ---- k-of-n escrow ---------------------------------------------------------------------------
+
+    private static final List<String> THREE = List.of("superintendent", "isd-resa", "board-treasurer");
+
+    @Test
+    void twoOfThreeEscrowRecoversFromAnyTwoAndRebuildsTheSameKek() {
+        try (SplitCustodyEscrow.Issued issued = SplitCustodyEscrow.issue("district-a", THREE)) {
             byte[] original = issued.recoveryKey();
+            EscrowAnchor anchor = issued.anchor();
             List<EscrowShare> shares = issued.shares();
-            assertThat(shares).hasSize(2);
-            assertThat(shares).allSatisfy(s -> assertThat(s.integrityHolds()).isTrue());
-            assertThat(shares.get(0).shareBytes()).isNotEqualTo(original).isNotEqualTo(shares.get(1).shareBytes());
+            assertThat(shares).hasSize(3);
+            assertThat(shares).allSatisfy(s -> {
+                assertThat(s.integrityHolds()).isTrue();
+                assertThat(s.threshold()).isEqualTo(2);
+                assertThat(s.total()).isEqualTo(3);
+                assertThat(s.escrowId()).isEqualTo(anchor.escrowId());
+            });
+            assertThat(shares).extracting(EscrowShare::index).containsExactly(1, 2, 3);
 
-            // Custodians receive the printable form only.
+            // Custodians receive printable lines; the anchor is printed on every envelope and stored.
             List<EscrowShare> reparsed = shares.stream().map(s -> EscrowShare.parse(s.encode())).toList();
-            assertThat(SplitCustodyEscrow.verify(reparsed)).isTrue();
-            assertThat(SplitCustodyEscrow.verify(List.of(reparsed.get(1), reparsed.get(0)))).isTrue(); // order-free
+            assertThat(shares.get(0).encode()).startsWith("HYD-ESCROW-2:");
+            EscrowAnchor storedAnchor = EscrowAnchor.parse(anchor.encode());
+            assertThat(storedAnchor).isEqualTo(anchor);
+            for (List<EscrowShare> pair : List.of(
+                    List.of(reparsed.get(0), reparsed.get(1)),
+                    List.of(reparsed.get(0), reparsed.get(2)),
+                    List.of(reparsed.get(2), reparsed.get(1)))) {
+                assertThat(SplitCustodyEscrow.verify(pair, storedAnchor)).isTrue();
+                assertThat(SplitCustodyEscrow.recover(pair, storedAnchor)).isEqualTo(original);
+            }
+            assertThat(SplitCustodyEscrow.recover(reparsed, storedAnchor)).isEqualTo(original); // all three work too
 
-            byte[] recovered = SplitCustodyEscrow.recover(reparsed);
-            assertThat(recovered).isEqualTo(original);
+            byte[] recovered = SplitCustodyEscrow.recover(reparsed.subList(1, 3), storedAnchor);
             KeyEncryptionKey fromEscrow = SplitCustodyEscrow.deriveKek(recovered, "district-a", "kek-v1");
             KeyEncryptionKey again = SplitCustodyEscrow.deriveKek(original, "district-a", "kek-v1");
             assertThat(fromEscrow.sameKeyMaterial(again)).isTrue();
@@ -217,105 +352,196 @@ class EnvelopeCryptoAndEscrowTest {
             // A KEK rebuilt from the escrow opens a DEK wrapped before the "disaster".
             DistrictEnvelopeCipher before = new DistrictEnvelopeCipher(KeyRing.of(again));
             WrappedDek dek = before.generateDek("district-a", "student-pii");
-            byte[] ct = before.encrypt(dek, PLAINTEXT, null);
+            byte[] ct = before.encrypt(dek, PLAINTEXT, "students:42");
             DistrictEnvelopeCipher after = new DistrictEnvelopeCipher(KeyRing.of(fromEscrow));
-            assertThat(after.decrypt(dek, ct, null)).isEqualTo(PLAINTEXT);
+            assertThat(after.decrypt(dek, ct, "students:42")).isEqualTo(PLAINTEXT);
             KeyMaterialZeroizer.wipeAll(recovered, original);
         }
     }
 
     @Test
-    void threeCustodiansNeedAllThreeShares() {
-        SplitCustodyEscrow.Issued issued = SplitCustodyEscrow.issue("district-a", List.of("a-one", "b-two", "c-three"));
-        List<EscrowShare> s = issued.shares();
-        assertThat(SplitCustodyEscrow.verify(s)).isTrue();
-        assertThat(SplitCustodyEscrow.verify(s.subList(0, 2))).isFalse();
-        assertThat(SplitCustodyEscrow.verify(List.of(s.get(0), s.get(1), s.get(1)))).isFalse();
-        issued.close();
+    void fewerThanKSharesAreRefusedByTheHeaderNotByLuck() {
+        try (SplitCustodyEscrow.Issued issued = SplitCustodyEscrow.issue("district-a",
+                List.of("a-one", "b-two", "c-three", "d-four", "e-five"), 3)) {
+            List<EscrowShare> s = issued.shares();
+            EscrowAnchor anchor = issued.anchor();
+            assertThatThrownBy(() -> SplitCustodyEscrow.recover(s.subList(0, 2), anchor))
+                    .isInstanceOf(EnvelopeCryptoException.class).hasMessageContaining("3 of 5");
+            assertThat(SplitCustodyEscrow.verify(List.of(s.get(0), s.get(1), s.get(1)), anchor)).isFalse();
+            assertThat(SplitCustodyEscrow.verify(List.of(s.get(4), s.get(0), s.get(2)), anchor)).isTrue();
+        }
+    }
+
+    @Test
+    void sharesAreRefusedWhenTheyDoNotMatchTheAnchoredEscrow() {
+        try (SplitCustodyEscrow.Issued real = SplitCustodyEscrow.issue("district-a", THREE);
+                SplitCustodyEscrow.Issued fabricated = SplitCustodyEscrow.issue("district-a", THREE)) {
+            // Someone issues a fresh, self-consistent escrow for the same district and hands it over as "the"
+            // escrow. Against the stored anchor of the real escrow it is refused.
+            assertThat(SplitCustodyEscrow.verify(fabricated.shares(), fabricated.anchor())).isTrue();
+            assertThat(SplitCustodyEscrow.verify(fabricated.shares(), real.anchor())).isFalse();
+            assertThatThrownBy(() -> SplitCustodyEscrow.recover(fabricated.shares(), real.anchor()))
+                    .isInstanceOf(EnvelopeCryptoException.class).hasMessageContaining("anchor");
+            // Same escrow id, different commitment (a forged anchor or a forged share header): refused.
+            EscrowAnchor forged = new EscrowAnchor(real.anchor().escrowId(), fabricated.anchor().commitment());
+            assertThat(SplitCustodyEscrow.verify(real.shares(), forged)).isFalse();
+            assertThatThrownBy(() -> SplitCustodyEscrow.recover(real.shares(), null))
+                    .isInstanceOf(EnvelopeCryptoException.class);
+        }
+    }
+
+    @Test
+    void rotationFromARecoveredKeyRequiresItToDeriveTheCurrentKek() {
+        try (SplitCustodyEscrow.Issued real = SplitCustodyEscrow.issue("district-a", THREE);
+                SplitCustodyEscrow.Issued fabricated = SplitCustodyEscrow.issue("district-a", THREE)) {
+            byte[] realKey = real.recoveryKey();
+            KeyEncryptionKey current = SplitCustodyEscrow.deriveKek(realKey, "district-a", "kek-v1");
+
+            byte[] recovered = SplitCustodyEscrow.recover(real.shares().subList(0, 2), real.anchor());
+            KeyEncryptionKey next = SplitCustodyEscrow.deriveNextKek(recovered, "district-a", current, "kek-v2");
+            assertThat(next.version()).isEqualTo("kek-v2");
+            assertThat(next.sameKeyMaterial(SplitCustodyEscrow.deriveKek(realKey, "district-a", "kek-v2"))).isTrue();
+
+            // Even if the attacker also substituted the anchor, a fabricated escrow cannot drive a rotation:
+            // its key does not derive the KEK the district actually runs on.
+            byte[] fake = SplitCustodyEscrow.recover(fabricated.shares(), fabricated.anchor());
+            assertThatThrownBy(() -> SplitCustodyEscrow.deriveNextKek(fake, "district-a", current, "kek-v2"))
+                    .isInstanceOf(EnvelopeCryptoException.class).hasMessageContaining("current KEK");
+            // Not to the same or an older version, and not for another district.
+            assertThatThrownBy(() -> SplitCustodyEscrow.deriveNextKek(recovered, "district-a", current, "kek-v1"))
+                    .isInstanceOf(EnvelopeCryptoException.class);
+            assertThatThrownBy(() -> SplitCustodyEscrow.deriveNextKek(recovered, "district-b", current, "kek-v2"))
+                    .isInstanceOf(EnvelopeCryptoException.class);
+            KeyMaterialZeroizer.wipeAll(realKey, recovered, fake);
+        }
     }
 
     @Test
     void aTamperedShareIsRejectedByItsIntegrityTagAndByRecovery() {
-        SplitCustodyEscrow.Issued issued = SplitCustodyEscrow.issue("district-a", List.of("superintendent", "isd-resa"));
-        EscrowShare good = issued.shares().get(0);
-        EscrowShare other = issued.shares().get(1);
-        byte[] flipped = good.shareBytes();
-        flipped[0] ^= 1;
+        try (SplitCustodyEscrow.Issued issued = SplitCustodyEscrow.issue("district-a", THREE)) {
+            EscrowAnchor anchor = issued.anchor();
+            EscrowShare good = issued.shares().get(0);
+            EscrowShare other = issued.shares().get(1);
+            byte[] flipped = good.shareBytes();
+            flipped[0] ^= 1;
 
-        // Corruption: stale tag.
-        EscrowShare corrupt = good.withShareBytesAndStaleTag(flipped);
-        assertThat(corrupt.integrityHolds()).isFalse();
-        assertThatThrownBy(() -> SplitCustodyEscrow.recover(List.of(corrupt, other)))
-                .isInstanceOf(EnvelopeCryptoException.class);
+            // Corruption: stale tag.
+            EscrowShare corrupt = good.withShareBytesAndStaleTag(flipped);
+            assertThat(corrupt.integrityHolds()).isFalse();
+            assertThatThrownBy(() -> SplitCustodyEscrow.recover(List.of(corrupt, other), anchor))
+                    .isInstanceOf(EnvelopeCryptoException.class);
 
-        // Attacker re-tags the modified share: the integrity tag now passes, the commitment still catches it.
-        EscrowShare retagged = good.withShareBytesAndFreshTag(flipped);
-        assertThat(retagged.integrityHolds()).isTrue();
-        assertThat(SplitCustodyEscrow.verify(List.of(retagged, other))).isFalse();
-        assertThatThrownBy(() -> SplitCustodyEscrow.recover(List.of(retagged, other)))
-                .isInstanceOf(EnvelopeCryptoException.class).hasMessageContaining("commitment");
+            // Attacker re-tags the modified share: the integrity tag now passes, the commitment still catches it.
+            EscrowShare retagged = good.withShareBytesAndFreshTag(flipped);
+            assertThat(retagged.integrityHolds()).isTrue();
+            assertThat(SplitCustodyEscrow.verify(List.of(retagged, other), anchor)).isFalse();
+            assertThatThrownBy(() -> SplitCustodyEscrow.recover(List.of(retagged, other), anchor))
+                    .isInstanceOf(EnvelopeCryptoException.class).hasMessageContaining("commitment");
 
-        // A tampered printable form (one character changed) does not parse into a valid share.
-        String encoded = good.encode();
-        int at = encoded.lastIndexOf(':', encoded.lastIndexOf(':') - 1) + 2;
-        String mangled = encoded.substring(0, at) + (encoded.charAt(at) == 'A' ? 'B' : 'A') + encoded.substring(at + 1);
-        assertThat(SplitCustodyEscrow.verify(List.of(EscrowShare.parse(mangled), other))).isFalse();
-        assertThatThrownBy(() -> EscrowShare.parse("HYD-ESCROW-1:garbage")).isInstanceOf(EnvelopeCryptoException.class);
-        assertThatThrownBy(() -> EscrowShare.parse("NOPE")).isInstanceOf(EnvelopeCryptoException.class);
-        issued.close();
+            // A tampered printable form (one character changed) does not verify.
+            String encoded = good.encode();
+            int at = encoded.lastIndexOf(':', encoded.lastIndexOf(':') - 1) + 2;
+            String mangled = encoded.substring(0, at) + (encoded.charAt(at) == 'A' ? 'B' : 'A') + encoded.substring(at + 1);
+            assertThat(SplitCustodyEscrow.verify(List.of(EscrowShare.parse(mangled), other), anchor)).isFalse();
+            assertThatThrownBy(() -> EscrowShare.parse("HYD-ESCROW-2:garbage")).isInstanceOf(EnvelopeCryptoException.class);
+            assertThatThrownBy(() -> EscrowShare.parse("NOPE")).isInstanceOf(EnvelopeCryptoException.class);
+        }
+    }
+
+    @Test
+    void theOldXorShareFormatIsRefusedWithAClearMessage() {
+        String v1 = "HYD-ESCROW-1:district-a:0123456789abcdef:superintendent:1/2:"
+                + "A".repeat(43) + ":" + "A".repeat(43) + ":" + "A".repeat(43);
+        assertThatThrownBy(() -> EscrowShare.parse(v1))
+                .isInstanceOf(EnvelopeCryptoException.class)
+                .hasMessageContaining("HYD-ESCROW-1")
+                .hasMessageContaining("re-issue");
+    }
+
+    @Test
+    void shareIndicesParseStrictly() {
+        try (SplitCustodyEscrow.Issued issued = SplitCustodyEscrow.issue("district-a", THREE)) {
+            String[] p = issued.shares().get(0).encode().split(":", -1);
+            assertThat(p[4]).isEqualTo("1/2/3");
+            for (String bad : new String[] {
+                    "+1/2/3", "01/2/3", "1/02/3", "1/2/03", "1/2/+3", " 1/2/3", "1/2/3 ", "1/2", "1/2/3/4",
+                    "١/2/3", "0/2/3", "4/2/3", "1/1/3", "1/4/3", "1/2/9", "1/2/9999999999", "1//3", "-1/2/3"}) {
+                String[] cut = p.clone();
+                cut[4] = bad;
+                assertThatThrownBy(() -> EscrowShare.parse(String.join(":", cut))).as("index %s", bad)
+                        .isInstanceOf(EnvelopeCryptoException.class);
+            }
+        }
     }
 
     @Test
     void truncatedOrMalformedSharesFailCleanlyInsteadOfCrashingRecovery() {
-        SplitCustodyEscrow.Issued issued = SplitCustodyEscrow.issue("district-a", List.of("superintendent", "isd-resa"));
-        String encoded = issued.shares().get(0).encode();
-        String[] parts = encoded.split(":", -1);
-        // Drop characters from the share, the commitment and the tag in turn.
-        for (int field : new int[] {5, 6, 7}) {
-            String[] cut = parts.clone();
-            cut[field] = cut[field].substring(0, cut[field].length() - 4);
-            assertThatThrownBy(() -> EscrowShare.parse(String.join(":", cut)))
-                    .as("field %d truncated", field).isInstanceOf(EnvelopeCryptoException.class);
+        try (SplitCustodyEscrow.Issued issued = SplitCustodyEscrow.issue("district-a", THREE)) {
+            String encoded = issued.shares().get(0).encode();
+            String[] parts = encoded.split(":", -1);
+            // Drop characters from the commitment, the share and the tag in turn.
+            for (int field : new int[] {5, 6, 7}) {
+                String[] cut = parts.clone();
+                cut[field] = cut[field].substring(0, cut[field].length() - 4);
+                assertThatThrownBy(() -> EscrowShare.parse(String.join(":", cut)))
+                        .as("field %d truncated", field).isInstanceOf(EnvelopeCryptoException.class);
+            }
+            String[] empty = parts.clone();
+            empty[6] = "";
+            assertThatThrownBy(() -> EscrowShare.parse(String.join(":", empty))).isInstanceOf(EnvelopeCryptoException.class);
+            assertThatThrownBy(() -> EscrowShare.parse(encoded.substring(0, encoded.length() - 10)))
+                    .isInstanceOf(EnvelopeCryptoException.class);
+            String[] badId = parts.clone();
+            badId[2] = "xyz";
+            assertThatThrownBy(() -> EscrowShare.parse(String.join(":", badId))).isInstanceOf(EnvelopeCryptoException.class);
+            // verify() on whatever parses is a boolean, never an unchecked crash.
+            assertThat(SplitCustodyEscrow.verify(List.of(EscrowShare.parse(encoded), EscrowShare.parse(encoded)),
+                    issued.anchor())).isFalse();
+            assertThatThrownBy(() -> EscrowAnchor.parse("HYD-ANCHOR-2:nothex:AAAA")).isInstanceOf(EnvelopeCryptoException.class);
         }
-        String[] empty = parts.clone();
-        empty[6] = "";
-        assertThatThrownBy(() -> EscrowShare.parse(String.join(":", empty))).isInstanceOf(EnvelopeCryptoException.class);
-        // Whole-string truncation and a bad escrow id / slug.
-        assertThatThrownBy(() -> EscrowShare.parse(encoded.substring(0, encoded.length() - 10)))
-                .isInstanceOf(EnvelopeCryptoException.class);
-        String[] badId = parts.clone();
-        badId[2] = "xyz";
-        assertThatThrownBy(() -> EscrowShare.parse(String.join(":", badId))).isInstanceOf(EnvelopeCryptoException.class);
-        // verify() on whatever parses is a boolean, never an unchecked crash.
-        assertThat(SplitCustodyEscrow.verify(List.of(EscrowShare.parse(encoded), EscrowShare.parse(encoded)))).isFalse();
-        issued.close();
     }
 
     @Test
     void sharesFromDifferentEscrowsOrDistrictsDoNotCombine() {
-        try (SplitCustodyEscrow.Issued one = SplitCustodyEscrow.issue("district-a", List.of("superintendent", "isd-resa"));
-                SplitCustodyEscrow.Issued two = SplitCustodyEscrow.issue("district-a", List.of("superintendent", "isd-resa"));
-                SplitCustodyEscrow.Issued otherDistrict = SplitCustodyEscrow.issue("district-b", List.of("superintendent", "isd-resa"))) {
-            assertThat(SplitCustodyEscrow.verify(List.of(one.shares().get(0), two.shares().get(1)))).isFalse();
-            assertThat(SplitCustodyEscrow.verify(List.of(one.shares().get(0), otherDistrict.shares().get(1)))).isFalse();
-            assertThat(SplitCustodyEscrow.verify(List.of(one.shares().get(0), one.shares().get(0)))).isFalse();
+        try (SplitCustodyEscrow.Issued one = SplitCustodyEscrow.issue("district-a", THREE);
+                SplitCustodyEscrow.Issued two = SplitCustodyEscrow.issue("district-a", THREE);
+                SplitCustodyEscrow.Issued otherDistrict = SplitCustodyEscrow.issue("district-b", THREE)) {
+            EscrowAnchor anchor = one.anchor();
+            assertThat(SplitCustodyEscrow.verify(List.of(one.shares().get(0), two.shares().get(1)), anchor)).isFalse();
+            assertThat(SplitCustodyEscrow.verify(List.of(one.shares().get(0), otherDistrict.shares().get(1)), anchor)).isFalse();
+            assertThat(SplitCustodyEscrow.verify(List.of(one.shares().get(0), one.shares().get(0)), anchor)).isFalse();
         }
     }
 
     @Test
     void escrowRefusesBadInput() {
         byte[] key = new byte[32];
-        assertThatThrownBy(() -> SplitCustodyEscrow.split("district-a", key, List.of("only-one")))
+        assertThatThrownBy(() -> SplitCustodyEscrow.split("district-a", key, List.of("only-one"), 2))
                 .isInstanceOf(EnvelopeCryptoException.class);
-        assertThatThrownBy(() -> SplitCustodyEscrow.split("district-a", key, List.of("same", "same")))
+        assertThatThrownBy(() -> SplitCustodyEscrow.split("district-a", key, List.of("same", "same"), 2))
                 .isInstanceOf(EnvelopeCryptoException.class);
-        assertThatThrownBy(() -> SplitCustodyEscrow.split("district-a", new byte[16], List.of("a", "b")))
+        assertThatThrownBy(() -> SplitCustodyEscrow.split("district-a", key, THREE, 1))
                 .isInstanceOf(EnvelopeCryptoException.class);
-        assertThatThrownBy(() -> SplitCustodyEscrow.split("Bad:Slug", key, List.of("a", "b")))
+        assertThatThrownBy(() -> SplitCustodyEscrow.split("district-a", key, THREE, 4))
                 .isInstanceOf(EnvelopeCryptoException.class);
-        assertThatThrownBy(() -> SplitCustodyEscrow.split("district-a", key, List.of("Bad:Label", "b")))
+        assertThatThrownBy(() -> SplitCustodyEscrow.split("district-a", key,
+                List.of("a", "b", "c", "d", "e", "f", "g", "h", "i"), 2)).isInstanceOf(EnvelopeCryptoException.class);
+        assertThatThrownBy(() -> SplitCustodyEscrow.split("district-a", new byte[16], THREE, 2))
                 .isInstanceOf(EnvelopeCryptoException.class);
-        assertThatThrownBy(() -> SplitCustodyEscrow.recover(List.of())).isInstanceOf(EnvelopeCryptoException.class);
+        assertThatThrownBy(() -> SplitCustodyEscrow.split("Bad:Slug", key, THREE, 2))
+                .isInstanceOf(EnvelopeCryptoException.class);
+        assertThatThrownBy(() -> SplitCustodyEscrow.split("district-a", key, List.of("Bad:Label", "b"), 2))
+                .isInstanceOf(EnvelopeCryptoException.class);
+        assertThatThrownBy(() -> SplitCustodyEscrow.recover(List.of(), null)).isInstanceOf(EnvelopeCryptoException.class);
+        // deriveKek validates its inputs rather than deriving something from garbage.
+        assertThatThrownBy(() -> SplitCustodyEscrow.deriveKek(new byte[16], "district-a", "kek-v1"))
+                .isInstanceOf(EnvelopeCryptoException.class);
+        assertThatThrownBy(() -> SplitCustodyEscrow.deriveKek(null, "district-a", "kek-v1"))
+                .isInstanceOf(EnvelopeCryptoException.class);
+        assertThatThrownBy(() -> SplitCustodyEscrow.deriveKek(key, "district-a:kek-v9", "kek-v1"))
+                .isInstanceOf(EnvelopeCryptoException.class);
+        assertThatThrownBy(() -> SplitCustodyEscrow.deriveKek(key, null, "kek-v1"))
+                .isInstanceOf(EnvelopeCryptoException.class);
     }
 
     // ---- HKDF, zeroizer ------------------------------------------------------------------------
@@ -371,7 +597,7 @@ class EnvelopeCryptoAndEscrowTest {
         KeyRing ring = KeyRing.of(kek);
         DistrictEnvelopeCipher cipher = new DistrictEnvelopeCipher(ring);
         WrappedDek dek = cipher.generateDek("district-a", "student-pii");
-        SplitCustodyEscrow.Issued issued = SplitCustodyEscrow.issue("district-a", List.of("superintendent", "isd-resa"));
+        SplitCustodyEscrow.Issued issued = SplitCustodyEscrow.issue("district-a", THREE);
         EscrowShare share = issued.shares().get(0);
 
         List<String> secrets = List.of(
@@ -400,11 +626,11 @@ class EnvelopeCryptoAndEscrowTest {
         // Exceptions from the failure paths above never echo key bytes either.
         List<Throwable> thrown = List.of(
                 catchAny(() -> new KeyEncryptionKey("kek-v1", Arrays.copyOf(kekBytes, 31))),
-                catchAny(() -> cipher.decrypt(dek.withDistrictSlug("district-b"), new byte[64], null)),
-                catchAny(() -> cipher.decrypt(dek, new byte[64], null)),
+                catchAny(() -> cipher.decrypt(dek.withDistrictSlug("district-b"), new byte[64], "students:1")),
+                catchAny(() -> cipher.decrypt(dek, new byte[64], "students:1")),
                 catchAny(() -> cipher.rewrapDek(dek, "kek-v7")),
-                catchAny(() -> SplitCustodyEscrow.recover(List.of(share))),
-                catchAny(() -> EscrowShare.parse(share.encode().replace("HYD-ESCROW-1", "XX"))));
+                catchAny(() -> SplitCustodyEscrow.recover(List.of(share), issued.anchor())),
+                catchAny(() -> EscrowShare.parse(share.encode().replace("HYD-ESCROW-2", "XX"))));
         for (Throwable t : thrown) {
             assertThat(t).isInstanceOf(EnvelopeCryptoException.class);
             for (Throwable cause = t; cause != null; cause = cause.getCause()) {
