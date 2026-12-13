@@ -80,6 +80,10 @@ public final class LoadTestCli {
                 SyntheticDistrictPlan plan = SyntheticDistrictPlan.generate(config);
                 try (OfflineDistrictServer server = new OfflineDistrictServer(plan)) {
                     server.injectCrossTenantLeak(options.flags.contains("offline-leak"));
+                    if (config.hostRoutingMode() == HostRoutingMode.X_FORWARDED_HOST) {
+                        // the harness is the stand-in's only proxy; Hydrogen needs the same trust configured
+                        server.trustForwardedHostFrom("127.0.0.1");
+                    }
                     parseOfflineDelays(options.values.get("offline-delay")).forEach(server::delay);
                     LoadTestConfig live = config.withBaseUri(server.baseUri());
                     result = new EightAmRushWorkload().run(live, SyntheticDistrictPlan.generate(live));

@@ -249,4 +249,11 @@ class LoadTestCliTest {
         assertThat(probePath.exit()).isEqualTo(LoadTestCli.EXIT_USAGE_ERROR);
         assertThat(probePath.err()).contains("student_record");
     }
+
+    @Test
+    void offlineForwardedHostModeTrustsTheLoopbackProxyExplicitly() {
+        Run r = run(List.of("--offline", "--districts", "3", "--students", "900", "--warmup", "0", "--requests", "60",
+                "--p95-ms", "5000", "--p99-ms", "10000", "--host-mode", "x-forwarded-host", "--format", "text"), Map.of());
+        assertThat(r.exit()).as(r.out() + r.err()).isZero();
+    }
 }

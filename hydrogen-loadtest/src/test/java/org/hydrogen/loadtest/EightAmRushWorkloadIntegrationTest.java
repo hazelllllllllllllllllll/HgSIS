@@ -65,10 +65,17 @@ class EightAmRushWorkloadIntegrationTest {
                 .warmupRequests(0)
                 .build();
         SyntheticDistrictPlan plan = SyntheticDistrictPlan.generate(config);
-        try (OfflineDistrictServer server = new OfflineDistrictServer(plan)) {
+        // like DistrictRoutingFilter, the stand-in only honours X-Forwarded-Host from a trusted proxy
+        try (OfflineDistrictServer server = new OfflineDistrictServer(plan).trustForwardedHostFrom("127.0.0.1")) {
             LoadRunResult result = new EightAmRushWorkload().run(config.withBaseUri(server.baseUri()), plan);
             assertThat(result.verdict().passed()).isTrue();
             assertThat(server.hostsSeen()).hasSize(20);
+        }
+        // without that trust the header is ignored, every request reaches no district, and the run fails
+        try (OfflineDistrictServer server = new OfflineDistrictServer(plan)) {
+            LoadRunResult result = new EightAmRushWorkload().run(config.withBaseUri(server.baseUri()), plan);
+            assertThat(result.verdict().passed()).isFalse();
+            assertThat(server.hostsSeen()).isEmpty();
         }
     }
 

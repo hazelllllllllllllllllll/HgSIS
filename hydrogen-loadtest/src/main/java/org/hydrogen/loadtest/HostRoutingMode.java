@@ -10,7 +10,10 @@ public enum HostRoutingMode {
      * {@code -Djdk.httpclient.allowRestrictedHeaders=host}; {@link LoadTestCli#main} sets it.
      */
     HOST_HEADER,
-    /** Sends {@code X-Forwarded-Host: <district hostname>} against {@code baseUri}. */
+    /**
+     * Sends {@code X-Forwarded-Host: <district hostname>} against {@code baseUri}. Hydrogen only honours
+     * it when the harness's address is in its trusted-proxy list; otherwise it routes by {@code Host}.
+     */
     X_FORWARDED_HOST,
     /** Rewrites the request URI host to the district hostname (needs DNS for each hostname). */
     SUBDOMAIN_URI

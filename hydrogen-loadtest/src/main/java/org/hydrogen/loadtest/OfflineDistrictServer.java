@@ -24,8 +24,10 @@ import java.util.concurrent.atomic.AtomicLong;
  * harness can run with no network ({@code LoadTestCli --offline}) and the tests have a real HTTP
  * peer.
  *
- * <p>It picks the district from {@code X-Forwarded-Host} when present, otherwise from
- * {@code Host}, serves the default routes of every {@link EndpointKind} with the statuses
+ * <p>It picks the district the way {@code DistrictRoutingFilter} in {@code hydrogen-web} does: from the
+ * first {@code X-Forwarded-Host} value only when the TCP peer is a trusted proxy (none by default, see
+ * {@link #trustForwardedHostFrom}), otherwise from {@code Host}, normalized to lower case without port,
+ * brackets or a trailing dot. It serves the default routes of every {@link EndpointKind} with the statuses
  * {@code hydrogen-web} on {@code main} uses (quick-jump answers 303 to {@code /students?q=}, {@code /}
  * redirects to {@code /students}), stamps every 2xx body with the district's marker, and returns 404
  * for a student or section of another district. It can also bounce signed-out requests to
@@ -46,6 +48,7 @@ public final class OfflineDistrictServer implements AutoCloseable {
     private final AtomicLong handled = new AtomicLong();
     private final Set<String> hostsSeen = ConcurrentHashMap.newKeySet();
     private final Set<String> credentialsSeen = ConcurrentHashMap.newKeySet();
+    private final Set<String> trustedProxies = ConcurrentHashMap.newKeySet();
 
     public OfflineDistrictServer(SyntheticDistrictPlan plan) {
         this.plan = plan;
@@ -68,6 +71,17 @@ public final class OfflineDistrictServer implements AutoCloseable {
 
     public URI baseUri() {
         return URI.create("http://127.0.0.1:" + server.getAddress().getPort());
+    }
+
+    /**
+     * Honours {@code X-Forwarded-Host} from these peer addresses (exact IP literals), as Hydrogen's
+     * trusted-proxy list does. From any other peer the header is ignored.
+     */
+    public OfflineDistrictServer trustForwardedHostFrom(String... addresses) {
+        for (String address : addresses) {
+            trustedProxies.add(address.strip());
+        }
+        return this;
     }
 
     public OfflineDistrictServer injectCrossTenantLeak(boolean enabled) {
@@ -122,11 +136,8 @@ public final class OfflineDistrictServer implements AutoCloseable {
                 credentialsSeen.add(cookie);
             }
 
-            String routedHost = exchange.getRequestHeaders().getFirst("X-Forwarded-Host");
-            if (routedHost == null) {
-                routedHost = exchange.getRequestHeaders().getFirst("Host");
-            }
-            SyntheticDistrictPlan.SyntheticDistrict tenant = routedHost == null ? null : districtsByHost.get(stripPort(routedHost));
+            String routedHost = normalizeHost(effectiveHostHeader(exchange));
+            SyntheticDistrictPlan.SyntheticDistrict tenant = routedHost.isEmpty() ? null : districtsByHost.get(routedHost);
             if (tenant == null) {
                 send(exchange, 404, "{\"error\":\"unknown district\"}");
                 return;
@@ -217,10 +228,35 @@ public final class OfflineDistrictServer implements AutoCloseable {
         }
     }
 
-    private static String stripPort(String host) {
-        String h = host.strip().toLowerCase(Locale.ROOT);
-        int colon = h.lastIndexOf(':');
-        return colon >= 0 ? h.substring(0, colon) : h;
+    /** Mirrors {@code DistrictRoutingFilter.effectiveHostHeader}. */
+    private String effectiveHostHeader(HttpExchange exchange) {
+        String peer = exchange.getRemoteAddress().getAddress().getHostAddress();
+        if (trustedProxies.contains(peer)) {
+            String forwarded = exchange.getRequestHeaders().getFirst("X-Forwarded-Host");
+            if (forwarded != null && !forwarded.isBlank()) {
+                int comma = forwarded.indexOf(',');
+                return comma < 0 ? forwarded : forwarded.substring(0, comma);
+            }
+        }
+        return exchange.getRequestHeaders().getFirst("Host");
+    }
+
+    /** Mirrors {@code DistrictRoutingFilter.normalizeHost}: lower case, no port, brackets or trailing dot. */
+    static String normalizeHost(String raw) {
+        if (raw == null) {
+            return "";
+        }
+        String host = raw.trim().toLowerCase(Locale.ROOT);
+        if (host.startsWith("[")) {
+            int close = host.indexOf(']');
+            host = close < 0 ? host.substring(1) : host.substring(1, close);
+        } else if (host.indexOf(':') == host.lastIndexOf(':') && host.indexOf(':') >= 0) {
+            host = host.substring(0, host.indexOf(':'));
+        }
+        if (host.endsWith(".")) {
+            host = host.substring(0, host.length() - 1);
+        }
+        return host;
     }
 
     private static long parseId(String raw) {
