@@ -118,6 +118,10 @@ public class StudentWeb {
         return scope.canCreateAtSchool(ds(), actor, schoolId);
     }
 
+    boolean canRecordEnrollmentAtSchool(long actor, long schoolId) {
+        return scope.canRecordEnrollmentAtSchool(ds(), actor, schoolId);
+    }
+
     boolean canViewGuardian(long actor, long guardianId) {
         return scope.canViewGuardian(ds(), actor, guardianId);
     }

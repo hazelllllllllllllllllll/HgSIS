@@ -76,7 +76,7 @@ public class StudentEnrollmentsController {
         String q = StudentWeb.field(form, "q");
         List<Problem> problems = new ArrayList<>();
         long school = number(form, "schoolId", problems);
-        if (school > 0 && !web.canCreateAtSchool(actor, school)) {
+        if (!web.canCreateAnyStudent(actor) || (school > 0 && !web.canRecordEnrollmentAtSchool(actor, school))) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN);
         }
         LocalDate start = StudentWeb.date(form, "startDate", problems);
@@ -110,6 +110,9 @@ public class StudentEnrollmentsController {
         long actor = StudentWeb.actor(request);
         Student student = web.requireEditableStudent(actor, id);
         Enrollment current = owned(id, enrollmentId);
+        if (!web.canRecordEnrollmentAtSchool(actor, current.schoolId())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        }
         String q = StudentWeb.field(form, "q");
         List<Problem> problems = new ArrayList<>();
         BigDecimal fte = StudentsController.fte(form, problems);
@@ -135,10 +138,16 @@ public class StudentEnrollmentsController {
         web.noStore(response);
         long actor = StudentWeb.actor(request);
         Student student = web.requireEditableStudent(actor, id);
-        owned(id, enrollmentId);
+        Enrollment current = owned(id, enrollmentId);
+        if (!web.canRecordEnrollmentAtSchool(actor, current.schoolId())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        }
         String q = StudentWeb.field(form, "q");
         List<Problem> problems = new ArrayList<>();
         long school = number(form, "schoolId", problems);
+        if (school > 0 && !web.canRecordEnrollmentAtSchool(actor, school)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        }
         LocalDate date = StudentWeb.date(form, "date", problems);
         ServiceResult<Long> result = problems.isEmpty()
                 ? enrollments.transfer(web.ds(), actor, enrollmentId, new TransferRequest(school, date,
@@ -159,7 +168,10 @@ public class StudentEnrollmentsController {
         web.noStore(response);
         long actor = StudentWeb.actor(request);
         Student student = web.requireEditableStudent(actor, id);
-        owned(id, enrollmentId);
+        Enrollment current = owned(id, enrollmentId);
+        if (!web.canRecordEnrollmentAtSchool(actor, current.schoolId())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        }
         String q = StudentWeb.field(form, "q");
         List<Problem> problems = new ArrayList<>();
         LocalDate date = StudentWeb.date(form, "date", problems);
@@ -181,7 +193,9 @@ public class StudentEnrollmentsController {
         Map<String, Object> model = StudentWeb.model();
         model.put("frame", web.frame(request, actor, student, "enrollments", q, notice));
         model.put("enrollments", enrollments.forStudent(web.ds(), student.id()));
-        model.put("schools", schools.active(web.ds()));
+        model.put("schools", schools.active(web.ds()).stream()
+                .filter(s -> web.canRecordEnrollmentAtSchool(actor, s.id()))
+                .toList());
         model.put("exitCodes", enrollments.exitCodes());
         model.put("roles", EnrollmentService.ROLES);
         model.put("grades", StudentWeb.grades());

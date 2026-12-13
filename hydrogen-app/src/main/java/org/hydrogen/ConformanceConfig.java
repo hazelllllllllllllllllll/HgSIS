@@ -29,6 +29,12 @@ class ConformanceConfig {
 
     @Bean(destroyMethod = "close")
     DevSeedRunner devSeedRunner(Environment environment) {
+        String configuredTenancyMode = environment.getProperty("hydrogen.tenancy.mode");
+        if (configuredTenancyMode != null && !configuredTenancyMode.isBlank()) {
+            throw new IllegalStateException(
+                    "Refusing to boot: the conformance profile must never be combined with production "
+                            + "hydrogen.tenancy.mode=" + configuredTenancyMode);
+        }
         String password = environment.getProperty("HYDROGEN_SQL_PASSWORD");
         if (password == null || password.isBlank()) {
             throw new IllegalStateException("The conformance profile needs HYDROGEN_SQL_PASSWORD (and usually "

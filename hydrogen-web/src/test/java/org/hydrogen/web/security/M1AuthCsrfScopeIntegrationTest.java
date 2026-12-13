@@ -274,6 +274,87 @@ class M1AuthCsrfScopeIntegrationTest {
         assertThat(admin.get("/students").statusCode()).isEqualTo(302);
     }
 
+    @Test
+    void schoolScopedRegistrarCannotMutateOtherSchoolEnrollmentsOrDuplicateOutOfScopeStudents() throws Exception {
+        // Seed a shared-time student enrolled at BOTH School A (0.60) and School B (0.40), plus an attendance_clerk.
+        execute(DB_A, """
+                INSERT INTO dbo.users (email, display_name) VALUES (N'clerk.a@a.test', N'Casey Clerk');
+                INSERT INTO dbo.user_role_assignments (user_id, role_id, school_id)
+                    SELECT u.id, r.id, s.id FROM dbo.users u, dbo.roles r, dbo.schools s
+                    WHERE u.email = N'clerk.a@a.test' AND r.role_key = N'attendance_clerk' AND s.name = N'Alder Ridge High School';
+                INSERT INTO dbo.students (school_id, sis_id, first_name, last_name, birth_date, grade_level, status)
+                    SELECT s.id, N'A-SHARED', N'Sam', N'SharedTime', '2010-05-05', N'11', N'active'
+                    FROM dbo.schools s WHERE s.name = N'Alder Ridge High School';
+                INSERT INTO dbo.enrollments (student_id, school_id, school_year_id, grade_level, start_date, status, is_primary, enrollment_role, fte)
+                    SELECT st.id, sc.id, sy.id, N'11', '2026-08-25', N'active', 1, N'home', 0.60
+                    FROM dbo.students st, dbo.schools sc, dbo.school_years sy
+                    WHERE st.sis_id = N'A-SHARED' AND sc.name = N'Alder Ridge High School' AND sy.is_current = 1;
+                INSERT INTO dbo.enrollments (student_id, school_id, school_year_id, grade_level, start_date, status, is_primary, enrollment_role, fte)
+                    SELECT st.id, sc.id, sy.id, N'11', '2026-08-25', N'active', 0, N'operating_shared_time', 0.40
+                    FROM dbo.students st, dbo.schools sc, dbo.school_years sy
+                    WHERE st.sis_id = N'A-SHARED' AND sc.name = N'Cedar Creek Elementary' AND sy.is_current = 1;
+                """);
+        long sharedStudentId = queryLong(DB_A, "SELECT id FROM dbo.students WHERE sis_id = N'A-SHARED'");
+        long enrollAId = queryLong(DB_A,
+                "SELECT id FROM dbo.enrollments WHERE student_id = " + sharedStudentId + " AND school_id = " + schoolAId);
+        long enrollBId = queryLong(DB_A,
+                "SELECT id FROM dbo.enrollments WHERE student_id = " + sharedStudentId + " AND school_id = " + schoolBId);
+
+        Browser registrar = new Browser("district-a.test", "198.51.100.40");
+        registrar.signInWithOtp("registrar.a@a.test");
+
+        HttpResponse<String> enrollPage = registrar.get("/students/" + sharedStudentId + "/enrollments");
+        assertThat(enrollPage.statusCode()).isEqualTo(200);
+        String csrf = extractCsrf(enrollPage.body());
+
+        // C1: School-A registrar CANNOT change, withdraw, or transfer the School-B enrollment -> 403
+        assertThat(registrar.post("/students/" + sharedStudentId + "/enrollments/" + enrollBId, Map.of(
+                "_csrf", csrf, "gradeLevel", "12", "fte", "0.25", "role", "operating_shared_time")).statusCode())
+                .isEqualTo(403);
+        assertThat(registrar.post("/students/" + sharedStudentId + "/enrollments/" + enrollBId + "/withdraw", Map.of(
+                "_csrf", csrf, "date", "2026-10-01", "exitCode", "01")).statusCode())
+                .isEqualTo(403);
+        assertThat(registrar.post("/students/" + sharedStudentId + "/enrollments/" + enrollBId + "/transfer", Map.of(
+                "_csrf", csrf, "schoolId", Long.toString(schoolAId), "date", "2026-10-01")).statusCode())
+                .isEqualTo(403);
+        // C1: School-A registrar CANNOT transfer School-A enrollment INTO School B -> 403
+        assertThat(registrar.post("/students/" + sharedStudentId + "/enrollments/" + enrollAId + "/transfer", Map.of(
+                "_csrf", csrf, "schoolId", Long.toString(schoolBId), "date", "2026-10-01")).statusCode())
+                .isEqualTo(403);
+
+        // I2: School-A registrar trying to create a student matching out-of-scope School-B student (Liam Brooks, 2015-06-21)
+        // is refused (422) with a non-PII message instead of silently creating a duplicate.
+        HttpResponse<String> newPage = registrar.get("/students/new");
+        assertThat(newPage.statusCode()).isEqualTo(200);
+        Map<String, String> dupForm = new LinkedHashMap<>();
+        dupForm.put("_csrf", extractCsrf(newPage.body()));
+        dupForm.put("firstName", "Liam");
+        dupForm.put("lastName", "Brooks");
+        dupForm.put("birthDate", "2015-06-21");
+        dupForm.put("schoolId", Long.toString(schoolAId));
+        dupForm.put("gradeLevel", "05");
+        dupForm.put("entryDate", "2026-09-01");
+        dupForm.put("fte", "1.00");
+        dupForm.put("role", "home");
+        HttpResponse<String> dupResp = registrar.post("/students", dupForm);
+        assertThat(dupResp.statusCode()).isEqualTo(422);
+        assertThat(dupResp.body())
+                .contains("outside your assigned schools")
+                .doesNotContain("9940281742")
+                .doesNotContain("A-2001")
+                .doesNotContain("Cedar Creek Elementary");
+
+        // I1: Attendance clerk (has students.edit_details, lacks enrollment_codes.record) cannot create students or mutate enrollments -> 403
+        Browser clerk = new Browser("district-a.test", "198.51.100.41");
+        clerk.signInWithOtp("clerk.a@a.test");
+        assertThat(clerk.get("/students/new").statusCode()).isEqualTo(403);
+        HttpResponse<String> clerkEnrollPage = clerk.get("/students/" + sharedStudentId + "/enrollments");
+        assertThat(clerkEnrollPage.statusCode()).isEqualTo(200);
+        assertThat(clerk.post("/students/" + sharedStudentId + "/enrollments/" + enrollAId + "/withdraw", Map.of(
+                "_csrf", extractCsrf(clerkEnrollPage.body()), "date", "2026-10-01", "exitCode", "01")).statusCode())
+                .isEqualTo(403);
+    }
+
     // ---- helpers -----------------------------------------------------------------------------------
 
     private static String extractCsrf(String html) {

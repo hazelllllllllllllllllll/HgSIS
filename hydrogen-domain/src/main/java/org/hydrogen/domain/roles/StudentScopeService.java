@@ -29,7 +29,7 @@ import org.springframework.stereotype.Component;
 @Component
 public class StudentScopeService {
 
-    private record Grant(Long schoolId, RoleReach reach, boolean canEdit) {}
+    private record Grant(Long schoolId, RoleReach reach, boolean canEdit, boolean canRecordEnrollment) {}
 
     private record Predicate(String sql, List<Object> params) {}
 
@@ -86,6 +86,14 @@ public class StudentScopeService {
                 .anyMatch(g -> g.schoolId() == null || g.schoolId().longValue() == schoolId);
     }
 
+    /**
+     * Whether the user holds an active role with {@code enrollment_codes.record} covering {@code schoolId}
+     * (required for enrolling, changing, transferring, or withdrawing enrollments).
+     */
+    public boolean canRecordEnrollmentAtSchool(DataSource ds, long userId, long schoolId) {
+        return canCreateAtSchool(ds, userId, schoolId);
+    }
+
     /** Whether the user may see the given guardian (district-wide reach, or linked to at least one in-scope student). */
     public boolean canViewGuardian(DataSource ds, long userId, long guardianId) {
         ScopeFilter filter = viewFilter(ds, userId);
@@ -128,6 +136,7 @@ public class StudentScopeService {
 
     private static boolean canCreateGrant(Grant grant) {
         return grant.canEdit()
+                && grant.canRecordEnrollment()
                 && (grant.reach() == RoleReach.OPEN_ENROLLMENTS || grant.reach() == RoleReach.ALL_ENROLLMENTS);
     }
 
@@ -174,14 +183,17 @@ public class StudentScopeService {
                         SELECT a.school_id, r.reach,
                                CASE WHEN EXISTS (SELECT 1 FROM dbo.role_permissions rp
                                                  WHERE rp.role_id = r.id AND rp.permission_key = ?) THEN 1 ELSE 0 END
-                                   AS can_edit
+                                   AS can_edit,
+                               CASE WHEN EXISTS (SELECT 1 FROM dbo.role_permissions rp
+                                                 WHERE rp.role_id = r.id AND rp.permission_key = ?) THEN 1 ELSE 0 END
+                                   AS can_record_enrollment
                         FROM dbo.user_role_assignments a JOIN dbo.roles r ON r.id = a.role_id
                         WHERE a.user_id = ? AND a.active = 1""")
-                .params(PermissionCatalog.STUDENTS_EDIT_DETAILS, userId)
+                .params(PermissionCatalog.STUDENTS_EDIT_DETAILS, PermissionCatalog.ENROLLMENT_CODES_RECORD, userId)
                 .query((rs, n) -> {
                     long school = rs.getLong("school_id");
                     return new Grant(rs.wasNull() ? null : school, RoleReach.fromDb(rs.getString("reach")),
-                            rs.getInt("can_edit") == 1);
+                            rs.getInt("can_edit") == 1, rs.getInt("can_record_enrollment") == 1);
                 })
                 .list();
     }

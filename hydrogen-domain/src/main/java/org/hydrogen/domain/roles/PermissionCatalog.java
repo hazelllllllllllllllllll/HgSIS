@@ -15,6 +15,7 @@ import java.util.stream.Collectors;
 public final class PermissionCatalog {
 
     public static final String STUDENTS_EDIT_DETAILS = "students.edit_details";
+    public static final String ENROLLMENT_CODES_RECORD = "enrollment_codes.record";
     public static final String STAFF_MANAGE = "staff.manage";
     public static final String DISTRICT_SETTINGS = "district.settings";
     public static final String ROLES_EDIT = "roles.edit";

@@ -121,16 +121,26 @@ public final class StudentService {
 
         // The same name and birth date can be confirmed as a different student; the same state student ID
         // cannot, because only one student may hold it, so that match is returned whatever the user confirmed.
-        // Duplicate candidates are scoped to what the caller may see; an out-of-scope state student ID conflict
-        // is reported without revealing the other student's identity.
-        List<DuplicateCandidate> duplicates = findDuplicates(jdbc, first, last, in.birthDate(), stateId, null, scope);
-        boolean blocked = duplicates.stream().anyMatch(DuplicateCandidate::sameStateId);
-        if (!blocked && stateId != null && used(jdbc, "state_student_id", stateId, 0)) {
+        // Check district-wide so school-scoped users cannot silently create duplicate records for students at
+        // other schools or previously withdrawn students; never expose out-of-scope student PII.
+        List<DuplicateCandidate> inScopeDuplicates = findDuplicates(jdbc, first, last, in.birthDate(), stateId, null, scope);
+        boolean blockedInScope = inScopeDuplicates.stream().anyMatch(DuplicateCandidate::sameStateId);
+        if (!blockedInScope && stateId != null && used(jdbc, "state_student_id", stateId, 0)) {
             return CreateStudentResult.refused(List.of(
                     Problem.of("stateStudentId", "Another student already has that state student ID.")));
         }
-        if (!duplicates.isEmpty() && (blocked || !confirmedNotDuplicate)) {
-            return CreateStudentResult.possibleDuplicates(duplicates);
+        if (!inScopeDuplicates.isEmpty() && (blockedInScope || !confirmedNotDuplicate)) {
+            return CreateStudentResult.possibleDuplicates(inScopeDuplicates);
+        }
+        if (!scope.isUnrestricted() && !confirmedNotDuplicate) {
+            List<DuplicateCandidate> districtDuplicates = findDuplicates(
+                    jdbc, first, last, in.birthDate(), stateId, null, ScopeFilter.UNRESTRICTED);
+            if (districtDuplicates.size() > inScopeDuplicates.size()) {
+                return CreateStudentResult.refused(List.of(Problem.of(
+                        "lastName",
+                        "A possible matching student already exists outside your assigned schools; "
+                                + "contact the district office before creating a duplicate record.")));
+            }
         }
 
         String assignedSisId = sisId != null ? sisId : nextSisId(jdbc);
