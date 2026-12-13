@@ -5,7 +5,7 @@
 // no Jackson 2, no dependency on any other Hydrogen module from main code (hydrogen-db is test-only,
 // to migrate a real district database for the live rehearsal test).
 dependencies {
-    api("tools.jackson.core:jackson-databind")
+    implementation("tools.jackson.core:jackson-databind") // internal to DrRehearsalReport.toJson(); not in the public API
     runtimeOnly("com.microsoft.sqlserver:mssql-jdbc")
 
     testImplementation(project(":hydrogen-db"))
