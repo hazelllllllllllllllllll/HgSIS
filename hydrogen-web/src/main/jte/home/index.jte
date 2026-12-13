@@ -19,7 +19,9 @@
                 <li><a class="b3c-tree-item" href="#staff-today">Today at school</a></li>
             @endif
             <li><a class="b3c-tree-item" href="#todos">To do</a></li>
-            <li><a class="b3c-tree-item" href="/students">Students</a></li>
+            @if(page.canViewStudents())
+                <li><a class="b3c-tree-item" href="/students">Students</a></li>
+            @endif
         </ul>
     `,
     main = @`
@@ -91,7 +93,7 @@
                                     <th scope="row">${roster.courseTitle()} <span class="b3c-num">${roster.sectionNumber()}</span></th>
                                     <td>@if(roster.periodCode() != null)${roster.periodCode()}@else All day@endif</td>
                                     <td>${roster.teachers()}</td>
-                                    <td><a class="sx-button sx-button-quiet" href="${roster.href()}">Open roll</a></td>
+                                    <td>@if(roster.href() != null)<a class="sx-button sx-button-quiet" href="${roster.href()}">Open roll</a>@endif</td>
                                 </tr>
                             @endfor
                         </tbody>
@@ -116,7 +118,7 @@
                         @for (var item : page.todos().items())
                             <tr>
                                 <td><span class="${HomeLabels.flagClass(item.severity())}">${item.severity().label()}</span></td>
-                                <th scope="row">${item.title()}<br><span class="sx-hint">${item.description()}</span>@if(item.dismissed()) <strong>(@if(item.snoozedUntil() != null)Snoozed until ${item.snoozedUntil().toString()}@else Hidden@endif)</strong>@endif</th>
+                                <th scope="row">${item.title()}<br><span class="sx-hint">${item.description()}</span>@if(item.dismissed()) <strong>(@if(item.snoozedUntil() != null)Snoozed until ${HomeLabels.snoozedUntil(item.snoozedUntil(), page.timeZone())}@else Hidden@endif)</strong>@endif</th>
                                 <td>${item.schoolName()}</td>
                                 <td class="b3c-num">${item.count()}</td>
                                 <td>
@@ -127,11 +129,13 @@
                                         </form>
                                     @else
                                         @if(item.href() != null)<a class="sx-button" href="${item.href()}">Open</a>@endif
-                                        <form class="sx-inline" method="post" action="/home/todos/${item.key()}/dismiss">
-                                            @template.layout.csrf()
-                                            <input type="hidden" name="snooze" value="true">
-                                            <button type="submit" class="sx-button sx-button-quiet">Snooze 24 hours</button>
-                                        </form>
+                                        @if(item.canSnooze())
+                                            <form class="sx-inline" method="post" action="/home/todos/${item.key()}/dismiss">
+                                                @template.layout.csrf()
+                                                <input type="hidden" name="snooze" value="true">
+                                                <button type="submit" class="sx-button sx-button-quiet">Snooze 24 hours</button>
+                                            </form>
+                                        @endif
                                         <form class="sx-inline" method="post" action="/home/todos/${item.key()}/dismiss">
                                             @template.layout.csrf()
                                             <input type="hidden" name="snooze" value="false">
@@ -154,7 +158,9 @@
     rail = @`
         <h2 class="b3c-act-head">Go to</h2>
         <ul class="b3c-act-list">
-            <li><a class="b3c-act-link" href="/students">Students</a></li>
+            @if(page.canViewStudents())
+                <li><a class="b3c-act-link" href="/students">Students</a></li>
+            @endif
             @if(page.hasTodos() || page.todos().dismissedCount() > 0)
                 <li><a class="b3c-act-link" href="#todos">To do</a></li>
             @endif

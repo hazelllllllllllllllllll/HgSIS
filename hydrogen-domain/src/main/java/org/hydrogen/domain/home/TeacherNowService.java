@@ -4,6 +4,7 @@ import java.sql.Time;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalTime;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -13,6 +14,7 @@ import javax.sql.DataSource;
 import org.hydrogen.domain.home.TeacherNow.Slot;
 import org.hydrogen.domain.home.TeacherNow.SlotState;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 
@@ -31,8 +33,10 @@ public class TeacherNowService {
     private final Clock clock;
 
     @Autowired
-    public TeacherNowService(HomeReachService reaches) {
-        this(reaches, Clock.systemDefaultZone());
+    public TeacherNowService(
+            HomeReachService reaches,
+            @Value("${hydrogen.district-time-zone:America/Detroit}") String timeZone) {
+        this(reaches, Clock.system(ZoneId.of(timeZone)));
     }
 
     public TeacherNowService(HomeReachService reaches, Clock clock) {
@@ -42,7 +46,13 @@ public class TeacherNowService {
 
     /** The card for {@code userId}, or null when they hold no own-classes role (so Home shows no Teacher Now). */
     public TeacherNow forUser(DataSource ds, long userId) {
-        HomeReach reach = reaches.reachOf(ds, userId);
+        return forReach(ds, reaches.reachOf(ds, userId));
+    }
+
+    /** The card using a precomputed {@link HomeReach}, avoiding redundant role/scope queries. */
+    public TeacherNow forReach(DataSource ds, HomeReach reach) {
+        Objects.requireNonNull(ds, "ds");
+        Objects.requireNonNull(reach, "reach");
         return reach.hasTeaching() ? compute(ds, reach) : null;
     }
 

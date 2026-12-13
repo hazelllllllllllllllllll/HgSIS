@@ -7,6 +7,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import javax.sql.DataSource;
+import org.hydrogen.domain.home.HomeReach.PermissionScope;
 import org.hydrogen.domain.roles.StudentScopeService.ScopeFilter;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
@@ -14,12 +15,13 @@ import org.springframework.jdbc.core.simple.JdbcClient;
  * The SQL Home shares. One definition of "this section meets today" serves Teacher Now, Staff Today and the
  * unsubmitted-attendance rule, so the three can never disagree about which classes are on.
  *
- * <p>A section meets today when it is active in the current school year, its term (if any) covers today, the school is
- * in session today, and its rotation code (if any) is today's rotation day. The school is in session when its
- * calendar entry for the date (the school's own, else the district's) is instructional, half day or Count Day; with no
- * entry, on a weekday. A rotation day row can also close the day ({@code in_session = 0}) or switch the bell
- * schedule; the section's period is then found by code in the schedule in force. A section with no bell period meets
- * all day.
+ * <p>A section meets today when it is active in the current school year, its term (if any) covers today, the building
+ * where it physically meets ({@code COALESCE(s.host_school_id, s.school_id)}) is in session today, and its rotation
+ * code (if any) matches today's rotation day (from {@code rotation_days.day_code}, falling back to
+ * {@code calendar_days.rotation}). The school is in session when its calendar entry for the date (the school's own,
+ * else the district's) is instructional, half day or Count Day; with no entry, on a weekday. A rotation day row can
+ * also close the day ({@code in_session = 0}) or switch the bell schedule; the section's period is then found by code
+ * in the schedule in force. A section with no bell period meets all day.
  */
 final class HomeSql {
 
@@ -29,11 +31,13 @@ final class HomeSql {
                 SELECT sch.id AS school_id,
                        COALESCE(cds.day_type, cdd.day_type) AS day_type,
                        rd.in_session AS rd_in_session,
-                       rd.day_code AS day_code,
+                       COALESCE(rd.day_code,
+                                cds.rotation COLLATE Latin1_General_100_CI_AS,
+                                cdd.rotation COLLATE Latin1_General_100_CI_AS) AS day_code,
                        rd.bell_schedule_id AS override_schedule_id
                 FROM dbo.schools sch
-                LEFT JOIN dbo.calendar_days cds ON cds.school_id = sch.id AND cds.calendar_date = :today
-                LEFT JOIN dbo.calendar_days cdd ON cdd.school_id IS NULL AND cdd.calendar_date = :today
+                LEFT JOIN dbo.calendar_days cds ON cds.school_year_id = :sy AND cds.school_id = sch.id AND cds.calendar_date = :today
+                LEFT JOIN dbo.calendar_days cdd ON cdd.school_year_id = :sy AND cdd.school_id IS NULL AND cdd.calendar_date = :today
                 LEFT JOIN dbo.rotation_days rd ON rd.school_id = sch.id AND rd.calendar_date = :today
             )""";
 
@@ -41,7 +45,7 @@ final class HomeSql {
     static final String MEETS_TODAY_FROM = """
             FROM dbo.sections s
             JOIN dbo.courses c ON c.id = s.course_id
-            JOIN day_info di ON di.school_id = s.school_id
+            JOIN day_info di ON di.school_id = COALESCE(s.host_school_id, s.school_id)
             LEFT JOIN dbo.terms t ON t.id = s.term_id
             LEFT JOIN dbo.bell_periods bp0 ON bp0.id = s.bell_period_id
             LEFT JOIN dbo.bell_periods bp ON bp.bell_schedule_id = COALESCE(di.override_schedule_id, bp0.bell_schedule_id)
@@ -57,9 +61,14 @@ final class HomeSql {
 
     /** The person teaches the section today (active, in-date section_teachers row) at a school their own-classes role covers. */
     static String teacherPredicate(HomeReach reach) {
-        String where = reach.teacherDistrictWide()
+        return teacherPredicate(reach.teacherScope(), "teacherSchools");
+    }
+
+    /** The person teaches the section today at a school within {@code scope}, binding school IDs under {@code paramName}. */
+    static String teacherPredicate(PermissionScope scope, String paramName) {
+        String where = scope.districtWide()
                 ? "1 = 1"
-                : "(s.school_id IN (:teacherSchools) OR s.host_school_id IN (:teacherSchools))";
+                : "(s.school_id IN (:" + paramName + ") OR s.host_school_id IN (:" + paramName + "))";
         return """
                 EXISTS (SELECT 1 FROM dbo.section_teachers st
                         WHERE st.section_id = s.id AND st.user_id = :userId AND st.active = 1
@@ -70,9 +79,14 @@ final class HomeSql {
 
     /** The section is offered or hosted at a school the person's office roles cover. */
     static String officeSectionPredicate(HomeReach reach) {
-        return reach.officeDistrictWide()
+        return officeSectionPredicate(reach.officeScope(), "officeSchools");
+    }
+
+    /** The section is offered or hosted at a school within {@code scope}, binding school IDs under {@code paramName}. */
+    static String officeSectionPredicate(PermissionScope scope, String paramName) {
+        return scope.districtWide()
                 ? "1 = 1"
-                : "(s.school_id IN (:officeSchools) OR s.host_school_id IN (:officeSchools))";
+                : "(s.school_id IN (:" + paramName + ") OR s.host_school_id IN (:" + paramName + "))";
     }
 
     /** Active, in-date teacher assignments exist for the section. */

@@ -15,7 +15,7 @@ import java.sql.SQLException;
 import java.sql.Statement;
 import java.time.Clock;
 import java.time.Instant;
-import java.time.ZoneOffset;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.LinkedHashMap;
@@ -72,8 +72,9 @@ import org.testcontainers.mssqlserver.MSSQLServerContainer;
  * district routing filter, the FERPA access log) against a real SQL Server 2022 with two schools whose To-Do counts
  * all differ. People sign in with the real email-code flow, as they do in the application.
  *
- * <p>The clock is fixed on Wednesday 2027-03-10 at 10:30, inside the school year and in the future, so a 24-hour snooze
- * is still a snooze by the database's own clock.
+ * <p>The clock is fixed on Wednesday 2027-03-10 at 10:30 AM EST ({@code America/Detroit}, 15:30Z), inside the school
+ * year and in the future, so a 24-hour snooze is still a snooze by the database's own clock and renders in the
+ * district's local time zone.
  */
 @SpringBootTest(
         classes = HomeControllerTest.TestApp.class,
@@ -93,7 +94,7 @@ class HomeControllerTest {
     private static final String DB_OPS = "home_web_ops_" + SUFFIX;
     private static final String MASTER_KEY = Base64.getEncoder().encodeToString(
             "fedcba9876543210fedcba9876543210".getBytes(StandardCharsets.US_ASCII));
-    private static final Clock CLOCK = Clock.fixed(Instant.parse("2027-03-10T10:30:00Z"), ZoneOffset.UTC);
+    private static final Clock CLOCK = Clock.fixed(Instant.parse("2027-03-10T15:30:00Z"), ZoneId.of("America/Detroit"));
 
     /** Words the product must never print. Compared in lower case, as the shell's own scan does. */
     private static final List<String> BANNED_WORDS = List.of(
@@ -139,7 +140,8 @@ class HomeControllerTest {
                 INSERT INTO dbo.schools (district_id, name) VALUES (1, N'Alder High'), (1, N'Birch Middle');
                 INSERT INTO dbo.users (email, display_name) VALUES
                     (N'admin@a.test', N'Dana Admin'), (N'reg.a@a.test', N'Riley Alder'),
-                    (N'reg.b@a.test', N'Robin Birch'), (N'teacher@a.test', N'Terry Teacher');
+                    (N'reg.b@a.test', N'Robin Birch'), (N'clerk.a@a.test', N'Casey Clerk'),
+                    (N'teacher@a.test', N'Terry Teacher');
                 INSERT INTO dbo.user_role_assignments (user_id, role_id, school_id)
                     SELECT u.id, r.id, NULL FROM dbo.users u, dbo.roles r WHERE u.email = N'admin@a.test' AND r.role_key = N'district_admin';
                 INSERT INTO dbo.user_role_assignments (user_id, role_id, school_id)
@@ -148,6 +150,9 @@ class HomeControllerTest {
                 INSERT INTO dbo.user_role_assignments (user_id, role_id, school_id)
                     SELECT u.id, r.id, s.id FROM dbo.users u, dbo.roles r, dbo.schools s
                     WHERE u.email = N'reg.b@a.test' AND r.role_key = N'registrar' AND s.name = N'Birch Middle';
+                INSERT INTO dbo.user_role_assignments (user_id, role_id, school_id)
+                    SELECT u.id, r.id, s.id FROM dbo.users u, dbo.roles r, dbo.schools s
+                    WHERE u.email = N'clerk.a@a.test' AND r.role_key = N'attendance_clerk' AND s.name = N'Alder High';
                 INSERT INTO dbo.user_role_assignments (user_id, role_id, school_id)
                     SELECT u.id, r.id, s.id FROM dbo.users u, dbo.roles r, dbo.schools s
                     WHERE u.email = N'teacher@a.test' AND r.role_key = N'teacher' AND s.name = N'Alder High';
@@ -172,17 +177,19 @@ class HomeControllerTest {
                 """.formatted(schoolA, schoolB));
         // Alder: Quillfeather has no state ID but a guardian and a seat; Plainwell has an ID, no guardian, no seat.
         // Birch: three students with no ID, no guardian and no seat.
-        student("A-1", "Maya", "Quillfeather", schoolA, null);
-        student("A-2", "Noor", "Plainwell", schoolA, "9900000002");
-        student("B-1", "Tobias", "Marrowby", schoolB, null);
-        student("B-2", "Una", "Marrowtwo", schoolB, null);
-        student("B-3", "Vic", "Marrowthree", schoolB, null);
+        student("A-1", "Maya", "Quillfeather", schoolA, null, "01");
+        student("A-2", "Noor", "Plainwell", schoolA, "9900000002", "01");
+        student("B-1", "Tobias", "Marrowby", schoolB, null, "01");
+        student("B-2", "Una", "Marrowtwo", schoolB, null, "01");
+        student("B-3", "Vic", "Marrowthree", schoolB, null, "01");
         execute(DB, """
                 INSERT INTO dbo.guardians (first_name, last_name) VALUES (N'Rosa', N'Quillfeather');
                 INSERT INTO dbo.student_guardians (student_id, guardian_id)
                     SELECT s.id, g.id FROM dbo.students s, dbo.guardians g WHERE s.sis_id = N'A-1';
                 INSERT INTO dbo.student_schedules (student_id, section_id, start_date)
                     SELECT s.id, x.id, '2026-08-25' FROM dbo.students s, dbo.sections x WHERE s.sis_id = N'A-1' AND x.section_number = N'A1';
+                INSERT INTO dbo.absence_excuses (student_id, school_id, start_date, end_date, reason_category, status)
+                    SELECT s.id, s.school_id, '2027-03-09', '2027-03-09', N'illness', N'pending' FROM dbo.students s WHERE s.sis_id = N'A-1';
                 """);
     }
 
@@ -203,14 +210,12 @@ class HomeControllerTest {
     void anonymousVisitorsGetNothingAndAreSentToSignIn() throws Exception {
         Browser anonymous = new Browser();
 
-        // A browser (Accept: text/html) is sent to sign in; anything else (an API client, a script) gets 401.
         HttpResponse<String> home = anonymous.get("/home");
         assertThat(home.statusCode()).isEqualTo(302);
         assertThat(home.headers().firstValue("Location")).hasValueSatisfying(l -> assertThat(l).endsWith("/sign-in"));
         assertThat(home.body()).doesNotContain("Quillfeather").doesNotContain("To do");
         assertThat(anonymous.get("/home", "application/json").statusCode()).isEqualTo(401);
-        // A POST without a session or token is stopped by CSRF before it reaches anything.
-        HttpResponse<String> dismiss = anonymous.post("/home/todos/missing_state_student_id:s1/dismiss", Map.of());
+        HttpResponse<String> dismiss = anonymous.post("/home/todos/missing_state_student_id:y1:s1:c1/dismiss", Map.of());
         assertThat(dismiss.statusCode()).isEqualTo(403);
     }
 
@@ -238,7 +243,6 @@ class HomeControllerTest {
         assertThat(html).contains("data-b3c-shell").contains("<main").contains("/css/students.css").contains("To do");
         assertThat(html).contains("<html lang=\"en\"").contains("name=\"viewport\"").contains("<caption");
         assertThat(html).containsPattern("<span class=\"b3c-tab is-active\" aria-current=\"page\">Home</span>");
-        // The page is clean for the strict CSP: no inline handlers or styles.
         assertThat(html).doesNotContain(" style=").doesNotContain("onclick=").doesNotContain("onsubmit=");
         assertThat(response.headers().firstValue("Content-Security-Policy")).hasValueSatisfying(csp -> assertThat(csp).contains("nonce-"));
     }
@@ -253,7 +257,7 @@ class HomeControllerTest {
         assertThat(rows.getFirst()).doesNotEndWith("|null");
     }
 
-    // ---- FERPA isolation ----------------------------------------------------------------------------------
+    // ---- FERPA isolation & permission-wired links ---------------------------------------------------------
 
     @Test
     void aSchoolARegistrarSeesSchoolACountsAndNeverSchoolBs() throws Exception {
@@ -263,12 +267,24 @@ class HomeControllerTest {
         assertThat(countFor(html, "Missing state student ID")).isEqualTo(1);
         assertThat(countFor(html, "No guardian on file")).isEqualTo(1);
         assertThat(countFor(html, "Enrolled but not scheduled")).isEqualTo(1);
-        assertThat(countFor(html, "Attendance not yet submitted")).isEqualTo(2);
-        assertThat(html).doesNotContain("Sections with no teacher"); // every Alder section has a teacher
-        // Counts and class names only: never a student's name on Home.
+        assertThat(html).doesNotContain("Sections with no teacher");
+        assertThat(html).doesNotContain("Attendance not yet submitted"); // registrar lacks todos.attendance_not_taken
         assertThat(html).doesNotContain("Quillfeather").doesNotContain("Plainwell").doesNotContain("Marrow");
-        // Staff Today: Alder has 2 classes today and neither has submitted.
-        assertThat(html).contains("Today at school").contains("0 of 2 classes");
+        assertThat(html).contains("Today at school").contains("0 of 2 classes").contains("Open roll");
+    }
+
+    @Test
+    void aSchoolAClerkSeesAttendanceLinksAndNoSnoozeOnSameDayDatedItems() throws Exception {
+        String html = signedIn("clerk.a@a.test").get("/home").body();
+
+        assertThat(html).contains("Alder High").doesNotContain("Birch Middle");
+        assertThat(countFor(html, "Attendance not yet submitted")).isEqualTo(2);
+        assertThat(countFor(html, "Absence excuses waiting for review")).isEqualTo(1);
+        assertThat(html).contains("href=\"/attendance/clerk\"").contains("href=\"/attendance/excuses\"");
+        assertThat(html).doesNotContain("Missing state student ID");
+        // M3: unsubmitted_attendance (dated today) has NO "Snooze 24 hours", while pending excuses DOES.
+        assertThat(rowFor(html, "Attendance not yet submitted")).doesNotContain("Snooze 24 hours").contains("Dismiss");
+        assertThat(rowFor(html, "Absence excuses waiting for review")).contains("Snooze 24 hours").contains("Dismiss");
     }
 
     @Test
@@ -279,8 +295,8 @@ class HomeControllerTest {
         assertThat(countFor(html, "Missing state student ID")).isEqualTo(3);
         assertThat(countFor(html, "No guardian on file")).isEqualTo(3);
         assertThat(countFor(html, "Enrolled but not scheduled")).isEqualTo(3);
-        assertThat(countFor(html, "Attendance not yet submitted")).isEqualTo(1);
         assertThat(countFor(html, "Sections with no teacher")).isEqualTo(1);
+        assertThat(html).contains("href=\"/scheduling\"");
         assertThat(html).doesNotContain("Quillfeather").doesNotContain("Marrow");
     }
 
@@ -290,7 +306,7 @@ class HomeControllerTest {
 
         assertThat(html).contains("All schools");
         assertThat(countFor(html, "Missing state student ID")).isEqualTo(4);
-        assertThat(countFor(html, "Attendance not yet submitted")).isEqualTo(3);
+        assertThat(countFor(html, "Sections with no teacher")).isEqualTo(1);
     }
 
     @Test
@@ -302,26 +318,26 @@ class HomeControllerTest {
         assertThat(html).contains("Happening now").contains("Finished").contains("Take attendance");
         assertThat(html).containsPattern("href=\"/attendance/sections/\\d+\"");
         assertThat(html).doesNotContain("Today at school").doesNotContain("Birch").doesNotContain("Marrow");
-        // Their To-Do is their own unsubmitted classes, nothing about students.
         assertThat(countFor(html, "Attendance not yet submitted")).isEqualTo(2);
+        assertThat(rowFor(html, "Attendance not yet submitted")).doesNotContain("Snooze 24 hours");
         assertThat(html).doesNotContain("Missing state student ID");
+        // Teacher lacks students.menu, so /students navigation links are withheld.
+        assertThat(html).doesNotContain("href=\"/students\"");
     }
 
-    // ---- dismiss, snooze, restore: CSRF, scope, redirects ------------------------------------------------------------
+    // ---- dismiss, snooze, restore: CSRF, scope, redirects, local-TZ snooze format -----------------------------
 
     @Test
     void dismissAndRestoreNeedACsrfTokenAndCannotTouchAnotherSchoolsItems() throws Exception {
         Browser registrar = signedIn("reg.a@a.test");
         String home = registrar.get("/home").body();
         String csrf = extractCsrf(home);
-        String key = "missing_guardian_contact:s" + schoolA;
+        String key = "missing_guardian_contact:y1:s" + schoolA + ":c1";
         assertThat(home).contains("/home/todos/" + key + "/dismiss");
 
-        // No token: refused, and the item is still there.
         assertThat(registrar.post("/home/todos/" + key + "/dismiss", Map.of("snooze", "false")).statusCode()).isEqualTo(403);
         assertThat(registrar.get("/home").body()).contains("No guardian on file");
 
-        // With the token: 303 back to Home, and the item is gone but counted as hidden.
         HttpResponse<String> dismissed = registrar.post("/home/todos/" + key + "/dismiss", Map.of("_csrf", csrf, "snooze", "false"));
         assertThat(dismissed.statusCode()).isEqualTo(303);
         assertThat(dismissed.headers().firstValue("Location")).hasValueSatisfying(l -> assertThat(l).endsWith("/home?notice=dismissed"));
@@ -330,41 +346,38 @@ class HomeControllerTest {
         String shown = registrar.get("/home?showDismissed=true").body();
         assertThat(shown).contains("No guardian on file").contains("/home/todos/" + key + "/restore").contains("Restore");
 
-        // Restore: needs the token too.
         assertThat(registrar.post("/home/todos/" + key + "/restore", Map.of()).statusCode()).isEqualTo(403);
         HttpResponse<String> restored = registrar.post("/home/todos/" + key + "/restore", Map.of("_csrf", csrf));
         assertThat(restored.statusCode()).isEqualTo(303);
         assertThat(registrar.get("/home").body()).contains("No guardian on file");
 
-        // School B's item, and an item that does not exist, are 404 for a school A registrar, token or not.
-        assertThat(registrar.post("/home/todos/missing_guardian_contact:s" + schoolB + "/dismiss",
+        assertThat(registrar.post("/home/todos/missing_guardian_contact:y1:s" + schoolB + ":c3/dismiss",
                 Map.of("_csrf", csrf, "snooze", "false")).statusCode()).isEqualTo(404);
         assertThat(registrar.post("/home/todos/made_up:s1/dismiss", Map.of("_csrf", csrf)).statusCode()).isEqualTo(404);
         assertThat(count("SELECT COUNT(*) FROM dbo.todo_dismissals WHERE todo_key LIKE N'%:s" + schoolB + "%'")).isZero();
-        // A dismissal is per person: Birch's registrar still sees their own.
         assertThat(signedIn("reg.b@a.test").get("/home").body()).contains("No guardian on file");
 
-        // Requests that reach Home are in the FERPA log, refused ones included (a missing CSRF token is stopped earlier, by
-        // the security filter, before any student data is touched).
         List<String> rows = accessRows("/home/todos/" + key + "/dismiss");
         assertThat(rows).anyMatch(r -> r.startsWith("dismissed_todo|303|"));
         assertThat(accessRows("/home/todos/" + key + "/restore")).anyMatch(r -> r.startsWith("restored_todo|303|"));
-        assertThat(accessRows("/home/todos/missing_guardian_contact:s" + schoolB + "/dismiss"))
+        assertThat(accessRows("/home/todos/missing_guardian_contact:y1:s" + schoolB + ":c3/dismiss"))
                 .anyMatch(r -> r.startsWith("dismissed_todo|404|"));
     }
 
     @Test
-    void snoozingHidesAnItemForTwentyFourHours() throws Exception {
+    void snoozingHidesAnItemForTwentyFourHoursAndDisplaysLocalDistrictTimeZone() throws Exception {
         Browser registrar = signedIn("reg.a@a.test");
         String csrf = extractCsrf(registrar.get("/home").body());
-        String key = "missing_state_student_id:s" + schoolA;
+        String key = "missing_state_student_id:y1:s" + schoolA + ":c1";
 
         HttpResponse<String> snoozed = registrar.post("/home/todos/" + key + "/dismiss", Map.of("_csrf", csrf, "snooze", "true"));
 
         assertThat(snoozed.statusCode()).isEqualTo(303);
         assertThat(snoozed.headers().firstValue("Location")).hasValueSatisfying(l -> assertThat(l).endsWith("notice=snoozed"));
         assertThat(registrar.get("/home").body()).doesNotContain("Missing state student ID");
-        assertThat(registrar.get("/home?showDismissed=true").body()).contains("Snoozed until 2027-03-11T10:30");
+        String shown = registrar.get("/home?showDismissed=true").body();
+        // M2: formatted in America/Detroit (10:30 AM EST), never raw UTC ISO "...Z".
+        assertThat(shown).contains("Snoozed until Mar 11, 2027, 10:30 AM EST").doesNotContain("2027-03-11T");
         registrar.post("/home/todos/" + key + "/restore", Map.of("_csrf", csrf));
     }
 
@@ -372,7 +385,7 @@ class HomeControllerTest {
 
     @Test
     void noPageNamesAProductOrVendorWeNeverPrintAndEveryRowHasItsSeverityAsAWord() throws Exception {
-        for (String email : List.of("reg.a@a.test", "reg.b@a.test", "admin@a.test", "teacher@a.test")) {
+        for (String email : List.of("reg.a@a.test", "reg.b@a.test", "clerk.a@a.test", "admin@a.test", "teacher@a.test")) {
             String html = signedIn(email).get("/home").body();
             String lower = html.toLowerCase(Locale.ROOT);
             for (String word : BANNED_WORDS) {
@@ -381,18 +394,22 @@ class HomeControllerTest {
         }
         String html = signedIn("reg.a@a.test").get("/home").body();
         assertThat(html).containsPattern("b3c-flag[^>]*>(Critical|Warning|Info)<");
-        // Each item has a labelled column header and the actions are real buttons and links (tap targets come from
-        // the shared stylesheet, which the shell test pins at 44px on a phone).
         assertThat(html).contains("<th scope=\"col\">Priority</th>").contains("<button type=\"submit\" class=\"sx-button");
     }
 
     // ---- helpers ------------------------------------------------------------------------------------------
 
-    /** The count in the row of the To-Do table whose title is {@code title}. */
     private static int countFor(String html, String title) {
         Matcher m = Pattern.compile(Pattern.quote(title) + ".*?<td class=\"b3c-num\">(\\d+)</td>", Pattern.DOTALL).matcher(html);
         assertThat(m.find()).as("a To-Do row titled '" + title + "'").isTrue();
         return Integer.parseInt(m.group(1));
+    }
+
+    private static String rowFor(String html, String title) {
+        Matcher m = Pattern.compile("<tr>\\s*<td><span[^>]*>(?:Critical|Warning|Info)</span></td>\\s*<th scope=\"row\">"
+                + Pattern.quote(title) + ".*?</tr>", Pattern.DOTALL).matcher(html);
+        assertThat(m.find()).as("HTML table row for '" + title + "'").isTrue();
+        return m.group();
     }
 
     private static String extractCsrf(String html) {
@@ -425,11 +442,14 @@ class HomeControllerTest {
         return queryLong(sql);
     }
 
-    private static void student(String sisId, String first, String last, long school, String stateId) throws SQLException {
+    private static void student(String sisId, String first, String last, long school, String stateId, String entryCode)
+            throws SQLException {
         execute(DB, "INSERT INTO dbo.students (school_id, sis_id, first_name, last_name, grade_level, state_student_id) VALUES ("
                 + school + ", N'" + sisId + "', N'" + first + "', N'" + last + "', N'09', " + (stateId == null ? "NULL" : "N'" + stateId + "'") + ");"
-                + "INSERT INTO dbo.enrollments (student_id, school_id, school_year_id, grade_level, start_date, is_primary, enrollment_role, fte) "
-                + "SELECT id, school_id, 1, N'09', '2026-08-25', 1, N'home', 1.00 FROM dbo.students WHERE sis_id = N'" + sisId + "';");
+                + "INSERT INTO dbo.enrollments (student_id, school_id, school_year_id, grade_level, start_date, is_primary, enrollment_role, fte, entry_code) "
+                + "SELECT id, school_id, 1, N'09', '2026-08-25', 1, N'home', 1.00, "
+                + (entryCode == null ? "NULL" : "N'" + entryCode + "'")
+                + " FROM dbo.students WHERE sis_id = N'" + sisId + "';");
     }
 
     private final class Browser {
@@ -588,7 +608,6 @@ class HomeControllerTest {
             return (district, email, code) -> OTP_CODES.put(email.toLowerCase(Locale.ROOT), code);
         }
 
-        // The services take their clock explicitly here, so "today" and "now" are the same on every run.
         @Bean
         TeacherNowService teacherNowService(HomeReachService reaches) {
             return new TeacherNowService(reaches, CLOCK);

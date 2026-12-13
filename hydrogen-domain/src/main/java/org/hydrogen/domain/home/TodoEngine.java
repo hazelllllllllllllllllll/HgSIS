@@ -7,6 +7,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
+import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -15,10 +16,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Objects;
+import java.util.ServiceConfigurationError;
 import java.util.regex.Pattern;
 import javax.sql.DataSource;
 import org.hydrogen.core.tenant.TenantDescriptor;
 import org.hydrogen.domain.home.BuiltInTodoRules.Finding;
+import org.hydrogen.domain.home.HomeReach.PermissionScope;
 import org.hydrogen.state.mi.StateCompliancePackRegistry;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -29,12 +32,13 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 
 /**
- * Works out the To-Do panel for one signed-in person: the nine built-in rules plus any rules plugins supply through
- * {@code TodoRuleProvider}, each limited to the person's reach, then the person's own dismissals and snoozes.
+ * Works out the To-Do panel for one signed-in person: the built-in rules (gated by {@code dbo.role_permissions} with
+ * per-assignment school scope) plus any rules plugins supply through {@code TodoRuleProvider}, then the person's own
+ * dismissals and snoozes.
  *
- * <p>Nothing is stored except the dismissals. Counts are computed on each request from indexed lookups (the built-in
- * rules are eight grouped queries and, only while Count Day is in its window, the state audit), so a fixed record
- * disappears from the panel the moment it is fixed and there is no stale list to reconcile.
+ * <p>Nothing is stored except the dismissals. Counts are computed from indexed lookups (with a bounded 5-minute cache
+ * for Count Day and a 60-second cache + 400 ms wall-clock budget for plugins), so a fixed record disappears promptly
+ * and there is no stale list to reconcile.
  */
 @Component
 public class TodoEngine {
@@ -51,33 +55,54 @@ public class TodoEngine {
     private final Clock clock;
 
     @Autowired
-    public TodoEngine(HomeReachService reaches, @Value("${hydrogen.state-code:MI}") String stateCode) {
-        this(reaches, stateCode, Clock.systemDefaultZone(), TodoEngine.class.getClassLoader());
+    public TodoEngine(
+            HomeReachService reaches,
+            @Value("${hydrogen.state-code:MI}") String stateCode,
+            @Value("${hydrogen.district-time-zone:America/Detroit}") String timeZone) {
+        this(reaches, stateCode, Clock.system(ZoneId.of(timeZone)), TodoEngine.class.getClassLoader());
     }
 
     /** @param loader where plugin To-Do rules (and the state packs) are looked up with {@code ServiceLoader} */
     public TodoEngine(HomeReachService reaches, String stateCode, Clock clock, ClassLoader loader) {
-        this(reaches, stateCode, clock, loader, SpiTodoRules.DEFAULT_TIMEOUT);
+        this(reaches, stateCode, clock, loader, SpiTodoRules.DEFAULT_BUDGET);
     }
 
-    /** @param pluginRuleTimeout how long one plugin rule may run before it is skipped (2 seconds by default) */
+    /** @param pluginRuleBudget total wall-clock budget across all plugin rules (400 ms by default) */
     public TodoEngine(HomeReachService reaches, String stateCode, Clock clock, ClassLoader loader,
-            Duration pluginRuleTimeout) {
+            Duration pluginRuleBudget) {
+        this(reaches, stateCode, clock, loader, pluginRuleBudget, null);
+    }
+
+    TodoEngine(HomeReachService reaches, String stateCode, Clock clock, ClassLoader loader,
+            Duration pluginRuleBudget, SpiTodoRules.QueryExecutor pluginExecutor) {
         this.reaches = Objects.requireNonNull(reaches, "reaches");
         this.clock = Objects.requireNonNull(clock, "clock");
         StateCompliancePackRegistry registry = null;
         try {
             registry = StateCompliancePackRegistry.fromServiceLoader(loader);
-        } catch (RuntimeException | java.util.ServiceConfigurationError e) {
+        } catch (RuntimeException | ServiceConfigurationError | LinkageError e) {
             log.error("State compliance packs could not be loaded; the Count Day To-Do is off", e);
         }
         this.countDay = new CountDayTodoRule(registry, stateCode);
-        this.spi = new SpiTodoRules(loader, Objects.requireNonNull(pluginRuleTimeout, "pluginRuleTimeout"));
+        Duration budget = Objects.requireNonNull(pluginRuleBudget, "pluginRuleBudget");
+        this.spi = pluginExecutor == null
+                ? new SpiTodoRules(loader, budget)
+                : new SpiTodoRules(loader, budget, pluginExecutor);
+    }
+
+    /** District time zone used by this engine (for rendering snooze deadlines in local time). */
+    public ZoneId zone() {
+        return clock.getZone();
     }
 
     /** Ids of the plugin rules this engine found, for diagnostics and tests. */
     public List<String> pluginRuleIds() {
         return spi.rules().stream().map(r -> r.id()).toList();
+    }
+
+    void clearCaches() {
+        countDay.clearCache();
+        spi.clearCache();
     }
 
     /**
@@ -86,29 +111,34 @@ public class TodoEngine {
     public TodoResult compute(DataSource ds, TenantDescriptor tenant, long userId, boolean showDismissed) {
         Objects.requireNonNull(ds, "ds");
         Objects.requireNonNull(tenant, "tenant");
-        HomeReach reach = reaches.reachOf(ds, userId);
+        return compute(ds, tenant, reaches.reachOf(ds, userId), showDismissed);
+    }
+
+    /** Computes To-Dos using a precomputed {@link HomeReach}, avoiding redundant role/permission queries. */
+    public TodoResult compute(DataSource ds, TenantDescriptor tenant, HomeReach reach, boolean showDismissed) {
+        Objects.requireNonNull(ds, "ds");
+        Objects.requireNonNull(tenant, "tenant");
+        Objects.requireNonNull(reach, "reach");
         LocalDate today = LocalDate.now(clock);
         LocalTime now = LocalTime.now(clock);
         long schoolYear = HomeSql.currentSchoolYear(ds);
         JdbcClient jdbc = JdbcClient.create(ds);
-        Map<Long, String> schoolNames = new HashMap<>();
-        jdbc.sql("SELECT id, name FROM dbo.schools").query((rs, n) -> {
-            schoolNames.put(rs.getLong("id"), rs.getString("name"));
-            return null;
-        }).list();
+        Map<Long, String> schoolNames = loadSchoolNames(jdbc);
 
         List<TodoItem> items = new ArrayList<>();
         List<String> skipped = new ArrayList<>();
         boolean hasReach = reach.hasOffice() || reach.hasTeaching();
         if (schoolYear > 0 && hasReach) {
             List<Finding> findings = new ArrayList<>(new BuiltInTodoRules(ds, reach, schoolYear, today, now).evaluate());
-            if (reach.hasOffice()) {
-                List<Long> schools = reach.officeDistrictWide()
+            PermissionScope countDayScope = reach.officeScope(BuiltInTodoRules.PERM_COUNT_DAY_WINDOW_RISK);
+            if (!countDayScope.isEmpty()) {
+                List<Long> schools = countDayScope.districtWide()
                         ? jdbc.sql("SELECT id FROM dbo.schools WHERE active = 1").query(Long.class).list()
-                        : List.copyOf(reach.officeSchoolIds());
+                        : List.copyOf(countDayScope.schoolIds());
                 try {
-                    findings.addAll(countDay.evaluate(ds, reach, schoolYear, today, schools));
-                } catch (RuntimeException e) {
+                    findings.addAll(countDay.evaluate(ds, tenant.slug(), reach, countDayScope, schoolYear, today,
+                            schools, clock));
+                } catch (RuntimeException | LinkageError | ServiceConfigurationError e) {
                     log.error("The Count Day To-Do could not run", e);
                     skipped.add(CountDayTodoRule.RULE.id());
                 }
@@ -118,14 +148,12 @@ public class TodoEngine {
             }
         }
         if (hasReach) {
-            for (SpiTodoRules.Counted c : spi.evaluate(tenant, userId, skipped)) {
-                var rule = c.rule();
-                items.add(new TodoItem(rule.id() + ":all", rule.id(), rule.title(), rule.description(),
-                        severity(rule.severity()), c.count(), null, null, "", false, null, true));
+            for (SpiTodoRules.Counted c : spi.evaluate(tenant, reach.userId(), today, clock, skipped)) {
+                items.add(toPluginItem(c, schoolYear));
             }
         }
 
-        Map<String, Instant> active = activeDismissals(jdbc, userId);
+        Map<String, Instant> active = activeDismissals(jdbc, reach.userId());
         List<TodoItem> visible = new ArrayList<>();
         int dismissed = 0;
         for (TodoItem item : items) {
@@ -148,15 +176,65 @@ public class TodoEngine {
     // ---- dismissals ------------------------------------------------------------------------------------------
 
     /**
-     * Hides or snoozes one of {@code userId}'s current items. The key must name an item the person has right now:
-     * a made-up key, or one for another person's or another school's item, is refused, and the school recorded is the
-     * item's own, never one sent by the browser.
+     * Hides or snoozes one of {@code userId}'s current items. Evaluates ONLY the single rule matching {@code todoKey}
+     * (never all rules and plugins). A made-up key, or one for another person's or another school's item, is refused,
+     * and the school recorded is the item's own, never one sent by the browser.
      *
      * @param snooze true to hide it for 24 hours; false to hide it until restored
      * @throws NoSuchElementException when the person has no such item
      */
     public void dismiss(DataSource ds, TenantDescriptor tenant, long userId, String todoKey, boolean snooze) {
-        TodoItem item = compute(ds, tenant, userId, true).items().stream()
+        Objects.requireNonNull(ds, "ds");
+        Objects.requireNonNull(tenant, "tenant");
+        requireKey(todoKey);
+        int colon = todoKey.indexOf(':');
+        if (colon <= 0) {
+            throw new NoSuchElementException("No such To-Do for this person");
+        }
+        String ruleId = todoKey.substring(0, colon);
+        HomeReach reach = reaches.reachOf(ds, userId);
+        boolean hasReach = reach.hasOffice() || reach.hasTeaching();
+        if (!hasReach) {
+            throw new NoSuchElementException("No such To-Do for this person");
+        }
+
+        LocalDate today = LocalDate.now(clock);
+        LocalTime now = LocalTime.now(clock);
+        long schoolYear = HomeSql.currentSchoolYear(ds);
+        JdbcClient jdbc = JdbcClient.create(ds);
+
+        List<TodoItem> candidates = new ArrayList<>();
+        if (BuiltInTodoRules.hasRule(ruleId)) {
+            if (schoolYear > 0) {
+                Map<Long, String> schoolNames = loadSchoolNames(jdbc);
+                for (Finding f : new BuiltInTodoRules(ds, reach, schoolYear, today, now).evaluateRule(ruleId)) {
+                    candidates.add(toItem(f, schoolNames));
+                }
+            }
+        } else if (CountDayTodoRule.RULE.id().equals(ruleId)) {
+            PermissionScope countDayScope = reach.officeScope(BuiltInTodoRules.PERM_COUNT_DAY_WINDOW_RISK);
+            if (schoolYear > 0 && !countDayScope.isEmpty()) {
+                List<Long> schools = countDayScope.districtWide()
+                        ? jdbc.sql("SELECT id FROM dbo.schools WHERE active = 1").query(Long.class).list()
+                        : List.copyOf(countDayScope.schoolIds());
+                Map<Long, String> schoolNames = loadSchoolNames(jdbc);
+                try {
+                    for (Finding f : countDay.evaluate(ds, tenant.slug(), reach, countDayScope, schoolYear, today,
+                            schools, clock)) {
+                        candidates.add(toItem(f, schoolNames));
+                    }
+                } catch (RuntimeException | LinkageError | ServiceConfigurationError e) {
+                    log.error("The Count Day To-Do could not run during dismiss validation", e);
+                }
+            }
+        } else if (spi.findRule(ruleId).isPresent()) {
+            spi.evaluateSingle(tenant, userId, today, clock, ruleId)
+                    .ifPresent(c -> candidates.add(toPluginItem(c, schoolYear)));
+        } else {
+            throw new NoSuchElementException("No such To-Do for this person");
+        }
+
+        TodoItem item = candidates.stream()
                 .filter(i -> i.key().equals(todoKey)).findFirst()
                 .orElseThrow(() -> new NoSuchElementException("No such To-Do for this person"));
         dismissTodo(ds, userId, item.schoolId(), todoKey, snooze ? clock.instant().plus(SNOOZE) : null);
@@ -197,6 +275,15 @@ public class TodoEngine {
         }
     }
 
+    private static Map<Long, String> loadSchoolNames(JdbcClient jdbc) {
+        Map<Long, String> schoolNames = new HashMap<>();
+        jdbc.sql("SELECT id, name FROM dbo.schools").query((rs, n) -> {
+            schoolNames.put(rs.getLong("id"), rs.getString("name"));
+            return null;
+        }).list();
+        return schoolNames;
+    }
+
     private static Map<String, Instant> activeDismissals(JdbcClient jdbc, long userId) {
         Map<String, Instant> active = new HashMap<>();
         jdbc.sql("""
@@ -213,10 +300,19 @@ public class TodoEngine {
 
     private static TodoItem toItem(Finding f, Map<Long, String> schoolNames) {
         String where = f.schoolId() != null ? schoolNames.getOrDefault(f.schoolId(), "School")
-                : "own".equals(f.scope()) ? "My classes" : "All schools";
+                : ("own".equals(f.scope()) || f.scope().endsWith(":own")) ? "My classes" : "All schools";
         String description = f.detail().isEmpty() ? f.rule().description() : f.rule().description() + " " + f.detail() + ".";
         return new TodoItem(f.rule().id() + ":" + f.scope() + f.keySuffix(), f.rule().id(), f.rule().title(), description,
-                f.severity(), f.count(), f.href(), f.schoolId(), where, false, null, false);
+                f.severity(), f.count(), f.href(), f.schoolId(), where, false, null, false, f.canSnooze());
+    }
+
+    private static TodoItem toPluginItem(SpiTodoRules.Counted c, long schoolYear) {
+        var rule = c.rule();
+        String key = schoolYear > 0
+                ? rule.id() + ":y" + schoolYear + ":all:c" + c.count()
+                : rule.id() + ":all:c" + c.count();
+        return new TodoItem(key, rule.id(), rule.title(), rule.description(),
+                severity(rule.severity()), c.count(), null, null, "", false, null, true, true);
     }
 
     private static TodoSeverity severity(org.hydrogen.spi.TodoRuleProvider.Severity severity) {

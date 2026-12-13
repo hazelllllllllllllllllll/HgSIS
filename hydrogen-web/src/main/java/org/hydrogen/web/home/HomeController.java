@@ -12,6 +12,8 @@ import org.hydrogen.core.role.HydrogenRole;
 import org.hydrogen.core.tenant.TenantContext;
 import org.hydrogen.core.tenant.TenantDescriptor;
 import org.hydrogen.db.tenancy.TenantPoolManager;
+import org.hydrogen.domain.home.HomeReach;
+import org.hydrogen.domain.home.HomeReachService;
 import org.hydrogen.domain.home.StaffTodayService;
 import org.hydrogen.domain.home.TeacherNowService;
 import org.hydrogen.domain.home.TodoEngine;
@@ -46,13 +48,15 @@ import org.springframework.web.servlet.view.RedirectView;
 public class HomeController {
 
     private final TenantPoolManager pools;
+    private final HomeReachService reaches;
     private final TeacherNowService teacherNow;
     private final StaffTodayService staffToday;
     private final TodoEngine todos;
 
-    public HomeController(TenantPoolManager pools, TeacherNowService teacherNow, StaffTodayService staffToday,
-            TodoEngine todos) {
+    public HomeController(TenantPoolManager pools, HomeReachService reaches, TeacherNowService teacherNow,
+            StaffTodayService staffToday, TodoEngine todos) {
         this.pools = pools;
+        this.reaches = reaches;
         this.teacherNow = teacherNow;
         this.staffToday = staffToday;
         this.todos = todos;
@@ -69,11 +73,14 @@ public class HomeController {
         long actor = actor(request);
         TenantDescriptor tenant = TenantContext.requireCurrent();
         DataSource ds = pools.primaryFor(tenant);
-        TodoResult result = todos.compute(ds, tenant, actor, showDismissed);
+        HomeReach reach = reaches.reachOf(ds, actor);
+        TodoResult result = todos.compute(ds, tenant, reach, showDismissed);
         var user = TemplateSecurity.currentUser();
         HomePage page = new HomePage(tenant.displayName(), PrivacyBlurFilter.isBlurred(request),
-                user == null ? "Welcome" : "Welcome, " + user.displayName(), teacherNow.forUser(ds, actor),
-                staffToday.forUser(ds, actor), result, showDismissed, noticeText(notice));
+                user == null ? "Welcome" : "Welcome, " + user.displayName(),
+                teacherNow.forReach(ds, reach),
+                staffToday.forReach(ds, reach),
+                result, showDismissed, noticeText(notice), todos.zone(), reach.hasPermission("students.menu"));
         Map<String, Object> model = new LinkedHashMap<>();
         model.put("page", page);
         return new ModelAndView("home/index", model);
