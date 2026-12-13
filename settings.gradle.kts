@@ -11,6 +11,7 @@ include(
     "hydrogen-hub",
     "hydrogen-reporting",
     "hydrogen-voice-twilio",
+    "hydrogen-ai-bedrock",
     "hydrogen-app",
     "hydrogen-installer",
 )
