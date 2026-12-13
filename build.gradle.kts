@@ -32,5 +32,10 @@ subprojects {
 
     tasks.withType<Test>().configureEach {
         useJUnitPlatform()
+        val colimaSocket = File(System.getProperty("user.home"), ".colima/default/docker.sock")
+        if (System.getenv("DOCKER_HOST") == null && colimaSocket.exists()) {
+            environment("DOCKER_HOST", "unix://${colimaSocket.absolutePath}")
+            environment("TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE", "/var/run/docker.sock")
+        }
     }
 }

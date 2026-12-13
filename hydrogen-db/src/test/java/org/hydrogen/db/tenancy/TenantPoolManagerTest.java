@@ -62,12 +62,20 @@ class TenantPoolManagerTest {
     }
 
     @Test
-    void singleTenantRegistryWithNoConfiguredHostnamesAnswersForAnyHost() {
-        TenantDescriptor only = new TenantDescriptor(
+    void singleTenantRegistryRequiresConfiguredHostnameUnlessExplicitlyAllowed() {
+        TenantDescriptor emptyHosts = new TenantDescriptor(
                 "district-a", "District A", Set.of(), jdbcUrl("district_a"), null,
                 SQL_SERVER.getUsername(), SQL_SERVER.getPassword(), null, null, TenantDescriptor.STATUS_ACTIVE);
 
-        assertThat(new SingleTenantRegistry(only).findByHost("sis.internal.example")).contains(only);
+        assertThatThrownBy(() -> new SingleTenantRegistry(emptyHosts))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThat(new SingleTenantRegistry(emptyHosts, true).findByHost("sis.internal.example")).contains(emptyHosts);
+
+        TenantDescriptor mixedCaseHost = new TenantDescriptor(
+                "district-a", "District A", Set.of("District-A.Test"), jdbcUrl("district_a"), null,
+                SQL_SERVER.getUsername(), SQL_SERVER.getPassword(), null, null, TenantDescriptor.STATUS_ACTIVE);
+        assertThat(new SingleTenantRegistry(mixedCaseHost).findByHost("district-a.test")).contains(mixedCaseHost);
+        assertThat(new SingleTenantRegistry(mixedCaseHost).findByHost("other.test")).isEmpty();
     }
 
     @Test

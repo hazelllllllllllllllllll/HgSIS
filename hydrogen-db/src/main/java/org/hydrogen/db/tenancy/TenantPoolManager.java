@@ -2,10 +2,12 @@ package org.hydrogen.db.tenancy;
 
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
-import com.github.benmanes.caffeine.cache.RemovalCause;
 import com.zaxxer.hikari.HikariConfig;
 import com.zaxxer.hikari.HikariDataSource;
+import com.zaxxer.hikari.HikariPoolMXBean;
+import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import javax.sql.DataSource;
@@ -77,11 +79,9 @@ public final class TenantPoolManager implements AutoCloseable {
                     + ") cannot hold even one district pool of " + perDistrictMaxPoolSize + " connections");
         }
         this.perDistrictMaxPoolSize = perDistrictMaxPoolSize;
-        this.maxPools = Math.max(1, maxTotalConnections / perDistrictMaxPoolSize);
+        this.maxPools = maxTotalConnections / perDistrictMaxPoolSize;
         this.pools = Caffeine.newBuilder()
                 .maximumSize(maxPools)
-                .executor(Runnable::run) // close removed pools on the removing thread, not later
-                .removalListener((PoolKey key, Entry entry, RemovalCause cause) -> closePool(key, entry, cause))
                 .build();
     }
 
@@ -117,22 +117,29 @@ public final class TenantPoolManager implements AutoCloseable {
 
     /** Closes the district's primary and replica pools, if open. The next request reopens them. */
     public void evict(String slug) {
+        List<HikariDataSource> toClose = new ArrayList<>(2);
         synchronized (lock) {
-            pools.invalidate(new PoolKey(slug, false));
-            pools.invalidate(new PoolKey(slug, true));
+            removeAndCollect(new PoolKey(slug, false), toClose);
+            removeAndCollect(new PoolKey(slug, true), toClose);
         }
+        closeAll(toClose, "evict");
     }
 
     /** Closes every pool. The manager cannot be used afterwards. */
     @Override
     public void close() {
+        List<HikariDataSource> toClose;
         synchronized (lock) {
             closed = true;
+            toClose = pools.asMap().values().stream().map(e -> e.pool).toList();
             pools.invalidateAll();
         }
+        closeAll(toClose, "close");
     }
 
     private HikariDataSource poolFor(PoolKey key, TenantDescriptor tenant, String jdbcUrl) {
+        List<HikariDataSource> toClose = new ArrayList<>();
+        HikariDataSource selected;
         synchronized (lock) {
             if (closed) {
                 throw new IllegalStateException("TenantPoolManager is closed");
@@ -141,23 +148,38 @@ public final class TenantPoolManager implements AutoCloseable {
             Entry entry = open.get(key);
             if (entry != null && !entry.opensTheSameDatabaseAs(jdbcUrl, tenant)) {
                 // The registry now points this district somewhere else; drop the outdated pool.
-                pools.invalidate(key);
+                removeAndCollect(key, toClose);
                 entry = null;
             }
             if (entry == null) {
                 while (open.size() >= maxPools) {
-                    PoolKey leastRecentlyUsed = open.entrySet().stream()
-                            .min(Comparator.comparingLong(e -> e.getValue().lastUsed))
+                    PoolKey victim = open.entrySet().stream()
+                            .min(Comparator.comparingInt((Map.Entry<PoolKey, Entry> e) -> activeConnections(e.getValue().pool))
+                                    .thenComparingLong(e -> e.getValue().lastUsed))
                             .orElseThrow()
                             .getKey();
-                    pools.invalidate(leastRecentlyUsed);
+                    removeAndCollect(victim, toClose);
                 }
                 entry = new Entry(open(key, tenant, jdbcUrl), jdbcUrl, tenant.username(), tenant.password());
                 pools.put(key, entry);
             }
             entry.lastUsed = ++useCounter;
-            return entry.pool;
+            selected = entry.pool;
         }
+        closeAll(toClose, "eviction");
+        return selected;
+    }
+
+    private void removeAndCollect(PoolKey key, List<HikariDataSource> toClose) {
+        Entry removed = pools.asMap().remove(key);
+        if (removed != null) {
+            toClose.add(removed.pool);
+        }
+    }
+
+    private static int activeConnections(HikariDataSource pool) {
+        HikariPoolMXBean bean = pool.getHikariPoolMXBean();
+        return bean == null ? 0 : bean.getActiveConnections();
     }
 
     private HikariDataSource open(PoolKey key, TenantDescriptor tenant, String jdbcUrl) {
@@ -167,15 +189,17 @@ public final class TenantPoolManager implements AutoCloseable {
         config.setUsername(tenant.username());
         config.setPassword(tenant.password());
         config.setMaximumPoolSize(perDistrictMaxPoolSize);
-        config.setMinimumIdle(Math.min(MINIMUM_IDLE, perDistrictMaxPoolSize));
+        config.setMinimumIdle(MINIMUM_IDLE);
         config.setIdleTimeout(IDLE_TIMEOUT_MS);
         config.setReadOnly(key.replica());
         config.setInitializationFailTimeout(-1); // do not connect while holding the lock
         return new HikariDataSource(config);
     }
 
-    private static void closePool(PoolKey key, Entry entry, RemovalCause cause) {
-        log.debug("Closing pool {} ({})", entry.pool.getPoolName(), cause);
-        entry.pool.close();
+    private static void closeAll(List<HikariDataSource> victims, String reason) {
+        for (HikariDataSource pool : victims) {
+            log.debug("Closing pool {} ({})", pool.getPoolName(), reason);
+            pool.close();
+        }
     }
 }
