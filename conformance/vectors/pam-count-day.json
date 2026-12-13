@@ -1,0 +1,749 @@
+{
+  "schema": "hydrogen.conformance.count-day/1",
+  "description": "Michigan PAM sections 1-5 Count Day audit: 10-instructional-day unexcused rule + prior-attendance check, 30-calendar-day excused window, per-class FTE proration for 6-12 period schools, daily K-5 schools, calendar overrides, half-day / A-B schedules, terms, section drops. Language-agnostic: any implementation fed `input` must produce `expected`.",
+  "oracle": "l24-sis app/services/attendance/count_day_audit.rb + test/services/attendance/count_day_audit_test.rb @ b065279 (2026-12-10)",
+  "conventions": {
+    "ids": "all ids are integers; ordering ties break on integer value",
+    "decimals": "decimals are JSON strings; compare numerically",
+    "dates": "ISO-8601 local dates; every collection in `input` is already scoped to ONE school year",
+    "expectedMatching": "objects match as a subset (every expected field must equal the actual field); arrays match exactly (same length, same order)",
+    "provenance": "`oracle-test:<name>` = values asserted by that Ruby test; `derived` = hand-traced from count_day_audit.rb (no Ruby assertion exists); `ported-from-oracle-test` cases restate that test's scenario as raw data"
+  },
+  "fixtures": {
+    "attendanceCodes": [
+      {"code": "P", "category": "present", "countsAsPresent": true},
+      {"code": "T", "category": "tardy", "countsAsPresent": true},
+      {"code": "A", "category": "unexcused_absent", "countsAsPresent": false},
+      {"code": "E", "category": "excused_absent", "countsAsPresent": false},
+      {"code": "V", "category": "virtual_present", "countsAsPresent": true}
+    ]
+  },
+  "cases": [
+    {
+      "id": "CD-01",
+      "name": "6-12 period school: 10-day window, prior attendance, 30-day excused return, unmarked, prorated FTE",
+      "provenance": "oracle-test:test_pam_period_count_day_handles_holidays_prior_attendance_and_prorated_fte",
+      "input": {
+        "countDay": "2026-10-07",
+        "asOf": "2026-11-15",
+        "schools": [{"id": 10, "attendanceMode": "period"}],
+        "bellSchedules": [{"id": 20, "schoolId": 10, "defaultSchedule": true}],
+        "periods": [
+          {"id": 201, "bellScheduleId": 20, "code": "P1", "startsAt": "08:00", "attendancePeriod": true},
+          {"id": 202, "bellScheduleId": 20, "code": "P2", "startsAt": "09:00", "attendancePeriod": true},
+          {"id": 203, "bellScheduleId": 20, "code": "P3", "startsAt": "10:00", "attendancePeriod": true},
+          {"id": 204, "bellScheduleId": 20, "code": "P4", "startsAt": "11:00", "attendancePeriod": true},
+          {"id": 205, "bellScheduleId": 20, "code": "P5", "startsAt": "12:00", "attendancePeriod": true},
+          {"id": 206, "bellScheduleId": 20, "code": "LUNCH", "startsAt": "11:51", "attendancePeriod": false}
+        ],
+        "calendarDays": [
+          {"schoolId": null, "date": "2026-10-07", "dayType": "count_day"},
+          {"schoolId": 10, "date": "2026-10-12", "dayType": "pd_day"}
+        ],
+        "enrollments": [
+          {"id": 1001, "studentId": 1, "schoolId": 10, "fte": "1.00", "firstName": "Alice", "lastName": "Adams"},
+          {"id": 1002, "studentId": 2, "schoolId": 10, "fte": "1.00", "firstName": "Bob", "lastName": "Baker"},
+          {"id": 1003, "studentId": 3, "schoolId": 10, "fte": "1.00", "firstName": "Cara", "lastName": "Clark"},
+          {"id": 1004, "studentId": 4, "schoolId": 10, "fte": "1.00", "firstName": "Dan", "lastName": "Davis"},
+          {"id": 1005, "studentId": 5, "schoolId": 10, "fte": "1.00", "firstName": "Eve", "lastName": "Evans"}
+        ],
+        "sections": [
+          {"id": 101, "schoolId": 10, "meetings": [{"periodId": 201, "dayPattern": "MTWRF"}]},
+          {"id": 102, "schoolId": 10, "meetings": [{"periodId": 202, "dayPattern": "MTWRF"}]},
+          {"id": 103, "schoolId": 10, "meetings": [{"periodId": 203, "dayPattern": "MTWRF"}]},
+          {"id": 104, "schoolId": 10, "meetings": [{"periodId": 204, "dayPattern": "MTWRF"}]},
+          {"id": 105, "schoolId": 10, "meetings": [{"periodId": 205, "dayPattern": "MTWRF"}]},
+          {"id": 106, "schoolId": 10, "meetings": [{"periodId": 206, "dayPattern": "MTWRF"}]}
+        ],
+        "sectionEnrollments": [
+          {"studentId": 1, "sectionId": 101, "state": "active"}, {"studentId": 1, "sectionId": 102, "state": "active"},
+          {"studentId": 1, "sectionId": 103, "state": "active"}, {"studentId": 1, "sectionId": 104, "state": "active"},
+          {"studentId": 1, "sectionId": 105, "state": "active"}, {"studentId": 1, "sectionId": 106, "state": "active"},
+          {"studentId": 2, "sectionId": 101, "state": "active"}, {"studentId": 2, "sectionId": 102, "state": "active"},
+          {"studentId": 2, "sectionId": 103, "state": "active"}, {"studentId": 2, "sectionId": 104, "state": "active"},
+          {"studentId": 2, "sectionId": 105, "state": "active"}, {"studentId": 2, "sectionId": 106, "state": "active"},
+          {"studentId": 3, "sectionId": 101, "state": "active"}, {"studentId": 3, "sectionId": 102, "state": "active"},
+          {"studentId": 3, "sectionId": 103, "state": "active"}, {"studentId": 3, "sectionId": 104, "state": "active"},
+          {"studentId": 3, "sectionId": 105, "state": "active"}, {"studentId": 3, "sectionId": 106, "state": "active"},
+          {"studentId": 4, "sectionId": 101, "state": "active"}, {"studentId": 4, "sectionId": 102, "state": "active"},
+          {"studentId": 4, "sectionId": 103, "state": "active"}, {"studentId": 4, "sectionId": 104, "state": "active"},
+          {"studentId": 4, "sectionId": 105, "state": "active"}, {"studentId": 4, "sectionId": 106, "state": "active"},
+          {"studentId": 5, "sectionId": 101, "state": "active"}, {"studentId": 5, "sectionId": 102, "state": "active"},
+          {"studentId": 5, "sectionId": 103, "state": "active"}, {"studentId": 5, "sectionId": 104, "state": "active"},
+          {"studentId": 5, "sectionId": 105, "state": "active"}, {"studentId": 5, "sectionId": 106, "state": "active"}
+        ],
+        "attendanceCodes": "$fixture:attendanceCodes",
+        "attendanceRecords": [
+          {"studentId": 1, "schoolId": 10, "date": "2026-10-07", "sectionId": 101, "periodId": 201, "code": "P"},
+          {"studentId": 1, "schoolId": 10, "date": "2026-10-07", "sectionId": 102, "periodId": 202, "code": "P"},
+          {"studentId": 1, "schoolId": 10, "date": "2026-10-07", "sectionId": 103, "periodId": 203, "code": "P"},
+          {"studentId": 1, "schoolId": 10, "date": "2026-10-07", "sectionId": 104, "periodId": 204, "code": "P"},
+          {"studentId": 1, "schoolId": 10, "date": "2026-10-07", "sectionId": 105, "periodId": 205, "code": "A"},
+          {"studentId": 1, "schoolId": 10, "date": "2026-10-05", "sectionId": 105, "periodId": 205, "code": "P"},
+          {"studentId": 1, "schoolId": 10, "date": "2026-10-22", "sectionId": 105, "periodId": 205, "code": "T"},
+          {"studentId": 2, "schoolId": 10, "date": "2026-10-07", "sectionId": 101, "periodId": 201, "code": "P"},
+          {"studentId": 2, "schoolId": 10, "date": "2026-10-07", "sectionId": 102, "periodId": 202, "code": "P"},
+          {"studentId": 2, "schoolId": 10, "date": "2026-10-07", "sectionId": 103, "periodId": 203, "code": "P"},
+          {"studentId": 2, "schoolId": 10, "date": "2026-10-07", "sectionId": 104, "periodId": 204, "code": "P"},
+          {"studentId": 2, "schoolId": 10, "date": "2026-10-07", "sectionId": 105, "periodId": 205, "code": "A"},
+          {"studentId": 2, "schoolId": 10, "date": "2026-10-05", "sectionId": 105, "periodId": 205, "code": "P"},
+          {"studentId": 2, "schoolId": 10, "date": "2026-10-23", "sectionId": 105, "periodId": 205, "code": "P"},
+          {"studentId": 3, "schoolId": 10, "date": "2026-10-07", "sectionId": 101, "periodId": 201, "code": "P"},
+          {"studentId": 3, "schoolId": 10, "date": "2026-10-07", "sectionId": 102, "periodId": 202, "code": "P"},
+          {"studentId": 3, "schoolId": 10, "date": "2026-10-07", "sectionId": 103, "periodId": 203, "code": "P"},
+          {"studentId": 3, "schoolId": 10, "date": "2026-10-07", "sectionId": 104, "periodId": 204, "code": "P"},
+          {"studentId": 3, "schoolId": 10, "date": "2026-10-07", "sectionId": 105, "periodId": 205, "code": "A"},
+          {"studentId": 3, "schoolId": 10, "date": "2026-10-22", "sectionId": 105, "periodId": 205, "code": "P"},
+          {"studentId": 4, "schoolId": 10, "date": "2026-10-07", "sectionId": 101, "periodId": 201, "code": "E"},
+          {"studentId": 4, "schoolId": 10, "date": "2026-10-07", "sectionId": 102, "periodId": 202, "code": "E"},
+          {"studentId": 4, "schoolId": 10, "date": "2026-10-07", "sectionId": 103, "periodId": 203, "code": "E"},
+          {"studentId": 4, "schoolId": 10, "date": "2026-10-07", "sectionId": 104, "periodId": 204, "code": "E"},
+          {"studentId": 4, "schoolId": 10, "date": "2026-10-07", "sectionId": 105, "periodId": 205, "code": "E"},
+          {"studentId": 4, "schoolId": 10, "date": "2026-11-05", "sectionId": 101, "periodId": 201, "code": "P"},
+          {"studentId": 4, "schoolId": 10, "date": "2026-11-05", "sectionId": 102, "periodId": 202, "code": "P"},
+          {"studentId": 4, "schoolId": 10, "date": "2026-11-05", "sectionId": 103, "periodId": 203, "code": "P"},
+          {"studentId": 4, "schoolId": 10, "date": "2026-11-05", "sectionId": 104, "periodId": 204, "code": "P"},
+          {"studentId": 4, "schoolId": 10, "date": "2026-11-05", "sectionId": 105, "periodId": 205, "code": "P"}
+        ]
+      },
+      "expected": {
+        "countDay": "2026-10-07",
+        "summary": {"totalStudents": 5, "countedFull": 2, "inWindow": 0, "needsPriorAttendance": 1, "unmarked": 1, "partialFte": 1, "notCounted": 0, "enrolledFte": "5.00", "countableFte": "3.60"},
+        "rows": [
+          {"studentId": 1, "enrollmentId": 1001, "status": "counted_full", "enrolledFte": "1.00", "countableFte": "1.00", "totalClasses": 5, "countedClasses": 5, "tenDayDeadline": "2026-10-22", "thirtyDayDeadline": "2026-11-06",
+           "missedClasses": [{"sectionId": 105, "periodCode": "P5", "code": "A", "excused": false, "priorAttended": true, "status": "returned", "deadline": "2026-10-22", "returnedOn": "2026-10-22"}]},
+          {"studentId": 2, "enrollmentId": 1002, "status": "partial_fte", "enrolledFte": "1.00", "countableFte": "0.80", "totalClasses": 5, "countedClasses": 4, "tenDayDeadline": "2026-10-22", "thirtyDayDeadline": "2026-11-06",
+           "missedClasses": [{"sectionId": 105, "periodCode": "P5", "code": "A", "excused": false, "priorAttended": true, "status": "missed", "deadline": "2026-10-22", "returnedOn": null}]},
+          {"studentId": 3, "enrollmentId": 1003, "status": "needs_prior_attendance", "enrolledFte": "1.00", "countableFte": "0.80", "totalClasses": 5, "countedClasses": 4, "tenDayDeadline": "2026-10-22", "thirtyDayDeadline": "2026-11-06",
+           "missedClasses": [{"sectionId": 105, "periodCode": "P5", "code": "A", "excused": false, "priorAttended": false, "status": "needs_prior_attendance", "deadline": "2026-10-22", "returnedOn": null}]},
+          {"studentId": 4, "enrollmentId": 1004, "status": "counted_full", "enrolledFte": "1.00", "countableFte": "1.00", "totalClasses": 5, "countedClasses": 5, "tenDayDeadline": "2026-10-22", "thirtyDayDeadline": "2026-11-06",
+           "missedClasses": [
+             {"sectionId": 101, "periodCode": "P1", "code": "E", "excused": true, "priorAttended": false, "status": "returned", "deadline": "2026-11-06", "returnedOn": "2026-11-05"},
+             {"sectionId": 102, "periodCode": "P2", "code": "E", "excused": true, "priorAttended": false, "status": "returned", "deadline": "2026-11-06", "returnedOn": "2026-11-05"},
+             {"sectionId": 103, "periodCode": "P3", "code": "E", "excused": true, "priorAttended": false, "status": "returned", "deadline": "2026-11-06", "returnedOn": "2026-11-05"},
+             {"sectionId": 104, "periodCode": "P4", "code": "E", "excused": true, "priorAttended": false, "status": "returned", "deadline": "2026-11-06", "returnedOn": "2026-11-05"},
+             {"sectionId": 105, "periodCode": "P5", "code": "E", "excused": true, "priorAttended": false, "status": "returned", "deadline": "2026-11-06", "returnedOn": "2026-11-05"}]},
+          {"studentId": 5, "enrollmentId": 1005, "status": "unmarked", "enrolledFte": "1.00", "countableFte": "0.00", "totalClasses": 5, "countedClasses": 0, "tenDayDeadline": "2026-10-22", "thirtyDayDeadline": "2026-11-06",
+           "missedClasses": [
+             {"sectionId": 101, "periodCode": "P1", "code": null, "excused": false, "priorAttended": false, "status": "unmarked", "deadline": null, "returnedOn": null},
+             {"sectionId": 102, "periodCode": "P2", "code": null, "excused": false, "priorAttended": false, "status": "unmarked", "deadline": null, "returnedOn": null},
+             {"sectionId": 103, "periodCode": "P3", "code": null, "excused": false, "priorAttended": false, "status": "unmarked", "deadline": null, "returnedOn": null},
+             {"sectionId": 104, "periodCode": "P4", "code": null, "excused": false, "priorAttended": false, "status": "unmarked", "deadline": null, "returnedOn": null},
+             {"sectionId": 105, "periodCode": "P5", "code": null, "excused": false, "priorAttended": false, "status": "unmarked", "deadline": null, "returnedOn": null}]}
+        ]
+      }
+    },
+    {
+      "id": "CD-02a",
+      "name": "K-5 daily school, mid-window (as of Oct 15): in_window for both the 10-day and the 30-day cases",
+      "provenance": "oracle-test:K-5 daily school evaluates present, excused 30-day return/miss, unexcused prior check, unmarked, and in_window (asserts unexcused_prior_in_window, excused_missed, unexcused_no_prior); other rows derived",
+      "input": {
+        "countDay": "2026-10-07",
+        "asOf": "2026-10-15",
+        "schools": [{"id": 11, "attendanceMode": "daily"}],
+        "calendarDays": [
+          {"schoolId": null, "date": "2026-10-07", "dayType": "count_day"},
+          {"schoolId": 11, "date": "2026-10-09", "dayType": "holiday"},
+          {"schoolId": 11, "date": "2026-10-12", "dayType": "snow_day"}
+        ],
+        "enrollments": [
+          {"id": 2101, "studentId": 21, "schoolId": 11, "fte": "1.00", "firstName": "Pat", "lastName": "Alder"},
+          {"id": 2102, "studentId": 22, "schoolId": 11, "fte": "1.00", "firstName": "Quinn", "lastName": "Birch"},
+          {"id": 2103, "studentId": 23, "schoolId": 11, "fte": "1.00", "firstName": "Remy", "lastName": "Cedar"},
+          {"id": 2104, "studentId": 24, "schoolId": 11, "fte": "1.00", "firstName": "Sam", "lastName": "Dogwood"},
+          {"id": 2105, "studentId": 25, "schoolId": 11, "fte": "1.00", "firstName": "Tess", "lastName": "Elm"},
+          {"id": 2106, "studentId": 26, "schoolId": 11, "fte": "1.00", "firstName": "Uri", "lastName": "Fir"}
+        ],
+        "attendanceCodes": "$fixture:attendanceCodes",
+        "attendanceRecords": [
+          {"studentId": 21, "schoolId": 11, "date": "2026-10-07", "code": "P"},
+          {"studentId": 22, "schoolId": 11, "date": "2026-10-07", "code": "E"},
+          {"studentId": 22, "schoolId": 11, "date": "2026-11-06", "code": "P"},
+          {"studentId": 23, "schoolId": 11, "date": "2026-10-07", "code": "E"},
+          {"studentId": 23, "schoolId": 11, "date": "2026-11-07", "code": "P"},
+          {"studentId": 24, "schoolId": 11, "date": "2026-10-07", "code": "A"},
+          {"studentId": 25, "schoolId": 11, "date": "2026-10-02", "code": "P"},
+          {"studentId": 25, "schoolId": 11, "date": "2026-10-07", "code": "A"}
+        ]
+      },
+      "expected": {
+        "countDay": "2026-10-07",
+        "summary": {"totalStudents": 6, "countedFull": 2, "inWindow": 2, "needsPriorAttendance": 1, "unmarked": 1, "partialFte": 0, "notCounted": 0, "enrolledFte": "6.00", "countableFte": "2.00"},
+        "rows": [
+          {"studentId": 21, "status": "counted_full", "countableFte": "1.00", "totalClasses": 1, "countedClasses": 1, "tenDayDeadline": "2026-10-23", "thirtyDayDeadline": "2026-11-06", "missedClasses": []},
+          {"studentId": 22, "status": "counted_full", "countableFte": "1.00", "totalClasses": 1, "countedClasses": 1, "tenDayDeadline": "2026-10-23", "thirtyDayDeadline": "2026-11-06",
+           "missedClasses": [{"sectionId": null, "periodCode": null, "code": "E", "excused": true, "priorAttended": false, "status": "returned", "deadline": "2026-11-06", "returnedOn": "2026-11-06"}]},
+          {"studentId": 23, "status": "in_window", "countableFte": "0.00", "totalClasses": 1, "countedClasses": 0, "tenDayDeadline": "2026-10-23", "thirtyDayDeadline": "2026-11-06",
+           "missedClasses": [{"sectionId": null, "periodCode": null, "code": "E", "excused": true, "priorAttended": false, "status": "in_window", "deadline": "2026-11-06", "returnedOn": null}]},
+          {"studentId": 24, "status": "needs_prior_attendance", "countableFte": "0.00", "totalClasses": 1, "countedClasses": 0, "tenDayDeadline": "2026-10-23", "thirtyDayDeadline": "2026-11-06",
+           "missedClasses": [{"sectionId": null, "periodCode": null, "code": "A", "excused": false, "priorAttended": false, "status": "needs_prior_attendance", "deadline": "2026-10-23", "returnedOn": null}]},
+          {"studentId": 25, "status": "in_window", "countableFte": "0.00", "totalClasses": 1, "countedClasses": 0, "tenDayDeadline": "2026-10-23", "thirtyDayDeadline": "2026-11-06",
+           "missedClasses": [{"sectionId": null, "periodCode": null, "code": "A", "excused": false, "priorAttended": true, "status": "in_window", "deadline": "2026-10-23", "returnedOn": null}]},
+          {"studentId": 26, "status": "unmarked", "countableFte": "0.00", "totalClasses": 1, "countedClasses": 0, "tenDayDeadline": "2026-10-23", "thirtyDayDeadline": "2026-11-06",
+           "missedClasses": [{"sectionId": null, "periodCode": null, "code": null, "excused": false, "priorAttended": false, "status": "unmarked", "deadline": null, "returnedOn": null}]}
+        ]
+      }
+    },
+    {
+      "id": "CD-02b",
+      "name": "K-5 daily school after both windows elapse (as of Nov 10): day-30 return counts, day-31 return does not",
+      "provenance": "oracle-test:K-5 daily school evaluates present, excused 30-day return/miss, unexcused prior check, unmarked, and in_window (final report assertions)",
+      "inputFrom": "CD-02a",
+      "inputPatch": {"asOf": "2026-11-10"},
+      "expected": {
+        "countDay": "2026-10-07",
+        "summary": {"totalStudents": 6, "countedFull": 2, "inWindow": 0, "needsPriorAttendance": 1, "unmarked": 1, "partialFte": 0, "notCounted": 2, "enrolledFte": "6.00", "countableFte": "2.00"},
+        "rows": [
+          {"studentId": 21, "status": "counted_full", "countableFte": "1.00", "missedClasses": []},
+          {"studentId": 22, "status": "counted_full", "countableFte": "1.00",
+           "missedClasses": [{"status": "returned", "returnedOn": "2026-11-06"}]},
+          {"studentId": 23, "status": "not_counted", "countableFte": "0.00",
+           "missedClasses": [{"code": "E", "excused": true, "status": "missed", "deadline": "2026-11-06", "returnedOn": null}]},
+          {"studentId": 24, "status": "needs_prior_attendance", "countableFte": "0.00"},
+          {"studentId": 25, "status": "not_counted", "countableFte": "0.00",
+           "missedClasses": [{"code": "A", "excused": false, "priorAttended": true, "status": "missed", "deadline": "2026-10-23", "returnedOn": null}]},
+          {"studentId": 26, "status": "unmarked", "countableFte": "0.00"}
+        ]
+      }
+    },
+    {
+      "id": "CD-02c",
+      "name": "K-5 student with only a DailyAttendance row (no attendance record) and half FTE, scoped by studentIds",
+      "provenance": "oracle-test:K-5 daily school ... (direct_daily scoped report)",
+      "input": {
+        "countDay": "2026-10-07",
+        "asOf": "2026-11-10",
+        "schools": [{"id": 11, "attendanceMode": "daily"}],
+        "calendarDays": [
+          {"schoolId": 11, "date": "2026-10-09", "dayType": "holiday"},
+          {"schoolId": 11, "date": "2026-10-12", "dayType": "snow_day"}
+        ],
+        "enrollments": [
+          {"id": 2107, "studentId": 27, "schoolId": 11, "fte": "0.50", "firstName": "Val", "lastName": "Gum"},
+          {"id": 2108, "studentId": 28, "schoolId": 11, "fte": "1.00", "firstName": "Wes", "lastName": "Hazel"}
+        ],
+        "attendanceCodes": "$fixture:attendanceCodes",
+        "dailyAttendances": [
+          {"studentId": 27, "schoolId": 11, "date": "2026-10-07", "status": "present", "excused": false},
+          {"studentId": 28, "schoolId": 11, "date": "2026-10-07", "status": "present", "excused": false}
+        ],
+        "studentIds": [27]
+      },
+      "expected": {
+        "countDay": "2026-10-07",
+        "summary": {"totalStudents": 1, "countedFull": 1, "inWindow": 0, "needsPriorAttendance": 0, "unmarked": 0, "partialFte": 0, "notCounted": 0, "enrolledFte": "0.50", "countableFte": "0.50"},
+        "rows": [{"studentId": 27, "status": "counted_full", "enrolledFte": "0.50", "countableFte": "0.50", "totalClasses": 1, "countedClasses": 1, "missedClasses": []}]
+      }
+    },
+    {
+      "id": "CD-03a",
+      "name": "Half-day + A/B rotation + terms + period-code mapping + cross-section isolation + caseload scoping",
+      "provenance": "oracle-test:supports student_ids caseload scoping, half-day/AB/term schedules, clerk period-code matching, and cross-section isolation",
+      "input": {
+        "countDay": "2026-10-07",
+        "asOf": "2026-11-15",
+        "schools": [{"id": 10, "attendanceMode": "period"}],
+        "bellSchedules": [
+          {"id": 20, "schoolId": 10, "defaultSchedule": true},
+          {"id": 21, "schoolId": 10, "defaultSchedule": false}
+        ],
+        "periods": [
+          {"id": 201, "bellScheduleId": 20, "code": "P1", "startsAt": "08:00", "attendancePeriod": true},
+          {"id": 202, "bellScheduleId": 20, "code": "P2", "startsAt": "09:00", "attendancePeriod": true},
+          {"id": 203, "bellScheduleId": 20, "code": "P3", "startsAt": "10:00", "attendancePeriod": true},
+          {"id": 204, "bellScheduleId": 20, "code": "P4", "startsAt": "11:00", "attendancePeriod": true},
+          {"id": 205, "bellScheduleId": 20, "code": "P5", "startsAt": "12:00", "attendancePeriod": true},
+          {"id": 206, "bellScheduleId": 20, "code": "LUNCH", "startsAt": "11:51", "attendancePeriod": false},
+          {"id": 211, "bellScheduleId": 21, "code": "P1", "startsAt": "08:00", "attendancePeriod": true},
+          {"id": 212, "bellScheduleId": 21, "code": "P2", "startsAt": "08:35", "attendancePeriod": true},
+          {"id": 214, "bellScheduleId": 21, "code": "P4", "startsAt": "09:10", "attendancePeriod": true}
+        ],
+        "calendarDays": [
+          {"schoolId": 10, "date": "2026-10-07", "dayType": "half_day", "rotation": "A", "bellScheduleId": 21},
+          {"schoolId": 10, "date": "2026-10-15", "dayType": "half_day", "rotation": "A", "bellScheduleId": 21}
+        ],
+        "enrollments": [
+          {"id": 3101, "studentId": 31, "schoolId": 10, "fte": "0.80", "firstName": "Sia", "lastName": "One"},
+          {"id": 3102, "studentId": 32, "schoolId": 10, "fte": "1.00", "firstName": "Tom", "lastName": "Two"},
+          {"id": 3103, "studentId": 33, "schoolId": 10, "fte": "1.00", "entryDate": "2026-10-10", "firstName": "Una", "lastName": "Three"},
+          {"id": 3104, "studentId": 34, "schoolId": 10, "fte": "1.00", "exitDate": "2026-10-06", "firstName": "Vic", "lastName": "Four"}
+        ],
+        "sections": [
+          {"id": 301, "schoolId": 10, "terms": [{"startsOn": "2026-08-31", "endsOn": "2027-01-22"}], "meetings": [{"periodId": 201, "dayPattern": "A"}]},
+          {"id": 302, "schoolId": 10, "terms": [{"startsOn": "2026-08-31", "endsOn": "2027-01-22"}], "meetings": [{"periodId": 201, "dayPattern": "B"}]},
+          {"id": 303, "schoolId": 10, "terms": [{"startsOn": "2026-08-31", "endsOn": "2027-01-22"}], "meetings": [{"periodId": 202, "dayPattern": "MTWRF"}]},
+          {"id": 304, "schoolId": 10, "meetings": [{"periodId": 203, "dayPattern": "MTWRF"}]},
+          {"id": 305, "schoolId": 10, "terms": [{"startsOn": "2027-01-25", "endsOn": "2027-06-11"}], "meetings": [{"periodId": 204, "dayPattern": "MTWRF"}]},
+          {"id": 306, "schoolId": 10, "terms": [{"startsOn": "2026-08-31", "endsOn": "2027-01-22"}], "meetings": []}
+        ],
+        "sectionEnrollments": [
+          {"studentId": 31, "sectionId": 301, "state": "active"}, {"studentId": 31, "sectionId": 302, "state": "active"},
+          {"studentId": 31, "sectionId": 303, "state": "active"}, {"studentId": 31, "sectionId": 304, "state": "active"},
+          {"studentId": 31, "sectionId": 305, "state": "active"}, {"studentId": 32, "sectionId": 306, "state": "active"}
+        ],
+        "attendanceCodes": "$fixture:attendanceCodes",
+        "attendanceRecords": [
+          {"studentId": 31, "schoolId": 10, "date": "2026-10-05", "sectionId": 302, "periodId": 201, "code": "P"},
+          {"studentId": 31, "schoolId": 10, "date": "2026-10-07", "sectionId": 301, "periodId": 211, "code": "A"},
+          {"studentId": 31, "schoolId": 10, "date": "2026-10-05", "sectionId": null, "periodId": 202, "code": "P"},
+          {"studentId": 31, "schoolId": 10, "date": "2026-10-07", "sectionId": null, "periodId": 212, "code": "A"},
+          {"studentId": 31, "schoolId": 10, "date": "2026-10-15", "sectionId": null, "periodId": 212, "code": "V"},
+          {"studentId": 32, "schoolId": 10, "date": "2026-10-07", "sectionId": 306, "periodId": 201, "code": "P"}
+        ],
+        "studentIds": [31, 33, 34]
+      },
+      "expected": {
+        "countDay": "2026-10-07",
+        "summary": {"totalStudents": 1, "countedFull": 0, "inWindow": 0, "needsPriorAttendance": 1, "unmarked": 0, "partialFte": 0, "notCounted": 0, "enrolledFte": "0.80", "countableFte": "0.40"},
+        "rows": [
+          {"studentId": 31, "enrollmentId": 3101, "status": "needs_prior_attendance", "enrolledFte": "0.80", "countableFte": "0.40", "totalClasses": 2, "countedClasses": 1, "tenDayDeadline": "2026-10-21", "thirtyDayDeadline": "2026-11-06",
+           "missedClasses": [
+             {"sectionId": 301, "periodCode": "P1", "code": "A", "excused": false, "priorAttended": false, "status": "needs_prior_attendance", "deadline": "2026-10-21", "returnedOn": null},
+             {"sectionId": 303, "periodCode": "P2", "code": "A", "excused": false, "priorAttended": true, "status": "returned", "deadline": "2026-10-21", "returnedOn": "2026-10-15"}]}
+        ]
+      }
+    },
+    {
+      "id": "CD-03b",
+      "name": "Empty caseload (studentIds = []) yields an empty report, not everyone",
+      "provenance": "oracle-test:supports student_ids caseload scoping ... (empty_report assertions)",
+      "inputFrom": "CD-03a",
+      "inputPatch": {"studentIds": []},
+      "expected": {
+        "countDay": "2026-10-07",
+        "summary": {"totalStudents": 0, "countedFull": 0, "inWindow": 0, "needsPriorAttendance": 0, "unmarked": 0, "partialFte": 0, "notCounted": 0, "enrolledFte": "0.00", "countableFte": "0.00"},
+        "rows": []
+      }
+    },
+    {
+      "id": "CD-03c",
+      "name": "Section with no meetings counts as one class (term-covered independent study) and matches its section-keyed mark",
+      "provenance": "oracle-test:supports student_ids caseload scoping ... (fallback_report assertions)",
+      "inputFrom": "CD-03a",
+      "inputPatch": {"studentIds": [32]},
+      "expected": {
+        "summary": {"totalStudents": 1, "countedFull": 1},
+        "rows": [{"studentId": 32, "status": "counted_full", "enrolledFte": "1.00", "countableFte": "1.00", "totalClasses": 1, "countedClasses": 1, "tenDayDeadline": "2026-10-21", "missedClasses": []}]
+      }
+    },
+    {
+      "id": "CD-04a",
+      "name": "Mixed per-class statuses (in_window > needs_prior_attendance > unmarked), school calendar overrides, make-up Saturday, section drop boundaries; mid-window",
+      "provenance": "oracle-test:mixed class status priority, school calendar overrides, instructional weekends, and section drop boundaries (asserts deadlines, mixed_in_window, mixed_prior); all_missed / mixed_unmarked / elem / summary rows derived",
+      "input": {
+        "countDay": "2026-10-07",
+        "asOf": "2026-10-14",
+        "schools": [{"id": 10, "attendanceMode": "period"}, {"id": 11, "attendanceMode": "daily"}],
+        "bellSchedules": [{"id": 20, "schoolId": 10, "defaultSchedule": true}],
+        "periods": [
+          {"id": 201, "bellScheduleId": 20, "code": "P1", "startsAt": "08:00", "attendancePeriod": true},
+          {"id": 202, "bellScheduleId": 20, "code": "P2", "startsAt": "09:00", "attendancePeriod": true},
+          {"id": 203, "bellScheduleId": 20, "code": "P3", "startsAt": "10:00", "attendancePeriod": true},
+          {"id": 204, "bellScheduleId": 20, "code": "P4", "startsAt": "11:00", "attendancePeriod": true},
+          {"id": 205, "bellScheduleId": 20, "code": "P5", "startsAt": "12:00", "attendancePeriod": true}
+        ],
+        "calendarDays": [
+          {"schoolId": null, "date": "2026-10-12", "dayType": "holiday"},
+          {"schoolId": 10, "date": "2026-10-12", "dayType": "instructional"},
+          {"schoolId": 10, "date": "2026-10-10", "dayType": "instructional"}
+        ],
+        "enrollments": [
+          {"id": 4101, "studentId": 41, "schoolId": 10, "fte": "1.00", "firstName": "Ann", "lastName": "Able"},
+          {"id": 4102, "studentId": 42, "schoolId": 10, "fte": "1.00", "firstName": "Ben", "lastName": "Baker"},
+          {"id": 4103, "studentId": 43, "schoolId": 10, "fte": "1.00", "firstName": "Cy", "lastName": "Cole"},
+          {"id": 4104, "studentId": 44, "schoolId": 10, "fte": "1.00", "firstName": "Di", "lastName": "Dunn"},
+          {"id": 4105, "studentId": 45, "schoolId": 11, "fte": "1.00", "firstName": "Ed", "lastName": "Evans"}
+        ],
+        "sections": [
+          {"id": 401, "schoolId": 10, "meetings": [{"periodId": 201, "dayPattern": "MTWRF"}]},
+          {"id": 402, "schoolId": 10, "meetings": [{"periodId": 202, "dayPattern": "MTWRF"}]},
+          {"id": 403, "schoolId": 10, "meetings": [{"periodId": 203, "dayPattern": "MTWRF"}]},
+          {"id": 404, "schoolId": 10, "meetings": [{"periodId": 204, "dayPattern": "MTWRF"}]},
+          {"id": 405, "schoolId": 10, "meetings": [{"periodId": 205, "dayPattern": "MTWRF"}]},
+          {"id": 406, "schoolId": 10, "meetings": [{"periodId": 201, "dayPattern": "MTWRF"}]}
+        ],
+        "sectionEnrollments": [
+          {"studentId": 41, "sectionId": 401, "state": "active"}, {"studentId": 41, "sectionId": 402, "state": "active"},
+          {"studentId": 41, "sectionId": 403, "state": "active"}, {"studentId": 41, "sectionId": 404, "state": "active"},
+          {"studentId": 41, "sectionId": 405, "state": "dropped", "endsOn": "2026-10-09", "endedOn": "2026-10-09"},
+          {"studentId": 41, "sectionId": 406, "state": "dropped", "endsOn": "2026-10-06", "endedOn": "2026-10-06"},
+          {"studentId": 42, "sectionId": 401, "state": "active"}, {"studentId": 42, "sectionId": 402, "state": "active"},
+          {"studentId": 42, "sectionId": 403, "state": "active"}, {"studentId": 42, "sectionId": 404, "state": "active"},
+          {"studentId": 42, "sectionId": 405, "state": "active"},
+          {"studentId": 43, "sectionId": 401, "state": "active"}, {"studentId": 43, "sectionId": 402, "state": "active"},
+          {"studentId": 43, "sectionId": 403, "state": "active"}, {"studentId": 43, "sectionId": 404, "state": "active"},
+          {"studentId": 43, "sectionId": 405, "state": "active"},
+          {"studentId": 44, "sectionId": 401, "state": "active"}, {"studentId": 44, "sectionId": 402, "state": "active"},
+          {"studentId": 44, "sectionId": 403, "state": "active"}, {"studentId": 44, "sectionId": 404, "state": "active"},
+          {"studentId": 44, "sectionId": 405, "state": "active"}
+        ],
+        "attendanceCodes": "$fixture:attendanceCodes",
+        "attendanceRecords": [
+          {"studentId": 41, "schoolId": 10, "date": "2026-10-07", "sectionId": 401, "periodId": 201, "code": "E"},
+          {"studentId": 41, "schoolId": 10, "date": "2026-10-07", "sectionId": 402, "periodId": 202, "code": "E"},
+          {"studentId": 41, "schoolId": 10, "date": "2026-10-07", "sectionId": 403, "periodId": 203, "code": "E"},
+          {"studentId": 41, "schoolId": 10, "date": "2026-10-07", "sectionId": 404, "periodId": 204, "code": "E"},
+          {"studentId": 41, "schoolId": 10, "date": "2026-10-07", "sectionId": 405, "periodId": 205, "code": "E"},
+          {"studentId": 42, "schoolId": 10, "date": "2026-10-05", "sectionId": 401, "periodId": 201, "code": "P"},
+          {"studentId": 42, "schoolId": 10, "date": "2026-10-07", "sectionId": 401, "periodId": 201, "code": "A"},
+          {"studentId": 42, "schoolId": 10, "date": "2026-10-07", "sectionId": 402, "periodId": 202, "code": "A"},
+          {"studentId": 42, "schoolId": 10, "date": "2026-10-07", "sectionId": 404, "periodId": 204, "code": "P"},
+          {"studentId": 42, "schoolId": 10, "date": "2026-10-07", "sectionId": 405, "periodId": 205, "code": "P"},
+          {"studentId": 43, "schoolId": 10, "date": "2026-10-07", "sectionId": 401, "periodId": 201, "code": "A"},
+          {"studentId": 43, "schoolId": 10, "date": "2026-10-07", "sectionId": 403, "periodId": 203, "code": "P"},
+          {"studentId": 43, "schoolId": 10, "date": "2026-10-07", "sectionId": 404, "periodId": 204, "code": "P"},
+          {"studentId": 43, "schoolId": 10, "date": "2026-10-07", "sectionId": 405, "periodId": 205, "code": "P"},
+          {"studentId": 44, "schoolId": 10, "date": "2026-10-07", "sectionId": 402, "periodId": 202, "code": "E"},
+          {"studentId": 44, "schoolId": 10, "date": "2026-10-07", "sectionId": 403, "periodId": 203, "code": "P"},
+          {"studentId": 44, "schoolId": 10, "date": "2026-10-07", "sectionId": 404, "periodId": 204, "code": "P"},
+          {"studentId": 44, "schoolId": 10, "date": "2026-10-07", "sectionId": 405, "periodId": 205, "code": "P"},
+          {"studentId": 45, "schoolId": 11, "date": "2026-10-07", "code": "P"}
+        ]
+      },
+      "expected": {
+        "countDay": "2026-10-07",
+        "summary": {"totalStudents": 5, "countedFull": 1, "inWindow": 3, "needsPriorAttendance": 1, "unmarked": 0, "partialFte": 0, "notCounted": 0, "enrolledFte": "5.00", "countableFte": "2.60"},
+        "rows": [
+          {"studentId": 41, "status": "in_window", "countableFte": "0.00", "totalClasses": 5, "countedClasses": 0, "tenDayDeadline": "2026-10-20", "thirtyDayDeadline": "2026-11-06",
+           "missedClasses": [
+             {"sectionId": 401, "periodCode": "P1", "code": "E", "excused": true, "priorAttended": false, "status": "in_window", "deadline": "2026-11-06", "returnedOn": null},
+             {"sectionId": 402, "periodCode": "P2", "code": "E", "excused": true, "priorAttended": false, "status": "in_window", "deadline": "2026-11-06", "returnedOn": null},
+             {"sectionId": 403, "periodCode": "P3", "code": "E", "excused": true, "priorAttended": false, "status": "in_window", "deadline": "2026-11-06", "returnedOn": null},
+             {"sectionId": 404, "periodCode": "P4", "code": "E", "excused": true, "priorAttended": false, "status": "in_window", "deadline": "2026-11-06", "returnedOn": null},
+             {"sectionId": 405, "periodCode": "P5", "code": "E", "excused": true, "priorAttended": false, "status": "in_window", "deadline": "2026-11-06", "returnedOn": null}]},
+          {"studentId": 42, "status": "in_window", "countableFte": "0.40", "totalClasses": 5, "countedClasses": 2, "tenDayDeadline": "2026-10-20", "thirtyDayDeadline": "2026-11-06",
+           "missedClasses": [
+             {"sectionId": 401, "periodCode": "P1", "code": "A", "excused": false, "priorAttended": true, "status": "in_window", "deadline": "2026-10-20", "returnedOn": null},
+             {"sectionId": 402, "periodCode": "P2", "code": "A", "excused": false, "priorAttended": false, "status": "needs_prior_attendance", "deadline": "2026-10-20", "returnedOn": null},
+             {"sectionId": 403, "periodCode": "P3", "code": null, "excused": false, "priorAttended": false, "status": "unmarked", "deadline": null, "returnedOn": null}]},
+          {"studentId": 43, "status": "needs_prior_attendance", "countableFte": "0.60", "totalClasses": 5, "countedClasses": 3,
+           "missedClasses": [
+             {"sectionId": 401, "periodCode": "P1", "code": "A", "excused": false, "priorAttended": false, "status": "needs_prior_attendance", "deadline": "2026-10-20", "returnedOn": null},
+             {"sectionId": 402, "periodCode": "P2", "code": null, "excused": false, "priorAttended": false, "status": "unmarked", "deadline": null, "returnedOn": null}]},
+          {"studentId": 44, "status": "in_window", "countableFte": "0.60", "totalClasses": 5, "countedClasses": 3,
+           "missedClasses": [
+             {"sectionId": 401, "periodCode": "P1", "code": null, "excused": false, "priorAttended": false, "status": "unmarked", "deadline": null, "returnedOn": null},
+             {"sectionId": 402, "periodCode": "P2", "code": "E", "excused": true, "priorAttended": false, "status": "in_window", "deadline": "2026-11-06", "returnedOn": null}]},
+          {"studentId": 45, "status": "counted_full", "countableFte": "1.00", "totalClasses": 1, "countedClasses": 1, "tenDayDeadline": "2026-10-22", "thirtyDayDeadline": "2026-11-06", "missedClasses": []}
+        ]
+      }
+    },
+    {
+      "id": "CD-04b",
+      "name": "Same mixed data, late (Nov 15), high school only: windows elapsed so the per-class priority changes",
+      "provenance": "oracle-test:mixed class status priority ... (late_report asserts all_missed not_counted 0.00, mixed_unmarked unmarked 0.60); remaining rows derived",
+      "inputFrom": "CD-04a",
+      "inputPatch": {"asOf": "2026-11-15", "schools": [{"id": 10, "attendanceMode": "period"}]},
+      "expected": {
+        "summary": {"totalStudents": 4, "countedFull": 0, "inWindow": 0, "needsPriorAttendance": 2, "unmarked": 1, "partialFte": 0, "notCounted": 1, "enrolledFte": "4.00", "countableFte": "1.60"},
+        "rows": [
+          {"studentId": 41, "status": "not_counted", "countableFte": "0.00", "totalClasses": 5, "countedClasses": 0,
+           "missedClasses": [{"status": "missed", "deadline": "2026-11-06"}, {"status": "missed"}, {"status": "missed"}, {"status": "missed"}, {"status": "missed"}]},
+          {"studentId": 42, "status": "needs_prior_attendance", "countableFte": "0.40",
+           "missedClasses": [{"periodCode": "P1", "status": "missed", "deadline": "2026-10-20"}, {"periodCode": "P2", "status": "needs_prior_attendance"}, {"periodCode": "P3", "status": "unmarked"}]},
+          {"studentId": 43, "status": "needs_prior_attendance", "countableFte": "0.60"},
+          {"studentId": 44, "status": "unmarked", "countableFte": "0.60",
+           "missedClasses": [{"periodCode": "P1", "status": "unmarked"}, {"periodCode": "P2", "code": "E", "status": "missed", "deadline": "2026-11-06"}]}
+        ]
+      }
+    },
+    {
+      "id": "CD-05",
+      "name": "Rows sort case-insensitively by surname (not by id); half-day maps only periods that exist on the half-day bell schedule",
+      "provenance": "oracle-test:sorts rows case-insensitively by surname and memoizes per-section schedule resolution under Half Day/AB",
+      "input": {
+        "countDay": "2026-10-07",
+        "asOf": "2026-10-14",
+        "schools": [{"id": 10, "attendanceMode": "period"}],
+        "bellSchedules": [
+          {"id": 20, "schoolId": 10, "defaultSchedule": true},
+          {"id": 21, "schoolId": 10, "defaultSchedule": false}
+        ],
+        "periods": [
+          {"id": 201, "bellScheduleId": 20, "code": "P1", "startsAt": "08:00", "attendancePeriod": true},
+          {"id": 202, "bellScheduleId": 20, "code": "P2", "startsAt": "09:00", "attendancePeriod": true},
+          {"id": 205, "bellScheduleId": 20, "code": "P5", "startsAt": "12:00", "attendancePeriod": true},
+          {"id": 211, "bellScheduleId": 21, "code": "P1", "startsAt": "08:00", "attendancePeriod": true},
+          {"id": 212, "bellScheduleId": 21, "code": "P2", "startsAt": "08:35", "attendancePeriod": true}
+        ],
+        "calendarDays": [{"schoolId": 10, "date": "2026-10-07", "dayType": "half_day", "rotation": "A", "bellScheduleId": 21}],
+        "enrollments": [
+          {"id": 5101, "studentId": 51, "schoolId": 10, "fte": "1.00", "firstName": "Bob", "lastName": "Baker"},
+          {"id": 5102, "studentId": 52, "schoolId": 10, "fte": "1.00", "firstName": "alice", "lastName": "adams"}
+        ],
+        "sections": [
+          {"id": 501, "schoolId": 10, "meetings": [{"periodId": 201, "dayPattern": "A"}]},
+          {"id": 502, "schoolId": 10, "meetings": [{"periodId": 202, "dayPattern": "B"}]},
+          {"id": 503, "schoolId": 10, "meetings": [{"periodId": 205, "dayPattern": "MTWRF"}]}
+        ],
+        "sectionEnrollments": [
+          {"studentId": 51, "sectionId": 501, "state": "active"}, {"studentId": 51, "sectionId": 502, "state": "active"}, {"studentId": 51, "sectionId": 503, "state": "active"},
+          {"studentId": 52, "sectionId": 501, "state": "active"}, {"studentId": 52, "sectionId": 502, "state": "active"}, {"studentId": 52, "sectionId": 503, "state": "active"}
+        ],
+        "attendanceCodes": "$fixture:attendanceCodes",
+        "attendanceRecords": [
+          {"studentId": 51, "schoolId": 10, "date": "2026-10-07", "sectionId": 501, "periodId": 211, "code": "P"},
+          {"studentId": 52, "schoolId": 10, "date": "2026-10-07", "sectionId": 501, "periodId": 211, "code": "P"}
+        ]
+      },
+      "expected": {
+        "rows": [
+          {"studentId": 52, "status": "counted_full", "totalClasses": 1, "countedClasses": 1},
+          {"studentId": 51, "status": "counted_full", "totalClasses": 1, "countedClasses": 1}
+        ]
+      }
+    },
+    {
+      "id": "CD-06",
+      "name": "Non-instructional Count Day (pd_day): a period school has zero scheduled classes (not_counted); a daily school is still evaluated",
+      "provenance": "derived: count_day_audit.rb scheduled_classes_for (@instructional_on_count_day) and evaluate_daily_student (no instructional check)",
+      "input": {
+        "countDay": "2026-10-07",
+        "asOf": "2026-10-07",
+        "schools": [{"id": 10, "attendanceMode": "period"}, {"id": 11, "attendanceMode": "daily"}],
+        "bellSchedules": [{"id": 20, "schoolId": 10, "defaultSchedule": true}],
+        "periods": [{"id": 201, "bellScheduleId": 20, "code": "P1", "startsAt": "08:00", "attendancePeriod": true}],
+        "calendarDays": [{"schoolId": null, "date": "2026-10-07", "dayType": "pd_day"}],
+        "enrollments": [
+          {"id": 6101, "studentId": 61, "schoolId": 10, "fte": "1.00", "firstName": "Pia", "lastName": "Ash"},
+          {"id": 6102, "studentId": 62, "schoolId": 11, "fte": "1.00", "firstName": "Quin", "lastName": "Bay"}
+        ],
+        "sections": [{"id": 601, "schoolId": 10, "meetings": [{"periodId": 201, "dayPattern": "MTWRF"}]}],
+        "sectionEnrollments": [{"studentId": 61, "sectionId": 601, "state": "active"}],
+        "attendanceCodes": "$fixture:attendanceCodes",
+        "attendanceRecords": [
+          {"studentId": 61, "schoolId": 10, "date": "2026-10-07", "sectionId": 601, "periodId": 201, "code": "P"},
+          {"studentId": 62, "schoolId": 11, "date": "2026-10-07", "code": "P"}
+        ]
+      },
+      "expected": {
+        "summary": {"totalStudents": 2, "countedFull": 1, "inWindow": 0, "needsPriorAttendance": 0, "unmarked": 0, "partialFte": 0, "notCounted": 1, "enrolledFte": "2.00", "countableFte": "1.00"},
+        "rows": [
+          {"studentId": 61, "status": "not_counted", "countableFte": "0.00", "totalClasses": 0, "countedClasses": 0, "missedClasses": [], "tenDayDeadline": "2026-10-21"},
+          {"studentId": 62, "status": "counted_full", "countableFte": "1.00", "totalClasses": 1, "countedClasses": 1, "missedClasses": []}
+        ]
+      }
+    },
+    {
+      "id": "CD-07",
+      "name": "FTE rounding is HALF_UP to 2 decimals; enrollment active on Count Day is inclusive of entry and exit dates",
+      "provenance": "derived: count_day_audit.rb load_enrollments (entry_date <= count_day <= exit_date), build_row (enrolled_fte.round(2); ((fte*counted)/total).round(2))",
+      "input": {
+        "countDay": "2026-10-07",
+        "asOf": "2026-11-15",
+        "schools": [{"id": 10, "attendanceMode": "period"}, {"id": 11, "attendanceMode": "daily"}],
+        "bellSchedules": [{"id": 20, "schoolId": 10, "defaultSchedule": true}],
+        "periods": [
+          {"id": 201, "bellScheduleId": 20, "code": "P1", "startsAt": "08:00", "attendancePeriod": true},
+          {"id": 202, "bellScheduleId": 20, "code": "P2", "startsAt": "09:00", "attendancePeriod": true},
+          {"id": 203, "bellScheduleId": 20, "code": "P3", "startsAt": "10:00", "attendancePeriod": true}
+        ],
+        "enrollments": [
+          {"id": 7101, "studentId": 71, "schoolId": 10, "fte": "0.50", "firstName": "Ola", "lastName": "Aspen"},
+          {"id": 7102, "studentId": 72, "schoolId": 11, "fte": "1.00", "entryDate": "2026-10-07", "firstName": "Pru", "lastName": "Bark"},
+          {"id": 7103, "studentId": 73, "schoolId": 11, "fte": "1.00", "exitDate": "2026-10-07", "firstName": "Quo", "lastName": "Cork"},
+          {"id": 7104, "studentId": 74, "schoolId": 11, "fte": "1.00", "entryDate": "2026-10-08", "firstName": "Rae", "lastName": "Dawn"},
+          {"id": 7105, "studentId": 75, "schoolId": 11, "fte": "1.00", "exitDate": "2026-10-06", "firstName": "Sol", "lastName": "Eve"},
+          {"id": 7106, "studentId": 76, "schoolId": 11, "fte": "0.505", "firstName": "Tia", "lastName": "Fern"}
+        ],
+        "sections": [
+          {"id": 701, "schoolId": 10, "meetings": [{"periodId": 201, "dayPattern": "MTWRF"}]},
+          {"id": 702, "schoolId": 10, "meetings": [{"periodId": 202, "dayPattern": "MTWRF"}]},
+          {"id": 703, "schoolId": 10, "meetings": [{"periodId": 203, "dayPattern": "MTWRF"}]}
+        ],
+        "sectionEnrollments": [
+          {"studentId": 71, "sectionId": 701, "state": "active"}, {"studentId": 71, "sectionId": 702, "state": "active"}, {"studentId": 71, "sectionId": 703, "state": "active"}
+        ],
+        "attendanceCodes": "$fixture:attendanceCodes",
+        "attendanceRecords": [
+          {"studentId": 71, "schoolId": 10, "date": "2026-10-07", "sectionId": 701, "periodId": 201, "code": "P"},
+          {"studentId": 71, "schoolId": 10, "date": "2026-10-05", "sectionId": 702, "periodId": 202, "code": "P"},
+          {"studentId": 71, "schoolId": 10, "date": "2026-10-07", "sectionId": 702, "periodId": 202, "code": "A"},
+          {"studentId": 71, "schoolId": 10, "date": "2026-10-07", "sectionId": 703, "periodId": 203, "code": "E"},
+          {"studentId": 72, "schoolId": 11, "date": "2026-10-07", "code": "P"},
+          {"studentId": 73, "schoolId": 11, "date": "2026-10-07", "code": "P"},
+          {"studentId": 74, "schoolId": 11, "date": "2026-10-07", "code": "P"},
+          {"studentId": 75, "schoolId": 11, "date": "2026-10-07", "code": "P"},
+          {"studentId": 76, "schoolId": 11, "date": "2026-10-07", "code": "P"}
+        ]
+      },
+      "expected": {
+        "summary": {"totalStudents": 4, "countedFull": 3, "inWindow": 0, "needsPriorAttendance": 0, "unmarked": 0, "partialFte": 1, "notCounted": 0, "enrolledFte": "3.01", "countableFte": "2.68"},
+        "rows": [
+          {"studentId": 71, "status": "partial_fte", "enrolledFte": "0.50", "countableFte": "0.17", "totalClasses": 3, "countedClasses": 1, "tenDayDeadline": "2026-10-21", "thirtyDayDeadline": "2026-11-06",
+           "missedClasses": [
+             {"sectionId": 702, "periodCode": "P2", "code": "A", "excused": false, "priorAttended": true, "status": "missed", "deadline": "2026-10-21", "returnedOn": null},
+             {"sectionId": 703, "periodCode": "P3", "code": "E", "excused": true, "priorAttended": false, "status": "missed", "deadline": "2026-11-06", "returnedOn": null}]},
+          {"studentId": 72, "status": "counted_full", "enrolledFte": "1.00", "countableFte": "1.00"},
+          {"studentId": 73, "status": "counted_full", "enrolledFte": "1.00", "countableFte": "1.00"},
+          {"studentId": 76, "status": "counted_full", "enrolledFte": "0.51", "countableFte": "0.51"}
+        ]
+      }
+    },
+    {
+      "id": "CD-08",
+      "name": "Daily school driven only by DailyAttendance rows (absent/excused/half_day/unmarked, daily prior attendance and daily return)",
+      "provenance": "derived: count_day_audit.rb preload_daily_attendances + classify_daily_count_day",
+      "input": {
+        "countDay": "2026-10-07",
+        "asOf": "2026-10-12",
+        "schools": [{"id": 11, "attendanceMode": "daily"}],
+        "enrollments": [
+          {"id": 8101, "studentId": 81, "schoolId": 11, "fte": "1.00", "firstName": "A", "lastName": "Able"},
+          {"id": 8102, "studentId": 82, "schoolId": 11, "fte": "1.00", "firstName": "B", "lastName": "Bell"},
+          {"id": 8103, "studentId": 83, "schoolId": 11, "fte": "1.00", "firstName": "C", "lastName": "Cart"},
+          {"id": 8104, "studentId": 84, "schoolId": 11, "fte": "1.00", "firstName": "D", "lastName": "Dyer"},
+          {"id": 8105, "studentId": 85, "schoolId": 11, "fte": "1.00", "firstName": "E", "lastName": "Eden"},
+          {"id": 8106, "studentId": 86, "schoolId": 11, "fte": "1.00", "firstName": "F", "lastName": "Finn"}
+        ],
+        "attendanceCodes": "$fixture:attendanceCodes",
+        "dailyAttendances": [
+          {"studentId": 81, "schoolId": 11, "date": "2026-10-07", "status": "absent", "excused": true},
+          {"studentId": 82, "schoolId": 11, "date": "2026-10-07", "status": "half_day", "excused": false},
+          {"studentId": 83, "schoolId": 11, "date": "2026-10-07", "status": "unmarked", "excused": false},
+          {"studentId": 84, "schoolId": 11, "date": "2026-10-05", "status": "present", "excused": false},
+          {"studentId": 84, "schoolId": 11, "date": "2026-10-07", "status": "absent", "excused": false},
+          {"studentId": 84, "schoolId": 11, "date": "2026-10-16", "status": "present", "excused": false},
+          {"studentId": 85, "schoolId": 11, "date": "2026-10-07", "status": "absent", "excused": false},
+          {"studentId": 86, "schoolId": 11, "date": "2026-10-07", "status": "absent", "excused": true},
+          {"studentId": 86, "schoolId": 11, "date": "2026-11-05", "status": "present", "excused": false}
+        ]
+      },
+      "expected": {
+        "summary": {"totalStudents": 6, "countedFull": 3, "inWindow": 1, "needsPriorAttendance": 1, "unmarked": 1, "partialFte": 0, "notCounted": 0, "enrolledFte": "6.00", "countableFte": "3.00"},
+        "rows": [
+          {"studentId": 81, "status": "in_window", "countableFte": "0.00", "tenDayDeadline": "2026-10-21", "thirtyDayDeadline": "2026-11-06",
+           "missedClasses": [{"sectionId": null, "periodCode": null, "code": "E", "excused": true, "priorAttended": false, "status": "in_window", "deadline": "2026-11-06", "returnedOn": null}]},
+          {"studentId": 82, "status": "counted_full", "countableFte": "1.00", "missedClasses": []},
+          {"studentId": 83, "status": "unmarked", "countableFte": "0.00",
+           "missedClasses": [{"sectionId": null, "periodCode": null, "code": null, "excused": false, "priorAttended": false, "status": "unmarked", "deadline": null, "returnedOn": null}]},
+          {"studentId": 84, "status": "counted_full", "countableFte": "1.00",
+           "missedClasses": [{"sectionId": null, "periodCode": null, "code": "A", "excused": false, "priorAttended": true, "status": "returned", "deadline": "2026-10-21", "returnedOn": "2026-10-16"}]},
+          {"studentId": 85, "status": "needs_prior_attendance", "countableFte": "0.00",
+           "missedClasses": [{"sectionId": null, "periodCode": null, "code": "A", "excused": false, "priorAttended": false, "status": "needs_prior_attendance", "deadline": "2026-10-21", "returnedOn": null}]},
+          {"studentId": 86, "status": "counted_full", "countableFte": "1.00",
+           "missedClasses": [{"sectionId": null, "periodCode": null, "code": "E", "excused": true, "priorAttended": false, "status": "returned", "deadline": "2026-11-06", "returnedOn": "2026-11-05"}]}
+        ]
+      }
+    },
+    {
+      "id": "CD-09",
+      "name": "Section / section-enrollment eligibility on Count Day: ended sections, future start, dropped with and without an end, duplicate meetings dedup",
+      "provenance": "derived: count_day_audit.rb preload_section_enrollments WHERE clauses + resolved_classes_for_section dedup",
+      "input": {
+        "countDay": "2026-10-07",
+        "asOf": "2026-10-07",
+        "schools": [{"id": 10, "attendanceMode": "period"}],
+        "bellSchedules": [{"id": 20, "schoolId": 10, "defaultSchedule": true}],
+        "periods": [
+          {"id": 201, "bellScheduleId": 20, "code": "P1", "startsAt": "08:00", "attendancePeriod": true},
+          {"id": 202, "bellScheduleId": 20, "code": "P2", "startsAt": "09:00", "attendancePeriod": true},
+          {"id": 203, "bellScheduleId": 20, "code": "P3", "startsAt": "10:00", "attendancePeriod": true},
+          {"id": 204, "bellScheduleId": 20, "code": "P4", "startsAt": "11:00", "attendancePeriod": true}
+        ],
+        "enrollments": [{"id": 9101, "studentId": 91, "schoolId": 10, "fte": "1.00", "firstName": "Zed", "lastName": "Zane"}],
+        "sections": [
+          {"id": 901, "schoolId": 10, "meetings": [{"periodId": 201, "dayPattern": "MTWRF"}, {"periodId": 201, "dayPattern": "W"}]},
+          {"id": 902, "schoolId": 10, "endedOn": "2026-10-06", "meetings": [{"periodId": 202, "dayPattern": "MTWRF"}]},
+          {"id": 903, "schoolId": 10, "endedOn": "2026-10-07", "meetings": [{"periodId": 202, "dayPattern": "MTWRF"}]},
+          {"id": 904, "schoolId": 10, "meetings": [{"periodId": 204, "dayPattern": "MTWRF"}]},
+          {"id": 905, "schoolId": 10, "meetings": [{"periodId": 204, "dayPattern": "MTWRF"}]},
+          {"id": 906, "schoolId": 10, "meetings": [{"periodId": 203, "dayPattern": "MTWRF"}]},
+          {"id": 907, "schoolId": 10, "meetings": [{"periodId": 204, "dayPattern": "MTWRF"}]}
+        ],
+        "sectionEnrollments": [
+          {"studentId": 91, "sectionId": 901, "state": "active"},
+          {"studentId": 91, "sectionId": 902, "state": "active"},
+          {"studentId": 91, "sectionId": 903, "state": "active"},
+          {"studentId": 91, "sectionId": 904, "state": "active", "startsOn": "2026-10-08"},
+          {"studentId": 91, "sectionId": 905, "state": "dropped"},
+          {"studentId": 91, "sectionId": 906, "state": "dropped", "endsOn": "2026-10-10"},
+          {"studentId": 91, "sectionId": 907, "state": "active", "endedOn": "2026-10-06"}
+        ],
+        "attendanceCodes": "$fixture:attendanceCodes",
+        "attendanceRecords": [
+          {"studentId": 91, "schoolId": 10, "date": "2026-10-07", "sectionId": 901, "periodId": 201, "code": "P"},
+          {"studentId": 91, "schoolId": 10, "date": "2026-10-07", "sectionId": 903, "periodId": 202, "code": "P"},
+          {"studentId": 91, "schoolId": 10, "date": "2026-10-07", "sectionId": 906, "periodId": 203, "code": "P"}
+        ]
+      },
+      "expected": {
+        "rows": [{"studentId": 91, "status": "counted_full", "countableFte": "1.00", "totalClasses": 3, "countedClasses": 3, "missedClasses": []}]
+      }
+    },
+    {
+      "id": "CD-10",
+      "name": "Concurrent enrollments at two schools (the closest the oracle has to shared-time) produce two independent rows",
+      "provenance": "derived: count_day_audit.rb keys attendance and sections by [student_id, school_id]; there is no nonpublic / shared-time special case in the oracle",
+      "input": {
+        "countDay": "2026-10-07",
+        "asOf": "2026-10-07",
+        "schools": [{"id": 10, "attendanceMode": "period"}, {"id": 11, "attendanceMode": "daily"}],
+        "bellSchedules": [{"id": 20, "schoolId": 10, "defaultSchedule": true}],
+        "periods": [{"id": 201, "bellScheduleId": 20, "code": "P1", "startsAt": "08:00", "attendancePeriod": true}],
+        "enrollments": [
+          {"id": 10101, "studentId": 101, "schoolId": 10, "fte": "0.60", "firstName": "Sha", "lastName": "Red"},
+          {"id": 10102, "studentId": 101, "schoolId": 11, "fte": "0.40", "firstName": "Sha", "lastName": "Red"}
+        ],
+        "sections": [{"id": 1001, "schoolId": 10, "meetings": [{"periodId": 201, "dayPattern": "MTWRF"}]}],
+        "sectionEnrollments": [{"studentId": 101, "sectionId": 1001, "state": "active"}],
+        "attendanceCodes": "$fixture:attendanceCodes",
+        "attendanceRecords": [
+          {"studentId": 101, "schoolId": 10, "date": "2026-10-07", "sectionId": 1001, "periodId": 201, "code": "P"},
+          {"studentId": 101, "schoolId": 11, "date": "2026-10-07", "code": "A"}
+        ]
+      },
+      "expected": {
+        "summary": {"totalStudents": 2, "countedFull": 1, "inWindow": 0, "needsPriorAttendance": 1, "unmarked": 0, "partialFte": 0, "notCounted": 0, "enrolledFte": "1.00", "countableFte": "0.60"},
+        "rows": [
+          {"studentId": 101, "schoolId": 10, "enrollmentId": 10101, "status": "counted_full", "enrolledFte": "0.60", "countableFte": "0.60"},
+          {"studentId": 101, "schoolId": 11, "enrollmentId": 10102, "status": "needs_prior_attendance", "enrolledFte": "0.40", "countableFte": "0.00"}
+        ]
+      }
+    },
+    {
+      "id": "CD-11",
+      "name": "Bell schedule edge cases: no flagged attendance periods means every period counts; a school with no bell schedule has no scheduled classes",
+      "provenance": "derived: count_day_audit.rb preload_period_schedules (flagged.any? ? flagged : periods) and compute_resolved_classes_for_section (active_schedule nil)",
+      "input": {
+        "countDay": "2026-10-07",
+        "asOf": "2026-10-07",
+        "schools": [{"id": 12, "attendanceMode": "period"}, {"id": 13, "attendanceMode": "period"}],
+        "bellSchedules": [
+          {"id": 22, "schoolId": 12, "defaultSchedule": true},
+          {"id": 23, "schoolId": 14, "defaultSchedule": true}
+        ],
+        "periods": [
+          {"id": 221, "bellScheduleId": 22, "code": "P1", "startsAt": "08:00", "attendancePeriod": false},
+          {"id": 222, "bellScheduleId": 22, "code": "LUNCH", "startsAt": "12:00", "attendancePeriod": false},
+          {"id": 231, "bellScheduleId": 23, "code": "P1", "startsAt": "08:00", "attendancePeriod": true}
+        ],
+        "enrollments": [
+          {"id": 11101, "studentId": 111, "schoolId": 12, "fte": "1.00", "firstName": "Gil", "lastName": "Ash"},
+          {"id": 11102, "studentId": 112, "schoolId": 13, "fte": "1.00", "firstName": "Hal", "lastName": "Bay"}
+        ],
+        "sections": [
+          {"id": 1101, "schoolId": 12, "meetings": [{"periodId": 221, "dayPattern": "MTWRF"}]},
+          {"id": 1102, "schoolId": 12, "meetings": [{"periodId": 222, "dayPattern": "MTWRF"}]},
+          {"id": 1301, "schoolId": 13, "meetings": [{"periodId": 231, "dayPattern": "MTWRF"}]}
+        ],
+        "sectionEnrollments": [
+          {"studentId": 111, "sectionId": 1101, "state": "active"}, {"studentId": 111, "sectionId": 1102, "state": "active"},
+          {"studentId": 112, "sectionId": 1301, "state": "active"}
+        ],
+        "attendanceCodes": "$fixture:attendanceCodes",
+        "attendanceRecords": [
+          {"studentId": 111, "schoolId": 12, "date": "2026-10-07", "sectionId": 1101, "periodId": 221, "code": "P"},
+          {"studentId": 111, "schoolId": 12, "date": "2026-10-07", "sectionId": 1102, "periodId": 222, "code": "P"},
+          {"studentId": 112, "schoolId": 13, "date": "2026-10-07", "sectionId": 1301, "periodId": 231, "code": "P"}
+        ]
+      },
+      "expected": {
+        "rows": [
+          {"studentId": 111, "status": "counted_full", "countableFte": "1.00", "totalClasses": 2, "countedClasses": 2},
+          {"studentId": 112, "status": "not_counted", "countableFte": "0.00", "totalClasses": 0, "countedClasses": 0, "missedClasses": []}
+        ]
+      }
+    }
+  ]
+}

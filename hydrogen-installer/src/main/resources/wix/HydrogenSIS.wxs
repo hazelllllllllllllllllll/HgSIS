@@ -1,0 +1,215 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Hydrogen SIS Windows installer, WiX Toolset v4.
+
+  Built by `gradlew.bat :hydrogen-installer:buildMsi`, which passes:
+    ProductVersion  numeric version, e.g. 0.1.0
+    PayloadDir      build\installer\payload (runtime\, app\hydrogen-app.jar, bin\<AuthDllName>, HydrogenSisService.exe)
+    ResourcesDir    hydrogen-installer\src\main\resources
+    AuthDllName     mssql-jdbc_auth-<driver version>.x64.dll, matching the driver inside hydrogen-app.jar
+  and compiles this file together with the generated Runtime.wxs (ComponentGroup RuntimeComponents).
+
+  Layout:
+    C:\Program Files\HydrogenSIS\   binaries; replaced as a whole by every major upgrade
+    C:\ProgramData\HydrogenSIS\     config\, logs\, plugins\, storage\ and setup-token.txt; never removed,
+                                    and closed to everyone but Administrators and SYSTEM
+
+  Public properties (msiexec NAME=value): ROLES, PORT and CONFIG_FILE, nothing else. Windows Installer
+  writes every property to its log in plain text, so no property may ever carry a password, key or token.
+-->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
+     xmlns:util="http://wixtoolset.org/schemas/v4/wxs/util">
+
+  <Package Name="Hydrogen SIS"
+           Manufacturer="Hydrogen SIS"
+           Version="$(var.ProductVersion)"
+           UpgradeCode="6E1B7F0A-3C52-4C8D-9A47-2F5D0B8E61C3"
+           Scope="perMachine"
+           InstallerVersion="500"
+           Compressed="yes">
+
+    <!-- The old version is removed before the new one is installed. Permanent components (ProgramData)
+         survive the removal, and NeverOverwrite keeps the operator's application.yml. -->
+    <MajorUpgrade DowngradeErrorMessage="A newer version of Hydrogen SIS is already installed. Uninstall it first if you really mean to go back." />
+    <MediaTemplate EmbedCab="yes" />
+
+    <!-- ROLES: all, or a comma-separated subset of web, worker, voice, reporting, hub. Default all. -->
+    <Property Id="ROLES" Secure="yes" />
+    <!-- PORT: the port Hydrogen listens on. Default 8080. -->
+    <Property Id="PORT" Secure="yes" />
+    <!-- CONFIG_FILE: full path (a UNC path is fine) of an application.yml to copy into config\ on a
+         fresh install instead of the first-run bootstrap file. Existing operator config\application.yml
+         files are never overwritten on upgrade. -->
+    <Property Id="CONFIG_FILE" Secure="yes" />
+
+    <!-- Detect whether an operator application.yml already exists so upgrades repeating CONFIG_FILE
+         (common in GPO/SCCM/Intune deployments) never overwrite operator configuration. -->
+    <Property Id="EXISTING_APP_YML">
+      <DirectorySearch Id="ExistingConfigDirSearch" Path="[CommonAppDataFolder]HydrogenSIS\config">
+        <FileSearch Id="ExistingAppYmlSearch" Name="application.yml" />
+      </DirectorySearch>
+    </Property>
+
+    <!-- A major upgrade replaces HydrogenSisService.xml, so ROLES and PORT are remembered in the registry
+         and reused when the next msiexec run does not give them. -->
+    <Property Id="SAVED_ROLES" Secure="yes">
+      <RegistrySearch Id="SavedRolesSearch" Root="HKLM" Key="Software\HydrogenSIS" Name="Roles" Type="raw" Bitness="always64" />
+    </Property>
+    <Property Id="SAVED_PORT" Secure="yes">
+      <RegistrySearch Id="SavedPortSearch" Root="HKLM" Key="Software\HydrogenSIS" Name="Port" Type="raw" Bitness="always64" />
+    </Property>
+    <SetProperty Id="ROLES" Action="RestoreSavedRoles" Value="[SAVED_ROLES]" After="AppSearch" Sequence="first" Condition="NOT ROLES AND SAVED_ROLES" />
+    <SetProperty Id="ROLES" Action="DefaultRoles" Value="all" After="RestoreSavedRoles" Sequence="first" Condition="NOT ROLES" />
+    <SetProperty Id="PORT" Action="RestoreSavedPort" Value="[SAVED_PORT]" After="DefaultRoles" Sequence="first" Condition="NOT PORT AND SAVED_PORT" />
+    <SetProperty Id="PORT" Action="DefaultPort" Value="8080" After="RestoreSavedPort" Sequence="first" Condition="NOT PORT" />
+
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="INSTALLFOLDER" Name="HydrogenSIS">
+        <Directory Id="RUNTIMEDIR" Name="runtime" />
+        <Directory Id="APPDIR" Name="app" />
+        <Directory Id="BINDIR" Name="bin" />
+      </Directory>
+    </StandardDirectory>
+
+    <StandardDirectory Id="CommonAppDataFolder">
+      <Directory Id="DATADIR" Name="HydrogenSIS">
+        <Directory Id="CONFIGDIR" Name="config" />
+        <Directory Id="LOGSDIR" Name="logs" />
+        <Directory Id="PLUGINSDIR" Name="plugins" />
+        <Directory Id="STORAGEDIR" Name="storage" />
+      </Directory>
+    </StandardDirectory>
+
+    <Feature Id="HydrogenSIS" Title="Hydrogen SIS" Level="1">
+      <ComponentGroupRef Id="ProgramFilesComponents" />
+      <ComponentGroupRef Id="ProgramDataComponents" />
+      <ComponentGroupRef Id="RuntimeComponents" />
+    </Feature>
+  </Package>
+
+  <!-- C:\Program Files\HydrogenSIS: immutable binaries. -->
+  <Fragment>
+    <ComponentGroup Id="ProgramFilesComponents">
+      <Component Id="AppJar" Directory="APPDIR">
+        <File Id="HydrogenAppJar" Name="hydrogen-app.jar" Source="$(var.PayloadDir)\app\hydrogen-app.jar" KeyPath="yes" />
+      </Component>
+
+      <!-- Windows Integrated Auth / gMSA for SQL Server (integratedSecurity=true). The WinSW arguments put
+           this folder on java.library.path. -->
+      <Component Id="AuthDll" Directory="BINDIR">
+        <File Id="MssqlJdbcAuthDll" Source="$(var.PayloadDir)\bin\$(var.AuthDllName)" KeyPath="yes" />
+      </Component>
+
+      <!-- WinSW. The Service Control Manager's settings (start mode, recovery) are set here, because
+           WinSW's own startmode/onfailure apply only when WinSW installs the service itself. -->
+      <Component Id="ServiceWrapper" Directory="INSTALLFOLDER">
+        <File Id="HydrogenSisServiceExe" Name="HydrogenSisService.exe" Source="$(var.PayloadDir)\HydrogenSisService.exe" KeyPath="yes" />
+        <ServiceInstall Id="HydrogenSisServiceInstall"
+                        Name="HydrogenSisService"
+                        DisplayName="Hydrogen SIS"
+                        Description="Hydrogen student information system."
+                        Type="ownProcess"
+                        Start="auto"
+                        Account="LocalSystem"
+                        ErrorControl="normal"
+                        Vital="yes">
+          <util:ServiceConfig FirstFailureActionType="restart"
+                              SecondFailureActionType="restart"
+                              ThirdFailureActionType="restart"
+                              RestartServiceDelayInSeconds="30"
+                              ResetPeriodInDays="1" />
+        </ServiceInstall>
+        <ServiceControl Id="HydrogenSisServiceControl" Name="HydrogenSisService" Start="install" Stop="both" Remove="uninstall" Wait="yes" />
+      </Component>
+
+      <!-- WinSW reads the descriptor named after its own exe. ROLES and PORT are written into it here. -->
+      <Component Id="ServiceDescriptor" Directory="INSTALLFOLDER">
+        <File Id="HydrogenSisServiceXml" Name="HydrogenSisService.xml" Source="$(var.ResourcesDir)\winsw\hydrogen-sis-service.xml" KeyPath="yes" />
+        <util:XmlFile Id="SetServiceRoles"
+                      File="[#HydrogenSisServiceXml]"
+                      Action="setValue"
+                      SelectionLanguage="XPath"
+                      ElementPath="/service/env[\[]@name='HYDROGEN_ROLES'[\]]"
+                      Name="value"
+                      Value="[ROLES]"
+                      Sequence="1" />
+        <util:XmlFile Id="SetServicePort"
+                      File="[#HydrogenSisServiceXml]"
+                      Action="setValue"
+                      SelectionLanguage="XPath"
+                      ElementPath="/service/env[\[]@name='SERVER_PORT'[\]]"
+                      Name="value"
+                      Value="[PORT]"
+                      Sequence="2" />
+      </Component>
+
+      <Component Id="RememberedSettings" Directory="INSTALLFOLDER">
+        <RegistryKey Root="HKLM" Key="Software\HydrogenSIS">
+          <RegistryValue Name="Roles" Type="string" Value="[ROLES]" KeyPath="yes" />
+          <RegistryValue Name="Port" Type="string" Value="[PORT]" />
+        </RegistryKey>
+      </Component>
+    </ComponentGroup>
+  </Fragment>
+
+  <!-- C:\ProgramData\HydrogenSIS: operator data. Every component is Permanent with a fixed GUID, so no
+       upgrade, repair or uninstall removes it. Each folder's DACL is replaced (not added to) and protected
+       from inheritance: ProgramData itself lets Users read, and setup-token.txt and application.yml live
+       here. SY = LocalSystem (the service account), BA = BUILTIN\Administrators. -->
+  <Fragment>
+    <ComponentGroup Id="ProgramDataComponents">
+      <Component Id="DataFolder" Directory="DATADIR" Guid="461CF774-EBC0-4BC5-9720-92F127ECE484" Permanent="yes">
+        <CreateFolder>
+          <PermissionEx Sddl="D:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)" />
+        </CreateFolder>
+      </Component>
+
+      <Component Id="ConfigFolder" Directory="CONFIGDIR" Guid="5ED6435F-77D3-4084-B866-3BC15CA210BE" Permanent="yes">
+        <CreateFolder>
+          <PermissionEx Sddl="D:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)" />
+        </CreateFolder>
+      </Component>
+
+      <!-- Copies CONFIG_FILE into config\application.yml only when no application.yml exists yet, so
+           repeating the same GPO/SCCM/Intune msiexec command on upgrade never clobbers operator edits. -->
+      <Component Id="OperatorConfigCopy" Directory="CONFIGDIR" Guid="8A4C9E21-7D14-4F6B-B032-9C7E2D5F1A48"
+                 Permanent="yes" Condition="CONFIG_FILE AND NOT EXISTING_APP_YML">
+        <CreateFolder />
+        <!-- No SourceName: Windows Installer reads CONFIG_FILE as the full path of the file. -->
+        <CopyFile Id="CopyOperatorConfig" SourceProperty="CONFIG_FILE" DestinationDirectory="CONFIGDIR" DestinationName="application.yml" />
+      </Component>
+
+      <Component Id="LogsFolder" Directory="LOGSDIR" Guid="153D2AC1-CFCE-429C-A5C1-FEAC912157A3" Permanent="yes">
+        <CreateFolder>
+          <PermissionEx Sddl="D:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)" />
+        </CreateFolder>
+      </Component>
+
+      <!-- Drop-in plugin JARs (StateCompliancePack and friends). Not on the class path yet: loading them
+           waits for fail-closed signature checking. -->
+      <Component Id="PluginsFolder" Directory="PLUGINSDIR" Guid="CE67A606-4F89-4EA0-8A37-87F892B8A818" Permanent="yes">
+        <CreateFolder>
+          <PermissionEx Sddl="D:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)" />
+        </CreateFolder>
+      </Component>
+
+      <Component Id="StorageFolder" Directory="STORAGEDIR" Guid="25EF22C0-60DA-4DDD-AC29-A5C474FD6AE3" Permanent="yes">
+        <CreateFolder>
+          <PermissionEx Sddl="D:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)" />
+        </CreateFolder>
+      </Component>
+
+      <!-- The first-run application.yml (setup on, no database). Installed only when the file is absent
+           and no CONFIG_FILE was given; never overwritten, never removed. -->
+      <Component Id="BootstrapConfig" Directory="CONFIGDIR" Guid="DA3711DB-F302-4409-9678-BA323E55B7FD"
+                 Permanent="yes" NeverOverwrite="yes" Condition="NOT CONFIG_FILE AND NOT EXISTING_APP_YML">
+        <File Id="BootstrapApplicationYml" Name="application.yml" Source="$(var.ResourcesDir)\config\application.yml" KeyPath="yes" />
+      </Component>
+
+      <!-- Reference only; replaced on upgrade so it always matches the installed version. -->
+      <Component Id="ExampleConfig" Directory="CONFIGDIR">
+        <File Id="ApplicationExampleYml" Name="application.example.yml" Source="$(var.ResourcesDir)\config\application.example.yml" KeyPath="yes" />
+      </Component>
+    </ComponentGroup>
+  </Fragment>
+</Wix>

@@ -6,7 +6,9 @@ plugins {
 
 allprojects {
     group = "org.hydrogen"
-    version = "0.1.0-SNAPSHOT"
+    // -PhydrogenVersion=0.1.1 builds a bumped version (the .msi upgrade smoke test needs one); a plain
+    // -Pversion would be overwritten by this assignment.
+    version = providers.gradleProperty("hydrogenVersion").getOrElse("0.1.0-SNAPSHOT")
 
     repositories {
         mavenCentral()

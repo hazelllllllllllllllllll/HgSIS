@@ -8,6 +8,7 @@ import java.io.IOException;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import org.hydrogen.core.tenant.TenantContext;
 import org.hydrogen.core.tenant.TenantDescriptor;
 import org.hydrogen.db.tenancy.TenantRegistry;
@@ -24,6 +25,9 @@ import org.springframework.web.filter.OncePerRequestFilter;
  * cannot choose its district by sending the header. An unknown host gets a bare {@code 404} before any
  * district database is touched; a suspended district is unknown, because the registry only returns
  * active ones. {@code /healthz} skips all of this so a load balancer can probe without a district host.
+ *
+ * <p>While first-run setup is enabled, exactly {@link #SETUP_PATHS} skip it too, because a fresh install
+ * has no district to route to. Those routes are protected by the setup token, not by this filter.
  */
 @Order(Ordered.HIGHEST_PRECEDENCE + 10)
 public class DistrictRoutingFilter extends OncePerRequestFilter {
@@ -32,12 +36,28 @@ public class DistrictRoutingFilter extends OncePerRequestFilter {
     static final String MDC_DISTRICT = "district";
     private static final String FORWARDED_HOST = "X-Forwarded-Host";
 
+    /**
+     * The first-run wizard's routes. They are exact paths, not a prefix: a prefix match on the raw request
+     * URI would let {@code /setup/../students/1} or {@code /setupx} skip district routing.
+     */
+    static final Set<String> SETUP_PATHS = Set.of("/setup", "/setup/test-db", "/setup/initialize");
+
     private final TenantRegistry registry;
     private final TrustedProxyMatcher trustedProxies;
+    private final boolean setupEnabled;
 
     public DistrictRoutingFilter(TenantRegistry registry, TrustedProxyMatcher trustedProxies) {
+        this(registry, trustedProxies, false);
+    }
+
+    /**
+     * @param setupEnabled let the three first-run wizard routes through with no district bound, because on
+     *     a fresh install no district exists yet. The wizard itself is gated by its own token, not by this.
+     */
+    public DistrictRoutingFilter(TenantRegistry registry, TrustedProxyMatcher trustedProxies, boolean setupEnabled) {
         this.registry = Objects.requireNonNull(registry, "registry");
         this.trustedProxies = Objects.requireNonNull(trustedProxies, "trustedProxies");
+        this.setupEnabled = setupEnabled;
     }
 
     @Override
@@ -47,7 +67,7 @@ public class DistrictRoutingFilter extends OncePerRequestFilter {
         if (path != null && contextPath != null && !contextPath.isEmpty() && path.startsWith(contextPath)) {
             path = path.substring(contextPath.length());
         }
-        return HEALTH_PATH.equals(path);
+        return HEALTH_PATH.equals(path) || (setupEnabled && path != null && SETUP_PATHS.contains(path));
     }
 
     @Override

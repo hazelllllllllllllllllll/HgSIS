@@ -38,7 +38,10 @@ class HydrogenAppConfig {
 
     @Bean
     @ConditionalOnHydrogenRole(HydrogenRole.WEB)
-    DistrictRoutingFilter districtRoutingFilter(TenantRegistry registry, TrustedProxyMatcher trustedProxies) {
-        return new DistrictRoutingFilter(registry, trustedProxies);
+    DistrictRoutingFilter districtRoutingFilter(
+            TenantRegistry registry,
+            TrustedProxyMatcher trustedProxies,
+            @Value("${hydrogen.setup.enabled:false}") boolean setupEnabled) {
+        return new DistrictRoutingFilter(registry, trustedProxies, setupEnabled);
     }
 }

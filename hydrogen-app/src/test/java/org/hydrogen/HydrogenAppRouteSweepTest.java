@@ -9,6 +9,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.support.RootBeanDefinition;
 import org.springframework.context.annotation.ClassPathScanningCandidateComponentProvider;
 import org.springframework.context.annotation.Profile;
+import org.springframework.core.env.StandardEnvironment;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.core.type.filter.AnnotationTypeFilter;
 import org.springframework.stereotype.Controller;
@@ -19,7 +20,8 @@ import org.yaml.snakeyaml.Yaml;
 /**
  * Assembled-application CI gates for {@code hydrogen-app}:
  * <ul>
- *   <li>Sweeps every production {@code @Controller}/{@code @RestController} across all modules on
+ *   <li>Sweeps every production {@code @Controller}/{@code @RestController} (with the {@code conformance}
+ *       profile active, so the profile-gated smoke routes are covered too) across all modules on
  *       {@code hydrogen-app}'s classpath (excluding test classes by code source, never by class name).
  *   <li>Pins {@code server.forward-headers-strategy: none} so Tomcat/Spring never strip
  *       {@code X-Forwarded-Host} before {@code DistrictRoutingFilter}.
@@ -31,6 +33,10 @@ class HydrogenAppRouteSweepTest {
     @Test
     void everyProductionControllerInAssembledAppPassesAccessLogSweep() throws Exception {
         ClassPathScanningCandidateComponentProvider scanner = new ClassPathScanningCandidateComponentProvider(false);
+        // The walking-skeleton routes exist only under the conformance profile; sweep them too.
+        StandardEnvironment conformance = new StandardEnvironment();
+        conformance.setActiveProfiles("conformance");
+        scanner.setEnvironment(conformance);
         scanner.addIncludeFilter(new AnnotationTypeFilter(Controller.class));
         List<Class<?>> productionControllers = new ArrayList<>();
         for (var candidate : scanner.findCandidateComponents("org.hydrogen")) {
