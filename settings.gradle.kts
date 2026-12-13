@@ -6,6 +6,7 @@ include(
     "hydrogen-documents",
     "hydrogen-state-mi",
     "hydrogen-cepi-mi",
+    "hydrogen-state-oh",
     "hydrogen-db",
     "hydrogen-domain",
     "hydrogen-worker",
