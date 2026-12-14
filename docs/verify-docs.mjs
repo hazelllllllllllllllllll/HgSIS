@@ -26,7 +26,46 @@ const css = read('docs.css');
 const js = read('docs.js');
 const manifestText = read('screenshots/manifest.json');
 
-const BANNED = ['PowerSchool', 'MISTAR', 'Skyward', 'Infinite Campus', 'Synergy', 'Aeries', 'SharePoint', 'Metro'];
+const BANNED = [
+  'PowerSchool',
+  'MISTAR',
+  'Skyward',
+  'Infinite Campus',
+  'Synergy',
+  'Aeries',
+  'Metro',
+  'SharePoint',
+  'Office',
+  'Windows',
+];
+
+const PERSONAS = [
+  'admin@a.test',
+  'schooladmin.a@a.test',
+  'registrar.a@a.test',
+  'clerk.a@a.test',
+  'teacher.a@a.test',
+  'host.registrar@a.test',
+  'host.teacher@a.test',
+  'anonymous',
+];
+
+const REQUIRED_MODULE_ROUTES = [
+  '/sign-in',
+  '/home',
+  '/students',
+  '/students/1/record',
+  '/attendance/clerk',
+  '/gradebook',
+  '/scheduling',
+  '/students/1/transcript',
+  '/sped',
+  '/students/1/sped',
+  '/outreach',
+  '/data',
+  '/reports',
+  '/district/roles',
+];
 
 // Text colour token, background colour token. Every pair docs.css actually draws text with.
 const PAIRS = [
@@ -93,6 +132,20 @@ function check(name, problems) {
       if (!idSet.has(ref)) problems.push(`aria reference "${ref}" has no matching id`);
     }
   }
+  for (const m of html.matchAll(/<a\b[^>]*\bhref="([^"#][^"]*)"/gi)) {
+    const rel = m[1].split('#')[0].split('?')[0];
+    if (/^(?:https?:|mailto:|tel:|javascript:)/i.test(m[1])) {
+      problems.push(`index.html <a href="${m[1]}"> uses an external or script link`);
+    } else if (rel && !existsSync(join(DOCS, rel))) {
+      problems.push(`index.html <a href="${m[1]}"> points to missing local file "${rel}"`);
+    }
+  }
+  for (const m of html.matchAll(/<(script|link)\b[^>]*\b(?:src|href)="([^"#][^"]*)"/gi)) {
+    const rel = m[2].split('?')[0];
+    if (!/^(?:https?:)?\/\//i.test(rel) && rel && !existsSync(join(DOCS, rel))) {
+      problems.push(`index.html <${m[1]}> references missing local asset "${rel}"`);
+    }
+  }
   check(`Anchors: ${hrefs.length} in-page links resolve to ${ids.length} unique ids`, problems);
 }
 
@@ -119,10 +172,10 @@ function check(name, problems) {
       if (manifestIds.has(s.id)) problems.push(`${where}: duplicate id`);
       manifestIds.add(s.id);
       const vp = s.viewport ?? {};
-      const okViewport = (vp.width === 1280 && vp.height === 800) || (vp.width === 390 && vp.height === 844);
-      if (!okViewport) problems.push(`${where}: viewport must be 1280x800 or 390x844`);
-      if (!['admin@a.test', 'registrar.a@a.test', 'anonymous'].includes(s.persona)) {
-        problems.push(`${where}: persona must be admin@a.test, registrar.a@a.test or anonymous`);
+      const okViewport = (vp.width === 1440 && vp.height === 900) || (vp.width === 390 && vp.height === 844);
+      if (!okViewport) problems.push(`${where}: viewport must be 1440x900 or 390x844`);
+      if (!PERSONAS.includes(s.persona)) {
+        problems.push(`${where}: persona "${s.persona}" must be one of ${PERSONAS.join(', ')}`);
       }
       if (typeof s.ready !== 'boolean') problems.push(`${where}: "ready" must be true or false`);
       if (typeof s.route === 'string' && !s.route.startsWith('/')) problems.push(`${where}: route must start with /`);
@@ -144,6 +197,23 @@ function check(name, problems) {
     for (const m of html.matchAll(/<figure class="doc-shot"[^>]*data-shot-id="([^"]+)"[\s\S]*?<\/figure>/g)) {
       if (!m[0].includes(`src="screenshots/${m[1]}.png"`)) problems.push(`figure ${m[1]} does not load screenshots/${m[1]}.png`);
       if (!/<img[^>]+alt="[^"]+"/.test(m[0])) problems.push(`figure ${m[1]} has an image without alt text`);
+      const shot = (shots ?? []).find((s) => s.id === m[1]);
+      if (shot?.viewport) {
+        const expectedVp = `${shot.viewport.width}x${shot.viewport.height}`;
+        if (!m[0].includes(`data-viewport="${expectedVp}"`)) {
+          problems.push(`figure ${m[1]} data-viewport does not match manifest ${expectedVp}`);
+        }
+      }
+    }
+    for (const route of REQUIRED_MODULE_ROUTES) {
+      const hasDesktop = (shots ?? []).some(
+        (s) => s.ready && s.route === route && s.viewport?.width === 1440 && s.viewport?.height === 900,
+      );
+      const hasMobile = (shots ?? []).some(
+        (s) => s.ready && s.route === route && s.viewport?.width === 390 && s.viewport?.height === 844,
+      );
+      if (!hasDesktop) problems.push(`manifest.json is missing ready desktop (1440x900) screenshot for ${route}`);
+      if (!hasMobile) problems.push(`manifest.json is missing ready mobile (390x844) screenshot for ${route}`);
     }
   }
   check(`Screenshots: manifest.json is valid and its ${count} ids match the figures`, problems);
@@ -176,7 +246,14 @@ function check(name, problems) {
 // ---- 4. banned names ---------------------------------------------------------------------------
 {
   const problems = [];
-  for (const [name, text] of [['index.html', html], ['docs.css', css], ['docs.js', js]]) {
+  for (const [name, text] of [
+    ['index.html', html],
+    ['docs.css', css],
+    ['docs.js', js],
+    ['README.md', read('README.md')],
+    ['screenshots/manifest.json', manifestText],
+    ['screenshots/capture.mjs', read('screenshots/capture.mjs')],
+  ]) {
     const lower = text.toLowerCase();
     for (const word of BANNED) {
       let at = lower.indexOf(word.toLowerCase());
@@ -187,7 +264,7 @@ function check(name, problems) {
       }
     }
   }
-  check(`Copy hygiene: none of ${BANNED.length} banned names in index.html, docs.css, docs.js`, problems);
+  check(`Copy hygiene: none of ${BANNED.length} banned names in portal, README, manifest or capture.mjs`, problems);
 }
 
 // ---- 5. contrast -------------------------------------------------------------------------------
