@@ -64,7 +64,9 @@ public class SchemaCatalogService {
             Map.entry("reporting_assets.custody_events_v", "Read-only projection of append-only asset chain-of-custody events."),
             Map.entry("reporting_assets.repair_tickets_v", "Asset repair queue with SLA open days, swap loaners, and billing status."),
             Map.entry("reporting_assets.withdrawal_clearance_v", "Withdrawn and transferred students holding unreturned equipment."),
-            Map.entry("reporting_assets.fleet_summary_v", "PII-free grouped fleet counts by school, category, and lifecycle state."));
+            Map.entry("reporting_assets.fleet_summary_v", "PII-free grouped fleet counts by school, category, and lifecycle state."),
+            Map.entry("reporting_integrations.connections_v", "External service integration posture, health latency, and open attention counts (zero secrets or PII)."),
+            Map.entry("reporting_integrations.daily_sync_summary_v", "Daily aggregate integration sync and delivery run counts by service."));
 
     private static final int SAMPLE_COLUMN_LIMIT = 6;
 
@@ -88,7 +90,8 @@ public class SchemaCatalogService {
                         JOIN sys.types AS t ON t.user_type_id = c.user_type_id
                         WHERE s.name IN (
                             N'reporting', N'reporting_plans', N'reporting_health', N'reporting_transportation',
-                            N'reporting_cafeteria', N'reporting_fees', N'reporting_counseling', N'reporting_assets'
+                            N'reporting_cafeteria', N'reporting_fees', N'reporting_counseling', N'reporting_assets',
+                            N'reporting_integrations'
                         )
                         ORDER BY
                             CASE s.name
@@ -99,7 +102,8 @@ public class SchemaCatalogService {
                                 WHEN N'reporting_cafeteria' THEN 4
                                 WHEN N'reporting_fees' THEN 5
                                 WHEN N'reporting_counseling' THEN 6
-                                ELSE 7
+                                WHEN N'reporting_assets' THEN 7
+                                ELSE 8
                             END,
                             v.name,
                             c.column_id""")

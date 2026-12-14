@@ -35,7 +35,7 @@
 !{var dailyModules = new String[] {"Home", "Attendance", "Gradebook", "Report Cards", "Substitutes"};}
 !{var enrollmentModules = new String[] {"Students", "Pre-Enrollment", "Scheduling", "Transportation", "Assets"};}
 !{var supportModules = new String[] {"Discipline", "Special Ed", "Health", "Counseling", "Outreach"};}
-!{var districtModules = new String[] {"Cafeteria", "Fees", "Visitors", "Data", "Roles"};}
+!{var districtModules = new String[] {"Cafeteria", "Fees", "Visitors", "Data", "Integrations", "Roles"};}
 !{var currentUser = org.hydrogen.web.security.TemplateSecurity.currentUser();}
 !{var scope = districtName + " · " + schoolName;}
 !{String moduleHref = activeModule == null ? null : switch (activeModule) {
@@ -59,6 +59,7 @@
     case "Assets" -> "/assets";
     case "Visitors" -> "/visitors";
     case "Data" -> "/data";
+    case "Integrations" -> "/integrations";
     case "Roles" -> "/district/roles";
     default -> null;
 };}

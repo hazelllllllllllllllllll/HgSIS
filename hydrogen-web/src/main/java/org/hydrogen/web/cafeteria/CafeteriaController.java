@@ -97,8 +97,20 @@ public class CafeteriaController {
         if (!desk.moduleEnabled()) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Cafeteria module is disabled.");
         }
+        if (desk.posEnabled() && desk.canOperatePos() && !desk.canViewEligibilityConfidential()) {
+            return "redirect:/cafeteria/pos";
+        }
+        if (desk.posEnabled() && desk.canOperatePos() && desk.canViewEligibilityConfidential()) {
+            return "redirect:/cafeteria/pos";
+        }
         if (desk.canViewEligibilityConfidential()) {
             return "redirect:/cafeteria/eligibility";
+        }
+        if (desk.posEnabled() && desk.canClaimsAndGl()) {
+            return "redirect:/cafeteria/claims";
+        }
+        if (desk.posEnabled() && desk.canViewAccounts()) {
+            return "redirect:/cafeteria/accounts";
         }
         if (desk.canCepAudit()) {
             return "redirect:/cafeteria/eligibility/cep";
@@ -106,7 +118,7 @@ public class CafeteriaController {
         if (desk.canManageSettings()) {
             return "redirect:/cafeteria/settings";
         }
-        throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Not authorized for Cafeteria Phase 1 screens.");
+        throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Not authorized for Cafeteria screens.");
     }
 
     // ---- Eligibility Desk (/cafeteria/eligibility) -----------------------------------------------------

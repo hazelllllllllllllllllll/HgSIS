@@ -18,6 +18,7 @@
 @param boolean canAssign
 @param boolean canIssuePass
 @param boolean canGrantGradebook
+@param boolean canImport = false
 @param String notice = null
 @param String error = null
 @template.layout.b3c_shell(
@@ -29,6 +30,13 @@
     activeModule = "Substitutes",
     heading = "Coverage Desk",
     stepper = @`<span class="b3c-list-meta">Today's coverage, substitute Day Passes and roll-call review</span>`,
+    pivots = @`
+        @template.layout.pivot(label = "today", href = "/substitutes?schoolId=" + schoolId, current = true)
+        @template.layout.pivot(label = "feedback", href = "/substitutes/feedback?schoolId=" + schoolId)
+        @template.layout.pivot(label = "payroll", href = "/substitutes/payroll?schoolId=" + schoolId)
+        @if (canImport)@template.layout.pivot(label = "import", href = "/substitutes/import?schoolId=" + schoolId)@endif
+        @if (canImport)@template.layout.pivot(label = "webhooks", href = "/substitutes/webhooks?schoolId=" + schoolId)@endif
+    `,
     main = @`
         <link rel="stylesheet" href="/css/students.css">
         <link rel="stylesheet" href="/css/substitute.css">

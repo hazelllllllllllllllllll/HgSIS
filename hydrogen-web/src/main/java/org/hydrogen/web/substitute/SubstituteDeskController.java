@@ -126,6 +126,7 @@ public class SubstituteDeskController {
         model.addAttribute("canAssign", desk.can(SubstituteAccessService.PERM_ASSIGN, selected.id()));
         model.addAttribute("canIssuePass", desk.can(SubstituteAccessService.PERM_ISSUE_PASS, selected.id()));
         model.addAttribute("canGrantGradebook", desk.can(SubstituteAccessService.PERM_GRANT_GRADEBOOK, selected.id()));
+        model.addAttribute("canImport", desk.canAny(SubstituteAccessService.PERM_IMPORT));
         model.addAttribute("notice", notice);
         model.addAttribute("error", error);
         return "substitute/desk";

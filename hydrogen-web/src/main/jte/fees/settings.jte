@@ -22,6 +22,13 @@
     main = @`
         <link rel="stylesheet" href="/css/fees.css">
         <div class="fee-page">
+            <nav class="fee-subnav" aria-label="Settings sections">
+                <a class="app-button app-button--main" href="/fees/settings" aria-current="page">District defaults</a>
+                @if (desk.canManageGateways())
+                    <a class="app-button app-button--standard" href="/fees/settings/gateways">Payment gateways</a>
+                @endif
+            </nav>
+
             @if (notice != null && !notice.isBlank())
                 <div class="fee-banner fee-banner--ok" role="status"><p class="fee-banner__title">${notice}</p></div>
             @endif

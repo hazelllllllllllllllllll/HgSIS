@@ -238,3 +238,69 @@
     justify-content: flex-start;
   }
 }
+
+/* ---- Fees Phase 2: Gateways, Multi-Child Portal Checkout, Waiver Form & Reminders ---- */
+.fee-portal-group {
+  margin: 0 0 var(--space-3);
+  padding: 0;
+  border: 0;
+}
+.fee-portal-group > legend {
+  width: 100%;
+  padding: 0 0 var(--space-2);
+  margin: 0 0 var(--space-2);
+  border-bottom: 1px solid var(--ui-box-border);
+  font-size: var(--type-subheading);
+  font-weight: var(--type-semibold);
+  color: var(--ui-strong);
+}
+
+.fee-checkout-summary {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: var(--space-1) var(--space-3);
+  margin: var(--space-3) 0 var(--space-2);
+  padding: var(--space-3);
+  background: var(--ui-page-alt);
+  border: 1px solid var(--ui-line);
+}
+.fee-checkout-summary dt { color: var(--ui-text); font-size: var(--type-body); }
+.fee-checkout-summary dd { margin: 0; text-align: end; font-size: var(--type-body); color: var(--ui-strong); }
+.fee-checkout-summary__total {
+  padding-top: var(--space-2);
+  margin-top: var(--space-1);
+  border-top: 1px solid var(--ui-box-border);
+  font-weight: var(--type-semibold);
+  font-size: var(--type-subheading);
+}
+
+.fee-waiver-sheet { max-width: 44rem; }
+
+.fee-webhook-url {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  background: var(--ui-page-alt);
+  border: 1px solid var(--ui-line);
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: var(--type-small);
+  word-break: break-all;
+}
+
+.fee-preview-card {
+  padding: var(--space-3);
+  margin: 0 0 var(--space-3);
+  background: var(--ui-page-alt);
+  border: 1px solid var(--ui-line);
+  color: var(--ui-strong);
+  font-size: var(--type-body);
+  line-height: 1.5;
+  white-space: pre-wrap;
+}
+.fee-preview-card[dir="rtl"] { text-align: right; }
+
+@media (max-width: 599px) {
+  .fee-touch .app-button--main { width: 100%; min-height: 3rem; }
+}

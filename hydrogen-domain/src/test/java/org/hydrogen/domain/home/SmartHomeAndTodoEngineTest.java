@@ -88,8 +88,8 @@ class SmartHomeAndTodoEngineTest {
                 SharedSqlServer.username(), SharedSqlServer.password(), null, null, TenantDescriptor.STATUS_ACTIVE);
         new HydrogenMigrator().migrateDistrict(tenant, ds);
         jdbc = JdbcClient.create(ds);
-        // This M2 suite asserts the exact built-in M2 To-Do rule maps; Health/Fees/Counseling/Assets To-Dos have dedicated test suites.
-        jdbc.sql("UPDATE dbo.district_modules SET enabled = 0 WHERE module_key IN (N'health', N'fees', N'counseling', N'assets')").update();
+        // This M2 suite asserts the exact built-in M2 To-Do rule maps; domain-module To-Dos have dedicated test suites.
+        jdbc.sql("UPDATE dbo.district_modules SET enabled = 0 WHERE module_key IN (N'health', N'fees', N'counseling', N'assets', N'cafeteria', N'transportation', N'substitutes', N'integrations')").update();
 
         jdbc.sql("INSERT INTO dbo.districts (slug, name) VALUES (N'x', N'X')").update();
         jdbc.sql("INSERT INTO dbo.school_years (name, starts_on, ends_on, is_current) VALUES (N'2026-27', '2026-08-25', '2027-06-12', 1)").update();

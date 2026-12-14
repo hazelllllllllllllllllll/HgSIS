@@ -311,6 +311,10 @@
                     @else
                         <p class="b3c-note"><span class="b3c-num">${feeStudentSummary.openObligations().size()}</span> open item(s) totaling $${feeStudentSummary.currentBalance().toPlainString()}.</p>
                     @endif
+                    <p class="b3c-note">
+                        <a class="app-button app-button--standard" href="/portal/fees/waiver-request?studentId=${view.studentId()}">Request fee adjustment</a>
+                        <a class="app-button app-button--main" href="/portal/fees">Pay online</a>
+                    </p>
                 </section>
             @endif
 

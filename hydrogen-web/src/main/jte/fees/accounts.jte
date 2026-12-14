@@ -32,6 +32,13 @@
     main = @`
         <link rel="stylesheet" href="/css/fees.css">
         <div class="fee-page">
+            <nav class="fee-subnav" aria-label="Account sections">
+                <a class="app-button app-button--main" href="/fees/accounts" aria-current="page">Student accounts</a>
+                @if (desk.canSendReminders())
+                    <a class="app-button app-button--standard" href="/fees/accounts/reminders">Balance reminders</a>
+                @endif
+            </nav>
+
             @if (notice != null && !notice.isBlank())
                 <div class="fee-banner fee-banner--ok" role="status"><p class="fee-banner__title">${notice}</p></div>
             @endif

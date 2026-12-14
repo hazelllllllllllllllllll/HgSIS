@@ -23,6 +23,7 @@
         case "Assets" -> "/assets";
         case "Visitors" -> "/visitors";
         case "Data" -> "/data";
+        case "Integrations" -> "/integrations";
         case "Roles" -> "/district/roles";
         default -> null;
     };

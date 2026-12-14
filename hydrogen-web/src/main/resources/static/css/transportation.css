@@ -287,3 +287,137 @@
     min-height: 2.75rem;
   }
 }
+
+/* ---- Transportation Phase 2: Live Dismissal Tablet Board (.frame--focus), Carline, Bus Queue & Portal ---- */
+.b3c-figures > .trn-fig--teal { background: #007278; } /* Tier-3 McKinney-Vento / Foster ONLY */
+
+.trn-subnav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: 0;
+}
+
+.trn-tag-search {
+  min-height: 3.5rem;
+  font-size: var(--type-heading);
+  font-variant-numeric: tabular-nums;
+}
+
+.trn-queue-list {
+  list-style: none;
+  margin: var(--space-3) 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.trn-queue-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  background: var(--ui-box);
+  border: 1px solid var(--ui-box-border);
+}
+
+.trn-queue-card--done {
+  background: var(--ui-page-alt);
+  border-color: var(--ui-line);
+}
+
+.trn-queue-card__left {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  flex: 1 1 16rem;
+  min-width: 0;
+}
+
+.trn-hangtag {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 4.5rem;
+  min-height: 4rem;
+  padding: 0 var(--space-2);
+  background: var(--accent);
+  color: var(--ui-on-color);
+  font-size: var(--type-hub);
+  font-weight: var(--type-light);
+  font-variant-numeric: tabular-nums;
+}
+
+.trn-queue-card--done .trn-hangtag {
+  background: var(--ui-green);
+}
+
+.trn-queue-card__info {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.trn-queue-card__name {
+  margin: 0;
+  font-size: var(--type-subheading);
+  font-weight: var(--type-semibold);
+  color: var(--ui-strong);
+}
+
+.trn-queue-card__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.trn-queue-card__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.trn-release-btn {
+  min-height: 3.5rem;
+  min-width: 7.5rem;
+  font-size: var(--type-subheading);
+}
+
+.trn-homeroom-list {
+  padding: 0 var(--space-3);
+}
+
+.trn-mode-fieldset {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.trn-mode-fieldset > legend {
+  margin: 0 0 var(--space-2);
+  font-size: var(--type-subheading);
+  font-weight: var(--type-semibold);
+  color: var(--ui-strong);
+}
+
+.trn-touch .app-button,
+.trn-touch .app-field__input,
+.trn-touch .app-field__select {
+  min-height: 2.75rem;
+}
+
+@media (max-width: 599px) {
+  .trn-subnav { flex-wrap: nowrap; overflow-x: auto; }
+  .trn-queue-card__actions { width: 100%; }
+  .trn-release-btn { flex: 1 1 auto; width: 100%; }
+  .frame .b3c-table-wide.trn-stack thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .frame .b3c-table-wide.trn-stack tr { display: block; padding: var(--space-2) var(--space-3); border-bottom: 1px solid var(--ui-line); }
+  .frame .b3c-table-wide.trn-stack td { display: flex; justify-content: space-between; gap: var(--space-2); padding: var(--space-1) 0; border: 0; text-align: start; }
+  .frame .b3c-table-wide.trn-stack td::before { content: attr(data-label); color: var(--ui-quiet); }
+  .frame .b3c-table-wide.trn-stack .b3c-table-wide__actions { justify-content: flex-start; }
+}

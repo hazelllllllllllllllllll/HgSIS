@@ -21,12 +21,16 @@ import java.util.regex.Pattern;
 import javax.sql.DataSource;
 import org.hydrogen.core.tenant.TenantDescriptor;
 import org.hydrogen.domain.assets.AssetsTodoProvider;
+import org.hydrogen.domain.cafeteria.CafeteriaTodoProvider;
 import org.hydrogen.domain.counseling.CounselingAccessService;
 import org.hydrogen.domain.counseling.CounselingTodoProvider;
 import org.hydrogen.domain.fees.FeesTodoProvider;
 import org.hydrogen.domain.home.BuiltInTodoRules.Finding;
 import org.hydrogen.domain.home.HomeReach.PermissionScope;
+import org.hydrogen.domain.integrations.IntegrationsTodoProvider;
 import org.hydrogen.domain.roles.StudentScopeService;
+import org.hydrogen.domain.substitute.SubstituteTodoProvider;
+import org.hydrogen.domain.transportation.TransportationTodoProvider;
 import org.hydrogen.state.mi.StateCompliancePackRegistry;
 import org.hydrogen.state.mi.counseling.MichiganCounselingPack;
 import org.slf4j.Logger;
@@ -61,6 +65,10 @@ public class TodoEngine {
     private final FeesTodoProvider feesTodos;
     private final CounselingTodoProvider counselingTodos;
     private final AssetsTodoProvider assetsTodos;
+    private final CafeteriaTodoProvider cafeteriaTodos;
+    private final TransportationTodoProvider transportationTodos;
+    private final SubstituteTodoProvider substituteTodos;
+    private final IntegrationsTodoProvider integrationsTodos;
     private final SpiTodoRules spi;
     private final Clock clock;
 
@@ -99,6 +107,10 @@ public class TodoEngine {
         this.counselingTodos = new CounselingTodoProvider(
                 new CounselingAccessService(new StudentScopeService()), new MichiganCounselingPack());
         this.assetsTodos = new AssetsTodoProvider(clock.getZone());
+        this.cafeteriaTodos = new CafeteriaTodoProvider(clock, clock.getZone());
+        this.transportationTodos = new TransportationTodoProvider(clock, clock.getZone());
+        this.substituteTodos = new SubstituteTodoProvider(clock, clock.getZone());
+        this.integrationsTodos = new IntegrationsTodoProvider();
         Duration budget = Objects.requireNonNull(pluginRuleBudget, "pluginRuleBudget");
         this.spi = pluginExecutor == null
                 ? new SpiTodoRules(loader, budget)
@@ -172,6 +184,18 @@ public class TodoEngine {
         if (schoolYear > 0 && assetsTodos.hasAnyPermission(reach)) {
             items.addAll(assetsTodos.evaluate(ds, reach, schoolYear, today, schoolNames));
         }
+        if (schoolYear > 0 && cafeteriaTodos.hasAnyPermission(reach)) {
+            items.addAll(cafeteriaTodos.evaluate(ds, reach, schoolYear, today, schoolNames));
+        }
+        if (schoolYear > 0 && transportationTodos.hasAnyPermission(reach)) {
+            items.addAll(transportationTodos.evaluate(ds, reach, schoolYear, today, schoolNames));
+        }
+        if (substituteTodos.hasAnyPermission(reach)) {
+            items.addAll(substituteTodos.evaluate(ds, reach, schoolYear, today, schoolNames));
+        }
+        if (integrationsTodos.hasPermission(reach)) {
+            items.addAll(integrationsTodos.evaluate(ds, reach, today));
+        }
         if (hasReach) {
             for (SpiTodoRules.Counted c : spi.evaluate(tenant, reach.userId(), today, clock, skipped)) {
                 items.add(toPluginItem(c, schoolYear));
@@ -221,6 +245,10 @@ public class TodoEngine {
         boolean hasReach = reach.hasOffice() || reach.hasTeaching()
                 || !reach.studentFilter().isNone()
                 || assetsTodos.hasAnyPermission(reach)
+                || cafeteriaTodos.hasAnyPermission(reach)
+                || transportationTodos.hasAnyPermission(reach)
+                || substituteTodos.hasAnyPermission(reach)
+                || integrationsTodos.hasPermission(reach)
                 || reach.hasPermission(CounselingTodoProvider.PERM_EDP_MISSING)
                 || reach.hasPermission(CounselingTodoProvider.PERM_CREDIT_RECOVERY_RISK);
         if (!hasReach) {
@@ -276,6 +304,21 @@ public class TodoEngine {
                 candidates.addAll(assetsTodos.evaluateRule(
                         ds, reach, schoolYear, today, loadSchoolNames(jdbc), ruleId));
             }
+        } else if (CafeteriaTodoProvider.hasRule(ruleId)) {
+            if (schoolYear > 0) {
+                candidates.addAll(cafeteriaTodos.evaluateRule(
+                        ds, reach, schoolYear, today, loadSchoolNames(jdbc), ruleId));
+            }
+        } else if (TransportationTodoProvider.hasRule(ruleId)) {
+            if (schoolYear > 0) {
+                candidates.addAll(transportationTodos.evaluateRule(
+                        ds, reach, schoolYear, today, loadSchoolNames(jdbc), ruleId));
+            }
+        } else if (SubstituteTodoProvider.hasRule(ruleId)) {
+            candidates.addAll(substituteTodos.evaluateRule(
+                    ds, reach, schoolYear, today, loadSchoolNames(jdbc), ruleId));
+        } else if (IntegrationsTodoProvider.hasRule(ruleId)) {
+            candidates.addAll(integrationsTodos.evaluateRule(ds, reach, today, ruleId));
         } else if (spi.findRule(ruleId).isPresent()) {
             spi.evaluateSingle(tenant, userId, today, clock, ruleId)
                     .ifPresent(c -> candidates.add(toPluginItem(c, schoolYear)));

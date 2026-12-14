@@ -1627,6 +1627,32 @@ public class FeeLedgerService {
             String transferPairUuid,
             String memo,
             Long actorUserId) {
+        return postLedgerTxn(
+                jdbc, accountId, studentId, schoolId, schoolYearId, txnType, subtypeCode,
+                signedAmount, tenderType, checkNumber, terminalAuthRef, obligationId,
+                receiptId, drawerId, null, reversesTxnId, transferPairUuid, memo, actorUserId);
+    }
+
+    long postLedgerTxn(
+            JdbcClient jdbc,
+            long accountId,
+            long studentId,
+            long schoolId,
+            long schoolYearId,
+            String txnType,
+            String subtypeCode,
+            BigDecimal signedAmount,
+            String tenderType,
+            String checkNumber,
+            String terminalAuthRef,
+            Long obligationId,
+            Long receiptId,
+            Long drawerId,
+            Long paymentIntentId,
+            Long reversesTxnId,
+            String transferPairUuid,
+            String memo,
+            Long actorUserId) {
         BigDecimal amt = FeeModels.money(signedAmount);
         if (amt.signum() == 0) {
             throw new IllegalArgumentException("Ledger transaction amount cannot be zero.");
@@ -1640,16 +1666,16 @@ public class FeeLedgerService {
                         INSERT INTO dbo.fee_ledger_transactions
                             (account_id, student_id, school_id, school_year_id, txn_type, subtype_code,
                              signed_amount, balance_after, tender_type, check_number, terminal_auth_ref,
-                             obligation_id, receipt_id, drawer_id, reverses_txn_id, transfer_pair_uuid,
-                             memo, actor_user_id)
-                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+                             obligation_id, receipt_id, drawer_id, payment_intent_id, reverses_txn_id,
+                             transfer_pair_uuid, memo, actor_user_id)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
                         SELECT CAST(SCOPE_IDENTITY() AS BIGINT);
                         """)
                 .params(accountId, studentId, schoolId, schoolYearId, txnType, sqlStr(subtypeCode),
                         amt, newBal, sqlStr(tenderType), sqlStr(trimOrNull(checkNumber, 32)),
                         sqlStr(trimOrNull(terminalAuthRef, 64)),
                         sqlLong(obligationId), sqlLong(receiptId), sqlLong(drawerId),
-                        sqlLong(reversesTxnId), sqlStr(transferPairUuid),
+                        sqlLong(paymentIntentId), sqlLong(reversesTxnId), sqlStr(transferPairUuid),
                         truncate(memo, 300), sqlLong(actorUserId))
                 .query(Long.class)
                 .single();
@@ -1851,7 +1877,7 @@ public class FeeLedgerService {
                 .orElseThrow(() -> new IllegalArgumentException("Student not found: " + studentId));
     }
 
-    private List<ReceiptSummary> loadStudentReceiptsInternal(JdbcClient jdbc, long studentId, int limit) {
+    List<ReceiptSummary> loadStudentReceiptsInternal(JdbcClient jdbc, long studentId, int limit) {
         return jdbc.sql("""
                         SELECT DISTINCT TOP (?) r.id, r.receipt_number, r.school_id, sc.name AS school_name,
                                r.drawer_id, r.payer_name, r.total_amount, r.tender_summary_json,

@@ -7,76 +7,147 @@
     <meta name="referrer" content="same-origin">
     <title>Second step · Hydrogen SIS</title>
     <link rel="stylesheet" href="/css/b3c.css">
-    <style nonce="${page.nonce()}">
-        /* The sign-in card on the design system (tokens in /css/ui/tokens.css): a flat white box on the light gray page. */
-        .h-auth-page { background: var(--ui-page-alt); }
-        .h-auth { max-width: 26rem; margin: var(--space-5) auto; padding: 0 var(--space-3); }
-        .h-auth-card { padding: 14px 18px 16px; background: var(--ui-box); border: 1px solid var(--ui-box-border); }
-        .h-auth-card > h1.b3c-sec-head { display: block; margin: 0 0 var(--space-3); font-size: var(--type-title); line-height: 2.25rem; }
-        .h-auth-body p { margin: 0 0 var(--space-3); color: var(--ui-quiet); }
-        .h-auth-body p b { color: var(--ui-strong); }
-        .h-auth-field { display: flex; flex-direction: column; gap: var(--space-1); margin: 0 0 var(--space-3); }
-        .h-auth-field span { color: var(--ui-text); }
-        .h-auth-field input { width: 100%; height: var(--control-height); padding: 0 var(--space-2); border: 1px solid var(--ui-control-border);
-            border-radius: 0; background: var(--ui-box); color: var(--ui-strong); font: inherit; }
-        .h-auth-field input:focus { border-color: var(--field-focus); outline: 1px solid var(--field-focus); outline-offset: -2px; }
-        .h-auth-error { margin: 0 0 var(--space-3); padding: var(--space-2) var(--space-3); color: var(--app-notice-error-text); background: var(--app-notice-error-surface); }
-        @media (max-width: 599px) { .h-auth-field input, .h-auth .b3c-primary { min-height: 44px; font-size: var(--type-subheading); } }
-        .h-auth button, .h-auth .b3c-primary { display: flex; width: 100%; }
-        .h-auth-secret { display: block; margin: 0 0 var(--space-3); padding: var(--space-2); font-family: "Roboto Mono", ui-monospace, monospace;
-            letter-spacing: 0.08em; word-break: break-all; color: var(--ui-strong); background: var(--ui-page-alt); border: 1px solid var(--ui-box-border); }
-        .h-auth-codes { columns: 2; margin: 0 0 var(--space-3); padding-left: var(--space-4); font-family: "Roboto Mono", ui-monospace, monospace;
-            font-variant-numeric: tabular-nums; color: var(--ui-strong); }
-    </style>
+    <link rel="stylesheet" href="/css/auth.css">
+    <script src="/js/auth.js" defer nonce="${page.nonce()}"></script>
 </head>
-<body class="frame frame--side school-color--blue b3c-page h-auth-page">
-<header class="frame-bar b3c-header">
-    <span class="frame-bar__name b3c-brand">Hydrogen SIS · ${page.districtName()}</span>
-</header>
-<main class="h-auth" id="b3c-main">
-    <div class="h-auth-card">
-        @if(page.recoveryMode())
-            <h1 class="b3c-sec-head">Save your recovery codes</h1>
-            <div class="h-auth-body">
-                <p>Your authenticator is set up. If you lose it, each of these codes signs you in once. Keep them somewhere safe; they are not shown again.</p>
-                <ol class="h-auth-codes">
-                    @for(var code : page.recoveryCodes())
-                        <li><code data-recovery-code>${code}</code></li>
-                    @endfor
-                </ol>
-                <a class="b3c-primary" href="/">Continue</a>
+<body class="school-color--blue h-auth-page">
+<a class="b3c-skip" href="#b3c-main">Skip to second step</a>
+<div class="h-auth-shell">
+    <aside class="h-auth-hero" aria-label="Portal access">
+        <svg class="h-auth-chevrons" viewBox="0 0 760 900" preserveAspectRatio="xMaxYMid slice" aria-hidden="true" focusable="false">
+            <polygon class="h-auth-chevrons__band-primary" points="290,-40 480,-40 770,450 480,940 290,940 580,450"></polygon>
+            <polygon class="h-auth-chevrons__band-secondary" points="110,-40 230,-40 520,450 230,940 110,940 400,450"></polygon>
+            <polyline class="h-auth-chevrons__line-primary" points="420,-40 710,450 420,940"></polyline>
+            <polyline class="h-auth-chevrons__line-secondary" points="250,-40 540,450 250,940"></polyline>
+        </svg>
+        <nav class="h-auth-rail" aria-label="Portal access options">
+            <div class="h-auth-rail__item">
+                <a class="h-auth-rail__row" href="/sign-in#emailInput">
+                    <span class="h-auth-rail__text">
+                        <span class="h-auth-rail__title">Parent Portal</span>
+                        <span class="h-auth-rail__sub">Email code access</span>
+                    </span>
+                    <span class="h-auth-arrow h-auth-arrow--forward" aria-hidden="true"></span>
+                </a>
             </div>
-        @else
-            <h1 class="b3c-sec-head">Second step</h1>
-            <div class="h-auth-body">
-                @if(page.error() != null)
-                    <p class="h-auth-error" role="alert">${page.error()}</p>
-                @endif
-                @if(page.enrolMode())
-                    <p>${page.displayName()}, your district asks for a second step. Add this key to an authenticator app, then enter the six-digit code it shows.</p>
+            <div class="h-auth-rail__item">
+                <details class="h-auth-rail__details">
+                    <summary class="h-auth-rail__row">
+                        <span class="h-auth-rail__text">
+                            <span class="h-auth-rail__title">First-time guardian access</span>
+                            <span class="h-auth-rail__sub">Updating your email on file</span>
+                        </span>
+                        <span class="h-auth-arrow h-auth-arrow--disclosure" aria-hidden="true"></span>
+                    </summary>
+                    <p class="h-auth-rail__drawer">Contact your student's school front desk to add or update the guardian email address linked to Parent Portal.</p>
+                </details>
+            </div>
+            <div class="h-auth-rail__item">
+                <details class="h-auth-rail__details">
+                    <summary class="h-auth-rail__row">
+                        <span class="h-auth-rail__text">
+                            <span class="h-auth-rail__title">Account help</span>
+                            <span class="h-auth-rail__sub">SSO &amp; authenticator resets</span>
+                        </span>
+                        <span class="h-auth-arrow h-auth-arrow--disclosure" aria-hidden="true"></span>
+                    </summary>
+                    <p class="h-auth-rail__drawer">Reach your school front desk for guardian access, or your IT helpdesk for Microsoft, Google, or 2FA resets.</p>
+                </details>
+            </div>
+        </nav>
+    </aside>
+
+    <main class="h-auth-panel" id="b3c-main">
+        <div class="h-auth-panel__inner">
+            <div class="h-auth-top">
+                <span class="h-auth-arrow h-auth-arrow--motif" aria-hidden="true"></span>
+            </div>
+
+            <div class="h-auth-content">
+                <div class="h-auth-loader" data-auth-loader aria-hidden="true">
+                    <span></span><span></span><span></span><span></span><span></span>
+                </div>
+
+                @if(page.recoveryMode())
+                    <div class="h-auth-step-head">
+                        <a class="h-auth-back" href="/sign-in" aria-label="Start over">
+                            <span class="h-auth-arrow h-auth-arrow--back" aria-hidden="true"></span>
+                        </a>
+                        <h1 class="h-auth-title">save recovery codes</h1>
+                    </div>
+                    <p class="h-auth-notice">Your authenticator is set up. If you lose it, each of these codes signs you in once. Keep them somewhere safe; they are not shown again.</p>
+                    <ol class="h-auth-codes">
+                        @for(var code : page.recoveryCodes())
+                            <li><code data-recovery-code>${code}</code></li>
+                        @endfor
+                    </ol>
+                    <a class="h-auth-btn h-auth-btn--primary" href="/">
+                        <span>Continue</span>
+                        <span class="h-auth-arrow h-auth-arrow--forward" aria-hidden="true"></span>
+                    </a>
+                @elseif(page.enrolMode())
+                    <div class="h-auth-step-head">
+                        <a class="h-auth-back" href="/sign-in" aria-label="Start over">
+                            <span class="h-auth-arrow h-auth-arrow--back" aria-hidden="true"></span>
+                        </a>
+                        <h1 class="h-auth-title">set up second step</h1>
+                    </div>
+                    @if(page.error() != null)
+                        <p class="h-auth-error" role="alert">
+                            <span class="h-auth-error__icon" aria-hidden="true"></span>
+                            <span>${page.error()}</span>
+                        </p>
+                    @endif
+                    <p class="h-auth-notice">${page.displayName()}, your district asks for a second step. Add this key to an authenticator app, then enter the six-digit code it shows.</p>
                     <code class="h-auth-secret" data-totp-secret="${page.secret()}">${page.secret()}</code>
-                    <p><a class="b3c-act-link" href="${page.otpauthUri()}">Open in an authenticator app on this device</a></p>
-                    <form method="post" action="/sign-in/verify-2fa/enrol">
+                    <p class="h-auth-enrol-link"><a class="h-auth-link" href="${page.otpauthUri()}">Open in an authenticator app on this device</a></p>
+                    <form class="h-auth-form" method="post" action="/sign-in/verify-2fa/enrol" data-auth-form>
                         @if(page.csrf() != null)<input type="hidden" name="${page.csrf().parameterName()}" value="${page.csrf().token()}">@endif
-                        <label class="h-auth-field"><span>Code from the app</span>
-                            <input name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" required autofocus>
+                        <label class="h-auth-field" for="enrolCodeInput">
+                            <span class="h-auth-field__label">Code from the app</span>
+                            <input class="h-auth-input h-auth-input--code" id="enrolCodeInput" name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" required autofocus data-auth-otp>
                         </label>
-                        <button type="submit" class="b3c-primary">Turn on and sign in</button>
+                        <button type="submit" class="h-auth-btn h-auth-btn--primary">
+                            <span>Turn on and sign in</span>
+                            <span class="h-auth-arrow h-auth-arrow--forward" aria-hidden="true"></span>
+                        </button>
                     </form>
+                    <p class="h-auth-secondary"><a class="h-auth-link" href="/sign-in">Start over</a></p>
                 @else
-                    <p>${page.displayName()}, enter the six-digit code from your authenticator app, or one of your recovery codes.</p>
-                    <form method="post" action="/sign-in/verify-2fa">
+                    <div class="h-auth-step-head">
+                        <a class="h-auth-back" href="/sign-in" aria-label="Start over">
+                            <span class="h-auth-arrow h-auth-arrow--back" aria-hidden="true"></span>
+                        </a>
+                        <h1 class="h-auth-title">second step</h1>
+                    </div>
+                    @if(page.error() != null)
+                        <p class="h-auth-error" role="alert">
+                            <span class="h-auth-error__icon" aria-hidden="true"></span>
+                            <span>${page.error()}</span>
+                        </p>
+                    @endif
+                    <p class="h-auth-notice">${page.displayName()}, enter the six-digit code from your authenticator app, or one of your recovery codes.</p>
+                    <form class="h-auth-form" method="post" action="/sign-in/verify-2fa" data-auth-form>
                         @if(page.csrf() != null)<input type="hidden" name="${page.csrf().parameterName()}" value="${page.csrf().token()}">@endif
-                        <label class="h-auth-field"><span>Code</span>
-                            <input name="code" autocomplete="one-time-code" maxlength="16" required autofocus>
+                        <label class="h-auth-field" for="totpCodeInput">
+                            <span class="h-auth-field__label">Code</span>
+                            <input class="h-auth-input h-auth-input--totp" id="totpCodeInput" name="code" autocomplete="one-time-code" maxlength="16" required autofocus>
                         </label>
-                        <button type="submit" class="b3c-primary">Sign in</button>
+                        <button type="submit" class="h-auth-btn h-auth-btn--primary">
+                            <span>Sign in</span>
+                            <span class="h-auth-arrow h-auth-arrow--forward" aria-hidden="true"></span>
+                        </button>
                     </form>
+                    <p class="h-auth-secondary"><a class="h-auth-link" href="/sign-in">Start over</a></p>
                 @endif
-                <p><a class="b3c-act-link" href="/sign-in">Start over</a></p>
             </div>
-        @endif
-    </div>
-</main>
+
+            <footer class="h-auth-footer" data-auth-footer hidden>
+                <button type="button" class="h-auth-util" data-auth-toggle="dark" aria-pressed="false">Dark mode</button>
+                <button type="button" class="h-auth-util" data-auth-toggle="contrast" aria-pressed="false">High contrast</button>
+            </footer>
+        </div>
+    </main>
+</div>
 </body>
 </html>

@@ -136,3 +136,218 @@
   .frame .b3c-table-wide.caf-stack td::before { content: attr(data-label); color: var(--ui-quiet); }
   .frame .b3c-table-wide.caf-stack .b3c-table-wide__actions { justify-content: flex-start; }
 }
+
+/* ---- Cafeteria Phase 2: Serving-Line POS (.frame--focus), Prep, Claims & Portal ---- */
+.caf-pos {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(22rem, 0.85fr);
+  gap: var(--space-3);
+  align-items: start;
+}
+.caf-lookup { margin: 0 0 var(--space-3); }
+.caf-lookup__row {
+  display: flex;
+  gap: var(--space-2);
+  align-items: stretch;
+}
+.caf-scan-input {
+  flex: 1 1 auto;
+  min-height: 3.5rem;
+  font-size: var(--type-heading);
+  font-variant-numeric: tabular-nums;
+}
+.caf-touch-btn {
+  min-height: 3.5rem;
+}
+
+.caf-menu-group { margin: 0 0 var(--space-3); }
+.caf-menu-group__title {
+  margin: 0 0 var(--space-2);
+  font-size: var(--type-small);
+  font-weight: var(--type-semibold);
+  color: var(--ui-quiet);
+}
+.caf-menu-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr));
+  gap: var(--space-2);
+}
+.caf-item-btn {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: var(--space-2);
+  min-height: 4.5rem;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--ui-control-border);
+  border-radius: 0;
+  background: var(--ui-box);
+  color: var(--ui-strong);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.caf-item-btn:hover { background: var(--accent-hover); border-color: var(--accent); }
+.caf-item-btn:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.caf-item-btn__name { font-weight: var(--type-semibold); font-size: var(--type-body); }
+.caf-item-btn__price { font-size: var(--type-heading); font-weight: var(--type-light); color: var(--ui-strong); }
+.caf-item-btn--allergen { border: 2px solid var(--ui-red); }
+.caf-item-btn--allergen[aria-disabled="true"] { background: var(--ui-red-surface); color: var(--ui-red-text); }
+.caf-allergen-tag {
+  display: inline-block;
+  padding: 2px 6px;
+  background: var(--ui-red);
+  color: var(--ui-on-color);
+  font-size: var(--type-small);
+  font-weight: var(--type-semibold);
+}
+
+.caf-keypad {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-2);
+  max-width: 22rem;
+}
+.caf-keypad .app-button { min-height: 4rem; font-size: var(--type-heading); }
+
+.caf-roster-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(10.5rem, 1fr));
+  gap: var(--space-2);
+}
+.caf-roster-tile {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 4.5rem;
+  padding: var(--space-2);
+  border: 1px solid var(--ui-box-border);
+  background: var(--ui-box);
+  color: var(--ui-strong);
+  text-align: start;
+  text-decoration: none;
+  cursor: pointer;
+}
+.caf-roster-tile:hover { background: var(--accent-hover); border-color: var(--accent); }
+.caf-monogram {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 3rem;
+  width: 3rem;
+  height: 3rem;
+  background: var(--accent);
+  color: var(--ui-on-color);
+  font-size: var(--type-heading);
+  font-weight: var(--type-semibold);
+}
+
+.caf-student-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  padding: 0 0 var(--space-3);
+  margin: 0 0 var(--space-3);
+  border-bottom: 1px solid var(--ui-line);
+}
+.caf-student-head__meta { flex: 1 1 12rem; min-width: 0; }
+.caf-student-head__name { margin: 0; font-size: var(--type-heading); font-weight: var(--type-semibold); color: var(--ui-strong); }
+.caf-student-head__bal { font-size: var(--type-hub); font-weight: var(--type-light); color: var(--ui-strong); }
+
+.caf-note-strip {
+  padding: var(--space-2) var(--space-3);
+  margin: 0 0 var(--space-3);
+  border: 1px solid var(--ui-line);
+  background: var(--ui-page-alt);
+  color: var(--ui-strong);
+  font-size: var(--type-small);
+}
+.caf-allergy-check {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-3);
+}
+
+.caf-tray-list { list-style: none; margin: 0 0 var(--space-3); padding: 0; }
+.caf-tray-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--ui-line);
+}
+.caf-tray-foot {
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--ui-box-border);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.caf-tray-totals { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-3); }
+.caf-tray-totals strong { font-size: var(--type-hub); font-weight: var(--type-light); }
+.caf-tray-actions { display: grid; grid-template-columns: 1.5fr 1fr; gap: var(--space-2); }
+.caf-tray-actions .app-button { min-height: 3.5rem; }
+.caf-tray-secondary { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+
+/* Classroom lunch counts stacked list (zero inputs inside table cells) */
+.caf-clc-list { display: flex; flex-direction: column; }
+.caf-clc-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--ui-line);
+}
+.caf-lunch-choices { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+.caf-lunch-choice { display: inline-flex; margin: 0; }
+.caf-lunch-choice input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.caf-lunch-choice span {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-height: 2.75rem; min-width: 3.5rem; padding: 0 var(--space-2);
+  border: 1px solid var(--ui-control-border); background: var(--ui-box); color: var(--ui-strong);
+  font-size: var(--type-small); cursor: pointer;
+}
+.caf-lunch-choice input:checked + span { background: var(--accent); border-color: var(--accent); color: var(--ui-on-color); }
+.caf-lunch-choice input:disabled + span { background: var(--control-disabled-face); color: var(--control-disabled-text); border-color: var(--control-disabled-border); cursor: default; }
+.caf-lunch-choice input:focus-visible + span { outline: 2px solid var(--focus); outline-offset: 2px; }
+
+/* Deposit accordion items */
+.caf-deposit-item {
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--ui-line);
+}
+.caf-deposit-item summary {
+  cursor: pointer;
+  font-weight: var(--type-semibold);
+  padding: var(--space-1) 0;
+}
+
+/* Monthly claim PDF preview sheet */
+.caf-claim-preview { padding: var(--space-4); background: var(--ui-box); border: 1px solid var(--ui-box-border); }
+.caf-claim-preview__head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-2); padding-bottom: var(--space-3); margin-bottom: var(--space-3); border-bottom: 1px solid var(--ui-strong); }
+
+/* Parent portal cart & quick amounts */
+.caf-portal-child { padding: var(--space-3) 0; border-bottom: 1px solid var(--ui-line); display: flex; flex-direction: column; gap: var(--space-2); }
+.caf-quick-amounts { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.caf-checkout-summary { display: grid; grid-template-columns: 1fr auto; gap: var(--space-1) var(--space-3); margin: var(--space-3) 0; padding: var(--space-3); background: var(--ui-page-alt); border: 1px solid var(--ui-line); }
+.caf-checkout-summary dt { color: var(--ui-text); }
+.caf-checkout-summary dd { margin: 0; text-align: end; font-weight: var(--type-semibold); }
+
+@media (max-width: 1023px) {
+  .caf-pos { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 599px) {
+  .caf-menu-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .caf-tray-actions { grid-template-columns: minmax(0, 1fr); }
+  .caf-tray-foot { position: sticky; bottom: 0; background: var(--ui-box); padding-bottom: var(--space-2); }
+}
+@media print {
+  .caf-claim-preview { border: 0; padding: 0; }
+}

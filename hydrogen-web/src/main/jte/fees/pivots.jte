@@ -4,8 +4,11 @@
 @if (desk.canCollectDesk() || desk.canViewAccounts())
     @template.layout.pivot(label = "desk", href = "/fees/desk", current = "desk".equals(activePivot))
 @endif
-@if (desk.canViewAccounts())
-    @template.layout.pivot(label = "accounts", href = "/fees/accounts", current = "accounts".equals(activePivot))
+@if (desk.canViewAccounts() || desk.canSendReminders())
+    @template.layout.pivot(
+        label = "accounts",
+        href = desk.canViewAccounts() ? "/fees/accounts" : "/fees/accounts/reminders",
+        current = "accounts".equals(activePivot))
 @endif
 @if (desk.canOpenDrawersTab())
     @template.layout.pivot(label = "drawers", href = "/fees/drawers", current = "drawers".equals(activePivot))
@@ -23,5 +26,8 @@
     @template.layout.pivot(label = "gl & reports", href = "/fees/gl", current = "gl".equals(activePivot))
 @endif
 @if (desk.canOpenSettingsTab())
-    @template.layout.pivot(label = "settings", href = "/fees/settings", current = "settings".equals(activePivot))
+    @template.layout.pivot(
+        label = "settings",
+        href = desk.canManageCatalog() ? "/fees/settings" : "/fees/settings/gateways",
+        current = "settings".equals(activePivot))
 @endif

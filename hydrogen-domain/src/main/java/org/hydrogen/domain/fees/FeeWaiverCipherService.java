@@ -23,6 +23,10 @@ import java.util.concurrent.ConcurrentHashMap;
 import javax.sql.DataSource;
 import org.hydrogen.db.audit.ActorContextConnection;
 import org.hydrogen.domain.fees.FeeModels.*;
+import org.hydrogen.domain.fees.FeePhase2Models.PortalWaiverRequestSummary;
+import org.hydrogen.domain.portals.PortalAccessService;
+import org.hydrogen.domain.portals.PortalAccessService.AccessDecision;
+import org.hydrogen.domain.portals.PortalAccessService.ViewerRole;
 import org.hydrogen.dr.crypto.DistrictEnvelopeCipher;
 import org.hydrogen.dr.crypto.EnvelopeCryptoException;
 import org.hydrogen.dr.crypto.KeyEncryptionKey;
@@ -350,6 +354,136 @@ public class FeeWaiverCipherService {
         } catch (SQLException e) {
             throw new IllegalStateException("Failed to save confidential fee waiver request", e);
         }
+    }
+
+    /**
+     * Submits a Tier-3 confidential fee-adjustment request from Parent Portal or Student Portal,
+     * strictly gated by {@link PortalAccessService} (FERPA Age-18) and encrypted immediately in JVM
+     * memory via {@link DistrictEnvelopeCipher} before SQL {@code INSERT}.
+     */
+    public long submitPortalWaiverRequest(
+            DataSource ds,
+            String districtSlug,
+            PortalAccessService portalAccess,
+            long portalUserId,
+            long studentId,
+            List<Long> obligationIds,
+            String evidencePlaintext) {
+        Objects.requireNonNull(ds, "ds");
+        Objects.requireNonNull(portalAccess, "portalAccess");
+        if (!access.isModuleEnabled(ds)) {
+            throw new SecurityException("Fees module is not enabled.");
+        }
+        AccessDecision decision = portalAccess.authorizeStudentAccess(ds, portalUserId, studentId);
+        if (!decision.allowed()) {
+            throw new SecurityException("Not authorized to submit a confidential fee adjustment request for this student.");
+        }
+        if (evidencePlaintext == null || evidencePlaintext.isBlank()) {
+            throw new IllegalArgumentException("Please include a brief reason for your request.");
+        }
+        String channel = decision.viewerRole() == ViewerRole.STUDENT ? "student_portal" : "parent_portal";
+        JdbcClient jdbc = JdbcClient.create(ds);
+        long schoolId = jdbc.sql("SELECT school_id FROM dbo.students WHERE id = ?")
+                .param(studentId)
+                .query(Long.class)
+                .optional()
+                .orElseThrow(() -> new IllegalArgumentException("Student not found: " + studentId));
+
+        List<Long> cleanObIds = new ArrayList<>();
+        if (obligationIds != null && !obligationIds.isEmpty()) {
+            for (Long obId : obligationIds.stream().filter(Objects::nonNull).distinct().toList()) {
+                Integer valid = jdbc.sql("""
+                                SELECT COUNT(*)
+                                FROM dbo.fee_student_obligations AS ob
+                                JOIN dbo.fee_catalog_items AS cat ON cat.id = ob.fee_catalog_id
+                                WHERE ob.id = ?
+                                  AND ob.student_id = ?
+                                  AND ob.remaining_balance > 0.00
+                                  AND ob.status IN (N'open', N'partially_paid')
+                                  AND cat.waiver_eligible = 1
+                                """)
+                        .params(obId, studentId)
+                        .query(Integer.class)
+                        .single();
+                if (valid == null || valid == 0) {
+                    throw new IllegalArgumentException("Selected fee item is not eligible for a confidential adjustment request.");
+                }
+                cleanObIds.add(obId);
+            }
+        }
+
+        long schoolYearId = currentSchoolYearId(ds);
+        String slug = normalizeSlug(districtSlug);
+        String obJson = JSON.writeValueAsString(cleanObIds);
+        String reqNumber = "WVR-" + LocalDate.now().format(REQ_DATE) + "-"
+                + UUID.randomUUID().toString().substring(0, 6).toUpperCase(Locale.ROOT);
+
+        WrappedDek dek = currentDekForDistrict(slug);
+        String aad = aadContext(slug, studentId, schoolYearId, RECORD_KIND_REQUEST);
+        byte[] encrypted = cipher.encrypt(dek, evidencePlaintext.trim().getBytes(StandardCharsets.UTF_8), aad);
+        String payload = encodeEnvelope(dek, encrypted);
+
+        try {
+            return new ActorContextConnection(ds).callAs(portalUserId, conn -> {
+                try (PreparedStatement ps = conn.prepareStatement("""
+                        INSERT INTO dbo.fee_waiver_requests
+                            (request_number, student_id, school_id, school_year_id, submitted_by_user_id,
+                             submission_channel, obligation_ids_json, evidence_ciphertext, kek_version, status)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, N'pending');
+                        SELECT CAST(SCOPE_IDENTITY() AS BIGINT);
+                        """)) {
+                    ps.setString(1, reqNumber);
+                    ps.setLong(2, studentId);
+                    ps.setLong(3, schoolId);
+                    ps.setLong(4, schoolYearId);
+                    ps.setLong(5, portalUserId);
+                    ps.setString(6, channel);
+                    ps.setString(7, obJson);
+                    ps.setString(8, payload);
+                    ps.setString(9, dek.kekVersion());
+                    return readInsertedId(ps);
+                }
+            });
+        } catch (SQLException e) {
+            throw new IllegalStateException("Failed to save portal confidential fee adjustment request", e);
+        }
+    }
+
+    /**
+     * Lists neutral status summaries for confidential waiver requests visible to a portal user across
+     * {@code permittedStudentIds}. NEVER decrypts or returns {@code evidence_ciphertext}.
+     */
+    public List<PortalWaiverRequestSummary> listPortalWaiverRequests(
+            DataSource ds, List<Long> permittedStudentIds) {
+        Objects.requireNonNull(ds, "ds");
+        if (permittedStudentIds == null || permittedStudentIds.isEmpty()) {
+            return List.of();
+        }
+        StringBuilder sql = new StringBuilder("""
+                SELECT r.id, r.request_number, r.student_id,
+                       (s.first_name COLLATE DATABASE_DEFAULT + N' ' + s.last_name COLLATE DATABASE_DEFAULT) AS display_name,
+                       r.status, r.submitted_at, r.guardian_response_note
+                FROM dbo.fee_waiver_requests AS r
+                JOIN dbo.students AS s ON s.id = r.student_id
+                WHERE r.student_id IN (
+                """);
+        FeeLedgerService.appendPlaceholders(sql, permittedStudentIds.size());
+        sql.append(") ORDER BY r.submitted_at DESC, r.id DESC");
+        return JdbcClient.create(ds)
+                .sql(sql.toString())
+                .params(new ArrayList<>(permittedStudentIds))
+                .query((rs, n) -> {
+                    Timestamp ts = rs.getTimestamp("submitted_at");
+                    return new PortalWaiverRequestSummary(
+                            rs.getLong("id"),
+                            rs.getString("request_number"),
+                            rs.getLong("student_id"),
+                            rs.getString("display_name"),
+                            rs.getString("status"),
+                            ts != null ? ts.toInstant() : Instant.now(),
+                            rs.getString("guardian_response_note"));
+                })
+                .list();
     }
 
     public List<ConfidentialWaiverRequest> listWaiverRequests(

@@ -28,7 +28,8 @@ final class AllowlistWalker extends TsqlSelectParserBaseVisitor<Void> {
             "reporting_cafeteria",
             "reporting_fees",
             "reporting_counseling",
-            "reporting_assets");
+            "reporting_assets",
+            "reporting_integrations");
     static final String RESTRICTED_SCHEMA = "restricted";
 
     /** Read-only isolation hints. Locking hints (TABLOCKX, UPDLOCK, HOLDLOCK ...) could block writers. */

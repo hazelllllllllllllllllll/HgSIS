@@ -9,6 +9,7 @@ import java.security.MessageDigest;
 import java.time.Clock;
 import java.time.ZoneId;
 import java.util.Base64;
+import org.hydrogen.db.lock.AppLockService;
 import org.hydrogen.documents.PdfDocumentRenderer;
 import org.hydrogen.domain.portals.PortalAccessService;
 import org.hydrogen.domain.roles.StudentScopeService;
@@ -79,6 +80,47 @@ public class CafeteriaDomainConfig {
         ZoneId zone = ZoneId.of(timeZone);
         return new CafeteriaEligibilityService(
                 access, cipherService, pack, renderer, portalAccess, Clock.system(zone), zone);
+    }
+
+    @Bean
+    CafeteriaPosService cafeteriaPosService(
+            CafeteriaAccessService access,
+            ObjectProvider<ChildNutritionCompliancePack> packProvider,
+            ObjectProvider<AppLockService> locksProvider,
+            @Value("${hydrogen.district-time-zone:America/Detroit}") String timeZone) {
+        ChildNutritionCompliancePack pack = packProvider.getIfAvailable(MichiganChildNutritionPack::new);
+        AppLockService locks = locksProvider.getIfAvailable(AppLockService::new);
+        ZoneId zone = ZoneId.of(timeZone);
+        return new CafeteriaPosService(access, pack, locks, Clock.system(zone), zone);
+    }
+
+    @Bean
+    CafeteriaAccountAndShiftService cafeteriaAccountAndShiftService(
+            CafeteriaAccessService access,
+            ObjectProvider<AppLockService> locksProvider,
+            ObjectProvider<PortalAccessService> portalAccessProvider,
+            @Value("${hydrogen.district-time-zone:America/Detroit}") String timeZone) {
+        AppLockService locks = locksProvider.getIfAvailable(AppLockService::new);
+        PortalAccessService portalAccess = portalAccessProvider.getIfAvailable(PortalAccessService::new);
+        ZoneId zone = ZoneId.of(timeZone);
+        return new CafeteriaAccountAndShiftService(access, locks, portalAccess, Clock.system(zone), zone);
+    }
+
+    @Bean
+    CafeteriaClaimPdfService cafeteriaClaimPdfService(
+            CafeteriaAccessService access,
+            ObjectProvider<PdfDocumentRenderer> rendererProvider,
+            @Value("${hydrogen.district-time-zone:America/Detroit}") String timeZone) {
+        PdfDocumentRenderer renderer = rendererProvider.getIfAvailable(PdfDocumentRenderer::new);
+        ZoneId zone = ZoneId.of(timeZone);
+        return new CafeteriaClaimPdfService(access, renderer, Clock.system(zone), zone);
+    }
+
+    @Bean
+    CafeteriaTodoProvider cafeteriaTodoProvider(
+            @Value("${hydrogen.district-time-zone:America/Detroit}") String timeZone) {
+        ZoneId zone = ZoneId.of(timeZone);
+        return new CafeteriaTodoProvider(Clock.system(zone), zone);
     }
 
     private static DistrictEnvelopeCipher buildCipher(

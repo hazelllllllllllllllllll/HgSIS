@@ -34,6 +34,7 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
 import org.springframework.core.env.Environment;
 import org.springframework.core.env.Profiles;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
@@ -113,6 +114,7 @@ public class HydrogenSecurityConfig {
                 .requestCache(c -> c.requestCache(new NullRequestCache()))
                 .csrf(c -> {
                     c.csrfTokenRepository(new SessionCsrfTokenRepository());
+                    c.ignoringRequestMatchers("/api/webhooks/fees/**", "/webhooks/substitutes/imports/*");
                     if (setupEnabled) {
                         // First-run setup runs before any district or session database exists and is gated by
                         // SetupTokenService's 256-bit POST body token.
@@ -128,7 +130,9 @@ public class HydrogenSecurityConfig {
                     // stream finishing); district routing binds no district on it, so the session cannot be
                     // read there. ERROR dispatches render the error page for a request already decided.
                     a.dispatcherTypeMatchers(DispatcherType.ASYNC, DispatcherType.ERROR).permitAll();
-                    a.requestMatchers("/", "/sign-in", "/sign-in/**", "/css/**", "/js/**", "/healthz", "/favicon.ico", "/error")
+                    a.requestMatchers("/", "/sign-in", "/sign-in/**", "/css/**", "/js/**", "/img/**", "/healthz", "/favicon.ico", "/error")
+                            .permitAll();
+                    a.requestMatchers(HttpMethod.POST, "/api/webhooks/fees/**", "/webhooks/substitutes/imports/*")
                             .permitAll();
                     if (setupEnabled) {
                         a.requestMatchers("/setup", "/setup/**").permitAll();

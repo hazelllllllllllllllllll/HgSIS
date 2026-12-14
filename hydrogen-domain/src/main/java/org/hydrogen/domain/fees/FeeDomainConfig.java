@@ -5,16 +5,21 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.GeneralSecurityException;
 import java.security.MessageDigest;
+import java.time.Clock;
 import java.util.Base64;
+import java.util.List;
 import java.util.Locale;
 import org.hydrogen.db.lock.AppLockService;
 import org.hydrogen.documents.PdfDocumentRenderer;
+import org.hydrogen.domain.auth.AuthSecrets;
+import org.hydrogen.domain.outreach.OutreachSettings;
 import org.hydrogen.domain.portals.PortalAccessService;
 import org.hydrogen.domain.roles.StudentScopeService;
 import org.hydrogen.dr.crypto.DistrictEnvelopeCipher;
 import org.hydrogen.dr.crypto.KeyEncryptionKey;
 import org.hydrogen.dr.crypto.KeyMaterialZeroizer;
 import org.hydrogen.dr.crypto.KeyRing;
+import org.hydrogen.spi.payments.PaymentGatewayProvider;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
@@ -96,6 +101,64 @@ public class FeeDomainConfig {
                 cashier,
                 portalAccessProvider.getIfAvailable(PortalAccessService::new),
                 rendererProvider.getIfAvailable(PdfDocumentRenderer::new));
+    }
+
+    @Bean
+    FeeGatewayConfigService feeGatewayConfigService(
+            FeeAccessService access,
+            FeeLedgerService ledger,
+            ObjectProvider<AppLockService> locksProvider,
+            ObjectProvider<AuthSecrets> authSecretsProvider,
+            ObjectProvider<PaymentGatewayProvider> spiProviders,
+            ObjectProvider<Clock> clockProvider,
+            Environment environment) {
+        AuthSecrets secrets = authSecretsProvider.getIfAvailable(() -> resolveFallbackAuthSecrets(environment));
+        List<PaymentGatewayProvider> providers = spiProviders.orderedStream().toList();
+        return new FeeGatewayConfigService(
+                access,
+                ledger,
+                locksProvider.getIfAvailable(AppLockService::new),
+                secrets,
+                providers,
+                clockProvider.getIfAvailable(Clock::systemUTC));
+    }
+
+    @Bean
+    FeeOnlineCheckoutService feeOnlineCheckoutService(
+            FeeAccessService access,
+            FeeLedgerService ledger,
+            FeeWaiverCipherService waiverCipher,
+            FeeGatewayConfigService gatewayConfig,
+            ObjectProvider<AppLockService> locksProvider,
+            ObjectProvider<PortalAccessService> portalAccessProvider,
+            ObjectProvider<Clock> clockProvider) {
+        return new FeeOnlineCheckoutService(
+                access,
+                ledger,
+                waiverCipher,
+                gatewayConfig,
+                locksProvider.getIfAvailable(AppLockService::new),
+                portalAccessProvider.getIfAvailable(PortalAccessService::new),
+                clockProvider.getIfAvailable(Clock::systemUTC));
+    }
+
+    @Bean
+    FeeNoticeService feeNoticeService(
+            FeeAccessService access,
+            ObjectProvider<OutreachSettings> outreachSettingsProvider) {
+        return new FeeNoticeService(access, outreachSettingsProvider.getIfAvailable(OutreachSettings::defaults));
+    }
+
+    private static AuthSecrets resolveFallbackAuthSecrets(Environment environment) {
+        String configuredAuth = environment.getProperty("hydrogen.auth.secret-key", "");
+        if (configuredAuth != null && !configuredAuth.isBlank()) {
+            return AuthSecrets.fromBase64(configuredAuth);
+        }
+        String feeKek = environment.getProperty(PROP_KEK, "");
+        if (feeKek != null && !feeKek.isBlank()) {
+            return new AuthSecrets(sha256("hydrogen-fees-gateway-fallback:" + feeKek.trim()));
+        }
+        return new AuthSecrets(sha256("hydrogen-conformance-only-fees-gateway-key"));
     }
 
     private static DistrictEnvelopeCipher buildPrivateCipher(

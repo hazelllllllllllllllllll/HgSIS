@@ -101,6 +101,9 @@ public class TransportationController {
         DataSource ds = pools.primaryFor(tenant);
         long actor = requireActor(request);
         TransportationAccessService.DeskAccess deskAccess = access.deskAccessFor(ds, actor);
+        if (deskAccess.moduleEnabled() && !deskAccess.canViewDesk() && deskAccess.canDismissalDesk()) {
+            return "redirect:/dismissal";
+        }
         DeskDashboardView dashboard;
         try {
             dashboard = transport.loadDeskDashboard(ds, actor, tenant.slug(), schoolId, legType, vehicleCategory);
@@ -119,6 +122,7 @@ public class TransportationController {
         model.addAttribute("selectedSchoolId", schoolId);
         model.addAttribute("selectedLegType", legType == null ? "" : legType);
         model.addAttribute("selectedVehicleCategory", vehicleCategory == null ? "" : vehicleCategory);
+        model.addAttribute("canDismissalDesk", deskAccess.canDismissalDesk());
         model.addAttribute("notice", notice);
         model.addAttribute("error", error);
         return "transportation/index";
@@ -353,32 +357,6 @@ public class TransportationController {
             redirect.addAttribute("error", e.getMessage());
         }
         return "redirect:/transportation?tab=compliance";
-    }
-
-    // ---- Pre-Trip Driver Route Roster (/transportation/driver) -----------------------------------------
-
-    @GetMapping("/transportation/driver")
-    @AuditsStudentAccess(action = "viewed_driver_route_roster")
-    public String driverRoster(
-            @RequestParam(name = "routeId", required = false) Long routeId,
-            HttpServletRequest request,
-            HttpServletResponse response,
-            Model model) {
-        noStore(response);
-        TenantDescriptor tenant = TenantContext.requireCurrent();
-        DataSource ds = pools.primaryFor(tenant);
-        long actor = requireActor(request);
-        DriverPortalView portal;
-        try {
-            portal = transport.loadDriverPortal(ds, actor, routeId);
-        } catch (SecurityException e) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, e.getMessage(), e);
-        }
-        model.addAttribute("districtName", tenant.displayName());
-        model.addAttribute("privacyBlurred", PrivacyBlurFilter.isBlurred(request));
-        model.addAttribute("currentPath", requestPath(request));
-        model.addAttribute("portal", portal);
-        return "transportation/driver";
     }
 
     // ---- Student Transportation Tab (/students/{id}/transportation) ------------------------------------

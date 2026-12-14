@@ -310,6 +310,7 @@ class TransportationControllerTest {
         EnrollmentDomainConfig.class,
         TransportationDomainConfig.class,
         TransportationController.class,
+        DailyDismissalController.class,
         AccessLogWebConfig.class,
         PrivacyBlurFilter.class,
         StudentScopeService.class,

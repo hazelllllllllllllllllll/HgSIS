@@ -62,7 +62,7 @@ public class FeeAccessService {
             return moduleEnabled && (canOpenDesk || canViewAccounts || canManageCatalog || canAssessCharges
                     || canCollectDesk || canCloseDrawer || canVerifyDrawers || canExportGl
                     || canReviewWaivers || canManageConfidentialEntitlements || canManageAthletics
-                    || canViewAthleticClearance || canManageGateways);
+                    || canViewAthleticClearance || canSendReminders || canManageGateways);
         }
 
         public boolean canOpenDrawersTab() {

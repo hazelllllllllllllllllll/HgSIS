@@ -11,6 +11,7 @@
 @param Long selectedSchoolId
 @param String selectedLegType
 @param String selectedVehicleCategory
+@param boolean canDismissalDesk = false
 @param String notice = null
 @param String error = null
 !{int totalRiders = dashboard.routes().stream().mapToInt(r -> r.assignedRiderCount()).sum();}
@@ -39,6 +40,9 @@
         @endif
         @if (dashboard.canViewCompliance() || dashboard.canAccessConfidential())
             @template.layout.pivot(label = "compliance", href = "/transportation?tab=compliance", current = "compliance".equals(activeTab))
+        @endif
+        @if (canDismissalDesk)
+            @template.layout.pivot(label = "dismissal", href = "/dismissal")
         @endif
     `,
     main = @`

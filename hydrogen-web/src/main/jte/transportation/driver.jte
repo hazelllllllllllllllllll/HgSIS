@@ -1,24 +1,24 @@
-@import org.hydrogen.domain.transportation.TransportationModels.DriverPortalView
+@import org.hydrogen.domain.transportation.DailyDismissalModels.DriverDepotView
 @param String districtName
 @param boolean privacyBlurred
 @param String currentPath
-@param DriverPortalView portal
+@param DriverDepotView portal
 <!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Pre-Trip Driver Route Roster · Hydrogen SIS</title>
+    <title>Pre-trip route roster · Hydrogen SIS</title>
     <link rel="stylesheet" href="/css/b3c.css">
     <link rel="stylesheet" href="/css/transportation.css">
 </head>
-<body class="trn-driver-body${privacyBlurred ? " is-privacy-blurred" : ""}">
+<body class="trn-driver-body trn-touch${privacyBlurred ? " is-privacy-blurred" : ""}">
     <div class="trn-driver-safety-strip" role="alert">
-        Pre-trip and depot use only — never operate while driving
+        Pre-trip and depot use only · never operate while driving
     </div>
     <header class="trn-driver-header">
         <div>
-            <h1>Driver Route Roster</h1>
+            <h1>Pre-trip route roster</h1>
             <div>${districtName} · <span class="b3c-num">${portal.today().toString()}</span></div>
         </div>
         @if (!portal.assignedRoutes().isEmpty())
@@ -31,7 +31,7 @@
                         </option>
                     @endfor
                 </select>
-                <button type="submit" class="app-button app-button--standard">Load Route</button>
+                <button type="submit" class="app-button app-button--standard">Load route</button>
             </form>
         @endif
     </header>
@@ -50,14 +50,14 @@
                     <dd class="trn-fig__sub">${roster.route().routeName()}</dd>
                 </div>
                 <div>
-                    <dt>Scheduled riders</dt>
-                    <dd class="b3c-num">${roster.totalRiders()}</dd>
+                    <dt>Active riders</dt>
+                    <dd class="b3c-num">${roster.totalActiveRiders()}</dd>
                     <dd class="trn-fig__sub">Leg: ${roster.route().legType()}</dd>
                 </div>
                 <div class="${roster.excludedTodayCount() > 0 ? "trn-fig--warn" : "trn-fig--ok"}">
                     <dt>Not riding today</dt>
                     <dd class="b3c-num">${roster.excludedTodayCount()}</dd>
-                    <dd class="trn-fig__sub">Absent, early dismissal, or change</dd>
+                    <dd class="trn-fig__sub">Absent, early departure, or change</dd>
                 </div>
                 <div class="trn-fig--ok">
                     <dt>Stops</dt>
@@ -65,6 +65,32 @@
                     <dd class="trn-fig__sub">Bus ${roster.route().busNumber() != null ? roster.route().busNumber() : "—"}</dd>
                 </div>
             </dl>
+
+            @if (!roster.addedToday().isEmpty() || !roster.removedToday().isEmpty())
+                <section class="b3c-box" aria-labelledby="drv-changes-title">
+                    <div class="b3c-box__head">
+                        <h2 class="b3c-box__title" id="drv-changes-title">Changed today</h2>
+                        <span class="b3c-box__meta">
+                            +<span class="b3c-num">${roster.addedToday().size()}</span> added ·
+                            <span class="b3c-num">${roster.removedToday().size()}</span> removed
+                        </span>
+                    </div>
+                    <ul class="trn-flat-list">
+                        @for (var added : roster.addedToday())
+                            <li>
+                                <strong data-pii-blur="true">${added.studentDisplayName()}</strong>
+                                <span class="b3c-chip b3c-chip--info" data-pii-blur="true">Added via bus pass ${added.busPassCode()}</span>
+                            </li>
+                        @endfor
+                        @for (var removed : roster.removedToday())
+                            <li>
+                                <strong data-pii-blur="true">${removed.studentDisplayName()}</strong>
+                                <span class="b3c-chip b3c-chip--warn">Removed today</span>
+                            </li>
+                        @endfor
+                    </ul>
+                </section>
+            @endif
 
             @if (roster.riders().isEmpty())
                 <section class="b3c-box">
@@ -78,7 +104,7 @@
                                 <strong data-pii-blur="true">${rider.studentDisplayName()}</strong>
                                 <span class="b3c-quiet"> · Grade ${rider.gradeLevel()} · ${rider.schoolName()}</span>
                             </div>
-                            <span class="b3c-chip ${"Scheduled".equals(rider.todayStatusBadge()) ? "b3c-chip--ok" : "b3c-chip--warn"}">${rider.todayStatusBadge()}</span>
+                            <span class="b3c-chip ${rider.removedToday() ? "b3c-chip--warn" : (rider.addedViaBusPass() ? "b3c-chip--info" : "b3c-chip--ok")}" data-pii-blur="true">${rider.todayStatusBadge()}</span>
                         </div>
                         <div class="b3c-quiet">
                             @if (rider.stopSequence() != null)

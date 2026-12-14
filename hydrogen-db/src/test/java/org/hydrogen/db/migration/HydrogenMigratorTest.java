@@ -366,7 +366,8 @@ class HydrogenMigratorTest {
 
         assertThat(strings(A, "SELECT name FROM sys.columns WHERE object_id = OBJECT_ID('dbo.access_log_entries') "
                 + "ORDER BY column_id"))
-                .containsExactly("id", "user_id", "district_slug", "action", "path", "http_status", "created_at");
+                .containsExactly("id", "user_id", "district_slug", "action", "path", "http_status", "created_at",
+                        "substitute_pass_id");
         assertThat(scalar(A, "SELECT COUNT(*) FROM dbo.access_log_entries WHERE created_at IS NOT NULL "
                 + "AND path = N'/students/1'")).isEqualTo(2);
     }

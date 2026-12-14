@@ -41,7 +41,8 @@ public final class AccessLogRouteSweep {
             "/cafeteria",
             "/fees",
             "/counseling",
-            "/assets");
+            "/assets",
+            "/integrations");
 
     private AccessLogRouteSweep() {}
 

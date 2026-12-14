@@ -26,6 +26,7 @@ public class SubstituteAccessService {
     public static final String PERM_ASSIGN = "substitutes.assign_coverage";
     public static final String PERM_ISSUE_PASS = "substitutes.issue_pass";
     public static final String PERM_GRANT_GRADEBOOK = "substitutes.grant_gradebook";
+    public static final String PERM_IMPORT = "substitutes.import";
     public static final String PERM_SETTINGS = "substitutes.settings";
 
     /** What a user may do at the Coverage Desk, per permission and school. */

@@ -1,0 +1,361 @@
+@import java.util.List
+@import org.hydrogen.domain.fees.FeeAccessService.DeskAccess
+@import org.hydrogen.domain.fees.FeeModels
+@import org.hydrogen.domain.fees.FeePhase2Models.GatewayDashboardMetrics
+@import org.hydrogen.domain.fees.FeePhase2Models.GatewayProfileView
+@import org.hydrogen.domain.fees.FeePhase2Models.SettlementImportPreview
+@param String districtName
+@param String schoolName
+@param boolean privacyBlurred
+@param String currentPath
+@param DeskAccess desk
+@param String activePivot
+@param String notice
+@param String error
+@param List<GatewayProfileView> gateways
+@param GatewayDashboardMetrics metrics
+@param GatewayProfileView editingGateway
+@param SettlementImportPreview settlementPreview
+@param String settlementCsv
+@param Long selectedSettlementGatewayId
+@param String webhookBaseUrl
+@template.layout.b3c_shell(
+    pageTitle = "Payment gateways",
+    districtName = districtName,
+    schoolName = schoolName,
+    privacyBlurred = privacyBlurred,
+    currentPath = currentPath,
+    activeModule = "Fees",
+    heading = "Payment gateways",
+    stepper = @`<span class="b3c-list-meta">Hosted online checkout gateways, Fund 11 and Fund 29 routing, and settlement reconciliation</span>`,
+    headerActions = @`
+        <a class="app-button app-button--standard" href="#settlement-import">Import settlement CSV</a>
+        <a class="app-button app-button--main" href="#gateway-editor">Add payment gateway</a>
+    `,
+    pivots = @`@template.fees.pivots(desk = desk, activePivot = activePivot)`,
+    main = @`
+        <link rel="stylesheet" href="/css/fees.css">
+        <div class="fee-page">
+            <nav class="fee-subnav" aria-label="Settings sections">
+                @if (desk.canManageCatalog())
+                    <a class="app-button app-button--standard" href="/fees/settings">District defaults</a>
+                @endif
+                <a class="app-button app-button--main" href="/fees/settings/gateways" aria-current="page">Payment gateways</a>
+                <a class="app-button app-button--standard" href="#settlement-import">Settlement import</a>
+            </nav>
+
+            @if (error != null && !error.isBlank())
+                <div class="fee-banner fee-banner--danger" role="alert"><p class="fee-banner__title">${error}</p></div>
+            @elseif (notice != null && !notice.isBlank())
+                <div class="fee-banner fee-banner--ok" role="status"><p class="fee-banner__title">${notice}</p></div>
+            @elseif (metrics.openDisputeCount() > 0)
+                <div class="fee-banner fee-banner--danger" role="alert">
+                    <div>
+                        <p class="fee-banner__title"><span class="b3c-num">${metrics.openDisputeCount()}</span> payment dispute(s) recorded</p>
+                        <p class="fee-banner__text">Offsetting reversals have posted to the affected accounts.</p>
+                    </div>
+                    <a class="app-button app-button--standard" href="/fees/accounts">Review accounts</a>
+                </div>
+            @endif
+
+            <dl class="b3c-figures" aria-label="Payment gateway overview">
+                <div>
+                    <dt>Active gateways</dt>
+                    <dd class="b3c-num">${metrics.activeGatewayCount()}</dd>
+                </div>
+                <div class="${metrics.anyLiveGateway() ? "fee-fig--ok" : "fee-fig--warn"}">
+                    <dt>Gateway mode</dt>
+                    <dd>${metrics.anyLiveGateway() ? "Live" : "Sandbox"}</dd>
+                </div>
+                <div>
+                    <dt>Online settled (30d)</dt>
+                    <dd class="b3c-num">${FeeModels.formatUsd(metrics.onlineSettled30d())}</dd>
+                </div>
+                <div class="${metrics.openDisputeCount() > 0 ? "fee-fig--danger" : "fee-fig--ok"}">
+                    <dt>Open disputes</dt>
+                    <dd class="b3c-num">${metrics.openDisputeCount()}</dd>
+                </div>
+            </dl>
+
+            <section class="b3c-box b3c-box--flush">
+                <div class="b3c-box__head">
+                    <h2 class="b3c-box__title">Configured payment gateways</h2>
+                    <span class="b3c-box__meta"><span class="b3c-num">${gateways.size()}</span> profile(s)</span>
+                </div>
+                <p class="b3c-quiet b3c-box__empty">Fund 25 food-service accounts are configured separately in Cafeteria settings and are never commingled with Fund 11 or Fund 29.</p>
+                @if (gateways.isEmpty())
+                    <p class="b3c-box__empty">No online payment gateways configured yet. Add one below to enable online portal checkout.</p>
+                @else
+                    <div class="b3c-box__scroll" tabindex="0" role="region" aria-label="Configured gateways table">
+                        <table class="b3c-table-wide fee-stack">
+                            <thead>
+                            <tr>
+                                <th>Provider</th>
+                                <th>Display name</th>
+                                <th>Fund scope</th>
+                                <th>Mode</th>
+                                <th>Convenience fee</th>
+                                <th>Status</th>
+                                <th>Actions</th>
+                            </tr>
+                            </thead>
+                            <tbody>
+                            @for (var gw : gateways)
+                                <tr>
+                                    <td data-label="Provider">${gw.providerLabel()}</td>
+                                    <td data-label="Display name">
+                                        <b>${gw.displayName()}</b>
+                                        <span class="b3c-quiet"> · ${gw.spiAdapterAvailable() ? "Adapter" : "Simulator"}</span>
+                                    </td>
+                                    <td data-label="Fund scope"><span class="b3c-chip">${gw.fundScopeLabel()}</span></td>
+                                    <td data-label="Mode">
+                                        <span class="b3c-chip ${"live".equals(gw.mode()) ? "b3c-chip--ok" : "b3c-chip--warn"}">
+                                            ${"live".equals(gw.mode()) ? "Live" : "Sandbox"}
+                                        </span>
+                                    </td>
+                                    <td data-label="Convenience fee" class="b3c-num">${gw.convenienceFeeSummary()}</td>
+                                    <td data-label="Status">
+                                        <span class="b3c-chip ${gw.active() ? "b3c-chip--ok" : ""}">
+                                            ${gw.active() ? "Active" : "Inactive"}
+                                        </span>
+                                    </td>
+                                    <td data-label="Actions" class="b3c-table-wide__actions">
+                                        <a href="/fees/settings/gateways?edit=${gw.id()}#gateway-editor">Configure</a>
+                                        <form class="fee-inline-form" method="post" action="/fees/settings/gateways/${gw.id()}/test">
+                                            @template.layout.csrf()
+                                            <button type="submit" class="app-button app-button--text">Test</button>
+                                        </form>
+                                    </td>
+                                </tr>
+                            @endfor
+                            </tbody>
+                        </table>
+                    </div>
+                @endif
+            </section>
+
+            <div class="b3c-cols" id="gateway-editor">
+                <section class="b3c-box">
+                    <div class="b3c-box__head">
+                        <h2 class="b3c-box__title">${editingGateway != null ? "Edit payment gateway" : "Add payment gateway"}</h2>
+                        @if (editingGateway != null)
+                            <a class="app-button app-button--text" href="/fees/settings/gateways">New gateway</a>
+                        @endif
+                    </div>
+                    <form method="post" action="/fees/settings/gateways" class="fee-form-grid">
+                        @template.layout.csrf()
+                        @if (editingGateway != null)
+                            <input type="hidden" name="id" value="${editingGateway.id()}">
+                        @endif
+                        <div class="app-field">
+                            <label class="app-field__label" for="gw-provider">Provider</label>
+                            <select class="app-field__select" id="gw-provider" name="providerKey" required>
+                                <option value="revtrak-hosted" selected="${editingGateway != null && "revtrak-hosted".equals(editingGateway.providerKey())}">RevTrak hosted</option>
+                                <option value="stripe-checkout" selected="${editingGateway != null && "stripe-checkout".equals(editingGateway.providerKey())}">Stripe Checkout</option>
+                                <option value="efunds-hosted" selected="${editingGateway != null && "efunds-hosted".equals(editingGateway.providerKey())}">eFunds for Schools</option>
+                                <option value="payschools-hosted" selected="${editingGateway != null && "payschools-hosted".equals(editingGateway.providerKey())}">PaySchools</option>
+                            </select>
+                        </div>
+                        <div class="app-field">
+                            <label class="app-field__label" for="gw-name">Display name</label>
+                            <input class="app-field__input" id="gw-name" name="displayName" required maxlength="100"
+                                   value="${editingGateway != null ? editingGateway.displayName() : ""}"
+                                   placeholder="RevTrak District Web Store">
+                        </div>
+                        <div class="app-field">
+                            <label class="app-field__label" for="gw-scope">Fund scope</label>
+                            <select class="app-field__select" id="gw-scope" name="fundScope" required>
+                                <option value="all" selected="${editingGateway == null || "all".equals(editingGateway.fundScope())}">All student fee funds (Fund 11 and Fund 29)</option>
+                                <option value="fund_11" selected="${editingGateway != null && "fund_11".equals(editingGateway.fundScope())}">Fund 11 General fund only</option>
+                                <option value="fund_29" selected="${editingGateway != null && "fund_29".equals(editingGateway.fundScope())}">Fund 29 Student activity only</option>
+                            </select>
+                        </div>
+                        <div class="app-field">
+                            <label class="app-field__label" for="gw-mode">Gateway mode</label>
+                            <select class="app-field__select" id="gw-mode" name="mode" required>
+                                <option value="sandbox" selected="${editingGateway == null || "sandbox".equals(editingGateway.mode())}">Sandbox</option>
+                                <option value="live" selected="${editingGateway != null && "live".equals(editingGateway.mode())}">Live</option>
+                            </select>
+                        </div>
+
+                        <fieldset class="fee-fieldset fee-form-grid__full">
+                            <legend>Encrypted merchant credentials</legend>
+                            <p class="b3c-quiet">${editingGateway != null && editingGateway.hasCredentials()
+                                ? "Stored encrypted with AES-256-GCM · leave fields blank to keep current values."
+                                : "Merchant keys are encrypted write-only and never displayed after saving."}</p>
+                            <div class="fee-form-grid">
+                                <div class="app-field">
+                                    <label class="app-field__label" for="gw-mid">Merchant or account ID</label>
+                                    <input class="app-field__input" id="gw-mid" name="merchantId" autocomplete="off">
+                                </div>
+                                <div class="app-field">
+                                    <label class="app-field__label" for="gw-apikey">API or secret key</label>
+                                    <input class="app-field__input" id="gw-apikey" name="apiKey" type="password" autocomplete="new-password">
+                                </div>
+                                <div class="app-field">
+                                    <label class="app-field__label" for="gw-whsec">Webhook signing secret</label>
+                                    <input class="app-field__input" id="gw-whsec" name="webhookSecret" type="password" autocomplete="new-password">
+                                </div>
+                                <div class="app-field">
+                                    <label class="app-field__label" for="gw-url">Hosted checkout endpoint URL</label>
+                                    <input class="app-field__input" id="gw-url" name="checkoutBaseUrl" type="url" placeholder="https://checkout.provider.example">
+                                </div>
+                            </div>
+                        </fieldset>
+
+                        <fieldset class="fee-fieldset fee-form-grid__full">
+                            <legend>Convenience fee policy</legend>
+                            <div class="fee-form-grid">
+                                <div class="app-field">
+                                    <label class="app-field__label" for="gw-paidby">Fee paid by</label>
+                                    <select class="app-field__select" id="gw-paidby" name="feePaidBy">
+                                        <option value="district" selected="${editingGateway == null || "district".equals(editingGateway.feePaidBy())}">District absorbs processing fee</option>
+                                        <option value="guardian" selected="${editingGateway != null && "guardian".equals(editingGateway.feePaidBy())}">Guardian pays itemized convenience fee</option>
+                                    </select>
+                                </div>
+                                <div class="app-field">
+                                    <label class="app-field__label" for="gw-min">Minimum payment ($)</label>
+                                    <input class="app-field__input b3c-num" id="gw-min" name="minPaymentAmount" inputmode="decimal"
+                                           value="${editingGateway != null ? editingGateway.minPaymentAmount().toPlainString() : "1.00"}">
+                                </div>
+                                <div class="app-field">
+                                    <label class="app-field__label" for="gw-flat">Flat convenience fee ($)</label>
+                                    <input class="app-field__input b3c-num" id="gw-flat" name="convenienceFeeFlat" inputmode="decimal"
+                                           value="${editingGateway != null ? editingGateway.convenienceFeeFlat().toPlainString() : "0.00"}">
+                                </div>
+                                <div class="app-field">
+                                    <label class="app-field__label" for="gw-bps">Percentage (basis points · 295 = 2.95%)</label>
+                                    <input class="app-field__input b3c-num" id="gw-bps" name="convenienceFeeBps" inputmode="numeric"
+                                           value="${editingGateway != null ? editingGateway.convenienceFeeBps() : 0}">
+                                </div>
+                            </div>
+                        </fieldset>
+
+                        <label class="app-check fee-form-grid__full">
+                            <input type="checkbox" name="active" value="true" checked="${editingGateway == null || editingGateway.active()}">
+                            <span>Active for online portal checkout</span>
+                        </label>
+
+                        <div class="fee-form-actions">
+                            <button type="submit" class="app-button app-button--main">Save gateway</button>
+                        </div>
+                    </form>
+                </section>
+
+                <section class="b3c-box">
+                    <div class="b3c-box__head">
+                        <h2 class="b3c-box__title">Webhook and security summary</h2>
+                    </div>
+                    <p class="b3c-quiet">Configure your hosted payment provider to post signed settlement webhooks to:</p>
+                    <p class="fee-webhook-url">${webhookBaseUrl}{providerKey}</p>
+                    <ul class="fee-list">
+                        <li><span>Transport security</span><span class="b3c-chip b3c-chip--ok">@template.layout.icon(name = "lock")HTTPS TLS required</span></li>
+                        <li><span>Signature verification</span><span class="b3c-chip b3c-chip--ok">HMAC-SHA256 · 300s replay limit</span></li>
+                        <li><span>Cardholder scope</span><span class="b3c-chip b3c-chip--ok">Zero card data enters Hydrogen</span></li>
+                        <li><span>Settlement posting</span><span class="b3c-chip b3c-chip--ok">Idempotent provider event ledger</span></li>
+                    </ul>
+                </section>
+            </div>
+
+            <section class="b3c-box" id="settlement-import">
+                <div class="b3c-box__head">
+                    <h2 class="b3c-box__title">Settlement reconciliation CSV import</h2>
+                    <span class="b3c-box__meta">Dry-run preview before idempotent ledger commit</span>
+                </div>
+                @if (gateways.isEmpty())
+                    <p class="b3c-box__empty">Save at least one payment gateway profile above before importing a settlement CSV.</p>
+                @else
+                    <form method="post" action="/fees/settings/gateways/settlement-preview" enctype="multipart/form-data" class="fee-form-grid">
+                        @template.layout.csrf()
+                        <div class="app-field">
+                            <label class="app-field__label" for="stl-gw">Gateway</label>
+                            <select class="app-field__select" id="stl-gw" name="gatewayId" required>
+                                @for (var gw : gateways)
+                                    <option value="${gw.id()}" selected="${selectedSettlementGatewayId != null && selectedSettlementGatewayId == gw.id()}">
+                                        ${gw.displayName()} (${gw.fundScopeLabel()})
+                                    </option>
+                                @endfor
+                            </select>
+                        </div>
+                        <div class="app-field">
+                            <label class="app-field__label" for="stl-file">Settlement CSV file</label>
+                            <input class="app-field__input" id="stl-file" name="csvFile" type="file" accept=".csv,text/csv">
+                        </div>
+                        <div class="app-field fee-form-grid__full">
+                            <label class="app-field__label" for="stl-csv">Or paste settlement CSV rows</label>
+                            <textarea class="app-field__input app-field__input--multiline" id="stl-csv" name="csvContent" rows="4"
+                                      placeholder="external_payment_ref,intent_uuid,sis_id,obligation_id,gross_amount,gateway_fee,settled_date">${settlementCsv}</textarea>
+                        </div>
+                        <div class="fee-form-actions">
+                            <button type="submit" class="app-button app-button--main">Preview settlement</button>
+                        </div>
+                    </form>
+                @endif
+
+                @if (settlementPreview != null)
+                    <dl class="b3c-figures" aria-label="Settlement preview summary">
+                        <div class="fee-fig--ok">
+                            <dt>Matched</dt>
+                            <dd class="b3c-num">${settlementPreview.matchedCount()}</dd>
+                        </div>
+                        <div>
+                            <dt>Already settled · skipped</dt>
+                            <dd class="b3c-num">${settlementPreview.alreadySettledCount()}</dd>
+                        </div>
+                        <div class="${settlementPreview.unmatchedCount() > 0 ? "fee-fig--warn" : "fee-fig--ok"}">
+                            <dt>Unmatched</dt>
+                            <dd class="b3c-num">${settlementPreview.unmatchedCount()}</dd>
+                        </div>
+                        <div>
+                            <dt>Net deposit total</dt>
+                            <dd class="b3c-num">${FeeModels.formatUsd(settlementPreview.totalNetDepositAmount())}</dd>
+                        </div>
+                    </dl>
+
+                    <div class="b3c-box__scroll" tabindex="0" role="region" aria-label="Settlement preview rows">
+                        <table class="b3c-table-wide fee-stack">
+                            <thead>
+                            <tr>
+                                <th>Line</th>
+                                <th>Reference</th>
+                                <th>Student</th>
+                                <th>Gross</th>
+                                <th>Gateway fee</th>
+                                <th>Net</th>
+                                <th>Status</th>
+                            </tr>
+                            </thead>
+                            <tbody>
+                            @for (var row : settlementPreview.rows())
+                                <tr>
+                                    <td data-label="Line" class="b3c-num">${row.lineNumber()}</td>
+                                    <td data-label="Reference" class="b3c-num">${row.externalPaymentRef()}</td>
+                                    <td data-label="Student"><span data-pii-blur="true">${row.studentDisplayName() != null ? row.studentDisplayName() : "—"}</span></td>
+                                    <td data-label="Gross" class="b3c-table-wide__num b3c-num">${FeeModels.formatUsd(row.grossAmount())}</td>
+                                    <td data-label="Gateway fee" class="b3c-table-wide__num b3c-num">${FeeModels.formatUsd(row.gatewayFeeAmount())}</td>
+                                    <td data-label="Net" class="b3c-table-wide__num b3c-num">${FeeModels.formatUsd(row.netAmount())}</td>
+                                    <td data-label="Status">
+                                        <span class="b3c-chip ${"matched".equals(row.status()) ? "b3c-chip--ok" : ("already_settled".equals(row.status()) ? "b3c-chip--info" : "b3c-chip--warn")}">
+                                            ${row.status()}
+                                        </span>
+                                        <span class="b3c-quiet"> · ${row.message()}</span>
+                                    </td>
+                                </tr>
+                            @endfor
+                            </tbody>
+                        </table>
+                    </div>
+
+                    @if (settlementPreview.matchedCount() > 0)
+                        <form method="post" action="/fees/settings/gateways/settlement-commit" class="fee-form-actions">
+                            @template.layout.csrf()
+                            <input type="hidden" name="gatewayId" value="${settlementPreview.gatewayId()}">
+                            <input type="hidden" name="csvContent" value="${settlementCsv}">
+                            <button type="submit" class="app-button app-button--main">Commit settlement batch</button>
+                        </form>
+                    @endif
+                @endif
+            </section>
+        </div>
+    `
+)

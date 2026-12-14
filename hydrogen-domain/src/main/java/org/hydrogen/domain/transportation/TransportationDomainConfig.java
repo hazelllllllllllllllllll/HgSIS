@@ -10,6 +10,7 @@ import java.time.ZoneId;
 import java.util.Base64;
 import java.util.Locale;
 import org.hydrogen.documents.PdfDocumentRenderer;
+import org.hydrogen.domain.portals.PortalAccessService;
 import org.hydrogen.domain.roles.StudentScopeService;
 import org.hydrogen.dr.crypto.DistrictEnvelopeCipher;
 import org.hydrogen.dr.crypto.KeyEncryptionKey;
@@ -74,6 +75,24 @@ public class TransportationDomainConfig {
         ZoneId zone = ZoneId.of(timeZone);
         return new TransportationService(
                 access, confidential, vendorCodec, compliancePack, renderer, Clock.system(zone), zone);
+    }
+
+    @Bean
+    DailyDismissalService dailyDismissalService(
+            TransportationAccessService access,
+            ObjectProvider<PortalAccessService> portalAccessProvider,
+            ObjectProvider<PdfDocumentRenderer> rendererProvider,
+            @Value("${hydrogen.district-time-zone:America/Detroit}") String timeZone) {
+        PortalAccessService portalAccess = portalAccessProvider.getIfAvailable(PortalAccessService::new);
+        PdfDocumentRenderer renderer = rendererProvider.getIfAvailable(PdfDocumentRenderer::new);
+        ZoneId zone = ZoneId.of(timeZone);
+        return new DailyDismissalService(access, portalAccess, renderer, Clock.system(zone), zone);
+    }
+
+    @Bean
+    TransportationTodoProvider transportationTodoProvider(
+            @Value("${hydrogen.district-time-zone:America/Detroit}") String timeZone) {
+        return new TransportationTodoProvider(timeZone);
     }
 
     private static DistrictEnvelopeCipher buildCipher(
