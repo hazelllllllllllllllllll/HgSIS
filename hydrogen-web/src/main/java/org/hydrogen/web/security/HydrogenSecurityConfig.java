@@ -112,7 +112,7 @@ public class HydrogenSecurityConfig {
                         c.ignoringRequestMatchers("/setup", "/setup/**");
                     }
                 })
-                .sessionManagement(s -> s.sessionFixation(f -> f.changeSessionId()))
+                .sessionManagement(s -> s.sessionFixation(f -> f.newSession()))
                 .headers(h -> h
                         .frameOptions(f -> f.deny())
                         .referrerPolicy(r -> r.policy(ReferrerPolicyHeaderWriter.ReferrerPolicy.SAME_ORIGIN)))
