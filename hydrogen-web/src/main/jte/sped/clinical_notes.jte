@@ -13,7 +13,7 @@
 <%-- Tier 3 opened: the dark head says what this is and who sees it, then the notes the person asked to open. The
      title, body and author keep data-pii-blur. --%>
 @template.layout.b3c_shell(
-    pageTitle = "Clinical Notes · " + student.displayName(),
+    pageTitle = "Clinical Notes",
     districtName = districtName,
     schoolName = student.schoolName(),
     privacyBlurred = privacyBlurred,
@@ -38,8 +38,7 @@
         )
     `,
     pivots = @`
-        @template.layout.student_pivots(studentId = student.id(), current = "")
-        @template.layout.pivot(label = "Plans", href = "/students/" + student.id() + "/sped?planId=" + plan.id(), current = true)
+        @template.layout.student_pivots(studentId = student.id(), current = "plans")
     `,
     main = @`
         <link rel="stylesheet" href="/css/students.css">

@@ -14,7 +14,7 @@
 @param List<HouseholdSibling> siblings
 @param boolean canRecordClerk
 @template.layout.b3c_shell(
-    pageTitle = "Student Attendance · " + student.displayName(),
+    pageTitle = "Student record · Attendance",
     districtName = districtName,
     schoolName = student.schoolName(),
     privacyBlurred = privacyBlurred,

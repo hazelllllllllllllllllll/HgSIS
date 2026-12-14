@@ -240,7 +240,7 @@ class SpedControllerTest {
         assertThat(index.statusCode()).isEqualTo(200);
         assertThat(index.body()).contains("Solis, Maya").contains("WEB-SPED-1");
 
-        // 2. Full student SpEd workspace
+        // 2. Full student SpEd workspace (browser <title> must never carry the student's name: Privacy Blur does not reach <title>)
         HttpResponse<String> workspace = get(spedDirectorId, "/students/" + studentId + "/sped?planId=" + activePlanId, null);
         assertThat(workspace.statusCode()).isEqualTo(200);
         assertThat(workspace.body())
@@ -249,6 +249,7 @@ class SpedControllerTest {
                 .contains("SLD-PRIVATE")
                 .contains("PRIVATE_ANNUAL_GOAL_TEXT")
                 .contains("PRIVATE_SPEECH_SERVICE");
+        assertThat(extractTitle(workspace.body())).doesNotContain("Maya").doesNotContain("Solis");
 
         // 3. POST goal, accommodation, service log, and explicit grant
         assertThat(post(spedDirectorId, "/students/" + studentId + "/sped/goals",
@@ -280,6 +281,7 @@ class SpedControllerTest {
         HttpResponse<String> notesPage = get(spedDirectorId, "/students/" + studentId + "/sped/plans/" + activePlanId + "/clinical-notes", null);
         assertThat(notesPage.statusCode()).isEqualTo(200);
         assertThat(notesPage.body()).contains(secretText);
+        assertThat(extractTitle(notesPage.body())).doesNotContain("Maya").doesNotContain("Solis");
         assertThat(get(schoolAdminId, "/students/" + studentId + "/sped/plans/" + activePlanId + "/clinical-notes", null).statusCode())
                 .isEqualTo(403);
 
@@ -419,6 +421,12 @@ class SpedControllerTest {
                 .build();
         return HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NEVER).build()
                 .send(req, HttpResponse.BodyHandlers.ofString());
+    }
+
+    private static String extractTitle(String html) {
+        var matcher = java.util.regex.Pattern.compile("<title>(.*?)</title>", java.util.regex.Pattern.DOTALL).matcher(html);
+        assertThat(matcher.find()).as("page has <title>").isTrue();
+        return matcher.group(1);
     }
 
     private static String encode(String value) {

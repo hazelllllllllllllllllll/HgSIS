@@ -25,7 +25,7 @@
      a tier gets no empty column: the Tier 1 view is the Accommodations card at full width and nothing else, and Tiers 2
      and 3 are not in its HTML at all. Tier 3 content is never in this page; its Open button goes to the notes page. --%>
 @template.layout.b3c_shell(
-    pageTitle = (tier == SpedAccessTier.ACCOMMODATIONS_ONLY ? "Accommodations · " : "IEP & 504 Plan · ") + student.displayName(),
+    pageTitle = tier == SpedAccessTier.ACCOMMODATIONS_ONLY ? "Accommodations" : "IEP & 504 Plan",
     districtName = districtName,
     schoolName = student.schoolName(),
     privacyBlurred = privacyBlurred,

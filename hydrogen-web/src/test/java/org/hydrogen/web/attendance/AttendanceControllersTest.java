@@ -517,6 +517,15 @@ class AttendanceControllersTest {
         assertThat(statements).isEqualTo(7);
     }
 
+    @Test
+    void studentAttendanceTabTitleNeverCarriesTheStudentsName() throws Exception {
+        HttpResponse<String> tab = get("/students/" + student1 + "/attendance", clerkA);
+        assertThat(tab.statusCode()).isEqualTo(200);
+        var matcher = java.util.regex.Pattern.compile("<title>(.*?)</title>", java.util.regex.Pattern.DOTALL).matcher(tab.body());
+        assertThat(matcher.find()).as("page has <title>").isTrue();
+        assertThat(matcher.group(1)).doesNotContain("Maya").doesNotContain("Lin").doesNotContain("W-1001");
+    }
+
     private static org.hydrogen.domain.attendance.AttendanceCode code(String code, String label, boolean dflt) {
         return new org.hydrogen.domain.attendance.AttendanceCode(
                 1, code, label, "present", true, true, dflt, false, true, 1, true);
