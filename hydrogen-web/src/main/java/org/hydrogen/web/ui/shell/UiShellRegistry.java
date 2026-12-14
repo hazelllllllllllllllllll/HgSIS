@@ -34,7 +34,7 @@ public class UiShellRegistry {
     public static final UiShell ORBIT = new UiShell(
             ORBIT_ID,
             "Administrative Suite",
-            "Two-deck accent header with labeled Menu, Favorites, and Workspaces controls, 3-column permission-filtered mega-menu, Compress density, and dockable left rail.",
+            "Two-deck accent header with quick-access Menu, Favorites, and Workspaces icons, 3-column permission-filtered mega-menu, compact density, and dockable left rail.",
             "/css/skins/orbit.css",
             "/js/skins/orbit.js",
             "skin--orbit");

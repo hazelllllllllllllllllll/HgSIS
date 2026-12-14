@@ -168,9 +168,12 @@ class UiShellArchitectureTest {
                 .contains("id=\"orbit-megamenu\"")
                 .contains("id=\"orbit-favorites-popover\"")
                 .contains("id=\"orbit-workspaces-popover\"")
-                .contains(">Menu<")
-                .contains(">Favorites<")
-                .contains(">Workspaces<")
+                .contains("orbit-sq--menu")
+                .contains("data-tooltip=\"Menu (Alt+M)\"")
+                .contains("data-tooltip=\"Favorites\"")
+                .contains("data-tooltip=\"Workspaces\"")
+                .contains("Administrative Portal")
+                .doesNotContain("Administrative Access")
                 .doesNotContain("orbit-deck3")
                 .doesNotContain("data-orbit-tabstrip");
         assertThat(Pattern.compile("<header[\\s>]").matcher(html).results().count()).isEqualTo(1);

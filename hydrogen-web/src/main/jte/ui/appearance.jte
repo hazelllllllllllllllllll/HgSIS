@@ -39,9 +39,9 @@
                                 <div class="ui-shell-preview__bar"></div>
                                 @if ("orbit".equals(shell.id()))
                                     <div class="ui-shell-preview__deck2">
-                                        <span class="ui-shell-preview__btn ui-shell-preview__btn--menu"></span>
-                                        <span class="ui-shell-preview__btn"></span>
-                                        <span class="ui-shell-preview__btn"></span>
+                                        <span class="ui-shell-preview__sq ui-shell-preview__sq--green"></span>
+                                        <span class="ui-shell-preview__sq ui-shell-preview__sq--fav"></span>
+                                        <span class="ui-shell-preview__sq ui-shell-preview__sq--slate"></span>
                                     </div>
                                     <div class="ui-shell-preview__canvas">
                                         <span class="ui-shell-preview__card"></span>

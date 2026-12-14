@@ -204,12 +204,12 @@ public final class UiShellContext {
     }
 
     public static String breadcrumbHeading(String activeModule, String heading, String pageTitle) {
-        String mod = activeModule == null || activeModule.isBlank() ? "ADMINISTRATIVE ACCESS" : activeModule.trim();
+        String mod = activeModule == null || activeModule.isBlank() ? "ADMINISTRATIVE PORTAL" : activeModule.trim();
         String leaf = heading != null && !heading.isBlank()
                 ? heading.trim()
                 : (pageTitle != null && !pageTitle.isBlank() ? pageTitle.trim() : "");
         if ("Home".equalsIgnoreCase(mod)) {
-            return "ADMINISTRATIVE ACCESS";
+            return "ADMINISTRATIVE PORTAL";
         }
         if (leaf.isEmpty() || leaf.equalsIgnoreCase(mod)) {
             return mod.toUpperCase(Locale.ROOT);

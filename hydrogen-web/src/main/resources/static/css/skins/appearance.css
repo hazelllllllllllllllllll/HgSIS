@@ -77,15 +77,22 @@
   background: var(--accent-dark);
 }
 
-.ui-shell-preview__btn {
-  width: 38px;
+.ui-shell-preview__sq {
+  width: 16px;
   height: 15px;
-  border-inline-end: 1px solid color-mix(in srgb, var(--ui-on-color) 24%, transparent);
+  border-inline-end: 1px solid color-mix(in srgb, var(--ui-on-color) 28%, transparent);
 }
 
-.ui-shell-preview__btn--menu {
-  width: 44px;
-  background: color-mix(in srgb, var(--ui-on-color) 18%, transparent);
+.ui-shell-preview__sq--green {
+  background: var(--ui-green);
+}
+
+.ui-shell-preview__sq--fav {
+  background: color-mix(in srgb, var(--accent) 82%, var(--ui-on-color));
+}
+
+.ui-shell-preview__sq--slate {
+  background: var(--ui-blue-grey);
 }
 
 .ui-shell-preview__split {

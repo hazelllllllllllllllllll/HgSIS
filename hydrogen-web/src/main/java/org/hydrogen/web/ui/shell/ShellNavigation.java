@@ -417,7 +417,7 @@ public class ShellNavigation {
 
         // ---- Workspaces popover items ----
         List<WorkspaceItem> workspaces = new ArrayList<>();
-        workspaces.add(new WorkspaceItem("admin", "Administrative Access", "/home", "school"));
+        workspaces.add(new WorkspaceItem("admin", "Administrative Portal", "/home", "school"));
         if (a.isTeaching() || a.any("gradebook.cover", "sections.view_any")) {
             workspaces.add(new WorkspaceItem("teacher", "Teacher Desk", "/home", "assignment_ind"));
             workspaces.add(new WorkspaceItem("gradebook", "Gradebook", "/gradebook", "grading"));
