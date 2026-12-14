@@ -346,7 +346,9 @@ class SetupControllerTest {
     @Test
     @Order(44)
     void testDbSupportsIntegratedSecurityWhenExplicitlySelectedOnIntegratedHosts() throws Exception {
-        assumeTrue(SharedSqlServer.serverJdbcUrl().toLowerCase(Locale.ROOT).contains("integratedsecurity=true"),
+        String configuredUrl = System.getProperty("hydrogen.test.sqlserver.url",
+                System.getenv(SharedSqlServer.EXTERNAL_URL_ENV) == null ? "" : System.getenv(SharedSqlServer.EXTERNAL_URL_ENV));
+        assumeTrue(configuredUrl.toLowerCase(Locale.ROOT).contains("integratedsecurity=true"),
                 "Integrated security SQL Server host");
         Map<String, String> fields = new LinkedHashMap<>();
         fields.put("mode", "single");
