@@ -6,8 +6,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import javax.sql.DataSource;
-import org.hydrogen.core.role.ConditionalOnHydrogenRole;
-import org.hydrogen.core.role.HydrogenRole;
+import org.hydrogen.web.dataworkspace.ConditionalOnDataWorkspaceRole;
 import org.hydrogen.core.tenant.TenantContext;
 import org.hydrogen.core.tenant.TenantDescriptor;
 import org.hydrogen.db.tenancy.TenantPoolManager;
@@ -45,7 +44,7 @@ import org.springframework.web.bind.annotation.RequestParam;
  * which part was wrong.
  */
 @Controller
-@ConditionalOnHydrogenRole(HydrogenRole.WEB)
+@ConditionalOnDataWorkspaceRole
 @NonStudentEndpoint("Authentication")
 public class SignInController {
 

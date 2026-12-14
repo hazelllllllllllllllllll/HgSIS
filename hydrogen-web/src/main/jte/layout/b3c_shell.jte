@@ -36,7 +36,12 @@
 !{String moduleHref = activeModule == null ? null : switch (activeModule) {
     case "Home" -> "/home";
     case "Students" -> "/students";
+    case "Attendance" -> "/attendance/clerk";
+    case "Gradebook" -> "/gradebook";
     case "Scheduling" -> "/scheduling";
+    case "Special Ed" -> "/sped";
+    case "Outreach" -> "/outreach";
+    case "Data" -> "/data";
     case "Roles" -> "/district/roles";
     default -> null;
 };}

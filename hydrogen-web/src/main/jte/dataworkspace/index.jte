@@ -397,7 +397,7 @@
                             @if(page.result().rows().isEmpty())
                                 <p class="admin-list__empty">Query returned 0 rows.</p>
                             @else
-                                <div class="sis-results-scroll">
+                                <div class="sis-results-scroll" tabindex="0" role="region" aria-label="Query results">
                                     <table class="admin-list__table sis-results-table">
                                         <thead>
                                             <tr>

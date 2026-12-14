@@ -10,8 +10,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import org.hydrogen.core.role.ConditionalOnHydrogenRole;
-import org.hydrogen.core.role.HydrogenRole;
+import org.hydrogen.web.dataworkspace.ConditionalOnDataWorkspaceRole;
 import org.hydrogen.db.tenancy.TenantPoolManager;
 import org.hydrogen.domain.auth.AuthIdentityRepository;
 import org.hydrogen.domain.auth.AuthSecrets;
@@ -85,7 +84,7 @@ import org.springframework.http.HttpStatus;
  * none, codes cannot be delivered and a warning is logged for each.
  */
 @Configuration(proxyBeanMethods = false)
-@ConditionalOnHydrogenRole(HydrogenRole.WEB)
+@ConditionalOnDataWorkspaceRole
 @EnableWebSecurity
 @Import({AuthIdentityRepository.class, DistrictOidcConfigRepository.class})
 public class HydrogenSecurityConfig {
@@ -113,7 +112,7 @@ public class HydrogenSecurityConfig {
                         c.ignoringRequestMatchers("/setup", "/setup/**");
                     }
                 })
-                .sessionManagement(s -> s.sessionFixation(f -> f.changeSessionId()))
+                .sessionManagement(s -> s.sessionFixation(f -> f.newSession()))
                 .headers(h -> h
                         .frameOptions(f -> f.deny())
                         .referrerPolicy(r -> r.policy(ReferrerPolicyHeaderWriter.ReferrerPolicy.SAME_ORIGIN)))

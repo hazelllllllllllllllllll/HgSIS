@@ -16,8 +16,8 @@ import org.springframework.security.web.context.SecurityContextRepository;
 
 /**
  * The two session states sign-in moves through: a {@link PendingSignIn} (first factor proved, second still owed),
- * then a finished {@link AuthUser}. Both changes get a new session id and drop the CSRF token, so neither an id nor
- * a token planted before sign-in is any use after it (the OIDC path gets the same from Spring Security's session
+ * then a finished {@link AuthUser}. Both changes move to a new session (a new id and no CSRF token), so neither an
+ * id nor a token planted before sign-in is any use after it (the OIDC path gets the same from Spring Security's session
  * strategies).
  */
 public final class SignInSessions {
@@ -40,10 +40,7 @@ public final class SignInSessions {
 
     /** Signs the user in on this session, replacing any pending step. */
     public void complete(HttpServletRequest request, HttpServletResponse response, AuthUser user) {
-        HttpSession session = request.getSession(true);
-        session.removeAttribute(PENDING_ATTRIBUTE);
-        session.removeAttribute(SessionCsrfTokenRepository.ATTRIBUTE);
-        request.changeSessionId();
+        freshSession(request);
         SecurityContext context = holder.createEmptyContext();
         context.setAuthentication(new HydrogenAuthentication(user));
         holder.setContext(context);
@@ -55,10 +52,23 @@ public final class SignInSessions {
         SecurityContext empty = holder.createEmptyContext();
         holder.setContext(empty);
         contexts.saveContext(empty, request, response);
-        HttpSession session = request.getSession(true);
-        session.setAttribute(PENDING_ATTRIBUTE, pending);
-        session.removeAttribute(SessionCsrfTokenRepository.ATTRIBUTE);
-        request.changeSessionId();
+        freshSession(request).setAttribute(PENDING_ATTRIBUTE, pending);
+    }
+
+    /**
+     * Ends the session the request came in on and starts a new one (new id, no CSRF token, no pending step).
+     *
+     * <p>The id is not changed in place on purpose. The JDBC session store saves a changed id by rewriting the one
+     * row, and any request still in flight under the old id (the sign-in page's last fetches, a double click) saves
+     * the id it started with when it finishes, which would put the old id back and leave the browser's new cookie
+     * naming nothing. With a new row, a late save under the old id finds no row and changes nothing.
+     */
+    private static HttpSession freshSession(HttpServletRequest request) {
+        HttpSession existing = request.getSession(false);
+        if (existing != null) {
+            existing.invalidate();
+        }
+        return request.getSession(true);
     }
 
     /** Leaves the session signed out with no pending step, after a refused sign-in. */

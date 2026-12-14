@@ -48,8 +48,7 @@
         )
     `,
     pivots = @`
-        @template.layout.student_pivots(studentId = student.id(), current = "")
-        @template.layout.pivot(label = "Transcript", href = "/students/" + student.id() + "/transcript", current = true)
+        @template.layout.student_pivots(studentId = student.id(), current = "transcript")
         @if (canViewPosting)
             @template.layout.pivot(label = "Term marks posting", href = "/transcripts/posting")
         @endif
@@ -65,6 +64,7 @@
                 <div class="sx-problems" role="alert">${error}</div>
             @endif
 
+            <h2 class="b3c-sr-only">Cumulative GPA and credit summary</h2>
             <dl class="b3c-figures tx-figures" aria-label="Cumulative GPA and credit summary">
                 <div><dt>Unweighted GPA</dt><dd>@if (summary.gpa().unweightedGpa() != null)${summary.gpa().unweightedGpa().toPlainString()}@else N/A@endif</dd></div>
                 <div><dt>Weighted GPA</dt><dd>@if (summary.gpa().weightedGpa() != null)${summary.gpa().weightedGpa().toPlainString()}@else N/A@endif</dd></div>

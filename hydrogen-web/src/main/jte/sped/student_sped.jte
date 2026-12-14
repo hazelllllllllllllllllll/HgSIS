@@ -65,9 +65,10 @@
     `,
     pivots = @`
         @if (tier.canViewFullPlan())
-            @template.layout.student_pivots(studentId = student.id(), current = "")
+            @template.layout.student_pivots(studentId = student.id(), current = "plans")
+        @else
+            @template.layout.pivot(label = "Plans", href = "/students/" + student.id() + "/sped" + (selectedPlan != null ? "?planId=" + selectedPlan.id() : ""), current = true)
         @endif
-        @template.layout.pivot(label = "Plans", href = "/students/" + student.id() + "/sped" + (selectedPlan != null ? "?planId=" + selectedPlan.id() : ""), current = true)
     `,
     main = @`
         <link rel="stylesheet" href="/css/students.css">

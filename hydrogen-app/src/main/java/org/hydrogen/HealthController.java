@@ -1,7 +1,6 @@
 package org.hydrogen;
 
-import org.hydrogen.core.role.ConditionalOnHydrogenRole;
-import org.hydrogen.core.role.HydrogenRole;
+import org.hydrogen.web.dataworkspace.ConditionalOnDataWorkspaceRole;
 import org.hydrogen.web.audit.NonStudentEndpoint;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -14,7 +13,7 @@ import org.springframework.web.bind.annotation.RestController;
  * database and returns no student data.
  */
 @RestController
-@ConditionalOnHydrogenRole(HydrogenRole.WEB)
+@ConditionalOnDataWorkspaceRole
 @NonStudentEndpoint(reason = "Liveness only; touches no database")
 class HealthController {
 

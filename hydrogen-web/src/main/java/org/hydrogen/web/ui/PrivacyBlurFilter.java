@@ -6,8 +6,7 @@ import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
-import org.hydrogen.core.role.ConditionalOnHydrogenRole;
-import org.hydrogen.core.role.HydrogenRole;
+import org.hydrogen.web.dataworkspace.ConditionalOnDataWorkspaceRole;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
@@ -21,7 +20,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
  * <p>Only the exact value {@code 1} means blurred. Anything else, or no cookie, is not blurred.
  */
 @Component
-@ConditionalOnHydrogenRole(HydrogenRole.WEB)
+@ConditionalOnDataWorkspaceRole
 @Order(Ordered.HIGHEST_PRECEDENCE + 20)
 public class PrivacyBlurFilter extends OncePerRequestFilter {
 

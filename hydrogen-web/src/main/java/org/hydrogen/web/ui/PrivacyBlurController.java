@@ -1,7 +1,6 @@
 package org.hydrogen.web.ui;
 
-import org.hydrogen.core.role.ConditionalOnHydrogenRole;
-import org.hydrogen.core.role.HydrogenRole;
+import org.hydrogen.web.dataworkspace.ConditionalOnDataWorkspaceRole;
 import org.hydrogen.web.audit.NonStudentEndpoint;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -20,7 +19,7 @@ import org.springframework.web.bind.annotation.RequestParam;
  * it too, and it is a display preference with no student data in it. It is a session cookie.
  */
 @Controller
-@ConditionalOnHydrogenRole(HydrogenRole.WEB)
+@ConditionalOnDataWorkspaceRole
 @NonStudentEndpoint(reason = "UI preference cookie")
 public class PrivacyBlurController {
 

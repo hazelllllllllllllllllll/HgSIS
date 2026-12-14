@@ -1,7 +1,6 @@
 package org.hydrogen.web.audit;
 
-import org.hydrogen.core.role.ConditionalOnHydrogenRole;
-import org.hydrogen.core.role.HydrogenRole;
+import org.hydrogen.web.dataworkspace.ConditionalOnDataWorkspaceRole;
 import org.hydrogen.db.tenancy.TenantPoolManager;
 import org.hydrogen.domain.audit.AccessLogRepository;
 import org.springframework.context.annotation.Configuration;
@@ -14,7 +13,7 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
  * interceptor refuses (not signed in, not allowed) is still logged.
  */
 @Configuration(proxyBeanMethods = false)
-@ConditionalOnHydrogenRole(HydrogenRole.WEB)
+@ConditionalOnDataWorkspaceRole
 public class AccessLogWebConfig implements WebMvcConfigurer {
 
     private final AccessLogRepository repository;

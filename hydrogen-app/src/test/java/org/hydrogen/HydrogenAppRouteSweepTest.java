@@ -30,6 +30,12 @@ import org.yaml.snakeyaml.Yaml;
  */
 class HydrogenAppRouteSweepTest {
 
+    /** Gradebook, transcripts, family/student portals, OAuth + REST API, Data Workspace, Ask AI, reports, custom fields, outreach, Special Ed. */
+    static final List<String> M3_TO_M5_CONTROLLERS = List.of(
+            "GradebookController", "StudentTranscriptsController", "PortalController", "OAuthController",
+            "ApiV1Controller", "DataWorkspaceController", "AiDrawerController", "ReportsController",
+            "CustomFieldsController", "OutreachController", "SpedController");
+
     @Test
     void everyProductionControllerInAssembledAppPassesAccessLogSweep() throws Exception {
         ClassPathScanningCandidateComponentProvider scanner = new ClassPathScanningCandidateComponentProvider(false);
@@ -54,7 +60,10 @@ class HydrogenAppRouteSweepTest {
                         "ConformanceDevSignInController", "PrivacyBlurController", "SseStreamController",
                         "SignInController", "RolesController", "StudentsController", "StudentGuardiansController",
                         "StudentEnrollmentsController", "QuickJumpController", "HomeController", "SchedulingController",
-                        "TeacherAttendanceController", "ClerkAttendanceController", "StudentAttendanceController");
+                        "TeacherAttendanceController", "ClerkAttendanceController", "StudentAttendanceController")
+                // Every M3 to M5 production controller is part of the assembled application, so none can slip past
+                // the sweep below by living on a classpath the sweep does not scan.
+                .contains(M3_TO_M5_CONTROLLERS.toArray(String[]::new));
 
         GenericWebApplicationContext context = new GenericWebApplicationContext();
         for (Class<?> controller : productionControllers) {
