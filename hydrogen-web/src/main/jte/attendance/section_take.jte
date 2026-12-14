@@ -26,6 +26,7 @@
     privacyBlurred = privacyBlurred,
     currentPath = currentPath,
     activeModule = "Attendance",
+    linkModuleCrumb = false,
     stepper = @`
         <span class="b3c-list-meta">
             <b>${sec.courseCode()}</b> §${sec.sectionNumber()}

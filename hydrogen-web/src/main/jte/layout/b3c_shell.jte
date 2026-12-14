@@ -13,6 +13,7 @@
 @param Content pivots = null
 @param Content headerActions = null
 @param Content recordHeader = null
+@param boolean linkModuleCrumb = true
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -111,7 +112,7 @@
                             <ol>
                                 <li><span id="header-back" class="app-contents">${scope}</span></li>
                                 @if (moduleCrumb)
-                                    <li>@if (moduleHref != null)<a href="${moduleHref}" class="app-header-back">${activeModule}</a>@else${activeModule}@endif</li>
+                                    <li>@if (linkModuleCrumb && moduleHref != null)<a href="${moduleHref}" class="app-header-back">${activeModule}</a>@else${activeModule}@endif</li>
                                 @endif
                             </ol>
                         </nav>
