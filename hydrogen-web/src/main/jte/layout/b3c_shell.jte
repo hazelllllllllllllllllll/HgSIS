@@ -33,7 +33,7 @@
      A page that prints its own <h1> leaves heading out; one that doesn't passes it, and the header shows it. --%>
 !{var dailyModules = new String[] {"Home", "Attendance", "Gradebook"};}
 !{var enrollmentModules = new String[] {"Students", "Pre-Enrollment", "Scheduling"};}
-!{var supportModules = new String[] {"Discipline", "Special Ed"};}
+!{var supportModules = new String[] {"Discipline", "Special Ed", "Health"};}
 !{var districtModules = new String[] {"Outreach", "Data", "Roles"};}
 !{var currentUser = org.hydrogen.web.security.TemplateSecurity.currentUser();}
 !{var scope = districtName + " · " + schoolName;}
@@ -46,6 +46,7 @@
     case "Scheduling" -> "/scheduling";
     case "Discipline" -> "/discipline";
     case "Special Ed" -> "/sped";
+    case "Health" -> "/health";
     case "Outreach" -> "/outreach";
     case "Data" -> "/data";
     case "Roles" -> "/district/roles";

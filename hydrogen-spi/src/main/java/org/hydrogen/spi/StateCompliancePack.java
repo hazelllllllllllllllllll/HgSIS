@@ -1,9 +1,13 @@
 package org.hydrogen.spi;
 
+import java.util.Optional;
+import org.hydrogen.spi.health.ImmunizationCompliancePack;
+
 /**
  * A year-versioned set of statutory rules for one state (Count Day / ADM funding, graduation audit, student
- * field validation, state student-ID naming). Registered through {@code META-INF/services} and keyed by
- * {@link #key()}, so {@code ("MI", 2025)} and {@code ("MI", 2026)} are separate, simultaneously loaded packs.
+ * field validation, state student-ID naming, and optional immunization compliance). Registered through
+ * {@code META-INF/services} and keyed by {@link #key()}, so {@code ("MI", 2025)} and {@code ("MI", 2026)} are
+ * separate, simultaneously loaded packs.
  *
  * <p>Implementations are pure computation: they receive plain DTOs and return plain DTOs. They get no
  * {@code DataSource}, no Spring beans and no HTTP hooks, which is what keeps a plugin from bypassing
@@ -28,6 +32,11 @@ public interface StateCompliancePack extends SpiComponent {
 
     /** Residency and state-specific student field validation. */
     StudentFieldValidator studentFieldValidator();
+
+    /** Optional state-specific immunization registry &amp; screening compliance pack (e.g., Michigan MCIR / KOHA). */
+    default Optional<ImmunizationCompliancePack> immunizationPack() {
+        return Optional.empty();
+    }
 
     /** The registry key of this pack. */
     default PackKey key() {

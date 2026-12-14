@@ -82,7 +82,8 @@ final class DevSeedRunner implements AutoCloseable {
                             new SeedUser("host.registrar@a.test", "Jordan HostRegistrar", "registrar", "Lakeview Career Center"),
                             new SeedUser("host.teacher@a.test", "Alex HostTeacher", "teacher", "Lakeview Career Center"),
                             // Added with the M3 to M5 demo data. Keep it last so the earlier users' ids never move.
-                            new SeedUser("sped@a.test", "Casey SpEdDirector", "sped_director", null)),
+                            new SeedUser("sped@a.test", "Casey SpEdDirector", "sped_director", null),
+                            new SeedUser("nurse.a@a.test", "Nadia Nurse", "school_nurse", null)),
                     List.of(
                             new SeedStudent("A-1001", "9940281741", "Maya", "Hernandez", "11",
                                     LocalDate.of(2010, 3, 14), "Alder Ridge High School"),
@@ -182,6 +183,7 @@ final class DevSeedRunner implements AutoCloseable {
             seedDistrict(district);
             seedM2DistrictData(district);
             seedM3ToM5DistrictData(district);
+            seedHealthPhase1DistrictData(district);
             if ("district-a".equals(district.slug()) && seedCount > district.students().size()) {
                 seedBenchmarkStudents(district, seedCount);
             }
@@ -1176,6 +1178,65 @@ final class DevSeedRunner implements AutoCloseable {
                         """)
                 .params(title, title, bodyText, schoolName, creatorEmail)
                 .update();
+    }
+
+    /** Seeds idempotent School Health &amp; Clinic Phase 1 demo records on District A. */
+    private void seedHealthPhase1DistrictData(SeedDistrict district) {
+        if (!"district-a".equals(district.slug())) {
+            return;
+        }
+        JdbcClient db = JdbcClient.create(plain(dbName(district.database())));
+        db.sql("""
+                        IF NOT EXISTS (
+                            SELECT 1 FROM dbo.health_alerts a
+                            JOIN dbo.students st ON st.id = a.student_id
+                            WHERE st.sis_id = N'A-1001' AND a.chip_label = N'Severe Allergy · EpiPen'
+                        )
+                            INSERT INTO dbo.health_alerts (
+                                student_id, school_id, alert_category, severity, chip_label, compact_chip_label,
+                                action_summary, rescue_med_location, applies_to_host_schools, active, created_by_user_id
+                            )
+                            SELECT st.id, st.school_id, N'severe_allergy', N'life_threatening',
+                                   N'Severe Allergy · EpiPen', N'Allergy · EpiPen',
+                                   N'Administer epinephrine auto-injector immediately for hives, throat tightness, or breathing difficulty, then call 911 and notify the school clinic.',
+                                   N'School clinic cabinet + student backpack', 1, 1, u.id
+                            FROM dbo.students st
+                            CROSS JOIN dbo.users u
+                            WHERE st.sis_id = N'A-1001' AND u.email = N'nurse.a@a.test'
+                        """).update();
+        db.sql("""
+                        IF NOT EXISTS (
+                            SELECT 1 FROM dbo.health_immunization_doses d
+                            JOIN dbo.students st ON st.id = d.student_id
+                            WHERE st.sis_id = N'A-1003' AND d.vaccine_group = N'MMR'
+                        )
+                            INSERT INTO dbo.health_immunization_doses (
+                                student_id, cvx_code, vaccine_group, administered_on, dose_number,
+                                disease_history_verified, source, provider_name, created_by_user_id
+                            )
+                            SELECT st.id, N'03', N'MMR', '2020-08-10', 2, 0, N'provider_record',
+                                   N'Wayne Pediatrics', u.id
+                            FROM dbo.students st
+                            CROSS JOIN dbo.users u
+                            WHERE st.sis_id = N'A-1003' AND u.email = N'nurse.a@a.test'
+                        """).update();
+        db.sql("""
+                        IF NOT EXISTS (
+                            SELECT 1 FROM dbo.health_screenings hs
+                            JOIN dbo.students st ON st.id = hs.student_id
+                            WHERE st.sis_id = N'A-1003' AND hs.screening_type = N'vision'
+                        )
+                            INSERT INTO dbo.health_screenings (
+                                student_id, school_id, school_year_id, screening_type, screened_on,
+                                result, provider_type, provider_name, recorded_by_user_id
+                            )
+                            SELECT st.id, st.school_id, sy.id, N'vision', '2026-09-12',
+                                   N'pass', N'lhd', N'Wayne County Health Dept', u.id
+                            FROM dbo.students st
+                            CROSS JOIN dbo.school_years sy
+                            CROSS JOIN dbo.users u
+                            WHERE st.sis_id = N'A-1003' AND sy.is_current = 1 AND u.email = N'nurse.a@a.test'
+                        """).update();
     }
 
     /**

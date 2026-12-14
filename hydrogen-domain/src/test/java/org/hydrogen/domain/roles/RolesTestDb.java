@@ -14,11 +14,16 @@ final class RolesTestDb {
 
     /** Migrates {@code database} through the newest district migration and returns its data source. */
     static DataSource migrate(String database) {
+        return migrateTo(database, null);
+    }
+
+    /** Migrates {@code database} up to a specific district migration version (for version-pinned golden vectors). */
+    static DataSource migrateTo(String database, String targetVersion) {
         String url = SharedSqlServer.jdbcUrl(database);
         DataSource dataSource = SharedSqlServer.dataSource(database);
         TenantDescriptor descriptor = new TenantDescriptor(database.toLowerCase().replace('_', '-'),
                 "District " + database, Set.of(), url, null, null, null, null, null, TenantDescriptor.STATUS_ACTIVE);
-        new HydrogenMigrator().migrateDistrict(descriptor, dataSource);
+        new HydrogenMigrator().migrateDistrictUpTo(descriptor, dataSource, targetVersion);
         return dataSource;
     }
 

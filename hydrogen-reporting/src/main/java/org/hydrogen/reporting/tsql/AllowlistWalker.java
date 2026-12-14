@@ -20,7 +20,7 @@ import org.hydrogen.reporting.tsql.grammar.TsqlSelectParserBaseVisitor;
  */
 final class AllowlistWalker extends TsqlSelectParserBaseVisitor<Void> {
 
-    static final Set<String> ALLOWED_SCHEMAS = Set.of("reporting", "reporting_plans");
+    static final Set<String> ALLOWED_SCHEMAS = Set.of("reporting", "reporting_plans", "reporting_health");
     static final String RESTRICTED_SCHEMA = "restricted";
 
     /** Read-only isolation hints. Locking hints (TABLOCKX, UPDLOCK, HOLDLOCK ...) could block writers. */

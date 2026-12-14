@@ -1,11 +1,14 @@
 package org.hydrogen.state.mi;
 
+import java.util.Optional;
 import org.hydrogen.spi.CountDayAuditor;
 import org.hydrogen.spi.GraduationAuditor;
 import org.hydrogen.spi.StateCompliancePack;
 import org.hydrogen.spi.StudentFieldValidator;
+import org.hydrogen.spi.health.ImmunizationCompliancePack;
 import org.hydrogen.state.mi.attendance.MichiganCountDayAudit;
 import org.hydrogen.state.mi.grading.MichiganMmcAudit;
+import org.hydrogen.state.mi.health.MichiganImmunizationPack;
 
 /**
  * Shared Michigan rule set. Each school year gets its own subclass so historical audits keep running against that
@@ -18,6 +21,7 @@ public abstract class MichiganStatePack implements StateCompliancePack {
     private final CountDayAuditor countDayAuditor = new MichiganCountDayAudit();
     private final GraduationAuditor graduationAuditor = new MichiganMmcAudit();
     private final StudentFieldValidator studentFieldValidator = new MichiganStudentFieldValidator();
+    private final ImmunizationCompliancePack immunizationPack = new MichiganImmunizationPack();
 
     protected MichiganStatePack(int schoolYearStart) {
         this.schoolYearStart = schoolYearStart;
@@ -51,5 +55,10 @@ public abstract class MichiganStatePack implements StateCompliancePack {
     @Override
     public StudentFieldValidator studentFieldValidator() {
         return studentFieldValidator;
+    }
+
+    @Override
+    public Optional<ImmunizationCompliancePack> immunizationPack() {
+        return Optional.of(immunizationPack);
     }
 }

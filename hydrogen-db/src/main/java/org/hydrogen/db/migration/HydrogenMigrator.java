@@ -74,6 +74,11 @@ public final class HydrogenMigrator {
      * session in it, including idle connections a pool holds.
      */
     public void migrateDistrict(TenantDescriptor tenant, DataSource migrationDs) {
+        migrateDistrictUpTo(tenant, migrationDs, null);
+    }
+
+    /** Migrates one district's database up to {@code targetVersion} (or latest when {@code null}). */
+    public void migrateDistrictUpTo(TenantDescriptor tenant, DataSource migrationDs, String targetVersion) {
         Objects.requireNonNull(tenant, "tenant");
         Objects.requireNonNull(migrationDs, "migrationDs");
         try {
@@ -82,14 +87,16 @@ public final class HydrogenMigrator {
             throw new IllegalStateException(
                     "Could not turn on READ_COMMITTED_SNAPSHOT for district '" + tenant.slug() + "'", e);
         }
-        Flyway.configure()
+        var cfg = Flyway.configure()
                 .dataSource(migrationDs)
                 .locations(DISTRICT_LOCATION)
                 .table(DEFAULT_HISTORY_TABLE)
                 .baselineOnMigrate(true)
-                .baselineVersion("0")
-                .load()
-                .migrate();
+                .baselineVersion("0");
+        if (targetVersion != null && !targetVersion.isBlank()) {
+            cfg.target(targetVersion);
+        }
+        cfg.load().migrate();
     }
 
     /**

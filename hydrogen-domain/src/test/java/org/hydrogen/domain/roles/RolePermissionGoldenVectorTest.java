@@ -61,7 +61,7 @@ class RolePermissionGoldenVectorTest {
         assertThat(vectors.path("schemaVersion").asInt()).isEqualTo(1);
 
         dbName = SharedSqlServer.createDatabase("roles_golden");
-        ds = RolesTestDb.migrate(dbName);
+        ds = RolesTestDb.migrateTo(dbName, "006");
         jdbc = RolesTestDb.jdbc(ds);
         for (Map.Entry<String, Long> role : jdbc.sql("SELECT role_key, id FROM dbo.roles")
                 .query((rs, n) -> Map.entry(rs.getString(1), rs.getLong(2))).list()) {

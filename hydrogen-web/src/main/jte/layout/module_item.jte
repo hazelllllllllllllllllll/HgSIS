@@ -11,6 +11,7 @@
         case "Scheduling" -> "/scheduling";
         case "Discipline" -> "/discipline";
         case "Special Ed" -> "/sped";
+        case "Health" -> "/health";
         case "Outreach" -> "/outreach";
         case "Data" -> "/data";
         case "Roles" -> "/district/roles";

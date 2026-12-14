@@ -159,9 +159,11 @@ class M1SchemaAndTriggersTest {
                         "counselor:caseload",
                         "data_admin:all_enrollments",
                         "district_admin:all_enrollments",
+                        "health_aide:open_enrollments",
                         "pupil_accountant:all_enrollments",
                         "registrar:open_enrollments",
                         "school_admin:open_enrollments",
+                        "school_nurse:all_enrollments",
                         "sped_director:all_enrollments",
                         "teacher:own_classes");
     }
@@ -183,14 +185,15 @@ class M1SchemaAndTriggersTest {
     void builtInRolesHoldTheirDefaultPermissionsFromTheCatalog() throws SQLException {
         assertThat(strings(DB, "SELECT rp.permission_key FROM dbo.role_permissions rp JOIN dbo.roles r ON r.id = rp.role_id "
                 + "WHERE r.role_key = N'teacher' ORDER BY rp.permission_key"))
-                .containsExactly("sped.view_accommodations", "todos.absence_streak_unverified",
-                        "todos.attendance_not_taken", "todos.grade_sliding", "todos.marks_due",
+                .containsExactly("health.view_safety_alerts", "sped.view_accommodations",
+                        "todos.absence_streak_unverified", "todos.attendance_not_taken",
+                        "todos.grade_sliding", "todos.marks_due",
                         "todos.schedule_change", "todos.tardies_piling_up");
         assertThat(strings(DB, "SELECT rp.permission_key FROM dbo.role_permissions rp JOIN dbo.roles r ON r.id = rp.role_id "
                 + "WHERE r.role_key = N'district_admin'"))
                 .contains("roles.edit", "staff.manage", "district.settings");
-        assertThat(scalar(DB, "SELECT COUNT(*) FROM dbo.permissions")).isEqualTo(46);
-        assertThat(scalar(DB, "SELECT COUNT(*) FROM dbo.permissions WHERE sensitive = 1")).isEqualTo(7);
+        assertThat(scalar(DB, "SELECT COUNT(*) FROM dbo.permissions")).isEqualTo(61);
+        assertThat(scalar(DB, "SELECT COUNT(*) FROM dbo.permissions WHERE sensitive = 1")).isEqualTo(13);
         // A role can only hold a permission that is in the catalog.
         long teacher = roleId("teacher");
         assertThat(errorCode(DB, "INSERT INTO dbo.role_permissions (role_id, permission_key) VALUES ("
