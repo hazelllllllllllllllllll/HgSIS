@@ -170,8 +170,10 @@ public final class EightAmRushWorkload {
                 item.get(chunk);
                 bytes.write(chunk, 0, take);
                 if (bytes.size() > cap) {
-                    subscription.cancel();
+                    // Complete before cancelling so a synchronous cancellation error from HttpClient
+                    // cannot beat the BODY_TOO_LARGE completion.
                     complete(true);
+                    subscription.cancel();
                     return;
                 }
             }
@@ -338,8 +340,12 @@ public final class EightAmRushWorkload {
                     // a control must show the student exists: an expected status that is not 2xx (say a
                     // 404 someone allowed for student_record) never counts
                     if (response.tooLarge()) {
+                        unscanned.incrementAndGet();
                         failure = "a body over " + config.maxBodyBytes() + " bytes";
                     } else if (error != null) {
+                        if (error == LatencyHistogram.ErrorCategory.UNEXPECTED_ENCODING) {
+                            unscanned.incrementAndGet();
+                        }
                         failure = "HTTP " + status + " (" + error + ")";
                     } else if (status < 200 || status >= 300) {
                         failure = "HTTP " + status + " (not a 2xx)";

@@ -450,7 +450,10 @@ class EightAmRushWorkloadIntegrationTest {
         LoadTestConfig config = generous(URI.create("http://127.0.0.1:1")).warmupRequests(0).measuredRequests(200)
                 .maxErrorRate(0.5).build(); // default 2 MB cap
         SyntheticDistrictPlan plan = SyntheticDistrictPlan.generate(config);
-        try (OfflineDistrictServer server = new OfflineDistrictServer(plan).hideSiblingMarkerAfter(2_500_000, 1)) {
+        // Target SMART_HOME so the single oversized response always hits a measured 2xx request rather than
+        // racing with untimed probe positive controls on GET /students/{id}/record.
+        try (OfflineDistrictServer server = new OfflineDistrictServer(plan)
+                .hideSiblingMarkerAfter(EndpointKind.SMART_HOME, 2_500_000, 1)) {
             LoadRunResult result = new EightAmRushWorkload().run(config.withBaseUri(server.baseUri()), plan);
             assertThat(result.overall().errorBreakdown()).containsEntry("BODY_TOO_LARGE", 1L);
             assertThat(result.verdict().passed()).isFalse();

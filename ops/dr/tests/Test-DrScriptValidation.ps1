@@ -24,13 +24,63 @@ $shell = (Get-Process -Id $PID).Path
 $failures = 0
 $ran = 0
 
+function Format-WindowsArgument([string] $arg) {
+    if ($arg.Length -gt 0 -and $arg -notmatch '[\s"]') {
+        return $arg
+    }
+    # Windows CommandLineToArgvW rules: double backslashes immediately before an embedded quote or the
+    # closing quote, and escape embedded double quotes. Windows PowerShell 5.1 fails to do this when
+    # invoking native executables via `&`, mangling paths like `C:\Program Files\...\Backup\`.
+    $escaped = [regex]::Replace($arg, '(\\*)"', '$1$1\"')
+    $escaped = [regex]::Replace($escaped, '(\\+)\z', '$1$1')
+    return '"' + $escaped + '"'
+}
+
 function Invoke-Case([string] $label, [string] $script, [object[]] $arguments, [int] $expectedExit) {
     $script:ran++
-    $output = & $shell -NoProfile -NonInteractive -File $script @arguments 2>&1 | Out-String
-    $code = $LASTEXITCODE
+    $psi = New-Object System.Diagnostics.ProcessStartInfo
+    $psi.FileName = $shell
+    $psi.UseShellExecute = $false
+    $psi.RedirectStandardOutput = $true
+    $psi.RedirectStandardError = $true
+    $psi.CreateNoWindow = $true
+
+    $allArgs = New-Object System.Collections.Generic.List[string]
+    $allArgs.Add('-NoProfile')
+    $allArgs.Add('-NonInteractive')
+    if ([System.Environment]::OSVersion.Platform -eq [System.PlatformID]::Win32NT) {
+        $allArgs.Add('-ExecutionPolicy')
+        $allArgs.Add('Bypass')
+    }
+    $allArgs.Add('-File')
+    $allArgs.Add($script)
+    foreach ($a in $arguments) {
+        $allArgs.Add([string]$a)
+    }
+
+    if ($psi.PSObject.Properties.Name -contains 'ArgumentList') {
+        foreach ($a in $allArgs) { [void]$psi.ArgumentList.Add($a) }
+    } else {
+        $psi.Arguments = ($allArgs | ForEach-Object { Format-WindowsArgument $_ }) -join ' '
+    }
+
+    # Run via Process directly instead of `& ... 2>&1`: under Windows PowerShell 5.1 with
+    # $ErrorActionPreference = 'Stop', `2>&1` promotes native stderr into a terminating NativeCommandError.
+    $proc = [System.Diagnostics.Process]::Start($psi)
+    try {
+        $stderrTask = $proc.StandardError.ReadToEndAsync()
+        $stdout = $proc.StandardOutput.ReadToEnd()
+        $stderr = $stderrTask.GetAwaiter().GetResult()
+        $proc.WaitForExit()
+        $code = $proc.ExitCode
+        $output = ($stdout + "`n" + $stderr).Trim()
+    } finally {
+        $proc.Dispose()
+    }
+
     if ($code -ne $expectedExit) {
         $script:failures++
-        Write-Host ("FAIL  {0}: exit {1}, expected {2}`n{3}" -f $label, $code, $expectedExit, $output.Trim())
+        Write-Host ("FAIL  {0}: exit {1}, expected {2}`n{3}" -f $label, $code, $expectedExit, $output)
     } else {
         Write-Host ("ok    {0} (exit {1})" -f $label, $code)
     }
