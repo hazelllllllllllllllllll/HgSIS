@@ -194,7 +194,19 @@
 }
 
 .ai-unavailable {
-  border-left: 3px solid var(--ui-red);
+  border-color: var(--ui-red);
+  background: var(--ui-red);
+  color: var(--ui-on-color);
+}
+
+.ai-unavailable .b3c-box__head {
+  border-bottom-color: var(--ui-on-color-line);
+}
+
+.ai-unavailable .b3c-box__title,
+.ai-unavailable p,
+.ai-unavailable a {
+  color: var(--ui-on-color);
 }
 
 .ai-facts {

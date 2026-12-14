@@ -50,25 +50,34 @@
 
   /* ---- Privacy Blur: flip the class and the cookie now; the form post does the same without script ---- */
 
-  var form = document.querySelector('[data-privacy-blur-toggle]');
-  if (form) {
-    form.addEventListener('submit', function (event) {
-      event.preventDefault();
-      var turnOn = form.elements.blur.value === 'on';
-      document.cookie = COOKIE + '=' + (turnOn ? '1; Path=/; SameSite=Lax' :
-        '; Path=/; SameSite=Lax; Max-Age=0');
-      Array.prototype.forEach.call(document.querySelectorAll('body, [data-b3c-shell]'), function (element) {
-        element.classList.toggle(BLURRED, turnOn);
+  var blurForms = document.querySelectorAll('[data-privacy-blur-toggle]');
+  var blurBadges = document.querySelectorAll('[data-privacy-blur-badge]');
+  if (blurForms.length > 0) {
+    Array.prototype.forEach.call(blurForms, function (form) {
+      form.addEventListener('submit', function (event) {
+        event.preventDefault();
+        var turnOn = form.elements.blur.value === 'on';
+        document.cookie = COOKIE + '=' + (turnOn ? '1; Path=/; SameSite=Lax' :
+          '; Path=/; SameSite=Lax; Max-Age=0');
+        Array.prototype.forEach.call(document.querySelectorAll('body, [data-b3c-shell]'), function (element) {
+          element.classList.toggle(BLURRED, turnOn);
+        });
+        Array.prototype.forEach.call(blurBadges, function (badge) {
+          badge.hidden = !turnOn;
+        });
+        Array.prototype.forEach.call(blurForms, function (syncForm) {
+          var button = syncForm.querySelector('button');
+          var state = syncForm.querySelector('[data-privacy-blur-state]');
+          var glyph = button ? button.querySelector('.icon') : null;
+          if (button) {
+            button.setAttribute('aria-pressed', turnOn ? 'true' : 'false');
+            button.setAttribute('aria-label', 'Privacy Blur: ' + (turnOn ? 'On' : 'Off'));
+          }
+          if (state) { state.textContent = turnOn ? 'On' : 'Off'; }
+          if (glyph && window.L24Icon) { window.L24Icon.set(glyph, turnOn ? 'lock' : 'visibility'); }
+          syncForm.elements.blur.value = turnOn ? 'off' : 'on';
+        });
       });
-      var button = form.querySelector('button');
-      var state = form.querySelector('[data-privacy-blur-state]');
-      var glyph = button.querySelector('.icon');
-      button.setAttribute('aria-pressed', turnOn ? 'true' : 'false');
-      // On a phone the words are hidden, so the label and the glyph carry the state.
-      button.setAttribute('aria-label', 'Privacy Blur: ' + (turnOn ? 'On' : 'Off'));
-      if (state) { state.textContent = turnOn ? 'On' : 'Off'; }
-      if (glyph && window.L24Icon) { window.L24Icon.set(glyph, turnOn ? 'lock' : 'visibility'); }
-      form.elements.blur.value = turnOn ? 'off' : 'on';
     });
   }
 

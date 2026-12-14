@@ -102,18 +102,18 @@
   font-size: var(--type-body);
 }
 
-/* What-if: a band on the orange surface with a 3px orange rule says what is true; nothing is saved or sent. */
+/* What-if: full-color flat orange band says clearly that nothing is saved or sent. */
 .pt-band {
   margin: 0;
-  padding: var(--space-2) var(--space-3);
-  border-left: 3px solid var(--ui-orange);
-  background: var(--ui-orange-surface);
-  color: var(--ui-orange-text);
+  padding: 10px 14px;
+  background: var(--ui-deep-orange);
+  color: var(--ui-on-color);
   font-size: var(--type-body);
 }
 
 .pt-band strong {
   font-weight: var(--type-semibold);
+  color: var(--ui-on-color);
 }
 
 .pt-compare {
@@ -191,7 +191,19 @@
 }
 
 .pt-card--blocked {
-  border-left: 3px solid var(--ui-orange);
+  border-color: var(--ui-deep-orange);
+  background: var(--ui-deep-orange);
+  color: var(--ui-on-color);
+}
+
+.pt-card--blocked .b3c-box__head {
+  border-bottom-color: var(--ui-on-color-line);
+}
+
+.pt-card--blocked .b3c-box__title,
+.pt-card--blocked p,
+.pt-card--blocked a {
+  color: var(--ui-on-color);
 }
 
 .pt-scopes {

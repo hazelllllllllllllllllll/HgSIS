@@ -31,7 +31,10 @@
      takes no room. pivots are the record's sections as lower-case links (layout/pivot.jte); recordHeader is the
      block under the page header (the student header); headerActions are the page's buttons, main one last.
      A page that prints its own <h1> leaves heading out; one that doesn't passes it, and the header shows it. --%>
-!{var modules = new String[] {"Home", "Students", "Pre-Enrollment", "Attendance", "Gradebook", "Scheduling", "Discipline", "Special Ed", "Outreach", "Data", "Roles"};}
+!{var dailyModules = new String[] {"Home", "Attendance", "Gradebook"};}
+!{var enrollmentModules = new String[] {"Students", "Pre-Enrollment", "Scheduling"};}
+!{var supportModules = new String[] {"Discipline", "Special Ed"};}
+!{var districtModules = new String[] {"Outreach", "Data", "Roles"};}
 !{var currentUser = org.hydrogen.web.security.TemplateSecurity.currentUser();}
 !{var scope = districtName + " · " + schoolName;}
 !{String moduleHref = activeModule == null ? null : switch (activeModule) {
@@ -70,41 +73,68 @@
                 <button type="button" class="b3c-quick-close" data-quick-jump-close aria-label="Close Quick Jump">@template.layout.icon(name = "close")</button>
             </div>
             <a class="frame-suite__item b3c-quick-open" href="/students" data-quick-jump-open aria-label="Jump to a student, class or screen">@template.layout.icon(name = "search")</a>
-            <form class="b3c-blur-form" method="post" action="/ui/privacy-blur" data-privacy-blur-toggle>
-                @template.layout.csrf()
-                <input type="hidden" name="blur" value="${privacyBlurred ? "off" : "on"}">
-                <input type="hidden" name="next" value="${currentPath}">
-                <button type="submit" class="frame-suite__item b3c-tool" aria-pressed="${privacyBlurred ? "true" : "false"}" aria-label="Privacy Blur: ${privacyBlurred ? "On" : "Off"}">@template.layout.icon(name = privacyBlurred ? "lock" : "visibility")<span class="b3c-tool__label">Privacy Blur <b data-privacy-blur-state>${privacyBlurred ? "On" : "Off"}</b></span></button>
-            </form>
-            @if(currentUser != null)
-                <details class="b3c-account" data-b3c-account>
-                    <summary class="frame-suite__item b3c-user"><span class="b3c-user__name">${currentUser.displayName()}</span>@template.layout.icon(name = "expand_more")</summary>
-                    <div class="b3c-account__panel">
+            <details class="b3c-account" data-b3c-account>
+                <summary class="frame-suite__item b3c-user">
+                    <span class="b3c-blur-indicator" data-privacy-blur-badge hidden="${!privacyBlurred}" title="Privacy Blur is on">@template.layout.icon(name = "lock")</span>
+                    <span class="b3c-user__name">${currentUser != null ? currentUser.displayName() : "Not signed in"}</span>
+                    @template.layout.icon(name = "expand_more")
+                </summary>
+                <div class="b3c-account__panel">
+                    <form class="b3c-blur-form" method="post" action="/ui/privacy-blur" data-privacy-blur-toggle>
+                        @template.layout.csrf()
+                        <input type="hidden" name="blur" value="${privacyBlurred ? "off" : "on"}">
+                        <input type="hidden" name="next" value="${currentPath}">
+                        <button type="submit" class="b3c-account__item" aria-pressed="${privacyBlurred ? "true" : "false"}" aria-label="Privacy Blur: ${privacyBlurred ? "On" : "Off"}">
+                            @template.layout.icon(name = privacyBlurred ? "lock" : "visibility")
+                            <span class="b3c-account__label">Privacy Blur</span>
+                            <b class="b3c-account__state" data-privacy-blur-state>${privacyBlurred ? "On" : "Off"}</b>
+                        </button>
+                    </form>
+                    @if(currentUser != null)
                         <form class="b3c-sign-out" method="post" action="/sign-out">
                             @template.layout.csrf()
-                            <button type="submit" class="b3c-account__item">@template.layout.icon(name = "logout")Sign out</button>
+                            <button type="submit" class="b3c-account__item b3c-account__item--divider">@template.layout.icon(name = "logout")<span class="b3c-account__label">Sign out</span></button>
                         </form>
-                    </div>
-                </details>
-            @else
-                <span class="frame-suite__item b3c-user">Not signed in</span>
-            @endif
+                    @endif
+                </div>
+            </details>
         </div>
     </header>
     <div class="frame-body">
         <nav class="frame-quick-launch b3c-modules" aria-label="Modules" data-frame-menu="desktop" data-b3c-tabstrip>
             <p class="b3c-launch-scope"><strong>${schoolName}</strong>${districtName}</p>
-            <ul class="frame-group">
-                @template.layout.module_item(module = modules[0], activeModule = activeModule, currentPath = currentPath)
-            </ul>
-            <ul class="frame-group">
-                @for (int i = 1; i < modules.length - 1; i++)
-                    @template.layout.module_item(module = modules[i], activeModule = activeModule, currentPath = currentPath)
-                @endfor
-            </ul>
-            <ul class="frame-group">
-                @template.layout.module_item(module = modules[modules.length - 1], activeModule = activeModule, currentPath = currentPath)
-            </ul>
+            <div class="b3c-nav-group">
+                <p class="b3c-nav-group__label">Daily</p>
+                <ul class="frame-group">
+                    @for (var module : dailyModules)
+                        @template.layout.module_item(module = module, activeModule = activeModule, currentPath = currentPath)
+                    @endfor
+                </ul>
+            </div>
+            <div class="b3c-nav-group">
+                <p class="b3c-nav-group__label">Enrollment</p>
+                <ul class="frame-group">
+                    @for (var module : enrollmentModules)
+                        @template.layout.module_item(module = module, activeModule = activeModule, currentPath = currentPath)
+                    @endfor
+                </ul>
+            </div>
+            <div class="b3c-nav-group">
+                <p class="b3c-nav-group__label">Support</p>
+                <ul class="frame-group">
+                    @for (var module : supportModules)
+                        @template.layout.module_item(module = module, activeModule = activeModule, currentPath = currentPath)
+                    @endfor
+                </ul>
+            </div>
+            <div class="b3c-nav-group">
+                <p class="b3c-nav-group__label">District</p>
+                <ul class="frame-group">
+                    @for (var module : districtModules)
+                        @template.layout.module_item(module = module, activeModule = activeModule, currentPath = currentPath)
+                    @endfor
+                </ul>
+            </div>
         </nav>
         <main id="main-content" class="b3c-main" tabindex="-1">
             <div class="frame-page-header">
@@ -140,22 +170,51 @@
         </main>
     </div>
     <nav id="frame-phone-menu" class="frame-phone-menu" aria-label="Modules on a phone" data-frame-menu="phone" hidden>
+        <p class="b3c-nav-group__label">Daily</p>
         <ul class="frame-group">
-            @for (var module : modules)
+            @for (var module : dailyModules)
                 @template.layout.module_item(module = module, activeModule = activeModule, currentPath = currentPath)
             @endfor
         </ul>
-        @if(currentUser != null)
-            <ul class="frame-phone-menu__account">
+        <p class="b3c-nav-group__label">Enrollment</p>
+        <ul class="frame-group">
+            @for (var module : enrollmentModules)
+                @template.layout.module_item(module = module, activeModule = activeModule, currentPath = currentPath)
+            @endfor
+        </ul>
+        <p class="b3c-nav-group__label">Support</p>
+        <ul class="frame-group">
+            @for (var module : supportModules)
+                @template.layout.module_item(module = module, activeModule = activeModule, currentPath = currentPath)
+            @endfor
+        </ul>
+        <p class="b3c-nav-group__label">District</p>
+        <ul class="frame-group">
+            @for (var module : districtModules)
+                @template.layout.module_item(module = module, activeModule = activeModule, currentPath = currentPath)
+            @endfor
+        </ul>
+        <ul class="frame-phone-menu__account">
+            @if(currentUser != null)
                 <li><strong>${currentUser.displayName()}</strong></li>
+            @endif
+            <li>
+                <form method="post" action="/ui/privacy-blur" data-privacy-blur-toggle>
+                    @template.layout.csrf()
+                    <input type="hidden" name="blur" value="${privacyBlurred ? "off" : "on"}">
+                    <input type="hidden" name="next" value="${currentPath}">
+                    <button type="submit" class="frame-phone-menu__item" aria-pressed="${privacyBlurred ? "true" : "false"}" aria-label="Privacy Blur: ${privacyBlurred ? "On" : "Off"}">@template.layout.icon(name = privacyBlurred ? "lock" : "visibility")Privacy Blur <b data-privacy-blur-state>${privacyBlurred ? "On" : "Off"}</b></button>
+                </form>
+            </li>
+            @if(currentUser != null)
                 <li>
                     <form method="post" action="/sign-out">
                         @template.layout.csrf()
                         <button type="submit" class="frame-phone-menu__item">@template.layout.icon(name = "logout")Sign out</button>
                     </form>
                 </li>
-            </ul>
-        @endif
+            @endif
+        </ul>
     </nav>
 </div>
 <script src="/js/hydrogen_shell.js" defer nonce="${org.hydrogen.web.security.TemplateSecurity.cspNonce()}"></script>
