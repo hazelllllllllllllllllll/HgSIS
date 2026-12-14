@@ -16,7 +16,8 @@ public record SignInPage(
         TemplateSecurity.Csrf csrf,
         String nonce,
         String devSignInPath,
-        List<DevOption> devOptions) {
+        List<DevOption> devOptions,
+        boolean passkeysEnabled) {
 
     public SignInPage {
         providers = providers == null ? List.of() : List.copyOf(providers);
@@ -30,8 +31,21 @@ public record SignInPage(
             String email,
             String error,
             TemplateSecurity.Csrf csrf,
+            String nonce,
+            String devSignInPath,
+            List<DevOption> devOptions) {
+        this(districtName, providers, step, email, error, csrf, nonce, devSignInPath, devOptions, false);
+    }
+
+    public SignInPage(
+            String districtName,
+            List<Provider> providers,
+            String step,
+            String email,
+            String error,
+            TemplateSecurity.Csrf csrf,
             String nonce) {
-        this(districtName, providers, step, email, error, csrf, nonce, null, List.of());
+        this(districtName, providers, step, email, error, csrf, nonce, null, List.of(), false);
     }
 
     /** An identity provider link. */

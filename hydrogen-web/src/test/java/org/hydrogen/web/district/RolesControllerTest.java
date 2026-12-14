@@ -171,7 +171,9 @@ class RolesControllerTest {
 
         assertThat(response.statusCode()).isEqualTo(200);
         assertThat(html).contains("Registrar").contains("Attendance").contains("Transcripts").contains("To-Dos");
-        assertThat(checkboxes(html, "permissions")).hasSize(46);
+        int totalPermissions = (int) count(DB_A, "SELECT COUNT(*) FROM dbo.permissions");
+        assertThat(checkboxes(html, "permissions")).hasSize(totalPermissions);
+        assertThat(totalPermissions).isGreaterThanOrEqualTo(46);
         assertThat(checkedValues(html, "permissions")).contains("transcripts.edit", "students.edit_details")
                 .doesNotContain("sped.manage_iep", "roles.edit");
         assertThat(html).containsPattern("name=\"rowVersion\"");

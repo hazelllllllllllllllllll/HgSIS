@@ -1188,3 +1188,32 @@ body.a11y-reduced-motion .h-auth-loader.is-active {
 body.a11y-reduced-motion .h-auth-loader span {
   animation: none;
 }
+
+/* ---- Passkey progressive-enhancement block on sign-in & second-factor screens ---- */
+
+.h-auth-passkey[hidden],
+.h-auth-error[hidden] {
+  display: none;
+}
+
+.h-auth-passkey__btn {
+  font-family: var(--type-family);
+  cursor: pointer;
+}
+
+.h-auth-passkey__btn:disabled {
+  border-color: var(--control-disabled-border);
+  background: var(--control-disabled-face);
+  color: var(--control-disabled-text);
+  cursor: default;
+}
+
+body.a11y-contrast.h-auth-page .h-auth-sso__brand {
+  background: transparent !important;
+}
+
+body.a11y-contrast.h-auth-page .h-auth-passkey__btn {
+  border-color: #FFFF00 !important;
+  background: #000000 !important;
+  color: #FFFF00 !important;
+}

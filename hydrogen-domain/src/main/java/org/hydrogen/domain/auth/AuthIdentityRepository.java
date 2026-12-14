@@ -151,6 +151,15 @@ public class AuthIdentityRepository {
                             """)
                     .params(email, userId, userId, email)
                     .update();
+            case PASSKEY -> db.sql("""
+                            UPDATE dbo.auth_identities SET last_sign_in_at = SYSUTCDATETIME(), updated_at = SYSUTCDATETIME(), email = ?
+                             WHERE user_id = ? AND provider = N'passkey';
+                            IF @@ROWCOUNT = 0
+                                INSERT INTO dbo.auth_identities (user_id, provider, email, last_sign_in_at)
+                                VALUES (?, N'passkey', ?, SYSUTCDATETIME());
+                            """)
+                    .params(email, userId, userId, email)
+                    .update();
         }
     }
 

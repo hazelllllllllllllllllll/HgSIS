@@ -86,6 +86,7 @@
                 @if (home.safeViewerPhone() != null)
                     <p class="b3c-note" data-pii-blur>${home.safeViewerPhone()}</p>
                 @endif
+                <p class="pt-account-actions"><a class="app-button app-button--standard" href="/account/security">@template.layout.icon(name = "verified")Passkeys &amp; sign-in security</a></p>
             </section>
         </div>
     `

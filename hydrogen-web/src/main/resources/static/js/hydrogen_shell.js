@@ -140,14 +140,142 @@
   }
 
   if (menuButton && phoneMenu) {
+    var phoneCloseTimer = null;
+    function closePhoneMenuSmooth() {
+      if (phoneMenu.hidden) { return; }
+      if (isReducedMotion()) {
+        setPhoneMenu(false);
+        return;
+      }
+      phoneMenu.classList.add('motion-turnstile-out');
+      menuButton.setAttribute('aria-expanded', 'false');
+      menuButton.setAttribute('aria-label', 'Menu');
+      document.body.classList.remove('frame-phone-open');
+      if (phoneCloseTimer) { window.clearTimeout(phoneCloseTimer); }
+      phoneCloseTimer = window.setTimeout(function () {
+        phoneMenu.classList.remove('motion-turnstile-out');
+        phoneMenu.hidden = true;
+        phoneCloseTimer = null;
+      }, 130);
+    }
+
     menuButton.addEventListener('click', function () {
-      setPhoneMenu(phoneMenu.hidden);
+      if (phoneMenu.hidden) {
+        if (phoneCloseTimer) { window.clearTimeout(phoneCloseTimer); phoneCloseTimer = null; }
+        phoneMenu.classList.remove('motion-turnstile-out');
+        setPhoneMenu(true);
+      } else {
+        closePhoneMenuSmooth();
+      }
     });
     document.addEventListener('keydown', function (event) {
       if (event.key === 'Escape' && !phoneMenu.hidden) {
-        setPhoneMenu(false);
+        closePhoneMenuSmooth();
         menuButton.focus();
       }
+    });
+  }
+
+  /* ---- Motion lifecycle: cross-document View Transitions, staggered entrance & instant nav progress ---- */
+
+  var root = document.documentElement;
+  var reduceQuery = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
+
+  function isReducedMotion() {
+    return (reduceQuery && reduceQuery.matches) ||
+      (document.body && document.body.classList.contains('a11y-reduced-motion'));
+  }
+
+  function clearEntranceClasses() {
+    root.classList.remove('motion-entering', 'motion-changing', 'motion-back');
+  }
+
+  function triggerEntrance(isBack) {
+    if (isReducedMotion() || !document.getElementById('page-content')) { return; }
+    root.classList.toggle('motion-back', Boolean(isBack));
+    root.classList.add('motion-entering');
+    window.setTimeout(function () {
+      root.classList.remove('motion-entering', 'motion-back');
+    }, 420);
+  }
+
+  /* Cross-document View Transition hooks (Chrome / Edge / Safari 18.2+). */
+  window.addEventListener('pageswap', function (event) {
+    if (!event || !event.viewTransition || isReducedMotion()) { return; }
+    root.classList.add('motion-changing');
+    var navType = event.activation && event.activation.navigationType;
+    if (navType === 'traverse') {
+      root.classList.add('motion-back');
+    }
+    event.viewTransition.finished.finally(clearEntranceClasses);
+  });
+
+  window.addEventListener('pagereveal', function (event) {
+    root.classList.remove('is-navigating');
+    if (isReducedMotion()) {
+      clearEntranceClasses();
+      return;
+    }
+    if (event && event.viewTransition) {
+      root.classList.add('motion-changing');
+      var navType = window.navigation && window.navigation.activation && window.navigation.activation.navigationType;
+      triggerEntrance(navType === 'traverse');
+      event.viewTransition.finished.finally(clearEntranceClasses);
+    } else {
+      triggerEntrance(false);
+    }
+  });
+
+  /* Fallback entrance for browsers without pagereveal. */
+  if (!('onpagereveal' in window)) {
+    triggerEntrance(false);
+  }
+
+  /* Top-bar navigation progress indicator: instant visual confirmation within 1 frame of every click/submit. */
+  var frameBar = document.querySelector('.frame-bar');
+  if (frameBar) {
+    var progressBar = document.createElement('div');
+    progressBar.className = 'b3c-nav-progress';
+    progressBar.setAttribute('aria-hidden', 'true');
+    frameBar.appendChild(progressBar);
+
+    var navTimer = null;
+    function startNavFeedback() {
+      if (isReducedMotion()) { return; }
+      root.classList.add('is-navigating');
+      if (navTimer) { window.clearTimeout(navTimer); }
+      navTimer = window.setTimeout(function () {
+        root.classList.remove('is-navigating');
+      }, 6000);
+    }
+
+    document.addEventListener('click', function (event) {
+      if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+        return;
+      }
+      var link = event.target && event.target.closest ? event.target.closest('a[href]') : null;
+      if (!link) { return; }
+      if (link.target && link.target !== '_self') { return; }
+      if (link.hasAttribute('download')) { return; }
+      var href = link.getAttribute('href') || '';
+      if (!href || href.charAt(0) === '#' || href.indexOf('javascript:') === 0) { return; }
+      if (link.origin && link.origin !== window.location.origin) { return; }
+      if (link.pathname === window.location.pathname && link.search === window.location.search && link.hash) {
+        return;
+      }
+      startNavFeedback();
+    });
+
+    document.addEventListener('submit', function (event) {
+      if (event.defaultPrevented) { return; }
+      var form = event.target;
+      if (!form || form.target === '_blank' || form.hasAttribute('data-privacy-blur-toggle')) { return; }
+      startNavFeedback();
+    });
+
+    window.addEventListener('pageshow', function () {
+      root.classList.remove('is-navigating');
+      if (navTimer) { window.clearTimeout(navTimer); navTimer = null; }
     });
   }
 

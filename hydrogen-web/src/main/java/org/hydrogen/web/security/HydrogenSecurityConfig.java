@@ -19,6 +19,8 @@ import org.hydrogen.domain.auth.DistrictOidcConfigRepository;
 import org.hydrogen.domain.auth.EmailOtpService;
 import org.hydrogen.domain.auth.OtpDelivery;
 import org.hydrogen.domain.auth.TotpService;
+import org.hydrogen.domain.auth.webauthn.PasskeyService;
+import org.hydrogen.domain.auth.webauthn.WebAuthnVerifier;
 import org.hydrogen.domain.substitute.SubstituteAccessService;
 import org.hydrogen.domain.substitute.SubstituteDayPassService;
 import org.hydrogen.web.setup.SetupTokenService;
@@ -233,6 +235,28 @@ public class HydrogenSecurityConfig {
     @Bean
     TotpService totpService(AuthSecrets secrets, Clock hydrogenAuthClock) {
         return new TotpService(secrets, hydrogenAuthClock);
+    }
+
+    @Bean
+    WebAuthnVerifier webAuthnVerifier() {
+        return new WebAuthnVerifier();
+    }
+
+    @Bean
+    PasskeyService passkeyService(
+            AuthSecrets secrets,
+            AuthIdentityRepository identities,
+            TotpService totp,
+            WebAuthnVerifier verifier,
+            Clock hydrogenAuthClock) {
+        return new PasskeyService(secrets, identities, totp, verifier, hydrogenAuthClock);
+    }
+
+    @Bean
+    WebAuthnOriginResolver webAuthnOriginResolver(
+            @Value("${hydrogen.auth.webauthn.allow-http-localhost:false}") boolean allowHttpLocalhost,
+            @Value("${hydrogen.auth.webauthn.dev-rp-id:}") String devRpId) {
+        return new WebAuthnOriginResolver(allowHttpLocalhost, devRpId);
     }
 
     @Bean

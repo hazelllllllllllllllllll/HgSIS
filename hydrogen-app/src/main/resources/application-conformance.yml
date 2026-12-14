@@ -13,3 +13,6 @@ hydrogen:
       max-per-ip: 200
     rate-limit:
       max-attempts: 200
+    webauthn:
+      # Localhost plain-HTTP WebAuthn testing for conformance runs only; production defaults to false (HTTPS only).
+      allow-http-localhost: true

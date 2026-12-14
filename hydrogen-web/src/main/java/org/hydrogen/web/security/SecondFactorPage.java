@@ -17,7 +17,21 @@ public record SecondFactorPage(
         List<String> recoveryCodes,
         String error,
         TemplateSecurity.Csrf csrf,
-        String nonce) {
+        String nonce,
+        boolean hasPasskeySecondFactor) {
+
+    public SecondFactorPage(
+            String districtName,
+            String displayName,
+            String mode,
+            String secret,
+            String otpauthUri,
+            List<String> recoveryCodes,
+            String error,
+            TemplateSecurity.Csrf csrf,
+            String nonce) {
+        this(districtName, displayName, mode, secret, otpauthUri, recoveryCodes, error, csrf, nonce, false);
+    }
 
     public boolean enrolMode() {
         return "enrol".equals(mode);

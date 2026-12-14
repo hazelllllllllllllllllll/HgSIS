@@ -21,6 +21,8 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>${pageTitle} · Hydrogen SIS</title>
+    <link rel="preload" href="/css/fonts/l24-icons.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="preload" href="/css/fonts/segoe-ui-symbol-icons.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="stylesheet" href="/css/b3c.css">
 </head>
 <%-- The workstation in the design system's side frame (the Rails SIS's layout), in one column of content:
@@ -105,6 +107,7 @@
                         </button>
                     </form>
                     @if(currentUser != null)
+                        <a class="b3c-account__item" href="/account/security">@template.layout.icon(name = "verified")<span class="b3c-account__label">Account security</span></a>
                         <form class="b3c-sign-out" method="post" action="/sign-out">
                             @template.layout.csrf()
                             <button type="submit" class="b3c-account__item b3c-account__item--divider">@template.layout.icon(name = "logout")<span class="b3c-account__label">Sign out</span></button>
@@ -221,6 +224,7 @@
                 </form>
             </li>
             @if(currentUser != null)
+                <li><a class="frame-phone-menu__item" href="/account/security">@template.layout.icon(name = "verified")Account security</a></li>
                 <li>
                     <form method="post" action="/sign-out">
                         @template.layout.csrf()

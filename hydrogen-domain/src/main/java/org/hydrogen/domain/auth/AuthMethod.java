@@ -7,5 +7,7 @@ public enum AuthMethod {
     /** A six-digit code sent to the user's email address. */
     EMAIL_OTP,
     /** A locally held break-glass password, always followed by TOTP. */
-    BREAK_GLASS
+    BREAK_GLASS,
+    /** A FIDO2 / WebAuthn passkey or hardware security key. */
+    PASSKEY
 }

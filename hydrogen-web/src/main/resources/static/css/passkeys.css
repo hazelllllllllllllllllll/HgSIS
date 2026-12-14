@@ -1,0 +1,258 @@
+/* Account security & district passkey management — Fable 5.2 flat l24-ui.
+   Layered over /css/b3c.css. Flat solid surfaces only, zero teal, zero inline styles. */
+
+.pk-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.pk-page .b3c-box,
+.pk-page .b3c-figures,
+.pk-page .b3c-forms {
+  margin: 0;
+}
+
+/* ---- Flash & live status banners (solid semantic fills, >= 4.74:1 white text) ---- */
+
+.pk-banner {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 10px 14px;
+  border-radius: 0;
+  font-size: var(--type-body);
+  font-weight: var(--type-semibold);
+}
+
+.pk-banner[hidden] {
+  display: none;
+}
+
+.pk-banner--ok {
+  background: var(--app-notice-success-surface);
+  color: var(--app-notice-success-text);
+}
+
+.pk-banner--info {
+  background: var(--app-notice-info-surface);
+  color: var(--app-notice-info-text);
+}
+
+.pk-banner--warn {
+  background: var(--app-notice-warning-surface);
+  color: var(--app-notice-warning-text);
+}
+
+.pk-banner--danger {
+  background: var(--app-notice-error-surface);
+  color: var(--app-notice-error-text);
+}
+
+/* ---- KPI tile semantic variants (ZERO teal) ---- */
+
+.pk-fig--ok {
+  background: var(--ui-green) !important;
+  color: var(--ui-on-color) !important;
+}
+
+.pk-fig--warn {
+  background: var(--ui-deep-orange) !important;
+  color: var(--ui-on-color) !important;
+}
+
+.pk-fig--danger {
+  background: var(--ui-red) !important;
+  color: var(--ui-on-color) !important;
+}
+
+/* ---- Copy, policy callout, registration panel & key-value facts ---- */
+
+.pk-copy {
+  margin: 0 0 var(--space-3);
+  color: var(--ui-text);
+  font-size: var(--type-body);
+  line-height: 1.5;
+}
+
+.pk-policy-note {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-3);
+  padding: 10px 12px;
+  border-top: 2px solid var(--ui-orange);
+  background: var(--ui-orange-surface);
+  color: var(--ui-orange-text);
+  font-size: var(--type-small);
+  line-height: 1.45;
+}
+
+.pk-register[hidden] {
+  display: none;
+}
+
+.pk-register {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.pk-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+}
+
+.pk-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  gap: var(--space-2) var(--space-4);
+  margin: 0;
+}
+
+.pk-facts dt {
+  color: var(--ui-quiet);
+  font-size: var(--type-small);
+}
+
+.pk-facts dd {
+  margin: 2px 0 0;
+  color: var(--ui-strong);
+  font-size: var(--type-body);
+  font-weight: var(--type-semibold);
+  word-break: break-word;
+}
+
+/* ---- Inline single-button forms & rename disclosure footer ---- */
+
+.pk-inline-form {
+  display: inline;
+  margin: 0;
+}
+
+.pk-box-footer {
+  padding: 12px 18px 16px;
+  border-top: 1px solid var(--ui-line);
+}
+
+.pk-disclosure > summary {
+  list-style: none;
+}
+
+.pk-disclosure > summary::-webkit-details-marker {
+  display: none;
+}
+
+.pk-rename-form {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  align-items: end;
+  gap: var(--space-3);
+  margin-top: var(--space-3);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--ui-line);
+}
+
+.pk-policy-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.pk-policy-max {
+  max-width: 14rem;
+}
+
+.pk-user-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.pk-filter-pad {
+  padding: 12px 18px;
+  border-bottom: 1px solid var(--ui-line);
+}
+
+/* ---- Portal Account box button spacing ---- */
+
+.pt-account-actions {
+  margin: var(--space-3) 0 0;
+}
+
+/* ---- High Contrast mode (.a11y-contrast) ---- */
+
+body.a11y-contrast .pk-banner,
+body.a11y-contrast .pk-policy-note {
+  border: 2px solid #FFFFFF;
+}
+
+/* ---- 390px phone layout: stacked key-value cards (no horizontal scroll squeeze) ---- */
+
+@media (max-width: 599px) {
+  .frame .pk-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .frame .pk-table tbody,
+  .frame .pk-table tr,
+  .frame .pk-table td {
+    display: block;
+    width: 100%;
+  }
+
+  .frame .pk-table tr {
+    padding: var(--space-2) 16px;
+    border-bottom: 1px solid var(--ui-box-border);
+  }
+
+  .frame .pk-table tbody tr:last-child {
+    border-bottom: 0;
+  }
+
+  .frame .pk-table td {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--space-2);
+    height: auto;
+    min-height: 28px;
+    padding: 4px 0;
+    border-bottom: 0;
+    white-space: normal;
+    text-align: end;
+  }
+
+  .frame .pk-table :is(th, td):first-child,
+  .frame .pk-table :is(th, td):last-child {
+    padding-left: 0;
+    padding-right: 0;
+  }
+
+  .frame .pk-table td::before {
+    content: attr(data-label);
+    flex: 0 0 auto;
+    color: var(--ui-quiet);
+    font-size: var(--type-small);
+    font-weight: var(--type-regular);
+    text-align: start;
+  }
+
+  .frame .pk-table .b3c-table-wide__actions {
+    justify-content: flex-end;
+    padding-top: var(--space-1);
+  }
+
+  .pk-actions .app-button,
+  .pk-rename-form .app-button {
+    width: 100%;
+  }
+}

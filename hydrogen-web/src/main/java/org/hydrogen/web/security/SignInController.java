@@ -17,9 +17,11 @@ import org.hydrogen.domain.auth.DirectoryUser;
 import org.hydrogen.domain.auth.EmailOtpService;
 import org.hydrogen.domain.auth.PendingSignIn;
 import org.hydrogen.domain.auth.TotpService;
+import org.hydrogen.domain.auth.webauthn.PasskeyService;
 import org.hydrogen.web.audit.NonStudentEndpoint;
 import org.hydrogen.web.tenancy.TrustedProxyMatcher;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -67,12 +69,24 @@ public class SignInController {
     private final SignInRateLimiter.Limit attemptLimit;
     private final TrustedProxyMatcher trustedProxies;
     private final DevSignInOptionsProvider devSignInOptions;
+    private final PasskeyService passkeys;
 
     public SignInController(TenantPoolManager pools, TenantClientRegistrationRepository registrations,
             EmailOtpService emailCodes, BreakGlassAuthService breakGlass, TotpService totp,
             org.hydrogen.domain.auth.AuthIdentityRepository identities, SignInSessions sessions, SignInRateLimiter limiter,
             SignInRateLimiter.Limit signInAttemptLimit, TrustedProxyMatcher trustedProxies,
             ObjectProvider<DevSignInOptionsProvider> devSignInOptions) {
+        this(pools, registrations, emailCodes, breakGlass, totp, identities, sessions, limiter, signInAttemptLimit,
+                trustedProxies, devSignInOptions, null);
+    }
+
+    @Autowired
+    public SignInController(TenantPoolManager pools, TenantClientRegistrationRepository registrations,
+            EmailOtpService emailCodes, BreakGlassAuthService breakGlass, TotpService totp,
+            org.hydrogen.domain.auth.AuthIdentityRepository identities, SignInSessions sessions, SignInRateLimiter limiter,
+            SignInRateLimiter.Limit signInAttemptLimit, TrustedProxyMatcher trustedProxies,
+            ObjectProvider<DevSignInOptionsProvider> devSignInOptions,
+            ObjectProvider<PasskeyService> passkeys) {
         this.pools = Objects.requireNonNull(pools, "pools");
         this.registrations = Objects.requireNonNull(registrations, "registrations");
         this.emailCodes = Objects.requireNonNull(emailCodes, "emailCodes");
@@ -84,6 +98,7 @@ public class SignInController {
         this.attemptLimit = Objects.requireNonNull(signInAttemptLimit, "signInAttemptLimit");
         this.trustedProxies = Objects.requireNonNull(trustedProxies, "trustedProxies");
         this.devSignInOptions = devSignInOptions == null ? null : devSignInOptions.getIfAvailable();
+        this.passkeys = passkeys == null ? null : passkeys.getIfAvailable();
     }
 
     @GetMapping("/sign-in")
@@ -187,7 +202,7 @@ public class SignInController {
             }
             return "redirect:/sign-in?error";
         }
-        if (p.method() == AuthMethod.BREAK_GLASS || p.method() == AuthMethod.EMAIL_OTP) {
+        if (p.method() == AuthMethod.BREAK_GLASS || p.method() == AuthMethod.EMAIL_OTP || p.method() == AuthMethod.PASSKEY) {
             identities.recordSignIn(ds, p.userId(), p.method(), null, null, p.email());
         }
         sessions.complete(request, response, p.complete(sessions.clock().instant()));
@@ -219,7 +234,7 @@ public class SignInController {
             return "redirect:/sign-in?error";
         }
         List<String> recoveryCodes = totp.regenerateRecoveryCodes(ds, p.userId());
-        if (p.method() == AuthMethod.BREAK_GLASS || p.method() == AuthMethod.EMAIL_OTP) {
+        if (p.method() == AuthMethod.BREAK_GLASS || p.method() == AuthMethod.EMAIL_OTP || p.method() == AuthMethod.PASSKEY) {
             identities.recordSignIn(ds, p.userId(), p.method(), null, null, p.email());
         }
         sessions.complete(request, response, p.complete(sessions.clock().instant()));
@@ -241,8 +256,11 @@ public class SignInController {
             secret = enrolment.secretBase32();
             uri = enrolment.otpauthUri();
         }
+        boolean hasPasskeySecondFactor = passkeys != null
+                && passkeys.isEnabledForDistrict(ds)
+                && passkeys.hasActivePasskey(ds, p.userId());
         model.addAttribute("page", new SecondFactorPage(tenant.displayName(), p.displayName(), mode, secret, uri, List.of(),
-                error, TemplateSecurity.csrf(), TemplateSecurity.cspNonce()));
+                error, TemplateSecurity.csrf(), TemplateSecurity.cspNonce(), hasPasskeySecondFactor));
         return "auth/verify_2fa";
     }
 
@@ -255,8 +273,9 @@ public class SignInController {
         List<SignInPage.DevOption> devOptions = devSignInOptions == null
                 ? List.of()
                 : devSignInOptions.optionsFor(tenant);
+        boolean passkeysEnabled = passkeys != null && passkeys.isEnabledForDistrict(district(tenant));
         model.addAttribute("page", new SignInPage(tenant.displayName(), providers, step, email, error,
-                TemplateSecurity.csrf(), TemplateSecurity.cspNonce(), devPath, devOptions));
+                TemplateSecurity.csrf(), TemplateSecurity.cspNonce(), devPath, devOptions, passkeysEnabled));
         return "auth/sign_in";
     }
 

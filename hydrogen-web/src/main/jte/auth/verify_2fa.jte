@@ -9,6 +9,9 @@
     <link rel="stylesheet" href="/css/b3c.css">
     <link rel="stylesheet" href="/css/auth.css">
     <script src="/js/auth.js" defer nonce="${page.nonce()}"></script>
+    @if(page.hasPasskeySecondFactor() && !page.recoveryMode())
+        <script src="/js/passkeys.js" defer nonce="${page.nonce()}"></script>
+    @endif
 </head>
 <body class="school-color--blue h-auth-page">
 <a class="b3c-skip" href="#b3c-main">Skip to second step</a>
@@ -112,6 +115,32 @@
                             <span class="h-auth-arrow h-auth-arrow--forward" aria-hidden="true"></span>
                         </button>
                     </form>
+                    @if(page.hasPasskeySecondFactor())
+                        <div class="h-auth-passkey"
+                             data-passkey-box
+                             data-passkey-mode="step-up"
+                             data-passkey-options-url="/sign-in/verify-2fa/passkey/options"
+                             data-passkey-verify-url="/sign-in/verify-2fa/passkey/verify"
+                             data-passkey-csrf-header="X-CSRF-TOKEN"
+                             data-passkey-csrf-token="${page.csrf() != null ? page.csrf().token() : ""}"
+                             hidden>
+                            <div class="h-auth-divider" role="separator"><span>Or security key</span></div>
+                            <p class="h-auth-error" data-passkey-error role="alert" hidden>
+                                <span class="h-auth-error__icon" aria-hidden="true"></span>
+                                <span data-passkey-error-text></span>
+                            </p>
+                            <button type="button" class="h-auth-sso h-auth-passkey__btn" data-passkey-signin>
+                                <span class="h-auth-sso__lead">
+                                    <svg class="h-auth-sso__brand" viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+                                        <circle cx="5.5" cy="7.5" r="3.5" fill="none" stroke="currentColor" stroke-width="1.6"></circle>
+                                        <path d="M8.8 7.5H15v2.2h-1.8V8.8h-1.6v1.4h-1.6V8.8H8.8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="miter"></path>
+                                    </svg>
+                                    <span data-passkey-label>Use a security key or passkey</span>
+                                </span>
+                                <span class="h-auth-arrow h-auth-arrow--forward" aria-hidden="true"></span>
+                            </button>
+                        </div>
+                    @endif
                     <p class="h-auth-secondary"><a class="h-auth-link" href="/sign-in">Start over</a></p>
                 @else
                     <div class="h-auth-step-head">
@@ -138,6 +167,32 @@
                             <span class="h-auth-arrow h-auth-arrow--forward" aria-hidden="true"></span>
                         </button>
                     </form>
+                    @if(page.hasPasskeySecondFactor())
+                        <div class="h-auth-passkey"
+                             data-passkey-box
+                             data-passkey-mode="step-up"
+                             data-passkey-options-url="/sign-in/verify-2fa/passkey/options"
+                             data-passkey-verify-url="/sign-in/verify-2fa/passkey/verify"
+                             data-passkey-csrf-header="X-CSRF-TOKEN"
+                             data-passkey-csrf-token="${page.csrf() != null ? page.csrf().token() : ""}"
+                             hidden>
+                            <div class="h-auth-divider" role="separator"><span>Or security key</span></div>
+                            <p class="h-auth-error" data-passkey-error role="alert" hidden>
+                                <span class="h-auth-error__icon" aria-hidden="true"></span>
+                                <span data-passkey-error-text></span>
+                            </p>
+                            <button type="button" class="h-auth-sso h-auth-passkey__btn" data-passkey-signin>
+                                <span class="h-auth-sso__lead">
+                                    <svg class="h-auth-sso__brand" viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+                                        <circle cx="5.5" cy="7.5" r="3.5" fill="none" stroke="currentColor" stroke-width="1.6"></circle>
+                                        <path d="M8.8 7.5H15v2.2h-1.8V8.8h-1.6v1.4h-1.6V8.8H8.8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="miter"></path>
+                                    </svg>
+                                    <span data-passkey-label>Use a security key or passkey</span>
+                                </span>
+                                <span class="h-auth-arrow h-auth-arrow--forward" aria-hidden="true"></span>
+                            </button>
+                        </div>
+                    @endif
                     <p class="h-auth-secondary"><a class="h-auth-link" href="/sign-in">Start over</a></p>
                 @endif
             </div>

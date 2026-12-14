@@ -235,6 +235,10 @@
   margin: 0;
 }
 
+.pt-account-actions {
+  margin: var(--space-3) 0 0;
+}
+
 @media (max-width: 599px) {
   .pt-tile,
   .pt-page .app-button,
