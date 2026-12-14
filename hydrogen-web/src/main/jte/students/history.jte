@@ -24,10 +24,5 @@
                 <p class="sx-pager"><a href="${frame.href("history")}">‹ Back to the newest</a></p>
             @endif
         @endif
-    `,
-    rail = @`
-        <a class="b3c-primary sx-rail-primary" href="${frame.href("record")}">Back to Record</a>
-        <h2 class="b3c-act-head">About this list</h2>
-        <p class="sx-hint">Changes to the student, enrollments, guardians, emergency contacts and household. Nothing here can be edited.</p>
     `
 )

@@ -43,10 +43,16 @@
     currentPath = currentPath,
     activeModule = "Scheduling",
     stepper = @`<span class="b3c-list-meta"><b class="b3c-num">${sections.size()}</b> sections</span>`,
-    tree = @`
-        <ul class="b3c-tree-list">
-            <li><a class="b3c-tree-item is-active" href="/scheduling" aria-current="page">Master Schedule</a></li>
-        </ul>
+    heading = "Master schedule",
+    headerActions = @`
+        @if(canEditMaster)
+            <a class="app-button app-button--main" href="#create-section">@template.layout.icon(name = "add")New section</a>
+        @endif
+    `,
+    pivots = @`
+        @template.layout.pivot(label = "All sections", href = "/scheduling", current = selectedDayCode == null || selectedDayCode.isEmpty())
+        @template.layout.pivot(label = "Day A", href = "/scheduling?dayCode=A", current = "A".equalsIgnoreCase(selectedDayCode))
+        @template.layout.pivot(label = "Day B", href = "/scheduling?dayCode=B", current = "B".equalsIgnoreCase(selectedDayCode))
     `,
     main = @`
         <link rel="stylesheet" href="/css/students.css">
@@ -56,12 +62,7 @@
             @endif
             @template.students.problems(form = form)
 
-            <div class="b3c-sec-head">
-                <span>@template.layout.icon(name = "calendar_month")Master Schedule</span>
-                <span class="b3c-sec-meta">${schoolName}</span>
-            </div>
-
-            <form class="sx-form" method="get" action="/scheduling" role="search" aria-label="Filter master schedule">
+            <form class="b3c-filter" method="get" action="/scheduling" role="search" aria-label="Filter master schedule">
                 <div class="sx-field">
                     <label for="f-school">School or building</label>
                     <select id="f-school" name="schoolId">
@@ -98,17 +99,17 @@
                         <option value="B" selected="${"B".equalsIgnoreCase(selectedDayCode)}">Day B</option>
                     </select>
                 </div>
-                <div class="sx-actions">
-                    <button type="submit" class="sx-button">Apply filters</button>
-                    <a class="sx-button sx-button-quiet" href="/scheduling">Reset</a>
-                </div>
+                <button type="submit" class="sx-button sx-button-quiet">Apply</button>
+                <a class="sx-button sx-button-quiet" href="/scheduling">Reset</a>
             </form>
 
             @if(sections.isEmpty())
                 <p class="b3c-note">No sections match the selected filters.</p>
             @else
-                <div class="sx-table-wrap">
-                    <table class="b3c-table">
+                <section class="b3c-box b3c-box--flush" aria-labelledby="sections-title">
+                <div class="b3c-box__head"><h2 class="b3c-box__title" id="sections-title">Sections</h2><span class="b3c-box__meta">${schoolName}</span></div>
+                <div class="b3c-box__scroll">
+                    <table class="b3c-table-wide">
                         <caption class="b3c-sr-only">Master schedule sections</caption>
                         <thead>
                             <tr>
@@ -120,8 +121,8 @@
                                 <th scope="col">Term</th>
                                 <th scope="col">Room</th>
                                 <th scope="col">Teacher</th>
-                                <th scope="col">Seats</th>
-                                <th scope="col">Roster</th>
+                                <th scope="col" class="b3c-table-wide__num">Seats</th>
+                                <th scope="col"><span class="b3c-sr-only">Roster</span></th>
                             </tr>
                         </thead>
                         <tbody>
@@ -129,31 +130,30 @@
                                 <tr>
                                     <td class="b3c-num">@if(sec.periodCode() != null)${sec.periodCode()} (${sec.timeLabel()})@else Unscheduled@endif</td>
                                     <td>${sec.dayLabel()}</td>
-                                    <td><strong>${sec.courseCode()}</strong> · ${sec.courseTitle()}</td>
+                                    <td class="admin-list__name">${sec.courseCode()} <span class="b3c-quiet">· ${sec.courseTitle()}</span></td>
                                     <td class="b3c-num">${sec.sectionNumber()}</td>
                                     <td>
                                         ${sec.schoolName()}
                                         @if(sec.hostSchoolName() != null)
-                                            · <span class="b3c-flag"><span class="b3c-dot" aria-hidden="true"></span>Hosted at ${sec.hostSchoolName()}</span>
+                                            <span class="b3c-chip">Hosted at ${sec.hostSchoolName()}</span>
                                         @endif
                                     </td>
                                     <td>@if(sec.termName() != null)${sec.termName()}@else Full year@endif</td>
                                     <td>@if(sec.room() != null)${sec.room()}@else Not on file@endif</td>
                                     <td>@if(sec.teacherNames() != null)${sec.teacherNames()}@else Unassigned@endif</td>
-                                    <td class="b3c-num">${sec.activeEnrollmentCount()}@if(sec.maxEnrollment() != null) / ${sec.maxEnrollment()}@endif</td>
-                                    <td><a href="/scheduling/sections/${sec.id()}">Open roster</a></td>
+                                    <td class="b3c-table-wide__num b3c-num">${sec.activeEnrollmentCount()}@if(sec.maxEnrollment() != null) of ${sec.maxEnrollment()}@endif</td>
+                                    <td class="b3c-table-wide__actions"><a href="/scheduling/sections/${sec.id()}">Open roster</a></td>
                                 </tr>
                             @endfor
                         </tbody>
                     </table>
                 </div>
+                </section>
             @endif
 
             @if(canEditMaster)
-                <div class="b3c-sec-head" id="create-section">
-                    <span>Create Section</span>
-                    <span class="b3c-sec-meta">Supports cross-campus host buildings</span>
-                </div>
+                <section class="b3c-box" id="create-section" aria-labelledby="create-title">
+                <div class="b3c-box__head"><h2 class="b3c-box__title" id="create-title">New section</h2><span class="b3c-box__meta">Supports cross-campus host buildings</span></div>
                 <form method="post" action="/scheduling/sections" class="sx-form">
                     @template.layout.csrf()
                     <div class="sx-field">
@@ -218,9 +218,10 @@
                         <input id="cs-max" name="maxEnrollment" value="${form.v("maxEnrollment")}" inputmode="numeric" autocomplete="off">
                     </div>
                     <div class="sx-actions">
-                        <button type="submit" class="sx-button">Create Section</button>
+                        <button type="submit" class="sx-button sx-button-quiet">Create section</button>
                     </div>
                 </form>
+                </section>
                 <script nonce="${org.hydrogen.web.security.TemplateSecurity.cspNonce()}">
                     (function () {
                         // Offer only the chosen school's parts: hosts linked to the offering school, courses and
@@ -267,16 +268,5 @@
                 </script>
             @endif
         </div>
-    `,
-    rail = @`
-        @if(canEditMaster)
-            <a class="b3c-primary sx-rail-primary" href="#create-section">New Section</a>
-        @endif
-        <h2 class="b3c-act-head">Views</h2>
-        <ul class="b3c-act-list">
-            <li><a class="b3c-act-link" href="/scheduling">All sections</a></li>
-            <li><a class="b3c-act-link" href="/scheduling?dayCode=A">Day A sections</a></li>
-            <li><a class="b3c-act-link" href="/scheduling?dayCode=B">Day B sections</a></li>
-        </ul>
     `
 )

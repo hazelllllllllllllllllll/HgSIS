@@ -1536,7 +1536,8 @@
 }
 
 .frame .sis-hero--accent .sis-hero__kicker {
-  opacity: 0.92;
+  /* Full white: 92% white on the accent was 4.46:1, just under AA. */
+  opacity: 1;
 }
 
 .frame .sis-hero--calm .sis-hero__kicker {
@@ -1565,7 +1566,7 @@
 }
 
 .frame .sis-hero--accent .sis-hero__meta {
-  opacity: 0.95;
+  opacity: 1;
 }
 
 .frame .sis-hero--calm .sis-hero__meta {
@@ -1578,7 +1579,9 @@
   align-items: center;
   align-self: flex-start;
   padding: var(--space-1) var(--space-2);
-  background: var(--ui-on-color-fill);
+  /* White words on the accent with a 16% white fill are 3.8:1, under AA. The accent's dark shade is 7:1. */
+  background: var(--accent-dark);
+  color: var(--ui-on-color);
   font-size: var(--type-small);
   font-weight: var(--type-semibold);
 }
@@ -1657,7 +1660,7 @@
 /* Non-teacher Today KPI stat boxes inside hero */
 .frame .sis-today-stats {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr));
   gap: var(--space-2);
   margin-top: var(--space-1);
 }
@@ -1668,7 +1671,8 @@
   gap: 2px;
   min-width: 0;
   padding: var(--space-2) var(--space-3);
-  background: var(--ui-on-color-fill);
+  /* The accent's dark shade behind white words is 7:1; the old 16% white fill on the accent was 3.8:1. */
+  background: var(--accent-dark);
   color: var(--ui-on-color);
   text-decoration: none;
 }
@@ -1696,7 +1700,7 @@
 
 .frame .sis-today-stat__detail {
   font-size: var(--type-caps);
-  opacity: 0.9;
+  opacity: 1;
 }
 
 /* To-Do panel */
@@ -1705,7 +1709,7 @@
   flex-direction: column;
   min-width: 0;
   border: 1px solid var(--ui-box-border);
-  background: var(--ui-deep-orange-surface);
+  background: var(--ui-box);
 }
 
 .frame .sis-todo-panel__head {
@@ -1799,16 +1803,35 @@
   background: var(--ui-deep-orange);
 }
 
-/* Flat four-color Prism square for noticed items — zero glow, L24 tokens only */
+/* Four flat squares for noticed items: no gradient, no glow, L24 tokens only. The marker's own face is the top left
+   square (its padding box), its right border the top right, and its two corner marks the bottom pair. */
 .frame .sis-todo-marker--prism {
-  background: conic-gradient(
-    from 200deg,
-    var(--ai-prism-rim-1),
-    var(--ai-prism-rim-2),
-    var(--ai-prism-rim-3),
-    var(--ai-prism-rim-4),
-    var(--ai-prism-rim-1)
-  );
+  position: relative;
+  isolation: isolate;
+  box-sizing: border-box;
+  border-right: 0.875rem solid var(--ai-prism-rim-2);
+  background: var(--ai-prism-rim-1);
+  background-clip: padding-box;
+}
+
+.frame .sis-todo-marker--prism::before,
+.frame .sis-todo-marker--prism::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  bottom: 0;
+  width: 0.875rem;
+  height: 0.875rem;
+}
+
+.frame .sis-todo-marker--prism::before {
+  left: 0;
+  background: var(--ai-prism-rim-3);
+}
+
+.frame .sis-todo-marker--prism::after {
+  right: -0.875rem;
+  background: var(--ai-prism-rim-4);
 }
 
 .frame .sis-todo-row__text {
@@ -1940,6 +1963,33 @@
 .frame .sis-todo-control:focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: 2px;
+}
+
+/* The row's quiet line under the title: Snooze and Dismiss as words, so the one action at the right is the only
+   button in the row. */
+.frame .sis-todo-row__foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+  margin: 2px 0 0 calc(1.75rem + var(--space-2));
+}
+
+.frame .sis-todo-row__foot form {
+  display: inline;
+  margin: 0;
+}
+
+.frame .sis-todo-row__foot .sis-todo-control {
+  text-decoration: none;
+}
+
+.frame .sis-todo-row__foot .sis-todo-control:hover {
+  text-decoration: underline;
+}
+
+.frame .sis-todo-row__severity {
+  font-weight: var(--type-semibold);
 }
 
 .frame .sis-todo-hidden {
@@ -2661,7 +2711,6 @@
   border-left: 1px solid var(--ui-line);
   border-radius: 0;
   background: var(--ui-page);
-  box-shadow: var(--ui-callout-shadow);
   color: var(--ui-text);
 }
 

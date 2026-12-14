@@ -23,21 +23,7 @@
             <span class="b3c-step" aria-disabled="true">Next ›</span>
         @endif
     `,
-    tree = @`
-        <ul class="b3c-tree-list">
-            <li><span class="b3c-tree-item is-active" aria-current="page">General / Summary</span></li>
-            <li><span class="b3c-tree-item" aria-disabled="true">Family &amp; Contacts</span></li>
-            <li><span class="b3c-tree-item" aria-disabled="true">Enrollment &amp; FTE</span></li>
-            <li><span class="b3c-tree-item" aria-disabled="true">Schedule</span></li>
-            <li><span class="b3c-tree-item" aria-disabled="true">Attendance</span></li>
-            <li><span class="b3c-tree-item" aria-disabled="true">Current Grades</span></li>
-            <li><span class="b3c-tree-item" aria-disabled="true">Transcript</span></li>
-            <li><span class="b3c-tree-item" aria-disabled="true">IEP / 504 Plan</span></li>
-            <li><span class="b3c-tree-item" aria-disabled="true">Outreach Log</span></li>
-            <li><span class="b3c-tree-item" aria-disabled="true">Change History</span></li>
-        </ul>
-    `,
-    main = @`
+    recordHeader = @`
         @template.layout.student_header(
             displayName = student.displayName(),
             sisId = student.sisId(),
@@ -49,6 +35,8 @@
             statusLabel = student.statusLabel(),
             extraMeta = @`Guardian phone: <span class="b3c-num" data-pii-blur>Not on file</span>`
         )
+    `,
+    main = @`
         <div class="b3c-sec-head"><span>Student Summary</span><span class="b3c-sec-meta">From the ${districtName} record</span></div>
         <table class="b3c-table">
             <caption class="b3c-sr-only">Student summary</caption>
@@ -63,20 +51,5 @@
             </tbody>
         </table>
         <p class="b3c-note">The other record sections arrive in later milestones.</p>
-    `,
-    rail = @`
-        <button type="button" class="b3c-primary" disabled>Edit Student</button>
-        <h2 class="b3c-act-head">Record Actions</h2>
-        <ul class="b3c-act-list">
-            <li><span class="b3c-act-link" aria-disabled="true">Log Absence / Excuse</span></li>
-            <li><span class="b3c-act-link" aria-disabled="true">Transfer / Withdraw</span></li>
-            <li><span class="b3c-act-link" aria-disabled="true">Edit Schedule</span></li>
-            <li><span class="b3c-act-link" aria-disabled="true">Print Transcript PDF</span></li>
-        </ul>
-        <h2 class="b3c-act-head">Tools</h2>
-        <ul class="b3c-act-list">
-            <li><span class="b3c-act-link" aria-disabled="true">Ask AI (Scoped)</span></li>
-            <li><span class="b3c-act-link" aria-disabled="true">Copy TSV Row</span></li>
-        </ul>
     `
 )

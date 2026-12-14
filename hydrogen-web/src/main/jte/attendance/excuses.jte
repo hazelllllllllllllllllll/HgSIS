@@ -29,18 +29,15 @@
     privacyBlurred = privacyBlurred,
     currentPath = currentPath,
     activeModule = "Attendance",
+    heading = "Absence excuses",
     stepper = @`<span class="b3c-list-meta"><b>${excuses.size()}</b> excuse record(s)</span>`,
-    tree = @`
-        <ul class="b3c-tree-list">
-            <li><a class="b3c-tree-item" href="/attendance/clerk">Attendance Desk</a></li>
-            <li><a class="b3c-tree-item is-active" href="/attendance/excuses" aria-current="page">Absence Excuses</a></li>
-        </ul>
+    pivots = @`
+        @template.layout.pivot(label = "Today", href = "/attendance/clerk")
+        @template.layout.pivot(label = "Excuses", href = "/attendance/excuses", current = true)
     `,
     main = @`
         <link rel="stylesheet" href="/css/students.css">
         <div class="sx-page">
-            <h1 class="b3c-name">Absence Excuses &amp; Sibling Batching</h1>
-
             @if (notice != null)
                 <p class="sx-notice" role="status">${notice}</p>
             @endif
@@ -50,13 +47,13 @@
 
             @if (canWrite)
                 <div class="b3c-sec-head">
-                    <span>Submit Absence Excuse</span>
+                    <span>Submit absence excuse</span>
                     <span class="b3c-sec-meta">Select a student to load household siblings for single-batch submission</span>
                 </div>
 
                 <form method="get" action="/attendance/excuses" class="sx-form">
                     <div class="sx-field">
-                        <label for="ex-load-student">Load Household Siblings For</label>
+                        <label for="ex-load-student">Load household siblings for</label>
                         <select id="ex-load-student" name="studentId">
                             <option value="">Choose student</option>
                             @for (var st : students)
@@ -65,14 +62,14 @@
                         </select>
                     </div>
                     <div class="sx-actions">
-                        <button type="submit" class="sx-button sx-button-quiet">Load Siblings</button>
+                        <button type="submit" class="sx-button sx-button-quiet">Load siblings</button>
                     </div>
                 </form>
 
                 <form method="post" action="/attendance/excuses" class="sx-form">
                     @template.layout.csrf()
                     <div class="sx-field">
-                        <label for="ex-student">Primary Student <span class="sx-req">(required)</span></label>
+                        <label for="ex-student">Primary student <span class="sx-req">(required)</span></label>
                         <select id="ex-student" name="studentId" required>
                             <option value="">Select student</option>
                             @for (var st : students)
@@ -81,15 +78,15 @@
                         </select>
                     </div>
                     <div class="sx-field">
-                        <label for="ex-start">Start Date <span class="sx-req">(required)</span></label>
+                        <label for="ex-start">Start date <span class="sx-req">(required)</span></label>
                         <input id="ex-start" type="date" name="startDate" value="${today}" required>
                     </div>
                     <div class="sx-field">
-                        <label for="ex-end">End Date</label>
+                        <label for="ex-end">End date</label>
                         <input id="ex-end" type="date" name="endDate" value="${today}">
                     </div>
                     <div class="sx-field">
-                        <label for="ex-category">Reason Category</label>
+                        <label for="ex-category">Reason category</label>
                         <select id="ex-category" name="reasonCategory">
                             @for (var entry : reasonCategories.entrySet())
                                 <option value="${entry.getKey()}">${entry.getValue()}</option>
@@ -97,17 +94,17 @@
                         </select>
                     </div>
                     <div class="sx-field">
-                        <label for="ex-by">Submitted By (Parent / Guardian)</label>
+                        <label for="ex-by">Submitted by (parent or guardian)</label>
                         <input id="ex-by" type="text" name="submittedByName" maxlength="120" autocomplete="off">
                     </div>
                     <div class="sx-field sx-span">
-                        <label for="ex-note">Reason Note</label>
+                        <label for="ex-note">Reason note</label>
                         <input id="ex-note" type="text" name="reasonNote" maxlength="1000" autocomplete="off">
                     </div>
 
                     @if (!siblings.isEmpty())
                         <fieldset class="sx-span">
-                            <legend class="sx-legend">Also Apply to Household Siblings (Shared Batch)</legend>
+                            <legend class="sx-legend">Also apply to household siblings (shared batch)</legend>
                             @for (var sib : siblings)
                                 <label>
                                     <input type="checkbox" name="siblingStudentIds" value="${sib.studentId()}">
@@ -118,20 +115,25 @@
                     @endif
 
                     <div class="sx-actions">
-                        <button type="submit" class="sx-button">Submit Excuse</button>
+                        <button type="submit" class="sx-button">Submit excuse</button>
                     </div>
                 </form>
             @endif
 
-            <div class="b3c-sec-head">
-                <span>Excuse Queue</span>
-                <span class="b3c-sec-meta">${excuses.size()} record(s)</span>
-            </div>
+            <nav class="sis-queue-links b3c-filter-links" aria-label="Excuse status">
+                <a class="sis-queue-link" href="/attendance/excuses" aria-current="${statusFilter == null || statusFilter.isEmpty() ? "page" : null}">All</a>
+                <a class="sis-queue-link" href="/attendance/excuses?status=pending" aria-current="${"pending".equals(statusFilter) ? "page" : null}">Pending</a>
+                <a class="sis-queue-link" href="/attendance/excuses?status=approved" aria-current="${"approved".equals(statusFilter) ? "page" : null}">Approved</a>
+                <a class="sis-queue-link" href="/attendance/excuses?status=denied" aria-current="${"denied".equals(statusFilter) ? "page" : null}">Denied</a>
+            </nav>
             @if (excuses.isEmpty())
                 <p class="b3c-note">No absence excuses match the current filter.</p>
             @else
-                <div class="sx-table-wrap">
-                    <table class="b3c-table">
+                <section class="b3c-box b3c-box--flush" aria-labelledby="queue-title">
+                <div class="b3c-box__head"><h2 class="b3c-box__title" id="queue-title">Excuse queue</h2><span class="b3c-box__meta">${excuses.size()} record(s)</span></div>
+                <div class="b3c-box__scroll">
+                    <table class="b3c-table-wide">
+                        <caption class="b3c-sr-only">Excuse queue</caption>
                         <thead>
                             <tr>
                                 <th scope="col">Student</th>
@@ -146,13 +148,13 @@
                         <tbody>
                             @for (var ex : excuses)
                                 <tr>
-                                    <td><a href="/students/${ex.studentId()}/attendance" data-pii-blur>${ex.studentName()}</a></td>
+                                    <td class="admin-list__name"><a href="/students/${ex.studentId()}/attendance" data-pii-blur>${ex.studentName()}</a></td>
                                     <td>${ex.schoolName()}</td>
                                     <td class="b3c-num">${ex.startDate().toString()}@if (!ex.startDate().equals(ex.endDate())) – ${ex.endDate().toString()}@endif</td>
                                     <td>${ex.reasonCategoryLabel()}</td>
-                                    <td>@if (ex.batchSize() > 1)<span class="b3c-flag">Sibling Batch (${ex.batchSize()})</span>@else Single@endif</td>
+                                    <td>@if (ex.batchSize() > 1)<span class="b3c-chip b3c-chip--info">Sibling Batch (${ex.batchSize()})</span>@else Single@endif</td>
                                     <td>
-                                        <span class="b3c-flag@if ("pending".equals(ex.status())) b3c-flag-warn@endif">${ex.status()}</span>
+                                        <span class="b3c-chip ${"pending".equals(ex.status()) ? "b3c-chip--warn" : "approved".equals(ex.status()) ? "b3c-chip--ok" : ""}">${ex.status()}</span>
                                         @if (ex.appliedCode() != null) (${ex.appliedCode()})@endif
                                     </td>
                                     <td>
@@ -160,13 +162,13 @@
                                             <form method="post" action="/attendance/excuses/${ex.id()}/approve" class="sx-inline">
                                                 @template.layout.csrf()
                                                 <input type="hidden" name="applyBatch" value="false">
-                                                <button type="submit" class="sx-button">Approve</button>
+                                                <button type="submit" class="sx-button sx-button-quiet">Approve</button>
                                             </form>
                                             @if (ex.batchSize() > 1)
                                                 <form method="post" action="/attendance/excuses/${ex.id()}/approve" class="sx-inline">
                                                     @template.layout.csrf()
                                                     <input type="hidden" name="applyBatch" value="true">
-                                                    <button type="submit" class="sx-button">Approve Batch (${ex.batchSize()})</button>
+                                                    <button type="submit" class="sx-button sx-button-quiet">Approve batch (${ex.batchSize()})</button>
                                                 </form>
                                             @endif
                                             <form method="post" action="/attendance/excuses/${ex.id()}/deny" class="sx-inline">
@@ -182,17 +184,8 @@
                         </tbody>
                     </table>
                 </div>
+                </section>
             @endif
         </div>
-    `,
-    rail = @`
-        <a class="b3c-primary sx-rail-primary" href="/attendance/clerk">Back to Desk</a>
-        <h2 class="b3c-act-head">Status Filter</h2>
-        <ul class="b3c-act-list">
-            <li><a class="b3c-act-link" href="/attendance/excuses">All Excuses</a></li>
-            <li><a class="b3c-act-link" href="/attendance/excuses?status=pending">Pending Only</a></li>
-            <li><a class="b3c-act-link" href="/attendance/excuses?status=approved">Approved</a></li>
-            <li><a class="b3c-act-link" href="/attendance/excuses?status=denied">Denied</a></li>
-        </ul>
     `
 )

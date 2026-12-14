@@ -100,17 +100,23 @@
   transform: translateY(0);
 }
 
-/* Icons drawn by ui/icons.css using L24 Icons and Segoe UI Symbol L24. */
+/* Icons drawn by ui/icons.css using L24 Icons and Segoe UI Symbol L24. They sit where they add meaning the word
+   beside them does not: the bar, buttons that start something, chips, the portrait. Quick launch and the pivots are
+   words only, as in the Rails SIS. */
 .frame-menu-button .icon {
   font-size: var(--icon-20);
 }
 
 .frame-bar .b3c-tool .icon,
 .b3c-header .b3c-tool .icon,
-.b3c-user .icon,
 .frame-phone-menu__item .icon {
   font-size: var(--icon-16);
   margin-right: var(--space-1);
+}
+
+.b3c-user .icon {
+  font-size: var(--icon-16);
+  margin-left: var(--space-1);
 }
 
 .b3c-quick-icon {
@@ -121,28 +127,6 @@
   font-size: var(--icon-16);
   color: var(--ui-blue-tint);
   pointer-events: none;
-}
-
-.frame-quick-launch .frame-menu-item,
-.frame-quick-launch .b3c-tab,
-.frame-phone-menu .frame-menu-item,
-.frame-phone-menu .b3c-tab {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-  width: 100%;
-}
-
-.frame-quick-launch .frame-menu-item .icon,
-.frame-quick-launch .b3c-tab .icon {
-  font-size: var(--icon-18);
-  color: var(--ui-quiet);
-}
-
-.frame-quick-launch .b3c-tab.is-active .icon,
-.frame-quick-launch .b3c-tab[aria-current="page"] .icon,
-.frame-phone-menu .b3c-tab.is-active .icon {
-  color: var(--accent-link);
 }
 
 .b3c-primary .icon,
@@ -157,6 +141,11 @@
   margin-right: var(--space-1);
 }
 
+.app-button .icon {
+  font-size: var(--icon-16);
+  margin-right: 0;
+}
+
 .b3c-sec-head > span:first-child {
   display: inline-flex;
   align-items: center;
@@ -167,7 +156,7 @@
   min-height: 100vh;
 }
 
-/* ---- the bar: Quick Jump, Privacy Blur and the person ------------------------------------------------------ */
+/* ---- the bar: the district's name, Quick Jump, Privacy Blur and the person's menu ------------------------------ */
 
 /* The earlier bar, for a page that still prints <header class="b3c-header"> on its own: the frame bar. */
 .b3c-header {
@@ -233,8 +222,8 @@
   background: var(--accent-hover);
 }
 
-/* The bar's commands (.frame-suite__item): white words on the school color. The pressed one is semibold, and
-   its words say On or Off, so the state never rests on weight alone. */
+/* The bar's commands (.frame-suite__item): white words on the school color. Privacy Blur says On or Off in words,
+   so its state never rests on weight or the glyph alone. */
 .frame-bar .b3c-tool,
 .b3c-header .b3c-tool,
 .b3c-user {
@@ -257,52 +246,76 @@
   background: var(--ui-on-color-fill);
 }
 
-.b3c-tool[aria-pressed="true"] {
+.b3c-tool__label b {
   font-weight: var(--type-semibold);
-  text-decoration: underline;
 }
 
-.b3c-user {
-  max-width: 16rem;
+/* The person's menu: their name and a chevron; Sign out is inside. A plain details element, so it works with no
+   script. It is a white box with a line round it, as flat as every other box. */
+.b3c-account {
+  position: relative;
+  display: flex;
+  align-items: stretch;
+}
+
+.b3c-account > summary {
+  list-style: none;
+  cursor: pointer;
+}
+
+.b3c-account > summary::-webkit-details-marker {
+  display: none;
+}
+
+.b3c-account[open] > summary {
+  background: var(--ui-on-color-fill);
+}
+
+.b3c-user__name {
+  max-width: 20rem;
   overflow: hidden;
   text-overflow: ellipsis;
-  cursor: default;
 }
 
-/* From 600px up the bar is one row: the name, then Quick Jump, Blur, the person and Sign out. Quick Jump and the
-   name give way first, so the bar never pushes the page wider than the window. */
-@media (min-width: 600px) {
-  /* The tools keep their own minimum (Quick Jump shrinks to 7rem); the district name gives way and ends in "…". */
-  .frame-bar.b3c-header .frame-suite.b3c-tools {
-    flex: 0 1 auto;
-    min-width: min-content;
-  }
-
-  .frame-bar .b3c-quick {
-    flex: 0 1 19rem;
-    min-width: 7rem;
-  }
-
-  .frame-bar .b3c-quick-input {
-    width: 100%;
-  }
-
-  .frame-bar .b3c-user {
-    flex: 0 1 auto;
-    min-width: 0;
-  }
+.b3c-account__panel {
+  position: absolute;
+  z-index: 30;
+  top: 100%;
+  right: 0;
+  min-width: 100%;
+  border: 1px solid var(--ui-box-border);
+  background: var(--ui-box);
 }
 
-@media (min-width: 600px) and (max-width: 899px) {
-  /* Narrow desktops: the shortcut hint and the person's name make room (the name is still in the page's menu). */
-  .frame-bar .b3c-kbd,
-  .frame-bar .b3c-user {
-    display: none;
-  }
+.b3c-account__panel form {
+  margin: 0;
+}
 
-  .frame-bar .b3c-quick-input {
-    padding-right: var(--space-2);
-  }
+.b3c-account__item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  min-height: 2.25rem;
+  margin: 0;
+  padding: 0 var(--space-3);
+  border: 0;
+  background: transparent;
+  color: var(--ui-strong);
+  font-family: inherit;
+  font-size: var(--type-body);
+  text-align: start;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.b3c-account__item:hover {
+  background: var(--accent-hover);
+}
+
+.b3c-account__item:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
 }
 
 /* Quick Jump: a field in the accent's dark shade with white words (6.9:1), a white edge, and the shortcut. */
@@ -314,11 +327,11 @@
 }
 
 .b3c-quick-input {
-  width: 19rem;
+  width: 22rem;
   max-width: 100%;
   height: 22px;
   margin: 0;
-  padding: 0 3.25rem 0 1.75rem;
+  padding: 0 3.5rem 0 1.75rem;
   border: 1px solid var(--ui-on-color-line);
   border-radius: 0;
   background: var(--accent-dark);
@@ -351,7 +364,75 @@
   pointer-events: none;
 }
 
-/* ---- quick launch: modules this build doesn't have yet are words, not links ---------------------------------- */
+/* The phone's way into Quick Jump (a button, then a full-screen sheet) and the sheet's close: not on a desktop. */
+.b3c-quick-open,
+.b3c-quick-close {
+  display: none;
+}
+
+/* From 600px up the bar is one row: the district's name, then Quick Jump, Privacy Blur and the person. The tools
+   keep their own width and never truncate; the district's name is the one that gives way and ends in "…". */
+@media (min-width: 600px) {
+  .frame-bar.b3c-header {
+    flex-wrap: nowrap;
+    align-items: center;
+  }
+
+  .frame-bar.b3c-header .frame-bar__name {
+    flex: 0 1 auto;
+    min-width: 3rem;
+  }
+
+  .frame-bar.b3c-header .frame-suite.b3c-tools {
+    flex: 0 0 auto;
+    align-self: stretch;
+    min-width: 0;
+  }
+
+  .frame-bar .b3c-quick {
+    flex: 0 1 auto;
+    width: 23rem;
+    min-width: 8rem;
+  }
+
+  .frame-bar .b3c-quick-input {
+    width: 100%;
+  }
+
+  .frame-bar .b3c-user {
+    flex: 0 0 auto;
+  }
+}
+
+@media (min-width: 600px) and (max-width: 1099px) {
+  /* Narrower desktops: Quick Jump gives up the shortcut hint and some width; its words, Privacy Blur and the
+     person's menu stay whole. */
+  .frame-bar .b3c-quick {
+    width: 13rem;
+  }
+
+  .frame-bar .b3c-kbd {
+    display: none;
+  }
+
+  .frame-bar .b3c-quick-input {
+    padding-right: var(--space-2);
+  }
+
+  .b3c-user__name {
+    max-width: 9rem;
+  }
+}
+
+/* ---- quick launch: words only. Modules this build doesn't have yet are quiet words, not links ---------------- */
+
+.frame-quick-launch .frame-menu-item,
+.frame-quick-launch .b3c-tab,
+.frame-phone-menu .frame-menu-item,
+.frame-phone-menu .b3c-tab {
+  display: block;
+  width: 100%;
+}
 
 .frame-quick-launch .b3c-tab,
 .frame-phone-menu .b3c-tab {
@@ -364,6 +445,23 @@
   padding-inline: 0;
   font-size: var(--type-hub);
   text-transform: lowercase;
+}
+
+/* The scope line above the groups: the school in 12px semibold, then the district. */
+.b3c-launch-scope {
+  margin: 0 0 var(--space-2);
+  padding: 0 var(--space-2) var(--space-2);
+  border-bottom: 1px solid var(--ui-line);
+  color: var(--ui-quiet);
+  font-size: var(--type-small);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.b3c-launch-scope strong {
+  display: block;
+  color: var(--ui-strong);
+  font-weight: var(--type-semibold);
 }
 
 .b3c-menu-off,
@@ -402,8 +500,75 @@
   font-weight: var(--type-semibold);
 }
 
-/* ---- the page header: the Working List stepper sits in the actions row, as the Rails header's switchers do ---- */
+/* ---- the page header: the breadcrumb, the one title, and the page's actions at the right ----------------------- */
 
+/* The l24-ui page header draws its breadcrumb at 23px under two round history buttons. Here it is one 12px line of
+   chevron-separated words, then the 31px title; the browser's own Back button does the history buttons' job. The
+   grid keeps the actions beside the title on a desktop and under it on a phone. */
+.frame .b3c-main > .frame-page-header,
+.frame .b3c-main > .frame-page-header:not(:has(> .frame-tile)) {
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: "text actions";
+  align-items: end;
+  gap: var(--space-2) var(--space-4);
+  padding-block: var(--space-3);
+}
+
+.frame .b3c-main > .frame-page-header .frame-page-header__text {
+  grid-area: text;
+}
+
+.frame .b3c-main .frame-page-header__line {
+  display: block;
+  margin: 0;
+}
+
+.frame .b3c-main .frame-breadcrumb ol {
+  margin: 0 0 var(--space-1);
+  color: var(--ui-quiet);
+  font-size: var(--type-small);
+  font-weight: var(--type-regular);
+}
+
+.frame .b3c-main .frame-breadcrumb li + li::before {
+  content: "\203A";
+  margin-inline: var(--space-2);
+  color: var(--ui-quiet);
+  font-size: var(--type-small);
+}
+
+.frame .b3c-main .frame-breadcrumb a {
+  color: var(--ui-quiet);
+}
+
+.frame .b3c-main .frame-breadcrumb a:hover {
+  color: var(--accent-link);
+  text-decoration: underline;
+}
+
+.b3c-head__actions {
+  grid-area: actions;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2) var(--space-3);
+  min-width: 0;
+}
+
+.b3c-head__actions .app-header-actions {
+  grid-area: auto;
+  justify-content: flex-start;
+}
+
+.b3c-actions-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+/* The Working List stepper sits in the actions row, as the Rails header's switchers do. */
 .b3c-stepper {
   gap: var(--space-2);
   color: var(--ui-quiet);
@@ -454,7 +619,42 @@ a.b3c-step:hover {
   color: var(--ui-quiet);
 }
 
-/* ---- the page: record sections, the sheet, the actions ------------------------------------------------------- */
+/* ---- pivots: a record's sections as lower-case words under the header, the current one dark with a 2px rule ----- */
+
+/* The l24-ui pivot is --ui-pivot-off on the page, which is 4.1:1 on the gray page. --ui-quiet is 5.2:1 there. */
+.app-pivot {
+  color: var(--ui-quiet);
+}
+
+.frame .b3c-pivots {
+  gap: var(--space-4);
+  margin: 0 0 var(--space-3);
+  padding: 0;
+  border-bottom: 1px solid var(--ui-line);
+}
+
+.frame .b3c-pivots .app-pivot {
+  padding: var(--space-1) 0 var(--space-2);
+  margin-bottom: -1px;
+  border-bottom: 2px solid transparent;
+  line-height: 1.2;
+}
+
+.frame .b3c-pivots .app-pivot:hover {
+  color: var(--ui-strong);
+}
+
+.frame .b3c-pivots .app-pivot[aria-current="page"] {
+  border-bottom-color: var(--accent);
+  color: var(--ui-strong);
+}
+
+.frame .b3c-pivots .app-pivot:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* ---- the page: one column of content --------------------------------------------------------------------------- */
 
 .b3c-main {
   min-width: 0;
@@ -462,6 +662,11 @@ a.b3c-step:hover {
 
 .b3c-main:focus {
   outline: none;
+}
+
+/* The gray page behind white boxes: record, list and Home pages. A workbench that wants white says so itself. */
+.frame #main-content:has(.sis-home, .b3c-strip, .b3c-box, .app-flat-boxes, .admin-list) {
+  background: var(--ui-page-alt);
 }
 
 .b3c-body {
@@ -472,10 +677,16 @@ a.b3c-step:hover {
   padding-bottom: var(--space-5);
 }
 
-/* Desktop: the record sections and, under them, the actions share a column beside the sheet, so the sheet keeps
-   the width the Rails pages have. */
+/* A tree or rail that a page does not print takes no room: the sheet has the whole width. */
+.b3c-tree:empty,
+.b3c-actions:empty {
+  display: none;
+}
+
+/* A page that still prints a tree or a rail (written for the earlier three-column shell) gets them back beside the
+   sheet: the record sections and, under them, the actions share a column. */
 @media (min-width: 62rem) {
-  .b3c-body {
+  .b3c-body:has(> .b3c-tree:not(:empty), > .b3c-actions:not(:empty)) {
     grid-template-columns: 12rem minmax(0, 1fr);
     grid-template-rows: auto 1fr;
     grid-template-areas:
@@ -483,15 +694,15 @@ a.b3c-step:hover {
       "actions sheet";
   }
 
-  .b3c-tree {
+  .b3c-body:has(> .b3c-tree:not(:empty), > .b3c-actions:not(:empty)) > .b3c-tree {
     grid-area: tree;
   }
 
-  .b3c-sheet {
+  .b3c-body:has(> .b3c-tree:not(:empty), > .b3c-actions:not(:empty)) > .b3c-sheet {
     grid-area: sheet;
   }
 
-  .b3c-actions {
+  .b3c-body:has(> .b3c-tree:not(:empty), > .b3c-actions:not(:empty)) > .b3c-actions {
     grid-area: actions;
   }
 }
@@ -502,8 +713,14 @@ a.b3c-step:hover {
   min-width: 0;
 }
 
+/* Words wrap at spaces. A table cell never breaks a word by letter: a table that cannot fit scrolls in its box. */
 .b3c-sheet {
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
+}
+
+.b3c-sheet :is(td, th) {
+  overflow-wrap: normal;
+  word-break: normal;
 }
 
 /* The record sections: a views list beside the sheet (views.css .app-views__link). */
@@ -611,32 +828,34 @@ a.b3c-act-link:hover {
   color: var(--ui-quiet);
 }
 
-/* ---- the student header: the name as the page title, then the IDs and the status chips ------------------------ */
+/* ---- the student header: one block on every page of the record --------------------------------------------------- */
 
+/* A 96x120 portrait frame (4:5) with a quiet l24-ui person glyph when there is no photo, the name as the page's one
+   title at 31px, one line of identity, chips whose words carry the state, and the page's buttons at the right. */
 .b3c-strip {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
-  gap: var(--space-3);
-  align-items: center;
-  margin: 0 0 var(--space-4);
+  gap: var(--space-3) var(--space-4);
+  align-items: start;
+  margin: 0;
+  padding: var(--space-2) 0 var(--space-3);
 }
 
-/* A 4:5 portrait frame with a quiet l24-ui person glyph when there is no photo. */
 .b3c-photo {
-  width: 3.5rem;
-  aspect-ratio: 4 / 5;
+  width: 6rem;
+  height: 7.5rem;
   display: flex;
   align-items: center;
   justify-content: center;
   overflow: hidden;
   border: 1px solid var(--ui-box-border);
   border-radius: 0;
-  background: var(--ui-page-alt);
+  background: var(--ui-box);
 }
 
 .b3c-photo-icon {
-  font-size: 2.35rem;
-  color: var(--ui-control-border);
+  font-size: 4rem;
+  color: var(--ui-box-border);
 }
 
 .b3c-strip-text {
@@ -649,20 +868,68 @@ a.b3c-act-link:hover {
   color: var(--ui-strong);
   font-size: var(--type-title);
   font-weight: var(--type-light);
-  line-height: 2.25rem;
+  line-height: 1.15;
   overflow-wrap: anywhere;
 }
 
+.b3c-name__alias {
+  margin-left: var(--space-2);
+  color: var(--ui-quiet);
+  font-size: var(--type-subheading);
+  font-weight: var(--type-regular);
+}
+
+/* One line of identity: the label quiet, the value semibold, a middle dot between. */
 .b3c-ids {
+  display: flex;
+  flex-wrap: wrap;
   margin: var(--space-1) 0 0;
   color: var(--ui-quiet);
   font-size: var(--type-body);
+}
+
+.b3c-ids > span + span::before {
+  content: "\00B7";
+  margin: 0 var(--space-2);
+  color: var(--ui-quiet);
+}
+
+.b3c-ids b {
+  color: var(--ui-strong);
+  font-weight: var(--type-semibold);
 }
 
 .b3c-flags {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-1);
+  margin-top: var(--space-2);
+}
+
+.b3c-strip-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+
+/* The smaller header for deep pages that need the height: a 56x70 portrait and a 23px name. */
+.b3c-strip--compact {
+  gap: var(--space-3);
+  padding-bottom: var(--space-2);
+}
+
+.b3c-strip--compact .b3c-photo {
+  width: 3.5rem;
+  height: 4.375rem;
+}
+
+.b3c-strip--compact .b3c-photo-icon {
+  font-size: 2.5rem;
+}
+
+.b3c-strip--compact .b3c-name {
+  font-size: var(--type-hub);
 }
 
 /* A flag is a chip (controls.css .app-chip): its words carry the state, the line and the dot only repeat it. */
@@ -700,6 +967,376 @@ p.b3c-flag {
   flex-shrink: 0;
   border-radius: 50%;
   background: currentColor;
+}
+
+/* ---- chips: 22px, a mark and a word, never colour alone (surfaces and words are 5.5:1 or better) ----------------- */
+
+.b3c-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  box-sizing: border-box;
+  height: 1.375rem;
+  padding: 0 var(--space-2);
+  border: 1px solid var(--ui-box-border);
+  border-radius: 0;
+  background: var(--ui-box);
+  color: var(--ui-text);
+  font-size: var(--type-small);
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.b3c-chip .icon {
+  font-size: var(--type-small);
+  margin: 0;
+}
+
+.b3c-chip--ok {
+  border-color: var(--ui-green-surface);
+  background: var(--ui-green-surface);
+  color: var(--ui-green-text);
+}
+
+.b3c-chip--warn {
+  border-color: var(--ui-orange-surface);
+  background: var(--ui-orange-surface);
+  color: var(--ui-orange-text);
+}
+
+.b3c-chip--alert {
+  border-color: var(--ui-red-surface);
+  background: var(--ui-red-surface);
+  color: var(--ui-red-text);
+}
+
+.b3c-chip--info {
+  border-color: var(--accent-surface);
+  background: var(--accent-surface);
+  color: var(--accent-text);
+}
+
+.b3c-chip--plan {
+  border-color: var(--ui-deep-purple);
+  background: var(--ui-deep-purple);
+  color: var(--ui-on-color);
+  font-weight: var(--type-semibold);
+}
+
+.b3c-chip--status {
+  text-transform: capitalize;
+}
+
+/* ---- boxes, wide tables and columns: the surfaces of a list or record page ---------------------------------------- */
+
+/* A white box with a line round it, on the gray page. flush gives a table the box's whole width. */
+.b3c-box {
+  box-sizing: border-box;
+  min-width: 0;
+  margin: 0 0 var(--space-3);
+  padding: 14px 18px 16px;
+  border: 1px solid var(--ui-box-border);
+  border-radius: 0;
+  background: var(--ui-box);
+}
+
+.sis-home > .b3c-box {
+  margin-bottom: 0;
+}
+
+.b3c-box--flush {
+  padding: 0;
+}
+
+.b3c-box--flush > .b3c-box__head {
+  padding: 14px 18px 0;
+}
+
+.b3c-box__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-3);
+  margin: 0 0 10px;
+}
+
+.b3c-box__title {
+  margin: 0;
+  color: var(--ui-strong);
+  font-size: var(--type-heading);
+  font-weight: var(--type-light);
+  line-height: 1.25;
+}
+
+.b3c-box__meta {
+  color: var(--ui-quiet);
+  font-size: var(--type-small);
+}
+
+.b3c-box__empty {
+  margin: 0;
+  padding: 0 18px 16px;
+  color: var(--ui-quiet);
+  font-size: var(--type-body);
+}
+
+/* A table that cannot fit scrolls sideways inside its box. It never breaks a word by letter. */
+.b3c-box__scroll,
+.b3c-list .admin-list__scroll {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.b3c-quiet {
+  color: var(--ui-quiet);
+  font-weight: var(--type-regular);
+}
+
+/* A list table (admin_hub.css .admin-list__table) as wide as its box: 12px quiet heads over a line, 13px rows on a
+   36px rhythm, numbers right-aligned, the one identifying cell semibold with no underline until hover. */
+.frame .b3c-table-wide {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--type-body);
+}
+
+.frame .b3c-table-wide th {
+  padding: var(--space-2);
+  border-bottom: 1px solid var(--ui-box-border);
+  color: var(--ui-quiet);
+  font-size: var(--type-small);
+  font-weight: var(--type-regular);
+  text-align: start;
+  white-space: nowrap;
+}
+
+.frame .b3c-table-wide td,
+.frame .b3c-table-wide tbody th {
+  height: 36px;
+  padding: 0 var(--space-2);
+  border-bottom: 1px solid var(--ui-line);
+  color: var(--ui-text);
+  font-size: var(--type-body);
+  font-weight: var(--type-regular);
+  text-align: start;
+  vertical-align: middle;
+}
+
+.frame .b3c-table-wide td {
+  white-space: nowrap;
+}
+
+.frame .b3c-table-wide tbody th[scope="row"],
+.frame .b3c-table-wide .admin-list__name {
+  color: var(--ui-strong);
+  font-weight: var(--type-semibold);
+}
+
+.frame .b3c-table-wide tbody th[scope="row"] {
+  min-width: 12rem;
+}
+
+.frame .b3c-table-wide tbody tr:last-child > * {
+  border-bottom: 0;
+}
+
+.frame .b3c-table-wide tbody tr:hover > * {
+  background: var(--accent-hover);
+}
+
+.frame .b3c-table-wide :is(th, td):first-child {
+  padding-left: 18px;
+}
+
+.frame .b3c-table-wide :is(th, td):last-child {
+  padding-right: 18px;
+}
+
+.frame .b3c-table-wide a {
+  color: var(--accent-link);
+  text-decoration: none;
+}
+
+.frame .b3c-table-wide a:hover {
+  text-decoration: underline;
+}
+
+.frame .b3c-table-wide .b3c-table-wide__num {
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+
+.frame .b3c-table-wide .b3c-table-wide__actions {
+  text-align: end;
+  white-space: nowrap;
+}
+
+/* Two boxes on a record page: the main one and a 22rem side box; one column below 62rem. */
+.frame .b3c-cols {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 22rem;
+  align-items: start;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.b3c-cols > .app-flat-box {
+  width: 100%;
+}
+
+.frame .sis-profile-grid--facts {
+  grid-template-columns: repeat(auto-fill, minmax(min(11rem, 100%), 1fr));
+  gap: var(--space-3) var(--space-4);
+}
+
+/* A toolbar: scope controls and the search at the left, the page's actions at the right; fields 30px, selects too. */
+.b3c-toolbar {
+  align-items: flex-end;
+}
+
+.frame .b3c-toolbar .sis-search-form {
+  flex: 1 1 24rem;
+}
+
+/* Selects as tall as the inputs beside them (the l24-ui bare select is 40px tall on a desktop). */
+@media (min-width: 600px) {
+  .frame select:not([multiple], [size]) {
+    min-height: 0;
+  }
+}
+
+.frame .b3c-sheet select:not([multiple], [size]),
+.frame .b3c-sheet .app-field__select {
+  height: var(--control-height);
+}
+
+/* A summary strip with no portrait (a section, not a student): the text, then its chips. */
+.b3c-strip:not(:has(> .b3c-photo)) {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+/* A filter bar is one row: labelled fields, then Apply as a standard button. Selects are as tall as the inputs. */
+.b3c-filter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-2) var(--space-3);
+  margin: 0 0 var(--space-3);
+}
+
+.b3c-filter .sx-field {
+  flex: 0 1 14rem;
+}
+
+.b3c-filter .sx-field input,
+.b3c-filter .sx-field select {
+  width: 100%;
+}
+
+/* The figures under a desk's header: a number and what it counts, side by side in one box. */
+.b3c-figures {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+  gap: var(--space-3);
+  margin: 0 0 var(--space-3);
+  padding: 14px 18px 16px;
+  border: 1px solid var(--ui-box-border);
+  background: var(--ui-box);
+}
+
+.b3c-figures div {
+  min-width: 0;
+}
+
+.b3c-figures dt {
+  color: var(--ui-quiet);
+  font-size: var(--type-small);
+}
+
+.b3c-figures dd {
+  margin: 0;
+  color: var(--ui-strong);
+  font-size: var(--type-hub);
+  font-weight: var(--type-light);
+  line-height: 1.2;
+}
+
+/* Side-by-side boxes of fields (the desk's scan and mark forms); each wraps to its own row when narrow. */
+.b3c-forms {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(22rem, 100%), 1fr));
+  align-items: start;
+  gap: var(--space-3);
+  margin: 0 0 var(--space-3);
+}
+
+.b3c-forms .b3c-box {
+  margin: 0;
+}
+
+.b3c-forms .sx-form {
+  grid-template-columns: minmax(0, 1fr);
+  margin: 0;
+}
+
+.b3c-box .sx-form {
+  margin: 0 0 var(--space-3);
+}
+
+.b3c-box > .sx-hint {
+  margin: 0 0 var(--space-2);
+}
+
+@media (min-width: 62rem) {
+  .b3c-forms .b3c-box > .sx-hint {
+    min-height: 2.8em;
+  }
+}
+
+.b3c-ids--lead,
+.b3c-ids--sheet {
+  margin: 0 0 var(--space-3);
+}
+
+.b3c-note--lead {
+  max-width: 48rem;
+}
+
+.b3c-filter-links {
+  margin: 0 0 var(--space-3);
+}
+
+/* The permissions of a role: one flat box per area, each permission a 36px row with its check box. */
+.b3c-perms {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(20rem, 100%), 1fr));
+  gap: var(--space-3);
+  margin: 0 0 var(--space-3);
+}
+
+.b3c-perms fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: var(--space-2) var(--space-3) var(--space-3);
+  border: 1px solid var(--ui-line);
+}
+
+.b3c-perms legend {
+  padding: 0 var(--space-1);
+  color: var(--ui-strong);
+  font-size: var(--type-subheading);
+  font-weight: var(--type-semibold);
+}
+
+.b3c-perms label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  min-height: 2.25rem;
+  color: var(--ui-text);
+  font-size: var(--type-body);
 }
 
 /* ---- sections, tables and notes --------------------------------------------------------------------------------- */
@@ -861,28 +1498,28 @@ p.b3c-flag {
   justify-content: center;
 }
 
-/* ---- phones: the bar wraps to a second row for Quick Jump and Privacy Blur; 44px targets; nothing wider than
-   the screen ------------------------------------------------------------------------------------------------------ */
+/* ---- phones: one 44px bar, Quick Jump as a full-screen sheet, 44px targets, nothing wider than the screen ------- */
 
 @media (max-width: 599px) {
   :root {
     --control-height: 2.75rem;
   }
 
+  /* One row: the menu button at the left, then Quick Jump and Privacy Blur as 44px icon buttons at the right. The
+     district's name is not in the bar (the page's breadcrumb names the school), and the person and Sign out are
+     in the menu. */
   .frame-bar.b3c-header {
-    position: static;
-    flex-wrap: wrap;
-    height: auto;
+    position: sticky;
+    flex-wrap: nowrap;
+    align-items: center;
+    height: 44px;
     min-height: 44px;
-    padding: 0 0 var(--space-2);
-    row-gap: var(--space-1);
+    padding: 0;
   }
 
   body.frame-phone-open .frame-bar.b3c-header {
-    flex-wrap: nowrap;
+    position: fixed;
     justify-content: flex-start;
-    height: 44px;
-    padding: 0;
   }
 
   body.frame-phone-open .frame-bar__name {
@@ -898,46 +1535,118 @@ p.b3c-flag {
     height: 44px;
   }
 
-  /* The bar's pieces join its own rows: the menu button and Privacy Blur on the first, Quick Jump under them. */
   .frame-bar .b3c-tools {
-    display: contents;
-  }
-
-  .frame-bar .b3c-blur-form {
-    order: 1;
-    padding: var(--space-1) var(--space-2) 0 0;
-  }
-
-  /* Privacy Blur and Sign out sit at the end of the first row; Sign out needs no script to reach. */
-  .frame-bar .b3c-blur-form:not(.b3c-sign-out) {
+    display: flex;
+    align-items: center;
+    align-self: stretch;
     margin-inline-start: auto;
   }
 
-  .b3c-quick {
-    order: 2;
-    flex: 1 1 100%;
-    padding: 0 var(--space-2);
+  .frame-bar .b3c-blur-form {
+    padding: 0;
   }
 
-  .b3c-quick-input {
-    width: 100%;
+  .frame-bar .b3c-tool,
+  .frame-bar .b3c-quick-open {
+    justify-content: center;
+    min-width: 44px;
     height: 44px;
+    padding: 0;
+    border: 0;
+  }
+
+  .frame-bar .b3c-quick-open {
+    display: inline-flex;
+    align-items: center;
+    color: var(--ui-on-color);
+    text-decoration: none;
+  }
+
+  .frame-bar .b3c-tool .icon,
+  .frame-bar .b3c-quick-open .icon {
+    margin: 0;
+    font-size: var(--icon-20);
+  }
+
+  /* No room for the words: Privacy Blur is its icon, and its state is not the icon's shape alone. Off is the eye on
+     the bar. On is the lock on a white button, with aria-pressed and the label "Privacy Blur: On". */
+  .frame-bar .b3c-tool__label {
+    display: none;
+  }
+
+  .frame-bar .b3c-tool[aria-pressed="true"] {
+    background: var(--ui-on-color);
+    color: var(--accent-dark);
+  }
+
+  .frame-bar .b3c-account {
+    display: none;
+  }
+
+  .frame-bar .b3c-quick {
+    display: none;
+  }
+
+  /* Quick Jump open: a sheet under the bar with the field and a close button, on a white page. */
+  body.is-quick-open .frame-bar .b3c-quick {
+    position: fixed;
+    z-index: 40;
+    inset: 44px 0 0 0;
+    display: flex;
+    align-items: flex-start;
+    gap: var(--space-2);
+    padding: var(--space-3);
+    background: var(--ui-box);
+  }
+
+  body.is-quick-open .b3c-quick-input {
+    flex: 1 1 auto;
+    width: auto;
+    height: 44px;
+    padding: 0 var(--space-3) 0 2.25rem;
+    border-color: var(--ui-control-border);
+    background: var(--ui-box);
+    color: var(--ui-strong);
     font-size: var(--type-subheading);
+  }
+
+  body.is-quick-open .b3c-quick-input::placeholder {
+    color: var(--ui-quiet);
+  }
+
+  body.is-quick-open .b3c-quick-input:focus-visible {
+    outline-color: var(--accent);
+  }
+
+  body.is-quick-open .b3c-quick-icon {
+    top: calc(var(--space-3) + 22px);
+    left: calc(var(--space-3) + var(--space-2));
+    color: var(--ui-quiet);
+  }
+
+  body.is-quick-open .b3c-kbd {
+    display: none;
+  }
+
+  body.is-quick-open .b3c-quick-close {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    min-width: 44px;
+    height: 44px;
+    margin: 0;
+    padding: 0;
+    border: 1px solid var(--ui-control-border);
+    border-radius: 0;
+    background: var(--ui-control-face);
+    color: var(--ui-text);
+    cursor: pointer;
   }
 
   .b3c-tool {
     min-height: 44px;
     font-size: var(--type-subheading);
-  }
-
-  .frame-bar .b3c-tool,
-  .b3c-header .b3c-tool {
-    border: 1px solid var(--ui-on-color-line);
-  }
-
-  /* The person's name is in the phone menu; Sign out stays in the bar. */
-  .frame-bar .b3c-user {
-    display: none;
   }
 
   .frame-phone-menu .frame-menu-item,
@@ -948,11 +1657,48 @@ p.b3c-flag {
     align-items: center;
   }
 
+  /* The page header: the breadcrumb's one link at 44px, then the title, then the actions under it. */
+  .frame .b3c-main > .frame-page-header,
+  .frame .b3c-main > .frame-page-header:not(:has(> .frame-tile)) {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      "text"
+      "actions";
+    padding-block: var(--space-2);
+  }
+
+  .b3c-head__actions {
+    justify-content: flex-start;
+  }
+
+  .frame .b3c-main .frame-breadcrumb a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+
+  .frame .b3c-main .frame-breadcrumb ol {
+    letter-spacing: normal;
+    text-transform: none;
+  }
+
+  .frame .b3c-main .frame-breadcrumb li + li::before {
+    content: none;
+  }
+
   .b3c-step,
   .b3c-primary,
   .b3c-sheet :where(input:not([type="checkbox"], [type="radio"], [type="hidden"], [class]), select:not([class]), button:not([class])) {
     min-height: 44px;
     font-size: var(--type-subheading);
+  }
+
+  /* Pivots scroll sideways; each is 44px tall. */
+  .frame .b3c-pivots .app-pivot {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+    padding-block: 0;
   }
 
   .b3c-tree-list {
@@ -972,28 +1718,224 @@ p.b3c-flag {
     display: flex;
   }
 
+  /* The student header: a smaller portrait beside the name, the identity line under it, the buttons across. */
   .b3c-strip {
     grid-template-columns: auto minmax(0, 1fr);
     gap: var(--space-2) var(--space-3);
   }
 
   .b3c-photo {
-    width: 2.75rem;
+    width: 4rem;
+    height: 5rem;
   }
 
-  .b3c-flags {
-    grid-column: 1 / -1;
+  .b3c-photo-icon {
+    font-size: 2.75rem;
   }
 
   .b3c-name {
     font-size: var(--type-hub);
-    line-height: 1.75rem;
+    line-height: 1.2;
+  }
+
+  .b3c-name__alias {
+    display: block;
+    margin: 2px 0 0;
+  }
+
+  .b3c-ids > span + span::before {
+    content: none;
+  }
+
+  .b3c-ids {
+    gap: 0 var(--space-3);
+  }
+
+  .b3c-strip-actions {
+    grid-column: 1 / -1;
+    justify-content: stretch;
+  }
+
+  .b3c-strip-actions .app-button {
+    flex: 1 1 0;
+    padding-inline: var(--space-2);
+  }
+
+  .b3c-chip {
+    height: 1.75rem;
   }
 
   .b3c-table,
   .b3c-note,
-  .b3c-ids {
+  .b3c-sheet .b3c-ids {
     font-size: var(--type-subheading);
+  }
+
+  /* A table that is not a list scrolls in its own box. Words never break by letter. */
+  .b3c-sheet table:not(.admin-list__table, .b3c-table-wide) {
+    display: block;
+    max-width: 100%;
+    overflow-x: auto;
+  }
+
+  .frame .b3c-table-wide td,
+  .frame .b3c-table-wide tbody th {
+    height: 44px;
+  }
+
+  .frame .b3c-table-wide a {
+    display: inline-flex;
+    align-items: center;
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  .frame .b3c-table-wide {
+    min-width: 34rem;
+  }
+
+  .frame .b3c-list .b3c-table-wide {
+    min-width: 0;
+  }
+
+  .b3c-box__meta a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+
+  .frame .b3c-cols {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* The directory on a phone is a two-line list: the name, then grade, school and status. */
+  .frame .b3c-list .student-result {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    padding: 0 var(--space-3);
+    border-bottom: 1px solid var(--ui-line);
+  }
+
+  .frame .b3c-list .student-result td {
+    display: inline;
+    padding: 0;
+    border: 0;
+    height: auto;
+    font-size: var(--type-body);
+    white-space: normal;
+  }
+
+  .frame .b3c-list .student-result td[data-head]::before {
+    content: none;
+  }
+
+  .frame .b3c-list .student-result .admin-list__name {
+    flex: 0 0 100%;
+  }
+
+  .frame .b3c-list .student-result .admin-list__name a {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+    font-size: var(--type-subheading);
+  }
+
+  .frame .b3c-list .student-result td[data-head="Grade"]::before {
+    content: "Grade ";
+    display: inline;
+  }
+
+  .frame .b3c-list .student-result td[data-head="School"]::before,
+  .frame .b3c-list .student-result td[data-head="Status"]::before {
+    content: " \00B7 ";
+    display: inline;
+  }
+
+  .frame .b3c-list .student-result td[data-head="Student no."],
+  .frame .b3c-list .student-result td[data-head="State ID"] {
+    display: none;
+  }
+
+  .frame .b3c-list .student-result td[data-head="Status"] .b3c-chip {
+    height: auto;
+    padding: 0;
+    border: 0;
+    background: transparent;
+  }
+
+  .frame .b3c-list .student-result {
+    padding-bottom: var(--space-2);
+  }
+
+  /* Home: the To do row keeps its action beside the title, and its quiet controls are 44px targets. */
+  .frame .sis-todo-row__main {
+    flex-wrap: nowrap;
+    align-items: flex-start;
+  }
+
+  .frame .sis-todo-go {
+    padding-inline: var(--space-2);
+  }
+
+  .frame .sis-todo-row__foot {
+    margin-left: calc(1.75rem + var(--space-2));
+    gap: 0 var(--space-3);
+  }
+
+  .frame .sis-todo-control,
+  .frame .sis-todo-panel__toggle {
+    display: inline-flex;
+    align-items: center;
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  .frame .sis-todo-panel__head {
+    align-items: center;
+    padding-block: 0;
+  }
+
+  .frame .sis-todo-panel__heading {
+    line-height: 44px;
+  }
+
+  .frame .sis-home-banner__greeting {
+    font-size: var(--type-hub);
+  }
+
+  .frame .sis-hero__actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .frame .sis-hero__actions .sis-hero-btn--primary {
+    grid-column: 1 / -1;
+  }
+
+  .frame .sis-today-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .frame .sis-hero__title {
+    font-size: var(--type-pivot-small);
+  }
+
+  /* Forms and filters: one field a row, every control and every check row 44px. */
+  .b3c-filter .sx-field {
+    flex: 1 1 100%;
+  }
+
+  .b3c-perms label {
+    min-height: 44px;
+  }
+
+  .sis-queue-link {
+    min-height: 44px;
+  }
+
+  .frame .b3c-figures {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 

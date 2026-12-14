@@ -62,9 +62,59 @@
       });
       var button = form.querySelector('button');
       var state = form.querySelector('[data-privacy-blur-state]');
+      var glyph = button.querySelector('.icon');
       button.setAttribute('aria-pressed', turnOn ? 'true' : 'false');
+      // On a phone the words are hidden, so the label and the glyph carry the state.
+      button.setAttribute('aria-label', 'Privacy Blur: ' + (turnOn ? 'On' : 'Off'));
       if (state) { state.textContent = turnOn ? 'On' : 'Off'; }
+      if (glyph && window.L24Icon) { window.L24Icon.set(glyph, turnOn ? 'lock' : 'visibility'); }
       form.elements.blur.value = turnOn ? 'off' : 'on';
+    });
+  }
+
+  /* ---- Quick Jump on a phone: the bar's search button opens the field as a full-screen sheet; Escape or the
+     close button puts it away. Without script the button is a link to the student list's own search. ---- */
+
+  var quickOpen = document.querySelector('[data-quick-jump-open]');
+  var quickClose = document.querySelector('[data-quick-jump-close]');
+
+  function setQuickSheet(open) {
+    document.body.classList.toggle('is-quick-open', open);
+    if (open && quickJump) {
+      quickJump.focus();
+    } else if (!open && quickOpen) {
+      quickOpen.focus();
+    }
+  }
+
+  if (quickOpen && quickJump) {
+    quickOpen.addEventListener('click', function (event) {
+      event.preventDefault();
+      setQuickSheet(true);
+    });
+    if (quickClose) {
+      quickClose.addEventListener('click', function () { setQuickSheet(false); });
+    }
+    document.addEventListener('keydown', function (event) {
+      if (event.key === 'Escape' && document.body.classList.contains('is-quick-open')) {
+        setQuickSheet(false);
+      }
+    });
+  }
+
+  /* ---- The person's menu is a details element: a click outside it, or Escape, closes it ---- */
+
+  var account = document.querySelector('[data-b3c-account]');
+  if (account) {
+    document.addEventListener('click', function (event) {
+      if (account.open && !account.contains(event.target)) { account.open = false; }
+    });
+    document.addEventListener('keydown', function (event) {
+      if (event.key === 'Escape' && account.open) {
+        account.open = false;
+        var summary = account.querySelector('summary');
+        if (summary) { summary.focus(); }
+      }
     });
   }
 
@@ -90,14 +140,6 @@
         menuButton.focus();
       }
     });
-  }
-
-  /* ---- Back and forward in the page header walk the browser's history; Back turns on when there is one ---- */
-
-  var back = document.querySelector('[data-frame-history="back"]');
-  if (back && window.history.length > 1) {
-    back.disabled = false;
-    back.addEventListener('click', function () { window.history.back(); });
   }
 
   /* ---- Programmatic l24-ui icons (mirrors l24-ui/app/assets/javascripts/icons.js) ---- */
