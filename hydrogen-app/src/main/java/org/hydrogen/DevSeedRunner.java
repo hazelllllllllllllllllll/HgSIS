@@ -765,6 +765,7 @@ final class DevSeedRunner implements AutoCloseable {
                     "Welcome back: first-semester schedule reminder",
                     "Report cards for the first semester go home next week. Please check your student's schedule "
                             + "in the family portal.");
+            seedDemoDisciplineIncident(db, "Alder Ridge High School", "A-1001", "schooladmin.a@a.test");
         } else if ("district-b".equals(district.slug())) {
             seedAssignmentCategory(db, "SCI7", "01", "Labs", "100.000", 10);
             seedAssignment(db, "SCI7", "01", "Labs", "Lab 1: Cell structure", "20.00",
@@ -777,6 +778,62 @@ final class DevSeedRunner implements AutoCloseable {
                             + "WHERE status = 'active'\n"
                             + "ORDER BY grade_level, last_name, first_name");
         }
+    }
+
+    private static void seedDemoDisciplineIncident(
+            JdbcClient db, String schoolName, String sisId, String adminEmail) {
+        db.sql("""
+                        IF NOT EXISTS (SELECT 1 FROM dbo.discipline_incidents WHERE incident_number = N'INC-2026-DEMO01')
+                            INSERT INTO dbo.discipline_incidents
+                                (school_id, school_year_id, incident_number, occurred_on, occurred_time,
+                                 location_code, behavior_code, severity, seclusion_used, restraint_used,
+                                 status, summary, reported_by_user_id, assigned_admin_user_id)
+                            SELECT s.id, sy.id, N'INC-2026-DEMO01', ?, N'10:15',
+                                   N'hallway', N'disruption', N'minor', 0, 0,
+                                   N'resolved', N'Verbal disagreement during passing time; student met with counselor for restorative check-in.',
+                                   u.id, u.id
+                            FROM dbo.schools s
+                            CROSS JOIN dbo.school_years sy
+                            JOIN dbo.users u ON u.email = ?
+                            WHERE s.name = ? AND sy.is_current = 1
+                        """)
+                .params(LocalDate.of(2026, 9, 18), adminEmail, schoolName)
+                .update();
+        db.sql("""
+                        IF NOT EXISTS (
+                            SELECT 1 FROM dbo.discipline_participants dp
+                            JOIN dbo.discipline_incidents di ON di.id = dp.incident_id
+                            JOIN dbo.students st ON st.id = dp.student_id
+                            WHERE di.incident_number = N'INC-2026-DEMO01' AND st.sis_id = ?
+                        )
+                            INSERT INTO dbo.discipline_participants
+                                (incident_id, student_id, role, parent_notified, parent_notified_at, parent_notification_method)
+                            SELECT di.id, st.id, N'offender', 1, SYSUTCDATETIME(), N'phone'
+                            FROM dbo.discipline_incidents di
+                            JOIN dbo.students st ON st.sis_id = ?
+                            WHERE di.incident_number = N'INC-2026-DEMO01'
+                        """)
+                .params(sisId, sisId)
+                .update();
+        db.sql("""
+                        IF NOT EXISTS (
+                            SELECT 1 FROM dbo.discipline_actions da
+                            JOIN dbo.discipline_incidents di ON di.id = da.incident_id
+                            WHERE di.incident_number = N'INC-2026-DEMO01'
+                        )
+                            INSERT INTO dbo.discipline_actions
+                                (incident_id, student_id, action_type, removal_days, starts_on, restorative_plan,
+                                 idea_mdr_required, decided_by_user_id)
+                            SELECT di.id, st.id, N'restorative_conference', CAST(0.00 AS DECIMAL(5,2)), ?,
+                                   N'Completed restorative reflection circle with counselor; return-to-class check-in scheduled.',
+                                   0, u.id
+                            FROM dbo.discipline_incidents di
+                            JOIN dbo.students st ON st.sis_id = ?
+                            JOIN dbo.users u ON u.email = ?
+                            WHERE di.incident_number = N'INC-2026-DEMO01'
+                        """)
+                .params(LocalDate.of(2026, 9, 18), sisId, adminEmail)
+                .update();
     }
 
     private static void seedGradingPeriod(JdbcClient db, String code, String name, LocalDate startsOn, LocalDate endsOn) {

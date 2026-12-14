@@ -8,6 +8,7 @@
         case "Attendance" -> "/attendance/clerk";
         case "Gradebook" -> "/gradebook";
         case "Scheduling" -> "/scheduling";
+        case "Discipline" -> "/discipline";
         case "Special Ed" -> "/sped";
         case "Outreach" -> "/outreach";
         case "Data" -> "/data";

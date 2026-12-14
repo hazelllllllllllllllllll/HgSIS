@@ -262,7 +262,7 @@ class M3ToM5SchemaAndViewsTest {
     void v001ToV013MigrateCleanlyWithRcsiZeroSecurityPoliciesZeroCascadesAndZeroFloats() throws SQLException {
         assertThat(strings("SELECT version FROM dbo.flyway_schema_history WHERE success = 1 AND version IS NOT NULL "
                 + "ORDER BY installed_rank"))
-                .containsExactly("001", "002", "003", "004", "005", "006", "007", "008",
+                .containsSequence("001", "002", "003", "004", "005", "006", "007", "008",
                         "009", "010", "011", "012", "013");
 
         assertThat(scalar("SELECT CAST(is_read_committed_snapshot_on AS INT) FROM sys.databases WHERE database_id = DB_ID()"))

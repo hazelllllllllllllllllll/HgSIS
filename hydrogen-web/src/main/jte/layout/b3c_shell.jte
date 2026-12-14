@@ -31,7 +31,7 @@
      takes no room. pivots are the record's sections as lower-case links (layout/pivot.jte); recordHeader is the
      block under the page header (the student header); headerActions are the page's buttons, main one last.
      A page that prints its own <h1> leaves heading out; one that doesn't passes it, and the header shows it. --%>
-!{var modules = new String[] {"Home", "Students", "Attendance", "Gradebook", "Scheduling", "Special Ed", "Outreach", "Data", "Roles"};}
+!{var modules = new String[] {"Home", "Students", "Attendance", "Gradebook", "Scheduling", "Discipline", "Special Ed", "Outreach", "Data", "Roles"};}
 !{var currentUser = org.hydrogen.web.security.TemplateSecurity.currentUser();}
 !{var scope = districtName + " · " + schoolName;}
 !{String moduleHref = activeModule == null ? null : switch (activeModule) {
@@ -40,6 +40,7 @@
     case "Attendance" -> "/attendance/clerk";
     case "Gradebook" -> "/gradebook";
     case "Scheduling" -> "/scheduling";
+    case "Discipline" -> "/discipline";
     case "Special Ed" -> "/sped";
     case "Outreach" -> "/outreach";
     case "Data" -> "/data";
