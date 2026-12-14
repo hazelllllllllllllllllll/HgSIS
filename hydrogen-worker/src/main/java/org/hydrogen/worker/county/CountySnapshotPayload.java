@@ -6,13 +6,15 @@ import java.util.List;
 import java.util.Objects;
 
 /**
- * Strictly aggregate, 100% PII-free district snapshot JSON payload matching {@code hydrogen-hub}'s
- * {@code dbo.county_snapshots} and {@code dbo.county_metric_series} ingestion contract.
+ * The outbound aggregate snapshot schema ({@value #CURRENT_SCHEMA_VERSION}) a district worker signs and sends to a
+ * County Hub. It is shaped after the County Hub's {@code dbo.county_snapshots} and {@code dbo.county_metric_series}
+ * tables, but the hub does not yet expose an ingestion endpoint, so this record defines the wire format the hub
+ * will have to accept rather than a contract that is already live on both ends.
  *
- * <p>By structural design, NO student names, SIS IDs, state UICs, guardian contacts, or individual learner
- * attributes exist anywhere in this record hierarchy. Every count and rate has already passed
- * {@link CountySmallCellSuppressor} ({@code n < 10} withheld as {@code null} with suppression flags set)
- * before leaving the district boundary.
+ * <p>The record carries no student names, SIS IDs, state UICs, guardian contacts, or other individual learner
+ * attributes. Every count and rate has already passed {@link CountySmallCellSuppressor} (small cells below the
+ * threshold are withheld as {@code null} with suppression flags set, including complementary suppression within a
+ * breakdown) before leaving the district boundary.
  */
 public record CountySnapshotPayload(
         String schemaVersion,

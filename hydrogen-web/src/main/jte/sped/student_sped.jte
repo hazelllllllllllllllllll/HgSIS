@@ -359,7 +359,7 @@
                                 <tbody>
                                     @for (var grant : workspace.accessGrants())
                                         <tr>
-                                            <td>${grant.userDisplayName()}</td>
+                                            <td><span data-pii-blur>${grant.userDisplayName()}</span></td>
                                             <td>${grant.grantLevelLabel()}</td>
                                             <td>
                                                 @if (grant.isActive())
@@ -368,7 +368,7 @@
                                                     <span class="b3c-flag b3c-flag-warn">Revoked</span>
                                                 @endif
                                             </td>
-                                            <td>${grant.grantedByName() != null ? grant.grantedByName() : "—"}</td>
+                                            <td><span data-pii-blur>${grant.grantedByName() != null ? grant.grantedByName() : "—"}</span></td>
                                             @if (access.canManageGrants())
                                                 <td>
                                                     @if (grant.isActive())

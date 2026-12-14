@@ -70,7 +70,7 @@
                                     <td><span class="b3c-flag">${note.noteTypeLabel()}</span></td>
                                     <td><strong><span data-pii-blur>${note.title()}</span></strong></td>
                                     <td><span data-pii-blur>${note.bodyPlaintext()}</span></td>
-                                    <td>${note.authorName() != null ? note.authorName() : "—"}</td>
+                                    <td><span data-pii-blur>${note.authorName() != null ? note.authorName() : "—"}</span></td>
                                     <td class="b3c-num">${note.kekVersion()}</td>
                                 </tr>
                             @endfor
@@ -94,7 +94,8 @@
                         <option value="behavior_plan">Behavior Support Assessment</option>
                     </select>
                     <label for="cn-title">Title</label>
-                    <input id="cn-title" type="text" name="title" maxlength="200" required>
+                    <input id="cn-title" type="text" name="title" maxlength="200" required aria-describedby="cn-title-help">
+                    <p id="cn-title-help" class="b3c-note">Titles appear in lists and logs. Use a neutral label such as "Fall evaluation summary" and put no clinical details or diagnoses in the title.</p>
                     <label for="cn-body">Confidential Body</label>
                     <textarea id="cn-body" name="bodyPlaintext" rows="5" required></textarea>
                     <button type="submit" class="b3c-primary">@template.layout.icon(name = "lock") Encrypt &amp; Save Note</button>
@@ -107,7 +108,7 @@
         <h2 class="b3c-act-head">Restricted Packet</h2>
         <ul class="b3c-act-list">
             <li>
-                <a class="b3c-act-link" href="/students/${student.id()}/sped/plans/${plan.id()}/pdf?includeClinicalNotes=true">
+                <a class="b3c-act-link" href="/students/${student.id()}/sped/plans/${plan.id()}/clinical-notes/pdf">
                     @template.layout.icon(name = "download") Download Packet with Clinical Addendum
                 </a>
             </li>

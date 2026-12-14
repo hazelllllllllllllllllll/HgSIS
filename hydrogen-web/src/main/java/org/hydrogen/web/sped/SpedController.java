@@ -392,12 +392,16 @@ public class SpedController {
 
     // ---- IEP / 504 PDF Packet Download ---------------------------------------------------------------
 
+    /**
+     * Standard educational IEP/504 packet. NEVER loads or decrypts Tier 3 clinical notes: the former
+     * {@code includeClinicalNotes} switch is gone so this FERPA access-log action unambiguously means "no clinical
+     * decryption happened". Clinical addenda have their own route and audit action below.
+     */
     @GetMapping(path = "/students/{studentId}/sped/plans/{planId}/pdf", produces = MediaType.APPLICATION_PDF_VALUE)
     @AuditsStudentAccess(action = "downloaded_plan_pdf")
     public ResponseEntity<byte[]> downloadPdf(
             @PathVariable("studentId") long studentId,
             @PathVariable("planId") long planId,
-            @RequestParam(name = "includeClinicalNotes", defaultValue = "false") boolean includeClinicalNotes,
             HttpServletRequest request) {
         long actor = SpedWeb.actor(request);
         byte[] pdfBytes = pdfService.renderPlanPdf(
@@ -407,10 +411,37 @@ public class SpedController {
                 actor,
                 studentId,
                 planId,
-                includeClinicalNotes);
-        ContentDisposition disposition = ContentDisposition.inline()
-                .filename("support-plan-" + planId + ".pdf")
-                .build();
+                false);
+        return pdfResponse("support-plan-" + planId + ".pdf", pdfBytes);
+    }
+
+    /**
+     * IEP/504 packet WITH the restricted clinical notes addendum (Tier 3 decrypted). Logged as its own
+     * {@code downloaded_clinical_notes_pdf} action so the FERPA access log can tell a Tier 3 decryption apart from a
+     * standard packet download.
+     */
+    @GetMapping(
+            path = "/students/{studentId}/sped/plans/{planId}/clinical-notes/pdf",
+            produces = MediaType.APPLICATION_PDF_VALUE)
+    @AuditsStudentAccess(action = "downloaded_clinical_notes_pdf")
+    public ResponseEntity<byte[]> downloadClinicalNotesPdf(
+            @PathVariable("studentId") long studentId,
+            @PathVariable("planId") long planId,
+            HttpServletRequest request) {
+        long actor = SpedWeb.actor(request);
+        byte[] pdfBytes = pdfService.renderPlanPdf(
+                web.ds(),
+                web.tenant().slug(),
+                web.tenant().displayName(),
+                actor,
+                studentId,
+                planId,
+                true);
+        return pdfResponse("support-plan-" + planId + "-clinical.pdf", pdfBytes);
+    }
+
+    private static ResponseEntity<byte[]> pdfResponse(String filename, byte[] pdfBytes) {
+        ContentDisposition disposition = ContentDisposition.inline().filename(filename).build();
         return ResponseEntity.ok()
                 .contentType(MediaType.APPLICATION_PDF)
                 .header(HttpHeaders.CACHE_CONTROL, "private, no-store")

@@ -262,35 +262,65 @@ public class CountySnapshotAggregator {
                 .single();
     }
 
+    private record SupportPlanPartition(int totalEnrollment, int iep, int plan504Only) {
+        int generalEd() {
+            return totalEnrollment - iep - plan504Only;
+        }
+    }
+
+    /**
+     * One mutually exclusive partition of open primary enrollments: {@code iep}, {@code plan_504_only} (a 504 plan and
+     * no IEP), and {@code general_ed}, so {@code iep + plan_504_only + general_ed == total_enrollment} and every
+     * numerator is at most the denominator. Plans of students without an open primary enrollment never count.
+     */
+    private SupportPlanPartition querySupportPlanPartition(JdbcClient jdbc) {
+        return jdbc.sql("""
+                        WITH enrolled AS (
+                            SELECT DISTINCT e.student_id
+                            FROM dbo.enrollments e
+                            WHERE e.is_primary = 1
+                              AND e.end_date IS NULL
+                        ),
+                        classified AS (
+                            SELECT en.student_id,
+                                   CASE WHEN EXISTS (
+                                       SELECT 1 FROM dbo.support_plans sp
+                                       WHERE sp.student_id = en.student_id
+                                         AND sp.status = N'active' AND sp.plan_type = N'iep') THEN 1 ELSE 0 END AS has_iep,
+                                   CASE WHEN EXISTS (
+                                       SELECT 1 FROM dbo.support_plans sp
+                                       WHERE sp.student_id = en.student_id
+                                         AND sp.status = N'active' AND sp.plan_type = N'plan_504') THEN 1 ELSE 0 END AS has_504
+                            FROM enrolled en
+                        )
+                        SELECT COUNT(*) AS total_enrollment,
+                               ISNULL(SUM(CASE WHEN has_iep = 1 THEN 1 ELSE 0 END), 0) AS iep_count,
+                               ISNULL(SUM(CASE WHEN has_iep = 0 AND has_504 = 1 THEN 1 ELSE 0 END), 0) AS plan_504_only_count
+                        FROM classified
+                        """)
+                .query((rs, n) -> new SupportPlanPartition(
+                        rs.getInt("total_enrollment"),
+                        rs.getInt("iep_count"),
+                        rs.getInt("plan_504_only_count")))
+                .single();
+    }
+
     private List<SubgroupMetricPoint> buildSubgroupMetrics(
             JdbcClient jdbc, LocalDate snapshotDate, int rawEnrollment) {
         if (rawEnrollment == 0) {
             return List.of();
         }
-        int iepCount = jdbc.sql("""
-                        SELECT COUNT(DISTINCT student_id)
-                        FROM dbo.support_plans
-                        WHERE status = N'active' AND plan_type = N'iep'
-                        """)
-                .query(Integer.class)
-                .single();
-        int plan504Count = jdbc.sql("""
-                        SELECT COUNT(DISTINCT student_id)
-                        FROM dbo.support_plans
-                        WHERE status = N'active' AND plan_type = N'plan_504'
-                        """)
-                .query(Integer.class)
-                .single();
-        int generalEdCount = Math.max(0, rawEnrollment - iepCount - plan504Count);
+        SupportPlanPartition partition = querySupportPlanPartition(jdbc);
+        int denominator = partition.totalEnrollment();
 
         Map<String, Integer> rawBreakdown = new LinkedHashMap<>();
-        rawBreakdown.put("iep", iepCount);
-        rawBreakdown.put("plan_504", plan504Count);
-        rawBreakdown.put("general_ed", generalEdCount);
+        rawBreakdown.put("iep", partition.iep());
+        rawBreakdown.put("plan_504_only", partition.plan504Only());
+        rawBreakdown.put("general_ed", partition.generalEd());
 
         // Apply primary + complementary suppression across the partition BEFORE leaving the district!
         Map<String, SuppressedCount> suppressed = suppressor.suppressBreakdown(rawBreakdown);
-        boolean denSuppressed = suppressor.suppressCount(rawEnrollment).suppressed();
+        boolean denSuppressed = suppressor.suppressCount(denominator).suppressed();
 
         List<SubgroupMetricPoint> points = new ArrayList<>(suppressed.size());
         for (Map.Entry<String, SuppressedCount> entry : suppressed.entrySet()) {
@@ -301,7 +331,7 @@ public class CountySnapshotAggregator {
                     entry.getKey(),
                     snapshotDate,
                     hide ? null : cell.count(),
-                    hide ? null : rawEnrollment,
+                    hide ? null : denominator,
                     hide));
         }
         return points;

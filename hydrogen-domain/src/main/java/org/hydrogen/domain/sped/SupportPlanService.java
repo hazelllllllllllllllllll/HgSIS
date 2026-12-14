@@ -11,6 +11,8 @@ import java.sql.Types;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
@@ -41,6 +43,9 @@ public class SupportPlanService {
     public static final Set<String> VALID_FREQUENCY_UNITS = Set.of("week", "month", "grading_period");
     public static final Set<String> VALID_GRANT_LEVELS =
             Set.of("accommodations_only", "full_plan", "clinical_notes");
+
+    /** Max bound IDs per {@code IN (...)}; SQL Server rejects statements over 2,100 parameters. */
+    static final int IN_CHUNK_SIZE = 500;
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
@@ -102,83 +107,113 @@ public class SupportPlanService {
             return List.of();
         }
 
-        String placeholders = String.join(", ", visibleIds.stream().map(id -> "?").toList());
-        StringBuilder sql = new StringBuilder("""
-                SELECT sp.id,
-                       sp.student_id,
-                       st.sis_id,
-                       st.first_name,
-                       st.last_name,
-                       sp.school_id,
-                       sc.name AS school_name,
-                       sp.plan_type,
-                       sp.status,
-                       sp.effective_on,
-                       sp.annual_review_due_on,
-                       sp.reeval_due_on,
-                       sp.case_manager_user_id,
-                       cm.display_name AS case_manager_name,
-                       (SELECT COUNT(*) FROM dbo.plan_accommodations pa
-                         WHERE pa.support_plan_id = sp.id AND pa.active = 1) AS active_accommodation_count,
-                       (SELECT COUNT(*) FROM dbo.plan_goals pg
-                         WHERE pg.support_plan_id = sp.id AND pg.active = 1) AS active_goal_count,
-                       (SELECT COUNT(*) FROM dbo.plan_service_minutes psm
-                         WHERE psm.support_plan_id = sp.id AND psm.active = 1) AS active_service_count
-                FROM dbo.support_plans sp
-                JOIN dbo.students st ON st.id = sp.student_id
-                JOIN dbo.schools sc ON sc.id = sp.school_id
-                LEFT JOIN dbo.users cm ON cm.id = sp.case_manager_user_id
-                WHERE sp.id IN (""" + placeholders + ")");
-
-        List<Object> params = new ArrayList<>(visibleIds);
+        String cleanStatus = null;
         if (statusFilter != null && !statusFilter.isBlank() && !"all".equalsIgnoreCase(statusFilter.trim())) {
-            String cleanStatus = statusFilter.trim().toLowerCase(Locale.ROOT);
-            if (VALID_PLAN_STATUSES.contains(cleanStatus)) {
+            String candidate = statusFilter.trim().toLowerCase(Locale.ROOT);
+            if (VALID_PLAN_STATUSES.contains(candidate)) {
+                cleanStatus = candidate;
+            }
+        }
+        String cleanType = null;
+        if (planTypeFilter != null && !planTypeFilter.isBlank() && !"all".equalsIgnoreCase(planTypeFilter.trim())) {
+            String candidate = planTypeFilter.trim().toLowerCase(Locale.ROOT);
+            if (VALID_PLAN_TYPES.contains(candidate)) {
+                cleanType = candidate;
+            }
+        }
+
+        JdbcClient jdbc = JdbcClient.create(ds);
+        List<SupportPlanSummary> merged = new ArrayList<>();
+        // Chunked IN lists keep every statement under SQL Server's 2,100-parameter limit; the merged result is
+        // re-sorted in Java because ORDER BY only applies within one chunk.
+        for (List<Long> chunk : chunks(visibleIds, IN_CHUNK_SIZE)) {
+            String placeholders = String.join(", ", chunk.stream().map(id -> "?").toList());
+            StringBuilder sql = new StringBuilder("""
+                    SELECT sp.id,
+                           sp.student_id,
+                           st.sis_id,
+                           st.first_name,
+                           st.last_name,
+                           sp.school_id,
+                           sc.name AS school_name,
+                           sp.plan_type,
+                           sp.status,
+                           sp.effective_on,
+                           sp.annual_review_due_on,
+                           sp.reeval_due_on,
+                           sp.case_manager_user_id,
+                           cm.display_name AS case_manager_name,
+                           (SELECT COUNT(*) FROM dbo.plan_accommodations pa
+                             WHERE pa.support_plan_id = sp.id AND pa.active = 1) AS active_accommodation_count,
+                           (SELECT COUNT(*) FROM dbo.plan_goals pg
+                             WHERE pg.support_plan_id = sp.id AND pg.active = 1) AS active_goal_count,
+                           (SELECT COUNT(*) FROM dbo.plan_service_minutes psm
+                             WHERE psm.support_plan_id = sp.id AND psm.active = 1) AS active_service_count
+                    FROM dbo.support_plans sp
+                    JOIN dbo.students st ON st.id = sp.student_id
+                    JOIN dbo.schools sc ON sc.id = sp.school_id
+                    LEFT JOIN dbo.users cm ON cm.id = sp.case_manager_user_id
+                    WHERE sp.id IN (""" + placeholders + ")");
+            List<Object> params = new ArrayList<>(chunk);
+            if (cleanStatus != null) {
                 sql.append(" AND sp.status = ?");
                 params.add(cleanStatus);
             }
-        }
-        if (planTypeFilter != null && !planTypeFilter.isBlank() && !"all".equalsIgnoreCase(planTypeFilter.trim())) {
-            String cleanType = planTypeFilter.trim().toLowerCase(Locale.ROOT);
-            if (VALID_PLAN_TYPES.contains(cleanType)) {
+            if (cleanType != null) {
                 sql.append(" AND sp.plan_type = ?");
                 params.add(cleanType);
             }
+            merged.addAll(jdbc.sql(sql.toString())
+                    .params(params)
+                    .query((rs, n) -> {
+                        long cmId = rs.getLong("case_manager_user_id");
+                        Long caseManagerId = rs.wasNull() ? null : cmId;
+                        return new SupportPlanSummary(
+                                rs.getLong("id"),
+                                rs.getLong("student_id"),
+                                rs.getString("sis_id"),
+                                rs.getString("first_name"),
+                                rs.getString("last_name"),
+                                rs.getLong("school_id"),
+                                rs.getString("school_name"),
+                                rs.getString("plan_type"),
+                                rs.getString("status"),
+                                localDate(rs.getDate("effective_on")),
+                                localDate(rs.getDate("annual_review_due_on")),
+                                localDate(rs.getDate("reeval_due_on")),
+                                caseManagerId,
+                                rs.getString("case_manager_name"),
+                                rs.getInt("active_accommodation_count"),
+                                rs.getInt("active_goal_count"),
+                                rs.getInt("active_service_count"));
+                    })
+                    .list());
         }
-        sql.append("""
-                 ORDER BY CASE sp.status WHEN N'active' THEN 0 WHEN N'draft' THEN 1 ELSE 2 END,
-                          CASE WHEN sp.annual_review_due_on IS NULL THEN 1 ELSE 0 END,
-                          sp.annual_review_due_on ASC,
-                          st.last_name ASC,
-                          st.first_name ASC
-                """);
+        merged.sort(Comparator
+                .comparingInt((SupportPlanSummary p) -> statusRank(p.status()))
+                .thenComparing(p -> p.annualReviewDueOn() == null ? 1 : 0)
+                .thenComparing(SupportPlanSummary::annualReviewDueOn, Comparator.nullsLast(Comparator.naturalOrder()))
+                .thenComparing(SupportPlanSummary::studentLastName, Comparator.nullsLast(String.CASE_INSENSITIVE_ORDER))
+                .thenComparing(SupportPlanSummary::studentFirstName, Comparator.nullsLast(String.CASE_INSENSITIVE_ORDER))
+                .thenComparingLong(SupportPlanSummary::id));
+        return List.copyOf(merged);
+    }
 
-        return JdbcClient.create(ds)
-                .sql(sql.toString())
-                .params(params)
-                .query((rs, n) -> {
-                    long cmId = rs.getLong("case_manager_user_id");
-                    Long caseManagerId = rs.wasNull() ? null : cmId;
-                    return new SupportPlanSummary(
-                            rs.getLong("id"),
-                            rs.getLong("student_id"),
-                            rs.getString("sis_id"),
-                            rs.getString("first_name"),
-                            rs.getString("last_name"),
-                            rs.getLong("school_id"),
-                            rs.getString("school_name"),
-                            rs.getString("plan_type"),
-                            rs.getString("status"),
-                            localDate(rs.getDate("effective_on")),
-                            localDate(rs.getDate("annual_review_due_on")),
-                            localDate(rs.getDate("reeval_due_on")),
-                            caseManagerId,
-                            rs.getString("case_manager_name"),
-                            rs.getInt("active_accommodation_count"),
-                            rs.getInt("active_goal_count"),
-                            rs.getInt("active_service_count"));
-                })
-                .list();
+    private static int statusRank(String status) {
+        if ("active".equalsIgnoreCase(status)) {
+            return 0;
+        }
+        return "draft".equalsIgnoreCase(status) ? 1 : 2;
+    }
+
+    /** Splits {@code ids} into lists of at most {@code size} entries, preserving iteration order. */
+    static List<List<Long>> chunks(Collection<Long> ids, int size) {
+        List<Long> all = new ArrayList<>(ids);
+        List<List<Long>> out = new ArrayList<>();
+        for (int i = 0; i < all.size(); i += size) {
+            out.add(all.subList(i, Math.min(all.size(), i + size)));
+        }
+        return out;
     }
 
     /**
@@ -201,11 +236,35 @@ public class SupportPlanService {
         JdbcClient jdbc = JdbcClient.create(ds);
 
         // Tier 1: strictly accommodations-only path (never queries disability, LRE, goals, services, grants, notes).
+        // Accommodations are loaded strictly PER PLAN: each active plan is evaluated on its own and only the plans the
+        // actor reaches on THAT plan contribute rows, filtered by THAT plan's host-only decision. A Tier 1 grant or
+        // section on one plan (including an exited one) can never unlock another plan's accommodations.
         if (studentAccess.tier() == SpedAccessTier.ACCOMMODATIONS_ONLY) {
-            List<PlanAccommodation> accommodations =
-                    loadTier1ActiveAccommodations(jdbc, studentId, studentAccess.hostOnlyAccommodations());
+            List<PlanAccommodation> accommodations = new ArrayList<>();
+            boolean anyHome = false;
+            boolean anyHost = false;
+            for (SpedAccessService.PlanDecision pd : accessService.evaluateEachPlanForStudent(ds, actorUserId, studentId)) {
+                if (!pd.isActive() || pd.decision().tier() != SpedAccessTier.ACCOMMODATIONS_ONLY) {
+                    continue;
+                }
+                boolean hostOnly = pd.decision().hostOnlyAccommodations();
+                accommodations.addAll(loadAccommodationsForPlanFiltered(jdbc, pd.planId(), hostOnly));
+                if (hostOnly) {
+                    anyHost = true;
+                } else {
+                    anyHome = true;
+                }
+            }
+            accommodations.sort(Comparator
+                    .comparingInt((PlanAccommodation a) -> "iep".equalsIgnoreCase(a.planType()) ? 0 : 1)
+                    .thenComparingInt(PlanAccommodation::sortOrder)
+                    .thenComparingLong(PlanAccommodation::id));
+            SpedAccessDecision tier1 = new SpedAccessDecision(
+                    SpedAccessTier.ACCOMMODATIONS_ONLY,
+                    !anyHome && (anyHost || studentAccess.hostOnlyAccommodations()),
+                    false, false, false, false);
             return new StudentSpedWorkspace(
-                    studentAccess,
+                    tier1,
                     List.of(),
                     null,
                     accommodations,
@@ -355,43 +414,107 @@ public class SupportPlanService {
         String summaryJson = validateOptionalJson(cmd.summaryJson());
         String disabilityCode = cleanMax(cmd.primaryDisabilityCode(), 20);
         String lreCode = cleanMax(cmd.lreCode(), 20);
-        Long caseManagerId = cmd.caseManagerUserId() != null && cmd.caseManagerUserId() > 0
-                ? cmd.caseManagerUserId()
-                : actorUserId;
+        boolean explicitCaseManager = cmd.caseManagerUserId() != null && cmd.caseManagerUserId() > 0;
+        Long caseManagerId = explicitCaseManager ? cmd.caseManagerUserId() : actorUserId;
+        if (explicitCaseManager) {
+            requireActiveStaffAtSchool(jdbc, caseManagerId, schoolId);
+        }
 
         try {
             return new ActorContextConnection(ds).callAs(actorUserId, conn -> {
-                try (PreparedStatement ps = conn.prepareStatement("""
-                        INSERT INTO dbo.support_plans (
-                            student_id, school_id, plan_type, status, effective_on,
-                            annual_review_due_on, reeval_due_on, case_manager_user_id,
-                            primary_disability_code, lre_code, summary_json, created_by_user_id
-                        )
-                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                        """, Statement.RETURN_GENERATED_KEYS)) {
-                    ps.setLong(1, cmd.studentId());
-                    ps.setLong(2, schoolId);
-                    ps.setString(3, planType);
-                    ps.setString(4, status);
-                    setNullableDate(ps, 5, cmd.effectiveOn());
-                    setNullableDate(ps, 6, cmd.annualReviewDueOn());
-                    setNullableDate(ps, 7, cmd.reevalDueOn());
-                    setNullableLong(ps, 8, caseManagerId);
-                    setNullableString(ps, 9, disabilityCode);
-                    setNullableString(ps, 10, lreCode);
-                    setNullableString(ps, 11, summaryJson);
-                    ps.setLong(12, actorUserId);
-                    ps.executeUpdate();
-                    try (ResultSet keys = ps.getGeneratedKeys()) {
-                        if (!keys.next()) {
-                            throw new IllegalStateException("Insert into support_plans returned no key");
-                        }
-                        return keys.getLong(1);
+                boolean priorAutoCommit = conn.getAutoCommit();
+                conn.setAutoCommit(false);
+                try {
+                    if ("active".equals(status)) {
+                        requireNoOtherActivePlan(conn, cmd.studentId(), planType, null);
                     }
+                    long planId;
+                    try (PreparedStatement ps = conn.prepareStatement("""
+                            INSERT INTO dbo.support_plans (
+                                student_id, school_id, plan_type, status, effective_on,
+                                annual_review_due_on, reeval_due_on, case_manager_user_id,
+                                primary_disability_code, lre_code, summary_json, created_by_user_id
+                            )
+                            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                            """, Statement.RETURN_GENERATED_KEYS)) {
+                        ps.setLong(1, cmd.studentId());
+                        ps.setLong(2, schoolId);
+                        ps.setString(3, planType);
+                        ps.setString(4, status);
+                        setNullableDate(ps, 5, cmd.effectiveOn());
+                        setNullableDate(ps, 6, cmd.annualReviewDueOn());
+                        setNullableDate(ps, 7, cmd.reevalDueOn());
+                        setNullableLong(ps, 8, caseManagerId);
+                        setNullableString(ps, 9, disabilityCode);
+                        setNullableString(ps, 10, lreCode);
+                        setNullableString(ps, 11, summaryJson);
+                        ps.setLong(12, actorUserId);
+                        ps.executeUpdate();
+                        try (ResultSet keys = ps.getGeneratedKeys()) {
+                            if (!keys.next()) {
+                                throw new IllegalStateException("Insert into support_plans returned no key");
+                            }
+                            planId = keys.getLong(1);
+                        }
+                    }
+                    conn.commit();
+                    return planId;
+                } catch (SQLException | RuntimeException ex) {
+                    conn.rollback();
+                    throw ex;
+                } finally {
+                    conn.setAutoCommit(priorAutoCommit);
                 }
             });
         } catch (SQLException e) {
             throw new IllegalStateException("Failed to create support plan", e);
+        }
+    }
+
+    /**
+     * A student holds at most one ACTIVE plan of each type. Checked under {@code UPDLOCK, HOLDLOCK} inside the
+     * caller's transaction so two concurrent creates cannot both pass.
+     */
+    private static void requireNoOtherActivePlan(
+            java.sql.Connection conn, long studentId, String planType, Long exceptPlanId) throws SQLException {
+        try (PreparedStatement ps = conn.prepareStatement("""
+                SELECT COUNT(*)
+                FROM dbo.support_plans WITH (UPDLOCK, HOLDLOCK)
+                WHERE student_id = ? AND plan_type = ? AND status = N'active' AND id <> ?
+                """)) {
+            ps.setLong(1, studentId);
+            ps.setString(2, planType);
+            ps.setLong(3, exceptPlanId == null ? 0L : exceptPlanId);
+            try (ResultSet rs = ps.executeQuery()) {
+                if (rs.next() && rs.getInt(1) > 0) {
+                    throw new SpedValidationException(
+                            "Student already has an active " + planType + " plan; exit or expire it first");
+                }
+            }
+        }
+    }
+
+    /** The case manager must be an active user holding an active role assignment covering {@code schoolId}. */
+    private static void requireActiveStaffAtSchool(JdbcClient jdbc, long userId, long schoolId) {
+        Integer count = jdbc.sql("""
+                        SELECT COUNT(*)
+                        FROM dbo.users u
+                        WHERE u.id = ?
+                          AND u.status = N'active'
+                          AND EXISTS (
+                              SELECT 1
+                              FROM dbo.user_role_assignments ura
+                              WHERE ura.user_id = u.id
+                                AND ura.active = 1
+                                AND (ura.ended_at IS NULL OR ura.ended_at > SYSUTCDATETIME())
+                                AND (ura.school_id IS NULL OR ura.school_id = ?)
+                          )
+                        """)
+                .params(userId, schoolId)
+                .query(Integer.class)
+                .single();
+        if (count == null || count == 0) {
+            throw new SpedValidationException("Case manager must be an active staff member with a role at this school");
         }
     }
 
@@ -402,15 +525,28 @@ public class SupportPlanService {
         SupportPlan plan = requireManageablePlan(ds, actorUserId, studentId, planId);
         try {
             new ActorContextConnection(ds).runAs(actorUserId, conn -> {
-                try (PreparedStatement ps = conn.prepareStatement("""
-                        UPDATE dbo.support_plans
-                        SET status = ?, updated_at = SYSUTCDATETIME()
-                        WHERE id = ? AND student_id = ?
-                        """)) {
-                    ps.setString(1, status);
-                    ps.setLong(2, plan.id());
-                    ps.setLong(3, studentId);
-                    ps.executeUpdate();
+                boolean priorAutoCommit = conn.getAutoCommit();
+                conn.setAutoCommit(false);
+                try {
+                    if ("active".equals(status)) {
+                        requireNoOtherActivePlan(conn, studentId, plan.planType(), plan.id());
+                    }
+                    try (PreparedStatement ps = conn.prepareStatement("""
+                            UPDATE dbo.support_plans
+                            SET status = ?, updated_at = SYSUTCDATETIME()
+                            WHERE id = ? AND student_id = ?
+                            """)) {
+                        ps.setString(1, status);
+                        ps.setLong(2, plan.id());
+                        ps.setLong(3, studentId);
+                        ps.executeUpdate();
+                    }
+                    conn.commit();
+                } catch (SQLException | RuntimeException ex) {
+                    conn.rollback();
+                    throw ex;
+                } finally {
+                    conn.setAutoCommit(priorAutoCommit);
                 }
             });
         } catch (SQLException e) {
@@ -582,12 +718,7 @@ public class SupportPlanService {
             String grantLevel) {
         Objects.requireNonNull(ds, "ds");
         String cleanLevel = normalizeEnum(grantLevel, VALID_GRANT_LEVELS, "grant_level");
-        SpedAccessDecision decision =
-                accessService.requirePlanTier(ds, actorUserId, studentId, supportPlanId, SpedAccessTier.FULL_PLAN);
-        if (!decision.canManageGrants()) {
-            throw new SpedAccessDeniedException(
-                    "User " + actorUserId + " may not manage access grants on plan " + supportPlanId);
-        }
+        SpedAccessDecision decision = requireGrantManager(ds, actorUserId, studentId, supportPlanId);
         if ("clinical_notes".equals(cleanLevel) && !decision.tier().canViewClinicalNotes()) {
             throw new SpedAccessDeniedException(
                     "Only a Tier 3 authorized user may grant clinical_notes access on plan " + supportPlanId);
@@ -657,12 +788,7 @@ public class SupportPlanService {
     public void revokeAccessGrant(
             DataSource ds, long actorUserId, long studentId, long supportPlanId, long grantId) {
         Objects.requireNonNull(ds, "ds");
-        SpedAccessDecision decision =
-                accessService.requirePlanTier(ds, actorUserId, studentId, supportPlanId, SpedAccessTier.FULL_PLAN);
-        if (!decision.canManageGrants()) {
-            throw new SpedAccessDeniedException(
-                    "User " + actorUserId + " may not revoke access grants on plan " + supportPlanId);
-        }
+        requireGrantManager(ds, actorUserId, studentId, supportPlanId);
         try {
             int updated = new ActorContextConnection(ds).callAs(actorUserId, conn -> {
                 try (PreparedStatement ps = conn.prepareStatement("""
@@ -684,6 +810,28 @@ public class SupportPlanService {
     }
 
     // ---- Internal queries & validation ---------------------------------------------------------------
+
+    /**
+     * Grant add/revoke requires Tier 2+ on the plan AND management rights for that plan's TYPE
+     * ({@code decision.canManagePlanType(planType)}), so a {@code manage_504} role (school_admin) can never grant or
+     * revoke access on an IEP.
+     */
+    private SpedAccessDecision requireGrantManager(
+            DataSource ds, long actorUserId, long studentId, long supportPlanId) {
+        SpedAccessDecision decision = accessService.requirePlanTier(
+                ds, actorUserId, studentId, supportPlanId, SpedAccessTier.FULL_PLAN);
+        String planType = JdbcClient.create(ds)
+                .sql("SELECT plan_type FROM dbo.support_plans WHERE id = ? AND student_id = ?")
+                .params(supportPlanId, studentId)
+                .query(String.class)
+                .optional()
+                .orElseThrow(() -> new SpedNotFoundException("Support plan " + supportPlanId + " not found"));
+        if (!decision.canManageGrants() || !decision.canManagePlanType(planType)) {
+            throw new SpedAccessDeniedException(
+                    "User " + actorUserId + " may not manage access grants on " + planType + " plan " + supportPlanId);
+        }
+        return decision;
+    }
 
     private SupportPlan requireManageablePlan(DataSource ds, long actorUserId, long studentId, long planId) {
         SpedAccessDecision decision =
@@ -720,40 +868,6 @@ public class SupportPlanService {
                 .orElseThrow(() -> new SpedNotFoundException("Student " + studentId + " not found"));
     }
 
-    private List<PlanAccommodation> loadTier1ActiveAccommodations(
-            JdbcClient jdbc, long studentId, boolean hostOnly) {
-        String hostClause = hostOnly ? " AND pa.applies_to_host_schools = 1" : "";
-        return jdbc.sql("""
-                        SELECT pa.id,
-                               pa.support_plan_id,
-                               sp.plan_type,
-                               pa.category,
-                               pa.description,
-                               pa.applies_to_host_schools,
-                               pa.active,
-                               pa.sort_order
-                        FROM dbo.plan_accommodations pa
-                        JOIN dbo.support_plans sp ON sp.id = pa.support_plan_id
-                        WHERE sp.student_id = ?
-                          AND sp.status = N'active'
-                          AND pa.active = 1""" + hostClause + """
-                        ORDER BY CASE sp.plan_type WHEN N'iep' THEN 0 ELSE 1 END,
-                                 pa.sort_order ASC,
-                                 pa.id ASC
-                        """)
-                .param(studentId)
-                .query((rs, n) -> new PlanAccommodation(
-                        rs.getLong("id"),
-                        rs.getLong("support_plan_id"),
-                        rs.getString("plan_type"),
-                        rs.getString("category"),
-                        rs.getString("description"),
-                        rs.getBoolean("applies_to_host_schools"),
-                        rs.getBoolean("active"),
-                        rs.getInt("sort_order")))
-                .list();
-    }
-
     private List<PlanAccommodation> loadAccommodationsForPlanFiltered(
             JdbcClient jdbc, long planId, boolean hostOnly) {
         String hostClause = hostOnly ? " AND pa.applies_to_host_schools = 1" : "";
@@ -770,7 +884,8 @@ public class SupportPlanService {
                         JOIN dbo.support_plans sp ON sp.id = pa.support_plan_id
                         WHERE pa.support_plan_id = ?
                           AND sp.status = N'active'
-                          AND pa.active = 1""" + hostClause + """
+                          AND pa.active = 1
+                        """ + hostClause + """
                         ORDER BY pa.sort_order ASC, pa.id ASC
                         """)
                 .param(planId)
@@ -787,6 +902,17 @@ public class SupportPlanService {
     }
 
     private List<SupportPlan> loadPlansByIds(JdbcClient jdbc, long studentId, Set<Long> planIds) {
+        List<SupportPlan> merged = new ArrayList<>();
+        for (List<Long> chunk : chunks(planIds, IN_CHUNK_SIZE)) {
+            merged.addAll(loadPlanChunk(jdbc, studentId, chunk));
+        }
+        merged.sort(Comparator
+                .comparingInt((SupportPlan p) -> statusRank(p.status()))
+                .thenComparing(SupportPlan::id, Comparator.reverseOrder()));
+        return merged;
+    }
+
+    private List<SupportPlan> loadPlanChunk(JdbcClient jdbc, long studentId, List<Long> planIds) {
         String placeholders = String.join(", ", planIds.stream().map(id -> "?").toList());
         List<Object> params = new ArrayList<>();
         params.add(studentId);

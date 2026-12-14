@@ -10,8 +10,7 @@ import java.util.Objects;
 import org.hydrogen.webhooks.delivery.WebhookSigner;
 
 /**
- * Pluggable transport client for publishing signed, aggregate-only, PII-free district snapshots to
- * {@code hydrogen-hub}.
+ * Pluggable transport client for publishing signed, aggregate-only, PII-free district snapshots to a County Hub.
  */
 @FunctionalInterface
 public interface CountyHubClient {
@@ -27,14 +26,48 @@ public interface CountyHubClient {
         private final HttpClient httpClient;
         private final Duration timeout;
 
+        /** Requires an {@code https://} endpoint. */
         public HttpCountyHubClient(URI endpointUri) {
-            this(endpointUri, HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build(), Duration.ofSeconds(15));
+            this(endpointUri, false);
+        }
+
+        /**
+         * @param allowLoopbackHttp when {@code true}, plain {@code http://} is accepted ONLY for the exact loopback
+         *     hosts {@code localhost}, {@code 127.0.0.1} and {@code [::1]} (local development and tests)
+         */
+        public HttpCountyHubClient(URI endpointUri, boolean allowLoopbackHttp) {
+            this(endpointUri, allowLoopbackHttp,
+                    HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build(), Duration.ofSeconds(15));
         }
 
         public HttpCountyHubClient(URI endpointUri, HttpClient httpClient, Duration timeout) {
-            this.endpointUri = Objects.requireNonNull(endpointUri, "endpointUri");
+            this(endpointUri, false, httpClient, timeout);
+        }
+
+        public HttpCountyHubClient(
+                URI endpointUri, boolean allowLoopbackHttp, HttpClient httpClient, Duration timeout) {
+            this.endpointUri = requireSecureEndpoint(endpointUri, allowLoopbackHttp);
             this.httpClient = Objects.requireNonNull(httpClient, "httpClient");
             this.timeout = Objects.requireNonNull(timeout, "timeout");
+        }
+
+        static URI requireSecureEndpoint(URI uri, boolean allowLoopbackHttp) {
+            Objects.requireNonNull(uri, "endpointUri");
+            String scheme = uri.getScheme();
+            String host = uri.getHost();
+            if (host == null || host.isBlank() || uri.getUserInfo() != null) {
+                throw new IllegalArgumentException("County Hub endpoint needs a plain host and no embedded credentials");
+            }
+            if ("https".equalsIgnoreCase(scheme)) {
+                return uri;
+            }
+            // Exact host comparison: "127.0.0.1.evil.example" and "localhost@evil.example" must not pass.
+            boolean loopback = "localhost".equalsIgnoreCase(host) || "127.0.0.1".equals(host) || "[::1]".equals(host);
+            if (allowLoopbackHttp && "http".equalsIgnoreCase(scheme) && loopback) {
+                return uri;
+            }
+            throw new IllegalArgumentException(
+                    "County Hub endpoint must use https:// (plain http is allowed only for explicit loopback testing)");
         }
 
         @Override

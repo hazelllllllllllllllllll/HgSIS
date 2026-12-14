@@ -2,9 +2,8 @@ package org.hydrogen.domain.sped;
 
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
+import java.security.MessageDigest;
 import java.util.Base64;
-import javax.crypto.KDF;
-import javax.crypto.spec.HKDFParameterSpec;
 import org.hydrogen.documents.PdfDocumentRenderer;
 import org.hydrogen.dr.crypto.DistrictEnvelopeCipher;
 import org.hydrogen.dr.crypto.KeyEncryptionKey;
@@ -16,6 +15,7 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.env.Environment;
+import org.springframework.core.env.Profiles;
 
 /** Wires the Special Education (IEP/504) domain services, AES-256-GCM envelope cipher, and PDF packet renderer. */
 @Configuration(proxyBeanMethods = false)
@@ -26,6 +26,8 @@ public class SpedDomainConfig {
     public static final String PROP_KEK = "hydrogen.sped.clinical-notes.kek";
     public static final String PROP_KEK_VERSION = "hydrogen.sped.clinical-notes.kek-version";
     public static final String DEFAULT_KEK_VERSION = "kek-v1";
+    public static final String CONFORMANCE_PROFILE = "conformance";
+    private static final String CONFORMANCE_KEK_LABEL = "hydrogen-conformance-only-sped-clinical-notes-kek";
 
     @Bean
     SpedAccessService spedAccessService() {
@@ -54,30 +56,32 @@ public class SpedDomainConfig {
                 KeyMaterialZeroizer.wipe(raw);
             }
         }
-        String authSecret = environment.getProperty("hydrogen.auth.secret-key", "");
-        if (authSecret != null && !authSecret.isBlank()) {
-            byte[] ikm = Base64.getDecoder().decode(authSecret.trim());
-            byte[] derived = null;
+        if (environment.acceptsProfiles(Profiles.of(CONFORMANCE_PROFILE))) {
+            // Conformance / local preview only: a fixed, well-known KEK so notes written in one conformance run stay
+            // readable in the next. ConformanceConfig refuses to boot the conformance profile alongside production.
+            log.warn("Profile '{}' active and {} unset; using the conformance-only clinical notes KEK (never for real data)",
+                    CONFORMANCE_PROFILE, PROP_KEK);
+            byte[] key = sha256(CONFORMANCE_KEK_LABEL + ":" + version);
             try {
-                KDF kdf = KDF.getInstance("HKDF-SHA256");
-                derived = kdf.deriveData(HKDFParameterSpec.ofExtract()
-                        .addIKM(ikm)
-                        .addSalt("hydrogen-sped-clinical-notes-salt-v1".getBytes(StandardCharsets.UTF_8))
-                        .thenExpand(("hydrogen-sped-clinical-notes-kek:" + version).getBytes(StandardCharsets.UTF_8),
-                                KeyEncryptionKey.KEY_BYTES));
-                return new DistrictEnvelopeCipher(KeyRing.of(new KeyEncryptionKey(version, derived)));
-            } catch (GeneralSecurityException e) {
-                throw new IllegalStateException("Failed to derive clinical notes KEK via HKDF-SHA256", e);
+                return new DistrictEnvelopeCipher(KeyRing.of(new KeyEncryptionKey(version, key)));
             } finally {
-                KeyMaterialZeroizer.wipe(ikm);
-                if (derived != null) {
-                    KeyMaterialZeroizer.wipe(derived);
-                }
+                KeyMaterialZeroizer.wipe(key);
             }
         }
-        log.warn("Neither {} nor hydrogen.auth.secret-key is set; generating an ephemeral {} KEK for clinical notes",
-                PROP_KEK, version);
-        return new DistrictEnvelopeCipher(KeyRing.of(KeyEncryptionKey.generate(version)));
+        // Production: the clinical-notes KEK is an independent secret. It is NEVER derived from, or coupled to,
+        // hydrogen.auth.secret-key (rotating or leaking one must not touch the other), and there is no ephemeral
+        // fallback that would make already-written notes undecryptable after a restart.
+        throw new IllegalStateException("Missing " + PROP_KEK + ": set a base64-encoded 32-byte AES-256 key encryption "
+                + "key (or provide a KeyRing bean) before starting with Tier 3 clinical notes enabled. "
+                + "Refusing to derive it from hydrogen.auth.secret-key or to generate an ephemeral one.");
+    }
+
+    private static byte[] sha256(String value) {
+        try {
+            return MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8));
+        } catch (GeneralSecurityException e) {
+            throw new IllegalStateException("SHA-256 unavailable", e);
+        }
     }
 
     @Bean

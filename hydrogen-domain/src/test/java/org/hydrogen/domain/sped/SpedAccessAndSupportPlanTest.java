@@ -56,6 +56,15 @@ class SpedAccessAndSupportPlanTest {
     private static long activeIepId;
     private static long exitedIepId;
 
+    // C1 fixtures: one student with an EXITED plan A and an ACTIVE plan B.
+    private static long yearId;
+    private static long districtId;
+    private static long c1StudentId;
+    private static long c1ExitedPlanA;
+    private static long c1ActivePlanB;
+    private static long c1GrantOnlyUserId;
+    private static long c1HostTeacherId;
+
     private static SpedAccessService accessService;
     private static SupportPlanService planService;
     private static ClinicalNoteService clinicalNoteService;
@@ -74,12 +83,12 @@ class SpedAccessAndSupportPlanTest {
         new HydrogenMigrator().migrateDistrict(tenant, ds);
 
         JdbcClient jdbc = JdbcClient.create(ds);
-        long districtId = insert(jdbc, "INSERT INTO dbo.districts (slug, name) VALUES (N'lincoln-sped', N'Lincoln Public Schools')");
+        districtId = insert(jdbc, "INSERT INTO dbo.districts (slug, name) VALUES (N'lincoln-sped', N'Lincoln Public Schools')");
         homeSchoolId = insert(jdbc, "INSERT INTO dbo.schools (district_id, name, state_school_code) VALUES (" + districtId + ", N'Lincoln High School', N'01001')");
         hostSchoolId = insert(jdbc, "INSERT INTO dbo.schools (district_id, name, entity_type, state_school_code) VALUES (" + districtId + ", N'Metro Career Tech Host', N'unique_education_provider', N'01901')");
         centerSchoolId = insert(jdbc, "INSERT INTO dbo.schools (district_id, name, entity_type, state_school_code) VALUES (" + districtId + ", N'Regional STEM Center', N'unique_education_provider', N'01902')");
 
-        long yearId = insert(jdbc, "INSERT INTO dbo.school_years (name, starts_on, ends_on, is_current) VALUES (N'2026-27', '2026-08-25', '2027-06-15', 1)");
+        yearId = insert(jdbc, "INSERT INTO dbo.school_years (name, starts_on, ends_on, is_current) VALUES (N'2026-27', '2026-08-25', '2027-06-15', 1)");
 
         spedDirectorId = createUserWithRole(jdbc, "director@lincoln.test", "Dana Director", "sped_director", null);
         caseManagerId = createUserWithRole(jdbc, "cm@lincoln.test", "Casey Manager", "case_manager", homeSchoolId);
@@ -149,6 +158,50 @@ class SpedAccessAndSupportPlanTest {
                 studentId, homeSchoolId, "iep", "exited",
                 LocalDate.of(2024, 9, 1), LocalDate.of(2025, 9, 1), null,
                 formerCaseManagerId, "SLI", "LRE-80", null));
+
+        seedC1Fixtures(jdbc);
+    }
+
+    private static long newEnrolledStudent(JdbcClient jdbc, String tag) {
+        long sid = insert(jdbc, """
+                INSERT INTO dbo.students (school_id, sis_id, uic, state_student_id, first_name, last_name, grade_level, status)
+                VALUES (%d, N'%s', N'%s', N'%s', N'First%s', N'Last%s', N'10', N'active')
+                """.formatted(homeSchoolId, "SIS-" + tag, "UIC" + tag, "UIC" + tag, tag, tag));
+        jdbc.sql("""
+                INSERT INTO dbo.enrollments (student_id, school_id, school_year_id, grade_level, is_primary, enrollment_role, fte, start_date, status)
+                VALUES (?, ?, ?, N'10', 1, N'home', 1.00, '2026-08-25', N'active')
+                """).params(sid, homeSchoolId, yearId).update();
+        return sid;
+    }
+
+    private static void seedC1Fixtures(JdbcClient jdbc) {
+        c1StudentId = newEnrolledStudent(jdbc, "C1");
+        c1ExitedPlanA = planService.createPlan(ds, spedDirectorId, new SupportPlanService.CreateSupportPlanCommand(
+                c1StudentId, homeSchoolId, "iep", "exited", LocalDate.of(2023, 9, 1), null, null,
+                caseManagerId, "SLD", null, null));
+        c1ActivePlanB = planService.createPlan(ds, spedDirectorId, new SupportPlanService.CreateSupportPlanCommand(
+                c1StudentId, homeSchoolId, "iep", "active", LocalDate.of(2026, 9, 1), null, null,
+                caseManagerId, "SLD", null, null));
+        planService.addAccommodation(ds, spedDirectorId, c1StudentId, new SupportPlanService.AddPlanAccommodationCommand(
+                c1ExitedPlanA, "testing", "C1_PLAN_A_EXITED_ACCOMMODATION", true, 1));
+        planService.addAccommodation(ds, spedDirectorId, c1StudentId, new SupportPlanService.AddPlanAccommodationCommand(
+                c1ActivePlanB, "testing", "C1_PLAN_B_HOST_VISIBLE", true, 10));
+        planService.addAccommodation(ds, spedDirectorId, c1StudentId, new SupportPlanService.AddPlanAccommodationCommand(
+                c1ActivePlanB, "behavioral", "C1_PLAN_B_HOME_ONLY", false, 20));
+
+        // A teacher with NO section for this student, and a host-building teacher WITH one; both hold an
+        // accommodations_only grant on the EXITED plan A only.
+        c1GrantOnlyUserId = createUserWithRole(jdbc, "c1-grant-only@lincoln.test", "Gina GrantOnly", "teacher", homeSchoolId);
+        c1HostTeacherId = createUserWithRole(jdbc, "c1-host@lincoln.test", "Harlan C1Host", "teacher", hostSchoolId);
+        long course = insert(jdbc, "INSERT INTO dbo.courses (district_id, school_id, course_code, title) VALUES ("
+                + districtId + ", " + homeSchoolId + ", N'C1WELD', N'C1 Welding')");
+        long section = insert(jdbc, "INSERT INTO dbo.sections (school_year_id, school_id, host_school_id, course_id, section_number, active) VALUES ("
+                + yearId + ", " + homeSchoolId + ", " + hostSchoolId + ", " + course + ", N'01', 1)");
+        jdbc.sql("INSERT INTO dbo.section_teachers (section_id, user_id, active) VALUES (?, ?, 1)").params(section, c1HostTeacherId).update();
+        jdbc.sql("INSERT INTO dbo.student_schedules (student_id, section_id, start_date, status) VALUES (?, ?, ?, N'active')")
+                .params(c1StudentId, section, java.sql.Date.valueOf(LocalDate.now().minusDays(10))).update();
+        planService.grantAccess(ds, spedDirectorId, c1StudentId, c1ExitedPlanA, c1GrantOnlyUserId, "accommodations_only");
+        planService.grantAccess(ds, spedDirectorId, c1StudentId, c1ExitedPlanA, c1HostTeacherId, "accommodations_only");
     }
 
     @AfterAll
@@ -296,6 +349,126 @@ class SpedAccessAndSupportPlanTest {
         byte[] restrictedPdf = pdfService.renderPlanPdf(
                 ds, DISTRICT_SLUG, DISTRICT_NAME, caseManagerId, studentId, activeIepId, true);
         assertThat(new String(restrictedPdf, 0, 5, StandardCharsets.US_ASCII)).isEqualTo("%PDF-");
+    }
+
+    @Test
+    void tier1GrantOnExitedPlanADoesNotUnlockActivePlanBAccommodations() {
+        // Plan A is exited: its grant reaches no accommodation, and it must not leak plan B's either.
+        assertThat(accessService.evaluatePlanAccess(ds, c1GrantOnlyUserId, c1StudentId, c1ExitedPlanA).tier())
+                .isEqualTo(SpedAccessTier.ACCOMMODATIONS_ONLY);
+        assertThat(accessService.evaluatePlanAccess(ds, c1GrantOnlyUserId, c1StudentId, c1ActivePlanB).tier())
+                .isEqualTo(SpedAccessTier.NONE);
+
+        StudentSpedWorkspace workspace = planService.loadStudentWorkspace(ds, c1GrantOnlyUserId, c1StudentId, null);
+        assertThat(workspace.access().tier()).isEqualTo(SpedAccessTier.ACCOMMODATIONS_ONLY);
+        assertThat(workspace.accommodations()).isEmpty();
+        assertThat(workspace.plans()).isEmpty();
+        assertThat(workspace.goals()).isEmpty();
+    }
+
+    @Test
+    void hostTeacherWithGrantOnPlanAStillGetsOnlyHostVisibleRowsFromPlanB() {
+        assertThat(accessService.evaluateEachPlanForStudent(ds, c1HostTeacherId, c1StudentId))
+                .filteredOn(pd -> pd.planId() == c1ActivePlanB)
+                .singleElement()
+                .satisfies(pd -> {
+                    assertThat(pd.decision().tier()).isEqualTo(SpedAccessTier.ACCOMMODATIONS_ONLY);
+                    assertThat(pd.decision().hostOnlyAccommodations()).isTrue();
+                });
+
+        StudentSpedWorkspace workspace = planService.loadStudentWorkspace(ds, c1HostTeacherId, c1StudentId, null);
+        assertThat(workspace.accommodations())
+                .extracting(PlanAccommodation::description)
+                .containsExactly("C1_PLAN_B_HOST_VISIBLE");
+        assertThat(workspace.accommodations()).allMatch(PlanAccommodation::appliesToHostSchools);
+        assertThat(workspace.access().hostOnlyAccommodations()).isTrue();
+    }
+
+    @Test
+    void manage504RoleCannotGrantOrRevokeAccessOnAnIepButCanOnA504() {
+        // school_admin holds sped.manage_504 + sped.view_plans: Tier 2 on the IEP, but no grant rights on it.
+        assertThat(accessService.evaluatePlanAccess(ds, schoolAdminId, studentId, activeIepId).tier())
+                .isEqualTo(SpedAccessTier.FULL_PLAN);
+        assertThat(accessService.evaluatePlanAccess(ds, schoolAdminId, studentId, activeIepId).canManageGrants()).isFalse();
+        assertThatThrownBy(() -> planService.grantAccess(
+                        ds, schoolAdminId, studentId, activeIepId, granteeUserId, "accommodations_only"))
+                .isInstanceOf(SpedAccessDeniedException.class);
+
+        long existingGrant = planService.grantAccess(
+                ds, caseManagerId, studentId, activeIepId, granteeUserId, "accommodations_only");
+        assertThatThrownBy(() -> planService.revokeAccessGrant(ds, schoolAdminId, studentId, activeIepId, existingGrant))
+                .isInstanceOf(SpedAccessDeniedException.class);
+        planService.revokeAccessGrant(ds, caseManagerId, studentId, activeIepId, existingGrant);
+
+        // The same role legitimately manages a 504: it can grant and revoke there.
+        JdbcClient jdbc = JdbcClient.create(ds);
+        long s504 = newEnrolledStudent(jdbc, "G504");
+        long plan504 = planService.createPlan(ds, schoolAdminId, new SupportPlanService.CreateSupportPlanCommand(
+                s504, homeSchoolId, "plan_504", "active", LocalDate.of(2026, 9, 1), null, null,
+                null, null, null, null));
+        assertThat(accessService.evaluatePlanAccess(ds, schoolAdminId, s504, plan504).canManageGrants()).isTrue();
+        long grant = planService.grantAccess(ds, schoolAdminId, s504, plan504, granteeUserId, "full_plan");
+        assertThat(accessService.evaluatePlanAccess(ds, granteeUserId, s504, plan504).tier())
+                .isEqualTo(SpedAccessTier.FULL_PLAN);
+        planService.revokeAccessGrant(ds, schoolAdminId, s504, plan504, grant);
+    }
+
+    @Test
+    void createPlanValidatesCaseManagerAndRefusesASecondActivePlanOfTheSameType() {
+        JdbcClient jdbc = JdbcClient.create(ds);
+        long sid = newEnrolledStudent(jdbc, "CRT1");
+
+        // Case manager must be an active user holding an active role at THIS school.
+        long noRoleUser = insert(jdbc, "INSERT INTO dbo.users (email, display_name, status) VALUES (N'norole@lincoln.test', N'No Role', N'active')");
+        long inactiveUser = createUserWithRole(jdbc, "inactive-cm@lincoln.test", "Ida Inactive", "case_manager", homeSchoolId);
+        jdbc.sql("UPDATE dbo.users SET status = N'inactive' WHERE id = ?").param(inactiveUser).update();
+        for (long badManager : List.of(noRoleUser, inactiveUser, hostTeacherId, 9_999_999L)) {
+            assertThatThrownBy(() -> planService.createPlan(ds, spedDirectorId, new SupportPlanService.CreateSupportPlanCommand(
+                            sid, homeSchoolId, "iep", "draft", null, null, null, badManager, null, null, null)))
+                    .as("case manager %d", badManager)
+                    .isInstanceOf(SpedValidationException.class);
+        }
+
+        long first = planService.createPlan(ds, spedDirectorId, new SupportPlanService.CreateSupportPlanCommand(
+                sid, homeSchoolId, "iep", "active", null, null, null, caseManagerId, null, null, null));
+        // A second ACTIVE plan of the same type is refused; a draft of that type and an active 504 are not.
+        assertThatThrownBy(() -> planService.createPlan(ds, spedDirectorId, new SupportPlanService.CreateSupportPlanCommand(
+                        sid, homeSchoolId, "iep", "active", null, null, null, caseManagerId, null, null, null)))
+                .isInstanceOf(SpedValidationException.class)
+                .hasMessageContaining("active");
+        long draft = planService.createPlan(ds, spedDirectorId, new SupportPlanService.CreateSupportPlanCommand(
+                sid, homeSchoolId, "iep", "draft", null, null, null, caseManagerId, null, null, null));
+        planService.createPlan(ds, spedDirectorId, new SupportPlanService.CreateSupportPlanCommand(
+                sid, homeSchoolId, "plan_504", "active", null, null, null, caseManagerId, null, null, null));
+        assertThat(jdbc.sql("SELECT COUNT(*) FROM dbo.support_plans WHERE student_id = ? AND plan_type = N'iep' AND status = N'active'")
+                .param(sid).query(Integer.class).single()).isEqualTo(1);
+
+        // Activating the draft is the same second-active-plan hole and is closed too.
+        assertThatThrownBy(() -> planService.updatePlanStatus(ds, spedDirectorId, sid, draft, "active"))
+                .isInstanceOf(SpedValidationException.class);
+        // Once the first plan exits, the draft may become active.
+        planService.updatePlanStatus(ds, spedDirectorId, sid, first, "exited");
+        planService.updatePlanStatus(ds, spedDirectorId, sid, draft, "active");
+    }
+
+    @Test
+    void directorListingAndWorkspaceStayUnderSqlServerParameterLimitWithThousandsOfPlans() {
+        JdbcClient jdbc = JdbcClient.create(ds);
+        long bulkStudent = newEnrolledStudent(jdbc, "BULK");
+        int bulkPlans = 2_150; // > 2,100 bound parameters if one IN (...) list were used
+        jdbc.sql("""
+                INSERT INTO dbo.support_plans (student_id, school_id, plan_type, status)
+                SELECT TOP (%d) ?, ?, N'iep', N'expired'
+                FROM sys.all_objects a CROSS JOIN sys.all_objects b
+                """.formatted(bulkPlans)).params(bulkStudent, homeSchoolId).update();
+
+        List<SupportPlanSummary> listed = planService.listVisiblePlans(ds, spedDirectorId, "expired", "iep");
+        assertThat(listed.stream().filter(p -> p.studentId() == bulkStudent).count()).isEqualTo(bulkPlans);
+        assertThat(listed).extracting(SupportPlanSummary::id).doesNotHaveDuplicates();
+
+        StudentSpedWorkspace workspace = planService.loadStudentWorkspace(ds, spedDirectorId, bulkStudent, null);
+        assertThat(workspace.plans()).hasSize(bulkPlans);
+        assertThat(accessService.visibleFullPlanIdsForStudent(ds, spedDirectorId, bulkStudent)).hasSize(bulkPlans);
     }
 
     private static long createUserWithRole(

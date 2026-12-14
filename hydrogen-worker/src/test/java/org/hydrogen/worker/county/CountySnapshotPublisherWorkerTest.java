@@ -1,6 +1,7 @@
 package org.hydrogen.worker.county;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.zaxxer.hikari.HikariConfig;
 import com.zaxxer.hikari.HikariDataSource;
@@ -10,7 +11,10 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.net.URI;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -25,6 +29,9 @@ import org.hydrogen.worker.DistrictTaskRunner;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.support.DefaultListableBeanFactory;
+import org.springframework.core.env.MapPropertySource;
+import org.springframework.core.env.StandardEnvironment;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
 /**
@@ -178,14 +185,14 @@ class CountySnapshotPublisherWorkerTest {
         assertThat(p.graduationRateSuppressed()).isFalse();
         assertThat(p.graduationRateBps()).isEqualTo(5833);
 
-        // Subgroup distribution: 3 plan_504 (<10, primary suppressed), 10 iep (next-smallest non-zero ->
+        // Subgroup distribution: 3 plan_504_only (<10, primary suppressed), 10 iep (next-smallest non-zero ->
         // COMPLEMENTARY suppressed so 30 - 17 - 10 cannot recover 3!), 17 general_ed (visible)!
         assertThat(p.subgroupMetrics()).hasSize(3);
         var byKey = p.subgroupMetrics().stream()
                 .collect(java.util.stream.Collectors.toMap(
                         CountySnapshotPayload.SubgroupMetricPoint::subgroupKey, pt -> pt));
-        assertThat(byKey.get("plan_504").suppressed()).isTrue();
-        assertThat(byKey.get("plan_504").numerator()).isNull();
+        assertThat(byKey.get("plan_504_only").suppressed()).isTrue();
+        assertThat(byKey.get("plan_504_only").numerator()).isNull();
         assertThat(byKey.get("iep").suppressed()).isTrue();
         assertThat(byKey.get("iep").numerator()).isNull();
         assertThat(byKey.get("general_ed").suppressed()).isFalse();
@@ -193,6 +200,182 @@ class CountySnapshotPublisherWorkerTest {
 
         assertZeroPiiInPayload(signed.payloadJson());
         assertValidSignature(signed);
+    }
+
+    @Test
+    void breakdownKeepsSuppressingUntilTheSuppressedSumReachesTheThreshold() {
+        CountySmallCellSuppressor suppressor = new CountySmallCellSuppressor(10);
+
+        // 3 IEPs + 4 504-only (both < 10) sum to 7 < 10: hiding just one more cell would still let
+        // 500 - 493 = 7 disclose the combined small cell, so the large cell must be hidden too.
+        Map<String, Integer> small = new LinkedHashMap<>();
+        small.put("iep", 3);
+        small.put("plan_504_only", 4);
+        small.put("general_ed", 493);
+        assertThat(suppressor.suppressBreakdown(small).values()).allMatch(CountySmallCellSuppressor.SuppressedCount::suppressed);
+
+        // With a mid-size cell available, only as many extra cells as needed go: 3 + 4 + 12 = 19 >= 10.
+        Map<String, Integer> mid = new LinkedHashMap<>();
+        mid.put("iep", 3);
+        mid.put("plan_504_only", 4);
+        mid.put("other", 12);
+        mid.put("general_ed", 481);
+        Map<String, CountySmallCellSuppressor.SuppressedCount> out = suppressor.suppressBreakdown(mid);
+        assertThat(out.get("iep").suppressed()).isTrue();
+        assertThat(out.get("plan_504_only").suppressed()).isTrue();
+        assertThat(out.get("other").suppressed()).isTrue();
+        assertThat(out.get("general_ed").suppressed()).isFalse();
+        assertThat(out.get("general_ed").count()).isEqualTo(481);
+
+        // Nothing small: nothing extra is hidden.
+        Map<String, Integer> clean = new LinkedHashMap<>();
+        clean.put("iep", 20);
+        clean.put("general_ed", 80);
+        assertThat(suppressor.suppressBreakdown(clean).values()).noneMatch(CountySmallCellSuppressor.SuppressedCount::suppressed);
+    }
+
+    @Test
+    void supportPlanSubgroupsPartitionOpenPrimaryEnrollmentsExactly() {
+        String db = SharedSqlServer.createDatabase("county_partition");
+        HikariDataSource partitionDs = pool(db);
+        try {
+            TenantDescriptor tenant = tenant("partition-district", "Partition District", db);
+            new HydrogenMigrator().migrateDistrict(tenant, partitionDs);
+            JdbcClient jdbc = JdbcClient.create(partitionDs);
+            long distId = insert(jdbc, "INSERT INTO dbo.districts (slug, name) VALUES (N'partition-district', N'Partition District')");
+            long schoolId = insert(jdbc, "INSERT INTO dbo.schools (district_id, name) VALUES (" + distId + ", N'Partition High')");
+            long yearId = insert(jdbc, "INSERT INTO dbo.school_years (name, starts_on, ends_on, is_current) VALUES (N'2026-27', '2026-08-25', '2027-06-15', 1)");
+
+            // 70 enrolled: 20 IEP (5 of them ALSO hold a 504), 15 only-504, 35 general ed.
+            for (int i = 1; i <= 70; i++) {
+                long sid = insert(jdbc, """
+                        INSERT INTO dbo.students (school_id, sis_id, uic, state_student_id, first_name, last_name, grade_level, status)
+                        VALUES (%d, N'PRT-%04d', N'84%08d', N'84%08d', N'PartFirst%d', N'PartLast%d', N'09', N'active')
+                        """.formatted(schoolId, i, i, i, i, i));
+                jdbc.sql("INSERT INTO dbo.enrollments (student_id, school_id, school_year_id, grade_level, is_primary, enrollment_role, fte, start_date, status) VALUES (?, ?, ?, N'09', 1, N'home', 1.00, '2026-08-25', N'active')")
+                        .params(sid, schoolId, yearId).update();
+                if (i <= 20) {
+                    jdbc.sql("INSERT INTO dbo.support_plans (student_id, school_id, plan_type, status) VALUES (?, ?, N'iep', N'active')")
+                            .params(sid, schoolId).update();
+                }
+                if (i <= 5 || (i > 20 && i <= 35)) {
+                    jdbc.sql("INSERT INTO dbo.support_plans (student_id, school_id, plan_type, status) VALUES (?, ?, N'plan_504', N'active')")
+                            .params(sid, schoolId).update();
+                }
+            }
+            // 8 former students (enrollment ended) with active IEPs: must not appear in any subgroup.
+            for (int i = 1; i <= 8; i++) {
+                long sid = insert(jdbc, """
+                        INSERT INTO dbo.students (school_id, sis_id, uic, state_student_id, first_name, last_name, grade_level, status)
+                        VALUES (%d, N'OLD-%04d', N'85%08d', N'85%08d', N'OldFirst%d', N'OldLast%d', N'09', N'withdrawn')
+                        """.formatted(schoolId, i, i, i, i, i));
+                jdbc.sql("INSERT INTO dbo.enrollments (student_id, school_id, school_year_id, grade_level, is_primary, enrollment_role, fte, start_date, end_date, status) VALUES (?, ?, ?, N'09', 1, N'home', 1.00, '2025-08-25', '2026-02-01', N'withdrawn')")
+                        .params(sid, schoolId, yearId).update();
+                jdbc.sql("INSERT INTO dbo.support_plans (student_id, school_id, plan_type, status) VALUES (?, ?, N'iep', N'active')")
+                        .params(sid, schoolId).update();
+            }
+
+            CountySnapshotPayload p = new CountySnapshotAggregator(
+                            new CountySmallCellSuppressor(10), Clock.fixed(FIXED_NOW, ZoneId.of("UTC")))
+                    .aggregate(partitionDs, "partition-district", SNAPSHOT_DATE);
+
+            assertThat(p.totalEnrollment()).isEqualTo(70);
+            Map<String, CountySnapshotPayload.SubgroupMetricPoint> byKey = new LinkedHashMap<>();
+            p.subgroupMetrics().forEach(pt -> byKey.put(pt.subgroupKey(), pt));
+            assertThat(byKey).containsOnlyKeys("iep", "plan_504_only", "general_ed");
+            assertThat(byKey.values()).noneMatch(CountySnapshotPayload.SubgroupMetricPoint::suppressed);
+            assertThat(byKey.get("iep").numerator()).isEqualTo(20);
+            assertThat(byKey.get("plan_504_only").numerator()).isEqualTo(15); // the 5 who hold both count as iep only
+            assertThat(byKey.get("general_ed").numerator()).isEqualTo(35);
+            int sum = byKey.values().stream().mapToInt(CountySnapshotPayload.SubgroupMetricPoint::numerator).sum();
+            assertThat(sum).isEqualTo(p.totalEnrollment());
+            assertThat(byKey.values()).allSatisfy(pt -> {
+                assertThat(pt.denominator()).isEqualTo(70);
+                assertThat(pt.numerator()).isLessThanOrEqualTo(pt.denominator());
+            });
+        } finally {
+            partitionDs.close();
+            SharedSqlServer.dropDatabaseQuietly(db);
+        }
+    }
+
+    @Test
+    void publishBoundDistrictHonoursTheCountyHubOptIn() throws Exception {
+        List<SignedCountySnapshot> captured = new ArrayList<>();
+        CountySnapshotPublisherWorker worker = newWorker(captured);
+        DistrictTaskRunner runner = new DistrictTaskRunner(registry);
+
+        // The small district never enabled county_hub, so the one-time task path publishes nothing.
+        List<Optional<SignedCountySnapshot>> results = new ArrayList<>();
+        runner.runUnchecked(CountySnapshotPublisherWorker.payload(smallTenant.slug(), SNAPSHOT_DATE),
+                p -> results.add(worker.publishBoundDistrict(p)));
+        assertThat(results).singleElement().satisfies(r -> assertThat(r).isEmpty());
+        assertThat(captured).isEmpty();
+
+        runner.runUnchecked(CountySnapshotPublisherWorker.payload(largeTenant.slug(), SNAPSHOT_DATE),
+                p -> results.add(worker.publishBoundDistrict(p)));
+        assertThat(results).hasSize(2);
+        assertThat(results.get(1)).isPresent();
+        assertThat(captured).hasSize(1);
+    }
+
+    @Test
+    void workerRefusesToStartPublishingOverHttpWithoutAnExplicitSigningSecret() {
+        DefaultListableBeanFactory beans = new DefaultListableBeanFactory();
+
+        StandardEnvironment endpointOnly = new StandardEnvironment();
+        endpointOnly.getPropertySources().addFirst(new MapPropertySource("t", Map.of(
+                CountySnapshotPublisherWorker.PROP_ENDPOINT_URL, "https://hub.example.test/ingest")));
+        assertThatThrownBy(() -> new CountySnapshotPublisherWorker(
+                        pools, registry, beans.getBeanProvider(CountyHubClient.class),
+                        beans.getBeanProvider(SigningSecret.class), endpointOnly))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining(CountySnapshotPublisherWorker.PROP_SIGNING_SECRET);
+
+        StandardEnvironment withSecret = new StandardEnvironment();
+        withSecret.getPropertySources().addFirst(new MapPropertySource("t", Map.of(
+                CountySnapshotPublisherWorker.PROP_ENDPOINT_URL, "https://hub.example.test/ingest",
+                CountySnapshotPublisherWorker.PROP_SIGNING_SECRET, "whsec_county_hub_test_secret_material_0123456789abcdef")));
+        assertThat(new CountySnapshotPublisherWorker(
+                        pools, registry, beans.getBeanProvider(CountyHubClient.class),
+                        beans.getBeanProvider(SigningSecret.class), withSecret))
+                .isNotNull();
+
+        // Plain http to a remote host is refused at construction.
+        StandardEnvironment plainHttp = new StandardEnvironment();
+        plainHttp.getPropertySources().addFirst(new MapPropertySource("t", Map.of(
+                CountySnapshotPublisherWorker.PROP_ENDPOINT_URL, "http://hub.example.test/ingest",
+                CountySnapshotPublisherWorker.PROP_SIGNING_SECRET, "whsec_county_hub_test_secret_material_0123456789abcdef")));
+        assertThatThrownBy(() -> new CountySnapshotPublisherWorker(
+                        pools, registry, beans.getBeanProvider(CountyHubClient.class),
+                        beans.getBeanProvider(SigningSecret.class), plainHttp))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("https");
+    }
+
+    @Test
+    void httpCountyHubClientRequiresHttpsAndOnlyExactLoopbackHostsMayUsePlainHttp() {
+        assertThat(new CountyHubClient.HttpCountyHubClient(URI.create("https://hub.example.test/ingest"))).isNotNull();
+
+        assertThatThrownBy(() -> new CountyHubClient.HttpCountyHubClient(URI.create("http://hub.example.test/ingest")))
+                .isInstanceOf(IllegalArgumentException.class);
+        // Loopback http is closed by default and needs the explicit flag.
+        assertThatThrownBy(() -> new CountyHubClient.HttpCountyHubClient(URI.create("http://127.0.0.1:8081/ingest")))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThat(new CountyHubClient.HttpCountyHubClient(URI.create("http://127.0.0.1:8081/ingest"), true)).isNotNull();
+        assertThat(new CountyHubClient.HttpCountyHubClient(URI.create("http://localhost:8081/ingest"), true)).isNotNull();
+
+        // Look-alike hosts never pass, even with the flag.
+        for (String sneaky : List.of(
+                "http://127.0.0.1.evil.example/ingest",
+                "http://localhost.evil.example/ingest",
+                "http://localhost@evil.example/ingest",
+                "http://127.0.0.1@evil.example/ingest",
+                "ftp://hub.example.test/ingest")) {
+            assertThatThrownBy(() -> new CountyHubClient.HttpCountyHubClient(URI.create(sneaky), true))
+                    .as(sneaky)
+                    .isInstanceOf(IllegalArgumentException.class);
+        }
     }
 
     @Test
@@ -314,11 +497,32 @@ class CountySnapshotPublisherWorkerTest {
             if (i <= 10) {
                 jdbc.sql("INSERT INTO dbo.support_plans (student_id, school_id, plan_type, status) VALUES (?, ?, N'iep', N'active')")
                         .params(sid, schoolId).update();
+                if (i == 1) {
+                    // Holds BOTH plan types: counts once, as iep, never again as plan_504_only.
+                    jdbc.sql("INSERT INTO dbo.support_plans (student_id, school_id, plan_type, status) VALUES (?, ?, N'plan_504', N'active')")
+                            .params(sid, schoolId).update();
+                }
             } else if (i <= 13) {
                 jdbc.sql("INSERT INTO dbo.support_plans (student_id, school_id, plan_type, status) VALUES (?, ?, N'plan_504', N'active')")
                         .params(sid, schoolId).update();
             }
         }
+        seedFormerStudentWithIep(jdbc, schoolId, yearId);
+    }
+
+    /** A student whose primary enrollment already ended: their plans must never count toward enrollment subgroups. */
+    private static void seedFormerStudentWithIep(JdbcClient jdbc, long schoolId, long yearId) {
+        long sid = insert(jdbc, """
+                INSERT INTO dbo.students (school_id, sis_id, uic, state_student_id, first_name, last_name, grade_level, graduation_cohort_year, status)
+                VALUES (%d, N'FORMER-0001', N'830000FORM', N'830000FORM', N'FormerFirst', N'FormerLast', N'09', 2030, N'withdrawn')
+                """.formatted(schoolId));
+        SEEDED_PII_TOKENS.addAll(List.of("FormerFirst", "FormerLast", "FORMER-0001", "830000FORM"));
+        jdbc.sql("INSERT INTO dbo.enrollments (student_id, school_id, school_year_id, grade_level, is_primary, enrollment_role, fte, start_date, end_date, status) VALUES (?, ?, ?, N'09', 1, N'home', 1.00, '2025-08-25', '2026-01-15', N'withdrawn')")
+                .params(sid, schoolId, yearId).update();
+        jdbc.sql("INSERT INTO dbo.support_plans (student_id, school_id, plan_type, status) VALUES (?, ?, N'iep', N'active')")
+                .params(sid, schoolId).update();
+        jdbc.sql("INSERT INTO dbo.support_plans (student_id, school_id, plan_type, status) VALUES (?, ?, N'plan_504', N'active')")
+                .params(sid, schoolId).update();
     }
 
     private static TenantDescriptor tenant(String slug, String name, String dbName) {

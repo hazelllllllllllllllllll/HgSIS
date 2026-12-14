@@ -123,14 +123,17 @@ public final class CountySmallCellSuppressor {
 
     /**
      * Applies primary AND complementary (secondary) suppression across a breakdown of subgroup counts summing to a
-     * total, so subtraction from the total can never recover a single suppressed subgroup.
+     * total, so subtraction from the total can never recover a small suppressed subgroup.
+     *
+     * <p>After primary suppression ({@code 0 < n < threshold}), the next-smallest still-visible non-zero cell keeps
+     * being suppressed until the SUM of everything suppressed is at least {@code threshold}. Suppressing a single
+     * extra cell is not enough: 3 + 4 suppressed with the published total gives {@code total - visible = 7 < 10},
+     * which would disclose a combined small cell, so a third cell is hidden as well.
      */
     public Map<String, SuppressedCount> suppressBreakdown(Map<String, Integer> subgroupCounts) {
         Objects.requireNonNull(subgroupCounts, "subgroupCounts");
         Map<String, SuppressedCount> out = new LinkedHashMap<>(subgroupCounts.size());
-        int primarySuppressed = 0;
-        String complementaryKey = null;
-        int complementaryMin = Integer.MAX_VALUE;
+        long suppressedSum = 0;
 
         for (Map.Entry<String, Integer> entry : subgroupCounts.entrySet()) {
             String key = entry.getKey();
@@ -141,15 +144,25 @@ public final class CountySmallCellSuppressor {
             SuppressedCount cell = suppressCount(raw);
             out.put(key, cell);
             if (cell.suppressed()) {
-                primarySuppressed++;
-            } else if (raw > 0 && raw < complementaryMin) {
-                complementaryMin = raw;
-                complementaryKey = key;
+                suppressedSum += raw;
             }
         }
 
-        if (primarySuppressed == 1 && complementaryKey != null) {
-            out.put(complementaryKey, SuppressedCount.hidden());
+        while (suppressedSum > 0 && suppressedSum < threshold) {
+            String smallestKey = null;
+            int smallest = Integer.MAX_VALUE;
+            for (Map.Entry<String, Integer> entry : subgroupCounts.entrySet()) {
+                int raw = entry.getValue();
+                if (!out.get(entry.getKey()).suppressed() && raw > 0 && raw < smallest) {
+                    smallest = raw;
+                    smallestKey = entry.getKey();
+                }
+            }
+            if (smallestKey == null) {
+                break; // nothing visible is left to hide
+            }
+            out.put(smallestKey, SuppressedCount.hidden());
+            suppressedSum += smallest;
         }
         return Collections.unmodifiableMap(out);
     }

@@ -16,6 +16,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import javax.sql.DataSource;
 import org.hydrogen.core.role.ConditionalOnHydrogenRole;
 import org.hydrogen.core.role.HydrogenRole;
@@ -38,9 +39,10 @@ import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * Worker-role publisher that computes strictly aggregate, small-cell-suppressed ({@code n < 10}), 100% PII-free
+ * Worker-role publisher that computes strictly aggregate, small-cell-suppressed ({@code n < 10}), PII-free
  * district snapshots, signs the outbound JSON payload with HMAC-SHA256 ({@link WebhookSigner}), and publishes
- * it to {@code hydrogen-hub} via a pluggable {@link CountyHubClient}.
+ * it to a County Hub via a pluggable {@link CountyHubClient}. Publishing is opt-in per district through the
+ * {@code county_hub} module switch.
  */
 @Configuration(proxyBeanMethods = false)
 @ConditionalOnHydrogenRole(HydrogenRole.WORKER)
@@ -51,6 +53,7 @@ public class CountySnapshotPublisherWorker {
 
     public static final String PROP_ENDPOINT_URL = "hydrogen.worker.county-hub.endpoint-url";
     public static final String PROP_SIGNING_SECRET = "hydrogen.worker.county-hub.signing-secret";
+    public static final String PROP_ALLOW_LOOPBACK_HTTP = "hydrogen.worker.county-hub.allow-loopback-http";
     public static final String PROP_DAILY_AT = "hydrogen.worker.county-hub.daily-at";
     public static final String PROP_ZONE = "hydrogen.district-time-zone";
 
@@ -76,14 +79,14 @@ public class CountySnapshotPublisherWorker {
             ObjectProvider<CountyHubClient> hubClientProvider,
             ObjectProvider<SigningSecret> signingSecretProvider,
             Environment environment) {
-        this(
-                pools,
-                registry,
-                new CountySnapshotAggregator(),
-                resolveClient(hubClientProvider, environment),
-                resolveSecret(signingSecretProvider, environment),
-                Clock.systemUTC(),
+        this(pools, registry, resolveTransport(hubClientProvider, signingSecretProvider, environment),
                 resolveZone(environment));
+    }
+
+    private CountySnapshotPublisherWorker(
+            TenantPoolManager pools, TenantRegistry registry, Transport transport, ZoneId zone) {
+        this(pools, registry, new CountySnapshotAggregator(), transport.client(), transport.secret(),
+                Clock.systemUTC(), zone);
     }
 
     public CountySnapshotPublisherWorker(
@@ -133,17 +136,30 @@ public class CountySnapshotPublisherWorker {
 
     /**
      * Aggregates, suppresses small cells ({@code n < 10}), signs, and publishes the County Hub snapshot for the
-     * district currently bound in {@link TenantContext}.
+     * district currently bound in {@link TenantContext}, but ONLY when that district enabled the {@code county_hub}
+     * module switch; a district that has not opted in publishes nothing (the result is empty, never an error, so the
+     * one-time task is not retried).
      */
-    public SignedCountySnapshot publishBoundDistrict(DistrictTaskPayload payload) {
+    public Optional<SignedCountySnapshot> publishBoundDistrict(DistrictTaskPayload payload) {
         Objects.requireNonNull(payload, "payload");
         TenantDescriptor tenant = TenantContext.requireCurrent();
         LocalDate date = resolveDate(payload.dataJson());
         DataSource ds = pools.primaryFor(tenant);
-        return publishDistrict(ds, tenant.slug(), date);
+        return publishIfEnabled(ds, tenant.slug(), date);
     }
 
-    /** Computes, signs, and publishes a single district's PII-free aggregate snapshot. */
+    private Optional<SignedCountySnapshot> publishIfEnabled(DataSource ds, String districtSlug, LocalDate date) {
+        if (!aggregator.isCountyHubEnabled(ds)) {
+            log.debug("Skipping county snapshot for district {}: county_hub module is disabled", districtSlug);
+            return Optional.empty();
+        }
+        return Optional.of(publishDistrict(ds, districtSlug, date));
+    }
+
+    /**
+     * Computes, signs, and publishes a single district's PII-free aggregate snapshot. Callers are responsible for
+     * the {@code county_hub} opt-in check ({@link #publishBoundDistrict} and the sweep both perform it).
+     */
     public SignedCountySnapshot publishDistrict(DataSource ds, String districtSlug, LocalDate snapshotDate) {
         CountySnapshotPayload aggregate = aggregator.aggregate(ds, districtSlug, snapshotDate);
         SignedCountySnapshot signed = sign(aggregate);
@@ -166,11 +182,7 @@ public class CountySnapshotPublisherWorker {
             try {
                 runner.runUnchecked(payload(tenant.slug(), date), p -> {
                     DataSource ds = pools.primaryFor(TenantContext.requireCurrent());
-                    if (!aggregator.isCountyHubEnabled(ds)) {
-                        log.debug("Skipping county snapshot for district {}: county_hub module is disabled", tenant.slug());
-                        return;
-                    }
-                    published.add(publishDistrict(ds, tenant.slug(), date));
+                    publishIfEnabled(ds, tenant.slug(), date).ifPresent(published::add);
                 });
             } catch (RuntimeException e) {
                 log.error("County Hub snapshot publish failed for district {} on {}", tenant.slug(), date, e);
@@ -206,31 +218,50 @@ public class CountySnapshotPublisherWorker {
         return LocalDate.now(clock.withZone(zone));
     }
 
-    private static CountyHubClient resolveClient(ObjectProvider<CountyHubClient> provider, Environment env) {
-        CountyHubClient provided = provider.getIfAvailable();
-        if (provided != null) {
-            return provided;
-        }
-        String url = env.getProperty(PROP_ENDPOINT_URL, "");
-        if (url != null && !url.isBlank()) {
-            return new CountyHubClient.HttpCountyHubClient(URI.create(url.trim()));
-        }
-        return snapshot -> log.info(
-                "County Hub endpoint not configured ({}); generated signed snapshot for {} on {}",
-                PROP_ENDPOINT_URL, snapshot.districtSlug(), snapshot.snapshotDate());
-    }
+    private record Transport(CountyHubClient client, SigningSecret secret) {}
 
-    private static SigningSecret resolveSecret(ObjectProvider<SigningSecret> provider, Environment env) {
-        SigningSecret provided = provider.getIfAvailable();
-        if (provided != null) {
-            return provided;
+    /**
+     * Resolves the hub client and signing secret together so the secret rule can depend on the transport: any client
+     * that can send data off this host (an HTTP endpoint or a custom client bean) REQUIRES an explicit signing
+     * secret and the worker refuses to start without one. Only the built-in log-only client, which sends nothing,
+     * may run with an ephemeral secret (and says so loudly).
+     */
+    private static Transport resolveTransport(
+            ObjectProvider<CountyHubClient> clientProvider,
+            ObjectProvider<SigningSecret> secretProvider,
+            Environment env) {
+        CountyHubClient client = clientProvider.getIfAvailable();
+        boolean sendsData = client != null;
+        if (client == null) {
+            String url = env.getProperty(PROP_ENDPOINT_URL, "");
+            if (url != null && !url.isBlank()) {
+                boolean loopbackHttp = Boolean.parseBoolean(env.getProperty(PROP_ALLOW_LOOPBACK_HTTP, "false"));
+                client = new CountyHubClient.HttpCountyHubClient(URI.create(url.trim()), loopbackHttp);
+                sendsData = true;
+            } else {
+                client = snapshot -> log.info(
+                        "County Hub endpoint not configured ({}); generated signed snapshot for {} on {}",
+                        PROP_ENDPOINT_URL, snapshot.districtSlug(), snapshot.snapshotDate());
+            }
         }
-        String raw = env.getProperty(PROP_SIGNING_SECRET, "");
-        if (raw != null && !raw.isBlank()) {
-            return SigningSecret.of(raw.trim());
+
+        SigningSecret secret = secretProvider.getIfAvailable();
+        if (secret == null) {
+            String raw = env.getProperty(PROP_SIGNING_SECRET, "");
+            if (raw != null && !raw.isBlank()) {
+                secret = SigningSecret.of(raw.trim());
+            }
         }
-        log.warn("No {} configured; using an ephemeral signing secret for County Hub snapshots", PROP_SIGNING_SECRET);
-        return SigningSecret.of(SigningSecret.generate(new SecureRandom()));
+        if (secret == null) {
+            if (sendsData) {
+                throw new IllegalStateException("County Hub publishing is configured but " + PROP_SIGNING_SECRET
+                        + " is not set; refusing to sign snapshots with an ephemeral random secret the hub could never verify");
+            }
+            log.warn("No {} configured and no County Hub endpoint; snapshots are only logged, signed with an ephemeral secret",
+                    PROP_SIGNING_SECRET);
+            secret = SigningSecret.of(SigningSecret.generate(new SecureRandom()));
+        }
+        return new Transport(client, secret);
     }
 
     private static ZoneId resolveZone(Environment env) {

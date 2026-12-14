@@ -76,7 +76,11 @@ import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandl
 @SpringBootTest(
         classes = SpedControllerTest.TestApp.class,
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-        properties = {"spring.flyway.enabled=false", "spring.main.banner-mode=off"})
+        properties = {
+                "spring.flyway.enabled=false",
+                "spring.main.banner-mode=off",
+                // Production requires an explicit clinical-notes KEK (no auth-secret coupling); this one is test-only.
+                "hydrogen.sped.clinical-notes.kek=c3BlZC13ZWItdGVzdC1vbmx5LWtlay0zMi1ieXRlcyE="})
 class SpedControllerTest {
 
     private static final String HOST = "lincoln.test";
@@ -96,6 +100,9 @@ class SpedControllerTest {
     private static long hostTeacherId;
     private static long clerkId;
     private static long registrarId;
+    private static long pupilAccountantId;
+    private static long otherStudentId;
+    private static long otherPlanId;
     private static long grantTargetId;
     private static long studentId;
     private static long activePlanId;
@@ -132,6 +139,7 @@ class SpedControllerTest {
         hostTeacherId = createUserWithRole(jdbc, "host@lincoln.test", "Henry Host", "teacher", hostSchoolId);
         clerkId = createUserWithRole(jdbc, "clerk@lincoln.test", "Clara Clerk", "attendance_clerk", homeSchoolId);
         registrarId = createUserWithRole(jdbc, "reg@lincoln.test", "Reggie Registrar", "registrar", homeSchoolId);
+        pupilAccountantId = createUserWithRole(jdbc, "pupil@lincoln.test", "Pat Pupil", "pupil_accountant", homeSchoolId);
         grantTargetId = createUserWithRole(jdbc, "slp@lincoln.test", "Tessa Therapist", "teacher", homeSchoolId);
 
         studentId = insert(jdbc, """
@@ -158,6 +166,21 @@ class SpedControllerTest {
         jdbc.sql("INSERT INTO dbo.plan_accommodations (support_plan_id, category, description, applies_to_host_schools, active, sort_order) VALUES (?, N'behavioral', N'HOME_ONLY_SENSORY_BREAK', 0, 1, 20)").param(activePlanId).update();
         jdbc.sql("INSERT INTO dbo.plan_goals (support_plan_id, domain, goal_text, active) VALUES (?, N'Reading', N'PRIVATE_ANNUAL_GOAL_TEXT', 1)").param(activePlanId).update();
         jdbc.sql("INSERT INTO dbo.plan_service_minutes (support_plan_id, service_type, provider_role, minutes_per_period, frequency_unit, setting, active) VALUES (?, N'PRIVATE_SPEECH_SERVICE', N'SLP', 30.00, N'week', N'Resource', 1)").param(activePlanId).update();
+
+        // A second student (same school) with their own plan: the director legitimately reaches BOTH, so a 403/404 on a
+        // cross-student planId proves the plan-to-student binding, not a scope denial.
+        otherStudentId = insert(jdbc, """
+                INSERT INTO dbo.students (school_id, sis_id, uic, state_student_id, first_name, last_name, grade_level, status)
+                VALUES (%d, N'WEB-SPED-2', N'7700112244', N'7700112244', N'Omar', N'Reyes', N'11', N'active')
+                """.formatted(homeSchoolId));
+        jdbc.sql("""
+                INSERT INTO dbo.enrollments (student_id, school_id, school_year_id, grade_level, is_primary, enrollment_role, fte, start_date, status)
+                VALUES (?, ?, ?, N'11', 1, N'home', 1.00, '2026-08-25', N'active')
+                """).params(otherStudentId, homeSchoolId, yearId).update();
+        otherPlanId = insert(jdbc, """
+                INSERT INTO dbo.support_plans (student_id, school_id, plan_type, status, effective_on, case_manager_user_id, primary_disability_code)
+                VALUES (%d, %d, N'iep', N'active', '2026-09-01', %d, N'OTHER-STUDENT-CODE')
+                """.formatted(otherStudentId, homeSchoolId, spedDirectorId));
     }
 
     @AfterAll
@@ -202,7 +225,7 @@ class SpedControllerTest {
 
     @Test
     void attendanceClerkAndRegistrarReceive403AcrossAllSpedRoutes() throws Exception {
-        for (long user : List.of(clerkId, registrarId)) {
+        for (long user : List.of(clerkId, registrarId, pupilAccountantId)) {
             assertThat(get(user, "/sped", null).statusCode()).isEqualTo(403);
             assertThat(get(user, "/students/" + studentId + "/sped", null).statusCode()).isEqualTo(403);
             assertThat(get(user, "/students/" + studentId + "/sped/plans/" + activePlanId + "/clinical-notes", null).statusCode()).isEqualTo(403);
@@ -267,9 +290,28 @@ class SpedControllerTest {
         assertThat(pdfResp.headers().firstValue("Cache-Control")).hasValue("private, no-store");
         assertThat(new String(pdfResp.body(), 0, 5, StandardCharsets.US_ASCII)).isEqualTo("%PDF-");
 
-        // Tier 2 school admin gets 403 if requesting ?includeClinicalNotes=true
-        assertThat(getBytes(schoolAdminId, "/students/" + studentId + "/sped/plans/" + activePlanId + "/pdf?includeClinicalNotes=true").statusCode())
-                .isEqualTo(403);
+        // The standard route NEVER decrypts clinical notes, even when a caller still sends the retired switch.
+        HttpResponse<byte[]> legacyFlag = getBytes(schoolAdminId,
+                "/students/" + studentId + "/sped/plans/" + activePlanId + "/pdf?includeClinicalNotes=true");
+        assertThat(legacyFlag.statusCode()).isEqualTo(200);
+
+        // Clinical addendum has its own route: Tier 2 school admin gets 403; Tier 3 director gets a valid PDF and an
+        // unambiguous access-log action.
+        String clinicalPdfPath = "/students/" + studentId + "/sped/plans/" + activePlanId + "/clinical-notes/pdf";
+        assertThat(getBytes(schoolAdminId, clinicalPdfPath).statusCode()).isEqualTo(403);
+        HttpResponse<byte[]> clinicalPdf = getBytes(spedDirectorId, clinicalPdfPath);
+        assertThat(clinicalPdf.statusCode()).isEqualTo(200);
+        assertThat(clinicalPdf.headers().firstValue("Cache-Control")).hasValue("private, no-store");
+        assertThat(new String(clinicalPdf.body(), 0, 5, StandardCharsets.US_ASCII)).isEqualTo("%PDF-");
+        Awaitility.await().atMost(Duration.ofSeconds(10)).until(() -> {
+            Integer rows = jdbc.sql("SELECT COUNT(*) FROM dbo.access_log_entries WHERE action = N'downloaded_clinical_notes_pdf' AND path = ? AND user_id = ?")
+                    .params(clinicalPdfPath, spedDirectorId)
+                    .query(Integer.class).single();
+            return rows != null && rows > 0;
+        });
+        Integer standardRowsWithClinicalAction = jdbc.sql("SELECT COUNT(*) FROM dbo.access_log_entries WHERE action = N'downloaded_plan_pdf' AND path = ?")
+                .param(clinicalPdfPath).query(Integer.class).single();
+        assertThat(standardRowsWithClinicalAction).isZero();
 
         // 6. FERPA access log entry written asynchronously for student SpEd views
         Awaitility.await().atMost(Duration.ofSeconds(10)).until(() -> {
@@ -278,6 +320,43 @@ class SpedControllerTest {
                     .query(Integer.class).single();
             return rows != null && rows > 0;
         });
+    }
+
+    @Test
+    void crossStudentPlanIdIsRejectedOnEveryPlanScopedRoute() throws Exception {
+        // The director reaches BOTH students; planId belongs to otherStudentId, so these must fail on the
+        // plan-to-student binding (403 deny or 404), never return or change the other student's plan.
+        String base = "/students/" + studentId + "/sped";
+        Set<Integer> rejected = Set.of(403, 404);
+        assertThat(get(spedDirectorId, base + "?planId=" + otherPlanId, null).statusCode()).isIn(rejected);
+        assertThat(get(spedDirectorId, base + "/plans/" + otherPlanId + "/clinical-notes", null).statusCode()).isIn(rejected);
+        assertThat(getBytes(spedDirectorId, base + "/plans/" + otherPlanId + "/pdf").statusCode()).isIn(rejected);
+        assertThat(getBytes(spedDirectorId, base + "/plans/" + otherPlanId + "/clinical-notes/pdf").statusCode()).isIn(rejected);
+        assertThat(post(spedDirectorId, base + "/plans/" + otherPlanId + "/clinical-notes",
+                "noteType=clinical&title=Cross&bodyPlaintext=CROSS_STUDENT_NOTE").statusCode()).isIn(rejected);
+        assertThat(post(spedDirectorId, base + "/goals",
+                "supportPlanId=" + otherPlanId + "&domain=Math&goalText=CROSS_STUDENT_GOAL").statusCode()).isIn(rejected);
+        assertThat(post(spedDirectorId, base + "/grants",
+                "supportPlanId=" + otherPlanId + "&userId=" + grantTargetId + "&grantLevel=full_plan").statusCode()).isIn(rejected);
+
+        JdbcClient jdbc = JdbcClient.create(ds);
+        assertThat(jdbc.sql("SELECT COUNT(*) FROM dbo.plan_goals WHERE support_plan_id = ? AND goal_text = N'CROSS_STUDENT_GOAL'")
+                .param(otherPlanId).query(Integer.class).single()).isZero();
+        assertThat(jdbc.sql("SELECT COUNT(*) FROM dbo.plan_clinical_notes WHERE support_plan_id = ?")
+                .param(otherPlanId).query(Integer.class).single()).isZero();
+        assertThat(jdbc.sql("SELECT COUNT(*) FROM dbo.plan_access_grants WHERE support_plan_id = ?")
+                .param(otherPlanId).query(Integer.class).single()).isZero();
+    }
+
+    @Test
+    void schoolAdminCannotGrantOrRevokeAccessOnAnIep() throws Exception {
+        String base = "/students/" + studentId + "/sped";
+        assertThat(post(schoolAdminId, base + "/grants",
+                "supportPlanId=" + activePlanId + "&userId=" + grantTargetId + "&grantLevel=accommodations_only")
+                .statusCode()).isEqualTo(403);
+        assertThat(JdbcClient.create(ds)
+                .sql("SELECT COUNT(*) FROM dbo.plan_access_grants WHERE support_plan_id = ? AND grant_level = N'accommodations_only'")
+                .param(activePlanId).query(Integer.class).single()).isZero();
     }
 
     @Test

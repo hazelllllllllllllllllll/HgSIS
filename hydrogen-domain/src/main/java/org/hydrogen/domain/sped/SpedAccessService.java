@@ -146,7 +146,7 @@ public class SpedAccessService {
             return SpedAccessDecision.DENIED;
         }
         List<RoleAssignment> roles = loadSpedRoleAssignments(jdbc, userId);
-        return evaluatePlanAccessInternal(jdbc, userId, planOpt.get(), roles);
+        return evaluatePlanAccessInternal(jdbc, userId, planOpt.get(), roles, null, false);
     }
 
     /**
@@ -174,8 +174,9 @@ public class SpedAccessService {
             boolean canManageGrants = false;
             boolean canCreateClinical = false;
 
+            EvalCache cache = cacheFor(jdbc, userId, plans);
             for (PlanMeta plan : plans) {
-                SpedAccessDecision d = evaluatePlanAccessInternal(jdbc, userId, plan, roles);
+                SpedAccessDecision d = evaluatePlanAccessInternal(jdbc, userId, plan, roles, cache, false);
                 if (d.tier().atLeast(best.tier())) {
                     best = d;
                 }
@@ -266,6 +267,38 @@ public class SpedAccessService {
         return false;
     }
 
+    /** One plan of a student together with the decision the actor holds on THAT plan alone. */
+    public record PlanDecision(long planId, String planType, String status, SpedAccessDecision decision) {
+        public boolean isActive() {
+            return "active".equalsIgnoreCase(status);
+        }
+    }
+
+    /**
+     * Evaluates {@code userId} against EACH of {@code studentId}'s plans individually (never folded together), so a
+     * Tier 1 grant or host/home section on one plan can never unlock any other plan's accommodations.
+     */
+    public List<PlanDecision> evaluateEachPlanForStudent(DataSource ds, long userId, long studentId) {
+        Objects.requireNonNull(ds, "ds");
+        if (userId <= 0 || studentId <= 0) {
+            return List.of();
+        }
+        JdbcClient jdbc = JdbcClient.create(ds);
+        if (!isActiveUser(jdbc, userId)) {
+            return List.of();
+        }
+        List<RoleAssignment> roles = loadSpedRoleAssignments(jdbc, userId);
+        List<PlanDecision> out = new ArrayList<>();
+        List<PlanMeta> plans = loadStudentPlans(jdbc, studentId);
+        EvalCache cache = cacheFor(jdbc, userId, plans);
+        for (PlanMeta plan : plans) {
+            out.add(new PlanDecision(
+                    plan.id(), plan.planType(), plan.status(),
+                    evaluatePlanAccessInternal(jdbc, userId, plan, roles, cache, false)));
+        }
+        return List.copyOf(out);
+    }
+
     /** Returns the subset of {@code studentId}'s plan IDs where {@code userId} holds at least Tier 2 ({@code FULL_PLAN}). */
     public Set<Long> visibleFullPlanIdsForStudent(DataSource ds, long userId, long studentId) {
         Objects.requireNonNull(ds, "ds");
@@ -276,8 +309,9 @@ public class SpedAccessService {
         List<RoleAssignment> roles = loadSpedRoleAssignments(jdbc, userId);
         List<PlanMeta> plans = loadStudentPlans(jdbc, studentId);
         Set<Long> allowed = new LinkedHashSet<>();
+        EvalCache cache = cacheFor(jdbc, userId, plans);
         for (PlanMeta plan : plans) {
-            SpedAccessDecision decision = evaluatePlanAccessInternal(jdbc, userId, plan, roles);
+            SpedAccessDecision decision = evaluatePlanAccessInternal(jdbc, userId, plan, roles, cache, true);
             if (decision.tier().canViewFullPlan()) {
                 allowed.add(plan.id());
             }
@@ -310,9 +344,11 @@ public class SpedAccessService {
                             cm);
                 })
                 .list();
+        // One preload of the actor's active grants and per-role enrollment reach sets replaces per-plan queries.
+        EvalCache cache = EvalCache.bulk(loadActiveGrantLevels(jdbc, userId));
         Set<Long> allowed = new LinkedHashSet<>();
         for (PlanMeta plan : allPlans) {
-            if (evaluatePlanAccessInternal(jdbc, userId, plan, roles).tier().canViewFullPlan()) {
+            if (evaluatePlanAccessInternal(jdbc, userId, plan, roles, cache, true).tier().canViewFullPlan()) {
                 allowed.add(plan.id());
             }
         }
@@ -332,15 +368,45 @@ public class SpedAccessService {
 
     // ---- Internal evaluation -------------------------------------------------------------------------
 
+    /**
+     * Per-call memo used by the district-wide plan listing so a user with thousands of visible plans costs a
+     * handful of queries instead of several per plan.
+     */
+    private static final class EvalCache {
+        private final Map<Long, String> grantLevelsByPlan;
+        private final Map<String, Set<Long>> reachedStudentsByRole = new HashMap<>();
+
+        private EvalCache(Map<Long, String> grantLevelsByPlan) {
+            this.grantLevelsByPlan = grantLevelsByPlan;
+        }
+
+        static EvalCache bulk(Map<Long, String> grantLevelsByPlan) {
+            return new EvalCache(grantLevelsByPlan);
+        }
+    }
+
+    /** Students with many plans share one preload of grants and enrollment reach instead of per-plan queries. */
+    private EvalCache cacheFor(JdbcClient jdbc, long userId, List<PlanMeta> plans) {
+        return plans.size() > BULK_PLAN_THRESHOLD ? EvalCache.bulk(loadActiveGrantLevels(jdbc, userId)) : null;
+    }
+
+    private static final int BULK_PLAN_THRESHOLD = 20;
+
     private SpedAccessDecision evaluatePlanAccessInternal(
-            JdbcClient jdbc, long userId, PlanMeta plan, List<RoleAssignment> roles) {
-        Optional<String> explicitGrant = findActiveGrantLevel(jdbc, plan.id(), userId);
+            JdbcClient jdbc,
+            long userId,
+            PlanMeta plan,
+            List<RoleAssignment> roles,
+            EvalCache cache,
+            boolean fullPlanOnly) {
+        Optional<String> explicitGrant = cache != null
+                ? Optional.ofNullable(cache.grantLevelsByPlan.get(plan.id()))
+                : findActiveGrantLevel(jdbc, plan.id(), userId);
 
         boolean tier3 = false;
         boolean tier2 = false;
         boolean canManageIep = false;
         boolean canManage504 = false;
-        boolean hasRestrictedRole = false;
 
         // 1. Explicit active plan_access_grants on THIS specific support_plan_id.
         if (explicitGrant.isPresent()) {
@@ -355,14 +421,13 @@ public class SpedAccessService {
 
         // 2. Active role assignments for Tier 3 and Tier 2.
         for (RoleAssignment role : roles) {
-            boolean reachesThisPlan = roleReachesPlanForFullOrRestricted(jdbc, userId, plan, role);
+            boolean reachesThisPlan = roleReachesPlanForFullOrRestricted(jdbc, userId, plan, role, cache);
             if (!reachesThisPlan) {
                 continue;
             }
             if (role.hasAny(PERM_RESTRICTED)) {
                 tier3 = true;
                 tier2 = true;
-                hasRestrictedRole = true;
             }
             if (role.hasAny(PERM_VIEW_PLANS)) {
                 tier2 = true;
@@ -379,8 +444,13 @@ public class SpedAccessService {
             }
         }
 
+        // Grant rights follow the plan TYPE: manage_504 (e.g. school_admin) can never grant on an IEP, and a role
+        // holding only sped.restricted (no manage permission) can never grant at all.
+        boolean canManageGrants = "iep".equalsIgnoreCase(plan.planType())
+                ? canManageIep
+                : "plan_504".equalsIgnoreCase(plan.planType()) && (canManage504 || canManageIep);
+
         if (tier3) {
-            boolean canManageGrants = canManageIep || canManage504 || hasRestrictedRole;
             return new SpedAccessDecision(
                     SpedAccessTier.CLINICAL_NOTES,
                     false,
@@ -391,7 +461,6 @@ public class SpedAccessService {
         }
 
         if (tier2) {
-            boolean canManageGrants = canManageIep || canManage504;
             return new SpedAccessDecision(
                     SpedAccessTier.FULL_PLAN,
                     false,
@@ -399,6 +468,10 @@ public class SpedAccessService {
                     canManage504,
                     canManageGrants,
                     false);
+        }
+
+        if (fullPlanOnly) {
+            return SpedAccessDecision.DENIED;
         }
 
         // 3. Tier 1 (accommodations_only).
@@ -450,10 +523,13 @@ public class SpedAccessService {
     }
 
     private boolean roleReachesPlanForFullOrRestricted(
-            JdbcClient jdbc, long userId, PlanMeta plan, RoleAssignment role) {
+            JdbcClient jdbc, long userId, PlanMeta plan, RoleAssignment role, EvalCache cache) {
         if (role.isEnrollmentReach()) {
             if (!role.coversSchool(plan.schoolId())) {
                 return false;
+            }
+            if (cache != null) {
+                return reachesStudentByEnrollmentBulk(jdbc, plan.studentId(), role, cache);
             }
             return reachesStudentByEnrollment(jdbc, plan.studentId(), role);
         }
@@ -511,11 +587,11 @@ public class SpedAccessService {
         }
         if (tier3) {
             return new SpedAccessDecision(
-                    SpedAccessTier.CLINICAL_NOTES, false, canManageIep, canManage504, canManageIep || canManage504, true);
+                    SpedAccessTier.CLINICAL_NOTES, false, canManageIep, canManage504, false, true);
         }
         if (tier2) {
             return new SpedAccessDecision(
-                    SpedAccessTier.FULL_PLAN, false, canManageIep, canManage504, canManageIep || canManage504, false);
+                    SpedAccessTier.FULL_PLAN, false, canManageIep, canManage504, false, false);
         }
         return SpedAccessDecision.DENIED;
     }
@@ -646,6 +722,49 @@ public class SpedAccessService {
             return new SectionAccommodationAccess(true, true);
         }
         return SectionAccommodationAccess.NONE;
+    }
+
+    /** Same semantics as {@link #reachesStudentByEnrollment} but answered from one cached set per role. */
+    private boolean reachesStudentByEnrollmentBulk(
+            JdbcClient jdbc, long studentId, RoleAssignment role, EvalCache cache) {
+        if ("all_enrollments".equals(role.reach()) && role.schoolId() == null) {
+            // The caller iterates support_plans rows, so the student row exists (foreign key).
+            return true;
+        }
+        String key = role.schoolId() + "|" + role.reach();
+        Set<Long> reached = cache.reachedStudentsByRole.computeIfAbsent(key, k -> {
+            StringBuilder sql = new StringBuilder("SELECT DISTINCT e.student_id FROM dbo.enrollments e WHERE 1 = 1");
+            List<Object> params = new ArrayList<>();
+            if (role.schoolId() != null) {
+                sql.append(" AND e.school_id = ? AND e.is_primary = 1");
+                params.add(role.schoolId());
+            }
+            if ("open_enrollments".equals(role.reach())) {
+                sql.append(" AND e.end_date IS NULL");
+            }
+            return new HashSet<>(jdbc.sql(sql.toString()).params(params).query(Long.class).list());
+        });
+        return reached.contains(studentId);
+    }
+
+    private Map<Long, String> loadActiveGrantLevels(JdbcClient jdbc, long userId) {
+        record GrantRow(long planId, String level) {}
+        Map<Long, String> byPlan = new HashMap<>();
+        // Newest grant per plan wins, mirroring findActiveGrantLevel's ORDER BY id DESC.
+        List<GrantRow> rows = jdbc.sql("""
+                        SELECT pag.support_plan_id, pag.grant_level
+                        FROM dbo.plan_access_grants pag
+                        WHERE pag.user_id = ?
+                          AND pag.revoked_at IS NULL
+                        ORDER BY pag.id ASC
+                        """)
+                .param(userId)
+                .query((rs, n) -> new GrantRow(rs.getLong("support_plan_id"), rs.getString("grant_level")))
+                .list();
+        for (GrantRow row : rows) {
+            byPlan.put(row.planId(), row.level());
+        }
+        return byPlan;
     }
 
     private boolean reachesStudentByEnrollment(JdbcClient jdbc, long studentId, RoleAssignment role) {
