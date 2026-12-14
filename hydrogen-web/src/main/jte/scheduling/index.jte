@@ -53,6 +53,7 @@
         @template.layout.pivot(label = "All sections", href = "/scheduling", current = selectedDayCode == null || selectedDayCode.isEmpty())
         @template.layout.pivot(label = "Day A", href = "/scheduling?dayCode=A", current = "A".equalsIgnoreCase(selectedDayCode))
         @template.layout.pivot(label = "Day B", href = "/scheduling?dayCode=B", current = "B".equalsIgnoreCase(selectedDayCode))
+        @template.layout.pivot(label = "Schedule builder", href = "/scheduling/builder", current = false)
     `,
     main = @`
         <link rel="stylesheet" href="/css/students.css">

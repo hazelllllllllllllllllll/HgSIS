@@ -767,6 +767,7 @@ final class DevSeedRunner implements AutoCloseable {
                             + "in the family portal.");
             seedDemoDisciplineIncident(db, "Alder Ridge High School", "A-1001", "schooladmin.a@a.test");
             seedDemoPreEnrollmentPacket(db, "Alder Ridge High School", "registrar.a@a.test");
+            seedDemoScheduleBuilder(db, "Alder Ridge High School", "registrar.a@a.test");
         } else if ("district-b".equals(district.slug())) {
             seedAssignmentCategory(db, "SCI7", "01", "Labs", "100.000", 10);
             seedAssignment(db, "SCI7", "01", "Labs", "Lab 1: Cell structure", "20.00",
@@ -896,6 +897,46 @@ final class DevSeedRunner implements AutoCloseable {
                                 WHERE p.packet_number = N'REG-2026-DEMO01'
                             """)
                     .params(row[0], row[0], row[1], row[1], row[1], registrarEmail)
+                    .update();
+        }
+    }
+
+    private static void seedDemoScheduleBuilder(JdbcClient db, String schoolName, String registrarEmail) {
+        db.sql("""
+                        IF NOT EXISTS (
+                            SELECT 1 FROM dbo.schedule_scenarios ss
+                            JOIN dbo.schools sc ON sc.id = ss.school_id
+                            WHERE sc.name = ? AND ss.name = N'Next-Term Master Draft'
+                        )
+                            INSERT INTO dbo.schedule_scenarios (school_id, school_year_id, name, status, created_by_user_id)
+                            SELECT sc.id, sy.id, N'Next-Term Master Draft', N'draft', u.id
+                            FROM dbo.schools sc
+                            CROSS JOIN dbo.school_years sy
+                            JOIN dbo.users u ON u.email = ?
+                            WHERE sc.name = ? AND sy.is_current = 1
+                        """)
+                .params(schoolName, registrarEmail, schoolName)
+                .update();
+        // Seed course requests for A-1001 on existing courses (ALG1, ENG10 if present).
+        for (String code : List.of("ALG1", "ENG10")) {
+            db.sql("""
+                            IF NOT EXISTS (
+                                SELECT 1 FROM dbo.course_requests cr
+                                JOIN dbo.students st ON st.id = cr.student_id
+                                JOIN dbo.courses c ON c.id = cr.course_id
+                                WHERE st.sis_id = N'A-1001' AND c.course_code = ? AND cr.request_status = N'active'
+                            )
+                                INSERT INTO dbo.course_requests
+                                    (school_id, school_year_id, student_id, course_id, priority, request_status, requested_by_user_id)
+                                SELECT sc.id, sy.id, st.id, c.id, N'primary', N'active', u.id
+                                FROM dbo.schools sc
+                                CROSS JOIN dbo.school_years sy
+                                JOIN dbo.students st ON st.sis_id = N'A-1001'
+                                JOIN dbo.courses c ON c.course_code = ?
+                                JOIN dbo.users u ON u.email = ?
+                                WHERE sc.name = ? AND sy.is_current = 1
+                            """)
+                    .params(code, code, registrarEmail, schoolName)
                     .update();
         }
     }
