@@ -19,6 +19,8 @@ import org.hydrogen.domain.counseling.MtssInterventionService;
 import org.hydrogen.domain.fees.FeeLedgerService;
 import org.hydrogen.domain.health.HealthNoticeService;
 import org.hydrogen.domain.portals.PortalAccessService;
+import org.hydrogen.domain.sped.SpedAccessDeniedException;
+import org.hydrogen.domain.sped.SpedPortalService;
 import org.hydrogen.domain.standards.PortalStandardsAndReportCardService;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -72,6 +74,7 @@ public class PortalController {
     private final AssetInventoryService assetInventoryService;
     private final PortalStandardsAndReportCardService portalStandardsService;
     private final MtssInterventionService mtssInterventionService;
+    private final SpedPortalService spedPortalService;
 
     @Autowired
     public PortalController(
@@ -83,7 +86,8 @@ public class PortalController {
             ObjectProvider<CounselingEdpService> counselingEdpService,
             ObjectProvider<AssetInventoryService> assetInventoryService,
             ObjectProvider<PortalStandardsAndReportCardService> portalStandardsService,
-            ObjectProvider<MtssInterventionService> mtssInterventionService) {
+            ObjectProvider<MtssInterventionService> mtssInterventionService,
+            ObjectProvider<SpedPortalService> spedPortalService) {
         this.pools = pools;
         this.portalService = portalService;
         this.healthNoticeService = healthNoticeService != null ? healthNoticeService.getIfAvailable() : null;
@@ -96,13 +100,28 @@ public class PortalController {
                 portalStandardsService != null ? portalStandardsService.getIfAvailable() : null;
         this.mtssInterventionService =
                 mtssInterventionService != null ? mtssInterventionService.getIfAvailable() : null;
+        this.spedPortalService = spedPortalService != null ? spedPortalService.getIfAvailable() : null;
+    }
+
+    public PortalController(
+            TenantPoolManager pools,
+            PortalAccessService portalService,
+            ObjectProvider<HealthNoticeService> healthNoticeService,
+            ObjectProvider<CafeteriaEligibilityService> cafeteriaEligibilityService,
+            ObjectProvider<FeeLedgerService> feeLedgerService,
+            ObjectProvider<CounselingEdpService> counselingEdpService,
+            ObjectProvider<AssetInventoryService> assetInventoryService,
+            ObjectProvider<PortalStandardsAndReportCardService> portalStandardsService,
+            ObjectProvider<MtssInterventionService> mtssInterventionService) {
+        this(pools, portalService, healthNoticeService, cafeteriaEligibilityService, feeLedgerService,
+                counselingEdpService, assetInventoryService, portalStandardsService, mtssInterventionService, null);
     }
 
     public PortalController(
             TenantPoolManager pools,
             PortalAccessService portalService,
             ObjectProvider<HealthNoticeService> healthNoticeService) {
-        this(pools, portalService, healthNoticeService, null, null, null, null, null, null);
+        this(pools, portalService, healthNoticeService, null, null, null, null, null, null, null);
     }
 
     @GetMapping
@@ -284,6 +303,14 @@ public class PortalController {
                 model.put("iripCard", mtssInterventionService.loadPortalIripCard(ds, actor, studentId));
             } catch (SecurityException ignored) {
                 // Omit when not authorized.
+            }
+        }
+        if (spedPortalService != null) {
+            try {
+                model.put("specialProgramsSummary",
+                        spedPortalService.loadSpecialProgramsSummary(ds, actor, studentId));
+            } catch (SpedAccessDeniedException | SecurityException ignored) {
+                // Omit when not authorized (custody, no_contact, or Age-18 gate).
             }
         }
     }

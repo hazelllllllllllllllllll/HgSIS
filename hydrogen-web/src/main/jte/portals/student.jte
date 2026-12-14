@@ -7,6 +7,7 @@
 @import org.hydrogen.domain.health.HealthNoticeService.PortalHealthComplianceSummary
 @import org.hydrogen.domain.portals.PortalAccessService.StudentPortalView
 @import org.hydrogen.domain.portals.PortalAccessService.ViewerRole
+@import org.hydrogen.domain.sped.SpecialProgramsModels.PortalSpecialProgramsSummary
 @import org.hydrogen.domain.standards.StandardsPhase2Models.PortalReportCardsWorkspace
 @import org.hydrogen.domain.standards.StandardsPhase2Models.PortalStandardsProgressView
 @param String districtName
@@ -23,6 +24,7 @@
 @param PortalReportCardsWorkspace portalReportCards = null
 @param PortalStandardsProgressView portalStandardsProgress = null
 @param PortalIripCardView iripCard = null
+@param PortalSpecialProgramsSummary specialProgramsSummary = null
 !{var portalLabel = view.access().viewerRole() == ViewerRole.STUDENT ? "Student Portal" : "Family Portal";}
 !{var selectedCourseOpt = view.selectedCourse();}
 <%-- One student's portal page: the student's name as the page's one title, a tile for each class, the what-if sandbox for
@@ -364,6 +366,32 @@
 
             @if (iripCard != null)
                 @template.counseling.portal_irip_card(iripCard = iripCard)
+            @endif
+
+            @if (specialProgramsSummary != null && (!specialProgramsSummary.activePlans().isEmpty() || !specialProgramsSummary.finalizedPwns().isEmpty() || !specialProgramsSummary.upcomingMeetings().isEmpty() || !specialProgramsSummary.consentSignatures().isEmpty()))
+                <section class="b3c-box" aria-labelledby="portal-sped-title">
+                    <div class="b3c-box__head">
+                        <h2 class="b3c-box__title" id="portal-sped-title">Special programs and support plan</h2>
+                        <span class="b3c-box__meta b3c-num">${specialProgramsSummary.activePlans().size()} active plan(s) · ${specialProgramsSummary.finalizedPwns().size()} notice(s)</span>
+                    </div>
+                    @if (!specialProgramsSummary.activePlans().isEmpty())
+                        !{var primaryPlan = specialProgramsSummary.activePlans().getFirst();}
+                        <p class="b3c-note">
+                            Active <strong>${primaryPlan.planTypeLabel()}</strong>
+                            @if (primaryPlan.annualReviewDueOn() != null)
+                                · Next annual review <span class="b3c-num">${primaryPlan.annualReviewDueOn().toString()}</span>
+                            @endif
+                            @if (primaryPlan.caseManagerName() != null)
+                                · Case manager ${primaryPlan.caseManagerName()}
+                            @endif
+                        </p>
+                    @else
+                        <p class="b3c-note">View notices, meeting invitations, procedural safeguards, and consent records.</p>
+                    @endif
+                    <div class="pt-card-actions">
+                        <a class="app-button app-button--standard" href="/portal/students/${view.studentId()}/special-programs">@template.layout.icon(name = "family_restroom")Open special programs</a>
+                    </div>
+                </section>
             @endif
 
             @if (portalReportCards != null)

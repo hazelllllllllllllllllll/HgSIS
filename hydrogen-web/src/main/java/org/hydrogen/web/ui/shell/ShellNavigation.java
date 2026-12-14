@@ -314,11 +314,26 @@ public class ShellNavigation {
                     List.of(), List.of(), List.of(), List.of()));
         }
 
-        if (a.any("sped.desk", "sped.view_plans", "sped.manage_iep", "sped.manage_504")) {
+        if (a.any("sped.desk", "sped.view_plans", "sped.manage_iep", "sped.manage_504",
+                "sped.referrals_manage", "sped.evaluations_manage", "sped.mdr_manage", "sped.settings_manage")) {
+            List<NavLink> feats = new ArrayList<>();
+            feats.add(new NavLink("IEP & 504 Caseload", "/sped"));
+            if (a.any("sped.desk", "sped.view_plans", "sped.manage_iep", "sped.manage_504")) {
+                feats.add(new NavLink("Compliance Deadlines", "/sped/deadlines"));
+            }
+            if (a.any("sped.referrals_manage", "sped.evaluations_manage")) {
+                feats.add(new NavLink("Referrals & Evaluations", "/sped/referrals"));
+            }
+            if (a.any("sped.mdr_manage")) {
+                feats.add(new NavLink("MDR & Behavior", "/sped/mdr"));
+            }
+            List<NavLink> settings = new ArrayList<>();
+            if (a.any("sped.settings_manage")) {
+                settings.add(new NavLink("Special Ed Settings", "/sped/settings"));
+            }
             support.add(new NavModule(
                     "sped", "Special Ed", "Support", "/sped", "accessibility_new",
-                    List.of(new NavLink("IEP & 504 Desk", "/sped")),
-                    List.of(), List.of(), List.of(), List.of()));
+                    List.copyOf(feats), List.of(), List.of(), List.copyOf(settings), List.of()));
         }
 
         if (a.any("health.desk", "health.clinic_log", "health.immunizations", "health.mar")) {

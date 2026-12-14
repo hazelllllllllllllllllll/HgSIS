@@ -4,7 +4,9 @@ import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.sql.Date;
 import java.time.Clock;
+import java.time.DayOfWeek;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -25,14 +27,14 @@ import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
 /**
- * Idempotent rich demo data pack for District A covering Wave 5–9 modules:
+ * Idempotent rich demo data pack for District A covering Wave 5–11 modules:
  * School Health &amp; Clinic (V017), Front-Desk Visitors (V019), K–5 Standards &amp; Report Cards (V020),
  * Transportation &amp; Daily Dismissal (V022), Substitute Console (V024), Cafeteria POS &amp; Child Nutrition (V026),
  * Fees, Fines &amp; Athletics (V028), Counseling, EDP, EWS &amp; MTSS/IRIP (V030), 1:1 Devices &amp; Chromebooks (V032),
- * Central Integration Hub (V034), and Auth Security Events (V036).
+ * Central Integration Hub (V034), Auth Security Events (V036), and Special Programs Suite Phase 1 (V038).
  *
  * <p>Every insert is strictly idempotent ({@code IF NOT EXISTS}) so re-running against an existing database
- * produces zero duplicate keys and respects every append-only trigger ({@code THROW 51020}/{@code 51021}).
+ * produces zero duplicate keys and respects every append-only trigger ({@code THROW 51020}/{@code 51021}/{@code 51022}).
  */
 final class RichModuleDemoSeeder {
 
@@ -61,6 +63,7 @@ final class RichModuleDemoSeeder {
         seedCounselingEdpEwsMtss(db, now);
         seedAssetsAndChromebooks(db, today, now);
         seedIntegrationsAndAuthEvents(db, now);
+        seedSpecialProgramsSuitePhase1(db, today, now);
 
         log.info("Rich demo data pack ready for District A");
     }
@@ -2182,7 +2185,523 @@ final class RichModuleDemoSeeder {
         }
     }
 
+    // ---- 12. Special Programs Suite Phase 1 (V038) --------------------------------------------------
+
+    private static void seedSpecialProgramsSuitePhase1(JdbcClient db, LocalDate today, Instant now) {
+        // 1. Singleton Michigan MARSE district settings (id = 1).
+        db.sql("""
+                        IF NOT EXISTS (SELECT 1 FROM dbo.sped_district_settings WHERE id = 1)
+                            INSERT INTO dbo.sped_district_settings (id) VALUES (1)
+                        """)
+                .update();
+        db.sql("""
+                        UPDATE s
+                           SET s.referral_response_school_days = 10,
+                               s.eval_consent_school_days = 30,
+                               s.eval_federal_calendar_days = 60,
+                               s.annual_review_warn_days = 30,
+                               s.annual_review_early_warn_days = 60,
+                               s.triennial_warn_days = 90,
+                               s.mdr_approaching_removal_days = ?,
+                               s.mdr_trigger_removal_days = ?,
+                               s.transition_min_age = 16,
+                               s.allow_portal_esignature = 1,
+                               s.medicaid_sbs_enabled = 1,
+                               s.district_medicaid_npi = COALESCE(s.district_medicaid_npi, N'1234567893'),
+                               s.district_isd_code = COALESCE(s.district_isd_code, N'82000'),
+                               s.el_program_enabled = 1,
+                               s.stability_liaison_enabled = 1,
+                               s.gifted_title_i_enabled = 1,
+                               s.updated_by_user_id = COALESCE(s.updated_by_user_id, u.id),
+                               s.updated_at = ?
+                          FROM dbo.sped_district_settings s
+                         CROSS JOIN dbo.users u
+                         WHERE s.id = 1
+                           AND u.email = N'sped@a.test'
+                           AND (s.medicaid_sbs_enabled = 0 OR s.district_medicaid_npi IS NULL)
+                        """)
+                .params(new BigDecimal("7.00"), new BigDecimal("10.00"), utc(now))
+                .update();
+
+        // 2. Enrich existing active IEP plan (dynamically looked up; A-1001 Maya Hernandez in District A).
+        record ActiveIep(long planId, long studentId, long schoolId) {}
+        ActiveIep activeIep = db.sql("""
+                        SELECT TOP (1) sp.id, sp.student_id, sp.school_id
+                        FROM dbo.support_plans sp
+                        WHERE sp.plan_type = N'iep' AND sp.status = N'active'
+                        ORDER BY sp.id ASC
+                        """)
+                .query((rs, rowNum) -> new ActiveIep(
+                        rs.getLong("id"), rs.getLong("student_id"), rs.getLong("school_id")))
+                .optional()
+                .orElse(null);
+
+        if (activeIep != null) {
+            db.sql("""
+                            UPDATE sp
+                               SET sp.school_year_id = COALESCE(sp.school_year_id, sy.id),
+                                   sp.lre_gen_ed_pct = ?,
+                                   sp.esy_required = 0,
+                                   sp.esy_rationale = N'Data across summer and winter breaks shows rapid recoupment within two weeks; Extended School Year services are not required for FAPE.',
+                                   sp.plaafp_academic = N'Maya reads literary and informational texts at Grade 11 proficiency and demonstrates strong conceptual reasoning in CTE Robotics. In multi-step algebraic problem solving, she achieves 55% accuracy without structured organizers and improves to 82% when provided worked examples and 1.5x extended time.',
+                                   sp.plaafp_functional = N'Maya navigates Alder Ridge High School and Lakeview Career Center independently, collaborates effectively in lab teams, and benefits from brief check-ins to pace multi-part projects.',
+                                   sp.plaafp_parent_input = N'Elena Hernandez reports that Maya thrives in hands-on engineering labs and requests consistent extended-time accommodations across home school and Career Center assessments.',
+                                   sp.plaafp_student_strengths = N'Strong visual-spatial design skills, reliable peer collaborator in robotics lab, self-advocates for worked examples.',
+                                   sp.special_factors_json = N'{"behaviorImpedesLearning":false,"limitedEnglishProficiency":false,"blindOrVisuallyImpaired":false,"communicationNeeds":false,"deafOrHardOfHearing":false,"assistiveTechnologyNeeded":true,"assistiveTechnologySummary":"Graphing calculator and digital step-by-step math reference sheet"}',
+                                   sp.supplementary_aids_json = N'["Worked-example math reference card","Chunked multi-step assignment checklists","Preferential seating near instructional board"]',
+                                   sp.state_assessment_pathway = N'standard_with_accomm',
+                                   sp.transition_required = 1,
+                                   sp.meeting_held_on = ?,
+                                   sp.initial_iep_date = ?,
+                                   sp.primary_program_service_code = N'190',
+                                   sp.parent_consent_status = CASE
+                                       WHEN sp.parent_consent_status = N'not_requested' THEN N'pending'
+                                       ELSE sp.parent_consent_status
+                                   END,
+                                   sp.updated_at = ?
+                              FROM dbo.support_plans sp
+                             CROSS JOIN dbo.school_years sy
+                             WHERE sp.id = ?
+                               AND sy.is_current = 1
+                               AND sp.plaafp_academic IS NULL
+                            """)
+                    .params(new BigDecimal("80.00"), Date.valueOf(YEAR_START),
+                            Date.valueOf(LocalDate.of(2023, 5, 14)), utc(now), activeIep.planId())
+                    .update();
+
+            // 2a. Two short-term goal benchmarks on the first active annual goal.
+            Long goalId = db.sql("""
+                            SELECT TOP (1) id
+                            FROM dbo.plan_goals
+                            WHERE support_plan_id = ? AND active = 1
+                            ORDER BY id ASC
+                            """)
+                    .param(activeIep.planId())
+                    .query(Long.class)
+                    .optional()
+                    .orElse(null);
+            if (goalId != null) {
+                Object[][] benchmarks = {
+                    {1, "Given a worked-example organizer, solve two-step linear equations with integer coefficients.",
+                        "80% accuracy across 3 consecutive weekly probes", LocalDate.of(2026, 11, 20), "met"},
+                    {2, "Solve multi-step linear equations with parentheses and variables on both sides using a step checklist.",
+                        "80% accuracy on 4 of 5 independent trials", LocalDate.of(2027, 2, 26), "in_progress"}
+                };
+                for (Object[] bm : benchmarks) {
+                    db.sql("""
+                                    IF NOT EXISTS (
+                                        SELECT 1 FROM dbo.plan_goal_benchmarks
+                                        WHERE plan_goal_id = ? AND sequence_number = ?
+                                    )
+                                        INSERT INTO dbo.plan_goal_benchmarks (
+                                            plan_goal_id, sequence_number, benchmark_text, target_criteria,
+                                            target_date, status, active, created_at, updated_at
+                                        )
+                                        VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?)
+                                    """)
+                            .params(goalId, bm[0],
+                                    goalId, bm[0], bm[1], bm[2],
+                                    Date.valueOf((LocalDate) bm[3]), bm[4], utc(now), utc(now))
+                            .update();
+                }
+            }
+
+            // 2b. Secondary Transition Plan (Age 16+ Michigan MARSE requirement) linked to current EDP.
+            db.sql("""
+                            IF NOT EXISTS (
+                                SELECT 1 FROM dbo.plan_transition_plans WHERE support_plan_id = ?
+                            )
+                                INSERT INTO dbo.plan_transition_plans (
+                                    support_plan_id, student_id,
+                                    postsecondary_education_goal, postsecondary_employment_goal, independent_living_goal,
+                                    transition_assessments_json, course_of_study_summary, linked_edp_id,
+                                    agency_linkages_json, agency_invite_consent_obtained,
+                                    transfer_of_rights_age17_notified, court_guardianship_on_file,
+                                    created_at, updated_at
+                                )
+                                VALUES (
+                                    ?, ?,
+                                    N'Upon graduation, Maya will enroll in a four-year engineering or robotics technology degree program with campus disability support accommodations.',
+                                    N'Upon graduation, Maya will obtain a paid summer internship or entry-level CAD/robotics technician role while pursuing postsecondary study.',
+                                    N'Maya will independently manage weekly academic deadlines, transportation schedules, and accommodation requests using a digital planner.',
+                                    N'[{"instrument":"Michigan Career Pathfinder Inventory","completedOn":"2026-09-18","summary":"Strong alignment with Mechanical Engineering and Robotics"},{"instrument":"Transition Planning Inventory (TPI-3)","completedOn":"2026-09-20","summary":"High self-advocacy and independent navigation skills"}]',
+                                    N'Grade 11: Algebra II, English 11, CTE Robotics & Automation at Lakeview Career Center; Grade 12: AP Calculus AB, Physics, Robotics Capstone.',
+                                    (SELECT TOP (1) e.id FROM dbo.student_edps e
+                                     JOIN dbo.school_years sy ON sy.id = e.school_year_id
+                                     WHERE e.student_id = ? AND sy.is_current = 1
+                                     ORDER BY e.id DESC),
+                                    N'[{"agencyName":"Michigan Rehabilitation Services (MRS)","role":"Pre-Employment Transition Services (Pre-ETS)","status":"planned_invitation"}]',
+                                    1, 0, 0, ?, ?
+                                )
+                            """)
+                    .params(activeIep.planId(), activeIep.planId(), activeIep.studentId(),
+                            activeIep.studentId(), utc(now), utc(now))
+                    .update();
+
+            // 4a. Upcoming scheduled Annual IEP Review meeting (+10 days).
+            Instant meetingStart = today.plusDays(10).atTime(10, 0).atZone(DISTRICT_ZONE).toInstant();
+            Instant meetingEnd = meetingStart.plus(60, ChronoUnit.MINUTES);
+            db.sql("""
+                            IF NOT EXISTS (
+                                SELECT 1 FROM dbo.sped_meetings
+                                WHERE student_id = ? AND support_plan_id = ? AND meeting_type = N'annual_iep'
+                            )
+                                INSERT INTO dbo.sped_meetings (
+                                    student_id, school_id, support_plan_id, meeting_type, status,
+                                    scheduled_start_utc, scheduled_end_utc, location_or_mode,
+                                    invitation_sent_at, invitation_attempt_count, facilitator_user_id,
+                                    minutes_summary, created_at, updated_at
+                                )
+                                SELECT ?, ?, ?, N'annual_iep', N'scheduled',
+                                       ?, ?, N'Alder Ridge High School Conference Room B & Video Link',
+                                       ?, 1, sped.id,
+                                       N'Annual IEP review covering Algebra II goal benchmarks, secondary transition EDP alignment, and assessment accommodations.',
+                                       ?, ?
+                                FROM dbo.users sped
+                                WHERE sped.email = N'sped@a.test'
+                            """)
+                    .params(activeIep.studentId(), activeIep.planId(),
+                            activeIep.studentId(), activeIep.schoolId(), activeIep.planId(),
+                            utc(meetingStart), utc(meetingEnd), utc(now.minus(3, ChronoUnit.DAYS)),
+                            utc(now.minus(3, ChronoUnit.DAYS)), utc(now))
+                    .update();
+
+            // 4b. Finalized immutable 7-element Prior Written Notice (PWN) delivered to portal (IF NOT EXISTS guarded against THROW 51022).
+            Instant pwnFinalizedAt = now.minus(5, ChronoUnit.DAYS);
+            String pwnAction = "Continue Maya Hernandez's Individualized Education Program (IEP) with 150 minutes/week of mathematics specially designed instruction and 1.5x extended time accommodations across home and Career Center assessments.";
+            String pwnWhy = "Current Algebra II progress monitoring shows Maya meets grade-level standards when provided worked-example organizers and extended testing time while building multi-step equation independence.";
+            String pwnBasis = "Q1 Algebra II assessments, weekly mathematics goal probes, teacher input, CTE Robotics performance review, and parent input from Elena Hernandez.";
+            String pwnOptions = "General education without specialized math support was rejected because untimed independent accuracy remained at 55%; full-time resource placement was rejected as overly restrictive given 80% general education success.";
+            String pwnFactors = "Secondary transition alignment with Grade 11 Michigan EDP and shared-time CTE lab scheduling at Lakeview Career Center.";
+            String pwnSafeguards = "Parents of a student with a disability have protections under the IDEA Procedural Safeguards Notice (34 CFR 300.504). A copy was delivered via the Family Portal and is available upon request in your preferred language.";
+            String pwnContacts = "District A Special Programs Department (734-555-0180); Michigan Alliance for Families (800-552-4821); Michigan Department of Education Special Education Information Line (888-320-8384).";
+            String pwnSnapshotJson = "{\"studentId\":" + activeIep.studentId()
+                    + ",\"schoolId\":" + activeIep.schoolId()
+                    + ",\"noticeActionCategory\":\"annual_iep_revision\""
+                    + ",\"languageCode\":\"en\""
+                    + ",\"actionProposedOrRefused\":\"" + escapeJson(pwnAction) + "\""
+                    + ",\"explanationWhy\":\"" + escapeJson(pwnWhy) + "\""
+                    + ",\"evaluationBasis\":\"" + escapeJson(pwnBasis) + "\""
+                    + ",\"otherOptionsConsidered\":\"" + escapeJson(pwnOptions) + "\""
+                    + ",\"otherRelevantFactors\":\"" + escapeJson(pwnFactors) + "\""
+                    + ",\"safeguardsStatement\":\"" + escapeJson(pwnSafeguards) + "\""
+                    + ",\"parentAssistanceContacts\":\"" + escapeJson(pwnContacts) + "\""
+                    + ",\"finalizedAtUtc\":\"" + pwnFinalizedAt + "\"}";
+            String pwnSha256 = sha256Hex(pwnSnapshotJson);
+
+            db.sql("""
+                            IF NOT EXISTS (
+                                SELECT 1 FROM dbo.sped_prior_written_notices
+                                WHERE student_id = ? AND notice_action_category = N'annual_iep_revision' AND status = N'finalized'
+                            )
+                                INSERT INTO dbo.sped_prior_written_notices (
+                                    student_id, school_id, support_plan_id, notice_action_category, status, language_code,
+                                    action_proposed_or_refused, explanation_why, evaluation_basis,
+                                    other_options_considered, other_relevant_factors, safeguards_statement,
+                                    parent_assistance_contacts, finalized_snapshot_json, snapshot_sha256_hex,
+                                    finalized_by_user_id, finalized_at, delivered_to_portal_at, delivery_method,
+                                    created_by_user_id, created_at, updated_at
+                                )
+                                SELECT ?, ?, ?, N'annual_iep_revision', N'finalized', N'en',
+                                       ?, ?, ?, ?, ?, ?, ?, ?, ?,
+                                       sped.id, ?, ?, N'portal', sped.id, ?, ?
+                                FROM dbo.users sped
+                                WHERE sped.email = N'sped@a.test'
+                            """)
+                    .params(activeIep.studentId(),
+                            activeIep.studentId(), activeIep.schoolId(), activeIep.planId(),
+                            pwnAction, pwnWhy, pwnBasis, pwnOptions, pwnFactors, pwnSafeguards, pwnContacts,
+                            pwnSnapshotJson, pwnSha256,
+                            utc(pwnFinalizedAt), utc(pwnFinalizedAt), utc(pwnFinalizedAt), utc(pwnFinalizedAt))
+                    .update();
+
+            // 4c. Procedural Safeguards portal delivery log.
+            db.sql("""
+                            IF NOT EXISTS (
+                                SELECT 1 FROM dbo.sped_procedural_safeguards_logs
+                                WHERE student_id = ? AND trigger_event = N'annual_notice' AND delivery_method = N'portal'
+                            )
+                                INSERT INTO dbo.sped_procedural_safeguards_logs (
+                                    student_id, school_id, trigger_event, delivery_method, language_code,
+                                    delivered_on, guardian_id, linked_pwn_id, recorded_by_user_id, created_at
+                                )
+                                SELECT ?, ?, N'annual_notice', N'portal', N'en', ?,
+                                       (SELECT TOP (1) g.id FROM dbo.guardians g
+                                        JOIN dbo.users gu ON gu.id = g.user_id
+                                        WHERE gu.email = N'parent.a@a.test' ORDER BY g.id ASC),
+                                       (SELECT TOP (1) p.id FROM dbo.sped_prior_written_notices p
+                                        WHERE p.student_id = ? AND p.notice_action_category = N'annual_iep_revision'
+                                          AND p.status = N'finalized' ORDER BY p.id DESC),
+                                       sped.id, ?
+                                FROM dbo.users sped
+                                WHERE sped.email = N'sped@a.test'
+                            """)
+                    .params(activeIep.studentId(), activeIep.studentId(), activeIep.schoolId(),
+                            Date.valueOf(today.minusDays(5)), activeIep.studentId(), utc(pwnFinalizedAt))
+                    .update();
+
+            // 4d. Append-only portal e-signature receipt for safeguards (leaving active IEP consent_status = pending for live signing).
+            Instant consentSignedAt = now.minus(4, ChronoUnit.DAYS);
+            String safeguardsDocText = "IDEA Procedural Safeguards Notice (Michigan MARSE Edition) acknowledged for student A-1001.";
+            String consentDocSha = sha256Hex(safeguardsDocText);
+            String consentReceiptSha = sha256Hex(activeIep.studentId()
+                    + "|safeguards_receipt|acknowledged|guardian|Elena Hernandez|"
+                    + consentDocSha + "|" + consentSignedAt);
+            db.sql("""
+                            IF NOT EXISTS (
+                                SELECT 1 FROM dbo.sped_consent_signatures
+                                WHERE student_id = ? AND consent_purpose = N'safeguards_receipt'
+                            )
+                                INSERT INTO dbo.sped_consent_signatures (
+                                    student_id, school_id, consent_purpose, support_plan_id, pwn_id,
+                                    decision, capture_channel, signer_role, signer_user_id, signer_guardian_id,
+                                    typed_signature_name, age18_rights_transferred, language_code,
+                                    document_sha256_hex, receipt_sha256_hex, client_ip,
+                                    recorded_by_user_id, signed_at
+                                )
+                                SELECT ?, ?, N'safeguards_receipt', ?,
+                                       (SELECT TOP (1) p.id FROM dbo.sped_prior_written_notices p
+                                        WHERE p.student_id = ? AND p.notice_action_category = N'annual_iep_revision'
+                                          AND p.status = N'finalized' ORDER BY p.id DESC),
+                                       N'acknowledged', N'portal_esign', N'guardian', pu.id, g.id,
+                                       N'Elena Hernandez', 0, N'en', ?, ?, N'127.0.0.1', pu.id, ?
+                                FROM dbo.users pu
+                                JOIN dbo.guardians g ON g.user_id = pu.id
+                                WHERE pu.email = N'parent.a@a.test'
+                            """)
+                    .params(activeIep.studentId(), activeIep.studentId(), activeIep.schoolId(),
+                            activeIep.planId(), activeIep.studentId(),
+                            consentDocSha, consentReceiptSha, utc(consentSignedAt))
+                    .update();
+
+            // 5a. Active FBA/BIP behavior plan with Tier-1 classroom cues.
+            db.sql("""
+                            IF NOT EXISTS (
+                                SELECT 1 FROM dbo.sped_behavior_plans
+                                WHERE support_plan_id = ? AND plan_kind = N'fba_bip'
+                            )
+                                INSERT INTO dbo.sped_behavior_plans (
+                                    support_plan_id, student_id, plan_kind, status, effective_on, review_due_on,
+                                    target_behaviors_json, hypothesized_function, prevention_strategies,
+                                    replacement_behaviors, response_consequences, crisis_safety_protocol,
+                                    applies_to_host_schools, authored_by_user_id, created_at, updated_at
+                                )
+                                SELECT ?, ?, N'fba_bip', N'active', ?, ?,
+                                       N'[{"behavior":"Task-avoidant verbal frustration during timed multi-step math tasks","frequencyBaseline":"2-3 episodes per week","intensity":"moderate"}]',
+                                       N'Escape from timed multi-step algebraic tasks when initial problem setup feels unclear.',
+                                       N'Tier-1 classroom cues: quietly preview multi-step rubric before independent work, place worked-example reference card on desk, and offer a discreet 2-minute reset pass.',
+                                       N'Student uses a nonverbal help signal or requests a worked-example starter step before pausing independent work.',
+                                       N'Acknowledge request neutrally, point to first worked step, and reinforce independent continuation within 60 seconds.',
+                                       N'If escalation persists beyond 5 minutes, escort calmly to counseling check-in room for restorative decompression; no seclusion or restraint.',
+                                       1, sped.id, ?, ?
+                                FROM dbo.users sped
+                                WHERE sped.email = N'sped@a.test'
+                            """)
+                    .params(activeIep.planId(), activeIep.planId(), activeIep.studentId(),
+                            Date.valueOf(YEAR_START), Date.valueOf(LocalDate.of(2027, 5, 14)),
+                            utc(now.minus(10, ChronoUnit.DAYS)), utc(now))
+                    .update();
+
+            // 5b. Open IDEA 10-day MDR review (cumulative_removal_days = 10.00, mdr_due_on = today + 7 days).
+            db.sql("""
+                            IF NOT EXISTS (
+                                SELECT 1 FROM dbo.sped_mdr_reviews
+                                WHERE student_id = ? AND trigger_basis = N'cumulative_10_days'
+                            )
+                                INSERT INTO dbo.sped_mdr_reviews (
+                                    student_id, school_id, school_year_id, support_plan_id, trigger_basis,
+                                    cumulative_removal_days, removal_decision_on, mdr_due_on, status,
+                                    linked_behavior_plan_id, parent_safeguards_provided_on, lead_user_id,
+                                    created_at, updated_at
+                                )
+                                SELECT ?, ?, sy.id, ?, N'cumulative_10_days',
+                                       ?, ?, ?, N'open',
+                                       (SELECT TOP (1) bp.id FROM dbo.sped_behavior_plans bp
+                                        WHERE bp.support_plan_id = ? AND bp.plan_kind = N'fba_bip'
+                                        ORDER BY bp.id DESC),
+                                       ?, sped.id, ?, ?
+                                FROM dbo.school_years sy
+                                JOIN dbo.users sped ON sped.email = N'sped@a.test'
+                                WHERE sy.is_current = 1
+                            """)
+                    .params(activeIep.studentId(), activeIep.studentId(), activeIep.schoolId(),
+                            activeIep.planId(), new BigDecimal("10.00"),
+                            Date.valueOf(today.minusDays(3)), Date.valueOf(today.plusDays(7)),
+                            activeIep.planId(), Date.valueOf(today.minusDays(3)),
+                            utc(now.minus(3, ChronoUnit.DAYS)), utc(now))
+                    .update();
+        }
+
+        // 3. Child Find referral, active evaluation with live MARSE 30-school-day clock, MET assessments & draft PWN for A-1002.
+        LocalDate referralReceivedOn = today.minusDays(22);
+        LocalDate referralResponseDueOn = addWeekdays(referralReceivedOn, 10);
+        LocalDate referralRespondedOn = today.minusDays(14);
+        if (referralRespondedOn.isBefore(referralReceivedOn)) {
+            referralRespondedOn = referralReceivedOn;
+        }
+        db.sql("""
+                        IF NOT EXISTS (
+                            SELECT 1 FROM dbo.sped_referrals r
+                            JOIN dbo.students st ON st.id = r.student_id
+                            JOIN dbo.school_years sy ON sy.id = r.school_year_id
+                            WHERE st.sis_id = N'A-1002' AND sy.is_current = 1 AND r.referral_track = N'idea_initial'
+                        )
+                            INSERT INTO dbo.sped_referrals (
+                                student_id, school_id, school_year_id, referral_track, referral_source,
+                                received_on, response_due_on, responded_on, status, reason_summary,
+                                mtss_evidence_json, assigned_user_id, created_by_user_id, created_at, updated_at
+                            )
+                            SELECT st.id, st.school_id, sy.id, N'idea_initial', N'teacher_staff',
+                                   ?, ?, ?, N'evaluating',
+                                   N'Persistent Algebra II and English comprehension difficulties despite Tier-2 academic supports; multidisciplinary Child Find evaluation initiated.',
+                                   N'{"ewsRiskTier":"high_risk","failingCourses":2,"priorInterventions":["After-school math lab 3x/week","Guided reading graphic organizers"]}',
+                                   sped.id, couns.id, ?, ?
+                            FROM dbo.students st
+                            CROSS JOIN dbo.school_years sy
+                            JOIN dbo.users sped ON sped.email = N'sped@a.test'
+                            JOIN dbo.users couns ON couns.email = N'counselor@a.test'
+                            WHERE st.sis_id = N'A-1002' AND sy.is_current = 1
+                        """)
+                .params(Date.valueOf(referralReceivedOn), Date.valueOf(referralResponseDueOn),
+                        Date.valueOf(referralRespondedOn), utc(now.minus(22, ChronoUnit.DAYS)), utc(now))
+                .update();
+
+        LocalDate reedCompletedOn = today.minusDays(15);
+        LocalDate consentRequestedOn = today.minusDays(14);
+        LocalDate consentReceivedOn = today.minusDays(12);
+        LocalDate evalStatutoryDueOn = addWeekdays(today, 18);
+
+        db.sql("""
+                        IF NOT EXISTS (
+                            SELECT 1 FROM dbo.sped_evaluations e
+                            JOIN dbo.students st ON st.id = e.student_id
+                            JOIN dbo.school_years sy ON sy.id = e.school_year_id
+                            WHERE st.sis_id = N'A-1002' AND sy.is_current = 1 AND e.evaluation_type = N'initial_iep'
+                        )
+                            INSERT INTO dbo.sped_evaluations (
+                                student_id, school_id, school_year_id, referral_id, evaluation_type, status,
+                                reed_completed_on, additional_data_needed, reed_summary_json,
+                                consent_requested_on, parent_consent_received_on, clock_basis, statutory_due_on,
+                                lead_evaluator_user_id, created_at, updated_at
+                            )
+                            SELECT st.id, st.school_id, sy.id, r.id, N'initial_iep', N'assessing',
+                                   ?, 1,
+                                   N'{"domainsRequested":["academic","speech_language"],"teamNotes":"REED team reviewed EWS grades, attendance, and teacher work samples; additional academic and language assessments needed."}',
+                                   ?, ?, N'mi_30_school_days', ?,
+                                   sped.id, ?, ?
+                            FROM dbo.students st
+                            CROSS JOIN dbo.school_years sy
+                            JOIN dbo.sped_referrals r ON r.student_id = st.id AND r.school_year_id = sy.id AND r.referral_track = N'idea_initial'
+                            JOIN dbo.users sped ON sped.email = N'sped@a.test'
+                            WHERE st.sis_id = N'A-1002' AND sy.is_current = 1
+                        """)
+                .params(Date.valueOf(reedCompletedOn), Date.valueOf(consentRequestedOn),
+                        Date.valueOf(consentReceivedOn), Date.valueOf(evalStatutoryDueOn),
+                        utc(now.minus(15, ChronoUnit.DAYS)), utc(now))
+                .update();
+
+        // 3a. Two non-sealed MET assessments (1 completed WJ-IV academic, 1 assigned CELF-5 speech/language).
+        db.sql("""
+                        IF NOT EXISTS (
+                            SELECT 1 FROM dbo.sped_evaluation_assessments a
+                            JOIN dbo.sped_evaluations e ON e.id = a.evaluation_id
+                            JOIN dbo.students st ON st.id = e.student_id
+                            WHERE st.sis_id = N'A-1002' AND e.evaluation_type = N'initial_iep' AND a.domain = N'academic'
+                        )
+                            INSERT INTO dbo.sped_evaluation_assessments (
+                                evaluation_id, student_id, domain, instrument_name, evaluator_user_id,
+                                evaluator_name, administered_on, status, is_tier3_sealed, educational_summary,
+                                created_at, updated_at
+                            )
+                            SELECT e.id, st.id, N'academic',
+                                   N'Woodcock-Johnson IV Tests of Achievement (WJ-IV ACH)',
+                                   sped.id, sped.display_name, ?, N'completed', 0,
+                                   N'Broad Reading standard score 84 (Low Average) and Math Calculation 79 (Low); stronger accuracy on untimed structured responses.',
+                                   ?, ?
+                            FROM dbo.sped_evaluations e
+                            JOIN dbo.students st ON st.id = e.student_id
+                            JOIN dbo.users sped ON sped.email = N'sped@a.test'
+                            WHERE st.sis_id = N'A-1002' AND e.evaluation_type = N'initial_iep'
+                        """)
+                .params(Date.valueOf(today.minusDays(5)), utc(now.minus(5, ChronoUnit.DAYS)), utc(now))
+                .update();
+
+        db.sql("""
+                        IF NOT EXISTS (
+                            SELECT 1 FROM dbo.sped_evaluation_assessments a
+                            JOIN dbo.sped_evaluations e ON e.id = a.evaluation_id
+                            JOIN dbo.students st ON st.id = e.student_id
+                            WHERE st.sis_id = N'A-1002' AND e.evaluation_type = N'initial_iep' AND a.domain = N'speech_language'
+                        )
+                            INSERT INTO dbo.sped_evaluation_assessments (
+                                evaluation_id, student_id, domain, instrument_name, evaluator_user_id,
+                                evaluator_name, status, is_tier3_sealed, educational_summary,
+                                created_at, updated_at
+                            )
+                            SELECT e.id, st.id, N'speech_language',
+                                   N'Clinical Evaluation of Language Fundamentals, Fifth Edition (CELF-5)',
+                                   sped.id, sped.display_name, N'assigned', 0,
+                                   N'Scheduled for receptive and expressive language battery following classroom observation.',
+                                   ?, ?
+                            FROM dbo.sped_evaluations e
+                            JOIN dbo.students st ON st.id = e.student_id
+                            JOIN dbo.users sped ON sped.email = N'sped@a.test'
+                            WHERE st.sis_id = N'A-1002' AND e.evaluation_type = N'initial_iep'
+                        """)
+                .params(utc(now.minus(4, ChronoUnit.DAYS)), utc(now))
+                .update();
+
+        // 4e. Draft 7-element PWN for A-1002 initial evaluation so admins can test live finalization.
+        db.sql("""
+                        IF NOT EXISTS (
+                            SELECT 1 FROM dbo.sped_prior_written_notices p
+                            JOIN dbo.students st ON st.id = p.student_id
+                            WHERE st.sis_id = N'A-1002' AND p.notice_action_category = N'initial_evaluation'
+                        )
+                            INSERT INTO dbo.sped_prior_written_notices (
+                                student_id, school_id, referral_id, evaluation_id, notice_action_category,
+                                status, language_code,
+                                action_proposed_or_refused, explanation_why, evaluation_basis,
+                                other_options_considered, other_relevant_factors, safeguards_statement,
+                                parent_assistance_contacts, created_by_user_id, created_at, updated_at
+                            )
+                            SELECT st.id, st.school_id, e.referral_id, e.id, N'initial_evaluation',
+                                   N'draft', N'en',
+                                   N'Propose conducting a full initial multidisciplinary evaluation in academic achievement and speech/language domains under Michigan MARSE timelines.',
+                                   N'Classroom work samples and Early Warning System data indicate persistent instructional barriers despite Tier-2 academic intervention.',
+                                   N'Review of Existing Evaluation Data (REED), Q1 course grades, attendance profile, and teacher intervention logs.',
+                                   N'Continuing Tier-2 general education interventions alone without formal evaluation was rejected due to limited response across eight weeks.',
+                                   N'Evaluation will be completed within 30 school days of written parental consent receipt.',
+                                   N'Parents of a student with a suspected disability have protections under the IDEA Procedural Safeguards Notice (34 CFR 300.504).',
+                                   N'District A Special Programs Department (734-555-0180); Michigan Alliance for Families (800-552-4821); Michigan Department of Education Special Education Information Line (888-320-8384).',
+                                   sped.id, ?, ?
+                            FROM dbo.sped_evaluations e
+                            JOIN dbo.students st ON st.id = e.student_id
+                            JOIN dbo.users sped ON sped.email = N'sped@a.test'
+                            WHERE st.sis_id = N'A-1002' AND e.evaluation_type = N'initial_iep'
+                        """)
+                .params(utc(now.minus(2, ChronoUnit.DAYS)), utc(now))
+                .update();
+    }
+
     // ---- Helpers ------------------------------------------------------------------------------------
+
+    private static LocalDate addWeekdays(LocalDate start, int businessDays) {
+        LocalDate cursor = start;
+        int remaining = Math.max(0, businessDays);
+        while (remaining > 0) {
+            cursor = cursor.plusDays(1);
+            DayOfWeek dow = cursor.getDayOfWeek();
+            if (dow != DayOfWeek.SATURDAY && dow != DayOfWeek.SUNDAY) {
+                remaining--;
+            }
+        }
+        return cursor;
+    }
+
+    private static String escapeJson(String value) {
+        return value.replace("\\", "\\\\").replace("\"", "\\\"");
+    }
 
     private static LocalDateTime utc(Instant instant) {
         return LocalDateTime.ofInstant(instant, ZoneOffset.UTC);

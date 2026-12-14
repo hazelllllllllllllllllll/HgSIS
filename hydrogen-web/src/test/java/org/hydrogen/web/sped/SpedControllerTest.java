@@ -368,7 +368,7 @@ class SpedControllerTest {
         try (Stream<Path> walk = Files.walk(spedTemplates)) {
             files = walk.filter(Files::isRegularFile).filter(p -> p.toString().endsWith(".jte")).toList();
         }
-        assertThat(files).hasSize(3);
+        assertThat(files).hasSizeGreaterThanOrEqualTo(3);
         List<String> hits = new ArrayList<>();
         for (Path file : files) {
             String content = Files.readString(file);

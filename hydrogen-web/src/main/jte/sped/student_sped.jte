@@ -1,12 +1,39 @@
+@import java.util.List
+@import java.util.Map
 @import org.hydrogen.domain.enrollment.Student
+@import org.hydrogen.domain.sped.SpecialProgramsModels.ConsentSignature
+@import org.hydrogen.domain.sped.SpecialProgramsModels.PlanGoalBenchmark
+@import org.hydrogen.domain.sped.SpecialProgramsModels.PlanTransitionPlan
+@import org.hydrogen.domain.sped.SpecialProgramsModels.PriorWrittenNotice
+@import org.hydrogen.domain.sped.SpecialProgramsModels.ProceduralSafeguardsLog
+@import org.hydrogen.domain.sped.SpecialProgramsModels.SpedBehaviorPlan
+@import org.hydrogen.domain.sped.SpecialProgramsModels.SpedEvaluation
+@import org.hydrogen.domain.sped.SpecialProgramsModels.SpedMeeting
+@import org.hydrogen.domain.sped.SpecialProgramsModels.SupportPlanSections
 @import org.hydrogen.domain.sped.SpedAccessTier
 @import org.hydrogen.domain.sped.StudentSpedWorkspace
+@import org.hydrogen.spi.sped.SpecialProgramsCompliancePack.DisabilityCategorySpec
+@import org.hydrogen.spi.sped.SpecialProgramsCompliancePack.LreSettingSpec
 @param String districtName
 @param boolean privacyBlurred
 @param String currentPath
 @param Student student
 @param StudentSpedWorkspace workspace
 @param String notice
+@param SupportPlanSections planSections = null
+@param Map<Long, List<PlanGoalBenchmark>> goalBenchmarks = Map.of()
+@param PlanTransitionPlan transitionPlan = null
+@param List<SpedMeeting> meetings = List.of()
+@param List<PriorWrittenNotice> pwns = List.of()
+@param List<ProceduralSafeguardsLog> safeguards = List.of()
+@param List<ConsentSignature> consents = List.of()
+@param List<SpedBehaviorPlan> behaviorPlans = List.of()
+@param List<SpedEvaluation> evaluations = List.of()
+@param boolean canManageNotices = false
+@param boolean canManageMdr = false
+@param boolean canManageEvaluations = false
+@param List<DisabilityCategorySpec> disabilityCategories = List.of()
+@param List<LreSettingSpec> lreSettings = List.of()
 !{var access = workspace.access();}
 !{var tier = access.tier();}
 !{var selectedPlan = workspace.selectedPlan();}
@@ -20,10 +47,9 @@
     }
 }}
 !{final int sharedCount = sharedByCategory.values().stream().mapToInt(java.util.List::size).sum();}
-<%-- A student's plans, the third page of the record after the header and pivots. The tier is separated three ways:
-     position (most shared at the left), a labelled kicker with a "Seen by" sentence, and the surface. A person who lacks
-     a tier gets no empty column: the Tier 1 view is the Accommodations card at full width and nothing else, and Tiers 2
-     and 3 are not in its HTML at all. Tier 3 content is never in this page; its Open button goes to the notes page. --%>
+<%-- Strict 3-tier student Special Education workspace. Tier 1 teachers see ONLY the Accommodations card and zero
+     Tier 2/3 DOM elements. Tier 2+ sees full structured IEP/504 sections, benchmarks, transition, meetings,
+     7-element PWNs, safeguards, consents, FBA/BIP, and linked evaluations. Tier 3A sees the locked teal card. --%>
 @template.layout.b3c_shell(
     pageTitle = tier == SpedAccessTier.ACCOMMODATIONS_ONLY ? "Accommodations" : "IEP & 504 Plan",
     districtName = districtName,
@@ -129,6 +155,9 @@
                     <p class="tier-planbar">
                         <span><strong>${selectedPlan.planTypeLabel()}</strong> · Plan <span class="b3c-num">#${selectedPlan.id()}</span></span>
                         <span class="b3c-chip${selectedPlan.isActive() ? " b3c-chip--ok" : " b3c-chip--warn"}">@template.layout.icon(name = selectedPlan.isActive() ? "check" : "schedule")${selectedPlan.statusLabel()}</span>
+                        @if (planSections != null)
+                            <span class="b3c-chip">Consent: ${planSections.parentConsentStatus()}</span>
+                        @endif
                         <span class="tier-planbar__spacer"></span>
                         <span class="b3c-quiet">You see @if (tier.canViewClinicalNotes())all three tiers@else Tiers 1 and 2@endif of this plan.</span>
                     </p>
@@ -189,6 +218,12 @@
                                         <span data-pii-blur>${selectedPlan.primaryDisabilityCode() != null ? selectedPlan.primaryDisabilityCode() : "Not on file"}</span>
                                         <span class="b3c-quiet">· LRE <span data-pii-blur>${selectedPlan.lreCode() != null ? selectedPlan.lreCode() : "Not on file"}</span></span>
                                     </dd>
+                                    @if (planSections != null)
+                                        <dt>Gen ed %</dt>
+                                        <dd class="b3c-num">${planSections.lreGenEdPct() != null ? planSections.lreGenEdPct().toPlainString() + "%" : "Not on file"}</dd>
+                                        <dt>ESY / Transport</dt>
+                                        <dd>${planSections.esyRequired() ? "ESY required" : "ESY not required"} · ${planSections.specializedTransportationRequired() ? "Specialized transport" : "Standard transport"}</dd>
+                                    @endif
                                 </dl>
 
                                 @if (!homeOnly.isEmpty())
@@ -215,9 +250,23 @@
                                     <p class="tier-empty">No measurable annual goals recorded on this plan yet.</p>
                                 @else
                                     @for (var g : workspace.goals())
+                                        !{var benches = goalBenchmarks.getOrDefault(g.id(), List.of());}
                                         <div class="tier-goal">
-                                            <div class="tier-goal__top"><span><strong>${g.domain()}</strong> · ${g.goalText()}</span><span>${g.progressStatus() != null ? g.progressStatus() : "In progress"}</span></div>
-                                            <p class="tier-goal__meta">Baseline ${g.baseline() != null ? g.baseline() : "—"} · Target ${g.targetCriteria() != null ? g.targetCriteria() : "—"}@if (g.targetDate() != null) · by <span class="b3c-num">${g.targetDate().toString()}</span>@endif</p>
+                                            <div class="tier-goal__top">
+                                                <span><strong>${g.domain()}</strong> · <span data-pii-blur>${g.goalText()}</span></span>
+                                                <span>${g.progressStatus() != null ? g.progressStatus() : "In progress"}</span>
+                                            </div>
+                                            <p class="tier-goal__meta">Baseline <span data-pii-blur>${g.baseline() != null ? g.baseline() : "—"}</span> · Target <span data-pii-blur>${g.targetCriteria() != null ? g.targetCriteria() : "—"}</span>@if (g.targetDate() != null) · by <span class="b3c-num">${g.targetDate().toString()}</span>@endif</p>
+                                            @if (!benches.isEmpty())
+                                                <ul class="sped-checklist">
+                                                    @for (var b : benches)
+                                                        <li>
+                                                            <span><b class="b3c-num">#${b.sequenceNumber()}</b> <span data-pii-blur>${b.benchmarkText()}</span></span>
+                                                            <span class="b3c-chip">${b.status()}@if (b.targetDate() != null) · <span class="b3c-num">${b.targetDate().toString()}</span>@endif</span>
+                                                        </li>
+                                                    @endfor
+                                                </ul>
+                                            @endif
                                         </div>
                                     @endfor
                                 @endif
@@ -260,6 +309,139 @@
                         @endif
                     </div>
 
+                    @if (planSections != null)
+                        <section class="b3c-box" aria-labelledby="plaafp-sections-title">
+                            <div class="b3c-box__head">
+                                <h2 class="b3c-box__title" id="plaafp-sections-title">Structured IEP / 504 sections, PLAAFP, LRE, ESY &amp; transition</h2>
+                                <span class="b3c-box__meta">Tier 2 structured document</span>
+                            </div>
+                            <dl class="sped-dl">
+                                <div>
+                                    <dt>Academic PLAAFP</dt>
+                                    <dd data-pii-blur>${planSections.plaafpAcademic() != null ? planSections.plaafpAcademic() : "Not on file"}</dd>
+                                </div>
+                                <div>
+                                    <dt>Functional PLAAFP</dt>
+                                    <dd data-pii-blur>${planSections.plaafpFunctional() != null ? planSections.plaafpFunctional() : "Not on file"}</dd>
+                                </div>
+                                <div>
+                                    <dt>Student strengths</dt>
+                                    <dd data-pii-blur>${planSections.plaafpStudentStrengths() != null ? planSections.plaafpStudentStrengths() : "Not on file"}</dd>
+                                </div>
+                                <div>
+                                    <dt>Parent input</dt>
+                                    <dd data-pii-blur>${planSections.plaafpParentInput() != null ? planSections.plaafpParentInput() : "Not on file"}</dd>
+                                </div>
+                                <div>
+                                    <dt>State assessment pathway</dt>
+                                    <dd>${planSections.stateAssessmentPathway() != null ? planSections.stateAssessmentPathway() : "Not on file"}</dd>
+                                </div>
+                                <div>
+                                    <dt>ESY rationale</dt>
+                                    <dd data-pii-blur>${planSections.esyRationale() != null ? planSections.esyRationale() : "Not on file"}</dd>
+                                </div>
+                                @if (transitionPlan != null)
+                                    <div>
+                                        <dt>Postsecondary education goal</dt>
+                                        <dd data-pii-blur>${transitionPlan.postsecondaryEducationGoal() != null ? transitionPlan.postsecondaryEducationGoal() : "Not on file"}</dd>
+                                    </div>
+                                    <div>
+                                        <dt>Postsecondary employment goal</dt>
+                                        <dd data-pii-blur>${transitionPlan.postsecondaryEmploymentGoal() != null ? transitionPlan.postsecondaryEmploymentGoal() : "Not on file"}</dd>
+                                    </div>
+                                    <div>
+                                        <dt>Transfer of rights notified</dt>
+                                        <dd class="b3c-num">${transitionPlan.transferOfRightsNotifiedOn() != null ? transitionPlan.transferOfRightsNotifiedOn().toString() : "Not on file"}</dd>
+                                    </div>
+                                @endif
+                            </dl>
+
+                            @if (access.canManagePlanType(selectedPlan.planType()))
+                                <form method="post" action="/students/${student.id()}/sped/plans/${selectedPlan.id()}/sections" class="sped-form-grid">
+                                    @template.layout.csrf()
+                                    <input type="hidden" name="esyRequiredPresent" value="1">
+                                    <input type="hidden" name="specializedTransportationPresent" value="1">
+                                    <input type="hidden" name="transitionRequiredPresent" value="1">
+                                    <div class="app-field">
+                                        <label class="app-field__label" for="sec-primary-dis">Primary disability code</label>
+                                        <input id="sec-primary-dis" class="app-field__input" type="text" name="primaryDisabilityCode" maxlength="20" value="${planSections.primaryDisabilityCode() != null ? planSections.primaryDisabilityCode() : ""}">
+                                    </div>
+                                    <div class="app-field">
+                                        <label class="app-field__label" for="sec-lre-code">LRE code</label>
+                                        <input id="sec-lre-code" class="app-field__input" type="text" name="lreCode" maxlength="20" value="${planSections.lreCode() != null ? planSections.lreCode() : ""}">
+                                    </div>
+                                    <div class="app-field">
+                                        <label class="app-field__label" for="sec-lre-pct">General education %</label>
+                                        <input id="sec-lre-pct" class="app-field__input b3c-num" type="number" step="0.01" min="0" max="100" name="lreGenEdPct" value="${planSections.lreGenEdPct() != null ? planSections.lreGenEdPct().toPlainString() : ""}">
+                                    </div>
+                                    <div class="app-field">
+                                        <label class="app-field__label" for="sec-assess-path">State assessment pathway</label>
+                                        <select id="sec-assess-path" class="app-field__select" name="stateAssessmentPathway">
+                                            <option value="">Not specified</option>
+                                            <option value="standard_without_accomm" selected="${"standard_without_accomm".equals(planSections.stateAssessmentPathway())}">Standard without accommodations</option>
+                                            <option value="standard_with_accomm" selected="${"standard_with_accomm".equals(planSections.stateAssessmentPathway())}">Standard with accommodations</option>
+                                            <option value="mi_access_functional" selected="${"mi_access_functional".equals(planSections.stateAssessmentPathway())}">MI-Access Functional</option>
+                                            <option value="mi_access_supported" selected="${"mi_access_supported".equals(planSections.stateAssessmentPathway())}">MI-Access Supported</option>
+                                            <option value="mi_access_participation" selected="${"mi_access_participation".equals(planSections.stateAssessmentPathway())}">MI-Access Participation</option>
+                                            <option value="exempt_not_tested_grade" selected="${"exempt_not_tested_grade".equals(planSections.stateAssessmentPathway())}">Exempt (non-tested grade)</option>
+                                        </select>
+                                    </div>
+                                    <div class="app-field sped-form-grid__full">
+                                        <label class="app-field__label" for="sec-plaafp-acad">Academic PLAAFP</label>
+                                        <textarea id="sec-plaafp-acad" class="app-field__input app-field__input--multiline" name="plaafpAcademic" rows="2">${planSections.plaafpAcademic() != null ? planSections.plaafpAcademic() : ""}</textarea>
+                                    </div>
+                                    <div class="app-field sped-form-grid__full">
+                                        <label class="app-field__label" for="sec-plaafp-func">Functional PLAAFP</label>
+                                        <textarea id="sec-plaafp-func" class="app-field__input app-field__input--multiline" name="plaafpFunctional" rows="2">${planSections.plaafpFunctional() != null ? planSections.plaafpFunctional() : ""}</textarea>
+                                    </div>
+                                    <div class="app-field">
+                                        <label class="app-field__label" for="sec-plaafp-strengths">Student strengths</label>
+                                        <textarea id="sec-plaafp-strengths" class="app-field__input app-field__input--multiline" name="plaafpStudentStrengths" rows="2">${planSections.plaafpStudentStrengths() != null ? planSections.plaafpStudentStrengths() : ""}</textarea>
+                                    </div>
+                                    <div class="app-field">
+                                        <label class="app-field__label" for="sec-plaafp-parent">Parent input</label>
+                                        <textarea id="sec-plaafp-parent" class="app-field__input app-field__input--multiline" name="plaafpParentInput" rows="2">${planSections.plaafpParentInput() != null ? planSections.plaafpParentInput() : ""}</textarea>
+                                    </div>
+                                    <div class="app-field">
+                                        <label class="app-field__label" for="sec-special-factors">Special factors JSON</label>
+                                        <input id="sec-special-factors" class="app-field__input" type="text" name="specialFactorsJson" value="${planSections.specialFactorsJson() != null ? planSections.specialFactorsJson() : "{}"}">
+                                    </div>
+                                    <div class="app-field">
+                                        <label class="app-field__label" for="sec-esy-rationale">ESY rationale</label>
+                                        <input id="sec-esy-rationale" class="app-field__input" type="text" name="esyRationale" maxlength="1000" value="${planSections.esyRationale() != null ? planSections.esyRationale() : ""}">
+                                    </div>
+                                    <label class="app-check">
+                                        <input class="app-check__input" type="checkbox" name="esyRequired" value="true" checked="${planSections.esyRequired()}">
+                                        <span>Extended School Year (ESY) required</span>
+                                    </label>
+                                    <label class="app-check">
+                                        <input class="app-check__input" type="checkbox" name="specializedTransportationRequired" value="true" checked="${planSections.specializedTransportationRequired()}">
+                                        <span>Specialized transportation required (syncs V022)</span>
+                                    </label>
+                                    <label class="app-check">
+                                        <input class="app-check__input" type="checkbox" name="transitionRequired" value="true" checked="${planSections.transitionRequired()}">
+                                        <span>Secondary transition plan active (Age 14/16+)</span>
+                                    </label>
+                                    <div class="app-field">
+                                        <label class="app-field__label" for="sec-trans-edu">Postsecondary education goal</label>
+                                        <input id="sec-trans-edu" class="app-field__input" type="text" name="postsecondaryEducationGoal" maxlength="1000" value="${transitionPlan != null && transitionPlan.postsecondaryEducationGoal() != null ? transitionPlan.postsecondaryEducationGoal() : ""}">
+                                    </div>
+                                    <div class="app-field">
+                                        <label class="app-field__label" for="sec-trans-emp">Postsecondary employment goal</label>
+                                        <input id="sec-trans-emp" class="app-field__input" type="text" name="postsecondaryEmploymentGoal" maxlength="1000" value="${transitionPlan != null && transitionPlan.postsecondaryEmploymentGoal() != null ? transitionPlan.postsecondaryEmploymentGoal() : ""}">
+                                    </div>
+                                    <div class="app-field">
+                                        <label class="app-field__label" for="sec-rights-date">Transfer of rights notified date</label>
+                                        <input id="sec-rights-date" class="app-field__input b3c-num" type="date" name="transferOfRightsNotifiedOn" value="${planSections.transferOfRightsNotifiedOn() != null ? planSections.transferOfRightsNotifiedOn().toString() : ""}">
+                                    </div>
+                                    <div class="sped-actions-row sped-form-grid__full">
+                                        <button type="submit" class="app-button app-button--main">@template.layout.icon(name = "save")Save structured sections</button>
+                                    </div>
+                                </form>
+                            @endif
+                        </section>
+                    @endif
+
                     @if (access.canManagePlanType(selectedPlan.planType()) || (access.canManageGrants() && !workspace.staffOptions().isEmpty()))
                         <div class="b3c-sec-head">
                             <span>Manage this plan</span>
@@ -270,7 +452,7 @@
                                 <form method="post" action="/students/${student.id()}/sped/accommodations" class="sx-form-block">
                                     @template.layout.csrf()
                                     <input type="hidden" name="supportPlanId" value="${selectedPlan.id()}">
-                                    <h3>Add Accommodation</h3>
+                                    <h3>Add accommodation</h3>
                                     <label for="acc-category">Category</label>
                                     <select id="acc-category" name="category" required>
                                         <option value="instructional">Instructional</option>
@@ -291,29 +473,46 @@
                                 <form method="post" action="/students/${student.id()}/sped/goals" class="sx-form-block">
                                     @template.layout.csrf()
                                     <input type="hidden" name="supportPlanId" value="${selectedPlan.id()}">
-                                    <h3>Add Annual Goal</h3>
+                                    <h3>Add annual goal</h3>
                                     <label for="goal-domain">Domain</label>
                                     <input id="goal-domain" type="text" name="domain" maxlength="80" placeholder="Reading, Math, Behavior..." required>
-                                    <label for="goal-text">Goal Statement</label>
+                                    <label for="goal-text">Goal statement</label>
                                     <textarea id="goal-text" name="goalText" rows="2" maxlength="2000" required></textarea>
                                     <label for="goal-baseline">Baseline</label>
                                     <input id="goal-baseline" type="text" name="baseline" maxlength="1000">
-                                    <label for="goal-target">Target Criteria</label>
+                                    <label for="goal-target">Target criteria</label>
                                     <input id="goal-target" type="text" name="targetCriteria" maxlength="1000">
-                                    <label for="goal-date">Target Date</label>
+                                    <label for="goal-date">Target date</label>
                                     <input id="goal-date" type="date" name="targetDate">
                                     <button type="submit" class="app-button app-button--standard">@template.layout.icon(name = "add") Add Goal</button>
                                 </form>
 
+                                @if (!workspace.goals().isEmpty())
+                                    <form method="post" action="/students/${student.id()}/sped/goals/${workspace.goals().getFirst().id()}/benchmarks" class="sx-form-block">
+                                        @template.layout.csrf()
+                                        <input type="hidden" name="supportPlanId" value="${selectedPlan.id()}">
+                                        <h3>Add short-term benchmark</h3>
+                                        <label for="bench-seq">Sequence</label>
+                                        <input id="bench-seq" type="number" min="1" name="sequenceNumber" value="1" required>
+                                        <label for="bench-text">Benchmark objective</label>
+                                        <textarea id="bench-text" name="benchmarkText" rows="2" maxlength="1000" required></textarea>
+                                        <label for="bench-criteria">Target criteria</label>
+                                        <input id="bench-criteria" type="text" name="targetCriteria" maxlength="500">
+                                        <label for="bench-date">Target date</label>
+                                        <input id="bench-date" type="date" name="targetDate">
+                                        <button type="submit" class="app-button app-button--standard">@template.layout.icon(name = "add") Add Benchmark</button>
+                                    </form>
+                                @endif
+
                                 <form method="post" action="/students/${student.id()}/sped/service-logs" class="sx-form-block">
                                     @template.layout.csrf()
                                     <input type="hidden" name="supportPlanId" value="${selectedPlan.id()}">
-                                    <h3>Add Related Service</h3>
-                                    <label for="svc-type">Service Type</label>
+                                    <h3>Add related service</h3>
+                                    <label for="svc-type">Service type</label>
                                     <input id="svc-type" type="text" name="serviceType" maxlength="100" placeholder="Speech-Language Therapy" required>
-                                    <label for="svc-role">Provider Role</label>
+                                    <label for="svc-role">Provider role</label>
                                     <input id="svc-role" type="text" name="providerRole" maxlength="100" placeholder="SLP">
-                                    <label for="svc-minutes">Minutes Per Period</label>
+                                    <label for="svc-minutes">Minutes per period</label>
                                     <input id="svc-minutes" type="number" step="0.25" min="0" name="minutesPerPeriod" required>
                                     <label for="svc-freq">Frequency</label>
                                     <select id="svc-freq" name="frequencyUnit" required>
@@ -331,14 +530,14 @@
                                 <form method="post" action="/students/${student.id()}/sped/grants" class="sx-form-block">
                                     @template.layout.csrf()
                                     <input type="hidden" name="supportPlanId" value="${selectedPlan.id()}">
-                                    <h3>Grant Explicit Plan Access</h3>
-                                    <label for="grant-user">Staff Member</label>
+                                    <h3>Grant explicit plan access</h3>
+                                    <label for="grant-user">Staff member</label>
                                     <select id="grant-user" name="userId" required>
                                         @for (var staff : workspace.staffOptions())
                                             <option value="${staff.userId()}">${staff.displayName()} (${staff.email()})</option>
                                         @endfor
                                     </select>
-                                    <label for="grant-level">Access Level</label>
+                                    <label for="grant-level">Access level</label>
                                     <select id="grant-level" name="grantLevel" required>
                                         <option value="accommodations_only">Accommodations Only (Tier 1)</option>
                                         <option value="full_plan">Full Plan (Tier 2)</option>
@@ -349,6 +548,272 @@
                                     <button type="submit" class="app-button app-button--standard">@template.layout.icon(name = "add") Grant Access</button>
                                 </form>
                             @endif
+                        </div>
+                    @endif
+
+                    <section class="b3c-box b3c-box--flush" aria-labelledby="pwn-list-title">
+                        <div class="b3c-box__head">
+                            <h2 class="b3c-box__title" id="pwn-list-title">Prior Written Notices (7-element IDEA 34 CFR 300.503)</h2>
+                            <span class="b3c-box__meta b3c-num">${pwns.size()} notice(s)</span>
+                        </div>
+                        @if (pwns.isEmpty())
+                            <p class="b3c-box__empty">No Prior Written Notices drafted for this student yet.</p>
+                        @else
+                            <div class="b3c-box__scroll" tabindex="0" role="region" aria-labelledby="pwn-list-title">
+                                <table class="b3c-table-wide sped-stack">
+                                    <caption class="b3c-sr-only">Prior Written Notices</caption>
+                                    <thead>
+                                        <tr>
+                                            <th scope="col">Notice</th>
+                                            <th scope="col">Category</th>
+                                            <th scope="col">Language</th>
+                                            <th scope="col">Status</th>
+                                            <th scope="col">Action proposed or refused</th>
+                                            <th scope="col">Actions</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        @for (var pwn : pwns)
+                                            <tr>
+                                                <td class="b3c-num" data-label="Notice">PWN-${pwn.id()}</td>
+                                                <td data-label="Category">${pwn.noticeActionCategory()}</td>
+                                                <td data-label="Language"><span class="b3c-chip">${pwn.languageCode()}</span></td>
+                                                <td data-label="Status">
+                                                    @if (pwn.isFinalized())
+                                                        <span class="b3c-chip b3c-chip--ok">@template.layout.icon(name = "lock")Finalized</span>
+                                                    @else
+                                                        <span class="b3c-chip b3c-chip--warn">@template.layout.icon(name = "edit_note")Draft</span>
+                                                    @endif
+                                                </td>
+                                                <td data-label="Summary"><span data-pii-blur>${pwn.actionProposedOrRefused()}</span></td>
+                                                <td class="b3c-table-wide__actions" data-label="Actions">
+                                                    @if (!pwn.isFinalized() && canManageNotices)
+                                                        <form method="post" action="/students/${student.id()}/sped/pwn/${pwn.id()}/finalize" class="sped-inline-form">
+                                                            @template.layout.csrf()
+                                                            <input type="hidden" name="supportPlanId" value="${selectedPlan.id()}">
+                                                            <input type="hidden" name="deliveryMethod" value="portal">
+                                                            <input type="hidden" name="deliverToPortal" value="true">
+                                                            <button type="submit" class="app-button app-button--text">@template.layout.icon(name = "lock")Finalize</button>
+                                                        </form>
+                                                    @endif
+                                                    @if ("en".equalsIgnoreCase(pwn.languageCode()) || "es".equalsIgnoreCase(pwn.languageCode()))
+                                                        <a class="app-button app-button--text" href="/students/${student.id()}/sped/pwn/${pwn.id()}/pdf">@template.layout.icon(name = "picture_as_pdf")PDF</a>
+                                                    @else
+                                                        <a class="app-button app-button--text" href="/students/${student.id()}/sped/pwn/${pwn.id()}/print">@template.layout.icon(name = "article")Print (${pwn.languageCode()})</a>
+                                                    @endif
+                                                </td>
+                                            </tr>
+                                        @endfor
+                                    </tbody>
+                                </table>
+                            </div>
+                        @endif
+                    </section>
+
+                    @if (canManageNotices)
+                        <div class="tier-manage">
+                            <form method="post" action="/students/${student.id()}/sped/pwn" class="sx-form-block">
+                                @template.layout.csrf()
+                                <input type="hidden" name="supportPlanId" value="${selectedPlan.id()}">
+                                <h3>Draft 7-element Prior Written Notice</h3>
+                                <label for="pwn-cat">Notice action category</label>
+                                <select id="pwn-cat" name="noticeActionCategory" required>
+                                    <option value="initial_iep_offer">Initial IEP offer</option>
+                                    <option value="annual_iep_revision">Annual IEP revision</option>
+                                    <option value="initial_evaluation">Initial evaluation</option>
+                                    <option value="reevaluation">Re-evaluation</option>
+                                    <option value="placement_change">Placement change</option>
+                                    <option value="mdr_discipline">MDR discipline</option>
+                                    <option value="section_504_notice">Section 504 notice</option>
+                                    <option value="referral_refusal">Referral refusal</option>
+                                    <option value="exit_graduation">Exit / graduation</option>
+                                </select>
+                                <label for="pwn-lang">Language</label>
+                                <select id="pwn-lang" name="languageCode">
+                                    <option value="en">English (PDF + Print)</option>
+                                    <option value="es">Español (PDF + Print)</option>
+                                    <option value="ar">العربية (RTL Print)</option>
+                                    <option value="bn">বাংলা (UTF-8 Print)</option>
+                                </select>
+                                <label for="pwn-1">1. Action proposed or refused</label>
+                                <textarea id="pwn-1" name="actionProposedOrRefused" rows="2" required></textarea>
+                                <label for="pwn-2">2. Explanation why</label>
+                                <textarea id="pwn-2" name="explanationWhy" rows="2" required></textarea>
+                                <label for="pwn-3">3. Evaluation procedures, tests, or records used as basis</label>
+                                <textarea id="pwn-3" name="evaluationBasis" rows="2" required></textarea>
+                                <label for="pwn-4">4. Other options considered and rejected</label>
+                                <textarea id="pwn-4" name="otherOptionsConsidered" rows="2" required></textarea>
+                                <label for="pwn-5">5. Other relevant factors</label>
+                                <textarea id="pwn-5" name="otherRelevantFactors" rows="2"></textarea>
+                                <label for="pwn-6">6. Procedural safeguards statement</label>
+                                <textarea id="pwn-6" name="safeguardsStatement" rows="2" required>Parents of a child with a disability have protection under IDEA procedural safeguards.</textarea>
+                                <label for="pwn-7">7. Sources for parents to contact for assistance</label>
+                                <textarea id="pwn-7" name="parentAssistanceContacts" rows="2" required>District Special Education Desk and Michigan Alliance for Families.</textarea>
+                                <button type="submit" class="app-button app-button--standard">@template.layout.icon(name = "edit_note")Save PWN draft</button>
+                            </form>
+
+                            <form method="post" action="/students/${student.id()}/sped/meetings" class="sx-form-block">
+                                @template.layout.csrf()
+                                <input type="hidden" name="supportPlanId" value="${selectedPlan.id()}">
+                                <h3>Schedule compliance meeting</h3>
+                                <label for="mtg-type">Meeting type</label>
+                                <select id="mtg-type" name="meetingType" required>
+                                    <option value="annual_iep">Annual IEP</option>
+                                    <option value="initial_iep">Initial IEP</option>
+                                    <option value="iep_amendment">IEP amendment</option>
+                                    <option value="reeval_reed">REED review</option>
+                                    <option value="met_eligibility">MET eligibility</option>
+                                    <option value="mdr">MDR</option>
+                                    <option value="section_504_initial">Section 504 initial</option>
+                                    <option value="section_504_review">Section 504 review</option>
+                                </select>
+                                <label for="mtg-start">Scheduled start (UTC)</label>
+                                <input id="mtg-start" type="datetime-local" name="scheduledStartUtc" required>
+                                <label for="mtg-loc">Location or mode</label>
+                                <input id="mtg-loc" type="text" name="locationOrMode" maxlength="200" required>
+                                <label for="mtg-interp">Interpreter language (optional)</label>
+                                <input id="mtg-interp" type="text" name="interpreterLanguageCode" maxlength="16" placeholder="es, ar, bn">
+                                <button type="submit" class="app-button app-button--standard">@template.layout.icon(name = "calendar_month")Schedule meeting</button>
+                            </form>
+
+                            <form method="post" action="/students/${student.id()}/sped/safeguards" class="sx-form-block">
+                                @template.layout.csrf()
+                                <input type="hidden" name="supportPlanId" value="${selectedPlan.id()}">
+                                <h3>Log Procedural Safeguards delivery</h3>
+                                <label for="sg-trigger">Trigger event</label>
+                                <select id="sg-trigger" name="triggerEvent" required>
+                                    <option value="annual_notice">Annual notice</option>
+                                    <option value="initial_referral">Initial referral</option>
+                                    <option value="discipline_removal">Discipline removal</option>
+                                    <option value="parent_request">Parent request</option>
+                                    <option value="transfer_of_rights">Transfer of rights</option>
+                                    <option value="due_process_complaint">Due process complaint</option>
+                                </select>
+                                <label for="sg-method">Delivery method</label>
+                                <select id="sg-method" name="deliveryMethod" required>
+                                    <option value="portal">Portal</option>
+                                    <option value="in_person_meeting">In-person meeting</option>
+                                    <option value="postal_mail">Postal mail</option>
+                                    <option value="email">Email</option>
+                                </select>
+                                <label for="sg-lang">Language</label>
+                                <select id="sg-lang" name="languageCode">
+                                    <option value="en">English</option>
+                                    <option value="es">Español</option>
+                                    <option value="ar">العربية</option>
+                                    <option value="bn">বাংলা</option>
+                                </select>
+                                <button type="submit" class="app-button app-button--standard">@template.layout.icon(name = "assignment_turned_in")Log safeguards</button>
+                            </form>
+
+                            <form method="post" action="/students/${student.id()}/sped/consents/wet-ink" class="sx-form-block">
+                                @template.layout.csrf()
+                                <input type="hidden" name="supportPlanId" value="${selectedPlan.id()}">
+                                <h3>Record wet-ink consent signature</h3>
+                                <label for="wi-purpose">Consent purpose</label>
+                                <select id="wi-purpose" name="consentPurpose" required>
+                                    <option value="initial_iep_services">Initial IEP services</option>
+                                    <option value="annual_iep_ack">Annual IEP acknowledgment</option>
+                                    <option value="section_504_plan">Section 504 plan</option>
+                                    <option value="initial_evaluation">Initial evaluation</option>
+                                    <option value="reevaluation">Re-evaluation</option>
+                                    <option value="team_member_excusal">Team member excusal</option>
+                                </select>
+                                <label for="wi-decision">Decision</label>
+                                <select id="wi-decision" name="decision" required>
+                                    <option value="consented">Consented</option>
+                                    <option value="partial_consent">Partial consent</option>
+                                    <option value="declined">Declined</option>
+                                    <option value="acknowledged">Acknowledged</option>
+                                </select>
+                                <label for="wi-role">Signer role</label>
+                                <select id="wi-role" name="signerRole" required>
+                                    <option value="guardian">Guardian</option>
+                                    <option value="adult_student">Adult student (18+)</option>
+                                    <option value="surrogate_parent">Surrogate parent</option>
+                                    <option value="court_guardian">Court guardian</option>
+                                </select>
+                                <label for="wi-name">Signer full legal name</label>
+                                <input id="wi-name" type="text" name="typedSignatureName" maxlength="200" required>
+                                <label for="wi-doc">Document attestation text</label>
+                                <textarea id="wi-doc" name="documentText" rows="2" required>Signed written consent received on paper form.</textarea>
+                                <button type="submit" class="app-button app-button--standard">@template.layout.icon(name = "verified")Record wet-ink consent</button>
+                            </form>
+                        </div>
+                    @endif
+
+                    @if (!meetings.isEmpty() || !safeguards.isEmpty() || !consents.isEmpty())
+                        <section class="b3c-box" aria-labelledby="compliance-ledger-title">
+                            <div class="b3c-box__head">
+                                <h2 class="b3c-box__title" id="compliance-ledger-title">Meetings, safeguards &amp; consent signatures</h2>
+                                <span class="b3c-box__meta b3c-num">${meetings.size()} meeting(s) · ${safeguards.size()} safeguards · ${consents.size()} consent(s)</span>
+                            </div>
+                            <dl class="sped-dl">
+                                <div>
+                                    <dt>Scheduled meetings</dt>
+                                    <dd class="b3c-num">${meetings.size()}</dd>
+                                </div>
+                                <div>
+                                    <dt>Safeguards logged</dt>
+                                    <dd class="b3c-num">${safeguards.size()}</dd>
+                                </div>
+                                <div>
+                                    <dt>Consent signatures</dt>
+                                    <dd class="b3c-num">${consents.size()}</dd>
+                                </div>
+                            </dl>
+                        </section>
+                    @endif
+
+                    <section class="b3c-box b3c-box--flush" aria-labelledby="fba-bip-title">
+                        <div class="b3c-box__head">
+                            <h2 class="b3c-box__title" id="fba-bip-title">Behavior plans (FBA / BIP) &amp; linked evaluations</h2>
+                            <span class="b3c-box__meta b3c-num">${behaviorPlans.size()} behavior plan(s) · ${evaluations.size()} evaluation(s)</span>
+                        </div>
+                        @if (behaviorPlans.isEmpty() && evaluations.isEmpty())
+                            <p class="b3c-box__empty">No FBA/BIP behavior plans or evaluations linked yet.</p>
+                        @else
+                            <ul class="sped-checklist">
+                                @for (var bp : behaviorPlans)
+                                    <li>
+                                        <span><strong>${bp.planKind()}</strong> · <span data-pii-blur>${bp.hypothesizedFunction() != null ? bp.hypothesizedFunction() : "Behavior support plan"}</span></span>
+                                        <span class="b3c-chip">${bp.status()}</span>
+                                    </li>
+                                @endfor
+                                @for (var ev : evaluations)
+                                    <li>
+                                        <span><strong>${ev.evaluationType()}</strong> · Due <span class="b3c-num">${ev.effectiveDueOn() != null ? ev.effectiveDueOn().toString() : "Pending consent"}</span></span>
+                                        <a class="app-button app-button--text" href="/students/${student.id()}/sped/evaluations/${ev.id()}">Open evaluation</a>
+                                    </li>
+                                @endfor
+                            </ul>
+                        @endif
+                    </section>
+
+                    @if (canManageMdr || access.canManagePlanType(selectedPlan.planType()))
+                        <div class="tier-manage">
+                            <form method="post" action="/students/${student.id()}/sped/plans/${selectedPlan.id()}/behavior-plans" class="sx-form-block">
+                                @template.layout.csrf()
+                                <h3>Save FBA / BIP behavior plan</h3>
+                                <label for="bp-kind">Plan kind</label>
+                                <select id="bp-kind" name="planKind" required>
+                                    <option value="fba_bip">FBA &amp; BIP</option>
+                                    <option value="fba">FBA only</option>
+                                    <option value="bip">BIP only</option>
+                                </select>
+                                <label for="bp-status">Status</label>
+                                <select id="bp-status" name="status">
+                                    <option value="active">Active</option>
+                                    <option value="draft">Draft</option>
+                                </select>
+                                <label for="bp-func">Hypothesized function</label>
+                                <input id="bp-func" type="text" name="hypothesizedFunction" maxlength="1000">
+                                <label for="bp-prev">Prevention strategies</label>
+                                <textarea id="bp-prev" name="preventionStrategies" rows="2"></textarea>
+                                <label for="bp-repl">Replacement behaviors</label>
+                                <textarea id="bp-repl" name="replacementBehaviors" rows="2"></textarea>
+                                <button type="submit" class="app-button app-button--standard">@template.layout.icon(name = "save")Save behavior plan</button>
+                            </form>
                         </div>
                     @endif
 
@@ -414,7 +879,7 @@
                     <div class="tier-manage">
                         <form method="post" action="/students/${student.id()}/sped/plans" class="sx-form-block">
                             @template.layout.csrf()
-                            <label for="new-plan-type">Plan Type</label>
+                            <label for="new-plan-type">Plan type</label>
                             <select id="new-plan-type" name="planType" required>
                                 @if (access.canManageIep())
                                     <option value="iep">IEP</option>
@@ -423,20 +888,20 @@
                                     <option value="plan_504">Section 504</option>
                                 @endif
                             </select>
-                            <label for="new-plan-status">Initial Status</label>
+                            <label for="new-plan-status">Initial status</label>
                             <select id="new-plan-status" name="status">
                                 <option value="draft">Draft</option>
                                 <option value="active">Active</option>
                             </select>
-                            <label for="new-plan-effective">Effective Date</label>
+                            <label for="new-plan-effective">Effective date</label>
                             <input id="new-plan-effective" type="date" name="effectiveOn">
-                            <label for="new-plan-review">Annual Review Due</label>
+                            <label for="new-plan-review">Annual review due</label>
                             <input id="new-plan-review" type="date" name="annualReviewDueOn">
-                            <label for="new-plan-reeval">Re-evaluation Due</label>
+                            <label for="new-plan-reeval">Re-evaluation due</label>
                             <input id="new-plan-reeval" type="date" name="reevalDueOn">
-                            <label for="new-plan-disability">Primary Disability Code</label>
+                            <label for="new-plan-disability">Primary disability code</label>
                             <input id="new-plan-disability" type="text" name="primaryDisabilityCode" maxlength="20">
-                            <label for="new-plan-lre">LRE Code</label>
+                            <label for="new-plan-lre">LRE code</label>
                             <input id="new-plan-lre" type="text" name="lreCode" maxlength="20">
                             <button type="submit" class="app-button app-button--main">@template.layout.icon(name = "add") Create Plan</button>
                         </form>

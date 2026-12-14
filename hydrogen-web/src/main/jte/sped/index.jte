@@ -1,4 +1,5 @@
 @import java.util.List
+@import org.hydrogen.domain.sped.SpecialProgramsModels.ComplianceDashboardSummary
 @import org.hydrogen.domain.sped.SupportPlanSummary
 @param String districtName
 @param boolean privacyBlurred
@@ -7,21 +8,48 @@
 @param String statusFilter
 @param String planTypeFilter
 @param String notice
-<%-- The caseload: saved views of the status as lower-case pivots, a one-row filter, and a full-width table. --%>
+@param ComplianceDashboardSummary complianceSummary = null
+@param boolean canViewCaseload = true
+@param boolean canViewCompliance = true
+@param boolean canViewReferrals = false
+@param boolean canViewMdr = false
+@param boolean canViewServices = false
+@param boolean canViewProgress = false
+@param boolean canViewMedicaid = false
+@param boolean canManageSettings = false
+!{long iepCount = plans.stream().filter(p -> "iep".equalsIgnoreCase(p.planType())).count();
+  long plan504Count = plans.stream().filter(p -> "plan_504".equalsIgnoreCase(p.planType())).count();}
+<%-- Special Education caseload desk with flat Compliance Deadlines KPI summary, filter form, and module pivots. --%>
 @template.layout.b3c_shell(
-    pageTitle = "Special Ed · IEP & 504 Caseload",
+    pageTitle = "Special Ed · Caseload & Plans",
     districtName = districtName,
     schoolName = "Special Education",
     privacyBlurred = privacyBlurred,
     currentPath = currentPath,
     activeModule = "Special Ed",
-    heading = "IEP & 504 Caseload",
+    heading = "Caseload and plans",
     stepper = @`<span class="b3c-list-meta"><b class="b3c-num">${plans.size()}</b> permitted plan(s)</span>`,
-    headerActions = @`<a class="app-button app-button--standard" href="/students">Browse students</a>`,
+    headerActions = @`
+        @if (canManageSettings)
+            <a class="app-button app-button--standard" href="/sped/settings">@template.layout.icon(name = "settings")Settings</a>
+        @endif
+        @if (canViewReferrals)
+            <a class="app-button app-button--main" href="/sped/referrals">@template.layout.icon(name = "add")Referrals &amp; evaluations</a>
+        @else
+            <a class="app-button app-button--standard" href="/students">Browse students</a>
+        @endif
+    `,
     pivots = @`
-        @template.layout.pivot(label = "Active plans", href = "/sped?status=active&planType=" + planTypeFilter, current = "active".equalsIgnoreCase(statusFilter))
-        @template.layout.pivot(label = "Draft plans", href = "/sped?status=draft&planType=" + planTypeFilter, current = "draft".equalsIgnoreCase(statusFilter))
-        @template.layout.pivot(label = "All permitted plans", href = "/sped?status=all&planType=" + planTypeFilter, current = "all".equalsIgnoreCase(statusFilter))
+        @template.sped.pivots(
+            current = "caseload",
+            canViewCaseload = canViewCaseload,
+            canViewCompliance = canViewCompliance,
+            canViewReferrals = canViewReferrals,
+            canViewMdr = canViewMdr,
+            canViewServices = canViewServices,
+            canViewProgress = canViewProgress,
+            canViewMedicaid = canViewMedicaid
+        )
     `,
     main = @`
         <link rel="stylesheet" href="/css/students.css">
@@ -31,7 +59,41 @@
                 <p class="sx-notice" role="status">${notice}</p>
             @endif
 
-            <p class="b3c-note">Only plans within your active caseload, explicit grants or school reach appear here.</p>
+            @if (complianceSummary != null && (complianceSummary.overdueCount() > 0 || complianceSummary.openMdrCount() > 0))
+                <div class="sped-banner sped-banner--danger" role="status">
+                    <div>
+                        <p class="sped-banner__title">Statutory deadlines require immediate action</p>
+                        <p class="sped-banner__text">
+                            <span class="b3c-num">${complianceSummary.overdueCount()}</span> overdue clock(s) and
+                            <span class="b3c-num">${complianceSummary.openMdrCount()}</span> active MDR clock(s).
+                        </p>
+                    </div>
+                    <a class="app-button app-button--standard" href="/sped/deadlines?urgency=overdue">@template.layout.icon(name = "timer")Open compliance deadlines</a>
+                </div>
+            @endif
+
+            @if (complianceSummary != null)
+                <dl class="b3c-figures" aria-label="Caseload and deadline summary">
+                    <div class="${complianceSummary.overdueCount() > 0 ? "sped-fig--danger" : "sped-fig--ok"}">
+                        <dt>Overdue clocks</dt>
+                        <dd class="b3c-num">${complianceSummary.overdueCount()}</dd>
+                    </div>
+                    <div class="${complianceSummary.due30Count() > 0 ? "sped-fig--warn" : "sped-fig--ok"}">
+                        <dt>Due in 30 days</dt>
+                        <dd class="b3c-num">${complianceSummary.due30Count()}</dd>
+                    </div>
+                    <div>
+                        <dt>Visible plans</dt>
+                        <dd class="b3c-num">${plans.size()} <small class="b3c-num">${iepCount} IEP · ${plan504Count} 504</small></dd>
+                    </div>
+                    <div class="${complianceSummary.openReferralsCount() + complianceSummary.openEvaluationsCount() > 0 ? "sped-fig--warn" : ""}">
+                        <dt>Open referrals &amp; evals</dt>
+                        <dd class="b3c-num">${complianceSummary.openReferralsCount()} / ${complianceSummary.openEvaluationsCount()}</dd>
+                    </div>
+                </dl>
+            @endif
+
+            <p class="b3c-note">Only plans within your active caseload, explicit grants, or school reach appear here.</p>
 
             <form method="get" action="/sped" class="b3c-filter" role="search" aria-label="Filter plans">
                 <div class="sx-field">
@@ -39,30 +101,34 @@
                     <select id="sped-status-filter" name="status">
                         <option value="active" selected="${"active".equalsIgnoreCase(statusFilter)}">Active</option>
                         <option value="draft" selected="${"draft".equalsIgnoreCase(statusFilter)}">Draft</option>
-                        <option value="transferred_in" selected="${"transferred_in".equalsIgnoreCase(statusFilter)}">Transferred In</option>
+                        <option value="transferred_in" selected="${"transferred_in".equalsIgnoreCase(statusFilter)}">Transferred in</option>
                         <option value="expired" selected="${"expired".equalsIgnoreCase(statusFilter)}">Expired</option>
                         <option value="exited" selected="${"exited".equalsIgnoreCase(statusFilter)}">Exited</option>
                         <option value="all" selected="${"all".equalsIgnoreCase(statusFilter)}">All</option>
                     </select>
                 </div>
                 <div class="sx-field">
-                    <label for="sped-type-filter">Plan Type</label>
+                    <label for="sped-type-filter">Plan type</label>
                     <select id="sped-type-filter" name="planType">
-                        <option value="all" selected="${"all".equalsIgnoreCase(planTypeFilter)}">All Types</option>
+                        <option value="all" selected="${"all".equalsIgnoreCase(planTypeFilter)}">All types</option>
                         <option value="iep" selected="${"iep".equalsIgnoreCase(planTypeFilter)}">IEP</option>
                         <option value="plan_504" selected="${"plan_504".equalsIgnoreCase(planTypeFilter)}">Section 504</option>
                     </select>
                 </div>
                 <button type="submit" class="app-button app-button--standard">Apply</button>
+                <a class="app-button app-button--text" href="/sped">Reset</a>
             </form>
 
             @if (plans.isEmpty())
                 <p class="b3c-note">No permitted IEP or Section 504 plans match the selected filters.</p>
             @else
                 <section class="b3c-box b3c-box--flush" aria-labelledby="sped-plans-title">
-                    <div class="b3c-box__head"><h2 class="b3c-box__title" id="sped-plans-title">Permitted support plans</h2><span class="b3c-box__meta b3c-num">${plans.size()} shown</span></div>
-                    <div class="b3c-box__scroll">
-                        <table class="b3c-table-wide">
+                    <div class="b3c-box__head">
+                        <h2 class="b3c-box__title" id="sped-plans-title">Permitted support plans</h2>
+                        <span class="b3c-box__meta b3c-num">${plans.size()} shown</span>
+                    </div>
+                    <div class="b3c-box__scroll" tabindex="0" role="region" aria-labelledby="sped-plans-title">
+                        <table class="b3c-table-wide sped-stack">
                             <caption class="b3c-sr-only">Permitted IEP and Section 504 plans</caption>
                             <thead>
                                 <tr>
@@ -80,23 +146,23 @@
                             <tbody>
                                 @for (var plan : plans)
                                     <tr>
-                                        <td class="admin-list__name">
+                                        <td class="admin-list__name" data-label="Student">
                                             <a href="/students/${plan.studentId()}/sped?planId=${plan.id()}"><span data-pii-blur>${plan.studentDisplayName()}</span></a>
                                         </td>
-                                        <td class="b3c-num"><span data-pii-blur>${plan.studentSisId()}</span></td>
-                                        <td>${plan.schoolName()}</td>
-                                        <td><span class="b3c-chip b3c-chip--plan">${plan.planTypeLabel()}</span></td>
-                                        <td>
+                                        <td class="b3c-num" data-label="Student no."><span data-pii-blur>${plan.studentSisId()}</span></td>
+                                        <td data-label="Home school">${plan.schoolName()}</td>
+                                        <td data-label="Plan"><span class="b3c-chip b3c-chip--plan">${plan.planTypeLabel()}</span></td>
+                                        <td data-label="Status">
                                             @if ("active".equalsIgnoreCase(plan.status()))
                                                 <span class="b3c-chip b3c-chip--ok">@template.layout.icon(name = "check")${plan.statusLabel()}</span>
                                             @else
                                                 <span class="b3c-chip b3c-chip--warn">@template.layout.icon(name = "schedule")${plan.statusLabel()}</span>
                                             @endif
                                         </td>
-                                        <td class="b3c-num">${plan.annualReviewDueOn() != null ? plan.annualReviewDueOn().toString() : "—"}</td>
-                                        <td class="b3c-num">${plan.reevalDueOn() != null ? plan.reevalDueOn().toString() : "—"}</td>
-                                        <td>${plan.caseManagerName() != null ? plan.caseManagerName() : "Unassigned"}</td>
-                                        <td class="b3c-num">${plan.activeAccommodationCount()} acc · ${plan.activeGoalCount()} goals · ${plan.activeServiceCount()} svc</td>
+                                        <td class="b3c-num" data-label="Annual review due">${plan.annualReviewDueOn() != null ? plan.annualReviewDueOn().toString() : "—"}</td>
+                                        <td class="b3c-num" data-label="Re-eval due">${plan.reevalDueOn() != null ? plan.reevalDueOn().toString() : "—"}</td>
+                                        <td data-label="Case manager">${plan.caseManagerName() != null ? plan.caseManagerName() : "Unassigned"}</td>
+                                        <td class="b3c-num" data-label="Counts">${plan.activeAccommodationCount()} acc · ${plan.activeGoalCount()} goals · ${plan.activeServiceCount()} svc</td>
                                     </tr>
                                 @endfor
                             </tbody>
