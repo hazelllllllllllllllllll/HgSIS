@@ -73,10 +73,10 @@
                 </div>
                 <div class="app-field">
                     <label class="app-field__label" for="acct-q">Search name or ID</label>
-                    <input class="app-field__input" id="acct-q" name="q" type="search" value="${query}">
+                    <input class="app-field__input" id="acct-q" name="q" type="search" value="${query}" data-pii-blur="true">
                 </div>
                 <label class="app-check">
-                    <input type="checkbox" name="openOnly" value="true" checked="${openOnly}">
+                    <input class="app-check__input" type="checkbox" name="openOnly" value="true" checked="${openOnly}">
                     <span>Open balances only</span>
                 </label>
                 <button type="submit" class="app-button app-button--standard">Apply</button>
@@ -118,7 +118,7 @@
                                     <td data-label="Paid" class="b3c-table-wide__num b3c-num">${FeeModels.formatUsd(a.paidThisYear())}</td>
                                     <td data-label="Adjustments" class="b3c-table-wide__num b3c-num">${FeeModels.formatUsd(a.adjustmentsThisYear())}</td>
                                     <td data-label="Actions" class="b3c-table-wide__actions">
-                                        <a href="/students/${a.studentId()}/fees">Account</a>
+                                        <a class="app-button app-button--text" href="/students/${a.studentId()}/fees">Account</a>
                                         @if (desk.canCollectDesk())
                                             <a class="app-button app-button--text" href="/fees/desk?student=${a.studentId()}">Desk</a>
                                         @endif

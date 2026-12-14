@@ -193,7 +193,7 @@
                             <legend>Grades (optional)</legend>
                             <div class="app-check-boxes">
                                 @for (var g : new String[] {"07", "08", "09", "10", "11", "12"})
-                                    <label class="app-check"><input type="checkbox" name="grades" value="${g}"><span>${g}</span></label>
+                                    <label class="app-check"><input class="app-check__input" type="checkbox" name="grades" value="${g}"><span>${g}</span></label>
                                 @endfor
                             </div>
                         </fieldset>
@@ -258,7 +258,7 @@
                     <h2 class="b3c-box__title" id="overrides-title">Explicit counselor overrides</h2>
                     <span class="b3c-box__meta">Primary overrides replace rule matches immediately</span>
                 </div>
-                <div class="b3c-box">
+                <div class="cns-box-pad">
                     <form class="b3c-filter" method="get" action="/counseling/rules">
                         <input type="hidden" name="schoolId" value="${preview.schoolId()}">
                         <div class="app-field">
@@ -316,7 +316,7 @@
                         </table>
                     </div>
                 @endif
-                <div class="b3c-box">
+                <div class="cns-box-pad">
                     <details class="cns-disclosure">
                         <summary class="app-button app-button--standard">Add override</summary>
                         <div class="cns-disclosure__panel">

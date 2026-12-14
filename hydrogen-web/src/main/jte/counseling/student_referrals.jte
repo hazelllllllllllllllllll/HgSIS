@@ -85,7 +85,7 @@
                                         <td data-label="Type">${"plan_504".equals(ref.referralType()) ? "Section 504" : "IEP evaluation"}</td>
                                         <td data-label="Status"><span class="b3c-chip">${ref.status()}</span></td>
                                         <td data-label="Concern summary" data-pii-blur="true">${ref.concernSummary()}</td>
-                                        <td data-label="Decision note">${ref.decisionNote() != null ? ref.decisionNote() : "—"}</td>
+                                        <td data-label="Decision note" data-pii-blur="true">${ref.decisionNote() != null ? ref.decisionNote() : "—"}</td>
                                     </tr>
                                 @endfor
                             </tbody>

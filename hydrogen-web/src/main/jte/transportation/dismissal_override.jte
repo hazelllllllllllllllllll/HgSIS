@@ -66,7 +66,7 @@
                 <div class="trn-banner trn-banner--warn" role="status">
                     <div>
                         <p class="trn-banner__title">After-cutoff Front Desk override · logged under your name and timestamp</p>
-                        <p class="trn-banner__text">Cutoff was ${form.cutoff().cutoffTimeLabel()} · override reason is required</p>
+                        <p class="trn-banner__text">Cutoff was <span class="b3c-num">${form.cutoff().cutoffTimeLabel()}</span> · override reason is required</p>
                     </div>
                 </div>
             @endif

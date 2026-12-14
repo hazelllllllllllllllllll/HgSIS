@@ -40,12 +40,12 @@
         <div class="disc-page">
             @if (summary.ideaMdrThresholdReached())
                 <div class="disc-alert" role="alert">
-                    <p class="disc-alert__title">IDEA 10-day removal threshold reached (${summary.cumulativeRemovalDaysYtd().toPlainString()} days YTD)</p>
+                    <p class="disc-alert__title">IDEA 10-day removal threshold reached (<span class="b3c-num">${summary.cumulativeRemovalDaysYtd().toPlainString()}</span> days YTD)</p>
                     <p>This student has an active ${summary.activePlanType().toUpperCase()} plan. A Manifestation Determination Review is required under 34 CFR 300.530.</p>
                 </div>
             @elseif (summary.approachingMdrThreshold())
                 <div class="disc-alert disc-alert--warn" role="status">
-                    <p class="disc-alert__title">Approaching IDEA 10-day threshold (${summary.cumulativeRemovalDaysYtd().toPlainString()} / 10.00 days YTD)</p>
+                    <p class="disc-alert__title">Approaching IDEA 10-day threshold (<span class="b3c-num">${summary.cumulativeRemovalDaysYtd().toPlainString()} / 10.00</span> days YTD)</p>
                     <p>This student has an active ${summary.activePlanType().toUpperCase()} plan. Coordinate early behavioral interventions with the IEP/504 team.</p>
                 </div>
             @endif
@@ -63,7 +63,7 @@
                         @endif
                     </dd>
                 </div>
-                <div><dt>Open IDEA MDRs</dt><dd class="b3c-num">${summary.openMdrCount()}</dd></div>
+                <div class="${summary.openMdrCount() > 0 ? "disc-fig--danger" : "disc-fig--ok"}"><dt>Open IDEA MDRs</dt><dd class="b3c-num">${summary.openMdrCount()}</dd></div>
             </dl>
 
             @if (summary.hasActiveSupportPlan())
@@ -81,7 +81,7 @@
             <section class="b3c-box b3c-box--flush" aria-labelledby="stu-disc-title">
                 <div class="b3c-box__head">
                     <h2 class="b3c-box__title" id="stu-disc-title">Discipline history</h2>
-                    <span class="b3c-box__meta">${summary.incidents().size()} incident(s)</span>
+                    <span class="b3c-box__meta b3c-num">${summary.incidents().size()} incident(s)</span>
                 </div>
                 @if (summary.incidents().isEmpty())
                     <p class="b3c-box__empty">No discipline incidents recorded for this student.</p>
@@ -101,7 +101,7 @@
                             <tbody>
                                 @for (var entry : summary.incidents())
                                     <tr>
-                                        <td class="admin-list__name"><a href="/discipline/${entry.incidentId()}">${entry.incidentNumber()}</a></td>
+                                        <td class="admin-list__name b3c-num"><a href="/discipline/${entry.incidentId()}">${entry.incidentNumber()}</a></td>
                                         <td class="b3c-num">${entry.occurredOn().toString()}</td>
                                         <td>
                                             <strong>${entry.behaviorLabel()}</strong>

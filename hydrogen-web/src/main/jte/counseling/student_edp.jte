@@ -104,7 +104,7 @@
             <section class="b3c-box" aria-labelledby="edp-pathway-title">
                 <div class="b3c-box__head">
                     <h2 class="b3c-box__title" id="edp-pathway-title">Career pathway and goal</h2>
-                    <span class="b3c-box__meta">MCL 380.1278b · ${workspace.schoolYearName()}</span>
+                    <span class="b3c-box__meta">MCL 380.1278b · <span class="b3c-num">${workspace.schoolYearName()}</span></span>
                 </div>
                 <form method="post" action="/students/${student.id()}/counseling/edp">
                     @template.layout.csrf()

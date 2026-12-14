@@ -27,7 +27,7 @@
     privacyBlurred = privacyBlurred,
     currentPath = currentPath,
     activeModule = "Data",
-    stepper = @`<span class="b3c-list-meta"><b>${executed.executedBlocks().size()}</b> blocks</span>`,
+    stepper = @`<span class="b3c-list-meta"><b class="b3c-num">${executed.executedBlocks().size()}</b> blocks</span>`,
     headerActions = @`<a class="app-button app-button--standard" href="/reports">All reports</a>`,
     pivots = @`
         @template.layout.pivot(label = "Report", href = "/reports/" + report.id(), current = true)
@@ -52,7 +52,7 @@
             @for (ExecutedReportBlock item : executed.executedBlocks())
                 !{var block = item.block();}
                 <section class="b3c-box b3c-box--flush" aria-labelledby="block-title-${block.id()}" data-block-id="${block.id()}" data-block-kind="${block.kind().jsonValue()}">
-                    <div class="b3c-box__head"><h2 class="b3c-box__title" id="block-title-${block.id()}">${block.title()}</h2><span class="b3c-box__meta">${block.kind().jsonValue()} · ${item.rows().size()}${item.truncated() ? "+" : ""} rows</span></div>
+                    <div class="b3c-box__head"><h2 class="b3c-box__title" id="block-title-${block.id()}">${block.title()}</h2><span class="b3c-box__meta">${block.kind().jsonValue()} · <span class="b3c-num">${item.rows().size()}${item.truncated() ? "+" : ""}</span> rows</span></div>
                     @if (block.kind() == ReportBlock.Kind.METRIC && item.rows().size() == 1 && item.columns().size() == 1)
                         !{var val = item.rows().getFirst().get(item.columns().getFirst());}
                         <p class="ai-metric"><strong class="b3c-num" data-pii-blur>${val == null ? "Not on file" : val.toString()}</strong></p>
@@ -60,7 +60,7 @@
                         <p class="b3c-box__empty">No rows in your reach matched this block.</p>
                     @else
                         @if (item.truncated())
-                            <p class="b3c-box__empty" role="status">Showing the first ${item.rows().size()} rows; narrow the block's query to see the rest.</p>
+                            <p class="b3c-box__empty" role="status">Showing the first <span class="b3c-num">${item.rows().size()}</span> rows; narrow the block's query to see the rest.</p>
                         @endif
                         <div class="b3c-box__scroll">
                             <table class="b3c-table-wide">
@@ -109,12 +109,12 @@
                             <tbody>
                                 @for (ReportSchedule sched : schedules)
                                     <tr>
-                                        <td><code>${sched.cronExpr()}</code></td>
+                                        <td><code class="b3c-num">${sched.cronExpr()}</code></td>
                                         <td>${String.join(", ", sched.recipientRoles())}</td>
                                         <td><span class="b3c-chip b3c-chip--ok">@template.layout.icon(name = "check")Count-only verified</span></td>
                                         @if (maySchedule)
                                             <td class="b3c-table-wide__actions">
-                                                <form method="post" action="/reports/${report.id()}/schedules/${sched.id()}/deactivate">
+                                                <form method="post" action="/reports/${report.id()}/schedules/${sched.id()}/deactivate" class="sx-inline">
                                                     @template.layout.csrf()
                                                     <button type="submit" class="app-button app-button--standard">Turn off</button>
                                                 </form>
@@ -149,7 +149,7 @@
                                 @endfor
                             </div>
                         </div>
-                        <p><button type="submit" class="app-button app-button--main">Schedule count-only email</button></p>
+                        <div class="ai-form-actions"><button type="submit" class="app-button app-button--main">Schedule count-only email</button></div>
                     </form>
                 </section>
             @endif

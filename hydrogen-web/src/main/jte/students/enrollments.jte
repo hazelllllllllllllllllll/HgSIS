@@ -26,7 +26,8 @@
         @if(!activeForm.isEmpty())
             @template.students.problems(form = form)
         @endif
-        <div class="b3c-sec-head"><span>Enrollments</span><span class="b3c-sec-meta">An enrollment is closed with an exit code, never deleted</span></div>
+        <section class="b3c-box" aria-labelledby="enr-list-title">
+        <div class="b3c-box__head"><h2 class="b3c-box__title" id="enr-list-title">Enrollments</h2><span class="b3c-box__meta">An enrollment is closed with an exit code, never deleted</span></div>
         @if(enrollments.isEmpty())
             <p class="b3c-note">This student has no enrollments yet.</p>
         @else
@@ -40,7 +41,7 @@
                     @for (var enrollment : enrollments)
                         <tr>
                             <td>${enrollment.schoolName()}</td>
-                            <td>@if(enrollment.schoolYearName() != null)${enrollment.schoolYearName()}@else Not on file@endif</td>
+                            <td class="b3c-num">@if(enrollment.schoolYearName() != null)${enrollment.schoolYearName()}@else Not on file@endif</td>
                             <td class="b3c-num">${enrollment.gradeLevel()}</td>
                             <td class="b3c-num">${enrollment.startDate().toString()}</td>
                             <td class="b3c-num">@if(enrollment.endDate() != null)${enrollment.endDate().toString()}@if(enrollment.exitCode() != null) (exit ${enrollment.exitCode()})@endif@else Open@endif</td>
@@ -53,10 +54,12 @@
             </table>
             </div>
         @endif
+        </section>
 
         @for (var enrollment : enrollments)
             @if(enrollment.open())
-                <div class="b3c-sec-head"><span>${enrollment.schoolName()}, grade ${enrollment.gradeLevel()}</span><span class="b3c-sec-meta">Open since ${enrollment.startDate().toString()}</span></div>
+                <section class="b3c-box" aria-labelledby="enr-open-${enrollment.id()}">
+                <div class="b3c-box__head"><h2 class="b3c-box__title" id="enr-open-${enrollment.id()}">${enrollment.schoolName()}, grade <span class="b3c-num">${enrollment.gradeLevel()}</span></h2><span class="b3c-box__meta">Open since <span class="b3c-num">${enrollment.startDate().toString()}</span></span></div>
                 <details class="sx-details" open="${activeForm.equals("change") && activeEnrollment == enrollment.id()}">
                     <summary>Change grade, FTE or kind</summary>
                     <form method="post" action="/students/${frame.student().id()}/enrollments/${enrollment.id()}" class="sx-form">
@@ -137,10 +140,12 @@
                         <div class="sx-actions"><button type="submit" class="sx-button" disabled="${!frame.canEdit()}">Withdraw student</button></div>
                     </form>
                 </details>
+                </section>
             @endif
         @endfor
 
-        <div class="b3c-sec-head"><span>Enroll</span><span class="b3c-sec-meta">A new enrollment, such as a student coming back</span></div>
+        <section class="b3c-box" aria-labelledby="enr-new-title">
+        <div class="b3c-box__head"><h2 class="b3c-box__title" id="enr-new-title">Enroll</h2><span class="b3c-box__meta">A new enrollment, such as a student coming back</span></div>
         <form method="post" action="/students/${frame.student().id()}/enrollments" class="sx-form">
             @template.layout.csrf()
             <input type="hidden" name="q" value="${frame.q()}">
@@ -176,5 +181,6 @@
             <div class="sx-field"><label for="n-entry">Entry code</label><input id="n-entry" name="entryCode" value="${activeForm.equals("enroll") ? form.v("entryCode") : ""}" autocomplete="off"></div>
             <div class="sx-actions"><button type="submit" class="sx-button" disabled="${!frame.canEdit()}">Enroll</button></div>
         </form>
+        </section>
     `
 )

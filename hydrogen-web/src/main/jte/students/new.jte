@@ -36,8 +36,8 @@
                 <ul>
                     @for (var match : duplicates)
                         <li><a href="/students/${match.studentId()}/record"><span data-pii-blur>${match.displayName()}</span></a>,
-                            @if(match.birthDate() != null)born <span data-pii-blur>${match.birthDate().toString()}</span>, @endif
-                            @if(match.gradeLevel() != null)grade ${match.gradeLevel()}, @endif
+                            @if(match.birthDate() != null)born <span class="b3c-num" data-pii-blur>${match.birthDate().toString()}</span>, @endif
+                            @if(match.gradeLevel() != null)grade <span class="b3c-num">${match.gradeLevel()}</span>, @endif
                             ${match.schoolName()}, ${match.status()}: ${match.reason()}.</li>
                     @endfor
                 </ul>
@@ -48,6 +48,7 @@
                 @endif
             </div>
         @endif
+        <section class="b3c-box" aria-label="New student form">
         <form method="post" action="/students" class="sx-form" autocomplete="off">
             @template.layout.csrf()
             <fieldset class="sx-actions"><legend class="sx-legend">Student</legend></fieldset>
@@ -103,6 +104,7 @@
                 <a class="sx-button sx-button-quiet" href="/students">Cancel</a>
             </div>
         </form>
+        </section>
         </div>
     `
 )

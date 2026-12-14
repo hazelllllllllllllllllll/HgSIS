@@ -267,7 +267,7 @@
                                 </div>
                                 <div class="app-field">
                                     <label class="app-field__label" for="ews-review-note">Review note</label>
-                                    <textarea class="app-field__input" id="ews-review-note" name="reviewNote" rows="3" data-pii-blur="true">${risk.reviewNote() != null ? risk.reviewNote() : ""}</textarea>
+                                    <textarea class="app-field__input app-field__input--multiline" id="ews-review-note" name="reviewNote" rows="3" data-pii-blur="true">${risk.reviewNote() != null ? risk.reviewNote() : ""}</textarea>
                                 </div>
                                 <div class="cns-actions-row">
                                     <button type="submit" class="app-button app-button--main">Save triage</button>

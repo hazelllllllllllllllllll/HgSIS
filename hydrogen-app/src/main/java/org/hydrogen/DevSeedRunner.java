@@ -87,7 +87,12 @@ final class DevSeedRunner implements AutoCloseable {
                             new SeedUser("transport@a.test", "Sam TransportCoord", "transportation_coordinator", null),
                             new SeedUser("driver@a.test", "Pat BusDriver", "bus_driver", null),
                             new SeedUser("parent.a@a.test", "Elena Hernandez", null, null),
-                            new SeedUser("student.a@a.test", "Maya Hernandez", null, null)),
+                            new SeedUser("student.a@a.test", "Maya Hernandez", null, null),
+                            // Wave 9 rich demo personas (append only so existing user IDs never shift).
+                            new SeedUser("cafeteria@a.test", "Jamie Rivera", "food_service_director", null),
+                            new SeedUser("bookkeeper@a.test", "Morgan Brooks", "bookkeeper", null),
+                            new SeedUser("counselor@a.test", "Jordan Ellis", "counselor", null),
+                            new SeedUser("it@a.test", "Alex Rivera", "it_technician", null)),
                     List.of(
                             new SeedStudent("A-1001", "9940281741", "Maya", "Hernandez", "11",
                                     LocalDate.of(2010, 3, 14), "Alder Ridge High School"),
@@ -188,6 +193,9 @@ final class DevSeedRunner implements AutoCloseable {
             seedM2DistrictData(district);
             seedM3ToM5DistrictData(district);
             seedHealthPhase1DistrictData(district);
+            if ("district-a".equals(district.slug())) {
+                RichModuleDemoSeeder.seed(plain(dbName(district.database())));
+            }
             if ("district-a".equals(district.slug()) && seedCount > district.students().size()) {
                 seedBenchmarkStudents(district, seedCount);
             }

@@ -51,7 +51,7 @@
             @elseif (report.editCheckWarningCount() > 0)
                 <div class="caf-banner caf-banner--warn" role="status">
                     <div>
-                        <p class="caf-banner__title">${report.editCheckWarningCount()} serving day(s) require an edit-check explanation before certification</p>
+                        <p class="caf-banner__title"><span class="b3c-num">${report.editCheckWarningCount()}</span> serving day(s) require an edit-check explanation before certification</p>
                         <p class="caf-banner__text">Compare claimed meals against daily attendance below</p>
                     </div>
                     <a class="app-button app-button--standard" href="#edit-checks">Review edit checks</a>
@@ -196,7 +196,7 @@
                         <input type="hidden" name="month" value="${claimMonth}">
                         <div class="app-field caf-form-grid__full">
                             <label class="app-field__label" for="clm-expl">Edit-check explanation (required when warnings exist)</label>
-                            <textarea class="app-field__textarea" id="clm-expl" name="editCheckExplanation" rows="3">${report.editCheckExplanation() != null ? report.editCheckExplanation() : ""}</textarea>
+                            <textarea class="app-field__input app-field__input--multiline" id="clm-expl" name="editCheckExplanation" rows="3">${report.editCheckExplanation() != null ? report.editCheckExplanation() : ""}</textarea>
                         </div>
                         <div class="caf-form-actions caf-form-grid__full">
                             <button type="submit" class="app-button app-button--main">Certify monthly claim</button>

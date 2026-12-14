@@ -77,7 +77,7 @@
                 <section class="b3c-box" aria-labelledby="vis-flagged-title">
                     <div class="b3c-box__head">
                         <h2 class="b3c-box__title" id="vis-flagged-title">Flagged visitors awaiting review</h2>
-                        <span class="b3c-box__meta">${flagged.size()} pending</span>
+                        <span class="b3c-box__meta"><span class="b3c-num">${flagged.size()}</span> pending</span>
                     </div>
                     <div class="vis-alert-list">
                         @for (var f : flagged)
@@ -109,7 +109,7 @@
             <section class="b3c-box b3c-box--flush" aria-labelledby="vis-roster-title">
                 <div class="b3c-box__head">
                     <h2 class="b3c-box__title" id="vis-roster-title">Who's in the building</h2>
-                    <span class="b3c-box__meta">${inBuilding.size()} visitor(s) signed in</span>
+                    <span class="b3c-box__meta"><span class="b3c-num">${inBuilding.size()}</span> visitor(s) signed in</span>
                 </div>
                 @if (inBuilding.isEmpty())
                     <p class="b3c-box__empty">No visitors are currently signed in.</p>
@@ -135,7 +135,7 @@
                                         <td>
                                             <strong data-pii-blur="true">${v.displayName()}</strong>
                                             @if (v.organization() != null)
-                                                <span class="b3c-quiet"> · ${v.organization()}</span>
+                                                <span class="b3c-quiet"> · <span data-pii-blur="true">${v.organization()}</span></span>
                                             @endif
                                         </td>
                                         <td>${v.typeLabel()}</td>
@@ -272,7 +272,7 @@
                         </div>
                         <div class="sx-field">
                             <label for="vis-log-time">Time (optional, HH:mm)</label>
-                            <input id="vis-log-time" type="time" name="effectiveTime">
+                            <input id="vis-log-time" class="b3c-num" type="time" name="effectiveTime">
                         </div>
                         <div class="sx-field">
                             <label for="vis-log-pickup">Pickup person (early dismissal)</label>
@@ -298,7 +298,7 @@
             <section class="b3c-box b3c-box--flush" aria-labelledby="vis-log-title">
                 <div class="b3c-box__head">
                     <h2 class="b3c-box__title" id="vis-log-title">Student sign-in / sign-out today</h2>
-                    <span class="b3c-box__meta">${studentLogs.size()} entr${studentLogs.size() == 1 ? "y" : "ies"}</span>
+                    <span class="b3c-box__meta"><span class="b3c-num">${studentLogs.size()}</span> entr${studentLogs.size() == 1 ? "y" : "ies"}</span>
                 </div>
                 @if (studentLogs.isEmpty())
                     <p class="b3c-box__empty">No late arrivals or early dismissals recorded today.</p>
@@ -382,15 +382,15 @@
                         </div>
                         <div class="sx-field">
                             <label for="vis-w-birth">Birth date (optional)</label>
-                            <input id="vis-w-birth" type="date" name="birthDate">
+                            <input id="vis-w-birth" class="b3c-num" type="date" name="birthDate" data-pii-blur="true">
                         </div>
                         <div class="sx-field">
                             <label for="vis-w-effective">Effective on</label>
-                            <input id="vis-w-effective" type="date" name="effectiveOn" value="${todayIso}">
+                            <input id="vis-w-effective" class="b3c-num" type="date" name="effectiveOn" value="${todayIso}">
                         </div>
                         <div class="sx-field">
                             <label for="vis-w-expires">Expires on (optional)</label>
-                            <input id="vis-w-expires" type="date" name="expiresOn">
+                            <input id="vis-w-expires" class="b3c-num" type="date" name="expiresOn">
                         </div>
                         <div class="sx-field">
                             <label for="vis-w-notes">Notes</label>

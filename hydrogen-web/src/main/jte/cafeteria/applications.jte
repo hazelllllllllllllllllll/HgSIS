@@ -49,7 +49,7 @@
                 <div class="caf-banner caf-banner--ok" role="status"><p class="caf-banner__title">${notice}</p></div>
             @endif
             @if (error != null && !error.isBlank())
-                <div class="sx-problems" role="alert">${error}</div>
+                <div class="caf-banner caf-banner--danger" role="alert"><p class="caf-banner__title">${error}</p></div>
             @endif
 
             <form class="b3c-filter" method="get" action="/cafeteria/eligibility/applications">
@@ -73,7 +73,7 @@
                 </div>
                 <div class="app-field">
                     <label class="app-field__label" for="app-q">Search household or number</label>
-                    <input class="app-field__input" id="app-q" name="q" type="search" value="${searchQuery}">
+                    <input class="app-field__input" id="app-q" name="q" type="search" value="${searchQuery}" data-pii-blur="true">
                 </div>
                 <button type="submit" class="app-button app-button--standard">Apply</button>
             </form>

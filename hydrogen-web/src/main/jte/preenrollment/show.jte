@@ -19,7 +19,7 @@
     stepper = @`<span class="pe-badge pe-badge--${packet.status()}">${PreEnrollmentTaxonomy.packetStatusLabel(packet.status())}</span>`,
     heading = "Packet " + packet.packetNumber(),
     headerActions = @`
-        <a class="app-button" href="/pre-enrollment">Back to queue</a>
+        <a class="app-button app-button--standard" href="/pre-enrollment">Back to queue</a>
         @if(packet.promotedStudentId() != null)
             <a class="app-button app-button--main" href="/students/${packet.promotedStudentId()}/record">Open student record</a>
         @endif
@@ -36,30 +36,30 @@
         @if(packet.promotedStudentId() != null)
             <div class="pe-banner pe-banner--ok" role="status">
                 <strong>Enrolled in Hydrogen SIS.</strong>
-                Student record created with SIS ID <strong class="b3c-num">${packet.promotedSisId()}</strong>.
+                Student record created with SIS ID <strong class="b3c-num" data-pii-blur>${packet.promotedSisId()}</strong>.
                 <a href="/students/${packet.promotedStudentId()}/record">View student profile</a>.
             </div>
         @endif
 
         @if(packet.hasExactStateIdConflict())
             <div class="pe-banner pe-banner--danger" role="alert">
-                <strong>State student ID conflict:</strong> Another student already holds state ID <code>${packet.stateStudentId()}</code>. Promotion is blocked until resolved.
+                <strong>State student ID conflict:</strong> Another student already holds state ID <code class="b3c-num" data-pii-blur>${packet.stateStudentId()}</code>. Promotion is blocked until resolved.
             </div>
         @elseif(packet.hasPossibleDuplicate())
             <div class="pe-banner pe-banner--warn" role="alert">
                 <strong>Possible duplicate student detected:</strong>
                 @if(!packet.inScopeDuplicates().isEmpty())
-                    <ul style="margin:6px 0 0 18px;padding:0;">
+                    <ul class="pe-dup-list">
                         @for(var dup : packet.inScopeDuplicates())
                             <li>
                                 <a href="/students/${dup.studentId()}/record"><span data-pii-blur>${dup.lastName()}, ${dup.firstName()}</span></a>
-                                (DOB <span data-pii-blur>${dup.birthDate() != null ? dup.birthDate().toString() : "—"}</span> · Grade ${dup.gradeLevel()} · ${dup.schoolName()} · ${dup.status()})
+                                (DOB <span class="b3c-num" data-pii-blur>${dup.birthDate() != null ? dup.birthDate().toString() : "—"}</span> · Grade <span class="b3c-num">${dup.gradeLevel()}</span> · ${dup.schoolName()} · ${dup.status()})
                             </li>
                         @endfor
                     </ul>
                 @endif
                 @if(packet.outOfScopeDuplicateSuspected())
-                    <p style="margin:6px 0 0;">A matching student record may exist at another school in this district. Confirm this is a distinct student or coordinate with the district registrar.</p>
+                    <p class="pe-dup-note">A matching student record may exist at another school in this district. Confirm this is a distinct student or coordinate with the district registrar.</p>
                 @endif
             </div>
         @endif
@@ -75,7 +75,7 @@
                         @endif
                         <dt>Birth date</dt><dd class="b3c-num"><span data-pii-blur>${packet.birthDate().toString()}</span></dd>
                         <dt>School &amp; year</dt><dd>${packet.schoolName()} (${packet.schoolYearName()})</dd>
-                        <dt>Grade level</dt><dd>${packet.gradeLevel()}</dd>
+                        <dt>Grade level</dt><dd class="b3c-num">${packet.gradeLevel()}</dd>
                         <dt>Requested entry</dt><dd class="b3c-num">${packet.requestedEntryDate().toString()}@if(packet.entryCode() != null) · Code ${packet.entryCode()}@endif</dd>
                         <dt>State ID / UIC</dt><dd class="b3c-num"><span data-pii-blur>${packet.stateStudentId() != null ? packet.stateStudentId() : "Pending assignment"}</span></dd>
                         <dt>Home language</dt><dd>${packet.homeLanguage() != null ? packet.homeLanguage() : "—"}</dd>
@@ -96,39 +96,39 @@
                 <div class="b3c-box__head"><h2 class="b3c-box__title" id="pe-decision-heading">Registrar decision</h2></div>
                 <div class="b3c-box__body">
                     @if(packet.reviewNotes() != null)
-                        <p class="b3c-note" style="margin-top:0;"><strong>Latest note:</strong> ${packet.reviewNotes()}</p>
+                        <p class="b3c-note pe-review-note"><strong>Latest note:</strong> ${packet.reviewNotes()}</p>
                     @endif
                     @if(!packet.isFinalized())
                         @if("draft".equals(packet.status()) || "info_requested".equals(packet.status()))
-                            <form method="post" action="/pre-enrollment/${packet.id()}/submit" style="margin-bottom:12px;">
+                            <form method="post" action="/pre-enrollment/${packet.id()}/submit" class="pe-decision-form">
                                 @template.layout.csrf()
-                                <button type="submit" class="app-button">Mark submitted for review</button>
+                                <button type="submit" class="app-button app-button--standard">Mark submitted for review</button>
                             </form>
                         @endif
 
-                        <form method="post" action="/pre-enrollment/${packet.id()}/approve" style="padding:10px;border:1px solid #d1d5db;margin-bottom:12px;">
+                        <form method="post" action="/pre-enrollment/${packet.id()}/approve" class="pe-approve-panel">
                             @template.layout.csrf()
-                            <h3 style="margin:0 0 8px;font-size:14px;">Approve &amp; enroll student</h3>
+                            <h3 class="pe-approve-panel__title">Approve &amp; enroll student</h3>
                             @if(!packet.hasRequiredChecklistComplete())
-                                <p class="b3c-note" style="margin:0 0 8px;color:#92400e;">Verify or waive Proof of Residency, Birth Certificate, and Immunization below before enrolling.</p>
+                                <p class="pe-approve-panel__warn">Verify or waive Proof of Residency, Birth Certificate, and Immunization below before enrolling.</p>
                             @endif
-                            <div class="pe-field" style="margin-bottom:8px;">
+                            <div class="pe-field pe-field--spaced">
                                 <label for="approveNotes">Approval note (optional)</label>
                                 <input id="approveNotes" name="reviewNotes" type="text" maxlength="1000" placeholder="Verified residency and MCIR record">
                             </div>
                             @if(packet.hasPossibleDuplicate() && !packet.hasExactStateIdConflict())
-                                <label style="display:block;margin-bottom:8px;">
+                                <label class="pe-check pe-field--spaced">
                                     <input type="checkbox" name="confirmedNotDuplicate" value="true"> Confirmed this is a new student, not a duplicate
                                 </label>
                             @endif
                             <button type="submit" class="app-button app-button--main" disabled="${!packet.hasRequiredChecklistComplete() || packet.hasExactStateIdConflict()}">Approve &amp; enroll into SIS</button>
                         </form>
 
-                        <form method="post" action="/pre-enrollment/${packet.id()}/request-info" style="margin-bottom:10px;">
+                        <form method="post" action="/pre-enrollment/${packet.id()}/request-info" class="pe-decision-form">
                             @template.layout.csrf()
                             <div class="pe-inline-form">
                                 <input name="reviewNotes" type="text" required placeholder="Missing utility bill or immunization waiver..." aria-label="Information needed">
-                                <button type="submit" class="app-button">Request info</button>
+                                <button type="submit" class="app-button app-button--standard">Request info</button>
                             </div>
                         </form>
 
@@ -136,7 +136,7 @@
                             @template.layout.csrf()
                             <div class="pe-inline-form">
                                 <input name="reviewNotes" type="text" required placeholder="Reason for denial (e.g., outside residency boundary)..." aria-label="Denial reason">
-                                <button type="submit" class="app-button">Deny packet</button>
+                                <button type="submit" class="app-button app-button--standard app-button--danger">Deny packet</button>
                             </div>
                         </form>
                     @else
@@ -146,7 +146,7 @@
             </section>
         </div>
 
-        <section class="b3c-box b3c-box--flush" aria-labelledby="pe-checklist-heading" style="margin-bottom:16px;">
+        <section class="b3c-box b3c-box--flush" aria-labelledby="pe-checklist-heading">
             <div class="b3c-box__head">
                 <h2 class="b3c-box__title" id="pe-checklist-heading">Verification checklist</h2>
                 <span class="b3c-box__meta">Required items marked *</span>
@@ -167,7 +167,7 @@
                             <tr>
                                 <td>
                                     <strong>${item.label()}@if(item.requiredForEnrollment()) *@endif</strong>
-                                    <div class="b3c-note" style="margin:2px 0 0;">${item.description()}</div>
+                                    <div class="pe-item-desc">${item.description()}</div>
                                 </td>
                                 <td><span class="pe-badge pe-badge--${item.status()}">${PreEnrollmentTaxonomy.checklistStatusLabel(item.status())}</span></td>
                                 <td>${item.verifiedByName() != null ? item.verifiedByName() : "—"}@if(item.notes() != null) · ${item.notes()}@endif</td>
@@ -182,7 +182,7 @@
                                                 @endfor
                                             </select>
                                             <input name="notes" type="text" value="${item.notes() != null ? item.notes() : ""}" placeholder="Notes" aria-label="Notes for ${item.label()}">
-                                            <button type="submit" class="app-button">Save</button>
+                                            <button type="submit" class="app-button app-button--standard">Save</button>
                                         </form>
                                     @else
                                         Locked
@@ -197,13 +197,14 @@
 
         <section class="b3c-box" aria-labelledby="pe-guardians-heading">
             <div class="b3c-box__head">
-                <h2 class="b3c-box__title" id="pe-guardians-heading">Parents &amp; guardians (${packet.guardians().size()})</h2>
+                <h2 class="b3c-box__title" id="pe-guardians-heading">Parents &amp; guardians (<span class="b3c-num">${packet.guardians().size()}</span>)</h2>
             </div>
             <div class="b3c-box__body">
                 @if(packet.guardians().isEmpty())
                     <p class="b3c-note">No guardians attached yet.</p>
                 @else
-                    <table class="b3c-table-wide" style="margin-bottom:14px;">
+                    <div class="b3c-box__scroll pe-guardians-table">
+                    <table class="b3c-table-wide">
                         <thead>
                             <tr>
                                 <th scope="col">Name</th>
@@ -218,7 +219,7 @@
                                     <td><strong data-pii-blur>${g.fullName()}</strong></td>
                                     <td>${g.relationship()}</td>
                                     <td>
-                                        <span data-pii-blur>${g.phoneMobile() != null ? g.phoneMobile() : "—"}</span>
+                                        <span class="b3c-num" data-pii-blur>${g.phoneMobile() != null ? g.phoneMobile() : "—"}</span>
                                         @if(g.email() != null) · <span data-pii-blur>${g.email()}</span>@endif
                                     </td>
                                     <td>
@@ -230,6 +231,7 @@
                             @endfor
                         </tbody>
                     </table>
+                    </div>
                 @endif
 
                 @if(!packet.isFinalized())
@@ -237,11 +239,11 @@
                         @template.layout.csrf()
                         <div class="pe-field">
                             <label for="g-first">First name</label>
-                            <input id="g-first" name="firstName" type="text" required maxlength="100">
+                            <input id="g-first" name="firstName" type="text" required maxlength="100" data-pii-blur>
                         </div>
                         <div class="pe-field">
                             <label for="g-last">Last name</label>
-                            <input id="g-last" name="lastName" type="text" required maxlength="100">
+                            <input id="g-last" name="lastName" type="text" required maxlength="100" data-pii-blur>
                         </div>
                         <div class="pe-field">
                             <label for="g-rel">Relationship</label>
@@ -249,18 +251,18 @@
                         </div>
                         <div class="pe-field">
                             <label for="g-phone">Mobile phone</label>
-                            <input id="g-phone" name="phoneMobile" type="text" maxlength="30">
+                            <input id="g-phone" name="phoneMobile" type="text" maxlength="30" data-pii-blur>
                         </div>
                         <div class="pe-field">
                             <label for="g-email">Email</label>
-                            <input id="g-email" name="email" type="email" maxlength="320">
+                            <input id="g-email" name="email" type="email" maxlength="320" data-pii-blur>
                         </div>
                         <div class="pe-field">
                             <label for="g-lang">Preferred language</label>
                             <input id="g-lang" name="preferredLanguage" type="text" value="English" maxlength="50">
                         </div>
                         <div class="pe-field pe-field--full">
-                            <button type="submit" class="app-button">Add guardian</button>
+                            <button type="submit" class="app-button app-button--standard">Add guardian</button>
                         </div>
                     </form>
                 @endif

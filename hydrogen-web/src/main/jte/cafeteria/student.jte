@@ -76,7 +76,13 @@
                             <dt>Effective dates</dt>
                             <dd class="b3c-num">${elig.effectiveFrom().toString()}@if (elig.effectiveTo() != null) to ${elig.effectiveTo().toString()}@endif</dd>
                             <dt>Carryover</dt>
-                            <dd>${elig.carryover() && elig.carryoverExpiresOn() != null ? "Prior-year carryover through " + elig.carryoverExpiresOn().toString() : "No"}</dd>
+                            <dd>
+                                @if (elig.carryover() && elig.carryoverExpiresOn() != null)
+                                    Prior-year carryover through <span class="b3c-num">${elig.carryoverExpiresOn().toString()}</span>
+                                @else
+                                    No
+                                @endif
+                            </dd>
                             <dt>Verification status</dt>
                             <dd>${elig.verificationStatus()}</dd>
                         </dl>

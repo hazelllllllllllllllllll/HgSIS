@@ -37,7 +37,7 @@
                 <div>
                     <dt>Active orders</dt>
                     <dd class="b3c-num">${kpis.activeOrderCount()}</dd>
-                    <dd class="hlth-fig__sub">${kpis.marTodayCount()} MAR entries today</dd>
+                    <dd class="hlth-fig__sub"><span class="b3c-num">${kpis.marTodayCount()}</span> MAR entries today</dd>
                 </div>
                 <div class="${kpis.pendingCosignCount() > 0 ? "hlth-fig--warn" : "hlth-fig--ok"}">
                     <dt>Awaiting RN co-sign</dt>
@@ -83,7 +83,7 @@
                 <section class="b3c-box b3c-box--flush" aria-labelledby="med-pending-title">
                     <div class="b3c-box__head">
                         <h2 class="b3c-box__title" id="med-pending-title">Orders awaiting RN co-sign</h2>
-                        <span class="b3c-box__meta">${dashboard.pendingCosignOrders().size()} order(s)</span>
+                        <span class="b3c-box__meta b3c-num">${dashboard.pendingCosignOrders().size()} order(s)</span>
                     </div>
                     <div class="b3c-box__scroll" tabindex="0" role="region" aria-label="Orders awaiting RN co-sign">
                         <table class="b3c-table-wide hlth-stack">
@@ -129,7 +129,7 @@
             <section class="b3c-box b3c-box--flush" aria-labelledby="med-active-title">
                 <div class="b3c-box__head">
                     <h2 class="b3c-box__title" id="med-active-title">Active medication orders</h2>
-                    <span class="b3c-box__meta">${dashboard.activeOrders().size()} order(s)</span>
+                    <span class="b3c-box__meta b3c-num">${dashboard.activeOrders().size()} order(s)</span>
                 </div>
                 @if (dashboard.activeOrders().isEmpty())
                     <p class="b3c-box__empty">No active medication orders.</p>
@@ -261,7 +261,7 @@
             <section class="b3c-box b3c-box--flush" aria-labelledby="med-inv-title">
                 <div class="b3c-box__head">
                     <h2 class="b3c-box__title" id="med-inv-title">Medication inventory</h2>
-                    <span class="b3c-box__meta">${dashboard.inventory().size()} lot(s)</span>
+                    <span class="b3c-box__meta b3c-num">${dashboard.inventory().size()} lot(s)</span>
                 </div>
                 @if (dashboard.inventory().isEmpty())
                     <p class="b3c-box__empty">No medication inventory has been received.</p>
@@ -434,7 +434,7 @@
             <section class="b3c-box b3c-box--flush" aria-labelledby="med-mar-log-title">
                 <div class="b3c-box__head">
                     <h2 class="b3c-box__title" id="med-mar-log-title">Recent administration record</h2>
-                    <span class="b3c-box__meta">${dashboard.recentMar().size()} latest entries</span>
+                    <span class="b3c-box__meta b3c-num">${dashboard.recentMar().size()} latest entries</span>
                 </div>
                 @if (dashboard.recentMar().isEmpty())
                     <p class="b3c-box__empty">No medication administrations have been recorded.</p>
@@ -474,7 +474,7 @@
                                         <td data-label="Outcome">
                                             <span class="b3c-chip">${m.outcome().replace("_", " ")}</span>
                                             @if (m.notes() != null)
-                                                <div class="b3c-quiet">${m.notes()}</div>
+                                                <div class="b3c-quiet" data-pii-blur="true">${m.notes()}</div>
                                             @endif
                                         </td>
                                         <td data-label="By">${m.administeredByName()}${m.witnessUserId() == null ? "" : " · witnessed"}</td>

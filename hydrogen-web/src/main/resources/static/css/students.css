@@ -306,6 +306,30 @@ details.sx-details > summary {
   display: inline;
 }
 
+/* Crisp white box rhythm: avoid double trailing margins inside .b3c-box panels. */
+.sx-page .b3c-list > .admin-list__empty {
+  padding: 14px 18px 16px;
+  margin: 0;
+}
+
+.sx-page .b3c-box > .sx-form:last-child,
+.sx-page .b3c-box > .sx-table-wrap:last-child,
+.sx-page .b3c-box > .b3c-note:last-child,
+.sx-page .b3c-box > .sx-pager:last-child,
+.sx-page .b3c-box > details.sx-details:last-child,
+.sx-page .b3c-box .sx-table-wrap > .b3c-table {
+  margin-bottom: 0;
+}
+
+.sx-page .b3c-box > .sx-event:last-of-type {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+
+.sx-page .b3c-box > .sx-pager {
+  margin-top: var(--space-3);
+}
+
 /* Phones: 44px fields and buttons, bigger words. */
 @media (max-width: 599px) {
   .sx-form {
@@ -320,6 +344,11 @@ details.sx-details > summary {
   a.sx-button {
     min-height: 44px;
     font-size: var(--type-subheading);
+  }
+
+  .sx-actions .sx-button,
+  .sx-actions a.sx-button {
+    flex: 1 1 auto;
   }
 
   details.sx-details > summary,

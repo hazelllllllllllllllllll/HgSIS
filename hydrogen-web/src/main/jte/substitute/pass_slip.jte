@@ -18,7 +18,7 @@
 <body class="sub-body">
 <main class="sub-sheet">
     <div class="sub-actions">
-        <a class="app-button app-button--outlined" href="/substitutes">Back to Coverage Desk</a>
+        <a class="app-button app-button--standard" href="/substitutes">Back to Coverage Desk</a>
         <span class="b3c-quiet">Print this page with your browser's print command (Ctrl+P). This slip is shown only once: to print another, re-issue the pass.</span>
     </div>
     <article class="sub-slip" aria-label="Substitute Day Pass">
@@ -27,18 +27,18 @@
             <span class="sub-band__scope">${pass.schoolName()}</span>
         </header>
         <div class="sub-slip__body">
-            <p class="sub-slip__name" data-pii-blur="true">${pass.substituteName()}</p>
+            <h1 class="sub-slip__name" data-pii-blur="true">${pass.substituteName()}</h1>
             <p class="sub-slip__line">
                 <span class="sub-slip__label">Covering</span>
                 <span data-pii-blur="true">${pass.coveringFor()}</span>
             </p>
             <p class="sub-slip__line">
                 <span class="sub-slip__label">Date</span>
-                ${pass.coverageDate()}
+                <span class="b3c-num">${pass.coverageDate()}</span>
             </p>
             <p class="sub-slip__line">
                 <span class="sub-slip__label">Valid until</span>
-                ${expiresLabel}
+                <span class="b3c-num">${expiresLabel}</span>
             </p>
         </div>
         <div class="sub-slip__code-row">

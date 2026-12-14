@@ -84,7 +84,7 @@
                         @else
                             <div class="app-field">
                                 <label class="app-field__label" for="wvr-student">Student</label>
-                                <select class="app-field__select" id="wvr-student" name="studentId" required>
+                                <select class="app-field__select" id="wvr-student" name="studentId" required data-pii-blur="true">
                                     @for (var c : workspace.children())
                                         <option value="${c.studentId()}" selected="${c.studentId() == selectedChild.studentId()}">
                                             ${c.studentDisplayName()} · ${c.schoolName()}
@@ -103,7 +103,7 @@
                                 <div class="app-check-boxes">
                                     @for (var ob : eligibleObs)
                                         <label class="app-check">
-                                            <input type="checkbox" name="obligationId" value="${ob.obligationId()}" checked>
+                                            <input class="app-check__input" type="checkbox" name="obligationId" value="${ob.obligationId()}" checked>
                                             <span>${ob.description()} · <span class="b3c-num">${FeeModels.formatUsd(ob.remainingBalance())}</span></span>
                                         </label>
                                     @endfor

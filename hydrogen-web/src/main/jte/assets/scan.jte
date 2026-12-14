@@ -63,11 +63,11 @@
                     </select>
                 </div>
                 <label class="app-check">
-                    <input type="checkbox" id="ast-rapid-fire" checked>
+                    <input class="app-check__input" type="checkbox" id="ast-rapid-fire" checked>
                     <span>Rapid-fire auto-submit</span>
                 </label>
                 <label class="app-check">
-                    <input type="checkbox" id="ast-sound" checked>
+                    <input class="app-check__input" type="checkbox" id="ast-sound" checked>
                     <span>Sound</span>
                 </label>
             </div>
@@ -111,31 +111,31 @@
                             <div class="ast-kiosk-options">
                                 <div class="ast-kiosk-checks">
                                     <label class="app-check">
-                                        <input type="checkbox" id="ast-charger-issued" name="chargerIssued" value="true" checked>
+                                        <input class="app-check__input" type="checkbox" id="ast-charger-issued" name="chargerIssued" value="true" checked>
                                         <span>Charger issued</span>
                                     </label>
                                     <label class="app-check">
-                                        <input type="checkbox" id="ast-case-issued" name="caseIssued" value="true">
+                                        <input class="app-check__input" type="checkbox" id="ast-case-issued" name="caseIssued" value="true">
                                         <span>Case issued</span>
                                     </label>
                                     <label class="app-check">
-                                        <input type="checkbox" id="ast-multi-item" value="true">
+                                        <input class="app-check__input" type="checkbox" id="ast-multi-item" value="true">
                                         <span>Keep student selected (multi-item)</span>
                                     </label>
                                 </div>
                                 <fieldset>
                                     <legend class="app-field__label">Assignment kind</legend>
                                     <div class="app-radio-row">
-                                        <label class="app-radio">
-                                            <input type="radio" name="assignmentKind" value="primary_1to1" checked>
+                                        <label class="app-check">
+                                            <input class="app-check__input" type="radio" name="assignmentKind" value="primary_1to1" checked>
                                             <span>Primary 1:1</span>
                                         </label>
-                                        <label class="app-radio">
-                                            <input type="radio" name="assignmentKind" value="daily_loaner">
+                                        <label class="app-check">
+                                            <input class="app-check__input" type="radio" name="assignmentKind" value="daily_loaner">
                                             <span>Daily loaner (due 3:00 PM)</span>
                                         </label>
-                                        <label class="app-radio">
-                                            <input type="radio" name="assignmentKind" value="textbook_course">
+                                        <label class="app-check">
+                                            <input class="app-check__input" type="radio" name="assignmentKind" value="textbook_course">
                                             <span>Textbook</span>
                                         </label>
                                     </div>
@@ -176,12 +176,12 @@
                         <fieldset class="ast-step">
                             <legend class="app-field__label">Swap direction</legend>
                             <div class="app-radio-row">
-                                <label class="app-radio">
-                                    <input type="radio" name="swapDirection" value="swap_out" checked data-ast-swap-dir="out">
+                                <label class="app-check">
+                                    <input class="app-check__input" type="radio" name="swapDirection" value="swap_out" checked data-ast-swap-dir="out">
                                     <span>Swap out loaner for broken device</span>
                                 </label>
-                                <label class="app-radio">
-                                    <input type="radio" name="swapDirection" value="swap_back" data-ast-swap-dir="back">
+                                <label class="app-check">
+                                    <input class="app-check__input" type="radio" name="swapDirection" value="swap_back" data-ast-swap-dir="back">
                                     <span>Swap back repaired device</span>
                                 </label>
                             </div>

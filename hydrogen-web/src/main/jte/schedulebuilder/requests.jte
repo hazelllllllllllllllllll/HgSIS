@@ -26,7 +26,7 @@
     stepper = @`<span class="b3c-list-meta"><b class="b3c-num">${requests.size()}</b> active requests</span>`,
     heading = "Student course requests",
     headerActions = @`
-        <a class="app-button" href="/scheduling/builder">Back to scenarios</a>
+        <a class="app-button app-button--standard" href="/scheduling/builder">Back to scenarios</a>
     `,
     pivots = @`
         @template.layout.pivot(label = "Scenarios", href = "/scheduling/builder", current = false)
@@ -43,7 +43,7 @@
         @endif
 
         @if(canEdit && !editableSchools.isEmpty())
-            <section class="b3c-box" aria-labelledby="sb-add-req" style="margin-bottom:16px;">
+            <section class="b3c-box" aria-labelledby="sb-add-req">
                 <div class="b3c-box__head"><h2 class="b3c-box__title" id="sb-add-req">Add course request</h2></div>
                 <div class="b3c-box__body">
                     <form method="post" action="/scheduling/builder/requests" class="sb-form-grid">
@@ -83,7 +83,7 @@
                             <label for="req-notes">Notes (optional)</label>
                             <input id="req-notes" name="notes" type="text" maxlength="400">
                         </div>
-                        <div class="sb-field" style="justify-content:flex-end;">
+                        <div class="sb-field sb-field--end">
                             <button type="submit" class="app-button app-button--main">Add request</button>
                         </div>
                     </form>
@@ -91,14 +91,14 @@
             </section>
         @endif
 
-        @if(requests.isEmpty())
-            <p class="b3c-note">No active course requests recorded for the current school year.</p>
-        @else
-            <section class="b3c-box b3c-box--flush" aria-labelledby="sb-req-table">
-                <div class="b3c-box__head">
-                    <h2 class="b3c-box__title" id="sb-req-table">Active course requests</h2>
-                    <span class="b3c-box__meta">${schoolName}</span>
-                </div>
+        <section class="b3c-box b3c-box--flush" aria-labelledby="sb-req-table">
+            <div class="b3c-box__head">
+                <h2 class="b3c-box__title" id="sb-req-table">Active course requests</h2>
+                <span class="b3c-box__meta">${schoolName}</span>
+            </div>
+            @if(requests.isEmpty())
+                <p class="b3c-box__empty">No active course requests recorded for the current school year.</p>
+            @else
                 <div class="b3c-box__scroll">
                     <table class="b3c-table-wide">
                         <caption class="b3c-sr-only">Student course requests</caption>
@@ -109,22 +109,22 @@
                                 <th scope="col">Grade</th>
                                 <th scope="col">School</th>
                                 <th scope="col">Priority</th>
-                                @if(canEdit)<th scope="col">Action</th>@endif
+                                @if(canEdit)<th scope="col" class="b3c-table-wide__actions">Action</th>@endif
                             </tr>
                         </thead>
                         <tbody>
                             @for(var r : requests)
                                 <tr>
-                                    <td><strong>${r.courseCode()}</strong> · ${r.courseTitle()}</td>
-                                    <td><span data-pii-blur>${r.studentDisplayName()}</span> (<span class="b3c-num">${r.studentSisId()}</span>)</td>
-                                    <td>${r.gradeLevel()}</td>
+                                    <td class="admin-list__name">${r.courseCode()} <span class="b3c-quiet">· ${r.courseTitle()}</span></td>
+                                    <td><span data-pii-blur>${r.studentDisplayName()}</span> (<span class="b3c-num" data-pii-blur>${r.studentSisId()}</span>)</td>
+                                    <td class="b3c-num">${r.gradeLevel()}</td>
                                     <td>${r.schoolName()}</td>
                                     <td><span class="sb-badge">${r.priority()}</span></td>
                                     @if(canEdit)
-                                        <td>
-                                            <form method="post" action="/scheduling/builder/requests/${r.id()}/withdraw" style="display:inline;">
+                                        <td class="b3c-table-wide__actions">
+                                            <form method="post" action="/scheduling/builder/requests/${r.id()}/withdraw" class="sb-inline-form">
                                                 @template.layout.csrf()
-                                                <button type="submit" class="app-button">Withdraw</button>
+                                                <button type="submit" class="app-button app-button--standard">Withdraw</button>
                                             </form>
                                         </td>
                                     @endif
@@ -133,7 +133,7 @@
                         </tbody>
                     </table>
                 </div>
-            </section>
-        @endif
+            @endif
+        </section>
     `
 )

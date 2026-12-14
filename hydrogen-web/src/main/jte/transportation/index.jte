@@ -120,7 +120,7 @@
                 <section class="b3c-box b3c-box--flush" aria-labelledby="trn-routes-title">
                     <div class="b3c-box__head">
                         <h2 class="b3c-box__title" id="trn-routes-title">Active bus routes &amp; stops</h2>
-                        <span class="b3c-box__meta">${dashboard.routes().size()} route(s)</span>
+                        <span class="b3c-box__meta"><span class="b3c-num">${dashboard.routes().size()}</span> route(s)</span>
                     </div>
                     @if (dashboard.routes().isEmpty())
                         <p class="b3c-box__empty">No active routes match this filter.</p>
@@ -290,7 +290,7 @@
                 <section class="b3c-box b3c-box--flush" aria-labelledby="trn-changes-title">
                     <div class="b3c-box__head">
                         <h2 class="b3c-box__title" id="trn-changes-title">Transportation change queue</h2>
-                        <span class="b3c-box__meta">${dashboard.changeRequests().size()} item(s)</span>
+                        <span class="b3c-box__meta"><span class="b3c-num">${dashboard.changeRequests().size()}</span> item(s)</span>
                     </div>
                     @if (dashboard.changeRequests().isEmpty())
                         <p class="b3c-box__empty">No transportation change requests queued for this school year.</p>

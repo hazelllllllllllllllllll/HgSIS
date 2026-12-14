@@ -82,7 +82,7 @@
                 <span class="b3c-box__meta">
                     ${sheet.section().periodLabel()}
                     @if (sheet.section().room() != null && !sheet.section().room().isBlank()) · Room ${sheet.section().room()}@endif
-                    · ${sheet.students().size()} students
+                    · <span class="b3c-num">${sheet.students().size()}</span> students
                 </span>
                 @if (sheet.section().allowGradebook())
                     <a class="app-button app-button--standard" href="/gradebook/sections/${sheet.section().sectionId()}">Open Gradebook</a>

@@ -69,7 +69,7 @@
                                         <td data-label="Cleared" class="b3c-table-wide__num b3c-num">${p.clearedCount()}</td>
                                         <td data-label="Pending" class="b3c-table-wide__num b3c-num">${p.pendingCount()}</td>
                                         <td data-label="Actions" class="b3c-table-wide__actions">
-                                            <a href="/fees/athletics/programs/${p.id()}">Clearance roster</a>
+                                            <a class="app-button app-button--text" href="/fees/athletics/programs/${p.id()}">Clearance roster</a>
                                             @if (desk.canManageAthletics())
                                                 <a class="app-button app-button--text" href="/fees/athletics/programs/${p.id()}/manage">Manage</a>
                                             @endif

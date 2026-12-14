@@ -27,7 +27,8 @@
         @endif
 
         @if(activeForm.equals("editGuardian"))
-            <div class="b3c-sec-head"><span>Edit Guardian</span><span class="b3c-sec-meta">Changes show in the History of every linked student</span></div>
+            <section class="b3c-box" aria-labelledby="edit-guardian-title">
+            <div class="b3c-box__head"><h2 class="b3c-box__title" id="edit-guardian-title">Edit Guardian</h2><span class="b3c-box__meta">Changes show in the History of every linked student</span></div>
             <form method="post" action="/students/${frame.student().id()}/guardians/${form.v("linkId")}" class="sx-form" autocomplete="off">
                 @template.layout.csrf()
                 <input type="hidden" name="q" value="${frame.q()}">
@@ -62,9 +63,11 @@
                     <a class="sx-button sx-button-quiet" href="${frame.href("guardians")}">Cancel</a>
                 </div>
             </form>
+            </section>
         @endif
 
-        <div class="b3c-sec-head"><span>Guardians</span><span class="b3c-sec-meta">A link is ended, never deleted</span></div>
+        <section class="b3c-box" aria-labelledby="guardians-list-title">
+        <div class="b3c-box__head"><h2 class="b3c-box__title" id="guardians-list-title">Guardians</h2><span class="b3c-box__meta">A link is ended, never deleted</span></div>
         !{boolean anyActive = false;}
         @for (var link : links)
             @if(link.active())
@@ -113,17 +116,27 @@
             </table>
             </div>
         @endif
+        </section>
 
+        !{boolean anyPast = false;}
         @for (var link : links)
             @if(!link.active())
-                @if(link.id() == links.stream().filter(l -> !l.active()).findFirst().get().id())
-                    <div class="b3c-sec-head"><span>Past Contacts</span><span class="b3c-sec-meta">Ended links stay on record</span></div>
-                @endif
-                <p class="b3c-note"><span data-pii-blur>${link.displayName()}</span> (${link.relationship() == null ? "relationship not on file" : link.relationship()}), ended ${link.endedAt().toLocalDate().toString()}@if(link.endedReason() != null): ${link.endedReason()}@endif</p>
+                !{anyPast = true;}
             @endif
         @endfor
+        @if(anyPast)
+            <section class="b3c-box" aria-labelledby="past-contacts-title">
+                <div class="b3c-box__head"><h2 class="b3c-box__title" id="past-contacts-title">Past Contacts</h2><span class="b3c-box__meta">Ended links stay on record</span></div>
+                @for (var link : links)
+                    @if(!link.active())
+                        <p class="b3c-note"><span data-pii-blur>${link.displayName()}</span> (${link.relationship() == null ? "relationship not on file" : link.relationship()}), ended <span class="b3c-num">${link.endedAt().toLocalDate().toString()}</span>@if(link.endedReason() != null): ${link.endedReason()}@endif</p>
+                    @endif
+                @endfor
+            </section>
+        @endif
 
-        <div class="b3c-sec-head"><span>Add Guardian</span><span class="b3c-sec-meta">Find one already on file, or add a new one</span></div>
+        <section class="b3c-box" aria-labelledby="add-guardian-title">
+        <div class="b3c-box__head"><h2 class="b3c-box__title" id="add-guardian-title">Add Guardian</h2><span class="b3c-box__meta">Find one already on file, or add a new one</span></div>
         <form class="sx-search" method="get" action="/students/${frame.student().id()}/guardians" role="search">
             <input type="hidden" name="q" value="${frame.q()}">
             <label class="b3c-sr-only" for="find">Find a guardian on file</label>
@@ -168,8 +181,10 @@
             <div class="sx-field"><label for="a-lives"><input id="a-lives" type="checkbox" name="livesWith" value="on"> Lives with the student</label></div>
             <div class="sx-actions"><button type="submit" class="sx-button" disabled="${!frame.canEdit()}">Add guardian</button></div>
         </form>
+        </section>
 
-        <div class="b3c-sec-head"><span>Emergency Contacts</span><span class="b3c-sec-meta">People to call who are not guardians on file</span></div>
+        <section class="b3c-box" aria-labelledby="emergency-contacts-title">
+        <div class="b3c-box__head"><h2 class="b3c-box__title" id="emergency-contacts-title">Emergency Contacts</h2><span class="b3c-box__meta">People to call who are not guardians on file</span></div>
         @if(contacts.isEmpty())
             <p class="b3c-note">No emergency contacts yet.</p>
         @else
@@ -210,8 +225,10 @@
             <div class="sx-field"><label for="c-pick"><input id="c-pick" type="checkbox" name="canPickUp" value="on"> Can pick the student up</label></div>
             <div class="sx-actions"><button type="submit" class="sx-button" disabled="${!frame.canEdit()}">Add emergency contact</button></div>
         </form>
+        </section>
 
-        <div class="b3c-sec-head"><span>Household</span><span class="b3c-sec-meta">An address change applies to everyone who lives there</span></div>
+        <section class="b3c-box" aria-labelledby="household-title">
+        <div class="b3c-box__head"><h2 class="b3c-box__title" id="household-title">Household</h2><span class="b3c-box__meta">An address change applies to everyone who lives there</span></div>
         @if(households.isEmpty())
             <p class="b3c-note">No household on file for this student.</p>
         @endif
@@ -220,7 +237,7 @@
                 <caption class="b3c-sr-only">Household ${home.id()}</caption>
                 <tbody>
                     <tr><th scope="row">Address</th><td>@if(home.addressLine() != null)<span data-pii-blur>${home.addressLine()}</span>@else Not on file@endif</td></tr>
-                    <tr><th scope="row">Residency</th><td>@if(home.residencyVerifiedOn() != null)Verified ${home.residencyVerifiedOn().toString()}@else Needs verifying@endif</td></tr>
+                    <tr><th scope="row">Residency</th><td>@if(home.residencyVerifiedOn() != null)Verified <span class="b3c-num">${home.residencyVerifiedOn().toString()}</span>@else Needs verifying@endif</td></tr>
                     <tr><th scope="row">Lives here</th><td>@for(var member : home.members())<span data-pii-blur>${member.displayName()}</span>@if(!member.isStudent()) (guardian)@endif; @endfor</td></tr>
                 </tbody>
             </table>
@@ -248,12 +265,13 @@
                 <input type="hidden" name="q" value="${frame.q()}">
                 @template.students.field(form = activeForm.equals("household") && form.v("householdId").isEmpty() ? form : FormState.empty(), name = "street1", label = "Street", pii = true, prefix = "n-")
                 @template.students.field(form = activeForm.equals("household") && form.v("householdId").isEmpty() ? form : FormState.empty(), name = "street2", label = "Street line 2", pii = true, prefix = "n-")
-                @template.students.field(form = activeForm.equals("household") && form.v("householdId").isEmpty() ? form : FormState.empty(), name = "city", label = "City", prefix = "n-")
+                @template.students.field(form = activeForm.equals("household") && form.v("householdId").isEmpty() ? form : FormState.empty(), name = "city", label = "City", pii = true, prefix = "n-")
                 @template.students.field(form = activeForm.equals("household") && form.v("householdId").isEmpty() ? form : FormState.empty(), name = "stateCode", label = "State", hint = "Two letters", prefix = "n-")
-                @template.students.field(form = activeForm.equals("household") && form.v("householdId").isEmpty() ? form : FormState.empty(), name = "postalCode", label = "Postal code", prefix = "n-")
+                @template.students.field(form = activeForm.equals("household") && form.v("householdId").isEmpty() ? form : FormState.empty(), name = "postalCode", label = "Postal code", pii = true, prefix = "n-")
                 @template.students.field(form = activeForm.equals("household") && form.v("householdId").isEmpty() ? form : FormState.empty(), name = "toHouseholdId", label = "Or join a household already on file", type = "number", hint = "Its household number, instead of an address", prefix = "n-")
                 <div class="sx-actions"><button type="submit" class="sx-button" disabled="${!frame.canEdit()}">Save household</button></div>
             </form>
         </details>
+        </section>
     `
 )

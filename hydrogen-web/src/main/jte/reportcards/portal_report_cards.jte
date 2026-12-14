@@ -30,7 +30,7 @@
         <div class="pt-page">
             <h1 class="pt-title" data-pii-blur="true">${workspace.studentDisplayName()}</h1>
             <p class="pt-ids">
-                ID <b class="b3c-num" data-pii-blur="true">${workspace.sisId()}</b> · Grade <b>${workspace.gradeLevel() != null && !workspace.gradeLevel().isBlank() ? workspace.gradeLevel() : "Not on file"}</b> · ${workspace.schoolName()}
+                ID <b class="b3c-num" data-pii-blur="true">${workspace.sisId()}</b> · Grade <b class="b3c-num">${workspace.gradeLevel() != null && !workspace.gradeLevel().isBlank() ? workspace.gradeLevel() : "Not on file"}</b> · ${workspace.schoolName()}
             </p>
 
             <section class="b3c-box b3c-box--flush" aria-labelledby="portal-rc-title">
@@ -57,7 +57,7 @@
                                         <td data-label="Document">
                                             <span class="admin-list__name">${card.displayTitle()}</span>
                                             @if (card.isRevised())
-                                                <span class="b3c-chip b3c-chip--warn">Revised v${card.versionNumber()}</span>
+                                                <span class="b3c-chip b3c-chip--warn">Revised <span class="b3c-num">v${card.versionNumber()}</span></span>
                                             @endif
                                             @if (card.isProgressReport())
                                                 <span class="b3c-chip">Progress report</span>
@@ -102,9 +102,9 @@
                         <h2 class="b3c-box__title" id="portal-sbg-link-title">Standards mastery progress</h2>
                         <span class="b3c-box__meta">Posted K-5 standards mastery and published checks</span>
                     </div>
-                    <p class="b3c-note">
+                    <div class="std-actions-bar">
                         <a class="app-button app-button--standard" href="/portal/students/${workspace.studentId()}/standards">Open standards mastery summary</a>
-                    </p>
+                    </div>
                 </section>
             @endif
         </div>

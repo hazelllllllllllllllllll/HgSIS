@@ -36,7 +36,7 @@
                             aria-selected="true"
                             aria-controls="sis-panel-views"
                             data-catalog-tab="views">
-                        Views (${page.totalViews()})
+                        Views (<span class="b3c-num">${page.totalViews()}</span>)
                     </button>
                     <button type="button"
                             role="tab"
@@ -45,7 +45,7 @@
                             aria-selected="false"
                             aria-controls="sis-panel-saved"
                             data-catalog-tab="saved">
-                        Saved (${page.totalSavedQueries()})
+                        Saved (<span class="b3c-num">${page.totalSavedQueries()}</span>)
                     </button>
                 </div>
 
@@ -74,18 +74,18 @@
                                          data-search-text="${view.searchText()}">
                                     <summary class="sis-catalog-item__summary">
                                         <span class="app-code sis-catalog-item__name">${view.qualifiedName()}</span>
-                                        <span class="sis-catalog-tag">${view.columns().size()} cols</span>
+                                        <span class="sis-catalog-tag b3c-num">${view.columns().size()} cols</span>
                                     </summary>
                                     <div class="sis-catalog-item__body">
                                         <p class="sis-catalog-item__desc">${view.description()}</p>
                                         <div class="sis-catalog-item__actions">
                                             <button type="button"
-                                                    class="app-button app-button--outlined sis-catalog-btn"
+                                                    class="app-button app-button--standard sis-catalog-btn"
                                                     data-insert-sql="${view.qualifiedName()}">
                                                 <span class="app-button__label">Insert name</span>
                                             </button>
                                             <button type="button"
-                                                    class="app-button app-button--outlined sis-catalog-btn"
+                                                    class="app-button app-button--standard sis-catalog-btn"
                                                     data-sample-sql="${view.sampleSql()}">
                                                 <span class="app-button__label">Sample query</span>
                                             </button>
@@ -121,18 +121,18 @@
                                          data-search-text="${view.searchText()}">
                                     <summary class="sis-catalog-item__summary">
                                         <span class="app-code sis-catalog-item__name">${view.qualifiedName()}</span>
-                                        <span class="sis-catalog-tag">${view.columns().size()} cols</span>
+                                        <span class="sis-catalog-tag b3c-num">${view.columns().size()} cols</span>
                                     </summary>
                                     <div class="sis-catalog-item__body">
                                         <p class="sis-catalog-item__desc">${view.description()}</p>
                                         <div class="sis-catalog-item__actions">
                                             <button type="button"
-                                                    class="app-button app-button--outlined sis-catalog-btn"
+                                                    class="app-button app-button--standard sis-catalog-btn"
                                                     data-insert-sql="${view.qualifiedName()}">
                                                 <span class="app-button__label">Insert name</span>
                                             </button>
                                             <button type="button"
-                                                    class="app-button app-button--outlined sis-catalog-btn"
+                                                    class="app-button app-button--standard sis-catalog-btn"
                                                     data-sample-sql="${view.sampleSql()}">
                                                 <span class="app-button__label">Sample query</span>
                                             </button>
@@ -188,16 +188,16 @@
                                             <form method="post" action="/data/run">
                                                 @template.layout.csrf()
                                                 <input type="hidden" name="savedQueryId" value="${sq.id()}">
-                                                <button type="submit" class="app-button app-button--raised sis-catalog-btn">
+                                                <button type="submit" class="app-button app-button--main sis-catalog-btn">
                                                     <span class="app-button__label">Open &amp; run</span>
                                                 </button>
                                             </form>
-                                            <a href="/data?savedQueryId=${sq.id()}" class="app-button app-button--outlined sis-catalog-btn">
+                                            <a href="/data?savedQueryId=${sq.id()}" class="app-button app-button--standard sis-catalog-btn">
                                                 <span class="app-button__label">Load</span>
                                             </a>
                                             <form method="post" action="/data/saved/${sq.id()}/delete">
                                                 @template.layout.csrf()
-                                                <button type="submit" class="app-button app-button--outlined app-button--danger sis-catalog-btn">
+                                                <button type="submit" class="app-button app-button--standard app-button--danger sis-catalog-btn">
                                                     @template.layout.icon(name = "delete")<span class="app-button__label">Delete</span>
                                                 </button>
                                             </form>
@@ -228,11 +228,11 @@
                                             <form method="post" action="/data/run">
                                                 @template.layout.csrf()
                                                 <input type="hidden" name="savedQueryId" value="${sq.id()}">
-                                                <button type="submit" class="app-button app-button--raised sis-catalog-btn">
+                                                <button type="submit" class="app-button app-button--main sis-catalog-btn">
                                                     <span class="app-button__label">Open &amp; run</span>
                                                 </button>
                                             </form>
-                                            <a href="/data?savedQueryId=${sq.id()}" class="app-button app-button--outlined sis-catalog-btn">
+                                            <a href="/data?savedQueryId=${sq.id()}" class="app-button app-button--standard sis-catalog-btn">
                                                 <span class="app-button__label">Load</span>
                                             </a>
                                         </div>
@@ -247,12 +247,12 @@
             <section class="sis-workspace__main" aria-label="SQL editor and results">
                 <div class="sis-workspace__toolbar">
                     <div class="sis-workspace__actions">
-                        <button type="submit" form="sis-query-form" class="app-button app-button--raised" data-run-query="true">
+                        <button type="submit" form="sis-query-form" class="app-button app-button--main" data-run-query="true">
                             @template.layout.icon(name = "play_arrow")<span class="app-button__label">Run Ctrl+Enter</span>
                         </button>
 
                         <button type="button"
-                                class="app-button app-button--outlined"
+                                class="app-button app-button--standard"
                                 data-save-toggle="true"
                                 aria-expanded="${page.saveFormOpen() ? "true" : "false"}"
                                 aria-controls="sis-save-panel">
@@ -263,12 +263,12 @@
                                 form="sis-query-form"
                                 formaction="/data/export.csv"
                                 formmethod="post"
-                                class="app-button app-button--outlined">
+                                class="app-button app-button--standard">
                             @template.layout.icon(name = "download")<span class="app-button__label">Export CSV</span>
                         </button>
 
                         <button type="button"
-                                class="app-button app-button--outlined"
+                                class="app-button app-button--standard"
                                 data-catalog-toggle="true"
                                 aria-expanded="true">
                             <span class="app-button__label">Hide catalog</span>
@@ -326,17 +326,17 @@
                             </label>
                         @endif
                         <div class="sis-save-form-actions">
-                            <button type="submit" class="app-button app-button--raised">
+                            <button type="submit" class="app-button app-button--main">
                                 <span class="app-button__label">Save</span>
                             </button>
-                            <button type="button" class="app-button app-button--outlined" data-save-cancel="true">
+                            <button type="button" class="app-button app-button--standard" data-save-cancel="true">
                                 <span class="app-button__label">Cancel</span>
                             </button>
                         </div>
                     </form>
                 </div>
 
-                <form id="sis-query-form" method="post" action="/data/run" class="sis-query-form" data-query-form="true">
+                <form id="sis-query-form" method="post" action="/data/run" class="b3c-box sis-query-form" data-query-form="true">
                     @template.layout.csrf()
                     @if(page.selectedQuery() != null)
                         <input type="hidden" id="sis-saved-query-id" name="savedQueryId" value="${page.selectedQuery().id()}">
@@ -369,7 +369,7 @@
                     </div>
                 </form>
 
-                <div id="sis-results-region" class="sis-results">
+                <div id="sis-results-region" class="b3c-box sis-results">
                     @if(page.result() != null)
                         @if(page.result().ok())
                             <div class="sis-results-meta" role="status">

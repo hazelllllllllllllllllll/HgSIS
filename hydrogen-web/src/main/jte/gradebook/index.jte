@@ -19,11 +19,11 @@
         <link rel="stylesheet" href="/css/students.css">
         <link rel="stylesheet" href="/css/gradebook.css">
         <div class="gb-page" data-gradebook-index>
-            @if (sections.isEmpty())
-                <p class="b3c-note">You are not assigned to any class gradebook this school year.</p>
-            @else
-                <section class="b3c-box b3c-box--flush" aria-labelledby="gb-classes-title">
-                    <div class="b3c-box__head"><h2 class="b3c-box__title" id="gb-classes-title">Your classes</h2><span class="b3c-box__meta">Open a class to enter scores, manage categories and sync term marks</span></div>
+            <section class="b3c-box b3c-box--flush" aria-labelledby="gb-classes-title">
+                <div class="b3c-box__head"><h2 class="b3c-box__title" id="gb-classes-title">Your classes</h2><span class="b3c-box__meta">Open a class to enter scores, manage categories and sync term marks</span></div>
+                @if (sections.isEmpty())
+                    <p class="b3c-box__empty">You are not assigned to any class gradebook this school year.</p>
+                @else
                     <div class="b3c-box__scroll">
                         <table class="b3c-table-wide">
                             <caption class="b3c-sr-only">Classes you can open</caption>
@@ -56,8 +56,8 @@
                             </tbody>
                         </table>
                     </div>
-                </section>
-            @endif
+                @endif
+            </section>
         </div>
     `
 )

@@ -71,7 +71,7 @@
                         <label for="ai-haiku-why">Enable short explanations</label>
                         <div><input id="ai-haiku-why" name="haikuWhyEnabled" type="checkbox" value="true" checked="${form.haikuWhyEnabled()}"></div>
                     </div>
-                    <p><button type="submit" class="app-button app-button--main">Save AI settings</button></p>
+                    <div class="ai-form-actions"><button type="submit" class="app-button app-button--main">Save AI settings</button></div>
                 </form>
             </section>
         </div>

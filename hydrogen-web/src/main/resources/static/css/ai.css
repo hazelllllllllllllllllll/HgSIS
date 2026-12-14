@@ -1,6 +1,6 @@
 /* Ask AI, AI settings and the M4 admin pages on the design pass's grammar. Loads after /css/b3c.css and uses only its
-   tokens. The question is a filled accent block at the right; the answer is a white box with a 3px deep purple rule;
-   a standing note says what the AI can see. Deep purple means AI. Corners are 0; flat throughout.
+   tokens. The question is a filled accent block at the right; the answer is a flat white box with deep purple speaker
+   attribution; a standing note says what the AI can see. Deep purple means AI. Corners are 0; flat throughout.
    No external URLs. */
 
 .ai-page {
@@ -30,6 +30,12 @@
   flex-direction: column;
   gap: var(--space-3);
   min-width: 0;
+}
+
+.ai-thread + form {
+  margin-top: var(--space-3);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--ui-line);
 }
 
 .ai-msg {
@@ -65,10 +71,13 @@
   white-space: pre-wrap;
 }
 
-/* The answer: a white box, a 3px deep purple rule at the left. */
+/* The answer: a flat white box with deep purple AI attribution. */
+.ai-msg--ai .ai-msg__who {
+  color: var(--ui-deep-purple-text);
+}
+
 .ai-msg--ai .ai-answer {
   border: 1px solid var(--ui-box-border);
-  border-left: 3px solid var(--ui-deep-purple);
   background: var(--ui-box);
 }
 
@@ -94,6 +103,11 @@
   min-height: 28px;
   color: var(--accent-link);
   cursor: pointer;
+}
+
+.ai-prov summary:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
 }
 
 .ai-prov ul {
@@ -159,6 +173,12 @@
   resize: vertical;
 }
 
+.ai-compose textarea:focus {
+  border-color: var(--field-focus);
+  outline: 1px solid var(--field-focus);
+  outline-offset: -2px;
+}
+
 .ai-threads {
   margin: 0;
   padding: 0;
@@ -177,20 +197,27 @@
   display: flex;
   align-items: center;
   min-height: 32px;
+  padding: 0 var(--space-2);
   color: var(--ui-strong);
   font-size: var(--type-body);
   text-decoration: none;
 }
 
 .ai-threads a:hover {
+  background: var(--accent-hover);
   color: var(--accent-link);
   text-decoration: underline;
 }
 
+.ai-threads a:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
 .ai-threads a[aria-current="page"] {
+  background: var(--ui-deep-purple-surface);
+  color: var(--ui-deep-purple-text);
   font-weight: var(--type-semibold);
-  border-left: 3px solid var(--ui-deep-purple);
-  padding-left: var(--space-2);
 }
 
 .ai-unavailable {
@@ -204,9 +231,28 @@
 }
 
 .ai-unavailable .b3c-box__title,
+.ai-unavailable .b3c-box__meta,
 .ai-unavailable p,
 .ai-unavailable a {
   color: var(--ui-on-color);
+}
+
+.ai-unavailable .b3c-note:last-child {
+  margin-bottom: 0;
+}
+
+.ai-gap {
+  margin: var(--space-3) 0 0;
+}
+
+.ai-form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin: var(--space-4) 0 0;
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--ui-line);
 }
 
 .ai-facts {
@@ -266,6 +312,12 @@
   resize: vertical;
 }
 
+.ai-config :is(input[type="text"], input[type="number"], select, textarea):focus {
+  border-color: var(--field-focus);
+  outline: 1px solid var(--field-focus);
+  outline-offset: -2px;
+}
+
 .ai-config--wide :is(input[type="text"], select) {
   max-width: 48rem;
 }
@@ -309,6 +361,10 @@
 
   .ai-facts dd {
     margin-bottom: var(--space-2);
+  }
+
+  .ai-form-actions .app-button {
+    flex: 1 1 auto;
   }
 }
 

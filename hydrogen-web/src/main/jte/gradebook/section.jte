@@ -205,7 +205,7 @@
                                                 @else
                                                     <span class="gb-student-name" data-pii-blur>${student.displayName()}</span>
                                                 @endif
-                                                <span class="gb-student-meta">ID <span data-pii-blur>${student.sisId()}</span></span>
+                                                <span class="gb-student-meta">ID <span class="b3c-num" data-pii-blur>${student.sisId()}</span></span>
                                             </td>
                                             <td class="b3c-table-wide__num b3c-num">
                                                 @if (calc != null && (calc.percent() != null || calc.incomplete()))
@@ -311,7 +311,7 @@
                         <div class="sx-problems" role="alert" data-gb-ajax-error hidden></div>
 
                         @if (view.roster().isEmpty())
-                            <p class="b3c-note">No active students are scheduled in this section.</p>
+                            <div class="gb-box"><p class="b3c-note">No active students are scheduled in this section.</p></div>
                         @else
                             <div class="gb-grid-wrap">
                                 <table class="gb-table" aria-describedby="gb-shorthand-key">
@@ -326,10 +326,10 @@
                                                         @if (cat != null)<span class="gb-item-head__cat">${cat.name()}</span>@endif
                                                         <span class="gb-item-head__title">${asgn.title()}</span>
                                                         <span class="gb-item-head__meta">
-                                                            <span>${GradebookCalculator.formatCompact(asgn.pointsPossible())} pts</span>
+                                                            <span class="b3c-num">${GradebookCalculator.formatCompact(asgn.pointsPossible())} pts</span>
                                                             @if (asgn.extraCredit())<span>· EC</span>@endif
                                                             @if (asgn.publishedToPortal())<span>· Portal</span>@endif
-                                                            @if (asgn.dueDate() != null)<span>· ${asgn.dueDate().toString()}</span>@endif
+                                                            @if (asgn.dueDate() != null)<span class="b3c-num">· ${asgn.dueDate().toString()}</span>@endif
                                                         </span>
                                                     </div>
                                                 </th>
@@ -346,15 +346,15 @@
                                             !{var pillClass = calc == null ? "" : (calc.incomplete() ? " gb-grade-pill--inc" : (calc.percent() == null ? "" : (calc.percent().compareTo(new BigDecimal("80")) >= 0 ? " gb-grade-pill--high" : (calc.percent().compareTo(new BigDecimal("60")) >= 0 ? " gb-grade-pill--mid" : " gb-grade-pill--low"))));}
                                             <tr>
                                                 <th scope="row" class="gb-col-student">
-                                                    <span class="gb-row-n" aria-hidden="true">${rowIdx + 1}</span>
+                                                    <span class="gb-row-n b3c-num" aria-hidden="true">${rowIdx + 1}</span>
                                                     @if (student.canViewProfile())
                                                         <a href="/students/${student.studentId()}" class="sx-link gb-student-name" data-pii-blur>${student.displayName()}</a>
                                                     @else
                                                         <span class="gb-student-name" data-pii-blur>${student.displayName()}</span>
                                                     @endif
                                                     <span class="gb-student-meta">
-                                                        ID <span data-pii-blur>${student.sisId()}</span>
-                                                        @if (student.gradeLevel() != null) · Grade ${student.gradeLevel()}@endif
+                                                        ID <span class="b3c-num" data-pii-blur>${student.sisId()}</span>
+                                                        @if (student.gradeLevel() != null) · Grade <span class="b3c-num">${student.gradeLevel()}</span>@endif
                                                     </span>
                                                 </th>
                                                 <td class="gb-col-grade">

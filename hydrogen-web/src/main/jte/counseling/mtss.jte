@@ -133,7 +133,7 @@
                     <input class="app-field__input" id="mtss-q" name="q" type="search" value="${searchQuery}" placeholder="Last name or SIS ID">
                 </div>
                 <label class="app-check">
-                    <input type="checkbox" name="mine" value="true" checked="${myAssignedOnly}">
+                    <input class="app-check__input" type="checkbox" name="mine" value="true" checked="${myAssignedOnly}">
                     My assigned plans
                 </label>
                 <button type="submit" class="app-button app-button--standard">Apply</button>
@@ -261,15 +261,15 @@
                             </div>
                             <div class="app-field cns-form-grid__full">
                                 <label class="app-field__label" for="np-goal">Measurable goal statement</label>
-                                <textarea class="app-field__input" id="np-goal" name="goalStatement" rows="2" required></textarea>
+                                <textarea class="app-field__input app-field__input--multiline" id="np-goal" name="goalStatement" rows="2" required></textarea>
                             </div>
                             <div class="app-field cns-form-grid__full">
                                 <label class="app-field__label" for="np-strategy">Evidence-based intervention strategy</label>
-                                <textarea class="app-field__input" id="np-strategy" name="strategySummary" rows="2" required></textarea>
+                                <textarea class="app-field__input app-field__input--multiline" id="np-strategy" name="strategySummary" rows="2" required></textarea>
                             </div>
                             <div class="app-field cns-form-grid__full">
                                 <label class="app-field__label" for="np-classroom">Classroom supports summary (Tier 1 visible to classroom teachers)</label>
-                                <textarea class="app-field__input" id="np-classroom" name="classroomSupportsSummary" rows="2"></textarea>
+                                <textarea class="app-field__input app-field__input--multiline" id="np-classroom" name="classroomSupportsSummary" rows="2"></textarea>
                             </div>
                             <div class="app-field">
                                 <label class="app-field__label" for="np-metric">Progress metric name</label>
@@ -304,7 +304,7 @@
                                 <input class="app-field__input b3c-num" id="np-irip-id" name="iripIdentifiedOn" type="date">
                             </div>
                             <label class="app-check cns-form-grid__full">
-                                <input type="checkbox" name="appliesToHostSchools" value="true">
+                                <input class="app-check__input" type="checkbox" name="appliesToHostSchools" value="true">
                                 Share classroom supports summary with host or CTE school teachers
                             </label>
                         </div>

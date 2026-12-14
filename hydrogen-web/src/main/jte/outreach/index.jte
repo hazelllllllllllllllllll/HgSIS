@@ -56,11 +56,11 @@
             <section aria-labelledby="delivery-title">
                 <div class="b3c-box__head"><h2 class="b3c-box__title" id="delivery-title">Delivery overview</h2><span class="b3c-box__meta">Quiet hours: ${quietHoursLabel}</span></div>
                 <dl class="outreach-kpis">
-                    <div><dt>Broadcasts</dt><dd>${broadcasts.size()}</dd></div>
-                    <div><dt>Queued</dt><dd>${totalQueued}</dd></div>
-                    <div><dt>Sent</dt><dd>${totalSent}</dd></div>
-                    <div><dt>Suppressed (STOP / Quiet Hours)</dt><dd>${totalSuppressed}</dd></div>
-                    <div class="${totalFailed > 0 ? "is-bad" : ""}"><dt>Failed</dt><dd>${totalFailed}</dd></div>
+                    <div><dt>Broadcasts</dt><dd class="b3c-num">${broadcasts.size()}</dd></div>
+                    <div><dt>Queued</dt><dd class="b3c-num">${totalQueued}</dd></div>
+                    <div><dt>Sent</dt><dd class="b3c-num">${totalSent}</dd></div>
+                    <div><dt>Suppressed (STOP / Quiet Hours)</dt><dd class="b3c-num">${totalSuppressed}</dd></div>
+                    <div class="${totalFailed > 0 ? "is-bad" : ""}"><dt>Failed</dt><dd class="b3c-num">${totalFailed}</dd></div>
                 </dl>
             </section>
 
@@ -74,8 +74,8 @@
                         @endfor
                     </select>
                 </div>
-                <button type="submit" class="sx-button sx-button-quiet">Apply</button>
-                <a class="sx-button sx-button-quiet" href="/outreach">Reset</a>
+                <button type="submit" class="app-button app-button--standard">Apply</button>
+                <a class="app-button app-button--standard" href="/outreach">Reset</a>
             </form>
 
             <section class="b3c-box b3c-box--flush" id="broadcast-history" aria-labelledby="history-title">
@@ -151,7 +151,7 @@
                             <option value="voice,sms,email">Voice + SMS + Email</option>
                         </select>
                     </div>
-                    <button type="submit" class="sx-button">Run Attendance Callout</button>
+                    <button type="submit" class="app-button app-button--main">Run Attendance Callout</button>
                 </form>
             </section>
 
@@ -221,7 +221,7 @@
                             @endif
                         </select>
                     </div>
-                    <button type="submit" class="sx-button">Update Opt-Out Ledger</button>
+                    <button type="submit" class="app-button app-button--main">Update Opt-Out Ledger</button>
                 </form>
             </section>
 

@@ -26,7 +26,7 @@
     privacyBlurred = privacyBlurred,
     currentPath = currentPath,
     activeModule = "Roles",
-    stepper = @`<span class="b3c-list-meta"><b>${roles.size()}</b> roles</span>`,
+    stepper = @`<span class="b3c-list-meta"><b class="b3c-num">${roles.size()}</b> roles</span>`,
     heading = "Roles and permissions",
     headerActions = @`
         @if (mayEdit)
@@ -44,27 +44,31 @@
         @endif
         <section class="b3c-box b3c-box--flush" aria-labelledby="roles-title">
             <div class="b3c-box__head"><h2 class="b3c-box__title" id="roles-title">Roles</h2><span class="b3c-box__meta">${districtName}</span></div>
-            <div class="b3c-box__scroll">
-                <table class="b3c-table-wide">
-                    <caption class="b3c-sr-only">Roles in this district</caption>
-                    <thead>
-                        <tr><th scope="col">Role</th><th scope="col">Kind</th><th scope="col">Reach</th><th scope="col">Who can give it</th><th scope="col" class="b3c-table-wide__num">Permissions</th><th scope="col" class="b3c-table-wide__num">People</th></tr>
-                    </thead>
-                    <tbody>
-                        @for (var summary : roles)
-                            !{var role = summary.role();}
-                            <tr>
-                                <th scope="row"><a href="/district/roles/${role.id()}/edit">${role.name()}</a></th>
-                                <td>@if (role.builtIn())<span class="b3c-chip">Built in@if (role.edited()), edited@endif</span>@else Custom@endif</td>
-                                <td>${role.reach().label()}</td>
-                                <td>${role.assignableBy().label()}</td>
-                                <td class="b3c-table-wide__num b3c-num">${role.permissions().size()}</td>
-                                <td class="b3c-table-wide__num b3c-num">${summary.assigneeCount()}</td>
-                            </tr>
-                        @endfor
-                    </tbody>
-                </table>
-            </div>
+            @if (roles.isEmpty())
+                <p class="b3c-box__empty">No roles are configured for this district.</p>
+            @else
+                <div class="b3c-box__scroll">
+                    <table class="b3c-table-wide">
+                        <caption class="b3c-sr-only">Roles in this district</caption>
+                        <thead>
+                            <tr><th scope="col">Role</th><th scope="col">Kind</th><th scope="col">Reach</th><th scope="col">Who can give it</th><th scope="col" class="b3c-table-wide__num">Permissions</th><th scope="col" class="b3c-table-wide__num">People</th></tr>
+                        </thead>
+                        <tbody>
+                            @for (var summary : roles)
+                                !{var role = summary.role();}
+                                <tr>
+                                    <th scope="row"><a href="/district/roles/${role.id()}/edit">${role.name()}</a></th>
+                                    <td>@if (role.builtIn())<span class="b3c-chip">Built in@if (role.edited()), edited@endif</span>@else Custom@endif</td>
+                                    <td>${role.reach().label()}</td>
+                                    <td>${role.assignableBy().label()}</td>
+                                    <td class="b3c-table-wide__num b3c-num">${role.permissions().size()}</td>
+                                    <td class="b3c-table-wide__num b3c-num">${summary.assigneeCount()}</td>
+                                </tr>
+                            @endfor
+                        </tbody>
+                    </table>
+                </div>
+            @endif
         </section>
         @if (mayEdit)
             <section class="b3c-box" id="new-role" aria-labelledby="new-role-title">
@@ -116,7 +120,7 @@
                         @endfor
                     </div>
                     <div class="sx-actions">
-                        <button type="submit" class="sx-button sx-button-quiet">Create role</button>
+                        <button type="submit" class="app-button app-button--main">Create role</button>
                     </div>
                 </form>
             </section>

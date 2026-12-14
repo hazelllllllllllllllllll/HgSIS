@@ -61,7 +61,13 @@
                     <div>
                         <dt>Default AM / PM</dt>
                         <dd>${prof != null ? prof.defaultAmMode() + " / " + prof.defaultPmMode() : "bus / bus"}</dd>
-                        <dd class="trn-fig__sub">${prof != null && prof.carlineTagCode() != null ? "Carline #" + prof.carlineTagCode() : "No carline tag"}</dd>
+                        <dd class="trn-fig__sub">
+                            @if (prof != null && prof.carlineTagCode() != null)
+                                Carline <span class="b3c-num" data-pii-blur="true">#${prof.carlineTagCode()}</span>
+                            @else
+                                No carline tag
+                            @endif
+                        </dd>
                     </div>
                     <div class="${view.iepSpecializedTransportRequired() ? "trn-fig--warn" : "trn-fig--ok"}">
                         <dt>IEP specialized transport</dt>
@@ -156,7 +162,7 @@
             <section class="b3c-box" aria-labelledby="stu-trn-assign-title">
                 <div class="b3c-box__head">
                     <h2 class="b3c-box__title" id="stu-trn-assign-title">Recurring route &amp; stop schedule</h2>
-                    <span class="b3c-box__meta">${view.assignments().size()} assignment(s)</span>
+                    <span class="b3c-box__meta"><span class="b3c-num">${view.assignments().size()}</span> assignment(s)</span>
                 </div>
                 @if (view.assignments().isEmpty())
                     <p class="b3c-box__empty">No bus route assignments recorded for this school year.</p>

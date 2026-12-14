@@ -46,33 +46,35 @@
         <div class="pe-kpi-row" aria-label="Pre-enrollment counts">
             <div class="pe-kpi">
                 <div class="pe-kpi__label">Awaiting review</div>
-                <div class="pe-kpi__value">${counts.submitted()}</div>
+                <div class="pe-kpi__value b3c-num">${counts.submitted()}</div>
             </div>
             <div class="pe-kpi pe-kpi--warn">
                 <div class="pe-kpi__label">Info requested</div>
-                <div class="pe-kpi__value">${counts.infoRequested()}</div>
+                <div class="pe-kpi__value b3c-num">${counts.infoRequested()}</div>
             </div>
             <div class="pe-kpi">
                 <div class="pe-kpi__label">Draft packets</div>
-                <div class="pe-kpi__value">${counts.draft()}</div>
+                <div class="pe-kpi__value b3c-num">${counts.draft()}</div>
             </div>
             <div class="pe-kpi pe-kpi--ok">
                 <div class="pe-kpi__label">Enrolled</div>
-                <div class="pe-kpi__value">${counts.enrolled()}</div>
+                <div class="pe-kpi__value b3c-num">${counts.enrolled()}</div>
             </div>
         </div>
 
         @if(schools.size() > 1)
             <form class="b3c-filter" method="get" action="/pre-enrollment" role="search" aria-label="Filter pre-enrollment queue">
                 <input type="hidden" name="status" value="${selectedStatus}">
-                <label for="pe-school">School</label>
-                <select id="pe-school" name="schoolId">
-                    <option value="">All accessible schools</option>
-                    @for(var s : schools)
-                        <option value="${s.id()}" selected="${selectedSchoolId != null && selectedSchoolId.longValue() == s.id()}">${s.name()}</option>
-                    @endfor
-                </select>
-                <button type="submit" class="app-button">Filter</button>
+                <div class="pe-field">
+                    <label for="pe-school">School</label>
+                    <select id="pe-school" name="schoolId">
+                        <option value="">All accessible schools</option>
+                        @for(var s : schools)
+                            <option value="${s.id()}" selected="${selectedSchoolId != null && selectedSchoolId.longValue() == s.id()}">${s.name()}</option>
+                        @endfor
+                    </select>
+                </div>
+                <button type="submit" class="app-button app-button--standard">Filter</button>
             </form>
         @endif
 
@@ -101,16 +103,16 @@
                         <tbody>
                             @for(var p : packets)
                                 <tr>
-                                    <td><a href="/pre-enrollment/${p.id()}">${p.packetNumber()}</a></td>
+                                    <td class="b3c-num"><a href="/pre-enrollment/${p.id()}">${p.packetNumber()}</a></td>
                                     <td><span data-pii-blur>${p.studentDisplayName()}</span></td>
                                     <td>${p.schoolName()}</td>
-                                    <td>${p.gradeLevel()}</td>
+                                    <td class="b3c-num">${p.gradeLevel()}</td>
                                     <td class="b3c-num">${p.requestedEntryDate().toString()}</td>
                                     <td class="b3c-num">${p.checklistReady()}/${p.checklistTotal()}@if(p.requiredMissingCount() > 0 && !"enrolled".equals(p.status())) (${p.requiredMissingCount()} req. missing)@endif</td>
                                     <td>
                                         <span class="pe-badge pe-badge--${p.status()}">${PreEnrollmentTaxonomy.packetStatusLabel(p.status())}</span>
                                         @if(p.promotedStudentId() != null)
-                                            <a href="/students/${p.promotedStudentId()}/record" style="margin-left:6px;">SIS ${p.promotedSisId()}</a>
+                                            <a class="pe-sis-link" href="/students/${p.promotedStudentId()}/record">SIS <span class="b3c-num" data-pii-blur>${p.promotedSisId()}</span></a>
                                         @endif
                                     </td>
                                 </tr>

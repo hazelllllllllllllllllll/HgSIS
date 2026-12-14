@@ -1,14 +1,22 @@
-/* Special education on the design pass's grammar: the three tiers of a plan. Loads after /css/b3c.css and uses only its
+/* Special education on the flat l24-ui grammar: the three tiers of a plan. Loads after /css/b3c.css and uses only its
    tokens. Each tier says who sees it, in words, above its content; position, the labelled kicker and the "Seen by"
-   sentence carry the boundary, and colour is the third signal, never the first. Tier 1 is teal and shared outward,
-   Tier 2 is deep purple and stays with the home school's team, Tier 3 is a dark head over a grey body and its content
-   is never in the page until it is opened. Corners are 0; flat throughout. No external URLs. */
+   sentence carry the boundary, and colour is the third signal, never the first. Tier 1 (shared outward) uses the
+   school accent on a crisp white panel, Tier 2 (home school's team) uses deep purple kicker text on a crisp white
+   panel, and Tier 3 (restricted clinical notes) uses the signature confidential teal (#007278) flat banner with
+   white text. Corners are 0; flat throughout; zero shadows, zero side strips. No external URLs. */
 
 .tier-page {
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
   min-width: 0;
+}
+
+.tier-page > .b3c-box,
+.tier-page > .b3c-filter,
+.tier-page > .sx-notice,
+.tier-page > .b3c-note {
+  margin-bottom: 0;
 }
 
 .tier-planbar {
@@ -86,8 +94,8 @@
 
 .tier-reach__out {
   grid-column: 1;
-  border-color: var(--ui-teal);
-  color: var(--ui-teal-text);
+  border-color: var(--accent);
+  color: var(--accent-text);
 }
 
 .tier-reach__in {
@@ -190,36 +198,30 @@
   text-decoration: underline;
 }
 
-.tier--1 {
-  border-top: 4px solid var(--ui-teal);
-}
-
 .tier--1 .tier__kicker {
-  color: var(--ui-teal-text);
-}
-
-.tier--2 {
-  border-top: 4px solid var(--ui-deep-purple);
+  color: var(--accent-text);
 }
 
 .tier--2 .tier__kicker {
   color: var(--ui-deep-purple-text);
 }
 
+/* Tier 3 confidential compartment ONLY: flat full-color teal (#007278) banner with crisp white text. */
 .tier--3 {
-  border-color: var(--ui-strong);
+  border-color: #007278;
 }
 
 .tier--3 .tier__head {
   border-bottom: 0;
-  background: var(--ui-bar);
+  background: #007278;
+  color: #ffffff;
 }
 
 .tier--3 .tier__kicker,
 .tier--3 .tier__title,
 .tier--3 .tier__who,
 .tier--3 .tier__who b {
-  color: var(--ui-on-color);
+  color: #ffffff;
 }
 
 .tier--3 .tier__body,
@@ -236,6 +238,10 @@
   font-weight: var(--type-semibold);
   letter-spacing: 0.06em;
   text-transform: uppercase;
+}
+
+.tier-label--gap {
+  margin-top: var(--space-3);
 }
 
 .tier-acc {
@@ -265,7 +271,7 @@
 .tier-acc .icon {
   flex: none;
   margin-top: 2px;
-  color: var(--ui-teal-text);
+  color: var(--accent-text);
   font-size: var(--type-small);
 }
 
@@ -365,6 +371,7 @@
 
 .tier-sealed__top {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-start;
   justify-content: space-between;
   gap: var(--space-2);
@@ -503,6 +510,8 @@
   .tier-open,
   .tier__foot a,
   .tier-plans a,
+  .tier-page .app-button,
+  .tier-page .b3c-filter select,
   .tier-manage .sx-form-block button[type="submit"],
   .tier-acc button {
     min-height: 44px;

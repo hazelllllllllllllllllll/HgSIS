@@ -66,7 +66,7 @@
             @if (!conflicts.isEmpty() && (notice == null || notice.isBlank()) && (error == null || error.isBlank()))
                 <div class="caf-banner caf-banner--warn" role="status">
                     <div>
-                        <p class="caf-banner__title">${conflicts.size()} offline sync conflict(s) require review</p>
+                        <p class="caf-banner__title"><span class="b3c-num">${conflicts.size()}</span> offline sync conflict(s) require review</p>
                         <p class="caf-banner__text">Review duplicate meal or restriction conflicts queued during offline service</p>
                     </div>
                     <a class="app-button app-button--standard" href="#conflicts">Review conflicts</a>

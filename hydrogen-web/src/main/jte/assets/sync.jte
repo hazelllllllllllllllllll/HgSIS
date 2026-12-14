@@ -61,8 +61,8 @@
             @elseif ("batches".equals(tab) && preview != null && "preview".equals(preview.status()))
                 <div class="ast-banner ${preview.discrepancyCount() > 0 ? "ast-banner--warn" : ""}" role="status">
                     <div>
-                        <p class="ast-banner__title">Dry-run preview · ${preview.discrepancyCount() > 0 ? preview.discrepancyCount() + " custody discrepancies require review" : "zero assets changed yet"}</p>
-                        <p class="ast-banner__text">Batch #${preview.batchId()} · ${preview.profileDisplayName()} · SHA-256 ${preview.sha256Hex().substring(0, 12)}</p>
+                        <p class="ast-banner__title">Dry-run preview · @if (preview.discrepancyCount() > 0)<span class="b3c-num">${preview.discrepancyCount()}</span> custody discrepancies require review@else zero assets changed yet@endif</p>
+                        <p class="ast-banner__text">Batch <span class="b3c-num">#${preview.batchId()}</span> · ${preview.profileDisplayName()} · SHA-256 <span class="b3c-num">${preview.sha256Hex().substring(0, 12)}</span></p>
                     </div>
                     <div class="ast-banner__actions">
                         <form method="post" action="/assets/sync/commit" class="ast-inline-form">
@@ -75,7 +75,7 @@
             @elseif ("webhooks".equals(tab))
                 @if (webhookKpis.failedCount() > 0)
                     <div class="ast-banner ast-banner--danger" role="alert">
-                        <p class="ast-banner__title">${webhookKpis.failedCount()} failed outbound asset webhooks · retry below</p>
+                        <p class="ast-banner__title"><span class="b3c-num">${webhookKpis.failedCount()}</span> failed outbound asset webhooks · retry below</p>
                     </div>
                 @else
                     <div class="ast-banner" role="status">
@@ -243,26 +243,26 @@
                                 </div>
                                 <div class="app-field ast-form-grid__full">
                                     <label class="app-field__label" for="p-creds-${p.id()}">Credentials (write-only JSON or API token)</label>
-                                    <textarea class="app-field__input" id="p-creds-${p.id()}" name="credentialsPlaintext" rows="2"
+                                    <textarea class="app-field__input app-field__input--multiline" id="p-creds-${p.id()}" name="credentialsPlaintext" rows="2"
                                               autocomplete="off" placeholder="Leave blank to keep existing sealed credentials"></textarea>
                                     @if (p.hasCredentials())
                                         <span class="b3c-quiet">Sealed via AuthSecrets · SHA-256 audited · never displayed after save</span>
                                     @endif
                                 </div>
                                 <label class="app-check">
-                                    <input type="checkbox" name="autoCreateMissingAssets" value="true" checked="${p.autoCreateMissingAssets()}">
+                                    <input class="app-check__input" type="checkbox" name="autoCreateMissingAssets" value="true" checked="${p.autoCreateMissingAssets()}">
                                     <span>Auto-create missing assets</span>
                                 </label>
                                 <label class="app-check">
-                                    <input type="checkbox" name="enableDisableOnLostStolen" value="true" checked="${p.enableDisableOnLostStolen()}">
+                                    <input class="app-check__input" type="checkbox" name="enableDisableOnLostStolen" value="true" checked="${p.enableDisableOnLostStolen()}">
                                     <span>Trigger disable on lost or stolen</span>
                                 </label>
                                 <label class="app-check">
-                                    <input type="checkbox" name="active" value="true" checked="${p.active()}">
+                                    <input class="app-check__input" type="checkbox" name="active" value="true" checked="${p.active()}">
                                     <span>Profile active</span>
                                 </label>
                                 <label class="app-check">
-                                    <input type="checkbox" name="clearCredentials" value="true">
+                                    <input class="app-check__input" type="checkbox" name="clearCredentials" value="true">
                                     <span>Clear saved credentials</span>
                                 </label>
                                 <div class="ast-form-actions">
@@ -319,7 +319,7 @@
 
                     <section class="b3c-box b3c-box--flush" aria-labelledby="ast-diff-title">
                         <div class="b3c-box__head">
-                            <h2 class="b3c-box__title" id="ast-diff-title">Batch #${preview.batchId()} diff preview</h2>
+                            <h2 class="b3c-box__title" id="ast-diff-title">Batch <span class="b3c-num">#${preview.batchId()}</span> diff preview</h2>
                             <span class="b3c-box__meta">${preview.fileName()} · ${preview.status()}</span>
                         </div>
                         <div class="b3c-box__scroll" tabindex="0" role="region" aria-label="Sync diff preview rows">

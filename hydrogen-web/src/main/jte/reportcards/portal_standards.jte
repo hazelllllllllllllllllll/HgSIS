@@ -27,7 +27,7 @@
         <div class="pt-page${progress.rtl() ? " sbg-rtl" : ""}">
             <h1 class="pt-title" data-pii-blur="true">${progress.studentDisplayName()}</h1>
             <p class="pt-ids">
-                ID <b class="b3c-num" data-pii-blur="true">${progress.sisId()}</b> · Grade <b>${progress.gradeLevel() != null && !progress.gradeLevel().isBlank() ? progress.gradeLevel() : "Not on file"}</b> · ${progress.schoolName()}
+                ID <b class="b3c-num" data-pii-blur="true">${progress.sisId()}</b> · Grade <b class="b3c-num">${progress.gradeLevel() != null && !progress.gradeLevel().isBlank() ? progress.gradeLevel() : "Not on file"}</b> · ${progress.schoolName()}
                 @if (!progress.schoolYearName().isBlank()) · ${progress.schoolYearName()}@endif
             </p>
 

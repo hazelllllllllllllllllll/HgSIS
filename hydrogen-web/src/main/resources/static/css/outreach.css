@@ -1,7 +1,6 @@
-/* Family Outreach on the design pass's grammar: the broadcast console. Loads after /css/b3c.css and uses only its
-   tokens. A compose form with a label column, channel choices drawn as bordered boxes, a grey send bar, the quiet-hours
-   rule stated beside the choice, and an emergency box with a red rule. Corners are 0; flat throughout.
-   No external URLs. */
+/* Family Outreach on the flat l24-ui grammar: calm grey --ui-page-alt canvas, crisp white .b3c-box panels,
+   full-color flat KPI tiles, channel choices drawn as bordered boxes, a grey send bar, and a full-color red
+   emergency tile. Zero side strips, zero rounded corners, zero shadows, zero inline styles. No external URLs. */
 
 .outreach-page {
   display: flex;
@@ -11,8 +10,17 @@
 }
 
 .outreach-page .b3c-box,
-.outreach-page .b3c-figures {
+.outreach-page .b3c-figures,
+.outreach-page > .b3c-filter,
+.outreach-page > .sx-notice,
+.outreach-page > .b3c-note {
   margin: 0;
+}
+
+.outreach-page > .b3c-note {
+  padding: 14px 18px;
+  border: 1px solid var(--ui-box-border);
+  background: var(--ui-box);
 }
 
 .outreach-stack {
@@ -27,7 +35,7 @@
   margin: 0;
 }
 
-/* The figures: a number and what it counts; a failure is red words, never red alone. */
+/* The figures: full-color flat tiles with tabular figures; failures switch to full-color red with white text. */
 .outreach-kpis {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
@@ -254,7 +262,17 @@
   width: 100%;
 }
 
+@media (max-width: 62rem) {
+  .frame .outreach-cols {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 @media (max-width: 599px) {
+  .outreach-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
   .outreach-compose {
     grid-template-columns: minmax(0, 1fr);
     gap: var(--space-1);
@@ -265,11 +283,26 @@
     padding-top: var(--space-2);
   }
 
+  .outreach-form-row .sx-field {
+    flex: 1 1 100%;
+  }
+
+  .outreach-sendbar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .outreach-sendbar__actions {
+    width: 100%;
+  }
+
   .outreach-check,
   .outreach-sendbar .app-button,
   .outreach-sendbar .sx-button,
   .outreach-page .sx-button,
-  .outreach-page .app-button {
+  .outreach-page .app-button,
+  .outreach-page .sx-field input,
+  .outreach-page .sx-field select {
     min-height: 44px;
   }
 

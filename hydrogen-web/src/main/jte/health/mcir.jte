@@ -73,12 +73,12 @@
                 <div class="${meetsFeb1 ? "hlth-fig--ok" : (meetsNov1 ? "hlth-fig--warn" : "hlth-fig--danger")}">
                     <dt>Compliance rate</dt>
                     <dd class="b3c-num">${pctText}</dd>
-                    <dd class="hlth-fig__sub">${sum.compliantCount()} / ${sum.reportableCount()} reportable</dd>
+                    <dd class="hlth-fig__sub b3c-num">${sum.compliantCount()} / ${sum.reportableCount()} reportable</dd>
                 </div>
                 <div class="hlth-fig--ok">
                     <dt>Complete or LHD waiver</dt>
                     <dd class="b3c-num">${sum.completeCount()} / ${sum.waiverCount()}</dd>
-                    <dd class="hlth-fig__sub">${sum.dedupedDkY5Count()} prior DK/Y5 de-duped</dd>
+                    <dd class="hlth-fig__sub"><span class="b3c-num">${sum.dedupedDkY5Count()}</span> prior DK/Y5 de-duped</dd>
                 </div>
                 <div class="${sum.provisionalCount() > 0 ? "hlth-fig--warn" : "hlth-fig--ok"}">
                     <dt>Provisional</dt>
@@ -137,7 +137,7 @@
                 <section class="b3c-box b3c-box--flush" aria-labelledby="mcir-reconcile-title">
                     <div class="b3c-box__head">
                         <h2 class="b3c-box__title" id="mcir-reconcile-title">MCIR reconciliation exceptions</h2>
-                        <span class="b3c-box__meta">${dashboard.reconciliationExceptions().size()} row(s) awaiting manual match</span>
+                        <span class="b3c-box__meta b3c-num">${dashboard.reconciliationExceptions().size()} row(s) awaiting manual match</span>
                     </div>
                     <div class="hlth-card-list" role="region" aria-label="MCIR reconciliation queue">
                         @for (var ex : dashboard.reconciliationExceptions())
@@ -181,7 +181,7 @@
             <section class="b3c-box b3c-box--flush" aria-labelledby="mcir-roster-title">
                 <div class="b3c-box__head">
                     <h2 class="b3c-box__title" id="mcir-roster-title">MCIR compliance roster</h2>
-                    <span class="b3c-box__meta">${dashboard.rows().size()} student(s) shown</span>
+                    <span class="b3c-box__meta b3c-num">${dashboard.rows().size()} student(s) shown</span>
                 </div>
                 @if (dashboard.rows().isEmpty())
                     <p class="b3c-box__empty">No students match this building and cohort filter.</p>

@@ -161,11 +161,11 @@
                                         <input class="app-field__input" id="lost-note" name="note" type="text">
                                     </div>
                                     <label class="app-check">
-                                        <input type="checkbox" name="requestMdmDisable" value="true">
+                                        <input class="app-check__input" type="checkbox" name="requestMdmDisable" value="true">
                                         <span>Emit remote-disable webhook (device IDs only)</span>
                                     </label>
                                     <label class="app-check">
-                                        <input type="checkbox" name="confirmed" value="true" required>
+                                        <input class="app-check__input" type="checkbox" name="confirmed" value="true" required>
                                         <span>I confirm this device is lost or stolen</span>
                                     </label>
                                     <div>

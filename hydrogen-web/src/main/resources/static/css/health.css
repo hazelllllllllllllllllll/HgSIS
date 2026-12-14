@@ -46,7 +46,7 @@
 .hlth-banner--ok     { background: var(--ui-green); }
 .hlth-banner--warn   { background: var(--ui-deep-orange); }
 .hlth-banner--danger { background: var(--ui-red); }
-.hlth-banner--teal   { background: #007278; } /* Tier-3 encrypted nurse notes ONLY */
+.hlth-banner--teal   { background: #007278; color: #ffffff; } /* Tier-3 encrypted nurse notes ONLY */
 .hlth-banner--spaced { margin-bottom: var(--space-3); }
 .hlth-banner__title {
   margin: 0;
@@ -65,6 +65,9 @@
 }
 
 /* ---- Filter bar note & field sizing inside native .b3c-filter ---- */
+.hlth-page .b3c-filter > .app-field {
+  margin-top: 0;
+}
 .b3c-filter .hlth-filter-field {
   flex: 0 1 15rem;
   min-width: 11rem;
@@ -365,6 +368,9 @@
   }
 
   /* Tables marked .hlth-stack turn into flat row cards; each <td> carries data-label. */
+  .frame .b3c-table-wide.hlth-stack {
+    min-width: 0;
+  }
   .frame .b3c-table-wide.hlth-stack thead {
     position: absolute;
     width: 1px;

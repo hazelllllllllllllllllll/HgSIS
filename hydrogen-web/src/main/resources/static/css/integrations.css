@@ -892,6 +892,18 @@ body.a11y-contrast .int-card {
     min-height: 2.75rem;
   }
 
+  .int-brand-banner__actions .int-inline-form .app-button {
+    width: 100%;
+  }
+
+  .int-form-actions {
+    justify-content: stretch;
+  }
+
+  .int-form-actions .app-button {
+    flex: 1 1 auto;
+  }
+
   .int-page .app-button,
   .int-page .app-field__input,
   .int-page .app-field__select {
@@ -902,6 +914,7 @@ body.a11y-contrast .int-card {
     min-height: calc(3lh + var(--space-2));
   }
 
+  .b3c-filter .app-field,
   .b3c-filter .int-filter-search,
   .b3c-filter .int-filter-select {
     flex: 1 1 100%;

@@ -8,7 +8,9 @@
 }
 .ast-page > .b3c-box,
 .ast-page > .b3c-filter,
-.ast-page > .b3c-figures {
+.ast-page > .b3c-figures,
+.ast-page > .ast-banner,
+.ast-page > .ast-subnav {
   margin-bottom: 0;
 }
 
@@ -38,6 +40,7 @@
   padding: 14px 18px;
   background: var(--accent);
   color: var(--ui-on-color);
+  --control-link-words: var(--ui-on-color);
 }
 .ast-banner--ok     { background: var(--ui-green); }
 .ast-banner--warn   { background: var(--ui-deep-orange); }
@@ -76,8 +79,15 @@
 /* Barcode Kiosk scan lane & focus-lock controls. */
 .ast-scan-input {
   height: 3.5rem;
+  min-height: 3.5rem;
   font-size: var(--type-heading);
   font-variant-numeric: tabular-nums;
+}
+.ast-page .b3c-kbd {
+  position: static;
+  transform: none;
+  border-color: currentColor;
+  color: inherit;
 }
 .ast-step {
   margin: 0 0 var(--space-4);
@@ -180,6 +190,10 @@
   flex: 0 1 13rem;
   min-width: 9.5rem;
 }
+.ast-page .b3c-filter > .app-field,
+.ast-page .b3c-filter > .app-check {
+  margin-top: 0;
+}
 .ast-inline-form {
   display: inline-flex;
   align-items: center;
@@ -251,6 +265,9 @@
   .ast-hotkeys {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+  .ast-page .app-button,
+  .ast-page .app-field__input,
+  .ast-page .app-field__select,
   .ast-touch .app-button,
   .ast-touch .app-field__input,
   .ast-touch .app-field__select {

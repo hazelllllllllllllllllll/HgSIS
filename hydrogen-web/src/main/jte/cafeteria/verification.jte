@@ -40,7 +40,7 @@
 
             <div class="caf-banner ${dashboard.urgentBanner() ? "caf-banner--warn" : ""}" role="note">
                 <div>
-                    <p class="caf-banner__title">Verification review period ends ${dashboard.deadlineDate().toString()} · ${dashboard.cases().size()} cases in pool</p>
+                    <p class="caf-banner__title">Verification review period ends <span class="b3c-num">${dashboard.deadlineDate().toString()}</span> · <span class="b3c-num">${dashboard.cases().size()}</span> cases in pool</p>
                 </div>
             </div>
 
@@ -48,7 +48,7 @@
                 <div class="caf-banner caf-banner--ok" role="status"><p class="caf-banner__title">${notice}</p></div>
             @endif
             @if (error != null && !error.isBlank())
-                <div class="sx-problems" role="alert">${error}</div>
+                <div class="caf-banner caf-banner--danger" role="alert"><p class="caf-banner__title">${error}</p></div>
             @endif
 
             <dl class="b3c-figures" aria-label="Verification status">

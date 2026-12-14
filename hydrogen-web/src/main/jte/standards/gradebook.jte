@@ -27,7 +27,7 @@
     headerActions = @`
         <a class="app-button app-button--standard" href="/gradebook">Percentage gradebook</a>
     `,
-    stepper = @`<span class="b3c-list-meta">${grid.section().courseCode()} - ${grid.section().courseTitle()} - Section ${grid.section().sectionNumber()}</span>`,
+    stepper = @`<span class="b3c-list-meta">${grid.section().courseCode()} - ${grid.section().courseTitle()} - Section <span class="b3c-num">${grid.section().sectionNumber()}</span></span>`,
     main = @`
         <link rel="stylesheet" href="/css/students.css">
         <link rel="stylesheet" href="/css/standards.css">
@@ -216,8 +216,8 @@
                                                 <tr>
                                                     <td class="b3c-num">${ev.date().toString()}</td>
                                                     <td>${ev.title()}</td>
-                                                    <td class="b3c-table-wide__num">${ev.standardCount()}</td>
-                                                    <td class="b3c-table-wide__num">${ev.scoreCount()}</td>
+                                                    <td class="b3c-table-wide__num b3c-num">${ev.standardCount()}</td>
+                                                    <td class="b3c-table-wide__num b3c-num">${ev.scoreCount()}</td>
                                                 </tr>
                                             @endfor
                                         </tbody>

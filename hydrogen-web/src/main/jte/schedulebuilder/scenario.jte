@@ -27,9 +27,9 @@
     stepper = @`<span class="sb-badge sb-badge--${s.status()}">${s.status()}</span>`,
     heading = s.name(),
     headerActions = @`
-        <a class="app-button" href="/scheduling/builder">All scenarios</a>
+        <a class="app-button app-button--standard" href="/scheduling/builder">All scenarios</a>
         @if(detail.canEdit() && isDraft)
-            <form method="post" action="/scheduling/builder/scenarios/${s.id()}/load" style="display:inline;">
+            <form method="post" action="/scheduling/builder/scenarios/${s.id()}/load" class="sb-inline-form">
                 @template.layout.csrf()
                 <button type="submit" class="app-button app-button--main">Run auto-loader</button>
             </form>
@@ -49,29 +49,29 @@
             <div class="sb-banner sb-banner--danger" role="alert">${error}</div>
         @endif
 
-        <div class="sb-kpi-row" aria-label="Scenario metrics">
-            <div class="sb-kpi">
-                <div class="sb-kpi__label">Draft sections</div>
-                <div class="sb-kpi__value">${detail.sections().size()}</div>
+        <dl class="b3c-figures" aria-label="Scenario metrics">
+            <div>
+                <dt>Draft sections</dt>
+                <dd class="b3c-num">${detail.sections().size()}</dd>
             </div>
-            <div class="sb-kpi sb-kpi--ok">
-                <div class="sb-kpi__label">Placement rate</div>
-                <div class="sb-kpi__value">${s.placementRatePct() != null ? s.placementRatePct().toPlainString() + "%" : "—"}</div>
+            <div class="sb-fig--ok">
+                <dt>Placement rate</dt>
+                <dd class="b3c-num">${s.placementRatePct() != null ? s.placementRatePct().toPlainString() + "%" : "—"}</dd>
             </div>
-            <div class="sb-kpi sb-kpi--warn">
-                <div class="sb-kpi__label">Singletons / Doubletons</div>
-                <div class="sb-kpi__value">${report.singletonCount()} / ${report.doubletonCount()}</div>
+            <div class="sb-fig--warn">
+                <dt>Singletons / Doubletons</dt>
+                <dd class="b3c-num">${report.singletonCount()} / ${report.doubletonCount()}</dd>
             </div>
-            <div class="sb-kpi ${report.resourceCollisions().isEmpty() ? "sb-kpi--ok" : "sb-kpi--danger"}">
-                <div class="sb-kpi__label">Collisions</div>
-                <div class="sb-kpi__value">${report.resourceCollisions().size()}</div>
+            <div class="${report.resourceCollisions().isEmpty() ? "sb-fig--ok" : "sb-fig--danger"}">
+                <dt>Collisions</dt>
+                <dd class="b3c-num">${report.resourceCollisions().size()}</dd>
             </div>
-        </div>
+        </dl>
 
         @if(!report.resourceCollisions().isEmpty())
             <div class="sb-banner sb-banner--danger" role="alert">
-                <strong>Schedule collisions detected (${report.resourceCollisions().size()}):</strong>
-                <ul style="margin:6px 0 0 18px;padding:0;">
+                <strong>Schedule collisions detected (<span class="b3c-num">${report.resourceCollisions().size()}</span>):</strong>
+                <ul class="sb-banner__list">
                     @for(var col : report.resourceCollisions())
                         <li><strong>[${col.kind()}]</strong> ${col.detail()}</li>
                     @endfor
@@ -131,7 +131,7 @@
                                 <label for="sec-seats">Max seats</label>
                                 <input id="sec-seats" name="maxSeats" type="number" min="1" max="200" value="28" required>
                             </div>
-                            <div class="sb-field" style="justify-content:flex-end;">
+                            <div class="sb-field sb-field--end">
                                 <button type="submit" class="app-button app-button--main">Add section</button>
                             </div>
                         </form>
@@ -141,105 +141,116 @@
                 <section class="b3c-box" aria-labelledby="sb-publish-head">
                     <div class="b3c-box__head"><h2 class="b3c-box__title" id="sb-publish-head">Publish to live master schedule</h2></div>
                     <div class="b3c-box__body">
-                        <p class="b3c-note" style="margin-top:0;">Publishing atomically promotes all draft sections, teacher assignments, and loaded student seats into the live master schedule and locks this scenario.</p>
-                        <form method="post" action="/scheduling/builder/scenarios/${s.id()}/publish" class="sb-actions">
+                        <p class="b3c-note">Publishing atomically promotes all draft sections, teacher assignments, and loaded student seats into the live master schedule and locks this scenario.</p>
+                        <form method="post" action="/scheduling/builder/scenarios/${s.id()}/publish" class="sb-actions sb-actions--end">
                             @template.layout.csrf()
                             <div class="sb-field">
                                 <label for="pub-start">Effective start date</label>
                                 <input id="pub-start" name="startDate" type="date" value="${defaultStartDate}" required>
                             </div>
-                            <button type="submit" class="app-button app-button--main" style="margin-top:20px;">Publish scenario</button>
+                            <button type="submit" class="app-button app-button--main">Publish scenario</button>
                         </form>
                     </div>
                 </section>
             </div>
         @endif
 
-        <section class="b3c-box b3c-box--flush" aria-labelledby="sb-sec-table" style="margin-bottom:16px;">
+        <section class="b3c-box b3c-box--flush" aria-labelledby="sb-sec-table">
             <div class="b3c-box__head">
-                <h2 class="b3c-box__title" id="sb-sec-table">Draft sections (${detail.sections().size()})</h2>
-                <span class="b3c-box__meta">${s.schoolName()} · ${s.schoolYearName()}</span>
+                <h2 class="b3c-box__title" id="sb-sec-table">Draft sections (<span class="b3c-num">${detail.sections().size()}</span>)</h2>
+                <span class="b3c-box__meta">${s.schoolName()} · <span class="b3c-num">${s.schoolYearName()}</span></span>
             </div>
-            <div class="b3c-box__scroll">
-                <table class="b3c-table-wide">
-                    <thead>
-                        <tr>
-                            <th scope="col">Period</th>
-                            <th scope="col">Days</th>
-                            <th scope="col">Course</th>
-                            <th scope="col">Section</th>
-                            <th scope="col">Teacher</th>
-                            <th scope="col">Room</th>
-                            <th scope="col">Seat load</th>
-                            @if(detail.canEdit() && isDraft)<th scope="col">Action</th>@endif
-                        </tr>
-                    </thead>
-                    <tbody>
-                        @for(var sec : detail.sections())
-                            <tr>
-                                <td class="b3c-num">${sec.periodCode()}</td>
-                                <td>${sec.dayDisplay()}</td>
-                                <td><strong>${sec.courseCode()}</strong> · ${sec.courseTitle()}</td>
-                                <td class="b3c-num">${sec.sectionNumber()}</td>
-                                <td>${sec.teacherName() != null ? sec.teacherName() : "Unassigned"}</td>
-                                <td>${sec.room() != null ? sec.room() : "—"}</td>
-                                <td class="b3c-num">${sec.placedSeats()} / ${sec.maxSeats()}</td>
-                                @if(detail.canEdit() && isDraft)
-                                    <td>
-                                        <form method="post" action="/scheduling/builder/scenarios/${s.id()}/sections/${sec.id()}/delete" style="display:inline;">
-                                            @template.layout.csrf()
-                                            <button type="submit" class="app-button">Remove</button>
-                                        </form>
-                                    </td>
-                                @endif
-                            </tr>
-                        @endfor
-                    </tbody>
-                </table>
-            </div>
-        </section>
-
-        <div class="sb-grid-2">
-            <section class="b3c-box b3c-box--flush" aria-labelledby="sb-demand-head">
-                <div class="b3c-box__head"><h2 class="b3c-box__title" id="sb-demand-head">Course demand &amp; singleton analysis</h2></div>
+            @if(detail.sections().isEmpty())
+                <p class="b3c-box__empty">No draft sections yet. Add sections above to build this scenario.</p>
+            @else
                 <div class="b3c-box__scroll">
                     <table class="b3c-table-wide">
+                        <caption class="b3c-sr-only">Draft sections in this scenario</caption>
                         <thead>
                             <tr>
+                                <th scope="col">Period</th>
+                                <th scope="col">Days</th>
                                 <th scope="col">Course</th>
-                                <th scope="col">Requests</th>
-                                <th scope="col">Sections</th>
-                                <th scope="col">Seats</th>
-                                <th scope="col">Class</th>
+                                <th scope="col">Section</th>
+                                <th scope="col">Teacher</th>
+                                <th scope="col">Room</th>
+                                <th scope="col" class="b3c-table-wide__num">Seat load</th>
+                                @if(detail.canEdit() && isDraft)<th scope="col" class="b3c-table-wide__actions">Action</th>@endif
                             </tr>
                         </thead>
                         <tbody>
-                            @for(var d : report.courseDemand())
+                            @for(var sec : detail.sections())
                                 <tr>
-                                    <td><strong>${d.courseCode()}</strong> · ${d.courseTitle()}</td>
-                                    <td class="b3c-num">${d.primaryRequests()}@if(d.alternateRequests() > 0) (+${d.alternateRequests()} alt)@endif</td>
-                                    <td class="b3c-num">${d.draftSectionCount()}</td>
-                                    <td class="b3c-num">${d.totalSeats()}</td>
-                                    <td><span class="sb-badge sb-badge--${d.offeringClass()}">${d.offeringClass()}</span></td>
+                                    <td class="b3c-num">${sec.periodCode()}</td>
+                                    <td>${sec.dayDisplay()}</td>
+                                    <td class="admin-list__name">${sec.courseCode()} <span class="b3c-quiet">· ${sec.courseTitle()}</span></td>
+                                    <td class="b3c-num">${sec.sectionNumber()}</td>
+                                    <td>${sec.teacherName() != null ? sec.teacherName() : "Unassigned"}</td>
+                                    <td>${sec.room() != null ? sec.room() : "—"}</td>
+                                    <td class="b3c-table-wide__num b3c-num">${sec.placedSeats()} / ${sec.maxSeats()}</td>
+                                    @if(detail.canEdit() && isDraft)
+                                        <td class="b3c-table-wide__actions">
+                                            <form method="post" action="/scheduling/builder/scenarios/${s.id()}/sections/${sec.id()}/delete" class="sb-inline-form">
+                                                @template.layout.csrf()
+                                                <button type="submit" class="app-button app-button--danger app-button--text">Remove</button>
+                                            </form>
+                                        </td>
+                                    @endif
                                 </tr>
                             @endfor
                         </tbody>
                     </table>
                 </div>
+            @endif
+        </section>
+
+        <div class="sb-grid-2">
+            <section class="b3c-box b3c-box--flush" aria-labelledby="sb-demand-head">
+                <div class="b3c-box__head"><h2 class="b3c-box__title" id="sb-demand-head">Course demand &amp; singleton analysis</h2></div>
+                @if(report.courseDemand().isEmpty())
+                    <p class="b3c-box__empty">No course demand data yet. Add student course requests to analyze section needs.</p>
+                @else
+                    <div class="b3c-box__scroll">
+                        <table class="b3c-table-wide">
+                            <caption class="b3c-sr-only">Course demand and singleton analysis</caption>
+                            <thead>
+                                <tr>
+                                    <th scope="col">Course</th>
+                                    <th scope="col" class="b3c-table-wide__num">Requests</th>
+                                    <th scope="col" class="b3c-table-wide__num">Sections</th>
+                                    <th scope="col" class="b3c-table-wide__num">Seats</th>
+                                    <th scope="col">Class</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @for(var d : report.courseDemand())
+                                    <tr>
+                                        <td class="admin-list__name">${d.courseCode()} <span class="b3c-quiet">· ${d.courseTitle()}</span></td>
+                                        <td class="b3c-table-wide__num b3c-num">${d.primaryRequests()}@if(d.alternateRequests() > 0) (+${d.alternateRequests()} alt)@endif</td>
+                                        <td class="b3c-table-wide__num b3c-num">${d.draftSectionCount()}</td>
+                                        <td class="b3c-table-wide__num b3c-num">${d.totalSeats()}</td>
+                                        <td><span class="sb-badge sb-badge--${d.offeringClass()}">${d.offeringClass()}</span></td>
+                                    </tr>
+                                @endfor
+                            </tbody>
+                        </table>
+                    </div>
+                @endif
             </section>
 
             <section class="b3c-box b3c-box--flush" aria-labelledby="sb-matrix-head">
                 <div class="b3c-box__head"><h2 class="b3c-box__title" id="sb-matrix-head">Pairwise conflict matrix</h2></div>
-                <div class="b3c-box__scroll">
-                    @if(report.conflicts().isEmpty())
-                        <p class="b3c-note" style="padding:12px;">No multi-course student overlaps yet.</p>
-                    @else
+                @if(report.conflicts().isEmpty())
+                    <p class="b3c-box__empty">No multi-course student overlaps yet.</p>
+                @else
+                    <div class="b3c-box__scroll">
                         <table class="b3c-table-wide">
+                            <caption class="b3c-sr-only">Pairwise conflict matrix</caption>
                             <thead>
                                 <tr>
                                     <th scope="col">Course A</th>
                                     <th scope="col">Course B</th>
-                                    <th scope="col">Shared students</th>
+                                    <th scope="col" class="b3c-table-wide__num">Shared students</th>
                                     <th scope="col">Flag</th>
                                 </tr>
                             </thead>
@@ -248,7 +259,7 @@
                                     <tr>
                                         <td><strong>${pair.courseACode()}</strong> (${pair.courseAClass()})</td>
                                         <td><strong>${pair.courseBCode()}</strong> (${pair.courseBClass()})</td>
-                                        <td class="b3c-num">${pair.sharedStudentCount()}</td>
+                                        <td class="b3c-table-wide__num b3c-num">${pair.sharedStudentCount()}</td>
                                         <td>
                                             @if(pair.hardSingletonCollision())
                                                 <span class="sb-badge sb-badge--singleton">Singleton collision</span>
@@ -260,8 +271,8 @@
                                 @endfor
                             </tbody>
                         </table>
-                    @endif
-                </div>
+                    </div>
+                @endif
             </section>
         </div>
     `

@@ -74,19 +74,19 @@
 
                     <div class="ast-form-grid__full ast-kiosk-options">
                         <label class="app-check">
-                            <input type="checkbox" name="adpEnabled" value="true" checked="${settings.adpEnabled()}">
+                            <input class="app-check__input" type="checkbox" name="adpEnabled" value="true" checked="${settings.adpEnabled()}">
                             <span>Enable Accidental Damage Plan (ADP)</span>
                         </label>
                         <label class="app-check">
-                            <input type="checkbox" name="requireAgreementBeforeCheckout" value="true" checked="${settings.requireAgreementBeforeCheckout()}">
+                            <input class="app-check__input" type="checkbox" name="requireAgreementBeforeCheckout" value="true" checked="${settings.requireAgreementBeforeCheckout()}">
                             <span>Warn in kiosk when annual device agreement is pending</span>
                         </label>
                         <label class="app-check">
-                            <input type="checkbox" name="feesBridgeEnabled" value="true" checked="${settings.feesBridgeEnabled()}">
+                            <input class="app-check__input" type="checkbox" name="feesBridgeEnabled" value="true" checked="${settings.feesBridgeEnabled()}">
                             <span>Sync billable damage assessments to Fees module when active</span>
                         </label>
                         <label class="app-check">
-                            <input type="checkbox" name="webhookIncludeSisId" value="true" checked="${settings.webhookIncludeSisId()}">
+                            <input class="app-check__input" type="checkbox" name="webhookIncludeSisId" value="true" checked="${settings.webhookIncludeSisId()}">
                             <span>Include opaque student SIS ID in outbound asset webhooks</span>
                         </label>
                     </div>

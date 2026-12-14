@@ -46,7 +46,7 @@
                 <div class="fee-banner fee-banner--warn" role="status">
                     <div>
                         <p class="fee-banner__title">Quiet hours active</p>
-                        <p class="fee-banner__text">SMS reminders queued now will wait until ${preview.quietHoursNextAllowedLabel()} before delivery.</p>
+                        <p class="fee-banner__text">SMS reminders queued now will wait until <span class="b3c-num">${preview.quietHoursNextAllowedLabel()}</span> before delivery.</p>
                     </div>
                 </div>
             @endif
@@ -177,7 +177,7 @@
                         <input type="hidden" name="minDaysOverdue" value="${filter.minDaysOverdue()}">
                         <input type="hidden" name="channelMode" value="${filter.channelMode()}">
                         <label class="app-check">
-                            <input type="checkbox" name="includeAdultStudentEmail" value="true" checked="${filter.includeAdultStudentEmail()}">
+                            <input class="app-check__input" type="checkbox" name="includeAdultStudentEmail" value="true" checked="${filter.includeAdultStudentEmail()}">
                             <span>Also email eligible 18+ students at their district email</span>
                         </label>
                         <div class="fee-form-actions">

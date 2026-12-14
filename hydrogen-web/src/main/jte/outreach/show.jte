@@ -46,17 +46,17 @@
             <section id="broadcast-summary" aria-labelledby="summary-title">
                 <div class="b3c-box__head"><h2 class="b3c-box__title" id="summary-title">Broadcast summary</h2><span class="b3c-box__meta">${broadcast.priority().label()} · ${broadcast.audienceSummary()}</span></div>
                 <dl class="outreach-kpis">
-                    <div><dt>Queued</dt><dd>${broadcast.queuedCount()}</dd></div>
-                    <div><dt>Sent</dt><dd>${broadcast.sentCount()}</dd></div>
-                    <div><dt>Suppressed (Opt-Out)</dt><dd>${broadcast.suppressedOptOutCount()}</dd></div>
-                    <div><dt>Suppressed (Carrier SMS STOP)</dt><dd>${broadcast.suppressedCarrierStopCount()}</dd></div>
-                    <div><dt>Suppressed (Quiet Hours)</dt><dd>${broadcast.suppressedQuietHoursCount()}</dd></div>
-                    <div class="${broadcast.failedCount() > 0 ? "is-bad" : ""}"><dt>Failed</dt><dd>${broadcast.failedCount()}</dd></div>
+                    <div><dt>Queued</dt><dd class="b3c-num">${broadcast.queuedCount()}</dd></div>
+                    <div><dt>Sent</dt><dd class="b3c-num">${broadcast.sentCount()}</dd></div>
+                    <div><dt>Suppressed (Opt-Out)</dt><dd class="b3c-num">${broadcast.suppressedOptOutCount()}</dd></div>
+                    <div><dt>Suppressed (Carrier SMS STOP)</dt><dd class="b3c-num">${broadcast.suppressedCarrierStopCount()}</dd></div>
+                    <div><dt>Suppressed (Quiet Hours)</dt><dd class="b3c-num">${broadcast.suppressedQuietHoursCount()}</dd></div>
+                    <div class="${broadcast.failedCount() > 0 ? "is-bad" : ""}"><dt>Failed</dt><dd class="b3c-num">${broadcast.failedCount()}</dd></div>
                 </dl>
                 <p class="outreach-hint">
                     <span class="b3c-chip b3c-chip--status">${broadcast.status()}</span>
                     ${broadcast.channels().stream().map(OutreachChannel::label).collect(Collectors.joining(", "))}
-                    · Created ${web.formatInstant(broadcast.createdAt())}
+                    · Created <span class="b3c-num">${web.formatInstant(broadcast.createdAt())}</span>
                 </p>
             </section>
 
@@ -66,7 +66,7 @@
             </section>
 
             <section class="b3c-box b3c-box--flush" id="recipient-audit" aria-labelledby="audit-title">
-                <div class="b3c-box__head"><h2 class="b3c-box__title" id="audit-title">Per-recipient delivery &amp; suppression audit</h2><span class="b3c-box__meta">${deliveries.size()} rows</span></div>
+                <div class="b3c-box__head"><h2 class="b3c-box__title" id="audit-title">Per-recipient delivery &amp; suppression audit</h2><span class="b3c-box__meta b3c-num">${deliveries.size()} rows</span></div>
                 @if(deliveries.isEmpty())
                     <p class="b3c-box__empty">No eligible contact destinations matched this broadcast.</p>
                 @else

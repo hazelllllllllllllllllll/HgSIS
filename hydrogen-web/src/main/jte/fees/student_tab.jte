@@ -100,7 +100,7 @@
                                         <tr>
                                             <td data-label="Item">
                                                 ${ob.description()}
-                                                <span class="b3c-quiet"> · Fund ${ob.fundCode()}</span>
+                                                <span class="b3c-quiet"> · Fund <span class="b3c-num">${ob.fundCode()}</span></span>
                                                 @if (ob.assetTag() != null && !ob.assetTag().isBlank())
                                                     <span class="b3c-quiet"> · Tag <span class="b3c-num">${ob.assetTag()}</span></span>
                                                 @endif
@@ -115,7 +115,7 @@
                                             <td data-label="Status"><span class="b3c-chip">${ob.status()}</span></td>
                                             <td data-label="Actions" class="b3c-table-wide__actions">
                                                 @if (ob.isOpen() && stuAccess.canCollectDesk())
-                                                    <a href="/fees/desk?student=${student.id()}">Collect at desk</a>
+                                                    <a class="app-button app-button--text" href="/fees/desk?student=${student.id()}">Collect at desk</a>
                                                 @endif
                                                 @if (ob.isOpen() && ob.isLibraryFine() && (stuAccess.canAssessCharges() || stuAccess.canVoidRefundAdjust()))
                                                     <form class="fee-inline-form" method="post" action="/students/${student.id()}/fees/obligations/${ob.id()}/item-returned">
@@ -160,7 +160,7 @@
                                             <td data-label="Balance" class="b3c-table-wide__num b3c-num">${FeeModels.formatUsd(t.balanceAfter())}</td>
                                             <td data-label="Receipt" class="b3c-table-wide__actions">
                                                 @if (t.receiptId() != null)
-                                                    <a href="/fees/receipts/${t.receiptId()}/pdf">PDF</a>
+                                                    <a class="app-button app-button--text" href="/fees/receipts/${t.receiptId()}/pdf">PDF</a>
                                                 @else
                                                     <span class="b3c-quiet">—</span>
                                                 @endif

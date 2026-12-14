@@ -47,8 +47,8 @@
     @if (guard.requireAck())
         <div class="ast-ack-row">
             <label class="app-check">
-                <input type="checkbox" name="acknowledgeUnreturnedAssets" value="true" required>
-                <span>I see ${guard.allUnreturned().size()} unreturned item(s). Tech Desk will be notified.</span>
+                <input class="app-check__input" type="checkbox" name="acknowledgeUnreturnedAssets" value="true" required>
+                <span>I see <span class="b3c-num">${guard.allUnreturned().size()}</span> unreturned item(s). Tech Desk will be notified.</span>
             </label>
         </div>
     @endif

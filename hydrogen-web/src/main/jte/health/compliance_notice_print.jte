@@ -14,15 +14,16 @@
     <title>Health Compliance Notice · Hydrogen SIS</title>
     <style nonce="${cspNonce}">
         :root {
-            --ink: #111827;
-            --muted: #4b5563;
-            --line: #d1d5db;
+            --ink: #262626;
+            --muted: #666666;
+            --line: #dadada;
             --surface: #ffffff;
-            --page: #f3f4f6;
-            --accent: #0b5cab;
+            --page: #f4f4f4;
+            --accent: #0072c6;
             --accent-ink: #ffffff;
         }
         * { box-sizing: border-box; }
+        .b3c-num { font-variant-numeric: tabular-nums; }
         body {
             margin: 0;
             padding: 24px 16px;
@@ -127,8 +128,9 @@
         .notice-deadline {
             padding: 12px 14px;
             margin: 16px 0;
-            background: #fef3c7;
-            border: 1px solid #d97706;
+            background: #ffcc00;
+            border: 1px solid #b35900;
+            color: #262626;
             font-weight: 600;
         }
         .notice-footer {
@@ -140,6 +142,12 @@
         }
         body.is-privacy-blurred [data-pii-blur="true"] {
             filter: blur(6px);
+        }
+        @media (max-width: 599px) {
+            body { padding: 12px; }
+            .notice-sheet { padding: 20px 16px; }
+            .notice-meta { grid-template-columns: minmax(0, 1fr); }
+            .notice-btn { display: inline-flex; align-items: center; min-height: 44px; }
         }
         @media print {
             body {
@@ -187,15 +195,15 @@
             </div>
             <div>
                 <dt>SIS ID / Grade</dt>
-                <dd data-pii-blur="true">${notice.sisId() != null ? notice.sisId() : "-"} · ${notice.gradeLevel() != null ? notice.gradeLevel() : "-"}</dd>
+                <dd class="b3c-num" data-pii-blur="true">${notice.sisId() != null ? notice.sisId() : "-"} · ${notice.gradeLevel() != null ? notice.gradeLevel() : "-"}</dd>
             </div>
             <div>
                 <dt>School Year</dt>
-                <dd>${notice.schoolYearName()}</dd>
+                <dd class="b3c-num">${notice.schoolYearName()}</dd>
             </div>
             <div>
                 <dt>Date Issued</dt>
-                <dd>${notice.generatedOn().toString()}</dd>
+                <dd class="b3c-num">${notice.generatedOn().toString()}</dd>
             </div>
         </dl>
 

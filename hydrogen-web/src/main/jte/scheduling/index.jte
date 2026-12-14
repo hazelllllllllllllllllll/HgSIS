@@ -104,11 +104,11 @@
                 <a class="sx-button sx-button-quiet" href="/scheduling">Reset</a>
             </form>
 
-            @if(sections.isEmpty())
-                <p class="b3c-note">No sections match the selected filters.</p>
-            @else
-                <section class="b3c-box b3c-box--flush" aria-labelledby="sections-title">
+            <section class="b3c-box b3c-box--flush" aria-labelledby="sections-title">
                 <div class="b3c-box__head"><h2 class="b3c-box__title" id="sections-title">Sections</h2><span class="b3c-box__meta">${schoolName}</span></div>
+                @if(sections.isEmpty())
+                    <p class="b3c-box__empty">No sections match the selected filters.</p>
+                @else
                 <div class="b3c-box__scroll">
                     <table class="b3c-table-wide">
                         <caption class="b3c-sr-only">Master schedule sections</caption>
@@ -149,8 +149,8 @@
                         </tbody>
                     </table>
                 </div>
-                </section>
-            @endif
+                @endif
+            </section>
 
             @if(canEditMaster)
                 <section class="b3c-box" id="create-section" aria-labelledby="create-title">

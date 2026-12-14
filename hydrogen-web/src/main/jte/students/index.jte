@@ -18,7 +18,7 @@
     privacyBlurred = privacyBlurred,
     currentPath = q.isEmpty() ? "/students" : "/students?q=" + qParam,
     activeModule = "Students",
-    stepper = @`<span class="b3c-list-meta"><b>${results.total()}</b> students</span>`,
+    stepper = @`<span class="b3c-list-meta"><b class="b3c-num">${results.total()}</b> students</span>`,
     heading = "Students",
     headerActions = @`
         @if(canEdit)
@@ -61,7 +61,7 @@
         @if(!q.isEmpty())
             <p class="admin-list__help" role="status" aria-live="polite">Students matching “${q}”.</p>
         @endif
-        <div class="admin-list b3c-list">
+        <div class="admin-list b3c-list b3c-box b3c-box--flush">
         @if(results.rows().isEmpty())
             <p class="admin-list__empty b3c-note">No students match. Try fewer words, or <a class="sx-link" href="/students?q=status%3Dall">include students who have left</a>.</p>
         @else

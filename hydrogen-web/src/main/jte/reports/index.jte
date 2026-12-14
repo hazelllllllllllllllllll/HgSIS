@@ -19,7 +19,7 @@
     privacyBlurred = privacyBlurred,
     currentPath = currentPath,
     activeModule = "Data",
-    stepper = @`<span class="b3c-list-meta"><b>${reports.size()}</b> reports</span>`,
+    stepper = @`<span class="b3c-list-meta"><b class="b3c-num">${reports.size()}</b> reports</span>`,
     headerActions = @`<a class="app-button app-button--main" href="#new-report">@template.layout.icon(name = "add")New report</a>`,
     pivots = @`
         @template.layout.pivot(label = "Data workspace", href = "/data")
@@ -100,7 +100,7 @@
                             <div><input id="report-shared" name="sharedWithDistrict" type="checkbox" value="true" checked="${form.sharedWithDistrict()}"></div>
                         @endif
                     </div>
-                    <p><button type="submit" class="app-button app-button--standard">Create report</button></p>
+                    <div class="ai-form-actions"><button type="submit" class="app-button app-button--main">Create report</button></div>
                 </form>
             </section>
 

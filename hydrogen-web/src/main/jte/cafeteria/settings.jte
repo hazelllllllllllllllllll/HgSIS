@@ -35,7 +35,7 @@
                 <div class="caf-banner caf-banner--ok" role="status"><p class="caf-banner__title">${notice}</p></div>
             @endif
             @if (error != null && !error.isBlank())
-                <div class="sx-problems" role="alert">${error}</div>
+                <div class="caf-banner caf-banner--danger" role="alert"><p class="caf-banner__title">${error}</p></div>
             @endif
 
             <section class="b3c-box" aria-labelledby="dist-settings-title">
@@ -70,15 +70,15 @@
                         <fieldset class="app-check-boxes">
                             <legend class="app-field__label">Program policies</legend>
                             <label class="app-check">
-                                <input type="checkbox" name="stateUniversalFreeMeals" value="true" checked="${settings.stateUniversalFreeMeals()}">
+                                <input class="app-check__input" type="checkbox" name="stateUniversalFreeMeals" value="true" checked="${settings.stateUniversalFreeMeals()}">
                                 <span>State universal free meals (Michigan School Meals first reimbursable meal at $0.00)</span>
                             </label>
                             <label class="app-check">
-                                <input type="checkbox" name="allowReimbursableNegative" value="true" checked="${settings.allowReimbursableNegative()}">
+                                <input class="app-check__input" type="checkbox" name="allowReimbursableNegative" value="true" checked="${settings.allowReimbursableNegative()}">
                                 <span>Never deny a reimbursable breakfast or lunch for negative balance</span>
                             </label>
                             <label class="app-check">
-                                <input type="checkbox" name="autoAddReimbursableOnScan" value="true" checked="${settings.autoAddReimbursableOnScan()}">
+                                <input class="app-check__input" type="checkbox" name="autoAddReimbursableOnScan" value="true" checked="${settings.autoAddReimbursableOnScan()}">
                                 <span>Auto-queue default reimbursable meal on student badge scan</span>
                             </label>
                         </fieldset>

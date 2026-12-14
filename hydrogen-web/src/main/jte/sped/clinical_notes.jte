@@ -10,7 +10,7 @@
 @param List<ClinicalNote> notes
 @param boolean canCreateNotes
 @param String notice
-<%-- Tier 3 opened: the dark head says what this is and who sees it, then the notes the person asked to open. The
+<%-- Tier 3 opened: the confidential teal (#007278) head says what this is and who sees it, then the notes the person asked to open. The
      title, body and author keep data-pii-blur. --%>
 @template.layout.b3c_shell(
     pageTitle = "Clinical Notes",
@@ -53,7 +53,7 @@
                     <div class="tier__head">
                         <p class="tier__kicker">@template.layout.icon(name = "lock")Tier 3 of 3 · Restricted</p>
                         <h2 class="tier__title" id="tier-3-title">Clinical notes</h2>
-                        <p class="tier__who"><b>Seen by:</b> the named clinician and the SpEd director only. Notes are encrypted before they are stored, and are left out of the standard IEP and 504 packets. Plan #${plan.id()}.</p>
+                        <p class="tier__who"><b>Seen by:</b> the named clinician and the SpEd director only. Notes are encrypted before they are stored, and are left out of the standard IEP and 504 packets. Plan <span class="b3c-num">#${plan.id()}</span>.</p>
                     </div>
                     <div class="tier__body">
                         @if (notes.isEmpty())

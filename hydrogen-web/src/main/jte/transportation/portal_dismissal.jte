@@ -22,7 +22,7 @@
             <p class="pt-ids">
                 ID <b class="b3c-num" data-pii-blur="true">${view.sisId()}</b>
                 · Grade <b>${view.gradeLevel() != null ? view.gradeLevel() : "Not on file"}</b>
-                · ${view.schoolName()} · ${view.todayLabel()}
+                · ${view.schoolName()} · <span class="b3c-num">${view.todayLabel()}</span>
             </p>
 
             @if (notice != null && !notice.isBlank())
@@ -36,10 +36,10 @@
             @elseif (view.cutoff().pastCutoff())
                 <div class="trn-banner trn-banner--danger" role="status">
                     <div>
-                        <p class="trn-banner__title">Dismissal changes are closed for today after ${view.cutoff().cutoffTimeLabel()}</p>
+                        <p class="trn-banner__title">Dismissal changes are closed for today after <span class="b3c-num">${view.cutoff().cutoffTimeLabel()}</span></p>
                         <p class="trn-banner__text">
                             @if (view.cutoff().deskPhone() != null && !view.cutoff().deskPhone().isBlank())
-                                Call ${view.schoolName()} Front Desk at ${view.cutoff().deskPhone()} for urgent changes.
+                                Call ${view.schoolName()} Front Desk at <span class="b3c-num">${view.cutoff().deskPhone()}</span> for urgent changes.
                             @else
                                 Contact ${view.schoolName()} Front Desk directly for urgent changes.
                             @endif
@@ -65,7 +65,7 @@
             <section class="b3c-box" aria-labelledby="pt-plan-title">
                 <div class="b3c-box__head">
                     <h2 class="b3c-box__title" id="pt-plan-title">Today's dismissal plan</h2>
-                    <span class="b3c-box__meta">${view.todayLabel()}</span>
+                    <span class="b3c-box__meta b3c-num">${view.todayLabel()}</span>
                 </div>
                 <p>
                     <strong>${view.todayPlan().resolvedModeLabel()}</strong>
@@ -109,7 +109,7 @@
             <section class="b3c-box" aria-labelledby="pt-change-title">
                 <div class="b3c-box__head">
                     <h2 class="b3c-box__title" id="pt-change-title">Request today's dismissal change</h2>
-                    <span class="b3c-box__meta">${view.canSubmitChange() ? "Open until " + view.cutoff().cutoffTimeLabel() : "Closed"}</span>
+                    <span class="b3c-box__meta">${view.canSubmitChange() ? "Open until " : "Closed"}@if (view.canSubmitChange())<span class="b3c-num">${view.cutoff().cutoffTimeLabel()}</span>@endif</span>
                 </div>
 
                 <form method="post" action="/portal/students/${view.studentId()}/dismissal" class="trn-form-grid" data-trn-override-form>

@@ -58,9 +58,9 @@
                     <div>
                         <p class="fee-banner__title">
                             @if (drawer.cashVariance() != null && drawer.cashVariance().signum() < 0)
-                                Short ${FeeModels.formatUsd(drawer.cashVariance().abs())}
+                                Short <span class="b3c-num">${FeeModels.formatUsd(drawer.cashVariance().abs())}</span>
                             @else
-                                Over ${FeeModels.formatUsd(drawer.cashVariance())}
+                                Over <span class="b3c-num">${FeeModels.formatUsd(drawer.cashVariance())}</span>
                             @endif
                         </p>
                         <p class="fee-banner__text">Explain the variance before supervisor verification.</p>

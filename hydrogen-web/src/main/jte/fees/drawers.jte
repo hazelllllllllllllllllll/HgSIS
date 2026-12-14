@@ -104,12 +104,12 @@
                                     </td>
                                     <td data-label="Actions" class="b3c-table-wide__actions">
                                         @if ("open".equals(d.status()) && desk.canCloseDrawer())
-                                            <a href="/fees/drawers/${d.id()}/close">Close blind</a>
+                                            <a class="app-button app-button--text" href="/fees/drawers/${d.id()}/close">Close blind</a>
                                         @elseif (!"open".equals(d.status()))
                                             @if (desk.canVerifyDrawers() && actorUserId != d.cashierUserId() && !"verified".equals(d.status()))
-                                                <a href="/fees/drawers/${d.id()}/verify">Verify</a>
+                                                <a class="app-button app-button--text" href="/fees/drawers/${d.id()}/verify">Verify</a>
                                             @else
-                                                <a href="/fees/drawers/${d.id()}/verify">View closeout</a>
+                                                <a class="app-button app-button--text" href="/fees/drawers/${d.id()}/verify">View closeout</a>
                                             @endif
                                             <a class="app-button app-button--text" href="/fees/drawers/${d.id()}/deposit-slip.pdf">Deposit slip (PDF)</a>
                                         @endif

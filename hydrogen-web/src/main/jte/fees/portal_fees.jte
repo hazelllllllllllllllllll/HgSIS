@@ -122,7 +122,7 @@
                                                 @for (var ob : childObs)
                                                     <div class="fee-ob">
                                                         <label class="app-check">
-                                                            <input type="checkbox" name="ob" value="${ob.obligationId()}" checked>
+                                                            <input class="app-check__input" type="checkbox" name="ob" value="${ob.obligationId()}" checked>
                                                             <span><b>${ob.description()}</b></span>
                                                         </label>
                                                         <p class="fee-ob__meta">
@@ -239,7 +239,7 @@
                                             <td data-label="Total" class="b3c-table-wide__num b3c-num">${FeeModels.formatUsd(rcpt.totalAmount())}</td>
                                             <td data-label="Status"><span class="b3c-chip ${"active".equals(rcpt.status()) ? "b3c-chip--ok" : "b3c-chip--warn"}">${rcpt.status()}</span></td>
                                             <td data-label="Actions" class="b3c-table-wide__actions">
-                                                <a href="/portal/fees/receipts/${rcpt.id()}/pdf">@template.layout.icon(name = "download")Download PDF</a>
+                                                <a class="app-button app-button--text" href="/portal/fees/receipts/${rcpt.id()}/pdf">@template.layout.icon(name = "download")Download PDF</a>
                                             </td>
                                         </tr>
                                     @endfor

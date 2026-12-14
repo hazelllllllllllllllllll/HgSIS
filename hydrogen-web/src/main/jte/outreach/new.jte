@@ -43,13 +43,13 @@
                 <section aria-labelledby="preview-title">
                     <div class="b3c-box__head"><h2 class="b3c-box__title" id="preview-title">Audience &amp; Compliance Preview</h2><span class="b3c-box__meta">${preview.priority().label()} broadcast</span></div>
                     <dl class="outreach-kpis">
-                        <div><dt>In-Scope Students</dt><dd>${preview.matchedStudents()}</dd></div>
-                        <div><dt>Eligible Guardians</dt><dd>${preview.reachableGuardians()}</dd></div>
-                        <div><dt>Excluded (Custody / Notifications Off)</dt><dd>${preview.excludedRestrictedGuardians()}</dd></div>
-                        <div><dt>Queued Deliveries</dt><dd>${preview.totalQueued()}</dd></div>
-                        <div><dt>Suppressed (Opt-Out)</dt><dd>${preview.totalSuppressedOptOut()}</dd></div>
-                        <div><dt>Suppressed (Carrier SMS STOP)</dt><dd>${preview.totalSuppressedCarrierStop()}</dd></div>
-                        <div><dt>Suppressed (Quiet Hours)</dt><dd>${preview.totalSuppressedQuietHours()}</dd></div>
+                        <div><dt>In-Scope Students</dt><dd class="b3c-num">${preview.matchedStudents()}</dd></div>
+                        <div><dt>Eligible Guardians</dt><dd class="b3c-num">${preview.reachableGuardians()}</dd></div>
+                        <div><dt>Excluded (Custody / Notifications Off)</dt><dd class="b3c-num">${preview.excludedRestrictedGuardians()}</dd></div>
+                        <div><dt>Queued Deliveries</dt><dd class="b3c-num">${preview.totalQueued()}</dd></div>
+                        <div><dt>Suppressed (Opt-Out)</dt><dd class="b3c-num">${preview.totalSuppressedOptOut()}</dd></div>
+                        <div><dt>Suppressed (Carrier SMS STOP)</dt><dd class="b3c-num">${preview.totalSuppressedCarrierStop()}</dd></div>
+                        <div><dt>Suppressed (Quiet Hours)</dt><dd class="b3c-num">${preview.totalSuppressedQuietHours()}</dd></div>
                     </dl>
                 </section>
             @endif

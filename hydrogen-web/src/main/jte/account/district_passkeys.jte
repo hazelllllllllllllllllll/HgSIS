@@ -156,7 +156,7 @@
                                                     <button type="submit" class="app-button app-button--text app-button--danger">Revoke</button>
                                                 </form>
                                             @else
-                                                <span class="b3c-quiet">${row.revokedByLabel()}</span>
+                                                <span class="b3c-quiet" data-pii-blur>${row.revokedByLabel()}</span>
                                             @endif
                                         </td>
                                     </tr>

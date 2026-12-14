@@ -125,11 +125,11 @@
                     <input class="app-field__input" id="inv-q" name="q" type="search" value="${query}" placeholder="CB-04193">
                 </div>
                 <label class="app-check">
-                    <input type="checkbox" name="loanerPool" value="true" checked="${loanerPoolOnly}">
+                    <input class="app-check__input" type="checkbox" name="loanerPool" value="true" checked="${loanerPoolOnly}">
                     <span>Loaner pool only</span>
                 </label>
                 <label class="app-check">
-                    <input type="checkbox" name="warrantySoon" value="true" checked="${warrantySoon}">
+                    <input class="app-check__input" type="checkbox" name="warrantySoon" value="true" checked="${warrantySoon}">
                     <span>Warranty ends in 60 days</span>
                 </label>
                 <button type="submit" class="app-button app-button--standard">Apply</button>
@@ -232,14 +232,14 @@
                             </div>
                             <div class="app-field">
                                 <label class="app-field__label" for="new-asset-purch">Purchased on</label>
-                                <input class="app-field__input" id="new-asset-purch" name="purchasedOn" type="date">
+                                <input class="app-field__input b3c-num" id="new-asset-purch" name="purchasedOn" type="date">
                             </div>
                             <div class="app-field">
                                 <label class="app-field__label" for="new-asset-warr">Warranty expires on</label>
-                                <input class="app-field__input" id="new-asset-warr" name="warrantyExpiresOn" type="date">
+                                <input class="app-field__input b3c-num" id="new-asset-warr" name="warrantyExpiresOn" type="date">
                             </div>
                             <label class="app-check ast-form-grid__full">
-                                <input type="checkbox" name="loanerPool" value="true">
+                                <input class="app-check__input" type="checkbox" name="loanerPool" value="true">
                                 <span>Include in loaner pool</span>
                             </label>
                             <div class="ast-form-actions">

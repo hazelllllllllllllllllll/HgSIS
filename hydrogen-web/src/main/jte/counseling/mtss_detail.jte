@@ -176,15 +176,15 @@
                                         </div>
                                         <div class="app-field cns-form-grid__full">
                                             <label class="app-field__label" for="ep-goal">Measurable goal</label>
-                                            <textarea class="app-field__input" id="ep-goal" name="goalStatement" rows="2" required>${plan.goalStatement()}</textarea>
+                                            <textarea class="app-field__input app-field__input--multiline" id="ep-goal" name="goalStatement" rows="2" required>${plan.goalStatement()}</textarea>
                                         </div>
                                         <div class="app-field cns-form-grid__full">
                                             <label class="app-field__label" for="ep-strategy">Intervention strategy</label>
-                                            <textarea class="app-field__input" id="ep-strategy" name="strategySummary" rows="2" required>${plan.strategySummary()}</textarea>
+                                            <textarea class="app-field__input app-field__input--multiline" id="ep-strategy" name="strategySummary" rows="2" required>${plan.strategySummary()}</textarea>
                                         </div>
                                         <div class="app-field cns-form-grid__full">
                                             <label class="app-field__label" for="ep-classroom">Classroom supports summary</label>
-                                            <textarea class="app-field__input" id="ep-classroom" name="classroomSupportsSummary" rows="2">${plan.classroomSupportsSummary() != null ? plan.classroomSupportsSummary() : ""}</textarea>
+                                            <textarea class="app-field__input app-field__input--multiline" id="ep-classroom" name="classroomSupportsSummary" rows="2">${plan.classroomSupportsSummary() != null ? plan.classroomSupportsSummary() : ""}</textarea>
                                         </div>
                                         <div class="app-field">
                                             <label class="app-field__label" for="ep-baseline">Baseline score</label>
@@ -203,7 +203,7 @@
                                             <input class="app-field__input b3c-num" id="ep-end" name="targetEndOn" type="date" value="${plan.targetEndOn() != null ? plan.targetEndOn().toString() : ""}">
                                         </div>
                                         <label class="app-check cns-form-grid__full">
-                                            <input type="checkbox" name="appliesToHostSchools" value="true" checked="${plan.appliesToHostSchools()}">
+                                            <input class="app-check__input" type="checkbox" name="appliesToHostSchools" value="true" checked="${plan.appliesToHostSchools()}">
                                             Share classroom supports summary with host or CTE school
                                         </label>
                                     </div>
@@ -251,7 +251,7 @@
                                             <input class="app-field__input b3c-num" id="irip-notified" name="iripParentNotifiedOn" type="date" value="${plan.iripParentNotifiedOn() != null ? plan.iripParentNotifiedOn().toString() : ""}">
                                         </div>
                                         <label class="app-check cns-form-grid__full">
-                                            <input type="checkbox" name="iripReadAtHomeProvided" value="true" checked="${plan.iripReadAtHomeProvided()}">
+                                            <input class="app-check__input" type="checkbox" name="iripReadAtHomeProvided" value="true" checked="${plan.iripReadAtHomeProvided()}">
                                             Read-at-Home plan provided to parent or guardian
                                         </label>
                                     </div>
@@ -419,7 +419,7 @@
                                         <input class="app-field__input b3c-num" id="fid-deliv" name="deliveredMinutes" type="number" inputmode="numeric" min="0" max="480" value="30" required>
                                     </div>
                                     <label class="app-check cns-form-grid__full">
-                                        <input type="checkbox" name="fidelityMet" value="true" checked>
+                                        <input class="app-check__input" type="checkbox" name="fidelityMet" value="true" checked>
                                         Fidelity met (intervention delivered as designed)
                                     </label>
                                     <div class="app-field cns-form-grid__full">
@@ -557,7 +557,7 @@
                                 </div>
                                 <div class="app-field">
                                     <label class="app-field__label" for="cf-concern">Concern summary</label>
-                                    <textarea class="app-field__input" id="cf-concern" name="concernSummary" rows="3" required placeholder="Summarize intervention response and evaluation concern"></textarea>
+                                    <textarea class="app-field__input app-field__input--multiline" id="cf-concern" name="concernSummary" rows="3" required placeholder="Summarize intervention response and evaluation concern"></textarea>
                                 </div>
                                 <div class="cns-actions-row">
                                     <button type="submit" class="app-button app-button--standard">Refer for 504 / IEP evaluation</button>

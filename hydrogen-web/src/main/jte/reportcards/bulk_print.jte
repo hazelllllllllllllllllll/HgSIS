@@ -103,7 +103,7 @@
                         <section class="b3c-box" aria-labelledby="bp-build-title">
                             <div class="b3c-box__head">
                                 <h2 class="b3c-box__title" id="bp-build-title">Build print and mailing packet</h2>
-                                <span class="b3c-box__meta">Run #${job.runId()} · ${job.periodCode()}</span>
+                                <span class="b3c-box__meta">Run <span class="b3c-num">#${job.runId()}</span> · ${job.periodCode()}</span>
                             </div>
                             <form class="sbg-form-grid" method="post" action="/report-cards/bulk-print">
                                 @template.layout.csrf()
@@ -144,15 +144,15 @@
                                     <legend class="app-field__label">Print options</legend>
                                     <div class="std-check-group">
                                         <label class="app-check">
-                                            <input type="checkbox" name="duplexPad" value="true" checked>
+                                            <input class="app-check__input" type="checkbox" name="duplexPad" value="true" checked>
                                             <span>Pad odd-page cards with a blank trailing page (duplex privacy)</span>
                                         </label>
                                         <label class="app-check">
-                                            <input type="checkbox" name="includeCoverSheets" value="true" checked>
+                                            <input class="app-check__input" type="checkbox" name="includeCoverSheets" value="true" checked>
                                             <span>Insert homeroom or ZIP cover sheets</span>
                                         </label>
                                         <label class="app-check">
-                                            <input type="checkbox" name="includeDualEnglish" value="true">
+                                            <input class="app-check__input" type="checkbox" name="includeDualEnglish" value="true">
                                             <span>Include dual English copy for non-English cards</span>
                                         </label>
                                     </div>
@@ -177,7 +177,7 @@
                         <section class="b3c-box b3c-box--flush" aria-labelledby="bp-packets-title">
                             <div class="b3c-box__head">
                                 <h2 class="b3c-box__title" id="bp-packets-title">Ready print packets (24-hour store)</h2>
-                                <span class="b3c-box__meta">${job.packets().size()} active packet(s)</span>
+                                <span class="b3c-box__meta"><span class="b3c-num">${job.packets().size()}</span> active packet(s)</span>
                             </div>
                             @if (job.packets().isEmpty())
                                 <p class="b3c-box__empty">No active packets yet. Build print packets above to assemble language-grouped PDFs or ZIP archives.</p>

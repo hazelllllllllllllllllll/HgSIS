@@ -1,6 +1,6 @@
 /* The family and student portals and the OAuth consent card on the design pass's grammar. Loads after /css/b3c.css and
    uses only its tokens. One tile per class (letter, percent, missing work), a what-if sandbox that says plainly that
-   nothing is saved or sent, and flat consent cards. The what-if figure is orange text with its label always present,
+   nothing is saved or sent, and flat consent cards. The what-if figure is a full-color flat orange tile with its label always present,
    so colour is never the only signal. Corners are 0; flat throughout. No external URLs. */
 
 .pt-page {
@@ -36,7 +36,7 @@
 
 .pt-tiles {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(15rem, 100%), 1fr));
   gap: var(--space-3);
   margin: 0;
   padding: 0;
@@ -62,7 +62,16 @@
 }
 
 .pt-tile[aria-current="true"] {
+  border-color: var(--accent);
   border-top: 4px solid var(--accent);
+}
+
+.pt-tile__foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
 }
 
 .pt-tile__course {
@@ -119,38 +128,66 @@
 .pt-compare {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
-  gap: var(--space-3);
+  gap: var(--space-2);
   margin: 0 0 var(--space-3);
 }
 
 .pt-compare div {
-  padding: var(--space-2) var(--space-3);
-  border: 1px solid var(--ui-box-border);
-  background: var(--ui-box);
+  padding: 12px 16px 14px;
+  border: 0;
+  background: var(--accent);
+  color: var(--ui-on-color);
+}
+
+.pt-compare div:last-child {
+  background: var(--ui-indigo);
+}
+
+.pt-compare .is-whatif {
+  background: var(--ui-deep-orange);
 }
 
 .pt-compare dt {
-  color: var(--ui-quiet);
+  color: var(--ui-on-color);
   font-size: var(--type-small);
+  font-weight: var(--type-semibold);
 }
 
 .pt-compare dd {
-  margin: 0;
-  color: var(--ui-strong);
+  margin: 2px 0 0;
+  color: var(--ui-on-color);
   font-size: var(--type-hub);
   font-weight: var(--type-light);
   font-variant-numeric: tabular-nums;
   line-height: 1.2;
 }
 
-.pt-compare .is-whatif dd {
-  color: var(--ui-orange-text);
-}
-
 .pt-compare small {
-  color: var(--ui-quiet);
+  display: block;
+  margin-top: 2px;
+  color: var(--ui-on-color);
   font-size: var(--type-small);
   font-weight: var(--type-regular);
+}
+
+/* Full-color semantic figure tiles for attendance, compliance & EDP (zero teal). */
+.pt-page .b3c-figures .pt-fig--ok {
+  background: var(--ui-green);
+  color: var(--ui-on-color);
+}
+
+.pt-page .b3c-figures .pt-fig--warn {
+  background: var(--ui-deep-orange);
+  color: var(--ui-on-color);
+}
+
+.pt-page .b3c-figures .pt-fig--danger {
+  background: var(--ui-red);
+  color: var(--ui-on-color);
+}
+
+.pt-page .b3c-figures dd {
+  overflow-wrap: break-word;
 }
 
 .pt-whatif-input {
@@ -175,7 +212,31 @@
   align-items: center;
   gap: var(--space-2);
   margin: 0;
-  padding: 0 18px 16px;
+  padding: var(--space-3) 18px 16px;
+  border-top: 1px solid var(--ui-line);
+}
+
+.pt-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin: var(--space-3) 0 0;
+}
+
+.pt-inline-form {
+  display: inline;
+  margin: 0;
+}
+
+/* Primary CTA links inside .b3c-table-wide keep white text over the accent fill. */
+.frame .pt-page .b3c-table-wide a.app-button--main {
+  color: var(--ui-on-color);
+  text-decoration: none;
+}
+
+.frame .pt-page .b3c-table-wide a.app-button--main:hover {
+  text-decoration: none;
 }
 
 /* The consent and blocked cards: one flat box, the explanation in plain words, the answers as buttons. */
@@ -201,9 +262,14 @@
 }
 
 .pt-card--blocked .b3c-box__title,
+.pt-card--blocked .b3c-box__meta,
 .pt-card--blocked p,
 .pt-card--blocked a {
   color: var(--ui-on-color);
+}
+
+.pt-card--blocked p:last-child {
+  margin-bottom: 0;
 }
 
 .pt-scopes {
@@ -235,7 +301,27 @@
   margin: 0;
 }
 
+.pt-account-meta {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.pt-account-line {
+  margin: 0;
+  color: var(--ui-text);
+  font-size: var(--type-body);
+}
+
+.pt-account-line strong {
+  color: var(--ui-strong);
+  font-weight: var(--type-semibold);
+}
+
 .pt-account-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
   margin: var(--space-3) 0 0;
 }
 
@@ -248,11 +334,98 @@
     min-height: 44px;
   }
 
+  .pt-compare {
+    grid-template-columns: 1fr;
+  }
+
+  .pt-page .b3c-figures dd {
+    font-size: var(--type-heading);
+  }
+
+  .pt-actions .app-button,
+  .pt-answers .app-button,
+  .pt-card-actions .app-button,
+  .pt-account-actions .app-button {
+    width: 100%;
+  }
+
   .pt-page .b3c-table-wide a,
   .pt-page .b3c-box__meta a {
     display: inline-flex;
     align-items: center;
     min-height: 44px;
     min-width: 44px;
+  }
+
+  /* Linked students table stacks cleanly into key-value cards on 390px phones. */
+  .frame .pt-table {
+    min-width: 0;
+  }
+
+  .frame .pt-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .frame .pt-table tbody,
+  .frame .pt-table tr,
+  .frame .pt-table td {
+    display: block;
+    width: 100%;
+  }
+
+  .frame .pt-table tr {
+    padding: var(--space-2) 16px;
+    border-bottom: 1px solid var(--ui-box-border);
+  }
+
+  .frame .pt-table tbody tr:last-child {
+    border-bottom: 0;
+  }
+
+  .frame .pt-table td {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-1) var(--space-2);
+    height: auto;
+    min-height: 28px;
+    padding: 4px 0;
+    border-bottom: 0;
+    white-space: normal;
+    text-align: end;
+  }
+
+  .frame .pt-table :is(th, td):first-child,
+  .frame .pt-table :is(th, td):last-child {
+    padding-left: 0;
+    padding-right: 0;
+  }
+
+  .frame .pt-table td::before {
+    content: attr(data-label);
+    flex: 0 0 auto;
+    color: var(--ui-quiet);
+    font-size: var(--type-small);
+    font-weight: var(--type-regular);
+    text-align: start;
+  }
+
+  .frame .pt-table .b3c-table-wide__actions {
+    padding-top: var(--space-2);
+  }
+
+  .frame .pt-table .b3c-table-wide__actions::before {
+    display: none;
+  }
+
+  .frame .pt-table .b3c-table-wide__actions .app-button {
+    width: 100%;
+    justify-content: center;
   }
 }

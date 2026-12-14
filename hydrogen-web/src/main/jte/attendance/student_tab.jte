@@ -40,130 +40,139 @@
         <link rel="stylesheet" href="/css/students.css">
         <div class="sx-page">
 
-            <div class="b3c-sec-head">
-                <span>Daily Attendance Rollups</span>
-                <span class="b3c-sec-meta">Instructional minutes across home and host buildings</span>
-            </div>
-            @if (dailyRollups.isEmpty())
-                <p class="b3c-note">No daily attendance rollups recorded yet.</p>
-            @else
-                <div class="sx-table-wrap">
-                    <table class="b3c-table">
-                        <thead>
-                            <tr>
-                                <th scope="col">Date</th>
-                                <th scope="col">Home School</th>
-                                <th scope="col">Minutes</th>
-                                <th scope="col">Ratio</th>
-                                <th scope="col">Status</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            @for (var day : dailyRollups)
-                                <tr>
-                                    <td class="b3c-num">${day.attendanceDate().toString()}</td>
-                                    <td>${day.homeSchoolName()}</td>
-                                    <td class="b3c-num">${day.minutesPresent()} / ${day.minutesScheduled()}</td>
-                                    <td class="b3c-num">${day.attendanceRatio().toPlainString()}</td>
-                                    <td>
-                                        <span class="b3c-flag@if (day.dailyStatus().startsWith("absent")) b3c-flag-warn@endif">${day.dailyStatus()}</span>
-                                        @if (day.clerkOverride()) <span class="b3c-flag">Clerk Override (${day.overrideCode()})</span>@endif
-                                    </td>
-                                </tr>
-                            @endfor
-                        </tbody>
-                    </table>
+            <section class="b3c-box b3c-box--flush" aria-labelledby="stu-att-rollups-title">
+                <div class="b3c-box__head">
+                    <h2 class="b3c-box__title" id="stu-att-rollups-title">Daily Attendance Rollups</h2>
+                    <span class="b3c-box__meta">Instructional minutes across home and host buildings</span>
                 </div>
-            @endif
+                @if (dailyRollups.isEmpty())
+                    <p class="b3c-box__empty">No daily attendance rollups recorded yet.</p>
+                @else
+                    <div class="b3c-box__scroll">
+                        <table class="b3c-table-wide">
+                            <caption class="b3c-sr-only">Daily attendance rollups</caption>
+                            <thead>
+                                <tr>
+                                    <th scope="col">Date</th>
+                                    <th scope="col">Home School</th>
+                                    <th scope="col" class="b3c-table-wide__num">Minutes</th>
+                                    <th scope="col" class="b3c-table-wide__num">Ratio</th>
+                                    <th scope="col">Status</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @for (var day : dailyRollups)
+                                    <tr>
+                                        <td class="b3c-num">${day.attendanceDate().toString()}</td>
+                                        <td>${day.homeSchoolName()}</td>
+                                        <td class="b3c-table-wide__num b3c-num">${day.minutesPresent()} / ${day.minutesScheduled()}</td>
+                                        <td class="b3c-table-wide__num b3c-num">${day.attendanceRatio().toPlainString()}</td>
+                                        <td>
+                                            <span class="b3c-chip ${day.dailyStatus().startsWith("absent") ? "b3c-chip--warn" : "b3c-chip--ok"}">${day.dailyStatus()}</span>
+                                            @if (day.clerkOverride()) <span class="b3c-chip">Clerk Override (${day.overrideCode()})</span>@endif
+                                        </td>
+                                    </tr>
+                                @endfor
+                            </tbody>
+                        </table>
+                    </div>
+                @endif
+            </section>
 
-            <div class="b3c-sec-head">
-                <span>Period Attendance Marks</span>
-                <span class="b3c-sec-meta">${periodMarks.size()} most recent mark(s)</span>
-            </div>
-            @if (periodMarks.isEmpty())
-                <p class="b3c-note">No period attendance marks recorded yet.</p>
-            @else
-                <div class="sx-table-wrap">
-                    <table class="b3c-table">
-                        <thead>
-                            <tr>
-                                <th scope="col">Date</th>
-                                <th scope="col">Period / Section</th>
-                                <th scope="col">Building</th>
-                                <th scope="col">Mark</th>
-                                <th scope="col">Minutes</th>
-                                <th scope="col">Source &amp; Lock</th>
-                                <th scope="col">Note</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            @for (var mark : periodMarks)
-                                <tr>
-                                    <td class="b3c-num">${mark.attendanceDate().toString()}</td>
-                                    <td>
-                                        @if (mark.periodCode() != null)<span class="b3c-num">${mark.periodCode()}</span> · @endif
-                                        ${mark.courseCode()} §${mark.sectionNumber()}
-                                    </td>
-                                    <td>
-                                        ${mark.buildingName()}
-                                        @if (mark.crossCampus()) <span class="b3c-flag">Cross-Campus</span>@endif
-                                    </td>
-                                    <td><strong>${mark.code()}</strong> · ${mark.codeLabel()}</td>
-                                    <td class="b3c-num">
-                                        @if (mark.minutesPresent() != null && mark.minutesPossible() != null)
-                                            ${mark.minutesPresent()} / ${mark.minutesPossible()}
-                                        @else
-                                            —
-                                        @endif
-                                    </td>
-                                    <td>
-                                        ${mark.source()}
-                                        @if (mark.clerkLocked())
-                                            <span class="b3c-flag b3c-flag-warn">Locked by Attendance Desk</span>
-                                        @endif
-                                    </td>
-                                    <td>${mark.comment() != null ? mark.comment() : "—"}</td>
-                                </tr>
-                            @endfor
-                        </tbody>
-                    </table>
+            <section class="b3c-box b3c-box--flush" aria-labelledby="stu-att-marks-title">
+                <div class="b3c-box__head">
+                    <h2 class="b3c-box__title" id="stu-att-marks-title">Period Attendance Marks</h2>
+                    <span class="b3c-box__meta"><span class="b3c-num">${periodMarks.size()}</span> most recent mark(s)</span>
                 </div>
-            @endif
+                @if (periodMarks.isEmpty())
+                    <p class="b3c-box__empty">No period attendance marks recorded yet.</p>
+                @else
+                    <div class="b3c-box__scroll">
+                        <table class="b3c-table-wide">
+                            <caption class="b3c-sr-only">Period attendance marks</caption>
+                            <thead>
+                                <tr>
+                                    <th scope="col">Date</th>
+                                    <th scope="col">Period / Section</th>
+                                    <th scope="col">Building</th>
+                                    <th scope="col">Mark</th>
+                                    <th scope="col" class="b3c-table-wide__num">Minutes</th>
+                                    <th scope="col">Source &amp; Lock</th>
+                                    <th scope="col">Note</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @for (var mark : periodMarks)
+                                    <tr>
+                                        <td class="b3c-num">${mark.attendanceDate().toString()}</td>
+                                        <td>
+                                            @if (mark.periodCode() != null)<span class="b3c-num">${mark.periodCode()}</span> · @endif
+                                            ${mark.courseCode()} <span class="b3c-num">§${mark.sectionNumber()}</span>
+                                        </td>
+                                        <td>
+                                            ${mark.buildingName()}
+                                            @if (mark.crossCampus()) <span class="b3c-chip">Cross-Campus</span>@endif
+                                        </td>
+                                        <td><strong>${mark.code()}</strong> · ${mark.codeLabel()}</td>
+                                        <td class="b3c-table-wide__num b3c-num">
+                                            @if (mark.minutesPresent() != null && mark.minutesPossible() != null)
+                                                ${mark.minutesPresent()} / ${mark.minutesPossible()}
+                                            @else
+                                                —
+                                            @endif
+                                        </td>
+                                        <td>
+                                            ${mark.source()}
+                                            @if (mark.clerkLocked())
+                                                <span class="b3c-chip b3c-chip--warn">Locked by Attendance Desk</span>
+                                            @endif
+                                        </td>
+                                        <td>${mark.comment() != null ? mark.comment() : "—"}</td>
+                                    </tr>
+                                @endfor
+                            </tbody>
+                        </table>
+                    </div>
+                @endif
+            </section>
 
-            <div class="b3c-sec-head">
-                <span>Absence Excuse History</span>
-                <span class="b3c-sec-meta">${excuses.size()} record(s)</span>
-            </div>
-            @if (excuses.isEmpty())
-                <p class="b3c-note">No absence excuses on file for this student.</p>
-            @else
-                <div class="sx-table-wrap">
-                    <table class="b3c-table">
-                        <thead>
-                            <tr>
-                                <th scope="col">Dates</th>
-                                <th scope="col">Reason</th>
-                                <th scope="col">Batch</th>
-                                <th scope="col">Status</th>
-                                <th scope="col">Applied Code</th>
-                                <th scope="col">Reviewed By</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            @for (var ex : excuses)
-                                <tr>
-                                    <td class="b3c-num">${ex.startDate().toString()}@if (!ex.startDate().equals(ex.endDate())) – ${ex.endDate().toString()}@endif</td>
-                                    <td>${ex.reasonCategoryLabel()}</td>
-                                    <td>@if (ex.batchSize() > 1)<span class="b3c-flag">Sibling Batch (${ex.batchSize()})</span>@else Single@endif</td>
-                                    <td><span class="b3c-flag@if ("pending".equals(ex.status())) b3c-flag-warn@endif">${ex.status()}</span></td>
-                                    <td>${ex.appliedCode() != null ? ex.appliedCode() : "—"}</td>
-                                    <td>${ex.reviewedByName() != null ? ex.reviewedByName() : "—"}</td>
-                                </tr>
-                            @endfor
-                        </tbody>
-                    </table>
+            <section class="b3c-box b3c-box--flush" aria-labelledby="stu-att-excuses-title">
+                <div class="b3c-box__head">
+                    <h2 class="b3c-box__title" id="stu-att-excuses-title">Absence Excuse History</h2>
+                    <span class="b3c-box__meta"><span class="b3c-num">${excuses.size()}</span> record(s)</span>
                 </div>
-            @endif
+                @if (excuses.isEmpty())
+                    <p class="b3c-box__empty">No absence excuses on file for this student.</p>
+                @else
+                    <div class="b3c-box__scroll">
+                        <table class="b3c-table-wide">
+                            <caption class="b3c-sr-only">Absence excuse history</caption>
+                            <thead>
+                                <tr>
+                                    <th scope="col">Dates</th>
+                                    <th scope="col">Reason</th>
+                                    <th scope="col">Batch</th>
+                                    <th scope="col">Status</th>
+                                    <th scope="col">Applied Code</th>
+                                    <th scope="col">Reviewed By</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @for (var ex : excuses)
+                                    <tr>
+                                        <td class="b3c-num">${ex.startDate().toString()}@if (!ex.startDate().equals(ex.endDate())) – ${ex.endDate().toString()}@endif</td>
+                                        <td>${ex.reasonCategoryLabel()}</td>
+                                        <td>@if (ex.batchSize() > 1)<span class="b3c-chip b3c-chip--info">Sibling Batch (<span class="b3c-num">${ex.batchSize()}</span>)</span>@else Single@endif</td>
+                                        <td><span class="b3c-chip ${"pending".equals(ex.status()) ? "b3c-chip--warn" : "approved".equals(ex.status()) ? "b3c-chip--ok" : ""}">${ex.status()}</span></td>
+                                        <td>${ex.appliedCode() != null ? ex.appliedCode() : "—"}</td>
+                                        <td>${ex.reviewedByName() != null ? ex.reviewedByName() : "—"}</td>
+                                    </tr>
+                                @endfor
+                            </tbody>
+                        </table>
+                    </div>
+                @endif
+            </section>
         </div>
     `
 )

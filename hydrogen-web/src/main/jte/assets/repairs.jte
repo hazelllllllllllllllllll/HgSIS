@@ -68,7 +68,7 @@
                     <dd class="b3c-num">${queue.kpis().openTickets()}</dd>
                 </div>
                 <div class="${queue.kpis().pastSlaCount() > 0 ? "ast-fig--danger" : "ast-fig--ok"}">
-                    <dt>Past SLA (&gt; ${queue.kpis().slaDays()}d)</dt>
+                    <dt>Past SLA (&gt; <span class="b3c-num">${queue.kpis().slaDays()}</span>d)</dt>
                     <dd class="b3c-num">${queue.kpis().pastSlaCount()}</dd>
                 </div>
                 <div class="${queue.kpis().awaitingSwapBack() > 0 ? "ast-fig--warn" : "ast-fig--ok"}">
@@ -228,7 +228,7 @@
                     </div>
                     <div class="app-field ast-form-grid__full">
                         <label class="app-field__label" for="new-rep-notes">Initial diagnosis notes</label>
-                        <textarea class="app-field__input" id="new-rep-notes" name="diagnosisNotes" rows="2" placeholder="Describe visible damage or hardware fault"></textarea>
+                        <textarea class="app-field__input app-field__input--multiline" id="new-rep-notes" name="diagnosisNotes" rows="2" placeholder="Describe visible damage or hardware fault"></textarea>
                     </div>
                     <div class="ast-form-actions">
                         <button type="submit" class="app-button app-button--main">@template.layout.icon(name = "build")Open repair ticket</button>

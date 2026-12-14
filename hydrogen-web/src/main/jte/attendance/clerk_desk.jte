@@ -83,7 +83,7 @@
             </dl>
 
             <section class="b3c-box b3c-box--flush" id="unsubmitted-sections" aria-labelledby="unsubmitted-title">
-                <div class="b3c-box__head"><h2 class="b3c-box__title" id="unsubmitted-title">Unsubmitted sections</h2><span class="b3c-box__meta">${unsubmitted.size()} section(s) not yet submitted for ${date.toString()}</span></div>
+                <div class="b3c-box__head"><h2 class="b3c-box__title" id="unsubmitted-title">Unsubmitted sections</h2><span class="b3c-box__meta"><span class="b3c-num">${unsubmitted.size()}</span> section(s) not yet submitted for <span class="b3c-num">${date.toString()}</span></span></div>
                 @if (unsubmitted.isEmpty())
                     <p class="b3c-box__empty">All scheduled sections have submitted attendance for ${date.toString()}.</p>
                 @else
@@ -105,7 +105,7 @@
                                     <tr>
                                         <td>${sec.schoolName()}</td>
                                         <td class="b3c-num">${sec.periodCode() != null ? sec.periodCode() : "—"}</td>
-                                        <td><strong>${sec.courseCode()}</strong> · ${sec.courseTitle()} <span class="b3c-quiet">(§${sec.sectionNumber()})</span></td>
+                                        <td><strong>${sec.courseCode()}</strong> · ${sec.courseTitle()} <span class="b3c-quiet b3c-num">(§${sec.sectionNumber()})</span></td>
                                         <td>${sec.teacherName() != null ? sec.teacherName() : "Unassigned"}</td>
                                         <td class="b3c-table-wide__num b3c-num">${sec.rosterCount()}</td>
                                         <td class="b3c-table-wide__actions"><a href="/attendance/sections/${sec.sectionId()}?date=${date.toString()}">Open roll</a></td>
@@ -296,7 +296,7 @@
             </section>
 
             <section class="b3c-box b3c-box--flush" id="daily-rollup" aria-labelledby="rollup-title">
-                <div class="b3c-box__head"><h2 class="b3c-box__title" id="rollup-title">Daily instructional-minutes rollup</h2><span class="b3c-box__meta">${dailyRows.size()} student(s) on ${date.toString()}</span></div>
+                <div class="b3c-box__head"><h2 class="b3c-box__title" id="rollup-title">Daily instructional-minutes rollup</h2><span class="b3c-box__meta"><span class="b3c-num">${dailyRows.size()}</span> student(s) on <span class="b3c-num">${date.toString()}</span></span></div>
                 @if (dailyRows.isEmpty())
                     <p class="b3c-box__empty">No daily rollups computed yet for ${date.toString()}.</p>
                 @else

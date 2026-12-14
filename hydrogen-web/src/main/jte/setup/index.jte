@@ -17,6 +17,8 @@
         :root {
             --ui-blue: #0072C6;
             --ui-blue-dark: #005B9E;
+            --ui-blue-light: #4C9CD7;
+            --ui-blue-tint: #E0EEF8;
             --ui-text: #444444;
             --ui-strong: #262626;
             --ui-quiet: #666666;
@@ -66,6 +68,14 @@
             border: 1px solid var(--ui-control-border);
             border-radius: 0;
         }
+        input[type="text"]:focus, input[type="password"]:focus, input[type="number"]:focus, select:focus {
+            border-color: var(--ui-blue);
+            outline: 1px solid var(--ui-blue);
+            outline-offset: -2px;
+        }
+        .num { font-variant-numeric: tabular-nums; }
+        .check-row { display: inline-flex; align-items: center; gap: 8px; color: var(--ui-strong); }
+        .check-row input[type="checkbox"] { width: 16px; height: 16px; margin: 0; accent-color: var(--ui-blue); flex: none; }
         .hint { margin: 4px 0 0; font-size: 0.75rem; color: var(--ui-quiet); }
         .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
         button {
@@ -79,6 +89,7 @@
             border-radius: 0;
             cursor: pointer;
         }
+        button:hover { border-color: var(--ui-blue-light); background: var(--ui-blue-tint); }
         button.primary {
             color: var(--ui-on-color);
             background: var(--ui-blue);
@@ -95,6 +106,9 @@
         @media (max-width: 599px) {
             .field { grid-template-columns: minmax(0, 1fr); }
             input[type="text"], input[type="password"], input[type="number"], select, button { min-height: 44px; }
+            .check-row { min-height: 44px; }
+            .check-row input[type="checkbox"] { width: 20px; height: 20px; }
+            .actions button { flex: 1 1 auto; }
         }
     </style>
 </head>
@@ -149,7 +163,7 @@
             </div>
             <div class="field">
                 <label for="port">Port</label>
-                <input id="port" name="port" type="number" min="1" max="65535" value="${page.form().port()}" required>
+                <input id="port" class="num" name="port" type="number" min="1" max="65535" value="${page.form().port()}" required>
             </div>
             <div class="field">
                 <label for="database">Database</label>
@@ -163,7 +177,7 @@
             <p class="hint">Many districts only: the database for jobs, sessions and live events.</p>
             <div class="field">
                 <label for="integratedSecurity">Authentication</label>
-                <span><input id="integratedSecurity" name="integratedSecurity" type="checkbox" value="true" checked="${page.form().integratedSecurity()}"> Use integrated security (service account / gMSA)</span>
+                <span class="check-row"><input id="integratedSecurity" name="integratedSecurity" type="checkbox" value="true" checked="${page.form().integratedSecurity()}"> Use integrated security (service account / gMSA)</span>
             </div>
             <div class="field">
                 <label for="username">SQL Server login</label>
@@ -176,7 +190,7 @@
             <p class="hint">Leave login and password blank when using integrated security. Otherwise use a login that may create tables and change database settings; it is used once, here, and is not stored.</p>
             <div class="field">
                 <label for="trustServerCertificate">Server certificate</label>
-                <span><input id="trustServerCertificate" name="trustServerCertificate" type="checkbox" value="true" checked="${page.form().trustServerCertificate()}"> Trust it even if it is self-issued</span>
+                <span class="check-row"><input id="trustServerCertificate" name="trustServerCertificate" type="checkbox" value="true" checked="${page.form().trustServerCertificate()}"> Trust it even if it is self-issued</span>
             </div>
         </fieldset>
 

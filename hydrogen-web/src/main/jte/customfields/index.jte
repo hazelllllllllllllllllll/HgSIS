@@ -22,7 +22,7 @@
     privacyBlurred = privacyBlurred,
     currentPath = currentPath,
     activeModule = "Roles",
-    stepper = @`<span class="b3c-list-meta"><b>${definitions.size()}</b> fields</span>`,
+    stepper = @`<span class="b3c-list-meta"><b class="b3c-num">${definitions.size()}</b> fields</span>`,
     headerActions = @`<a class="app-button app-button--main" href="#new-custom-field">@template.layout.icon(name = "add")New custom field</a>`,
     pivots = @`
         @template.layout.pivot(label = "Roles and permissions", href = "/district/roles")
@@ -76,7 +76,7 @@
                                         </td>
                                         <td class="b3c-table-wide__actions">
                                             @if (def.active())
-                                                <form method="post" action="/district/custom-fields/${def.id()}/deactivate">
+                                                <form method="post" action="/district/custom-fields/${def.id()}/deactivate" class="sx-inline">
                                                     @template.layout.csrf()
                                                     <button type="submit" class="app-button app-button--standard">Deactivate</button>
                                                 </form>
@@ -126,7 +126,7 @@
                         <label for="cf-order">Sort order</label>
                         <div><input id="cf-order" name="sortOrder" type="number" value="${form.sortOrder()}"></div>
                     </div>
-                    <p><button type="submit" class="app-button app-button--main">Create custom field</button></p>
+                    <div class="ai-form-actions"><button type="submit" class="app-button app-button--main">Create custom field</button></div>
                 </form>
             </section>
 

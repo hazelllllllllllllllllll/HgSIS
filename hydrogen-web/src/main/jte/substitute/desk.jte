@@ -112,14 +112,14 @@
                                                 <span data-pii-blur="true">${r.substituteName() == null ? "—" : r.substituteName()}</span>
                                                 <span class="b3c-quiet"> · ${r.tierLabel()}</span>
                                             @endif
-                                            <div class="b3c-quiet">${r.spanLabel()} · ${r.startsOn()}@if (!r.startsOn().equals(r.endsOn())) to ${r.endsOn()}@endif</div>
+                                            <div class="b3c-quiet">${r.spanLabel()} · <span class="b3c-num">${r.startsOn()}@if (!r.startsOn().equals(r.endsOn())) to ${r.endsOn()}@endif</span></div>
                                             <div>${r.sectionSummary()}</div>
                                         </td>
                                         <td>
                                             @if (r.passId() != null)
                                                 <span class="sub-code-hint">${r.passPrefix()}-••••</span>
                                                 <span class="b3c-chip ${r.hasActivePass() ? "b3c-chip--ok" : "b3c-chip--alert"}">${r.passStatus()}</span>
-                                                <div class="b3c-quiet">${r.passExpires()}</div>
+                                                <div class="b3c-quiet b3c-num">${r.passExpires()}</div>
                                             @else
                                                 <span class="b3c-quiet">—</span>
                                             @endif

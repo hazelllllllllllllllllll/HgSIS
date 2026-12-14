@@ -53,14 +53,14 @@
                         <option value="plan_504" selected="${"plan_504".equalsIgnoreCase(planTypeFilter)}">Section 504</option>
                     </select>
                 </div>
-                <button type="submit" class="sx-button sx-button-quiet">Apply</button>
+                <button type="submit" class="app-button app-button--standard">Apply</button>
             </form>
 
             @if (plans.isEmpty())
                 <p class="b3c-note">No permitted IEP or Section 504 plans match the selected filters.</p>
             @else
                 <section class="b3c-box b3c-box--flush" aria-labelledby="sped-plans-title">
-                    <div class="b3c-box__head"><h2 class="b3c-box__title" id="sped-plans-title">Permitted support plans</h2><span class="b3c-box__meta">${plans.size()} shown</span></div>
+                    <div class="b3c-box__head"><h2 class="b3c-box__title" id="sped-plans-title">Permitted support plans</h2><span class="b3c-box__meta b3c-num">${plans.size()} shown</span></div>
                     <div class="b3c-box__scroll">
                         <table class="b3c-table-wide">
                             <caption class="b3c-sr-only">Permitted IEP and Section 504 plans</caption>

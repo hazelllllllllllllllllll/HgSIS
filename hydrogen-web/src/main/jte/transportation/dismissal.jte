@@ -24,7 +24,7 @@
     activeModule = "Transportation",
     heading = "Daily dismissal",
     focusMode = true,
-    stepper = @`<span class="b3c-list-meta"><b>${schoolName}</b> · ${board.todayLabel()} · Cutoff <b class="b3c-num">${board.cutoff().cutoffTimeLabel()}</b></span>`,
+    stepper = @`<span class="b3c-list-meta"><b>${schoolName}</b> · <span class="b3c-num">${board.todayLabel()}</span> · Cutoff <b class="b3c-num">${board.cutoff().cutoffTimeLabel()}</b></span>`,
     headerActions = @`
         <a class="app-button app-button--standard" href="/dismissal?schoolId=${board.schoolId()}&amp;view=passes">Bus passes (<span class="b3c-num">${board.busPassCount()}</span>)</a>
         <a class="app-button app-button--main" href="/dismissal/override?schoolId=${board.schoolId()}">@template.layout.icon(name = "add")Log Front Desk change</a>
@@ -57,7 +57,7 @@
             @elseif (board.cutoff().pastCutoff())
                 <div class="trn-banner trn-banner--danger" role="status">
                     <div>
-                        <p class="trn-banner__title">Past ${board.cutoff().cutoffTimeLabel()} cutoff · Portal submissions closed</p>
+                        <p class="trn-banner__title">Past <span class="b3c-num">${board.cutoff().cutoffTimeLabel()}</span> cutoff · Portal submissions closed</p>
                         <p class="trn-banner__text">New changes require Front Desk override permission</p>
                     </div>
                     @if (board.canOverrideCutoff())
@@ -68,7 +68,7 @@
                 <div class="trn-banner trn-banner--warn" role="status">
                     <div>
                         <p class="trn-banner__title">Cutoff in <span class="b3c-num">${board.cutoff().minutesRemaining()}</span> minutes · <span class="b3c-num">${board.pendingRequestCount()}</span> requests awaiting approval</p>
-                        <p class="trn-banner__text">Review pending portal requests before ${board.cutoff().cutoffTimeLabel()}</p>
+                        <p class="trn-banner__text">Review pending portal requests before <span class="b3c-num">${board.cutoff().cutoffTimeLabel()}</span></p>
                     </div>
                     <a class="app-button app-button--standard" href="/dismissal?schoolId=${board.schoolId()}&amp;view=pending">Review pending</a>
                 </div>
@@ -130,7 +130,7 @@
                 <div>
                     <dt>Car-rider remaining</dt>
                     <dd class="b3c-num">${board.carRiderRemainingCount()}</dd>
-                    <dd class="trn-fig__sub">Of ${board.carRiderTotalCount()} scheduled</dd>
+                    <dd class="trn-fig__sub">Of <span class="b3c-num">${board.carRiderTotalCount()}</span> scheduled</dd>
                 </div>
                 <div class="trn-fig--ok">
                     <dt>Bus riders boarded</dt>
@@ -201,7 +201,7 @@
                                         </div>
                                         <div class="trn-queue-card__actions">
                                             @if (s.isCompleted())
-                                                <span class="b3c-chip b3c-chip--ok">@template.layout.icon(name = "check")Released ${s.liveStateTimeLabel() != null ? s.liveStateTimeLabel() : ""}</span>
+                                                <span class="b3c-chip b3c-chip--ok">@template.layout.icon(name = "check")Released <span class="b3c-num">${s.liveStateTimeLabel() != null ? s.liveStateTimeLabel() : ""}</span></span>
                                                 <form method="post" action="/dismissal/undo" class="trn-inline-form">
                                                     @template.layout.csrf()
                                                     <input type="hidden" name="schoolId" value="${board.schoolId()}">
@@ -302,7 +302,7 @@
                                             </div>
                                             <div class="trn-queue-card__actions">
                                                 @if (rider.isCompleted())
-                                                    <span class="b3c-chip b3c-chip--ok">@template.layout.icon(name = "check")Boarded ${rider.liveStateTimeLabel() != null ? rider.liveStateTimeLabel() : ""}</span>
+                                                    <span class="b3c-chip b3c-chip--ok">@template.layout.icon(name = "check")Boarded <span class="b3c-num">${rider.liveStateTimeLabel() != null ? rider.liveStateTimeLabel() : ""}</span></span>
                                                     <form method="post" action="/dismissal/undo" class="trn-inline-form">
                                                         @template.layout.csrf()
                                                         <input type="hidden" name="schoolId" value="${board.schoolId()}">
@@ -346,7 +346,7 @@
                                             </div>
                                             <div class="trn-queue-card__actions">
                                                 @if (rider.isCompleted())
-                                                    <span class="b3c-chip b3c-chip--ok">@template.layout.icon(name = "check")Boarded ${rider.liveStateTimeLabel() != null ? rider.liveStateTimeLabel() : ""}</span>
+                                                    <span class="b3c-chip b3c-chip--ok">@template.layout.icon(name = "check")Boarded <span class="b3c-num">${rider.liveStateTimeLabel() != null ? rider.liveStateTimeLabel() : ""}</span></span>
                                                     <form method="post" action="/dismissal/undo" class="trn-inline-form">
                                                         @template.layout.csrf()
                                                         <input type="hidden" name="schoolId" value="${board.schoolId()}">
@@ -622,7 +622,7 @@
                                                     <span class="b3c-chip">${p.resolutionTierLabel()}</span>
                                                 @endif
                                                 @if (p.isCompleted())
-                                                    <span class="b3c-chip b3c-chip--ok">${"boarded".equals(p.liveState()) ? "Boarded" : "Released"} ${p.liveStateTimeLabel() != null ? p.liveStateTimeLabel() : ""}</span>
+                                                    <span class="b3c-chip b3c-chip--ok">${"boarded".equals(p.liveState()) ? "Boarded" : "Released"} <span class="b3c-num">${p.liveStateTimeLabel() != null ? p.liveStateTimeLabel() : ""}</span></span>
                                                 @endif
                                             </td>
                                             <td data-label="Actions" class="b3c-table-wide__actions">

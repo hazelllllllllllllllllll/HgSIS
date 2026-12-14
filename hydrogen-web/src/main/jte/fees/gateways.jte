@@ -120,7 +120,7 @@
                                         </span>
                                     </td>
                                     <td data-label="Actions" class="b3c-table-wide__actions">
-                                        <a href="/fees/settings/gateways?edit=${gw.id()}#gateway-editor">Configure</a>
+                                        <a class="app-button app-button--text" href="/fees/settings/gateways?edit=${gw.id()}#gateway-editor">Configure</a>
                                         <form class="fee-inline-form" method="post" action="/fees/settings/gateways/${gw.id()}/test">
                                             @template.layout.csrf()
                                             <button type="submit" class="app-button app-button--text">Test</button>
@@ -232,7 +232,7 @@
                         </fieldset>
 
                         <label class="app-check fee-form-grid__full">
-                            <input type="checkbox" name="active" value="true" checked="${editingGateway == null || editingGateway.active()}">
+                            <input class="app-check__input" type="checkbox" name="active" value="true" checked="${editingGateway == null || editingGateway.active()}">
                             <span>Active for online portal checkout</span>
                         </label>
 

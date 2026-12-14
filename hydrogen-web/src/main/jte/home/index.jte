@@ -18,7 +18,7 @@
     privacyBlurred = page.privacyBlurred(),
     currentPath = page.showDismissed() ? "/home?showDismissed=true" : "/home",
     activeModule = "Home",
-    stepper = @`<span class="b3c-list-meta"><b>${page.todos().openCount()}</b> to do</span>`,
+    stepper = @`<span class="b3c-list-meta"><b class="b3c-num">${page.todos().openCount()}</b> to do</span>`,
     main = @`
         <link rel="stylesheet" href="/css/students.css">
         <div class="sis-home">
@@ -30,7 +30,10 @@
             <p class="sx-notice" role="status">${page.notice()}</p>
         @endif
         @if(page.isEmpty())
-            <p class="b3c-note">Nothing to show yet. Home lists your classes and To-Dos once you hold a role at a school.</p>
+            <section class="b3c-box b3c-box--flush" aria-label="Getting started">
+                <div class="b3c-box__head"><h2 class="b3c-box__title">Getting started</h2></div>
+                <p class="b3c-box__empty">Nothing to show yet. Home lists your classes and To-Dos once you hold a role at a school.</p>
+            </section>
         @endif
 
         <div class="sis-home-grid ${teacher != null ? "sis-home-grid--teacher" : "sis-home-grid--staff"}">
@@ -39,7 +42,7 @@
                     <section class="sis-hero sis-hero--now sis-hero--accent" aria-label="Right now">
                         <p class="sis-hero__kicker">${focus.state().name().equals("NOW") ? "Happening now" : "Up next"}@if(focus.periodName() != null) · ${focus.periodName()}@elseif(focus.periodCode() != null) · ${focus.periodCode()}@endif</p>
                         <h2 class="sis-hero__title">${focus.courseTitle()}</h2>
-                        <p class="sis-hero__meta">@if(focus.room() != null)Room ${focus.room()} · @endif${HomeLabels.times(focus)} · ${focus.rosterCount()} students</p>
+                        <p class="sis-hero__meta">@if(focus.room() != null)Room ${focus.room()} · @endif<span class="b3c-num">${HomeLabels.times(focus)}</span> · <span class="b3c-num">${focus.rosterCount()}</span> students</p>
                         @if(focus.takesAttendance())
                             <p class="sis-hero__status">${focus.attendanceSubmitted() ? "Attendance submitted" : "Attendance not taken"}</p>
                         @endif
@@ -65,7 +68,7 @@
                         @else
                             <div class="sis-today-stat"><strong class="sis-today-stat__value b3c-num">${staff.activeStudents()}</strong><span class="sis-today-stat__label">Enrolled students</span></div>
                         @endif
-                        <a class="sis-today-stat sis-today-stat--link" href="/attendance/clerk"><strong class="sis-today-stat__value b3c-num">${staff.classesSubmitted()} of ${staff.classesExpected()}</strong><span class="sis-today-stat__label">Classes submitted</span><span class="sis-today-stat__detail">${HomeLabels.percent(staff.submissionPercent())}</span></a>
+                        <a class="sis-today-stat sis-today-stat--link" href="/attendance/clerk"><strong class="sis-today-stat__value b3c-num">${staff.classesSubmitted()} of ${staff.classesExpected()}</strong><span class="sis-today-stat__label">Classes submitted</span><span class="sis-today-stat__detail b3c-num">${HomeLabels.percent(staff.submissionPercent())}</span></a>
                         <a class="sis-today-stat sis-today-stat--link" href="/attendance/excuses"><strong class="sis-today-stat__value b3c-num">${staff.pendingExcuses()}</strong><span class="sis-today-stat__label">Excuses to review</span></a>
                         <a class="sis-today-stat sis-today-stat--link" href="/attendance/clerk"><strong class="sis-today-stat__value b3c-num">${staff.unexcusedToday()}</strong><span class="sis-today-stat__label">Absent, no excuse</span></a>
                     </div>
@@ -84,7 +87,7 @@
             <section id="todos" class="sis-todo-panel" aria-labelledby="todos-title">
                 <div class="sis-todo-panel__head">
                     <h2 class="sis-todo-panel__heading" id="todos-title">To do</h2>
-                    <div class="sis-todo-panel__meta"><span class="sis-todo-panel__count">${page.todos().openCount()} open</span>@if(page.todos().dismissedCount() > 0 && !page.showDismissed())<a class="sis-todo-panel__toggle" href="/home?showDismissed=true">Show ${page.todos().dismissedCount()} hidden</a>@endif@if(page.showDismissed())<a class="sis-todo-panel__toggle" href="/home">Hide dismissed</a>@endif</div>
+                    <div class="sis-todo-panel__meta"><span class="sis-todo-panel__count b3c-num">${page.todos().openCount()} open</span>@if(page.todos().dismissedCount() > 0 && !page.showDismissed())<a class="sis-todo-panel__toggle" href="/home?showDismissed=true">Show <span class="b3c-num">${page.todos().dismissedCount()}</span> hidden</a>@endif@if(page.showDismissed())<a class="sis-todo-panel__toggle" href="/home">Hide dismissed</a>@endif</div>
                 </div>
                 <div class="sis-todo-panel__body">
                     @if(!page.hasTodos())
@@ -94,7 +97,7 @@
                             @for (var item : page.todos().items())
                                 <li class="sis-todo-row${item.dismissed() ? " sis-todo-row--hidden" : ""}" data-count="${item.count()}">
                                     <div class="sis-todo-row__main">
-                                        <span class="sis-todo-marker sis-todo-marker--due" role="img" aria-label="${item.severity().label()}: ${item.count()}">${item.count()}</span>
+                                        <span class="sis-todo-marker sis-todo-marker--due b3c-num" role="img" aria-label="${item.severity().label()}: ${item.count()}">${item.count()}</span>
                                         <div class="sis-todo-row__text">
                                             <strong class="sis-todo-row__title">${item.title()}</strong>
                                             <span class="sis-todo-row__subtitle"><span class="sis-todo-row__severity">${item.severity().label()}</span> · ${item.schoolName()}@if(!item.description().isEmpty()) · ${item.description()}@endif@if(item.dismissed()) · <strong>@if(item.snoozedUntil() != null)Snoozed until ${HomeLabels.snoozedUntil(item.snoozedUntil(), page.timeZone())}@else Hidden@endif</strong>@endif</span>
@@ -190,7 +193,7 @@
 
         @if(staff != null && staff.unsubmittedTotal() > 0)
             <section class="b3c-box b3c-box--flush" aria-labelledby="unsubmitted-title">
-                <div class="b3c-box__head"><h2 class="b3c-box__title" id="unsubmitted-title">Classes that have not submitted attendance</h2><span class="b3c-box__meta">${staff.classesSubmitted()} of ${staff.classesExpected()} classes have submitted</span></div>
+                <div class="b3c-box__head"><h2 class="b3c-box__title" id="unsubmitted-title">Classes that have not submitted attendance</h2><span class="b3c-box__meta"><span class="b3c-num">${staff.classesSubmitted()}</span> of <span class="b3c-num">${staff.classesExpected()}</span> classes have submitted</span></div>
                 <div class="b3c-box__scroll">
                 <table class="b3c-table-wide">
                     <caption class="b3c-sr-only">Classes that have not submitted attendance</caption>

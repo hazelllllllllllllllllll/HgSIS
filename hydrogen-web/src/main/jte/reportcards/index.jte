@@ -80,7 +80,7 @@
                         <dd class="b3c-num std-fig__compact">en ${readiness.languages().get("en")} · es ${readiness.languages().get("es")} · ar ${readiness.languages().get("ar")} · bn ${readiness.languages().get("bn")}</dd>
                     </div>
                 </dl>
-                <p class="std-grid__hint">Arabic and Bengali cards print through the browser print view so complex scripts shape correctly; English and Spanish cards are native PDFs.</p>
+                <p class="std-note-box">Arabic and Bengali cards print through the browser print view so complex scripts shape correctly; English and Spanish cards are native PDFs.</p>
             @endif
 
             @if (canPublish && selectedPeriodId > 0)
@@ -133,7 +133,7 @@
                             <tbody>
                                 @for (RunRow r : runs)
                                     <tr>
-                                        <td data-label="Run"><a href="/report-cards?schoolId=${selectedSchoolId}&amp;periodId=${r.gradingPeriodId()}&amp;runId=${r.id()}">#${r.id()} ${r.runLabel() == null ? "" : r.runLabel()}</a></td>
+                                        <td data-label="Run" class="admin-list__name"><a href="/report-cards?schoolId=${selectedSchoolId}&amp;periodId=${r.gradingPeriodId()}&amp;runId=${r.id()}"><span class="b3c-num">#${r.id()}</span> ${r.runLabel() == null ? "" : r.runLabel()}</a></td>
                                         <td data-label="Period">${r.periodCode()}</td>
                                         <td data-label="Status"><span class="b3c-chip">${r.status()}</span></td>
                                         <td data-label="Students" class="b3c-table-wide__num b3c-num">${r.studentCount()}</td>
@@ -197,7 +197,7 @@
                                             <span data-pii-blur="true">${s.lastName()}, ${s.firstName()}</span>
                                             <span class="std-grid__hint b3c-num" data-pii-blur="true">${s.sisId()}</span>
                                         </td>
-                                        <td data-label="Grade">${s.gradeLevel() == null ? "—" : s.gradeLevel()}</td>
+                                        <td data-label="Grade" class="b3c-num">${s.gradeLevel() == null ? "—" : s.gradeLevel()}</td>
                                         <td data-label="Card">${s.cardKind()}</td>
                                         <td data-label="Version" class="b3c-num">v${s.versionNumber()} ${s.current() ? "" : "(superseded)"}</td>
                                         <td data-label="Language">${s.languageCode()} / ${s.renderFormat()}</td>

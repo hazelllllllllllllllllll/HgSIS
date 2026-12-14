@@ -15,13 +15,13 @@
     <link rel="stylesheet" href="/css/standards.css">
 </head>
 <body class="rc-print${batch.rtl() ? " rc-rtl" : ""}">
-<div class="rc-toolbar">
+<header class="rc-toolbar">
     <a class="app-button app-button--text" href="/report-cards/bulk-print?schoolId=${batch.schoolId()}&amp;runId=${batch.runId()}">Back to bulk print</a>
-    <span class="b3c-chip b3c-chip--info"><span class="b3c-num">${batch.cards().size()}</span> ${batch.languageCode().toUpperCase()} card(s) · Run #${batch.runId()}</span>
+    <span class="b3c-chip b3c-chip--info"><span class="b3c-num">${batch.cards().size()}</span> ${batch.languageCode().toUpperCase()} card(s) · Run <span class="b3c-num">#${batch.runId()}</span></span>
     @if (!batch.cards().isEmpty())
         <button type="button" class="app-button app-button--main" id="sbg-batch-print-button">Print all (${batch.cards().size()})</button>
     @endif
-</div>
+</header>
 
 @if (batch.cards().isEmpty())
     <main class="rc-sheet">
@@ -29,25 +29,27 @@
         <p class="rc-note">No ${batch.languageCode().toUpperCase()} report cards are in run #${batch.runId()}.</p>
     </main>
 @else
+    <main>
+    <h1 class="b3c-sr-only">Report card print queue</h1>
     @for (BengaliStudentCard card : batch.cards())
         !{PrintView view = card.printView();}
         <article class="rc-sheet sbg-batch-sheet">
-            <header class="rc-head">
+            <div class="rc-head">
                 <div>
-                    <h1>${view.t("title")}</h1>
+                    <h2 class="rc-head__title">${view.t("title")}</h2>
                     <div>${view.districtName()}</div>
                     <div>${view.schoolName()}</div>
                 </div>
-                <div>${view.issuedLine()}</div>
-            </header>
+                <div class="b3c-num">${view.issuedLine()}</div>
+            </div>
             @if (view.revised())
                 <div class="rc-revised" role="status">${view.t("revised")} v${view.version()}</div>
             @endif
             <dl class="rc-meta">
                 <div><dt>${view.t("student")}:</dt> <dd data-pii-blur="true">${view.studentName()}</dd></div>
                 <div><dt>ID:</dt> <dd class="b3c-num" data-pii-blur="true">${view.sisId()}</dd></div>
-                <div><dt>${view.t("grade")}:</dt> <dd>${view.grade()}</dd></div>
-                <div><dt>${view.t("year")}:</dt> <dd>${view.schoolYear()}</dd></div>
+                <div><dt>${view.t("grade")}:</dt> <dd class="b3c-num">${view.grade()}</dd></div>
+                <div><dt>${view.t("year")}:</dt> <dd class="b3c-num">${view.schoolYear()}</dd></div>
                 <div><dt>${view.t("period")}:</dt> <dd>${view.period()}</dd></div>
                 @if (view.homeroomTeacher() != null && !view.homeroomTeacher().isBlank())
                     <div><dt>${view.t("homeroom")}:</dt> <dd>${view.homeroomTeacher()}</dd></div>
@@ -77,7 +79,7 @@
                             <tr>
                                 <td>${row.label()}</td>
                                 @for (String m : row.marks())
-                                    <td class="rc-mark">${m}</td>
+                                    <td class="rc-mark b3c-num">${m}</td>
                                 @endfor
                             </tr>
                         @endif
@@ -86,7 +88,7 @@
             </table>
 
             @if (!view.legend().isEmpty())
-                <h2>${view.t("legend")}</h2>
+                <h3>${view.t("legend")}</h3>
                 <ul class="rc-legend">
                     @for (String l : view.legend())
                         <li>${l}</li>
@@ -97,7 +99,7 @@
                 <p class="rc-note">${view.accommodatedNote()}</p>
             @endif
             @if (view.generalComment() != null && !view.generalComment().isBlank())
-                <h2>${view.t("general")}</h2>
+                <h3>${view.t("general")}</h3>
                 <p class="rc-note">${view.generalComment()}</p>
             @endif
             @if (view.schoolMessage() != null && !view.schoolMessage().isBlank())
@@ -108,6 +110,7 @@
             <div class="sbg-blank-pad" aria-hidden="true"></div>
         @endif
     @endfor
+    </main>
 @endif
 
 <script nonce="${TemplateSecurity.cspNonce()}">

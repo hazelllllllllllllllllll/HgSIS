@@ -47,7 +47,7 @@
                 <div class="caf-banner caf-banner--ok" role="status"><p class="caf-banner__title">${notice}</p></div>
             @endif
             @if (error != null && !error.isBlank())
-                <div class="sx-problems" role="alert">${error}</div>
+                <div class="caf-banner caf-banner--danger" role="alert"><p class="caf-banner__title">${error}</p></div>
             @endif
 
             <dl class="b3c-figures" aria-label="Carryover counts">

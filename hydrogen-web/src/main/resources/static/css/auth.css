@@ -193,7 +193,7 @@ body.h-auth-page {
 .h-auth-rail__drawer {
   margin: 0 0 12px;
   padding: 10px 14px;
-  border-left: 3px solid var(--ui-on-color);
+  border: 1px solid rgba(255, 255, 255, 0.32);
   background: var(--accent-dark);
   color: var(--ui-on-color);
   font-size: 13px;
@@ -541,13 +541,13 @@ body.h-auth-page {
 
 .h-auth-input:focus-visible {
   border-color: var(--field-focus);
-  outline: none;
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
 }
 
 .h-auth-input.is-portal-highlight {
-  border-left-width: 4px;
-  border-left-color: var(--accent);
-  padding-left: 10px;
+  border-color: var(--accent);
+  background: var(--accent-surface);
 }
 
 .h-auth-input--code {
@@ -602,6 +602,12 @@ body.h-auth-page {
 .h-auth-otp-cell:focus {
   border-color: var(--field-focus);
   outline: none;
+}
+
+.h-auth-otp-cell:focus-visible {
+  border-color: var(--field-focus);
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
 }
 
 /* ---- Flat action buttons ---- */
@@ -702,7 +708,7 @@ body.h-auth-page {
 .h-auth-more__panel {
   margin-top: 12px;
   padding: 14px;
-  border-left: 3px solid var(--accent);
+  border: 1px solid var(--ui-box-border);
   background: var(--ui-page-alt);
 }
 
@@ -743,9 +749,8 @@ body.h-auth-page {
   width: 100%;
   min-height: 52px;
   padding: 8px 10px;
-  border: 2px solid var(--ui-line);
-  border-left-width: 4px;
-  border-left-color: var(--accent);
+  border: 1px solid var(--ui-box-border);
+  border-top: 3px solid var(--accent);
   border-radius: 0;
   background: var(--ui-control-face);
   color: var(--ui-strong);
@@ -757,18 +762,16 @@ body.h-auth-page {
     background-color 150ms var(--motion-ease-enter);
 }
 
-.dev-sign-in__role--admin { border-left-color: var(--ui-blue); }
-.dev-sign-in__role--registrar { border-left-color: var(--ui-teal); }
-.dev-sign-in__role--clerk { border-left-color: var(--ui-orange); }
-.dev-sign-in__role--teacher { border-left-color: var(--ui-green); }
-.dev-sign-in__role--counselor { border-left-color: var(--ui-purple); }
-.dev-sign-in__role--sped { border-left-color: var(--ui-deep-purple); }
-.dev-sign-in__role--default { border-left-color: var(--ui-blue-grey); }
+.dev-sign-in__role--admin { border-top-color: var(--ui-blue); }
+.dev-sign-in__role--registrar { border-top-color: var(--ui-indigo); }
+.dev-sign-in__role--clerk { border-top-color: var(--ui-orange); }
+.dev-sign-in__role--teacher { border-top-color: var(--ui-green); }
+.dev-sign-in__role--counselor { border-top-color: var(--ui-purple); }
+.dev-sign-in__role--sped { border-top-color: var(--ui-deep-purple); }
+.dev-sign-in__role--default { border-top-color: var(--ui-blue-grey); }
 
 .dev-sign-in__role:hover {
-  border-top-color: var(--accent);
-  border-right-color: var(--accent);
-  border-bottom-color: var(--accent);
+  border-color: var(--accent);
   background: var(--accent-hover);
 }
 
@@ -860,8 +863,7 @@ body.h-auth-page {
   display: block;
   margin: 0 0 14px;
   padding: 12px 14px;
-  border: 2px solid var(--ui-line);
-  border-left: 3px solid var(--accent);
+  border: 1px solid var(--ui-box-border);
   border-radius: 0;
   background: var(--ui-page-alt);
   color: var(--ui-strong);
@@ -970,7 +972,7 @@ body.dark-mode.h-auth-page .h-auth-codes {
 }
 
 body.dark-mode.h-auth-page .h-auth-input.is-portal-highlight {
-  border-left-color: var(--accent-light);
+  border-color: var(--accent-light);
 }
 
 /* ---- High Contrast mode (body.a11y-contrast) ---- */
@@ -1012,7 +1014,7 @@ body.a11y-contrast.h-auth-page .h-auth-rail__row:focus-visible {
 
 body.a11y-contrast.h-auth-page .h-auth-rail__drawer {
   background: #000000;
-  border-left: 3px solid #FFFF00;
+  border: 2px solid #FFFF00;
   color: #FFFFFF;
 }
 
@@ -1066,8 +1068,7 @@ body.a11y-contrast.h-auth-page .h-auth-error {
 body.a11y-contrast.h-auth-page .h-auth-more__panel,
 body.a11y-contrast.h-auth-page .h-auth-secret,
 body.a11y-contrast.h-auth-page .h-auth-codes {
-  border-color: #FFFFFF;
-  border-left-color: #FFFF00;
+  border: 2px solid #FFFFFF;
   background: #000000;
 }
 
@@ -1139,7 +1140,6 @@ body.a11y-contrast.h-auth-page .h-auth-util {
   body.dark-mode.h-auth-page .h-auth-codes {
     background: #000000;
     border: 1px solid var(--ui-line);
-    border-left: 3px solid var(--accent-light);
   }
 }
 

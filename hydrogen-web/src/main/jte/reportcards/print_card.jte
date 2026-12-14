@@ -42,15 +42,15 @@
             <div>${view.districtName()}</div>
             <div>${view.schoolName()}</div>
         </div>
-        <div>${view.issuedLine()}</div>
+        <div class="b3c-num">${view.issuedLine()}</div>
     </header>
     @if (view.revised())
-        <div class="rc-revised" role="status">${view.t("revised")} v${view.version()}</div>
+        <div class="rc-revised" role="status">${view.t("revised")} <span class="b3c-num">v${view.version()}</span></div>
     @endif
     <dl class="rc-meta">
         <div><dt>${view.t("student")}:</dt> <dd data-pii-blur="true">${view.studentName()}</dd></div>
-        <div><dt>${view.t("grade")}:</dt> <dd>${view.grade()}</dd></div>
-        <div><dt>${view.t("year")}:</dt> <dd>${view.schoolYear()}</dd></div>
+        <div><dt>${view.t("grade")}:</dt> <dd class="b3c-num">${view.grade()}</dd></div>
+        <div><dt>${view.t("year")}:</dt> <dd class="b3c-num">${view.schoolYear()}</dd></div>
         <div><dt>${view.t("period")}:</dt> <dd>${view.period()}</dd></div>
         @if (view.homeroomTeacher() != null && !view.homeroomTeacher().isBlank())
             <div><dt>${view.t("homeroom")}:</dt> <dd>${view.homeroomTeacher()}</dd></div>
@@ -80,7 +80,7 @@
                     <tr>
                         <td>${row.label()}</td>
                         @for (String m : row.marks())
-                            <td class="rc-mark">${m}</td>
+                            <td class="rc-mark b3c-num">${m}</td>
                         @endfor
                     </tr>
                 @endif

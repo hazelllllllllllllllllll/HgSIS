@@ -135,7 +135,7 @@
             <section class="b3c-box b3c-box--flush" aria-labelledby="scr-list-title">
                 <div class="b3c-box__head">
                     <h2 class="b3c-box__title" id="scr-list-title">Recorded screenings</h2>
-                    <span class="b3c-box__meta">${screenings.size()} record(s)</span>
+                    <span class="b3c-box__meta b3c-num">${screenings.size()} record(s)</span>
                 </div>
                 @if (screenings.isEmpty())
                     <p class="b3c-box__empty">No health screenings recorded for this filter.</p>

@@ -60,7 +60,7 @@
         <div class="pt-page">
             <h1 class="pt-title" data-pii-blur>${view.studentDisplayName()}</h1>
             <p class="pt-ids">
-                ID <b class="b3c-num" data-pii-blur>${view.sisId()}</b> · Grade <b>${view.gradeLevel() != null ? view.gradeLevel() : "Not on file"}</b> · ${view.schoolName()}
+                ID <b class="b3c-num" data-pii-blur>${view.sisId()}</b> · Grade <b class="b3c-num">${view.gradeLevel() != null ? view.gradeLevel() : "Not on file"}</b> · ${view.schoolName()}
                 @if (view.safeHouseholdAddress() != null)
                     · Address on file: <span data-pii-blur>${view.safeHouseholdAddress()}</span>
                 @endif
@@ -85,18 +85,18 @@
                                         <span class="pt-tile__grade">
                                             @if (course.displayCurrentPercentage() != null)
                                                 <span class="pt-tile__letter">${course.displayCurrentLetter() != null ? course.displayCurrentLetter() : ""}</span>
-                                                <span class="pt-tile__pct">${course.displayCurrentPercentage().toPlainString()}%</span>
+                                                <span class="pt-tile__pct b3c-num">${course.displayCurrentPercentage().toPlainString()}%</span>
                                             @else
                                                 <span class="pt-tile__none">No grades yet</span>
                                             @endif
                                         </span>
-                                        <span class="pt-tile__meta">
+                                        <span class="pt-tile__meta pt-tile__foot">
                                             @if (course.projection().current().missingCount() > 0)
                                                 <span class="b3c-chip b3c-chip--warn">@template.layout.icon(name = "warning")<span class="b3c-num">${course.projection().current().missingCount()}</span> missing</span>
                                             @else
                                                 <span class="b3c-chip">0 missing</span>
                                             @endif
-                                            Try what-if scores
+                                            <span>Try what-if scores</span>
                                         </span>
                                     </a>
                                 </li>
@@ -113,15 +113,15 @@
                                 <dl class="pt-compare">
                                     <div>
                                         <dt>Now (current published standing)</dt>
-                                        <dd>${proj.current().letterGrade() != null ? proj.current().letterGrade() : "—"} <small>${proj.current().percentage() != null ? proj.current().percentage().toPlainString() + "%" : "—"} · ${proj.current().pointsEarned().toPlainString()} / ${proj.current().pointsPossible().toPlainString()} pts</small></dd>
+                                        <dd class="b3c-num">${proj.current().letterGrade() != null ? proj.current().letterGrade() : "—"} <small class="b3c-num">${proj.current().percentage() != null ? proj.current().percentage().toPlainString() + "%" : "—"} · ${proj.current().pointsEarned().toPlainString()} / ${proj.current().pointsPossible().toPlainString()} pts</small></dd>
                                     </div>
                                     <div class="is-whatif" data-what-if-projected>
                                         <dt>What if (projected what-if standing)</dt>
-                                        <dd>${proj.projected().letterGrade() != null ? proj.projected().letterGrade() : "—"} <small>${proj.projected().percentage() != null ? proj.projected().percentage().toPlainString() + "%" : "—"} · ${proj.projected().pointsEarned().toPlainString()} / ${proj.projected().pointsPossible().toPlainString()} pts</small></dd>
+                                        <dd class="b3c-num">${proj.projected().letterGrade() != null ? proj.projected().letterGrade() : "—"} <small class="b3c-num">${proj.projected().percentage() != null ? proj.projected().percentage().toPlainString() + "%" : "—"} · ${proj.projected().pointsEarned().toPlainString()} / ${proj.projected().pointsPossible().toPlainString()} pts</small></dd>
                                     </div>
                                     <div>
                                         <dt>Difference</dt>
-                                        <dd>
+                                        <dd class="b3c-num">
                                             @if (proj.deltaPercentage() != null)
                                                 ${proj.deltaPercentage().signum() >= 0 ? "+" : ""}${proj.deltaPercentage().toPlainString()}%
                                             @else
@@ -231,13 +231,13 @@
             @if (view.access().canViewAttendance() && view.attendance() != null)
                 !{var att = view.attendance();}
                 <section aria-labelledby="attendance-title">
-                    <div class="b3c-box__head"><h2 class="b3c-box__title" id="attendance-title">Attendance summary</h2><span class="b3c-box__meta">Rate ${att.attendanceRatePercent().toPlainString()}% across ${att.daysRecorded()} instructional day(s)</span></div>
+                    <div class="b3c-box__head"><h2 class="b3c-box__title" id="attendance-title">Attendance summary</h2><span class="b3c-box__meta b3c-num">Rate ${att.attendanceRatePercent().toPlainString()}% across ${att.daysRecorded()} instructional day(s)</span></div>
                     <dl class="b3c-figures">
-                        <div><dt>Present</dt><dd class="b3c-num">${att.daysPresent()}</dd></div>
+                        <div class="pt-fig--ok"><dt>Present</dt><dd class="b3c-num">${att.daysPresent()}</dd></div>
                         <div><dt>Tardy</dt><dd class="b3c-num">${att.daysTardy()}</dd></div>
                         <div><dt>Half-day</dt><dd class="b3c-num">${att.daysHalfDay()}</dd></div>
-                        <div><dt>Absent (Excused)</dt><dd class="b3c-num">${att.daysAbsentExcused()}</dd></div>
-                        <div><dt>Absent (Unexcused)</dt><dd class="b3c-num">${att.daysAbsentUnexcused()}</dd></div>
+                        <div class="pt-fig--warn"><dt>Absent (Excused)</dt><dd class="b3c-num">${att.daysAbsentExcused()}</dd></div>
+                        <div class="${att.daysAbsentUnexcused() > 0 ? "pt-fig--danger" : "pt-fig--ok"}"><dt>Absent (Unexcused)</dt><dd class="b3c-num">${att.daysAbsentUnexcused()}</dd></div>
                     </dl>
                 </section>
                 @if (!att.recentDays().isEmpty())
@@ -283,18 +283,18 @@
                             <dt>MCIR status</dt>
                             <dd>${healthCompliance.mcirStatus()}</dd>
                         </div>
-                        <div>
+                        <div class="${healthCompliance.missingVaccineGroups().isEmpty() ? "pt-fig--ok" : "pt-fig--warn"}">
                             <dt>Missing vaccines</dt>
                             <dd class="b3c-num">${healthCompliance.missingVaccineGroups().isEmpty() ? "None" : String.join(", ", healthCompliance.missingVaccineGroups())}</dd>
                         </div>
                         @if (healthCompliance.kindergartenScreeningRequired())
-                            <div>
+                            <div class="${healthCompliance.missingScreenings().isEmpty() ? "pt-fig--ok" : "pt-fig--warn"}">
                                 <dt>Kindergarten screenings</dt>
                                 <dd>${healthCompliance.missingScreenings().isEmpty() ? "Complete" : "Missing: " + String.join(", ", healthCompliance.missingScreenings())}</dd>
                             </div>
                         @endif
                         @if (healthCompliance.hasActiveWaiver())
-                            <div>
+                            <div class="pt-fig--ok">
                                 <dt>Waiver on file</dt>
                                 <dd>Active certified waiver</dd>
                             </div>
@@ -309,9 +309,9 @@
                         <h2 class="b3c-box__title" id="meal-benefits-title">Meal benefits</h2>
                         <span class="b3c-box__meta">${mealBenefitsCard.schoolYearName()} · ${mealBenefitsCard.statusLabel()}</span>
                     </div>
-                    <p class="b3c-note">
+                    <div class="pt-card-actions">
                         <a class="app-button app-button--standard" href="/portal/cafeteria/students/${view.studentId()}">Open meal benefits &amp; notices</a>
-                    </p>
+                    </div>
                 </section>
             @endif
 
@@ -319,17 +319,17 @@
                 <section class="b3c-box" aria-labelledby="fees-summary-title">
                     <div class="b3c-box__head">
                         <h2 class="b3c-box__title" id="fees-summary-title">Student fees &amp; account balance</h2>
-                        <span class="b3c-box__meta">Current balance: $${feeStudentSummary.currentBalance().toPlainString()}</span>
+                        <span class="b3c-box__meta b3c-num">Current balance: $${feeStudentSummary.currentBalance().toPlainString()}</span>
                     </div>
                     @if (feeStudentSummary.openObligations().isEmpty())
                         <p class="b3c-note">No open fee obligations on file.</p>
                     @else
-                        <p class="b3c-note"><span class="b3c-num">${feeStudentSummary.openObligations().size()}</span> open item(s) totaling $${feeStudentSummary.currentBalance().toPlainString()}.</p>
+                        <p class="b3c-note"><span class="b3c-num">${feeStudentSummary.openObligations().size()}</span> open item(s) totaling <span class="b3c-num">$${feeStudentSummary.currentBalance().toPlainString()}</span>.</p>
                     @endif
-                    <p class="b3c-note">
+                    <div class="pt-card-actions">
                         <a class="app-button app-button--standard" href="/portal/fees/waiver-request?studentId=${view.studentId()}">Request fee adjustment</a>
                         <a class="app-button app-button--main" href="/portal/fees">Pay online</a>
-                    </p>
+                    </div>
                 </section>
             @endif
 
@@ -348,15 +348,15 @@
                             <dt>Postsecondary goal</dt>
                             <dd>${edpSummary.postsecondaryGoalLabel() != null && !edpSummary.postsecondaryGoalLabel().isBlank() ? edpSummary.postsecondaryGoalLabel() : "Not selected"}</dd>
                         </div>
-                        <div>
+                        <div class="${edpSummary.reviewedOn() != null ? "pt-fig--ok" : "pt-fig--warn"}">
                             <dt>Annual review</dt>
-                            <dd>${edpSummary.reviewedOn() != null ? edpSummary.reviewedOn().toString() : "Pending"}</dd>
+                            <dd class="b3c-num">${edpSummary.reviewedOn() != null ? edpSummary.reviewedOn().toString() : "Pending"}</dd>
                         </div>
                     </dl>
                     @if (edpSummary.allowPortalAck())
-                        <form method="post" action="/portal/students/${view.studentId()}/edp/acknowledge">
+                        <form method="post" action="/portal/students/${view.studentId()}/edp/acknowledge" class="pt-card-actions">
                             @template.layout.csrf()
-                            <button type="submit" class="app-button app-button--standard">Acknowledge annual EDP review</button>
+                            <button type="submit" class="app-button app-button--main">Acknowledge annual EDP review</button>
                         </form>
                     @endif
                 </section>
@@ -377,15 +377,15 @@
                     @else
                         <p class="b3c-note">
                             Latest released: <strong>${portalReportCards.releasedCards().getFirst().periodName()}</strong>
-                            (${portalReportCards.releasedCards().getFirst().issuedDate() != null ? portalReportCards.releasedCards().getFirst().issuedDate().toString() : "Released"}).
+                            (<span class="b3c-num">${portalReportCards.releasedCards().getFirst().issuedDate() != null ? portalReportCards.releasedCards().getFirst().issuedDate().toString() : "Released"}</span>).
                         </p>
                     @endif
-                    <p class="b3c-note">
+                    <div class="pt-card-actions">
                         <a class="app-button app-button--standard" href="/portal/students/${view.studentId()}/report-cards">View report cards</a>
                         @if (portalStandardsProgress != null && portalStandardsProgress.moduleEnabled() && portalStandardsProgress.k5Student())
                             <a class="app-button app-button--standard" href="/portal/students/${view.studentId()}/standards">Standards progress summary</a>
                         @endif
-                    </p>
+                    </div>
                 </section>
             @endif
 
@@ -431,11 +431,11 @@
                                         </td>
                                         <td class="b3c-table-wide__actions">
                                             @if (view.access().adultStudent())
-                                                <form method="post" action="/portal/students/${view.studentId()}/ferpa-consent">
+                                                <form method="post" action="/portal/students/${view.studentId()}/ferpa-consent" class="pt-inline-form">
                                                     @template.layout.csrf()
                                                     <input type="hidden" name="guardianId" value="${gc.guardianId()}">
                                                     <input type="hidden" name="decision" value="${gc.adultConsentGranted() ? "revoke" : "grant"}">
-                                                    <button type="submit" class="app-button app-button--standard">
+                                                    <button type="submit" class="${gc.adultConsentGranted() ? "app-button app-button--standard app-button--danger" : "app-button app-button--main"}">
                                                         ${gc.adultConsentGranted() ? "Revoke Consent" : "Grant Adult Consent"}
                                                     </button>
                                                 </form>

@@ -66,28 +66,28 @@
 
             <h2 class="b3c-sr-only">Cumulative GPA and credit summary</h2>
             <dl class="b3c-figures tx-figures" aria-label="Cumulative GPA and credit summary">
-                <div><dt>Unweighted GPA</dt><dd>@if (summary.gpa().unweightedGpa() != null)${summary.gpa().unweightedGpa().toPlainString()}@else N/A@endif</dd></div>
-                <div><dt>Weighted GPA</dt><dd>@if (summary.gpa().weightedGpa() != null)${summary.gpa().weightedGpa().toPlainString()}@else N/A@endif</dd></div>
-                <div><dt>Credits earned</dt><dd>${summary.gpa().creditsEarned().toPlainString()} <small>of ${summary.gpa().creditsAttempted().toPlainString()} attempted</small></dd></div>
-                <div>
+                <div><dt>Unweighted GPA</dt><dd class="b3c-num">@if (summary.gpa().unweightedGpa() != null)${summary.gpa().unweightedGpa().toPlainString()}@else N/A@endif</dd></div>
+                <div><dt>Weighted GPA</dt><dd class="b3c-num">@if (summary.gpa().weightedGpa() != null)${summary.gpa().weightedGpa().toPlainString()}@else N/A@endif</dd></div>
+                <div><dt>Credits earned</dt><dd class="b3c-num">${summary.gpa().creditsEarned().toPlainString()} <small class="b3c-num">of ${summary.gpa().creditsAttempted().toPlainString()} attempted</small></dd></div>
+                <div class="${GraduationAudit.Status.ACTION_NEEDED.equals(summary.mmcAudit().status()) || GraduationAudit.Status.BEHIND.equals(summary.mmcAudit().status()) ? "tx-fig--warn" : "tx-fig--ok"}">
                     <dt>MMC status</dt>
                     <dd>
                         <span class="b3c-chip${GraduationAudit.Status.ACTION_NEEDED.equals(summary.mmcAudit().status()) || GraduationAudit.Status.BEHIND.equals(summary.mmcAudit().status()) ? " b3c-chip--warn" : " b3c-chip--ok"}">${summary.mmcStatusLabel()}</span>
-                        <small>${summary.mmcAudit().totalEarned().toPlainString()} / ${summary.mmcAudit().totalRequired().toPlainString()} credits</small>
+                        <small class="b3c-num">${summary.mmcAudit().totalEarned().toPlainString()} / ${summary.mmcAudit().totalRequired().toPlainString()} credits</small>
                     </dd>
                 </div>
             </dl>
 
             <section class="b3c-box b3c-box--flush" aria-labelledby="mmc-title">
-                <div class="b3c-box__head"><h2 class="b3c-box__title" id="mmc-title">Michigan Merit Curriculum</h2><span class="b3c-box__meta">${summary.mmcAudit().totalEarned().toPlainString()} of ${summary.mmcAudit().totalRequired().toPlainString()} credits earned · ${summary.gpa().entryCount()} recorded HS course(s)</span></div>
+                <div class="b3c-box__head"><h2 class="b3c-box__title" id="mmc-title">Michigan Merit Curriculum</h2><span class="b3c-box__meta b3c-num">${summary.mmcAudit().totalEarned().toPlainString()} of ${summary.mmcAudit().totalRequired().toPlainString()} credits earned · ${summary.gpa().entryCount()} recorded HS course(s)</span></div>
                 @if (!summary.mmcAudit().failedCourses().isEmpty())
-                    <p class="sx-warn tx-warn" role="status">Unrecovered failures: ${summary.mmcAudit().failedCourses().size()} course(s) need credit recovery.</p>
+                    <p class="sx-warn tx-warn" role="status">Unrecovered failures: <span class="b3c-num">${summary.mmcAudit().failedCourses().size()}</span> course(s) need credit recovery.</p>
                 @endif
                 <ul class="tx-mmc">
                     @for (var area : summary.mmcAudit().areas())
                         <li>
                             <span class="tx-mmc__area">${area.label()}</span>
-                            <span class="tx-mmc__num">${area.earned().toPlainString()} of ${area.required().toPlainString()}@if (!area.met()) <span class="tx-hint">${area.remaining().toPlainString()} remaining</span>@endif</span>
+                            <span class="tx-mmc__num b3c-num">${area.earned().toPlainString()} of ${area.required().toPlainString()}@if (!area.met()) <span class="tx-hint b3c-num">${area.remaining().toPlainString()} remaining</span>@endif</span>
                             <progress class="tx-bar${area.met() ? " tx-bar--met" : ""}" max="${area.required().doubleValue() > 0 ? area.required().doubleValue() : 1.0}" value="${Math.min(area.earned().doubleValue(), area.required().doubleValue() > 0 ? area.required().doubleValue() : 1.0)}" aria-label="${area.label()} progress"></progress>
                             @if (area.met())
                                 <span class="b3c-chip b3c-chip--ok">@template.layout.icon(name = "check")Met</span>
@@ -101,7 +101,7 @@
 
             <div class="b3c-cols">
                 <section class="b3c-box b3c-box--flush" aria-labelledby="history-title">
-                    <div class="b3c-box__head"><h2 class="b3c-box__title" id="history-title">Course history</h2><span class="b3c-box__meta">${summary.entries().size()} chronological entry(ies)</span></div>
+                    <div class="b3c-box__head"><h2 class="b3c-box__title" id="history-title">Course history</h2><span class="b3c-box__meta b3c-num">${summary.entries().size()} chronological entry(ies)</span></div>
                     @if (summary.entries().isEmpty())
                         <p class="b3c-box__empty">No transcript entries have been posted for this student yet.</p>
                     @else
@@ -202,16 +202,16 @@
                 </section>
 
                 <section class="b3c-box" aria-labelledby="amendments-title">
-                    <div class="b3c-box__head"><h2 class="b3c-box__title" id="amendments-title">Amendments</h2><span class="b3c-box__meta">${summary.amendments().size()} immutable entry(ies)</span></div>
+                    <div class="b3c-box__head"><h2 class="b3c-box__title" id="amendments-title">Amendments</h2><span class="b3c-box__meta b3c-num">${summary.amendments().size()} immutable entry(ies)</span></div>
                     @if (summary.amendments().isEmpty())
                         <p class="tx-hint">No transcript amendments recorded for this student.</p>
                     @else
                         <ol class="tx-timeline">
                             @for (var am : summary.amendments())
                                 <li>
-                                    <span class="tx-timeline__when">${am.createdAt().toString()} · ${am.approvedByName() != null ? am.approvedByName() : "—"}</span>
+                                    <span class="tx-timeline__when b3c-num">${am.createdAt().toString()} · ${am.approvedByName() != null ? am.approvedByName() : "—"}</span>
                                     <strong>${am.courseCode()}</strong> · ${am.courseTitle()}
-                                    <span class="tx-timeline__change">${am.previousLetterGrade()} → ${am.newLetterGrade()}</span>
+                                    <span class="tx-timeline__change b3c-num">${am.previousLetterGrade()} → ${am.newLetterGrade()}</span>
                                     <span class="tx-timeline__reason">${am.amendmentReason()}</span>
                                 </li>
                             @endfor

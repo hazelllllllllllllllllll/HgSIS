@@ -12,7 +12,7 @@
     currentPath = currentPath,
     activeModule = "Home",
     heading = "Homeroom dismissal",
-    stepper = @`<span class="b3c-list-meta">${view.todayLabel()} · <span class="b3c-num">${view.totalStudents()}</span> students</span>`,
+    stepper = @`<span class="b3c-list-meta"><span class="b3c-num">${view.todayLabel()}</span> · <span class="b3c-num">${view.totalStudents()}</span> students</span>`,
     headerActions = @`
         <a class="app-button app-button--standard" href="/home">Back to Home</a>
     `,

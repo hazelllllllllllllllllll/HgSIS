@@ -36,8 +36,10 @@
             @endif
 
             @if (page.error() != null)
-                <div class="sx-problems" role="alert">
-                    <p>${page.error()}</p>
+                <div class="int-banner int-banner--danger" role="alert">
+                    <div>
+                        <p class="int-banner__title">${page.error()}</p>
+                    </div>
                 </div>
             @endif
 
@@ -87,7 +89,7 @@
                                 <div class="app-check-boxes">
                                     @for (var school : page.schools())
                                         <label class="app-check">
-                                            <input type="checkbox" name="schoolIds" value="${school.schoolId()}" checked>
+                                            <input class="app-check__input" type="checkbox" name="schoolIds" value="${school.schoolId()}" checked>
                                             <span>${school.schoolName()}</span>
                                         </label>
                                     @endfor

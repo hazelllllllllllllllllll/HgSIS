@@ -14,7 +14,7 @@
 <body class="vis-badge-body">
 <main class="vis-badge-sheet">
     <div class="vis-badge-actions">
-        <a class="app-button app-button--outlined" href="/visitors">Back to Front Desk</a>
+        <a class="app-button app-button--standard" href="/visitors">Back to Front Desk</a>
         <span class="b3c-quiet">Print this page with your browser's print command (Ctrl+P).</span>
     </div>
     <article class="vis-badge" aria-label="Visitor badge">
@@ -23,7 +23,7 @@
             <span class="vis-badge__type">${visitor.typeLabel()}</span>
         </header>
         <div class="vis-badge__body">
-            <p class="vis-badge__name" data-pii-blur="true">${visitor.firstName()} ${visitor.lastName()}</p>
+            <h1 class="vis-badge__name" data-pii-blur="true">${visitor.firstName()} ${visitor.lastName()}</h1>
             @if (visitor.organization() != null)
                 <p class="vis-badge__line" data-pii-blur="true">${visitor.organization()}</p>
             @endif
@@ -39,7 +39,7 @@
             @endif
             <p class="vis-badge__line">
                 <span class="vis-badge__label">Signed in</span>
-                ${visitor.checkedInStamp()}
+                <span class="b3c-num">${visitor.checkedInStamp()}</span>
             </p>
             <p class="vis-badge__line">
                 <span class="vis-badge__label">School</span>
@@ -48,9 +48,9 @@
         </div>
         <footer class="vis-badge__code">
             <span class="vis-badge__label">Badge</span>
-            <strong>${visitor.badgeCode()}</strong>
+            <strong class="b3c-num">${visitor.badgeCode()}</strong>
         </footer>
-        <p class="vis-badge__foot">${districtName} · Printed ${printedAt} · Return this badge at the Front Desk when you leave.</p>
+        <p class="vis-badge__foot">${districtName} · Printed <span class="b3c-num">${printedAt}</span> · Return this badge at the Front Desk when you leave.</p>
     </article>
 </main>
 </body>

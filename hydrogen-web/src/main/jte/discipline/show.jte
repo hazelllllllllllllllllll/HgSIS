@@ -51,7 +51,7 @@
                     </span>
                 </div>
                 <p class="disc-meta">
-                    <span>Date: <strong class="b3c-num">${inc.occurredOn().toString()}</strong>@if (inc.occurredTime() != null) at ${inc.occurredTime()}@endif</span>
+                    <span>Date: <strong class="b3c-num">${inc.occurredOn().toString()}</strong>@if (inc.occurredTime() != null) at <span class="b3c-num">${inc.occurredTime()}</span>@endif</span>
                     <span>School: <strong>${inc.schoolName()}</strong></span>
                     <span>Location: <strong>${inc.locationLabel()}</strong></span>
                     <span>Logged by: <strong>${detail.reportedByName()}</strong></span>
@@ -59,7 +59,7 @@
                 <p class="disc-summary-text" data-pii-blur>${inc.summary()}</p>
 
                 @if (canManage)
-                    <form method="post" action="/discipline/${inc.id()}/status" class="disc-inline-form" style="margin-top: 12px;">
+                    <form method="post" action="/discipline/${inc.id()}/status" class="disc-inline-form disc-inline-form--spaced">
                         @template.layout.csrf()
                         <label for="inc-status">Status:</label>
                         <select id="inc-status" name="status">
@@ -67,7 +67,7 @@
                                 <option value="${st.getKey()}" selected="${st.getKey().equals(inc.status())}">${st.getValue()}</option>
                             @endfor
                         </select>
-                        <button type="submit" class="app-button app-button--outlined">Update status</button>
+                        <button type="submit" class="app-button app-button--standard">Update status</button>
                     </form>
                 @endif
             </section>
@@ -75,7 +75,7 @@
             <section class="b3c-box b3c-box--flush" aria-labelledby="inc-participants-title">
                 <div class="b3c-box__head">
                     <h2 class="b3c-box__title" id="inc-participants-title">Participants &amp; family contact</h2>
-                    <span class="b3c-box__meta">${detail.participants().size()} student(s)</span>
+                    <span class="b3c-box__meta b3c-num">${detail.participants().size()} student(s)</span>
                 </div>
                 <div class="b3c-box__scroll" tabindex="0" role="region" aria-label="Incident participants">
                     <table class="b3c-table-wide">
@@ -115,7 +115,7 @@
                                                         <option value="${m.getKey()}">${m.getValue()}</option>
                                                     @endfor
                                                 </select>
-                                                <button type="submit" class="app-button app-button--outlined">Mark notified</button>
+                                                <button type="submit" class="app-button app-button--standard">Mark notified</button>
                                             </form>
                                         @else
                                             <span class="b3c-quiet">Pending</span>
@@ -131,7 +131,7 @@
             <section class="b3c-box b3c-box--flush" aria-labelledby="inc-actions-title">
                 <div class="b3c-box__head">
                     <h2 class="b3c-box__title" id="inc-actions-title">Actions &amp; restorative dispositions</h2>
-                    <span class="b3c-box__meta">${detail.actions().size()} recorded</span>
+                    <span class="b3c-box__meta b3c-num">${detail.actions().size()} recorded</span>
                 </div>
                 @if (detail.actions().isEmpty())
                     <p class="b3c-box__empty">No disciplinary or restorative actions recorded yet.</p>
@@ -158,12 +158,12 @@
                                         <td>
                                             @if (a.ideaMdrRequired())
                                                 @if (a.ideaMdrCompletedOn() != null)
-                                                    <span class="b3c-chip b3c-chip--ok">Completed ${a.ideaMdrCompletedOn().toString()}</span>
+                                                    <span class="b3c-chip b3c-chip--ok">Completed <span class="b3c-num">${a.ideaMdrCompletedOn().toString()}</span></span>
                                                 @elseif (canManage)
                                                     <form method="post" action="/discipline/${inc.id()}/actions/${a.id()}/complete-mdr" class="disc-inline-form">
                                                         @template.layout.csrf()
                                                         <input type="hidden" name="completedOn" value="${todayIso}">
-                                                        <button type="submit" class="app-button app-button--outlined">Mark MDR complete</button>
+                                                        <button type="submit" class="app-button app-button--standard">Mark MDR complete</button>
                                                     </form>
                                                 @else
                                                     <span class="b3c-chip b3c-chip--warn">MDR required</span>

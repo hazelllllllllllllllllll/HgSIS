@@ -55,7 +55,7 @@
             @endif
 
             <section class="b3c-box b3c-box--flush" aria-labelledby="periods-title">
-                <div class="b3c-box__head"><h2 class="b3c-box__title" id="periods-title">Grading periods</h2><span class="b3c-box__meta">${periods.size()} period(s)</span></div>
+                <div class="b3c-box__head"><h2 class="b3c-box__title" id="periods-title">Grading periods</h2><span class="b3c-box__meta b3c-num">${periods.size()} period(s)</span></div>
                 @if (periods.isEmpty())
                     <p class="b3c-box__empty">No grading periods are configured for the selected school.</p>
                 @else
@@ -117,7 +117,7 @@
             </section>
 
             <section class="b3c-box b3c-box--flush" aria-labelledby="marks-title">
-                <div class="b3c-box__head"><h2 class="b3c-box__title" id="marks-title">Term marks</h2><span class="b3c-box__meta">${termMarks.size()} mark(s)</span></div>
+                <div class="b3c-box__head"><h2 class="b3c-box__title" id="marks-title">Term marks</h2><span class="b3c-box__meta b3c-num">${termMarks.size()} mark(s)</span></div>
                 @if (termMarks.isEmpty())
                     <p class="b3c-box__empty">No term marks found for the current selection.</p>
                 @else

@@ -15,8 +15,8 @@
 @param String error
 @param String notice
 <%-- Ask AI as a page: the conversation in the main column, and at the right the standing note on what the AI can see,
-     the person's threads and the privacy posture. The question is a filled accent block, the answer a white box with a
-     deep purple rule; every query the AI ran is listed under its answer. Titles, answers and SQL keep data-pii-blur. --%>
+     the person's threads and the privacy posture. The question is a filled accent block, the answer a flat white box
+     with deep purple AI attribution; every query the AI ran is listed under its answer. Titles, answers and SQL keep data-pii-blur. --%>
 @template.layout.b3c_shell(
     pageTitle = "Ask AI",
     heading = "Ask AI",
@@ -25,7 +25,7 @@
     privacyBlurred = privacyBlurred,
     currentPath = currentPath,
     activeModule = "Data",
-    stepper = @`<span class="b3c-list-meta"><b>${conversations.size()}</b> threads</span>`,
+    stepper = @`<span class="b3c-list-meta"><b class="b3c-num">${conversations.size()}</b> threads</span>`,
     headerActions = @`
         @if (availability.available())
             <a class="app-button app-button--standard" href="/ai">@template.layout.icon(name = "add")New thread</a>
@@ -81,12 +81,12 @@
                                                         <p class="ai-msg__text" data-pii-blur>${msg.content()}</p>
                                                         @if (!msg.provenance().isEmpty())
                                                             <details class="ai-prov">
-                                                                <summary>SQL provenance (${msg.provenance().size()} ${msg.provenance().size() == 1 ? "query" : "queries"})</summary>
+                                                                <summary>SQL provenance (<span class="b3c-num">${msg.provenance().size()}</span> ${msg.provenance().size() == 1 ? "query" : "queries"})</summary>
                                                                 <ul>
                                                                     @for (AiProvenanceEntry prov : msg.provenance())
                                                                         <li data-pii-blur>
                                                                             <code>${prov.sql()}</code>
-                                                                            <span>(${prov.rowCount()}${prov.truncated() ? "+" : ""} rows${prov.truncated() ? ", first rows only" : ""})</span>
+                                                                            <span>(<span class="b3c-num">${prov.rowCount()}${prov.truncated() ? "+" : ""}</span> rows${prov.truncated() ? ", first rows only" : ""})</span>
                                                                         </li>
                                                                     @endfor
                                                                 </ul>
@@ -122,7 +122,7 @@
                     </section>
                     @if (!conversations.isEmpty())
                         <section class="b3c-box" aria-labelledby="ai-threads-title">
-                            <div class="b3c-box__head"><h2 class="b3c-box__title" id="ai-threads-title">Your threads</h2><span class="b3c-box__meta">${conversations.size()}</span></div>
+                            <div class="b3c-box__head"><h2 class="b3c-box__title" id="ai-threads-title">Your threads</h2><span class="b3c-box__meta b3c-num">${conversations.size()}</span></div>
                             <ul class="ai-threads">
                                 @for (AiConversation item : conversations)
                                     !{var current = activeConversation != null && activeConversation.id() == item.id();}

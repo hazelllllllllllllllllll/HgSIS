@@ -111,8 +111,8 @@
                                         <tr>
                                             <td class="b3c-num" data-label="Date">${n.createdAt().toString().substring(0, 10)}</td>
                                             <td data-label="Type">${n.noteType()}</td>
-                                            <td data-label="Title">${n.title()}</td>
-                                            <td data-label="Author">${n.authorName() != null ? n.authorName() : "—"}</td>
+                                            <td data-label="Title" data-pii-blur="true">${n.title()}</td>
+                                            <td data-label="Author" data-pii-blur="true">${n.authorName() != null ? n.authorName() : "—"}</td>
                                         </tr>
                                     @endfor
                                 </tbody>
@@ -127,11 +127,11 @@
                             @for (var n : decryptedNotes)
                                 <article class="cns-note">
                                     <div class="cns-note__head">
-                                        <h3 class="cns-note__title">${n.title()}</h3>
+                                        <h3 class="cns-note__title" data-pii-blur="true">${n.title()}</h3>
                                         <span class="b3c-quiet">
                                             <span class="b3c-num">${n.createdAt().toString().substring(0, 10)}</span>
                                             · ${n.noteType()}
-                                            · ${n.authorName() != null ? n.authorName() : "Unknown"}
+                                            · <span data-pii-blur="true">${n.authorName() != null ? n.authorName() : "Unknown"}</span>
                                         </span>
                                     </div>
                                     <p class="cns-note__body" data-pii-blur="true">${n.bodyPlaintext()}</p>
@@ -197,7 +197,7 @@
                             <tbody>
                                 @for (var g : accessGrants)
                                     <tr>
-                                        <td data-label="Staff member">${g.userName()}</td>
+                                        <td data-label="Staff member" data-pii-blur="true">${g.userName()}</td>
                                         <td data-label="Level">${g.grantLevel()}</td>
                                         <td class="b3c-num" data-label="Expires">${g.expiresAt() != null ? g.expiresAt().toString().substring(0, 10) : "No expiry"}</td>
                                         <td data-label="Reason">${g.reason()}</td>

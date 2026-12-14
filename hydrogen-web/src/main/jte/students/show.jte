@@ -12,8 +12,9 @@
     main = @`
         @if(editing)
             @template.students.problems(form = form)
-            <div class="b3c-sec-head"><span>Edit Student</span><span class="b3c-sec-meta">Every change is kept in Change History</span></div>
-            <form method="post" action="/students/${frame.student().id()}/edit" class="sx-form" autocomplete="off">
+            <section class="b3c-box" aria-labelledby="student-edit-title">
+                <div class="b3c-box__head"><h2 class="b3c-box__title" id="student-edit-title">Edit Student</h2><span class="b3c-box__meta">Every change is kept in Change History</span></div>
+                <form method="post" action="/students/${frame.student().id()}/edit" class="sx-form" autocomplete="off">
                 @template.layout.csrf()
                 <input type="hidden" name="q" value="${frame.q()}">
                 @template.students.field(form = form, name = "firstName", label = "Legal first name", required = true, pii = true, prefix = "e-")
@@ -32,6 +33,7 @@
                     <a class="sx-button sx-button-quiet" href="${frame.href("record")}">Cancel</a>
                 </div>
             </form>
+            </section>
         @else
             <div class="b3c-cols app-flat-boxes">
                 <section class="app-flat-box app-flat-box--wide" aria-labelledby="student-summary-title">

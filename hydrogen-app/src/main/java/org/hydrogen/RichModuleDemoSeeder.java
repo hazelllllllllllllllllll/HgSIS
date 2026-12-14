@@ -1,0 +1,2226 @@
+package org.hydrogen;
+
+import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
+import java.time.temporal.ChronoUnit;
+import java.util.HexFormat;
+import java.util.List;
+import java.util.Objects;
+import javax.sql.DataSource;
+import org.hydrogen.domain.reportcards.ReportCardAccessService;
+import org.hydrogen.domain.reportcards.ReportCardModels.PublishRequest;
+import org.hydrogen.domain.reportcards.ReportCardModels.SnapshotDoc;
+import org.hydrogen.domain.reportcards.ReportCardModels.SnapshotRow;
+import org.hydrogen.domain.reportcards.ReportCardPublishingService;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.jdbc.core.simple.JdbcClient;
+
+/**
+ * Idempotent rich demo data pack for District A covering Wave 5–9 modules:
+ * School Health &amp; Clinic (V017), Front-Desk Visitors (V019), K–5 Standards &amp; Report Cards (V020),
+ * Transportation &amp; Daily Dismissal (V022), Substitute Console (V024), Cafeteria POS &amp; Child Nutrition (V026),
+ * Fees, Fines &amp; Athletics (V028), Counseling, EDP, EWS &amp; MTSS/IRIP (V030), 1:1 Devices &amp; Chromebooks (V032),
+ * Central Integration Hub (V034), and Auth Security Events (V036).
+ *
+ * <p>Every insert is strictly idempotent ({@code IF NOT EXISTS}) so re-running against an existing database
+ * produces zero duplicate keys and respects every append-only trigger ({@code THROW 51020}/{@code 51021}).
+ */
+final class RichModuleDemoSeeder {
+
+    private static final Logger log = LoggerFactory.getLogger(RichModuleDemoSeeder.class);
+
+    private static final ZoneId DISTRICT_ZONE = ZoneId.of("America/Detroit");
+    private static final LocalDate YEAR_START = LocalDate.of(2026, 8, 25);
+    private static final String HIGH_SCHOOL = "Alder Ridge High School";
+    private static final String ELEM_SCHOOL = "Cedar Creek Elementary";
+
+    private RichModuleDemoSeeder() {}
+
+    static void seed(DataSource ds) {
+        Objects.requireNonNull(ds, "ds");
+        JdbcClient db = JdbcClient.create(ds);
+        Instant now = Instant.now().truncatedTo(ChronoUnit.MILLIS);
+        LocalDate today = LocalDate.now(DISTRICT_ZONE);
+
+        seedSchoolHealth(db, today, now);
+        seedVisitors(db, now);
+        seedStandardsAndReportCards(ds, db, now);
+        seedTransportationAndDismissal(db, today, now);
+        seedSubstitutes(db, today, now);
+        seedCafeteria(db, today, now);
+        seedFeesAndAthletics(db, today, now);
+        seedCounselingEdpEwsMtss(db, now);
+        seedAssetsAndChromebooks(db, today, now);
+        seedIntegrationsAndAuthEvents(db, now);
+
+        log.info("Rich demo data pack ready for District A");
+    }
+
+    // ---- 2. School Health (V017 + V022 + V026 bridges) ----------------------------------------------
+
+    private static void seedSchoolHealth(JdbcClient db, LocalDate today, Instant now) {
+        // Ensure A-1001 existing severe allergy alert also bridges to cafeteria & transportation if not yet tagged.
+        db.sql("""
+                        UPDATE a
+                           SET a.applies_to_cafeteria = 1,
+                               a.applies_to_transportation = 1,
+                               a.allergen_tags_json = N'["tree_nut"]'
+                          FROM dbo.health_alerts a
+                          JOIN dbo.students st ON st.id = a.student_id
+                         WHERE st.sis_id = N'A-1001'
+                           AND a.chip_label = N'Severe Allergy · EpiPen'
+                           AND a.allergen_tags_json IS NULL
+                        """)
+                .update();
+
+        // Active severe peanut allergy on A-1002 (Noor Plainwell) bridging to Cafeteria POS & Transportation.
+        db.sql("""
+                        IF NOT EXISTS (
+                            SELECT 1 FROM dbo.health_alerts a
+                            JOIN dbo.students st ON st.id = a.student_id
+                            WHERE st.sis_id = N'A-1002' AND a.chip_label = N'Severe Peanut Allergy · EpiPen'
+                        )
+                            INSERT INTO dbo.health_alerts (
+                                student_id, school_id, alert_category, severity, chip_label, compact_chip_label,
+                                action_summary, rescue_med_location, applies_to_host_schools,
+                                applies_to_transportation, applies_to_cafeteria, allergen_tags_json,
+                                active, effective_on, created_by_user_id
+                            )
+                            SELECT st.id, st.school_id, N'severe_allergy', N'life_threatening',
+                                   N'Severe Peanut Allergy · EpiPen', N'Peanut Allergy',
+                                   N'Strict peanut-free meal tray and seating required. Administer epinephrine auto-injector immediately for hives, lip swelling, or wheezing, then call 911 and alert the school clinic.',
+                                   N'School clinic cabinet #2 + cafeteria emergency kit', 1,
+                                   1, 1, N'["peanut"]',
+                                   1, ?, u.id
+                            FROM dbo.students st
+                            CROSS JOIN dbo.users u
+                            WHERE st.sis_id = N'A-1002' AND u.email = N'nurse.a@a.test'
+                        """)
+                .param(YEAR_START)
+                .update();
+
+        // MCIR immunization doses for A-1003 (Liam Brooks) — MMR already seeded in DevSeedRunner.
+        Object[][] extraDoses = {
+            {"20", "DTAP_TDAP", LocalDate.of(2020, 8, 10), 5, "Wayne Pediatrics"},
+            {"10", "POLIO", LocalDate.of(2020, 8, 10), 4, "Wayne Pediatrics"},
+            {"08", "HEPB", LocalDate.of(2016, 6, 21), 3, "Wayne Pediatrics"},
+            {"21", "VARICELLA", LocalDate.of(2020, 8, 10), 2, "Wayne Pediatrics"}
+        };
+        for (Object[] dose : extraDoses) {
+            db.sql("""
+                            IF NOT EXISTS (
+                                SELECT 1 FROM dbo.health_immunization_doses d
+                                JOIN dbo.students st ON st.id = d.student_id
+                                WHERE st.sis_id = N'A-1003' AND d.vaccine_group = ? AND d.voided_at IS NULL
+                            )
+                                INSERT INTO dbo.health_immunization_doses (
+                                    student_id, cvx_code, vaccine_group, administered_on, dose_number,
+                                    disease_history_verified, source, provider_name,
+                                    verified_by_user_id, verified_at, created_by_user_id
+                                )
+                                SELECT st.id, ?, ?, ?, ?, 0, N'mcir_import', ?, u.id, ?, u.id
+                                FROM dbo.students st
+                                CROSS JOIN dbo.users u
+                                WHERE st.sis_id = N'A-1003' AND u.email = N'nurse.a@a.test'
+                            """)
+                    .params(dose[1], dose[0], dose[1], dose[2], dose[3], dose[4], utc(now.minus(14, ChronoUnit.DAYS)))
+                    .update();
+        }
+
+        // Authoritative MCIR status for A-1003.
+        db.sql("""
+                        IF NOT EXISTS (
+                            SELECT 1 FROM dbo.health_mcir_statuses ms
+                            JOIN dbo.students st ON st.id = ms.student_id
+                            JOIN dbo.school_years sy ON sy.id = ms.school_year_id
+                            WHERE st.sis_id = N'A-1003' AND sy.is_current = 1
+                        )
+                            INSERT INTO dbo.health_mcir_statuses (
+                                student_id, school_id, school_year_id, reportable_cohort,
+                                mcir_student_id, mcir_status, status_source, last_reconciled_at
+                            )
+                            SELECT st.id, st.school_id, sy.id, N'kindergarten_entry',
+                                   N'MCIR-MI-1003', N'complete', N'staff_verified', ?
+                            FROM dbo.students st
+                            CROSS JOIN dbo.school_years sy
+                            WHERE st.sis_id = N'A-1003' AND sy.is_current = 1
+                        """)
+                .param(utc(now.minus(14, ChronoUnit.DAYS)))
+                .update();
+
+        // Elementary screenings for A-1003 (vision already seeded; add hearing + dental KOHA).
+        db.sql("""
+                        IF NOT EXISTS (
+                            SELECT 1 FROM dbo.health_screenings hs
+                            JOIN dbo.students st ON st.id = hs.student_id
+                            WHERE st.sis_id = N'A-1003' AND hs.screening_type = N'hearing'
+                        )
+                            INSERT INTO dbo.health_screenings (
+                                student_id, school_id, school_year_id, screening_type, screened_on,
+                                result, provider_type, provider_name, recorded_by_user_id
+                            )
+                            SELECT st.id, st.school_id, sy.id, N'hearing', ?,
+                                   N'pass', N'lhd', N'Wayne County Health Dept', u.id
+                            FROM dbo.students st
+                            CROSS JOIN dbo.school_years sy
+                            CROSS JOIN dbo.users u
+                            WHERE st.sis_id = N'A-1003' AND sy.is_current = 1 AND u.email = N'nurse.a@a.test'
+                        """)
+                .param(LocalDate.of(2026, 9, 12))
+                .update();
+
+        db.sql("""
+                        IF NOT EXISTS (
+                            SELECT 1 FROM dbo.health_screenings hs
+                            JOIN dbo.students st ON st.id = hs.student_id
+                            WHERE st.sis_id = N'A-1003' AND hs.screening_type = N'dental_koha'
+                        )
+                            INSERT INTO dbo.health_screenings (
+                                student_id, school_id, school_year_id, screening_type, screened_on,
+                                result, koha_treatment_class, provider_type, provider_name, recorded_by_user_id
+                            )
+                            SELECT st.id, st.school_id, sy.id, N'dental_koha', ?,
+                                   N'pass', N'class_1_none', N'dentist', N'Huron Valley Pediatric Dental', u.id
+                            FROM dbo.students st
+                            CROSS JOIN dbo.school_years sy
+                            CROSS JOIN dbo.users u
+                            WHERE st.sis_id = N'A-1003' AND sy.is_current = 1 AND u.email = N'nurse.a@a.test'
+                        """)
+                .param(LocalDate.of(2026, 9, 14))
+                .update();
+
+        // 1 active clinic visit checked in today (A-1002 at Alder Ridge High School).
+        db.sql("""
+                        IF NOT EXISTS (
+                            SELECT 1 FROM dbo.health_clinic_visits v
+                            JOIN dbo.students st ON st.id = v.student_id
+                            WHERE st.sis_id = N'A-1002' AND v.status = N'in_clinic'
+                        )
+                            INSERT INTO dbo.health_clinic_visits (
+                                student_id, school_id, visit_date, checked_in_at, status,
+                                chief_complaint_code, assessment_summary,
+                                temperature_f, pulse_bpm, spo2_pct, attendance_handoff_status, recorded_by_user_id
+                            )
+                            SELECT st.id, st.school_id, ?, ?, N'in_clinic',
+                                   N'headache', N'Mild frontal headache after Period 1; resting quietly in clinic with cool compress.',
+                                   ?, 78, 99, N'none', u.id
+                            FROM dbo.students st
+                            CROSS JOIN dbo.users u
+                            WHERE st.sis_id = N'A-1002' AND u.email = N'nurse.a@a.test'
+                        """)
+                .params(today, utc(now.minus(25, ChronoUnit.MINUTES)), new BigDecimal("98.40"))
+                .update();
+
+        // 1 completed clinic visit today (A-1003 at Cedar Creek Elementary).
+        db.sql("""
+                        IF NOT EXISTS (
+                            SELECT 1 FROM dbo.health_clinic_visits v
+                            JOIN dbo.students st ON st.id = v.student_id
+                            WHERE st.sis_id = N'A-1003' AND v.chief_complaint_code = N'minor_injury'
+                        )
+                            INSERT INTO dbo.health_clinic_visits (
+                                student_id, school_id, visit_date, checked_in_at, checked_out_at, status,
+                                chief_complaint_code, assessment_summary, action_taken,
+                                temperature_f, pulse_bpm, spo2_pct, attendance_handoff_status, recorded_by_user_id
+                            )
+                            SELECT st.id, st.school_id, ?, ?, ?, N'returned_to_class',
+                                   N'minor_injury',
+                                   N'Scraped left knee during morning recess; no swelling or bruising.',
+                                   N'Cleaned with sterile saline, applied adhesive bandage, offered water, returned to class.',
+                                   ?, 84, 99, N'none', u.id
+                            FROM dbo.students st
+                            CROSS JOIN dbo.users u
+                            WHERE st.sis_id = N'A-1003' AND u.email = N'nurse.a@a.test'
+                        """)
+                .params(today, utc(now.minus(90, ChronoUnit.MINUTES)), utc(now.minus(70, ChronoUnit.MINUTES)),
+                        new BigDecimal("98.20"))
+                .update();
+
+        // Active scheduled medication order + inventory lot + initial ledger txn + 1 MAR dose for A-1003.
+        db.sql("""
+                        IF NOT EXISTS (
+                            SELECT 1 FROM dbo.health_medication_orders mo
+                            JOIN dbo.students st ON st.id = mo.student_id
+                            WHERE st.sis_id = N'A-1003' AND mo.medication_name = N'Albuterol HFA 90 mcg Inhaler'
+                        )
+                            INSERT INTO dbo.health_medication_orders (
+                                student_id, school_id, school_year_id, medication_name, dosage_text, route,
+                                schedule_type, schedule_times_json, prn_indication,
+                                is_controlled, self_carry_authorized, emergency_override_allowed,
+                                status, rn_cosigned_by_user_id, rn_cosigned_at, prescriber_name,
+                                parent_consent_on, starts_on, expires_on, created_by_user_id
+                            )
+                            SELECT st.id, st.school_id, sy.id, N'Albuterol HFA 90 mcg Inhaler', N'2 puffs inhaled', N'inhaled',
+                                   N'scheduled', N'["11:30"]', N'Pre-PE prophylaxis or wheezing',
+                                   0, 0, 1,
+                                   N'active', u.id, ?, N'Dr. Hannah Kim',
+                                   ?, ?, ?, u.id
+                            FROM dbo.students st
+                            CROSS JOIN dbo.school_years sy
+                            CROSS JOIN dbo.users u
+                            WHERE st.sis_id = N'A-1003' AND sy.is_current = 1 AND u.email = N'nurse.a@a.test'
+                        """)
+                .params(utc(now.minus(20, ChronoUnit.DAYS)), YEAR_START, YEAR_START, LocalDate.of(2027, 6, 30))
+                .update();
+
+        db.sql("""
+                        IF NOT EXISTS (
+                            SELECT 1 FROM dbo.health_medication_inventory inv
+                            WHERE inv.lot_number = N'ALB-2026-C3'
+                        )
+                            INSERT INTO dbo.health_medication_inventory (
+                                school_id, student_id, medication_order_id, medication_name, is_controlled,
+                                lot_number, expires_on, storage_location, unit_label, quantity_on_hand, low_stock_threshold
+                            )
+                            SELECT st.school_id, st.id, mo.id, mo.medication_name, 0,
+                                   N'ALB-2026-C3', ?, N'Cedar Creek Clinic Cabinet A', N'inhaler', ?, ?
+                            FROM dbo.students st
+                            JOIN dbo.health_medication_orders mo
+                              ON mo.student_id = st.id AND mo.medication_name = N'Albuterol HFA 90 mcg Inhaler'
+                            WHERE st.sis_id = N'A-1003'
+                        """)
+                .params(LocalDate.of(2027, 8, 31), new BigDecimal("1.00"), new BigDecimal("1.00"))
+                .update();
+
+        // Append-only inventory transaction (THROW 51020 on UPDATE/DELETE): strictly IF NOT EXISTS.
+        db.sql("""
+                        IF NOT EXISTS (
+                            SELECT 1 FROM dbo.health_medication_inventory_txns t
+                            JOIN dbo.health_medication_inventory inv ON inv.id = t.inventory_id
+                            WHERE inv.lot_number = N'ALB-2026-C3' AND t.txn_type = N'received'
+                        )
+                            INSERT INTO dbo.health_medication_inventory_txns (
+                                inventory_id, txn_type, quantity_delta, balance_after, reason, actor_user_id, created_at
+                            )
+                            SELECT inv.id, N'received', ?, ?,
+                                   N'Initial parent supply intake verified by school nurse', u.id, ?
+                            FROM dbo.health_medication_inventory inv
+                            CROSS JOIN dbo.users u
+                            WHERE inv.lot_number = N'ALB-2026-C3' AND u.email = N'nurse.a@a.test'
+                        """)
+                .params(new BigDecimal("1.00"), new BigDecimal("1.00"), utc(now.minus(20, ChronoUnit.DAYS)))
+                .update();
+
+        // Append-only MAR administration row (THROW 51020 on UPDATE/DELETE): strictly IF NOT EXISTS.
+        db.sql("""
+                        IF NOT EXISTS (
+                            SELECT 1 FROM dbo.health_mar_administrations m
+                            JOIN dbo.health_medication_orders mo ON mo.id = m.medication_order_id
+                            WHERE mo.medication_name = N'Albuterol HFA 90 mcg Inhaler'
+                        )
+                            INSERT INTO dbo.health_mar_administrations (
+                                student_id, school_id, medication_order_id, inventory_id,
+                                scheduled_for, administered_at, outcome, dose_quantity, notes, administered_by_user_id
+                            )
+                            SELECT st.id, st.school_id, mo.id, inv.id,
+                                   ?, ?, N'given', ?,
+                                   N'2 puffs administered via spacer prior to physical education; tolerated well.', u.id
+                            FROM dbo.students st
+                            JOIN dbo.health_medication_orders mo
+                              ON mo.student_id = st.id AND mo.medication_name = N'Albuterol HFA 90 mcg Inhaler'
+                            JOIN dbo.health_medication_inventory inv ON inv.lot_number = N'ALB-2026-C3'
+                            CROSS JOIN dbo.users u
+                            WHERE st.sis_id = N'A-1003' AND u.email = N'nurse.a@a.test'
+                        """)
+                .params(utc(now.minus(60, ChronoUnit.MINUTES)), utc(now.minus(58, ChronoUnit.MINUTES)),
+                        new BigDecimal("2.00"))
+                .update();
+    }
+
+    // ---- 3. Front-Desk Visitors (V019) --------------------------------------------------------------
+
+    private static void seedVisitors(JdbcClient db, Instant now) {
+        // VIS-DEMO-001 (currently signed in) is already seeded in DevSeedRunner; add 2nd checked-out visitor today.
+        db.sql("""
+                        IF NOT EXISTS (SELECT 1 FROM dbo.visitor_entries WHERE badge_code = N'VIS-DEMO-002')
+                            INSERT INTO dbo.visitor_entries (
+                                school_id, badge_code, visitor_type, first_name, last_name,
+                                organization, destination, host_staff_name, screening_status,
+                                checked_in_at, checked_out_at, checked_in_by_user_id, checked_out_by_user_id, notes
+                            )
+                            SELECT sc.id, N'VIS-DEMO-002', N'contractor', N'Marcus', N'Vance',
+                                   N'Great Lakes Mechanical Services', N'North Wing Mechanical Room', N'Sam SchoolAdmin',
+                                   N'cleared', ?, ?, u.id, u.id, N'Routine HVAC filter inspection completed.'
+                            FROM dbo.schools sc
+                            CROSS JOIN dbo.users u
+                            WHERE sc.name = ? AND u.email = N'clerk.a@a.test'
+                        """)
+                .params(utc(now.minus(180, ChronoUnit.MINUTES)), utc(now.minus(45, ChronoUnit.MINUTES)), HIGH_SCHOOL)
+                .update();
+
+        // Active district watchlist entry.
+        db.sql("""
+                        IF NOT EXISTS (
+                            SELECT 1 FROM dbo.visitor_watchlist_entries
+                            WHERE first_name = N'Derek' AND last_name = N'Kowalski' AND alert_category = N'no_trespass'
+                        )
+                            INSERT INTO dbo.visitor_watchlist_entries (
+                                school_id, first_name, last_name, birth_date, alert_category,
+                                notes, effective_on, expires_on, active, created_by_user_id
+                            )
+                            SELECT NULL, N'Derek', N'Kowalski', ?, N'no_trespass',
+                                   N'District administrative no-trespass notice on file; contact building administration before granting entry.',
+                                   ?, ?, 1, u.id
+                            FROM dbo.users u
+                            WHERE u.email = N'admin@a.test'
+                        """)
+                .params(LocalDate.of(1982, 4, 11), YEAR_START, LocalDate.of(2027, 6, 30))
+                .update();
+    }
+
+    // ---- 4. K–5 Standards & K–12 Released Report Cards (V020) ---------------------------------------
+
+    private static void seedStandardsAndReportCards(DataSource ds, JdbcClient db, Instant now) {
+        // Elementary bell schedule, homeroom course & section for A-1003 (takes_attendance = 0 so Smart Home is unaffected).
+        db.sql("""
+                        IF NOT EXISTS (
+                            SELECT 1 FROM dbo.bell_schedules bs
+                            JOIN dbo.schools s ON s.id = bs.school_id
+                            JOIN dbo.school_years sy ON sy.id = bs.school_year_id
+                            WHERE s.name = ? AND sy.is_current = 1 AND bs.name = N'Elementary Bell'
+                        )
+                            INSERT INTO dbo.bell_schedules (school_id, school_year_id, name, schedule_kind, is_default, active)
+                            SELECT s.id, sy.id, N'Elementary Bell', N'regular', 1, 1
+                            FROM dbo.schools s
+                            CROSS JOIN dbo.school_years sy
+                            WHERE s.name = ? AND sy.is_current = 1
+                        """)
+                .params(ELEM_SCHOOL, ELEM_SCHOOL)
+                .update();
+
+        db.sql("""
+                        IF NOT EXISTS (
+                            SELECT 1 FROM dbo.bell_periods bp
+                            JOIN dbo.bell_schedules bs ON bs.id = bp.bell_schedule_id
+                            JOIN dbo.schools s ON s.id = bs.school_id
+                            WHERE s.name = ? AND bs.name = N'Elementary Bell' AND bp.code = N'HR'
+                        )
+                            INSERT INTO dbo.bell_periods (
+                                bell_schedule_id, period_number, code, name, starts_at, ends_at,
+                                instructional_minutes, is_attendance_period, sort_order
+                            )
+                            SELECT bs.id, 1, N'HR', N'Homeroom', CAST('08:30:00' AS TIME(0)), CAST('15:15:00' AS TIME(0)),
+                                   360, 0, 10
+                            FROM dbo.bell_schedules bs
+                            JOIN dbo.schools s ON s.id = bs.school_id
+                            JOIN dbo.school_years sy ON sy.id = bs.school_year_id
+                            WHERE s.name = ? AND bs.name = N'Elementary Bell' AND sy.is_current = 1
+                        """)
+                .params(ELEM_SCHOOL, ELEM_SCHOOL)
+                .update();
+
+        db.sql("""
+                        IF NOT EXISTS (SELECT 1 FROM dbo.courses WHERE course_code = N'HR5' AND school_id IS NULL)
+                            INSERT INTO dbo.courses (district_id, school_id, course_code, title)
+                            SELECT id, NULL, N'HR5', N'Grade 5 Homeroom'
+                            FROM dbo.districts WHERE slug = N'district-a'
+                        """)
+                .update();
+
+        db.sql("""
+                        IF NOT EXISTS (
+                            SELECT 1 FROM dbo.sections sec
+                            JOIN dbo.courses c ON c.id = sec.course_id
+                            JOIN dbo.school_years sy ON sy.id = sec.school_year_id
+                            WHERE sy.is_current = 1 AND c.course_code = N'HR5' AND sec.section_number = N'01'
+                        )
+                            INSERT INTO dbo.sections (
+                                school_year_id, school_id, host_school_id, course_id, section_number,
+                                bell_period_id, room, max_enrollment, takes_attendance, is_homeroom, active
+                            )
+                            SELECT sy.id, s.id, NULL, c.id, N'01', bp.id, N'105', 24, 0, 1, 1
+                            FROM dbo.school_years sy
+                            JOIN dbo.schools s ON s.name = ?
+                            JOIN dbo.courses c ON c.course_code = N'HR5' AND c.school_id IS NULL
+                            JOIN dbo.bell_schedules bs ON bs.school_id = s.id AND bs.school_year_id = sy.id AND bs.name = N'Elementary Bell'
+                            JOIN dbo.bell_periods bp ON bp.bell_schedule_id = bs.id AND bp.code = N'HR'
+                            WHERE sy.is_current = 1
+                        """)
+                .param(ELEM_SCHOOL)
+                .update();
+
+        db.sql("""
+                        IF NOT EXISTS (
+                            SELECT 1 FROM dbo.student_schedules ss
+                            JOIN dbo.students stu ON stu.id = ss.student_id
+                            JOIN dbo.sections sec ON sec.id = ss.section_id
+                            JOIN dbo.courses c ON c.id = sec.course_id
+                            WHERE stu.sis_id = N'A-1003' AND c.course_code = N'HR5' AND sec.section_number = N'01' AND ss.status = N'active'
+                        )
+                            INSERT INTO dbo.student_schedules (student_id, section_id, start_date, status)
+                            SELECT stu.id, sec.id, ?, N'active'
+                            FROM dbo.students stu
+                            JOIN dbo.sections sec ON sec.section_number = N'01'
+                            JOIN dbo.courses c ON c.id = sec.course_id AND c.course_code = N'HR5'
+                            JOIN dbo.school_years sy ON sy.id = sec.school_year_id AND sy.is_current = 1
+                            WHERE stu.sis_id = N'A-1003'
+                        """)
+                .param(YEAR_START)
+                .update();
+
+        // Grade 5 Standards Framework (grade_level = '5' per ck_std_frameworks_grade).
+        db.sql("""
+                        IF NOT EXISTS (
+                            SELECT 1 FROM dbo.standards_frameworks f
+                            JOIN dbo.school_years sy ON sy.id = f.school_year_id
+                            WHERE sy.is_current = 1 AND f.school_id IS NULL AND f.code = N'MI-G5-DEMO'
+                        )
+                            INSERT INTO dbo.standards_frameworks (
+                                school_id, school_year_id, code, name, grade_level,
+                                source_pack_code, rollup_method, decay_recent_weight_pct, active
+                            )
+                            SELECT NULL, sy.id, N'MI-G5-DEMO', N'Grade 5 Michigan Standards', N'5',
+                                   N'mi-k5-v1', N'decaying_average', ?, 1
+                            FROM dbo.school_years sy
+                            WHERE sy.is_current = 1
+                        """)
+                .param(new BigDecimal("65.00"))
+                .update();
+
+        Object[][] domains = {
+            {"ELA", "English Language Arts", "core", 10},
+            {"MATH", "Mathematics", "core", 20},
+            {"HABITS", "Learner & Work Habits", "learner_habits", 30}
+        };
+        for (Object[] d : domains) {
+            db.sql("""
+                            IF NOT EXISTS (
+                                SELECT 1 FROM dbo.standards_domains sd
+                                JOIN dbo.standards_frameworks f ON f.id = sd.framework_id
+                                WHERE f.code = N'MI-G5-DEMO' AND sd.code = ?
+                            )
+                                INSERT INTO dbo.standards_domains (framework_id, code, name_en, domain_kind, sort_order, active)
+                                SELECT f.id, ?, ?, ?, ?, 1
+                                FROM dbo.standards_frameworks f
+                                JOIN dbo.school_years sy ON sy.id = f.school_year_id AND sy.is_current = 1
+                                WHERE f.code = N'MI-G5-DEMO' AND f.school_id IS NULL
+                            """)
+                    .params(d[0], d[0], d[1], d[2], d[3])
+                    .update();
+
+            db.sql("""
+                            IF NOT EXISTS (
+                                SELECT 1 FROM dbo.course_standard_domains csd
+                                JOIN dbo.courses c ON c.id = csd.course_id
+                                JOIN dbo.standards_domains sd ON sd.id = csd.domain_id
+                                JOIN dbo.standards_frameworks f ON f.id = sd.framework_id
+                                WHERE c.course_code = N'HR5' AND f.code = N'MI-G5-DEMO' AND sd.code = ?
+                            )
+                                INSERT INTO dbo.course_standard_domains (course_id, domain_id, applies_to_grade_level, active)
+                                SELECT c.id, sd.id, N'5', 1
+                                FROM dbo.courses c
+                                JOIN dbo.standards_domains sd ON sd.code = ?
+                                JOIN dbo.standards_frameworks f ON f.id = sd.framework_id AND f.code = N'MI-G5-DEMO'
+                                WHERE c.course_code = N'HR5' AND c.school_id IS NULL
+                            """)
+                    .params(d[0], d[0])
+                    .update();
+        }
+
+        Object[][] standards = {
+            {"ELA", "ELA.5.RL1", "RL.5.1", "Quote accurately from a text when explaining what the text says explicitly", 10},
+            {"ELA", "ELA.5.W1", "W.5.1", "Write opinion pieces on topics or texts, supporting a point of view with reasons", 20},
+            {"MATH", "MATH.5.NBT", "5.NBT.B.7", "Add, subtract, multiply, and divide decimals to hundredths using models", 10},
+            {"MATH", "MATH.5.NF", "5.NF.A.1", "Add and subtract fractions with unlike denominators in word problems", 20},
+            {"HABITS", "HAB.5.COL", "", "Collaborates respectfully and contributes during small-group learning", 10},
+            {"HABITS", "HAB.5.PER", "", "Demonstrates persistence and uses feedback to revise work", 20}
+        };
+        for (Object[] st : standards) {
+            db.sql("""
+                            IF NOT EXISTS (
+                                SELECT 1 FROM dbo.reporting_standards rs
+                                JOIN dbo.standards_domains sd ON sd.id = rs.domain_id
+                                JOIN dbo.standards_frameworks f ON f.id = sd.framework_id
+                                WHERE f.code = N'MI-G5-DEMO' AND sd.code = ? AND rs.code = ?
+                            )
+                                INSERT INTO dbo.reporting_standards (domain_id, code, state_ref_code, label_en, sort_order, active)
+                                SELECT sd.id, ?, NULLIF(?, N''), ?, ?, 1
+                                FROM dbo.standards_domains sd
+                                JOIN dbo.standards_frameworks f ON f.id = sd.framework_id
+                                WHERE f.code = N'MI-G5-DEMO' AND sd.code = ?
+                            """)
+                    .params(st[0], st[1], st[1], st[2], st[3], st[4], st[0])
+                    .update();
+        }
+
+        // Published K-5 formative evidence items + scores for A-1003 in HR5-01 Q1.
+        Object[][] evidence = {
+            {"Unit 1 Decimal Place Value Check", LocalDate.of(2026, 10, 8), "MATH.5.NBT", "3", "3.00",
+                "Accurately modeled decimal products with area grids."},
+            {"Close Reading Response: Literary Themes", LocalDate.of(2026, 10, 15), "ELA.5.RL1", "4", "4.00",
+                "Cited two strong textual quotes with clear analysis."}
+        };
+        for (Object[] ev : evidence) {
+            db.sql("""
+                            IF NOT EXISTS (
+                                SELECT 1 FROM dbo.standards_evidence_items ei
+                                JOIN dbo.sections sec ON sec.id = ei.section_id
+                                JOIN dbo.courses c ON c.id = sec.course_id
+                                WHERE c.course_code = N'HR5' AND ei.title = ?
+                            )
+                                INSERT INTO dbo.standards_evidence_items (
+                                    section_id, grading_period_id, title, evidence_date,
+                                    published_to_portal, published_at, created_by_user_id, active
+                                )
+                                SELECT sec.id, gp.id, ?, ?, 1, ?, u.id, 1
+                                FROM dbo.sections sec
+                                JOIN dbo.courses c ON c.id = sec.course_id AND c.course_code = N'HR5'
+                                JOIN dbo.school_years sy ON sy.id = sec.school_year_id AND sy.is_current = 1
+                                JOIN dbo.grading_periods gp ON gp.school_year_id = sy.id AND gp.school_id IS NULL AND gp.code = N'Q1'
+                                CROSS JOIN dbo.users u
+                                WHERE sec.section_number = N'01' AND u.email = N'admin@a.test'
+                            """)
+                    .params(ev[0], ev[0], ev[1], utc(now.minus(3, ChronoUnit.DAYS)))
+                    .update();
+
+            db.sql("""
+                            IF NOT EXISTS (
+                                SELECT 1 FROM dbo.standards_evidence_standards es
+                                JOIN dbo.standards_evidence_items ei ON ei.id = es.evidence_item_id
+                                JOIN dbo.reporting_standards rs ON rs.id = es.reporting_standard_id
+                                WHERE ei.title = ? AND rs.code = ?
+                            )
+                                INSERT INTO dbo.standards_evidence_standards (evidence_item_id, reporting_standard_id)
+                                SELECT ei.id, rs.id
+                                FROM dbo.standards_evidence_items ei
+                                JOIN dbo.reporting_standards rs ON rs.code = ?
+                                JOIN dbo.standards_domains sd ON sd.id = rs.domain_id
+                                JOIN dbo.standards_frameworks f ON f.id = sd.framework_id AND f.code = N'MI-G5-DEMO'
+                                WHERE ei.title = ?
+                            """)
+                    .params(ev[0], ev[2], ev[2], ev[0])
+                    .update();
+
+            db.sql("""
+                            IF NOT EXISTS (
+                                SELECT 1 FROM dbo.standards_evidence_scores sc
+                                JOIN dbo.standards_evidence_items ei ON ei.id = sc.evidence_item_id
+                                JOIN dbo.reporting_standards rs ON rs.id = sc.reporting_standard_id
+                                JOIN dbo.students stu ON stu.id = sc.student_id
+                                WHERE ei.title = ? AND rs.code = ? AND stu.sis_id = N'A-1003'
+                            )
+                                INSERT INTO dbo.standards_evidence_scores (
+                                    evidence_item_id, reporting_standard_id, student_id,
+                                    proficiency_code, numeric_rank, status_code, note, recorded_by_user_id, recorded_at
+                                )
+                                SELECT ei.id, rs.id, stu.id, ?, ?, N'scored', ?, u.id, ?
+                                FROM dbo.standards_evidence_items ei
+                                JOIN dbo.reporting_standards rs ON rs.code = ?
+                                JOIN dbo.standards_domains sd ON sd.id = rs.domain_id
+                                JOIN dbo.standards_frameworks f ON f.id = sd.framework_id AND f.code = N'MI-G5-DEMO'
+                                JOIN dbo.students stu ON stu.sis_id = N'A-1003'
+                                CROSS JOIN dbo.users u
+                                WHERE ei.title = ? AND u.email = N'admin@a.test'
+                            """)
+                    .params(ev[0], ev[2], ev[3], new BigDecimal((String) ev[4]), ev[5],
+                            utc(now.minus(3, ChronoUnit.DAYS)), ev[2], ev[0])
+                    .update();
+        }
+
+        // Posted K-5 standards term marks for A-1003 in Q1.
+        String[][] marks = {
+            {"ELA.5.RL1", "4", "4.00"},
+            {"ELA.5.W1", "3", "3.00"},
+            {"MATH.5.NBT", "3", "3.00"},
+            {"MATH.5.NF", "2", "2.00"},
+            {"HAB.5.COL", "C", "3.00"},
+            {"HAB.5.PER", "C", "3.00"}
+        };
+        for (String[] m : marks) {
+            db.sql("""
+                            IF NOT EXISTS (
+                                SELECT 1 FROM dbo.standards_term_marks tm
+                                JOIN dbo.students stu ON stu.id = tm.student_id
+                                JOIN dbo.reporting_standards rs ON rs.id = tm.reporting_standard_id
+                                JOIN dbo.grading_periods gp ON gp.id = tm.grading_period_id
+                                WHERE stu.sis_id = N'A-1003' AND rs.code = ? AND gp.code = N'Q1'
+                            )
+                                INSERT INTO dbo.standards_term_marks (
+                                    student_id, section_id, grading_period_id, school_year_id, school_id,
+                                    reporting_standard_id, proficiency_code, numeric_rank, suggested_code,
+                                    is_override, accommodated_flag, status, posted_by_user_id, posted_at
+                                )
+                                SELECT stu.id, sec.id, gp.id, sy.id, stu.school_id,
+                                       rs.id, ?, ?, ?, 0, 0, N'posted', u.id, ?
+                                FROM dbo.students stu
+                                JOIN dbo.sections sec ON sec.section_number = N'01'
+                                JOIN dbo.courses c ON c.id = sec.course_id AND c.course_code = N'HR5'
+                                JOIN dbo.school_years sy ON sy.id = sec.school_year_id AND sy.is_current = 1
+                                JOIN dbo.grading_periods gp ON gp.school_year_id = sy.id AND gp.school_id IS NULL AND gp.code = N'Q1'
+                                JOIN dbo.reporting_standards rs ON rs.code = ?
+                                JOIN dbo.standards_domains sd ON sd.id = rs.domain_id
+                                JOIN dbo.standards_frameworks f ON f.id = sd.framework_id AND f.code = N'MI-G5-DEMO'
+                                CROSS JOIN dbo.users u
+                                WHERE stu.sis_id = N'A-1003' AND u.email = N'admin@a.test'
+                            """)
+                    .params(m[0], m[1], new BigDecimal(m[2]), m[1], utc(now.minus(2, ChronoUnit.DAYS)), m[0])
+                    .update();
+        }
+
+        // General homeroom narrative comment for A-1003 in Q1.
+        db.sql("""
+                        IF NOT EXISTS (
+                            SELECT 1 FROM dbo.standards_domain_comments sdc
+                            JOIN dbo.students stu ON stu.id = sdc.student_id
+                            JOIN dbo.grading_periods gp ON gp.id = sdc.grading_period_id
+                            WHERE stu.sis_id = N'A-1003' AND gp.code = N'Q1' AND sdc.domain_id IS NULL
+                        )
+                            INSERT INTO dbo.standards_domain_comments (
+                                student_id, section_id, grading_period_id, domain_id,
+                                snippet_ids_json, free_text_en, translations_json, updated_by_user_id
+                            )
+                            SELECT stu.id, sec.id, gp.id, NULL, N'[]',
+                                   N'Liam brings curiosity and steady effort to our Grade 5 classroom every day. He collaborates warmly with peers and is building strong confidence with unlike-denominator fractions.',
+                                   N'{}', u.id
+                            FROM dbo.students stu
+                            JOIN dbo.sections sec ON sec.section_number = N'01'
+                            JOIN dbo.courses c ON c.id = sec.course_id AND c.course_code = N'HR5'
+                            JOIN dbo.school_years sy ON sy.id = sec.school_year_id AND sy.is_current = 1
+                            JOIN dbo.grading_periods gp ON gp.school_year_id = sy.id AND gp.school_id IS NULL AND gp.code = N'Q1'
+                            CROSS JOIN dbo.users u
+                            WHERE stu.sis_id = N'A-1003' AND u.email = N'admin@a.test'
+                        """)
+                .update();
+
+        // Posted secondary term marks for A-1001 in Q1 so secondary report card run publishes cleanly for Maya.
+        Object[][] secondaryMarks = {
+            {"ALG2", "01", "93.200", "A", "4.000", "0.50", "0.50", "Consistent mastery of linear systems and function analysis."},
+            {"ENG11", "02", "90.500", "A-", "3.700", "0.50", "0.50", "Thoughtful textual analysis and clear argumentative writing."}
+        };
+        for (Object[] tm : secondaryMarks) {
+            db.sql("""
+                            IF NOT EXISTS (
+                                SELECT 1 FROM dbo.term_marks m
+                                JOIN dbo.students stu ON stu.id = m.student_id
+                                JOIN dbo.sections sec ON sec.id = m.section_id
+                                JOIN dbo.courses c ON c.id = sec.course_id
+                                JOIN dbo.grading_periods gp ON gp.id = m.grading_period_id
+                                WHERE stu.sis_id = N'A-1001' AND c.course_code = ? AND sec.section_number = ? AND gp.code = N'Q1'
+                            )
+                                INSERT INTO dbo.term_marks (
+                                    student_id, section_id, grading_period_id, school_year_id, school_id,
+                                    percentage, letter_grade, gpa_points, credits_attempted, credits_earned,
+                                    comment, status, posted_by_user_id, posted_at
+                                )
+                                SELECT stu.id, sec.id, gp.id, sy.id, stu.school_id,
+                                       ?, ?, ?, ?, ?,
+                                       ?, N'posted', u.id, ?
+                                FROM dbo.students stu
+                                JOIN dbo.sections sec ON sec.section_number = ?
+                                JOIN dbo.courses c ON c.id = sec.course_id AND c.course_code = ?
+                                JOIN dbo.school_years sy ON sy.id = sec.school_year_id AND sy.is_current = 1
+                                JOIN dbo.grading_periods gp ON gp.school_year_id = sy.id AND gp.school_id IS NULL AND gp.code = N'Q1'
+                                CROSS JOIN dbo.users u
+                                WHERE stu.sis_id = N'A-1001' AND u.email = N'teacher.a@a.test'
+                            """)
+                    .params(tm[0], tm[1],
+                            new BigDecimal((String) tm[2]), tm[3], new BigDecimal((String) tm[4]),
+                            new BigDecimal((String) tm[5]), new BigDecimal((String) tm[6]),
+                            tm[7], utc(now.minus(2, ChronoUnit.DAYS)), tm[1], tm[0])
+                    .update();
+        }
+
+        // Publish & release Q1 report card runs for both Alder Ridge HS (A-1001) and Cedar Creek Elementary (A-1003).
+        Long adminId = userId(db, "admin@a.test");
+        Long q1Id = db.sql("""
+                        SELECT TOP (1) gp.id FROM dbo.grading_periods gp
+                        JOIN dbo.school_years sy ON sy.id = gp.school_year_id
+                        WHERE sy.is_current = 1 AND gp.school_id IS NULL AND gp.code = N'Q1'
+                        """).query(Long.class).optional().orElse(null);
+        Long hsId = schoolId(db, HIGH_SCHOOL);
+        Long elemId = schoolId(db, ELEM_SCHOOL);
+        if (adminId != null && q1Id != null) {
+            ReportCardPublishingService publisher =
+                    new ReportCardPublishingService(new ReportCardAccessService(), Clock.systemUTC());
+            LocalDateTime releaseAt = utc(now.minus(1, ChronoUnit.HOURS));
+            if (hsId != null) {
+                Integer existsHs = db.sql("""
+                                SELECT COUNT(*) FROM dbo.report_card_runs
+                                WHERE school_id = ? AND grading_period_id = ? AND status = N'published'
+                                """).params(hsId, q1Id).query(Integer.class).single();
+                if (existsHs == 0) {
+                    publisher.publish(ds, adminId, new PublishRequest(
+                            hsId, q1Id, "report_card", "Q1 2026-27 Secondary Report Cards", releaseAt));
+                }
+            }
+            if (elemId != null) {
+                seedK5ReleasedReportCard(db, publisher, adminId, elemId, q1Id, releaseAt, now);
+            }
+        }
+    }
+
+    private static void seedK5ReleasedReportCard(
+            JdbcClient db,
+            ReportCardPublishingService publisher,
+            long adminId,
+            long elemSchoolId,
+            long q1Id,
+            LocalDateTime releaseAt,
+            Instant now) {
+        Long runId = db.sql("""
+                        SELECT TOP (1) id FROM dbo.report_card_runs
+                        WHERE school_id = ? AND grading_period_id = ? AND run_label = N'Q1 2026-27 K-5 Standards Report Cards'
+                        """)
+                .params(elemSchoolId, q1Id)
+                .query(Long.class)
+                .optional()
+                .orElse(null);
+        if (runId == null) {
+            db.sql("""
+                            INSERT INTO dbo.report_card_runs (
+                                school_id, school_year_id, grading_period_id, run_kind, run_label,
+                                status, portal_release_at, student_count, published_by_user_id, published_at
+                            )
+                            SELECT ?, sy.id, ?, N'report_card', N'Q1 2026-27 K-5 Standards Report Cards',
+                                   N'published', ?, 1, ?, ?
+                            FROM dbo.school_years sy WHERE sy.is_current = 1
+                            """)
+                    .params(elemSchoolId, q1Id, releaseAt, adminId, utc(now.minus(2, ChronoUnit.HOURS)))
+                    .update();
+            runId = db.sql("""
+                            SELECT TOP (1) id FROM dbo.report_card_runs
+                            WHERE school_id = ? AND grading_period_id = ? AND run_label = N'Q1 2026-27 K-5 Standards Report Cards'
+                            ORDER BY id DESC
+                            """)
+                    .params(elemSchoolId, q1Id)
+                    .query(Long.class)
+                    .single();
+        }
+        Long studentId = db.sql("SELECT id FROM dbo.students WHERE sis_id = N'A-1003'")
+                .query(Long.class)
+                .optional()
+                .orElse(null);
+        if (studentId == null) {
+            return;
+        }
+        Integer snapExists = db.sql("""
+                        SELECT COUNT(*) FROM dbo.report_card_snapshots
+                        WHERE student_id = ? AND grading_period_id = ? AND card_kind = N'k5_standards'
+                        """)
+                .params(studentId, q1Id)
+                .query(Integer.class)
+                .single();
+        if (snapExists > 0) {
+            return;
+        }
+
+        LocalDate issuedDate = LocalDate.now(ZoneOffset.UTC);
+        String payloadJson = """
+                {
+                  "schemaVersion": 1,
+                  "cardKind": "k5_standards",
+                  "version": 1,
+                  "revised": false,
+                  "amendmentReason": "",
+                  "issuedDate": "%s",
+                  "district": "District A",
+                  "school": "Cedar Creek Elementary",
+                  "schoolYear": "2026-27",
+                  "period": {"id": %d, "code": "Q1", "name": "Q1 (Semester 1)"},
+                  "periodColumns": ["Q1"],
+                  "student": {"name": "Liam Brooks", "sisId": "A-1003", "grade": "05"},
+                  "homeroomTeacher": "Cedar Creek Grade 5 Team",
+                  "schoolMessage": {"en": "Thank you for partnering with Cedar Creek Elementary this quarter."},
+                  "generalComment": {"en": "Liam brings curiosity and steady effort to our Grade 5 classroom every day. He collaborates warmly with peers and is building strong confidence with unlike-denominator fractions."},
+                  "hasAccommodated": false,
+                  "language": "en",
+                  "domains": [
+                    {
+                      "code": "ELA",
+                      "kind": "core",
+                      "names": {"en": "English Language Arts"},
+                      "teacher": "Cedar Creek Grade 5 Team",
+                      "comment": {},
+                      "standards": [
+                        {"code": "ELA.5.RL1", "labels": {"en": "Quote accurately from a text when explaining what the text says explicitly"}, "marks": {"Q1": "4"}, "accommodated": {"Q1": false}},
+                        {"code": "ELA.5.W1", "labels": {"en": "Write opinion pieces on topics or texts, supporting a point of view with reasons"}, "marks": {"Q1": "3"}, "accommodated": {"Q1": false}}
+                      ]
+                    },
+                    {
+                      "code": "MATH",
+                      "kind": "core",
+                      "names": {"en": "Mathematics"},
+                      "teacher": "Cedar Creek Grade 5 Team",
+                      "comment": {},
+                      "standards": [
+                        {"code": "MATH.5.NBT", "labels": {"en": "Add, subtract, multiply, and divide decimals to hundredths using models"}, "marks": {"Q1": "3"}, "accommodated": {"Q1": false}},
+                        {"code": "MATH.5.NF", "labels": {"en": "Add and subtract fractions with unlike denominators in word problems"}, "marks": {"Q1": "2"}, "accommodated": {"Q1": false}}
+                      ]
+                    },
+                    {
+                      "code": "HABITS",
+                      "kind": "learner_habits",
+                      "names": {"en": "Learner & Work Habits"},
+                      "teacher": "Cedar Creek Grade 5 Team",
+                      "comment": {},
+                      "standards": [
+                        {"code": "HAB.5.COL", "labels": {"en": "Collaborates respectfully and contributes during small-group learning"}, "marks": {"Q1": "C"}, "accommodated": {"Q1": false}},
+                        {"code": "HAB.5.PER", "labels": {"en": "Demonstrates persistence and uses feedback to revise work"}, "marks": {"Q1": "C"}, "accommodated": {"Q1": false}}
+                      ]
+                    }
+                  ]
+                }
+                """.formatted(issuedDate, q1Id);
+        // Trigger ReportCardPublishingService's native Liberation Sans PDF renderer (non-matching lang forces render).
+        SnapshotRow syntheticRow = new SnapshotRow(
+                0L, runId, studentId, "A-1003", "Liam", "Brooks", "05", "k5_standards",
+                1, true, "ar", "html_print", issuedDate, 1, false, elemSchoolId);
+        byte[] pdfBytes = publisher.pdfBytes(new SnapshotDoc(syntheticRow, payloadJson, new byte[0]), "en");
+        String pdfSha = sha256BytesHex(pdfBytes);
+
+        db.sql("""
+                        INSERT INTO dbo.report_card_snapshots (
+                            run_id, student_id, school_id, school_year_id, grading_period_id,
+                            card_kind, version_number, language_code, render_format, issued_date,
+                            snapshot_payload_json, pdf_bytes, pdf_sha256, page_count, published_by_user_id
+                        )
+                        SELECT ?, ?, ?, sy.id, ?,
+                               N'k5_standards', 1, N'en', N'pdf', ?,
+                               ?, ?, ?, 1, ?
+                        FROM dbo.school_years sy WHERE sy.is_current = 1
+                        """)
+                .params(runId, studentId, elemSchoolId, q1Id, issuedDate, payloadJson, pdfBytes, pdfSha, adminId)
+                .update();
+    }
+
+    // ---- 5. Transportation & Daily Dismissal (V022) -------------------------------------------------
+
+    private static void seedTransportationAndDismissal(JdbcClient db, LocalDate today, Instant now) {
+        // Add Stop S-2 on R-14 AM, plus matching R-14 PM route, stops, and driver assignment.
+        db.sql("""
+                        IF NOT EXISTS (
+                            SELECT 1 FROM dbo.transport_stops s
+                            JOIN dbo.transport_routes r ON r.id = s.route_id
+                            WHERE r.route_code = N'R-14' AND r.leg_type = N'am' AND s.stop_code = N'S-2'
+                        )
+                            INSERT INTO dbo.transport_stops (route_id, stop_code, stop_sequence, description, street_address, scheduled_time, active)
+                            SELECT r.id, N'S-2', 2, N'Maple St & River Rd', N'815 Maple St', CAST('07:49:00' AS TIME(0)), 1
+                            FROM dbo.transport_routes r
+                            WHERE r.route_code = N'R-14' AND r.leg_type = N'am'
+                        """)
+                .update();
+
+        db.sql("""
+                        IF NOT EXISTS (SELECT 1 FROM dbo.transport_routes WHERE route_code = N'R-14' AND leg_type = N'pm')
+                            INSERT INTO dbo.transport_routes (
+                                school_year_id, school_id, route_code, route_name, bus_number,
+                                leg_type, vehicle_category, capacity, driver_user_id, driver_display_name, active
+                            )
+                            SELECT sy.id, sc.id, N'R-14', N'Cedar Creek North PM Run', N'14',
+                                   N'pm', N'regular_vocational', 48, u.id, u.display_name, 1
+                            FROM dbo.school_years sy
+                            CROSS JOIN dbo.schools sc
+                            CROSS JOIN dbo.users u
+                            WHERE sy.is_current = 1 AND sc.name = ? AND u.email = N'driver@a.test'
+                        """)
+                .param(ELEM_SCHOOL)
+                .update();
+
+        Object[][] pmStops = {
+            {"S-1", 1, "Oak Ave & 4th St", "402 Oak Ave", "15:25:00"},
+            {"S-2", 2, "Maple St & River Rd", "815 Maple St", "15:33:00"}
+        };
+        for (Object[] st : pmStops) {
+            db.sql("""
+                            IF NOT EXISTS (
+                                SELECT 1 FROM dbo.transport_stops s
+                                JOIN dbo.transport_routes r ON r.id = s.route_id
+                                WHERE r.route_code = N'R-14' AND r.leg_type = N'pm' AND s.stop_code = ?
+                            )
+                                INSERT INTO dbo.transport_stops (route_id, stop_code, stop_sequence, description, street_address, scheduled_time, active)
+                                SELECT r.id, ?, ?, ?, ?, CAST(? AS TIME(0)), 1
+                                FROM dbo.transport_routes r
+                                WHERE r.route_code = N'R-14' AND r.leg_type = N'pm'
+                            """)
+                    .params(st[0], st[0], st[1], st[2], st[3], st[4])
+                    .update();
+        }
+
+        db.sql("""
+                        IF NOT EXISTS (
+                            SELECT 1 FROM dbo.transport_route_staff rs
+                            JOIN dbo.transport_routes r ON r.id = rs.route_id
+                            JOIN dbo.users u ON u.id = rs.user_id
+                            WHERE r.route_code = N'R-14' AND r.leg_type = N'pm' AND u.email = N'driver@a.test'
+                        )
+                            INSERT INTO dbo.transport_route_staff (route_id, user_id, staff_role, starts_on, active)
+                            SELECT r.id, u.id, N'driver', ?, 1
+                            FROM dbo.transport_routes r
+                            CROSS JOIN dbo.users u
+                            WHERE r.route_code = N'R-14' AND r.leg_type = N'pm' AND u.email = N'driver@a.test'
+                        """)
+                .param(YEAR_START)
+                .update();
+
+        // Operational student transport profiles for A-1003 and A-1002.
+        db.sql("""
+                        IF NOT EXISTS (
+                            SELECT 1 FROM dbo.student_transport_profiles p
+                            JOIN dbo.students st ON st.id = p.student_id
+                            JOIN dbo.school_years sy ON sy.id = p.school_year_id
+                            WHERE st.sis_id = N'A-1003' AND sy.is_current = 1
+                        )
+                            INSERT INTO dbo.student_transport_profiles (
+                                student_id, school_year_id, eligibility_status, default_am_mode, default_pm_mode,
+                                carline_tag_code, hand_to_hand_required
+                            )
+                            SELECT st.id, sy.id, N'eligible', N'bus', N'bus', N'CC-104', 1
+                            FROM dbo.students st
+                            CROSS JOIN dbo.school_years sy
+                            WHERE st.sis_id = N'A-1003' AND sy.is_current = 1
+                        """)
+                .update();
+
+        db.sql("""
+                        IF NOT EXISTS (
+                            SELECT 1 FROM dbo.student_transport_profiles p
+                            JOIN dbo.students st ON st.id = p.student_id
+                            JOIN dbo.school_years sy ON sy.id = p.school_year_id
+                            WHERE st.sis_id = N'A-1002' AND sy.is_current = 1
+                        )
+                            INSERT INTO dbo.student_transport_profiles (
+                                student_id, school_year_id, eligibility_status, default_am_mode, default_pm_mode
+                            )
+                            SELECT st.id, sy.id, N'eligible', N'bus', N'bus'
+                            FROM dbo.students st
+                            CROSS JOIN dbo.school_years sy
+                            WHERE st.sis_id = N'A-1002' AND sy.is_current = 1
+                        """)
+                .update();
+
+        // Assign A-1003 to R-14 PM (S-1) and A-1002 (severe peanut allergy) to R-14 AM/PM (S-2).
+        String[][] assignments = {
+            {"A-1003", "pm", "S-1"},
+            {"A-1002", "am", "S-2"},
+            {"A-1002", "pm", "S-2"}
+        };
+        for (String[] a : assignments) {
+            db.sql("""
+                            IF NOT EXISTS (
+                                SELECT 1 FROM dbo.student_transport_assignments sta
+                                JOIN dbo.students st ON st.id = sta.student_id
+                                JOIN dbo.transport_routes r ON r.id = sta.route_id
+                                WHERE st.sis_id = ? AND r.route_code = N'R-14' AND sta.leg_type = ? AND sta.active = 1
+                            )
+                                INSERT INTO dbo.student_transport_assignments (
+                                    student_id, school_year_id, leg_type, route_id, stop_id, days_mask, effective_from, source, active
+                                )
+                                SELECT st.id, sy.id, ?, r.id, s.id, 31, ?, N'manual', 1
+                                FROM dbo.students st
+                                CROSS JOIN dbo.school_years sy
+                                JOIN dbo.transport_routes r ON r.school_year_id = sy.id AND r.route_code = N'R-14' AND r.leg_type = ?
+                                LEFT JOIN dbo.transport_stops s ON s.route_id = r.id AND s.stop_code = ?
+                                WHERE st.sis_id = ? AND sy.is_current = 1
+                            """)
+                    .params(a[0], a[1], a[1], YEAR_START, a[1], a[2], a[0])
+                    .update();
+        }
+
+        // 2 today's daily dismissal exceptions (1 pending parent pickup for A-1003, 1 approved bus pass for A-1002).
+        db.sql("""
+                        IF NOT EXISTS (
+                            SELECT 1 FROM dbo.transport_daily_dismissal_exceptions e
+                            JOIN dbo.students st ON st.id = e.student_id
+                            WHERE st.sis_id = N'A-1003' AND e.reason_note LIKE N'Pediatric dentist appointment%'
+                        )
+                            INSERT INTO dbo.transport_daily_dismissal_exceptions (
+                                school_id, student_id, exception_date, target_mode,
+                                pickup_guardian_id, pickup_person_name, source, status,
+                                submitted_by_user_id, submitted_at, reason_note
+                            )
+                            SELECT st.school_id, st.id, ?, N'parent_pickup',
+                                   g.id, N'Elena Hernandez', N'portal', N'pending',
+                                   u.id, ?, N'Pediatric dentist appointment at 3:45 PM; parent will pick up at main doors.'
+                            FROM dbo.students st
+                            JOIN dbo.users u ON u.email = N'parent.a@a.test'
+                            LEFT JOIN dbo.guardians g ON g.user_id = u.id
+                            WHERE st.sis_id = N'A-1003'
+                        """)
+                .params(today, utc(now.minus(90, ChronoUnit.MINUTES)))
+                .update();
+
+        db.sql("""
+                        IF NOT EXISTS (
+                            SELECT 1 FROM dbo.transport_daily_dismissal_exceptions
+                            WHERE bus_pass_code = N'BP-DEMO-1002'
+                        )
+                            INSERT INTO dbo.transport_daily_dismissal_exceptions (
+                                school_id, student_id, exception_date, target_mode,
+                                route_id, stop_id, bus_pass_code, source, status,
+                                submitted_by_user_id, submitted_at, reviewed_by_user_id, reviewed_at, reason_note
+                            )
+                            SELECT st.school_id, st.id, ?, N'bus',
+                                   r.id, s.id, N'BP-DEMO-1002', N'staff', N'approved',
+                                   u.id, ?, u.id, ?,
+                                   N'Approved single-day bus pass to alternate family stop on Route R-14.'
+                            FROM dbo.students st
+                            JOIN dbo.transport_routes r ON r.route_code = N'R-14' AND r.leg_type = N'pm'
+                            LEFT JOIN dbo.transport_stops s ON s.route_id = r.id AND s.stop_code = N'S-2'
+                            CROSS JOIN dbo.users u
+                            WHERE st.sis_id = N'A-1002' AND u.email = N'clerk.a@a.test'
+                        """)
+                .params(today, utc(now.minus(120, ChronoUnit.MINUTES)), utc(now.minus(115, ChronoUnit.MINUTES)))
+                .update();
+    }
+
+    // ---- 6. Substitute Console (V024) ---------------------------------------------------------------
+
+    private static void seedSubstitutes(JdbcClient db, LocalDate today, Instant now) {
+        // Ensure DEMO-SUB-001 (covered by guest Day Pass) is linked to ALG2-01 and has an active Day Pass row.
+        db.sql("""
+                        IF NOT EXISTS (
+                            SELECT 1 FROM dbo.substitute_assignment_sections sas
+                            JOIN dbo.substitute_assignments sa ON sa.id = sas.assignment_id
+                            JOIN dbo.sections sec ON sec.id = sas.section_id
+                            JOIN dbo.courses c ON c.id = sec.course_id
+                            WHERE sa.external_job_id = N'DEMO-SUB-001' AND c.course_code = N'ALG2'
+                        )
+                            INSERT INTO dbo.substitute_assignment_sections (assignment_id, section_id)
+                            SELECT sa.id, sec.id
+                            FROM dbo.substitute_assignments sa
+                            JOIN dbo.sections sec ON sec.section_number = N'01'
+                            JOIN dbo.courses c ON c.id = sec.course_id AND c.course_code = N'ALG2'
+                            JOIN dbo.school_years sy ON sy.id = sec.school_year_id AND sy.is_current = 1
+                            WHERE sa.external_job_id = N'DEMO-SUB-001'
+                        """)
+                .update();
+
+        byte[] codeHash = sha512("demo-sub-pass-code-001");
+        byte[] qrHash = sha512("demo-sub-pass-qr-001");
+        db.sql("""
+                        IF NOT EXISTS (
+                            SELECT 1 FROM dbo.substitute_day_passes dp
+                            JOIN dbo.substitute_assignments sa ON sa.id = dp.assignment_id
+                            WHERE sa.external_job_id = N'DEMO-SUB-001'
+                        )
+                            INSERT INTO dbo.substitute_day_passes (
+                                assignment_id, school_id, code_prefix, code_hash, qr_token_hash,
+                                issued_by_user_id, issued_at, expires_at
+                            )
+                            SELECT sa.id, sa.school_id, N'DM01', ?, ?, u.id, ?, ?
+                            FROM dbo.substitute_assignments sa
+                            CROSS JOIN dbo.users u
+                            WHERE sa.external_job_id = N'DEMO-SUB-001' AND u.email = N'clerk.a@a.test'
+                        """)
+                .params(codeHash, qrHash, utc(now.minus(60, ChronoUnit.MINUTES)), utc(now.plus(12, ChronoUnit.HOURS)))
+                .update();
+
+        // 2nd teacher absence today: uncovered (unfilled) Period 2 English 11 at Alder Ridge High School.
+        db.sql("""
+                        IF NOT EXISTS (SELECT 1 FROM dbo.substitute_assignments WHERE external_job_id = N'DEMO-SUB-002')
+                            INSERT INTO dbo.substitute_assignments (
+                                school_id, school_year_id, absent_teacher_user_id, coverage_tier, coverage_span,
+                                starts_on, ends_on, external_vendor, external_job_id, status, desk_notes, created_by_user_id
+                            )
+                            SELECT sc.id, sy.id, t.id, N'unfilled', N'period_split',
+                                   ?, ?, N'edustaff', N'DEMO-SUB-002', N'active',
+                                   N'Period 2 English 11 uncovered; needs internal prep or walk-in guest teacher.', c.id
+                            FROM dbo.schools sc
+                            CROSS JOIN dbo.school_years sy
+                            CROSS JOIN dbo.users t
+                            CROSS JOIN dbo.users c
+                            WHERE sc.name = ? AND sy.is_current = 1
+                              AND t.email = N'teacher.a@a.test' AND c.email = N'clerk.a@a.test'
+                        """)
+                .params(today, today, HIGH_SCHOOL)
+                .update();
+
+        db.sql("""
+                        IF NOT EXISTS (
+                            SELECT 1 FROM dbo.substitute_assignment_sections sas
+                            JOIN dbo.substitute_assignments sa ON sa.id = sas.assignment_id
+                            JOIN dbo.sections sec ON sec.id = sas.section_id
+                            JOIN dbo.courses c ON c.id = sec.course_id
+                            WHERE sa.external_job_id = N'DEMO-SUB-002' AND c.course_code = N'ENG11'
+                        )
+                            INSERT INTO dbo.substitute_assignment_sections (assignment_id, section_id)
+                            SELECT sa.id, sec.id
+                            FROM dbo.substitute_assignments sa
+                            JOIN dbo.sections sec ON sec.section_number = N'02'
+                            JOIN dbo.courses c ON c.id = sec.course_id AND c.course_code = N'ENG11'
+                            JOIN dbo.school_years sy ON sy.id = sec.school_year_id AND sy.is_current = 1
+                            WHERE sa.external_job_id = N'DEMO-SUB-002'
+                        """)
+                .update();
+    }
+
+    // ---- 7. Cafeteria POS & Child Nutrition (V026) --------------------------------------------------
+
+    private static void seedCafeteria(JdbcClient db, LocalDate today, Instant now) {
+        // Ensure cafeteria school settings exist (with classroom lunch counts enabled at Cedar Creek Elementary).
+        db.sql("""
+                        IF NOT EXISTS (
+                            SELECT 1 FROM dbo.cafeteria_school_settings cs
+                            JOIN dbo.schools sc ON sc.id = cs.school_id
+                            WHERE sc.name = ?
+                        )
+                            INSERT INTO dbo.cafeteria_school_settings (school_id, meal_program_mode, classroom_lunch_count_enabled)
+                            SELECT sc.id, N'standard_nslp', 1 FROM dbo.schools sc WHERE sc.name = ?
+                        """)
+                .params(ELEM_SCHOOL, ELEM_SCHOOL)
+                .update();
+
+        db.sql("""
+                        IF NOT EXISTS (
+                            SELECT 1 FROM dbo.cafeteria_school_settings cs
+                            JOIN dbo.schools sc ON sc.id = cs.school_id
+                            WHERE sc.name = ?
+                        )
+                            INSERT INTO dbo.cafeteria_school_settings (school_id, meal_program_mode, classroom_lunch_count_enabled)
+                            SELECT sc.id, N'standard_nslp', 0 FROM dbo.schools sc WHERE sc.name = ?
+                        """)
+                .params(HIGH_SCHOOL, HIGH_SCHOOL)
+                .update();
+
+        // 6 realistic POS menu items (district-wide).
+        Object[][] menuItems = {
+            {"LUNCH-HOT", "Hot Reimbursable Lunch", "reimbursable_lunch", 1, "lunch", 350, 40, 0, 525, "[\"milk\",\"wheat\"]", 10},
+            {"LUNCH-PBJ", "Peanut Butter & Jelly Lunch Box", "reimbursable_lunch", 1, "lunch", 350, 40, 0, 525, "[\"peanut\",\"wheat\"]", 20},
+            {"BKFST-STD", "Reimbursable Breakfast", "reimbursable_breakfast", 1, "breakfast", 200, 30, 0, 325, "[\"milk\",\"wheat\"]", 30},
+            {"ALA-MILK", "1% Low-Fat Milk", "alacarte_milk", 0, "any", 75, 75, 75, 100, "[\"milk\"]", 40},
+            {"ALA-CHIPS", "Baked Whole-Grain Chips", "alacarte_snack", 0, "lunch", 125, 125, 125, 150, "[]", 50},
+            {"ALA-WATER", "Bottled Spring Water", "alacarte_beverage", 0, "any", 100, 100, 100, 125, "[]", 60}
+        };
+        for (Object[] item : menuItems) {
+            db.sql("""
+                            IF NOT EXISTS (SELECT 1 FROM dbo.cafeteria_menu_items WHERE school_id IS NULL AND item_code = ?)
+                                INSERT INTO dbo.cafeteria_menu_items (
+                                    school_id, item_code, display_name, category, is_reimbursable, meal_period,
+                                    paid_price_cents, reduced_price_cents, free_price_cents, adult_price_cents,
+                                    allergen_tags_json, sort_order, active
+                                ) VALUES (NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
+                            """)
+                    .params(item[0], item[0], item[1], item[2], item[3], item[4],
+                            item[5], item[6], item[7], item[8], item[9], item[10])
+                    .update();
+        }
+
+        // Daily menu cycles for Cedar Creek Elementary today (for Classroom Lunch Counts).
+        Object[][] cycles = {
+            {"LUNCH-HOT", "Hot Entree: Baked Penne & Salad", "A", 10},
+            {"LUNCH-PBJ", "Cold Box: Peanut Butter & Jelly", "B", 20}
+        };
+        for (Object[] cy : cycles) {
+            db.sql("""
+                            IF NOT EXISTS (
+                                SELECT 1 FROM dbo.cafeteria_menu_cycles mc
+                                JOIN dbo.schools sc ON sc.id = mc.school_id
+                                WHERE sc.name = ? AND mc.service_date = ? AND mc.short_code = ?
+                            )
+                                INSERT INTO dbo.cafeteria_menu_cycles (
+                                    school_id, service_date, meal_period, menu_item_id,
+                                    option_label, short_code, available_for_classroom_count, sort_order, active
+                                )
+                                SELECT sc.id, ?, N'lunch', mi.id, ?, ?, 1, ?, 1
+                                FROM dbo.schools sc
+                                JOIN dbo.cafeteria_menu_items mi ON mi.school_id IS NULL AND mi.item_code = ?
+                                WHERE sc.name = ?
+                            """)
+                    .params(ELEM_SCHOOL, today, cy[2], today, cy[1], cy[2], cy[3], cy[0], ELEM_SCHOOL)
+                    .update();
+        }
+
+        // Funded student meal accounts + append-only opening deposit ledger rows (THROW 51020).
+        Object[][] accounts = {
+            {"A-1001", 2500L, "25.00", "CAF-A1001", "DEMO-CAF-DEP-1001", "Family portal opening meal deposit"},
+            {"A-1002", 1250L, "12.50", "CAF-A1002", "DEMO-CAF-DEP-1002", "Front-desk check meal deposit"},
+            {"A-1003", 325L, "3.25", "CAF-A1003", "DEMO-CAF-DEP-1003", "Opening meal balance (low-balance alert demo)"}
+        };
+        for (Object[] acct : accounts) {
+            db.sql("""
+                            IF NOT EXISTS (
+                                SELECT 1 FROM dbo.cafeteria_accounts a
+                                JOIN dbo.students st ON st.id = a.student_id
+                                WHERE st.sis_id = ?
+                            )
+                                INSERT INTO dbo.cafeteria_accounts (
+                                    account_type, student_id, school_id, display_label,
+                                    balance_cents, balance_dollars, barcode_token, status
+                                )
+                                SELECT N'student', st.id, st.school_id, st.first_name + N' ' + st.last_name,
+                                       ?, ?, ?, N'active'
+                                FROM dbo.students st
+                                WHERE st.sis_id = ?
+                            """)
+                    .params(acct[0], acct[1], new BigDecimal((String) acct[2]), acct[3], acct[0])
+                    .update();
+
+            db.sql("""
+                            IF NOT EXISTS (SELECT 1 FROM dbo.cafeteria_ledger_transactions WHERE external_ref = ?)
+                                INSERT INTO dbo.cafeteria_ledger_transactions (
+                                    account_id, entry_type, amount_cents, amount_dollars,
+                                    balance_after_cents, balance_after_dollars, external_ref, memo,
+                                    created_by_user_id, created_at
+                                )
+                                SELECT a.id, N'deposit_online', ?, ?, ?, ?, ?, ?, u.id, ?
+                                FROM dbo.cafeteria_accounts a
+                                JOIN dbo.students st ON st.id = a.student_id
+                                CROSS JOIN dbo.users u
+                                WHERE st.sis_id = ? AND u.email = N'cafeteria@a.test'
+                            """)
+                    .params(acct[4], acct[1], new BigDecimal((String) acct[2]),
+                            acct[1], new BigDecimal((String) acct[2]),
+                            acct[4], acct[5], utc(now.minus(5, ChronoUnit.DAYS)), acct[0])
+                    .update();
+        }
+    }
+
+    // ---- 8. Fees, Fines & Athletics (V028) ----------------------------------------------------------
+
+    private static void seedFeesAndAthletics(JdbcClient db, LocalDate today, Instant now) {
+        // 3 catalog items (Fund 11 General & Fund 29 Student Activity; never Fund 25).
+        Object[][] catalog = {
+            {"AP-EXAM", "AP Exam Registration Fee", "ap_ib_exam", "98.00", "11", "1130", "0181",
+                "11-0181-1130-000-0000-00000", "Voluntary College Board AP exam fee passed through at cost."},
+            {"ATH-FALL", "Fall Athletics Pay-to-Participate", "athletics", "125.00", "29", "0293", "0171",
+                "29-0171-0293-000-0000-00000", "Extracurricular athletics participation fee subject to household cap."},
+            {"TECH-ADP", "1:1 Device Accidental Damage Plan", "device_protection", "25.00", "11", "0284", "0199",
+                "11-0199-0284-000-0000-00000", "Optional annual Chromebook accidental damage protection plan."}
+        };
+        for (Object[] c : catalog) {
+            db.sql("""
+                            IF NOT EXISTS (SELECT 1 FROM dbo.fee_catalog_items WHERE school_id IS NULL AND item_code = ?)
+                                INSERT INTO dbo.fee_catalog_items (
+                                    school_id, item_code, title, fee_category, default_amount,
+                                    fund_code, function_code, object_code, gl_revenue_account,
+                                    michigan_fee_basis_note, active
+                                ) VALUES (NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
+                            """)
+                    .params(c[0], c[0], c[1], c[2], new BigDecimal((String) c[3]),
+                            c[4], c[5], c[6], c[7], c[8])
+                    .update();
+        }
+
+        // Student fee accounts for A-1001 ($50.00 net balance) and A-1002 ($125.00 open balance).
+        Object[][] feeAccounts = {
+            {"A-1001", "50.00"},
+            {"A-1002", "125.00"}
+        };
+        for (Object[] fa : feeAccounts) {
+            db.sql("""
+                            IF NOT EXISTS (
+                                SELECT 1 FROM dbo.fee_student_accounts fsa
+                                JOIN dbo.students st ON st.id = fsa.student_id
+                                WHERE st.sis_id = ?
+                            )
+                                INSERT INTO dbo.fee_student_accounts (student_id, current_balance, last_activity_at)
+                                SELECT st.id, ?, ?
+                                FROM dbo.students st WHERE st.sis_id = ?
+                            """)
+                    .params(fa[0], new BigDecimal((String) fa[1]), utc(now.minus(2, ChronoUnit.DAYS)), fa[0])
+                    .update();
+        }
+
+        // Athletic season + Varsity Cross Country program at Alder Ridge High School.
+        db.sql("""
+                        IF NOT EXISTS (
+                            SELECT 1 FROM dbo.fee_athletic_seasons s
+                            JOIN dbo.school_years sy ON sy.id = s.school_year_id
+                            WHERE sy.is_current = 1 AND s.school_id IS NULL AND s.season_code = N'fall'
+                        )
+                            INSERT INTO dbo.fee_athletic_seasons (
+                                school_year_id, school_id, season_code, display_name,
+                                starts_on, ends_on, withdrawal_refund_cutoff_on, active
+                            )
+                            SELECT sy.id, NULL, N'fall', N'Fall 2026 Athletics', ?, ?, ?, 1
+                            FROM dbo.school_years sy WHERE sy.is_current = 1
+                        """)
+                .params(LocalDate.of(2026, 8, 10), LocalDate.of(2026, 11, 15), LocalDate.of(2026, 9, 4))
+                .update();
+
+        db.sql("""
+                        IF NOT EXISTS (
+                            SELECT 1 FROM dbo.fee_athletic_programs p
+                            JOIN dbo.schools sc ON sc.id = p.school_id
+                            WHERE sc.name = ? AND p.sport_name = N'Varsity Cross Country'
+                        )
+                            INSERT INTO dbo.fee_athletic_programs (
+                                season_id, school_id, sport_name, level_code, fee_catalog_id, requires_clearance, active
+                            )
+                            SELECT sn.id, sc.id, N'Varsity Cross Country', N'varsity', cat.id, 1, 1
+                            FROM dbo.fee_athletic_seasons sn
+                            JOIN dbo.school_years sy ON sy.id = sn.school_year_id AND sy.is_current = 1
+                            JOIN dbo.schools sc ON sc.name = ?
+                            JOIN dbo.fee_catalog_items cat ON cat.school_id IS NULL AND cat.item_code = N'ATH-FALL'
+                            WHERE sn.season_code = N'fall' AND sn.school_id IS NULL
+                        """)
+                .params(HIGH_SCHOOL, HIGH_SCHOOL)
+                .update();
+
+        // Obligations:
+        // 1) A-1001 AP-EXAM $98.00 (partially paid $48.00 -> $50.00 remaining)
+        // 2) A-1001 ATH-FALL $125.00 (paid in full $125.00 -> $0.00 remaining, Cleared on athletics roster)
+        // 3) A-1002 ATH-FALL $125.00 (open -> $125.00 remaining, Pending on athletics roster)
+        LocalDate dueDate = today.plusDays(21);
+        seedFeeObligation(db, "DEMO-OB-A1001-AP", "A-1001", "AP-EXAM",
+                "98.00", "48.00", "50.00", "partially_paid", dueDate, now.minus(10, ChronoUnit.DAYS));
+        seedFeeObligation(db, "DEMO-OB-A1001-ATH", "A-1001", "ATH-FALL",
+                "125.00", "125.00", "0.00", "paid", dueDate, now.minus(12, ChronoUnit.DAYS));
+        seedFeeObligation(db, "DEMO-OB-A1002-ATH", "A-1002", "ATH-FALL",
+                "125.00", "0.00", "125.00", "open", dueDate, now.minus(8, ChronoUnit.DAYS));
+
+        // Link athletic roster enrollments (A-1001 Cleared, A-1002 Pending).
+        String[][] roster = {
+            {"A-1001", "HH-A1001", "DEMO-OB-A1001-ATH"},
+            {"A-1002", "HH-A1002", "DEMO-OB-A1002-ATH"}
+        };
+        for (String[] r : roster) {
+            db.sql("""
+                            IF NOT EXISTS (
+                                SELECT 1 FROM dbo.fee_athletic_enrollments ae
+                                JOIN dbo.students st ON st.id = ae.student_id
+                                JOIN dbo.fee_athletic_programs p ON p.id = ae.program_id
+                                WHERE st.sis_id = ? AND p.sport_name = N'Varsity Cross Country'
+                            )
+                                INSERT INTO dbo.fee_athletic_enrollments (
+                                    program_id, student_id, school_year_id, household_cap_key,
+                                    obligation_id, roster_status, enrolled_by_user_id
+                                )
+                                SELECT p.id, st.id, sy.id, ?, ob.id, N'active', u.id
+                                FROM dbo.fee_athletic_programs p
+                                JOIN dbo.students st ON st.sis_id = ?
+                                CROSS JOIN dbo.school_years sy
+                                JOIN dbo.fee_student_obligations ob ON ob.idempotency_key = ?
+                                CROSS JOIN dbo.users u
+                                WHERE p.sport_name = N'Varsity Cross Country'
+                                  AND sy.is_current = 1
+                                  AND u.email = N'bookkeeper@a.test'
+                            """)
+                    .params(r[0], r[1], r[0], r[2])
+                    .update();
+
+            db.sql("""
+                            UPDATE ob
+                               SET ob.athletic_enrollment_id = ae.id
+                              FROM dbo.fee_student_obligations ob
+                              JOIN dbo.fee_athletic_enrollments ae ON ae.obligation_id = ob.id
+                             WHERE ob.idempotency_key = ?
+                               AND ob.athletic_enrollment_id IS NULL
+                            """)
+                    .param(r[2])
+                    .update();
+        }
+
+        // Receipts: RCPT-2026-DEMO01 ($48.00 partial payment on A-1001 AP Exam) & RCPT-2026-DEMO02 ($125.00 Fall Athletics).
+        db.sql("""
+                        IF NOT EXISTS (SELECT 1 FROM dbo.fee_receipts WHERE receipt_number = N'RCPT-2026-DEMO01')
+                            INSERT INTO dbo.fee_receipts (
+                                receipt_number, school_id, payer_name, payer_guardian_id,
+                                total_amount, tender_summary_json, cashier_user_id, receipt_note, status, issued_at
+                            )
+                            SELECT N'RCPT-2026-DEMO01', sc.id, N'Elena Hernandez', g.id,
+                                   ?, N'[{"tender":"check","amount":"48.00","ref":"4412"}]',
+                                   bk.id, N'Partial payment toward AP Exam Registration Fee.', N'active', ?
+                            FROM dbo.schools sc
+                            JOIN dbo.users bk ON bk.email = N'bookkeeper@a.test'
+                            LEFT JOIN dbo.users pu ON pu.email = N'parent.a@a.test'
+                            LEFT JOIN dbo.guardians g ON g.user_id = pu.id
+                            WHERE sc.name = ?
+                        """)
+                .params(new BigDecimal("48.00"), utc(now.minus(3, ChronoUnit.DAYS)), HIGH_SCHOOL)
+                .update();
+
+        db.sql("""
+                        IF NOT EXISTS (SELECT 1 FROM dbo.fee_receipts WHERE receipt_number = N'RCPT-2026-DEMO02')
+                            INSERT INTO dbo.fee_receipts (
+                                receipt_number, school_id, payer_name, payer_guardian_id,
+                                total_amount, tender_summary_json, cashier_user_id, receipt_note, status, issued_at
+                            )
+                            SELECT N'RCPT-2026-DEMO02', sc.id, N'Elena Hernandez', g.id,
+                                   ?, N'[{"tender":"cash","amount":"125.00"}]',
+                                   bk.id, N'Full payment for Fall Athletics Pay-to-Participate.', N'active', ?
+                            FROM dbo.schools sc
+                            JOIN dbo.users bk ON bk.email = N'bookkeeper@a.test'
+                            LEFT JOIN dbo.users pu ON pu.email = N'parent.a@a.test'
+                            LEFT JOIN dbo.guardians g ON g.user_id = pu.id
+                            WHERE sc.name = ?
+                        """)
+                .params(new BigDecimal("125.00"), utc(now.minus(4, ChronoUnit.DAYS)), HIGH_SCHOOL)
+                .update();
+
+        // Append-only fee ledger transactions, allocations, and balanced MPSAM GL lines (THROW 51020).
+        seedFeeChargeLedger(db, "DEMO-OB-A1001-ATH", "125.00", "125.00",
+                "Assessed Fall Athletics Pay-to-Participate", now.minus(12, ChronoUnit.DAYS));
+        seedFeeChargeLedger(db, "DEMO-OB-A1001-AP", "98.00", "223.00",
+                "Assessed AP Exam Registration Fee", now.minus(10, ChronoUnit.DAYS));
+        seedFeePaymentLedgerAndGl(db, "DEMO-OB-A1001-ATH", "RCPT-2026-DEMO02",
+                "125.00", "98.00", "cash", "", "29", "29-0101-0000-000-0000-00000",
+                "29-0171-0293-000-0000-00000", "Payment received — Fall Athletics", today.minusDays(4),
+                now.minus(4, ChronoUnit.DAYS));
+        seedFeePaymentLedgerAndGl(db, "DEMO-OB-A1001-AP", "RCPT-2026-DEMO01",
+                "48.00", "50.00", "check", "4412", "11", "11-0101-0000-000-0000-00000",
+                "11-0181-1130-000-0000-00000", "Partial payment received — AP Exam", today.minusDays(3),
+                now.minus(3, ChronoUnit.DAYS));
+        seedFeeChargeLedger(db, "DEMO-OB-A1002-ATH", "125.00", "125.00",
+                "Assessed Fall Athletics Pay-to-Participate", now.minus(8, ChronoUnit.DAYS));
+    }
+
+    private static void seedFeeObligation(
+            JdbcClient db, String idemKey, String sisId, String itemCode,
+            String assessed, String paid, String remaining, String status, LocalDate dueOn, Instant assessedAt) {
+        db.sql("""
+                        IF NOT EXISTS (SELECT 1 FROM dbo.fee_student_obligations WHERE idempotency_key = ?)
+                            INSERT INTO dbo.fee_student_obligations (
+                                account_id, student_id, school_id, school_year_id, fee_catalog_id,
+                                idempotency_key, description, fee_category, fund_code, gl_revenue_account,
+                                assessed_amount, paid_amount, waived_amount, reversed_amount, remaining_balance,
+                                due_on, status, assessed_by_user_id, assessed_at
+                            )
+                            SELECT fsa.id, st.id, st.school_id, sy.id, cat.id,
+                                   ?, cat.title, cat.fee_category, cat.fund_code, cat.gl_revenue_account,
+                                   ?, ?, 0.00, 0.00, ?,
+                                   ?, ?, u.id, ?
+                            FROM dbo.students st
+                            JOIN dbo.fee_student_accounts fsa ON fsa.student_id = st.id
+                            CROSS JOIN dbo.school_years sy
+                            JOIN dbo.fee_catalog_items cat ON cat.school_id IS NULL AND cat.item_code = ?
+                            CROSS JOIN dbo.users u
+                            WHERE st.sis_id = ? AND sy.is_current = 1 AND u.email = N'bookkeeper@a.test'
+                        """)
+                .params(idemKey, idemKey, new BigDecimal(assessed), new BigDecimal(paid), new BigDecimal(remaining),
+                        dueOn, status, utc(assessedAt), itemCode, sisId)
+                .update();
+    }
+
+    private static void seedFeeChargeLedger(
+            JdbcClient db, String obIdemKey, String amount, String balanceAfter, String memo, Instant postedAt) {
+        db.sql("""
+                        IF NOT EXISTS (
+                            SELECT 1 FROM dbo.fee_ledger_transactions lt
+                            JOIN dbo.fee_student_obligations ob ON ob.id = lt.obligation_id
+                            WHERE ob.idempotency_key = ? AND lt.txn_type = N'charge'
+                        )
+                            INSERT INTO dbo.fee_ledger_transactions (
+                                account_id, student_id, school_id, school_year_id, txn_type,
+                                signed_amount, balance_after, tender_type, obligation_id,
+                                memo, actor_user_id, posted_at
+                            )
+                            SELECT ob.account_id, ob.student_id, ob.school_id, ob.school_year_id, N'charge',
+                                   ?, ?, N'none', ob.id, ?, u.id, ?
+                            FROM dbo.fee_student_obligations ob
+                            CROSS JOIN dbo.users u
+                            WHERE ob.idempotency_key = ? AND u.email = N'bookkeeper@a.test'
+                        """)
+                .params(obIdemKey, new BigDecimal(amount), new BigDecimal(balanceAfter),
+                        memo, utc(postedAt), obIdemKey)
+                .update();
+    }
+
+    private static void seedFeePaymentLedgerAndGl(
+            JdbcClient db, String obIdemKey, String receiptNumber,
+            String amount, String balanceAfter, String tenderType, String checkNumber,
+            String fundCode, String cashGl, String revenueGl, String memo, LocalDate postingDate, Instant postedAt) {
+        BigDecimal pos = new BigDecimal(amount);
+        BigDecimal neg = pos.negate();
+        db.sql("""
+                        IF NOT EXISTS (
+                            SELECT 1 FROM dbo.fee_ledger_transactions lt
+                            JOIN dbo.fee_receipts r ON r.id = lt.receipt_id
+                            WHERE r.receipt_number = ? AND lt.txn_type = N'payment'
+                        )
+                            INSERT INTO dbo.fee_ledger_transactions (
+                                account_id, student_id, school_id, school_year_id, txn_type,
+                                signed_amount, balance_after, tender_type, check_number,
+                                obligation_id, receipt_id, memo, actor_user_id, posted_at
+                            )
+                            SELECT ob.account_id, ob.student_id, ob.school_id, ob.school_year_id, N'payment',
+                                   ?, ?, ?, NULLIF(?, N''), ob.id, r.id, ?, u.id, ?
+                            FROM dbo.fee_student_obligations ob
+                            JOIN dbo.fee_receipts r ON r.receipt_number = ?
+                            CROSS JOIN dbo.users u
+                            WHERE ob.idempotency_key = ? AND u.email = N'bookkeeper@a.test'
+                        """)
+                .params(receiptNumber, neg, new BigDecimal(balanceAfter), tenderType, checkNumber,
+                        memo, utc(postedAt), receiptNumber, obIdemKey)
+                .update();
+
+        db.sql("""
+                        IF NOT EXISTS (
+                            SELECT 1 FROM dbo.fee_ledger_allocations la
+                            JOIN dbo.fee_ledger_transactions lt ON lt.id = la.ledger_txn_id
+                            JOIN dbo.fee_receipts r ON r.id = lt.receipt_id
+                            WHERE r.receipt_number = ?
+                        )
+                            INSERT INTO dbo.fee_ledger_allocations (ledger_txn_id, obligation_id, allocated_amount, created_at)
+                            SELECT lt.id, lt.obligation_id, ?, ?
+                            FROM dbo.fee_ledger_transactions lt
+                            JOIN dbo.fee_receipts r ON r.id = lt.receipt_id
+                            WHERE r.receipt_number = ? AND lt.txn_type = N'payment'
+                        """)
+                .params(receiptNumber, pos, utc(postedAt), receiptNumber)
+                .update();
+
+        // Balanced MPSAM double-entry GL lines (Debit Cash, Credit Revenue).
+        db.sql("""
+                        IF NOT EXISTS (
+                            SELECT 1 FROM dbo.fee_gl_journal_lines gl
+                            JOIN dbo.fee_ledger_transactions lt ON lt.id = gl.ledger_txn_id
+                            JOIN dbo.fee_receipts r ON r.id = lt.receipt_id
+                            WHERE r.receipt_number = ?
+                        )
+                        BEGIN
+                            INSERT INTO dbo.fee_gl_journal_lines (
+                                ledger_txn_id, school_id, school_year_id, posting_date,
+                                fund_code, gl_account_string, debit_amount, credit_amount, line_description, created_at
+                            )
+                            SELECT lt.id, lt.school_id, lt.school_year_id, ?, ?, ?, ?, 0.00, ?, ?
+                            FROM dbo.fee_ledger_transactions lt
+                            JOIN dbo.fee_receipts r ON r.id = lt.receipt_id
+                            WHERE r.receipt_number = ? AND lt.txn_type = N'payment';
+
+                            INSERT INTO dbo.fee_gl_journal_lines (
+                                ledger_txn_id, school_id, school_year_id, posting_date,
+                                fund_code, gl_account_string, debit_amount, credit_amount, line_description, created_at
+                            )
+                            SELECT lt.id, lt.school_id, lt.school_year_id, ?, ?, ?, 0.00, ?, ?, ?
+                            FROM dbo.fee_ledger_transactions lt
+                            JOIN dbo.fee_receipts r ON r.id = lt.receipt_id
+                            WHERE r.receipt_number = ? AND lt.txn_type = N'payment';
+                        END
+                        """)
+                .params(receiptNumber,
+                        postingDate, fundCode, cashGl, pos, memo + " (Cash)", utc(postedAt), receiptNumber,
+                        postingDate, fundCode, revenueGl, pos, memo + " (Revenue)", utc(postedAt), receiptNumber)
+                .update();
+    }
+
+    // ---- 9. Counseling, EDP, EWS & MTSS/IRIP (V030) -------------------------------------------------
+
+    private static void seedCounselingEdpEwsMtss(JdbcClient db, Instant now) {
+        // Building caseload rules (A-Z) for counselor@a.test at Alder Ridge HS and Cedar Creek Elementary.
+        Object[][] rules = {
+            {HIGH_SCHOOL, "Alder Ridge A-Z Caseload", 10},
+            {ELEM_SCHOOL, "Cedar Creek A-Z Caseload", 20}
+        };
+        for (Object[] rule : rules) {
+            db.sql("""
+                            IF NOT EXISTS (
+                                SELECT 1 FROM dbo.counselor_caseload_rules r
+                                JOIN dbo.users u ON u.id = r.counselor_user_id
+                                WHERE u.email = N'counselor@a.test' AND r.rule_name = ?
+                            )
+                                INSERT INTO dbo.counselor_caseload_rules (
+                                    school_id, school_year_id, counselor_user_id, rule_name,
+                                    priority, last_name_start, last_name_end, active
+                                )
+                                SELECT sc.id, sy.id, u.id, ?, ?, N'A', N'Z', 1
+                                FROM dbo.schools sc
+                                CROSS JOIN dbo.school_years sy
+                                CROSS JOIN dbo.users u
+                                WHERE sc.name = ? AND sy.is_current = 1 AND u.email = N'counselor@a.test'
+                            """)
+                    .params(rule[1], rule[1], rule[2], rule[0])
+                    .update();
+        }
+
+        // Active Grade 11 Michigan EDP for A-1001 (Maya Hernandez).
+        db.sql("""
+                        IF NOT EXISTS (
+                            SELECT 1 FROM dbo.student_edps e
+                            JOIN dbo.students st ON st.id = e.student_id
+                            JOIN dbo.school_years sy ON sy.id = e.school_year_id
+                            WHERE st.sis_id = N'A-1001' AND sy.is_current = 1
+                        )
+                            INSERT INTO dbo.student_edps (
+                                student_id, school_id, school_year_id,
+                                primary_pathway_code, secondary_pathway_code, postsecondary_goal_code,
+                                career_interests_json, personal_curriculum_active, status,
+                                reviewed_on, reviewed_by_user_id, counselor_summary
+                            )
+                            SELECT st.id, st.school_id, sy.id,
+                                   N'engineering_manufacturing', N'business_management_tech', N'four_year_university',
+                                   N'["Robotics Engineering","Computer Science","Industrial Design"]',
+                                   0, N'reviewed_current_year', ?, u.id,
+                                   N'Maya is on pace for Michigan Merit Curriculum completion with a strong CTE Robotics focus at Lakeview Career Center.'
+                            FROM dbo.students st
+                            CROSS JOIN dbo.school_years sy
+                            CROSS JOIN dbo.users u
+                            WHERE st.sis_id = N'A-1001' AND sy.is_current = 1 AND u.email = N'counselor@a.test'
+                        """)
+                .param(LocalDate.of(2026, 9, 22))
+                .update();
+
+        Object[][] edpCourses = {
+            {"11", "full_year", "ALG2", "Algebra II", "math", "1.00", "scheduled", 10},
+            {"11", "full_year", "ENG11", "English 11", "ela", "1.00", "scheduled", 20},
+            {"12", "full_year", "APCALC", "AP Calculus AB", "math", "1.00", "planned", 30}
+        };
+        for (Object[] ec : edpCourses) {
+            db.sql("""
+                            IF NOT EXISTS (
+                                SELECT 1 FROM dbo.student_edp_planned_courses pc
+                                JOIN dbo.student_edps e ON e.id = pc.edp_id
+                                JOIN dbo.students st ON st.id = e.student_id
+                                WHERE st.sis_id = N'A-1001' AND pc.course_code = ?
+                            )
+                                INSERT INTO dbo.student_edp_planned_courses (
+                                    edp_id, student_id, target_grade_level, term_slot,
+                                    course_code, course_title, mmc_requirement_area, planned_credits, status, sort_order
+                                )
+                                SELECT e.id, st.id, ?, ?, ?, ?, ?, ?, ?, ?
+                                FROM dbo.student_edps e
+                                JOIN dbo.students st ON st.id = e.student_id
+                                JOIN dbo.school_years sy ON sy.id = e.school_year_id AND sy.is_current = 1
+                                WHERE st.sis_id = N'A-1001'
+                            """)
+                    .params(ec[2], ec[0], ec[1], ec[2], ec[3], ec[4], new BigDecimal((String) ec[5]), ec[6], ec[7])
+                    .update();
+        }
+
+        // EWS snapshots: A-1001 (on_track) and A-1002 (high_risk).
+        db.sql("""
+                        IF NOT EXISTS (
+                            SELECT 1 FROM dbo.student_ews_snapshots ew
+                            JOIN dbo.students st ON st.id = ew.student_id
+                            JOIN dbo.school_years sy ON sy.id = ew.school_year_id
+                            WHERE st.sis_id = N'A-1001' AND sy.is_current = 1
+                        )
+                            INSERT INTO dbo.student_ews_snapshots (
+                                student_id, school_id, school_year_id,
+                                risk_tier, attendance_tier, behavior_tier, course_tier,
+                                absence_rate_bps, unexcused_streak_days, tardies_20d,
+                                major_incident_count, removal_days_ytd, failing_course_count,
+                                current_gpa, prior_gpa, mmc_status, indicators_json,
+                                review_status, reviewed_by_user_id, reviewed_at, review_note, computed_at
+                            )
+                            SELECT st.id, st.school_id, sy.id,
+                                   N'on_track', N'on_track', N'on_track', N'on_track',
+                                   150, 0, 0, 0, 0.00, 0,
+                                   ?, ?, N'on_track',
+                                   N'{"minorIncidentCount":1,"mdrProximityWarning":false,"reasons":["Attendance and coursework on track for Grade 11 graduation pace."]}',
+                                   N'resolved', u.id, ?, N'Annual fall check-in complete; student thriving.', ?
+                            FROM dbo.students st
+                            CROSS JOIN dbo.school_years sy
+                            CROSS JOIN dbo.users u
+                            WHERE st.sis_id = N'A-1001' AND sy.is_current = 1 AND u.email = N'counselor@a.test'
+                        """)
+                .params(new BigDecimal("3.850"), new BigDecimal("3.700"),
+                        utc(now.minus(2, ChronoUnit.DAYS)), utc(now.minus(6, ChronoUnit.HOURS)))
+                .update();
+
+        db.sql("""
+                        IF NOT EXISTS (
+                            SELECT 1 FROM dbo.student_ews_snapshots ew
+                            JOIN dbo.students st ON st.id = ew.student_id
+                            JOIN dbo.school_years sy ON sy.id = ew.school_year_id
+                            WHERE st.sis_id = N'A-1002' AND sy.is_current = 1
+                        )
+                            INSERT INTO dbo.student_ews_snapshots (
+                                student_id, school_id, school_year_id,
+                                risk_tier, attendance_tier, behavior_tier, course_tier,
+                                absence_rate_bps, unexcused_streak_days, tardies_20d,
+                                major_incident_count, removal_days_ytd, failing_course_count,
+                                current_gpa, prior_gpa, mmc_status, indicators_json,
+                                review_status, computed_at
+                            )
+                            SELECT st.id, st.school_id, sy.id,
+                                   N'high_risk', N'moderate', N'on_track', N'high_risk',
+                                   780, 2, 6, 0, 0.00, 2,
+                                   ?, ?, N'at_risk',
+                                   N'{"minorIncidentCount":0,"mdrProximityWarning":false,"reasons":["Absence rate 7.8% meets moderate threshold.","6 tardies in the last 20 instructional days.","2 current failing courses.","GPA dropped by 0.650 from prior term."]}',
+                                   N'unreviewed', ?
+                            FROM dbo.students st
+                            CROSS JOIN dbo.school_years sy
+                            WHERE st.sis_id = N'A-1002' AND sy.is_current = 1
+                        """)
+                .params(new BigDecimal("2.150"), new BigDecimal("2.800"), utc(now.minus(6, ChronoUnit.HOURS)))
+                .update();
+
+        // Active Tier 2 Michigan Read by Grade Three IRIP for A-1003 (Liam Brooks) + 3 probes + 2 fidelity logs.
+        db.sql("""
+                        IF NOT EXISTS (
+                            SELECT 1 FROM dbo.mtss_intervention_plans mp
+                            JOIN dbo.students st ON st.id = mp.student_id
+                            WHERE st.sis_id = N'A-1003' AND mp.domain = N'reading_irip'
+                        )
+                            INSERT INTO dbo.mtss_intervention_plans (
+                                student_id, school_id, school_year_id, tier, domain, status,
+                                goal_statement, strategy_summary, classroom_supports_summary, applies_to_host_schools,
+                                metric_name, metric_unit, baseline_score, target_score, monitoring_cadence_days,
+                                starts_on, target_end_on, irip_identified_on, irip_parent_notified_on,
+                                irip_read_at_home_provided, irip_focus_area, lead_user_id
+                            )
+                            SELECT st.id, st.school_id, sy.id, N'tier_2', N'reading_irip', N'active',
+                                   N'Increase oral reading fluency from 82 WCPM to 112 WCPM with 96% accuracy on grade-level passages.',
+                                   N'Small-group multisyllabic decoding and repeated guided oral reading 4x per week for 30 minutes.',
+                                   N'Pre-teach key vocabulary before independent reading; provide audio read-along option for science texts.',
+                                   0, N'Oral Reading Fluency (DIBELS)', N'WCPM', ?, ?, 14,
+                                   ?, ?, ?, ?, 1, N'fluency', u.id
+                            FROM dbo.students st
+                            CROSS JOIN dbo.school_years sy
+                            CROSS JOIN dbo.users u
+                            WHERE st.sis_id = N'A-1003' AND sy.is_current = 1 AND u.email = N'counselor@a.test'
+                        """)
+                .params(new BigDecimal("82.00"), new BigDecimal("112.00"),
+                        LocalDate.of(2026, 9, 14), LocalDate.of(2027, 5, 28),
+                        LocalDate.of(2026, 9, 4), LocalDate.of(2026, 9, 10))
+                .update();
+
+        db.sql("""
+                        IF NOT EXISTS (
+                            SELECT 1 FROM dbo.mtss_plan_staff mps
+                            JOIN dbo.mtss_intervention_plans mp ON mp.id = mps.plan_id
+                            JOIN dbo.students st ON st.id = mp.student_id
+                            JOIN dbo.users u ON u.id = mps.user_id
+                            WHERE st.sis_id = N'A-1003' AND mp.domain = N'reading_irip' AND u.email = N'counselor@a.test'
+                        )
+                            INSERT INTO dbo.mtss_plan_staff (plan_id, user_id, staff_role, active)
+                            SELECT mp.id, u.id, N'counselor', 1
+                            FROM dbo.mtss_intervention_plans mp
+                            JOIN dbo.students st ON st.id = mp.student_id
+                            CROSS JOIN dbo.users u
+                            WHERE st.sis_id = N'A-1003' AND mp.domain = N'reading_irip' AND u.email = N'counselor@a.test'
+                        """)
+                .update();
+
+        Object[][] probes = {
+            {LocalDate.of(2026, 9, 28), "86.00", "85.00", "above_aimline",
+                "Strong accuracy on short passages; paused occasionally on three-syllable words."},
+            {LocalDate.of(2026, 10, 12), "91.00", "89.00", "above_aimline",
+                "Self-corrected two decoding miscues without prompting."},
+            {LocalDate.of(2026, 10, 26), "97.00", "93.00", "above_aimline",
+                "Consistent phrasing and expression across full 1-minute passage."}
+        };
+        for (Object[] p : probes) {
+            db.sql("""
+                            IF NOT EXISTS (
+                                SELECT 1 FROM dbo.mtss_progress_points pp
+                                JOIN dbo.mtss_intervention_plans mp ON mp.id = pp.plan_id
+                                JOIN dbo.students st ON st.id = mp.student_id
+                                WHERE st.sis_id = N'A-1003' AND mp.domain = N'reading_irip' AND pp.recorded_on = ?
+                            )
+                                INSERT INTO dbo.mtss_progress_points (
+                                    plan_id, student_id, recorded_on, score_value, target_aimline_value,
+                                    trend_status, observation_note, recorded_by_user_id
+                                )
+                                SELECT mp.id, st.id, ?, ?, ?, ?, ?, u.id
+                                FROM dbo.mtss_intervention_plans mp
+                                JOIN dbo.students st ON st.id = mp.student_id
+                                CROSS JOIN dbo.users u
+                                WHERE st.sis_id = N'A-1003' AND mp.domain = N'reading_irip' AND u.email = N'counselor@a.test'
+                            """)
+                    .params(p[0], p[0], new BigDecimal((String) p[1]), new BigDecimal((String) p[2]), p[3], p[4])
+                    .update();
+        }
+
+        Object[][] fidelity = {
+            {LocalDate.of(2026, 10, 14), 30, 30, "present", 1,
+                "Completed full decodable text routine and fluency partner read."},
+            {LocalDate.of(2026, 10, 21), 30, 28, "present", 1,
+                "Practiced syllable division warm-up and timed repeated reading."}
+        };
+        for (Object[] f : fidelity) {
+            db.sql("""
+                            IF NOT EXISTS (
+                                SELECT 1 FROM dbo.mtss_fidelity_logs fl
+                                JOIN dbo.mtss_intervention_plans mp ON mp.id = fl.plan_id
+                                JOIN dbo.students st ON st.id = mp.student_id
+                                WHERE st.sis_id = N'A-1003' AND mp.domain = N'reading_irip' AND fl.session_date = ?
+                            )
+                                INSERT INTO dbo.mtss_fidelity_logs (
+                                    plan_id, student_id, session_date, planned_minutes, delivered_minutes,
+                                    student_attendance, fidelity_met, provider_user_id, notes
+                                )
+                                SELECT mp.id, st.id, ?, ?, ?, ?, ?, u.id, ?
+                                FROM dbo.mtss_intervention_plans mp
+                                JOIN dbo.students st ON st.id = mp.student_id
+                                CROSS JOIN dbo.users u
+                                WHERE st.sis_id = N'A-1003' AND mp.domain = N'reading_irip' AND u.email = N'counselor@a.test'
+                            """)
+                    .params(f[0], f[0], f[1], f[2], f[3], f[4], f[5])
+                    .update();
+        }
+    }
+
+    // ---- 10. 1:1 Devices & Chromebooks (V032) -------------------------------------------------------
+
+    private static void seedAssetsAndChromebooks(JdbcClient db, LocalDate today, Instant now) {
+        // 1 Chromebook hardware model.
+        db.sql("""
+                        IF NOT EXISTS (SELECT 1 FROM dbo.asset_models WHERE model_number = N'CB3110-EDU')
+                            INSERT INTO dbo.asset_models (
+                                category, manufacturer, model_name, model_number, is_serialized,
+                                default_replacement_cost_cents, default_charger_cost_cents, default_warranty_months, active
+                            ) VALUES (
+                                N'chromebook', N'Dell', N'Chromebook 3110 11"', N'CB3110-EDU', 1, 28900, 3500, 36, 1
+                            )
+                        """)
+                .update();
+
+        // 4 serialized assets: CB-1001, CB-1002 (in_repair), CB-1003, LN-001 (available loaner).
+        Object[][] assets = {
+            {"CB-1001", "SN-CB3110-1001", HIGH_SCHOOL, "checked_out", 0, "good", "", "gadmin-cb-1001", "/Students/HighSchool/Grade11"},
+            {"CB-1002", "SN-CB3110-1002", HIGH_SCHOOL, "in_repair", 0, "damaged", "Tech Desk Repair Bench", "gadmin-cb-1002", "/Students/HighSchool/Grade10"},
+            {"CB-1003", "SN-CB3110-1003", ELEM_SCHOOL, "checked_out", 0, "good", "", "gadmin-cb-1003", "/Students/Elementary/Grade05"},
+            {"LN-001", "SN-CB3110-LN01", HIGH_SCHOOL, "in_stock", 1, "new", "Tech Desk Loaner Cart A", "gadmin-ln-001", "/Loaners/AlderRidge"}
+        };
+        for (Object[] a : assets) {
+            db.sql("""
+                            IF NOT EXISTS (SELECT 1 FROM dbo.assets WHERE asset_tag = ?)
+                                INSERT INTO dbo.assets (
+                                    asset_tag, serial_number, model_id, category, home_school_id, current_school_id,
+                                    funding_source, purchased_on, warranty_expires_on, purchase_cost_cents,
+                                    lifecycle_state, is_loaner_pool, condition_grade, storage_location,
+                                    mdm_platform, mdm_device_id, mdm_os_version, mdm_org_unit, mdm_status,
+                                    mdm_last_seen_at, mdm_last_synced_at
+                                )
+                                SELECT ?, ?, m.id, N'chromebook', sc.id, sc.id,
+                                       N'Bond Tech 2026', ?, ?, 28900,
+                                       ?, ?, ?, NULLIF(?, N''),
+                                       N'google_admin', ?, N'129.0.6668.112', ?, N'ACTIVE', ?, ?
+                                FROM dbo.asset_models m
+                                JOIN dbo.schools sc ON sc.name = ?
+                                WHERE m.model_number = N'CB3110-EDU'
+                            """)
+                    .params(a[0], a[0], a[1], LocalDate.of(2026, 7, 15), LocalDate.of(2029, 7, 15),
+                            a[3], a[4], a[5], a[6], a[7], a[8],
+                            utc(now.minus(2, ChronoUnit.HOURS)), utc(now.minus(1, ChronoUnit.HOURS)), a[2])
+                    .update();
+        }
+
+        // Student primary 1:1 assignments + append-only checkout custody events (THROW 51020).
+        String[][] assetAssign = {
+            {"CB-1001", "A-1001"},
+            {"CB-1002", "A-1002"},
+            {"CB-1003", "A-1003"}
+        };
+        for (String[] aa : assetAssign) {
+            db.sql("""
+                            IF NOT EXISTS (
+                                SELECT 1 FROM dbo.asset_assignments x
+                                JOIN dbo.assets a ON a.id = x.asset_id
+                                WHERE a.asset_tag = ? AND x.returned_at IS NULL
+                            )
+                                INSERT INTO dbo.asset_assignments (
+                                    asset_id, student_id, school_id, school_year_id, assignment_kind,
+                                    checked_out_at, checked_out_by_user_id, charger_issued, case_issued, clearance_status
+                                )
+                                SELECT a.id, st.id, st.school_id, sy.id, N'primary_1to1',
+                                       ?, u.id, 1, 1, N'none'
+                                FROM dbo.assets a
+                                JOIN dbo.students st ON st.sis_id = ?
+                                CROSS JOIN dbo.school_years sy
+                                CROSS JOIN dbo.users u
+                                WHERE a.asset_tag = ? AND sy.is_current = 1 AND u.email = N'it@a.test'
+                            """)
+                    .params(aa[0], utc(now.minus(18, ChronoUnit.DAYS)), aa[1], aa[0])
+                    .update();
+
+            db.sql("""
+                            IF NOT EXISTS (
+                                SELECT 1 FROM dbo.asset_custody_events ce
+                                JOIN dbo.assets a ON a.id = ce.asset_id
+                                WHERE a.asset_tag = ? AND ce.event_type = N'checked_out'
+                            )
+                                INSERT INTO dbo.asset_custody_events (
+                                    asset_id, assignment_id, student_id, school_id,
+                                    event_type, from_state, to_state, condition_grade,
+                                    kiosk_mode, actor_user_id, summary, occurred_at
+                                )
+                                SELECT a.id, x.id, x.student_id, x.school_id,
+                                       N'checked_out', N'in_stock', N'checked_out', N'good',
+                                       1, u.id, N'Issued 1:1 Chromebook with charger and protective case.', ?
+                                FROM dbo.assets a
+                                JOIN dbo.asset_assignments x ON x.asset_id = a.id AND x.returned_at IS NULL
+                                CROSS JOIN dbo.users u
+                                WHERE a.asset_tag = ? AND u.email = N'it@a.test'
+                            """)
+                    .params(aa[0], utc(now.minus(18, ChronoUnit.DAYS)), aa[0])
+                    .update();
+        }
+
+        // Signed portal device AUP + ADP agreements for A-1001 & A-1003 (Parent Portal Devices card).
+        for (String sisId : List.of("A-1001", "A-1003")) {
+            db.sql("""
+                            IF NOT EXISTS (
+                                SELECT 1 FROM dbo.asset_agreements ag
+                                JOIN dbo.students st ON st.id = ag.student_id
+                                JOIN dbo.school_years sy ON sy.id = ag.school_year_id
+                                WHERE st.sis_id = ? AND sy.is_current = 1
+                            )
+                                INSERT INTO dbo.asset_agreements (
+                                    student_id, school_year_id, agreement_version, aup_status,
+                                    signed_by_guardian_id, signed_by_student, signed_at,
+                                    adp_enrolled, adp_fee_cents, recorded_by_user_id
+                                )
+                                SELECT st.id, sy.id, N'2026-v1', N'signed_portal',
+                                       g.id, CASE WHEN st.sis_id = N'A-1001' THEN 1 ELSE 0 END, ?,
+                                       1, 2500, it.id
+                                FROM dbo.students st
+                                CROSS JOIN dbo.school_years sy
+                                CROSS JOIN dbo.users it
+                                LEFT JOIN dbo.users pu ON pu.email = N'parent.a@a.test'
+                                LEFT JOIN dbo.guardians g ON g.user_id = pu.id
+                                WHERE st.sis_id = ? AND sy.is_current = 1 AND it.email = N'it@a.test'
+                            """)
+                    .params(sisId, utc(now.minus(19, ChronoUnit.DAYS)), sisId)
+                    .update();
+        }
+
+        // 1 open repair ticket on CB-1002 + append-only repair_opened custody event.
+        db.sql("""
+                        IF NOT EXISTS (SELECT 1 FROM dbo.asset_repair_tickets WHERE ticket_number = N'REP-2026-DEMO01')
+                            INSERT INTO dbo.asset_repair_tickets (
+                                ticket_number, asset_id, assignment_id, student_id, school_id,
+                                damage_code, severity, status, reported_at, reported_by_user_id,
+                                assigned_tech_user_id, diagnosis_notes
+                            )
+                            SELECT N'REP-2026-DEMO01', a.id, x.id, st.id, st.school_id,
+                                   N'cracked_screen', N'moderate', N'open', ?, u.id, u.id,
+                                   N'Hairline LCD crack in lower-right corner; touch digitizer unresponsive. Replacement panel queued.'
+                            FROM dbo.assets a
+                            JOIN dbo.asset_assignments x ON x.asset_id = a.id AND x.returned_at IS NULL
+                            JOIN dbo.students st ON st.id = x.student_id
+                            CROSS JOIN dbo.users u
+                            WHERE a.asset_tag = N'CB-1002' AND u.email = N'it@a.test'
+                        """)
+                .param(utc(now.minus(1, ChronoUnit.DAYS)))
+                .update();
+
+        db.sql("""
+                        IF NOT EXISTS (
+                            SELECT 1 FROM dbo.asset_custody_events ce
+                            JOIN dbo.assets a ON a.id = ce.asset_id
+                            WHERE a.asset_tag = N'CB-1002' AND ce.event_type = N'repair_opened'
+                        )
+                            INSERT INTO dbo.asset_custody_events (
+                                asset_id, assignment_id, repair_ticket_id, student_id, school_id,
+                                event_type, from_state, to_state, condition_grade,
+                                kiosk_mode, actor_user_id, summary, occurred_at
+                            )
+                            SELECT a.id, rt.assignment_id, rt.id, rt.student_id, rt.school_id,
+                                   N'repair_opened', N'checked_out', N'in_repair', N'damaged',
+                                   0, u.id, N'Opened repair ticket REP-2026-DEMO01 for cracked LCD panel.', ?
+                            FROM dbo.asset_repair_tickets rt
+                            JOIN dbo.assets a ON a.id = rt.asset_id
+                            CROSS JOIN dbo.users u
+                            WHERE rt.ticket_number = N'REP-2026-DEMO01' AND u.email = N'it@a.test'
+                        """)
+                .param(utc(now.minus(1, ChronoUnit.DAYS)))
+                .update();
+
+        // Configured Google Admin MDM sync profile (already seeded by V032 as google-admin-v1) + 1 committed sync batch.
+        db.sql("""
+                        UPDATE dbo.asset_sync_profiles
+                           SET schedule_cron = N'0 3 * * *',
+                               updated_at = SYSUTCDATETIME()
+                         WHERE profile_key = N'google-admin-v1'
+                           AND schedule_cron IS NULL
+                        """)
+                .update();
+
+        String batchSha = sha256Hex("google-admin-chromebooks-demo.csv:v1:" + today.getYear());
+        db.sql("""
+                        IF NOT EXISTS (SELECT 1 FROM dbo.asset_sync_batches WHERE file_name = N'google-admin-chromebooks-demo.csv')
+                            INSERT INTO dbo.asset_sync_batches (
+                                sync_profile_id, direction, status, file_name, sha256_hex,
+                                row_count, matched_count, created_count, updated_count,
+                                skipped_locked_count, discrepancy_count, unmatched_count,
+                                summary_json, initiated_by_user_id, created_at, committed_at
+                            )
+                            SELECT sp.id, N'import', N'committed', N'google-admin-chromebooks-demo.csv', ?,
+                                   4, 4, 0, 4, 0, 0, 0,
+                                   N'{"platform":"google_admin","note":"Nightly Chromebook telemetry refresh"}',
+                                   u.id, ?, ?
+                            FROM dbo.asset_sync_profiles sp
+                            CROSS JOIN dbo.users u
+                            WHERE sp.profile_key = N'google-admin-v1' AND u.email = N'it@a.test'
+                        """)
+                .params(batchSha, utc(now.minus(65, ChronoUnit.MINUTES)), utc(now.minus(60, ChronoUnit.MINUTES)))
+                .update();
+    }
+
+    // ---- 11. Integration Hub (V034) & Auth Events (V036) --------------------------------------------
+
+    private static void seedIntegrationsAndAuthEvents(JdbcClient db, Instant now) {
+        // 4 configured integration connections (canvas, clever, cepi, revtrak — mixed connected & attention).
+        Object[][] connections = {
+            {"canvas", "connected", "simulator", "https://district-a.instructure.example/api/v1",
+                "{\"syncSchedule\":\"0 2 * * *\",\"gradePassbackEnabled\":true}",
+                now.minus(40, ChronoUnit.MINUTES), now.minus(15, ChronoUnit.MINUTES), 1, 118,
+                "Roster sync and Q1 grade passback healthy."},
+            {"clever", "attention", "simulator", "https://api.clever.example/v3.0",
+                "{\"oneRosterVersion\":\"1.2\",\"nightlySync\":true}",
+                now.minus(6, ChronoUnit.HOURS), now.minus(30, ChronoUnit.MINUTES), 0, 412,
+                "1 hosted CTE building mapping warning awaits review."},
+            {"cepi", "connected", "csv_manual", "https://cepi.michigan.gov/msds",
+                "{\"collectionCycle\":\"Fall General 2026\",\"validateXml\":true}",
+                now.minus(1, ChronoUnit.DAYS), now.minus(2, ChronoUnit.HOURS), 1, 84,
+                "MSDS XML pre-flight checks passing."},
+            {"revtrak", "connected", "simulator", "https://payments.revtrak.example/v2",
+                "{\"fund11Settlement\":true,\"fund29Settlement\":true}",
+                now.minus(90, ChronoUnit.MINUTES), now.minus(20, ChronoUnit.MINUTES), 1, 146,
+                "Settlement webhook receiver healthy."}
+        };
+        for (Object[] c : connections) {
+            db.sql("""
+                            IF NOT EXISTS (SELECT 1 FROM dbo.integration_connections WHERE service_key = ?)
+                                INSERT INTO dbo.integration_connections (
+                                    service_key, status, transport_mode, endpoint_url, config_json,
+                                    last_sync_at, last_health_check_at, last_health_ok, last_health_latency_ms,
+                                    last_health_summary, updated_by_user_id
+                                )
+                                SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, u.id
+                                FROM dbo.users u WHERE u.email = N'admin@a.test'
+                            """)
+                    .params(c[0], c[0], c[1], c[2], c[3], c[4],
+                            utc((Instant) c[5]), utc((Instant) c[6]), c[7], c[8], c[9])
+                    .update();
+        }
+
+        // Building scopes on canvas & clever.
+        Object[][] scopes = {
+            {"canvas", HIGH_SCHOOL, "CVS-ARHS-01", 2},
+            {"canvas", ELEM_SCHOOL, "CVS-CCES-02", 1},
+            {"clever", HIGH_SCHOOL, "CLV-ARHS-01", 2},
+            {"clever", ELEM_SCHOOL, "CLV-CCES-02", 1}
+        };
+        for (Object[] sc : scopes) {
+            db.sql("""
+                            IF NOT EXISTS (
+                                SELECT 1 FROM dbo.integration_school_scopes iss
+                                JOIN dbo.integration_connections ic ON ic.id = iss.connection_id
+                                JOIN dbo.schools s ON s.id = iss.school_id
+                                WHERE ic.service_key = ? AND s.name = ?
+                            )
+                                INSERT INTO dbo.integration_school_scopes (
+                                    connection_id, school_id, enabled, external_school_code, linked_record_count, last_activity_at
+                                )
+                                SELECT ic.id, s.id, 1, ?, ?, ?
+                                FROM dbo.integration_connections ic
+                                JOIN dbo.schools s ON s.name = ?
+                                WHERE ic.service_key = ?
+                            """)
+                    .params(sc[0], sc[1], sc[2], sc[3], utc(now.minus(40, ChronoUnit.MINUTES)), sc[1], sc[0])
+                    .update();
+        }
+
+        // 3 append-only integration_activity_logs rows (THROW 51020 on UPDATE/DELETE).
+        Object[][] logs = {
+            {"canvas", "corr-demo-canvas-01", "grade_passback", "Canvas Gradebook Passback (Q1)", "succeeded",
+                6, 842, "Synced 6 Algebra II assignment scores with zero conflicts.", 0, now.minus(40, ChronoUnit.MINUTES)},
+            {"clever", "corr-demo-clever-01", "sync", "Clever OneRoster 1.2 Nightly Roster Sync", "exceptions",
+                3, 1290, "3 students synced; 1 hosted CTE section requires building code verification.", 1, now.minus(6, ChronoUnit.HOURS)},
+            {"cepi", "corr-demo-cepi-01", "xml_export", "Michigan CEPI MSDS Pre-Flight XML Validation", "succeeded",
+                3, 515, "Validated 3 active enrollments against Fall General 2026 schema.", 0, now.minus(1, ChronoUnit.DAYS)}
+        };
+        for (Object[] l : logs) {
+            db.sql("""
+                            IF NOT EXISTS (SELECT 1 FROM dbo.integration_activity_logs WHERE correlation_id = ?)
+                                INSERT INTO dbo.integration_activity_logs (
+                                    connection_id, correlation_id, operation_type, operation_label,
+                                    status, record_count, duration_ms, detail_summary,
+                                    contains_masked_pii, retryable, actor_user_id, created_at
+                                )
+                                SELECT ic.id, ?, ?, ?, ?, ?, ?, ?, 0, ?, u.id, ?
+                                FROM dbo.integration_connections ic
+                                CROSS JOIN dbo.users u
+                                WHERE ic.service_key = ? AND u.email = N'admin@a.test'
+                            """)
+                    .params(l[1], l[1], l[2], l[3], l[4], l[5], l[6], l[7], l[8], utc((Instant) l[9]), l[0])
+                    .update();
+        }
+
+        // 1 open integration attention item on clever.
+        db.sql("""
+                        IF NOT EXISTS (
+                            SELECT 1 FROM dbo.integration_attention_items ai
+                            JOIN dbo.integration_connections ic ON ic.id = ai.connection_id
+                            WHERE ic.service_key = N'clever'
+                              AND ai.issue_key = N'demo-clever-cte-building-map'
+                              AND ai.resolved_at IS NULL
+                        )
+                            INSERT INTO dbo.integration_attention_items (
+                                connection_id, issue_key, severity, title, detail, item_count, action_href, created_at
+                            )
+                            SELECT ic.id, N'demo-clever-cte-building-map', N'warn',
+                                   N'Verify Lakeview Career Center external building code',
+                                   N'1 hosted CTE section (ROBOT1-01) is missing an external OneRoster school code mapping.',
+                                   1, N'/integrations/clever', ?
+                            FROM dbo.integration_connections ic
+                            WHERE ic.service_key = N'clever'
+                        """)
+                .param(utc(now.minus(6, ChronoUnit.HOURS)))
+                .update();
+
+        // 2 append-only auth_events rows for admin@a.test (THROW 51021 on UPDATE/DELETE; ck_auth_events_type valid values).
+        Object[][] authEvents = {
+            {"passkey", "passkey_policy_updated", "changed", 1,
+                "District passkey policy confirmed: user verification required for privileged roles.",
+                now.minus(2, ChronoUnit.DAYS)},
+            {"email_otp", "passkey_step_up_required", "step_up", 0,
+                "Privileged district administrator sign-in evaluated against passkey step-up policy.",
+                now.minus(3, ChronoUnit.HOURS)}
+        };
+        for (Object[] ae : authEvents) {
+            db.sql("""
+                            IF NOT EXISTS (
+                                SELECT 1 FROM dbo.auth_events e
+                                JOIN dbo.users u ON u.id = e.user_id
+                                WHERE u.email = N'admin@a.test' AND e.event_type = ?
+                            )
+                                INSERT INTO dbo.auth_events (
+                                    user_id, actor_user_id, passkey_id, auth_method, event_type, outcome,
+                                    rp_id, user_verified, backup_state, client_ip, detail_summary, created_at
+                                )
+                                SELECT u.id, u.id, NULL, ?, ?, ?,
+                                       N'district-a.localtest.me', ?, 0, N'127.0.0.1', ?, ?
+                                FROM dbo.users u
+                                WHERE u.email = N'admin@a.test'
+                            """)
+                    .params(ae[1], ae[0], ae[1], ae[2], ae[3], ae[4], utc((Instant) ae[5]))
+                    .update();
+        }
+    }
+
+    // ---- Helpers ------------------------------------------------------------------------------------
+
+    private static LocalDateTime utc(Instant instant) {
+        return LocalDateTime.ofInstant(instant, ZoneOffset.UTC);
+    }
+
+    private static Long userId(JdbcClient db, String email) {
+        return db.sql("SELECT id FROM dbo.users WHERE email = ?")
+                .param(email)
+                .query(Long.class)
+                .optional()
+                .orElse(null);
+    }
+
+    private static Long schoolId(JdbcClient db, String name) {
+        return db.sql("SELECT id FROM dbo.schools WHERE name = ?")
+                .param(name)
+                .query(Long.class)
+                .optional()
+                .orElse(null);
+    }
+
+    private static byte[] sha512(String input) {
+        try {
+            return MessageDigest.getInstance("SHA-512").digest(input.getBytes(StandardCharsets.UTF_8));
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException("SHA-512 unavailable", e);
+        }
+    }
+
+    private static String sha256Hex(String input) {
+        return sha256BytesHex(input.getBytes(StandardCharsets.UTF_8));
+    }
+
+    private static String sha256BytesHex(byte[] bytes) {
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException("SHA-256 unavailable", e);
+        }
+    }
+}

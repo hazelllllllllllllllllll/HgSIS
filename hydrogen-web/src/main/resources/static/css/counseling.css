@@ -1,4 +1,6 @@
-/* counseling.css: flat l24-ui. 0px corners, no shadows, no gradients, no side strips, no inline styles. */
+/* counseling.css: flat l24-ui on calm grey --ui-page-alt canvas, crisp white .b3c-box panels.
+   0px corners, zero shadows, zero gradients, zero side strips, zero inline styles.
+   Teal (#007278) is strictly locked to the Tier-3 confidential counselor notes banner ONLY. */
 
 .cns-page {
   display: flex;
@@ -6,11 +8,19 @@
   gap: var(--space-3);
 }
 
-/* KPI tiles reuse .b3c-figures (grid, 300-weight figures). Specificity 0,2,0 beats .b3c-figures div. */
+.cns-page > .b3c-box,
+.cns-page > .b3c-filter,
+.cns-page > .b3c-figures,
+.cns-page > .cns-banner,
+.cns-page > .cns-subnav {
+  margin-bottom: 0;
+}
+
+/* KPI tiles reuse .b3c-figures (grid, 300-weight figures). Specificity 0,2,0 beats .b3c-figures div.
+   Teal is NEVER allowed on operational KPI tiles. */
 .b3c-figures > .cns-fig--ok     { background: var(--ui-green); }
 .b3c-figures > .cns-fig--warn   { background: var(--ui-deep-orange); }
 .b3c-figures > .cns-fig--danger { background: var(--ui-red); }
-.b3c-figures > .cns-fig--teal   { background: #007278; }
 
 /* One full-color flat banner per page, at most. Teal #007278 is reserved strictly for Tier-3 notes. */
 .cns-banner {
@@ -27,7 +37,7 @@
 .cns-banner--ok     { background: var(--ui-green); }
 .cns-banner--warn   { background: var(--ui-deep-orange); }
 .cns-banner--danger { background: var(--ui-red); }
-.cns-banner--teal   { background: #007278; }
+.cns-banner--teal   { background: #007278; color: #ffffff; } /* Tier-3 confidential counselor notes ONLY */
 .cns-banner__title  { margin: 0; font-weight: var(--type-semibold); color: var(--ui-on-color); }
 .cns-banner__text   { margin: 2px 0 0; font-size: var(--type-small); color: var(--ui-on-color); }
 .cns-banner a       { color: var(--ui-on-color); }
@@ -40,14 +50,45 @@
   margin: 0 0 var(--space-3);
 }
 
+/* Filter bar field sizing and margin reset inside native .b3c-filter. */
+.cns-page .b3c-filter > .app-field {
+  flex: 0 1 13rem;
+  min-width: 10rem;
+  margin-top: 0;
+}
+.cns-page .b3c-filter > .app-check {
+  margin-top: 0;
+}
+
 /* Stacked two-column form layout inside wide boxes. */
 .cns-form-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space-3);
+  align-items: start;
+}
+.cns-form-grid > .app-field,
+.cns-form-grid > .app-check {
+  margin-top: 0;
 }
 .cns-form-grid__full {
   grid-column: 1 / -1;
+}
+.cns-page output.app-field__input {
+  display: flex;
+  align-items: center;
+  background: var(--ui-page-alt);
+}
+
+/* Inner padded section inside a .b3c-box--flush (avoids double-nested box borders). */
+.cns-box-pad {
+  padding: 12px 18px;
+  border-top: 1px solid var(--ui-line);
+}
+.cns-box-pad > .b3c-filter {
+  margin: 0;
+  padding: 0;
+  border: 0;
 }
 
 .cns-inline-form {
@@ -80,6 +121,7 @@
 .cns-pathway-tile {
   display: flex;
   flex-direction: column;
+  align-items: stretch;
   gap: 4px;
   padding: var(--space-3);
   border: 1px solid var(--ui-line);
@@ -95,6 +137,9 @@
   margin: 0;
   font-size: var(--type-small);
   color: var(--ui-quiet);
+}
+.cns-pathway-tile:has(:checked) .cns-pathway-tile__desc {
+  color: var(--ui-on-color);
 }
 
 /* Five-column 4-year course plan grid (Grade 8 HS credit + Grades 9-12). */
@@ -161,7 +206,7 @@
 .cns-note {
   padding: var(--space-3);
   border: 1px solid var(--ui-line);
-  background: #ffffff;
+  background: var(--ui-box);
 }
 .cns-note__head {
   display: flex;
@@ -200,6 +245,13 @@
 .cns-disclosure {
   margin-top: var(--space-3);
 }
+.cns-disclosure > summary {
+  list-style: none;
+  cursor: pointer;
+}
+.cns-disclosure > summary::-webkit-details-marker {
+  display: none;
+}
 .cns-disclosure__panel {
   margin-top: var(--space-3);
   padding-top: var(--space-3);
@@ -212,16 +264,27 @@
   color: var(--ui-quiet);
 }
 
+@media (max-width: 62rem) {
+  .cns-page .b3c-cols {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 @media (max-width: 599px) {
   .cns-subnav { flex-wrap: nowrap; overflow-x: auto; }
   .cns-form-grid { grid-template-columns: minmax(0, 1fr); }
   .cns-pathways { grid-template-columns: minmax(0, 1fr); }
   .cns-years { grid-template-columns: minmax(0, 1fr); }
+  .cns-page .b3c-filter > .app-field { flex: 1 1 100%; }
   .cns-touch .app-button,
   .cns-touch .app-field__input,
   .cns-touch .app-field__select { min-height: 2.75rem; }
+  .cns-touch .app-field__input--multiline { min-height: calc(3lh + var(--space-2)); }
 
   /* Tables marked .cns-stack turn into one flat card per row. Every <td> carries data-label. */
+  .frame .b3c-table-wide.cns-stack {
+    min-width: 0;
+  }
   .frame .b3c-table-wide.cns-stack thead {
     position: absolute;
     width: 1px;
@@ -236,15 +299,25 @@
   }
   .frame .b3c-table-wide.cns-stack td {
     display: flex;
+    flex-wrap: wrap;
     justify-content: space-between;
-    gap: var(--space-2);
+    align-items: center;
+    gap: var(--space-1) var(--space-2);
+    height: auto;
     padding: var(--space-1) 0;
     border: 0;
     text-align: start;
+    white-space: normal;
+  }
+  .frame .b3c-table-wide.cns-stack td:first-child,
+  .frame .b3c-table-wide.cns-stack td:last-child {
+    padding-left: 0;
+    padding-right: 0;
   }
   .frame .b3c-table-wide.cns-stack td::before {
     content: attr(data-label);
     color: var(--ui-quiet);
+    font-size: var(--type-small);
   }
   .frame .b3c-table-wide.cns-stack .b3c-table-wide__actions {
     justify-content: flex-start;
@@ -444,4 +517,7 @@
 @media (max-width: 599px) {
   .cns-metric-list { grid-template-columns: minmax(0, 1fr); }
   .cns-print-sigs { grid-template-columns: minmax(0, 1fr); }
+  .cns-print-toolbar,
+  .cns-print-sheet { padding-inline: var(--space-3); }
+  .cns-print-head { flex-wrap: wrap; }
 }

@@ -172,7 +172,7 @@
                             <div>
                                 <dt>Recorded doses</dt>
                                 <dd class="b3c-num">${chart.doses().size()}</dd>
-                                <dd class="hlth-fig__sub">${chart.waivers().size()} waiver(s)</dd>
+                                <dd class="hlth-fig__sub"><span class="b3c-num">${chart.waivers().size()}</span> waiver(s)</dd>
                             </div>
                             <div class="${mcir.missingVaccines().isEmpty() ? "hlth-fig--ok" : "hlth-fig--warn"}">
                                 <dt>Missing vaccines</dt>
@@ -351,8 +351,8 @@
                             @for (var note : chart.clinicalNotes())
                                 <article class="hlth-note-card">
                                     <div class="hlth-note-card__head">
-                                        <strong>${note.title()}</strong>
-                                        <span class="b3c-quiet">${note.noteType()} · ${note.authorName()} · ${note.kekVersion()}</span>
+                                        <strong data-pii-blur="true">${note.title()}</strong>
+                                        <span class="b3c-quiet">${note.noteType()} · <span data-pii-blur="true">${note.authorName()}</span> · <span class="b3c-num">${note.kekVersion()}</span></span>
                                     </div>
                                     <p class="hlth-note-card__body" data-pii-blur="true">${note.bodyPlaintext()}</p>
                                 </article>

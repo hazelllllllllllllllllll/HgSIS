@@ -141,7 +141,7 @@
                                 <input class="app-field__input b3c-num" id="cat-gl" name="glRevenueAccount" placeholder="11-0181-0000-000-0000-00000">
                             </div>
                             <label class="app-check">
-                                <input type="checkbox" name="waiverEligible" value="true" checked>
+                                <input class="app-check__input" type="checkbox" name="waiverEligible" value="true" checked>
                                 <span>Eligible for automatic district fee adjustments</span>
                             </label>
                             <div class="app-field">

@@ -120,7 +120,7 @@
                     </div>
 
                     <div class="sx-actions disc-form-grid__full">
-                        <a class="app-button app-button--outlined" href="/discipline">Cancel</a>
+                        <a class="app-button app-button--standard" href="/discipline">Cancel</a>
                         <button type="submit" class="app-button app-button--main">@template.layout.icon(name = "save")Save incident</button>
                     </div>
                 </form>

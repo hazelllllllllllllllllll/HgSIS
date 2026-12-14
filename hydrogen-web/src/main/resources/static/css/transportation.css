@@ -9,7 +9,8 @@
 }
 .trn-page > .b3c-box,
 .trn-page > .b3c-filter,
-.trn-page > .b3c-figures {
+.trn-page > .b3c-figures,
+.trn-page > .trn-banner {
   margin-bottom: 0;
 }
 
@@ -33,6 +34,10 @@
   flex: 0 1 14rem;
   min-width: 10rem;
 }
+.trn-page .b3c-filter > .app-field,
+.trn-page .b3c-filter > .app-check {
+  margin-top: 0;
+}
 
 /* ---- Full-color flat banners ---- */
 .trn-banner {
@@ -44,6 +49,7 @@
   padding: 14px 18px;
   background: var(--accent);
   color: var(--ui-on-color);
+  --control-link-words: var(--ui-on-color);
 }
 .trn-banner--ok     { background: var(--ui-green); }
 .trn-banner--warn   { background: var(--ui-deep-orange); }
@@ -241,6 +247,7 @@
 .trn-driver-header__select {
   width: auto;
   min-width: 12rem;
+  max-width: 100%;
 }
 .trn-driver-main {
   max-width: 760px;
@@ -413,6 +420,9 @@
 
 @media (max-width: 599px) {
   .trn-subnav { flex-wrap: nowrap; overflow-x: auto; }
+  .trn-page .app-button,
+  .trn-page .app-field__input,
+  .trn-page .app-field__select { min-height: 2.75rem; }
   .trn-queue-card__actions { width: 100%; }
   .trn-release-btn { flex: 1 1 auto; width: 100%; }
   .frame .b3c-table-wide.trn-stack thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }

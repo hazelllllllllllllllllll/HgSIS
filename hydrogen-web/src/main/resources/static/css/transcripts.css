@@ -28,9 +28,31 @@
 }
 
 .tx-figures dd small {
-  color: var(--ui-quiet);
+  display: block;
+  margin-top: 2px;
+  color: var(--ui-on-color);
   font-size: var(--type-small);
   font-weight: var(--type-regular);
+}
+
+.tx-figures .tx-fig--ok {
+  background: var(--ui-green);
+  color: var(--ui-on-color);
+}
+
+.tx-figures .tx-fig--warn {
+  background: var(--ui-deep-orange);
+  color: var(--ui-on-color);
+}
+
+.tx-figures .b3c-chip {
+  border-color: var(--ui-on-color);
+  background: transparent;
+  color: var(--ui-on-color);
+}
+
+.tx-warn {
+  margin: 0 18px var(--space-2);
 }
 
 /* MMC: area, earned of required, a 4px bar, a chip with its word. */
@@ -166,6 +188,12 @@
 
 .tx-amend .sx-form {
   margin-top: var(--space-2);
+  min-width: 16rem;
+  white-space: normal;
+}
+
+.tx-page .b3c-table-wide__actions .sx-inline {
+  margin-left: var(--space-1);
 }
 
 .tx-hint {

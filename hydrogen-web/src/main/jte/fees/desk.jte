@@ -90,7 +90,7 @@
                     <form method="get" action="/fees/desk">
                         <div class="app-field">
                             <label class="app-field__label" for="fee-desk-q">Scan ID or search name</label>
-                            <input class="app-field__input" id="fee-desk-q" name="q" type="search" value="${searchQuery}" autofocus autocomplete="off">
+                            <input class="app-field__input" id="fee-desk-q" name="q" type="search" value="${searchQuery}" autofocus autocomplete="off" data-pii-blur="true">
                         </div>
                         <div class="fee-form-actions">
                             <button type="submit" class="app-button app-button--standard">Find student</button>
@@ -169,11 +169,11 @@
                                     @for (var ob : checkout.openObligations())
                                         <div class="fee-ob">
                                             <label class="app-check">
-                                                <input type="checkbox" name="ob" value="${ob.id()}" checked data-fee-ob-check data-fee-ob-id="${ob.id()}">
+                                                <input class="app-check__input" type="checkbox" name="ob" value="${ob.id()}" checked data-fee-ob-check data-fee-ob-id="${ob.id()}">
                                                 <span><span data-pii-blur="true">${ob.studentDisplayName()}</span> · ${ob.description()}</span>
                                             </label>
                                             <p class="fee-ob__meta b3c-quiet">
-                                                Open <span class="b3c-num">${FeeModels.formatUsd(ob.remainingBalance())}</span> · Fund ${ob.fundCode()}
+                                                Open <span class="b3c-num">${FeeModels.formatUsd(ob.remainingBalance())}</span> · Fund <span class="b3c-num">${ob.fundCode()}</span>
                                                 @if (ob.waivedAmount().signum() > 0)
                                                     · District fee adjustment <span class="b3c-num">-${ob.waivedAmount().toPlainString()}</span>
                                                 @endif
@@ -202,7 +202,7 @@
                                         <input type="hidden" name="returnTo" value="desk">
                                         <div class="app-field">
                                             <label class="app-field__label" for="qa-student">Student</label>
-                                            <select class="app-field__select" id="qa-student" name="studentId" required>
+                                            <select class="app-field__select" id="qa-student" name="studentId" required data-pii-blur="true">
                                                 @for (var m : checkout.members())
                                                     <option value="${m.studentId()}">${m.displayName()}</option>
                                                 @endfor
@@ -247,11 +247,11 @@
                         <fieldset class="fee-fieldset">
                             <legend>Payment method</legend>
                             <div class="fee-radio-stack">
-                                <label class="app-radio-row"><input type="radio" form="fee-collect-form" name="paymentMethod" value="cash" checked data-fee-method> Cash</label>
-                                <label class="app-radio-row"><input type="radio" form="fee-collect-form" name="paymentMethod" value="check" data-fee-method> Check</label>
-                                <label class="app-radio-row"><input type="radio" form="fee-collect-form" name="paymentMethod" value="card_terminal" data-fee-method> Card terminal</label>
-                                <label class="app-radio-row"><input type="radio" form="fee-collect-form" name="paymentMethod" value="money_order" data-fee-method> Money order</label>
-                                <label class="app-radio-row"><input type="radio" form="fee-collect-form" name="paymentMethod" value="split" data-fee-method> Split tender</label>
+                                <label class="app-radio-row"><input class="app-check__input" type="radio" form="fee-collect-form" name="paymentMethod" value="cash" checked data-fee-method> Cash</label>
+                                <label class="app-radio-row"><input class="app-check__input" type="radio" form="fee-collect-form" name="paymentMethod" value="check" data-fee-method> Check</label>
+                                <label class="app-radio-row"><input class="app-check__input" type="radio" form="fee-collect-form" name="paymentMethod" value="card_terminal" data-fee-method> Card terminal</label>
+                                <label class="app-radio-row"><input class="app-check__input" type="radio" form="fee-collect-form" name="paymentMethod" value="money_order" data-fee-method> Money order</label>
+                                <label class="app-radio-row"><input class="app-check__input" type="radio" form="fee-collect-form" name="paymentMethod" value="split" data-fee-method> Split tender</label>
                             </div>
                         </fieldset>
 
@@ -310,7 +310,7 @@
                         <div class="fee-sticky-collect">
                             @if (activeDrawer != null && desk.canCollectDesk())
                                 <button type="submit" form="fee-collect-form" class="app-button app-button--main fee-full-btn" id="fee-collect-btn">
-                                    Collect ${FeeModels.formatUsd(checkout.householdOpenTotal())} and print
+                                    Collect <span class="b3c-num">${FeeModels.formatUsd(checkout.householdOpenTotal())}</span> and print
                                 </button>
                             @else
                                 <button type="button" class="app-button app-button--main fee-full-btn" disabled>

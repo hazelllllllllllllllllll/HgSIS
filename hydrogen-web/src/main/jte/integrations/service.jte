@@ -28,8 +28,10 @@
         <link rel="stylesheet" href="/css/integrations.css">
         <div class="int-page">
             @if (page.error() != null)
-                <div class="sx-problems" role="alert">
-                    <p>${page.error()}</p>
+                <div class="int-banner int-banner--danger" role="alert">
+                    <div>
+                        <p class="int-banner__title">${page.error()}</p>
+                    </div>
                 </div>
             @elseif (page.notice() != null)
                 <div class="int-banner int-banner--${page.noticeLevel()}" role="status">
@@ -124,7 +126,7 @@
                                     <strong>Monthly Bedrock budget</strong>
                                     <span class="b3c-num">${page.bedrockMeterLabel()}</span>
                                 </div>
-                                <progress class="int-meter" value="${page.bedrockSpentCents()}" max="${page.bedrockBudgetCents()}"></progress>
+                                <progress class="int-meter" aria-label="Monthly Bedrock budget usage" value="${page.bedrockSpentCents()}" max="${page.bedrockBudgetCents()}"></progress>
                             </div>
                         @endif
                     </section>
@@ -270,7 +272,7 @@
                                        value="${page.config().perUserHourlyCap()}" disabled="${!page.canManage()}">
                             </div>
                             <label class="app-check int-form-grid__full">
-                                <input type="checkbox" name="haikuWhyEnabled" value="true" checked="${page.config().haikuWhyEnabled()}" disabled="${!page.canManage()}">
+                                <input class="app-check__input" type="checkbox" name="haikuWhyEnabled" value="true" checked="${page.config().haikuWhyEnabled()}" disabled="${!page.canManage()}">
                                 <span>Enable plain-language explanation summaries (ZDR enforced)</span>
                             </label>
                         @endif
@@ -617,11 +619,11 @@
                                             <form method="post" action="/integrations/${page.banner().serviceKey()}/disconnect" class="int-form-grid">
                                                 @template.layout.csrf()
                                                 <label class="app-check int-form-grid__full">
-                                                    <input type="checkbox" name="confirmDisconnect" value="true" required>
+                                                    <input class="app-check__input" type="checkbox" name="confirmDisconnect" value="true" required>
                                                     <span>I understand syncs will stop and stored credentials will be revoked; audit history stays preserved</span>
                                                 </label>
                                                 <div class="int-form-actions">
-                                                    <button type="submit" class="app-button app-button--danger">Disconnect ${page.banner().displayName()}</button>
+                                                    <button type="submit" class="app-button app-button--main app-button--danger">Disconnect ${page.banner().displayName()}</button>
                                                 </div>
                                             </form>
                                         </div>

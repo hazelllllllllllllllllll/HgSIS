@@ -47,7 +47,7 @@
             @template.layout.csrf()
             <input type="hidden" name="rowVersion" value="${role.rowVersionHex()}">
             <section class="b3c-box" aria-labelledby="perms-title">
-                <div class="b3c-box__head"><h2 class="b3c-box__title" id="perms-title">Reach and permissions</h2><span class="b3c-box__meta">${chosenPermissions.size()} of ${catalog.all().size()} permissions</span></div>
+                <div class="b3c-box__head"><h2 class="b3c-box__title" id="perms-title">Reach and permissions</h2><span class="b3c-box__meta"><span class="b3c-num">${chosenPermissions.size()}</span> of <span class="b3c-num">${catalog.all().size()}</span> permissions</span></div>
                 <div class="sx-form">
                     <div class="sx-field">
                         <label for="role-reach">Reach</label>
@@ -73,7 +73,7 @@
                 </div>
                 @if (mayEdit)
                     <div class="sx-actions">
-                        <button type="submit" class="sx-button">Save role</button>
+                        <button type="submit" class="app-button app-button--main">Save role</button>
                     </div>
                 @else
                     <p class="b3c-note">You can see this role, but not change it.</p>
@@ -82,7 +82,7 @@
         </form>
 
         <section class="b3c-box b3c-box--flush" aria-labelledby="people-title">
-            <div class="b3c-box__head"><h2 class="b3c-box__title" id="people-title">People with this role</h2><span class="b3c-box__meta">${assignments.size()}</span></div>
+            <div class="b3c-box__head"><h2 class="b3c-box__title" id="people-title">People with this role</h2><span class="b3c-box__meta b3c-num">${assignments.size()}</span></div>
             @if (assignments.isEmpty())
                 <p class="b3c-box__empty">No one has this role yet.</p>
             @else
@@ -101,7 +101,7 @@
                                             <form method="post" action="/district/role-assignments/${assignment.id()}/end" class="sx-inline">
                                                 @template.layout.csrf()
                                                 <input type="hidden" name="roleId" value="${role.id()}">
-                                                <button type="submit" class="b3c-tool">End</button>
+                                                <button type="submit" class="app-button app-button--standard app-button--danger">End</button>
                                             </form>
                                         @endif
                                     </td>
@@ -134,7 +134,7 @@
                     </div>
                 </div>
                 <div class="sx-actions">
-                    <button type="submit" class="sx-button sx-button-quiet">Give role</button>
+                    <button type="submit" class="app-button app-button--main">Give role</button>
                 </div>
             </form>
         </section>

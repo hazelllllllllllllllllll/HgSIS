@@ -50,7 +50,7 @@
                 <div class="caf-banner caf-banner--ok" role="status"><p class="caf-banner__title">${notice}</p></div>
             @endif
             @if (error != null && !error.isBlank())
-                <div class="sx-problems" role="alert">${error}</div>
+                <div class="caf-banner caf-banner--danger" role="alert"><p class="caf-banner__title">${error}</p></div>
             @endif
 
             <div class="b3c-forms">
@@ -145,11 +145,11 @@
                                     <tr>
                                         <td data-label="File record">
                                             <span data-pii-blur="true">${row.rawLastName() != null ? row.rawLastName() : ""}, ${row.rawFirstName() != null ? row.rawFirstName() : ""}</span>
-                                            <span class="b3c-quiet"> · ${row.rawBirthDate() != null ? row.rawBirthDate().toString() : "No DOB"} · UIC <span class="b3c-num" data-pii-blur="true">${row.uicRaw() != null ? row.uicRaw() : "—"}</span> · ${row.programCode()}</span>
+                                            <span class="b3c-quiet"> · <span class="b3c-num" data-pii-blur="true">${row.rawBirthDate() != null ? row.rawBirthDate().toString() : "No DOB"}</span> · UIC <span class="b3c-num" data-pii-blur="true">${row.uicRaw() != null ? row.uicRaw() : "—"}</span> · ${row.programCode()}</span>
                                         </td>
                                         <td data-label="Hydrogen student">
                                             <span data-pii-blur="true">${row.candidateDisplayName()}</span>
-                                            <span class="b3c-quiet"> · ${row.candidateBirthDate() != null ? row.candidateBirthDate().toString() : "No DOB"} · ID <span class="b3c-num" data-pii-blur="true">${row.candidateSisId() != null ? row.candidateSisId() : "—"}</span></span>
+                                            <span class="b3c-quiet"> · <span class="b3c-num" data-pii-blur="true">${row.candidateBirthDate() != null ? row.candidateBirthDate().toString() : "No DOB"}</span> · ID <span class="b3c-num" data-pii-blur="true">${row.candidateSisId() != null ? row.candidateSisId() : "—"}</span></span>
                                         </td>
                                         <td data-label="Score" class="b3c-table-wide__num b3c-num">${row.matchScore() != null ? row.matchScore().toPlainString() : "0.00"}</td>
                                         <td data-label="Actions" class="b3c-table-wide__actions">

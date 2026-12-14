@@ -96,10 +96,10 @@
                                 @for (FrameworkRow f : frameworks)
                                     <tr>
                                         <td><a href="/district/standards?frameworkId=${f.id()}">${f.code()}</a></td>
-                                        <td>${f.gradeLevel()}</td>
+                                        <td class="b3c-num">${f.gradeLevel()}</td>
                                         <td>${f.name()}</td>
-                                        <td class="b3c-table-wide__num">${f.domainCount()}</td>
-                                        <td class="b3c-table-wide__num">${f.standardCount()}</td>
+                                        <td class="b3c-table-wide__num b3c-num">${f.domainCount()}</td>
+                                        <td class="b3c-table-wide__num b3c-num">${f.standardCount()}</td>
                                         <td class="b3c-num">${f.rollupMethod()} (${f.decayRecentWeightPct().toPlainString()}%)</td>
                                     </tr>
                                 @endfor
@@ -117,6 +117,9 @@
                             <span class="b3c-chip b3c-chip--info">Translation coverage: ${coverage.pill()}</span>
                         @endif
                     </div>
+                    @if (domains.isEmpty())
+                        <p class="b3c-box__empty">No domains are configured in this framework yet.</p>
+                    @else
                     <div class="b3c-box__scroll" tabindex="0" role="region" aria-label="Domains and translations table">
                         <table class="b3c-table-wide">
                             <thead>
@@ -161,11 +164,15 @@
                             </tbody>
                         </table>
                     </div>
+                    @endif
                 </section>
 
                 @if (selectedDomainId != null)
                     <section class="b3c-box b3c-box--flush" aria-labelledby="cat-std-title">
                         <div class="b3c-box__head"><h2 class="b3c-box__title" id="cat-std-title">Reporting standards</h2></div>
+                        @if (standards.isEmpty())
+                            <p class="b3c-box__empty">No reporting standards are configured in this domain yet.</p>
+                        @else
                         <div class="b3c-box__scroll" tabindex="0" role="region" aria-label="Reporting standards table">
                             <table class="b3c-table-wide">
                                 <thead>
@@ -212,6 +219,7 @@
                                 </tbody>
                             </table>
                         </div>
+                        @endif
                     </section>
                 @endif
             @endif
@@ -262,7 +270,7 @@
                                         <td>${m.courseCode()} - ${m.courseTitle()}</td>
                                         <td>${m.frameworkCode()}</td>
                                         <td>${m.domainName()}</td>
-                                        <td>${m.appliesToGradeLevel() == null ? "All" : m.appliesToGradeLevel()}</td>
+                                        <td class="b3c-num">${m.appliesToGradeLevel() == null ? "All" : m.appliesToGradeLevel()}</td>
                                         <td class="b3c-table-wide__actions">
                                             <form class="std-inline-form" method="post" action="/district/standards/mappings/${m.id()}/remove">
                                                 @template.layout.csrf()

@@ -320,7 +320,7 @@
 
                             @if (activeStudent.severeAllergyHardStop())
                                 <label class="app-check caf-allergy-check">
-                                    <input type="checkbox" name="allergyConfirmed" value="true" data-caf-allergy-checkbox>
+                                    <input class="app-check__input" type="checkbox" name="allergyConfirmed" value="true" data-caf-allergy-checkbox>
                                     <span>I confirmed this tray is safe for all active allergy alerts</span>
                                 </label>
                             @endif

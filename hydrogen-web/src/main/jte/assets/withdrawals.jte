@@ -107,7 +107,7 @@
                                         <td data-label="Items" class="b3c-table-wide__num b3c-num">${row.itemCount()}</td>
                                         <td data-label="Value" class="b3c-table-wide__num b3c-num">${AssetModels.formatCents(row.replacementCents())}</td>
                                         <td data-label="Actions" class="b3c-table-wide__actions">
-                                            <a href="/assets/scan?mode=collection">Scan return</a>
+                                            <a class="app-button app-button--text" href="/assets/scan?mode=collection">Scan return</a>
                                             <a class="app-button app-button--text" href="/assets/withdrawals/${row.studentId()}">More</a>
                                         </td>
                                     </tr>

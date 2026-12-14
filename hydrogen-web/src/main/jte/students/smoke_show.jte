@@ -37,7 +37,8 @@
         )
     `,
     main = @`
-        <div class="b3c-sec-head"><span>Student Summary</span><span class="b3c-sec-meta">From the ${districtName} record</span></div>
+        <section class="b3c-box" aria-labelledby="smoke-summary-title">
+        <div class="b3c-box__head"><h2 class="b3c-box__title" id="smoke-summary-title">Student Summary</h2><span class="b3c-box__meta">From the ${districtName} record</span></div>
         <table class="b3c-table">
             <caption class="b3c-sr-only">Student summary</caption>
             <tbody>
@@ -51,5 +52,6 @@
             </tbody>
         </table>
         <p class="b3c-note">The other record sections arrive in later milestones.</p>
+        </section>
     `
 )

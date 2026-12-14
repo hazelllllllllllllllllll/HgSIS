@@ -127,7 +127,7 @@
                         <legend class="app-field__label">Select schools to group</legend>
                         @for (var s : dashboard.schools())
                             <label class="app-check">
-                                <input type="checkbox" name="groupSchoolId" value="${s.schoolId()}" checked="${selectedSchoolIds.contains(s.schoolId())}">
+                                <input class="app-check__input" type="checkbox" name="groupSchoolId" value="${s.schoolId()}" checked="${selectedSchoolIds.contains(s.schoolId())}">
                                 <span>${s.schoolName()}</span>
                             </label>
                         @endfor

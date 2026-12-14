@@ -11,6 +11,10 @@
 .sub-page > .b3c-figures {
   margin-bottom: 0;
 }
+.sub-page .b3c-box:not(.b3c-box--flush) > .b3c-box__empty,
+.sub-console .b3c-box:not(.b3c-box--flush) > .b3c-box__empty {
+  padding: 0;
+}
 
 /* ---- KPI tile semantic modifiers (reuses .b3c-figures from b3c.css) ---- */
 .b3c-figures > .sub-fig--ok     { background: var(--ui-green); }
@@ -139,7 +143,25 @@
 .sub-sheet { max-width: 480px; margin: 24px auto; padding: 0 16px; display: flex; flex-direction: column; gap: var(--space-2); }
 .sub-box-body { padding: 16px 20px; }
 .sub-form { display: flex; flex-direction: column; gap: 12px; margin-top: 16px; }
-.sub-code-input { font-size: 1.75rem; letter-spacing: 0.15em; text-transform: uppercase; text-align: center; padding: 10px; }
+.sub-code-input {
+  box-sizing: border-box;
+  width: 100%;
+  font-family: inherit;
+  font-size: 1.75rem;
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+  text-align: center;
+  padding: 10px;
+  border: 1px solid var(--ui-control-border);
+  border-radius: 0;
+  background: var(--ui-box);
+  color: var(--ui-strong);
+}
+.sub-code-input:focus {
+  border-color: var(--field-focus);
+  outline: 1px solid var(--field-focus);
+  outline-offset: -2px;
+}
 .sub-button { min-height: 48px; width: 100%; }
 .sub-actions { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; margin-bottom: 8px; }
 .sub-slip { background: var(--ui-box); border: 2px solid var(--ui-strong); border-radius: 0; box-shadow: none; }
@@ -320,6 +342,9 @@
   flex-direction: column;
   gap: var(--space-3);
 }
+.sub-note-list > .b3c-box {
+  margin-bottom: 0;
+}
 .sub-note-card__head {
   display: flex;
   flex-wrap: wrap;
@@ -354,6 +379,9 @@
   .sub-subnav { flex-wrap: nowrap; overflow-x: auto; }
   .sub-map-grid,
   .sub-rating-grid { grid-template-columns: minmax(0, 1fr); }
+  .frame .b3c-table-wide.sub-stack {
+    min-width: 0;
+  }
   .frame .b3c-table-wide.sub-stack thead {
     position: absolute;
     width: 1px;
@@ -370,9 +398,11 @@
     display: flex;
     justify-content: space-between;
     gap: var(--space-2);
+    height: auto;
     padding: var(--space-1) 0;
     border: 0;
     text-align: start;
+    white-space: normal;
   }
   .frame .b3c-table-wide.sub-stack td::before {
     content: attr(data-label);

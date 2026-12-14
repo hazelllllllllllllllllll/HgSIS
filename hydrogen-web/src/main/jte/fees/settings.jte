@@ -104,7 +104,7 @@
                         <input class="app-field__input b3c-num" id="st-cap-hhy" name="householdAthleticAnnualCap" inputmode="decimal" value="${settings.householdAthleticAnnualCap() != null ? settings.householdAthleticAnnualCap().toPlainString() : ""}">
                     </div>
                     <label class="app-check fee-form-grid__full">
-                        <input type="checkbox" name="allowPortalPartialPayments" value="true" checked="${settings.allowPortalPartialPayments()}">
+                        <input class="app-check__input" type="checkbox" name="allowPortalPartialPayments" value="true" checked="${settings.allowPortalPartialPayments()}">
                         <span>Allow partial payments on parent and student portal</span>
                     </label>
                     <div class="fee-form-actions">

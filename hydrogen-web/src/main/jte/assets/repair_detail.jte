@@ -35,8 +35,8 @@
             @elseif ("repaired_ready".equals(ticket.status()) && ticket.swapLoanerTag() != null)
                 <div class="ast-banner ast-banner--warn" role="status">
                     <div>
-                        <p class="ast-banner__title">Repaired device ready · loaner ${ticket.swapLoanerTag()} still out</p>
-                        <p class="ast-banner__text">Return the temporary swap loaner and re-issue ${ticket.assetTag()} in one atomic commit.</p>
+                        <p class="ast-banner__title">Repaired device ready · loaner <span class="b3c-num">${ticket.swapLoanerTag()}</span> still out</p>
+                        <p class="ast-banner__text">Return the temporary swap loaner and re-issue <span class="b3c-num">${ticket.assetTag()}</span> in one atomic commit.</p>
                     </div>
                     <div class="ast-banner__actions">
                         <form method="post" action="/assets/scan/swap-back" class="ast-inline-form">
@@ -173,21 +173,21 @@
                             </div>
                             <div class="app-field">
                                 <label class="app-field__label" for="rep-sent">Sent to vendor</label>
-                                <input class="app-field__input" id="rep-sent" name="sentToVendorOn" type="date"
+                                <input class="app-field__input b3c-num" id="rep-sent" name="sentToVendorOn" type="date"
                                        value="${ticket.sentToVendorAt() != null ? ticket.sentToVendorAt().toString().substring(0, 10) : ""}">
                             </div>
                             <div class="app-field">
                                 <label class="app-field__label" for="rep-ret">Returned from vendor</label>
-                                <input class="app-field__input" id="rep-ret" name="returnedFromVendorOn" type="date"
+                                <input class="app-field__input b3c-num" id="rep-ret" name="returnedFromVendorOn" type="date"
                                        value="${ticket.returnedFromVendorAt() != null ? ticket.returnedFromVendorAt().toString().substring(0, 10) : ""}">
                             </div>
                             <div class="app-field ast-form-grid__full">
                                 <label class="app-field__label" for="rep-diag-notes">Diagnosis notes</label>
-                                <textarea class="app-field__input" id="rep-diag-notes" name="diagnosisNotes" rows="3">${ticket.diagnosisNotes() != null ? ticket.diagnosisNotes() : ""}</textarea>
+                                <textarea class="app-field__input app-field__input--multiline" id="rep-diag-notes" name="diagnosisNotes" rows="3">${ticket.diagnosisNotes() != null ? ticket.diagnosisNotes() : ""}</textarea>
                             </div>
                             <div class="app-field ast-form-grid__full">
                                 <label class="app-field__label" for="rep-res-notes">Resolution notes</label>
-                                <textarea class="app-field__input" id="rep-res-notes" name="resolutionNotes" rows="3">${ticket.resolutionNotes() != null ? ticket.resolutionNotes() : ""}</textarea>
+                                <textarea class="app-field__input app-field__input--multiline" id="rep-res-notes" name="resolutionNotes" rows="3">${ticket.resolutionNotes() != null ? ticket.resolutionNotes() : ""}</textarea>
                             </div>
                             <div class="ast-form-actions">
                                 <button type="submit" class="app-button app-button--main">Save ticket</button>
@@ -207,7 +207,7 @@
                                 <dt>ADP coverage</dt>
                                 <dd>
                                     @if (ticket.adpCoverage().studentEnrolled())
-                                        <span class="b3c-chip b3c-chip--info">Enrolled · incident ${ticket.adpCoverage().nextIncidentNumber()}</span>
+                                        <span class="b3c-chip b3c-chip--info">Enrolled · incident <span class="b3c-num">${ticket.adpCoverage().nextIncidentNumber()}</span></span>
                                     @else
                                         <span class="b3c-chip">Not enrolled</span>
                                     @endif
@@ -312,7 +312,7 @@
                                 </div>
                                 <div class="app-field">
                                     <label class="app-field__label" for="dmg-notes">Notes</label>
-                                    <textarea class="app-field__input" id="dmg-notes" name="notes" rows="2"></textarea>
+                                    <textarea class="app-field__input app-field__input--multiline" id="dmg-notes" name="notes" rows="2"></textarea>
                                 </div>
                                 <div>
                                     <button type="submit" class="app-button app-button--main">Save assessment</button>
@@ -338,10 +338,10 @@
                                         <p class="ast-timeline__detail">
                                             ${AssetModels.feeSyncLabel(a.feeSyncStatus())}
                                             @if (a.externalFeeChargeId() != null)
-                                                 · CHG-${a.externalFeeChargeId()}
+                                                 · <span class="b3c-num">CHG-${a.externalFeeChargeId()}</span>
                                             @endif
                                             @if (a.adpIncidentNumber() != null)
-                                                 · ADP incident #${a.adpIncidentNumber()}
+                                                 · ADP incident <span class="b3c-num">#${a.adpIncidentNumber()}</span>
                                             @endif
                                         </p>
                                     </li>

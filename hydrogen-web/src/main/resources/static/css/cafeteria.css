@@ -32,6 +32,7 @@
   padding: 14px 18px;
   background: var(--accent);
   color: var(--ui-on-color);
+  --control-link-words: var(--ui-on-color);
 }
 .caf-banner--ok     { background: var(--ui-green); }
 .caf-banner--warn   { background: var(--ui-deep-orange); }
@@ -58,6 +59,12 @@
 }
 .caf-form-grid__full {
   grid-column: 1 / -1;
+}
+.caf-form-grid > .app-field,
+.caf-form-grid > .app-check,
+.caf-page .b3c-filter > .app-field,
+.caf-page .b3c-filter > .app-check {
+  margin-top: 0;
 }
 .caf-form-actions {
   display: flex;
@@ -125,6 +132,9 @@
   .caf-subnav { flex-wrap: nowrap; overflow-x: auto; }
   .caf-form-grid { grid-template-columns: minmax(0, 1fr); }
   .caf-dl { grid-template-columns: minmax(0, 1fr); }
+  .caf-page .app-button,
+  .caf-page .app-field__input,
+  .caf-page .app-field__select,
   .caf-touch .app-button,
   .caf-touch .app-field__input,
   .caf-touch .app-field__select { min-height: 2.75rem; }

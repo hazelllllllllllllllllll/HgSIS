@@ -34,7 +34,7 @@
             </div>
 
             @if (error != null && !error.isBlank())
-                <div class="sx-problems" role="alert">${error}</div>
+                <div class="caf-banner caf-banner--danger" role="alert"><p class="caf-banner__title">${error}</p></div>
             @endif
 
             <section class="b3c-box" aria-labelledby="new-app-title">

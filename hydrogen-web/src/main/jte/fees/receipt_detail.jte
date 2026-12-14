@@ -131,12 +131,12 @@
                                             </div>
                                             @if (nsfFeeAmount.signum() > 0)
                                                 <label class="app-check">
-                                                    <input type="checkbox" name="assessNsfFee" value="true" checked>
-                                                    <span>Assess returned check fee (${FeeModels.formatUsd(nsfFeeAmount)})</span>
+                                                    <input class="app-check__input" type="checkbox" name="assessNsfFee" value="true" checked>
+                                                    <span>Assess returned check fee (<span class="b3c-num">${FeeModels.formatUsd(nsfFeeAmount)}</span>)</span>
                                                 </label>
                                             @endif
                                             <label class="app-check">
-                                                <input type="checkbox" name="blockFutureChecks" value="true">
+                                                <input class="app-check__input" type="checkbox" name="blockFutureChecks" value="true">
                                                 <span>Flag account to block future checks</span>
                                             </label>
                                             <div class="fee-form-actions">

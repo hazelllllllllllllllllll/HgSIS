@@ -46,12 +46,12 @@
                 <div class="hlth-fig--ok">
                     <dt>Visits completed</dt>
                     <dd class="b3c-num">${kpis.completedTodayCount()}</dd>
-                    <dd class="hlth-fig__sub">On ${dashboard.visitDate().toString()}</dd>
+                    <dd class="hlth-fig__sub">On <span class="b3c-num">${dashboard.visitDate().toString()}</span></dd>
                 </div>
                 <div class="${kpis.sentHomeTodayCount() > 0 ? "hlth-fig--warn" : ""}">
                     <dt>Sent home or transported</dt>
                     <dd class="b3c-num">${kpis.sentHomeTodayCount()}</dd>
-                    <dd class="hlth-fig__sub">On ${dashboard.visitDate().toString()}</dd>
+                    <dd class="hlth-fig__sub">On <span class="b3c-num">${dashboard.visitDate().toString()}</span></dd>
                 </div>
                 <div class="${kpis.pendingHandoffCount() > 0 ? "hlth-fig--danger" : "hlth-fig--ok"}">
                     <dt>Attendance handoffs pending</dt>
@@ -127,7 +127,7 @@
             <section class="b3c-box b3c-box--flush" aria-labelledby="clinic-active-title">
                 <div class="b3c-box__head">
                     <h2 class="b3c-box__title" id="clinic-active-title">In the clinic now</h2>
-                    <span class="b3c-box__meta">${dashboard.inClinic().size()} student(s)</span>
+                    <span class="b3c-box__meta b3c-num">${dashboard.inClinic().size()} student(s)</span>
                 </div>
                 @if (dashboard.inClinic().isEmpty())
                     <p class="b3c-box__empty">No students are checked in to the clinic.</p>
@@ -152,7 +152,7 @@
                                     </div>
                                 </div>
                                 @if (v.assessmentSummary() != null)
-                                    <p class="b3c-note">${v.assessmentSummary()}</p>
+                                    <p class="b3c-note" data-pii-blur="true">${v.assessmentSummary()}</p>
                                 @endif
                                 @if (!contacts.isEmpty())
                                     <details class="hlth-disclosure hlth-disclosure--tight">
@@ -228,7 +228,7 @@
             <section class="b3c-box b3c-box--flush" aria-labelledby="clinic-handoff-title">
                 <div class="b3c-box__head">
                     <h2 class="b3c-box__title" id="clinic-handoff-title">Attendance dismissal handoffs</h2>
-                    <span class="b3c-box__meta">${dashboard.pendingHandoffs().size()} pending</span>
+                    <span class="b3c-box__meta b3c-num">${dashboard.pendingHandoffs().size()} pending</span>
                 </div>
                 @if (dashboard.pendingHandoffs().isEmpty())
                     <p class="b3c-box__empty">No dismissals are waiting on the attendance clerk.</p>
@@ -270,7 +270,7 @@
             <section class="b3c-box b3c-box--flush" aria-labelledby="clinic-done-title">
                 <div class="b3c-box__head">
                     <h2 class="b3c-box__title" id="clinic-done-title">Completed visits</h2>
-                    <span class="b3c-box__meta">${dashboard.completedToday().size()} on ${dashboard.visitDate().toString()}</span>
+                    <span class="b3c-box__meta b3c-num">${dashboard.completedToday().size()} on ${dashboard.visitDate().toString()}</span>
                 </div>
                 @if (dashboard.completedToday().isEmpty())
                     <p class="b3c-box__empty">No completed visits for this date.</p>

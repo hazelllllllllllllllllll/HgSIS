@@ -38,7 +38,7 @@
                 <div><dt>Total incidents</dt><dd class="b3c-num">${metrics.totalIncidents()}</dd></div>
                 <div><dt>Open / in review</dt><dd class="b3c-num">${metrics.openIncidents()}</dd></div>
                 <div><dt>Removal days YTD</dt><dd class="b3c-num">${metrics.totalRemovalDaysYtd().toPlainString()}</dd></div>
-                <div>
+                <div class="${metrics.ideaMdrAlertCount() > 0 ? "disc-fig--danger" : "disc-fig--ok"}">
                     <dt>IDEA 10-day MDR alerts</dt>
                     <dd class="b3c-num">
                         @if (metrics.ideaMdrAlertCount() > 0)
@@ -51,16 +51,16 @@
             </dl>
 
             <div class="disc-filters" role="navigation" aria-label="Filter incidents by status">
-                <a class="app-button ${selectedStatus.isEmpty() ? "app-button--raised" : "app-button--outlined"}" href="/discipline">All</a>
+                <a class="app-button ${selectedStatus.isEmpty() ? "app-button--main" : "app-button--standard"}" href="/discipline">All</a>
                 @for (var entry : statuses.entrySet())
-                    <a class="app-button ${entry.getKey().equals(selectedStatus) ? "app-button--raised" : "app-button--outlined"}" href="/discipline?status=${entry.getKey()}">${entry.getValue()}</a>
+                    <a class="app-button ${entry.getKey().equals(selectedStatus) ? "app-button--main" : "app-button--standard"}" href="/discipline?status=${entry.getKey()}">${entry.getValue()}</a>
                 @endfor
             </div>
 
             <section class="b3c-box b3c-box--flush" aria-labelledby="disc-list-title">
                 <div class="b3c-box__head">
                     <h2 class="b3c-box__title" id="disc-list-title">Incident log</h2>
-                    <span class="b3c-box__meta">${incidents.size()} incident(s)@if (metrics.seclusionRestraintCount() > 0) · ${metrics.seclusionRestraintCount()} PA 394 seclusion/restraint flag(s)@endif</span>
+                    <span class="b3c-box__meta b3c-num">${incidents.size()} incident(s)@if (metrics.seclusionRestraintCount() > 0) · ${metrics.seclusionRestraintCount()} PA 394 seclusion/restraint flag(s)@endif</span>
                 </div>
                 @if (incidents.isEmpty())
                     <p class="b3c-box__empty">No discipline incidents match this filter.</p>
@@ -83,7 +83,7 @@
                             <tbody>
                                 @for (var inc : incidents)
                                     <tr>
-                                        <td class="admin-list__name"><a href="/discipline/${inc.id()}">${inc.incidentNumber()}</a></td>
+                                        <td class="admin-list__name b3c-num"><a href="/discipline/${inc.id()}">${inc.incidentNumber()}</a></td>
                                         <td class="b3c-num">${inc.occurredOn().toString()}</td>
                                         <td>${inc.schoolName()}</td>
                                         <td>

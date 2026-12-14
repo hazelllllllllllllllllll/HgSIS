@@ -127,7 +127,7 @@
                     <p class="b3c-note">No support plans are currently on file for this student.</p>
                 @else
                     <p class="tier-planbar">
-                        <span><strong>${selectedPlan.planTypeLabel()}</strong> · Plan #${selectedPlan.id()}</span>
+                        <span><strong>${selectedPlan.planTypeLabel()}</strong> · Plan <span class="b3c-num">#${selectedPlan.id()}</span></span>
                         <span class="b3c-chip${selectedPlan.isActive() ? " b3c-chip--ok" : " b3c-chip--warn"}">@template.layout.icon(name = selectedPlan.isActive() ? "check" : "schedule")${selectedPlan.statusLabel()}</span>
                         <span class="tier-planbar__spacer"></span>
                         <span class="b3c-quiet">You see @if (tier.canViewClinicalNotes())all three tiers@else Tiers 1 and 2@endif of this plan.</span>
@@ -181,9 +181,9 @@
                             <div class="tier__body">
                                 <dl class="tier-kv">
                                     <dt>Case manager</dt><dd>${selectedPlan.caseManagerName() != null ? selectedPlan.caseManagerName() : "Unassigned"}</dd>
-                                    <dt>Effective</dt><dd>${selectedPlan.effectiveOn() != null ? selectedPlan.effectiveOn().toString() : "Not on file"}</dd>
-                                    <dt>Annual review</dt><dd>${selectedPlan.annualReviewDueOn() != null ? selectedPlan.annualReviewDueOn().toString() : "Not on file"}</dd>
-                                    <dt>Re-evaluation</dt><dd>${selectedPlan.reevalDueOn() != null ? selectedPlan.reevalDueOn().toString() : "Not on file"}</dd>
+                                    <dt>Effective</dt><dd class="b3c-num">${selectedPlan.effectiveOn() != null ? selectedPlan.effectiveOn().toString() : "Not on file"}</dd>
+                                    <dt>Annual review</dt><dd class="b3c-num">${selectedPlan.annualReviewDueOn() != null ? selectedPlan.annualReviewDueOn().toString() : "Not on file"}</dd>
+                                    <dt>Re-evaluation</dt><dd class="b3c-num">${selectedPlan.reevalDueOn() != null ? selectedPlan.reevalDueOn().toString() : "Not on file"}</dd>
                                     <dt>Eligibility</dt>
                                     <dd>
                                         <span data-pii-blur>${selectedPlan.primaryDisabilityCode() != null ? selectedPlan.primaryDisabilityCode() : "Not on file"}</span>
@@ -217,7 +217,7 @@
                                     @for (var g : workspace.goals())
                                         <div class="tier-goal">
                                             <div class="tier-goal__top"><span><strong>${g.domain()}</strong> · ${g.goalText()}</span><span>${g.progressStatus() != null ? g.progressStatus() : "In progress"}</span></div>
-                                            <p class="tier-goal__meta">Baseline ${g.baseline() != null ? g.baseline() : "—"} · Target ${g.targetCriteria() != null ? g.targetCriteria() : "—"}@if (g.targetDate() != null) · by ${g.targetDate().toString()}@endif</p>
+                                            <p class="tier-goal__meta">Baseline ${g.baseline() != null ? g.baseline() : "—"} · Target ${g.targetCriteria() != null ? g.targetCriteria() : "—"}@if (g.targetDate() != null) · by <span class="b3c-num">${g.targetDate().toString()}</span>@endif</p>
                                         </div>
                                     @endfor
                                 @endif
@@ -249,8 +249,8 @@
                                 <div class="tier__body">
                                     <div class="tier-sealed">
                                         <div class="tier-sealed__top">
-                                            <span><strong>Sealed notes</strong><small>${workspace.clinicalNoteCount()} on this plan · encrypted at rest</small></span>
-                                            <a class="tier-open" href="/students/${student.id()}/sped/plans/${selectedPlan.id()}/clinical-notes">@template.layout.icon(name = "lock")Open Clinical Notes (${workspace.clinicalNoteCount()})</a>
+                                            <span><strong>Sealed notes</strong><small><span class="b3c-num">${workspace.clinicalNoteCount()}</span> on this plan · encrypted at rest</small></span>
+                                            <a class="tier-open" href="/students/${student.id()}/sped/plans/${selectedPlan.id()}/clinical-notes">@template.layout.icon(name = "lock")Open Clinical Notes (<span class="b3c-num">${workspace.clinicalNoteCount()}</span>)</a>
                                         </div>
                                         <div class="tier-sealed__lines" aria-hidden="true"><i></i><i></i><i></i></div>
                                     </div>
@@ -353,7 +353,7 @@
                     @endif
 
                     <section class="b3c-box b3c-box--flush" aria-labelledby="grants-title">
-                        <div class="b3c-box__head"><h2 class="b3c-box__title" id="grants-title">Explicit plan access grants</h2><span class="b3c-box__meta">${workspace.accessGrants().size()} grant record(s)</span></div>
+                        <div class="b3c-box__head"><h2 class="b3c-box__title" id="grants-title">Explicit plan access grants</h2><span class="b3c-box__meta b3c-num">${workspace.accessGrants().size()} grant record(s)</span></div>
                         @if (workspace.accessGrants().isEmpty())
                             <p class="b3c-box__empty">No explicit per-plan access grants recorded.</p>
                         @else
