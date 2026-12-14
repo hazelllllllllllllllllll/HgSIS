@@ -14,7 +14,11 @@ import javax.xml.stream.XMLStreamWriter;
 import org.hydrogen.spi.reporting.StateReportingPack.CountDayEligibilityResult;
 import org.hydrogen.spi.reporting.StateReportingPack.CourseLinkRecord;
 import org.hydrogen.spi.reporting.StateReportingPack.DistrictSubmittingHeader;
+import org.hydrogen.spi.reporting.StateReportingPack.SpecialEducationMsdsDetail;
 import org.hydrogen.spi.reporting.StateReportingPack.StudentSubmissionRecord;
+import org.hydrogen.spi.sped.SpecialProgramsCompliancePack.DisabilityCategorySpec;
+import org.hydrogen.spi.sped.SpecialProgramsCompliancePack.LreSettingSpec;
+import org.hydrogen.state.mi.sped.MichiganSpecialProgramsPack;
 
 /**
  * Package-private StAX writer for Michigan CEPI MSDS XML payloads ({@code <SDSCollection>}).
@@ -32,6 +36,19 @@ final class CepiMsdsXmlWriter {
             DistrictSubmittingHeader header,
             List<StudentSubmissionRecord> students,
             List<CountDayEligibilityResult> eligibilities) {
+        return writeGeneralCollection(collectionCode, cycleLabel, header, students, eligibilities, Map.of());
+    }
+
+    static byte[] writeGeneralCollection(
+            String collectionCode,
+            String cycleLabel,
+            DistrictSubmittingHeader header,
+            List<StudentSubmissionRecord> students,
+            List<CountDayEligibilityResult> eligibilities,
+            Map<Long, SpecialEducationMsdsDetail> spedDetailsByStudentId) {
+        Map<Long, SpecialEducationMsdsDetail> safeSpedDetails = spedDetailsByStudentId == null
+                ? Map.of()
+                : spedDetailsByStudentId;
         ByteArrayOutputStream out = new ByteArrayOutputStream(4096);
         try {
             XMLStreamWriter xml = newWriter(out);
@@ -51,7 +68,7 @@ final class CepiMsdsXmlWriter {
                 writeEnrollment(xml, 2, s, elig);
                 writeGeneralEducationFte(xml, 2, s.fte(), elig.claimedFte());
                 writeAttendance(xml, 2, s);
-                writeSpecialEducation(xml, 2, s.hasActiveIep());
+                writeSpecialEducation(xml, 2, s.hasActiveIep(), safeSpedDetails.get(s.studentId()));
                 writeProgramParticipation(xml, 2, s);
 
                 closeBlock(xml, 1);
@@ -67,6 +84,16 @@ final class CepiMsdsXmlWriter {
     static byte[] writeSrmCollection(
             DistrictSubmittingHeader header,
             List<StudentSubmissionRecord> students) {
+        return writeSrmCollection(header, students, Map.of());
+    }
+
+    static byte[] writeSrmCollection(
+            DistrictSubmittingHeader header,
+            List<StudentSubmissionRecord> students,
+            Map<Long, SpecialEducationMsdsDetail> spedDetailsByStudentId) {
+        Map<Long, SpecialEducationMsdsDetail> safeSpedDetails = spedDetailsByStudentId == null
+                ? Map.of()
+                : spedDetailsByStudentId;
         ByteArrayOutputStream out = new ByteArrayOutputStream(4096);
         try {
             XMLStreamWriter xml = newWriter(out);
@@ -87,7 +114,7 @@ final class CepiMsdsXmlWriter {
                 writeEnrollment(xml, 2, s, null);
                 BigDecimal activeFte = s.exitDate() != null ? BigDecimal.ZERO : s.fte();
                 writeGeneralEducationFte(xml, 2, s.fte(), activeFte);
-                writeSpecialEducation(xml, 2, s.hasActiveIep());
+                writeSpecialEducation(xml, 2, s.hasActiveIep(), safeSpedDetails.get(s.studentId()));
                 writeProgramParticipation(xml, 2, s);
 
                 closeBlock(xml, 1);
@@ -311,11 +338,55 @@ final class CepiMsdsXmlWriter {
     private static void writeSpecialEducation(
             XMLStreamWriter xml,
             int depth,
-            boolean hasActiveIep) throws XMLStreamException {
+            boolean hasActiveIep,
+            SpecialEducationMsdsDetail detail) throws XMLStreamException {
         openBlock(xml, depth, "SpecialEducation");
-        writeLeaf(xml, depth + 1, "Participating", Boolean.toString(hasActiveIep));
-        writeLeaf(xml, depth + 1, "InitialIEP", hasActiveIep ? "ActiveIEP" : "None");
+        if (detail == null) {
+            writeLeaf(xml, depth + 1, "Participating", Boolean.toString(hasActiveIep));
+            writeLeaf(xml, depth + 1, "InitialIEP", hasActiveIep ? "ActiveIEP" : "None");
+            closeBlock(xml, depth);
+            return;
+        }
+
+        boolean participating = hasActiveIep || detail.specialEdExitDate() == null;
+        writeLeaf(xml, depth + 1, "Participating", Boolean.toString(participating));
+        writeLeaf(xml, depth + 1, "InitialIEP", participating ? "ActiveIEP" : "ExitedIEP");
+        writeOptionalLeaf(xml, depth + 1, "PrimaryDisability", resolveCepiDisabilityCode(detail.primaryDisabilityCode()));
+        for (String sec : detail.secondaryDisabilityCodes()) {
+            writeOptionalLeaf(xml, depth + 1, "SecondaryDisability", resolveCepiDisabilityCode(sec));
+        }
+        writeOptionalLeaf(xml, depth + 1, "EducationalSetting", resolveCepiLreCode(detail.lreSettingCode()));
+        writeOptionalLeaf(xml, depth + 1, "PrimaryProgramService", detail.primaryProgramServiceCode());
+        if (detail.initialIepDate() != null) {
+            writeLeaf(xml, depth + 1, "InitialIEPDate", detail.initialIepDate().toString());
+        }
+        if (detail.planReviewDate() != null) {
+            writeLeaf(xml, depth + 1, "PlanReviewDate", detail.planReviewDate().toString());
+        }
+        writeLeaf(xml, depth + 1, "SpecializedTransportation", Boolean.toString(detail.specializedTransportation()));
+        if (detail.specialEdExitDate() != null) {
+            writeLeaf(xml, depth + 1, "SpecialEdExitDate", detail.specialEdExitDate().toString());
+        }
+        writeOptionalLeaf(xml, depth + 1, "SpecialEdExitReason", detail.specialEdExitCode());
         closeBlock(xml, depth);
+    }
+
+    private static String resolveCepiDisabilityCode(String rawCode) {
+        if (rawCode == null || rawCode.isBlank()) {
+            return null;
+        }
+        return MichiganSpecialProgramsPack.INSTANCE.findDisabilityCategory(rawCode)
+                .map(DisabilityCategorySpec::stateMsdsCode)
+                .orElse(rawCode.trim());
+    }
+
+    private static String resolveCepiLreCode(String rawCode) {
+        if (rawCode == null || rawCode.isBlank()) {
+            return null;
+        }
+        return MichiganSpecialProgramsPack.INSTANCE.findLreSetting(rawCode)
+                .map(LreSettingSpec::stateMsdsCode)
+                .orElse(rawCode.trim());
     }
 
     private static void writeProgramParticipation(

@@ -9,6 +9,7 @@ import org.hydrogen.spi.cafeteria.ChildNutritionCompliancePack;
 import org.hydrogen.spi.counseling.CounselingCompliancePack;
 import org.hydrogen.spi.health.ImmunizationCompliancePack;
 import org.hydrogen.spi.reporting.StateReportingPack;
+import org.hydrogen.spi.sped.SpecialProgramsCompliancePack;
 import org.hydrogen.spi.standards.StandardsCatalogPack;
 import org.hydrogen.spi.transportation.TransportationCompliancePack;
 import org.hydrogen.state.mi.attendance.MichiganCountDayAudit;
@@ -17,6 +18,7 @@ import org.hydrogen.state.mi.counseling.MichiganCounselingPack;
 import org.hydrogen.state.mi.grading.MichiganMmcAudit;
 import org.hydrogen.state.mi.health.MichiganImmunizationPack;
 import org.hydrogen.state.mi.msds.MichiganMsdsReportingPack;
+import org.hydrogen.state.mi.sped.MichiganSpecialProgramsPack;
 import org.hydrogen.state.mi.standards.MichiganK5StandardsPack;
 import org.hydrogen.state.mi.transportation.MichiganTransportationPack;
 
@@ -100,5 +102,10 @@ public abstract class MichiganStatePack implements StateCompliancePack {
     @Override
     public Optional<CounselingCompliancePack> counselingPack() {
         return Optional.of(counselingPack);
+    }
+
+    @Override
+    public Optional<SpecialProgramsCompliancePack> specialProgramsPack() {
+        return Optional.of(MichiganSpecialProgramsPack.INSTANCE);
     }
 }

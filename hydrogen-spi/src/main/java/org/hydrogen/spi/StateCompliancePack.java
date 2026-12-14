@@ -5,6 +5,7 @@ import org.hydrogen.spi.cafeteria.ChildNutritionCompliancePack;
 import org.hydrogen.spi.counseling.CounselingCompliancePack;
 import org.hydrogen.spi.health.ImmunizationCompliancePack;
 import org.hydrogen.spi.reporting.StateReportingPack;
+import org.hydrogen.spi.sped.SpecialProgramsCompliancePack;
 import org.hydrogen.spi.standards.StandardsCatalogPack;
 import org.hydrogen.spi.transportation.TransportationCompliancePack;
 
@@ -65,6 +66,11 @@ public interface StateCompliancePack extends SpiComponent {
 
     /** Optional state-specific counseling, EDP, Personal Curriculum &amp; early-literacy IRIP pack. */
     default Optional<CounselingCompliancePack> counselingPack() {
+        return Optional.empty();
+    }
+
+    /** Optional state-specific Special Education (IDEA / MARSE), Section 504, and SBS/Medicaid compliance pack. */
+    default Optional<SpecialProgramsCompliancePack> specialProgramsPack() {
         return Optional.empty();
     }
 

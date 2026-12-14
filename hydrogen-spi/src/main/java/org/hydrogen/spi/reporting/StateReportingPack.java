@@ -3,6 +3,7 @@ package org.hydrogen.spi.reporting;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Pure-computation SPI for state-specific statutory reporting collections (such as Michigan CEPI MSDS Fall/Spring
@@ -69,6 +70,25 @@ public interface StateReportingPack {
             boolean dualEnrollment,
             boolean virtualDelivery) {}
 
+    record SpecialEducationMsdsDetail(
+            long studentId,
+            String primaryDisabilityCode,
+            List<String> secondaryDisabilityCodes,
+            String lreSettingCode,
+            String primaryProgramServiceCode,
+            LocalDate initialIepDate,
+            LocalDate planReviewDate,
+            boolean specializedTransportation,
+            LocalDate specialEdExitDate,
+            String specialEdExitCode) {
+
+        public SpecialEducationMsdsDetail {
+            secondaryDisabilityCodes = secondaryDisabilityCodes == null
+                    ? List.of()
+                    : List.copyOf(secondaryDisabilityCodes);
+        }
+    }
+
     record ValidationDiagnostic(
             String severity,
             String code,
@@ -114,4 +134,18 @@ public interface StateReportingPack {
             DistrictSubmittingHeader header,
             List<StudentSubmissionRecord> students,
             List<CourseLinkRecord> courseLinks);
+
+    /**
+     * Generates a statutory reporting collection with optional per-student Special Education MSDS detail
+     * records keyed by {@code studentId}. Implementations that do not support enriched Special Education
+     * payloads fall back to {@link #generateCollection(String, DistrictSubmittingHeader, List, List)}.
+     */
+    default CollectionExportResult generateCollection(
+            String collectionCode,
+            DistrictSubmittingHeader header,
+            List<StudentSubmissionRecord> students,
+            List<CourseLinkRecord> courseLinks,
+            Map<Long, SpecialEducationMsdsDetail> spedDetailsByStudentId) {
+        return generateCollection(collectionCode, header, students, courseLinks);
+    }
 }

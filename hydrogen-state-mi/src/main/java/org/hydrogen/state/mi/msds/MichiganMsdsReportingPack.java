@@ -10,6 +10,8 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import org.hydrogen.spi.reporting.StateReportingPack;
+import org.hydrogen.spi.sped.SpecialProgramsCompliancePack.MsdsSpecialEdDiagnostic;
+import org.hydrogen.state.mi.sped.MichiganSpecialProgramsPack;
 
 /**
  * Pure-JVM Michigan CEPI MSDS statutory reporting pack covering Fall General, Spring General, Student Record
@@ -200,12 +202,25 @@ public final class MichiganMsdsReportingPack implements StateReportingPack {
             DistrictSubmittingHeader header,
             List<StudentSubmissionRecord> students,
             List<CourseLinkRecord> courseLinks) {
+        return generateCollection(collectionCode, header, students, courseLinks, Map.of());
+    }
+
+    @Override
+    public CollectionExportResult generateCollection(
+            String collectionCode,
+            DistrictSubmittingHeader header,
+            List<StudentSubmissionRecord> students,
+            List<CourseLinkRecord> courseLinks,
+            Map<Long, SpecialEducationMsdsDetail> spedDetailsByStudentId) {
         if (collectionCode == null || !isSupportedCollection(collectionCode)) {
             throw new IllegalArgumentException("Unsupported Michigan CEPI collection code: " + collectionCode);
         }
 
         List<StudentSubmissionRecord> safeStudents = students == null ? List.of() : students;
         List<CourseLinkRecord> safeLinks = courseLinks == null ? List.of() : courseLinks;
+        Map<Long, SpecialEducationMsdsDetail> safeSpedDetails = spedDetailsByStudentId == null
+                ? Map.of()
+                : spedDetailsByStudentId;
         List<ValidationDiagnostic> diagnostics = new ArrayList<>();
 
         validateHeader(header, diagnostics);
@@ -214,6 +229,7 @@ public final class MichiganMsdsReportingPack implements StateReportingPack {
             validateCourseLinks(safeStudents, safeLinks, diagnostics);
         } else {
             validateStudents(safeStudents, diagnostics);
+            validateSpecialEducationDetails(safeStudents, safeSpedDetails, diagnostics);
         }
 
         String fileName = buildFileName(collectionCode, header);
@@ -230,11 +246,11 @@ public final class MichiganMsdsReportingPack implements StateReportingPack {
 
         return switch (collectionCode) {
             case COLLECTION_FALL_GENERAL -> exportGeneralCollection(
-                    COLLECTION_FALL_GENERAL, "Fall", fileName, header, safeStudents, diagnostics);
+                    COLLECTION_FALL_GENERAL, "Fall", fileName, header, safeStudents, safeSpedDetails, diagnostics);
             case COLLECTION_SPRING_GENERAL -> exportGeneralCollection(
-                    COLLECTION_SPRING_GENERAL, "Spring", fileName, header, safeStudents, diagnostics);
+                    COLLECTION_SPRING_GENERAL, "Spring", fileName, header, safeStudents, safeSpedDetails, diagnostics);
             case COLLECTION_SRM -> {
-                byte[] xml = CepiMsdsXmlWriter.writeSrmCollection(header, safeStudents);
+                byte[] xml = CepiMsdsXmlWriter.writeSrmCollection(header, safeStudents, safeSpedDetails);
                 yield new CollectionExportResult(
                         COLLECTION_SRM, fileName, XML_MEDIA_TYPE, xml, safeStudents.size(), diagnostics);
             }
@@ -253,6 +269,7 @@ public final class MichiganMsdsReportingPack implements StateReportingPack {
             String fileName,
             DistrictSubmittingHeader header,
             List<StudentSubmissionRecord> students,
+            Map<Long, SpecialEducationMsdsDetail> spedDetailsByStudentId,
             List<ValidationDiagnostic> diagnostics) {
         List<CountDayEligibilityResult> eligibilities = evaluateCountDay(header, students);
         for (CountDayEligibilityResult elig : eligibilities) {
@@ -268,9 +285,44 @@ public final class MichiganMsdsReportingPack implements StateReportingPack {
             }
         }
         byte[] xml = CepiMsdsXmlWriter.writeGeneralCollection(
-                collectionCode, cycleLabel, header, students, eligibilities);
+                collectionCode, cycleLabel, header, students, eligibilities, spedDetailsByStudentId);
         return new CollectionExportResult(
                 collectionCode, fileName, XML_MEDIA_TYPE, xml, students.size(), diagnostics);
+    }
+
+    private static void validateSpecialEducationDetails(
+            List<StudentSubmissionRecord> students,
+            Map<Long, SpecialEducationMsdsDetail> spedDetailsByStudentId,
+            List<ValidationDiagnostic> diagnostics) {
+        if (spedDetailsByStudentId.isEmpty()) {
+            return;
+        }
+        Set<Long> validatedStudentIds = new java.util.HashSet<>();
+        for (StudentSubmissionRecord s : students) {
+            SpecialEducationMsdsDetail detail = spedDetailsByStudentId.get(s.studentId());
+            if (detail == null || !validatedStudentIds.add(s.studentId())) {
+                continue;
+            }
+            if (detail.studentId() != 0L && detail.studentId() != s.studentId()) {
+                diagnostics.add(new ValidationDiagnostic(
+                        SEVERITY_ERROR,
+                        "SPED_DETAIL_STUDENT_MISMATCH",
+                        s.studentId(),
+                        s.sisId(),
+                        "studentId",
+                        "SpecialEducationMsdsDetail studentId (" + detail.studentId()
+                                + ") does not match submission studentId (" + s.studentId() + ")."));
+            }
+            for (MsdsSpecialEdDiagnostic d : MichiganSpecialProgramsPack.INSTANCE.validateMsdsSpecialEd(detail)) {
+                diagnostics.add(new ValidationDiagnostic(
+                        d.severity(),
+                        d.code(),
+                        s.studentId(),
+                        s.sisId(),
+                        d.field(),
+                        d.message()));
+            }
+        }
     }
 
     private static void validateHeader(
