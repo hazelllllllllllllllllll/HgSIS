@@ -1,0 +1,364 @@
+/* Ask AI, AI settings and the M4 admin pages on the design pass's grammar. Loads after /css/b3c.css and uses only its
+   tokens. The question is a filled accent block at the right; the answer is a white box with a 3px deep purple rule;
+   a standing note says what the AI can see. Deep purple means AI. Corners are 0; flat throughout.
+   No external URLs. */
+
+.ai-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.ai-page .b3c-box {
+  margin: 0;
+}
+
+.ai-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.ai-stack > .b3c-box {
+  margin: 0;
+}
+
+.ai-thread {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.ai-msg {
+  min-width: 0;
+}
+
+.ai-msg__who {
+  margin: 0 0 var(--space-1);
+  color: var(--ui-quiet);
+  font-size: var(--type-caps);
+  font-weight: var(--type-semibold);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+/* The person's question: a filled accent block at the right. White on --accent-dark is 7:1. */
+.ai-msg--user {
+  align-self: flex-end;
+  max-width: 88%;
+}
+
+.ai-msg--user .ai-msg__who {
+  text-align: right;
+}
+
+.ai-msg--user .ai-msg__text {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  background: var(--accent-dark);
+  color: var(--ui-on-color);
+  font-size: var(--type-body);
+  line-height: 1.45;
+  white-space: pre-wrap;
+}
+
+/* The answer: a white box, a 3px deep purple rule at the left. */
+.ai-msg--ai .ai-answer {
+  border: 1px solid var(--ui-box-border);
+  border-left: 3px solid var(--ui-deep-purple);
+  background: var(--ui-box);
+}
+
+.ai-msg--ai .ai-msg__text {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  color: var(--ui-text);
+  font-size: var(--type-body);
+  line-height: 1.5;
+  white-space: pre-wrap;
+}
+
+.ai-prov {
+  border-top: 1px solid var(--ui-line);
+  padding: var(--space-2) var(--space-3);
+  color: var(--ui-quiet);
+  font-size: var(--type-small);
+}
+
+.ai-prov summary {
+  display: flex;
+  align-items: center;
+  min-height: 28px;
+  color: var(--accent-link);
+  cursor: pointer;
+}
+
+.ai-prov ul {
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ai-prov li {
+  padding: var(--space-2) 0;
+  border-top: 1px solid var(--ui-line);
+}
+
+.ai-prov code {
+  display: block;
+  padding: var(--space-2) var(--space-3);
+  background: var(--ui-page-alt);
+  color: var(--ui-strong);
+  font-family: ui-monospace, "Cascadia Mono", Consolas, Menlo, monospace;
+  font-size: var(--type-small);
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* The standing note: what the AI can see. */
+.ai-see {
+  margin: 0;
+  color: var(--ui-text);
+  font-size: var(--type-small);
+  line-height: 1.5;
+}
+
+.ai-see strong {
+  color: var(--ui-strong);
+  font-weight: var(--type-semibold);
+}
+
+.ai-compose {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-2);
+  align-items: end;
+}
+
+.ai-compose label {
+  grid-column: 1 / -1;
+  color: var(--ui-text);
+  font-size: var(--type-small);
+}
+
+.ai-compose textarea {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 3.75rem;
+  padding: var(--space-2);
+  border: 1px solid var(--ui-control-border);
+  border-radius: 0;
+  background: var(--ui-box);
+  color: var(--ui-strong);
+  font: inherit;
+  font-size: var(--type-body);
+  resize: vertical;
+}
+
+.ai-threads {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ai-threads li {
+  border-bottom: 1px solid var(--ui-line);
+}
+
+.ai-threads li:last-child {
+  border-bottom: 0;
+}
+
+.ai-threads a {
+  display: flex;
+  align-items: center;
+  min-height: 32px;
+  color: var(--ui-strong);
+  font-size: var(--type-body);
+  text-decoration: none;
+}
+
+.ai-threads a:hover {
+  color: var(--accent-link);
+  text-decoration: underline;
+}
+
+.ai-threads a[aria-current="page"] {
+  font-weight: var(--type-semibold);
+  border-left: 3px solid var(--ui-deep-purple);
+  padding-left: var(--space-2);
+}
+
+.ai-unavailable {
+  border-left: 3px solid var(--ui-red);
+}
+
+.ai-facts {
+  display: grid;
+  grid-template-columns: 11rem minmax(0, 1fr);
+  gap: var(--space-2) var(--space-3);
+  margin: 0;
+  font-size: var(--type-body);
+}
+
+.ai-facts dt {
+  color: var(--ui-quiet);
+}
+
+.ai-facts dd {
+  margin: 0;
+  color: var(--ui-strong);
+}
+
+.ai-config {
+  display: grid;
+  grid-template-columns: 14rem minmax(0, 1fr);
+  gap: var(--space-3);
+  align-items: center;
+}
+
+.ai-config > label {
+  color: var(--ui-text);
+  font-size: var(--type-body);
+}
+
+.ai-config :is(input[type="text"], input[type="number"], select) {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 24rem;
+  height: var(--control-height);
+  padding: 0 var(--space-2);
+  border: 1px solid var(--ui-control-border);
+  border-radius: 0;
+  background: var(--ui-box);
+  color: var(--ui-strong);
+  font: inherit;
+  font-size: var(--type-body);
+}
+
+.ai-config textarea {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 48rem;
+  padding: var(--space-2);
+  border: 1px solid var(--ui-control-border);
+  border-radius: 0;
+  background: var(--ui-box);
+  color: var(--ui-strong);
+  font: inherit;
+  font-size: var(--type-body);
+  resize: vertical;
+}
+
+.ai-config--wide :is(input[type="text"], select) {
+  max-width: 48rem;
+}
+
+.ai-config input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--accent);
+}
+
+@media (max-width: 599px) {
+  .ai-msg--user {
+    max-width: 100%;
+  }
+
+  .ai-compose {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .ai-compose .app-button,
+  .ai-compose .sx-button,
+  .ai-page .app-button,
+  .ai-prov summary,
+  .ai-threads a,
+  .ai-config input[type="text"],
+  .ai-config input[type="number"],
+  .ai-config select {
+    min-height: 44px;
+  }
+
+  .ai-config input[type="checkbox"] {
+    width: 24px;
+    height: 24px;
+  }
+
+  .ai-facts,
+  .ai-config {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-1);
+  }
+
+  .ai-facts dd {
+    margin-bottom: var(--space-2);
+  }
+}
+
+/* A metric block: one large light number. */
+.ai-metric {
+  margin: 0;
+  padding: 0 18px 16px;
+  color: var(--ui-strong);
+  font-size: var(--type-title);
+  font-weight: var(--type-light);
+  line-height: 1.15;
+}
+
+.ai-metric strong {
+  font-weight: var(--type-light);
+}
+
+.ai-config__l {
+  color: var(--ui-text);
+  font-size: var(--type-body);
+}
+
+.ai-checks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.ai-check {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  box-sizing: border-box;
+  min-height: var(--control-height);
+  padding: 0 var(--space-3) 0 var(--space-2);
+  border: 1px solid var(--ui-control-border);
+  background: var(--ui-box);
+  color: var(--ui-strong);
+  font-size: var(--type-body);
+}
+
+.ai-check input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.ai-check:has(input:checked) {
+  border-color: var(--accent);
+  background: var(--accent-surface);
+}
+
+@media (max-width: 599px) {
+  .ai-check {
+    min-height: 44px;
+    min-width: 44px;
+  }
+
+  .b3c-table-wide a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+}

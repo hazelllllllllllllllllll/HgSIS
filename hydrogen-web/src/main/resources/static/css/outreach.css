@@ -1,0 +1,274 @@
+/* Family Outreach on the design pass's grammar: the broadcast console. Loads after /css/b3c.css and uses only its
+   tokens. A compose form with a label column, channel choices drawn as bordered boxes, a grey send bar, the quiet-hours
+   rule stated beside the choice, and an emergency box with a red rule. Corners are 0; flat throughout.
+   No external URLs. */
+
+.outreach-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.outreach-page .b3c-box,
+.outreach-page .b3c-figures {
+  margin: 0;
+}
+
+.outreach-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.outreach-stack > .b3c-box,
+.outreach-stack > section {
+  margin: 0;
+}
+
+/* The figures: a number and what it counts; a failure is red words, never red alone. */
+.outreach-kpis {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
+  gap: var(--space-2);
+  margin: 0;
+}
+
+.outreach-kpis div {
+  min-width: 0;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--ui-box-border);
+  background: var(--ui-box);
+}
+
+.outreach-kpis dt {
+  color: var(--ui-quiet);
+  font-size: var(--type-small);
+}
+
+.outreach-kpis dd {
+  margin: 0;
+  color: var(--ui-strong);
+  font-size: var(--type-hub);
+  font-weight: var(--type-light);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+}
+
+.outreach-kpis .is-bad dd {
+  color: var(--ui-red-text);
+}
+
+.outreach-label {
+  margin: 0 0 var(--space-1);
+  color: var(--ui-quiet);
+  font-size: var(--type-caps);
+  font-weight: var(--type-semibold);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+/* ---- the compose form ------------------------------------------------------------------------------------------- */
+
+.outreach-compose {
+  display: grid;
+  grid-template-columns: 8.5rem minmax(0, 1fr);
+  gap: var(--space-3);
+  align-items: start;
+}
+
+.outreach-compose > label,
+.outreach-compose > .outreach-compose__l {
+  padding-top: 6px;
+  color: var(--ui-text);
+  font-size: var(--type-body);
+}
+
+.outreach-compose select,
+.outreach-compose input[type="text"],
+.outreach-compose input:not([type]),
+.outreach-compose textarea {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: var(--control-height);
+  padding: 0 var(--space-2);
+  border: 1px solid var(--ui-control-border);
+  border-radius: 0;
+  background: var(--ui-box);
+  color: var(--ui-strong);
+  font: inherit;
+  font-size: var(--type-body);
+}
+
+.outreach-compose textarea {
+  padding: var(--space-2);
+  line-height: 1.5;
+  resize: vertical;
+}
+
+.outreach-compose__fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+  gap: var(--space-2) var(--space-3);
+}
+
+.outreach-compose__fields label {
+  display: block;
+  margin: 0 0 var(--space-1);
+  color: var(--ui-text);
+  font-size: var(--type-small);
+}
+
+.outreach-hint {
+  margin: var(--space-1) 0 0;
+  color: var(--ui-quiet);
+  font-size: var(--type-small);
+  line-height: 1.45;
+}
+
+.outreach-checks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.outreach-check {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  box-sizing: border-box;
+  min-height: var(--control-height);
+  padding: 0 var(--space-3) 0 var(--space-2);
+  border: 1px solid var(--ui-control-border);
+  background: var(--ui-box);
+  color: var(--ui-strong);
+  font-size: var(--type-body);
+  cursor: pointer;
+}
+
+.outreach-check input {
+  width: 16px;
+  height: 16px;
+  min-height: 0;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.outreach-check:has(input:checked) {
+  border-color: var(--accent);
+  background: var(--accent-surface);
+}
+
+.outreach-check:has(input:focus-visible) {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* The grey foot of the box: what will happen, then the actions with the main one last. */
+.outreach-sendbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+  margin: var(--space-3) -18px -16px;
+  padding: var(--space-2) 18px;
+  border-top: 1px solid var(--ui-line);
+  background: var(--ui-page-alt);
+  font-size: var(--type-small);
+}
+
+.outreach-sendbar__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+/* The emergency box: a red 3px rule and the rule written out, never red alone. */
+.outreach-emergency {
+  border-left: 3px solid var(--ui-red);
+}
+
+.outreach-emergency p {
+  margin: 0;
+  color: var(--ui-text);
+  font-size: var(--type-small);
+  line-height: 1.5;
+}
+
+.outreach-rules {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--ui-text);
+  font-size: var(--type-small);
+  line-height: 1.5;
+}
+
+.outreach-rules li {
+  padding: 5px 0;
+  border-bottom: 1px solid var(--ui-line);
+}
+
+.outreach-rules li:last-child {
+  border-bottom: 0;
+}
+
+.outreach-body {
+  margin: 0;
+  color: var(--ui-strong);
+  font-size: var(--type-body);
+  line-height: 1.5;
+  white-space: pre-wrap;
+}
+
+/* A box of fields on the console (the callout and opt-out forms): fields in one flowing row, then the action. */
+.outreach-form-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-2) var(--space-3);
+  margin: 0 0 var(--space-3);
+}
+
+.outreach-form-row .sx-field {
+  flex: 1 1 12rem;
+  min-width: 0;
+}
+
+.outreach-form-row .sx-field :is(input, select) {
+  width: 100%;
+}
+
+@media (max-width: 599px) {
+  .outreach-compose {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-1);
+  }
+
+  .outreach-compose > label,
+  .outreach-compose > .outreach-compose__l {
+    padding-top: var(--space-2);
+  }
+
+  .outreach-check,
+  .outreach-sendbar .app-button,
+  .outreach-sendbar .sx-button,
+  .outreach-page .sx-button,
+  .outreach-page .app-button {
+    min-height: 44px;
+  }
+
+  .outreach-check {
+    min-width: 44px;
+  }
+
+  .outreach-page .b3c-table-wide a,
+  .outreach-page .b3c-box__meta a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    min-width: 44px;
+  }
+}

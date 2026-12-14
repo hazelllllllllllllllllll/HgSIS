@@ -27,61 +27,44 @@
 @param OutreachWeb web
 @param String notice
 @param FormState form
+<%-- The broadcast console: pivots for its three parts, the figures, then each part in its own flat box. The main
+     action, New broadcast, is in the page header; the compose form is its own page. --%>
 @template.layout.b3c_shell(
     pageTitle = "Family Outreach",
-    heading = "Family Outreach",
+    heading = "Outreach",
     districtName = districtName,
     schoolName = schoolName,
     privacyBlurred = privacyBlurred,
     currentPath = currentPath,
     activeModule = "Outreach",
     stepper = @`<span class="b3c-list-meta"><b class="b3c-num">${broadcasts.size()}</b> broadcasts · <b class="b3c-num">${totalSent}</b> sent · <b class="b3c-num">${totalSuppressed}</b> suppressed</span>`,
-    tree = @`
-        <ul class="b3c-tree-list">
-            <li><a class="b3c-tree-item is-active" href="/outreach" aria-current="page">Broadcast Console</a></li>
-            <li><a class="b3c-tree-item" href="/outreach/new">Compose Broadcast</a></li>
-            <li><a class="b3c-tree-item" href="#attendance-callouts">Attendance Callouts</a></li>
-            <li><a class="b3c-tree-item" href="#opt-out-ledger">Opt-Out Ledger</a></li>
-        </ul>
+    headerActions = @`<a class="app-button app-button--main" href="/outreach/new">@template.layout.icon(name = "add")New broadcast</a>`,
+    pivots = @`
+        @template.layout.pivot(label = "Broadcasts", href = "#broadcast-history", current = true)
+        @template.layout.pivot(label = "Absence calls", href = "#attendance-callouts")
+        @template.layout.pivot(label = "Opt-outs", href = "#opt-out-ledger")
     `,
     main = @`
         <link rel="stylesheet" href="/css/students.css">
-        <div class="sx-page">
+        <link rel="stylesheet" href="/css/outreach.css">
+        <div class="outreach-page">
             @if(notice != null)
                 <p class="sx-notice" role="status">${notice}</p>
             @endif
             @template.students.problems(form = form)
 
-            <div class="b3c-sec-head">
-                <span>@template.layout.icon(name = "campaign")Delivery Overview</span>
-                <span class="b3c-sec-meta">Quiet hours: ${quietHoursLabel}</span>
-            </div>
+            <section aria-labelledby="delivery-title">
+                <div class="b3c-box__head"><h2 class="b3c-box__title" id="delivery-title">Delivery overview</h2><span class="b3c-box__meta">Quiet hours: ${quietHoursLabel}</span></div>
+                <dl class="outreach-kpis">
+                    <div><dt>Broadcasts</dt><dd>${broadcasts.size()}</dd></div>
+                    <div><dt>Queued</dt><dd>${totalQueued}</dd></div>
+                    <div><dt>Sent</dt><dd>${totalSent}</dd></div>
+                    <div><dt>Suppressed (STOP / Quiet Hours)</dt><dd>${totalSuppressed}</dd></div>
+                    <div class="${totalFailed > 0 ? "is-bad" : ""}"><dt>Failed</dt><dd>${totalFailed}</dd></div>
+                </dl>
+            </section>
 
-            <div class="sx-table-wrap">
-                <table class="b3c-table">
-                    <caption class="b3c-sr-only">Aggregate outreach delivery totals</caption>
-                    <thead>
-                        <tr>
-                            <th scope="col">Broadcasts</th>
-                            <th scope="col">Queued</th>
-                            <th scope="col">Sent</th>
-                            <th scope="col">Suppressed (STOP / Quiet Hours)</th>
-                            <th scope="col">Failed</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        <tr>
-                            <td class="b3c-num">${broadcasts.size()}</td>
-                            <td class="b3c-num">${totalQueued}</td>
-                            <td class="b3c-num">${totalSent}</td>
-                            <td class="b3c-num">${totalSuppressed}</td>
-                            <td class="b3c-num">${totalFailed}</td>
-                        </tr>
-                    </tbody>
-                </table>
-            </div>
-
-            <form class="sx-form" method="get" action="/outreach" role="search" aria-label="Filter broadcasts by school">
+            <form class="b3c-filter" method="get" action="/outreach" role="search" aria-label="Filter broadcasts by school">
                 <div class="sx-field">
                     <label for="f-outreach-school">Filter by school</label>
                     <select id="f-outreach-school" name="schoolId">
@@ -91,206 +74,191 @@
                         @endfor
                     </select>
                 </div>
-                <div class="sx-actions">
-                    <button type="submit" class="sx-button">Apply filter</button>
-                    <a class="sx-button sx-button-quiet" href="/outreach">Reset</a>
-                </div>
+                <button type="submit" class="sx-button sx-button-quiet">Apply</button>
+                <a class="sx-button sx-button-quiet" href="/outreach">Reset</a>
             </form>
 
-            <div class="b3c-sec-head" id="broadcast-history">
-                <span>@template.layout.icon(name = "history")Broadcast History</span>
-                <span class="b3c-sec-meta">${schoolName}</span>
-            </div>
-
-            @if(broadcasts.isEmpty())
-                <p class="b3c-note">No outreach broadcasts have been recorded for this scope yet.</p>
-            @else
-                <div class="sx-table-wrap">
-                    <table class="b3c-table">
-                        <caption class="b3c-sr-only">Outreach broadcast history</caption>
-                        <thead>
-                            <tr>
-                                <th scope="col">Title</th>
-                                <th scope="col">Category</th>
-                                <th scope="col">Audience</th>
-                                <th scope="col">Channels</th>
-                                <th scope="col">Status</th>
-                                <th scope="col">Queued</th>
-                                <th scope="col">Sent</th>
-                                <th scope="col">Suppressed</th>
-                                <th scope="col">Failed</th>
-                                <th scope="col">Created</th>
-                                <th scope="col">Audit</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            @for (var b : broadcasts)
+            <section class="b3c-box b3c-box--flush" id="broadcast-history" aria-labelledby="history-title">
+                <div class="b3c-box__head"><h2 class="b3c-box__title" id="history-title">Broadcast history</h2><span class="b3c-box__meta">${schoolName}</span></div>
+                @if(broadcasts.isEmpty())
+                    <p class="b3c-box__empty">No outreach broadcasts have been recorded for this scope yet.</p>
+                @else
+                    <div class="b3c-box__scroll">
+                        <table class="b3c-table-wide">
+                            <caption class="b3c-sr-only">Outreach broadcast history</caption>
+                            <thead>
                                 <tr>
-                                    <td><strong>${b.title()}</strong></td>
-                                    <td>${b.priority().label()}</td>
-                                    <td>${b.audienceSummary()}</td>
-                                    <td>${b.channels().stream().map(OutreachChannel::label).collect(Collectors.joining(", "))}</td>
-                                    <td>${b.status()}</td>
-                                    <td class="b3c-num">${b.queuedCount()}</td>
-                                    <td class="b3c-num">${b.sentCount()}</td>
-                                    <td class="b3c-num">${b.totalSuppressedCount()}</td>
-                                    <td class="b3c-num">${b.failedCount()}</td>
-                                    <td class="b3c-num">${web.formatInstant(b.createdAt())}</td>
-                                    <td><a href="/outreach/${b.id()}">Recipient audit</a></td>
+                                    <th scope="col">Title</th>
+                                    <th scope="col">Category</th>
+                                    <th scope="col">Audience</th>
+                                    <th scope="col">Channels</th>
+                                    <th scope="col">Status</th>
+                                    <th scope="col" class="b3c-table-wide__num">Queued</th>
+                                    <th scope="col" class="b3c-table-wide__num">Sent</th>
+                                    <th scope="col" class="b3c-table-wide__num">Suppressed</th>
+                                    <th scope="col" class="b3c-table-wide__num">Failed</th>
+                                    <th scope="col">Created</th>
+                                    <th scope="col"><span class="b3c-sr-only">Audit</span></th>
                                 </tr>
+                            </thead>
+                            <tbody>
+                                @for (var b : broadcasts)
+                                    <tr>
+                                        <td class="admin-list__name">${b.title()}</td>
+                                        <td>${b.priority().label()}</td>
+                                        <td>${b.audienceSummary()}</td>
+                                        <td>${b.channels().stream().map(OutreachChannel::label).collect(Collectors.joining(", "))}</td>
+                                        <td><span class="b3c-chip b3c-chip--status${b.failedCount() > 0 ? " b3c-chip--warn" : ""}">${b.status()}</span></td>
+                                        <td class="b3c-table-wide__num b3c-num">${b.queuedCount()}</td>
+                                        <td class="b3c-table-wide__num b3c-num">${b.sentCount()}</td>
+                                        <td class="b3c-table-wide__num b3c-num">${b.totalSuppressedCount()}</td>
+                                        <td class="b3c-table-wide__num b3c-num">${b.failedCount()}</td>
+                                        <td class="b3c-num">${web.formatInstant(b.createdAt())}</td>
+                                        <td class="b3c-table-wide__actions"><a href="/outreach/${b.id()}">Recipient audit</a></td>
+                                    </tr>
+                                @endfor
+                            </tbody>
+                        </table>
+                    </div>
+                @endif
+            </section>
+
+            <section class="b3c-box" id="attendance-callouts" aria-labelledby="callouts-title">
+                <div class="b3c-box__head"><h2 class="b3c-box__title" id="callouts-title">Unexcused attendance callouts</h2><span class="b3c-box__meta">Deduplicated per household contact</span></div>
+                <form method="post" action="/outreach/attendance-callouts" class="outreach-form-row">
+                    @template.layout.csrf()
+                    <div class="sx-field">
+                        <label for="ac-school">School <span class="sx-req">(required)</span></label>
+                        <select id="ac-school" name="schoolId" required>
+                            @if(accessibleSchools.size() > 1)
+                                <option value="">Choose school</option>
+                            @endif
+                            @for (var school : accessibleSchools)
+                                <option value="${school.id()}" selected="${form.is("schoolId", Long.toString(school.id()))}">${school.name()}</option>
                             @endfor
-                        </tbody>
-                    </table>
-                </div>
-            @endif
-
-            <div class="b3c-sec-head" id="attendance-callouts">
-                <span>@template.layout.icon(name = "record_voice_over")Unexcused Attendance Callouts</span>
-                <span class="b3c-sec-meta">Deduplicated per household contact</span>
-            </div>
-
-            <form method="post" action="/outreach/attendance-callouts" class="sx-form">
-                @template.layout.csrf()
-                <div class="sx-field">
-                    <label for="ac-school">School <span class="sx-req">(required)</span></label>
-                    <select id="ac-school" name="schoolId" required>
-                        @if(accessibleSchools.size() > 1)
-                            <option value="">Choose school</option>
-                        @endif
-                        @for (var school : accessibleSchools)
-                            <option value="${school.id()}" selected="${form.is("schoolId", Long.toString(school.id()))}">${school.name()}</option>
-                        @endfor
-                    </select>
-                </div>
-                <div class="sx-field">
-                    <label for="ac-date">Attendance date <span class="sx-req">(required)</span></label>
-                    <input id="ac-date" type="date" name="attendanceDate" value="${form.v("attendanceDate").isEmpty() ? today : form.v("attendanceDate")}" required>
-                </div>
-                <div class="sx-field">
-                    <label for="ac-channels">Channels</label>
-                    <select id="ac-channels" name="channels">
-                        <option value="voice,sms">Voice + SMS</option>
-                        <option value="voice">Voice only</option>
-                        <option value="sms">SMS only</option>
-                        <option value="voice,sms,email">Voice + SMS + Email</option>
-                    </select>
-                </div>
-                <div class="sx-actions">
+                        </select>
+                    </div>
+                    <div class="sx-field">
+                        <label for="ac-date">Attendance date <span class="sx-req">(required)</span></label>
+                        <input id="ac-date" type="date" name="attendanceDate" value="${form.v("attendanceDate").isEmpty() ? today : form.v("attendanceDate")}" required>
+                    </div>
+                    <div class="sx-field">
+                        <label for="ac-channels">Channels</label>
+                        <select id="ac-channels" name="channels">
+                            <option value="voice,sms">Voice + SMS</option>
+                            <option value="voice">Voice only</option>
+                            <option value="sms">SMS only</option>
+                            <option value="voice,sms,email">Voice + SMS + Email</option>
+                        </select>
+                    </div>
                     <button type="submit" class="sx-button">Run Attendance Callout</button>
-                </div>
-            </form>
+                </form>
+            </section>
 
             @if(calloutRuns.isEmpty())
                 <p class="b3c-note">No attendance callout runs recorded yet.</p>
             @else
-                <div class="sx-table-wrap">
-                    <table class="b3c-table">
-                        <caption class="b3c-sr-only">Attendance callout runs</caption>
-                        <thead>
-                            <tr>
-                                <th scope="col">Date</th>
-                                <th scope="col">School</th>
-                                <th scope="col">Unexcused Students</th>
-                                <th scope="col">Households</th>
-                                <th scope="col">Queued</th>
-                                <th scope="col">Sent</th>
-                                <th scope="col">Suppressed</th>
-                                <th scope="col">Status</th>
-                                <th scope="col">Audit</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            @for (var run : calloutRuns)
+                <section class="b3c-box b3c-box--flush" aria-labelledby="runs-title">
+                    <div class="b3c-box__head"><h2 class="b3c-box__title" id="runs-title">Callout runs</h2></div>
+                    <div class="b3c-box__scroll">
+                        <table class="b3c-table-wide">
+                            <caption class="b3c-sr-only">Attendance callout runs</caption>
+                            <thead>
                                 <tr>
-                                    <td class="b3c-num">${run.attendanceDate().toString()}</td>
-                                    <td>${run.schoolName()}</td>
-                                    <td class="b3c-num">${run.unexcusedStudentCount()}</td>
-                                    <td class="b3c-num">${run.householdCount()}</td>
-                                    <td class="b3c-num">${run.queuedCount()}</td>
-                                    <td class="b3c-num">${run.sentCount()}</td>
-                                    <td class="b3c-num">${run.suppressedOptOutCount() + run.suppressedQuietHoursCount()}</td>
-                                    <td>${run.status()}</td>
-                                    <td><a href="/outreach/${run.broadcastId()}">Open run</a></td>
+                                    <th scope="col">Date</th>
+                                    <th scope="col">School</th>
+                                    <th scope="col" class="b3c-table-wide__num">Unexcused students</th>
+                                    <th scope="col" class="b3c-table-wide__num">Households</th>
+                                    <th scope="col" class="b3c-table-wide__num">Queued</th>
+                                    <th scope="col" class="b3c-table-wide__num">Sent</th>
+                                    <th scope="col" class="b3c-table-wide__num">Suppressed</th>
+                                    <th scope="col">Status</th>
+                                    <th scope="col"><span class="b3c-sr-only">Audit</span></th>
                                 </tr>
-                            @endfor
-                        </tbody>
-                    </table>
-                </div>
+                            </thead>
+                            <tbody>
+                                @for (var run : calloutRuns)
+                                    <tr>
+                                        <td class="b3c-num">${run.attendanceDate().toString()}</td>
+                                        <td class="admin-list__name">${run.schoolName()}</td>
+                                        <td class="b3c-table-wide__num b3c-num">${run.unexcusedStudentCount()}</td>
+                                        <td class="b3c-table-wide__num b3c-num">${run.householdCount()}</td>
+                                        <td class="b3c-table-wide__num b3c-num">${run.queuedCount()}</td>
+                                        <td class="b3c-table-wide__num b3c-num">${run.sentCount()}</td>
+                                        <td class="b3c-table-wide__num b3c-num">${run.suppressedOptOutCount() + run.suppressedQuietHoursCount()}</td>
+                                        <td><span class="b3c-chip b3c-chip--status">${run.status()}</span></td>
+                                        <td class="b3c-table-wide__actions"><a href="/outreach/${run.broadcastId()}">Open run</a></td>
+                                    </tr>
+                                @endfor
+                            </tbody>
+                        </table>
+                    </div>
+                </section>
             @endif
 
-            <div class="b3c-sec-head" id="opt-out-ledger">
-                <span>@template.layout.icon(name = "block")TCPA &amp; Carrier STOP Opt-Out Ledger</span>
-                <span class="b3c-sec-meta">SMS STOP is never overridden, including emergency alerts</span>
-            </div>
-
-            <form method="post" action="/outreach/opt-outs" class="sx-form">
-                @template.layout.csrf()
-                <div class="sx-field">
-                    <label for="oo-channel">Channel <span class="sx-req">(required)</span></label>
-                    <select id="oo-channel" name="channel" required>
-                        <option value="sms" selected="${form.is("channel", "sms")}">SMS</option>
-                        <option value="voice" selected="${form.is("channel", "voice")}">Voice</option>
-                        <option value="email" selected="${form.is("channel", "email")}">Email</option>
-                    </select>
-                </div>
-                <div class="sx-field">
-                    <label for="oo-dest">Phone or email <span class="sx-req">(required)</span></label>
-                    <input id="oo-dest" name="destination" value="${form.v("destination")}" placeholder="+17345550100 or parent@example.org" required autocomplete="off">
-                </div>
-                <div class="sx-field">
-                    <label for="oo-action">Ledger action</label>
-                    <select id="oo-action" name="action">
-                        <option value="opt_out" selected="${!form.is("action", "revoke")}">Record opt-out (STOP)</option>
-                        @if(canRevokeOptOuts)
-                            <option value="revoke" selected="${form.is("action", "revoke")}">Revoke opt-out (START)</option>
-                        @endif
-                    </select>
-                </div>
-                <div class="sx-actions">
+            <section class="b3c-box" id="opt-out-ledger" aria-labelledby="optout-title">
+                <div class="b3c-box__head"><h2 class="b3c-box__title" id="optout-title">Opt-out ledger</h2><span class="b3c-box__meta">SMS STOP is never overridden, including emergency alerts</span></div>
+                <form method="post" action="/outreach/opt-outs" class="outreach-form-row">
+                    @template.layout.csrf()
+                    <div class="sx-field">
+                        <label for="oo-channel">Channel <span class="sx-req">(required)</span></label>
+                        <select id="oo-channel" name="channel" required>
+                            <option value="sms" selected="${form.is("channel", "sms")}">SMS</option>
+                            <option value="voice" selected="${form.is("channel", "voice")}">Voice</option>
+                            <option value="email" selected="${form.is("channel", "email")}">Email</option>
+                        </select>
+                    </div>
+                    <div class="sx-field">
+                        <label for="oo-dest">Phone or email <span class="sx-req">(required)</span></label>
+                        <input id="oo-dest" name="destination" value="${form.v("destination")}" placeholder="+17345550100 or parent@example.org" required autocomplete="off">
+                    </div>
+                    <div class="sx-field">
+                        <label for="oo-action">Ledger action</label>
+                        <select id="oo-action" name="action">
+                            <option value="opt_out" selected="${!form.is("action", "revoke")}">Record opt-out (STOP)</option>
+                            @if(canRevokeOptOuts)
+                                <option value="revoke" selected="${form.is("action", "revoke")}">Revoke opt-out (START)</option>
+                            @endif
+                        </select>
+                    </div>
                     <button type="submit" class="sx-button">Update Opt-Out Ledger</button>
-                </div>
-            </form>
+                </form>
+            </section>
 
             @if(optOuts.isEmpty())
                 <p class="b3c-note">No opt-out entries recorded in this district.</p>
             @else
-                <div class="sx-table-wrap">
-                    <table class="b3c-table">
-                        <caption class="b3c-sr-only">Contact opt-out compliance ledger</caption>
-                        <thead>
-                            <tr>
-                                <th scope="col">Channel</th>
-                                <th scope="col">Destination</th>
-                                <th scope="col">State</th>
-                                <th scope="col">Source</th>
-                                <th scope="col">Keyword</th>
-                                <th scope="col">Updated</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            @for (var entry : optOuts)
+                <section class="b3c-box b3c-box--flush" aria-labelledby="entries-title">
+                    <div class="b3c-box__head"><h2 class="b3c-box__title" id="entries-title">Ledger entries</h2></div>
+                    <div class="b3c-box__scroll">
+                        <table class="b3c-table-wide">
+                            <caption class="b3c-sr-only">Contact opt-out compliance ledger</caption>
+                            <thead>
                                 <tr>
-                                    <td>${entry.channel().label()}</td>
-                                    <td><span data-pii-blur>${entry.destination()}</span></td>
-                                    <td>${entry.optedOut() ? "Opted out" : "Active (re-subscribed)"}</td>
-                                    <td>${entry.source()}</td>
-                                    <td>${entry.lastKeyword() == null ? "Not on file" : entry.lastKeyword()}</td>
-                                    <td class="b3c-num">${web.formatInstant(entry.updatedAt())}</td>
+                                    <th scope="col">Channel</th>
+                                    <th scope="col">Destination</th>
+                                    <th scope="col">State</th>
+                                    <th scope="col">Source</th>
+                                    <th scope="col">Keyword</th>
+                                    <th scope="col">Updated</th>
                                 </tr>
-                            @endfor
-                        </tbody>
-                    </table>
-                </div>
+                            </thead>
+                            <tbody>
+                                @for (var entry : optOuts)
+                                    <tr>
+                                        <td>${entry.channel().label()}</td>
+                                        <td class="admin-list__name"><span data-pii-blur>${entry.destination()}</span></td>
+                                        <td>${entry.optedOut() ? "Opted out" : "Active (re-subscribed)"}</td>
+                                        <td>${entry.source()}</td>
+                                        <td>${entry.lastKeyword() == null ? "Not on file" : entry.lastKeyword()}</td>
+                                        <td class="b3c-num">${web.formatInstant(entry.updatedAt())}</td>
+                                    </tr>
+                                @endfor
+                            </tbody>
+                        </table>
+                    </div>
+                </section>
             @endif
         </div>
-    `,
-    rail = @`
-        <a class="b3c-primary sx-rail-primary" href="/outreach/new">Compose Broadcast</a>
-        <h2 class="b3c-act-head">Sections</h2>
-        <ul class="b3c-act-list">
-            <li><a class="b3c-act-link" href="#broadcast-history">Broadcast history</a></li>
-            <li><a class="b3c-act-link" href="#attendance-callouts">Attendance callouts</a></li>
-            <li><a class="b3c-act-link" href="#opt-out-ledger">Opt-out ledger</a></li>
-        </ul>
     `
 )
