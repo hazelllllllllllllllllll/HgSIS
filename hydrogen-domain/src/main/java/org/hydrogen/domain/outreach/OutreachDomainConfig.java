@@ -32,8 +32,8 @@ public class OutreachDomainConfig {
     }
 
     @Bean
-    public ContactOptOutService contactOptOutService() {
-        return new ContactOptOutService();
+    public ContactOptOutService contactOptOutService(OutreachAccessService accessService) {
+        return new ContactOptOutService(accessService);
     }
 
     @Bean

@@ -17,6 +17,7 @@
 @param List<OutreachBroadcast> broadcasts
 @param List<AttendanceCalloutRun> calloutRuns
 @param List<ContactOptOutEntry> optOuts
+@param boolean canRevokeOptOuts
 @param int totalQueued
 @param int totalSent
 @param int totalSuppressed
@@ -240,7 +241,9 @@
                     <label for="oo-action">Ledger action</label>
                     <select id="oo-action" name="action">
                         <option value="opt_out" selected="${!form.is("action", "revoke")}">Record opt-out (STOP)</option>
-                        <option value="revoke" selected="${form.is("action", "revoke")}">Revoke opt-out (START)</option>
+                        @if(canRevokeOptOuts)
+                            <option value="revoke" selected="${form.is("action", "revoke")}">Revoke opt-out (START)</option>
+                        @endif
                     </select>
                 </div>
                 <div class="sx-actions">

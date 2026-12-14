@@ -22,7 +22,13 @@ import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.hydrogen.core.tenant.TenantDescriptor;
 import org.hydrogen.db.migration.HydrogenMigrator;
@@ -46,6 +52,9 @@ import org.hydrogen.domain.outreach.OutreachSettings;
 import org.hydrogen.domain.outreach.VoiceCallProvider;
 import org.hydrogen.domain.roles.StudentScopeService;
 import org.hydrogen.spi.OutreachProvider;
+import org.hydrogen.spi.OutreachProvider.DeliveryStatus;
+import org.hydrogen.spi.OutreachProvider.OutreachMessage;
+import org.hydrogen.spi.OutreachProvider.OutreachReceipt;
 import org.hydrogen.worker.DistrictTaskPayload;
 import org.hydrogen.worker.DistrictTaskRunner;
 import org.hydrogen.worker.WorkerSchedulerConfig;
@@ -110,6 +119,8 @@ class OutreachDeliveryWorkerTest {
     private static HikariDataSource districtDs;
     private static TenantDescriptor district;
 
+    private static long districtRowId;
+    private static long schoolYearId;
     private static long schoolId;
     private static long adminUserId;
 
@@ -129,8 +140,10 @@ class OutreachDeliveryWorkerTest {
         migrator.migrateDistrict(district, districtDs);
 
         long distId = insert("INSERT INTO dbo.districts (slug, name) VALUES (N'outreach-wrk', N'Outreach Worker District')");
+        districtRowId = distId;
         long yearId = insert("INSERT INTO dbo.school_years (name, starts_on, ends_on, is_current) "
                 + "VALUES (N'2026-27', '2026-08-25', '2027-06-12', 1)");
+        schoolYearId = yearId;
         schoolId = insert("INSERT INTO dbo.schools (district_id, name) VALUES (" + distId + ", N'Plymouth High')");
         adminUserId = insert("INSERT INTO dbo.users (email, display_name) VALUES (N'admin@wrk.test', N'Worker Admin')");
         execute("INSERT INTO dbo.user_role_assignments (user_id, role_id, school_id) "
@@ -431,6 +444,324 @@ class OutreachDeliveryWorkerTest {
                             new DistrictTaskPayload(district.slug(), "{}"),
                             p -> worker.dispatchPending(districtDs));
                 });
+    }
+
+    // ---- M5-4 audit hardening: C1 lock + status guard, C2 QUEUED receipts, I7 per-row resilience ----------
+
+    @Test
+    void overlappingDispatchersNeverSendTheSameDeliveryTwice() throws Exception {
+        OutreachComplianceGuard guard = guardAt(DAYTIME);
+        long school = newSchool("Overlap Middle");
+        for (int i = 1; i <= 3; i++) {
+            newFamily(school, "OVL-" + i, "+1734555030" + i, "[]");
+        }
+        OutreachBroadcast created = enqueueSms(guard, school, "Overlap Test");
+
+        ConcurrentLinkedQueue<Long> sentDeliveryIds = new ConcurrentLinkedQueue<>();
+        List<String> firstRowSeenWhileSecondSends = new CopyOnWriteArrayList<>();
+        CountDownLatch firstSendStarted = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        OutreachDeliveryWorker worker = new OutreachDeliveryWorker(
+                guard,
+                null,
+                req -> {
+                    if (sentDeliveryIds.size() == 1) {
+                        // Each row commits on its own: the first is already 'sent' to any other connection
+                        // while this one is still being sent, not held back by the dispatcher's lock.
+                        firstRowSeenWhileSecondSends.add(statusOf(sentDeliveryIds.peek()));
+                    }
+                    sentDeliveryIds.add(req.deliveryId());
+                    firstSendStarted.countDown();
+                    try {
+                        release.await(30, TimeUnit.SECONDS);
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                    }
+                    return OutreachSendResult.success("sms-" + req.deliveryId());
+                },
+                null,
+                List.of(),
+                null,
+                3,
+                50);
+
+        ExecutorService pool = Executors.newSingleThreadExecutor();
+        try {
+            Future<DispatchBatchSummary> first = pool.submit(() -> worker.dispatchPending(districtDs));
+            assertThat(firstSendStarted.await(30, TimeUnit.SECONDS)).isTrue();
+
+            // A second sweep or one-time task arriving mid-batch must do nothing at all.
+            assertThat(worker.dispatchPending(districtDs)).isEqualTo(DispatchBatchSummary.NOT_RUN);
+            assertThat(sentDeliveryIds).hasSize(1);
+
+            release.countDown();
+            assertThat(first.get(60, TimeUnit.SECONDS).sent()).isEqualTo(3);
+        } finally {
+            release.countDown();
+            pool.shutdownNow();
+        }
+
+        assertThat(sentDeliveryIds).hasSize(3).doesNotHaveDuplicates();
+        assertThat(firstRowSeenWhileSecondSends).containsExactly("sent");
+        assertThat(worker.dispatchPending(districtDs).processed()).isZero();
+        assertThat(sentDeliveryIds).hasSize(3);
+        assertThat(broadcastService(guard).listDeliveries(districtDs, adminUserId, created.id()))
+                .extracting(OutreachDelivery::status)
+                .containsOnly("sent");
+    }
+
+    @Test
+    void aDeliveryAnotherWriterAlreadyMovedIsNeverOverwrittenBackToSent() throws Exception {
+        OutreachComplianceGuard guard = guardAt(DAYTIME);
+        long school = newSchool("Guarded Middle");
+        newFamily(school, "GRD-1", "+17345550311", "[]");
+        OutreachBroadcast created = enqueueSms(guard, school, "Status Guard Test");
+
+        OutreachDeliveryWorker worker = new OutreachDeliveryWorker(
+                guard,
+                null,
+                req -> {
+                    try {
+                        // Someone else (for example a late STOP handler) settles the row mid-send.
+                        execute("UPDATE dbo.outreach_deliveries SET status = N'suppressed_opt_out', "
+                                + "error_code = N'raced_elsewhere' WHERE id = " + req.deliveryId());
+                    } catch (SQLException e) {
+                        throw new IllegalStateException(e);
+                    }
+                    return OutreachSendResult.success("sms-" + req.deliveryId());
+                },
+                null,
+                List.of(),
+                null,
+                3,
+                50);
+
+        DispatchBatchSummary summary = worker.dispatchPending(districtDs);
+        assertThat(summary.processed()).isEqualTo(1);
+        assertThat(summary.sent()).isZero();
+        OutreachDelivery row = broadcastService(guard).listDeliveries(districtDs, adminUserId, created.id()).get(0);
+        assertThat(row.status()).isEqualTo("suppressed_opt_out");
+        assertThat(row.errorCode()).isEqualTo("raced_elsewhere");
+        assertThat(row.providerMessageId()).isNull();
+    }
+
+    @Test
+    void aQueuedSpiReceiptIsAcceptedAndNeverRetriedAndAFailedReceiptIsFinal() {
+        OutreachComplianceGuard guard = guardAt(DAYTIME);
+        OutreachBroadcastService broadcasts = broadcastService(guard);
+
+        long queuedSchool = newSchool("Queued Receipt Middle");
+        newFamily(queuedSchool, "QRC-1", "+17345550321", "[]");
+        OutreachBroadcast queuedBroadcast = enqueueSms(guard, queuedSchool, "Queued Receipt Test");
+        AtomicInteger queuedCalls = new AtomicInteger();
+        OutreachDeliveryWorker queuedWorker = spiWorker(guard, message -> {
+            queuedCalls.incrementAndGet();
+            return new OutreachReceipt("async-accepted-1", DeliveryStatus.QUEUED);
+        });
+        assertThat(queuedWorker.dispatchPending(districtDs).sent()).isEqualTo(1);
+        assertThat(queuedWorker.dispatchPending(districtDs).processed()).isZero();
+        assertThat(queuedCalls.get()).as("an accepted receipt is never sent twice").isEqualTo(1);
+        OutreachDelivery accepted = broadcasts.listDeliveries(districtDs, adminUserId, queuedBroadcast.id()).get(0);
+        assertThat(accepted.status()).isEqualTo("sent");
+        assertThat(accepted.providerMessageId()).isEqualTo("async-accepted-1");
+        assertThat(accepted.attemptCount()).isEqualTo(1);
+
+        long failedSchool = newSchool("Failed Receipt Middle");
+        newFamily(failedSchool, "FRC-1", "+17345550322", "[]");
+        OutreachBroadcast failedBroadcast = enqueueSms(guard, failedSchool, "Failed Receipt Test");
+        AtomicInteger failedCalls = new AtomicInteger();
+        OutreachDeliveryWorker failedWorker = spiWorker(guard, message -> {
+            failedCalls.incrementAndGet();
+            return new OutreachReceipt(null, DeliveryStatus.FAILED);
+        });
+        assertThat(failedWorker.dispatchPending(districtDs).failed()).isEqualTo(1);
+        assertThat(failedWorker.dispatchPending(districtDs).processed()).isZero();
+        assertThat(failedCalls.get()).as("a failed receipt is final, not retried").isEqualTo(1);
+        OutreachDelivery failed = broadcasts.listDeliveries(districtDs, adminUserId, failedBroadcast.id()).get(0);
+        assertThat(failed.status()).isEqualTo("failed");
+        assertThat(failed.errorCode()).isEqualTo("provider_reported_failure");
+        assertThat(failed.attemptCount()).isEqualTo(1);
+    }
+
+    @Test
+    void malformedLinkFlagsFailClosedAndNeverWedgeTheRestOfTheBatch() throws Exception {
+        OutreachComplianceGuard guard = guardAt(DAYTIME);
+        long school = newSchool("Malformed Middle");
+        long[] bad = newFamily(school, "MAL-1", "+17345550331", "[]");
+        newFamily(school, "MAL-2", "+17345550332", "[]");
+        OutreachBroadcast created = enqueueSms(guard, school, "Malformed Flags Test");
+
+        // Flags that are valid JSON but not an array of strings, written after the broadcast was queued.
+        execute("UPDATE dbo.student_guardians SET flags_json = N'[{\"x\":1}]' WHERE id = " + bad[2]);
+
+        List<String> texted = new CopyOnWriteArrayList<>();
+        OutreachDeliveryWorker worker = smsWorker(guard, req -> {
+            texted.add(req.destination());
+            return OutreachSendResult.success("sms-" + req.deliveryId());
+        });
+        DispatchBatchSummary summary = worker.dispatchPending(districtDs);
+        assertThat(summary.processed()).isEqualTo(2);
+        assertThat(summary.sent()).isEqualTo(1);
+        assertThat(summary.suppressed()).isEqualTo(1);
+        assertThat(texted).containsExactly("+17345550332");
+
+        List<OutreachDelivery> rows = broadcastService(guard).listDeliveries(districtDs, adminUserId, created.id());
+        assertThat(rows).filteredOn(d -> "+17345550331".equals(d.destination())).singleElement().satisfies(d -> {
+            assertThat(d.status()).isEqualTo("suppressed_opt_out");
+            assertThat(d.errorCode()).isEqualTo(OutreachComplianceGuard.CODE_LINK_FLAGS_MALFORMED);
+        });
+    }
+
+    @Test
+    void aMissingGuardianLinkAndAnInactiveStudentAreSuppressedNotSent() throws Exception {
+        OutreachComplianceGuard guard = guardAt(DAYTIME);
+        long school = newSchool("Stale Link Middle");
+        long[] unlinked = newFamily(school, "STL-1", "+17345550341", "[]");
+        long[] withdrawn = newFamily(school, "STL-2", "+17345550342", "[]");
+        newFamily(school, "STL-3", "+17345550343", "[]");
+        OutreachBroadcast created = enqueueSms(guard, school, "Stale Link Test");
+
+        execute("DELETE FROM dbo.student_guardians WHERE id = " + unlinked[2]);
+        execute("UPDATE dbo.students SET status = N'withdrawn' WHERE id = " + withdrawn[0]);
+
+        List<String> texted = new CopyOnWriteArrayList<>();
+        DispatchBatchSummary summary = smsWorker(guard, req -> {
+            texted.add(req.destination());
+            return OutreachSendResult.success("sms-" + req.deliveryId());
+        }).dispatchPending(districtDs);
+        assertThat(summary.sent()).isEqualTo(1);
+        assertThat(summary.suppressed()).isEqualTo(2);
+        assertThat(texted).containsExactly("+17345550343");
+
+        List<OutreachDelivery> rows = broadcastService(guard).listDeliveries(districtDs, adminUserId, created.id());
+        assertThat(rows).filteredOn(d -> "+17345550341".equals(d.destination()))
+                .extracting(OutreachDelivery::errorCode)
+                .containsExactly(OutreachComplianceGuard.CODE_GUARDIAN_LINK_MISSING);
+        assertThat(rows).filteredOn(d -> "+17345550342".equals(d.destination()))
+                .extracting(OutreachDelivery::errorCode)
+                .containsExactly(OutreachComplianceGuard.CODE_STUDENT_INACTIVE);
+    }
+
+    @Test
+    void aRowThatThrowsIsQuarantinedAndTheRestOfTheBatchStillSends() {
+        OutreachSettings settings = new OutreachSettings(
+                Clock.fixed(DAYTIME, DETROIT), DETROIT, LocalTime.of(21, 0), LocalTime.of(7, 0));
+        OutreachComplianceGuard throwingGuard = new OutreachComplianceGuard(new ContactOptOutService(), settings) {
+            @Override
+            public ComplianceDecision evaluate(
+                    javax.sql.DataSource ds,
+                    OutreachChannel channel,
+                    String rawDestination,
+                    OutreachPriority priority,
+                    boolean linkChannelOptOut) {
+                if ("+17345550351".equals(rawDestination)) {
+                    throw new IllegalStateException("poison row");
+                }
+                return super.evaluate(ds, channel, rawDestination, priority, linkChannelOptOut);
+            }
+        };
+        long school = newSchool("Poison Middle");
+        newFamily(school, "PSN-1", "+17345550351", "[]");
+        newFamily(school, "PSN-2", "+17345550352", "[]");
+        OutreachBroadcast created = enqueueSms(throwingGuard, school, "Poison Row Test");
+
+        List<String> texted = new CopyOnWriteArrayList<>();
+        DispatchBatchSummary summary = smsWorker(throwingGuard, req -> {
+            texted.add(req.destination());
+            return OutreachSendResult.success("sms-" + req.deliveryId());
+        }).dispatchPending(districtDs);
+        assertThat(summary.sent()).isEqualTo(1);
+        assertThat(summary.failed()).isEqualTo(1);
+        assertThat(texted).containsExactly("+17345550352");
+
+        List<OutreachDelivery> rows =
+                broadcastService(throwingGuard).listDeliveries(districtDs, adminUserId, created.id());
+        assertThat(rows).filteredOn(d -> "+17345550351".equals(d.destination()))
+                .singleElement()
+                .satisfies(d -> {
+                    assertThat(d.status()).isEqualTo("failed");
+                    assertThat(d.errorCode()).isEqualTo(OutreachDeliveryWorker.ERROR_DISPATCH_EXCEPTION);
+                });
+        assertThat(broadcastService(throwingGuard).findBroadcast(districtDs, adminUserId, created.id())
+                .orElseThrow().status()).isEqualTo("completed");
+    }
+
+    private static String statusOf(long deliveryId) {
+        try (Connection c = districtDs.getConnection();
+                PreparedStatement ps = c.prepareStatement("SELECT status FROM dbo.outreach_deliveries WHERE id = ?")) {
+            ps.setQueryTimeout(10);
+            ps.setLong(1, deliveryId);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next() ? rs.getString(1) : "absent";
+            }
+        } catch (SQLException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private static OutreachBroadcast enqueueSms(OutreachComplianceGuard guard, long school, String title) {
+        return broadcastService(guard).createAndEnqueue(
+                        districtDs,
+                        adminUserId,
+                        new BroadcastComposeRequest(
+                                school, null, null, OutreachPriority.ROUTINE,
+                                List.of(OutreachChannel.SMS), title, "Hardening test message.", null))
+                .value();
+    }
+
+    private static OutreachDeliveryWorker smsWorker(
+            OutreachComplianceGuard guard, java.util.function.Function<OutreachSendRequest, OutreachSendResult> sms) {
+        return new OutreachDeliveryWorker(guard, null, sms::apply, null, List.of(), null, 3, 50);
+    }
+
+    private static OutreachDeliveryWorker spiWorker(
+            OutreachComplianceGuard guard, java.util.function.Function<OutreachMessage, OutreachReceipt> send) {
+        OutreachProvider provider = new OutreachProvider() {
+            @Override
+            public String providerId() {
+                return "hardening-spi";
+            }
+
+            @Override
+            public Set<Channel> channels() {
+                return Set.of(Channel.SMS);
+            }
+
+            @Override
+            public OutreachReceipt send(OutreachMessage message) {
+                return send.apply(message);
+            }
+        };
+        return new OutreachDeliveryWorker(guard, null, null, null, List.of(provider), null, 3, 50);
+    }
+
+    /** A school of its own, so a test's audience never includes another test's families. */
+    private static long newSchool(String name) {
+        try {
+            return insert("INSERT INTO dbo.schools (district_id, name) VALUES (" + districtRowId + ", N'" + name + "')");
+        } catch (SQLException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    /** Returns {studentId, guardianId, studentGuardianId}. */
+    private static long[] newFamily(long school, String sisId, String mobile, String flagsJson) {
+        try {
+            long student = insert("INSERT INTO dbo.students (school_id, sis_id, first_name, last_name, grade_level, status) "
+                    + "VALUES (" + school + ", N'" + sisId + "', N'Kid" + sisId + "', N'Family', N'07', N'active')");
+            execute("INSERT INTO dbo.enrollments (student_id, school_id, school_year_id, grade_level, is_primary, "
+                    + "enrollment_role, fte, start_date, status) VALUES (" + student + ", " + school + ", "
+                    + schoolYearId + ", N'07', 1, N'home', 1.00, '2026-08-25', N'active')");
+            long guardian = insert("INSERT INTO dbo.guardians (first_name, last_name, email, phone_mobile, preferred_phone_kind) "
+                    + "VALUES (N'Parent', N'" + sisId + "', N'" + sisId.toLowerCase() + "@example.org', N'" + mobile
+                    + "', N'mobile')");
+            long link = insert("INSERT INTO dbo.student_guardians (student_id, guardian_id, relationship, "
+                    + "educational_rights, lives_with, flags_json) VALUES (" + student + ", " + guardian
+                    + ", N'Parent', 1, 1, N'" + flagsJson + "')");
+            return new long[] {student, guardian, link};
+        } catch (SQLException e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     @Configuration(proxyBeanMethods = false)

@@ -390,6 +390,16 @@ public class OutreachBroadcastService {
             }
         }
         accessService.requireTargetSchoolAccess(ds, actorUserId, effectiveSchoolId);
+        if (request.priority().isEmergency()) {
+            // Emergency alerts reach voice and email even past an opt-out, so a bare outreach.use clerk
+            // may not send them: they need outreach.manage or outreach.district for this target.
+            SchoolScope manage = accessService.requireManageScope(ds, actorUserId);
+            if (!manage.allowsTarget(effectiveSchoolId)) {
+                throw new OutreachAccessDeniedException(
+                        "Emergency broadcasts need the outreach manage or district-wide outreach permission "
+                                + "for this audience.");
+            }
+        }
         return effectiveSchoolId;
     }
 
@@ -562,12 +572,8 @@ public class OutreachBroadcastService {
             return OutreachDestinationNormalizer.normalizeEmail(row.email()).map(List::of).orElse(List.of());
         }
         if (channel == OutreachChannel.SMS) {
-            // Prefer mobile for SMS, falling back to preferred phone if mobile is blank.
-            Optional<String> mobile = OutreachDestinationNormalizer.normalizePhone(row.phoneMobile());
-            if (mobile.isPresent()) {
-                return List.of(mobile.get());
-            }
-            return preferredPhonesOrdered(row).stream().findFirst().map(List::of).orElse(List.of());
+            // Texts go to the mobile number only: a home or work landline cannot receive them.
+            return OutreachDestinationNormalizer.normalizePhone(row.phoneMobile()).map(List::of).orElse(List.of());
         }
         // Voice channel: emergency dials all distinct normalized numbers on file; routine/attendance dials preferred.
         List<String> ordered = preferredPhonesOrdered(row);

@@ -42,6 +42,12 @@ public class OutreachComplianceGuard {
     public static final String CODE_SUPPRESSED_OPT_OUT = "suppressed_opt_out";
     public static final String CODE_QUIET_HOURS = "quiet_hours";
     public static final String CODE_CUSTODY_RESTRICTED = "custody_restricted";
+    /** The guardian link's {@code flags_json} could not be read, so the link is treated as restricted. */
+    public static final String CODE_LINK_FLAGS_MALFORMED = "link_flags_malformed";
+    /** No {@code student_guardians} row links this guardian to this student any more. */
+    public static final String CODE_GUARDIAN_LINK_MISSING = "guardian_link_missing";
+    /** The student is no longer {@code active}, so the family is not contacted about them. */
+    public static final String CODE_STUDENT_INACTIVE = "student_inactive";
 
     private static final Logger log = LoggerFactory.getLogger(OutreachComplianceGuard.class);
 
@@ -130,6 +136,10 @@ public class OutreachComplianceGuard {
         if (linkEnded) {
             return false;
         }
+        if (!OutreachDb.isWellFormedFlags(flagsJson)) {
+            // Fail closed: flags that cannot be read might be a custody restriction.
+            return false;
+        }
         if (hasCustodyRestriction(flagsJson) || !receivesNotifications(flagsJson)) {
             return false;
         }
@@ -139,12 +149,23 @@ public class OutreachComplianceGuard {
         return true;
     }
 
+    /**
+     * True when {@code flagsJson} is present but is not a JSON array of strings or a JSON object. Such a link
+     * is treated as restricted everywhere in outreach rather than guessed at.
+     */
+    public static boolean hasMalformedFlags(String flagsJson) {
+        return !OutreachDb.isWellFormedFlags(flagsJson);
+    }
+
     /** True if {@code flagsJson} indicates a custody or no-contact restriction. */
     public static boolean hasCustodyRestriction(String flagsJson) {
         if (flagsJson == null || flagsJson.isBlank()) {
             return false;
         }
         String trimmed = flagsJson.trim();
+        if (!OutreachDb.isWellFormedFlags(trimmed)) {
+            return true;
+        }
         if (trimmed.startsWith("[")) {
             for (String raw : OutreachDb.parseStringList(trimmed)) {
                 if (raw == null) {
@@ -175,6 +196,9 @@ public class OutreachComplianceGuard {
             return true;
         }
         String trimmed = flagsJson.trim();
+        if (!OutreachDb.isWellFormedFlags(trimmed)) {
+            return false;
+        }
         if (trimmed.startsWith("[")) {
             for (String raw : OutreachDb.parseStringList(trimmed)) {
                 if (raw == null) {
@@ -209,6 +233,9 @@ public class OutreachComplianceGuard {
         }
         String targetFlag = "opt_out_" + channel.dbValue();
         String trimmed = flagsJson.trim();
+        if (!OutreachDb.isWellFormedFlags(trimmed)) {
+            return true;
+        }
         if (trimmed.startsWith("[")) {
             List<String> flags = OutreachDb.parseStringList(trimmed);
             return flags.stream().anyMatch(f -> f != null
@@ -219,13 +246,6 @@ public class OutreachComplianceGuard {
             return isTruthy(map.get(targetFlag)) || isTruthy(map.get("opt_out_all"));
         }
         return false;
-    }
-
-    static boolean isCustodyOrNotificationFlag(String flag) {
-        String lower = flag.trim().toLowerCase(Locale.ROOT);
-        return CUSTODY_BLOCK_FLAGS.contains(lower)
-                || lower.startsWith("custody_restriction:")
-                || NOTIFICATION_OFF_FLAGS.contains(lower);
     }
 
     /** Evaluates compliance against the live SQL Server opt-out ledger and configured district clock. */

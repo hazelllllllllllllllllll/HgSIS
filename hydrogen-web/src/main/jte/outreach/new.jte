@@ -10,6 +10,7 @@
 @param String currentPath
 @param List<SchoolOption> accessibleSchools
 @param boolean allowsDistrictWide
+@param boolean canSendEmergency
 @param List<String> gradeLevels
 @param List<OutreachSectionOption> sections
 @param String quietHoursLabel
@@ -115,7 +116,9 @@
                     <label for="ob-priority">Broadcast category <span class="sx-req">(required)</span></label>
                     <select id="ob-priority" name="priority">
                         <option value="routine" selected="${!form.is("priority", "emergency")}">Standard (respects opt-outs &amp; quiet hours)</option>
-                        <option value="emergency" selected="${form.is("priority", "emergency")}">Emergency (voice/email override; SMS STOP still respected)</option>
+                        @if(canSendEmergency)
+                            <option value="emergency" selected="${form.is("priority", "emergency")}">Emergency (voice/email override; SMS STOP still respected)</option>
+                        @endif
                     </select>
                 </div>
 

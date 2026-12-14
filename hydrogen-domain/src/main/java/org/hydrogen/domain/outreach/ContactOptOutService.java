@@ -12,8 +12,8 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import javax.sql.DataSource;
-import org.hydrogen.domain.enrollment.Problem;
 import org.hydrogen.domain.enrollment.ServiceResult;
+import org.hydrogen.domain.outreach.OutreachAccessService.SchoolScope;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
 /**
@@ -37,6 +37,20 @@ public class ContactOptOutService {
             Set.of("STOP", "STOPALL", "UNSUBSCRIBE", "CANCEL", "END", "QUIT");
     private static final Set<String> START_KEYWORDS =
             Set.of("START", "YES", "UNSTOP");
+
+    private final OutreachAccessService accessService;
+
+    /**
+     * A service with no access checks wired in: staff can record opt-outs but can never lift one (fail
+     * closed). Production wiring uses {@link #ContactOptOutService(OutreachAccessService)}.
+     */
+    public ContactOptOutService() {
+        this(null);
+    }
+
+    public ContactOptOutService(OutreachAccessService accessService) {
+        this.accessService = accessService;
+    }
 
     /** Records an opt-out for {@code (channel, rawDestination)}. */
     public ServiceResult<ContactOptOutEntry> recordOptOut(
@@ -75,7 +89,15 @@ public class ContactOptOutService {
         return ServiceResult.ok(saved);
     }
 
-    /** Revokes an opt-out (re-subscribes) for {@code (channel, rawDestination)}. */
+    /**
+     * Lifts an opt-out on behalf of staff. Needs {@code outreach.manage} or {@code outreach.district}; a bare
+     * {@code outreach.use} clerk can record opt-outs but never lift one. A carrier {@code STOP}
+     * ({@code source = 'inbound_stop'}) cannot be lifted by staff at all: only the subscriber replying
+     * {@code START} does that, through {@link #processInboundSmsKeyword}. The {@code source} argument is
+     * ignored for staff: whatever it says, the change is recorded as {@code staff_override}.
+     *
+     * @throws OutreachAccessDeniedException when the actor lacks the permission, or the row is a carrier STOP
+     */
     public ServiceResult<ContactOptOutEntry> revokeOptOut(
             DataSource ds,
             Long actorUserId,
@@ -84,6 +106,22 @@ public class ContactOptOutService {
             String source,
             String keyword) {
         Objects.requireNonNull(ds, "ds");
+        if (actorUserId == null || actorUserId <= 0 || accessService == null) {
+            throw new OutreachAccessDeniedException(
+                    "Only a signed-in outreach manager can lift an opt-out.");
+        }
+        accessService.requireManageScope(ds, actorUserId);
+        return revoke(ds, actorUserId, channel, rawDestination, SOURCE_STAFF_OVERRIDE, keyword, false);
+    }
+
+    private ServiceResult<ContactOptOutEntry> revoke(
+            DataSource ds,
+            Long actorUserId,
+            OutreachChannel channel,
+            String rawDestination,
+            String dbSource,
+            String keyword,
+            boolean subscriberStart) {
         if (channel == null) {
             return ServiceResult.failed("channel", "Select a channel.");
         }
@@ -96,12 +134,15 @@ public class ContactOptOutService {
         }
         String normalized = normalizedOpt.get();
         String storageKey = storageKey(channel, normalized);
-        String dbSource = normalizeOptOutSource(source, false);
         String cleanKeyword = sanitizeKeyword(keyword, channel == OutreachChannel.SMS ? "START" : "OPT_IN");
 
         ContactOptOutEntry saved = OutreachDb.audited(ds, actorUserId, () -> {
             JdbcClient jdbc = JdbcClient.create(ds);
-            upsertOptOutRow(jdbc, storageKey, false, dbSource, cleanKeyword);
+            if (subscriberStart) {
+                upsertOptOutRow(jdbc, storageKey, false, dbSource, cleanKeyword);
+            } else {
+                liftStaffOptOut(jdbc, storageKey, dbSource, cleanKeyword);
+            }
             if (channel == OutreachChannel.SMS) {
                 syncGuardianSmsOptOut(jdbc, normalized, false);
             } else if (channel == OutreachChannel.EMAIL && storageKey.startsWith(EMAIL_HASH_PREFIX)) {
@@ -126,7 +167,7 @@ public class ContactOptOutService {
             return recordOptOut(ds, null, OutreachChannel.SMS, rawFromPhone, SOURCE_INBOUND_STOP, keyword).ok();
         }
         if (START_KEYWORDS.contains(keyword)) {
-            return revokeOptOut(ds, null, OutreachChannel.SMS, rawFromPhone, SOURCE_INBOUND_START, keyword).ok();
+            return revoke(ds, null, OutreachChannel.SMS, rawFromPhone, SOURCE_INBOUND_START, keyword, true).ok();
         }
         return false;
     }
@@ -211,79 +252,116 @@ public class ContactOptOutService {
         return activeOptOutKeys.contains(storageKey(channel, normalizedDest).toLowerCase(Locale.ROOT));
     }
 
-    /** Lists opt-out ledger entries ordered by most recently updated first. */
-    public List<ContactOptOutEntry> listOptOuts(DataSource ds, boolean activeOnly, int limit) {
+    /**
+     * Lists opt-out ledger entries, most recently updated first, that the actor may see. A district-wide scope
+     * sees the whole ledger. A school-scoped actor sees only entries for contacts of guardians linked to
+     * students enrolled at their schools: the filter is applied in SQL before the row cap, so another school's
+     * phone numbers and emails never leave the database. Only that school's guardians are read (never the whole
+     * district), and only their contact details.
+     */
+    public List<ContactOptOutEntry> listOptOuts(DataSource ds, SchoolScope scope, boolean activeOnly, int limit) {
         Objects.requireNonNull(ds, "ds");
+        Objects.requireNonNull(scope, "scope");
+        if (scope.isNone()) {
+            return List.of();
+        }
         int capped = Math.max(1, Math.min(limit, 500));
         JdbcClient jdbc = JdbcClient.create(ds);
 
-        Map<String, String> guardianEmailsByHash = loadGuardianEmailsByHashKey(jdbc);
-        String sql = "SELECT TOP (" + capped + ") id, phone_e164, opted_out, source, last_keyword, updated_at "
-                + "FROM dbo.sms_opt_outs"
-                + (activeOnly ? " WHERE opted_out = 1" : "")
-                + " ORDER BY updated_at DESC, id DESC";
-        return jdbc.sql(sql)
-                .query((rs, n) -> decodeRow(
+        List<Object> params = new ArrayList<>();
+        StringBuilder sql = new StringBuilder("SELECT TOP (" + capped + ") id, phone_e164, opted_out, source, "
+                + "last_keyword, updated_at FROM dbo.sms_opt_outs WHERE 1 = 1");
+        Map<String, String> scopedEmailsByHash = Map.of();
+        if (!scope.allowsDistrictWide()) {
+            ScopedContacts contacts = loadScopedContacts(jdbc, scope.schoolIds());
+            if (contacts.storageKeys().isEmpty()) {
+                return List.of();
+            }
+            sql.append(" AND phone_e164 COLLATE Latin1_General_100_CI_AS IN "
+                    + "(SELECT [value] COLLATE Latin1_General_100_CI_AS FROM OPENJSON(?))");
+            params.add(OutreachDb.writeJson(new ArrayList<>(contacts.storageKeys())));
+            scopedEmailsByHash = contacts.emailsByHashKey();
+        }
+        if (activeOnly) {
+            sql.append(" AND opted_out = 1");
+        }
+        sql.append(" ORDER BY updated_at DESC, id DESC");
+
+        List<RawLedgerRow> rows = jdbc.sql(sql.toString())
+                .params(params)
+                .query((rs, n) -> new RawLedgerRow(
                         rs.getLong("id"),
                         rs.getString("phone_e164"),
                         rs.getBoolean("opted_out"),
                         rs.getString("source"),
                         rs.getString("last_keyword"),
-                        rs.getTimestamp("updated_at"),
-                        guardianEmailsByHash))
+                        rs.getTimestamp("updated_at")))
                 .list();
+
+        // Long email addresses are stored as a hash. For a district-wide actor only the hashes on this page are
+        // turned back into addresses, matched inside SQL Server, so no guardian email is ever loaded here.
+        Map<String, String> emailsByHash = scopedEmailsByHash;
+        if (scope.allowsDistrictWide()) {
+            List<String> hashKeys = rows.stream()
+                    .map(r -> r.key().toLowerCase(Locale.ROOT))
+                    .filter(k -> k.startsWith(EMAIL_HASH_PREFIX))
+                    .distinct()
+                    .toList();
+            emailsByHash = hashKeys.isEmpty() ? Map.of() : resolveHashedEmails(jdbc, hashKeys);
+        }
+        Map<String, String> resolver = emailsByHash;
+        return rows.stream()
+                .map(r -> decodeRow(r.id(), r.key(), r.optedOut(), r.source(), r.lastKeyword(), r.updatedAt(), resolver))
+                .toList();
     }
 
-    /**
-     * Updates custody restriction and notification eligibility flags on {@code dbo.student_guardians.flags_json}
-     * under {@link org.hydrogen.db.audit.ActorContextConnection} and records the change in {@code dbo.record_changes}.
-     */
-    public ServiceResult<Void> updateGuardianLinkContactPolicy(
-            DataSource ds,
-            long actorUserId,
-            long studentGuardianId,
-            boolean custodyRestricted,
-            boolean receiveNotifications) {
-        Objects.requireNonNull(ds, "ds");
-        return OutreachDb.audited(ds, actorUserId, () -> {
-            JdbcClient jdbc = JdbcClient.create(ds);
-            Optional<String> existingFlags = jdbc.sql("SELECT flags_json FROM dbo.student_guardians WHERE id = ?")
-                    .param(studentGuardianId)
-                    .query(String.class)
-                    .optional();
-            if (existingFlags.isEmpty()) {
-                return ServiceResult.failed(List.of(Problem.of("studentGuardianId", "Guardian link was not found.")));
-            }
-            String oldFlags = existingFlags.get();
-            List<String> updated = new ArrayList<>();
-            if (oldFlags != null && oldFlags.trim().startsWith("[")) {
-                for (String flag : OutreachDb.parseStringList(oldFlags)) {
-                    if (flag != null && !OutreachComplianceGuard.isCustodyOrNotificationFlag(flag)) {
-                        updated.add(flag);
+    private record RawLedgerRow(long id, String key, boolean optedOut, String source, String lastKeyword,
+            Timestamp updatedAt) {}
+
+    private record ScopedContacts(Set<String> storageKeys, Map<String, String> emailsByHashKey) {}
+
+    /** Ledger storage keys for every phone and email of guardians linked to students enrolled at {@code schoolIds}. */
+    private static ScopedContacts loadScopedContacts(JdbcClient jdbc, Set<Long> schoolIds) {
+        Set<String> keys = new LinkedHashSet<>();
+        Map<String, String> emailsByHash = new LinkedHashMap<>();
+        String placeholders = String.join(", ", schoolIds.stream().map(id -> "?").toList());
+        jdbc.sql("""
+                SELECT DISTINCT g.email, g.phone_mobile, g.phone_home, g.phone_work
+                FROM dbo.student_guardians sg
+                JOIN dbo.guardians g ON g.id = sg.guardian_id
+                JOIN dbo.students s ON s.id = sg.student_id
+                WHERE sg.ended_at IS NULL
+                  AND s.status = N'active'
+                  AND EXISTS (
+                      SELECT 1
+                      FROM dbo.enrollments e
+                      WHERE e.student_id = s.id
+                        AND e.end_date IS NULL
+                        AND e.school_id IN (""" + placeholders + """
+                      )
+                  )
+                """)
+                .params(new ArrayList<Object>(schoolIds))
+                .query((rs, n) -> {
+                    for (String rawPhone : new String[] {
+                        rs.getString("phone_mobile"), rs.getString("phone_home"), rs.getString("phone_work")
+                    }) {
+                        OutreachDestinationNormalizer.normalizePhone(rawPhone).ifPresent(e164 -> {
+                            keys.add(storageKey(OutreachChannel.SMS, e164));
+                            keys.add(storageKey(OutreachChannel.VOICE, e164));
+                        });
                     }
-                }
-            }
-            if (custodyRestricted) {
-                updated.add("custody_restricted");
-            }
-            if (!receiveNotifications) {
-                updated.add("receive_notifications:0");
-            }
-            String newFlags = OutreachDb.writeJson(updated);
-            jdbc.sql("UPDATE dbo.student_guardians SET flags_json = ?, updated_at = SYSUTCDATETIME() WHERE id = ?")
-                    .params(newFlags, studentGuardianId)
-                    .update();
-            if (!Objects.equals(oldFlags, newFlags)) {
-                jdbc.sql("""
-                        INSERT INTO dbo.record_changes
-                            (table_name, record_id, operation, column_name, old_value, new_value, actor_user_id)
-                        VALUES (N'student_guardians', ?, 'UPDATE', N'flags_json', ?, ?, ?)
-                        """)
-                        .params(studentGuardianId, OutreachDb.text(oldFlags), newFlags, actorUserId)
-                        .update();
-            }
-            return ServiceResult.ok(null);
-        });
+                    OutreachDestinationNormalizer.normalizeEmail(rs.getString("email")).ifPresent(email -> {
+                        String key = storageKey(OutreachChannel.EMAIL, email);
+                        keys.add(key);
+                        if (key.startsWith(EMAIL_HASH_PREFIX)) {
+                            emailsByHash.put(key.toLowerCase(Locale.ROOT), email);
+                        }
+                    });
+                    return null;
+                })
+                .list();
+        return new ScopedContacts(keys, emailsByHash);
     }
 
     static String storageKey(OutreachChannel channel, String normalizedDestination) {
@@ -301,12 +379,17 @@ public class ContactOptOutService {
 
     private static void upsertOptOutRow(
             JdbcClient jdbc, String storageKey, boolean optedOut, String source, String keyword) {
+        // An active carrier STOP keeps its provenance when staff record the same number again, so the row
+        // can never be re-labelled staff_override and then lifted by staff.
         int updated = jdbc.sql("""
                 UPDATE dbo.sms_opt_outs
-                SET opted_out = ?, source = ?, last_keyword = ?, updated_at = SYSUTCDATETIME()
+                SET opted_out = ?,
+                    source = CASE WHEN ? = 1 AND opted_out = 1 AND source = N'inbound_stop'
+                                  THEN source ELSE ? END,
+                    last_keyword = ?, updated_at = SYSUTCDATETIME()
                 WHERE phone_e164 = ?
                 """)
-                .params(optedOut, source, OutreachDb.text(keyword), storageKey)
+                .params(optedOut, optedOut, source, OutreachDb.text(keyword), storageKey)
                 .update();
         if (updated == 0) {
             OutreachDb.insertId(jdbc, """
@@ -314,6 +397,37 @@ public class ContactOptOutService {
                     VALUES (?, ?, ?, ?, SYSUTCDATETIME())
                     """, storageKey, optedOut, source, OutreachDb.text(keyword));
         }
+    }
+
+    /**
+     * Staff lift: the UPDATE itself refuses an active carrier STOP, so a STOP that lands between a check and
+     * the write can never be overwritten.
+     */
+    private static void liftStaffOptOut(JdbcClient jdbc, String storageKey, String source, String keyword) {
+        int updated = jdbc.sql("""
+                UPDATE dbo.sms_opt_outs
+                SET opted_out = 0, source = ?, last_keyword = ?, updated_at = SYSUTCDATETIME()
+                WHERE phone_e164 = ?
+                  AND NOT (opted_out = 1 AND source = N'inbound_stop')
+                """)
+                .params(source, OutreachDb.text(keyword), storageKey)
+                .update();
+        if (updated > 0) {
+            return;
+        }
+        boolean exists = jdbc.sql("SELECT COUNT(*) FROM dbo.sms_opt_outs WHERE phone_e164 = ?")
+                .param(storageKey)
+                .query(Integer.class)
+                .single() > 0;
+        if (exists) {
+            throw new OutreachAccessDeniedException(
+                    "This number replied STOP to a carrier text. Staff cannot lift it: only the subscriber "
+                            + "replying START can.");
+        }
+        OutreachDb.insertId(jdbc, """
+                INSERT INTO dbo.sms_opt_outs (phone_e164, opted_out, source, last_keyword, updated_at)
+                VALUES (?, 0, ?, ?, SYSUTCDATETIME())
+                """, storageKey, source, OutreachDb.text(keyword));
     }
 
     private static void syncGuardianSmsOptOut(JdbcClient jdbc, String e164Phone, boolean optedOut) {
@@ -366,7 +480,8 @@ public class ContactOptOutService {
                 .query((rs, n) -> Map.entry(rs.getLong("id"), rs.getString("flags_json")))
                 .list()
                 .stream()
-                .filter(e -> e.getValue() != null && e.getValue().trim().startsWith("["))
+                .filter(e -> e.getValue() != null && e.getValue().trim().startsWith("[")
+                        && OutreachDb.parseStringListOrNull(e.getValue()) != null)
                 .map(e -> {
                     List<String> flags = new ArrayList<>(OutreachDb.parseStringList(e.getValue()));
                     flags.removeIf(f -> "opt_out_email".equalsIgnoreCase(f));
@@ -435,17 +550,33 @@ public class ContactOptOutService {
                 .optional();
     }
 
-    private static Map<String, String> loadGuardianEmailsByHashKey(JdbcClient jdbc) {
+    /**
+     * Finds the guardian email behind each hashed storage key ({@code email#<24 hex of SHA-256>}) by hashing in
+     * SQL Server and returning only the matches. Only emails long enough to have been hashed are considered, and
+     * only ASCII addresses can match (SHA-256 of the VARCHAR bytes equals SHA-256 of the UTF-8 bytes there); any
+     * other key stays unresolved and is shown as stored.
+     */
+    private static Map<String, String> resolveHashedEmails(JdbcClient jdbc, List<String> hashKeys) {
         Map<String, String> byHash = new LinkedHashMap<>();
-        jdbc.sql("SELECT DISTINCT email FROM dbo.guardians WHERE email IS NOT NULL")
-                .query(String.class)
-                .list()
-                .forEach(raw -> OutreachDestinationNormalizer.normalizeEmail(raw).ifPresent(email -> {
-                    String key = storageKey(OutreachChannel.EMAIL, email);
-                    if (key.startsWith(EMAIL_HASH_PREFIX)) {
-                        byHash.put(key.toLowerCase(Locale.ROOT), email);
-                    }
-                }));
+        jdbc.sql("""
+                SELECT DISTINCT LOWER(LTRIM(RTRIM(g.email))) AS email,
+                       N'email#' + LOWER(LEFT(CONVERT(VARCHAR(64),
+                           HASHBYTES('SHA2_256', CAST(LOWER(LTRIM(RTRIM(g.email))) AS VARCHAR(320))), 2), 24)) AS hash_key
+                FROM dbo.guardians g
+                WHERE g.email IS NOT NULL
+                  AND LEN(LTRIM(RTRIM(g.email))) > 24
+                  AND N'email#' + LOWER(LEFT(CONVERT(VARCHAR(64),
+                          HASHBYTES('SHA2_256', CAST(LOWER(LTRIM(RTRIM(g.email))) AS VARCHAR(320))), 2), 24))
+                      IN (SELECT [value] FROM OPENJSON(?))
+                """)
+                .param(OutreachDb.writeJson(hashKeys))
+                .query((rs, n) -> {
+                    String hashKey = rs.getString("hash_key").toLowerCase(Locale.ROOT);
+                    OutreachDestinationNormalizer.normalizeEmail(rs.getString("email"))
+                            .ifPresent(email -> byHash.put(hashKey, email));
+                    return null;
+                })
+                .list();
         return byHash;
     }
 

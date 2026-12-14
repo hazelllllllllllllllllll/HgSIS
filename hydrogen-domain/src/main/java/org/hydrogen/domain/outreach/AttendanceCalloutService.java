@@ -13,6 +13,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import javax.sql.DataSource;
+import org.hydrogen.db.lock.AppLockService;
 import org.hydrogen.domain.enrollment.Problem;
 import org.hydrogen.domain.enrollment.ServiceResult;
 import org.hydrogen.domain.outreach.OutreachAccessService.SchoolScope;
@@ -48,6 +49,10 @@ public class AttendanceCalloutService {
             String flagsJson,
             boolean ended) {}
 
+    /** How long a second request waits for the first to finish writing its run before it gives up. */
+    private static final int RUN_LOCK_TIMEOUT_SECONDS = 10;
+
+    private final AppLockService locks = new AppLockService();
     private final OutreachAccessService accessService;
     private final OutreachComplianceGuard complianceGuard;
 
@@ -166,44 +171,85 @@ public class AttendanceCalloutService {
         String channelsJson = OutreachDb.writeJson(channels.stream().map(OutreachChannel::dbValue).toList());
         String metadataJson = OutreachDb.writeObject(runMetadata);
 
-        long broadcastId = OutreachDb.audited(ds, actorUserId, () -> {
-            JdbcClient txJdbc = JdbcClient.create(ds);
-            long id = OutreachDb.insertId(txJdbc, """
-                    INSERT INTO dbo.outreach_broadcasts
-                        (school_id, title, body_text, channels_json, priority, audience_filter_json,
-                         status, sent_at, created_by_user_id, updated_at)
-                    VALUES (?, ?, ?, ?, N'attendance', ?, ?, ?, ?, SYSUTCDATETIME())
-                    """,
-                    request.schoolId(),
-                    title,
-                    bodyText,
-                    channelsJson,
-                    metadataJson,
-                    initialStatus,
-                    OutreachDb.timestamp(sentAt),
-                    actorUserId > 0 ? actorUserId : OutreachDb.bigint(null));
+        // One run per school and date: the check and the insert happen under one application lock, so two
+        // clicks, or a click and a scheduled rule, cannot both call the same households.
+        String lockKey = "outreach:callout:" + request.schoolId() + ":" + request.attendanceDate();
+        try {
+            return locks.withTransactionLock(ds, lockKey, RUN_LOCK_TIMEOUT_SECONDS, lockJdbc -> {
+                Optional<Long> existing = findBlockingRun(lockJdbc, request.schoolId(), request.attendanceDate());
+                if (existing.isPresent()) {
+                    return ServiceResult.<AttendanceCalloutRun>failed("attendanceDate",
+                            "An attendance callout for " + schoolName + " on " + request.attendanceDate()
+                                    + " is already queued or has already run (run #" + existing.get() + ").");
+                }
+                long broadcastId = OutreachDb.audited(ds, actorUserId, () -> {
+                    JdbcClient txJdbc = JdbcClient.create(ds);
+                    long id = OutreachDb.insertId(txJdbc, """
+                            INSERT INTO dbo.outreach_broadcasts
+                                (school_id, title, body_text, channels_json, priority, audience_filter_json,
+                                 status, sent_at, created_by_user_id, updated_at)
+                            VALUES (?, ?, ?, ?, N'attendance', ?, ?, ?, ?, SYSUTCDATETIME())
+                            """,
+                            request.schoolId(),
+                            title,
+                            bodyText,
+                            channelsJson,
+                            metadataJson,
+                            initialStatus,
+                            OutreachDb.timestamp(sentAt),
+                            actorUserId > 0 ? actorUserId : OutreachDb.bigint(null));
 
-            for (PlannedDelivery delivery : deliveries) {
-                txJdbc.sql("""
-                        INSERT INTO dbo.outreach_deliveries
-                            (broadcast_id, student_id, guardian_id, channel, destination_e164_or_email,
-                             status, attempt_count, error_code, updated_at)
-                        VALUES (?, ?, ?, ?, ?, ?, 0, ?, SYSUTCDATETIME())
-                        """)
-                        .params(
-                                id,
-                                OutreachDb.bigint(delivery.studentId()),
-                                OutreachDb.bigint(delivery.guardianId()),
-                                delivery.channel().dbValue(),
-                                delivery.destination(),
-                                delivery.status(),
-                                OutreachDb.text(delivery.errorCode()))
-                        .update();
-            }
-            return id;
-        });
+                    for (PlannedDelivery delivery : deliveries) {
+                        txJdbc.sql("""
+                                INSERT INTO dbo.outreach_deliveries
+                                    (broadcast_id, student_id, guardian_id, channel, destination_e164_or_email,
+                                     status, attempt_count, error_code, updated_at)
+                                VALUES (?, ?, ?, ?, ?, ?, 0, ?, SYSUTCDATETIME())
+                                """)
+                                .params(
+                                        id,
+                                        OutreachDb.bigint(delivery.studentId()),
+                                        OutreachDb.bigint(delivery.guardianId()),
+                                        delivery.channel().dbValue(),
+                                        delivery.destination(),
+                                        delivery.status(),
+                                        OutreachDb.text(delivery.errorCode()))
+                                .update();
+                    }
+                    return id;
+                });
+                return ServiceResult.ok(findRunByBroadcastId(ds, actorUserId, broadcastId).orElseThrow());
+            });
+        } catch (AppLockService.LockNotAcquiredException busy) {
+            return ServiceResult.failed("attendanceDate",
+                    "Another attendance callout for this school and date is being created. Try again in a moment.");
+        }
+    }
 
-        return ServiceResult.ok(findRunByBroadcastId(ds, actorUserId, broadcastId).orElseThrow());
+    /**
+     * The run that already covers {@code (schoolId, attendanceDate)}, if any: one still scheduled or sending, or
+     * a completed one with at least one delivery that was, or is waiting to be, made to a family
+     * ({@code queued}, {@code sent}, {@code delivered}, {@code answered}, {@code voicemail}). A run that only
+     * ever failed, was suppressed (a quiet-hours or opt-out run calls nobody), or had nobody to call, does not
+     * block a later one.
+     */
+    private static Optional<Long> findBlockingRun(JdbcClient jdbc, long schoolId, LocalDate attendanceDate) {
+        return jdbc.sql("""
+                SELECT TOP (1) b.id
+                FROM dbo.outreach_broadcasts b
+                WHERE b.priority = N'attendance'
+                  AND b.school_id = ?
+                  AND JSON_VALUE(b.audience_filter_json, '$.attendanceDate') = ?
+                  AND (b.status IN (N'scheduled', N'sending')
+                       OR (b.status = N'completed'
+                           AND EXISTS (SELECT 1 FROM dbo.outreach_deliveries d
+                                       WHERE d.broadcast_id = b.id
+                                         AND d.status IN (N'queued', N'sent', N'delivered', N'answered', N'voicemail'))))
+                ORDER BY b.id
+                """)
+                .params(schoolId, attendanceDate.toString())
+                .query(Long.class)
+                .optional();
     }
 
     /** Lists recent attendance callout runs within the actor's outreach school scope. */
@@ -453,10 +499,8 @@ public class AttendanceCalloutService {
             return OutreachDestinationNormalizer.normalizeEmail(row.email());
         }
         if (channel == OutreachChannel.SMS) {
-            Optional<String> mobile = OutreachDestinationNormalizer.normalizePhone(row.phoneMobile());
-            if (mobile.isPresent()) {
-                return mobile;
-            }
+            // Texts go to the mobile number only: a home or work landline cannot receive them.
+            return OutreachDestinationNormalizer.normalizePhone(row.phoneMobile());
         }
         String preferred = switch (row.preferredPhoneKind() == null ? "mobile" : row.preferredPhoneKind()) {
             case "home" -> row.phoneHome();

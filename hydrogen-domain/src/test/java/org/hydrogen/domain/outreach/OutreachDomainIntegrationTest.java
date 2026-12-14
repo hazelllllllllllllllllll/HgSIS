@@ -19,6 +19,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import javax.sql.DataSource;
+import org.hydrogen.domain.outreach.OutreachAccessService.SchoolScope;
 import org.hydrogen.core.tenant.TenantDescriptor;
 import org.hydrogen.db.migration.HydrogenMigrator;
 import org.hydrogen.db.test.SharedSqlServer;
@@ -261,9 +262,7 @@ class OutreachDomainIntegrationTest {
                 .containsOnly(String.valueOf(schoolAAdminId));
 
         // Clean up opt-outs for subsequent tests by revoking them.
-        assertThat(stack.optOuts.revokeOptOut(
-                ds, schoolAAdminId, OutreachChannel.SMS, "+17345550102",
-                ContactOptOutService.SOURCE_INBOUND_START, "START").ok()).isTrue();
+        assertThat(stack.optOuts.processInboundSmsKeyword(ds, "+17345550102", "START")).isTrue();
         assertThat(stack.optOuts.revokeOptOut(
                 ds, schoolAAdminId, OutreachChannel.VOICE, "+17345550102",
                 ContactOptOutService.SOURCE_STAFF_OVERRIDE, "START").ok()).isTrue();
@@ -480,9 +479,287 @@ class OutreachDomainIntegrationTest {
                 .extracting(AttendanceCalloutRun::broadcastId)
                 .contains(run.broadcastId());
 
-        stack.optOuts.revokeOptOut(
-                ds, schoolAAdminId, OutreachChannel.SMS, "+17345550102",
-                ContactOptOutService.SOURCE_INBOUND_START, "START");
+        assertThat(stack.optOuts.processInboundSmsKeyword(ds, "+17345550102", "START")).isTrue();
+    }
+
+    // ---- M5-4 audit hardening ----------------------------------------------------------------------------
+
+    @Test
+    void aBareUseClerkCanRecordButNotLiftAnOptOutAndNobodyOnStaffCanLiftACarrierStop() throws SQLException {
+        OutreachStack stack = stackAt(DAYTIME);
+        long school = newSchool("Stop Guard High");
+        newFamily(school, "STP-1", "+17345550401", null);
+        newFamily(school, "STP-2", "+17345550402", null);
+        long clerk = newUser("clerk-stop@outreach.test", "attendance_clerk", school);
+        long admin = newUser("admin-stop@outreach.test", "school_admin", school);
+
+        // The clerk is a working outreach user: they may record an opt-out...
+        assertThat(stack.access.useScope(ds, clerk).allowsSchool(school)).isTrue();
+        assertThat(stack.optOuts.recordOptOut(ds, clerk, OutreachChannel.SMS, "+17345550401",
+                ContactOptOutService.SOURCE_STAFF_OVERRIDE, "STOP").ok()).isTrue();
+        // ...but not lift one, even one a clerk recorded.
+        assertThatThrownBy(() -> stack.optOuts.revokeOptOut(ds, clerk, OutreachChannel.SMS, "+17345550401",
+                ContactOptOutService.SOURCE_STAFF_OVERRIDE, "START"))
+                .isInstanceOf(OutreachAccessDeniedException.class);
+        assertThat(optOutState("+17345550401")).isEqualTo("1|staff_override");
+        // A manager can lift a staff-recorded opt-out.
+        assertThat(stack.optOuts.revokeOptOut(ds, admin, OutreachChannel.SMS, "+17345550401",
+                ContactOptOutService.SOURCE_STAFF_OVERRIDE, "START").ok()).isTrue();
+        assertThat(optOutState("+17345550401")).isEqualTo("0|staff_override");
+
+        // A subscriber's carrier STOP cannot be lifted by staff: not a school manager, not a district admin,
+        // and passing source=inbound_start does not get round it.
+        assertThat(stack.optOuts.processInboundSmsKeyword(ds, "+17345550402", "STOP")).isTrue();
+        assertThat(optOutState("+17345550402")).isEqualTo("1|inbound_stop");
+        for (long actor : new long[] {admin, districtAdminId}) {
+            assertThatThrownBy(() -> stack.optOuts.revokeOptOut(ds, actor, OutreachChannel.SMS, "+17345550402",
+                    ContactOptOutService.SOURCE_INBOUND_START, "START"))
+                    .isInstanceOf(OutreachAccessDeniedException.class)
+                    .hasMessageContaining("START");
+        }
+        assertThat(optOutState("+17345550402")).isEqualTo("1|inbound_stop");
+
+        // Recording the same number again as staff must not relabel the STOP as a staff row.
+        assertThat(stack.optOuts.recordOptOut(ds, admin, OutreachChannel.SMS, "+17345550402",
+                ContactOptOutService.SOURCE_STAFF_OVERRIDE, "OPT_OUT").ok()).isTrue();
+        assertThat(optOutState("+17345550402")).isEqualTo("1|inbound_stop");
+        assertThatThrownBy(() -> stack.optOuts.revokeOptOut(ds, admin, OutreachChannel.SMS, "+17345550402",
+                ContactOptOutService.SOURCE_STAFF_OVERRIDE, "START"))
+                .isInstanceOf(OutreachAccessDeniedException.class);
+
+        // Only the subscriber replying START lifts it.
+        assertThat(stack.optOuts.processInboundSmsKeyword(ds, "+17345550402", "START")).isTrue();
+        assertThat(optOutState("+17345550402")).isEqualTo("0|inbound_start");
+    }
+
+    @Test
+    void theOptOutLedgerIsLimitedToContactsOfFamiliesInTheActorsSchools() throws SQLException {
+        OutreachStack stack = stackAt(DAYTIME);
+        long schoolOne = newSchool("Ledger One High");
+        long schoolTwo = newSchool("Ledger Two High");
+        newFamily(schoolOne, "LDG-1", "+17345550411", null);
+        newFamily(schoolTwo, "LDG-2", "+17345550412", null);
+        long adminOne = newUser("admin-ledger1@outreach.test", "school_admin", schoolOne);
+        long adminTwo = newUser("admin-ledger2@outreach.test", "school_admin", schoolTwo);
+        stack.optOuts.recordOptOut(ds, districtAdminId, OutreachChannel.SMS, "+17345550411",
+                ContactOptOutService.SOURCE_STAFF_OVERRIDE, "STOP");
+        stack.optOuts.recordOptOut(ds, districtAdminId, OutreachChannel.SMS, "+17345550412",
+                ContactOptOutService.SOURCE_STAFF_OVERRIDE, "STOP");
+        stack.optOuts.recordOptOut(ds, districtAdminId, OutreachChannel.EMAIL, "ldg-1@example.org",
+                ContactOptOutService.SOURCE_STAFF_OVERRIDE, "UNSUBSCRIBE");
+        // A number no guardian of theirs uses is never shown to a school-scoped actor.
+        stack.optOuts.recordOptOut(ds, districtAdminId, OutreachChannel.SMS, "+17345559999",
+                ContactOptOutService.SOURCE_INBOUND_STOP, "STOP");
+        // An address too long to store as-is is kept as a hash; it must still read back as the address for the
+        // school that owns it and for the district, and stay invisible to the other school.
+        String longEmail = "very.long.guardian.address.ledger@example.org";
+        long longEmailStudent = enrollStudent("LDG-3", "Kid", "LongMail", "07", schoolTwo);
+        long longEmailGuardian = insert("INSERT INTO dbo.guardians (first_name, last_name, email, phone_mobile) "
+                + "VALUES (N'Long', N'Mail', N'" + longEmail + "', N'+17345550413')");
+        execute("INSERT INTO dbo.student_guardians (student_id, guardian_id, relationship, educational_rights, lives_with) "
+                + "VALUES (" + longEmailStudent + ", " + longEmailGuardian + ", N'Parent', 1, 1)");
+        stack.optOuts.recordOptOut(ds, districtAdminId, OutreachChannel.EMAIL, longEmail,
+                ContactOptOutService.SOURCE_STAFF_OVERRIDE, "UNSUBSCRIBE");
+        assertThat(strings("SELECT phone_e164 FROM dbo.sms_opt_outs WHERE phone_e164 LIKE N'email#%'"))
+                .as("the long address is stored hashed").isNotEmpty();
+
+        SchoolScope scopeOne = stack.access.useScope(ds, adminOne);
+        SchoolScope scopeTwo = stack.access.useScope(ds, adminTwo);
+        SchoolScope district = stack.access.useScope(ds, districtAdminId);
+        assertThat(district.allowsDistrictWide()).isTrue();
+
+        assertThat(stack.optOuts.listOptOuts(ds, scopeOne, false, 100))
+                .extracting(ContactOptOutEntry::destination)
+                .contains("+17345550411", "ldg-1@example.org")
+                .doesNotContain("+17345550412", "+17345559999");
+        assertThat(stack.optOuts.listOptOuts(ds, scopeOne, false, 500))
+                .extracting(ContactOptOutEntry::destination)
+                .doesNotContain(longEmail);
+        assertThat(stack.optOuts.listOptOuts(ds, scopeTwo, false, 100))
+                .extracting(ContactOptOutEntry::destination)
+                .contains("+17345550412", longEmail)
+                .doesNotContain("+17345550411", "ldg-1@example.org", "+17345559999");
+        assertThat(stack.optOuts.listOptOuts(ds, district, false, 100))
+                .extracting(ContactOptOutEntry::destination)
+                .contains("+17345550411", "+17345550412", "+17345559999", longEmail);
+        // The scope filter runs before the row cap, so other schools' newer rows cannot push a school's own out.
+        assertThat(stack.optOuts.listOptOuts(ds, scopeOne, false, 1)).hasSize(1);
+        assertThat(stack.optOuts.listOptOuts(ds, SchoolScope.NONE, false, 100)).isEmpty();
+    }
+
+    @Test
+    void emergencyBroadcastsNeedManageOrDistrictAndDistrictWideNeedsDistrictAtNoSchool() throws SQLException {
+        OutreachStack stack = stackAt(DAYTIME);
+        long school = newSchool("Emergency Gate High");
+        newFamily(school, "EMG-1", "+17345550421", null);
+        long clerk = newUser("clerk-emg@outreach.test", "attendance_clerk", school);
+        long admin = newUser("admin-emg@outreach.test", "school_admin", school);
+        BroadcastComposeRequest routine = new BroadcastComposeRequest(school, null, null,
+                OutreachPriority.ROUTINE, List.of(OutreachChannel.EMAIL), "Picture day", "Retakes Friday.", null);
+        BroadcastComposeRequest emergency = new BroadcastComposeRequest(school, null, null,
+                OutreachPriority.EMERGENCY, List.of(OutreachChannel.EMAIL), "Lockdown", "Stay inside.", null);
+
+        assertThat(stack.broadcasts.createAndEnqueue(ds, clerk, routine).ok()).isTrue();
+        assertThatThrownBy(() -> stack.broadcasts.preview(ds, clerk, emergency))
+                .isInstanceOf(OutreachAccessDeniedException.class);
+        assertThatThrownBy(() -> stack.broadcasts.createAndEnqueue(ds, clerk, emergency))
+                .isInstanceOf(OutreachAccessDeniedException.class);
+        assertThat(stack.broadcasts.createAndEnqueue(ds, admin, emergency).ok()).isTrue();
+
+        // A school-scoped manager cannot send an emergency to another school.
+        BroadcastComposeRequest otherSchool = new BroadcastComposeRequest(schoolAId, null, null,
+                OutreachPriority.EMERGENCY, List.of(OutreachChannel.EMAIL), "Lockdown", "Stay inside.", null);
+        assertThatThrownBy(() -> stack.broadcasts.createAndEnqueue(ds, admin, otherSchool))
+                .isInstanceOf(OutreachAccessDeniedException.class);
+
+        // District-wide ("no school") needs outreach.district on an assignment that itself has no school.
+        long districtRoleAtOneSchool = newUser("dist-at-school@outreach.test", "district_admin", school);
+        SchoolScope scopedDistrict = stack.access.useScope(ds, districtRoleAtOneSchool);
+        assertThat(scopedDistrict.allowsDistrictWide()).isFalse();
+        assertThat(scopedDistrict.allowsSchool(school)).isTrue();
+        assertThat(scopedDistrict.allowsSchool(schoolBId)).isFalse();
+        assertThat(stack.access.manageScope(ds, districtRoleAtOneSchool).allowsDistrictWide()).isFalse();
+
+        long clerkEverywhere = newUser("clerk-everywhere@outreach.test", "attendance_clerk", null);
+        SchoolScope everywhere = stack.access.useScope(ds, clerkEverywhere);
+        assertThat(everywhere.allowsDistrictWide()).isFalse();
+        assertThat(everywhere.allowsSchool(schoolAId)).isTrue();
+        assertThat(everywhere.allowsSchool(school)).isTrue();
+        assertThat(stack.access.manageScope(ds, clerkEverywhere).isNone()).isTrue();
+
+        assertThat(stack.access.useScope(ds, districtAdminId).allowsDistrictWide()).isTrue();
+        assertThat(stack.access.manageScope(ds, districtAdminId).allowsDistrictWide()).isTrue();
+    }
+
+    @Test
+    void unreadableFlagsFailClosedTextsGoToMobileOnlyAndARepeatCalloutIsRefused() throws SQLException {
+        OutreachStack stack = stackAt(DAYTIME);
+        long school = newSchool("Hardening High");
+        newFamily(school, "HRD-1", "+17345550431", "[{\"x\":1}]");
+        long[] healthy = newFamily(school, "HRD-2", "+17345550432", "[]");
+        // A guardian who has only a home landline and a work line: voice may dial them, texts may not.
+        long landlineStudent = enrollStudent("HRD-3", "Lena", "Landline", "07", school);
+        long landlineGuardian = insert("""
+                INSERT INTO dbo.guardians (first_name, last_name, email, phone_home, phone_work, preferred_phone_kind)
+                VALUES (N'Lou', N'Landline', N'hrd-3@example.org', N'734-555-0433', N'734-555-0434', N'home')
+                """);
+        execute("INSERT INTO dbo.student_guardians (student_id, guardian_id, relationship, educational_rights, lives_with) "
+                + "VALUES (" + landlineStudent + ", " + landlineGuardian + ", N'Parent', 1, 1)");
+        long admin = newUser("admin-hrd@outreach.test", "school_admin", school);
+
+        // Unreadable flags fail closed: that guardian is never contacted and is counted as restricted.
+        BroadcastPreview preview = stack.broadcasts.preview(ds, admin, new BroadcastComposeRequest(school, null, null,
+                OutreachPriority.ROUTINE, List.of(OutreachChannel.SMS, OutreachChannel.VOICE),
+                "Hardening", "Hello.", null));
+        assertThat(OutreachComplianceGuard.hasMalformedFlags("[{\"x\":1}]")).isTrue();
+        assertThat(OutreachComplianceGuard.hasMalformedFlags("[\"pickup_allowed\"]")).isFalse();
+        assertThat(preview.excludedRestrictedGuardians()).isEqualTo(1);
+
+        OutreachBroadcast created = stack.broadcasts.createAndEnqueue(ds, admin, new BroadcastComposeRequest(
+                school, null, null, OutreachPriority.ROUTINE, List.of(OutreachChannel.SMS, OutreachChannel.VOICE),
+                "Hardening", "Hello.", null)).value();
+        List<OutreachDelivery> rows = stack.broadcasts.listDeliveries(ds, admin, created.id());
+        assertThat(rows).extracting(OutreachDelivery::destination).doesNotContain("+17345550431");
+        // SMS only to the mobile number; the landline guardian is reached by voice (their preferred home line).
+        assertThat(rows).filteredOn(d -> d.channel() == OutreachChannel.SMS)
+                .extracting(OutreachDelivery::destination).containsExactly("+17345550432");
+        assertThat(rows).filteredOn(d -> d.channel() == OutreachChannel.VOICE)
+                .extracting(OutreachDelivery::destination)
+                .containsExactlyInAnyOrder("+17345550432", "+17345550433");
+
+        // Repeat attendance callout for the same school and date: the second is refused, not sent.
+        LocalDate date = LocalDate.of(2026, 9, 15);
+        execute("INSERT INTO dbo.daily_attendances (student_id, home_school_id, attendance_date, daily_status, "
+                + "minutes_present, minutes_scheduled, attendance_ratio) VALUES (" + healthy[0] + ", " + school
+                + ", '" + date + "', N'absent_unexcused', 0, 360, 0.0000)");
+        AttendanceCalloutRequest request = new AttendanceCalloutRequest(school, date, List.of(OutreachChannel.VOICE));
+        ServiceResult<AttendanceCalloutRun> first = stack.callouts.triggerCallout(ds, admin, request);
+        assertThat(first.ok()).isTrue();
+        assertThat(first.value().queuedCount()).isEqualTo(1);
+        ServiceResult<AttendanceCalloutRun> second = stack.callouts.triggerCallout(ds, admin, request);
+        assertThat(second.ok()).isFalse();
+        assertThat(second.problems().get(0).message()).contains("already");
+        assertThat(longs("SELECT COUNT(*) FROM dbo.outreach_broadcasts WHERE priority = N'attendance' "
+                + "AND school_id = " + school)).containsExactly(1L);
+        // A different date is a different run.
+        assertThat(stack.callouts.triggerCallout(ds, admin,
+                new AttendanceCalloutRequest(school, date.plusDays(1), List.of(OutreachChannel.VOICE))).ok()).isTrue();
+        // A landline-only guardian gets no attendance text.
+        execute("INSERT INTO dbo.daily_attendances (student_id, home_school_id, attendance_date, daily_status, "
+                + "minutes_present, minutes_scheduled, attendance_ratio) VALUES (" + landlineStudent + ", " + school
+                + ", '" + date.plusDays(2) + "', N'absent_unexcused', 0, 360, 0.0000)");
+        ServiceResult<AttendanceCalloutRun> textOnly = stack.callouts.triggerCallout(ds, admin,
+                new AttendanceCalloutRequest(school, date.plusDays(2), List.of(OutreachChannel.SMS)));
+        assertThat(textOnly.ok()).isTrue();
+        assertThat(stack.broadcasts.listDeliveries(ds, admin, textOnly.value().broadcastId())).isEmpty();
+    }
+
+    @Test
+    void aCalloutThatOnlyEverSuppressedRowsDoesNotBlockTheRealRunForThatSchoolAndDate() throws SQLException {
+        long school = newSchool("Quiet Callout High");
+        long[] family = newFamily(school, "QCH-1", "+17345550441", null);
+        long admin = newUser("admin-qch@outreach.test", "school_admin", school);
+        LocalDate date = LocalDate.of(2026, 9, 16);
+        execute("INSERT INTO dbo.daily_attendances (student_id, home_school_id, attendance_date, daily_status, "
+                + "minutes_present, minutes_scheduled, attendance_ratio) VALUES (" + family[0] + ", " + school
+                + ", '" + date + "', N'absent_unexcused', 0, 360, 0.0000)");
+        AttendanceCalloutRequest request = new AttendanceCalloutRequest(school, date, List.of(OutreachChannel.VOICE));
+
+        // Run at night: every call is held back by quiet hours, so nobody was called.
+        ServiceResult<AttendanceCalloutRun> night = stackAt(QUIET_NIGHT).callouts.triggerCallout(ds, admin, request);
+        assertThat(night.ok()).isTrue();
+        assertThat(night.value().queuedCount()).isZero();
+        // The daytime run for the same school and date is therefore not a duplicate.
+        ServiceResult<AttendanceCalloutRun> day = stackAt(DAYTIME).callouts.triggerCallout(ds, admin, request);
+        assertThat(day.ok()).isTrue();
+        assertThat(day.value().queuedCount()).isEqualTo(1);
+        // And now it is.
+        assertThat(stackAt(DAYTIME).callouts.triggerCallout(ds, admin, request).ok()).isFalse();
+    }
+
+    private static long newSchool(String name) {
+        try {
+            return insert("INSERT INTO dbo.schools (district_id, name) VALUES (" + districtId + ", N'" + name + "')");
+        } catch (SQLException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private static long newUser(String email, String roleKey, Long schoolId) {
+        try {
+            long id = insert("INSERT INTO dbo.users (email, display_name) VALUES (N'" + email + "', N'" + email + "')");
+            assignRole(id, roleKey, schoolId);
+            return id;
+        } catch (SQLException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    /** Returns {studentId, guardianId, studentGuardianId}; grade 07 keeps these out of other tests' audiences. */
+    private static long[] newFamily(long school, String sisId, String mobile, String flagsJson) {
+        try {
+            long student = enrollStudent(sisId, "Kid" + sisId, "Family", "07", school);
+            long guardian = insert("INSERT INTO dbo.guardians (first_name, last_name, email, phone_mobile, "
+                    + "preferred_phone_kind) VALUES (N'Parent', N'" + sisId + "', N'" + sisId.toLowerCase()
+                    + "@example.org', N'" + mobile + "', N'mobile')");
+            long link = insert("INSERT INTO dbo.student_guardians (student_id, guardian_id, relationship, "
+                    + "educational_rights, lives_with" + (flagsJson == null ? "" : ", flags_json") + ") VALUES ("
+                    + student + ", " + guardian + ", N'Parent', 1, 1"
+                    + (flagsJson == null ? "" : ", N'" + flagsJson + "'") + ")");
+            return new long[] {student, guardian, link};
+        } catch (SQLException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private static String optOutState(String key) throws SQLException {
+        List<String> rows = strings("SELECT CAST(opted_out AS NVARCHAR(1)) + N'|' + source "
+                + "FROM dbo.sms_opt_outs WHERE phone_e164 = N'" + key + "'");
+        return rows.isEmpty() ? "absent" : rows.get(0);
+    }
+
+    private static List<Long> longs(String sql) throws SQLException {
+        return strings(sql).stream().map(Long::valueOf).toList();
     }
 
     private record OutreachStack(
@@ -498,9 +775,9 @@ class OutreachDomainIntegrationTest {
                 DETROIT,
                 LocalTime.of(21, 0),
                 LocalTime.of(7, 0));
-        ContactOptOutService optOuts = new ContactOptOutService();
-        OutreachComplianceGuard guard = new OutreachComplianceGuard(optOuts, settings);
         OutreachAccessService access = new OutreachAccessService(new StudentScopeService());
+        ContactOptOutService optOuts = new ContactOptOutService(access);
+        OutreachComplianceGuard guard = new OutreachComplianceGuard(optOuts, settings);
         return new OutreachStack(
                 optOuts,
                 guard,

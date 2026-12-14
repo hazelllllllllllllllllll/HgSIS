@@ -120,6 +120,7 @@ class OutreachControllerTest {
     private static long schoolAAdminId;
     private static long schoolBAdminId;
     private static long teacherId;
+    private static long clerkId;
 
     @Value("${local.server.port}")
     int port;
@@ -153,11 +154,14 @@ class OutreachControllerTest {
         schoolAAdminId = insert("INSERT INTO dbo.users (email, display_name) VALUES (N'lakeland@webout.test', N'Liam Principal')");
         schoolBAdminId = insert("INSERT INTO dbo.users (email, display_name) VALUES (N'milford@webout.test', N'Mina Principal')");
         teacherId = insert("INSERT INTO dbo.users (email, display_name) VALUES (N'teacher@webout.test', N'Tara Teacher')");
+        clerkId = insert("INSERT INTO dbo.users (email, display_name) VALUES (N'clerk@webout.test', N'Cleo Clerk')");
 
         assignRole(districtAdminId, "district_admin", null);
         assignRole(schoolAAdminId, "school_admin", schoolAId);
         assignRole(schoolBAdminId, "school_admin", schoolBId);
         assignRole(teacherId, "teacher", schoolAId);
+        // A bare outreach.use role: it may send routine messages and record opt-outs, nothing more.
+        assignRole(clerkId, "attendance_clerk", schoolAId);
 
         // Two siblings at School A sharing guardian phone +17345550151 + one student whose guardian is custody-restricted
         long sib1 = enrollStudent("LK-101", "Clara", "Quillfeather", "10", schoolAId);
@@ -364,6 +368,15 @@ class OutreachControllerTest {
                 "channels", "voice,sms"));
         assertThat(calloutTriggered.statusCode()).isEqualTo(303);
         String calloutShowPath = calloutTriggered.headers().firstValue("Location").orElseThrow();
+        // Running the same school and date again is refused: no household is called twice.
+        HttpResponse<String> calloutRepeated = schoolAAdmin.post("/outreach/attendance-callouts", Map.of(
+                "_csrf", extractCsrf(showHtml),
+                "schoolId", Long.toString(schoolAId),
+                "attendanceDate", CALLOUT_DATE.toString(),
+                "channels", "voice,sms"));
+        assertThat(calloutRepeated.statusCode()).isEqualTo(422);
+        assertThat(calloutRepeated.body()).contains("already");
+
         HttpResponse<String> calloutShow = schoolAAdmin.get(calloutShowPath);
         assertThat(calloutShow.statusCode()).isEqualTo(200);
         assertThat(calloutShow.body())
@@ -396,6 +409,102 @@ class OutreachControllerTest {
             hits.addAll(bannedWordsIn("GET " + path, html));
         }
         assertThat(hits).as("banned words in outreach templates and rendered pages").isEmpty();
+    }
+
+    @Test
+    void aBareOutreachUseClerkCanRecordButNeverRevokeAnOptOutOrSendAnEmergency() throws Exception {
+        Browser clerk = new Browser("198.51.100.40");
+        clerk.signInWithOtp("clerk@webout.test");
+
+        // The clerk is a real outreach user: console loads and a routine preview and opt-out record work...
+        HttpResponse<String> console = clerk.get("/outreach");
+        assertThat(console.statusCode()).isEqualTo(200);
+        assertThat(console.body()).doesNotContain("Revoke opt-out");
+        String csrf = extractCsrf(console.body());
+        assertThat(clerk.post("/outreach", Map.of(
+                "_csrf", csrf, "intent", "preview", "schoolId", Long.toString(schoolAId),
+                "priority", "routine", "channels", "email",
+                "title", "Clerk Routine", "bodyText", "Picture day.")).statusCode()).isEqualTo(200);
+        assertThat(clerk.post("/outreach/opt-outs", Map.of(
+                "_csrf", csrf, "channel", "sms", "destination", "+17345550271", "action", "opt_out"))
+                .statusCode()).isEqualTo(303);
+
+        // ...but lifting an opt-out and sending an emergency are refused, even as a preview.
+        assertThat(clerk.post("/outreach/opt-outs", Map.of(
+                "_csrf", csrf, "channel", "sms", "destination", "+17345550271", "action", "revoke"))
+                .statusCode()).isEqualTo(403);
+        assertThat(optOutRow("+17345550271")).isEqualTo("1|staff_override");
+        assertThat(clerk.post("/outreach", Map.of(
+                "_csrf", csrf, "intent", "preview", "schoolId", Long.toString(schoolAId),
+                "priority", "emergency", "channels", "email",
+                "title", "Clerk Emergency", "bodyText", "Shelter in place.")).statusCode()).isEqualTo(403);
+        assertThat(clerk.post("/outreach", Map.of(
+                "_csrf", csrf, "intent", "send", "schoolId", Long.toString(schoolAId),
+                "priority", "emergency", "channels", "email",
+                "title", "Clerk Emergency", "bodyText", "Shelter in place.")).statusCode()).isEqualTo(403);
+        assertThat(clerk.get("/outreach/new").body()).doesNotContain("value=\"emergency\"");
+    }
+
+    @Test
+    void nobodyEvenAnAdministratorCanRevokeACarrierStop() throws Exception {
+        long student = enrollStudent("MF-262", "Pia", "Stopsmith", "08", schoolBId);
+        long guardian = insert("""
+                INSERT INTO dbo.guardians (first_name, last_name, email, phone_mobile, preferred_phone_kind)
+                VALUES (N'Rae', N'Stopsmith', N'rae.stopsmith@example.org', N'+17345550261', N'mobile')
+                """);
+        execute("INSERT INTO dbo.student_guardians (student_id, guardian_id, relationship, educational_rights, lives_with) "
+                + "VALUES (" + student + ", " + guardian + ", N'Parent', 1, 1)");
+        execute("INSERT INTO dbo.sms_opt_outs (phone_e164, opted_out, source, last_keyword) "
+                + "VALUES (N'+17345550261', 1, N'inbound_stop', N'STOP')");
+
+        for (String email : List.of("milford@webout.test", "dadmin@webout.test")) {
+            Browser admin = new Browser(email.startsWith("milford") ? "198.51.100.41" : "198.51.100.42");
+            admin.signInWithOtp(email);
+            HttpResponse<String> page = admin.get("/outreach");
+            assertThat(page.statusCode()).isEqualTo(200);
+            assertThat(admin.post("/outreach/opt-outs", Map.of(
+                    "_csrf", extractCsrf(page.body()), "channel", "sms",
+                    "destination", "(734) 555-0261", "action", "revoke")).statusCode())
+                    .as("%s may not lift a carrier STOP", email)
+                    .isEqualTo(403);
+            assertThat(optOutRow("+17345550261")).isEqualTo("1|inbound_stop");
+        }
+    }
+
+    @Test
+    void theOptOutLedgerOnlyShowsContactsOfFamiliesInTheActorsOwnSchools() throws Exception {
+        long student = enrollStudent("MF-263", "Quin", "Ledgerton", "08", schoolBId);
+        long guardian = insert("""
+                INSERT INTO dbo.guardians (first_name, last_name, email, phone_mobile, preferred_phone_kind)
+                VALUES (N'Lee', N'Ledgerton', N'lee.ledgerton@example.org', N'+17345550262', N'mobile')
+                """);
+        execute("INSERT INTO dbo.student_guardians (student_id, guardian_id, relationship, educational_rights, lives_with) "
+                + "VALUES (" + student + ", " + guardian + ", N'Parent', 1, 1)");
+        execute("INSERT INTO dbo.sms_opt_outs (phone_e164, opted_out, source, last_keyword) "
+                + "VALUES (N'+17345550262', 1, N'staff_override', N'STOP')");
+
+        Browser schoolA = new Browser("198.51.100.43");
+        schoolA.signInWithOtp("lakeland@webout.test");
+        assertThat(schoolA.get("/outreach").body()).doesNotContain("+17345550262");
+
+        Browser schoolB = new Browser("198.51.100.44");
+        schoolB.signInWithOtp("milford@webout.test");
+        assertThat(schoolB.get("/outreach").body()).contains("+17345550262");
+
+        Browser district = new Browser("198.51.100.45");
+        district.signInWithOtp("dadmin@webout.test");
+        assertThat(district.get("/outreach").body()).contains("+17345550262");
+    }
+
+    private static String optOutRow(String phone) throws SQLException {
+        try (Connection c = DriverManager.getConnection(
+                        jdbcUrl(dbDistrict), SharedSqlServer.username(), SharedSqlServer.password());
+                var ps = c.prepareStatement("SELECT opted_out, source FROM dbo.sms_opt_outs WHERE phone_e164 = ?")) {
+            ps.setString(1, phone);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next() ? (rs.getBoolean(1) ? "1" : "0") + "|" + rs.getString(2) : "absent";
+            }
+        }
     }
 
     private static void assertNoStore(HttpResponse<?> resp) {

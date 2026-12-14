@@ -291,6 +291,12 @@ public class OutreachController {
                     || "start".equalsIgnoreCase(action);
             String keyword = OutreachWeb.fieldOrNull(form, "keyword");
 
+            if (revoking) {
+                // A bare outreach.use clerk can record an opt-out but never lift one. The domain service
+                // refuses a carrier STOP for everyone, whatever their permissions.
+                accessService.requireManageScope(web.ds(), actor);
+            }
+
             if (!problems.isEmpty()) {
                 return web.refused("outreach/index",
                         indexModel(request, actor, scope, null, null, FormState.of(form, problems)));
@@ -371,7 +377,7 @@ public class OutreachController {
         List<SchoolOption> accessibleSchools = accessibleSchools(scope);
         List<OutreachBroadcast> broadcasts = broadcastService.listBroadcasts(web.ds(), actor, selectedSchoolId, 50);
         List<AttendanceCalloutRun> calloutRuns = calloutService.listCalloutRuns(web.ds(), actor, selectedSchoolId, 25);
-        List<ContactOptOutEntry> optOuts = optOutService.listOptOuts(web.ds(), false, 100);
+        List<ContactOptOutEntry> optOuts = optOutService.listOptOuts(web.ds(), scope, false, 100);
 
         int totalQueued = broadcasts.stream().mapToInt(OutreachBroadcast::queuedCount).sum();
         int totalSent = broadcasts.stream().mapToInt(OutreachBroadcast::sentCount).sum();
@@ -391,6 +397,7 @@ public class OutreachController {
         model.put("broadcasts", broadcasts);
         model.put("calloutRuns", calloutRuns);
         model.put("optOuts", optOuts);
+        model.put("canRevokeOptOuts", !accessService.manageScope(web.ds(), actor).isNone());
         model.put("totalQueued", totalQueued);
         model.put("totalSent", totalSent);
         model.put("totalSuppressed", totalSuppressed);
@@ -423,6 +430,7 @@ public class OutreachController {
         model.put("currentPath", "/outreach/new");
         model.put("accessibleSchools", accessibleSchools);
         model.put("allowsDistrictWide", scope.allowsDistrictWide());
+        model.put("canSendEmergency", !accessService.manageScope(web.ds(), actor).isNone());
         model.put("gradeLevels", gradeLevels);
         model.put("sections", sections);
         model.put("quietHoursLabel",

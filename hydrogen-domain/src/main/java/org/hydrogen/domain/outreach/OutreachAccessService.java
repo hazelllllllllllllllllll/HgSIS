@@ -13,6 +13,11 @@ import org.springframework.jdbc.core.simple.JdbcClient;
  * Evaluates outreach permissions ({@code outreach.use}, {@code outreach.manage}, {@code outreach.district})
  * and combines them with {@link StudentScopeService} so school-scoped staff can never target, preview,
  * or read outreach outside their assigned school(s).
+ *
+ * <p>A district-wide broadcast (no school chosen) needs {@code outreach.district} on an assignment that is
+ * itself district-wide ({@code school_id IS NULL}). {@code outreach.use} and {@code outreach.manage} never
+ * grant it, and neither does {@code outreach.district} held only at one school. A district-wide assignment
+ * of {@code use} or {@code manage} reaches every active school one at a time.
  */
 public class OutreachAccessService {
 
@@ -81,6 +86,21 @@ public class OutreachAccessService {
                 hasDistrictWideBroadcastRight(ds, userId));
     }
 
+    /**
+     * Requires {@code outreach.manage} or {@code outreach.district}: the right to send emergency broadcasts
+     * and to lift an opt-out. A bare {@code outreach.use} clerk does neither.
+     *
+     * @throws OutreachAccessDeniedException when the actor holds neither permission
+     */
+    public SchoolScope requireManageScope(DataSource ds, long actorUserId) {
+        SchoolScope scope = manageScope(ds, actorUserId);
+        if (scope.isNone()) {
+            throw new OutreachAccessDeniedException(
+                    "This needs the outreach manage or district-wide outreach permission.");
+        }
+        return scope;
+    }
+
     public SchoolScope requireUseScope(DataSource ds, long actorUserId) {
         SchoolScope scope = useScope(ds, actorUserId);
         if (scope.isNone()) {
@@ -123,10 +143,8 @@ public class OutreachAccessService {
                           AND ura.active = 1
                           AND (ura.ended_at IS NULL OR ura.ended_at > SYSUTCDATETIME())
                           AND u.status = N'active'
-                          AND (
-                              rp.permission_key = N'outreach.district'
-                              OR (ura.school_id IS NULL AND rp.permission_key IN (N'outreach.use', N'outreach.manage'))
-                          )
+                          AND ura.school_id IS NULL
+                          AND rp.permission_key = N'outreach.district'
                         """)
                 .param(userId)
                 .query(Integer.class)
@@ -175,11 +193,16 @@ public class OutreachAccessService {
                 schools.add(schoolId);
             }
         }
-        if (nullScopedAssignment && districtRight) {
+        if (districtRight) {
             return new SchoolScope(true, Set.of());
         }
-        if (districtRight && studentScope.viewFilter(ds, userId).isUnrestricted()) {
-            return new SchoolScope(true, Set.of());
+        if (nullScopedAssignment) {
+            // A district-wide assignment of use/manage reaches every school one at a time, but is not the
+            // district-wide broadcast right (that is outreach.district at school_id IS NULL, checked above).
+            schools.addAll(JdbcClient.create(ds)
+                    .sql("SELECT id FROM dbo.schools WHERE active = 1")
+                    .query(Long.class)
+                    .list());
         }
         return schools.isEmpty() ? SchoolScope.NONE : new SchoolScope(false, schools);
     }

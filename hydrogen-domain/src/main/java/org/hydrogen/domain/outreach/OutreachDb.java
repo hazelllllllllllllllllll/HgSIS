@@ -76,6 +76,66 @@ final class OutreachDb {
         return JSON.readValue(json, STRING_LIST);
     }
 
+    /**
+     * Parses {@code json} as an array of strings, or returns {@code null} when it is not exactly that: not
+     * JSON, not an array, or an array holding anything other than strings (and nulls). Callers that decide
+     * whether a family may be contacted must treat {@code null} as "restricted", never as "no flags".
+     */
+    static List<String> parseStringListOrNull(String json) {
+        if (json == null || json.isBlank()) {
+            return List.of();
+        }
+        try {
+            var node = JSON.readTree(json);
+            if (node == null || !node.isArray()) {
+                return null;
+            }
+            List<String> out = new java.util.ArrayList<>();
+            for (var element : node) {
+                if (element.isNull()) {
+                    out.add(null);
+                } else if (element.isString()) {
+                    out.add(element.asString());
+                } else {
+                    return null;
+                }
+            }
+            return out;
+        } catch (RuntimeException e) {
+            return null;
+        }
+    }
+
+    /** Parses {@code json} as an object, or returns {@code null} when it is not a JSON object. */
+    static Map<String, Object> parseObjectOrNull(String json) {
+        if (json == null || json.isBlank()) {
+            return Map.of();
+        }
+        try {
+            return JSON.readValue(json, OBJECT_MAP);
+        } catch (RuntimeException e) {
+            return null;
+        }
+    }
+
+    /**
+     * True when a {@code student_guardians.flags_json} value is blank, a JSON array of strings, or a JSON
+     * object. Anything else cannot be read reliably, so the guardian link is treated as restricted.
+     */
+    static boolean isWellFormedFlags(String flagsJson) {
+        if (flagsJson == null || flagsJson.isBlank()) {
+            return true;
+        }
+        String trimmed = flagsJson.trim();
+        if (trimmed.startsWith("[")) {
+            return parseStringListOrNull(trimmed) != null;
+        }
+        if (trimmed.startsWith("{")) {
+            return parseObjectOrNull(trimmed) != null;
+        }
+        return false;
+    }
+
     static Map<String, Object> parseObject(String json) {
         if (json == null || json.isBlank()) {
             return Map.of();
