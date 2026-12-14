@@ -40,6 +40,7 @@ class WebhooksBoundaryArchitectureTest {
                     "javax.sql..",
                     "java.net.http..",
                     "java.lang.reflect..",
+                    "java.lang.invoke..",
                     "jakarta..",
                     "javax.persistence..",
                     "org.hibernate..",
@@ -95,15 +96,37 @@ class WebhooksBoundaryArchitectureTest {
             .orShould().callMethod(javax.net.SocketFactory.class, "createSocket", String.class, int.class)
             .allowEmptyShould(false);
 
+    /**
+     * Legacy URL/HttpURLConnection APIs perform their own unpinned DNS resolution and follow redirects unless
+     * carefully disabled; all outbound HTTP in this module must go through the IP-pinned TLS socket client.
+     */
+    private static final ArchRule NO_LEGACY_URL_CLIENTS = noClasses()
+            .should().dependOnClassesThat().haveFullyQualifiedName(java.net.URL.class.getName())
+            .orShould().dependOnClassesThat().haveFullyQualifiedName(java.net.HttpURLConnection.class.getName())
+            .orShould().dependOnClassesThat().haveFullyQualifiedName(javax.net.ssl.HttpsURLConnection.class.getName())
+            .allowEmptyShould(false);
+
     @Test
     void negativeControlCatchesAJdbcDependency() {
         assertViolates(NO_FORBIDDEN_DEPENDENCIES, JdbcControlFixture.class);
     }
 
     @Test
-    void negativeControlCatchesJavaNetHttpAndReflection() {
+    void negativeControlCatchesJavaNetHttpReflectionAndInvoke() {
         assertViolates(NO_FORBIDDEN_DEPENDENCIES, JavaNetHttpControlFixture.class);
         assertViolates(NO_FORBIDDEN_DEPENDENCIES, ReflectionControlFixture.class);
+        assertViolates(NO_FORBIDDEN_DEPENDENCIES, MethodHandleControlFixture.class);
+    }
+
+    @Test
+    void mainClassesDoNotUseLegacyUrlOrHttpUrlConnectionClients() throws URISyntaxException, IOException {
+        NO_LEGACY_URL_CLIENTS.check(importMain());
+    }
+
+    @Test
+    void negativeControlCatchesLegacyUrlAndHttpUrlConnection() {
+        assertViolates(NO_LEGACY_URL_CLIENTS, LegacyUrlControlFixture.class);
+        assertViolates(NO_LEGACY_URL_CLIENTS, HttpUrlConnectionControlFixture.class);
     }
 
     @Test
@@ -196,6 +219,18 @@ class WebhooksBoundaryArchitectureTest {
 
     static final class ReflectionControlFixture {
         java.lang.reflect.Method forbiddenReflection;
+    }
+
+    static final class MethodHandleControlFixture {
+        java.lang.invoke.MethodHandle forbiddenInvoke;
+    }
+
+    static final class LegacyUrlControlFixture {
+        java.net.URL forbiddenUrl;
+    }
+
+    static final class HttpUrlConnectionControlFixture {
+        java.net.HttpURLConnection forbiddenConn;
     }
 
     static final class AllowListControlFixture {
