@@ -5,9 +5,12 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.GeneralSecurityException;
 import java.security.MessageDigest;
+import java.time.Clock;
+import java.time.ZoneId;
 import java.util.Base64;
 import java.util.Comparator;
 import java.util.Locale;
+import org.hydrogen.documents.PdfDocumentRenderer;
 import org.hydrogen.dr.crypto.DistrictEnvelopeCipher;
 import org.hydrogen.dr.crypto.KeyEncryptionKey;
 import org.hydrogen.dr.crypto.KeyMaterialZeroizer;
@@ -60,14 +63,34 @@ public class HealthDomainConfig {
             HealthAccessService access,
             HealthClinicalNoteService clinicalNotes,
             @Value("${hydrogen.state-code:MI}") String stateCode) {
+        return new HealthPhase1Service(access, clinicalNotes, resolveStatePack(stateCode));
+    }
+
+    @Bean
+    HealthPhase2Service healthPhase2Service(HealthAccessService access) {
+        return new HealthPhase2Service(access);
+    }
+
+    @Bean
+    HealthNoticeService healthNoticeService(
+            HealthAccessService access,
+            HealthPhase1Service healthPhase1,
+            ObjectProvider<PdfDocumentRenderer> rendererProvider,
+            @Value("${hydrogen.state-code:MI}") String stateCode,
+            @Value("${hydrogen.district-time-zone:America/Detroit}") String timeZone) {
+        PdfDocumentRenderer renderer = rendererProvider.getIfAvailable(PdfDocumentRenderer::new);
+        ZoneId zone = ZoneId.of(timeZone);
+        return new HealthNoticeService(access, healthPhase1, resolveStatePack(stateCode), renderer, Clock.system(zone), zone);
+    }
+
+    private static StateCompliancePack resolveStatePack(String stateCode) {
         StateCompliancePackRegistry registry = StateCompliancePackRegistry.fromServiceLoader();
         String wanted = stateCode == null ? "MI" : stateCode.trim().toUpperCase(Locale.ROOT);
-        StateCompliancePack pack = registry.keys().stream()
+        return registry.keys().stream()
                 .filter(k -> k.stateCode().equalsIgnoreCase(wanted))
                 .max(Comparator.comparingInt(PackKey::schoolYearStart))
                 .flatMap(k -> registry.find(k.stateCode(), k.schoolYearStart()))
                 .orElseGet(Michigan2026StatePack::new);
-        return new HealthPhase1Service(access, clinicalNotes, pack);
     }
 
     private static DistrictEnvelopeCipher buildCipher(

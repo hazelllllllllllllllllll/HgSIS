@@ -10,6 +10,7 @@
 @param Long selectedSchoolId
 @param String selectedCohort
 @param boolean canManageScreenings
+@param boolean canViewClinicOps = false
 @param String notice = null
 @param String error = null
 !{var sum = dashboard.summary();}
@@ -26,6 +27,10 @@
     activeModule = "Health",
     heading = "School Health & Clinic",
     headerActions = @`
+        @if (canViewClinicOps)
+            <a class="app-button app-button--outlined" href="/health/clinic">Daily Clinic Log</a>
+            <a class="app-button app-button--outlined" href="/health/medications">Medications &amp; MAR</a>
+        @endif
         <a class="app-button app-button--outlined" href="/health/mcir/export?format=mi_mcir_csv${schoolParam}">Export MCIR CSV</a>
         <a class="app-button app-button--outlined" href="/health/mcir/export?format=mi_mcir_srxf${schoolParam}">Export SRXF</a>
         @if (canManageScreenings)

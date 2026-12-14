@@ -128,6 +128,7 @@ public class SchoolHealthController {
         model.addAttribute("selectedSchoolId", schoolId);
         model.addAttribute("selectedCohort", cohort == null ? "reportable" : cohort);
         model.addAttribute("canManageScreenings", desk.canManageScreenings());
+        model.addAttribute("canViewClinicOps", desk.canViewClinicOps());
         model.addAttribute("notice", notice);
         model.addAttribute("error", error);
         return "health/mcir";

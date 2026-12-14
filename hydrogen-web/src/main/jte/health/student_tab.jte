@@ -27,7 +27,19 @@
             status = student.status(),
             statusLabel = student.statusLabel(),
             preferredName = student.preferredFirstName(),
-            compact = true
+            compact = true,
+            actions = @`
+                @if (acc.canViewTier1())
+                    <a class="app-button app-button--outlined" href="/students/${student.id()}/health/action-plan.pdf" target="_blank">Action Plan PDF</a>
+                @endif
+                @if (acc.canViewTier2A())
+                    <a class="app-button app-button--outlined" href="/students/${student.id()}/health/compliance-notice">Compliance Notice</a>
+                    <form class="hlth-inline-form" method="post" action="/students/${student.id()}/health/send-notice">
+                        @template.layout.csrf()
+                        <button type="submit" class="app-button app-button--main">Send Family Notice</button>
+                    </form>
+                @endif
+            `
         )
     `,
     pivots = @`@template.layout.student_pivots(studentId = student.id(), current = "health")`,

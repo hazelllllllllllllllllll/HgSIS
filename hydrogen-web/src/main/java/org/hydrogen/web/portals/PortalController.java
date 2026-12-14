@@ -12,7 +12,9 @@ import org.hydrogen.core.role.HydrogenRole;
 import org.hydrogen.core.tenant.TenantContext;
 import org.hydrogen.core.tenant.TenantDescriptor;
 import org.hydrogen.db.tenancy.TenantPoolManager;
+import org.hydrogen.domain.health.HealthNoticeService;
 import org.hydrogen.domain.portals.PortalAccessService;
+import org.springframework.beans.factory.ObjectProvider;
 import org.hydrogen.domain.portals.PortalAccessService.AccessDecision;
 import org.hydrogen.domain.portals.PortalAccessService.AccessStatus;
 import org.hydrogen.domain.portals.PortalAccessService.PortalHomeView;
@@ -56,10 +58,15 @@ public class PortalController {
 
     private final TenantPoolManager pools;
     private final PortalAccessService portalService;
+    private final HealthNoticeService healthNoticeService;
 
-    public PortalController(TenantPoolManager pools, PortalAccessService portalService) {
+    public PortalController(
+            TenantPoolManager pools,
+            PortalAccessService portalService,
+            ObjectProvider<HealthNoticeService> healthNoticeService) {
         this.pools = pools;
         this.portalService = portalService;
+        this.healthNoticeService = healthNoticeService != null ? healthNoticeService.getIfAvailable() : null;
     }
 
     @GetMapping
@@ -102,7 +109,9 @@ public class PortalController {
                 .loadStudentPortalView(dataSource, actor, studentId, sectionId, Map.of())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.FORBIDDEN));
 
-        return new ModelAndView("portals/student", studentModel(request, tenant, view, Map.of(), null));
+        Map<String, Object> model = studentModel(request, tenant, view, Map.of(), null);
+        attachHealthCompliance(model, dataSource, studentId);
+        return new ModelAndView("portals/student", model);
     }
 
     @PostMapping("/students/{studentId}/what-if")
@@ -174,19 +183,25 @@ public class PortalController {
                     .loadStudentPortalView(dataSource, actor, studentId, sectionId, effectiveScores)
                     .orElseThrow(() -> new ResponseStatusException(HttpStatus.FORBIDDEN));
             HttpStatus status = validationError == null ? HttpStatus.OK : HttpStatus.UNPROCESSABLE_ENTITY;
-            return new ModelAndView("portals/student",
-                    studentModel(request, tenant, view, rawInputs, validationError),
-                    status);
+            Map<String, Object> model = studentModel(request, tenant, view, rawInputs, validationError);
+            attachHealthCompliance(model, dataSource, studentId);
+            return new ModelAndView("portals/student", model, status);
         } catch (IllegalArgumentException | ArithmeticException badScore) {
             StudentPortalView fallbackView = portalService
                     .loadStudentPortalView(dataSource, actor, studentId, sectionId, Map.of())
                     .orElseThrow(() -> new ResponseStatusException(HttpStatus.FORBIDDEN));
-            return new ModelAndView("portals/student",
-                    studentModel(request, tenant, fallbackView, rawInputs,
-                            badScore instanceof ArithmeticException
-                                    ? "Enter valid decimal point values (for example 88 or 92.5)."
-                                    : badScore.getMessage()),
-                    HttpStatus.UNPROCESSABLE_ENTITY);
+            Map<String, Object> model = studentModel(request, tenant, fallbackView, rawInputs,
+                    badScore instanceof ArithmeticException
+                            ? "Enter valid decimal point values (for example 88 or 92.5)."
+                            : badScore.getMessage());
+            attachHealthCompliance(model, dataSource, studentId);
+            return new ModelAndView("portals/student", model, HttpStatus.UNPROCESSABLE_ENTITY);
+        }
+    }
+
+    private void attachHealthCompliance(Map<String, Object> model, DataSource ds, long studentId) {
+        if (healthNoticeService != null) {
+            model.put("healthCompliance", healthNoticeService.loadPortalComplianceSummary(ds, studentId));
         }
     }
 

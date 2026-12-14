@@ -1237,6 +1237,55 @@ final class DevSeedRunner implements AutoCloseable {
                             CROSS JOIN dbo.users u
                             WHERE st.sis_id = N'A-1003' AND sy.is_current = 1 AND u.email = N'nurse.a@a.test'
                         """).update();
+        // Phase 2 demo: active rescue EpiPen medication order + lot inventory + demo visitor entry.
+        db.sql("""
+                        IF NOT EXISTS (
+                            SELECT 1 FROM dbo.health_medication_orders mo
+                            JOIN dbo.students st ON st.id = mo.student_id
+                            WHERE st.sis_id = N'A-1001' AND mo.medication_name = N'Epinephrine Auto-Injector 0.3 mg'
+                        )
+                            INSERT INTO dbo.health_medication_orders (
+                                student_id, school_id, school_year_id, medication_name, dosage_text, route,
+                                schedule_type, is_controlled, self_carry_authorized, emergency_override_allowed,
+                                status, prescriber_name, starts_on, expires_on, created_by_user_id
+                            )
+                            SELECT st.id, st.school_id, sy.id, N'Epinephrine Auto-Injector 0.3 mg', N'0.3 mg IM', N'injected_auto',
+                                   N'emergency_rescue', 0, 1, 1, N'active', N'Dr. Elena Morales', '2026-08-25', '2027-06-30', u.id
+                            FROM dbo.students st
+                            CROSS JOIN dbo.school_years sy
+                            CROSS JOIN dbo.users u
+                            WHERE st.sis_id = N'A-1001' AND sy.is_current = 1 AND u.email = N'nurse.a@a.test'
+                        """).update();
+        db.sql("""
+                        IF NOT EXISTS (
+                            SELECT 1 FROM dbo.health_medication_inventory inv
+                            JOIN dbo.students st ON st.id = inv.student_id
+                            WHERE st.sis_id = N'A-1001' AND inv.lot_number = N'EPI-2026-A1'
+                        )
+                            INSERT INTO dbo.health_medication_inventory (
+                                school_id, student_id, medication_order_id, medication_name, is_controlled,
+                                lot_number, expires_on, storage_location, unit_label, quantity_on_hand, low_stock_threshold
+                            )
+                            SELECT st.school_id, st.id, mo.id, mo.medication_name, 0,
+                                   N'EPI-2026-A1', '2027-05-31', N'Clinic Emergency Cabinet #1', N'auto-injector', 2.00, 1.00
+                            FROM dbo.students st
+                            JOIN dbo.health_medication_orders mo ON mo.student_id = st.id AND mo.medication_name = N'Epinephrine Auto-Injector 0.3 mg'
+                            WHERE st.sis_id = N'A-1001'
+                        """).update();
+        db.sql("""
+                        IF NOT EXISTS (SELECT 1 FROM dbo.visitor_entries WHERE badge_code = N'VIS-DEMO-001')
+                            INSERT INTO dbo.visitor_entries (
+                                school_id, badge_code, visitor_type, first_name, last_name,
+                                organization, destination, host_staff_name, screening_status,
+                                checked_in_at, checked_in_by_user_id
+                            )
+                            SELECT sc.id, N'VIS-DEMO-001', N'volunteer', N'Patricia', N'Ramirez',
+                                   N'Parent Volunteer', N'Media Center', N'Morgan Teacher', N'cleared',
+                                   SYSUTCDATETIME(), u.id
+                            FROM dbo.schools sc
+                            CROSS JOIN dbo.users u
+                            WHERE sc.name = N'Alder Ridge High School' AND u.email = N'clerk.a@a.test'
+                        """).update();
     }
 
     /**

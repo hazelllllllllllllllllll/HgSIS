@@ -51,6 +51,7 @@ public class TodoEngine {
 
     private final HomeReachService reaches;
     private final CountDayTodoRule countDay;
+    private final HealthTodoProvider healthTodos;
     private final SpiTodoRules spi;
     private final Clock clock;
 
@@ -84,6 +85,7 @@ public class TodoEngine {
             log.error("State compliance packs could not be loaded; the Count Day To-Do is off", e);
         }
         this.countDay = new CountDayTodoRule(registry, stateCode);
+        this.healthTodos = new HealthTodoProvider(stateCode, clock.getZone().getId());
         Duration budget = Objects.requireNonNull(pluginRuleBudget, "pluginRuleBudget");
         this.spi = pluginExecutor == null
                 ? new SpiTodoRules(loader, budget)
@@ -146,6 +148,7 @@ public class TodoEngine {
             for (Finding f : findings) {
                 items.add(toItem(f, schoolNames));
             }
+            items.addAll(healthTodos.evaluate(ds, reach, schoolYear, today, schoolNames));
         }
         if (hasReach) {
             for (SpiTodoRules.Counted c : spi.evaluate(tenant, reach.userId(), today, clock, skipped)) {
@@ -226,6 +229,11 @@ public class TodoEngine {
                 } catch (RuntimeException | LinkageError | ServiceConfigurationError e) {
                     log.error("The Count Day To-Do could not run during dismiss validation", e);
                 }
+            }
+        } else if (HealthTodoProvider.hasRule(ruleId)) {
+            if (schoolYear > 0) {
+                candidates.addAll(healthTodos.evaluateRule(
+                        ds, reach, schoolYear, today, loadSchoolNames(jdbc), ruleId));
             }
         } else if (spi.findRule(ruleId).isPresent()) {
             spi.evaluateSingle(tenant, userId, today, clock, ruleId)

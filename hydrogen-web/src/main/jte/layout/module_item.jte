@@ -13,6 +13,7 @@
         case "Special Ed" -> "/sped";
         case "Health" -> "/health";
         case "Outreach" -> "/outreach";
+        case "Visitors" -> "/visitors";
         case "Data" -> "/data";
         case "Roles" -> "/district/roles";
         default -> null;

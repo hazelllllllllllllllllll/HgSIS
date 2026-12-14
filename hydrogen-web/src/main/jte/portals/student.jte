@@ -1,4 +1,5 @@
 @import java.util.Map
+@import org.hydrogen.domain.health.HealthNoticeService.PortalHealthComplianceSummary
 @import org.hydrogen.domain.portals.PortalAccessService.StudentPortalView
 @import org.hydrogen.domain.portals.PortalAccessService.ViewerRole
 @param String districtName
@@ -7,6 +8,7 @@
 @param StudentPortalView view
 @param Map<String, String> hypotheticalInputs
 @param String errorMessage = null
+@param PortalHealthComplianceSummary healthCompliance = null
 !{var portalLabel = view.access().viewerRole() == ViewerRole.STUDENT ? "Student Portal" : "Family Portal";}
 !{var selectedCourseOpt = view.selectedCourse();}
 <%-- One student's portal page: the student's name as the page's one title, a tile for each class, the what-if sandbox for
@@ -245,6 +247,37 @@
                 @endif
             @elseif (!view.access().canViewAttendance())
                 <p class="b3c-note">Attendance visibility is not enabled on this guardian portal link.</p>
+            @endif
+
+            @if (healthCompliance != null && healthCompliance.moduleEnabled())
+                <section class="b3c-box" aria-labelledby="health-compliance-title">
+                    <div class="b3c-box__head">
+                        <h2 class="b3c-box__title" id="health-compliance-title">Immunization &amp; screening compliance</h2>
+                        <span class="b3c-box__meta">${healthCompliance.schoolYearName()} · Read-only compliance status</span>
+                    </div>
+                    <dl class="b3c-figures">
+                        <div>
+                            <dt>MCIR status</dt>
+                            <dd>${healthCompliance.mcirStatus()}</dd>
+                        </div>
+                        <div>
+                            <dt>Missing vaccines</dt>
+                            <dd class="b3c-num">${healthCompliance.missingVaccineGroups().isEmpty() ? "None" : String.join(", ", healthCompliance.missingVaccineGroups())}</dd>
+                        </div>
+                        @if (healthCompliance.kindergartenScreeningRequired())
+                            <div>
+                                <dt>Kindergarten screenings</dt>
+                                <dd>${healthCompliance.missingScreenings().isEmpty() ? "Complete" : "Missing: " + String.join(", ", healthCompliance.missingScreenings())}</dd>
+                            </div>
+                        @endif
+                        @if (healthCompliance.hasActiveWaiver())
+                            <div>
+                                <dt>Waiver on file</dt>
+                                <dd>Active certified waiver</dd>
+                            </div>
+                        @endif
+                    </dl>
+                </section>
             @endif
 
             @if (view.access().viewerRole() == ViewerRole.STUDENT && !view.guardianConsents().isEmpty())

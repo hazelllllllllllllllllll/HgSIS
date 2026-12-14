@@ -1,0 +1,119 @@
+/* Flat l24-ui styling for the Front Desk visitor module: uniform grey canvas, white .b3c-box containers, bold full-color
+   KPI tiles and banners. Zero rounded corners, zero drop shadows, zero thin side strips. */
+.vis-page { display: flex; flex-direction: column; gap: var(--space-3); }
+
+/* ---- KPI tiles ---- */
+.vis-kpis {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: var(--space-2);
+}
+.vis-kpi {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 16px 20px;
+    color: var(--ui-on-color);
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+}
+.vis-kpi__value { font-size: 2.25rem; font-weight: 700; line-height: 1.1; color: var(--ui-on-color); }
+.vis-kpi__label { font-size: var(--type-small); font-weight: 600; color: var(--ui-on-color); }
+.vis-kpi--blue { background: var(--ui-blue); }
+.vis-kpi--green { background: var(--ui-green); }
+.vis-kpi--red { background: var(--ui-red); }
+.vis-kpi--orange { background: var(--ui-orange); }
+.vis-kpi--purple { background: var(--ui-deep-purple); }
+
+/* ---- Alert banners ---- */
+.vis-banner {
+    padding: 12px 16px;
+    margin: 0 0 var(--space-2);
+    color: var(--ui-on-color);
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+}
+.vis-banner--red { background: var(--ui-red); }
+.vis-banner--orange { background: var(--ui-deep-orange); }
+.vis-banner p { margin: 0 0 6px; color: var(--ui-on-color); }
+.vis-banner__title { font-weight: 700; }
+.vis-banner a { color: var(--ui-on-color); text-decoration: underline; }
+.vis-banner input[type="text"] { min-width: 220px; }
+
+/* ---- Forms ---- */
+.vis-columns {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-3);
+    align-items: start;
+}
+.vis-form-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px 16px;
+}
+.vis-form-grid__full { grid-column: 1 / -1; }
+.vis-checks { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; padding: 6px 0; }
+.vis-checks label { display: inline-flex; align-items: center; gap: 6px; font-weight: 400; }
+.vis-inline-form { display: inline-flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 0; }
+
+/* ---- Printable badge ---- */
+.vis-badge-body { background: var(--ui-page-alt); margin: 0; }
+.vis-badge-sheet { max-width: 440px; margin: 24px auto; padding: 0 16px; }
+.vis-badge-actions { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; margin-bottom: 16px; }
+.vis-badge {
+    background: #ffffff;
+    border: 2px solid var(--ui-strong);
+    border-radius: 0;
+    box-shadow: none;
+}
+.vis-badge__band {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    padding: 12px 20px;
+    background: var(--ui-blue);
+    color: var(--ui-on-color);
+}
+.vis-badge__kind { font-size: 1.5rem; font-weight: 800; letter-spacing: 0.08em; color: var(--ui-on-color); }
+.vis-badge__type { font-weight: 600; color: var(--ui-on-color); }
+.vis-badge__body { padding: 20px; }
+.vis-badge__name { margin: 0 0 12px; font-size: 2rem; font-weight: 700; color: var(--ui-strong); }
+.vis-badge__line { margin: 0 0 6px; color: var(--ui-strong); }
+.vis-badge__label {
+    display: inline-block;
+    min-width: 96px;
+    font-weight: 600;
+    color: var(--ui-quiet);
+}
+.vis-badge__code {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    padding: 12px 20px;
+    background: var(--ui-strong);
+    color: var(--ui-on-color);
+    font-size: 1.25rem;
+}
+.vis-badge__code .vis-badge__label { color: var(--ui-on-color); }
+.vis-badge__foot { margin: 0; padding: 10px 20px; font-size: var(--type-small); color: var(--ui-quiet); }
+
+@media (max-width: 1023px) {
+    .vis-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .vis-columns { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 767px) {
+    .vis-kpis { grid-template-columns: minmax(0, 1fr); }
+    .vis-form-grid { grid-template-columns: minmax(0, 1fr); }
+    .vis-inline-form button,
+    .vis-inline-form select,
+    .vis-inline-form input,
+    .vis-inline-form a { min-height: 44px; }
+}
+@media print {
+    .vis-badge-actions { display: none; }
+    .vis-badge-body { background: #ffffff; }
+    .vis-badge-sheet { margin: 0 auto; }
+}

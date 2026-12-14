@@ -2,6 +2,7 @@ package org.hydrogen.spi;
 
 import java.util.Optional;
 import org.hydrogen.spi.health.ImmunizationCompliancePack;
+import org.hydrogen.spi.reporting.StateReportingPack;
 
 /**
  * A year-versioned set of statutory rules for one state (Count Day / ADM funding, graduation audit, student
@@ -35,6 +36,11 @@ public interface StateCompliancePack extends SpiComponent {
 
     /** Optional state-specific immunization registry &amp; screening compliance pack (e.g., Michigan MCIR / KOHA). */
     default Optional<ImmunizationCompliancePack> immunizationPack() {
+        return Optional.empty();
+    }
+
+    /** Optional state-specific statutory reporting &amp; collection pack (e.g., Michigan CEPI MSDS / SRM / TSDL). */
+    default Optional<StateReportingPack> reportingPack() {
         return Optional.empty();
     }
 

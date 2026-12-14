@@ -34,7 +34,7 @@
 !{var dailyModules = new String[] {"Home", "Attendance", "Gradebook"};}
 !{var enrollmentModules = new String[] {"Students", "Pre-Enrollment", "Scheduling"};}
 !{var supportModules = new String[] {"Discipline", "Special Ed", "Health"};}
-!{var districtModules = new String[] {"Outreach", "Data", "Roles"};}
+!{var districtModules = new String[] {"Outreach", "Visitors", "Data", "Roles"};}
 !{var currentUser = org.hydrogen.web.security.TemplateSecurity.currentUser();}
 !{var scope = districtName + " · " + schoolName;}
 !{String moduleHref = activeModule == null ? null : switch (activeModule) {
@@ -48,6 +48,7 @@
     case "Special Ed" -> "/sped";
     case "Health" -> "/health";
     case "Outreach" -> "/outreach";
+    case "Visitors" -> "/visitors";
     case "Data" -> "/data";
     case "Roles" -> "/district/roles";
     default -> null;
