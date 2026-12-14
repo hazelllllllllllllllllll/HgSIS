@@ -119,7 +119,7 @@ Write-Host "gradlew.bat $($GradleArgs -join ' ') --continue  (log: $log)"
 
 Push-Location $repo
 try {
-    & cmd.exe /c "gradlew.bat --no-daemon --console=plain --continue $($GradleArgs -join ' ') 2>&1" | Tee-Object -FilePath $log
+    & cmd.exe /c ".\gradlew.bat --no-daemon --console=plain --continue $($GradleArgs -join ' ') 2>&1" | Tee-Object -FilePath $log
     $gradleExit = $LASTEXITCODE
 } finally {
     Pop-Location
