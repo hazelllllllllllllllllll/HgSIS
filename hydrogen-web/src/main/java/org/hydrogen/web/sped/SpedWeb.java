@@ -13,26 +13,35 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import javax.sql.DataSource;
 import org.hydrogen.core.role.ConditionalOnHydrogenRole;
 import org.hydrogen.core.role.HydrogenRole;
 import org.hydrogen.core.tenant.TenantContext;
 import org.hydrogen.core.tenant.TenantDescriptor;
 import org.hydrogen.db.tenancy.TenantPoolManager;
+import org.hydrogen.domain.sped.SpecialProgramsMultiService;
 import org.hydrogen.domain.sped.SpedAccessService;
+import org.hydrogen.domain.sped.SpedDistrictSettingsService;
+import org.hydrogen.domain.sped.StabilityAccessService;
 import org.hydrogen.web.audit.AccessLogInterceptor;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.ModelAndView;
@@ -44,6 +53,8 @@ import org.springframework.web.servlet.View;
 public class SpedWeb {
 
     private static final String NOTICE_PREFIX = "hydrogen.sped.notice.";
+    private static final DateTimeFormatter UTC_DISPLAY_FMT =
+            DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm 'UTC'").withZone(ZoneOffset.UTC);
 
     enum NoticePage {
         INDEX,
@@ -59,7 +70,10 @@ public class SpedWeb {
         COSIGN,
         PROGRESS,
         RECEIPTS,
-        MEDICAID
+        MEDICAID,
+        EL,
+        PROGRAMS,
+        STABILITY
     }
 
     /** Permission-gated Special Programs module pivot flags passed to {@code sped/pivots.jte}. */
@@ -71,12 +85,69 @@ public class SpedWeb {
             boolean canViewServices,
             boolean canViewProgress,
             boolean canViewMedicaid,
-            boolean canManageSettings) {}
+            boolean canManageSettings,
+            boolean canViewEl,
+            boolean canViewPrograms,
+            boolean canViewStability) {
+
+        public PivotFlags(
+                boolean canViewCaseload,
+                boolean canViewCompliance,
+                boolean canViewReferrals,
+                boolean canViewMdr,
+                boolean canViewServices,
+                boolean canViewProgress,
+                boolean canViewMedicaid,
+                boolean canManageSettings) {
+            this(
+                    canViewCaseload,
+                    canViewCompliance,
+                    canViewReferrals,
+                    canViewMdr,
+                    canViewServices,
+                    canViewProgress,
+                    canViewMedicaid,
+                    canManageSettings,
+                    false,
+                    false,
+                    false);
+        }
+    }
+
+    public record SchoolOption(long id, String name) {}
+
+    public record SchoolYearOption(long id, String name, boolean current) {}
+
+    public record StudentOption(
+            long id, String sisId, String displayName, String gradeLevel, long schoolId, String schoolName) {}
+
+    public record StaffOption(long id, String displayName, String email) {}
+
+    public record PermissionSchoolScope(boolean districtWide, Set<Long> schoolIds) {
+        public static final PermissionSchoolScope NONE = new PermissionSchoolScope(false, Set.of());
+
+        public boolean hasAccess() {
+            return districtWide || !schoolIds.isEmpty();
+        }
+    }
 
     private final TenantPoolManager pools;
+    private final StabilityAccessService stabilityAccessService;
+    private final SpedDistrictSettingsService settingsService;
 
     public SpedWeb(TenantPoolManager pools) {
+        this(pools, null, null);
+    }
+
+    @Autowired
+    public SpedWeb(
+            TenantPoolManager pools,
+            ObjectProvider<StabilityAccessService> stabilityAccessProvider,
+            ObjectProvider<SpedDistrictSettingsService> settingsProvider) {
         this.pools = pools;
+        this.stabilityAccessService =
+                stabilityAccessProvider != null ? stabilityAccessProvider.getIfAvailable() : null;
+        this.settingsService = settingsProvider != null ? settingsProvider.getIfAvailable() : null;
     }
 
     TenantDescriptor tenant() {
@@ -94,6 +165,14 @@ public class SpedWeb {
     }
 
     PivotFlags pivotFlags(SpedAccessService accessService, long actorUserId) {
+        return pivotFlags(accessService, stabilityAccessService, settingsService, actorUserId);
+    }
+
+    PivotFlags pivotFlags(
+            SpedAccessService accessService,
+            StabilityAccessService stabilityAccess,
+            SpedDistrictSettingsService districtSettings,
+            long actorUserId) {
         DataSource dataSource = ds();
         boolean desk = accessService.canViewSpedDesk(dataSource, actorUserId);
         boolean referrals = accessService.canManageReferrals(dataSource, actorUserId)
@@ -105,7 +184,33 @@ public class SpedWeb {
                 || accessService.canPublishProgress(dataSource, actorUserId);
         boolean medicaid = accessService.canManageMedicaid(dataSource, actorUserId);
         boolean settings = accessService.canManageSettings(dataSource, actorUserId);
-        return new PivotFlags(desk, desk, referrals, mdr, services, progress, medicaid, settings);
+
+        boolean moduleEnabled = accessService.isModuleEnabled(dataSource);
+        boolean elEnabled = moduleEnabled
+                && (districtSettings == null || districtSettings.getSettings(dataSource).elProgramEnabled());
+        boolean giftedEnabled = moduleEnabled
+                && (districtSettings == null || districtSettings.getSettings(dataSource).giftedTitleIEnabled());
+        boolean hasElPerm = hasActiveRolePermission(
+                dataSource, actorUserId, SpecialProgramsMultiService.PERM_EL_MANAGE);
+        boolean hasProgramsPerm = hasActiveRolePermission(
+                dataSource, actorUserId, SpecialProgramsMultiService.PERM_GIFTED_TITLE_I);
+        boolean canViewEl = elEnabled && hasElPerm;
+        boolean canViewPrograms = giftedEnabled && (hasProgramsPerm || hasElPerm);
+        boolean canViewStability = stabilityAccess != null
+                && stabilityAccess.canViewStabilityDesk(dataSource, actorUserId);
+
+        return new PivotFlags(
+                desk,
+                desk,
+                referrals,
+                mdr,
+                services,
+                progress,
+                medicaid,
+                settings,
+                canViewEl,
+                canViewPrograms,
+                canViewStability);
     }
 
     static void putPivotFlags(Map<String, Object> model, PivotFlags flags) {
@@ -118,6 +223,160 @@ public class SpedWeb {
         model.put("canViewProgress", flags.canViewProgress());
         model.put("canViewMedicaid", flags.canViewMedicaid());
         model.put("canManageSettings", flags.canManageSettings());
+        model.put("canViewEl", flags.canViewEl());
+        model.put("canViewPrograms", flags.canViewPrograms());
+        model.put("canViewStability", flags.canViewStability());
+    }
+
+    static boolean hasActiveRolePermission(DataSource ds, long userId, String permissionKey) {
+        return resolvePermissionSchoolScope(ds, userId, List.of(permissionKey)).hasAccess();
+    }
+
+    static PermissionSchoolScope resolvePermissionSchoolScope(
+            DataSource ds, long userId, List<String> permissionKeys) {
+        if (ds == null || userId <= 0 || permissionKeys == null || permissionKeys.isEmpty()) {
+            return PermissionSchoolScope.NONE;
+        }
+        JdbcClient jdbc = JdbcClient.create(ds);
+        Integer active = jdbc.sql("SELECT COUNT(*) FROM dbo.users WHERE id = ? AND status = N'active'")
+                .param(userId)
+                .query(Integer.class)
+                .single();
+        if (active == null || active == 0) {
+            return PermissionSchoolScope.NONE;
+        }
+        StringBuilder sql = new StringBuilder("""
+                SELECT ura.school_id
+                FROM dbo.user_role_assignments ura
+                JOIN dbo.roles r ON r.id = ura.role_id
+                JOIN dbo.role_permissions rp ON rp.role_id = r.id
+                WHERE ura.user_id = ?
+                  AND ura.active = 1
+                  AND (ura.ended_at IS NULL OR ura.ended_at > SYSUTCDATETIME())
+                  AND rp.permission_key IN (
+                """);
+        List<Object> params = new ArrayList<>();
+        params.add(userId);
+        for (int i = 0; i < permissionKeys.size(); i++) {
+            if (i > 0) {
+                sql.append(',');
+            }
+            sql.append('?');
+            params.add(permissionKeys.get(i));
+        }
+        sql.append(")");
+
+        record ScopeRow(Long schoolId) {}
+        List<ScopeRow> rows = jdbc.sql(sql.toString())
+                .params(params)
+                .query((rs, n) -> {
+                    long raw = rs.getLong("school_id");
+                    return new ScopeRow(rs.wasNull() ? null : raw);
+                })
+                .list();
+        if (rows.isEmpty()) {
+            return PermissionSchoolScope.NONE;
+        }
+        boolean districtWide = false;
+        Set<Long> schools = new LinkedHashSet<>();
+        for (ScopeRow row : rows) {
+            if (row.schoolId() == null) {
+                districtWide = true;
+            } else {
+                schools.add(row.schoolId());
+            }
+        }
+        return new PermissionSchoolScope(districtWide, Set.copyOf(schools));
+    }
+
+    static List<SchoolOption> listSchools(DataSource ds, PermissionSchoolScope scope) {
+        if (scope != null && !scope.hasAccess()) {
+            return List.of();
+        }
+        JdbcClient jdbc = JdbcClient.create(ds);
+        if (scope == null || scope.districtWide()) {
+            return jdbc.sql("SELECT id, name FROM dbo.schools ORDER BY name ASC, id ASC")
+                    .query((rs, n) -> new SchoolOption(rs.getLong("id"), rs.getString("name")))
+                    .list();
+        }
+        StringBuilder sql = new StringBuilder("SELECT id, name FROM dbo.schools WHERE id IN (");
+        List<Object> params = new ArrayList<>();
+        int idx = 0;
+        for (Long sid : scope.schoolIds()) {
+            if (idx++ > 0) {
+                sql.append(',');
+            }
+            sql.append('?');
+            params.add(sid);
+        }
+        sql.append(") ORDER BY name ASC, id ASC");
+        return jdbc.sql(sql.toString())
+                .params(params)
+                .query((rs, n) -> new SchoolOption(rs.getLong("id"), rs.getString("name")))
+                .list();
+    }
+
+    static List<SchoolYearOption> listSchoolYears(DataSource ds) {
+        return JdbcClient.create(ds)
+                .sql("SELECT id, name, is_current FROM dbo.school_years ORDER BY is_current DESC, starts_on DESC, id DESC")
+                .query((rs, n) -> new SchoolYearOption(
+                        rs.getLong("id"), rs.getString("name"), rs.getBoolean("is_current")))
+                .list();
+    }
+
+    static List<StudentOption> listActiveStudents(DataSource ds, PermissionSchoolScope scope) {
+        if (scope != null && !scope.hasAccess()) {
+            return List.of();
+        }
+        JdbcClient jdbc = JdbcClient.create(ds);
+        StringBuilder sql = new StringBuilder("""
+                SELECT st.id, st.sis_id, st.first_name, st.last_name, st.grade_level,
+                       st.school_id, sc.name AS school_name
+                FROM dbo.students st
+                JOIN dbo.schools sc ON sc.id = st.school_id
+                WHERE st.status = N'active'
+                """);
+        List<Object> params = new ArrayList<>();
+        if (scope != null && !scope.districtWide()) {
+            sql.append(" AND st.school_id IN (");
+            int idx = 0;
+            for (Long sid : scope.schoolIds()) {
+                if (idx++ > 0) {
+                    sql.append(',');
+                }
+                sql.append('?');
+                params.add(sid);
+            }
+            sql.append(")");
+        }
+        sql.append(" ORDER BY st.last_name ASC, st.first_name ASC, st.id ASC");
+        return jdbc.sql(sql.toString())
+                .params(params)
+                .query((rs, n) -> new StudentOption(
+                        rs.getLong("id"),
+                        rs.getString("sis_id"),
+                        rs.getString("last_name") + ", " + rs.getString("first_name"),
+                        rs.getString("grade_level"),
+                        rs.getLong("school_id"),
+                        rs.getString("school_name")))
+                .list();
+    }
+
+    static List<StaffOption> listActiveStaff(DataSource ds) {
+        return JdbcClient.create(ds)
+                .sql("""
+                        SELECT id, display_name, email
+                        FROM dbo.users
+                        WHERE status = N'active'
+                        ORDER BY display_name ASC, id ASC
+                        """)
+                .query((rs, n) -> new StaffOption(
+                        rs.getLong("id"), rs.getString("display_name"), rs.getString("email")))
+                .list();
+    }
+
+    public static String formatUtcTimestamp(Instant instant) {
+        return instant == null ? "" : UTC_DISPLAY_FMT.format(instant);
     }
 
     static long actor(HttpServletRequest request) {

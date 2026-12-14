@@ -92,7 +92,10 @@ final class DevSeedRunner implements AutoCloseable {
                             new SeedUser("cafeteria@a.test", "Jamie Rivera", "food_service_director", null),
                             new SeedUser("bookkeeper@a.test", "Morgan Brooks", "bookkeeper", null),
                             new SeedUser("counselor@a.test", "Jordan Ellis", "counselor", null),
-                            new SeedUser("it@a.test", "Alex Rivera", "it_technician", null)),
+                            new SeedUser("it@a.test", "Alex Rivera", "it_technician", null),
+                            // Wave 13B Special Programs Suite demo personas (append only so existing user IDs never shift).
+                            new SeedUser("slp@a.test", "Sasha SLP", "related_service_provider", "Alder Ridge High School"),
+                            new SeedUser("liaison@a.test", "Taylor StabilityLiaison", "student_stability_liaison", null)),
                     List.of(
                             new SeedStudent("A-1001", "9940281741", "Maya", "Hernandez", "11",
                                     LocalDate.of(2010, 3, 14), "Alder Ridge High School"),

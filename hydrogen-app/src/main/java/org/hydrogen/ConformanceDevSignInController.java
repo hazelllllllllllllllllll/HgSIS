@@ -76,6 +76,9 @@ class ConformanceDevSignInController implements DevSignInOptionsProvider {
                             WHERE st.status = N'active'
                               AND TRY_CAST(JSON_VALUE(st.custom_fields_json, N'$.portalUserId') AS BIGINT) = u.id
                         ) THEN 11
+                        WHEN r.role_key = N'special_programs_director' THEN 12
+                        WHEN r.role_key = N'related_service_provider' THEN 13
+                        WHEN r.role_key = N'student_stability_liaison' THEN 14
                         WHEN r.role_key IS NULL THEN 99
                         ELSE 50
                     END AS role_rank,
@@ -103,7 +106,7 @@ class ConformanceDevSignInController implements DevSignInOptionsProvider {
                        ON s.id = ura.school_id
                 WHERE u.status = N'active'
             )
-            SELECT TOP 20
+            SELECT TOP 24
                 role_label,
                 display_name,
                 school_name,

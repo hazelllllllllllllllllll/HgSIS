@@ -6,7 +6,10 @@
 @param boolean canViewServices = false
 @param boolean canViewProgress = false
 @param boolean canViewMedicaid = false
-<%-- Special Programs module pivots (Phase 1 + Phase 2). Unpermitted pivots are omitted from the DOM. --%>
+@param boolean canViewEl = false
+@param boolean canViewPrograms = false
+@param boolean canViewStability = false
+<%-- Special Programs module pivots (Phase 1 + Phase 2 + Phase 3). Unpermitted pivots are omitted from the DOM. --%>
 @if (canViewCaseload)
     @template.layout.pivot(label = "Caseload & Plans", href = "/sped", current = "caseload".equals(current))
 @endif
@@ -27,4 +30,13 @@
 @endif
 @if (canViewMedicaid)
     @template.layout.pivot(label = "Medicaid / SBS", href = "/sped/medicaid", current = "medicaid".equals(current))
+@endif
+@if (canViewEl)
+    @template.layout.pivot(label = "English Learners", href = "/special-programs/el", current = "el".equals(current))
+@endif
+@if (canViewPrograms)
+    @template.layout.pivot(label = "Gifted & Title I", href = "/special-programs/programs", current = "programs".equals(current))
+@endif
+@if (canViewStability)
+    @template.layout.pivot(label = "Stability Liaison", href = "/special-programs/stability", current = "stability".equals(current))
 @endif

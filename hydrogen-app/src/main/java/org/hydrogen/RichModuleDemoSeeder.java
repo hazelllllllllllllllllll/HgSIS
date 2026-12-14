@@ -2,8 +2,10 @@ package org.hydrogen;
 
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
+import java.security.GeneralSecurityException;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.security.SecureRandom;
 import java.sql.Date;
 import java.time.Clock;
 import java.time.DayOfWeek;
@@ -13,25 +15,33 @@ import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
+import java.util.Arrays;
+import java.util.Base64;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
+import javax.crypto.Cipher;
+import javax.crypto.spec.GCMParameterSpec;
+import javax.crypto.spec.SecretKeySpec;
 import javax.sql.DataSource;
 import org.hydrogen.domain.reportcards.ReportCardAccessService;
 import org.hydrogen.domain.reportcards.ReportCardModels.PublishRequest;
 import org.hydrogen.domain.reportcards.ReportCardModels.SnapshotDoc;
 import org.hydrogen.domain.reportcards.ReportCardModels.SnapshotRow;
 import org.hydrogen.domain.reportcards.ReportCardPublishingService;
+import org.hydrogen.domain.sped.SpedDomainConfig;
+import org.hydrogen.domain.sped.StabilityLiaisonService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
 /**
- * Idempotent rich demo data pack for District A covering Wave 5–11 modules:
+ * Idempotent rich demo data pack for District A covering Wave 5–13 modules:
  * School Health &amp; Clinic (V017), Front-Desk Visitors (V019), K–5 Standards &amp; Report Cards (V020),
  * Transportation &amp; Daily Dismissal (V022), Substitute Console (V024), Cafeteria POS &amp; Child Nutrition (V026),
  * Fees, Fines &amp; Athletics (V028), Counseling, EDP, EWS &amp; MTSS/IRIP (V030), 1:1 Devices &amp; Chromebooks (V032),
- * Central Integration Hub (V034), Auth Security Events (V036), and Special Programs Suite Phase 1 (V038).
+ * Central Integration Hub (V034), Auth Security Events (V036), and Special Programs Suite Phases 1–3 (V038).
  *
  * <p>Every insert is strictly idempotent ({@code IF NOT EXISTS}) so re-running against an existing database
  * produces zero duplicate keys and respects every append-only trigger ({@code THROW 51020}/{@code 51021}/{@code 51022}).
@@ -44,6 +54,12 @@ final class RichModuleDemoSeeder {
     private static final LocalDate YEAR_START = LocalDate.of(2026, 8, 25);
     private static final String HIGH_SCHOOL = "Alder Ridge High School";
     private static final String ELEM_SCHOOL = "Cedar Creek Elementary";
+    private static final String CONFORMANCE_STABILITY_KEK_LABEL =
+            "hydrogen-conformance-only-sped-stability-liaison-kek";
+    private static final byte ENVELOPE_FORMAT_V2 = 2;
+    private static final int GCM_NONCE_BYTES = 12;
+    private static final int GCM_TAG_BITS = 128;
+    private static final SecureRandom SEED_CRYPTO_RANDOM = new SecureRandom();
 
     private RichModuleDemoSeeder() {}
 
@@ -64,6 +80,7 @@ final class RichModuleDemoSeeder {
         seedAssetsAndChromebooks(db, today, now);
         seedIntegrationsAndAuthEvents(db, now);
         seedSpecialProgramsSuitePhase1(db, today, now);
+        seedSpecialProgramsSuitePhase2And3(db, today, now);
 
         log.info("Rich demo data pack ready for District A");
     }
@@ -2684,7 +2701,792 @@ final class RichModuleDemoSeeder {
                 .update();
     }
 
+    // ---- 12. Special Programs Suite Phase 2 & Phase 3 (V038) ----------------------------------------
+
+    private static void seedSpecialProgramsSuitePhase2And3(JdbcClient db, LocalDate today, Instant now) {
+        record ActivePlan(long planId, long studentId, long schoolId) {}
+
+        ActivePlan mayaPlan = db.sql("""
+                        SELECT TOP (1) sp.id, sp.student_id, sp.school_id
+                        FROM dbo.support_plans sp
+                        JOIN dbo.students st ON st.id = sp.student_id
+                        WHERE st.sis_id = N'A-1001' AND sp.plan_type = N'iep' AND sp.status = N'active'
+                        ORDER BY sp.id ASC
+                        """)
+                .query((rs, rowNum) -> new ActivePlan(
+                        rs.getLong("id"), rs.getLong("student_id"), rs.getLong("school_id")))
+                .optional()
+                .orElse(null);
+
+        ActivePlan liamPlan = db.sql("""
+                        SELECT TOP (1) sp.id, sp.student_id, sp.school_id
+                        FROM dbo.support_plans sp
+                        JOIN dbo.students st ON st.id = sp.student_id
+                        WHERE st.sis_id = N'A-1003' AND sp.plan_type IN (N'iep', N'plan_504') AND sp.status = N'active'
+                        ORDER BY sp.id ASC
+                        """)
+                .query((rs, rowNum) -> new ActivePlan(
+                        rs.getLong("id"), rs.getLong("student_id"), rs.getLong("school_id")))
+                .optional()
+                .orElse(null);
+
+        Long slpId = userId(db, "slp@a.test");
+        Long spedId = userId(db, "sped@a.test");
+        Long nurseId = userId(db, "nurse.a@a.test");
+        Long teacherId = userId(db, "teacher.a@a.test");
+        Long counselorId = userId(db, "counselor@a.test");
+        Long liaisonId = userId(db, "liaison@a.test");
+        Long currentYearId = db.sql("SELECT TOP (1) id FROM dbo.school_years WHERE is_current = 1 ORDER BY id ASC")
+                .query(Long.class)
+                .optional()
+                .orElse(null);
+
+        // ---- Phase 2.1: Service Provider Assignments (dbo.plan_service_providers) ----
+        if (mayaPlan != null) {
+            Long mayaPsmId = db.sql("""
+                            SELECT TOP (1) id
+                            FROM dbo.plan_service_minutes
+                            WHERE support_plan_id = ? AND active = 1
+                            ORDER BY id ASC
+                            """)
+                    .param(mayaPlan.planId())
+                    .query(Long.class)
+                    .optional()
+                    .orElse(null);
+
+            if (mayaPsmId != null && slpId != null) {
+                // Backfill V038 metadata on existing plan_service_minutes row without inserting additional rows.
+                db.sql("""
+                                UPDATE dbo.plan_service_minutes
+                                   SET provider_discipline = N'slp',
+                                       primary_provider_user_id = ?,
+                                       starts_on = COALESCE(starts_on, ?),
+                                       is_group_eligible = 1,
+                                       medicaid_billable_candidate = 1,
+                                       default_cpt_code = COALESCE(default_cpt_code, N'92507'),
+                                       updated_at = ?
+                                 WHERE id = ?
+                                   AND provider_discipline IS NULL
+                                """)
+                        .params(slpId, Date.valueOf(YEAR_START), utc(now), mayaPsmId)
+                        .update();
+
+                // Assign independent SLP provider (slp@a.test, valid 10-digit Luhn NPI 1245319599) to Maya's IEP.
+                if (spedId != null) {
+                    db.sql("""
+                                    IF NOT EXISTS (
+                                        SELECT 1 FROM dbo.plan_service_providers
+                                        WHERE support_plan_id = ? AND provider_user_id = ? AND discipline = N'slp'
+                                    )
+                                        INSERT INTO dbo.plan_service_providers (
+                                            support_plan_id, plan_service_minutes_id, student_id, provider_user_id,
+                                            discipline, provider_npi, requires_cosign, starts_on, active,
+                                            assigned_by_user_id, created_at, updated_at
+                                        )
+                                        VALUES (?, ?, ?, ?, N'slp', N'1245319599', 0, ?, 1, ?, ?, ?)
+                                    """)
+                            .params(mayaPlan.planId(), slpId,
+                                    mayaPlan.planId(), mayaPsmId, mayaPlan.studentId(), slpId,
+                                    Date.valueOf(YEAR_START), spedId,
+                                    utc(now.minus(14, ChronoUnit.DAYS)), utc(now))
+                            .update();
+                }
+
+                // Assign a supervised related-service provider (nurse.a@a.test, supervisor = sped@a.test) so the Co-Sign queue has a live item.
+                if (nurseId != null && spedId != null) {
+                    db.sql("""
+                                    IF NOT EXISTS (
+                                        SELECT 1 FROM dbo.plan_service_providers
+                                        WHERE support_plan_id = ? AND provider_user_id = ? AND requires_cosign = 1
+                                    )
+                                        INSERT INTO dbo.plan_service_providers (
+                                            support_plan_id, plan_service_minutes_id, student_id, provider_user_id,
+                                            discipline, provider_npi, requires_cosign, supervisor_user_id,
+                                            starts_on, active, assigned_by_user_id, created_at, updated_at
+                                        )
+                                        VALUES (?, ?, ?, ?, N'nursing', N'1992710016', 1, ?, ?, 1, ?, ?, ?)
+                                    """)
+                            .params(mayaPlan.planId(), nurseId,
+                                    mayaPlan.planId(), mayaPsmId, mayaPlan.studentId(), nurseId,
+                                    spedId, Date.valueOf(YEAR_START), spedId,
+                                    utc(now.minus(14, ChronoUnit.DAYS)), utc(now))
+                            .update();
+                }
+
+                // ---- Phase 2.2: Service Delivery Sessions (dbo.sped_service_delivery_sessions) ----
+                // 2 individual SLP sessions delivered (Medicaid-eligible CPT 92507, ICD-10 F80.9, 30.00 min, not_required co-sign).
+                Object[][] individualSlpSessions = {
+                    {
+                        today.minusDays(10),
+                        "09:10:00",
+                        "09:40:00",
+                        "Individual SLP session #1: targeted multi-step algebraic vocabulary comprehension and expressive problem explanations; 85% accuracy with visual cues.",
+                        10
+                    },
+                    {
+                        today.minusDays(6),
+                        "09:10:00",
+                        "09:40:00",
+                        "Individual SLP session #2: structured expressive discourse for multi-step math word problems and academic self-advocacy; 88% accuracy across 8 trials.",
+                        6
+                    }
+                };
+                for (Object[] sess : individualSlpSessions) {
+                    int daysAgo = (Integer) sess[4];
+                    db.sql("""
+                                    IF NOT EXISTS (
+                                        SELECT 1 FROM dbo.sped_service_delivery_sessions
+                                        WHERE support_plan_id = ? AND provider_user_id = ? AND session_note = ?
+                                    )
+                                        INSERT INTO dbo.sped_service_delivery_sessions (
+                                            support_plan_id, plan_service_minutes_id, student_id, school_id,
+                                            provider_user_id, session_date, start_time_local, end_time_local,
+                                            delivery_mode, group_size, session_status, delivered_minutes,
+                                            is_makeup_session, makeup_owed_minutes, cpt_hcpcs_code, icd10_code,
+                                            session_note, cosign_status, created_at, updated_at
+                                        )
+                                        VALUES (
+                                            ?, ?, ?, ?, ?, ?,
+                                            CAST(? AS TIME(0)), CAST(? AS TIME(0)),
+                                            N'individual', 1, N'delivered', ?,
+                                            0, ?, N'92507', N'F80.9',
+                                            ?, N'not_required', ?, ?
+                                        )
+                                    """)
+                            .params(mayaPlan.planId(), slpId, sess[3],
+                                    mayaPlan.planId(), mayaPsmId, mayaPlan.studentId(), mayaPlan.schoolId(),
+                                    slpId, Date.valueOf((LocalDate) sess[0]),
+                                    sess[1], sess[2],
+                                    new BigDecimal("30.00"), new BigDecimal("0.00"),
+                                    sess[3], utc(now.minus(daysAgo, ChronoUnit.DAYS)), utc(now))
+                            .update();
+                }
+
+                // 1 small-group therapy session (shared group_session_key, group_size = 2, Michigan SBS group CPT 92508).
+                String demoGroupKey = "demo-slp-group-2026-01";
+                db.sql("""
+                                IF NOT EXISTS (
+                                    SELECT 1 FROM dbo.sped_service_delivery_sessions
+                                    WHERE support_plan_id = ? AND group_session_key = ?
+                                )
+                                    INSERT INTO dbo.sped_service_delivery_sessions (
+                                        support_plan_id, plan_service_minutes_id, student_id, school_id,
+                                        provider_user_id, session_date, start_time_local, end_time_local,
+                                        delivery_mode, group_session_key, group_size, session_status,
+                                        delivered_minutes, is_makeup_session, makeup_owed_minutes,
+                                        cpt_hcpcs_code, icd10_code, session_note, cosign_status,
+                                        created_at, updated_at
+                                    )
+                                    VALUES (
+                                        ?, ?, ?, ?, ?, ?,
+                                        CAST('10:15:00' AS TIME(0)), CAST('10:45:00' AS TIME(0)),
+                                        N'small_group', ?, 2, N'delivered',
+                                        ?, 0, ?,
+                                        N'92508', N'F80.9',
+                                        N'Small-group pragmatic language and collaborative problem-solving session (2 students); practiced clarifying questions and structured peer feedback.',
+                                        N'not_required', ?, ?
+                                    )
+                                """)
+                        .params(mayaPlan.planId(), demoGroupKey,
+                                mayaPlan.planId(), mayaPsmId, mayaPlan.studentId(), mayaPlan.schoolId(),
+                                slpId, Date.valueOf(today.minusDays(4)),
+                                demoGroupKey, new BigDecimal("30.00"), new BigDecimal("0.00"),
+                                utc(now.minus(4, ChronoUnit.DAYS)), utc(now))
+                        .update();
+
+                // 1 supervised session with cosign_status = 'pending_cosign' so /sped/services/cosign has a live item.
+                if (nurseId != null) {
+                    String supervisedNote = "Supervised clinical support session reviewing accommodation readiness and transition self-monitoring checklist; submitted for supervisor co-sign.";
+                    db.sql("""
+                                    IF NOT EXISTS (
+                                        SELECT 1 FROM dbo.sped_service_delivery_sessions
+                                        WHERE support_plan_id = ? AND provider_user_id = ? AND session_note = ?
+                                    )
+                                        INSERT INTO dbo.sped_service_delivery_sessions (
+                                            support_plan_id, plan_service_minutes_id, student_id, school_id,
+                                            provider_user_id, session_date, start_time_local, end_time_local,
+                                            delivery_mode, group_size, session_status, delivered_minutes,
+                                            is_makeup_session, makeup_owed_minutes, cpt_hcpcs_code, icd10_code,
+                                            session_note, cosign_status, created_at, updated_at
+                                        )
+                                        VALUES (
+                                            ?, ?, ?, ?, ?, ?,
+                                            CAST('13:00:00' AS TIME(0)), CAST('13:30:00' AS TIME(0)),
+                                            N'individual', 1, N'delivered', ?,
+                                            0, ?, N'T1002', N'F80.9',
+                                            ?, N'pending_cosign', ?, ?
+                                        )
+                                    """)
+                            .params(mayaPlan.planId(), nurseId, supervisedNote,
+                                    mayaPlan.planId(), mayaPsmId, mayaPlan.studentId(), mayaPlan.schoolId(),
+                                    nurseId, Date.valueOf(today.minusDays(2)),
+                                    new BigDecimal("30.00"), new BigDecimal("0.00"),
+                                    supervisedNote, utc(now.minus(2, ChronoUnit.DAYS)), utc(now))
+                            .update();
+                }
+            }
+
+            // ---- Phase 2.3: Periodic Goal Progress Reports (dbo.sped_goal_progress_reports + entries) ----
+            Long openGradingPeriodId = db.sql("""
+                            SELECT TOP (1) gp.id
+                            FROM dbo.grading_periods gp
+                            JOIN dbo.school_years sy ON sy.id = gp.school_year_id
+                            WHERE sy.is_current = 1 AND gp.status = N'open'
+                            ORDER BY gp.starts_on ASC, gp.id ASC
+                            """)
+                    .query(Long.class)
+                    .optional()
+                    .orElse(null);
+            if (openGradingPeriodId != null && spedId != null) {
+                Instant reportPublishedAt = now.minus(3, ChronoUnit.DAYS);
+                String reportPdfSha = sha256Hex("demo-goal-progress|" + mayaPlan.planId() + "|" + openGradingPeriodId);
+                db.sql("""
+                                IF NOT EXISTS (
+                                    SELECT 1 FROM dbo.sped_goal_progress_reports
+                                    WHERE support_plan_id = ? AND grading_period_id = ?
+                                )
+                                    INSERT INTO dbo.sped_goal_progress_reports (
+                                        support_plan_id, student_id, school_id, grading_period_id,
+                                        status, published_to_portal, published_at, published_by_user_id,
+                                        pdf_sha256_hex, created_at, updated_at
+                                    )
+                                    VALUES (?, ?, ?, ?, N'published', 1, ?, ?, ?, ?, ?)
+                                """)
+                        .params(mayaPlan.planId(), openGradingPeriodId,
+                                mayaPlan.planId(), mayaPlan.studentId(), mayaPlan.schoolId(), openGradingPeriodId,
+                                utc(reportPublishedAt), spedId, reportPdfSha,
+                                utc(now.minus(4, ChronoUnit.DAYS)), utc(reportPublishedAt))
+                        .update();
+
+                Long progressReportId = db.sql("""
+                                SELECT TOP (1) id
+                                FROM dbo.sped_goal_progress_reports
+                                WHERE support_plan_id = ? AND grading_period_id = ?
+                                ORDER BY id ASC
+                                """)
+                        .params(mayaPlan.planId(), openGradingPeriodId)
+                        .query(Long.class)
+                        .optional()
+                        .orElse(null);
+
+                if (progressReportId != null) {
+                    List<Long> activeGoalIds = db.sql("""
+                                    SELECT id
+                                    FROM dbo.plan_goals
+                                    WHERE support_plan_id = ? AND active = 1
+                                    ORDER BY sort_order ASC, id ASC
+                                    """)
+                            .param(mayaPlan.planId())
+                            .query(Long.class)
+                            .list();
+                    for (Long goalId : activeGoalIds) {
+                        db.sql("""
+                                        IF NOT EXISTS (
+                                            SELECT 1 FROM dbo.sped_goal_progress_entries
+                                            WHERE progress_report_id = ? AND plan_goal_id = ?
+                                        )
+                                            INSERT INTO dbo.sped_goal_progress_entries (
+                                                progress_report_id, plan_goal_id, progress_code,
+                                                probe_score_value, probe_score_unit, narrative,
+                                                recorded_by_user_id, recorded_at, updated_at
+                                            )
+                                            VALUES (
+                                                ?, ?, N'sufficient_progress',
+                                                ?, N'% accuracy',
+                                                N'Maya demonstrated consistent growth across four weekly multi-step linear equation probes (72%, 75%, 80%, 85%; mean 78% accuracy) when provided worked-example organizers and 1.5x extended time. Benchmark 1 is met and she is on pace to reach her 80% annual mastery criterion.',
+                                                ?, ?, ?
+                                            )
+                                        """)
+                                .params(progressReportId, goalId,
+                                        progressReportId, goalId,
+                                        new BigDecimal("78.00"),
+                                        spedId, utc(now.minus(4, ChronoUnit.DAYS)), utc(reportPublishedAt))
+                                .update();
+                    }
+                }
+            }
+
+            // ---- Phase 2.4: Teacher Tier-1 Accommodation Read-Receipts (dbo.plan_accommodation_receipts) ----
+            // Seed acknowledged receipt for teacher.a@a.test (leaving host.teacher@a.test pending for live demo).
+            if (teacherId != null && currentYearId != null) {
+                String planRevisionSha = computePlanRevisionSha256(db, mayaPlan.planId());
+                Long teacherSectionId = db.sql("""
+                                SELECT TOP (1) sec.id
+                                FROM dbo.section_teachers stch
+                                JOIN dbo.sections sec ON sec.id = stch.section_id AND sec.active = 1
+                                JOIN dbo.student_schedules ss ON ss.section_id = sec.id AND ss.status = N'active'
+                                WHERE stch.user_id = ?
+                                  AND stch.active = 1
+                                  AND ss.student_id = ?
+                                  AND sec.school_year_id = ?
+                                ORDER BY sec.id ASC
+                                """)
+                        .params(teacherId, mayaPlan.studentId(), currentYearId)
+                        .query(Long.class)
+                        .optional()
+                        .orElse(null);
+
+                if (teacherSectionId != null) {
+                    db.sql("""
+                                    IF NOT EXISTS (
+                                        SELECT 1 FROM dbo.plan_accommodation_receipts
+                                        WHERE support_plan_id = ? AND teacher_user_id = ? AND plan_revision_sha256 = ?
+                                    )
+                                        INSERT INTO dbo.plan_accommodation_receipts (
+                                            support_plan_id, student_id, school_year_id, teacher_user_id,
+                                            section_id, plan_revision_sha256, acknowledged_at
+                                        )
+                                        VALUES (?, ?, ?, ?, ?, ?, ?)
+                                    """)
+                            .params(mayaPlan.planId(), teacherId, planRevisionSha,
+                                    mayaPlan.planId(), mayaPlan.studentId(), currentYearId, teacherId,
+                                    teacherSectionId, planRevisionSha, utc(now.minus(6, ChronoUnit.DAYS)))
+                            .update();
+                } else {
+                    db.sql("""
+                                    IF NOT EXISTS (
+                                        SELECT 1 FROM dbo.plan_accommodation_receipts
+                                        WHERE support_plan_id = ? AND teacher_user_id = ? AND plan_revision_sha256 = ?
+                                    )
+                                        INSERT INTO dbo.plan_accommodation_receipts (
+                                            support_plan_id, student_id, school_year_id, teacher_user_id,
+                                            plan_revision_sha256, acknowledged_at
+                                        )
+                                        VALUES (?, ?, ?, ?, ?, ?)
+                                    """)
+                            .params(mayaPlan.planId(), teacherId, planRevisionSha,
+                                    mayaPlan.planId(), mayaPlan.studentId(), currentYearId, teacherId,
+                                    planRevisionSha, utc(now.minus(6, ChronoUnit.DAYS)))
+                            .update();
+                }
+            }
+
+            // ---- Phase 2.5: Medicaid SBS Parent Consent (dbo.sped_medicaid_consents) ----
+            // Includes physician referral date & valid Luhn NPI so Michigan SBS SLP sessions validate as billable.
+            db.sql("""
+                            IF NOT EXISTS (
+                                SELECT 1 FROM dbo.sped_medicaid_consents WHERE student_id = ?
+                            )
+                                INSERT INTO dbo.sped_medicaid_consents (
+                                    student_id, medicaid_beneficiary_id, consent_status,
+                                    consented_on, last_annual_notice_on, physician_referral_on,
+                                    physician_npi, created_at, updated_at
+                                )
+                                VALUES (?, N'MI88420194', N'consented', ?, ?, ?, N'1679576722', ?, ?)
+                            """)
+                    .params(mayaPlan.studentId(), mayaPlan.studentId(),
+                            Date.valueOf(today.minusDays(30)),
+                            Date.valueOf(today.minusDays(30)),
+                            Date.valueOf(today.minusDays(35)),
+                            utc(now.minus(30, ChronoUnit.DAYS)), utc(now))
+                    .update();
+        }
+
+        // Dynamic provider assignment for Liam Brooks (A-1003) if an active IEP/504 exists.
+        if (liamPlan != null && slpId != null && spedId != null) {
+            Long liamPsmId = db.sql("""
+                            SELECT TOP (1) id
+                            FROM dbo.plan_service_minutes
+                            WHERE support_plan_id = ? AND active = 1
+                            ORDER BY id ASC
+                            """)
+                    .param(liamPlan.planId())
+                    .query(Long.class)
+                    .optional()
+                    .orElse(null);
+
+            if (liamPsmId != null) {
+                db.sql("""
+                                IF NOT EXISTS (
+                                    SELECT 1 FROM dbo.plan_service_providers
+                                    WHERE support_plan_id = ? AND provider_user_id = ? AND discipline = N'slp'
+                                )
+                                    INSERT INTO dbo.plan_service_providers (
+                                        support_plan_id, plan_service_minutes_id, student_id, provider_user_id,
+                                        discipline, provider_npi, requires_cosign, starts_on, active,
+                                        assigned_by_user_id, created_at, updated_at
+                                    )
+                                    VALUES (?, ?, ?, ?, N'slp', N'1245319599', 0, ?, 1, ?, ?, ?)
+                                """)
+                        .params(liamPlan.planId(), slpId,
+                                liamPlan.planId(), liamPsmId, liamPlan.studentId(), slpId,
+                                Date.valueOf(YEAR_START), spedId,
+                                utc(now.minus(14, ChronoUnit.DAYS)), utc(now))
+                        .update();
+
+                String demoGroupKey = "demo-slp-group-2026-01";
+                db.sql("""
+                                IF NOT EXISTS (
+                                    SELECT 1 FROM dbo.sped_service_delivery_sessions
+                                    WHERE support_plan_id = ? AND group_session_key = ?
+                                )
+                                    INSERT INTO dbo.sped_service_delivery_sessions (
+                                        support_plan_id, plan_service_minutes_id, student_id, school_id,
+                                        provider_user_id, session_date, start_time_local, end_time_local,
+                                        delivery_mode, group_session_key, group_size, session_status,
+                                        delivered_minutes, is_makeup_session, makeup_owed_minutes,
+                                        cpt_hcpcs_code, icd10_code, session_note, cosign_status,
+                                        created_at, updated_at
+                                    )
+                                    VALUES (
+                                        ?, ?, ?, ?, ?, ?,
+                                        CAST('10:15:00' AS TIME(0)), CAST('10:45:00' AS TIME(0)),
+                                        N'small_group', ?, 2, N'delivered',
+                                        ?, 0, ?,
+                                        N'92508', N'F80.9',
+                                        N'Small-group pragmatic language and collaborative problem-solving session (2 students).',
+                                        N'not_required', ?, ?
+                                    )
+                                """)
+                        .params(liamPlan.planId(), demoGroupKey,
+                                liamPlan.planId(), liamPsmId, liamPlan.studentId(), liamPlan.schoolId(),
+                                slpId, Date.valueOf(today.minusDays(4)),
+                                demoGroupKey, new BigDecimal("30.00"), new BigDecimal("0.00"),
+                                utc(now.minus(4, ChronoUnit.DAYS)), utc(now))
+                        .update();
+            } else {
+                db.sql("""
+                                IF NOT EXISTS (
+                                    SELECT 1 FROM dbo.plan_service_providers
+                                    WHERE support_plan_id = ? AND provider_user_id = ? AND discipline = N'slp'
+                                )
+                                    INSERT INTO dbo.plan_service_providers (
+                                        support_plan_id, student_id, provider_user_id,
+                                        discipline, provider_npi, requires_cosign, starts_on, active,
+                                        assigned_by_user_id, created_at, updated_at
+                                    )
+                                    VALUES (?, ?, ?, N'slp', N'1245319599', 0, ?, 1, ?, ?, ?)
+                                """)
+                        .params(liamPlan.planId(), slpId,
+                                liamPlan.planId(), liamPlan.studentId(), slpId,
+                                Date.valueOf(YEAR_START), spedId,
+                                utc(now.minus(14, ChronoUnit.DAYS)), utc(now))
+                        .update();
+            }
+        }
+
+        // ---- Phase 3.1: English Learners (dbo.student_el_profiles) ----
+        // Noor Plainwell (A-1002): active_el, Arabic (ar) home language, WIDA ACCESS 2025 scores -> RTL Arabic Title III notice ready.
+        db.sql("""
+                        IF NOT EXISTS (
+                            SELECT 1 FROM dbo.student_el_profiles el
+                            JOIN dbo.students st ON st.id = el.student_id
+                            WHERE st.sis_id = N'A-1002'
+                        )
+                            INSERT INTO dbo.student_el_profiles (
+                                student_id, school_id, home_language_code, primary_language_code,
+                                hls_completed_on, el_status, entry_date, latest_wida_year,
+                                wida_composite_score, wida_listening_score, wida_speaking_score,
+                                wida_reading_score, wida_writing_score, title_iii_program_code,
+                                parent_waived_el_services, last_title_iii_notice_on, created_at, updated_at
+                            )
+                            SELECT st.id, st.school_id, N'ar', N'ar',
+                                   ?, N'active_el', ?, 2025,
+                                   ?, ?, ?, ?, ?, N'TITLE_III_ELD',
+                                   0, ?, ?, ?
+                            FROM dbo.students st
+                            WHERE st.sis_id = N'A-1002'
+                        """)
+                .params(Date.valueOf(LocalDate.of(2024, 9, 4)),
+                        Date.valueOf(LocalDate.of(2024, 9, 10)),
+                        new BigDecimal("3.40"), new BigDecimal("3.80"), new BigDecimal("3.20"),
+                        new BigDecimal("3.30"), new BigDecimal("3.10"),
+                        Date.valueOf(today.minusDays(25)),
+                        utc(now.minus(25, ChronoUnit.DAYS)), utc(now))
+                .update();
+
+        // Liam Brooks (A-1003): flep_monitoring Year 2, Spanish (es) home language, WIDA ACCESS 4.90 -> 4-year FLEP stepper live.
+        db.sql("""
+                        IF NOT EXISTS (
+                            SELECT 1 FROM dbo.student_el_profiles el
+                            JOIN dbo.students st ON st.id = el.student_id
+                            WHERE st.sis_id = N'A-1003'
+                        )
+                            INSERT INTO dbo.student_el_profiles (
+                                student_id, school_id, home_language_code, primary_language_code,
+                                hls_completed_on, el_status, entry_date, exit_date,
+                                flep_monitoring_year, flep_monitoring_ends_on, latest_wida_year,
+                                wida_composite_score, wida_listening_score, wida_speaking_score,
+                                wida_reading_score, wida_writing_score, title_iii_program_code,
+                                parent_waived_el_services, last_title_iii_notice_on, created_at, updated_at
+                            )
+                            SELECT st.id, st.school_id, N'es', N'es',
+                                   ?, N'flep_monitoring', ?, ?,
+                                   2, ?, 2025,
+                                   ?, ?, ?, ?, ?, N'TITLE_III_MONITOR',
+                                   0, ?, ?, ?
+                            FROM dbo.students st
+                            WHERE st.sis_id = N'A-1003'
+                        """)
+                .params(Date.valueOf(LocalDate.of(2021, 9, 7)),
+                        Date.valueOf(LocalDate.of(2021, 9, 14)),
+                        Date.valueOf(LocalDate.of(2025, 5, 22)),
+                        Date.valueOf(LocalDate.of(2029, 5, 22)),
+                        new BigDecimal("4.90"), new BigDecimal("5.20"), new BigDecimal("4.80"),
+                        new BigDecimal("4.90"), new BigDecimal("4.70"),
+                        Date.valueOf(today.minusDays(40)),
+                        utc(now.minus(40, ChronoUnit.DAYS)), utc(now))
+                .update();
+
+        // ---- Phase 3.2: Special Program Enrollments (dbo.student_program_enrollments) ----
+        if (currentYearId != null && counselorId != null) {
+            // Liam Brooks (A-1003): Gifted & Talented ALP active enrollment (STEM Mathematics Acceleration).
+            db.sql("""
+                            IF NOT EXISTS (
+                                SELECT 1 FROM dbo.student_program_enrollments e
+                                JOIN dbo.students st ON st.id = e.student_id
+                                WHERE st.sis_id = N'A-1003'
+                                  AND e.school_year_id = ?
+                                  AND e.program_code = N'gifted_alp'
+                            )
+                                INSERT INTO dbo.student_program_enrollments (
+                                    student_id, school_id, school_year_id, program_code, status,
+                                    identified_on, area_or_focus, coordinator_user_id, summary_json,
+                                    created_at, updated_at
+                                )
+                                SELECT st.id, st.school_id, ?, N'gifted_alp', N'active',
+                                       ?, N'STEM Mathematics Acceleration', ?,
+                                       N'{"serviceModel":"Cluster grouping & weekly STEM math enrichment","assessmentBasis":"99th percentile NWEA MAP Mathematics","reviewCycle":"Annual ALP review"}',
+                                       ?, ?
+                                FROM dbo.students st
+                                WHERE st.sis_id = N'A-1003'
+                            """)
+                    .params(currentYearId, currentYearId,
+                            Date.valueOf(LocalDate.of(2026, 9, 15)), counselorId,
+                            utc(now.minus(20, ChronoUnit.DAYS)), utc(now))
+                    .update();
+
+            // Maya Hernandez (A-1001): Michigan Section 31a active enrollment (Reading Fluency support).
+            db.sql("""
+                            IF NOT EXISTS (
+                                SELECT 1 FROM dbo.student_program_enrollments e
+                                JOIN dbo.students st ON st.id = e.student_id
+                                WHERE st.sis_id = N'A-1001'
+                                  AND e.school_year_id = ?
+                                  AND e.program_code = N'section_31a'
+                            )
+                                INSERT INTO dbo.student_program_enrollments (
+                                    student_id, school_id, school_year_id, program_code, status,
+                                    identified_on, area_or_focus, coordinator_user_id, summary_json,
+                                    created_at, updated_at
+                                )
+                                SELECT st.id, st.school_id, ?, N'section_31a', N'active',
+                                       ?, N'Reading Fluency & Academic Literacy Support', ?,
+                                       N'{"serviceModel":"Small-group literacy lab 2x/week","fundingSource":"Michigan Section 31a At-Risk","progressMetric":"Informational text fluency & comprehension checks"}',
+                                       ?, ?
+                                FROM dbo.students st
+                                WHERE st.sis_id = N'A-1001'
+                            """)
+                    .params(currentYearId, currentYearId,
+                            Date.valueOf(LocalDate.of(2026, 9, 18)), counselorId,
+                            utc(now.minus(18, ChronoUnit.DAYS)), utc(now))
+                    .update();
+        }
+
+        // ---- Phase 3.3: Tier-3B Sealed Liaison Case (dbo.student_stability_cases) ----
+        // Noor Plainwell (A-1002): active McKinney-Vento case assigned to liaison@a.test with AES-256-GCM encrypted notes.
+        if (currentYearId != null && liaisonId != null) {
+            record StudentSchool(long studentId, long schoolId) {}
+            StudentSchool noor = db.sql("""
+                            SELECT TOP (1) id, school_id
+                            FROM dbo.students
+                            WHERE sis_id = N'A-1002'
+                            ORDER BY id ASC
+                            """)
+                    .query((rs, rowNum) -> new StudentSchool(rs.getLong("id"), rs.getLong("school_id")))
+                    .optional()
+                    .orElse(null);
+
+            if (noor != null) {
+                db.sql("""
+                                IF NOT EXISTS (
+                                    SELECT 1 FROM dbo.student_stability_cases
+                                    WHERE student_id = ? AND school_year_id = ? AND program_type = N'mckinney_vento'
+                                )
+                                    INSERT INTO dbo.student_stability_cases (
+                                        student_id, school_year_id, program_type, status, identified_on,
+                                        nighttime_residence_code, unaccompanied_youth, school_of_origin_id,
+                                        best_interest_determined_on, liaison_user_id, created_at, updated_at
+                                    )
+                                    VALUES (
+                                        ?, ?, N'mckinney_vento', N'active', ?,
+                                        N'doubled_up', 0, ?,
+                                        ?, ?, ?, ?
+                                    )
+                                """)
+                        .params(noor.studentId(), currentYearId,
+                                noor.studentId(), currentYearId, Date.valueOf(today.minusDays(21)),
+                                noor.schoolId(), Date.valueOf(today.minusDays(19)), liaisonId,
+                                utc(now.minus(21, ChronoUnit.DAYS)), utc(now))
+                        .update();
+
+                record SealedCaseRow(long caseId, String ciphertext) {}
+                SealedCaseRow existingCase = db.sql("""
+                                SELECT TOP (1) id, notes_ciphertext
+                                FROM dbo.student_stability_cases
+                                WHERE student_id = ? AND school_year_id = ? AND program_type = N'mckinney_vento'
+                                ORDER BY id ASC
+                                """)
+                        .params(noor.studentId(), currentYearId)
+                        .query((rs, rowNum) -> new SealedCaseRow(rs.getLong("id"), rs.getString("notes_ciphertext")))
+                        .optional()
+                        .orElse(null);
+
+                if (existingCase != null
+                        && (existingCase.ciphertext() == null || existingCase.ciphertext().isBlank())) {
+                    String districtSlug = db.sql("SELECT TOP (1) slug FROM dbo.districts ORDER BY id ASC")
+                            .query(String.class)
+                            .optional()
+                            .orElse("district-a");
+                    String aadContext = StabilityLiaisonService.caseAadContext(
+                            districtSlug, existingCase.caseId(), noor.studentId());
+                    String liaisonNarrative = "Family temporarily doubled-up with relatives following residential lease termination. "
+                            + "Best-interest determination confirmed continued enrollment at Alder Ridge High School (school of origin). "
+                            + "McKinney-Vento school-of-origin transportation coordinated via confidential liaison routing; "
+                            + "automatic free school meals (direct certification) and classroom supplies coordinated. "
+                            + "Next 30-day family check-in scheduled with district liaison.";
+                    String envelopeJson = encryptConformanceStabilityEnvelope(
+                            districtSlug, aadContext, liaisonNarrative);
+
+                    db.sql("""
+                                    UPDATE dbo.student_stability_cases
+                                       SET notes_ciphertext = ?,
+                                           kek_version = ?,
+                                           updated_at = ?
+                                     WHERE id = ?
+                                       AND notes_ciphertext IS NULL
+                                    """)
+                            .params(envelopeJson, SpedDomainConfig.DEFAULT_KEK_VERSION, utc(now), existingCase.caseId())
+                            .update();
+                }
+            }
+        }
+    }
+
     // ---- Helpers ------------------------------------------------------------------------------------
+
+    /**
+     * Computes the exact deterministic {@code plan_revision_sha256} matching
+     * {@code SpedAccommodationReceiptService.computePlanRevisionSha256(...)}.
+     */
+    private static String computePlanRevisionSha256(JdbcClient db, long supportPlanId) {
+        List<String> lines = db.sql("""
+                        SELECT id,
+                               category,
+                               description,
+                               applies_to_host_schools,
+                               accommodation_scope,
+                               state_assessment_program,
+                               state_accommodation_code,
+                               is_modification,
+                               frequency_or_condition,
+                               sort_order
+                        FROM dbo.plan_accommodations
+                        WHERE support_plan_id = ?
+                          AND active = 1
+                        ORDER BY sort_order ASC, id ASC
+                        """)
+                .param(supportPlanId)
+                .query((rs, n) -> rs.getLong("id")
+                        + "|" + safeTrim(rs.getString("category"))
+                        + "|" + safeTrim(rs.getString("description"))
+                        + "|" + (rs.getBoolean("applies_to_host_schools") ? "1" : "0")
+                        + "|" + safeTrim(rs.getString("accommodation_scope"))
+                        + "|" + safeTrim(rs.getString("state_assessment_program"))
+                        + "|" + safeTrim(rs.getString("state_accommodation_code"))
+                        + "|" + (rs.getBoolean("is_modification") ? "1" : "0")
+                        + "|" + safeTrim(rs.getString("frequency_or_condition"))
+                        + "|" + rs.getInt("sort_order"))
+                .list();
+        StringBuilder canonical = new StringBuilder("v1|plan=").append(supportPlanId).append('\n');
+        for (String line : lines) {
+            canonical.append(line).append('\n');
+        }
+        return sha256Hex(canonical.toString());
+    }
+
+    private static String safeTrim(String value) {
+        return value == null ? "" : value.trim();
+    }
+
+    /**
+     * Produces a format-v2 AES-256-GCM envelope byte-compatible with {@code DistrictEnvelopeCipher} +
+     * {@code WrappedDek} + {@code StabilityLiaisonService.decryptEnvelope(...)} using the conformance-only
+     * stability-liaison KEK from {@code SpedDomainConfig}.
+     */
+    private static String encryptConformanceStabilityEnvelope(
+            String districtSlug, String aadContext, String plaintext) {
+        String slug = districtSlug.trim().toLowerCase(Locale.ROOT);
+        String kekVersion = SpedDomainConfig.DEFAULT_KEK_VERSION;
+        String purpose = StabilityLiaisonService.CRYPTO_PURPOSE;
+
+        byte[] kekKey = sha256Bytes(CONFORMANCE_STABILITY_KEK_LABEL + ":" + kekVersion);
+        byte[] dekBytes = new byte[32];
+        byte[] dekIdBytes = new byte[8];
+        try {
+            SEED_CRYPTO_RANDOM.nextBytes(dekBytes);
+            SEED_CRYPTO_RANDOM.nextBytes(dekIdBytes);
+            String dekId = HexFormat.of().formatHex(dekIdBytes);
+
+            byte[] wrapHeader = new byte[] {ENVELOPE_FORMAT_V2};
+            byte[] wrapAad = concatBytes(
+                    wrapHeader,
+                    ("hydrogen-dr/dek-wrap/v2:" + slug + ":" + kekVersion + ":" + purpose + ":" + dekId)
+                            .getBytes(StandardCharsets.UTF_8));
+            byte[] wrappedBlob = aesGcmSeal(kekKey, wrapHeader, dekBytes, wrapAad);
+            String encodedDek = "wdek2:" + slug + ":" + kekVersion + ":" + purpose + ":" + dekId + ":"
+                    + Base64.getUrlEncoder().withoutPadding().encodeToString(wrappedBlob);
+
+            byte[] dataHeader = new byte[1 + dekIdBytes.length];
+            dataHeader[0] = ENVELOPE_FORMAT_V2;
+            System.arraycopy(dekIdBytes, 0, dataHeader, 1, dekIdBytes.length);
+            byte[] dataAad = concatBytes(
+                    dataHeader,
+                    ("hydrogen-dr/data/v2:" + slug + ":" + purpose + ":" + aadContext)
+                            .getBytes(StandardCharsets.UTF_8));
+            byte[] sealedData = aesGcmSeal(
+                    dekBytes, dataHeader, plaintext.getBytes(StandardCharsets.UTF_8), dataAad);
+            String encodedCt = Base64.getUrlEncoder().withoutPadding().encodeToString(sealedData);
+
+            return "{\"v\":2,\"dek\":\"" + encodedDek + "\",\"ct\":\"" + encodedCt + "\"}";
+        } finally {
+            Arrays.fill(kekKey, (byte) 0);
+            Arrays.fill(dekBytes, (byte) 0);
+        }
+    }
+
+    private static byte[] aesGcmSeal(byte[] keyBytes, byte[] header, byte[] plaintext, byte[] aad) {
+        byte[] nonce = new byte[GCM_NONCE_BYTES];
+        SEED_CRYPTO_RANDOM.nextBytes(nonce);
+        try {
+            Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
+            cipher.init(Cipher.ENCRYPT_MODE, new SecretKeySpec(keyBytes, "AES"), new GCMParameterSpec(GCM_TAG_BITS, nonce));
+            cipher.updateAAD(aad);
+            byte[] sealed = cipher.doFinal(plaintext);
+            byte[] out = new byte[header.length + GCM_NONCE_BYTES + sealed.length];
+            System.arraycopy(header, 0, out, 0, header.length);
+            System.arraycopy(nonce, 0, out, header.length, GCM_NONCE_BYTES);
+            System.arraycopy(sealed, 0, out, header.length + GCM_NONCE_BYTES, sealed.length);
+            return out;
+        } catch (GeneralSecurityException e) {
+            throw new IllegalStateException("AES-256-GCM encryption failed while seeding stability case", e);
+        }
+    }
+
+    private static byte[] concatBytes(byte[] a, byte[] b) {
+        byte[] out = new byte[a.length + b.length];
+        System.arraycopy(a, 0, out, 0, a.length);
+        System.arraycopy(b, 0, out, a.length, b.length);
+        return out;
+    }
+
+    private static byte[] sha256Bytes(String input) {
+        try {
+            return MessageDigest.getInstance("SHA-256").digest(input.getBytes(StandardCharsets.UTF_8));
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException("SHA-256 unavailable", e);
+        }
+    }
 
     private static LocalDate addWeekdays(LocalDate start, int businessDays) {
         LocalDate cursor = start;

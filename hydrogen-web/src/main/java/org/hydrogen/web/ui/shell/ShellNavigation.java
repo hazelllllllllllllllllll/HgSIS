@@ -170,6 +170,47 @@ public class ShellNavigation {
     }
 
     private static NavigationView build(AccessCheck a) {
+        boolean hasStabilityLiaison = !a.isBaseline()
+                && a.any("special_programs.mckinney_vento_liaison", "special_programs.foster_care_liaison");
+        boolean hasNonLiaisonWork = a.isTeaching() || a.any(
+                "students.edit_details", "attendance.desk", "attendance.desk_school_wide",
+                "gradebook.cover", "sections.view_any", "standards.grade_cover",
+                "report_cards.desk", "report_cards.publish", "transcripts.desk",
+                "substitutes.desk", "scheduling.view", "scheduling.edit_master",
+                "transportation.desk", "transportation.dismissal_desk", "assets.desk",
+                "sped.desk", "sped.view_plans", "sped.manage_iep", "sped.manage_504",
+                "sped.referrals_manage", "sped.evaluations_manage", "sped.mdr_manage",
+                "sped.service_delivery", "sped.service_cosign", "sped.progress_manage",
+                "sped.progress_publish", "sped.medicaid_billing", "sped.settings_manage",
+                "special_programs.el_manage", "special_programs.gifted_title_i",
+                "health.desk", "counseling.desk", "outreach.use", "cafeteria.desk",
+                "fees.desk", "integrations.hub", "roles.edit", "district.settings", "staff.manage");
+        boolean stabilityLiaisonOnly = hasStabilityLiaison && !hasNonLiaisonWork;
+        if (stabilityLiaisonOnly) {
+            NavModule stabilityMod = new NavModule(
+                    "stability",
+                    "Stability Liaison",
+                    "Support",
+                    "/special-programs/stability",
+                    "lock",
+                    List.of(new NavLink("Sealed Liaison Console", "/special-programs/stability")),
+                    List.of(),
+                    List.of(),
+                    List.of(),
+                    List.of());
+            NavArea supportArea = new NavArea("support", "Support", "support", List.of(stabilityMod));
+            List<WorkspaceItem> liaisonWorkspaces = List.of(
+                    new WorkspaceItem("stability", "Stability Liaison", "/special-programs/stability", "lock"),
+                    new WorkspaceItem("appearance", "Appearance & Skins", "/ui/appearance", "tune"));
+            return new NavigationView(
+                    List.of(supportArea),
+                    List.of(stabilityMod),
+                    liaisonWorkspaces,
+                    false,
+                    false,
+                    false);
+        }
+
         List<NavArea> areas = new ArrayList<>(4);
         List<NavModule> allModules = new ArrayList<>();
 
@@ -317,10 +358,10 @@ public class ShellNavigation {
         if (a.any("sped.desk", "sped.view_plans", "sped.manage_iep", "sped.manage_504",
                 "sped.referrals_manage", "sped.evaluations_manage", "sped.mdr_manage", "sped.settings_manage",
                 "sped.service_delivery", "sped.service_cosign", "sped.progress_manage", "sped.progress_publish",
-                "sped.medicaid_billing")) {
+                "sped.medicaid_billing", "special_programs.el_manage", "special_programs.gifted_title_i")) {
             List<NavLink> feats = new ArrayList<>();
-            feats.add(new NavLink("IEP & 504 Caseload", "/sped"));
             if (a.any("sped.desk", "sped.view_plans", "sped.manage_iep", "sped.manage_504")) {
+                feats.add(new NavLink("IEP & 504 Caseload", "/sped"));
                 feats.add(new NavLink("Compliance Deadlines", "/sped/deadlines"));
             }
             if (a.any("sped.referrals_manage", "sped.evaluations_manage")) {
@@ -344,6 +385,12 @@ public class ShellNavigation {
             if (a.any("sped.accommodations_ack")) {
                 feats.add(new NavLink("Accommodation Receipts", "/sped/accommodations/my-receipts"));
             }
+            if (a.any("special_programs.el_manage")) {
+                feats.add(new NavLink("English Learners & WIDA", "/special-programs/el"));
+            }
+            if (a.any("special_programs.gifted_title_i")) {
+                feats.add(new NavLink("Gifted ALP & Title I", "/special-programs/programs"));
+            }
             List<NavLink> reports = new ArrayList<>();
             if (a.any("sped.view_plans", "sped.manage_iep", "sped.manage_504")) {
                 reports.add(new NavLink("Accommodation Receipts Audit", "/sped/accommodations/audit"));
@@ -352,9 +399,19 @@ public class ShellNavigation {
             if (a.any("sped.settings_manage")) {
                 settings.add(new NavLink("Special Ed Settings", "/sped/settings"));
             }
+            String primaryHref = !feats.isEmpty()
+                    ? feats.getFirst().href()
+                    : (!settings.isEmpty() ? settings.getFirst().href() : "/sped");
             support.add(new NavModule(
-                    "sped", "Special Ed", "Support", "/sped", "accessibility_new",
+                    "sped", "Special Ed", "Support", primaryHref, "accessibility_new",
                     List.copyOf(feats), List.copyOf(reports), List.of(), List.copyOf(settings), List.of()));
+        }
+
+        if (hasStabilityLiaison) {
+            support.add(new NavModule(
+                    "stability", "Stability Liaison", "Support", "/special-programs/stability", "lock",
+                    List.of(new NavLink("Sealed Liaison Console", "/special-programs/stability")),
+                    List.of(), List.of(), List.of(), List.of()));
         }
 
         if (a.any("health.desk", "health.clinic_log", "health.immunizations", "health.mar")) {
@@ -497,6 +554,8 @@ public class ShellNavigation {
 
         boolean hasOfficeAccess();
 
+        boolean isBaseline();
+
         AccessCheck ALL = new AccessCheck() {
             @Override
             public boolean any(String... permissionKeys) {
@@ -510,6 +569,11 @@ public class ShellNavigation {
 
             @Override
             public boolean hasOfficeAccess() {
+                return true;
+            }
+
+            @Override
+            public boolean isBaseline() {
                 return true;
             }
         };
@@ -534,6 +598,11 @@ public class ShellNavigation {
                 @Override
                 public boolean hasOfficeAccess() {
                     return reach.hasOffice();
+                }
+
+                @Override
+                public boolean isBaseline() {
+                    return false;
                 }
             };
         }

@@ -599,7 +599,9 @@ class SpecialProgramsPhase1WebTest {
         allTargets.add(Path.of("src/main/jte/portals/special_programs.jte"));
         allTargets.add(Path.of("src/main/jte/portals/student.jte"));
 
-        Set<String> tealAllowed = Set.of("student_sped.jte", "clinical_notes.jte", "evaluation.jte");
+        Set<String> tealAllowed = Set.of(
+                "student_sped.jte", "clinical_notes.jte", "evaluation.jte",
+                "stability_index.jte", "stability_detail.jte");
         for (Path file : allTargets) {
             String src = Files.readString(file);
             String lower = src.toLowerCase(Locale.ROOT);
