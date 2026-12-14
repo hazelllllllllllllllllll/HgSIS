@@ -2,11 +2,13 @@
 @param String qSuffix = ""
 @param String current
 <%-- The sections of a student's record that exist, as lower-case pivots (the same row on every page of the record).
-     Pages that are not built yet are not listed. qSuffix carries the search the person came from, so Prev and Next
+     Every section is live in this build. qSuffix carries the search the person came from, so Prev and Next
      keep stepping through it. --%>
 @template.layout.pivot(label = "Summary", href = "/students/" + studentId + "/record" + qSuffix, current = "record".equals(current))
 @template.layout.pivot(label = "Family", href = "/students/" + studentId + "/guardians" + qSuffix, current = "guardians".equals(current))
 @template.layout.pivot(label = "Enrollment", href = "/students/" + studentId + "/enrollments" + qSuffix, current = "enrollments".equals(current))
 @template.layout.pivot(label = "Schedule", href = "/students/" + studentId + "/schedule" + qSuffix, current = "schedule".equals(current))
 @template.layout.pivot(label = "Attendance", href = "/students/" + studentId + "/attendance" + qSuffix, current = "attendance".equals(current))
+@template.layout.pivot(label = "Transcript", href = "/students/" + studentId + "/transcript" + qSuffix, current = "transcript".equals(current))
+@template.layout.pivot(label = "Plans", href = "/students/" + studentId + "/sped" + qSuffix, current = "plans".equals(current) || "sped".equals(current))
 @template.layout.pivot(label = "History", href = "/students/" + studentId + "/history" + qSuffix, current = "history".equals(current))

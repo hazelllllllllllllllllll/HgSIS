@@ -80,7 +80,9 @@ final class DevSeedRunner implements AutoCloseable {
                             new SeedUser("clerk.a@a.test", "Casey Clerk", "attendance_clerk", "Alder Ridge High School"),
                             new SeedUser("teacher.a@a.test", "Morgan Teacher", "teacher", "Alder Ridge High School"),
                             new SeedUser("host.registrar@a.test", "Jordan HostRegistrar", "registrar", "Lakeview Career Center"),
-                            new SeedUser("host.teacher@a.test", "Alex HostTeacher", "teacher", "Lakeview Career Center")),
+                            new SeedUser("host.teacher@a.test", "Alex HostTeacher", "teacher", "Lakeview Career Center"),
+                            // Added with the M3 to M5 demo data. Keep it last so the earlier users' ids never move.
+                            new SeedUser("sped@a.test", "Casey SpEdDirector", "sped_director", null)),
                     List.of(
                             new SeedStudent("A-1001", "9940281741", "Maya", "Hernandez", "11",
                                     LocalDate.of(2010, 3, 14), "Alder Ridge High School"),
@@ -179,6 +181,7 @@ final class DevSeedRunner implements AutoCloseable {
             registerInControlDatabase(district);
             seedDistrict(district);
             seedM2DistrictData(district);
+            seedM3ToM5DistrictData(district);
             if ("district-a".equals(district.slug()) && seedCount > district.students().size()) {
                 seedBenchmarkStudents(district, seedCount);
             }
@@ -705,6 +708,311 @@ final class DevSeedRunner implements AutoCloseable {
                             WHERE stu.sis_id = ?
                         """)
                 .params(sisId, date, date, date, reasonCategory, reasonNote, submittedByName, schoolName, sisId)
+                .update();
+    }
+
+    /**
+     * Seeds idempotent M3 to M5 demo data (gradebook, transcript, IEP, Data Workspace, custom field, outreach) so
+     * every module has something to show on a fresh conformance database. Every row is guarded by an existence
+     * check, so running the seed again adds nothing, and nothing here changes an M1/M2 row.
+     *
+     * <p>District A gets the full set around Maya Hernandez and Noor Plainwell in Algebra II; District B gets
+     * the minimum that proves a second district has its own, separate rows.
+     */
+    private void seedM3ToM5DistrictData(SeedDistrict district) {
+        JdbcClient db = JdbcClient.create(plain(dbName(district.database())));
+        LocalDate q1End = LocalDate.of(2026, 11, 6);
+        // One district-wide open grading period (school_id NULL) that every section of the current year uses.
+        seedGradingPeriod(db, "Q1", "Q1 (Semester 1)", YEAR_START, q1End);
+
+        if ("district-a".equals(district.slug())) {
+            seedAssignmentCategory(db, "ALG2", "01", "Homework", "40.000", 10);
+            seedAssignmentCategory(db, "ALG2", "01", "Assessments", "60.000", 20);
+            seedAssignment(db, "ALG2", "01", "Homework", "HW 1: Linear functions", "10.00",
+                    LocalDate.of(2026, 9, 11), 10, "teacher.a@a.test");
+            seedAssignment(db, "ALG2", "01", "Homework", "HW 2: Systems of equations", "10.00",
+                    LocalDate.of(2026, 9, 25), 20, "teacher.a@a.test");
+            seedAssignment(db, "ALG2", "01", "Assessments", "Unit 1 Test: Functions", "50.00",
+                    LocalDate.of(2026, 10, 9), 30, "teacher.a@a.test");
+            seedScore(db, "A-1001", "ALG2", "01", "HW 1: Linear functions", "9.00", "teacher.a@a.test");
+            seedScore(db, "A-1001", "ALG2", "01", "HW 2: Systems of equations", "10.00", "teacher.a@a.test");
+            seedScore(db, "A-1001", "ALG2", "01", "Unit 1 Test: Functions", "46.00", "teacher.a@a.test");
+            seedScore(db, "A-1002", "ALG2", "01", "HW 1: Linear functions", "8.00", "teacher.a@a.test");
+            seedScore(db, "A-1002", "ALG2", "01", "HW 2: Systems of equations", "7.00", "teacher.a@a.test");
+            seedScore(db, "A-1002", "ALG2", "01", "Unit 1 Test: Functions", "41.00", "teacher.a@a.test");
+
+            // One posted transfer credit: real GPA, Michigan Merit Curriculum credit progress and a PDF to download.
+            seedTranscriptEntry(db, "A-1001", "GEOM", "Geometry", "02072", "math", "10",
+                    "2025-26 Semester 2", "A-", "91.500", "3.700", "1.00", "Westbrook Academy",
+                    "registrar.a@a.test");
+
+            // An active IEP: one accommodation that follows the student to the host school and one that does not.
+            seedIep(db, "A-1001", "sped@a.test");
+
+            seedSavedQuery(db, "admin@a.test", "Active students by grade",
+                    "Every active student in reach with grade level and school, sorted by grade.",
+                    "SELECT TOP 100 sis_id, last_name, first_name, school_name, grade_level\n"
+                            + "FROM reporting.students_v\n"
+                            + "WHERE status = 'active'\n"
+                            + "ORDER BY grade_level, last_name, first_name");
+            seedCustomFieldDefinition(db, "student", "bus_route", "Bus route", "text", 10);
+            db.sql("""
+                            UPDATE dbo.students SET custom_fields_json = N'{"bus_route":"R-14"}'
+                            WHERE sis_id = N'A-1001' AND custom_fields_json IS NULL
+                            """)
+                    .update();
+            seedCompletedBroadcast(db, "Alder Ridge High School", "admin@a.test",
+                    "Welcome back: first-semester schedule reminder",
+                    "Report cards for the first semester go home next week. Please check your student's schedule "
+                            + "in the family portal.");
+        } else if ("district-b".equals(district.slug())) {
+            seedAssignmentCategory(db, "SCI7", "01", "Labs", "100.000", 10);
+            seedAssignment(db, "SCI7", "01", "Labs", "Lab 1: Cell structure", "20.00",
+                    LocalDate.of(2026, 9, 18), 10, "teacher.b@b.test");
+            seedScore(db, "B-2001", "SCI7", "01", "Lab 1: Cell structure", "18.00", "teacher.b@b.test");
+            seedSavedQuery(db, "admin@b.test", "Active students by grade",
+                    "Every active student in reach with grade level and school, sorted by grade.",
+                    "SELECT TOP 100 sis_id, last_name, first_name, school_name, grade_level\n"
+                            + "FROM reporting.students_v\n"
+                            + "WHERE status = 'active'\n"
+                            + "ORDER BY grade_level, last_name, first_name");
+        }
+    }
+
+    private static void seedGradingPeriod(JdbcClient db, String code, String name, LocalDate startsOn, LocalDate endsOn) {
+        db.sql("""
+                        IF NOT EXISTS (
+                            SELECT 1 FROM dbo.grading_periods gp
+                            JOIN dbo.school_years sy ON sy.id = gp.school_year_id
+                            WHERE sy.is_current = 1 AND gp.school_id IS NULL AND gp.code = ?
+                        )
+                            INSERT INTO dbo.grading_periods (school_year_id, school_id, code, name, starts_on, ends_on, status)
+                            SELECT id, NULL, ?, ?, ?, ?, N'open' FROM dbo.school_years WHERE is_current = 1
+                        """)
+                .params(code, code, name, startsOn, endsOn)
+                .update();
+    }
+
+    private static void seedAssignmentCategory(
+            JdbcClient db, String courseCode, String sectionNumber, String name, String weightPercent, int sortOrder) {
+        db.sql("""
+                        IF NOT EXISTS (
+                            SELECT 1 FROM dbo.assignment_categories ac
+                            JOIN dbo.sections sec ON sec.id = ac.section_id
+                            JOIN dbo.courses c ON c.id = sec.course_id
+                            WHERE c.course_code = ? AND sec.section_number = ? AND ac.name = ? AND ac.active = 1
+                        )
+                            INSERT INTO dbo.assignment_categories (section_id, name, weight_percent, sort_order)
+                            SELECT sec.id, ?, CAST(? AS DECIMAL(6,3)), ?
+                            FROM dbo.sections sec
+                            JOIN dbo.courses c ON c.id = sec.course_id
+                            JOIN dbo.school_years sy ON sy.id = sec.school_year_id AND sy.is_current = 1
+                            WHERE c.course_code = ? AND sec.section_number = ?
+                        """)
+                .params(courseCode, sectionNumber, name, name, weightPercent, sortOrder, courseCode, sectionNumber)
+                .update();
+    }
+
+    private static void seedAssignment(
+            JdbcClient db, String courseCode, String sectionNumber, String categoryName, String title,
+            String pointsPossible, LocalDate dueDate, int sortOrder, String creatorEmail) {
+        db.sql("""
+                        IF NOT EXISTS (
+                            SELECT 1 FROM dbo.assignments a
+                            JOIN dbo.sections sec ON sec.id = a.section_id
+                            JOIN dbo.courses c ON c.id = sec.course_id
+                            WHERE c.course_code = ? AND sec.section_number = ? AND a.title = ?
+                        )
+                            INSERT INTO dbo.assignments
+                                (section_id, grading_period_id, category_id, title, points_possible, due_date,
+                                 published, published_at, created_by_user_id, sort_order)
+                            SELECT sec.id, gp.id, ac.id, ?, CAST(? AS DECIMAL(8,2)), ?, 1, SYSUTCDATETIME(), u.id, ?
+                            FROM dbo.sections sec
+                            JOIN dbo.courses c ON c.id = sec.course_id
+                            JOIN dbo.school_years sy ON sy.id = sec.school_year_id AND sy.is_current = 1
+                            JOIN dbo.grading_periods gp ON gp.school_year_id = sy.id AND gp.school_id IS NULL AND gp.code = N'Q1'
+                            JOIN dbo.assignment_categories ac ON ac.section_id = sec.id AND ac.name = ? AND ac.active = 1
+                            JOIN dbo.users u ON u.email = ?
+                            WHERE c.course_code = ? AND sec.section_number = ?
+                        """)
+                .params(courseCode, sectionNumber, title, title, pointsPossible, dueDate, sortOrder,
+                        categoryName, creatorEmail, courseCode, sectionNumber)
+                .update();
+    }
+
+    private static void seedScore(
+            JdbcClient db, String sisId, String courseCode, String sectionNumber, String assignmentTitle,
+            String rawScore, String recorderEmail) {
+        db.sql("""
+                        IF NOT EXISTS (
+                            SELECT 1 FROM dbo.gradebook_scores gs
+                            JOIN dbo.assignments a ON a.id = gs.assignment_id
+                            JOIN dbo.students stu ON stu.id = gs.student_id
+                            JOIN dbo.sections sec ON sec.id = a.section_id
+                            JOIN dbo.courses c ON c.id = sec.course_id
+                            WHERE stu.sis_id = ? AND a.title = ? AND c.course_code = ? AND sec.section_number = ?
+                        )
+                            INSERT INTO dbo.gradebook_scores (assignment_id, student_id, raw_score, status_code, recorded_by_user_id)
+                            SELECT a.id, stu.id, CAST(? AS DECIMAL(8,2)), N'scored', u.id
+                            FROM dbo.assignments a
+                            JOIN dbo.sections sec ON sec.id = a.section_id
+                            JOIN dbo.courses c ON c.id = sec.course_id
+                            JOIN dbo.students stu ON stu.sis_id = ?
+                            JOIN dbo.users u ON u.email = ?
+                            WHERE a.title = ? AND c.course_code = ? AND sec.section_number = ?
+                        """)
+                .params(sisId, assignmentTitle, courseCode, sectionNumber,
+                        rawScore, sisId, recorderEmail, assignmentTitle, courseCode, sectionNumber)
+                .update();
+    }
+
+    private static void seedTranscriptEntry(
+            JdbcClient db, String sisId, String courseCode, String courseTitle, String scedCode, String subjectArea,
+            String gradeLevel, String termLabel, String letterGrade, String percentage, String gpaPoints,
+            String credits, String transferSchoolName, String posterEmail) {
+        db.sql("""
+                        IF NOT EXISTS (
+                            SELECT 1 FROM dbo.transcript_entries te
+                            JOIN dbo.students stu ON stu.id = te.student_id
+                            WHERE stu.sis_id = ? AND te.course_code = ?
+                        )
+                            INSERT INTO dbo.transcript_entries
+                                (student_id, school_year_id, school_id, course_code, course_title, sced_code, subject_area,
+                                 grade_level, term_label, letter_grade, percentage, gpa_points, weighted_gpa_points,
+                                 credits_attempted, credits_earned, course_level, is_transfer, transfer_school_name,
+                                 status, posted_by_user_id)
+                            SELECT stu.id, sy.id, stu.school_id, ?, ?, ?, ?, ?, ?, ?,
+                                   CAST(? AS DECIMAL(6,3)), CAST(? AS DECIMAL(5,3)), CAST(? AS DECIMAL(5,3)),
+                                   CAST(? AS DECIMAL(5,2)), CAST(? AS DECIMAL(5,2)), N'regular', 1, ?, N'posted', u.id
+                            FROM dbo.students stu
+                            CROSS JOIN dbo.school_years sy
+                            JOIN dbo.users u ON u.email = ?
+                            WHERE stu.sis_id = ? AND sy.is_current = 1
+                        """)
+                .params(sisId, courseCode, courseCode, courseTitle, scedCode, subjectArea, gradeLevel, termLabel,
+                        letterGrade, percentage, gpaPoints, gpaPoints, credits, credits, transferSchoolName,
+                        posterEmail, sisId)
+                .update();
+    }
+
+    /**
+     * An active IEP with a goal, a service and two accommodations: "Extended time" goes to host schools too
+     * ({@code applies_to_host_schools = 1}), "Home-school counseling check-in" stays at the home school ({@code 0}).
+     */
+    private static void seedIep(JdbcClient db, String sisId, String caseManagerEmail) {
+        db.sql("""
+                        IF NOT EXISTS (
+                            SELECT 1 FROM dbo.support_plans sp
+                            JOIN dbo.students stu ON stu.id = sp.student_id
+                            WHERE stu.sis_id = ? AND sp.plan_type = N'iep'
+                        )
+                            INSERT INTO dbo.support_plans
+                                (student_id, school_id, plan_type, status, effective_on, annual_review_due_on,
+                                 reeval_due_on, case_manager_user_id, primary_disability_code, lre_code,
+                                 summary_json, created_by_user_id)
+                            SELECT stu.id, stu.school_id, N'iep', N'active', ?, ?, ?, u.id, N'SLD', N'A', ?, u.id
+                            FROM dbo.students stu
+                            JOIN dbo.users u ON u.email = ?
+                            WHERE stu.sis_id = ?
+                        """)
+                .params(sisId, YEAR_START, LocalDate.of(2027, 5, 14), LocalDate.of(2029, 5, 14),
+                        "{\"presentLevels\":\"Maya reads at grade level and works best with extra time and worked examples "
+                                + "in mathematics.\"}",
+                        caseManagerEmail, sisId)
+                .update();
+        seedPlanAccommodation(db, sisId, "testing", "Extended time 1.5x on assessments", true, 10);
+        seedPlanAccommodation(db, sisId, "behavioral", "Home-school counseling check-in", false, 20);
+        db.sql("""
+                        IF NOT EXISTS (
+                            SELECT 1 FROM dbo.plan_goals g
+                            JOIN dbo.support_plans sp ON sp.id = g.support_plan_id
+                            JOIN dbo.students stu ON stu.id = sp.student_id
+                            WHERE stu.sis_id = ? AND sp.plan_type = N'iep' AND g.domain = N'Mathematics'
+                        )
+                            INSERT INTO dbo.plan_goals
+                                (support_plan_id, domain, goal_text, baseline, target_criteria, progress_status, target_date)
+                            SELECT sp.id, N'Mathematics',
+                                   N'By the end of the IEP year, Maya will solve multi-step linear equations with 80% accuracy.',
+                                   N'55% accuracy on multi-step equations', N'80% accuracy on 4 of 5 trials', N'on_track', ?
+                            FROM dbo.support_plans sp
+                            JOIN dbo.students stu ON stu.id = sp.student_id
+                            WHERE stu.sis_id = ? AND sp.plan_type = N'iep'
+                        """)
+                .params(sisId, LocalDate.of(2027, 5, 14), sisId)
+                .update();
+        db.sql("""
+                        IF NOT EXISTS (
+                            SELECT 1 FROM dbo.plan_service_minutes m
+                            JOIN dbo.support_plans sp ON sp.id = m.support_plan_id
+                            JOIN dbo.students stu ON stu.id = sp.student_id
+                            WHERE stu.sis_id = ? AND sp.plan_type = N'iep'
+                        )
+                            INSERT INTO dbo.plan_service_minutes
+                                (support_plan_id, service_type, provider_role, minutes_per_period, frequency_unit, setting)
+                            SELECT sp.id, N'Specially designed instruction: mathematics', N'Special education teacher',
+                                   150.00, N'week', N'Resource room'
+                            FROM dbo.support_plans sp
+                            JOIN dbo.students stu ON stu.id = sp.student_id
+                            WHERE stu.sis_id = ? AND sp.plan_type = N'iep'
+                        """)
+                .params(sisId, sisId)
+                .update();
+    }
+
+    private static void seedPlanAccommodation(
+            JdbcClient db, String sisId, String category, String description, boolean appliesToHostSchools,
+            int sortOrder) {
+        db.sql("""
+                        IF NOT EXISTS (
+                            SELECT 1 FROM dbo.plan_accommodations a
+                            JOIN dbo.support_plans sp ON sp.id = a.support_plan_id
+                            JOIN dbo.students stu ON stu.id = sp.student_id
+                            WHERE stu.sis_id = ? AND sp.plan_type = N'iep' AND a.description = ?
+                        )
+                            INSERT INTO dbo.plan_accommodations
+                                (support_plan_id, category, description, applies_to_host_schools, sort_order)
+                            SELECT sp.id, ?, ?, ?, ?
+                            FROM dbo.support_plans sp
+                            JOIN dbo.students stu ON stu.id = sp.student_id
+                            WHERE stu.sis_id = ? AND sp.plan_type = N'iep'
+                        """)
+                .params(sisId, description, category, description, appliesToHostSchools ? 1 : 0, sortOrder, sisId)
+                .update();
+    }
+
+    private static void seedSavedQuery(JdbcClient db, String ownerEmail, String title, String description, String sql) {
+        db.sql("""
+                        IF NOT EXISTS (SELECT 1 FROM dbo.saved_queries WHERE title = ?)
+                            INSERT INTO dbo.saved_queries (user_id, school_id, title, description, sql_text, shared_with_district)
+                            SELECT u.id, NULL, ?, ?, ?, 1 FROM dbo.users u WHERE u.email = ?
+                        """)
+                .params(title, title, description, sql, ownerEmail)
+                .update();
+    }
+
+    private static void seedCustomFieldDefinition(
+            JdbcClient db, String entityType, String fieldKey, String label, String fieldType, int sortOrder) {
+        db.sql("""
+                        IF NOT EXISTS (SELECT 1 FROM dbo.custom_field_definitions WHERE entity_type = ? AND field_key = ?)
+                            INSERT INTO dbo.custom_field_definitions
+                                (entity_type, field_key, label, field_type, searchable, sort_order, active)
+                            VALUES (?, ?, ?, ?, 1, ?, 1)
+                        """)
+                .params(entityType, fieldKey, entityType, fieldKey, label, fieldType, sortOrder)
+                .update();
+    }
+
+    private static void seedCompletedBroadcast(
+            JdbcClient db, String schoolName, String creatorEmail, String title, String bodyText) {
+        db.sql("""
+                        IF NOT EXISTS (SELECT 1 FROM dbo.outreach_broadcasts WHERE title = ?)
+                            INSERT INTO dbo.outreach_broadcasts
+                                (school_id, title, body_text, channels_json, priority, status, sent_at, created_by_user_id)
+                            SELECT s.id, ?, ?, N'["email"]', N'routine', N'completed', SYSUTCDATETIME(), u.id
+                            FROM dbo.schools s, dbo.users u
+                            WHERE s.name = ? AND u.email = ?
+                        """)
+                .params(title, title, bodyText, schoolName, creatorEmail)
                 .update();
     }
 

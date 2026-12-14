@@ -1,8 +1,7 @@
 package org.hydrogen;
 
 import java.util.List;
-import org.hydrogen.core.role.ConditionalOnHydrogenRole;
-import org.hydrogen.core.role.HydrogenRole;
+import org.hydrogen.web.dataworkspace.ConditionalOnDataWorkspaceRole;
 import org.hydrogen.db.tenancy.TenantPoolManager;
 import org.hydrogen.db.tenancy.TenantRegistry;
 import org.hydrogen.web.tenancy.DistrictRoutingFilter;
@@ -13,7 +12,7 @@ import org.springframework.context.annotation.Configuration;
 
 /**
  * The beans every Hydrogen process needs whatever the deployment: the bounded per-district connection
- * pools, and the host-based district routing in front of the web role.
+ * pools, and the host-based district routing in front of the web (and reporting) role.
  *
  * <p>Where the district registry and the ops database come from is a deployment decision, so those two
  * beans are provided elsewhere (see {@link ConformanceConfig}). The beans each module already declares as
@@ -37,7 +36,7 @@ class HydrogenAppConfig {
     }
 
     @Bean
-    @ConditionalOnHydrogenRole(HydrogenRole.WEB)
+    @ConditionalOnDataWorkspaceRole
     DistrictRoutingFilter districtRoutingFilter(
             TenantRegistry registry,
             TrustedProxyMatcher trustedProxies,

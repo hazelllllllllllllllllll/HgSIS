@@ -1,7 +1,6 @@
 package org.hydrogen;
 
-import org.hydrogen.core.role.ConditionalOnHydrogenRole;
-import org.hydrogen.core.role.HydrogenRole;
+import org.hydrogen.web.dataworkspace.ConditionalOnDataWorkspaceRole;
 import org.hydrogen.core.tenant.TenantContext;
 import org.hydrogen.web.audit.NonStudentEndpoint;
 import org.springframework.context.annotation.Profile;
@@ -19,7 +18,7 @@ import org.springframework.web.server.ResponseStatusException;
  */
 @RestController
 @Profile("conformance")
-@ConditionalOnHydrogenRole(HydrogenRole.WEB)
+@ConditionalOnDataWorkspaceRole
 @NonStudentEndpoint("Conformance-only OTP inbox")
 class ConformanceOtpController {
 

@@ -1,22 +1,30 @@
 package org.hydrogen.web.security;
 
+import jakarta.servlet.FilterChain;
+import jakarta.servlet.ServletException;
+import jakarta.servlet.http.Cookie;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletRequestWrapper;
+import jakarta.servlet.http.HttpServletResponse;
+import java.io.IOException;
 import java.io.PrintWriter;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.sql.SQLFeatureNotSupportedException;
 import java.time.Duration;
+import java.util.Arrays;
 import java.util.logging.Logger;
 import javax.sql.DataSource;
-import org.hydrogen.core.role.ConditionalOnHydrogenRole;
-import org.hydrogen.core.role.HydrogenRole;
 import org.hydrogen.db.ops.OpsDataSourceProvider;
 import org.hydrogen.domain.auth.AuthUser;
 import org.hydrogen.domain.auth.PendingSignIn;
+import org.hydrogen.web.dataworkspace.ConditionalOnDataWorkspaceRole;
 import org.hydrogen.web.session.JsonSessionAttributeCodec;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.annotation.Order;
 import org.springframework.core.convert.ConversionService;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
@@ -24,7 +32,9 @@ import org.springframework.session.config.annotation.web.http.EnableSpringHttpSe
 import org.springframework.session.jdbc.JdbcIndexedSessionRepository;
 import org.springframework.session.web.http.CookieSerializer;
 import org.springframework.session.web.http.DefaultCookieSerializer;
+import org.springframework.session.web.http.SessionRepositoryFilter;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.filter.OncePerRequestFilter;
 
 /**
  * HTTP sessions in SQL Server ({@code dbo.spring_session} in the ops database), through Spring Session JDBC.
@@ -44,9 +54,20 @@ import org.springframework.transaction.support.TransactionTemplate;
  * </ul>
  *
  * <p>The ops pool is looked up on every use, because in single mode it is the district's pool and can be replaced.
+ *
+ * <p>Runs on a {@code web} node and on a dedicated {@code reporting} node (so the Data Workspace signs people in
+ * and keeps their sessions exactly as the web role does); see {@link ConditionalOnDataWorkspaceRole}.
+ *
+ * <p><b>Static files never touch the session.</b> A request that carries the session cookie loads that session
+ * and writes it back when it finishes (the sliding idle timeout moves the expiry), and the JDBC repository's write
+ * also sets {@code SESSION_ID} to the id the request started with. When sign-in changes the session id, a style
+ * sheet or font the sign-in page was still fetching under the old id could therefore finish after the sign-in and
+ * put the old id back, and the browser's new cookie then named no session: the next page bounced to {@code /sign-in}.
+ * {@link StaticFilesWithoutSessionFilter} hides the cookie from {@code /css}, {@code /js} and {@code /favicon.ico}
+ * so those requests cannot race a sign-in (and cost no session reads or writes).
  */
 @Configuration(proxyBeanMethods = false)
-@ConditionalOnHydrogenRole(HydrogenRole.WEB)
+@ConditionalOnDataWorkspaceRole
 @EnableSpringHttpSession
 public class HydrogenSessionConfig {
 
@@ -93,6 +114,39 @@ public class HydrogenSessionConfig {
         jdbc.setCleanupCron(cleanupCron);
         jdbc.afterPropertiesSet();
         return new DistrictSessionRepository(jdbc, dataSource);
+    }
+
+    @Bean
+    StaticFilesWithoutSessionFilter staticFilesWithoutSessionFilter() {
+        return new StaticFilesWithoutSessionFilter();
+    }
+
+    /**
+     * Runs just ahead of Spring Session's filter and, for static files only, takes the session cookie out of the
+     * request it passes on, so no session is loaded or saved for them.
+     */
+    @Order(SessionRepositoryFilter.DEFAULT_ORDER - 10)
+    static final class StaticFilesWithoutSessionFilter extends OncePerRequestFilter {
+
+        @Override
+        protected boolean shouldNotFilter(HttpServletRequest request) {
+            String path = request.getRequestURI();
+            return !(path.startsWith("/css/") || path.startsWith("/js/") || path.equals("/favicon.ico"));
+        }
+
+        @Override
+        protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
+                throws ServletException, IOException {
+            chain.doFilter(new HttpServletRequestWrapper(request) {
+                @Override
+                public Cookie[] getCookies() {
+                    Cookie[] cookies = super.getCookies();
+                    return cookies == null
+                            ? null
+                            : Arrays.stream(cookies).filter(c -> !COOKIE_NAME.equals(c.getName())).toArray(Cookie[]::new);
+                }
+            }, response);
+        }
     }
 
     @Bean

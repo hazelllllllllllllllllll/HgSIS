@@ -6,8 +6,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import javax.sql.DataSource;
-import org.hydrogen.core.role.ConditionalOnHydrogenRole;
-import org.hydrogen.core.role.HydrogenRole;
+import org.hydrogen.core.role.HydrogenRoleProperties;
 import org.hydrogen.core.tenant.TenantContext;
 import org.hydrogen.core.tenant.TenantDescriptor;
 import org.hydrogen.db.tenancy.TenantPoolManager;
@@ -17,10 +16,13 @@ import org.hydrogen.domain.auth.AuthUser;
 import org.hydrogen.domain.auth.DirectoryUser;
 import org.hydrogen.domain.auth.EmailOtpService;
 import org.hydrogen.web.audit.NonStudentEndpoint;
+import org.hydrogen.web.dataworkspace.ConditionalOnDataWorkspaceRole;
 import org.hydrogen.web.security.DevSignInOptionsProvider;
 import org.hydrogen.web.security.SignInPage;
 import org.hydrogen.web.security.SignInSessions;
+import org.hydrogen.web.ui.RootController;
 import org.springframework.context.annotation.Profile;
+import org.springframework.core.env.Environment;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -35,7 +37,7 @@ import org.springframework.web.bind.annotation.RequestParam;
  */
 @Controller
 @Profile("conformance")
-@ConditionalOnHydrogenRole(HydrogenRole.WEB)
+@ConditionalOnDataWorkspaceRole
 @NonStudentEndpoint("Conformance-only quick development sign-in")
 class ConformanceDevSignInController implements DevSignInOptionsProvider {
 
@@ -100,13 +102,18 @@ class ConformanceDevSignInController implements DevSignInOptionsProvider {
     private final AuthIdentityRepository identities;
     private final SignInSessions sessions;
 
+    private final String landingPath;
+
     ConformanceDevSignInController(
             TenantPoolManager pools,
             AuthIdentityRepository identities,
-            SignInSessions sessions) {
+            SignInSessions sessions,
+            Environment environment) {
         this.pools = Objects.requireNonNull(pools, "pools");
         this.identities = Objects.requireNonNull(identities, "identities");
         this.sessions = Objects.requireNonNull(sessions, "sessions");
+        // Smart Home on a web node; the Data Workspace on a node that runs only the reporting role.
+        this.landingPath = RootController.landingPathFor(HydrogenRoleProperties.from(environment));
     }
 
     @Override
@@ -160,6 +167,6 @@ class ConformanceDevSignInController implements DevSignInOptionsProvider {
                         AuthMethod.EMAIL_OTP,
                         false,
                         sessions.clock().instant()));
-        return "redirect:/home";
+        return "redirect:" + landingPath;
     }
 }
