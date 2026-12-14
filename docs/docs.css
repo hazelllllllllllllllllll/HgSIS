@@ -853,6 +853,18 @@ mark {
 
 /* ---- Screenshots ------------------------------------------------------------------------------- */
 
+.shot-pair {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(240px, 1fr);
+  gap: 12px;
+  align-items: start;
+  margin: 12px 0 16px;
+}
+
+.shot-pair .doc-shot {
+  margin: 0;
+}
+
 .doc-shot {
   margin: 12px 0 16px;
   border: 1px solid var(--line);
@@ -861,7 +873,7 @@ mark {
 
 .shot-frame {
   position: relative;
-  aspect-ratio: 1280 / 800;
+  aspect-ratio: 1440 / 900;
   overflow: hidden;
   background: var(--shot-bg);
 }
@@ -915,7 +927,7 @@ mark {
   padding: 0 4px;
 }
 
-/* Until the PNG exists, a short blueprint card instead of an empty 1280x800 box. The image keeps a real
+/* Until the PNG exists, a short blueprint card instead of an empty 1440x900 box. The image keeps a real
    layout box inside it, so lazy loading still requests it. */
 .doc-shot:not(.is-captured) .shot-frame {
   aspect-ratio: auto;
@@ -1091,6 +1103,10 @@ mark {
   .personas {
     margin-left: 0;
     flex-basis: 100%;
+  }
+
+  .shot-pair {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
