@@ -87,7 +87,7 @@
             <section id="todos" class="sis-todo-panel" aria-labelledby="todos-title">
                 <div class="sis-todo-panel__head">
                     <h2 class="sis-todo-panel__heading" id="todos-title">To do</h2>
-                    <div class="sis-todo-panel__meta"><span class="sis-todo-panel__count b3c-num">${page.todos().openCount()} open</span>@if(page.todos().dismissedCount() > 0 && !page.showDismissed())<a class="sis-todo-panel__toggle" href="/home?showDismissed=true">Show <span class="b3c-num">${page.todos().dismissedCount()}</span> hidden</a>@endif@if(page.showDismissed())<a class="sis-todo-panel__toggle" href="/home">Hide dismissed</a>@endif</div>
+                    <div class="sis-todo-panel__meta"><span class="sis-todo-panel__count b3c-num">${page.todos().openCount()} open</span>@if(page.todos().dismissedCount() > 0 && !page.showDismissed())<a class="sis-todo-panel__toggle b3c-num" href="/home?showDismissed=true">Show ${page.todos().dismissedCount()} hidden</a>@endif@if(page.showDismissed())<a class="sis-todo-panel__toggle" href="/home">Hide dismissed</a>@endif</div>
                 </div>
                 <div class="sis-todo-panel__body">
                     @if(!page.hasTodos())
@@ -193,7 +193,7 @@
 
         @if(staff != null && staff.unsubmittedTotal() > 0)
             <section class="b3c-box b3c-box--flush" aria-labelledby="unsubmitted-title">
-                <div class="b3c-box__head"><h2 class="b3c-box__title" id="unsubmitted-title">Classes that have not submitted attendance</h2><span class="b3c-box__meta"><span class="b3c-num">${staff.classesSubmitted()}</span> of <span class="b3c-num">${staff.classesExpected()}</span> classes have submitted</span></div>
+                <div class="b3c-box__head"><h2 class="b3c-box__title" id="unsubmitted-title">Classes that have not submitted attendance</h2><span class="b3c-box__meta b3c-num">${staff.classesSubmitted()} of ${staff.classesExpected()} classes have submitted</span></div>
                 <div class="b3c-box__scroll">
                 <table class="b3c-table-wide">
                     <caption class="b3c-sr-only">Classes that have not submitted attendance</caption>

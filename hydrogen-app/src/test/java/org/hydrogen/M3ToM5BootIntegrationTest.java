@@ -135,10 +135,19 @@ class M3ToM5BootIntegrationTest {
             HttpResponse<String> home = browser.get("/home");
             assertThat(home.statusCode()).as("GET /home for %s", persona.email()).isEqualTo(200);
             for (var module : MODULE_ROOTS.entrySet()) {
-                assertThat(home.body())
-                        .as("%s must see %s as a live link", persona.email(), module.getKey())
-                        .contains("href=\"" + module.getValue() + "\"");
+                if ("admin@a.test".equals(persona.email())) {
+                    assertThat(home.body())
+                            .as("%s must see %s as a live link", persona.email(), module.getKey())
+                            .contains("href=\"" + module.getValue() + "\"");
+                } else if (persona.expected().get(module.getKey()) == 403) {
+                    assertThat(home.body())
+                            .as("%s must not see unauthorized module %s in shell navigation", persona.email(), module.getKey())
+                            .doesNotContain("href=\"" + module.getValue() + "\"");
+                }
             }
+            assertThat(home.body())
+                    .as("%s must always have live Home navigation", persona.email())
+                    .contains("href=\"/home\"");
             assertThat(home.body())
                     .as("no module may be shown as disabled words any more")
                     .doesNotContain("b3c-menu-off")

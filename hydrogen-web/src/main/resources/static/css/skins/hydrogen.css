@@ -1,0 +1,21 @@
+/* Hydrogen Classic (hydrogen) UI shell.
+   Inherits the classic single top bar and permanent words-only quick-launch rail from /css/b3c.css.
+   100% token-driven (zero hardcoded hex literals, zero reserved confidential hues, zero external URLs). */
+
+body.skin--hydrogen .frame-bar.b3c-header {
+  background: var(--school-color);
+  color: var(--ui-on-color);
+}
+
+body.skin--hydrogen .frame-quick-launch {
+  background: var(--ui-page-alt);
+  border-inline-end: 1px solid var(--ui-line);
+}
+
+body.skin--hydrogen.frame--focus .frame-bar.b3c-header {
+  height: 40px;
+}
+
+body.skin--hydrogen.frame--focus #page-content {
+  padding-inline: var(--space-2);
+}

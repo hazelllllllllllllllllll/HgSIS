@@ -130,11 +130,28 @@ class M2BootIntegrationTest {
             assertThat(home.statusCode()).as("GET /home for %s", email).isEqualTo(200);
             String html = home.body();
             assertThat(html).contains("data-b3c-shell").contains("data-b3c-tabstrip");
-            // Live module navigation links in shell (both desktop quick launch & phone menu).
-            assertThat(html).contains("href=\"/students\"")
-                    .contains("href=\"/attendance/clerk\"")
-                    .contains("href=\"/scheduling\"")
-                    .contains("href=\"/district/roles\"");
+            // Permission-filtered module navigation in shell: each role sees only its authorized modules.
+            if ("admin@a.test".equals(email)) {
+                assertThat(html).contains("href=\"/students\"")
+                        .contains("href=\"/attendance/clerk\"")
+                        .contains("href=\"/scheduling\"")
+                        .contains("href=\"/district/roles\"");
+            } else if ("registrar.a@a.test".equals(email)) {
+                assertThat(html).contains("href=\"/students\"")
+                        .contains("href=\"/attendance/clerk\"")
+                        .contains("href=\"/scheduling\"")
+                        .doesNotContain("href=\"/district/roles\"");
+            } else if ("clerk.a@a.test".equals(email)) {
+                assertThat(html).contains("href=\"/students\"")
+                        .contains("href=\"/attendance/clerk\"")
+                        .doesNotContain("href=\"/scheduling\"")
+                        .doesNotContain("href=\"/district/roles\"");
+            } else if ("teacher.a@a.test".equals(email)) {
+                assertThat(html).contains("href=\"/gradebook\"")
+                        .doesNotContain("href=\"/attendance/clerk\"")
+                        .doesNotContain("href=\"/scheduling\"")
+                        .doesNotContain("href=\"/district/roles\"");
+            }
             for (String studentLastName : ALL_SEEDED_LAST_NAMES) {
                 assertThat(html)
                         .as("Smart Home for %s must never print student name %s", email, studentLastName)

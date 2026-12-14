@@ -17,7 +17,7 @@
     activeModule = "Students",
     stepper = @`
         @if(frame.steps())
-            <span class="b3c-list-meta">Student <b class="b3c-num">${frame.neighbors().position()}</b> of <b class="b3c-num">${frame.neighbors().total()}</b></span>
+            <span class="b3c-list-meta b3c-num">Student <b>${frame.neighbors().position()}</b> of <b>${frame.neighbors().total()}</b></span>
             @if (frame.neighbors().previousId() != null)
                 <a class="b3c-step" href="${frame.hrefFor(frame.neighbors().previousId(), frame.tab())}" rel="prev">‹ Prev</a>
             @else
