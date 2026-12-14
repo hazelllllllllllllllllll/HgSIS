@@ -2,6 +2,7 @@ package org.hydrogen.dr.sqlserver;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.api.Assumptions.assumeFalse;
 
 import java.sql.Connection;
 import java.sql.DriverManager;
@@ -12,6 +13,8 @@ import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Locale;
+import java.util.Objects;
 import java.util.Set;
 import org.hydrogen.core.tenant.TenantDescriptor;
 import org.hydrogen.db.migration.HydrogenMigrator;
@@ -21,7 +24,6 @@ import org.hydrogen.dr.sqlserver.DrRehearsalReport.Status;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
-import org.testcontainers.containers.Container.ExecResult;
 
 /**
  * LIVE: backs up a real, migrated district database on the shared SQL Server 2022 container with
@@ -34,6 +36,7 @@ class DistrictBackupRehearsalTest {
 
     private static String source;
     private static String sibling;
+    private static boolean expressEdition;
     private static final List<String> EXTRA_DATABASES = new ArrayList<>();
     private static final List<String> BACKUP_FILES = new ArrayList<>();
 
@@ -41,6 +44,7 @@ class DistrictBackupRehearsalTest {
 
     @BeforeAll
     static void migrateAndSeed() throws SQLException {
+        expressEdition = detectExpressEdition();
         source = SharedSqlServer.createDatabase("dr_src");
         sibling = SharedSqlServer.createDatabase("dr_sib");
         HydrogenMigrator migrator = new HydrogenMigrator();
@@ -51,22 +55,42 @@ class DistrictBackupRehearsalTest {
 
     @AfterAll
     static void cleanUp() throws Exception {
-        for (String file : BACKUP_FILES) {
-            deleteBackupFile(file);
+        List<Throwable> cleanupErrors = new ArrayList<>();
+        List<String> files = BACKUP_FILES.stream().filter(Objects::nonNull).distinct().toList();
+        for (String file : files) {
+            try {
+                deleteBackupFile(file);
+            } catch (Exception e) {
+                cleanupErrors.add(e);
+            }
         }
-        List<String> extras = List.copyOf(EXTRA_DATABASES);
+        List<String> extras = EXTRA_DATABASES.stream().filter(Objects::nonNull).distinct().toList();
         for (String extra : extras) {
-            forceDrop(extra);
+            try {
+                forceDrop(extra);
+            } catch (Exception e) {
+                cleanupErrors.add(e);
+            }
         }
         SharedSqlServer.dropDatabaseQuietly(source);
         SharedSqlServer.dropDatabaseQuietly(sibling);
+        if (!cleanupErrors.isEmpty()) {
+            AssertionError error = new AssertionError(
+                    "Cleanup failed with " + cleanupErrors.size() + " error(s): " + cleanupErrors.getFirst().getMessage());
+            cleanupErrors.forEach(error::addSuppressed);
+            throw error;
+        }
         for (String extra : extras) {
             assertThat(databasesLike(extra)).as("leftover test database " + extra).isEmpty();
         }
         // No database of ours, including any rehearsal database named after the source, may survive.
-        assertThat(databasesLike("%" + source + "%")).isEmpty();
-        assertThat(databasesLike("%" + sibling + "%")).isEmpty();
-        for (String file : BACKUP_FILES) {
+        if (source != null) {
+            assertThat(databasesLike("%" + source + "%")).isEmpty();
+        }
+        if (sibling != null) {
+            assertThat(databasesLike("%" + sibling + "%")).isEmpty();
+        }
+        for (String file : files) {
             assertThat(fileExists(file)).as("leftover .bak " + file).isFalse();
         }
     }
@@ -89,7 +113,7 @@ class DistrictBackupRehearsalTest {
 
         DistrictBackupRehearsalService service = new DistrictBackupRehearsalService(
                 connections(),
-                RehearsalOptions.defaults().withReportingProbeUserId(PROBE_USER));
+                rehearsalOptions().withReportingProbeUserId(PROBE_USER));
         DrRehearsalReport report = service.rehearse(source);
         BACKUP_FILES.add(report.backupPath());
 
@@ -169,7 +193,7 @@ class DistrictBackupRehearsalTest {
             return connections().open(database);
         };
 
-        DrRehearsalReport report = new DistrictBackupRehearsalService(failsOnRestored, RehearsalOptions.defaults())
+        DrRehearsalReport report = new DistrictBackupRehearsalService(failsOnRestored, rehearsalOptions())
                 .rehearse(source);
         BACKUP_FILES.add(report.backupPath());
 
@@ -189,7 +213,7 @@ class DistrictBackupRehearsalTest {
         String taken = "rh_" + HexFormat.of().formatHex(new byte[] {1, 2, 3, 4}) + "_" + SharedSqlServer.uniqueIdentifier("taken");
         createDatabaseWithMarker(taken);
 
-        DrRehearsalReport report = new DistrictBackupRehearsalService(connections(), RehearsalOptions.defaults())
+        DrRehearsalReport report = new DistrictBackupRehearsalService(connections(), rehearsalOptions())
                 .rehearse(source, taken);
 
         assertThat(report.status()).isEqualTo(Status.FAILED);
@@ -210,7 +234,7 @@ class DistrictBackupRehearsalTest {
                     createDatabaseWithMarker(interloper[0]);
                 });
 
-        DrRehearsalReport report = new DistrictBackupRehearsalService(conns, RehearsalOptions.defaults()).rehearse(source);
+        DrRehearsalReport report = new DistrictBackupRehearsalService(conns, rehearsalOptions()).rehearse(source);
         BACKUP_FILES.add(report.backupPath());
 
         assertThat(conns.fired("RESTORE DATABASE ")).isTrue();
@@ -237,7 +261,7 @@ class DistrictBackupRehearsalTest {
                     restoreAs(siblingBak, interloper[0], "_interloper", false);
                 });
 
-        DrRehearsalReport report = new DistrictBackupRehearsalService(conns, RehearsalOptions.defaults()).rehearse(source);
+        DrRehearsalReport report = new DistrictBackupRehearsalService(conns, rehearsalOptions()).rehearse(source);
         BACKUP_FILES.add(report.backupPath());
 
         assertThat(report.status()).isEqualTo(Status.FAILED);
@@ -266,7 +290,7 @@ class DistrictBackupRehearsalTest {
                     restoreOnto(siblingBak, name[0], files);
                 });
 
-        DrRehearsalReport report = new DistrictBackupRehearsalService(conns, RehearsalOptions.defaults()).rehearse(source);
+        DrRehearsalReport report = new DistrictBackupRehearsalService(conns, rehearsalOptions()).rehearse(source);
         BACKUP_FILES.add(report.backupPath());
 
         assertThat(conns.fired("hydrogen-dr:ownership")).isTrue();
@@ -284,7 +308,7 @@ class DistrictBackupRehearsalTest {
         InterceptingConnections conns = new InterceptingConnections(connections());
         conns.before("EXECUTE AS USER", sql -> conns.opened().get(0).close());
 
-        DrRehearsalReport report = new DistrictBackupRehearsalService(conns, RehearsalOptions.defaults()).rehearse(source);
+        DrRehearsalReport report = new DistrictBackupRehearsalService(conns, rehearsalOptions()).rehearse(source);
         BACKUP_FILES.add(report.backupPath());
 
         assertThat(conns.fired("EXECUTE AS USER")).isTrue();
@@ -300,7 +324,7 @@ class DistrictBackupRehearsalTest {
         InterceptingConnections conns = new InterceptingConnections(connections())
                 .after("BACKUP DATABASE [" + source + "]", sql -> BACKUP_FILES.add(fullBackupOutsideTheService(source)));
 
-        DrRehearsalReport report = new DistrictBackupRehearsalService(conns, RehearsalOptions.defaults()).rehearse(source);
+        DrRehearsalReport report = new DistrictBackupRehearsalService(conns, rehearsalOptions()).rehearse(source);
         BACKUP_FILES.add(report.backupPath());
 
         assertThat(conns.fired("BACKUP DATABASE [" + source + "]")).isTrue();
@@ -317,7 +341,7 @@ class DistrictBackupRehearsalTest {
                     throw new SQLException("simulated: EXECUTE permission denied on xp_delete_files", "42000", 229);
                 });
 
-        DrRehearsalReport report = new DistrictBackupRehearsalService(conns, RehearsalOptions.defaults()).rehearse(source);
+        DrRehearsalReport report = new DistrictBackupRehearsalService(conns, rehearsalOptions()).rehearse(source);
         BACKUP_FILES.add(report.backupPath());
 
         assertThat(report.status()).isEqualTo(Status.FAILED);
@@ -338,7 +362,7 @@ class DistrictBackupRehearsalTest {
                     throw new SQLException("simulated msdb failure after the backup was written");
                 });
 
-        DrRehearsalReport report = new DistrictBackupRehearsalService(conns, RehearsalOptions.defaults()).rehearse(source);
+        DrRehearsalReport report = new DistrictBackupRehearsalService(conns, rehearsalOptions()).rehearse(source);
         BACKUP_FILES.add(report.backupPath());
 
         assertThat(conns.fired("backupmediafamily")).isTrue();
@@ -353,7 +377,7 @@ class DistrictBackupRehearsalTest {
     @Test
     void keepingTheBackupIsAnExplicitWarnedChoice() throws Exception {
         DrRehearsalReport report = new DistrictBackupRehearsalService(connections(),
-                RehearsalOptions.defaults().withKeepBackupFile(true)).rehearse(source);
+                rehearsalOptions().withKeepBackupFile(true)).rehearse(source);
         BACKUP_FILES.add(report.backupPath());
 
         assertThat(report.status()).isEqualTo(Status.PASSED_WITH_WARNINGS);
@@ -364,6 +388,7 @@ class DistrictBackupRehearsalTest {
 
     @Test
     void aBackupCanBeEncryptedWithAServerCertificate() throws Exception {
+        assumeFalse(expressEdition, "SQL Server Express Edition does not support BACKUP WITH ENCRYPTION (SQL error 1844)");
         String cert = "hydrogen_dr_test_" + HexFormat.of().formatHex(java.security.SecureRandom.getSeed(4));
         boolean createdMasterKey = false;
         try (Connection c = connections().open(null); Statement s = c.createStatement()) {
@@ -380,7 +405,7 @@ class DistrictBackupRehearsalTest {
         }
         try {
             DrRehearsalReport report = new DistrictBackupRehearsalService(connections(),
-                    RehearsalOptions.defaults().withBackupEncryptionCertificate(cert)).rehearse(source);
+                    rehearsalOptions().withBackupEncryptionCertificate(cert)).rehearse(source);
             BACKUP_FILES.add(report.backupPath());
 
             assertThat(report.status()).as(report.toJson()).isEqualTo(Status.PASSED);
@@ -401,7 +426,7 @@ class DistrictBackupRehearsalTest {
     void aMissingDistrictDatabaseIsAFailedReportNotAnException() {
         String missing = SharedSqlServer.uniqueIdentifier("dr_missing");
 
-        DrRehearsalReport report = new DistrictBackupRehearsalService(connections(), RehearsalOptions.defaults())
+        DrRehearsalReport report = new DistrictBackupRehearsalService(connections(), rehearsalOptions())
                 .rehearse(missing);
 
         assertThat(report.status()).isEqualTo(Status.FAILED);
@@ -490,19 +515,53 @@ class DistrictBackupRehearsalTest {
         }
     }
 
-    private static String copyOnlyBackup(String database) throws SQLException {
-        try (Connection c = connections().open(null); Statement s = c.createStatement()) {
-            String dir;
-            try (ResultSet rs = s.executeQuery("SELECT CAST(SERVERPROPERTY('InstanceDefaultBackupPath') AS NVARCHAR(400))")) {
-                rs.next();
-                dir = rs.getString(1);
+    private static RehearsalOptions rehearsalOptions() {
+        return RehearsalOptions.defaults().withCompression(!expressEdition);
+    }
+
+    private static boolean detectExpressEdition() throws SQLException {
+        try (Connection c = connections().open(null);
+                Statement s = c.createStatement();
+                ResultSet rs = s.executeQuery(
+                        "SELECT CAST(SERVERPROPERTY('EngineEdition') AS INT), "
+                                + "CAST(SERVERPROPERTY('Edition') AS NVARCHAR(128))")) {
+            rs.next();
+            int engineEdition = rs.getInt(1);
+            String edition = rs.getString(2);
+            return engineEdition == 4
+                    || (edition != null && edition.toLowerCase(Locale.ROOT).contains("express"));
+        }
+    }
+
+    private static String serverDefaultBackupDir(Connection c) throws SQLException {
+        try (Statement s = c.createStatement();
+                ResultSet rs = s.executeQuery(
+                        "SELECT COALESCE(CAST(SERVERPROPERTY('InstanceDefaultBackupPath') AS NVARCHAR(400)), "
+                                + "CAST(SERVERPROPERTY('InstanceDefaultDataPath') AS NVARCHAR(400)))")) {
+            rs.next();
+            String dir = rs.getString(1);
+            if (dir == null || dir.isBlank()) {
+                throw new IllegalStateException("Could not determine SQL Server default backup directory");
             }
-            String path = dir.replaceAll("/$", "") + "/" + database + "_copy_" + System.nanoTime() + ".bak";
+            return dir;
+        }
+    }
+
+    private static String joinServerPath(String dir, String file) {
+        boolean windows = dir.indexOf('\\') >= 0 || (dir.length() > 1 && dir.charAt(1) == ':');
+        char sep = windows ? '\\' : '/';
+        return dir.endsWith("/") || dir.endsWith("\\") ? dir + file : dir + sep + file;
+    }
+
+    private static String copyOnlyBackup(String database) throws SQLException {
+        try (Connection c = connections().open(null)) {
+            String dir = serverDefaultBackupDir(c);
+            String path = joinServerPath(dir, database + "_copy_" + System.nanoTime() + ".bak");
+            BACKUP_FILES.add(path);
             try (PreparedStatement ps = c.prepareStatement("BACKUP DATABASE [" + database + "] TO DISK = ? WITH COPY_ONLY, INIT")) {
                 ps.setString(1, path);
                 ps.execute();
             }
-            BACKUP_FILES.add(path);
             return path;
         }
     }
@@ -510,6 +569,19 @@ class DistrictBackupRehearsalTest {
     /** Restores {@code bak} as {@code name}, files named after it with {@code suffix}; RECOVERY or NORECOVERY. */
     private static void restoreAs(String bak, String name, String suffix, boolean recovery) throws SQLException {
         try (Connection c = connections().open(null)) {
+            String dataDir;
+            String logDir;
+            try (Statement s = c.createStatement();
+                    ResultSet rs = s.executeQuery(
+                            "SELECT CAST(SERVERPROPERTY('InstanceDefaultDataPath') AS NVARCHAR(400)), "
+                                    + "CAST(SERVERPROPERTY('InstanceDefaultLogPath') AS NVARCHAR(400))")) {
+                rs.next();
+                dataDir = rs.getString(1);
+                logDir = rs.getString(2);
+            }
+            if (dataDir == null || logDir == null) {
+                throw new IllegalStateException("Could not determine SQL Server default data/log directories");
+            }
             List<String[]> logical = new ArrayList<>();
             try (PreparedStatement ps = c.prepareStatement("RESTORE FILELISTONLY FROM DISK = ?")) {
                 ps.setString(1, bak);
@@ -522,7 +594,10 @@ class DistrictBackupRehearsalTest {
             List<String[]> targets = new ArrayList<>();
             int i = 0;
             for (String[] f : logical) {
-                targets.add(new String[] {f[0], "/var/opt/mssql/data/" + name + suffix + "_" + (i++) + (f[1].equals("L") ? ".ldf" : ".mdf")});
+                boolean log = f[1].equals("L");
+                String dir = log ? logDir : dataDir;
+                String ext = log ? ".ldf" : (i == 0 ? ".mdf" : ".ndf");
+                targets.add(new String[] {f[0], joinServerPath(dir, name + suffix + "_" + (i++) + ext)});
             }
             restore(c, bak, name, targets, recovery);
         }
@@ -633,13 +708,10 @@ class DistrictBackupRehearsalTest {
 
     /** A plain (non-COPY_ONLY) full backup, taken the way production's nightly job would. */
     private static String fullBackupOutsideTheService(String database) throws SQLException {
-        try (Connection c = connections().open(null); Statement s = c.createStatement()) {
-            String dir;
-            try (ResultSet rs = s.executeQuery("SELECT CAST(SERVERPROPERTY('InstanceDefaultBackupPath') AS NVARCHAR(400))")) {
-                rs.next();
-                dir = rs.getString(1);
-            }
-            String path = dir.replaceAll("/$", "") + "/" + database + "_regular_" + System.nanoTime() + ".bak";
+        try (Connection c = connections().open(null)) {
+            String dir = serverDefaultBackupDir(c);
+            String path = joinServerPath(dir, database + "_regular_" + System.nanoTime() + ".bak");
+            BACKUP_FILES.add(path);
             try (PreparedStatement ps = c.prepareStatement("BACKUP DATABASE [" + database + "] TO DISK = ? WITH INIT, CHECKSUM")) {
                 ps.setString(1, path);
                 ps.execute();
@@ -681,14 +753,39 @@ class DistrictBackupRehearsalTest {
         return names;
     }
 
-    private static boolean fileExists(String path) throws Exception {
-        ExecResult result = SharedSqlServer.container().execInContainer("test", "-e", path);
-        return result.getExitCode() == 0;
+    private static boolean fileExists(String path) throws SQLException {
+        if (path == null) {
+            return false;
+        }
+        try (Connection c = connections().open(null);
+                PreparedStatement ps = c.prepareStatement("SELECT file_exists FROM sys.dm_os_file_exists(?)")) {
+            ps.setString(1, path);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next() && rs.getBoolean(1);
+            }
+        }
     }
 
-    private static void deleteBackupFile(String path) throws Exception {
-        if (path != null) {
-            SharedSqlServer.container().execInContainer("rm", "-f", path);
+    private static void deleteBackupFile(String path) throws SQLException {
+        if (path == null || !fileExists(path)) {
+            return;
+        }
+        try (Connection c = connections().open(null);
+                PreparedStatement ps = c.prepareStatement("EXEC master.sys.xp_delete_files ?")) {
+            ps.setString(1, path);
+            boolean isResultSet = ps.execute();
+            while (true) {
+                if (isResultSet) {
+                    try (ResultSet drained = ps.getResultSet()) {
+                        while (drained.next()) {
+                            // discard
+                        }
+                    }
+                } else if (ps.getUpdateCount() == -1) {
+                    break;
+                }
+                isResultSet = ps.getMoreResults();
+            }
         }
     }
 }

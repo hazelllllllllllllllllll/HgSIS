@@ -38,6 +38,11 @@ public record RehearsalOptions(
                 backupEncryptionCertificate, allowUncPaths);
     }
 
+    public RehearsalOptions withCompression(boolean enabled) {
+        return new RehearsalOptions(backupDirectory, enabled, reportingProbeUserId, commandTimeoutSeconds,
+                keepBackupFile, backupEncryptionCertificate, allowUncPaths);
+    }
+
     public RehearsalOptions withReportingProbeUserId(Long userId) {
         return new RehearsalOptions(backupDirectory, compression, userId, commandTimeoutSeconds, keepBackupFile,
                 backupEncryptionCertificate, allowUncPaths);

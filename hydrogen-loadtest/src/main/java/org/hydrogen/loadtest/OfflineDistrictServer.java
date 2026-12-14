@@ -49,6 +49,7 @@ public final class OfflineDistrictServer implements AutoCloseable {
     private volatile String contentEncoding;
     private volatile int bodyPadding;
     private final Set<String> failedDistricts = ConcurrentHashMap.newKeySet();
+    private volatile EndpointKind hiddenMarkerEndpoint;
     private volatile int hiddenMarkerPadding;
     private final AtomicLong hiddenMarkersLeft = new AtomicLong();
     private volatile long stallBodyMillis;
@@ -151,6 +152,16 @@ public final class OfflineDistrictServer implements AutoCloseable {
      * the leak sits beyond a body cap smaller than the padding.
      */
     public OfflineDistrictServer hideSiblingMarkerAfter(int padding, long count) {
+        return hideSiblingMarkerAfter(null, padding, count);
+    }
+
+    /**
+     * Like {@link #hideSiblingMarkerAfter(int, long)}, restricted to 2xx responses of {@code endpoint}
+     * (when non-null) so callers can target a specific measured endpoint without colliding with untimed
+     * probe positive controls on {@link EndpointKind#STUDENT_RECORD}.
+     */
+    public OfflineDistrictServer hideSiblingMarkerAfter(EndpointKind endpoint, int padding, long count) {
+        this.hiddenMarkerEndpoint = endpoint;
         this.hiddenMarkerPadding = padding;
         this.hiddenMarkersLeft.set(count);
         return this;
@@ -275,7 +286,8 @@ public final class OfflineDistrictServer implements AutoCloseable {
                     send(exchange, 404, "{\"error\":\"not_found\",\"district\":\"" + marker + "\"}");
                     return;
                 }
-                send(exchange, 200, "{\"status\":\"recorded\",\"sectionId\":" + sectionId + ",\"district\":\"" + marker + "\"}");
+                send(exchange, 200, "{\"status\":\"recorded\",\"sectionId\":" + sectionId + ",\"district\":\"" + marker + "\"}",
+                        EndpointKind.ATTENDANCE_SUBMIT);
                 return;
             }
             if ("GET".equals(method) && path.equals("/quick-jump")) {
@@ -298,10 +310,12 @@ public final class OfflineDistrictServer implements AutoCloseable {
                 if (owner == null) {
                     send(exchange, 404, "{\"error\":\"not_found\",\"district\":\"" + marker + "\"}");
                 } else if (owner.districtNumber() == tenant.districtNumber()) {
-                    send(exchange, 200, "{\"studentId\":" + studentId + ",\"district\":\"" + marker + "\"}");
+                    send(exchange, 200, "{\"studentId\":" + studentId + ",\"district\":\"" + marker + "\"}",
+                            EndpointKind.STUDENT_RECORD);
                 } else if (leakMode.get()) {
                     // deliberate isolation bug: ignores the district boundary
-                    send(exchange, 200, "{\"studentId\":" + studentId + ",\"district\":\"" + owner.markerToken() + "\"}");
+                    send(exchange, 200, "{\"studentId\":" + studentId + ",\"district\":\"" + owner.markerToken() + "\"}",
+                            EndpointKind.STUDENT_RECORD);
                 } else {
                     send(exchange, 404, "{\"error\":\"not_found\",\"district\":\"" + marker + "\"}");
                 }
@@ -315,7 +329,7 @@ public final class OfflineDistrictServer implements AutoCloseable {
             if ("GET".equals(method) && path.equals("/students")) {
                 pause(EndpointKind.SMART_HOME);
                 send(exchange, 200, "<!doctype html><title>Students</title><main data-district=\"" + marker
-                        + "\">Good morning, " + tenant.hostname() + "</main>");
+                        + "\">Good morning, " + tenant.hostname() + "</main>", EndpointKind.SMART_HOME);
                 return;
             }
             send(exchange, 404, "{\"error\":\"route_not_found\",\"district\":\"" + marker + "\"}");
@@ -392,8 +406,14 @@ public final class OfflineDistrictServer implements AutoCloseable {
     }
 
     private void send(HttpExchange exchange, int status, String body) throws IOException {
+        send(exchange, status, body, null);
+    }
+
+    private void send(HttpExchange exchange, int status, String body, EndpointKind endpoint) throws IOException {
         String padded = body.isEmpty() || bodyPadding <= 0 ? body : body + " ".repeat(bodyPadding);
+        EndpointKind targetEndpoint = hiddenMarkerEndpoint;
         if (status >= 200 && status < 300 && !padded.isEmpty() && hiddenMarkerPadding > 0
+                && (targetEndpoint == null || targetEndpoint == endpoint)
                 && hiddenMarkersLeft.getAndUpdate(n -> n > 0 ? n - 1 : 0) > 0) {
             padded = padded + " ".repeat(hiddenMarkerPadding) + plan.districts().getLast().markerToken();
         }
