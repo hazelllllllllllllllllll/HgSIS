@@ -36,7 +36,7 @@
     currentPath = currentPath,
     activeModule = "Visitors",
     heading = "Visitors",
-    stepper = @`<span class="b3c-list-meta">Front Desk command center: visitor check-in, building roster and student sign-in / sign-out</span>`,
+    stepper = @`<span class="b3c-list-meta">Front Desk · visitor check-in, building roster, and student sign-in / sign-out</span>`,
     main = @`
         <link rel="stylesheet" href="/css/students.css">
         <link rel="stylesheet" href="/css/visitors.css">
@@ -54,24 +54,24 @@
                 </div>
             @endif
 
-            <div class="vis-kpis" role="list" aria-label="Front Desk metrics">
-                <div class="vis-kpi vis-kpi--blue" role="listitem">
-                    <span class="vis-kpi__value">${metrics.inBuilding()}</span>
-                    <span class="vis-kpi__label">Currently in building</span>
+            <dl class="b3c-figures" aria-label="Front Desk metrics">
+                <div>
+                    <dt>Currently in building</dt>
+                    <dd class="b3c-num">${metrics.inBuilding()}</dd>
                 </div>
-                <div class="vis-kpi ${metrics.flaggedAlerts() > 0 ? "vis-kpi--red" : "vis-kpi--green"}" role="listitem">
-                    <span class="vis-kpi__value">${metrics.flaggedAlerts()}</span>
-                    <span class="vis-kpi__label">Flagged alerts</span>
+                <div class="${metrics.flaggedAlerts() > 0 ? "vis-fig--danger" : "vis-fig--ok"}">
+                    <dt>Flagged alerts</dt>
+                    <dd class="b3c-num">${metrics.flaggedAlerts()}</dd>
                 </div>
-                <div class="vis-kpi vis-kpi--orange" role="listitem">
-                    <span class="vis-kpi__value">${metrics.lateArrivalsToday()}</span>
-                    <span class="vis-kpi__label">Late arrivals today</span>
+                <div class="${metrics.lateArrivalsToday() > 0 ? "vis-fig--warn" : ""}">
+                    <dt>Late arrivals today</dt>
+                    <dd class="b3c-num">${metrics.lateArrivalsToday()}</dd>
                 </div>
-                <div class="vis-kpi vis-kpi--purple" role="listitem">
-                    <span class="vis-kpi__value">${metrics.earlyDismissalsToday()}</span>
-                    <span class="vis-kpi__label">Early dismissals today</span>
+                <div>
+                    <dt>Early dismissals today</dt>
+                    <dd class="b3c-num">${metrics.earlyDismissalsToday()}</dd>
                 </div>
-            </div>
+            </dl>
 
             @if (!flagged.isEmpty())
                 <section class="b3c-box" aria-labelledby="vis-flagged-title">
@@ -79,22 +79,30 @@
                         <h2 class="b3c-box__title" id="vis-flagged-title">Flagged visitors awaiting review</h2>
                         <span class="b3c-box__meta">${flagged.size()} pending</span>
                     </div>
-                    @for (var f : flagged)
-                        <div class="vis-banner vis-banner--red">
-                            <p class="vis-banner__title">
-                                <span data-pii-blur="true">${f.displayName()}</span>
-                                · ${f.typeLabel()} · ${f.alertLabel()}
-                            </p>
-                            <p>${f.statusLabel()} at ${f.schoolName()}. Do not admit until an administrator has reviewed this alert.</p>
-                            <form method="post" action="/visitors/${f.id()}/resolve" class="vis-inline-form">
-                                @template.layout.csrf()
-                                <label class="b3c-sr-only" for="vis-note-${f.id()}">Review note</label>
-                                <input id="vis-note-${f.id()}" type="text" name="note" maxlength="400" placeholder="Review note (optional)">
-                                <button type="submit" name="decision" value="clear" class="app-button app-button--raised">Clear: false positive</button>
-                                <button type="submit" name="decision" value="deny" class="app-button app-button--main">Deny entry</button>
-                            </form>
-                        </div>
-                    @endfor
+                    <div class="vis-alert-list">
+                        @for (var f : flagged)
+                            <article class="vis-alert-card">
+                                <div class="vis-alert-card__head">
+                                    <p class="vis-banner__title">
+                                        <span data-pii-blur="true">${f.displayName()}</span>
+                                        · ${f.typeLabel()} · ${f.alertLabel()}
+                                    </p>
+                                    <p>${f.statusLabel()} at ${f.schoolName()}. Do not admit until an administrator has reviewed this alert.</p>
+                                </div>
+                                <div class="vis-alert-card__body">
+                                    <form method="post" action="/visitors/${f.id()}/resolve" class="vis-alert-card__form">
+                                        @template.layout.csrf()
+                                        <div class="app-field">
+                                            <label class="app-field__label" for="vis-note-${f.id()}">Review note (optional)</label>
+                                            <input class="app-field__input" id="vis-note-${f.id()}" type="text" name="note" maxlength="400">
+                                        </div>
+                                        <button type="submit" name="decision" value="clear" class="app-button app-button--standard">Clear: false positive</button>
+                                        <button type="submit" name="decision" value="deny" class="app-button app-button--main app-button--danger">Deny entry</button>
+                                    </form>
+                                </div>
+                            </article>
+                        @endfor
+                    </div>
                 </section>
             @endif
 
@@ -117,7 +125,7 @@
                                     <th scope="col">Destination / host</th>
                                     <th scope="col">Student</th>
                                     <th scope="col">Signed in</th>
-                                    <th scope="col">Actions</th>
+                                    <th scope="col" class="b3c-table-wide__actions">Actions</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -145,11 +153,11 @@
                                             @endif
                                         </td>
                                         <td class="b3c-num">${v.checkedInClock()}</td>
-                                        <td>
+                                        <td class="b3c-table-wide__actions">
                                             <form method="post" action="/visitors/${v.id()}/check-out" class="vis-inline-form">
                                                 @template.layout.csrf()
-                                                <button type="submit" class="app-button app-button--main">Sign out</button>
-                                                <a class="app-button app-button--outlined" href="/visitors/${v.id()}/badge">Print badge</a>
+                                                <button type="submit" class="app-button app-button--standard">Sign out</button>
+                                                <a class="app-button app-button--text" href="/visitors/${v.id()}/badge">Print badge</a>
                                             </form>
                                         </td>
                                     </tr>
@@ -271,7 +279,10 @@
                             <input id="vis-log-pickup" type="text" name="pickupPersonName" maxlength="200" autocomplete="off">
                         </div>
                         <div class="vis-form-grid__full vis-checks">
-                            <label><input type="checkbox" name="pickupIdVerified" value="true"> Photo ID checked at the Front Desk</label>
+                            <label class="app-check" for="vis-log-id-verified">
+                                <input class="app-check__input" id="vis-log-id-verified" type="checkbox" name="pickupIdVerified" value="true">
+                                <span>Photo ID checked at the Front Desk</span>
+                            </label>
                         </div>
                         <div class="sx-field vis-form-grid__full">
                             <label for="vis-log-override">Override note (only if the pickup person is not on file)</label>
@@ -316,7 +327,7 @@
                                             @if (l.pickupPersonName() != null)
                                                 <span data-pii-blur="true">${l.pickupPersonName()}</span>
                                                 @if (l.pickupIdVerified())
-                                                    <span class="b3c-chip">ID checked</span>
+                                                    <span class="b3c-chip b3c-chip--ok">ID checked</span>
                                                 @endif
                                                 @if (l.overrideNote() != null)
                                                     <span class="b3c-chip b3c-chip--warn">Override</span>
@@ -392,7 +403,7 @@
                     @if (watchlist.isEmpty())
                         <p class="b3c-box__empty">The watchlist is empty.</p>
                     @else
-                        <div class="b3c-box__scroll" tabindex="0" role="region" aria-label="Watchlist table">
+                        <div class="b3c-box__scroll vis-watchlist-table" tabindex="0" role="region" aria-label="Watchlist table">
                             <table class="b3c-table-wide">
                                 <caption class="b3c-sr-only">Visitor watchlist entries</caption>
                                 <thead>
@@ -403,7 +414,7 @@
                                         <th scope="col">Effective</th>
                                         <th scope="col">Status</th>
                                         <th scope="col">Notes</th>
-                                        <th scope="col">Actions</th>
+                                        <th scope="col" class="b3c-table-wide__actions">Actions</th>
                                     </tr>
                                 </thead>
                                 <tbody>
@@ -415,11 +426,11 @@
                                             <td class="b3c-num">${w.effectiveOn().toString()}${w.expiresOn() != null ? " to " + w.expiresOn().toString() : ""}</td>
                                             <td>${w.active() ? "Active" : "Inactive"}</td>
                                             <td><span data-pii-blur="true">${w.notes() != null ? w.notes() : "—"}</span></td>
-                                            <td>
+                                            <td class="b3c-table-wide__actions">
                                                 @if (w.active())
                                                     <form method="post" action="/visitors/watchlist/${w.id()}/deactivate" class="vis-inline-form">
                                                         @template.layout.csrf()
-                                                        <button type="submit" class="app-button app-button--outlined">Deactivate</button>
+                                                        <button type="submit" class="app-button app-button--danger app-button--text">Deactivate</button>
                                                     </form>
                                                 @endif
                                             </td>

@@ -19,6 +19,8 @@ import org.hydrogen.domain.auth.DistrictOidcConfigRepository;
 import org.hydrogen.domain.auth.EmailOtpService;
 import org.hydrogen.domain.auth.OtpDelivery;
 import org.hydrogen.domain.auth.TotpService;
+import org.hydrogen.domain.substitute.SubstituteAccessService;
+import org.hydrogen.domain.substitute.SubstituteDayPassService;
 import org.hydrogen.web.setup.SetupTokenService;
 import org.hydrogen.web.tenancy.TrustedProxyMatcher;
 import org.slf4j.Logger;
@@ -35,6 +37,7 @@ import org.springframework.core.env.Profiles;
 import org.springframework.http.MediaType;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
+import org.springframework.security.config.annotation.web.configurers.AuthorizeHttpRequestsConfigurer;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.crypto.argon2.Argon2PasswordEncoder;
 import org.springframework.security.crypto.factory.PasswordEncoderFactories;
@@ -99,6 +102,10 @@ public class HydrogenSecurityConfig {
             OidcSignInHandler oidcHandler,
             TrustedProxyMatcher trustedProxies,
             Environment environment,
+            TenantPoolManager pools,
+            Clock hydrogenAuthClock,
+            ObjectProvider<SubstituteDayPassService> substitutePasses,
+            ObjectProvider<SubstituteAccessService> substituteAccess,
             @Value("${hydrogen.setup.enabled:false}") boolean setupEnabled) throws Exception {
         boolean conformance = environment.acceptsProfiles(Profiles.of("conformance"));
         http
@@ -129,7 +136,10 @@ public class HydrogenSecurityConfig {
                     if (conformance) {
                         a.requestMatchers("/_conformance/otp", "/_conformance/dev-sign-in").permitAll();
                     }
-                    a.anyRequest().authenticated();
+                    applySubstituteRules(a);
+                    // ROLE_USER, not just "authenticated": a substitute Day Pass is authenticated too, but holds
+                    // only ROLE_SUB_PASS, so every route above this line's exceptions answers 403 for a pass.
+                    a.anyRequest().hasAuthority("ROLE_USER");
                 })
                 .oauth2Login(o -> o
                         .loginPage("/sign-in")
@@ -151,7 +161,27 @@ public class HydrogenSecurityConfig {
                 .addFilterBefore(new PublicOriginFilter(trustedProxies), DisableEncodeUrlFilter.class)
                 .addFilterBefore(new CspNonceFilter(), HeaderWriterFilter.class)
                 .addFilterAfter(new AuthenticatedUserAttributeFilter(), AnonymousAuthenticationFilter.class);
+        SubstituteDayPassService passes = substitutePasses.getIfAvailable();
+        SubstituteAccessService accessService = substituteAccess.getIfAvailable();
+        if (passes != null && accessService != null) {
+            // Live Day Pass revocation / expiry, then the route guard for substitute-only accounts.
+            http.addFilterAfter(new SubPassValidationFilter(pools, passes), AuthenticatedUserAttributeFilter.class)
+                    .addFilterAfter(new SubstituteOnlyAccountFilter(pools, accessService, hydrogenAuthClock),
+                            SubPassValidationFilter.class);
+        }
         return http.build();
+    }
+
+    /**
+     * The substitute routes. {@code /sub} (code entry), {@code /sub/redeem} and {@code /sub/pass/**} are public (a Day
+     * Pass is proved there); the console, sign-out and Privacy Blur take a Day Pass ({@code ROLE_SUB_PASS}) or a
+     * signed-in user. Call before {@code anyRequest()}, which must require {@code ROLE_USER}.
+     */
+    public static void applySubstituteRules(
+            AuthorizeHttpRequestsConfigurer<HttpSecurity>.AuthorizationManagerRequestMatcherRegistry a) {
+        a.requestMatchers("/sub", "/sub/redeem", "/sub/pass/**").permitAll();
+        a.requestMatchers("/sub/console", "/sub/console/**", "/sub/sign-out", "/ui/privacy-blur")
+                .hasAnyAuthority(SubPassAuthentication.AUTHORITY, "ROLE_USER");
     }
 
     @Bean

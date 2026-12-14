@@ -105,6 +105,7 @@ public class ClinicOperationsController {
         model.addAttribute("pickupContacts", contacts);
         model.addAttribute("schools", visible);
         model.addAttribute("selectedSchoolId", schoolId);
+        model.addAttribute("canManageScreenings", desk.canManageScreenings());
         model.addAttribute("notice", notice);
         model.addAttribute("error", error);
         return "health/clinic";
@@ -229,6 +230,7 @@ public class ClinicOperationsController {
         model.addAttribute("dashboard", dashboard);
         model.addAttribute("schools", visible);
         model.addAttribute("selectedSchoolId", schoolId);
+        model.addAttribute("canManageScreenings", desk.canManageScreenings());
         model.addAttribute("notice", notice);
         model.addAttribute("error", error);
         return "health/medications";

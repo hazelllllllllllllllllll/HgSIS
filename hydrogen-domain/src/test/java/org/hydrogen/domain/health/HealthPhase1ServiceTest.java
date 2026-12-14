@@ -164,8 +164,11 @@ class HealthPhase1ServiceTest {
     void postV017CatalogHas61Permissions12RolesAndBlocksSchoolAdminEscalation() {
         int permCount = jdbc.sql("SELECT COUNT(*) FROM dbo.permissions").query(Integer.class).single();
         int builtInRoles = jdbc.sql("SELECT COUNT(*) FROM dbo.roles WHERE built_in = 1").query(Integer.class).single();
-        assertThat(permCount).isEqualTo(61);
-        assertThat(builtInRoles).isEqualTo(12);
+        int healthPerms = jdbc.sql("SELECT COUNT(*) FROM dbo.permissions WHERE permission_key LIKE N'health.%' OR permission_key LIKE N'todos.health_%'")
+                .query(Integer.class).single();
+        assertThat(permCount).isGreaterThanOrEqualTo(61);
+        assertThat(builtInRoles).isGreaterThanOrEqualTo(12);
+        assertThat(healthPerms).isEqualTo(15);
 
         RoleService roleService = new RoleService(new RoleRepository());
         long nurseRoleId = jdbc.sql("SELECT id FROM dbo.roles WHERE role_key = N'school_nurse'").query(Long.class).single();

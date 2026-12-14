@@ -8,10 +8,14 @@
         case "Pre-Enrollment" -> "/pre-enrollment";
         case "Attendance" -> "/attendance/clerk";
         case "Gradebook" -> "/gradebook";
+        case "Standards" -> "/district/standards";
+        case "Report Cards" -> "/report-cards";
         case "Scheduling" -> "/scheduling";
+        case "Transportation" -> "/transportation";
         case "Discipline" -> "/discipline";
         case "Special Ed" -> "/sped";
         case "Health" -> "/health";
+        case "Substitutes" -> "/substitutes";
         case "Outreach" -> "/outreach";
         case "Visitors" -> "/visitors";
         case "Data" -> "/data";

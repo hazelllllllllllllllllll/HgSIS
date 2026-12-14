@@ -30,10 +30,10 @@
             compact = true,
             actions = @`
                 @if (acc.canViewTier1())
-                    <a class="app-button app-button--outlined" href="/students/${student.id()}/health/action-plan.pdf" target="_blank">Action Plan PDF</a>
+                    <a class="app-button app-button--standard" href="/students/${student.id()}/health/action-plan.pdf" target="_blank">Action Plan PDF</a>
                 @endif
                 @if (acc.canViewTier2A())
-                    <a class="app-button app-button--outlined" href="/students/${student.id()}/health/compliance-notice">Compliance Notice</a>
+                    <a class="app-button app-button--standard" href="/students/${student.id()}/health/compliance-notice">Compliance Notice</a>
                     <form class="hlth-inline-form" method="post" action="/students/${student.id()}/health/send-notice">
                         @template.layout.csrf()
                         <button type="submit" class="app-button app-button--main">Send Family Notice</button>
@@ -58,7 +58,7 @@
             <section class="b3c-box" aria-labelledby="tier1-title">
                 <div class="b3c-box__head">
                     <h2 class="b3c-box__title" id="tier1-title">Life-safety health alerts</h2>
-                    <span class="hlth-tier-tag">Tier 1 · Classroom &amp; Bus Action Cards</span>
+                    <span class="b3c-box__meta">Tier 1 · classroom and bus action cards</span>
                 </div>
                 @if (chart.alerts().isEmpty())
                     <p class="b3c-box__empty">No active life-safety health alerts on file.</p>
@@ -78,10 +78,12 @@
                                     <span>${alert.appliesToHostSchools() ? "Shared with host campus" : "Home building only"}</span>
                                 </p>
                                 @if (acc.canManageTier1())
-                                    <form method="post" action="/students/${student.id()}/health/alerts/${alert.id()}/deactivate">
-                                        @template.layout.csrf()
-                                        <button type="submit" class="app-button">Deactivate alert</button>
-                                    </form>
+                                    <div class="hlth-alert-tile__foot">
+                                        <form method="post" action="/students/${student.id()}/health/alerts/${alert.id()}/deactivate">
+                                            @template.layout.csrf()
+                                            <button type="submit" class="app-button app-button--standard">Deactivate alert</button>
+                                        </form>
+                                    </div>
                                 @endif
                             </article>
                         @endfor
@@ -89,54 +91,59 @@
                 @endif
 
                 @if (acc.canManageTier1())
-                    <details style="margin-top: 14px;">
-                        <summary class="app-button app-button--outlined">Add life-safety alert</summary>
-                        <form class="hlth-form-grid" style="margin-top: 12px;" method="post" action="/students/${student.id()}/health/alerts">
-                            @template.layout.csrf()
-                            <div>
-                                <label for="al-cat">Category</label>
-                                <select id="al-cat" name="alertCategory" required>
-                                    <option value="severe_allergy">Severe Allergy</option>
-                                    <option value="asthma">Asthma</option>
-                                    <option value="diabetes">Diabetes</option>
-                                    <option value="seizure">Seizure</option>
-                                    <option value="cardiac">Cardiac</option>
-                                    <option value="bleeding_disorder">Bleeding Disorder</option>
-                                    <option value="mobility_safety">Mobility Safety</option>
-                                    <option value="other_safety">Other Safety</option>
-                                </select>
-                            </div>
-                            <div>
-                                <label for="al-sev">Severity</label>
-                                <select id="al-sev" name="severity" required>
-                                    <option value="life_threatening">Life-threatening</option>
-                                    <option value="high">High</option>
-                                    <option value="standard">Standard</option>
-                                </select>
-                            </div>
-                            <div>
-                                <label for="al-chip">Chip label (action-focused)</label>
-                                <input id="al-chip" type="text" name="chipLabel" placeholder="Severe Allergy · EpiPen" required maxlength="60">
-                            </div>
-                            <div>
-                                <label for="al-loc">Rescue medication location</label>
-                                <input id="al-loc" type="text" name="rescueMedLocation" placeholder="Clinic cabinet + student backpack" maxlength="200">
-                            </div>
-                            <div class="hlth-form-grid__full">
-                                <label for="al-summary">Staff action summary (never clinical diagnoses)</label>
-                                <textarea id="al-summary" name="actionSummary" rows="2" required maxlength="1000"></textarea>
-                            </div>
-                            <div>
-                                <label><input type="checkbox" name="appliesToHostSchools" value="true" checked> Share alert with cross-campus host schools</label>
-                            </div>
-                            <div>
-                                <label for="al-review">Annual review due</label>
-                                <input id="al-review" type="date" name="reviewDueOn">
-                            </div>
-                            <div class="hlth-form-grid__full">
-                                <button type="submit" class="app-button app-button--main">Save life-safety alert</button>
-                            </div>
-                        </form>
+                    <details class="hlth-disclosure">
+                        <summary class="app-button app-button--standard">Add life-safety alert</summary>
+                        <div class="hlth-disclosure__panel">
+                            <form class="hlth-form-grid" method="post" action="/students/${student.id()}/health/alerts">
+                                @template.layout.csrf()
+                                <div class="app-field">
+                                    <label class="app-field__label" for="al-cat">Category</label>
+                                    <select class="app-field__select" id="al-cat" name="alertCategory" required>
+                                        <option value="severe_allergy">Severe Allergy</option>
+                                        <option value="asthma">Asthma</option>
+                                        <option value="diabetes">Diabetes</option>
+                                        <option value="seizure">Seizure</option>
+                                        <option value="cardiac">Cardiac</option>
+                                        <option value="bleeding_disorder">Bleeding Disorder</option>
+                                        <option value="mobility_safety">Mobility Safety</option>
+                                        <option value="other_safety">Other Safety</option>
+                                    </select>
+                                </div>
+                                <div class="app-field">
+                                    <label class="app-field__label" for="al-sev">Severity</label>
+                                    <select class="app-field__select" id="al-sev" name="severity" required>
+                                        <option value="life_threatening">Life-threatening</option>
+                                        <option value="high">High</option>
+                                        <option value="standard">Standard</option>
+                                    </select>
+                                </div>
+                                <div class="app-field">
+                                    <label class="app-field__label" for="al-chip">Chip label (action-focused)</label>
+                                    <input class="app-field__input" id="al-chip" type="text" name="chipLabel" placeholder="Severe Allergy · EpiPen" required maxlength="60">
+                                </div>
+                                <div class="app-field">
+                                    <label class="app-field__label" for="al-loc">Rescue medication location</label>
+                                    <input class="app-field__input" id="al-loc" type="text" name="rescueMedLocation" placeholder="Clinic cabinet + student backpack" maxlength="200">
+                                </div>
+                                <div class="app-field hlth-form-grid__full">
+                                    <label class="app-field__label" for="al-summary">Staff action summary (never clinical diagnoses)</label>
+                                    <textarea class="app-field__input app-field__input--multiline" id="al-summary" name="actionSummary" rows="2" required maxlength="1000"></textarea>
+                                </div>
+                                <div class="hlth-check-group">
+                                    <label class="app-check" for="al-host">
+                                        <input class="app-check__input" id="al-host" type="checkbox" name="appliesToHostSchools" value="true" checked>
+                                        <span>Share alert with cross-campus host schools</span>
+                                    </label>
+                                </div>
+                                <div class="app-field">
+                                    <label class="app-field__label" for="al-review">Annual review due</label>
+                                    <input class="app-field__input b3c-num" id="al-review" type="date" name="reviewDueOn">
+                                </div>
+                                <div class="hlth-form-actions">
+                                    <button type="submit" class="app-button app-button--main">Save life-safety alert</button>
+                                </div>
+                            </form>
+                        </div>
                     </details>
                 @endif
             </section>
@@ -147,45 +154,45 @@
                 <section class="b3c-box" aria-labelledby="tier2a-title">
                     <div class="b3c-box__head">
                         <h2 class="b3c-box__title" id="tier2a-title">MCIR immunization compliance &amp; screenings</h2>
-                        <span class="hlth-tier-tag">Tier 2A · Compliance &amp; Screenings</span>
+                        <span class="b3c-box__meta">Tier 2A · compliance and screenings</span>
                     </div>
 
                     @if (mcir != null)
-                        <dl class="hlth-kpi-grid" style="margin-bottom: 14px;">
-                            <div class="hlth-kpi ${"complete".equals(mcir.effectiveStatus()) ? "hlth-kpi--ok" : ("waiver".equals(mcir.effectiveStatus()) ? "hlth-kpi--teal" : ("provisional".equals(mcir.effectiveStatus()) ? "hlth-kpi--warn" : "hlth-kpi--danger"))}">
-                                <dt>MCIR Status</dt>
+                        <dl class="b3c-figures b3c-figures--spaced" aria-label="Student MCIR summary">
+                            <div class="${"complete".equals(mcir.effectiveStatus()) ? "hlth-fig--ok" : ("waiver".equals(mcir.effectiveStatus()) ? "" : ("provisional".equals(mcir.effectiveStatus()) ? "hlth-fig--warn" : "hlth-fig--danger"))}">
+                                <dt>MCIR status</dt>
                                 <dd>${mcir.effectiveStatus()}</dd>
-                                <p class="hlth-kpi__sub">Source: ${"mcir_import".equals(mcir.statusSource()) ? "MCIR import" : "Local rules"}</p>
+                                <dd class="hlth-fig__sub">Source: ${"mcir_import".equals(mcir.statusSource()) ? "MCIR import" : "Local rules"}</dd>
                             </div>
-                            <div class="hlth-kpi">
+                            <div>
                                 <dt>Cohort</dt>
                                 <dd>${mcir.reportableCohort()}</dd>
-                                <p class="hlth-kpi__sub">Grade ${mcir.gradeLevel()}</p>
+                                <dd class="hlth-fig__sub">Grade ${mcir.gradeLevel()}</dd>
                             </div>
-                            <div class="hlth-kpi hlth-kpi--teal">
-                                <dt>Recorded Doses</dt>
+                            <div>
+                                <dt>Recorded doses</dt>
                                 <dd class="b3c-num">${chart.doses().size()}</dd>
-                                <p class="hlth-kpi__sub">${chart.waivers().size()} waiver(s)</p>
+                                <dd class="hlth-fig__sub">${chart.waivers().size()} waiver(s)</dd>
                             </div>
-                            <div class="hlth-kpi ${mcir.missingVaccines().isEmpty() ? "hlth-kpi--ok" : "hlth-kpi--warn"}">
-                                <dt>Missing Vaccines</dt>
+                            <div class="${mcir.missingVaccines().isEmpty() ? "hlth-fig--ok" : "hlth-fig--warn"}">
+                                <dt>Missing vaccines</dt>
                                 <dd class="b3c-num">${mcir.missingVaccines().size()}</dd>
-                                <p class="hlth-kpi__sub">${mcir.missingVaccines().isEmpty() ? "Up to date" : String.join(", ", mcir.missingVaccines())}</p>
+                                <dd class="hlth-fig__sub">${mcir.missingVaccines().isEmpty() ? "Up to date" : String.join(", ", mcir.missingVaccines())}</dd>
                             </div>
                         </dl>
                     @endif
 
-                    <h3>Immunization doses (${chart.doses().size()})</h3>
+                    <h3 class="hlth-subhead hlth-subhead--first">Immunization doses (${chart.doses().size()})</h3>
                     @if (chart.doses().isEmpty())
                         <p class="b3c-quiet">No immunization doses recorded yet.</p>
                     @else
                         <div class="b3c-box__scroll">
-                            <table class="b3c-table-wide">
+                            <table class="b3c-table-wide hlth-stack">
                                 <thead>
                                     <tr>
-                                        <th scope="col">Vaccine Group</th>
+                                        <th scope="col">Vaccine group</th>
                                         <th scope="col">CVX</th>
-                                        <th scope="col">Date Administered</th>
+                                        <th scope="col">Date administered</th>
                                         <th scope="col">Source</th>
                                         <th scope="col">Provider</th>
                                     </tr>
@@ -193,11 +200,11 @@
                                 <tbody>
                                     @for (var d : chart.doses())
                                         <tr>
-                                            <td><strong>${d.vaccineGroup()}</strong></td>
-                                            <td class="b3c-num">${d.cvxCode()}</td>
-                                            <td class="b3c-num">${d.administeredOn().toString()}</td>
-                                            <td>${d.source()}</td>
-                                            <td>${d.providerName() != null ? d.providerName() : "—"}</td>
+                                            <td data-label="Vaccine group"><strong>${d.vaccineGroup()}</strong></td>
+                                            <td class="b3c-num" data-label="CVX">${d.cvxCode()}</td>
+                                            <td class="b3c-num" data-label="Date administered">${d.administeredOn().toString()}</td>
+                                            <td data-label="Source">${d.source()}</td>
+                                            <td data-label="Provider">${d.providerName() != null ? d.providerName() : "—"}</td>
                                         </tr>
                                     @endfor
                                 </tbody>
@@ -205,105 +212,118 @@
                         </div>
                     @endif
 
-                    <details style="margin-top: 10px;">
-                        <summary class="app-button app-button--outlined">Record immunization dose</summary>
-                        <form class="hlth-form-grid" style="margin-top: 10px;" method="post" action="/students/${student.id()}/health/doses">
-                            @template.layout.csrf()
-                            <div>
-                                <label for="dose-group">Vaccine group</label>
-                                <select id="dose-group" name="vaccineGroup" required>
-                                    <option value="DTAP_TDAP">DTaP / Tdap</option>
-                                    <option value="POLIO">Polio</option>
-                                    <option value="MMR">MMR</option>
-                                    <option value="HEPB">Hep B</option>
-                                    <option value="VARICELLA">Varicella</option>
-                                    <option value="MCV4">MCV4</option>
-                                </select>
-                            </div>
-                            <div>
-                                <label for="dose-cvx">CVX code</label>
-                                <input id="dose-cvx" type="text" name="cvxCode" value="20" required maxlength="16">
-                            </div>
-                            <div>
-                                <label for="dose-date">Date administered</label>
-                                <input id="dose-date" type="date" name="administeredOn" required>
-                            </div>
-                            <div>
-                                <label for="dose-provider">Provider</label>
-                                <input id="dose-provider" type="text" name="providerName" placeholder="Clinic or pediatrician">
-                            </div>
-                            <div class="hlth-form-grid__full">
-                                <button type="submit" class="app-button app-button--main">Save dose</button>
-                            </div>
-                        </form>
+                    <details class="hlth-disclosure">
+                        <summary class="app-button app-button--standard">Record immunization dose</summary>
+                        <div class="hlth-disclosure__panel">
+                            <form class="hlth-form-grid" method="post" action="/students/${student.id()}/health/doses">
+                                @template.layout.csrf()
+                                <div class="app-field">
+                                    <label class="app-field__label" for="dose-group">Vaccine group</label>
+                                    <select class="app-field__select" id="dose-group" name="vaccineGroup" required>
+                                        <option value="DTAP_TDAP">DTaP / Tdap</option>
+                                        <option value="POLIO">Polio</option>
+                                        <option value="MMR">MMR</option>
+                                        <option value="HEPB">Hep B</option>
+                                        <option value="VARICELLA">Varicella</option>
+                                        <option value="MCV4">MCV4</option>
+                                    </select>
+                                </div>
+                                <div class="app-field">
+                                    <label class="app-field__label" for="dose-cvx">CVX code</label>
+                                    <input class="app-field__input b3c-num" id="dose-cvx" type="text" name="cvxCode" value="20" required maxlength="16">
+                                </div>
+                                <div class="app-field">
+                                    <label class="app-field__label" for="dose-date">Date administered</label>
+                                    <input class="app-field__input b3c-num" id="dose-date" type="date" name="administeredOn" required>
+                                </div>
+                                <div class="app-field">
+                                    <label class="app-field__label" for="dose-provider">Provider</label>
+                                    <input class="app-field__input" id="dose-provider" type="text" name="providerName" placeholder="Clinic or pediatrician">
+                                </div>
+                                <div class="hlth-form-actions">
+                                    <button type="submit" class="app-button app-button--main">Save dose</button>
+                                </div>
+                            </form>
+                        </div>
                     </details>
 
-                    <h3 style="margin-top: 18px;">Waivers (${chart.waivers().size()})</h3>
+                    <h3 class="hlth-subhead">Waivers (${chart.waivers().size()})</h3>
                     @if (chart.waivers().isEmpty())
                         <p class="b3c-quiet">No immunization waivers recorded.</p>
                     @else
-                        <ul>
+                        <ul class="hlth-flat-list">
                             @for (var w : chart.waivers())
                                 <li>
-                                    <strong>${w.waiverType()}</strong> (${String.join(", ", w.exemptedGroups())}) —
-                                    effective ${w.effectiveOn().toString()}
-                                    @if (w.lhdCertified())
-                                        · <span class="b3c-chip hlth-chip--waiver">LHD certified (${w.lhdJurisdictionCode()})</span>
-                                    @else
-                                        · <span class="b3c-chip b3c-chip--warn">Uncertified</span>
-                                    @endif
+                                    <span>
+                                        <strong>${w.waiverType()}</strong> (${String.join(", ", w.exemptedGroups())}) · effective <span class="b3c-num">${w.effectiveOn().toString()}</span>
+                                    </span>
+                                    <span>
+                                        @if (w.lhdCertified())
+                                            <span class="b3c-chip b3c-chip--info">LHD certified (${w.lhdJurisdictionCode()})</span>
+                                        @else
+                                            <span class="b3c-chip b3c-chip--warn">Uncertified</span>
+                                        @endif
+                                    </span>
                                 </li>
                             @endfor
                         </ul>
                     @endif
 
-                    <details style="margin-top: 10px;">
-                        <summary class="app-button app-button--outlined">Record immunization waiver</summary>
-                        <form class="hlth-form-grid" style="margin-top: 10px;" method="post" action="/students/${student.id()}/health/waivers">
-                            @template.layout.csrf()
-                            <div>
-                                <label for="w-type">Waiver type</label>
-                                <select id="w-type" name="waiverType" required>
-                                    <option value="medical">Medical (Physician-signed)</option>
-                                    <option value="nonmedical_religious">Religious (LHD certified · Rule R 325.176)</option>
-                                    <option value="nonmedical_philosophical">Other / Philosophical (LHD certified)</option>
-                                </select>
-                            </div>
-                            <div>
-                                <label for="w-groups">Exempted groups</label>
-                                <input id="w-groups" type="text" name="exemptedGroups" value="ALL">
-                            </div>
-                            <div>
-                                <label for="w-eff">Effective date</label>
-                                <input id="w-eff" type="date" name="effectiveOn" required>
-                            </div>
-                            <div>
-                                <label for="w-lhd-code">LHD jurisdiction code</label>
-                                <input id="w-lhd-code" type="text" name="lhdJurisdictionCode" placeholder="MI-82 (Wayne)">
-                            </div>
-                            <div>
-                                <label for="w-lhd-date">LHD certification date</label>
-                                <input id="w-lhd-date" type="date" name="lhdCertifiedOn">
-                            </div>
-                            <div>
-                                <label><input type="checkbox" name="lhdCertified" value="true"> Local Health Dept certified</label>
-                            </div>
-                            <div class="hlth-form-grid__full">
-                                <button type="submit" class="app-button app-button--main">Save waiver</button>
-                            </div>
-                        </form>
+                    <details class="hlth-disclosure">
+                        <summary class="app-button app-button--standard">Record immunization waiver</summary>
+                        <div class="hlth-disclosure__panel">
+                            <form class="hlth-form-grid" method="post" action="/students/${student.id()}/health/waivers">
+                                @template.layout.csrf()
+                                <div class="app-field">
+                                    <label class="app-field__label" for="w-type">Waiver type</label>
+                                    <select class="app-field__select" id="w-type" name="waiverType" required>
+                                        <option value="medical">Medical (Physician-signed)</option>
+                                        <option value="nonmedical_religious">Religious (LHD certified · Rule R 325.176)</option>
+                                        <option value="nonmedical_philosophical">Other / Philosophical (LHD certified)</option>
+                                    </select>
+                                </div>
+                                <div class="app-field">
+                                    <label class="app-field__label" for="w-groups">Exempted groups</label>
+                                    <input class="app-field__input" id="w-groups" type="text" name="exemptedGroups" value="ALL">
+                                </div>
+                                <div class="app-field">
+                                    <label class="app-field__label" for="w-eff">Effective date</label>
+                                    <input class="app-field__input b3c-num" id="w-eff" type="date" name="effectiveOn" required>
+                                </div>
+                                <div class="app-field">
+                                    <label class="app-field__label" for="w-lhd-code">LHD jurisdiction code</label>
+                                    <input class="app-field__input" id="w-lhd-code" type="text" name="lhdJurisdictionCode" placeholder="MI-82 (Wayne)">
+                                </div>
+                                <div class="app-field">
+                                    <label class="app-field__label" for="w-lhd-date">LHD certification date</label>
+                                    <input class="app-field__input b3c-num" id="w-lhd-date" type="date" name="lhdCertifiedOn">
+                                </div>
+                                <div class="hlth-check-group">
+                                    <label class="app-check" for="w-lhd-cert">
+                                        <input class="app-check__input" id="w-lhd-cert" type="checkbox" name="lhdCertified" value="true">
+                                        <span>Local Health Dept certified</span>
+                                    </label>
+                                </div>
+                                <div class="hlth-form-actions">
+                                    <button type="submit" class="app-button app-button--main">Save waiver</button>
+                                </div>
+                            </form>
+                        </div>
                     </details>
 
-                    <h3 style="margin-top: 18px;">Screenings (${chart.screenings().size()})</h3>
+                    <h3 class="hlth-subhead">Screenings (${chart.screenings().size()})</h3>
                     @if (chart.screenings().isEmpty())
                         <p class="b3c-quiet">No screenings recorded for this school year.</p>
                     @else
-                        <ul>
+                        <ul class="hlth-flat-list">
                             @for (var sc : chart.screenings())
                                 <li>
-                                    <strong>${sc.screeningType()}</strong>: ${sc.result()}
-                                    @if (sc.screenedOn() != null) (${sc.screenedOn().toString()})@endif
-                                    @if (sc.kohaTreatmentClass() != null) · KOHA ${sc.kohaTreatmentClass()}@endif
+                                    <span>
+                                        <strong>${sc.screeningType()}</strong>
+                                        @if (sc.screenedOn() != null) · <span class="b3c-num">${sc.screenedOn().toString()}</span>@endif
+                                        @if (sc.kohaTreatmentClass() != null) · KOHA ${sc.kohaTreatmentClass()}@endif
+                                    </span>
+                                    <span class="b3c-chip ${"pass".equals(sc.result()) ? "b3c-chip--ok" : ("waived".equals(sc.result()) ? "b3c-chip--info" : ("fail".equals(sc.result()) ? "b3c-chip--alert" : "b3c-chip--warn"))}">${sc.result()}</span>
                                 </li>
                             @endfor
                         </ul>
@@ -316,12 +336,18 @@
                 <section class="b3c-box" aria-labelledby="tier3-title">
                     <div class="b3c-box__head">
                         <h2 class="b3c-box__title" id="tier3-title">Nurse clinical notes</h2>
-                        <span class="hlth-tier-tag hlth-tier-tag--tier3">Tier 3 · AES-256-GCM Encrypted · Nurse Only</span>
+                        <span class="b3c-box__meta">Tier 3 · nurse only</span>
+                    </div>
+                    <div class="hlth-banner hlth-banner--teal hlth-banner--spaced" role="note">
+                        <div>
+                            <p class="hlth-banner__title">Confidential nurse clinical notes</p>
+                            <p class="hlth-banner__text">AES-256-GCM encrypted at rest · every view is logged · nurse only, never indexed or visible to other roles</p>
+                        </div>
                     </div>
                     @if (chart.clinicalNotes().isEmpty())
                         <p class="b3c-box__empty">No encrypted clinical notes recorded for this student.</p>
                     @else
-                        <div style="display: flex; flex-direction: column; gap: 10px; margin-bottom: 14px;">
+                        <div class="hlth-note-list">
                             @for (var note : chart.clinicalNotes())
                                 <article class="hlth-note-card">
                                     <div class="hlth-note-card__head">
@@ -336,25 +362,25 @@
 
                     <form class="hlth-form-grid" method="post" action="/students/${student.id()}/health/clinical-notes">
                         @template.layout.csrf()
-                        <div>
-                            <label for="cn-type">Note type</label>
-                            <select id="cn-type" name="noteType" required>
+                        <div class="app-field">
+                            <label class="app-field__label" for="cn-type">Note type</label>
+                            <select class="app-field__select" id="cn-type" name="noteType" required>
                                 <option value="nurse_assessment">Nurse Assessment</option>
                                 <option value="physician_order_note">Physician Order Note</option>
                                 <option value="care_conference">Care Conference</option>
                                 <option value="sensitive_health">Sensitive Clinic Note</option>
                             </select>
                         </div>
-                        <div>
-                            <label for="cn-title">Title</label>
-                            <input id="cn-title" type="text" name="title" required maxlength="200">
+                        <div class="app-field">
+                            <label class="app-field__label" for="cn-title">Title</label>
+                            <input class="app-field__input" id="cn-title" type="text" name="title" required maxlength="200">
                         </div>
-                        <div class="hlth-form-grid__full">
-                            <label for="cn-body">Encrypted note body (never indexed or visible to AI)</label>
-                            <textarea id="cn-body" name="body" rows="3" required></textarea>
+                        <div class="app-field hlth-form-grid__full">
+                            <label class="app-field__label" for="cn-body">Encrypted note body (never indexed or visible to AI)</label>
+                            <textarea class="app-field__input app-field__input--multiline" id="cn-body" name="body" rows="3" required></textarea>
                         </div>
-                        <div class="hlth-form-grid__full">
-                            <button type="submit" class="app-button app-button--main">Encrypt &amp; save clinical note</button>
+                        <div class="hlth-form-actions">
+                            <button type="submit" class="app-button app-button--main">Encrypt and save clinical note</button>
                         </div>
                     </form>
                 </section>

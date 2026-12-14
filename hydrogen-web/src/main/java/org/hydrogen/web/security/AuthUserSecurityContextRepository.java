@@ -29,6 +29,8 @@ import org.springframework.session.FindByIndexNameSessionRepository;
 public final class AuthUserSecurityContextRepository implements SecurityContextRepository {
 
     public static final String AUTH_USER_ATTRIBUTE = "hydrogen.auth.user";
+    /** The redeemed substitute Day Pass ({@link SubPassSession}); never present together with a signed-in user. */
+    public static final String SUB_PASS_ATTRIBUTE = "hydrogen.sub.pass";
     public static final Duration DEFAULT_MAX_LIFETIME = Duration.ofHours(12);
 
     private final SecurityContextHolderStrategy holder = SecurityContextHolder.getContextHolderStrategy();
@@ -58,7 +60,12 @@ public final class AuthUserSecurityContextRepository implements SecurityContextR
     public DeferredSecurityContext loadDeferredContext(HttpServletRequest request) {
         Supplier<SecurityContext> supplier = () -> {
             SecurityContext context = holder.createEmptyContext();
-            currentUser(request, clock, maxLifetime).ifPresent(user -> context.setAuthentication(new HydrogenAuthentication(user)));
+            Optional<AuthUser> user = currentUser(request, clock, maxLifetime);
+            if (user.isPresent()) {
+                context.setAuthentication(new HydrogenAuthentication(user.get()));
+            } else {
+                currentSubPass(request, clock).ifPresent(pass -> context.setAuthentication(new SubPassAuthentication(pass)));
+            }
             return context;
         };
         return new DeferredSecurityContext() {
@@ -85,10 +92,15 @@ public final class AuthUserSecurityContextRepository implements SecurityContextR
             HttpSession session = request.getSession(true);
             session.setAttribute(AUTH_USER_ATTRIBUTE, authentication.user());
             session.setAttribute(FindByIndexNameSessionRepository.PRINCIPAL_NAME_INDEX_NAME, authentication.getName());
+        } else if (context.getAuthentication() instanceof SubPassAuthentication pass) {
+            HttpSession session = request.getSession(true);
+            session.setAttribute(SUB_PASS_ATTRIBUTE, pass.session());
+            session.setAttribute(FindByIndexNameSessionRepository.PRINCIPAL_NAME_INDEX_NAME, pass.getName());
         } else if (context.getAuthentication() == null) {
             HttpSession session = request.getSession(false);
             if (session != null) {
                 session.removeAttribute(AUTH_USER_ATTRIBUTE);
+                session.removeAttribute(SUB_PASS_ATTRIBUTE);
                 session.removeAttribute(FindByIndexNameSessionRepository.PRINCIPAL_NAME_INDEX_NAME);
             }
         }
@@ -96,7 +108,7 @@ public final class AuthUserSecurityContextRepository implements SecurityContextR
 
     @Override
     public boolean containsContext(HttpServletRequest request) {
-        return currentUser(request, clock, maxLifetime).isPresent();
+        return currentUser(request, clock, maxLifetime).isPresent() || currentSubPass(request, clock).isPresent();
     }
 
     static Optional<AuthUser> currentUser(HttpServletRequest request) {
@@ -118,5 +130,26 @@ public final class AuthUserSecurityContextRepository implements SecurityContextR
             return Optional.empty();
         }
         return Optional.of(user);
+    }
+
+    /**
+     * The redeemed Day Pass of this session, honoured only on its own district's hosts and until the pass's own
+     * {@code expiresAt}. An expired one ends the session. (Live revocation is {@link SubPassValidationFilter}'s job.)
+     */
+    static Optional<SubPassSession> currentSubPass(HttpServletRequest request, Clock clock) {
+        HttpSession session = request.getSession(false);
+        Optional<TenantDescriptor> tenant = TenantContext.current();
+        if (session == null || tenant.isEmpty()) {
+            return Optional.empty();
+        }
+        if (!(session.getAttribute(SUB_PASS_ATTRIBUTE) instanceof SubPassSession pass)
+                || !pass.districtSlug().equals(tenant.get().slug())) {
+            return Optional.empty();
+        }
+        if (!clock.instant().isBefore(pass.expiresAt())) {
+            session.invalidate();
+            return Optional.empty();
+        }
+        return Optional.of(pass);
     }
 }

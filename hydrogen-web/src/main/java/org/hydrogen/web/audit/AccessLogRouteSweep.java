@@ -26,8 +26,18 @@ import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandl
 public final class AccessLogRouteSweep {
 
     /** Path prefixes whose routes serve student data. */
-    public static final List<String> PROTECTED_PREFIXES =
-            List.of("/students", "/attendance", "/gradebook", "/special-ed", "/api/v1");
+    public static final List<String> PROTECTED_PREFIXES = List.of(
+            "/students",
+            "/attendance",
+            "/gradebook",
+            "/special-ed",
+            "/api/v1",
+            "/standards",
+            "/report-cards",
+            "/transportation",
+            "/dismissal",
+            "/substitutes",
+            "/sub");
 
     private AccessLogRouteSweep() {}
 

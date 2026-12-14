@@ -83,7 +83,9 @@ final class DevSeedRunner implements AutoCloseable {
                             new SeedUser("host.teacher@a.test", "Alex HostTeacher", "teacher", "Lakeview Career Center"),
                             // Added with the M3 to M5 demo data. Keep it last so the earlier users' ids never move.
                             new SeedUser("sped@a.test", "Casey SpEdDirector", "sped_director", null),
-                            new SeedUser("nurse.a@a.test", "Nadia Nurse", "school_nurse", null)),
+                            new SeedUser("nurse.a@a.test", "Nadia Nurse", "school_nurse", null),
+                            new SeedUser("transport@a.test", "Sam TransportCoord", "transportation_coordinator", null),
+                            new SeedUser("driver@a.test", "Pat BusDriver", "bus_driver", null)),
                     List.of(
                             new SeedStudent("A-1001", "9940281741", "Maya", "Hernandez", "11",
                                     LocalDate.of(2010, 3, 14), "Alder Ridge High School"),
@@ -1286,6 +1288,79 @@ final class DevSeedRunner implements AutoCloseable {
                             CROSS JOIN dbo.users u
                             WHERE sc.name = N'Alder Ridge High School' AND u.email = N'clerk.a@a.test'
                         """).update();
+        // Wave 5 demo: Bus Route R-14 + stop + driver + rider assignment + today's substitute coverage.
+        db.sql("""
+                        IF NOT EXISTS (SELECT 1 FROM dbo.transport_routes WHERE route_code = N'R-14' AND leg_type = N'am')
+                            INSERT INTO dbo.transport_routes (
+                                school_year_id, school_id, route_code, route_name, bus_number,
+                                leg_type, vehicle_category, capacity, driver_user_id, driver_display_name, active
+                            )
+                            SELECT sy.id, sc.id, N'R-14', N'Cedar Creek North Run', N'14',
+                                   N'am', N'regular_vocational', 48, u.id, u.display_name, 1
+                            FROM dbo.school_years sy
+                            CROSS JOIN dbo.schools sc
+                            CROSS JOIN dbo.users u
+                            WHERE sy.is_current = 1 AND sc.name = N'Cedar Creek Elementary' AND u.email = N'driver@a.test'
+                        """).update();
+        db.sql("""
+                        IF NOT EXISTS (
+                            SELECT 1 FROM dbo.transport_stops s
+                            JOIN dbo.transport_routes r ON r.id = s.route_id
+                            WHERE r.route_code = N'R-14' AND s.stop_code = N'S-1'
+                        )
+                            INSERT INTO dbo.transport_stops (route_id, stop_code, stop_sequence, description, street_address, scheduled_time, active)
+                            SELECT r.id, N'S-1', 1, N'Oak Ave & 4th St', N'402 Oak Ave', '07:42:00', 1
+                            FROM dbo.transport_routes r
+                            WHERE r.route_code = N'R-14' AND r.leg_type = N'am'
+                        """).update();
+        db.sql("""
+                        IF NOT EXISTS (
+                            SELECT 1 FROM dbo.transport_route_staff rs
+                            JOIN dbo.transport_routes r ON r.id = rs.route_id
+                            JOIN dbo.users u ON u.id = rs.user_id
+                            WHERE r.route_code = N'R-14' AND u.email = N'driver@a.test'
+                        )
+                            INSERT INTO dbo.transport_route_staff (route_id, user_id, staff_role, starts_on, active)
+                            SELECT r.id, u.id, N'driver', ?, 1
+                            FROM dbo.transport_routes r
+                            CROSS JOIN dbo.users u
+                            WHERE r.route_code = N'R-14' AND r.leg_type = N'am' AND u.email = N'driver@a.test'
+                        """).param(YEAR_START).update();
+        db.sql("""
+                        IF NOT EXISTS (
+                            SELECT 1 FROM dbo.student_transport_assignments a
+                            JOIN dbo.students st ON st.id = a.student_id
+                            JOIN dbo.transport_routes r ON r.id = a.route_id
+                            WHERE st.sis_id = N'A-1003' AND r.route_code = N'R-14'
+                        )
+                            INSERT INTO dbo.student_transport_assignments (
+                                student_id, school_year_id, leg_type, route_id, stop_id, days_mask, effective_from, source, active
+                            )
+                            SELECT st.id, sy.id, N'am', r.id, s.id, 31, ?, N'manual', 1
+                            FROM dbo.students st
+                            CROSS JOIN dbo.school_years sy
+                            JOIN dbo.transport_routes r ON r.school_year_id = sy.id AND r.route_code = N'R-14' AND r.leg_type = N'am'
+                            LEFT JOIN dbo.transport_stops s ON s.route_id = r.id AND s.stop_code = N'S-1'
+                            WHERE st.sis_id = N'A-1003' AND sy.is_current = 1
+                        """).param(YEAR_START).update();
+        db.sql("""
+                        IF NOT EXISTS (SELECT 1 FROM dbo.substitute_assignments WHERE external_job_id = N'DEMO-SUB-001')
+                            INSERT INTO dbo.substitute_assignments (
+                                school_id, school_year_id, absent_teacher_user_id, coverage_tier, coverage_span,
+                                substitute_first_name, substitute_last_name, starts_on, ends_on,
+                                external_vendor, external_job_id, status, desk_notes, created_by_user_id
+                            )
+                            SELECT sc.id, sy.id, t.id, N'day_pass', N'full_day',
+                                   N'Jordan', N'Ellis', ?, ?,
+                                   N'district_pool', N'DEMO-SUB-001', N'active',
+                                   N'Full-day guest teacher coverage; lesson binder on front desk.', c.id
+                            FROM dbo.schools sc
+                            CROSS JOIN dbo.school_years sy
+                            CROSS JOIN dbo.users t
+                            CROSS JOIN dbo.users c
+                            WHERE sc.name = N'Alder Ridge High School' AND sy.is_current = 1
+                              AND t.email = N'teacher.a@a.test' AND c.email = N'clerk.a@a.test'
+                        """).params(LocalDate.now(DISTRICT_ZONE), LocalDate.now(DISTRICT_ZONE)).update();
     }
 
     /**

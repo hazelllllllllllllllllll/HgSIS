@@ -278,6 +278,8 @@ public class SchoolHealthController {
         model.addAttribute("schools", visibleSchools);
         model.addAttribute("selectedSchoolId", schoolId);
         model.addAttribute("selectedType", type == null ? "" : type);
+        model.addAttribute("canViewClinicOps", desk.canViewClinicOps());
+        model.addAttribute("canManageScreenings", desk.canManageScreenings());
         model.addAttribute("notice", notice);
         model.addAttribute("error", error);
         return "health/screenings";

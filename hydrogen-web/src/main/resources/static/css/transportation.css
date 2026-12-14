@@ -1,0 +1,289 @@
+/* Flat l24-ui styling for Transportation & Daily Dismissal: calm grey canvas (--ui-page-alt), crisp white .b3c-box
+   panels, full-color flat .b3c-figures KPI tiles and banners. Zero side strips, zero rounded corners, zero shadows,
+   zero inline styles. Teal (#007278) is reserved strictly for Tier-3 encrypted McKinney-Vento & Foster Care views. */
+
+.trn-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.trn-page > .b3c-box,
+.trn-page > .b3c-filter,
+.trn-page > .b3c-figures {
+  margin-bottom: 0;
+}
+
+/* ---- KPI tile semantic modifiers (reuses .b3c-figures from b3c.css) ---- */
+.b3c-figures > .trn-fig--ok     { background: var(--ui-green); }
+.b3c-figures > .trn-fig--warn   { background: var(--ui-deep-orange); }
+.b3c-figures > .trn-fig--danger { background: var(--ui-red); }
+.b3c-figures .trn-fig__sub {
+  margin: var(--space-1) 0 0;
+  font-size: var(--type-small);
+  font-weight: var(--type-regular);
+  line-height: 1.3;
+  color: var(--ui-on-color);
+}
+.b3c-figures--spaced {
+  margin-bottom: var(--space-3);
+}
+
+/* ---- Filter bar field sizing inside native .b3c-filter ---- */
+.b3c-filter .trn-filter-field {
+  flex: 0 1 14rem;
+  min-width: 10rem;
+}
+
+/* ---- Full-color flat banners ---- */
+.trn-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+  padding: 14px 18px;
+  background: var(--accent);
+  color: var(--ui-on-color);
+}
+.trn-banner--ok     { background: var(--ui-green); }
+.trn-banner--warn   { background: var(--ui-deep-orange); }
+.trn-banner--danger { background: var(--ui-red); }
+.trn-banner--teal   { background: #007278; } /* Tier-3 McKinney-Vento & Foster Care ONLY */
+.trn-banner--spaced { margin-bottom: var(--space-3); }
+.trn-banner__title {
+  margin: 0;
+  font-size: var(--type-body);
+  font-weight: var(--type-semibold);
+  color: var(--ui-on-color);
+}
+.trn-banner__text {
+  margin: 2px 0 0;
+  font-size: var(--type-small);
+  color: var(--ui-on-color);
+}
+
+/* ---- Stacked form grids ---- */
+.trn-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+  align-items: start;
+}
+.trn-form-grid__full {
+  grid-column: 1 / -1;
+}
+.trn-form-grid > .app-field,
+.trn-form-grid > .app-check {
+  margin-top: 0;
+}
+.trn-form-actions {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  padding-top: var(--space-1);
+}
+.trn-check-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-4);
+  align-items: center;
+}
+.trn-check-group > .app-check {
+  margin-top: 0;
+}
+.trn-inline-form {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+  margin: 0;
+}
+.trn-export-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+  margin-bottom: var(--space-3);
+}
+
+/* ---- Clean flat disclosures ---- */
+.trn-disclosure {
+  margin-top: var(--space-3);
+}
+.trn-disclosure > summary {
+  list-style: none;
+  cursor: pointer;
+}
+.trn-disclosure > summary::-webkit-details-marker {
+  display: none;
+}
+.trn-disclosure__panel {
+  margin-top: var(--space-3);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--ui-line);
+}
+
+/* Row-level disclosure inside a flush table cell (e.g. bus delay alert) */
+.trn-row-disclosure {
+  display: inline-block;
+  text-align: start;
+}
+.trn-row-disclosure > summary {
+  list-style: none;
+  cursor: pointer;
+}
+.trn-row-disclosure > summary::-webkit-details-marker {
+  display: none;
+}
+.trn-row-disclosure__form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 14rem;
+  margin-top: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--ui-box-border);
+  background: var(--ui-box);
+  white-space: normal;
+}
+.trn-row-disclosure__form .app-field {
+  margin-top: 0;
+}
+
+/* ---- Flat divided list (authorized stop pickups) & subheadings ---- */
+.trn-flat-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--ui-line);
+}
+.trn-flat-list > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-3);
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--ui-line);
+}
+.trn-flat-list > li:last-child {
+  border-bottom: 0;
+}
+.trn-subhead {
+  margin: var(--space-4) 0 var(--space-2);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--ui-line);
+  color: var(--ui-strong);
+  font-size: var(--type-subheading);
+  font-weight: var(--type-semibold);
+}
+
+/* ---- Tier-3 confidential McKinney-Vento / Foster Care note cards ---- */
+.trn-note-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-3);
+}
+.trn-note-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-3);
+  background: var(--ui-box);
+  border: 1px solid var(--ui-line);
+}
+.trn-note-card__head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--space-2);
+  align-items: baseline;
+}
+.trn-note-card__body {
+  margin: 0;
+  white-space: pre-wrap;
+  color: var(--ui-strong);
+}
+
+/* ---- Pre-trip 390px depot driver roster shell (no Quick Launch or Quick Jump) ---- */
+.trn-driver-body {
+  margin: 0;
+  background: var(--ui-page-alt);
+  color: var(--ui-text);
+  font-family: var(--type-family);
+}
+.trn-driver-safety-strip {
+  padding: 12px 16px;
+  background: var(--ui-red);
+  color: var(--ui-on-color);
+  font-weight: var(--type-semibold);
+  text-align: center;
+}
+.trn-driver-header {
+  padding: 12px 16px;
+  background: var(--accent);
+  color: var(--ui-on-color);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  align-items: center;
+  justify-content: space-between;
+}
+.trn-driver-header h1 {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: var(--type-semibold);
+  color: var(--ui-on-color);
+}
+.trn-driver-header__select {
+  width: auto;
+  min-width: 12rem;
+}
+.trn-driver-main {
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.trn-driver-main > .b3c-figures {
+  margin-bottom: 0;
+}
+.trn-driver-card {
+  background: var(--ui-box);
+  border: 1px solid var(--ui-box-border);
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.trn-driver-card__head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 6px;
+  align-items: baseline;
+}
+.trn-driver-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+@media (max-width: 767px) {
+  .trn-form-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .b3c-filter .trn-filter-field {
+    flex: 1 1 100%;
+  }
+  .trn-inline-form button,
+  .trn-inline-form select,
+  .trn-inline-form input {
+    min-height: 2.75rem;
+  }
+}

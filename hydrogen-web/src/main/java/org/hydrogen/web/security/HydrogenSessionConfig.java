@@ -43,7 +43,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
  *   <li><b>JSON only.</b> Attributes are written by {@link JsonSessionAttributeCodec} (the bean
  *       {@code springSessionConversionService}), so {@code attribute_bytes} is UTF-8 JSON and never Java
  *       serialization. Only the allow-listed types can be stored: strings, numbers, booleans, UUIDs, instants,
- *       {@link AuthUser} and {@link PendingSignIn}. Storing anything else fails loudly at save.
+ *       {@link AuthUser}, {@link PendingSignIn} and {@link SubPassSession}. Storing anything else fails loudly at save.
  *   <li><b>Per district.</b> {@link DistrictSessionRepository} ties each session to the district it was created in
  *       and fills {@code district_slug} on every row.
  *   <li><b>Sliding idle timeout.</b> {@code hydrogen.auth.session.idle-timeout} (default 30 minutes, for staff):
@@ -87,7 +87,7 @@ public class HydrogenSessionConfig {
     @Bean
     @Qualifier("springSessionConversionService")
     ConversionService springSessionConversionService() {
-        return new JsonSessionAttributeCodec(AuthUser.class, PendingSignIn.class).asConversionService();
+        return new JsonSessionAttributeCodec(AuthUser.class, PendingSignIn.class, SubPassSession.class).asConversionService();
     }
 
     /**

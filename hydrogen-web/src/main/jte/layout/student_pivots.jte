@@ -13,4 +13,5 @@
 @template.layout.pivot(label = "Discipline", href = "/students/" + studentId + "/discipline" + qSuffix, current = "discipline".equals(current))
 @template.layout.pivot(label = "Health", href = "/students/" + studentId + "/health" + qSuffix, current = "health".equals(current))
 @template.layout.pivot(label = "Plans", href = "/students/" + studentId + "/sped" + qSuffix, current = "plans".equals(current) || "sped".equals(current))
+@template.layout.pivot(label = "Transportation", href = "/students/" + studentId + "/transportation" + qSuffix, current = "transportation".equals(current))
 @template.layout.pivot(label = "History", href = "/students/" + studentId + "/history" + qSuffix, current = "history".equals(current))

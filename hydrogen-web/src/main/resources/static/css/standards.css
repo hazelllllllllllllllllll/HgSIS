@@ -1,0 +1,312 @@
+/* Flat l24-ui styling for the K-5 standards gradebook and K-12 report cards: uniform grey canvas (--ui-page-alt),
+   crisp white .b3c-box panels, bold full-color flat .b3c-figures KPI tiles and banners. Zero side strips,
+   zero rounded corners, zero shadows, zero teal on non-confidential views. */
+
+.std-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.std-page > .b3c-box,
+.std-page > .b3c-filter,
+.std-page > .b3c-figures {
+  margin-bottom: 0;
+}
+
+/* ---- KPI tile semantic modifiers (reuses .b3c-figures from b3c.css) ---- */
+.b3c-figures > .std-fig--ok     { background: var(--ui-green); }
+.b3c-figures > .std-fig--warn   { background: var(--ui-deep-orange); }
+.b3c-figures > .std-fig--danger { background: var(--ui-red); }
+.b3c-figures dd.std-fig__compact {
+  font-size: var(--type-subheading);
+  font-weight: var(--type-semibold);
+  line-height: 1.35;
+}
+
+/* ---- Filter bar & domain/grade subnav ---- */
+.b3c-filter .std-filter-field {
+  flex: 0 1 16rem;
+  min-width: 11rem;
+}
+.std-subnav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+}
+.std-subnav--inline {
+  margin-left: auto;
+}
+.std-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-3);
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 16px;
+  background: var(--ui-box);
+  border: 1px solid var(--ui-box-border);
+  margin-bottom: var(--space-3);
+}
+.std-release-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-3);
+  align-items: flex-end;
+  justify-content: space-between;
+  padding: 12px 18px;
+  border-bottom: 1px solid var(--ui-line);
+  background: var(--ui-box);
+}
+.std-release-bar .app-field {
+  margin-top: 0;
+}
+
+/* ---- Banners ---- */
+.std-banner {
+  padding: 14px 18px;
+  background: var(--accent);
+  color: var(--ui-on-color);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 18px;
+  align-items: center;
+  justify-content: space-between;
+}
+.std-banner--ok     { background: var(--ui-green); }
+.std-banner--warn   { background: var(--ui-deep-orange); }
+.std-banner--danger { background: var(--ui-red); }
+.std-banner__title {
+  margin: 0;
+  font-weight: var(--type-semibold);
+  color: var(--ui-on-color);
+}
+.std-banner a {
+  color: var(--ui-on-color);
+  text-decoration: underline;
+}
+
+/* ---- Forms & unified action bars ---- */
+.std-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+  align-items: start;
+}
+.std-form-grid__full {
+  grid-column: 1 / -1;
+}
+.std-form-grid > .app-field,
+.std-form-grid > .app-check {
+  margin-top: 0;
+}
+.std-form-actions {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  padding-top: var(--space-1);
+}
+.std-actions-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+}
+.std-check-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-4);
+  align-items: center;
+}
+.std-check-group > .app-check {
+  margin-top: 0;
+}
+.std-inline-form {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: flex-end;
+  margin: 0;
+}
+.std-inline-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+}
+
+/* ---- Disclosures (section-level & row-level) ---- */
+.std-disclosure {
+  margin-top: var(--space-3);
+}
+.std-disclosure > summary {
+  list-style: none;
+  cursor: pointer;
+}
+.std-disclosure > summary::-webkit-details-marker {
+  display: none;
+}
+.std-disclosure__panel {
+  margin-top: var(--space-3);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--ui-line);
+}
+
+.std-row-disclosure {
+  display: inline-block;
+  text-align: start;
+}
+.std-row-disclosure > summary {
+  list-style: none;
+  cursor: pointer;
+}
+.std-row-disclosure > summary::-webkit-details-marker {
+  display: none;
+}
+.std-row-disclosure__form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 16rem;
+  margin-top: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--ui-box-border);
+  background: var(--ui-box);
+  white-space: normal;
+}
+.std-row-disclosure__form .app-field {
+  margin-top: 0;
+}
+
+/* ---- Standards gradebook matrix ---- */
+.std-table-wrap {
+  overflow-x: auto;
+  margin-top: var(--space-3);
+}
+.std-table-wrap--flush {
+  margin-top: 0;
+}
+.std-grid {
+  border-collapse: collapse;
+  width: 100%;
+  background: var(--ui-box);
+}
+.std-grid th,
+.std-grid td {
+  border: 1px solid var(--ui-line);
+  padding: 8px 10px;
+  text-align: start;
+  vertical-align: top;
+}
+.std-grid thead th {
+  background: var(--ui-page-alt);
+  font-weight: var(--type-semibold);
+}
+.std-grid__standard {
+  min-width: 260px;
+}
+.std-grid__hint {
+  display: block;
+  font-size: var(--type-small);
+  color: var(--ui-quiet);
+  margin-top: 2px;
+}
+.std-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 76px;
+}
+.std-cell select {
+  min-height: 36px;
+}
+.std-cell__chip {
+  font-size: var(--type-small);
+  font-weight: var(--type-semibold);
+  background: var(--ui-page-alt);
+  border: 1px solid var(--ui-line);
+  padding: 1px 6px;
+  width: fit-content;
+}
+.std-cell__acc {
+  font-size: var(--type-small);
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+}
+.std-cell--override select {
+  background: var(--ui-deep-orange);
+  color: var(--ui-on-color);
+  border-color: var(--ui-deep-orange);
+}
+.std-cell--override select option {
+  background: var(--ui-box);
+  color: var(--ui-text);
+}
+
+.std-student-cards { display: none; }
+.std-comment-details {
+  border-top: 1px solid var(--ui-line);
+  padding: var(--space-2) 0;
+}
+.std-comment-details:first-of-type {
+  border-top: 0;
+}
+.std-comment-details > summary {
+  cursor: pointer;
+  font-weight: var(--type-semibold);
+  color: var(--ui-strong);
+  padding: var(--space-1) 0;
+}
+.std-comment-row {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--ui-line);
+}
+.std-comment-row .app-field {
+  margin-top: 0;
+}
+.std-rtl { direction: rtl; unicode-bidi: plaintext; text-align: right; }
+
+/* Report card print view (standalone page, also used for Arabic RTL and Bengali browser printing). */
+.rc-print { margin: 0; background: #ffffff; color: #111111; font-family: "Noto Sans", "Noto Sans Arabic", "Noto Sans Bengali", "Segoe UI", Tahoma, Arial, sans-serif; }
+.rc-sheet { max-width: 8in; margin: 0 auto; padding: 0.5in; }
+.rc-head { display: flex; justify-content: space-between; gap: 16px; border-bottom: 2px solid #111111; padding-bottom: 8px; margin-bottom: 12px; }
+.rc-head h1 { margin: 0; font-size: 1.5rem; }
+.rc-meta { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 16px; margin: 0 0 12px; }
+.rc-meta dt { font-weight: 600; display: inline; }
+.rc-meta dd { display: inline; margin: 0; }
+.rc-revised { background: #b71c1c; color: #ffffff; padding: 6px 10px; font-weight: 700; margin-bottom: 8px; }
+.rc-table { width: 100%; border-collapse: collapse; margin-bottom: 12px; }
+.rc-table th, .rc-table td { border: 1px solid #555555; padding: 5px 8px; text-align: start; }
+.rc-table th { background: #e0e0e0; }
+.rc-domain td { background: #cfd8dc; font-weight: 700; }
+.rc-mark { text-align: center; width: 64px; }
+.rc-legend { margin: 0 0 8px; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 4px 16px; }
+.rc-note { margin: 4px 0; }
+.rc-toolbar { max-width: 8in; margin: 0 auto; padding: 8px 0.5in; display: flex; gap: 8px; align-items: center; }
+.rc-rtl { direction: rtl; }
+
+@media print {
+  @page { size: letter; margin: 0.5in; }
+  .rc-toolbar { display: none; }
+  .rc-sheet { padding: 0; max-width: none; }
+  .rc-table tr { break-inside: avoid; }
+}
+
+@media (max-width: 720px) {
+  .std-form-grid { grid-template-columns: minmax(0, 1fr); }
+  .b3c-filter .std-filter-field { flex: 1 1 100%; }
+  .std-subnav--inline { margin-left: 0; }
+  .std-grid--wide { display: none; }
+  .std-student-cards { display: flex; flex-direction: column; gap: 12px; }
+  .std-inline-form button,
+  .std-inline-form select,
+  .std-inline-form input { min-height: 2.75rem; }
+}

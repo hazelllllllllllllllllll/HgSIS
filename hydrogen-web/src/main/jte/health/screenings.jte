@@ -9,8 +9,13 @@
 @param List<SchoolOption> schools
 @param Long selectedSchoolId
 @param String selectedType
+@param boolean canViewClinicOps = false
+@param boolean canManageScreenings = true
 @param String notice = null
 @param String error = null
+!{long passed = screenings.stream().filter(s -> "pass".equals(s.result())).count();}
+!{long referredOrFailed = screenings.stream().filter(s -> "fail".equals(s.result()) || "referred".equals(s.result())).count();}
+!{long pending = screenings.stream().filter(s -> "pending".equals(s.result())).count();}
 @template.layout.b3c_shell(
     pageTitle = "School Health · Screenings",
     districtName = districtName,
@@ -18,11 +23,9 @@
     privacyBlurred = privacyBlurred,
     currentPath = currentPath,
     activeModule = "Health",
-    heading = "Kindergarten Vision, Hearing & Dental Screenings",
-    headerActions = @`
-        <a class="app-button app-button--outlined" href="/health/mcir">MCIR Compliance</a>
-    `,
+    heading = "School Health & Clinic",
     stepper = @`<span class="b3c-list-meta">Michigan MCL 380.1177 Vision &amp; Hearing + PA 316 KOHA Dental tracking</span>`,
+    pivots = @`@template.health.pivots(current = "screenings", canViewClinicOps = canViewClinicOps, canManageScreenings = canManageScreenings)`,
     main = @`
         <link rel="stylesheet" href="/css/students.css">
         <link rel="stylesheet" href="/css/health.css">
@@ -34,26 +37,47 @@
                 <div class="hlth-banner hlth-banner--danger" role="alert"><p class="hlth-banner__title">${error}</p></div>
             @endif
 
-            <div class="hlth-bar">
-                <form class="hlth-filters" method="get" action="/health/screenings">
-                    <label for="scr-school">Building</label>
-                    <select id="scr-school" name="schoolId">
+            <dl class="b3c-figures" aria-label="Screening metrics">
+                <div>
+                    <dt>Recorded screenings</dt>
+                    <dd class="b3c-num">${screenings.size()}</dd>
+                </div>
+                <div class="hlth-fig--ok">
+                    <dt>Passed</dt>
+                    <dd class="b3c-num">${passed}</dd>
+                </div>
+                <div class="${referredOrFailed > 0 ? "hlth-fig--warn" : "hlth-fig--ok"}">
+                    <dt>Referred or failed</dt>
+                    <dd class="b3c-num">${referredOrFailed}</dd>
+                </div>
+                <div class="${pending > 0 ? "hlth-fig--warn" : ""}">
+                    <dt>Pending</dt>
+                    <dd class="b3c-num">${pending}</dd>
+                </div>
+            </dl>
+
+            <form class="b3c-filter" method="get" action="/health/screenings">
+                <div class="app-field hlth-filter-field">
+                    <label class="app-field__label" for="scr-school">Building</label>
+                    <select class="app-field__select" id="scr-school" name="schoolId">
                         <option value="">All assigned buildings</option>
                         @for (var sc : schools)
                             <option value="${sc.id()}" selected="${selectedSchoolId != null && selectedSchoolId == sc.id()}">${sc.name()}</option>
                         @endfor
                     </select>
-                    <label for="scr-type">Screening</label>
-                    <select id="scr-type" name="type">
+                </div>
+                <div class="app-field hlth-filter-field">
+                    <label class="app-field__label" for="scr-type">Screening</label>
+                    <select class="app-field__select" id="scr-type" name="type">
                         <option value="" selected="${selectedType.isEmpty()}">All types</option>
                         <option value="vision" selected="${"vision".equals(selectedType)}">Vision</option>
                         <option value="hearing" selected="${"hearing".equals(selectedType)}">Hearing</option>
                         <option value="dental_koha" selected="${"dental_koha".equals(selectedType)}">Dental (KOHA · PA 316)</option>
                         <option value="scoliosis" selected="${"scoliosis".equals(selectedType)}">Scoliosis</option>
                     </select>
-                    <button type="submit" class="app-button app-button--raised">Filter</button>
-                </form>
-            </div>
+                </div>
+                <button type="submit" class="app-button app-button--standard">Filter</button>
+            </form>
 
             <section class="b3c-box" aria-labelledby="scr-add-title">
                 <div class="b3c-box__head">
@@ -61,13 +85,13 @@
                 </div>
                 <form class="hlth-form-grid" method="post" action="/health/screenings">
                     @template.layout.csrf()
-                    <div>
-                        <label for="scr-student-id">Student ID</label>
-                        <input id="scr-student-id" type="number" name="studentId" min="1" required>
+                    <div class="app-field">
+                        <label class="app-field__label" for="scr-student-id">Student ID</label>
+                        <input class="app-field__input b3c-num" id="scr-student-id" type="number" name="studentId" min="1" required>
                     </div>
-                    <div>
-                        <label for="scr-new-type">Screening type</label>
-                        <select id="scr-new-type" name="screeningType" required>
+                    <div class="app-field">
+                        <label class="app-field__label" for="scr-new-type">Screening type</label>
+                        <select class="app-field__select" id="scr-new-type" name="screeningType" required>
                             <option value="vision">Vision</option>
                             <option value="hearing">Hearing</option>
                             <option value="dental_koha">Dental (KOHA · PA 316)</option>
@@ -75,13 +99,13 @@
                             <option value="other">Other</option>
                         </select>
                     </div>
-                    <div>
-                        <label for="scr-date">Date screened</label>
-                        <input id="scr-date" type="date" name="screenedOn">
+                    <div class="app-field">
+                        <label class="app-field__label" for="scr-date">Date screened</label>
+                        <input class="app-field__input b3c-num" id="scr-date" type="date" name="screenedOn">
                     </div>
-                    <div>
-                        <label for="scr-result">Result</label>
-                        <select id="scr-result" name="result" required>
+                    <div class="app-field">
+                        <label class="app-field__label" for="scr-result">Result</label>
+                        <select class="app-field__select" id="scr-result" name="result" required>
                             <option value="pass">Pass</option>
                             <option value="fail">Fail</option>
                             <option value="referred">Referred</option>
@@ -89,20 +113,20 @@
                             <option value="pending">Pending</option>
                         </select>
                     </div>
-                    <div>
-                        <label for="scr-koha">KOHA treatment urgency (dental only)</label>
-                        <select id="scr-koha" name="kohaTreatmentClass">
+                    <div class="app-field">
+                        <label class="app-field__label" for="scr-koha">KOHA treatment urgency (dental only)</label>
+                        <select class="app-field__select" id="scr-koha" name="kohaTreatmentClass">
                             <option value="">Not applicable</option>
                             <option value="class_1_none">Class 1 — No obvious problem</option>
                             <option value="class_2_routine">Class 2 — Routine dental care</option>
                             <option value="class_3_urgent">Class 3 — Urgent dental care</option>
                         </select>
                     </div>
-                    <div>
-                        <label for="scr-provider">Provider / LHD</label>
-                        <input id="scr-provider" type="text" name="providerName" placeholder="Local Health Dept or clinic">
+                    <div class="app-field">
+                        <label class="app-field__label" for="scr-provider">Provider or LHD</label>
+                        <input class="app-field__input" id="scr-provider" type="text" name="providerName" placeholder="Local Health Dept or clinic">
                     </div>
-                    <div class="hlth-form-grid__full">
+                    <div class="hlth-form-actions">
                         <button type="submit" class="app-button app-button--main">Save screening</button>
                     </div>
                 </form>
@@ -117,30 +141,30 @@
                     <p class="b3c-box__empty">No health screenings recorded for this filter.</p>
                 @else
                     <div class="b3c-box__scroll" tabindex="0" role="region" aria-label="Health screenings table">
-                        <table class="b3c-table-wide">
+                        <table class="b3c-table-wide hlth-stack">
                             <thead>
                                 <tr>
                                     <th scope="col">Student</th>
-                                    <th scope="col">Grade / Building</th>
+                                    <th scope="col">Grade and building</th>
                                     <th scope="col">Screening</th>
                                     <th scope="col">Date</th>
                                     <th scope="col">Result</th>
-                                    <th scope="col">Provider / KOHA</th>
+                                    <th scope="col">Provider and KOHA</th>
                                 </tr>
                             </thead>
                             <tbody>
                                 @for (var s : screenings)
                                     <tr>
-                                        <td class="admin-list__name">
+                                        <td class="admin-list__name" data-label="Student">
                                             <a href="/students/${s.studentId()}/health" data-pii-blur="true">${s.studentDisplayName()}</a>
                                         </td>
-                                        <td>${s.gradeLevel()} · <span class="b3c-quiet">${s.schoolName()}</span></td>
-                                        <td><span class="b3c-chip">${s.screeningType()}</span></td>
-                                        <td class="b3c-num">${s.screenedOn() != null ? s.screenedOn().toString() : "—"}</td>
-                                        <td>
-                                            <span class="b3c-chip ${"pass".equals(s.result()) ? "hlth-chip--complete" : ("waived".equals(s.result()) ? "hlth-chip--waiver" : "hlth-chip--provisional")}">${s.result()}</span>
+                                        <td data-label="Grade and building">${s.gradeLevel()} · <span class="b3c-quiet">${s.schoolName()}</span></td>
+                                        <td data-label="Screening"><span class="b3c-chip">${s.screeningType()}</span></td>
+                                        <td class="b3c-num" data-label="Date">${s.screenedOn() != null ? s.screenedOn().toString() : "—"}</td>
+                                        <td data-label="Result">
+                                            <span class="b3c-chip ${"pass".equals(s.result()) ? "b3c-chip--ok" : ("waived".equals(s.result()) ? "b3c-chip--info" : ("fail".equals(s.result()) ? "b3c-chip--alert" : "b3c-chip--warn"))}">${s.result()}</span>
                                         </td>
-                                        <td>
+                                        <td data-label="Provider and KOHA">
                                             ${s.providerName() != null ? s.providerName() : "—"}
                                             @if (s.kohaTreatmentClass() != null)
                                                 <span class="b3c-quiet"> · KOHA: ${s.kohaTreatmentClass()}</span>

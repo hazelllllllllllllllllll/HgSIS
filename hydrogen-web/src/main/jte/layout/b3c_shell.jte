@@ -14,6 +14,7 @@
 @param Content headerActions = null
 @param Content recordHeader = null
 @param boolean linkModuleCrumb = true
+@param boolean focusMode = false
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -31,9 +32,9 @@
      takes no room. pivots are the record's sections as lower-case links (layout/pivot.jte); recordHeader is the
      block under the page header (the student header); headerActions are the page's buttons, main one last.
      A page that prints its own <h1> leaves heading out; one that doesn't passes it, and the header shows it. --%>
-!{var dailyModules = new String[] {"Home", "Attendance", "Gradebook"};}
-!{var enrollmentModules = new String[] {"Students", "Pre-Enrollment", "Scheduling"};}
-!{var supportModules = new String[] {"Discipline", "Special Ed", "Health"};}
+!{var dailyModules = new String[] {"Home", "Attendance", "Gradebook", "Report Cards"};}
+!{var enrollmentModules = new String[] {"Students", "Pre-Enrollment", "Scheduling", "Transportation"};}
+!{var supportModules = new String[] {"Discipline", "Special Ed", "Health", "Substitutes"};}
 !{var districtModules = new String[] {"Outreach", "Visitors", "Data", "Roles"};}
 !{var currentUser = org.hydrogen.web.security.TemplateSecurity.currentUser();}
 !{var scope = districtName + " · " + schoolName;}
@@ -43,10 +44,14 @@
     case "Pre-Enrollment" -> "/pre-enrollment";
     case "Attendance" -> "/attendance/clerk";
     case "Gradebook" -> "/gradebook";
+    case "Standards" -> "/district/standards";
+    case "Report Cards" -> "/report-cards";
     case "Scheduling" -> "/scheduling";
+    case "Transportation" -> "/transportation";
     case "Discipline" -> "/discipline";
     case "Special Ed" -> "/sped";
     case "Health" -> "/health";
+    case "Substitutes" -> "/substitutes";
     case "Outreach" -> "/outreach";
     case "Visitors" -> "/visitors";
     case "Data" -> "/data";
@@ -56,7 +61,7 @@
 !{boolean onModuleRoot = moduleHref != null && currentPath != null && (currentPath.equals(moduleHref) || currentPath.startsWith(moduleHref + "?"));}
 !{boolean moduleCrumb = activeModule != null && !activeModule.isEmpty() && !activeModule.equals(heading) && !onModuleRoot;}
 
-<body class="frame frame--side school-color--blue b3c-page${privacyBlurred ? " is-privacy-blurred" : ""}">
+<body class="frame frame--side${focusMode ? " frame--focus" : ""} school-color--blue b3c-page${privacyBlurred ? " is-privacy-blurred" : ""}">
 <a class="skip-link b3c-skip" href="#main-content">Skip to main content</a>
 <div class="b3c-shell${privacyBlurred ? " is-privacy-blurred" : ""}" data-b3c-shell>
     <header class="frame-bar b3c-header">
@@ -65,16 +70,18 @@
         </button>
         <a class="frame-bar__name b3c-brand" href="/home" title="${districtName}">${districtName}</a>
         <div class="frame-suite b3c-tools">
-            <div class="b3c-quick" role="search">
-                <label class="visually-hidden b3c-sr-only" for="b3c-quick-jump">Jump to a student, class or screen</label>
-                @template.layout.icon(name = "search", extraClass = "b3c-quick-icon")
-                <input id="b3c-quick-jump" class="b3c-quick-input" type="search" data-quick-jump
-                       placeholder="Jump to a student, class or screen" autocomplete="off"
-                       aria-keyshortcuts="Control+K Meta+K /">
-                <kbd class="b3c-kbd" data-quick-jump-hint aria-hidden="true">Ctrl K</kbd>
-                <button type="button" class="b3c-quick-close" data-quick-jump-close aria-label="Close Quick Jump">@template.layout.icon(name = "close")</button>
-            </div>
-            <a class="frame-suite__item b3c-quick-open" href="/students" data-quick-jump-open aria-label="Jump to a student, class or screen">@template.layout.icon(name = "search")</a>
+            @if (!focusMode)
+                <div class="b3c-quick" role="search">
+                    <label class="visually-hidden b3c-sr-only" for="b3c-quick-jump">Jump to a student, class or screen</label>
+                    @template.layout.icon(name = "search", extraClass = "b3c-quick-icon")
+                    <input id="b3c-quick-jump" class="b3c-quick-input" type="search" data-quick-jump
+                           placeholder="Jump to a student, class or screen" autocomplete="off"
+                           aria-keyshortcuts="Control+K Meta+K /">
+                    <kbd class="b3c-kbd" data-quick-jump-hint aria-hidden="true">Ctrl K</kbd>
+                    <button type="button" class="b3c-quick-close" data-quick-jump-close aria-label="Close Quick Jump">@template.layout.icon(name = "close")</button>
+                </div>
+                <a class="frame-suite__item b3c-quick-open" href="/students" data-quick-jump-open aria-label="Jump to a student, class or screen">@template.layout.icon(name = "search")</a>
+            @endif
             <details class="b3c-account" data-b3c-account>
                 <summary class="frame-suite__item b3c-user">
                     <span class="b3c-blur-indicator" data-privacy-blur-badge hidden="${!privacyBlurred}" title="Privacy Blur is on">@template.layout.icon(name = "lock")</span>

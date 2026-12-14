@@ -3,6 +3,8 @@ package org.hydrogen.spi;
 import java.util.Optional;
 import org.hydrogen.spi.health.ImmunizationCompliancePack;
 import org.hydrogen.spi.reporting.StateReportingPack;
+import org.hydrogen.spi.standards.StandardsCatalogPack;
+import org.hydrogen.spi.transportation.TransportationCompliancePack;
 
 /**
  * A year-versioned set of statutory rules for one state (Count Day / ADM funding, graduation audit, student
@@ -41,6 +43,16 @@ public interface StateCompliancePack extends SpiComponent {
 
     /** Optional state-specific statutory reporting &amp; collection pack (e.g., Michigan CEPI MSDS / SRM / TSDL). */
     default Optional<StateReportingPack> reportingPack() {
+        return Optional.empty();
+    }
+
+    /** Optional state-specific K-5 reporting standards catalog pack (e.g., Michigan MDE K-5 starter catalog). */
+    default Optional<StandardsCatalogPack> standardsPack() {
+        return Optional.empty();
+    }
+
+    /** Optional state-specific pupil transportation compliance pack (e.g., Michigan SE-4159 / SE-4094). */
+    default Optional<TransportationCompliancePack> transportationPack() {
         return Optional.empty();
     }
 

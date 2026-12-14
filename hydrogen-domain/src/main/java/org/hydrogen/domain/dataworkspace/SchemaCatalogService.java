@@ -29,7 +29,15 @@ public class SchemaCatalogService {
             Map.entry("reporting.gpa_summary_v", "Exact decimal unweighted and weighted GPA summaries per student."),
             Map.entry("reporting.student_custom_fields_v", "Active district-defined custom field values for scoped students."),
             Map.entry("reporting_plans.active_plans_v", "Active IEP and 504 plan metadata and counts (no clinical notes)."),
-            Map.entry("reporting_plans.accommodations_v", "Active classroom accommodations scoped to authorized staff."));
+            Map.entry("reporting_plans.accommodations_v", "Active classroom accommodations scoped to authorized staff."),
+            Map.entry("reporting_health.safety_alerts_v", "Active Tier-1 student health safety alerts scoped to home or host schools."),
+            Map.entry("reporting_health.mcir_compliance_v", "School-level MCIR immunization compliance statuses (no clinical notes)."),
+            Map.entry("reporting_health.screenings_v", "Kindergarten Vision, Hearing, and KOHA screening completion records."),
+            Map.entry("reporting_transportation.routes_v", "Active bus routes, vehicles, and assigned staff in your scope."),
+            Map.entry("reporting_transportation.student_assignments_v", "Effective-dated AM/PM student bus route and stop assignments."),
+            Map.entry("reporting_transportation.daily_dismissal_v", "Daily dismissal modes, bus runs, and parent pickup clearances."),
+            Map.entry("reporting_transportation.count_week_se4159_v", "Michigan SE-4159 October Count Week ridership totals."),
+            Map.entry("reporting_transportation.se4094_reconciliation_v", "Specialized transportation IEP/route reconciliation records."));
 
     private static final int SAMPLE_COLUMN_LIMIT = 6;
 
@@ -51,9 +59,14 @@ public class SchemaCatalogService {
                         JOIN sys.schemas AS s ON s.schema_id = v.schema_id
                         JOIN sys.columns AS c ON c.object_id = v.object_id
                         JOIN sys.types AS t ON t.user_type_id = c.user_type_id
-                        WHERE s.name IN (N'reporting', N'reporting_plans')
+                        WHERE s.name IN (N'reporting', N'reporting_plans', N'reporting_health', N'reporting_transportation')
                         ORDER BY
-                            CASE WHEN s.name = N'reporting' THEN 0 ELSE 1 END,
+                            CASE s.name
+                                WHEN N'reporting' THEN 0
+                                WHEN N'reporting_plans' THEN 1
+                                WHEN N'reporting_health' THEN 2
+                                ELSE 3
+                            END,
                             v.name,
                             c.column_id""")
                 .query((rs, rowNum) -> new ColumnRow(

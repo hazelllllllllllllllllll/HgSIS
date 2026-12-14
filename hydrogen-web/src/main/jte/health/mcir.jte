@@ -27,17 +27,11 @@
     activeModule = "Health",
     heading = "School Health & Clinic",
     headerActions = @`
-        @if (canViewClinicOps)
-            <a class="app-button app-button--outlined" href="/health/clinic">Daily Clinic Log</a>
-            <a class="app-button app-button--outlined" href="/health/medications">Medications &amp; MAR</a>
-        @endif
-        <a class="app-button app-button--outlined" href="/health/mcir/export?format=mi_mcir_csv${schoolParam}">Export MCIR CSV</a>
-        <a class="app-button app-button--outlined" href="/health/mcir/export?format=mi_mcir_srxf${schoolParam}">Export SRXF</a>
-        @if (canManageScreenings)
-            <a class="app-button app-button--main" href="/health/screenings">Kindergarten Screenings</a>
-        @endif
+        <a class="app-button app-button--standard" href="/health/mcir/export?format=mi_mcir_csv${schoolParam}">Export MCIR CSV</a>
+        <a class="app-button app-button--standard" href="/health/mcir/export?format=mi_mcir_srxf${schoolParam}">Export SRXF</a>
     `,
     stepper = @`<span class="b3c-list-meta">${dashboard.schoolYearName()} · Michigan MCIR Nov 1 (90%) &amp; Feb 1 (95%) readiness</span>`,
+    pivots = @`@template.health.pivots(current = "mcir", canViewClinicOps = canViewClinicOps, canManageScreenings = canManageScreenings)`,
     main = @`
         <link rel="stylesheet" href="/css/students.css">
         <link rel="stylesheet" href="/css/health.css">
@@ -75,57 +69,69 @@
                 </div>
             @endif
 
-            <dl class="hlth-kpi-grid" aria-label="MCIR compliance metrics">
-                <div class="hlth-kpi ${meetsFeb1 ? "hlth-kpi--ok" : (meetsNov1 ? "hlth-kpi--warn" : "hlth-kpi--danger")}">
+            <dl class="b3c-figures" aria-label="MCIR compliance metrics">
+                <div class="${meetsFeb1 ? "hlth-fig--ok" : (meetsNov1 ? "hlth-fig--warn" : "hlth-fig--danger")}">
                     <dt>Compliance rate</dt>
                     <dd class="b3c-num">${pctText}</dd>
-                    <p class="hlth-kpi__sub">${sum.compliantCount()} / ${sum.reportableCount()} reportable</p>
+                    <dd class="hlth-fig__sub">${sum.compliantCount()} / ${sum.reportableCount()} reportable</dd>
                 </div>
-                <div class="hlth-kpi hlth-kpi--ok">
-                    <dt>Complete / LHD Waiver</dt>
+                <div class="hlth-fig--ok">
+                    <dt>Complete or LHD waiver</dt>
                     <dd class="b3c-num">${sum.completeCount()} / ${sum.waiverCount()}</dd>
-                    <p class="hlth-kpi__sub">${sum.dedupedDkY5Count()} prior DK/Y5 de-duped</p>
+                    <dd class="hlth-fig__sub">${sum.dedupedDkY5Count()} prior DK/Y5 de-duped</dd>
                 </div>
-                <div class="hlth-kpi hlth-kpi--warn">
+                <div class="${sum.provisionalCount() > 0 ? "hlth-fig--warn" : "hlth-fig--ok"}">
                     <dt>Provisional</dt>
                     <dd class="b3c-num">${sum.provisionalCount()}</dd>
-                    <p class="hlth-kpi__sub">Track next dose due dates</p>
+                    <dd class="hlth-fig__sub">Track next dose due dates</dd>
                 </div>
-                <div class="hlth-kpi hlth-kpi--danger">
-                    <dt>Incomplete / No Record</dt>
+                <div class="${sum.incompleteCount() > 0 ? "hlth-fig--danger" : "hlth-fig--ok"}">
+                    <dt>Incomplete or no record</dt>
                     <dd class="b3c-num">${sum.incompleteCount()}</dd>
-                    <p class="hlth-kpi__sub">Needs follow-up before deadline</p>
+                    <dd class="hlth-fig__sub">Needs follow-up before deadline</dd>
                 </div>
             </dl>
 
-            <div class="hlth-bar">
-                <form class="hlth-filters" method="get" action="/health/mcir">
-                    <label for="mcir-school">Building</label>
-                    <select id="mcir-school" name="schoolId">
+            <form class="b3c-filter" method="get" action="/health/mcir">
+                <div class="app-field hlth-filter-field">
+                    <label class="app-field__label" for="mcir-school">Building</label>
+                    <select class="app-field__select" id="mcir-school" name="schoolId">
                         <option value="">All assigned buildings</option>
                         @for (var sc : schools)
                             <option value="${sc.id()}" selected="${selectedSchoolId != null && selectedSchoolId == sc.id()}">${sc.name()}</option>
                         @endfor
                     </select>
-                    <label for="mcir-cohort">Cohort</label>
-                    <select id="mcir-cohort" name="cohort">
+                </div>
+                <div class="app-field hlth-filter-field">
+                    <label class="app-field__label" for="mcir-cohort">Cohort</label>
+                    <select class="app-field__select" id="mcir-cohort" name="cohort">
                         <option value="reportable" selected="${"reportable".equals(selectedCohort)}">Reportable cohorts (K, 7th, New)</option>
                         <option value="non_compliant" selected="${"non_compliant".equals(selectedCohort)}">Non-compliant &amp; Provisional only</option>
                         <option value="all" selected="${"all".equals(selectedCohort)}">All active students</option>
                     </select>
-                    <button type="submit" class="app-button app-button--raised">Apply</button>
-                </form>
+                </div>
+                <button type="submit" class="app-button app-button--standard">Apply</button>
+            </form>
 
-                <form class="hlth-inline-form" method="post" action="/health/mcir/import" enctype="multipart/form-data">
+            <section class="b3c-box" aria-labelledby="mcir-import-title">
+                <div class="b3c-box__head">
+                    <h2 class="b3c-box__title" id="mcir-import-title">Import MCIR status CSV</h2>
+                    <span class="b3c-box__meta">Auto-matches students and queues exceptions below</span>
+                </div>
+                <form class="hlth-form-grid" method="post" action="/health/mcir/import" enctype="multipart/form-data">
                     @template.layout.csrf()
                     @if (selectedSchoolId != null && selectedSchoolId > 0)
                         <input type="hidden" name="schoolId" value="${selectedSchoolId}">
                     @endif
-                    <label for="mcir-import-file" class="b3c-sr-only">Upload MCIR status CSV</label>
-                    <input id="mcir-import-file" type="file" name="file" accept=".csv,text/csv" required>
-                    <button type="submit" class="app-button app-button--outlined">Import MCIR CSV</button>
+                    <div class="app-field">
+                        <label class="app-field__label" for="mcir-import-file">MCIR status CSV file</label>
+                        <input class="app-field__input" id="mcir-import-file" type="file" name="file" accept=".csv,text/csv" required>
+                    </div>
+                    <div class="hlth-form-actions">
+                        <button type="submit" class="app-button app-button--main">Import MCIR CSV</button>
+                    </div>
                 </form>
-            </div>
+            </section>
 
             @if (!dashboard.reconciliationExceptions().isEmpty())
                 <section class="b3c-box b3c-box--flush" aria-labelledby="mcir-reconcile-title">
@@ -133,46 +139,41 @@
                         <h2 class="b3c-box__title" id="mcir-reconcile-title">MCIR reconciliation exceptions</h2>
                         <span class="b3c-box__meta">${dashboard.reconciliationExceptions().size()} row(s) awaiting manual match</span>
                     </div>
-                    <div class="b3c-box__scroll" tabindex="0" role="region" aria-label="MCIR reconciliation queue">
-                        <table class="b3c-table-wide">
-                            <thead>
-                                <tr>
-                                    <th scope="col">Batch / Line</th>
-                                    <th scope="col">Imported Student</th>
-                                    <th scope="col">DOB</th>
-                                    <th scope="col">Reported Status</th>
-                                    <th scope="col">Match Issue</th>
-                                    <th scope="col">Resolve</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                @for (var ex : dashboard.reconciliationExceptions())
-                                    <tr>
-                                        <td class="b3c-num">#${ex.batchId()} · L${ex.lineNumber()}</td>
-                                        <td>
-                                            <span data-pii-blur="true">${ex.rawLastName()}, ${ex.rawFirstName()}</span>
+                    <div class="hlth-card-list" role="region" aria-label="MCIR reconciliation queue">
+                        @for (var ex : dashboard.reconciliationExceptions())
+                            <article class="hlth-card">
+                                <div class="hlth-card__head">
+                                    <div class="hlth-card__identity">
+                                        <span class="hlth-card__name" data-pii-blur="true">${ex.rawLastName()}, ${ex.rawFirstName()}</span>
+                                        <div class="hlth-card__meta">
+                                            <span class="b3c-num">#${ex.batchId()} · L${ex.lineNumber()}</span>
                                             @if (ex.rawStudentIdentifier() != null)
-                                                <span class="b3c-quiet"> (${ex.rawStudentIdentifier()})</span>
+                                                <span>· ID <span class="b3c-num" data-pii-blur="true">${ex.rawStudentIdentifier()}</span></span>
                                             @endif
-                                        </td>
-                                        <td class="b3c-num" data-pii-blur="true">${ex.rawBirthDate() != null ? ex.rawBirthDate().toString() : "—"}</td>
-                                        <td><span class="b3c-chip">${ex.reportedStatus()}</span></td>
-                                        <td><span class="b3c-chip b3c-chip--warn">${ex.matchStatus()}</span></td>
-                                        <td>
-                                            <form class="hlth-inline-form" method="post" action="/health/mcir/reconcile/${ex.batchRowId()}">
-                                                @template.layout.csrf()
-                                                @if (selectedSchoolId != null && selectedSchoolId > 0)
-                                                    <input type="hidden" name="schoolId" value="${selectedSchoolId}">
-                                                @endif
-                                                <input type="number" name="studentId" min="1" placeholder="Student ID" aria-label="Student ID to link" style="width: 105px;">
-                                                <button type="submit" name="action" value="link" class="app-button app-button--raised">Link</button>
-                                                <button type="submit" name="action" value="ignore" class="app-button app-button--outlined">Ignore</button>
-                                            </form>
-                                        </td>
-                                    </tr>
-                                @endfor
-                            </tbody>
-                        </table>
+                                            <span>· DOB <span class="b3c-num" data-pii-blur="true">${ex.rawBirthDate() != null ? ex.rawBirthDate().toString() : "—"}</span></span>
+                                        </div>
+                                    </div>
+                                    <div class="hlth-card__facts">
+                                        <span class="b3c-chip">${ex.reportedStatus()}</span>
+                                        <span class="b3c-chip b3c-chip--warn">${ex.matchStatus()}</span>
+                                    </div>
+                                </div>
+                                <form class="hlth-form-grid" method="post" action="/health/mcir/reconcile/${ex.batchRowId()}">
+                                    @template.layout.csrf()
+                                    @if (selectedSchoolId != null && selectedSchoolId > 0)
+                                        <input type="hidden" name="schoolId" value="${selectedSchoolId}">
+                                    @endif
+                                    <div class="app-field">
+                                        <label class="app-field__label" for="rec-stu-${ex.batchRowId()}">Link to student ID</label>
+                                        <input class="app-field__input b3c-num" id="rec-stu-${ex.batchRowId()}" type="number" name="studentId" min="1">
+                                    </div>
+                                    <div class="hlth-form-actions">
+                                        <button type="submit" name="action" value="link" class="app-button app-button--main">Link</button>
+                                        <button type="submit" name="action" value="ignore" class="app-button app-button--standard">Ignore</button>
+                                    </div>
+                                </form>
+                            </article>
+                        @endfor
                     </div>
                 </section>
             @endif
@@ -186,35 +187,35 @@
                     <p class="b3c-box__empty">No students match this building and cohort filter.</p>
                 @else
                     <div class="b3c-box__scroll" tabindex="0" role="region" aria-label="MCIR student compliance table">
-                        <table class="b3c-table-wide">
+                        <table class="b3c-table-wide hlth-stack">
                             <caption class="b3c-sr-only">Student immunization compliance status</caption>
                             <thead>
                                 <tr>
                                     <th scope="col">Student</th>
                                     <th scope="col">SIS ID</th>
-                                    <th scope="col">Grade / Building</th>
+                                    <th scope="col">Grade and building</th>
                                     <th scope="col">Cohort</th>
-                                    <th scope="col">MCIR Status</th>
-                                    <th scope="col">Gaps &amp; Flags</th>
+                                    <th scope="col">MCIR status</th>
+                                    <th scope="col">Gaps and flags</th>
                                 </tr>
                             </thead>
                             <tbody>
                                 @for (var row : dashboard.rows())
                                     <tr>
-                                        <td class="admin-list__name">
+                                        <td class="admin-list__name" data-label="Student">
                                             <a href="/students/${row.studentId()}/health" data-pii-blur="true">${row.studentDisplayName()}</a>
                                         </td>
-                                        <td class="b3c-num" data-pii-blur="true">${row.sisId()}</td>
-                                        <td>${row.gradeLevel()} · <span class="b3c-quiet">${row.schoolName()}</span></td>
-                                        <td><span class="b3c-chip">${row.reportableCohort()}</span></td>
-                                        <td>
-                                            <span class="b3c-chip ${"complete".equals(row.effectiveStatus()) ? "hlth-chip--complete" : ("waiver".equals(row.effectiveStatus()) ? "hlth-chip--waiver" : ("provisional".equals(row.effectiveStatus()) ? "hlth-chip--provisional" : "hlth-chip--incomplete"))}">${row.effectiveStatus()}</span>
+                                        <td class="b3c-num" data-label="SIS ID" data-pii-blur="true">${row.sisId()}</td>
+                                        <td data-label="Grade and building">${row.gradeLevel()} · <span class="b3c-quiet">${row.schoolName()}</span></td>
+                                        <td data-label="Cohort"><span class="b3c-chip">${row.reportableCohort()}</span></td>
+                                        <td data-label="MCIR status">
+                                            <span class="b3c-chip ${"complete".equals(row.effectiveStatus()) ? "b3c-chip--ok" : ("waiver".equals(row.effectiveStatus()) ? "b3c-chip--info" : ("provisional".equals(row.effectiveStatus()) ? "b3c-chip--warn" : "b3c-chip--alert"))}">${row.effectiveStatus()}</span>
                                             <span class="b3c-quiet">(${"mcir_import".equals(row.statusSource()) ? "MCIR" : "Local"})</span>
                                             @if (row.localChangesSinceSync())
                                                 <span class="b3c-chip b3c-chip--warn">Re-sync</span>
                                             @endif
                                         </td>
-                                        <td>
+                                        <td data-label="Gaps and flags">
                                             @if (!row.missingVaccines().isEmpty())
                                                 <span>Missing: ${String.join(", ", row.missingVaccines())}</span>
                                             @endif

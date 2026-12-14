@@ -1,165 +1,406 @@
-/* Flat l24-ui styling for School Health & Clinic (full-color flat tiles and banners, zero side strips, zero rounded corners, zero shadows). */
-.hlth-page { display: flex; flex-direction: column; gap: var(--space-3); }
-.hlth-bar {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 10px 16px;
-    align-items: center;
-    justify-content: space-between;
-    padding: 12px 16px;
-    background: var(--ui-surface);
-    border: 1px solid var(--ui-line);
-}
-.hlth-filters { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-.hlth-subnav { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+/* School Health & Clinic: flat l24-ui on calm grey canvas (--ui-page-alt), crisp white .b3c-box panels,
+   full-color flat .b3c-figures KPI tiles and banners. Zero side strips, zero rounded corners, zero shadows,
+   zero inline styles. Teal (#007278) is reserved strictly for Tier-3 encrypted nurse clinical notes. */
 
+.hlth-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+/* Remove double margins where .hlth-page gap already separates blocks. */
+.hlth-page > .b3c-box,
+.hlth-page > .b3c-filter,
+.hlth-page > .b3c-figures,
+.hlth-page > .b3c-forms {
+  margin-bottom: 0;
+}
+
+/* ---- KPI tile semantic modifiers (reuses .b3c-figures from b3c.css; specificity 0,2,0 beats `.b3c-figures div`) ---- */
+.b3c-figures > .hlth-fig--ok     { background: var(--ui-green); }
+.b3c-figures > .hlth-fig--warn   { background: var(--ui-deep-orange); }
+.b3c-figures > .hlth-fig--danger { background: var(--ui-red); }
+/* Sub-caption inside a KPI tile: full-opacity white for WCAG AA contrast on red and deep orange. */
+.b3c-figures .hlth-fig__sub {
+  margin: var(--space-1) 0 0;
+  font-size: var(--type-small);
+  font-weight: var(--type-regular);
+  line-height: 1.3;
+  color: var(--ui-on-color);
+}
+.b3c-figures--spaced {
+  margin-bottom: var(--space-3);
+}
+
+/* ---- Full-color flat banners (at most one primary status/confidential banner per section) ---- */
 .hlth-banner {
-    padding: 14px 18px;
-    background: var(--accent);
-    color: var(--ui-on-color);
-    display: flex;
-    flex-wrap: wrap;
-    gap: 10px 18px;
-    align-items: center;
-    justify-content: space-between;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+  padding: 14px 18px;
+  background: var(--accent);
+  color: var(--ui-on-color);
 }
-.hlth-banner--ok { background: var(--ui-green); color: var(--ui-on-color); }
-.hlth-banner--warn { background: var(--ui-deep-orange); color: var(--ui-on-color); }
-.hlth-banner--danger { background: var(--ui-red); color: var(--ui-on-color); }
-.hlth-banner__title { margin: 0 0 2px; font-weight: 600; color: var(--ui-on-color); }
-.hlth-banner__text { margin: 0; color: var(--ui-on-color); opacity: 0.94; font-size: var(--type-small); }
-.hlth-banner a { color: var(--ui-on-color); text-decoration: underline; }
-
-.hlth-kpi-grid {
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 12px;
-    margin: 0;
+.hlth-banner--ok     { background: var(--ui-green); }
+.hlth-banner--warn   { background: var(--ui-deep-orange); }
+.hlth-banner--danger { background: var(--ui-red); }
+.hlth-banner--teal   { background: #007278; } /* Tier-3 encrypted nurse notes ONLY */
+.hlth-banner--spaced { margin-bottom: var(--space-3); }
+.hlth-banner__title {
+  margin: 0;
+  font-size: var(--type-body);
+  font-weight: var(--type-semibold);
+  color: var(--ui-on-color);
 }
-.hlth-kpi {
-    padding: 14px 16px;
-    background: var(--accent);
-    color: var(--ui-on-color);
+.hlth-banner__text {
+  margin: 2px 0 0;
+  font-size: var(--type-small);
+  color: var(--ui-on-color);
 }
-.hlth-kpi--ok { background: var(--ui-green); }
-.hlth-kpi--warn { background: var(--ui-deep-orange); }
-.hlth-kpi--danger { background: var(--ui-red); }
-.hlth-kpi--teal { background: #007278; }
-.hlth-kpi dt {
-    margin: 0 0 6px;
-    font-size: var(--type-small);
-    font-weight: 600;
-    color: var(--ui-on-color);
-    opacity: 0.9;
-}
-.hlth-kpi dd {
-    margin: 0;
-    font-size: 1.75rem;
-    line-height: 1.1;
-    font-weight: 300;
-    color: var(--ui-on-color);
-}
-.hlth-kpi__sub {
-    margin: 6px 0 0;
-    font-size: var(--type-small);
-    color: var(--ui-on-color);
-    opacity: 0.9;
+.hlth-banner a {
+  color: var(--ui-on-color);
+  text-decoration: underline;
 }
 
+/* ---- Filter bar note & field sizing inside native .b3c-filter ---- */
+.b3c-filter .hlth-filter-field {
+  flex: 0 1 15rem;
+  min-width: 11rem;
+}
+.b3c-filter .hlth-filter-note {
+  margin-left: auto;
+  align-self: center;
+  color: var(--ui-quiet);
+  font-size: var(--type-small);
+}
+
+/* ---- Tier-1 life-safety alert cards (student_tab.jte bright moment) ---- */
 .hlth-alert-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
-    gap: 12px;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(18rem, 100%), 1fr));
+  gap: var(--space-3);
 }
 .hlth-alert-tile {
-    padding: 14px 16px;
-    background: var(--ui-red);
-    color: var(--ui-on-color);
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  background: var(--ui-red);
+  color: var(--ui-on-color);
 }
-.hlth-alert-tile--high { background: var(--ui-deep-orange); }
+.hlth-alert-tile--high     { background: var(--ui-deep-orange); }
 .hlth-alert-tile--standard { background: var(--accent); }
 .hlth-alert-tile__head {
-    display: flex;
-    justify-content: space-between;
-    align-items: baseline;
-    gap: 10px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--space-2);
 }
-.hlth-alert-tile__label { margin: 0; font-size: 1.05rem; font-weight: 600; color: var(--ui-on-color); }
+.hlth-alert-tile__label {
+  margin: 0;
+  font-size: var(--type-subheading);
+  font-weight: var(--type-semibold);
+  color: var(--ui-on-color);
+}
 .hlth-alert-tile__tag {
-    font-size: var(--type-small);
-    font-weight: 600;
-    padding: 2px 7px;
-    background: rgba(0, 0, 0, 0.24);
-    color: var(--ui-on-color);
+  padding: 2px 8px;
+  border: 1px solid var(--ui-on-color);
+  font-size: var(--type-small);
+  font-weight: var(--type-semibold);
+  color: var(--ui-on-color);
 }
-.hlth-alert-tile__body { margin: 0; color: var(--ui-on-color); opacity: 0.96; }
+.hlth-alert-tile__body {
+  margin: 0;
+  color: var(--ui-on-color);
+}
 .hlth-alert-tile__meta {
-    margin: 0;
-    font-size: var(--type-small);
-    color: var(--ui-on-color);
-    opacity: 0.9;
-    display: flex;
-    flex-wrap: wrap;
-    gap: 10px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+  margin: 0;
+  font-size: var(--type-small);
+  color: var(--ui-on-color);
 }
-.hlth-alert-tile .app-button {
-    background: rgba(0, 0, 0, 0.25);
-    color: var(--ui-on-color);
-    border-color: rgba(255, 255, 255, 0.45);
+.hlth-alert-tile__foot {
+  margin-top: auto;
+  padding-top: var(--space-1);
+}
+.hlth-alert-tile__foot form {
+  margin: 0;
 }
 
+/* ---- Stacked form grids (every control uses .app-field + .app-field__label + .app-field__input/.app-field__select) ---- */
 .hlth-form-grid {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 12px 16px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+  align-items: start;
 }
-.hlth-form-grid__full { grid-column: 1 / -1; }
-.hlth-inline-form { display: inline-flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.hlth-form-grid--three {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.hlth-form-grid__full {
+  grid-column: 1 / -1;
+}
+/* Override controls.css sibling margin-top inside CSS Grid where gap handles rhythm. */
+.hlth-form-grid > .app-field,
+.hlth-form-grid > .app-check {
+  margin-top: 0;
+}
+.hlth-form-actions {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  padding-top: var(--space-1);
+}
+.hlth-check-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-4);
+  align-items: center;
+}
+.hlth-check-group > .app-check {
+  margin-top: 0;
+}
+.hlth-inline-form {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+  margin: 0;
+}
+
+/* ---- Clean flat disclosures (replaces raw <details> with inline styles) ---- */
+.hlth-disclosure {
+  margin-top: var(--space-3);
+}
+.hlth-disclosure--tight {
+  margin-top: var(--space-2);
+}
+.hlth-disclosure > summary {
+  list-style: none;
+  cursor: pointer;
+}
+.hlth-disclosure > summary::-webkit-details-marker {
+  display: none;
+}
+.hlth-disclosure__panel {
+  margin-top: var(--space-3);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--ui-line);
+}
+
+/* Row-level disclosure inside a flush table cell (e.g. MAR amendment) */
+.hlth-row-disclosure {
+  display: inline-block;
+  text-align: start;
+}
+.hlth-row-disclosure > summary {
+  list-style: none;
+  cursor: pointer;
+}
+.hlth-row-disclosure > summary::-webkit-details-marker {
+  display: none;
+}
+.hlth-row-disclosure__form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 15rem;
+  margin-top: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--ui-box-border);
+  background: var(--ui-box);
+  white-space: normal;
+}
+.hlth-row-disclosure__form .app-field {
+  margin-top: 0;
+}
+
+/* ---- Stacked operational cards (clinic in-clinic visits & MCIR reconciliation exceptions) ---- */
+.hlth-card-list {
+  display: flex;
+  flex-direction: column;
+}
+.hlth-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-3) 18px;
+  border-top: 1px solid var(--ui-line);
+  background: var(--ui-box);
+}
+.hlth-card:first-child {
+  border-top: 0;
+}
+.hlth-card__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+}
+.hlth-card__identity {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.hlth-card__name {
+  font-size: var(--type-subheading);
+  font-weight: var(--type-semibold);
+  color: var(--ui-strong);
+  text-decoration: none;
+}
+.hlth-card__name:hover {
+  text-decoration: underline;
+}
+.hlth-card__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  font-size: var(--type-small);
+  color: var(--ui-quiet);
+}
+.hlth-card__facts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  font-size: var(--type-body);
+  color: var(--ui-text);
+}
+
+/* ---- Flat divided lists (replaces raw <ul> bullets for contacts, waivers, screenings) ---- */
+.hlth-flat-list {
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--ui-line);
+}
+.hlth-flat-list > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-3);
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--ui-line);
+}
+.hlth-flat-list > li:last-child {
+  border-bottom: 0;
+}
+
+/* ---- Subheadings inside multi-part student chart boxes ---- */
+.hlth-subhead {
+  margin: var(--space-4) 0 var(--space-2);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--ui-line);
+  color: var(--ui-strong);
+  font-size: var(--type-subheading);
+  font-weight: var(--type-semibold);
+}
+.hlth-subhead--first {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+}
+
+/* ---- Tier-3 encrypted nurse clinical notes ---- */
+.hlth-note-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-3);
+}
 .hlth-note-card {
-    padding: 14px 16px;
-    background: var(--ui-page-alt);
-    border: 1px solid var(--ui-line);
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-3);
+  border: 1px solid var(--ui-line);
+  background: var(--ui-box);
 }
 .hlth-note-card__head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--space-2);
+}
+.hlth-note-card__body {
+  margin: 0;
+  white-space: pre-wrap;
+  color: var(--ui-strong);
+}
+
+/* ---- Responsive 390px phone rules (44px tap targets, stacked tables & forms) ---- */
+@media (max-width: 767px) {
+  .hlth-form-grid,
+  .hlth-form-grid--three {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .b3c-filter .hlth-filter-field {
+    flex: 1 1 100%;
+  }
+  .b3c-filter .hlth-filter-note {
+    margin-left: 0;
+  }
+}
+
+@media (max-width: 599px) {
+  .hlth-page .app-button,
+  .hlth-page .app-field__input,
+  .hlth-page .app-field__select {
+    min-height: 2.75rem; /* 44px tap targets */
+  }
+  .hlth-page .app-field__input--multiline {
+    min-height: calc(3lh + var(--space-2));
+  }
+
+  /* Tables marked .hlth-stack turn into flat row cards; each <td> carries data-label. */
+  .frame .b3c-table-wide.hlth-stack thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .frame .b3c-table-wide.hlth-stack tr {
+    display: block;
+    padding: var(--space-2) var(--space-3);
+    border-bottom: 1px solid var(--ui-line);
+  }
+  .frame .b3c-table-wide.hlth-stack td {
     display: flex;
     flex-wrap: wrap;
     justify-content: space-between;
-    gap: 8px;
-    align-items: baseline;
-}
-.hlth-note-card__body { margin: 0; white-space: pre-wrap; color: var(--ui-strong); }
-.hlth-chip--complete { background: var(--ui-green); color: var(--ui-on-color); }
-.hlth-chip--waiver { background: #007278; color: var(--ui-on-color); }
-.hlth-chip--provisional { background: var(--ui-deep-orange); color: var(--ui-on-color); }
-.hlth-chip--incomplete { background: var(--ui-red); color: var(--ui-on-color); }
-.hlth-tier-tag {
-    display: inline-block;
-    padding: 2px 8px;
+    align-items: center;
+    gap: var(--space-1) var(--space-2);
+    height: auto;
+    padding: var(--space-1) 0;
+    border: 0;
+    text-align: start;
+    white-space: normal;
+  }
+  .frame .b3c-table-wide.hlth-stack td:first-child,
+  .frame .b3c-table-wide.hlth-stack td:last-child {
+    padding-left: 0;
+    padding-right: 0;
+  }
+  .frame .b3c-table-wide.hlth-stack td::before {
+    content: attr(data-label);
+    color: var(--ui-quiet);
     font-size: var(--type-small);
-    font-weight: 600;
-    background: var(--accent);
-    color: var(--ui-on-color);
-}
-.hlth-tier-tag--tier3 { background: var(--ui-red); }
-.hlth-diagnostics {
-    margin: 0;
-    padding-left: 18px;
-    color: var(--ui-on-color);
-}
-.hlth-diagnostics li { margin: 2px 0; }
-@media (max-width: 960px) {
-    .hlth-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
-@media (max-width: 767px) {
-    .hlth-kpi-grid { grid-template-columns: minmax(0, 1fr); }
-    .hlth-form-grid { grid-template-columns: minmax(0, 1fr); }
-    .hlth-inline-form button,
-    .hlth-inline-form select,
-    .hlth-inline-form input { min-height: 44px; }
+    font-weight: var(--type-regular);
+  }
+  .frame .b3c-table-wide.hlth-stack .b3c-table-wide__actions {
+    justify-content: flex-start;
+  }
 }

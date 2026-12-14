@@ -1,0 +1,249 @@
+/* Flat l24-ui styling for the Substitute Console and Coverage Desk: uniform grey canvas (--ui-page-alt), crisp white
+   .b3c-box containers, bold full-color .b3c-figures KPI tiles and banners. Zero rounded corners, zero drop shadows,
+   zero thin side strips. */
+.sub-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.sub-page > .b3c-box,
+.sub-page > .b3c-filter,
+.sub-page > .b3c-figures {
+  margin-bottom: 0;
+}
+
+/* ---- KPI tile semantic modifiers (reuses .b3c-figures from b3c.css) ---- */
+.b3c-figures > .sub-fig--ok     { background: var(--ui-green); }
+.b3c-figures > .sub-fig--warn   { background: var(--ui-deep-orange); }
+.b3c-figures > .sub-fig--danger { background: var(--ui-red); }
+
+.b3c-filter .sub-filter-field {
+  flex: 0 1 16rem;
+  min-width: 11rem;
+}
+
+/* ---- Bands and banners ---- */
+.sub-band {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  align-items: baseline;
+  padding: 12px 20px;
+  color: var(--ui-on-color);
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+.sub-band--blue { background: var(--ui-blue); }
+.sub-band__kind {
+  font-size: var(--type-subheading);
+  font-weight: var(--type-semibold);
+  letter-spacing: normal;
+  color: var(--ui-on-color);
+}
+.sub-band__scope {
+  font-weight: var(--type-regular);
+  color: var(--ui-on-color);
+}
+.sub-banner {
+  padding: 12px 16px;
+  margin: 0 0 var(--space-2);
+  color: var(--ui-on-color);
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+.sub-banner--red    { background: var(--ui-red); }
+.sub-banner--orange { background: var(--ui-deep-orange); }
+.sub-banner--green  { background: var(--ui-green); }
+.sub-banner p { margin: 0 0 6px; color: var(--ui-on-color); }
+.sub-banner__title { font-weight: var(--type-semibold); }
+
+/* ---- Code prefix hint ---- */
+.sub-code-hint {
+  font-family: monospace;
+  font-weight: var(--type-semibold);
+  margin-right: 6px;
+}
+
+/* ---- Forms ---- */
+.sub-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+  align-items: start;
+}
+.sub-form-grid__full {
+  grid-column: 1 / -1;
+}
+.sub-form-grid > .app-field,
+.sub-form-grid > .app-check {
+  margin-top: 0;
+}
+.sub-check-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-4);
+  align-items: center;
+}
+.sub-check-group > .app-check {
+  margin-top: 0;
+}
+.sub-sections {
+  margin: var(--space-3) 0;
+  padding: var(--space-3);
+  border: 1px solid var(--ui-box-border);
+  border-radius: 0;
+}
+.sub-sections legend {
+  padding: 0 var(--space-1);
+  color: var(--ui-strong);
+  font-weight: var(--type-semibold);
+}
+.sub-section-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+.sub-section-list > .app-check {
+  margin-top: 0;
+}
+.sub-inline-form {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+  margin: 0;
+}
+.sub-row-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+  justify-content: flex-end;
+}
+.sub-submit-row {
+  padding: var(--space-3) 18px;
+}
+.sub-assign-actions {
+  padding-top: var(--space-1);
+}
+.sub-help {
+  margin: 0;
+  padding: 12px 18px;
+  color: var(--ui-quiet);
+}
+
+/* ---- Sign-in and printable slip (used by redeem.jte & pass_slip.jte) ---- */
+.sub-body { background: var(--ui-page-alt); margin: 0; }
+.sub-sheet { max-width: 480px; margin: 24px auto; padding: 0 16px; display: flex; flex-direction: column; gap: var(--space-2); }
+.sub-box-body { padding: 16px 20px; }
+.sub-form { display: flex; flex-direction: column; gap: 12px; margin-top: 16px; }
+.sub-code-input { font-size: 1.75rem; letter-spacing: 0.15em; text-transform: uppercase; text-align: center; padding: 10px; }
+.sub-button { min-height: 48px; width: 100%; }
+.sub-actions { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; margin-bottom: 8px; }
+.sub-slip { background: var(--ui-box); border: 2px solid var(--ui-strong); border-radius: 0; box-shadow: none; }
+.sub-slip__body { padding: 20px; }
+.sub-slip__name { margin: 0 0 12px; font-size: 1.75rem; font-weight: 700; color: var(--ui-strong); }
+.sub-slip__line { margin: 0 0 6px; color: var(--ui-strong); }
+.sub-slip__label { display: inline-block; min-width: 96px; font-weight: var(--type-semibold); color: var(--ui-quiet); }
+.sub-slip__code-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  padding: 16px 20px;
+  background: var(--ui-strong);
+  color: var(--ui-on-color);
+}
+.sub-slip__code-block { display: flex; flex-direction: column; gap: 4px; }
+.sub-slip__code-block .sub-slip__label { color: var(--ui-on-color); }
+.sub-slip__code { font-family: monospace; font-size: 2.25rem; letter-spacing: 0.12em; color: var(--ui-on-color); }
+.sub-slip__url { font-size: var(--type-small); color: var(--ui-on-color); }
+.sub-slip__qr { width: 160px; height: 160px; background: #ffffff; }
+.sub-slip__qr svg { display: block; width: 100%; height: 100%; }
+.sub-slip__foot { margin: 0; padding: 10px 20px; font-size: var(--type-small); color: var(--ui-quiet); }
+
+/* ---- Console ---- */
+.sub-console-bar { justify-content: space-between; align-items: center; }
+.sub-console-bar__actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.sub-console { max-width: 1200px; margin: 16px auto; padding: 0 16px; display: flex; flex-direction: column; gap: var(--space-2); }
+.sub-periods { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.sub-period {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 160px;
+  padding: 10px 14px;
+  background: var(--ui-box);
+  color: var(--ui-strong);
+  text-decoration: none;
+  border: 1px solid var(--ui-box-border);
+  border-radius: 0;
+}
+.sub-period--current { background: var(--ui-blue); color: var(--ui-on-color); border-color: var(--ui-blue); }
+.sub-period--current span { color: var(--ui-on-color); }
+.sub-period--done .sub-period__state { font-weight: var(--type-semibold); }
+.sub-period__name { font-weight: var(--type-semibold); }
+.sub-period__state { font-size: var(--type-small); }
+.sub-chip,
+.sub-accom {
+  display: block;
+  margin: 0 0 6px;
+  padding: 4px 8px;
+  border-radius: 0;
+  box-shadow: none;
+}
+.sub-chip summary,
+.sub-accom summary { cursor: pointer; font-weight: var(--type-semibold); }
+.sub-chip p,
+.sub-accom ul { margin: 6px 0 0; }
+.sub-chip--life_threatening { background: var(--ui-red); color: var(--ui-on-color); }
+.sub-chip--high { background: var(--ui-deep-orange); color: var(--ui-on-color); }
+.sub-chip--standard { background: var(--accent); color: var(--ui-on-color); }
+.sub-chip p { color: var(--ui-on-color); }
+.sub-accom { background: var(--ui-page-alt); color: var(--ui-strong); border: 1px solid var(--ui-line); }
+.sub-pill {
+  display: inline-block;
+  margin: 0 6px 6px 0;
+  padding: 4px 8px;
+  font-weight: var(--type-semibold);
+  background: var(--accent);
+  color: var(--ui-on-color);
+  border-radius: 0;
+}
+.sub-marks { display: flex; gap: 6px; }
+.sub-mark { display: inline-flex; margin: 0; }
+.sub-mark input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.sub-mark span {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 48px;
+  min-height: 44px;
+  font-weight: var(--type-semibold);
+  background: var(--ui-box);
+  color: var(--ui-strong);
+  border: 1px solid var(--ui-control-border);
+  border-radius: 0;
+  cursor: pointer;
+}
+.sub-mark input:checked + span { background: var(--ui-blue); color: var(--ui-on-color); border-color: var(--ui-blue); }
+.sub-mark input:focus-visible + span { outline: 2px solid var(--focus); outline-offset: 2px; }
+.sub-lock { font-weight: var(--type-semibold); color: var(--ui-quiet); }
+
+@media (max-width: 767px) {
+  .sub-form-grid { grid-template-columns: minmax(0, 1fr); }
+  .b3c-filter .sub-filter-field { flex: 1 1 100%; }
+  .sub-periods { flex-direction: column; }
+  .sub-period { width: 100%; box-sizing: border-box; }
+  .sub-roster, .sub-roster tbody, .sub-roster tr, .sub-roster td { display: block; width: 100%; box-sizing: border-box; }
+  .sub-roster thead { position: absolute; width: 1px; height: 1px; overflow: hidden; }
+  .sub-roster tr { padding: 8px 0; border-bottom: 1px solid var(--ui-line); }
+}
+@media print {
+  .sub-actions, .sub-console-bar__actions { display: none; }
+  .sub-body { background: #ffffff; }
+  .sub-sheet { margin: 0 auto; }
+}
