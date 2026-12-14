@@ -6,10 +6,13 @@
 @param String currentPath
 @param String activeModule
 @param Content stepper
-@param Content tree
 @param Content main
-@param Content rail
+@param Content tree = null
+@param Content rail = null
 @param String heading = null
+@param Content pivots = null
+@param Content headerActions = null
+@param Content recordHeader = null
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -18,15 +21,27 @@
     <title>${pageTitle} · Hydrogen SIS</title>
     <link rel="stylesheet" href="/css/b3c.css">
 </head>
-<%-- The workstation in the design system's side frame (the Rails SIS's layout): the bar in the school color with
-     Quick Jump, Privacy Blur and the person; quick launch with the modules; the page header with the breadcrumb,
-     the optional title and the Working List stepper; then the record sections, the sheet and the actions.
-     The parameters and the data-b3c-* hooks are unchanged from the earlier shell, so every page keeps working.
+<%-- The workstation in the design system's side frame (the Rails SIS's layout), in one column of content:
+     the bar in the school color (district name, Quick Jump, Privacy Blur, the person's menu); quick launch with
+     the module names as words; the page header (breadcrumb, the one title, the actions); the optional record
+     header and pivots; then the page.
+     The parameters and the data-b3c-* hooks of the earlier three-column shell still work, so a page not yet moved
+     keeps compiling: a tree or rail that is passed is drawn beside the sheet as before, and one that is left out
+     takes no room. pivots are the record's sections as lower-case links (layout/pivot.jte); recordHeader is the
+     block under the page header (the student header); headerActions are the page's buttons, main one last.
      A page that prints its own <h1> leaves heading out; one that doesn't passes it, and the header shows it. --%>
 !{var modules = new String[] {"Home", "Students", "Attendance", "Gradebook", "Scheduling", "Special Ed", "Outreach", "Data", "Roles"};}
 !{var currentUser = org.hydrogen.web.security.TemplateSecurity.currentUser();}
 !{var scope = districtName + " · " + schoolName;}
-!{var moduleCrumb = activeModule != null && !activeModule.isEmpty() && !activeModule.equals(heading);}
+!{String moduleHref = activeModule == null ? null : switch (activeModule) {
+    case "Home" -> "/home";
+    case "Students" -> "/students";
+    case "Scheduling" -> "/scheduling";
+    case "Roles" -> "/district/roles";
+    default -> null;
+};}
+!{boolean onModuleRoot = moduleHref != null && currentPath != null && (currentPath.equals(moduleHref) || currentPath.startsWith(moduleHref + "?"));}
+!{boolean moduleCrumb = activeModule != null && !activeModule.isEmpty() && !activeModule.equals(heading) && !onModuleRoot;}
 
 <body class="frame frame--side school-color--blue b3c-page${privacyBlurred ? " is-privacy-blurred" : ""}">
 <a class="skip-link b3c-skip" href="#main-content">Skip to main content</a>
@@ -38,32 +53,39 @@
         <a class="frame-bar__name b3c-brand" href="/home" title="${districtName}">${districtName}</a>
         <div class="frame-suite b3c-tools">
             <div class="b3c-quick" role="search">
-                <label class="visually-hidden b3c-sr-only" for="b3c-quick-jump">Jump to student, section, screen</label>
+                <label class="visually-hidden b3c-sr-only" for="b3c-quick-jump">Jump to a student, class or screen</label>
                 @template.layout.icon(name = "search", extraClass = "b3c-quick-icon")
                 <input id="b3c-quick-jump" class="b3c-quick-input" type="search" data-quick-jump
-                       placeholder="Jump to student, section, screen…" autocomplete="off"
+                       placeholder="Jump to a student, class or screen" autocomplete="off"
                        aria-keyshortcuts="Control+K Meta+K /">
                 <kbd class="b3c-kbd" data-quick-jump-hint aria-hidden="true">Ctrl K</kbd>
+                <button type="button" class="b3c-quick-close" data-quick-jump-close aria-label="Close Quick Jump">@template.layout.icon(name = "close")</button>
             </div>
+            <a class="frame-suite__item b3c-quick-open" href="/students" data-quick-jump-open aria-label="Jump to a student, class or screen">@template.layout.icon(name = "search")</a>
             <form class="b3c-blur-form" method="post" action="/ui/privacy-blur" data-privacy-blur-toggle>
                 @template.layout.csrf()
                 <input type="hidden" name="blur" value="${privacyBlurred ? "off" : "on"}">
                 <input type="hidden" name="next" value="${currentPath}">
-                <button type="submit" class="frame-suite__item b3c-tool" aria-pressed="${privacyBlurred ? "true" : "false"}">@template.layout.icon(name = privacyBlurred ? "lock" : "visibility")Privacy Blur: <span data-privacy-blur-state>${privacyBlurred ? "On" : "Off"}</span></button>
+                <button type="submit" class="frame-suite__item b3c-tool" aria-pressed="${privacyBlurred ? "true" : "false"}" aria-label="Privacy Blur: ${privacyBlurred ? "On" : "Off"}">@template.layout.icon(name = privacyBlurred ? "lock" : "visibility")<span class="b3c-tool__label">Privacy Blur <b data-privacy-blur-state>${privacyBlurred ? "On" : "Off"}</b></span></button>
             </form>
             @if(currentUser != null)
-                <span class="frame-suite__item b3c-user">@template.layout.icon(name = "person")${currentUser.displayName()}</span>
-                <form class="b3c-blur-form b3c-sign-out" method="post" action="/sign-out">
-                    @template.layout.csrf()
-                    <button type="submit" class="frame-suite__item b3c-tool">@template.layout.icon(name = "logout")Sign out</button>
-                </form>
+                <details class="b3c-account" data-b3c-account>
+                    <summary class="frame-suite__item b3c-user"><span class="b3c-user__name">${currentUser.displayName()}</span>@template.layout.icon(name = "expand_more")</summary>
+                    <div class="b3c-account__panel">
+                        <form class="b3c-sign-out" method="post" action="/sign-out">
+                            @template.layout.csrf()
+                            <button type="submit" class="b3c-account__item">@template.layout.icon(name = "logout")Sign out</button>
+                        </form>
+                    </div>
+                </details>
             @else
-                <span class="frame-suite__item b3c-user">@template.layout.icon(name = "person")Not signed in</span>
+                <span class="frame-suite__item b3c-user">Not signed in</span>
             @endif
         </div>
     </header>
     <div class="frame-body">
         <nav class="frame-quick-launch b3c-modules" aria-label="Modules" data-frame-menu="desktop" data-b3c-tabstrip>
+            <p class="b3c-launch-scope"><strong>${schoolName}</strong>${districtName}</p>
             <ul class="frame-group">
                 @template.layout.module_item(module = modules[0], activeModule = activeModule, currentPath = currentPath)
             </ul>
@@ -80,21 +102,11 @@
             <div class="frame-page-header">
                 <div class="frame-page-header__text">
                     <div class="frame-page-header__line">
-                        <nav class="frame-history" aria-label="History">
-                            <button type="button" class="frame-history__button frame-history__button--back" data-frame-history="back" aria-label="Back" title="Back" disabled>
-                                @template.layout.icon(name = "arrow_back", extraClass = "frame-history__icon")
-                            </button>
-                            <button type="button" class="frame-history__button frame-history__button--forward" data-frame-history="forward" aria-label="Forward" title="Forward" disabled>
-                                @template.layout.icon(name = "arrow_forward", extraClass = "frame-history__icon")
-                            </button>
-                        </nav>
                         <nav class="frame-breadcrumb" aria-label="Breadcrumb">
                             <ol>
+                                <li><span id="header-back" class="app-contents">${scope}</span></li>
                                 @if (moduleCrumb)
-                                    <li>${scope}</li>
-                                    <li><span id="header-back" class="app-contents">@if (activeModule.equals("Home"))<a href="/home" class="app-header-back">${activeModule}</a>@elseif (activeModule.equals("Students"))<a href="/students" class="app-header-back">${activeModule}</a>@elseif (activeModule.equals("Scheduling"))<a href="/scheduling" class="app-header-back">${activeModule}</a>@elseif (activeModule.equals("Roles"))<a href="/district/roles" class="app-header-back">${activeModule}</a>@else${activeModule}@endif</span></li>
-                                @else
-                                    <li><span id="header-back" class="app-contents">${scope}</span></li>
+                                    <li>@if (moduleHref != null)<a href="${moduleHref}" class="app-header-back">${activeModule}</a>@else${activeModule}@endif</li>
                                 @endif
                             </ol>
                         </nav>
@@ -103,12 +115,19 @@
                         <h1 class="app-header-title">${heading}</h1>
                     @endif
                 </div>
-                <section class="app-header-actions b3c-stepper" aria-label="Working list">${stepper}</section>
+                <div class="b3c-head__actions">
+                    <section class="app-header-actions b3c-stepper" aria-label="Working list">${stepper}</section>
+                    @if (headerActions != null)<div class="b3c-actions-row">${headerActions}</div>@endif
+                </div>
             </div>
+            @if (recordHeader != null)${recordHeader}@endif
+            @if (pivots != null)
+                <nav class="app-pivots app-pivots--small b3c-pivots" aria-label="Sections of this page" data-b3c-tree>${pivots}</nav>
+            @endif
             <div id="page-content" class="b3c-body">
-                <aside class="b3c-tree" aria-label="Record sections" data-b3c-tree>${tree}</aside>
+                @if (pivots == null)<aside class="b3c-tree" aria-label="Record sections" data-b3c-tree>@if (tree != null)${tree}@endif</aside>@endif
                 <div class="b3c-sheet">${main}</div>
-                <aside class="b3c-actions" aria-label="Actions" data-b3c-actions>${rail}</aside>
+                <aside class="b3c-actions" aria-label="Actions" data-b3c-actions>@if (rail != null)${rail}@endif</aside>
             </div>
         </main>
     </div>

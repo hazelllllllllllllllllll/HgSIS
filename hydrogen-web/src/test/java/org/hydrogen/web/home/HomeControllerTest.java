@@ -387,23 +387,28 @@ class HomeControllerTest {
             }
         }
         String html = signedIn("reg.a@a.test").get("/home").body();
-        assertThat(html).containsPattern("b3c-flag[^>]*>(Critical|Warning|Info)<");
-        assertThat(html).contains("<th scope=\"col\">Priority</th>").contains("<button type=\"submit\" class=\"sx-button");
+        // Each row is a count marker whose label begins with the severity word, and the word is printed in its line.
+        assertThat(html).containsPattern("sis-todo-marker[^>]*aria-label=\"(Critical|Warning|Info): \\d+\"");
+        assertThat(html).containsPattern("sis-todo-row__severity\">(Critical|Warning|Info)<");
+        assertThat(html).contains("<button type=\"submit\" class=\"sis-todo-control");
     }
 
     // ---- helpers ------------------------------------------------------------------------------------------
 
     private static int countFor(String html, String title) {
-        Matcher m = Pattern.compile(Pattern.quote(title) + ".*?<td class=\"b3c-num\">(\\d+)</td>", Pattern.DOTALL).matcher(html);
-        assertThat(m.find()).as("a To-Do row titled '" + title + "'").isTrue();
+        Matcher m = Pattern.compile("data-count=\"(\\d+)\"").matcher(rowFor(html, title));
+        assertThat(m.find()).as("a count on the To-Do row titled '" + title + "'").isTrue();
         return Integer.parseInt(m.group(1));
     }
 
+    /** The one To-Do row (an li of the To do panel) whose title is {@code title}. */
     private static String rowFor(String html, String title) {
-        Matcher m = Pattern.compile("<tr>\\s*<td><span[^>]*>(?:Critical|Warning|Info)</span></td>\\s*<th scope=\"row\">"
-                + Pattern.quote(title) + ".*?</tr>", Pattern.DOTALL).matcher(html);
-        assertThat(m.find()).as("HTML table row for '" + title + "'").isTrue();
-        return m.group();
+        for (String part : html.split("(?=<li class=\"sis-todo-row)")) {
+            if (part.startsWith("<li class=\"sis-todo-row") && part.contains(">" + title + "<")) {
+                return part.substring(0, part.indexOf("</li>") + 5);
+            }
+        }
+        throw new AssertionError("no To-Do row titled '" + title + "'");
     }
 
     private static String extractCsrf(String html) {

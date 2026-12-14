@@ -7,29 +7,39 @@
 @param int pageNo
 @param long pageCount
 @param boolean canEdit
+!{String q = query.text();}
+!{String qParam = java.net.URLEncoder.encode(q, java.nio.charset.StandardCharsets.UTF_8);}
+<%-- The directory: one column. The page header holds the one main action; the saved lists are pivots; then the
+     search toolbar and a table as wide as the page. --%>
 @template.layout.b3c_shell(
     pageTitle = "Students",
     districtName = districtName,
     schoolName = "All schools",
     privacyBlurred = privacyBlurred,
-    currentPath = query.text().isEmpty() ? "/students" : "/students?q=" + java.net.URLEncoder.encode(query.text(), java.nio.charset.StandardCharsets.UTF_8),
+    currentPath = q.isEmpty() ? "/students" : "/students?q=" + qParam,
     activeModule = "Students",
     stepper = @`<span class="b3c-list-meta"><b>${results.total()}</b> students</span>`,
-    tree = @`
-        <ul class="b3c-tree-list">
-            <li><span class="b3c-tree-item is-active" aria-current="page">Student List</span></li>
-            <li><a class="b3c-tree-item" href="/students/new">New Student</a></li>
-        </ul>
-    `,
     heading = "Students",
+    headerActions = @`
+        @if(canEdit)
+            <a class="app-button app-button--main" href="/students/new">@template.layout.icon(name = "person_add")New student</a>
+        @else
+            <button type="button" class="app-button app-button--main" disabled title="Sign in to add students.">@template.layout.icon(name = "person_add")New student</button>
+        @endif
+    `,
+    pivots = @`
+        @template.layout.pivot(label = "Active", href = "/students", current = q.isEmpty())
+        @template.layout.pivot(label = "All students", href = "/students?q=status%3Dall", current = q.equals("status=all"))
+        @template.layout.pivot(label = "Withdrawn", href = "/students?q=status%3Dwithdrawn", current = q.equals("status=withdrawn"))
+    `,
     main = @`
         <link rel="stylesheet" href="/css/students.css">
         <div class="sx-page">
-        <div class="sis-toolbar">
+        <div class="sis-toolbar b3c-toolbar">
             <form class="sis-search-form" method="get" action="/students" role="search">
                 <div class="app-field">
                     <label class="app-field__label" for="sx-q">Search students</label>
-                    <input id="sx-q" class="app-field__input" type="search" name="q" value="${query.text()}" placeholder="Name, student number, or grade=10;school=canton" autocomplete="off">
+                    <input id="sx-q" class="app-field__input" type="search" name="q" value="${q}" placeholder="Name, student number, or grade=10;school=canton" autocomplete="off">
                 </div>
                 <button type="submit" class="app-button app-button--standard">@template.layout.icon(name = "search")<span class="app-button__label">Search</span></button>
             </form>
@@ -48,15 +58,15 @@
         @if(!query.ignored().isEmpty())
             <p class="sx-warn" role="status">Not understood, so left out of the search: @for(var ignored : query.ignored())<code>${ignored}</code> @endfor</p>
         @endif
-        @if(!query.text().isEmpty())
-            <p class="admin-list__help" role="status" aria-live="polite">Students matching “${query.text()}”.</p>
+        @if(!q.isEmpty())
+            <p class="admin-list__help" role="status" aria-live="polite">Students matching “${q}”.</p>
         @endif
-        <div class="admin-list">
+        <div class="admin-list b3c-list">
         @if(results.rows().isEmpty())
             <p class="admin-list__empty b3c-note">No students match. Try fewer words, or <a class="sx-link" href="/students?q=status%3Dall">include students who have left</a>.</p>
         @else
             <div class="admin-list__scroll">
-            <table class="admin-list__table">
+            <table class="admin-list__table b3c-table-wide">
                 <caption class="visually-hidden">Students</caption>
                 <thead>
                     <tr><th scope="col">Name</th><th scope="col">Grade</th><th scope="col">School</th><th scope="col">Student no.</th><th scope="col">State ID</th><th scope="col">Status</th></tr>
@@ -64,12 +74,12 @@
                 <tbody>
                     @for (var row : results.rows())
                         <tr class="student-result">
-                            <td class="admin-list__name" data-head="Name"><a href="/students/${row.id()}/record${query.text().isEmpty() ? "" : "?q=" + java.net.URLEncoder.encode(query.text(), java.nio.charset.StandardCharsets.UTF_8)}"><span data-pii-blur>${row.displayName()}</span></a></td>
+                            <td class="admin-list__name" data-head="Name"><a href="/students/${row.id()}/record${q.isEmpty() ? "" : "?q=" + qParam}"><span data-pii-blur>${row.displayName()}</span></a></td>
                             <td class="b3c-num" data-head="Grade">@if(row.gradeLevel() != null)${row.gradeLevel()}@else Not on file@endif</td>
                             <td data-head="School">${row.schoolName()}</td>
-                            <td class="b3c-num" data-head="Student no."><span class="app-code" data-pii-blur>${row.sisId()}</span></td>
-                            <td class="b3c-num" data-head="State ID">@if(row.stateStudentId() != null)<span class="app-code" data-pii-blur>${row.stateStudentId()}</span>@else Not on file@endif</td>
-                            <td data-head="Status">${row.status()}</td>
+                            <td class="b3c-num" data-head="Student no."><span data-pii-blur>${row.sisId()}</span></td>
+                            <td class="b3c-num" data-head="State ID">@if(row.stateStudentId() != null)<span data-pii-blur>${row.stateStudentId()}</span>@else Not on file@endif</td>
+                            <td data-head="Status"><span class="b3c-chip b3c-chip--status ${"active".equalsIgnoreCase(row.status()) ? "b3c-chip--ok" : "b3c-chip--warn"}">${row.status()}</span></td>
                         </tr>
                     @endfor
                 </tbody>
@@ -79,24 +89,11 @@
         </div>
         @if(pageCount > 1)
             <nav class="sx-pager" aria-label="Pages">
-                @if(pageNo > 1)<a href="/students?q=${java.net.URLEncoder.encode(query.text(), java.nio.charset.StandardCharsets.UTF_8)}&amp;page=${pageNo - 1}" rel="prev">‹ Previous page</a>@endif
+                @if(pageNo > 1)<a href="/students?q=${qParam}&amp;page=${pageNo - 1}" rel="prev">‹ Previous page</a>@endif
                 <span>Page <span class="b3c-num">${pageNo}</span> of <span class="b3c-num">${pageCount}</span></span>
-                @if(pageNo < pageCount)<a href="/students?q=${java.net.URLEncoder.encode(query.text(), java.nio.charset.StandardCharsets.UTF_8)}&amp;page=${pageNo + 1}" rel="next">Next page ›</a>@endif
+                @if(pageNo < pageCount)<a href="/students?q=${qParam}&amp;page=${pageNo + 1}" rel="next">Next page ›</a>@endif
             </nav>
         @endif
         </div>
-    `,
-    rail = @`
-        @if(canEdit)
-            <a class="b3c-primary sx-rail-primary" href="/students/new">@template.layout.icon(name = "person_add")New Student</a>
-        @else
-            <button type="button" class="b3c-primary" disabled>@template.layout.icon(name = "person_add")New Student</button>
-            <p class="sx-hint">Sign in to add students.</p>
-        @endif
-        <h2 class="b3c-act-head">Search</h2>
-        <ul class="b3c-act-list">
-            <li><a class="b3c-act-link" href="/students?q=status%3Dall">All students</a></li>
-            <li><a class="b3c-act-link" href="/students?q=status%3Dwithdrawn">Withdrawn</a></li>
-        </ul>
     `
 )

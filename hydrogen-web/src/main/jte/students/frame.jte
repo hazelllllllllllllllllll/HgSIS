@@ -2,7 +2,12 @@
 @import org.hydrogen.web.students.StudentFrame
 @param StudentFrame frame
 @param Content main
-@param Content rail
+@param boolean editing = false
+@param Content rail = null
+!{String qSuffix = frame.q().isEmpty() ? "" : "?q=" + java.net.URLEncoder.encode(frame.q(), java.nio.charset.StandardCharsets.UTF_8);}
+<%-- Every page of one student's record: the page header with the Working List stepper, then the student header
+     (one block, the same on every page), then the record's sections as lower-case pivots, then the page. The old
+     record tree and action rail are gone: the pivots are the sections, and the header holds the actions. --%>
 @template.layout.b3c_shell(
     pageTitle = "Student record · " + frame.tabTitle(),
     districtName = frame.districtName(),
@@ -27,23 +32,7 @@
             <a class="b3c-step" href="${frame.listHref()}">‹ Student list</a>
         @endif
     `,
-    tree = @`
-        <ul class="b3c-tree-list">
-            <li><a class="b3c-tree-item@if(frame.tab().equals("record")) is-active@endif" href="${frame.href("record")}" aria-current="${frame.tab().equals("record") ? "page" : null}">General / Summary</a></li>
-            <li><a class="b3c-tree-item@if(frame.tab().equals("guardians")) is-active@endif" href="${frame.href("guardians")}" aria-current="${frame.tab().equals("guardians") ? "page" : null}">Family &amp; Contacts</a></li>
-            <li><a class="b3c-tree-item@if(frame.tab().equals("enrollments")) is-active@endif" href="${frame.href("enrollments")}" aria-current="${frame.tab().equals("enrollments") ? "page" : null}">Enrollment &amp; FTE</a></li>
-            <li><a class="b3c-tree-item@if(frame.tab().equals("schedule")) is-active@endif" href="${frame.href("schedule")}" aria-current="${frame.tab().equals("schedule") ? "page" : null}">Schedule</a></li>
-            <li><a class="b3c-tree-item@if(frame.tab().equals("attendance")) is-active@endif" href="${frame.href("attendance")}" aria-current="${frame.tab().equals("attendance") ? "page" : null}">Attendance</a></li>
-            <li><span class="b3c-tree-item" aria-disabled="true">Current Grades</span></li>
-            <li><span class="b3c-tree-item" aria-disabled="true">Transcript</span></li>
-            <li><span class="b3c-tree-item" aria-disabled="true">IEP / 504 Plan</span></li>
-            <li><span class="b3c-tree-item" aria-disabled="true">Outreach Log</span></li>
-            <li><a class="b3c-tree-item@if(frame.tab().equals("history")) is-active@endif" href="${frame.href("history")}" aria-current="${frame.tab().equals("history") ? "page" : null}">Change History</a></li>
-        </ul>
-    `,
-    main = @`
-        <link rel="stylesheet" href="/css/students.css">
-        <div class="sx-page">
+    recordHeader = @`
         @template.layout.student_header(
             displayName = frame.student().displayName(),
             generationCode = frame.student().generationCode(),
@@ -52,12 +41,20 @@
             gradeLevel = frame.student().gradeLevel(),
             schoolName = frame.student().schoolName(),
             status = frame.student().status(),
-            statusLabel = frame.student().statusLabel()
+            statusLabel = frame.student().statusLabel(),
+            preferredName = frame.student().preferredFirstName(),
+            compact = frame.tab().equals("history"),
+            actions = @`@template.layout.student_actions(studentId = frame.student().id(), qSuffix = qSuffix, canEdit = frame.canEdit(), editing = editing)`
         )
+    `,
+    pivots = @`@template.layout.student_pivots(studentId = frame.student().id(), qSuffix = qSuffix, current = frame.tab())`,
+    rail = rail,
+    main = @`
+        <link rel="stylesheet" href="/css/students.css">
+        <div class="sx-page">
         @if(frame.notice() != null)
             <p class="sx-notice" role="status">${frame.notice()}</p>
         @endif
         ${main}
         </div>
-    `,
-    rail = rail)
+    `)

@@ -21,16 +21,11 @@
     currentPath = "/students/new",
     activeModule = "Students",
     stepper = @`<a class="b3c-step" href="/students">‹ Student list</a>`,
-    tree = @`
-        <ul class="b3c-tree-list">
-            <li><a class="b3c-tree-item" href="/students">Student List</a></li>
-            <li><span class="b3c-tree-item is-active" aria-current="page">New Student</span></li>
-        </ul>
-    `,
+    heading = "New student",
     main = @`
         <link rel="stylesheet" href="/css/students.css">
         <div class="sx-page">
-        <div class="b3c-sec-head"><span>New Student</span><span class="b3c-sec-meta">${districtName}</span></div>
+        <p class="b3c-note">Saving checks for a student who is already on file, by state ID, or by birth date and name. Guardians and emergency contacts are added on the student's Family page.</p>
         @if(!canEdit)
             <p class="sx-warn" role="status">Sign in to add a student. You can look at the form, but it will not save.</p>
         @endif
@@ -109,10 +104,5 @@
             </div>
         </form>
         </div>
-    `,
-    rail = @`
-        <h2 class="b3c-act-head">Before you save</h2>
-        <p class="sx-hint">Saving checks for a student who is already on file, by state ID, or by birth date and name.</p>
-        <p class="sx-hint">Guardians and emergency contacts are added on the student's Family &amp; Contacts page.</p>
     `
 )

@@ -168,13 +168,5 @@
             <div class="sx-field"><label for="n-entry">Entry code</label><input id="n-entry" name="entryCode" value="${activeForm.equals("enroll") ? form.v("entryCode") : ""}" autocomplete="off"></div>
             <div class="sx-actions"><button type="submit" class="sx-button" disabled="${!frame.canEdit()}">Enroll</button></div>
         </form>
-    `,
-    rail = @`
-        <a class="b3c-primary sx-rail-primary" href="${frame.href("record")}">Back to Record</a>
-        <h2 class="b3c-act-head">Record Actions</h2>
-        <ul class="b3c-act-list">
-            <li><a class="b3c-act-link" href="${frame.href("guardians")}">Guardians &amp; Contacts</a></li>
-            <li><a class="b3c-act-link" href="${frame.href("history")}">Change History</a></li>
-        </ul>
     `
 )

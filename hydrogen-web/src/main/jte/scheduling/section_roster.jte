@@ -31,12 +31,6 @@
         <a class="b3c-step" href="/scheduling">‹ Master schedule</a>
         <span class="b3c-list-meta"><b class="b3c-num">${section.activeEnrollmentCount()}</b>@if(section.maxEnrollment() != null) / <b class="b3c-num">${section.maxEnrollment()}</b>@endif seats</span>
     `,
-    tree = @`
-        <ul class="b3c-tree-list">
-            <li><a class="b3c-tree-item" href="/scheduling">Master Schedule</a></li>
-            <li><span class="b3c-tree-item is-active" aria-current="page">${section.courseCode()} §${section.sectionNumber()}</span></li>
-        </ul>
-    `,
     main = @`
         <link rel="stylesheet" href="/css/students.css">
         <div class="sx-page">
@@ -235,15 +229,5 @@
                 }
             })();
         </script>
-    `,
-    rail = @`
-        <a class="b3c-primary sx-rail-primary" href="/scheduling/sections/${section.id()}/export.csv">Export CSV</a>
-        <h2 class="b3c-act-head">Section</h2>
-        <ul class="b3c-act-list">
-            <li><a class="b3c-act-link" href="/scheduling">Back to Master Schedule</a></li>
-            @if(canManageRoster)
-                <li><a class="b3c-act-link" href="#enroll-student">Enroll Student</a></li>
-            @endif
-        </ul>
     `
 )

@@ -124,7 +124,7 @@ class B3cShellAndCopyHygieneTest {
         assertThat(response.headers().firstValue("Content-Type")).hasValueSatisfying(v -> assertThat(v).startsWith("text/html"));
         assertThat(html).startsWith("<!DOCTYPE html>");
         assertThat(html).contains("data-b3c-shell").contains("data-quick-jump");
-        // Landmarks and the three-column workstation: command bar, folder-tab ribbon, tree, sheet, action rail.
+        // Landmarks of the one-column workstation: command bar, quick launch, page, and the tree and action hooks pages still use.
         assertThat(html).contains("<header").contains("<main").contains("<aside").contains("<h1");
         assertThat(html).containsPattern("<nav[^>]*aria-label=\"[^\"]+\"");
         assertThat(html).contains("data-b3c-tabstrip").contains("data-b3c-tree").contains("data-b3c-actions");
@@ -147,6 +147,49 @@ class B3cShellAndCopyHygieneTest {
         assertThat(html).doesNotContain("Marrowby");
         // No colour-dot-only indicators: every status carries its words.
         assertThat(html).containsPattern(">\\s*Active\\s*<");
+    }
+
+    @Test
+    void quickLaunchIsWordsOnlyAndTheBarKeepsItsWordsWhole() throws Exception {
+        String html = get("district-a.test", "/students/1", null).body();
+        int navStart = html.indexOf("class=\"frame-quick-launch");
+        String nav = html.substring(navStart, html.indexOf("</nav>", navStart));
+
+        // The Rails SIS quick launch has no module icons: calm words, with the l24-ui glyphs kept for where they help.
+        assertThat(nav).doesNotContain("data-icon");
+        for (String module : List.of("Home", "Students", "Attendance", "Gradebook", "Scheduling", "Special Ed", "Outreach", "Data", "Roles")) {
+            assertThat(nav).as(module).contains(module);
+        }
+        // The bar: Quick Jump's whole hint, Privacy Blur with its state in words and as the button's name, the person's menu.
+        assertThat(html).contains("placeholder=\"Jump to a student, class or screen\"");
+        assertThat(html).contains("aria-label=\"Privacy Blur: Off\"").contains("data-privacy-blur-state");
+        assertThat(html).contains("Not signed in");
+        assertThat(html).contains("data-quick-jump-open");
+        // The student header: the portrait frame, the person glyph, and the status chip with its mark and its word.
+        assertThat(html).contains("class=\"b3c-photo\"").contains("b3c-photo-icon").containsPattern("b3c-chip b3c-chip--ok\">[^>]*></span>\\s*Active\\s*<");
+        // The one-column page: no history buttons, and the 23px breadcrumb with its repeated module name is gone.
+        assertThat(html).doesNotContain("frame-history");
+    }
+
+    @Test
+    void theReviewsContrastAndFlatRuleFixesAreInTheStylesheets() throws IOException {
+        String sis = read(STATIC.resolve("css/ui/sis.css"));
+        assertThat(sis).doesNotContain("conic-gradient");
+        Matcher drawer = Pattern.compile("\\.frame \\.sis-ai-drawer \\{[^}]*\\}").matcher(sis);
+        assertThat(drawer.find()).isTrue();
+        assertThat(drawer.group()).doesNotContain("box-shadow").contains("border-radius: 0");
+        // White words on the accent with a 16% white fill were 3.8:1; the dark shade is 7:1.
+        assertThat(sis).containsPattern("\\.frame \\.sis-today-stat \\{[^}]*background: var\\(--accent-dark\\)");
+        assertThat(sis).containsPattern("\\.frame \\.sis-hero__status \\{[^}]*background: var\\(--accent-dark\\)");
+
+        String b3c = read(STATIC.resolve("css/b3c.css"));
+        // --ui-pivot-off is 4.1:1 on the gray page; --ui-quiet is 5.2:1.
+        assertThat(b3c).containsPattern("\\.app-pivot \\{\\s*color: var\\(--ui-quiet\\);");
+        assertThat(b3c).doesNotContain("gradient").doesNotContain("border-radius: 4px");
+        // Phone: Quick Jump is a sheet behind a bar button, the bar is one 44px row.
+        assertThat(b3c).contains("body.is-quick-open").containsPattern("\\.frame-bar\\.b3c-header \\{[^}]*height: 44px");
+        // A table cell never breaks a word by letter.
+        assertThat(b3c).containsPattern("\\.b3c-sheet :is\\(td, th\\) \\{[^}]*overflow-wrap: normal");
     }
 
     @Test
@@ -419,7 +462,10 @@ class B3cShellAndCopyHygieneTest {
                 new String[] {"ui-green-dark", "ui-green-tint"},
                 new String[] {"ui-ink", "ui-warning"}, // warning notice strip
                 new String[] {"ui-on-color", "ui-red"}, // error notice strip
-                new String[] {"ui-on-color", "ui-green"}); // success notice strip
+                new String[] {"ui-on-color", "ui-green"}, // success notice strip
+                new String[] {"ui-on-color", "ui-deep-orange"}, // the To do panel's head and count squares
+                new String[] {"ui-on-color", "ui-deep-purple"}, // the plan chip
+                new String[] {"ui-deep-orange-dark", "ui-deep-orange-tint"});
         for (String[] pair : pairs) {
             assertThat(palette).as("palette defines %s and %s", pair[0], pair[1]).containsKeys(pair[0], pair[1]);
             assertThat(contrast(palette.get(pair[0]), palette.get(pair[1])))

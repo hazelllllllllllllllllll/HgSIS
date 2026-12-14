@@ -21,33 +21,24 @@
     currentPath = currentPath,
     activeModule = "Students",
     stepper = @`<a class="b3c-step" href="/students/${student.id()}/record">‹ Student Record</a>`,
-    tree = @`
-        <ul class="b3c-tree-list">
-            <li><a class="b3c-tree-item" href="/students/${student.id()}/record">General / Summary</a></li>
-            <li><a class="b3c-tree-item" href="/students/${student.id()}/guardians">Family &amp; Contacts</a></li>
-            <li><a class="b3c-tree-item" href="/students/${student.id()}/enrollments">Enrollment &amp; FTE</a></li>
-            <li><a class="b3c-tree-item" href="/students/${student.id()}/schedule">Schedule</a></li>
-            <li><a class="b3c-tree-item is-active" href="/students/${student.id()}/attendance" aria-current="page">Attendance</a></li>
-            <li><span class="b3c-tree-item" aria-disabled="true">Current Grades</span></li>
-            <li><span class="b3c-tree-item" aria-disabled="true">Transcript</span></li>
-            <li><span class="b3c-tree-item" aria-disabled="true">IEP / 504 Plan</span></li>
-            <li><span class="b3c-tree-item" aria-disabled="true">Outreach Log</span></li>
-            <li><a class="b3c-tree-item" href="/students/${student.id()}/history">Change History</a></li>
-        </ul>
+    recordHeader = @`
+        @template.layout.student_header(
+            displayName = student.displayName(),
+            generationCode = student.generationCode(),
+            sisId = student.sisId(),
+            stateId = student.stateStudentId(),
+            gradeLevel = student.gradeLevel(),
+            schoolName = student.schoolName(),
+            status = student.status(),
+            statusLabel = student.statusLabel(),
+            preferredName = student.preferredFirstName(),
+            actions = @`@template.layout.student_actions(studentId = student.id(), showAbsence = canRecordClerk, absenceLabel = !siblings.isEmpty() ? "Submit excuse (+ " + siblings.size() + " siblings)" : "Log absence")`
+        )
     `,
+    pivots = @`@template.layout.student_pivots(studentId = student.id(), current = "attendance")`,
     main = @`
         <link rel="stylesheet" href="/css/students.css">
         <div class="sx-page">
-            @template.layout.student_header(
-                displayName = student.displayName(),
-                generationCode = student.generationCode(),
-                sisId = student.sisId(),
-                stateId = student.stateStudentId(),
-                gradeLevel = student.gradeLevel(),
-                schoolName = student.schoolName(),
-                status = student.status(),
-                statusLabel = student.statusLabel()
-            )
 
             <div class="b3c-sec-head">
                 <span>Daily Attendance Rollups</span>
@@ -174,15 +165,5 @@
                 </div>
             @endif
         </div>
-    `,
-    rail = @`
-        <a class="b3c-primary sx-rail-primary" href="/students/${student.id()}/record">Back to Record</a>
-        @if (canRecordClerk)
-            <h2 class="b3c-act-head">Attendance Desk</h2>
-            <ul class="b3c-act-list">
-                <li><a class="b3c-act-link" href="/attendance/excuses?studentId=${student.id()}">Submit Excuse@if (!siblings.isEmpty()) (+ ${siblings.size()} Siblings)@endif</a></li>
-                <li><a class="b3c-act-link" href="/attendance/clerk">Open Attendance Desk</a></li>
-            </ul>
-        @endif
     `
 )

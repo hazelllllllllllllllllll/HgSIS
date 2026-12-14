@@ -33,22 +33,16 @@
             · <span class="b3c-num">${sheet.attendanceDate().toString()}</span>
         </span>
     `,
-    tree = @`
-        <ul class="b3c-tree-list">
-            <li><span class="b3c-tree-item is-active" aria-current="page">Take Class Attendance</span></li>
-        </ul>
-    `,
+    heading = sec.courseTitle(),
     main = @`
         <link rel="stylesheet" href="/css/students.css">
         <div class="sx-page" data-attendance-sheet data-default-code="${defaultCode}">
-            <div class="b3c-sec-head">
-                <span>${sec.courseCode()} · ${sec.courseTitle()} (§${sec.sectionNumber()})</span>
-                <span class="b3c-sec-meta">
-                    ${buildingName}
-                    @if (sec.room() != null) · Room ${sec.room()}@endif
-                    @if (sec.periodCode() != null) · Period ${sec.periodCode()} (${sec.instructionalMinutes()} min)@endif
-                </span>
-            </div>
+            <p class="b3c-ids b3c-ids--sheet">
+                <span><b>${sec.courseCode()}</b> §${sec.sectionNumber()}</span>
+                <span>${buildingName}</span>
+                @if (sec.room() != null)<span>Room ${sec.room()}</span>@endif
+                @if (sec.periodCode() != null)<span>Period ${sec.periodCode()} (${sec.instructionalMinutes()} min)</span>@endif
+            </p>
 
             <form method="get" action="/attendance/sections/${sec.sectionId()}" class="sx-form">
                 <div class="sx-field">
@@ -83,6 +77,7 @@
                 <div class="sx-problems" role="alert">${error}</div>
             @endif
 
+            <p class="b3c-note sis-code-key">Marks: @for (var o : codeOptions)<b>${o.code()}</b> ${o.label()} · @endfor Other marks are recorded by the Attendance Desk.</p>
             @if (!withKeys.isEmpty())
                 <p class="b3c-note" id="att-keys">
                     Keyboard: focus a row and press
@@ -159,9 +154,5 @@
             </form>
         </div>
         <script src="/js/attendance_grid.js" defer nonce="${TemplateSecurity.cspNonce()}"></script>
-    `,
-    rail = @`
-        <h2 class="b3c-act-head">Marks</h2>
-        <p class="b3c-note">@for (var o : codeOptions)${o.code()} ${o.label()} · @endfor Other marks are recorded by the Attendance Desk.</p>
     `
 )

@@ -21,6 +21,11 @@
 @param List<ClerkStudentOption> students
 @param String notice
 @param String error
+!{long absentToday = dailyRows.stream().filter(r -> r.dailyStatus().startsWith("absent")).count();}
+<%-- The Attendance Desk. The clerk's question is "who has not taken attendance, and who is out?", so the figures and
+     the list of classes that have not submitted come first, then the scan and mark forms, then the excuses and the
+     rollup. One filled button on the page (Review excuses, when any are waiting); every other button is the
+     standard one, so the scan and mark buttons no longer compete with it. --%>
 @template.layout.b3c_shell(
     pageTitle = "Attendance Desk",
     districtName = districtName,
@@ -28,48 +33,39 @@
     privacyBlurred = privacyBlurred,
     currentPath = currentPath,
     activeModule = "Attendance",
-    stepper = @`
-        <span class="b3c-list-meta">
-            Date <b class="b3c-num">${date.toString()}</b>
-            · Unsubmitted: <b class="b3c-num">${unsubmitted.size()}</b>
-            · Pending Excuses: <b class="b3c-num">${pendingExcuses.size()}</b>
-        </span>
+    heading = "Attendance desk",
+    stepper = @`<span class="b3c-list-meta">Date <b class="b3c-num">${date.toString()}</b></span>`,
+    headerActions = @`
+        @if (pendingExcuses.isEmpty())
+            <a class="app-button app-button--standard" href="/attendance/excuses">Absence excuses</a>
+        @else
+            <a class="app-button app-button--main" href="/attendance/excuses">Review excuses <span class="b3c-num">(${pendingExcuses.size()})</span></a>
+        @endif
     `,
-    tree = @`
-        <ul class="b3c-tree-list">
-            <li><a class="b3c-tree-item is-active" href="/attendance/clerk?date=${date.toString()}" aria-current="page">Attendance Desk</a></li>
-            <li><a class="b3c-tree-item" href="/attendance/excuses">Absence Excuses</a></li>
-            <li><a class="b3c-tree-item" href="#barcode-checkin">Barcode Check-In</a></li>
-            <li><a class="b3c-tree-item" href="#barcode-checkout">Barcode Check-Out</a></li>
-            <li><a class="b3c-tree-item" href="#unsubmitted-sections">Missing Classes</a></li>
-            <li><a class="b3c-tree-item" href="#clerk-override">Clerk Override</a></li>
-            <li><a class="b3c-tree-item" href="#daily-rollup">Daily Rollup</a></li>
-        </ul>
+    pivots = @`
+        @template.layout.pivot(label = "Today", href = "/attendance/clerk?date=" + date.toString(), current = true)
+        @template.layout.pivot(label = "Excuses", href = "/attendance/excuses")
     `,
     main = @`
         <link rel="stylesheet" href="/css/students.css">
         <div class="sx-page">
-            <h1 class="b3c-name">Attendance Desk</h1>
-
-            <form method="get" action="/attendance/clerk" class="sx-form">
+            <form method="get" action="/attendance/clerk" class="b3c-filter">
                 <div class="sx-field">
-                    <label for="desk-date">Attendance Date</label>
+                    <label for="desk-date">Attendance date</label>
                     <input id="desk-date" type="date" name="date" value="${date.toString()}">
                 </div>
                 @if (schools.size() > 1)
                     <div class="sx-field">
                         <label for="desk-school">School</label>
                         <select id="desk-school" name="schoolId">
-                            <option value="">All Accessible Schools</option>
+                            <option value="">All accessible schools</option>
                             @for (var sc : schools)
                                 <option value="${sc.id()}" selected="${schoolFilter != null && schoolFilter == sc.id()}">${sc.name()}</option>
                             @endfor
                         </select>
                     </div>
                 @endif
-                <div class="sx-actions">
-                    <button type="submit" class="sx-button">Apply Filter</button>
-                </div>
+                <button type="submit" class="sx-button sx-button-quiet">Apply</button>
             </form>
 
             @if (notice != null)
@@ -79,265 +75,265 @@
                 <div class="sx-problems" role="alert">${error}</div>
             @endif
 
+            <dl class="b3c-figures" aria-label="Today at the desk">
+                <div><dt>Classes not submitted</dt><dd class="b3c-num">${unsubmitted.size()}</dd></div>
+                <div><dt>Excuses waiting</dt><dd class="b3c-num">${pendingExcuses.size()}</dd></div>
+                <div><dt>Students in the rollup</dt><dd class="b3c-num">${dailyRows.size()}</dd></div>
+                <div><dt>Absent</dt><dd class="b3c-num">${absentToday}</dd></div>
+            </dl>
+
+            <section class="b3c-box b3c-box--flush" id="unsubmitted-sections" aria-labelledby="unsubmitted-title">
+                <div class="b3c-box__head"><h2 class="b3c-box__title" id="unsubmitted-title">Unsubmitted sections</h2><span class="b3c-box__meta">${unsubmitted.size()} section(s) not yet submitted for ${date.toString()}</span></div>
+                @if (unsubmitted.isEmpty())
+                    <p class="b3c-box__empty">All scheduled sections have submitted attendance for ${date.toString()}.</p>
+                @else
+                    <div class="b3c-box__scroll">
+                        <table class="b3c-table-wide">
+                            <caption class="b3c-sr-only">Unsubmitted sections</caption>
+                            <thead>
+                                <tr>
+                                    <th scope="col">School</th>
+                                    <th scope="col">Period</th>
+                                    <th scope="col">Section</th>
+                                    <th scope="col">Teacher</th>
+                                    <th scope="col" class="b3c-table-wide__num">Roster</th>
+                                    <th scope="col"><span class="b3c-sr-only">Action</span></th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @for (var sec : unsubmitted)
+                                    <tr>
+                                        <td>${sec.schoolName()}</td>
+                                        <td class="b3c-num">${sec.periodCode() != null ? sec.periodCode() : "—"}</td>
+                                        <td><strong>${sec.courseCode()}</strong> · ${sec.courseTitle()} <span class="b3c-quiet">(§${sec.sectionNumber()})</span></td>
+                                        <td>${sec.teacherName() != null ? sec.teacherName() : "Unassigned"}</td>
+                                        <td class="b3c-table-wide__num b3c-num">${sec.rosterCount()}</td>
+                                        <td class="b3c-table-wide__actions"><a href="/attendance/sections/${sec.sectionId()}?date=${date.toString()}">Open roll</a></td>
+                                    </tr>
+                                @endfor
+                            </tbody>
+                        </table>
+                    </div>
+                @endif
+            </section>
+
             @if (canWrite)
-                <div class="b3c-sec-head" id="barcode-checkin">
-                    <span>@template.layout.icon(name = "qr_code_scanner")Barcode Check-In / Tardy Scan</span>
-                    <span class="b3c-sec-meta">Locks current period with source = barcode and updates daily rollup</span>
-                </div>
-                <form method="post" action="/attendance/barcode" class="sx-form">
-                    @template.layout.csrf()
-                    <input type="hidden" name="date" value="${date.toString()}">
-                    @if (schoolFilter != null)
-                        <input type="hidden" name="schoolId" value="${schoolFilter}">
-                    @endif
-                    <div class="sx-field">
-                        <label for="barcode-sis">Student ID Scan <span class="sx-req">(required)</span></label>
-                        <input id="barcode-sis" name="sisId" type="text" required autocomplete="off" placeholder="Scan badge or type SIS ID">
-                    </div>
-                    <div class="sx-field">
-                        <label for="barcode-time">Arrival Time</label>
-                        <input id="barcode-time" name="scanTime" type="time">
-                    </div>
-                    <div class="sx-field">
-                        <label for="barcode-reason">Reason Code (blank = auto T/P)</label>
-                        <select id="barcode-reason" name="reasonCode">
-                            <option value="">Auto (Tardy after bell / Present)</option>
-                            @for (var code : allCodes)
-                                <option value="${code.code()}">${code.code()} · ${code.label()}</option>
-                            @endfor
-                        </select>
-                    </div>
-                    <div class="sx-field">
-                        <label for="barcode-comment">Note</label>
-                        <input id="barcode-comment" name="comment" type="text" maxlength="400" autocomplete="off">
-                    </div>
-                    <div class="sx-actions">
-                        <button type="submit" class="sx-button">Record Barcode Check-In</button>
-                    </div>
-                </form>
+                <div class="b3c-forms">
+                    <section class="b3c-box" id="barcode-checkin" aria-labelledby="checkin-title">
+                        <div class="b3c-box__head"><h2 class="b3c-box__title" id="checkin-title">Check in or tardy scan</h2></div>
+                        <p class="sx-hint">Marks the current period and updates the daily rollup.</p>
+                        <form method="post" action="/attendance/barcode" class="sx-form">
+                            @template.layout.csrf()
+                            <input type="hidden" name="date" value="${date.toString()}">
+                            @if (schoolFilter != null)
+                                <input type="hidden" name="schoolId" value="${schoolFilter}">
+                            @endif
+                            <div class="sx-field">
+                                <label for="barcode-sis">Student ID scan <span class="sx-req">(required)</span></label>
+                                <input id="barcode-sis" name="sisId" type="text" required autocomplete="off" placeholder="Scan badge or type student no.">
+                            </div>
+                            <div class="sx-field">
+                                <label for="barcode-time">Arrival time</label>
+                                <input id="barcode-time" name="scanTime" type="time">
+                            </div>
+                            <div class="sx-field">
+                                <label for="barcode-reason">Reason code</label>
+                                <select id="barcode-reason" name="reasonCode">
+                                    <option value="">Automatic (tardy after the bell, otherwise present)</option>
+                                    @for (var code : allCodes)
+                                        <option value="${code.code()}">${code.code()} · ${code.label()}</option>
+                                    @endfor
+                                </select>
+                            </div>
+                            <div class="sx-field">
+                                <label for="barcode-comment">Note</label>
+                                <input id="barcode-comment" name="comment" type="text" maxlength="400" autocomplete="off">
+                            </div>
+                            <div class="sx-actions">
+                                <button type="submit" class="sx-button sx-button-quiet">Record check-in</button>
+                            </div>
+                        </form>
+                    </section>
 
-                <div class="b3c-sec-head" id="barcode-checkout">
-                    <span>Barcode Check-Out / Early Dismissal</span>
-                    <span class="b3c-sec-meta">Ends the current period at the scan time and marks the rest of the day</span>
-                </div>
-                <form method="post" action="/attendance/barcode/checkout" class="sx-form">
-                    @template.layout.csrf()
-                    <input type="hidden" name="date" value="${date.toString()}">
-                    @if (schoolFilter != null)
-                        <input type="hidden" name="schoolId" value="${schoolFilter}">
-                    @endif
-                    <div class="sx-field">
-                        <label for="checkout-sis">Student ID Scan <span class="sx-req">(required)</span></label>
-                        <input id="checkout-sis" name="sisId" type="text" required autocomplete="off" placeholder="Scan badge or type SIS ID">
-                    </div>
-                    <div class="sx-field">
-                        <label for="checkout-time">Departure Time</label>
-                        <input id="checkout-time" name="scanTime" type="time">
-                    </div>
-                    <div class="sx-field">
-                        <label for="checkout-reason">Code for the Rest of the Day (blank = excused)</label>
-                        <select id="checkout-reason" name="reasonCode">
-                            <option value="">Excused absence</option>
-                            @for (var code : allCodes)
-                                @if (!code.countsAsPresent())
-                                    <option value="${code.code()}">${code.code()} · ${code.label()}</option>
-                                @endif
-                            @endfor
-                        </select>
-                    </div>
-                    <div class="sx-field">
-                        <label for="checkout-comment">Note</label>
-                        <input id="checkout-comment" name="comment" type="text" maxlength="400" autocomplete="off">
-                    </div>
-                    <div class="sx-actions">
-                        <button type="submit" class="sx-button">Record Barcode Check-Out</button>
-                    </div>
-                </form>
-
-                <div class="b3c-sec-head" id="clerk-override">
-                    <span>Record Clerk Mark / Lock Override</span>
-                    <span class="b3c-sec-meta">All active codes available; locked rows cannot be overwritten by teachers</span>
-                </div>
-                <form method="post" action="/attendance/clerk/mark" class="sx-form">
-                    @template.layout.csrf()
-                    <input type="hidden" name="date" value="${date.toString()}">
-                    @if (schoolFilter != null)
-                        <input type="hidden" name="schoolId" value="${schoolFilter}">
-                    @endif
-                    <div class="sx-field">
-                        <label for="cm-student">Student <span class="sx-req">(required)</span></label>
-                        <select id="cm-student" name="studentId" required>
-                            <option value="">Select student</option>
-                            @for (var st : students)
-                                <option value="${st.studentId()}">${st.displayName()} (${st.sisId()})</option>
-                            @endfor
-                        </select>
-                    </div>
-                    <div class="sx-field">
-                        <label for="cm-code">Attendance Code <span class="sx-req">(required)</span></label>
-                        <select id="cm-code" name="attendanceCode" required>
-                            @for (var code : allCodes)
-                                <option value="${code.code()}">${code.code()} · ${code.label()}</option>
-                            @endfor
-                        </select>
-                    </div>
-                    <div class="sx-field">
-                        <label for="cm-comment">Note</label>
-                        <input id="cm-comment" name="comment" type="text" maxlength="400" autocomplete="off">
-                    </div>
-                    <div class="sx-field">
-                        <label for="cm-lock">Lock Against Teacher Overwrite</label>
-                        <%-- An unticked box sends nothing, so the hidden field says "false" and the box adds "true". --%>
-                        <input type="hidden" name="lock" value="false">
-                        <input id="cm-lock" type="checkbox" name="lock" value="true" checked>
-                    </div>
-                    <div class="sx-actions">
-                        <button type="submit" class="sx-button">Save Clerk Mark</button>
-                    </div>
-                </form>
-            @endif
-
-            <div class="b3c-sec-head" id="unsubmitted-sections">
-                <span>Unsubmitted Sections</span>
-                <span class="b3c-sec-meta">${unsubmitted.size()} section(s) not yet submitted for ${date.toString()}</span>
-            </div>
-            @if (unsubmitted.isEmpty())
-                <p class="b3c-note">All scheduled sections have submitted attendance for ${date.toString()}.</p>
-            @else
-                <div class="sx-table-wrap">
-                    <table class="b3c-table">
-                        <thead>
-                            <tr>
-                                <th scope="col">School</th>
-                                <th scope="col">Period</th>
-                                <th scope="col">Section</th>
-                                <th scope="col">Teacher</th>
-                                <th scope="col">Roster</th>
-                                <th scope="col">Action</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            @for (var sec : unsubmitted)
-                                <tr>
-                                    <td>${sec.schoolName()}</td>
-                                    <td class="b3c-num">${sec.periodCode() != null ? sec.periodCode() : "—"}</td>
-                                    <td>${sec.courseCode()} · ${sec.courseTitle()} (§${sec.sectionNumber()})</td>
-                                    <td>${sec.teacherName() != null ? sec.teacherName() : "Unassigned"}</td>
-                                    <td class="b3c-num">${sec.rosterCount()}</td>
-                                    <td><a href="/attendance/sections/${sec.sectionId()}?date=${date.toString()}">Take Attendance</a></td>
-                                </tr>
-                            @endfor
-                        </tbody>
-                    </table>
-                </div>
-            @endif
-
-            <div class="b3c-sec-head" id="pending-excuses">
-                <span>Pending Absence Excuses</span>
-                <span class="b3c-sec-meta"><a href="/attendance/excuses">Manage &amp; Submit Sibling Excuses</a></span>
-            </div>
-            @if (pendingExcuses.isEmpty())
-                <p class="b3c-note">No pending absence excuses in your school scope.</p>
-            @else
-                <div class="sx-table-wrap">
-                    <table class="b3c-table">
-                        <thead>
-                            <tr>
-                                <th scope="col">Student</th>
-                                <th scope="col">Dates</th>
-                                <th scope="col">Reason</th>
-                                <th scope="col">Batch</th>
-                                <th scope="col">Actions</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            @for (var ex : pendingExcuses)
-                                <tr>
-                                    <td>
-                                        <a href="/students/${ex.studentId()}/attendance" data-pii-blur>${ex.studentName()}</a>
-                                        (<span class="b3c-num" data-pii-blur>${ex.sisId()}</span>)
-                                    </td>
-                                    <td class="b3c-num">${ex.startDate().toString()}@if (!ex.startDate().equals(ex.endDate())) – ${ex.endDate().toString()}@endif</td>
-                                    <td>${ex.reasonCategoryLabel()}</td>
-                                    <td>
-                                        @if (ex.batchSize() > 1)
-                                            <span class="b3c-flag">Sibling Batch (${ex.batchSize()})</span>
-                                        @else
-                                            Single
+                    <section class="b3c-box" id="barcode-checkout" aria-labelledby="checkout-title">
+                        <div class="b3c-box__head"><h2 class="b3c-box__title" id="checkout-title">Check out or early dismissal</h2></div>
+                        <p class="sx-hint">Ends the current period at the scan time and marks the rest of the day.</p>
+                        <form method="post" action="/attendance/barcode/checkout" class="sx-form">
+                            @template.layout.csrf()
+                            <input type="hidden" name="date" value="${date.toString()}">
+                            @if (schoolFilter != null)
+                                <input type="hidden" name="schoolId" value="${schoolFilter}">
+                            @endif
+                            <div class="sx-field">
+                                <label for="checkout-sis">Student ID scan <span class="sx-req">(required)</span></label>
+                                <input id="checkout-sis" name="sisId" type="text" required autocomplete="off" placeholder="Scan badge or type student no.">
+                            </div>
+                            <div class="sx-field">
+                                <label for="checkout-time">Departure time</label>
+                                <input id="checkout-time" name="scanTime" type="time">
+                            </div>
+                            <div class="sx-field">
+                                <label for="checkout-reason">Code for the rest of the day</label>
+                                <select id="checkout-reason" name="reasonCode">
+                                    <option value="">Excused absence</option>
+                                    @for (var code : allCodes)
+                                        @if (!code.countsAsPresent())
+                                            <option value="${code.code()}">${code.code()} · ${code.label()}</option>
                                         @endif
-                                    </td>
-                                    <td>
-                                        @if (canWrite)
-                                            <form method="post" action="/attendance/excuses/${ex.id()}/approve" class="sx-inline">
-                                                @template.layout.csrf()
-                                                <input type="hidden" name="returnTo" value="clerk">
-                                                <input type="hidden" name="applyBatch" value="${ex.batchSize() > 1 ? "true" : "false"}">
-                                                <button type="submit" class="sx-button">${ex.batchSize() > 1 ? "Approve Batch" : "Approve"}</button>
-                                            </form>
-                                            <form method="post" action="/attendance/excuses/${ex.id()}/deny" class="sx-inline">
-                                                @template.layout.csrf()
-                                                <input type="hidden" name="returnTo" value="clerk">
-                                                <button type="submit" class="sx-button sx-button-quiet">Deny</button>
-                                            </form>
-                                        @else
-                                            <span class="sx-hint">Read-only</span>
-                                        @endif
-                                    </td>
-                                </tr>
-                            @endfor
-                        </tbody>
-                    </table>
+                                    @endfor
+                                </select>
+                            </div>
+                            <div class="sx-field">
+                                <label for="checkout-comment">Note</label>
+                                <input id="checkout-comment" name="comment" type="text" maxlength="400" autocomplete="off">
+                            </div>
+                            <div class="sx-actions">
+                                <button type="submit" class="sx-button sx-button-quiet">Record check-out</button>
+                            </div>
+                        </form>
+                    </section>
+
+                    <section class="b3c-box" id="clerk-override" aria-labelledby="mark-title">
+                        <div class="b3c-box__head"><h2 class="b3c-box__title" id="mark-title">Mark a student</h2></div>
+                        <p class="sx-hint">Every active code is available. A locked mark cannot be overwritten by a teacher.</p>
+                        <form method="post" action="/attendance/clerk/mark" class="sx-form">
+                            @template.layout.csrf()
+                            <input type="hidden" name="date" value="${date.toString()}">
+                            @if (schoolFilter != null)
+                                <input type="hidden" name="schoolId" value="${schoolFilter}">
+                            @endif
+                            <div class="sx-field">
+                                <label for="cm-student">Student <span class="sx-req">(required)</span></label>
+                                <select id="cm-student" name="studentId" required>
+                                    <option value="">Select student</option>
+                                    @for (var st : students)
+                                        <option value="${st.studentId()}">${st.displayName()} (${st.sisId()})</option>
+                                    @endfor
+                                </select>
+                            </div>
+                            <div class="sx-field">
+                                <label for="cm-code">Attendance code <span class="sx-req">(required)</span></label>
+                                <select id="cm-code" name="attendanceCode" required>
+                                    @for (var code : allCodes)
+                                        <option value="${code.code()}">${code.code()} · ${code.label()}</option>
+                                    @endfor
+                                </select>
+                            </div>
+                            <div class="sx-field">
+                                <label for="cm-comment">Note</label>
+                                <input id="cm-comment" name="comment" type="text" maxlength="400" autocomplete="off">
+                            </div>
+                            <div class="sx-field">
+                                <label for="cm-lock">Lock against teacher overwrite</label>
+                                <%-- An unticked box sends nothing, so the hidden field says "false" and the box adds "true". --%>
+                                <input type="hidden" name="lock" value="false">
+                                <input id="cm-lock" type="checkbox" name="lock" value="true" checked>
+                            </div>
+                            <div class="sx-actions">
+                                <button type="submit" class="sx-button sx-button-quiet">Save mark</button>
+                            </div>
+                        </form>
+                    </section>
                 </div>
             @endif
 
-            <div class="b3c-sec-head" id="daily-rollup">
-                <span>Daily Instructional-Minutes Rollup</span>
-                <span class="b3c-sec-meta">${dailyRows.size()} student(s) on ${date.toString()}</span>
-            </div>
-            @if (dailyRows.isEmpty())
-                <p class="b3c-note">No daily rollups computed yet for ${date.toString()}.</p>
-            @else
-                <div class="sx-table-wrap">
-                    <table class="b3c-table">
-                        <thead>
-                            <tr>
-                                <th scope="col">Student</th>
-                                <th scope="col">Home School</th>
-                                <th scope="col">Minutes</th>
-                                <th scope="col">Ratio</th>
-                                <th scope="col">Daily Status</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            @for (var row : dailyRows)
+            <section class="b3c-box b3c-box--flush" id="pending-excuses" aria-labelledby="pending-title">
+                <div class="b3c-box__head"><h2 class="b3c-box__title" id="pending-title">Pending absence excuses</h2><span class="b3c-box__meta"><a href="/attendance/excuses">Manage and submit sibling excuses</a></span></div>
+                @if (pendingExcuses.isEmpty())
+                    <p class="b3c-box__empty">No pending absence excuses in your school scope.</p>
+                @else
+                    <div class="b3c-box__scroll">
+                        <table class="b3c-table-wide">
+                            <caption class="b3c-sr-only">Pending absence excuses</caption>
+                            <thead>
                                 <tr>
-                                    <td>
-                                        <a href="/students/${row.studentId()}/attendance" data-pii-blur>${row.displayName()}</a>
-                                        (<span class="b3c-num" data-pii-blur>${row.sisId()}</span>)
-                                        @if (row.crossCampus()) <span class="b3c-flag">Cross-Campus</span>@endif
-                                    </td>
-                                    <td>${row.homeSchoolName()}</td>
-                                    <td class="b3c-num">${row.minutesPresent()} / ${row.minutesScheduled()}</td>
-                                    <td class="b3c-num">${row.attendanceRatio().toPlainString()}</td>
-                                    <td>
-                                        <span class="b3c-flag@if (row.dailyStatus().startsWith("absent")) b3c-flag-warn@endif">${row.dailyStatus()}</span>
-                                        @if (row.clerkOverride()) <span class="b3c-flag">Clerk Override (${row.overrideCode()})</span>@endif
-                                    </td>
+                                    <th scope="col">Student</th>
+                                    <th scope="col">Dates</th>
+                                    <th scope="col">Reason</th>
+                                    <th scope="col">Batch</th>
+                                    <th scope="col"><span class="b3c-sr-only">Actions</span></th>
                                 </tr>
-                            @endfor
-                        </tbody>
-                    </table>
-                </div>
-            @endif
+                            </thead>
+                            <tbody>
+                                @for (var ex : pendingExcuses)
+                                    <tr>
+                                        <td class="admin-list__name">
+                                            <a href="/students/${ex.studentId()}/attendance" data-pii-blur>${ex.studentName()}</a>
+                                            <span class="b3c-num b3c-quiet" data-pii-blur>${ex.sisId()}</span>
+                                        </td>
+                                        <td class="b3c-num">${ex.startDate().toString()}@if (!ex.startDate().equals(ex.endDate())) – ${ex.endDate().toString()}@endif</td>
+                                        <td>${ex.reasonCategoryLabel()}</td>
+                                        <td>
+                                            @if (ex.batchSize() > 1)
+                                                <span class="b3c-chip b3c-chip--info">Sibling Batch (${ex.batchSize()})</span>
+                                            @else
+                                                Single
+                                            @endif
+                                        </td>
+                                        <td class="b3c-table-wide__actions">
+                                            @if (canWrite)
+                                                <form method="post" action="/attendance/excuses/${ex.id()}/approve" class="sx-inline">
+                                                    @template.layout.csrf()
+                                                    <input type="hidden" name="returnTo" value="clerk">
+                                                    <input type="hidden" name="applyBatch" value="${ex.batchSize() > 1 ? "true" : "false"}">
+                                                    <button type="submit" class="sx-button sx-button-quiet">${ex.batchSize() > 1 ? "Approve batch" : "Approve"}</button>
+                                                </form>
+                                                <form method="post" action="/attendance/excuses/${ex.id()}/deny" class="sx-inline">
+                                                    @template.layout.csrf()
+                                                    <input type="hidden" name="returnTo" value="clerk">
+                                                    <button type="submit" class="sx-button sx-button-quiet">Deny</button>
+                                                </form>
+                                            @else
+                                                <span class="sx-hint">Read-only</span>
+                                            @endif
+                                        </td>
+                                    </tr>
+                                @endfor
+                            </tbody>
+                        </table>
+                    </div>
+                @endif
+            </section>
+
+            <section class="b3c-box b3c-box--flush" id="daily-rollup" aria-labelledby="rollup-title">
+                <div class="b3c-box__head"><h2 class="b3c-box__title" id="rollup-title">Daily instructional-minutes rollup</h2><span class="b3c-box__meta">${dailyRows.size()} student(s) on ${date.toString()}</span></div>
+                @if (dailyRows.isEmpty())
+                    <p class="b3c-box__empty">No daily rollups computed yet for ${date.toString()}.</p>
+                @else
+                    <div class="b3c-box__scroll">
+                        <table class="b3c-table-wide">
+                            <caption class="b3c-sr-only">Daily rollup</caption>
+                            <thead>
+                                <tr>
+                                    <th scope="col">Student</th>
+                                    <th scope="col">Home school</th>
+                                    <th scope="col" class="b3c-table-wide__num">Minutes</th>
+                                    <th scope="col" class="b3c-table-wide__num">Ratio</th>
+                                    <th scope="col">Daily status</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @for (var row : dailyRows)
+                                    <tr>
+                                        <td class="admin-list__name">
+                                            <a href="/students/${row.studentId()}/attendance" data-pii-blur>${row.displayName()}</a>
+                                            <span class="b3c-num b3c-quiet" data-pii-blur>${row.sisId()}</span>
+                                            @if (row.crossCampus()) <span class="b3c-chip">Cross-Campus</span>@endif
+                                        </td>
+                                        <td>${row.homeSchoolName()}</td>
+                                        <td class="b3c-table-wide__num b3c-num">${row.minutesPresent()} / ${row.minutesScheduled()}</td>
+                                        <td class="b3c-table-wide__num b3c-num">${row.attendanceRatio().toPlainString()}</td>
+                                        <td>
+                                            <span class="b3c-chip ${row.dailyStatus().startsWith("absent") ? "b3c-chip--warn" : "b3c-chip--ok"}">${row.dailyStatus()}</span>
+                                            @if (row.clerkOverride()) <span class="b3c-chip">Clerk override (${row.overrideCode()})</span>@endif
+                                        </td>
+                                    </tr>
+                                @endfor
+                            </tbody>
+                        </table>
+                    </div>
+                @endif
+            </section>
         </div>
-    `,
-    rail = @`
-        <a class="b3c-primary sx-rail-primary" href="/attendance/excuses">Absence Excuses</a>
-        <h2 class="b3c-act-head">Desk Sections</h2>
-        <ul class="b3c-act-list">
-            <li><a class="b3c-act-link" href="#barcode-checkin">Barcode Check-In</a></li>
-            <li><a class="b3c-act-link" href="#unsubmitted-sections">Missing Classes</a></li>
-            <li><a class="b3c-act-link" href="#daily-rollup">Daily Rollup</a></li>
-        </ul>
     `
 )
