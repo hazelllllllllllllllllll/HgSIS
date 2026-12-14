@@ -2,6 +2,8 @@ package org.hydrogen.web.sped;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import javax.sql.DataSource;
@@ -15,6 +17,7 @@ import org.hydrogen.domain.portals.PortalAccessService.ViewerRole;
 import org.hydrogen.domain.sped.SpecialProgramsModels.PortalSpecialProgramsSummary;
 import org.hydrogen.domain.sped.SpecialProgramsModels.PwnPrintView;
 import org.hydrogen.domain.sped.SpecialProgramsModels.SubmitPortalConsentCommand;
+import org.hydrogen.domain.sped.SpecialProgramsPhase2Models.PublishedProgressReportSummary;
 import org.hydrogen.domain.sped.SpedAccessDeniedException;
 import org.hydrogen.domain.sped.SpedNotFoundException;
 import org.hydrogen.domain.sped.SpedPortalService;
@@ -112,6 +115,8 @@ public class SpedPortalController {
         }
 
         PortalSpecialProgramsSummary summary = spedPortalService.loadSpecialProgramsSummary(ds, actor, studentId);
+        List<PublishedProgressReportSummary> publishedProgressReports =
+                spedPortalService.listPublishedProgressReports(ds, actor, studentId);
         PortalChromeModel portalChrome = portalChromeLoader.load(ds, actor, studentId, PortalChromeModel.TAB_SUPPORT);
         LinkedStudentCard activeCard = portalChrome.linkedStudents().stream()
                 .filter(st -> st.studentId() == studentId && st.allowed())
@@ -123,6 +128,7 @@ public class SpedPortalController {
         model.put("privacyBlurred", PrivacyBlurFilter.isBlurred(request));
         model.put("currentPath", "/portal/students/" + studentId + "/special-programs");
         model.put("summary", summary);
+        model.put("publishedProgressReports", publishedProgressReports);
         model.put("isStudentViewer", decision.viewerRole() == ViewerRole.STUDENT);
         model.put("notice", SpedWeb.takeNotice(request, SpedWeb.NoticePage.PORTAL));
         model.put("portalChrome", portalChrome);
@@ -152,6 +158,24 @@ public class SpedPortalController {
         model.put("backHref", "/portal/students/" + studentId + "/special-programs");
         model.put("pdfHref", null);
         return web.page("sped/pwn_print", model);
+    }
+
+    @GetMapping("/portal/students/{studentId}/special-programs/progress/{reportId}/pdf")
+    @AuditsStudentAccess(action = "downloaded_portal_progress_pdf")
+    public ResponseEntity<byte[]> downloadPortalProgressPdf(
+            @PathVariable("studentId") long studentId,
+            @PathVariable("reportId") long reportId,
+            @RequestParam(name = "lang", required = false, defaultValue = "en") String languageCode,
+            HttpServletRequest request,
+            HttpServletResponse response) {
+        web.noStore(response);
+        long actor = SpedWeb.actor(request);
+        String lang = (languageCode == null || languageCode.isBlank())
+                ? "en"
+                : languageCode.trim().toLowerCase(Locale.ROOT);
+        byte[] pdfBytes = spedPortalService.downloadPublishedProgressReportPdf(
+                web.ds(), web.tenant().displayName(), actor, studentId, reportId, lang);
+        return SpedWeb.pdfResponse("goal-progress-" + reportId + "-" + lang + ".pdf", pdfBytes);
     }
 
     @PostMapping("/portal/students/{studentId}/special-programs/consents/sign")

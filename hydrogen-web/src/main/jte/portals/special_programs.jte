@@ -1,4 +1,6 @@
+@import java.util.List
 @import org.hydrogen.domain.sped.SpecialProgramsModels.PortalSpecialProgramsSummary
+@import org.hydrogen.domain.sped.SpecialProgramsPhase2Models.PublishedProgressReportSummary
 @import org.hydrogen.web.portals.PortalChromeModel
 @param String districtName
 @param boolean privacyBlurred
@@ -10,6 +12,7 @@
 @param String gradeLevel = null
 @param String schoolName = null
 @param String sisId = null
+@param List<PublishedProgressReportSummary> publishedProgressReports = null
 @template.layout.portal_shell(
     pageTitle = (isStudentViewer ? "Student Portal" : "Family Portal") + " · Special Programs",
     districtName = districtName,
@@ -93,6 +96,48 @@
                         </div>
                     </dl>
                 @endfor
+            @endif
+        </section>
+
+        <section class="b3c-box b3c-box--flush" aria-labelledby="pt-progress-title">
+            <div class="b3c-box__head">
+                <h2 class="b3c-box__title" id="pt-progress-title">Goal progress reports</h2>
+                <span class="b3c-box__meta b3c-num">${publishedProgressReports != null ? publishedProgressReports.size() : 0} report(s)</span>
+            </div>
+            @if (publishedProgressReports == null || publishedProgressReports.isEmpty())
+                <p class="b3c-box__empty">No goal progress reports have been released yet this school year.</p>
+            @else
+                <div class="b3c-box__scroll" tabindex="0" role="region" aria-labelledby="pt-progress-title">
+                    <table class="b3c-table-wide sped-stack">
+                        <caption class="b3c-sr-only">Published goal progress reports</caption>
+                        <thead>
+                            <tr>
+                                <th scope="col">Grading period</th>
+                                <th scope="col">Program</th>
+                                <th scope="col">Goals reported</th>
+                                <th scope="col">Published</th>
+                                <th scope="col">Download</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @for (var pr : publishedProgressReports)
+                                <tr>
+                                    <td data-label="Grading period">
+                                        <strong>${pr.gradingPeriodName() != null && !pr.gradingPeriodName().isBlank() ? pr.gradingPeriodName() : pr.gradingPeriodCode()}</strong>
+                                        <span class="sped-subline b3c-num">${pr.gradingPeriodCode()}</span>
+                                    </td>
+                                    <td data-label="Program"><span class="b3c-chip">${pr.planTypeLabel()}</span></td>
+                                    <td class="b3c-num" data-label="Goals reported">${pr.goalCount()} goal(s)</td>
+                                    <td class="b3c-num" data-label="Published">${pr.publishedAt() != null ? pr.publishedAt().toString().substring(0, 10) : "Published"}</td>
+                                    <td class="b3c-table-wide__actions" data-label="Download">
+                                        <a class="app-button app-button--text" href="/portal/students/${summary.studentId()}/special-programs/progress/${pr.reportId()}/pdf?lang=en">@template.layout.icon(name = "picture_as_pdf")PDF (EN)</a>
+                                        <a class="app-button app-button--text" href="/portal/students/${summary.studentId()}/special-programs/progress/${pr.reportId()}/pdf?lang=es">@template.layout.icon(name = "language")PDF (ES)</a>
+                                    </td>
+                                </tr>
+                            @endfor
+                        </tbody>
+                    </table>
+                </div>
             @endif
         </section>
 

@@ -11,6 +11,7 @@ import java.security.MessageDigest;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.LocalTime;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
@@ -53,7 +54,12 @@ public class SpedWeb {
         EVALUATION,
         MDR,
         SETTINGS,
-        PORTAL
+        PORTAL,
+        SERVICES,
+        COSIGN,
+        PROGRESS,
+        RECEIPTS,
+        MEDICAID
     }
 
     /** Permission-gated Special Programs module pivot flags passed to {@code sped/pivots.jte}. */
@@ -93,8 +99,13 @@ public class SpedWeb {
         boolean referrals = accessService.canManageReferrals(dataSource, actorUserId)
                 || accessService.canManageEvaluations(dataSource, actorUserId);
         boolean mdr = accessService.canManageMdr(dataSource, actorUserId);
+        boolean services = accessService.canLogServiceDelivery(dataSource, actorUserId)
+                || accessService.canCosignServices(dataSource, actorUserId);
+        boolean progress = accessService.canManageProgress(dataSource, actorUserId)
+                || accessService.canPublishProgress(dataSource, actorUserId);
+        boolean medicaid = accessService.canManageMedicaid(dataSource, actorUserId);
         boolean settings = accessService.canManageSettings(dataSource, actorUserId);
-        return new PivotFlags(desk, desk, referrals, mdr, false, false, false, settings);
+        return new PivotFlags(desk, desk, referrals, mdr, services, progress, medicaid, settings);
     }
 
     static void putPivotFlags(Map<String, Object> model, PivotFlags flags) {
@@ -170,12 +181,38 @@ public class SpedWeb {
                 .body(pdfBytes);
     }
 
+    static ResponseEntity<byte[]> attachmentResponse(
+            String filename, String contentType, byte[] bytes, String sha256Hex) {
+        ContentDisposition disposition = ContentDisposition.attachment().filename(filename).build();
+        ResponseEntity.BodyBuilder builder = ResponseEntity.ok()
+                .contentType(MediaType.parseMediaType(contentType))
+                .header(HttpHeaders.CACHE_CONTROL, "private, no-store")
+                .header(HttpHeaders.VARY, "Cookie")
+                .header("X-Content-Type-Options", "nosniff")
+                .header(HttpHeaders.CONTENT_DISPOSITION, disposition.toString());
+        if (sha256Hex != null && !sha256Hex.isBlank()) {
+            builder.header("X-Content-SHA256", sha256Hex);
+        }
+        return builder.body(bytes);
+    }
+
     static LocalDate parseDateOrNull(String raw) {
         if (raw == null || raw.isBlank()) {
             return null;
         }
         try {
             return LocalDate.parse(raw.trim());
+        } catch (DateTimeParseException e) {
+            return null;
+        }
+    }
+
+    static LocalTime parseTimeOrNull(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        try {
+            return LocalTime.parse(raw.trim());
         } catch (DateTimeParseException e) {
             return null;
         }

@@ -25,8 +25,11 @@ import org.hydrogen.state.mi.sped.MichiganSpecialProgramsPack;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Lazy;
+import org.springframework.context.annotation.Primary;
 import org.springframework.core.env.Environment;
 import org.springframework.core.env.Profiles;
 
@@ -38,9 +41,13 @@ public class SpedDomainConfig {
 
     public static final String PROP_KEK = "hydrogen.sped.clinical-notes.kek";
     public static final String PROP_KEK_VERSION = "hydrogen.sped.clinical-notes.kek-version";
+    public static final String PROP_STABILITY_KEK = "hydrogen.sped.stability-liaison.kek";
+    public static final String PROP_STABILITY_KEK_VERSION = "hydrogen.sped.stability-liaison.kek-version";
     public static final String DEFAULT_KEK_VERSION = "kek-v1";
     public static final String CONFORMANCE_PROFILE = "conformance";
     private static final String CONFORMANCE_KEK_LABEL = "hydrogen-conformance-only-sped-clinical-notes-kek";
+    private static final String CONFORMANCE_STABILITY_KEK_LABEL =
+            "hydrogen-conformance-only-sped-stability-liaison-kek";
 
     @Bean
     SpedAccessService spedAccessService() {
@@ -53,7 +60,8 @@ public class SpedDomainConfig {
         return new SupportPlanService(accessService, appLockProvider.getIfAvailable());
     }
 
-    @Bean
+    @Bean("spedClinicalNoteCipher")
+    @Primary
     DistrictEnvelopeCipher spedClinicalNoteCipher(
             Environment environment, ObjectProvider<KeyRing> customKeyRing) {
         KeyRing provided = customKeyRing.getIfAvailable();
@@ -126,9 +134,55 @@ public class SpedDomainConfig {
         }
     }
 
+    @Bean("stabilityLiaisonCipher")
+    @Lazy
+    DistrictEnvelopeCipher stabilityLiaisonCipher(
+            Environment environment,
+            @Qualifier("stabilityLiaisonKeyRing") ObjectProvider<KeyRing> customKeyRing) {
+        KeyRing provided = customKeyRing.getIfAvailable();
+        if (provided != null) {
+            return new DistrictEnvelopeCipher(provided);
+        }
+        String version = environment.getProperty(PROP_STABILITY_KEK_VERSION, DEFAULT_KEK_VERSION).trim();
+        String configuredKek = environment.getProperty(PROP_STABILITY_KEK, "");
+        if (configuredKek != null && !configuredKek.isBlank()) {
+            byte[] raw = Base64.getDecoder().decode(configuredKek.trim());
+            try {
+                return new DistrictEnvelopeCipher(KeyRing.of(new KeyEncryptionKey(version, raw)));
+            } finally {
+                KeyMaterialZeroizer.wipe(raw);
+            }
+        }
+        if (environment.acceptsProfiles(Profiles.of(CONFORMANCE_PROFILE))) {
+            // Conformance / local preview only: distinct well-known KEK isolated from clinical notes.
+            log.warn("Profile '{}' active and {} unset; using the conformance-only stability liaison KEK (never for real data)",
+                    CONFORMANCE_PROFILE, PROP_STABILITY_KEK);
+            byte[] key = sha256(CONFORMANCE_STABILITY_KEK_LABEL + ":" + version);
+            try {
+                return new DistrictEnvelopeCipher(KeyRing.of(new KeyEncryptionKey(version, key)));
+            } finally {
+                KeyMaterialZeroizer.wipe(key);
+            }
+        }
+        if (isFirstRunSetup(environment)) {
+            log.info("First-run setup mode: stability-liaison cipher is locked until {} and tenancy are configured",
+                    PROP_STABILITY_KEK);
+            KeyEncryptionKey locked = KeyEncryptionKey.generate(version);
+            locked.destroy();
+            return new DistrictEnvelopeCipher(KeyRing.of(locked));
+        }
+        // Production: the Tier-3B stability-liaison KEK is strictly independent from both
+        // hydrogen.sped.clinical-notes.kek and hydrogen.auth.secret-key.
+        throw new IllegalStateException("Missing " + PROP_STABILITY_KEK + ": set a base64-encoded 32-byte AES-256 "
+                + "key encryption key (or provide a 'stabilityLiaisonKeyRing' KeyRing bean) before starting with "
+                + "Tier-3B stability liaison enabled. Refusing to reuse " + PROP_KEK
+                + " or derive from hydrogen.auth.secret-key.");
+    }
+
     @Bean
     ClinicalNoteService clinicalNoteService(
-            SpedAccessService accessService, DistrictEnvelopeCipher spedClinicalNoteCipher) {
+            SpedAccessService accessService,
+            @Qualifier("spedClinicalNoteCipher") DistrictEnvelopeCipher spedClinicalNoteCipher) {
         return new ClinicalNoteService(accessService, spedClinicalNoteCipher);
     }
 
@@ -175,7 +229,7 @@ public class SpedDomainConfig {
     SpedReferralEvaluationService spedReferralEvaluationService(
             SpedAccessService accessService,
             SpedDistrictSettingsService settingsService,
-            DistrictEnvelopeCipher spedClinicalNoteCipher,
+            @Qualifier("spedClinicalNoteCipher") DistrictEnvelopeCipher spedClinicalNoteCipher,
             ObjectProvider<AppLockService> appLockProvider) {
         return new SpedReferralEvaluationService(
                 accessService, settingsService, spedClinicalNoteCipher, appLockProvider.getIfAvailable());
@@ -252,5 +306,28 @@ public class SpedDomainConfig {
     SpecialProgramsTodoProvider specialProgramsTodoProvider(
             SpedAccessService accessService, SpedDistrictSettingsService settingsService) {
         return new SpecialProgramsTodoProvider(accessService, settingsService);
+    }
+
+    @Bean
+    StabilityAccessService stabilityAccessService() {
+        return new StabilityAccessService();
+    }
+
+    @Bean
+    @Lazy
+    StabilityLiaisonService stabilityLiaisonService(
+            StabilityAccessService stabilityAccessService,
+            SpedDistrictSettingsService settingsService,
+            @Qualifier("stabilityLiaisonCipher") DistrictEnvelopeCipher stabilityLiaisonCipher,
+            ObjectProvider<AppLockService> appLockProvider) {
+        return new StabilityLiaisonService(
+                stabilityAccessService, settingsService, stabilityLiaisonCipher, appLockProvider.getIfAvailable());
+    }
+
+    @Bean
+    SpecialProgramsMultiService specialProgramsMultiService(
+            SpedDistrictSettingsService settingsService,
+            ObjectProvider<AppLockService> appLockProvider) {
+        return new SpecialProgramsMultiService(settingsService, appLockProvider.getIfAvailable());
     }
 }

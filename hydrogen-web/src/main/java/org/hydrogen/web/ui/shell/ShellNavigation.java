@@ -315,7 +315,9 @@ public class ShellNavigation {
         }
 
         if (a.any("sped.desk", "sped.view_plans", "sped.manage_iep", "sped.manage_504",
-                "sped.referrals_manage", "sped.evaluations_manage", "sped.mdr_manage", "sped.settings_manage")) {
+                "sped.referrals_manage", "sped.evaluations_manage", "sped.mdr_manage", "sped.settings_manage",
+                "sped.service_delivery", "sped.service_cosign", "sped.progress_manage", "sped.progress_publish",
+                "sped.medicaid_billing")) {
             List<NavLink> feats = new ArrayList<>();
             feats.add(new NavLink("IEP & 504 Caseload", "/sped"));
             if (a.any("sped.desk", "sped.view_plans", "sped.manage_iep", "sped.manage_504")) {
@@ -327,13 +329,32 @@ public class ShellNavigation {
             if (a.any("sped.mdr_manage")) {
                 feats.add(new NavLink("MDR & Behavior", "/sped/mdr"));
             }
+            if (a.any("sped.service_delivery")) {
+                feats.add(new NavLink("Service Logs", "/sped/services"));
+            }
+            if (a.any("sped.service_cosign")) {
+                feats.add(new NavLink("Clinical Co-Sign", "/sped/services/cosign"));
+            }
+            if (a.any("sped.progress_manage", "sped.progress_publish")) {
+                feats.add(new NavLink("Progress Reports", "/sped/progress"));
+            }
+            if (a.any("sped.medicaid_billing")) {
+                feats.add(new NavLink("Medicaid / SBS", "/sped/medicaid"));
+            }
+            if (a.any("sped.accommodations_ack")) {
+                feats.add(new NavLink("Accommodation Receipts", "/sped/accommodations/my-receipts"));
+            }
+            List<NavLink> reports = new ArrayList<>();
+            if (a.any("sped.view_plans", "sped.manage_iep", "sped.manage_504")) {
+                reports.add(new NavLink("Accommodation Receipts Audit", "/sped/accommodations/audit"));
+            }
             List<NavLink> settings = new ArrayList<>();
             if (a.any("sped.settings_manage")) {
                 settings.add(new NavLink("Special Ed Settings", "/sped/settings"));
             }
             support.add(new NavModule(
                     "sped", "Special Ed", "Support", "/sped", "accessibility_new",
-                    List.copyOf(feats), List.of(), List.of(), List.copyOf(settings), List.of()));
+                    List.copyOf(feats), List.copyOf(reports), List.of(), List.copyOf(settings), List.of()));
         }
 
         if (a.any("health.desk", "health.clinic_log", "health.immunizations", "health.mar")) {
