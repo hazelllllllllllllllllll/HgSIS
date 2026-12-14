@@ -10,6 +10,7 @@
   'use strict';
 
   var MAX_HISTORY = 50;
+  var MAX_INPUT_CHARS = 32;
 
   var form = document.querySelector('[data-gb-grid-form]');
   if (!form) {
@@ -63,23 +64,62 @@
     if (upper === 'L' || upper === 'LATE') {
       return { status: 'late', valid: true };
     }
-    var latePrefix = /^L(?:ATE)?(?:\s+|[:=]\s*)(.+)$/i.exec(trimmed);
-    if (latePrefix) {
-      return { status: 'late', valid: isValidNumericOrPercent(latePrefix[1].trim()) };
-    }
-    var lateSuffix = /^(.+?)(?:\s*L|\s+LATE)$/i.exec(trimmed);
-    if (lateSuffix) {
-      return { status: 'late', valid: isValidNumericOrPercent(lateSuffix[1].trim()) };
+    var lateBody = lateRemainder(trimmed);
+    if (lateBody !== null) {
+      return { status: 'late', valid: isValidNumericOrPercent(lateBody.trim()) };
     }
     return { status: 'scored', valid: isValidNumericOrPercent(trimmed) };
   }
 
   function isValidNumericOrPercent(token) {
     var s = token;
+    if (s.length > MAX_INPUT_CHARS) {
+      return false;
+    }
     if (s.slice(-1) === '%') {
       s = s.slice(0, -1).trim();
     }
     return /^\d+(?:\.\d+)?$/.test(s);
+  }
+
+  /* Linear late-marker detection (no backtracking regex); mirrors GradebookCalculator.lateRemainder. Returns the
+     score text around an L/LATE prefix ("L 85", "late:8.5") or suffix ("85L", "85 L", "85 LATE"), else null. */
+  function lateRemainder(trimmed) {
+    var len = trimmed.length;
+    if (len < 2) {
+      return null;
+    }
+    var first = trimmed.charAt(0);
+    if (first === 'L' || first === 'l') {
+      var p = trimmed.substr(1, 3).toUpperCase() === 'ATE' ? 4 : 1;
+      if (p < len) {
+        var c = trimmed.charAt(p);
+        var q = -1;
+        if (/\s/.test(c)) {
+          q = p;
+        } else if (c === ':' || c === '=') {
+          q = p + 1;
+        }
+        if (q >= 0) {
+          while (q < len && /\s/.test(trimmed.charAt(q))) {
+            q += 1;
+          }
+          if (q < len) {
+            return trimmed.substring(q);
+          }
+        }
+      }
+    }
+    var last = trimmed.charAt(len - 1);
+    if (last === 'L' || last === 'l') {
+      var body = trimmed.substring(0, len - 1).replace(/\s+$/, '');
+      return body === '' ? null : body;
+    }
+    if (len >= 6 && trimmed.substring(len - 4).toUpperCase() === 'LATE' && /\s/.test(trimmed.charAt(len - 5))) {
+      var body2 = trimmed.substring(0, len - 4).replace(/\s+$/, '');
+      return body2 === '' ? null : body2;
+    }
+    return null;
   }
 
   function syncCellClasses(input) {
@@ -368,12 +408,18 @@
         dirty.forEach(function (input) {
           var key = cellKey(input);
           var serverCell = updatedByKey[key];
-          if (serverCell) {
-            input.value = serverCell.display || '';
-            input.setAttribute('data-updated-at', serverCell.updatedAt || '');
-          } else {
-            input.value = '';
-            input.setAttribute('data-updated-at', '');
+          if (!serverCell) {
+            // The server reports every submitted cell; never blank one it did not mention.
+            return;
+          }
+          // Unchanged cells (e.g. typed 85.0, stored 85) come back too: adopt the server's value and version stamp.
+          input.value = serverCell.display || '';
+          input.setAttribute('data-updated-at', serverCell.updatedAt || '');
+          var stamp = input.parentNode && input.parentNode.querySelector
+            ? input.parentNode.querySelector('input[type="hidden"]')
+            : null;
+          if (stamp) {
+            stamp.value = serverCell.updatedAt || '';
           }
           input.setAttribute('data-prev-value', input.value);
           baseline[key] = input.value;

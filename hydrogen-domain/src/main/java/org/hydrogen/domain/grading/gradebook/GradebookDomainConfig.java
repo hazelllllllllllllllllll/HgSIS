@@ -27,7 +27,7 @@ public class GradebookDomainConfig {
     }
 
     @Bean
-    TermMarkSyncService termMarkSyncService() {
-        return new TermMarkSyncService();
+    TermMarkSyncService termMarkSyncService(GradebookAccessService accessService) {
+        return new TermMarkSyncService(accessService);
     }
 }

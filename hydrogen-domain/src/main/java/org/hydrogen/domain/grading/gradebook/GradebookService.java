@@ -7,6 +7,8 @@ import java.sql.Date;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -17,10 +19,12 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import javax.sql.DataSource;
+import org.hydrogen.domain.grading.gradebook.GradebookModels.AccessibleSection;
 import org.hydrogen.domain.grading.gradebook.GradebookModels.AssignmentInput;
 import org.hydrogen.domain.grading.gradebook.GradebookModels.AssignmentRecord;
 import org.hydrogen.domain.grading.gradebook.GradebookModels.BatchSaveResult;
 import org.hydrogen.domain.grading.gradebook.GradebookModels.CategoryInput;
+import org.hydrogen.domain.grading.gradebook.GradebookModels.CellState;
 import org.hydrogen.domain.grading.gradebook.GradebookModels.CategoryRecord;
 import org.hydrogen.domain.grading.gradebook.GradebookModels.GradingPeriodSummary;
 import org.hydrogen.domain.grading.gradebook.GradebookModels.MutationResult;
@@ -32,6 +36,7 @@ import org.hydrogen.domain.grading.gradebook.GradebookModels.SectionGradebookVie
 import org.hydrogen.domain.grading.gradebook.GradebookModels.SectionSummary;
 import org.hydrogen.domain.grading.gradebook.GradebookModels.TermMarkRecord;
 import org.hydrogen.domain.roles.StudentScopeService;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 
@@ -43,6 +48,12 @@ public class GradebookService {
 
     private static final BigDecimal HUNDRED = new BigDecimal("100.000");
     private static final BigDecimal MAX_POINTS = new BigDecimal("999999.99");
+    private static final BigDecimal MIN_POINTS = new BigDecimal("0.01");
+
+    /** Most cells one batch save accepts (a 40-student, 100-assignment grid is 4,000; a JSON edit set is far smaller). */
+    public static final int MAX_BATCH_CELLS = 4000;
+    /** Most sections the gradebook index lists. */
+    public static final int MAX_INDEX_SECTIONS = 500;
 
     private final GradebookAccessService access;
     private final StudentScopeService studentScope;
@@ -135,19 +146,23 @@ public class GradebookService {
         if (name == null || name.length() > 100) {
             return MutationResult.failure("Category name must be between 1 and 100 characters.");
         }
-        BigDecimal weight = input.weightPercent() == null ? BigDecimal.ZERO : input.weightPercent();
-        if (weight.compareTo(BigDecimal.ZERO) < 0 || weight.compareTo(HUNDRED) > 0) {
+        BigDecimal normalizedWeight = normalizeWeight(input.weightPercent());
+        if (normalizedWeight == null) {
             return MutationResult.failure("Category weight must be between 0 and 100.");
         }
         if (input.dropLowest() < 0) {
             return MutationResult.failure("Drop-lowest count cannot be negative.");
         }
-        BigDecimal normalizedWeight = weight.setScale(3, RoundingMode.HALF_UP);
 
         return GradebookDb.auditedInTransaction(ds, actorUserId, conn -> {
             JdbcClient jdbc = client(conn);
-            if (loadSectionSummary(jdbc, sectionId).isEmpty()) {
+            Optional<SectionSummary> maybeSection = loadSectionSummary(jdbc, sectionId);
+            if (maybeSection.isEmpty()) {
                 return MutationResult.failure("Section not found.");
+            }
+            String locked = lockedPeriodBlockingCategoryChange(jdbc, maybeSection.get());
+            if (locked != null) {
+                return MutationResult.failure(locked);
             }
             Integer dup = jdbc.sql("""
                             SELECT COUNT(*)
@@ -185,17 +200,24 @@ public class GradebookService {
         if (name == null || name.length() > 100) {
             return MutationResult.failure("Category name must be between 1 and 100 characters.");
         }
-        BigDecimal weight = input.weightPercent() == null ? BigDecimal.ZERO : input.weightPercent();
-        if (weight.compareTo(BigDecimal.ZERO) < 0 || weight.compareTo(HUNDRED) > 0) {
+        BigDecimal normalizedWeight = normalizeWeight(input.weightPercent());
+        if (normalizedWeight == null) {
             return MutationResult.failure("Category weight must be between 0 and 100.");
         }
         if (input.dropLowest() < 0) {
             return MutationResult.failure("Drop-lowest count cannot be negative.");
         }
-        BigDecimal normalizedWeight = weight.setScale(3, RoundingMode.HALF_UP);
 
         return GradebookDb.auditedInTransaction(ds, actorUserId, conn -> {
             JdbcClient jdbc = client(conn);
+            Optional<SectionSummary> maybeSection = loadSectionSummary(jdbc, sectionId);
+            if (maybeSection.isEmpty()) {
+                return MutationResult.failure("Section not found.");
+            }
+            String locked = lockedPeriodBlockingCategoryChange(jdbc, maybeSection.get());
+            if (locked != null) {
+                return MutationResult.failure(locked);
+            }
             var existing = loadCategoryById(jdbc, sectionId, categoryId);
             if (existing.isEmpty()) {
                 return MutationResult.failure("Category not found in this section.");
@@ -229,24 +251,16 @@ public class GradebookService {
         Objects.requireNonNull(ds, "ds");
         return GradebookDb.auditedInTransaction(ds, actorUserId, conn -> {
             JdbcClient jdbc = client(conn);
+            Optional<SectionSummary> maybeSection = loadSectionSummary(jdbc, sectionId);
+            if (maybeSection.isEmpty()) {
+                return MutationResult.failure("Section not found.");
+            }
             if (loadCategoryById(jdbc, sectionId, categoryId).isEmpty()) {
                 return MutationResult.failure("Category not found in this section.");
             }
-            Integer lockedRefs = jdbc.sql("""
-                            SELECT COUNT(*)
-                            FROM dbo.assignments a
-                            JOIN dbo.grading_periods gp ON gp.id = a.grading_period_id
-                            WHERE a.section_id = ?
-                              AND a.category_id = ?
-                              AND a.active = 1
-                              AND gp.status = N'locked'
-                              AND gp.unlocked_at IS NULL
-                            """)
-                    .params(sectionId, categoryId)
-                    .query(Integer.class)
-                    .single();
-            if (lockedRefs != null && lockedRefs > 0) {
-                return MutationResult.failure("Category cannot be removed while referenced by assignments in a locked grading period.");
+            String locked = lockedPeriodBlockingCategoryChange(jdbc, maybeSection.get());
+            if (locked != null) {
+                return MutationResult.failure(locked);
             }
             jdbc.sql("""
                             UPDATE dbo.assignments
@@ -277,7 +291,7 @@ public class GradebookService {
         }
         String title = GradebookDb.clean(input.title());
         String description = GradebookDb.clean(input.description());
-        BigDecimal points = input.pointsPossible().setScale(2, RoundingMode.HALF_UP);
+        BigDecimal points = GradebookCalculator.roundBounded(input.pointsPossible(), 2);
 
         return GradebookDb.auditedInTransaction(ds, actorUserId, conn -> {
             JdbcClient jdbc = client(conn);
@@ -336,7 +350,7 @@ public class GradebookService {
         }
         String title = GradebookDb.clean(input.title());
         String description = GradebookDb.clean(input.description());
-        BigDecimal points = input.pointsPossible().setScale(2, RoundingMode.HALF_UP);
+        BigDecimal points = GradebookCalculator.roundBounded(input.pointsPossible(), 2);
 
         return GradebookDb.auditedInTransaction(ds, actorUserId, conn -> {
             JdbcClient jdbc = client(conn);
@@ -433,7 +447,13 @@ public class GradebookService {
      *
      * <p>Wraps all writes in {@link GradebookDb#auditedInTransaction} so {@code dbo.trg_gradebook_scores_record_changes}
      * attributes every change to {@code actorUserId}. Enforces idempotency (identical values perform no DB update)
-     * and optional optimistic concurrency ({@code expectedUpdatedAt}).
+     * and real optimistic concurrency: every UPDATE/DELETE is {@code WHERE id = ? AND updated_at = ?} (the client's
+     * {@code expectedUpdatedAt} when given, otherwise the timestamp this transaction read) and must affect exactly one
+     * row, or the whole batch rolls back with a conflict. Concurrent first inserts surface the unique-key violation
+     * as a conflict, never a 500.
+     *
+     * <p>The result carries the server's current state for EVERY submitted cell (including unchanged and cleared
+     * ones), so a client never has to guess what an untouched cell now holds.
      */
     public BatchSaveResult saveScoresBatch(
             DataSource ds,
@@ -443,6 +463,15 @@ public class GradebookService {
             List<ScoreCellInput> cells) {
         Objects.requireNonNull(ds, "ds");
         List<ScoreCellInput> inputs = cells == null ? List.of() : cells;
+        if (inputs.size() > MAX_BATCH_CELLS) {
+            return BatchSaveResult.failure("Too many scores in one save (at most " + MAX_BATCH_CELLS + " cells).");
+        }
+        Set<ScoreKey> submitted = new LinkedHashSet<>();
+        for (ScoreCellInput cell : inputs) {
+            if (cell != null && !submitted.add(new ScoreKey(cell.studentId(), cell.assignmentId()))) {
+                return BatchSaveResult.failure("A score cell was submitted more than once in one save.");
+            }
+        }
 
         try {
             return GradebookDb.auditedInTransaction(ds, actorUserId, conn -> {
@@ -480,6 +509,7 @@ public class GradebookService {
                 int deletedCount = 0;
                 int unchangedCount = 0;
                 Set<ScoreKey> touchedKeys = new LinkedHashSet<>();
+                List<ScoreKey> submittedKeys = new ArrayList<>();
 
                 for (ScoreCellInput cell : inputs) {
                     if (cell == null) {
@@ -496,20 +526,10 @@ public class GradebookService {
                     }
 
                     ScoreKey key = new ScoreKey(cell.studentId(), cell.assignmentId());
+                    submittedKeys.add(key);
                     ScoreRecord existing = existingScores.get(key);
-
-                    // Optimistic concurrency check when caller supplies expectedUpdatedAt.
-                    if (cell.expectedUpdatedAt() != null) {
-                        Instant expectedMs = cell.expectedUpdatedAt().truncatedTo(ChronoUnit.MILLIS);
-                        Instant actualMs = existing == null || existing.updatedAt() == null
-                                ? null
-                                : existing.updatedAt().truncatedTo(ChronoUnit.MILLIS);
-                        if (!Objects.equals(expectedMs, actualMs)) {
-                            throw new RollbackBatch(BatchSaveResult.conflict(
-                                    "Scores for \"" + assignment.title()
-                                            + "\" were updated in another session. Reload before saving."));
-                        }
-                    }
+                    String conflictMessage = "Scores for \"" + assignment.title()
+                            + "\" were updated in another session. Reload before saving.";
 
                     GradebookCalculator.ParsedScore parsed;
                     try {
@@ -519,17 +539,33 @@ public class GradebookService {
                                 assignment.title() + ": " + e.getMessage()));
                     }
 
+                    // Row-existence expectations the SQL guard below cannot express. The timestamp expectation itself is
+                    // enforced ONLY by the atomic UPDATE/DELETE predicate, never by a racy Java compare.
+                    Instant expected = cell.expectedUpdatedAt();
+                    if (existing == null && expected != null) {
+                        throw new RollbackBatch(BatchSaveResult.conflict(conflictMessage));
+                    }
+                    Instant guard = expected != null
+                            ? expected
+                            : (existing == null ? null : existing.updatedAt());
+
                     if (parsed.cleared()) {
-                        if (existing != null) {
-                            jdbc.sql("DELETE FROM dbo.gradebook_scores WHERE id = ?")
-                                    .param(existing.id())
-                                    .update();
-                            existingScores.remove(key);
-                            deletedCount++;
-                            touchedKeys.add(key);
-                        } else {
+                        if (existing == null) {
                             unchangedCount++;
+                            continue;
                         }
+                        if (expected == null && cell.expectNoRow()) {
+                            throw new RollbackBatch(BatchSaveResult.conflict(conflictMessage));
+                        }
+                        int deleted = jdbc.sql("DELETE FROM dbo.gradebook_scores WHERE id = ? AND updated_at = ?")
+                                .params(existing.id(), utcLocal(guard))
+                                .update();
+                        if (deleted != 1) {
+                            throw new RollbackBatch(BatchSaveResult.conflict(conflictMessage));
+                        }
+                        existingScores.remove(key);
+                        deletedCount++;
+                        touchedKeys.add(key);
                         continue;
                     }
 
@@ -538,6 +574,10 @@ public class GradebookService {
                     String newComment = cell.hasComment()
                             ? GradebookDb.clean(cell.comment())
                             : (existing != null ? existing.comment() : null);
+                    if (newComment != null && newComment.length() > 1000) {
+                        throw new RollbackBatch(BatchSaveResult.failure(
+                                assignment.title() + ": Comments must be 1000 characters or fewer."));
+                    }
 
                     if (existing != null) {
                         boolean sameScore = decimalEquals(existing.rawScore(), newScore);
@@ -547,7 +587,10 @@ public class GradebookService {
                             unchangedCount++;
                             continue;
                         }
-                        jdbc.sql("""
+                        if (expected == null && cell.expectNoRow()) {
+                            throw new RollbackBatch(BatchSaveResult.conflict(conflictMessage));
+                        }
+                        int updated = jdbc.sql("""
                                         UPDATE dbo.gradebook_scores
                                         SET raw_score = ?,
                                             status_code = ?,
@@ -555,32 +598,40 @@ public class GradebookService {
                                             recorded_by_user_id = ?,
                                             recorded_at = SYSUTCDATETIME(),
                                             updated_at = SYSUTCDATETIME()
-                                        WHERE id = ?
+                                        WHERE id = ? AND updated_at = ?
                                         """)
                                 .params(
                                         GradebookDb.decimal(newScore),
                                         newStatus.dbValue(),
                                         GradebookDb.text(newComment),
                                         actorUserId > 0 ? actorUserId : GradebookDb.bigint(null),
-                                        existing.id())
+                                        existing.id(),
+                                        utcLocal(guard))
                                 .update();
+                        if (updated != 1) {
+                            throw new RollbackBatch(BatchSaveResult.conflict(conflictMessage));
+                        }
                         savedCount++;
                         touchedKeys.add(key);
                     } else {
-                        long insertedId = GradebookDb.insertId(jdbc, """
-                                        INSERT INTO dbo.gradebook_scores
-                                            (assignment_id, student_id, raw_score, status_code, comment, recorded_by_user_id)
-                                        VALUES (?, ?, ?, ?, ?, ?)
-                                        """,
-                                cell.assignmentId(),
-                                cell.studentId(),
-                                GradebookDb.decimal(newScore),
-                                newStatus.dbValue(),
-                                GradebookDb.text(newComment),
-                                actorUserId > 0 ? actorUserId : GradebookDb.bigint(null));
-                        existingScores.put(key, new ScoreRecord(
-                                insertedId, cell.assignmentId(), cell.studentId(), newScore, newStatus, newComment,
-                                actorUserId > 0 ? actorUserId : null, null, null));
+                        try {
+                            GradebookDb.insertId(jdbc, """
+                                            INSERT INTO dbo.gradebook_scores
+                                                (assignment_id, student_id, raw_score, status_code, comment, recorded_by_user_id)
+                                            VALUES (?, ?, ?, ?, ?, ?)
+                                            """,
+                                    cell.assignmentId(),
+                                    cell.studentId(),
+                                    GradebookDb.decimal(newScore),
+                                    newStatus.dbValue(),
+                                    GradebookDb.text(newComment),
+                                    actorUserId > 0 ? actorUserId : GradebookDb.bigint(null));
+                        } catch (DataIntegrityViolationException e) {
+                            if (GradebookDb.isUniqueViolation(e)) {
+                                throw new RollbackBatch(BatchSaveResult.conflict(conflictMessage));
+                            }
+                            throw e;
+                        }
                         savedCount++;
                         touchedKeys.add(key);
                     }
@@ -597,11 +648,20 @@ public class GradebookService {
                         scale.bands(),
                         section.gpaWeightTier());
 
+                Map<ScoreKey, ScoreRecord> freshByKey = new LinkedHashMap<>();
+                for (ScoreRecord s : freshScores) {
+                    freshByKey.put(new ScoreKey(s.studentId(), s.assignmentId()), s);
+                }
                 List<ScoreRecord> touchedRecords = freshScores.stream()
                         .filter(s -> touchedKeys.contains(new ScoreKey(s.studentId(), s.assignmentId())))
                         .toList();
+                List<CellState> cellStates = new ArrayList<>(submittedKeys.size());
+                for (ScoreKey key : submittedKeys) {
+                    cellStates.add(new CellState(key.studentId(), key.assignmentId(), freshByKey.get(key)));
+                }
 
-                return BatchSaveResult.success(savedCount, deletedCount, unchangedCount, grades, touchedRecords);
+                return BatchSaveResult.success(
+                        savedCount, deletedCount, unchangedCount, grades, touchedRecords, cellStates);
             });
         } catch (RollbackBatch rb) {
             return rb.result;
@@ -632,10 +692,11 @@ public class GradebookService {
             }
             return new GradebookCalculator.ParsedScore(null, ScoreStatus.SCORED, true);
         }
-        if (raw.compareTo(BigDecimal.ZERO) < 0 || raw.compareTo(MAX_POINTS) > 0) {
+        BigDecimal rounded = GradebookCalculator.roundBounded(raw, 2);
+        if (rounded.compareTo(BigDecimal.ZERO) < 0 || rounded.compareTo(MAX_POINTS) > 0) {
             throw new IllegalArgumentException("Points earned must be between 0 and 999999.99.");
         }
-        return new GradebookCalculator.ParsedScore(raw.setScale(2, RoundingMode.HALF_UP), status, false);
+        return new GradebookCalculator.ParsedScore(rounded, status, false);
     }
 
     private static String validateAssignmentInput(AssignmentInput input) {
@@ -649,15 +710,85 @@ public class GradebookService {
         if (input.description() != null && input.description().trim().length() > 2000) {
             return "Assignment description must be 2000 characters or fewer.";
         }
-        if (input.pointsPossible() == null
-                || input.pointsPossible().compareTo(BigDecimal.ZERO) <= 0
-                || input.pointsPossible().compareTo(MAX_POINTS) > 0) {
+        // Bound and round to the DB scale FIRST: 0.001 rounds to 0.00 and must not persist, and 1e20000000 must never
+        // reach setScale.
+        BigDecimal roundedPoints;
+        try {
+            roundedPoints = GradebookCalculator.roundBounded(input.pointsPossible(), 2);
+        } catch (IllegalArgumentException e) {
+            return "Points possible must be greater than 0 and at most 999999.99.";
+        }
+        if (roundedPoints == null
+                || roundedPoints.compareTo(MIN_POINTS) < 0
+                || roundedPoints.compareTo(MAX_POINTS) > 0) {
             return "Points possible must be greater than 0 and at most 999999.99.";
         }
         if (input.gradingPeriodId() <= 0) {
             return "Select a valid grading period.";
         }
         return null;
+    }
+
+    /** Weight rounded to the DB scale (3) and range-checked, or {@code null} when absurd / out of 0..100. */
+    private static BigDecimal normalizeWeight(BigDecimal weight) {
+        BigDecimal value = weight == null ? BigDecimal.ZERO : weight;
+        BigDecimal rounded;
+        try {
+            rounded = GradebookCalculator.roundBounded(value, 3);
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
+        if (rounded.compareTo(BigDecimal.ZERO) < 0 || rounded.compareTo(HUNDRED) > 0) {
+            return null;
+        }
+        return rounded;
+    }
+
+    /**
+     * Categories are section-wide: their weights and drop-lowest counts change the grade in EVERY grading period of
+     * the section, so create/update/delete is refused while any applicable period that holds live assignments for
+     * this section is locked (and not unlocked). The rule is derived from stored state, never from a client-sent
+     * grading period.
+     *
+     * @return the refusal message, or {@code null} when the change is allowed
+     */
+    private static String lockedPeriodBlockingCategoryChange(JdbcClient jdbc, SectionSummary section) {
+        for (GradingPeriodSummary period : loadApplicablePeriods(jdbc, section)) {
+            if (!period.isLocked()) {
+                continue;
+            }
+            Integer live = jdbc.sql("""
+                            SELECT COUNT(*)
+                            FROM dbo.assignments
+                            WHERE section_id = ? AND grading_period_id = ? AND active = 1
+                            """)
+                    .params(section.sectionId(), period.id())
+                    .query(Integer.class)
+                    .single();
+            if (live != null && live > 0) {
+                return "Categories cannot change while grading period \"" + period.name()
+                        + "\" is locked: they set the weights for every period in this section.";
+            }
+        }
+        return null;
+    }
+
+    // ---- Gradebook index ------------------------------------------------------------------------------------
+
+    /** Sections {@code actorUserId} can open (edit or read-only), for the {@code GET /gradebook} index. */
+    public List<AccessibleSection> listAccessibleSections(DataSource ds, long actorUserId) {
+        Objects.requireNonNull(ds, "ds");
+        Map<Long, Boolean> ids = access.accessibleSections(ds, actorUserId, access.today(), MAX_INDEX_SECTIONS);
+        if (ids.isEmpty()) {
+            return List.of();
+        }
+        JdbcClient jdbc = JdbcClient.create(ds);
+        List<AccessibleSection> sections = new ArrayList<>(ids.size());
+        for (Map.Entry<Long, Boolean> entry : ids.entrySet()) {
+            loadSectionSummary(jdbc, entry.getKey())
+                    .ifPresent(summary -> sections.add(new AccessibleSection(summary, entry.getValue())));
+        }
+        return sections;
     }
 
     // ---- Shared internal queries (also used by TermMarkSyncService) -----------------------------------------
@@ -867,8 +998,8 @@ public class GradebookService {
                             ScoreStatus.fromDbValue(rs.getString("status_code")).orElse(ScoreStatus.SCORED),
                             rs.getString("comment"),
                             recBy,
-                            toInstant(rs.getTimestamp("recorded_at")),
-                            toInstant(rs.getTimestamp("updated_at")));
+                            utcInstant(rs.getObject("recorded_at", LocalDateTime.class)),
+                            utcInstant(rs.getObject("updated_at", LocalDateTime.class)));
                 })
                 .list();
     }
@@ -1062,6 +1193,16 @@ public class GradebookService {
 
     private static Instant toInstant(Timestamp ts) {
         return ts == null ? null : ts.toInstant();
+    }
+
+    /** Score timestamps are written by {@code SYSUTCDATETIME()}; read them as UTC wall time, independent of the JVM zone. */
+    private static Instant utcInstant(LocalDateTime utc) {
+        return utc == null ? null : utc.toInstant(ZoneOffset.UTC);
+    }
+
+    /** The UTC wall-clock value to bind against a {@code DATETIME2(3)} column (millisecond precision). */
+    private static LocalDateTime utcLocal(Instant instant) {
+        return LocalDateTime.ofInstant(instant.truncatedTo(ChronoUnit.MILLIS), ZoneOffset.UTC);
     }
 
     private record RawRosterRow(

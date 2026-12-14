@@ -244,6 +244,13 @@ public final class GradebookModels {
             boolean extraCredit,
             Integer sortOrder) {}
 
+    /**
+     * One submitted score cell.
+     *
+     * <p>Optimistic concurrency is tri-state: {@code expectedUpdatedAt != null} expects that exact row timestamp;
+     * {@code expectNoRow} expects the cell to have no stored score yet; neither means "no expectation" (the write is
+     * still applied atomically against the row as it was read). {@code expectedUpdatedAt} wins when both are set.
+     */
     public record ScoreCellInput(
             long studentId,
             long assignmentId,
@@ -252,23 +259,38 @@ public final class GradebookModels {
             ScoreStatus explicitStatus,
             String comment,
             boolean hasComment,
-            Instant expectedUpdatedAt) {
+            Instant expectedUpdatedAt,
+            boolean expectNoRow) {
 
         public static ScoreCellInput fromShorthand(long studentId, long assignmentId, String rawInput) {
-            return new ScoreCellInput(studentId, assignmentId, rawInput, null, null, null, false, null);
+            return new ScoreCellInput(studentId, assignmentId, rawInput, null, null, null, false, null, false);
         }
 
         public static ScoreCellInput fromShorthand(
                 long studentId, long assignmentId, String rawInput, String comment, boolean hasComment, Instant expectedUpdatedAt) {
-            return new ScoreCellInput(studentId, assignmentId, rawInput, null, null, comment, hasComment, expectedUpdatedAt);
+            return new ScoreCellInput(
+                    studentId, assignmentId, rawInput, null, null, comment, hasComment, expectedUpdatedAt, false);
         }
 
         public static ScoreCellInput fromExplicit(
                 long studentId, long assignmentId, BigDecimal rawScore, ScoreStatus status, String comment, boolean hasComment,
                 Instant expectedUpdatedAt) {
-            return new ScoreCellInput(studentId, assignmentId, null, rawScore, status, comment, hasComment, expectedUpdatedAt);
+            return new ScoreCellInput(
+                    studentId, assignmentId, null, rawScore, status, comment, hasComment, expectedUpdatedAt, false);
+        }
+
+        /** Copy that expects the cell to have no stored score (an empty cell when the page was loaded). */
+        public ScoreCellInput expectingNoRow() {
+            return new ScoreCellInput(
+                    studentId, assignmentId, rawInput, rawScore, explicitStatus, comment, hasComment, null, true);
         }
     }
+
+    /** What the server holds for one submitted cell after a save; {@code score == null} means no stored score. */
+    public record CellState(long studentId, long assignmentId, ScoreRecord score) {}
+
+    /** A section the signed-in user can open, with whether they may edit it (aides and view-only users cannot). */
+    public record AccessibleSection(SectionSummary section, boolean editable) {}
 
     public record MutationResult<T>(boolean ok, T value, String error, boolean conflict) {
         public static <T> MutationResult<T> success(T value) {
@@ -292,22 +314,24 @@ public final class GradebookModels {
             boolean conflict,
             String error,
             Map<Long, GradebookCalculator.StudentGradeResult> updatedGrades,
-            List<ScoreRecord> savedScores) {
+            List<ScoreRecord> savedScores,
+            List<CellState> cells) {
 
         public static BatchSaveResult success(
                 int saved, int deleted, int unchanged,
                 Map<Long, GradebookCalculator.StudentGradeResult> updatedGrades,
-                List<ScoreRecord> savedScores) {
+                List<ScoreRecord> savedScores,
+                List<CellState> cells) {
             return new BatchSaveResult(true, saved, deleted, unchanged, false, null,
-                    Map.copyOf(updatedGrades), List.copyOf(savedScores));
+                    Map.copyOf(updatedGrades), List.copyOf(savedScores), List.copyOf(cells));
         }
 
         public static BatchSaveResult failure(String error) {
-            return new BatchSaveResult(false, 0, 0, 0, false, error, Map.of(), List.of());
+            return new BatchSaveResult(false, 0, 0, 0, false, error, Map.of(), List.of(), List.of());
         }
 
         public static BatchSaveResult conflict(String error) {
-            return new BatchSaveResult(false, 0, 0, 0, true, error, Map.of(), List.of());
+            return new BatchSaveResult(false, 0, 0, 0, true, error, Map.of(), List.of(), List.of());
         }
     }
 
@@ -323,18 +347,20 @@ public final class GradebookModels {
             int refusedPostedCount,
             boolean refusedLocked,
             String error,
-            List<TermMarkRecord> syncedMarks) {
+            List<TermMarkRecord> syncedMarks,
+            int preservedCount) {
 
-        public static TermMarkSyncResult success(int synced, int skippedEmpty, List<TermMarkRecord> marks) {
-            return new TermMarkSyncResult(true, synced, skippedEmpty, 0, false, null, List.copyOf(marks));
+        public static TermMarkSyncResult success(
+                int synced, int skippedEmpty, int preserved, List<TermMarkRecord> marks) {
+            return new TermMarkSyncResult(true, synced, skippedEmpty, 0, false, null, List.copyOf(marks), preserved);
         }
 
         public static TermMarkSyncResult refused(int refusedPosted, boolean locked, String error) {
-            return new TermMarkSyncResult(false, 0, 0, refusedPosted, locked, error, List.of());
+            return new TermMarkSyncResult(false, 0, 0, refusedPosted, locked, error, List.of(), 0);
         }
 
         public static TermMarkSyncResult failure(String error) {
-            return new TermMarkSyncResult(false, 0, 0, 0, false, error, List.of());
+            return new TermMarkSyncResult(false, 0, 0, 0, false, error, List.of(), 0);
         }
     }
 }

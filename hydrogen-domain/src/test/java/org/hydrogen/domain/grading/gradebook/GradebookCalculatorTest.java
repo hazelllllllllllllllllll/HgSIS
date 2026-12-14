@@ -2,12 +2,15 @@ package org.hydrogen.domain.grading.gradebook;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
 import java.math.BigDecimal;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.hydrogen.domain.grading.gradebook.GradebookCalculator.AssignmentSpec;
 import org.hydrogen.domain.grading.gradebook.GradebookCalculator.CategorySpec;
 import org.hydrogen.domain.grading.gradebook.GradebookCalculator.ParsedScore;
@@ -186,6 +189,108 @@ class GradebookCalculatorTest {
         assertThat(map.get(1L).percent()).isEqualByComparingTo("66.67");
         assertThat(map.get(1L).letterGrade()).isEqualTo("F");
         assertThat(map.get(1L).earnsCredit()).isFalse();
+    }
+
+    private static void assertFastIae(ThrowingCallable call) {
+        assertTimeoutPreemptively(Duration.ofSeconds(2), () -> {
+            assertThatThrownBy(call).isInstanceOf(IllegalArgumentException.class);
+        });
+    }
+
+    @Test
+    void hostileDecimalsAreRejectedBeforeAnyExpensiveBigDecimalWork() {
+        BigDecimal hundred = new BigDecimal("100.00");
+        // Scientific notation and absurd scale/precision never reach setScale (which would allocate gigabytes).
+        for (String hostile : List.of("1e20000000", "1E+20000000", "1e-20000000", "1e5", "0.0000000000001",
+                "1234567890123", "9".repeat(33), "1".repeat(40_000))) {
+            assertFastIae(() -> GradebookCalculator.parseShorthand(hostile, hundred));
+            assertFastIae(() -> GradebookCalculator.parseBoundedDecimal(hostile));
+        }
+        // A BigDecimal built elsewhere with a huge exponent is rejected by the same guard before rounding.
+        assertThatThrownBy(() -> GradebookCalculator.roundBounded(new BigDecimal("1E+20000000"), 2))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> GradebookCalculator.roundBounded(new BigDecimal("1E-20000000"), 2))
+                .isInstanceOf(IllegalArgumentException.class);
+        // E, EX, LATE, and EXEMPT stay valid shorthand: only numeric tokens get the scientific-notation guard.
+        assertThat(GradebookCalculator.parseShorthand("E", hundred).status()).isEqualTo(ScoreStatus.EXEMPT);
+        assertThat(GradebookCalculator.parseShorthand("LATE", hundred).status()).isEqualTo(ScoreStatus.LATE);
+        assertThat(GradebookCalculator.parseShorthand("excused", hundred).status()).isEqualTo(ScoreStatus.EXEMPT);
+    }
+
+    @Test
+    void lateSuffixDetectionIsLinearAndKeepsEveryDocumentedForm() {
+        BigDecimal hundred = new BigDecimal("100.00");
+        // Long runs of spaces and L's used to drive the old (.+?)(\s*L|\s+LATE) regex quadratic.
+        String hostile = "1" + " ".repeat(39_000) + "x";
+        assertFastIae(() -> GradebookCalculator.parseShorthand(hostile, hundred));
+        String lateLike = "L".repeat(40_000) + "!";
+        assertFastIae(() -> GradebookCalculator.parseShorthand(lateLike, hundred));
+
+        assertThat(GradebookCalculator.parseShorthand("85L", hundred))
+                .isEqualTo(new ParsedScore(new BigDecimal("85.00"), ScoreStatus.LATE, false));
+        assertThat(GradebookCalculator.parseShorthand("85 l", hundred))
+                .isEqualTo(new ParsedScore(new BigDecimal("85.00"), ScoreStatus.LATE, false));
+        assertThat(GradebookCalculator.parseShorthand("85% L", hundred))
+                .isEqualTo(new ParsedScore(new BigDecimal("85.00"), ScoreStatus.LATE, false));
+        assertThat(GradebookCalculator.parseShorthand("85 LATE", hundred))
+                .isEqualTo(new ParsedScore(new BigDecimal("85.00"), ScoreStatus.LATE, false));
+        assertThat(GradebookCalculator.parseShorthand("late: 7.5", hundred))
+                .isEqualTo(new ParsedScore(new BigDecimal("7.50"), ScoreStatus.LATE, false));
+        assertThat(GradebookCalculator.parseShorthand("L 80%", hundred))
+                .isEqualTo(new ParsedScore(new BigDecimal("80.00"), ScoreStatus.LATE, false));
+        assertThatThrownBy(() -> GradebookCalculator.parseShorthand("85LATE", hundred))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> GradebookCalculator.parseShorthand("LL", hundred))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void totalPointsPercentIsComputedWithASingleDivision() {
+        // 1/3 of 3 items: (1+1+1) / (3+3+3) etc. A single divide gives 33.33; double rounding can drift on thirds.
+        AssignmentSpec a = new AssignmentSpec(1, null, "A", new BigDecimal("3.00"), true, false, true);
+        AssignmentSpec b = new AssignmentSpec(2, null, "B", new BigDecimal("3.00"), true, false, true);
+        AssignmentSpec c = new AssignmentSpec(3, null, "C", new BigDecimal("3.00"), true, false, true);
+        Map<Long, StudentGradeResult> map = GradebookCalculator.calculateSection(
+                List.of(1L), List.of(), List.of(a, b, c),
+                List.of(new ScoreSpec(1, 1, new BigDecimal("1.00"), ScoreStatus.SCORED),
+                        new ScoreSpec(2, 1, new BigDecimal("1.00"), ScoreStatus.SCORED),
+                        new ScoreSpec(3, 1, new BigDecimal("1.00"), ScoreStatus.SCORED)),
+                GradingScaleRules.MICHIGAN_DEFAULT_BANDS, "standard");
+        assertThat(map.get(1L).percent()).isEqualByComparingTo("33.33");
+
+        // 2/7 = 28.5714... -> 28.57 in one HALF_UP step.
+        AssignmentSpec seven = new AssignmentSpec(9, null, "Seven", new BigDecimal("7.00"), true, false, true);
+        Map<Long, StudentGradeResult> sevenMap = GradebookCalculator.calculateSection(
+                List.of(1L), List.of(), List.of(seven),
+                List.of(new ScoreSpec(9, 1, new BigDecimal("2.00"), ScoreStatus.SCORED)),
+                GradingScaleRules.MICHIGAN_DEFAULT_BANDS, "standard");
+        assertThat(sevenMap.get(1L).percent()).isEqualByComparingTo("28.57");
+    }
+
+    @Test
+    void scaleJsonStaysExactAndSurvivesHostileOrMalformedRules() {
+        // 93.1 would be 93.099999999999994315658... if it ever passed through double.
+        List<GradeBand> bands = GradingScaleRules.parseRulesJson(
+                "[{\"letter\":\"A\",\"min_percent\":93.1,\"gpa_points\":3.7}]");
+        assertThat(bands).hasSize(1);
+        assertThat(bands.get(0).minPercent()).isEqualTo(new BigDecimal("93.10"));
+        assertThat(bands.get(0).gpaPoints()).isEqualTo(new BigDecimal("3.700"));
+
+        // A band with an absurd exponent is dropped, not allowed to blow up setScale or the whole scale.
+        List<GradeBand> mixed = GradingScaleRules.parseRulesJson(
+                "[{\"letter\":\"Z\",\"min_percent\":1e20000000},{\"letter\":\"B\",\"min_percent\":80}]");
+        assertThat(mixed).extracting(GradeBand::letter).containsExactly("B");
+
+        assertThat(GradingScaleRules.parseRulesJson("{not json")).isEmpty();
+        assertThat(GradingScaleRules.parseRulesJson("   ")).isEmpty();
+    }
+
+    @Test
+    void termMarkPercentagesClampToTheDecimal6x3ColumnRange() {
+        assertThat(TermMarkSyncService.clampPercentage(new BigDecimal("1000099.00"))).isEqualByComparingTo("999.999");
+        assertThat(TermMarkSyncService.clampPercentage(new BigDecimal("-3"))).isEqualByComparingTo("0.000");
+        assertThat(TermMarkSyncService.clampPercentage(new BigDecimal("94.5"))).isEqualTo(new BigDecimal("94.500"));
+        assertThat(TermMarkSyncService.clampPercentage(null)).isNull();
     }
 
     @Test

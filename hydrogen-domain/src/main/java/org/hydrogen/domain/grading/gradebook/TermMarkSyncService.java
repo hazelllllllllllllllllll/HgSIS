@@ -23,12 +23,16 @@ import org.springframework.jdbc.core.simple.JdbcClient;
  *
  * <p>Lifecycle enforced:
  * <ul>
- *   <li>{@link SyncMode#DRAFT}: writes or updates {@code dbo.term_marks} with {@code status = 'draft'}.</li>
- *   <li>{@link SyncMode#SUBMIT}: submits/posts {@code dbo.term_marks} with {@code status = 'posted'}, recording
- *       {@code posted_by_user_id} and {@code posted_at}.</li>
- *   <li>Once a {@code dbo.term_marks} row is {@code posted} (or {@code approved}), subsequent sync/submit attempts
- *       REFUSE to overwrite it unless the grading period has been explicitly unlocked
- *       ({@code dbo.grading_periods.unlocked_at IS NOT NULL}).</li>
+ *   <li>{@link SyncMode#DRAFT}: inserts missing rows and updates only rows that are still {@code draft}. A
+ *       {@code posted} or {@code approved} row is NEVER demoted back to draft, even in an unlocked period; it is
+ *       left untouched and counted as preserved.</li>
+ *   <li>{@link SyncMode#SUBMIT}: posts {@code dbo.term_marks} with {@code status = 'posted'}, recording
+ *       {@code posted_by_user_id} and {@code posted_at}. In an unlocked period it may re-post {@code draft} and
+ *       {@code posted} rows; {@code approved} rows (registrar-level) are never changed by a teacher sync.</li>
+ *   <li>While a period is not unlocked, any {@code posted}/{@code approved} row makes the whole sync REFUSE
+ *       ({@code dbo.grading_periods.unlocked_at IS NOT NULL} is required to revise).</li>
+ *   <li>Calculated percentages are clamped to the {@code DECIMAL(6,3)} column range, so extra credit can never
+ *       overflow SQL Server and fail a whole section sync.</li>
  *   <li>All writes execute inside {@link GradebookDb#auditedInTransaction} so {@code dbo.trg_term_marks_record_changes}
  *       attributes every change to {@code actorUserId}.</li>
  * </ul>
@@ -36,6 +40,29 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 public class TermMarkSyncService {
 
     private static final BigDecimal ZERO_CREDITS = new BigDecimal("0.00");
+    /** {@code term_marks.percentage} is {@code DECIMAL(6,3)} with CHECK 0.000..999.999. */
+    static final BigDecimal MIN_PERCENTAGE = new BigDecimal("0.000");
+    static final BigDecimal MAX_PERCENTAGE = new BigDecimal("999.999");
+
+    private final GradebookAccessService access;
+
+    public TermMarkSyncService(GradebookAccessService access) {
+        this.access = Objects.requireNonNull(access, "access");
+    }
+
+    /** Clamps a calculated percentage into the column's legal range and scale 3. */
+    static BigDecimal clampPercentage(BigDecimal percent) {
+        if (percent == null) {
+            return null;
+        }
+        if (percent.compareTo(MAX_PERCENTAGE) > 0) {
+            return MAX_PERCENTAGE;
+        }
+        if (percent.compareTo(MIN_PERCENTAGE) < 0) {
+            return MIN_PERCENTAGE;
+        }
+        return percent.setScale(3, RoundingMode.HALF_UP);
+    }
 
     /**
      * Syncs calculated grades for all active students in {@code (sectionId, gradingPeriodId)} into
@@ -104,9 +131,15 @@ public class TermMarkSyncService {
                 }
 
                 String targetStatus = effectiveMode == SyncMode.SUBMIT ? "posted" : "draft";
+                // A draft sync only ever rewrites drafts; a post may also re-post (unlocked) posted rows. Approved rows
+                // are never touched, and nothing is ever demoted.
+                String rewritableStatuses = effectiveMode == SyncMode.SUBMIT
+                        ? "N'draft', N'posted'"
+                        : "N'draft'";
                 BigDecimal creditsAttempted = section.courseCredits().setScale(2, RoundingMode.HALF_UP);
                 int syncedCount = 0;
                 int skippedEmpty = 0;
+                int preserved = 0;
 
                 for (Long studentId : studentIds) {
                     GradebookCalculator.StudentGradeResult calc = gradeResults.get(studentId);
@@ -115,9 +148,7 @@ public class TermMarkSyncService {
                         continue;
                     }
 
-                    BigDecimal percentage = calc.percent() != null
-                            ? calc.percent().setScale(3, RoundingMode.HALF_UP)
-                            : null;
+                    BigDecimal percentage = clampPercentage(calc.percent());
                     String letterGrade = calc.letterGrade();
                     BigDecimal gpaPoints = calc.gpaPoints() != null
                             ? calc.gpaPoints().setScale(3, RoundingMode.HALF_UP)
@@ -126,64 +157,32 @@ public class TermMarkSyncService {
 
                     TermMarkRecord existing = existingMarks.get(studentId);
                     if (existing != null) {
-                        int updated;
-                        if (period.isUnlocked()) {
-                            updated = jdbc.sql("""
-                                            UPDATE dbo.term_marks
-                                            SET percentage = ?,
-                                                letter_grade = ?,
-                                                gpa_points = ?,
-                                                credits_attempted = ?,
-                                                credits_earned = ?,
-                                                status = ?,
-                                                posted_by_user_id = CASE WHEN ? = N'posted' THEN ? ELSE posted_by_user_id END,
-                                                posted_at = CASE WHEN ? = N'posted' THEN SYSUTCDATETIME() ELSE posted_at END,
-                                                updated_at = SYSUTCDATETIME()
-                                            WHERE id = ?
-                                            """)
-                                    .params(
-                                            GradebookDb.decimal(percentage),
-                                            GradebookDb.text(letterGrade),
-                                            GradebookDb.decimal(gpaPoints),
-                                            GradebookDb.decimal(creditsAttempted),
-                                            GradebookDb.decimal(creditsEarned),
-                                            targetStatus,
-                                            targetStatus,
-                                            actorUserId > 0 ? actorUserId : GradebookDb.bigint(null),
-                                            targetStatus,
-                                            existing.id())
-                                    .update();
-                        } else {
-                            // Defense-in-depth: never overwrite a posted/approved row when period is not unlocked.
-                            updated = jdbc.sql("""
-                                            UPDATE dbo.term_marks
-                                            SET percentage = ?,
-                                                letter_grade = ?,
-                                                gpa_points = ?,
-                                                credits_attempted = ?,
-                                                credits_earned = ?,
-                                                status = ?,
-                                                posted_by_user_id = CASE WHEN ? = N'posted' THEN ? ELSE posted_by_user_id END,
-                                                posted_at = CASE WHEN ? = N'posted' THEN SYSUTCDATETIME() ELSE posted_at END,
-                                                updated_at = SYSUTCDATETIME()
-                                            WHERE id = ? AND status = N'draft'
-                                            """)
-                                    .params(
-                                            GradebookDb.decimal(percentage),
-                                            GradebookDb.text(letterGrade),
-                                            GradebookDb.decimal(gpaPoints),
-                                            GradebookDb.decimal(creditsAttempted),
-                                            GradebookDb.decimal(creditsEarned),
-                                            targetStatus,
-                                            targetStatus,
-                                            actorUserId > 0 ? actorUserId : GradebookDb.bigint(null),
-                                            targetStatus,
-                                            existing.id())
-                                    .update();
-                            if (updated == 0) {
-                                throw new RollbackSync(TermMarkSyncResult.refused(
-                                        1, false, "Term mark was already posted and cannot be overwritten unless unlocked."));
-                            }
+                        int updated = jdbc.sql("""
+                                        UPDATE dbo.term_marks
+                                        SET percentage = ?,
+                                            letter_grade = ?,
+                                            gpa_points = ?,
+                                            credits_attempted = ?,
+                                            credits_earned = ?,
+                                            status = ?,
+                                            posted_by_user_id = CASE WHEN ? = N'posted' THEN ? ELSE posted_by_user_id END,
+                                            posted_at = CASE WHEN ? = N'posted' THEN SYSUTCDATETIME() ELSE posted_at END,
+                                            updated_at = SYSUTCDATETIME()
+                                        WHERE id = ? AND status IN (""" + rewritableStatuses + ")")
+                                .params(
+                                        GradebookDb.decimal(percentage),
+                                        GradebookDb.text(letterGrade),
+                                        GradebookDb.decimal(gpaPoints),
+                                        GradebookDb.decimal(creditsAttempted),
+                                        GradebookDb.decimal(creditsEarned),
+                                        targetStatus,
+                                        targetStatus,
+                                        actorUserId > 0 ? actorUserId : GradebookDb.bigint(null),
+                                        targetStatus,
+                                        existing.id())
+                                .update();
+                        if (updated == 0) {
+                            preserved++;
                         }
                         syncedCount += updated;
                     } else {
@@ -218,7 +217,7 @@ public class TermMarkSyncService {
 
                 List<TermMarkRecord> freshMarks =
                         new ArrayList<>(GradebookService.loadTermMarks(jdbc, sectionId, gradingPeriodId).values());
-                return TermMarkSyncResult.success(syncedCount, skippedEmpty, freshMarks);
+                return TermMarkSyncResult.success(syncedCount, skippedEmpty, preserved, freshMarks);
             });
         } catch (RollbackSync rs) {
             return rs.result;
@@ -227,13 +226,25 @@ public class TermMarkSyncService {
 
     /**
      * Marks a grading period as unlocked so authorized staff can update posted term marks, recording who unlocked it
-     * and why.
+     * and why. The routed registrar unlock workflow belongs to M3-3; this method still refuses callers outside
+     * {@link GradebookAccessService#canUnlockGradingPeriod}: the actor must hold {@code gradebook.cover} at least
+     * as broadly as the period (a district-wide period needs a district-scoped assignment).
+     *
+     * @return {@code true} when the period exists and was unlocked
+     * @throws SecurityException when {@code actorUserId} may not unlock this period
+     * @throws IllegalArgumentException when no reason is given
      */
     public boolean unlockGradingPeriod(DataSource ds, long actorUserId, long gradingPeriodId, String reason) {
         Objects.requireNonNull(ds, "ds");
         String cleanReason = GradebookDb.clean(reason);
         if (cleanReason == null) {
             throw new IllegalArgumentException("An unlock reason is required.");
+        }
+        if (cleanReason.length() > 500) {
+            throw new IllegalArgumentException("The unlock reason must be 500 characters or fewer.");
+        }
+        if (!access.canUnlockGradingPeriod(ds, actorUserId, gradingPeriodId)) {
+            throw new SecurityException("Not permitted to unlock this grading period.");
         }
         return GradebookDb.auditedInTransaction(ds, actorUserId, conn -> {
             JdbcClient jdbc = GradebookService.client(conn);

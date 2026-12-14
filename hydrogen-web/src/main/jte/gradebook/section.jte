@@ -390,6 +390,11 @@
                                                                data-assignment-id="${asgn.id()}"
                                                                data-points-possible="${asgn.pointsPossible().toPlainString()}"
                                                                data-updated-at="${updatedIso}">
+                                                        @if (!readOnly)
+                                                            <input type="hidden"
+                                                                   name="scores[${student.studentId()}][${asgn.id()}][updatedAt]"
+                                                                   value="${updatedIso}">
+                                                        @endif
                                                     </td>
                                                     !{colIdx++;}
                                                 @endfor

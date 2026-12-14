@@ -1,13 +1,14 @@
 package org.hydrogen.domain.grading.gradebook;
 
 import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
 import org.hydrogen.spi.grading.GradeBand;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -15,13 +16,18 @@ import tools.jackson.databind.json.JsonMapper;
  * Loads and parses district/school grading scales from {@code dbo.grading_scales.rules_json} into exact
  * {@link BigDecimal} {@link GradeBand} lists, falling back to the Michigan Standard (A–E) scale when none is seeded.
  *
- * <p>Zero {@code double} or {@code float} conversions are performed during JSON parsing or band ordering.
+ * <p>Zero {@code double} or {@code float} conversions are performed during JSON parsing or band ordering:
+ * the mapper is built with {@link DeserializationFeature#USE_BIG_DECIMAL_FOR_FLOATS}, so a fractional number such
+ * as {@code 93.1} is read straight into a {@link BigDecimal} and never passes through {@code double}. Every value
+ * is checked with {@link GradebookCalculator#requireBounded} before rounding.
  */
 public final class GradingScaleRules {
 
     public static final String DEFAULT_SCALE_NAME = "Michigan Standard (A-E)";
 
-    private static final JsonMapper JSON = JsonMapper.builder().build();
+    private static final JsonMapper JSON = JsonMapper.builder()
+            .enable(DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS)
+            .build();
 
     private static final BigDecimal ZERO_GPA = new BigDecimal("0.000");
 
@@ -94,7 +100,15 @@ public final class GradingScaleRules {
         if (rulesJson == null || rulesJson.isBlank()) {
             return List.of();
         }
-        JsonNode root = JSON.readTree(rulesJson);
+        JsonNode root;
+        try {
+            root = JSON.readTree(rulesJson);
+        } catch (JacksonException e) {
+            return List.of();
+        }
+        if (root == null) {
+            return List.of();
+        }
         JsonNode array = root.isArray() ? root : root.path("bands");
         if (!array.isArray() || array.isEmpty()) {
             return List.of();
@@ -114,13 +128,17 @@ public final class GradingScaleRules {
             BigDecimal honors = decimalOrDefault(node, gpa, "honors_gpa_points", "honorsGpaPoints", "honorsGpa");
             BigDecimal ap = decimalOrDefault(node, honors, "ap_gpa_points", "apGpaPoints", "apGpa");
             boolean earnsCredit = booleanField(node, gpa.compareTo(BigDecimal.ZERO) > 0, "earns_credit", "earnsCredit");
-            bands.add(new GradeBand(
-                    letter.trim(),
-                    minPercent.setScale(2, RoundingMode.HALF_UP),
-                    gpa.setScale(3, RoundingMode.HALF_UP),
-                    honors.setScale(3, RoundingMode.HALF_UP),
-                    ap.setScale(3, RoundingMode.HALF_UP),
-                    earnsCredit));
+            try {
+                bands.add(new GradeBand(
+                        letter.trim(),
+                        GradebookCalculator.roundBounded(minPercent, 2),
+                        GradebookCalculator.roundBounded(gpa, 3),
+                        GradebookCalculator.roundBounded(honors, 3),
+                        GradebookCalculator.roundBounded(ap, 3),
+                        earnsCredit));
+            } catch (IllegalArgumentException outOfRange) {
+                // A band with an absurd number is dropped rather than failing the whole scale.
+            }
         }
 
         bands.sort(Comparator.comparing(GradeBand::minPercent, Comparator.reverseOrder()));
@@ -158,13 +176,18 @@ public final class GradingScaleRules {
                 continue;
             }
             if (child.isNumber()) {
-                return child.decimalValue();
+                BigDecimal value = child.decimalValue();
+                try {
+                    return GradebookCalculator.requireBounded(value);
+                } catch (IllegalArgumentException ignored) {
+                    continue;
+                }
             }
             String raw = child.asString();
             if (raw != null && !raw.isBlank()) {
                 try {
-                    return new BigDecimal(raw.trim());
-                } catch (NumberFormatException ignored) {
+                    return GradebookCalculator.parseBoundedDecimal(raw);
+                } catch (IllegalArgumentException ignored) {
                     // Try next alias key.
                 }
             }

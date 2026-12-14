@@ -17,6 +17,7 @@ import org.hydrogen.core.role.HydrogenRole;
 import org.hydrogen.core.tenant.TenantContext;
 import org.hydrogen.core.tenant.TenantDescriptor;
 import org.hydrogen.db.tenancy.TenantPoolManager;
+import org.hydrogen.domain.grading.gradebook.GradebookCalculator;
 import org.hydrogen.web.audit.AccessLogInterceptor;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -50,7 +51,12 @@ public class GradebookWeb {
 
     void noStore(HttpServletResponse response) {
         response.setHeader(HttpHeaders.CACHE_CONTROL, "private, no-store");
-        response.setHeader(HttpHeaders.VARY, "Cookie");
+        // Add, never overwrite: another filter may already vary on Accept-Encoding or Origin.
+        boolean variesOnCookie = response.getHeaders(HttpHeaders.VARY).stream()
+                .anyMatch(v -> v != null && v.toLowerCase(Locale.ROOT).contains("cookie"));
+        if (!variesOnCookie) {
+            response.addHeader(HttpHeaders.VARY, "Cookie");
+        }
     }
 
     static Long actorOrNull(HttpServletRequest request) {
@@ -142,14 +148,22 @@ public class GradebookWeb {
         }
     }
 
+    /**
+     * Parses a form decimal with the domain's bounds: at most 32 characters (checked before parsing), plain
+     * digits/sign/point only (no scientific notation), and bounded scale and integer digits. Returns {@code null}
+     * for anything else, so {@code 1e20000000} can never reach {@code setScale}.
+     */
     static BigDecimal parseDecimalOrNull(String raw) {
+        if (raw == null || raw.length() > GradebookCalculator.MAX_INPUT_CHARS) {
+            return null;
+        }
         String c = clean(raw);
         if (c == null) {
             return null;
         }
         try {
-            return new BigDecimal(c);
-        } catch (NumberFormatException e) {
+            return GradebookCalculator.parseBoundedDecimal(c);
+        } catch (IllegalArgumentException e) {
             return null;
         }
     }

@@ -12,8 +12,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 import org.hydrogen.spi.GpaWeightingPolicy;
 import org.hydrogen.spi.grading.GradeBand;
 import org.hydrogen.state.mi.grading.DefaultGpaWeightingPolicy;
@@ -49,8 +47,12 @@ public final class GradebookCalculator {
     private static final int INTERMEDIATE_SCALE = 10;
     private static final GpaWeightingPolicy DEFAULT_WEIGHTING = new DefaultGpaWeightingPolicy();
 
-    private static final Pattern LATE_PREFIX = Pattern.compile("^L(?:ATE)?(?:\\s+|[:=]\\s*)(.+)$", Pattern.CASE_INSENSITIVE);
-    private static final Pattern LATE_SUFFIX = Pattern.compile("^(.+?)(?:\\s*L|\\s+LATE)$", Pattern.CASE_INSENSITIVE);
+    /** Longest raw score / weight / points string accepted, checked BEFORE any parsing. */
+    public static final int MAX_INPUT_CHARS = 32;
+    /** Most fractional digits an incoming decimal may carry before rounding to the database scale. */
+    public static final int MAX_INPUT_SCALE = 12;
+    /** Most integer digits an incoming decimal may carry. */
+    public static final int MAX_INPUT_INTEGER_DIGITS = 12;
 
     private GradebookCalculator() {}
 
@@ -141,6 +143,9 @@ public final class GradebookCalculator {
         if (rawInput == null || rawInput.isBlank()) {
             return new ParsedScore(null, ScoreStatus.SCORED, true);
         }
+        if (rawInput.length() > MAX_INPUT_CHARS) {
+            throw new IllegalArgumentException("Score entry is too long (at most " + MAX_INPUT_CHARS + " characters).");
+        }
         String trimmed = rawInput.trim();
         String upper = trimmed.toUpperCase(Locale.ROOT);
 
@@ -158,20 +163,59 @@ public final class GradebookCalculator {
             return new ParsedScore(null, ScoreStatus.LATE, false);
         }
 
-        // Late with numeric or percentage score: "L 85", "L:8.5", "85L", "85% L", "L 85%"
-        Matcher latePrefix = LATE_PREFIX.matcher(trimmed);
-        if (latePrefix.matches()) {
-            BigDecimal earned = parseNumericOrPercent(latePrefix.group(1).trim(), pointsPossible);
-            return new ParsedScore(earned, ScoreStatus.LATE, false);
-        }
-        Matcher lateSuffix = LATE_SUFFIX.matcher(trimmed);
-        if (lateSuffix.matches()) {
-            BigDecimal earned = parseNumericOrPercent(lateSuffix.group(1).trim(), pointsPossible);
+        // Late with numeric or percentage score: "L 85", "L:8.5", "85L", "85% L", "L 85%", "85 LATE".
+        String lateBody = lateRemainder(trimmed);
+        if (lateBody != null) {
+            BigDecimal earned = parseNumericOrPercent(lateBody.trim(), pointsPossible);
             return new ParsedScore(earned, ScoreStatus.LATE, false);
         }
 
         BigDecimal earned = parseNumericOrPercent(trimmed, pointsPossible);
         return new ParsedScore(earned, ScoreStatus.SCORED, false);
+    }
+
+    /**
+     * Linear-time late-marker detection (no regex, so no backtracking): returns the score text around a
+     * {@code L}/{@code LATE} prefix ({@code "L 85"}, {@code "late:8.5"}) or suffix ({@code "85L"}, {@code "85 L"},
+     * {@code "85 LATE"}), or {@code null} when {@code trimmed} carries no late marker.
+     */
+    static String lateRemainder(String trimmed) {
+        int len = trimmed.length();
+        if (len < 2) {
+            return null;
+        }
+        char first = trimmed.charAt(0);
+        if (first == 'L' || first == 'l') {
+            int p = trimmed.regionMatches(true, 1, "ATE", 0, 3) ? 4 : 1;
+            if (p < len) {
+                char c = trimmed.charAt(p);
+                int q = -1;
+                if (Character.isWhitespace(c)) {
+                    q = p;
+                } else if (c == ':' || c == '=') {
+                    q = p + 1;
+                }
+                if (q >= 0) {
+                    while (q < len && Character.isWhitespace(trimmed.charAt(q))) {
+                        q++;
+                    }
+                    if (q < len) {
+                        return trimmed.substring(q);
+                    }
+                }
+            }
+        }
+        char last = trimmed.charAt(len - 1);
+        if (last == 'L' || last == 'l') {
+            String body = trimmed.substring(0, len - 1).stripTrailing();
+            return body.isEmpty() ? null : body;
+        }
+        if (len >= 6 && trimmed.regionMatches(true, len - 4, "LATE", 0, 4)
+                && Character.isWhitespace(trimmed.charAt(len - 5))) {
+            String body = trimmed.substring(0, len - 4).stripTrailing();
+            return body.isEmpty() ? null : body;
+        }
+        return null;
     }
 
     private static BigDecimal parseNumericOrPercent(String token, BigDecimal pointsPossible) {
@@ -185,7 +229,7 @@ public final class GradebookCalculator {
             String pctText = token.substring(0, token.length() - 1).trim();
             BigDecimal pct = parseNonNegativeDecimal(pctText, "percentage");
             BigDecimal scaled = pct
-                    .multiply(pointsPossible)
+                    .multiply(requireBounded(pointsPossible))
                     .divide(HUNDRED, 2, RoundingMode.HALF_UP);
             if (scaled.compareTo(MAX_SCORE) > 0) {
                 throw new IllegalArgumentException("Score exceeds maximum supported points (999999.99).");
@@ -204,16 +248,77 @@ public final class GradebookCalculator {
         if (raw == null || raw.isBlank()) {
             throw new IllegalArgumentException("Invalid " + label + " value.");
         }
+        BigDecimal parsed;
         try {
-            BigDecimal parsed = new BigDecimal(raw);
-            if (parsed.compareTo(BigDecimal.ZERO) < 0) {
-                throw new IllegalArgumentException("Score " + label + " cannot be negative: " + raw);
-            }
-            return parsed;
-        } catch (NumberFormatException e) {
-            throw new IllegalArgumentException("Invalid score entry '" + raw
+            parsed = parseBoundedDecimal(raw);
+        } catch (IllegalArgumentException e) {
+            throw new IllegalArgumentException("Invalid score entry '" + abbreviate(raw)
                     + "'. Use a number, percentage (e.g. 85%), or shorthand (M, L, X, E, I).", e);
         }
+        if (parsed.signum() < 0) {
+            throw new IllegalArgumentException("Score " + label + " cannot be negative: " + abbreviate(raw));
+        }
+        return parsed;
+    }
+
+    /**
+     * Parses a user-supplied decimal string defensively: rejects anything longer than {@link #MAX_INPUT_CHARS}
+     * BEFORE parsing, accepts only ASCII digits, {@code .}, {@code +}, and {@code -} (so scientific notation such
+     * as {@code 1e20000000} never reaches {@link BigDecimal}), and requires {@link #requireBounded(BigDecimal)}.
+     *
+     * @throws IllegalArgumentException for blank, over-long, malformed, or out-of-bounds input
+     */
+    public static BigDecimal parseBoundedDecimal(String raw) {
+        if (raw == null) {
+            throw new IllegalArgumentException("A number is required.");
+        }
+        if (raw.length() > MAX_INPUT_CHARS) {
+            throw new IllegalArgumentException("Number is too long (at most " + MAX_INPUT_CHARS + " characters).");
+        }
+        String s = raw.trim();
+        if (s.isEmpty()) {
+            throw new IllegalArgumentException("A number is required.");
+        }
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            boolean ok = (c >= '0' && c <= '9') || c == '.' || c == '+' || c == '-';
+            if (!ok) {
+                throw new IllegalArgumentException("Not a plain decimal number.");
+            }
+        }
+        BigDecimal parsed;
+        try {
+            parsed = new BigDecimal(s);
+        } catch (NumberFormatException | ArithmeticException e) {
+            throw new IllegalArgumentException("Not a valid number.", e);
+        }
+        return requireBounded(parsed);
+    }
+
+    /**
+     * Rejects a {@link BigDecimal} whose scale exceeds {@link #MAX_INPUT_SCALE} or whose integer digits exceed
+     * {@link #MAX_INPUT_INTEGER_DIGITS}. Call this BEFORE any {@code setScale}, {@code compareTo}, or arithmetic:
+     * a value such as {@code 1e20000000} or {@code 1e-20000000} is tiny to construct but allocates gigabytes on
+     * {@code setScale}.
+     */
+    public static BigDecimal requireBounded(BigDecimal value) {
+        if (value == null) {
+            return null;
+        }
+        long integerDigits = (long) value.precision() - value.scale();
+        if (value.scale() > MAX_INPUT_SCALE || integerDigits > MAX_INPUT_INTEGER_DIGITS) {
+            throw new IllegalArgumentException("Number is out of the supported range.");
+        }
+        return value;
+    }
+
+    /** {@link #requireBounded} then {@code setScale(scale, HALF_UP)}; the safe replacement for a bare setScale. */
+    public static BigDecimal roundBounded(BigDecimal value, int scale) {
+        return value == null ? null : requireBounded(value).setScale(scale, RoundingMode.HALF_UP);
+    }
+
+    private static String abbreviate(String raw) {
+        return raw.length() <= 16 ? raw : raw.substring(0, 16) + "…";
     }
 
     /** Formats a {@link BigDecimal} score compactly (e.g. {@code 85.00 -> "85"}, {@code 8.50 -> "8.5"}). */
@@ -489,9 +594,8 @@ public final class GradebookCalculator {
         } else {
             overallPercent = totalPossibleAll.compareTo(BigDecimal.ZERO) > 0
                     ? totalEarnedAll
-                            .divide(totalPossibleAll, INTERMEDIATE_SCALE, RoundingMode.HALF_UP)
                             .multiply(HUNDRED)
-                            .setScale(2, RoundingMode.HALF_UP)
+                            .divide(totalPossibleAll, 2, RoundingMode.HALF_UP)
                     : null;
         }
 
@@ -570,7 +674,7 @@ public final class GradebookCalculator {
         }
 
         BigDecimal exactPercent = possible.compareTo(BigDecimal.ZERO) > 0
-                ? earned.divide(possible, INTERMEDIATE_SCALE, RoundingMode.HALF_UP).multiply(HUNDRED)
+                ? earned.multiply(HUNDRED).divide(possible, INTERMEDIATE_SCALE, RoundingMode.HALF_UP)
                 : null;
         return new CategoryTotals(earned, possible, exactPercent, keptCount, droppedIds);
     }
