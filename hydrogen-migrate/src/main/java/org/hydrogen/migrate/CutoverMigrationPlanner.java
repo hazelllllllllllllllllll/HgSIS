@@ -693,28 +693,48 @@ public final class CutoverMigrationPlanner {
         List<Keyed> keyed = new ArrayList<>(accepted.size());
         accepted.forEach(r -> keyed.add(new Keyed(r.canonicalLine(), r)));
         keyed.sort(Comparator.comparing(Keyed::line));
-        StringBuilder text = new StringBuilder(CANONICAL_HEADER)
-                .append("\tstate=").append(profile.stateCode())
-                .append("\tschoolYear=").append(profile.schoolYear())
-                .append('\n');
+        MessageDigest digest = newSha256();
+        String headerLine = CANONICAL_HEADER
+                + "\tstate=" + profile.stateCode()
+                + "\tschoolYear=" + profile.schoolYear()
+                + '\n';
+        digest.update(headerLine.getBytes(StandardCharsets.UTF_8));
+        StringBuilder text = new StringBuilder(headerLine);
         List<CanonicalRecord> sorted = new ArrayList<>(keyed.size());
         for (Keyed k : keyed) {
             text.append(k.line()).append('\n');
+            digest.update(k.line().getBytes(StandardCharsets.UTF_8));
+            digest.update((byte) '\n');
             sorted.add(k.record());
         }
         String canonicalText = text.toString();
 
         ReconciliationReport report = new ReconciliationReport(profile.name(), profile.stateCode(),
                 profile.schoolYear(), counts, atLeastTwoPlaces(fte), atLeastTwoPlaces(credits),
-                sha256(canonicalText), sink.kept(), sink.suppressed());
+                HexFormat.of().formatHex(digest.digest()), sink.kept(), sink.suppressed());
         return new CutoverPlan(report, sorted, canonicalText);
     }
 
-    /** SHA-256 of the UTF-8 bytes, lower-case hex. */
+    /** SHA-256 of the UTF-8 bytes, lower-case hex, hashed incrementally in bounded chunks. */
     public static String sha256(String text) {
+        MessageDigest md = newSha256();
+        int chunkChars = 16_384;
+        int len = text.length();
+        for (int start = 0; start < len; ) {
+            int end = Math.min(len, start + chunkChars);
+            // Avoid splitting a surrogate pair across chunk boundaries.
+            if (end < len && Character.isHighSurrogate(text.charAt(end - 1))) {
+                end--;
+            }
+            md.update(text.substring(start, end).getBytes(StandardCharsets.UTF_8));
+            start = end;
+        }
+        return HexFormat.of().formatHex(md.digest());
+    }
+
+    private static MessageDigest newSha256() {
         try {
-            return HexFormat.of().formatHex(
-                    MessageDigest.getInstance("SHA-256").digest(text.getBytes(StandardCharsets.UTF_8)));
+            return MessageDigest.getInstance("SHA-256");
         } catch (NoSuchAlgorithmException e) {
             throw new IllegalStateException("SHA-256 is unavailable", e);
         }

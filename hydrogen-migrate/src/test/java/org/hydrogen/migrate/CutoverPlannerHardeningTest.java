@@ -504,6 +504,15 @@ class CutoverPlannerHardeningTest {
         assertThat(plan.report().counts(CutoverEntity.STUDENT).accepted()).isEqualTo(1);
     }
 
+    @Test
+    void incrementalSha256MatchesSingleShotAcrossSurrogatePairChunkBoundaries() throws Exception {
+        // Place a 2-char supplementary code point (U+1F3EB) straddling the 16,384-char chunk boundary.
+        String payload = "a".repeat(16_383) + "\uD83C\uDFEB" + "日本語".repeat(6_000);
+        String expected = java.util.HexFormat.of().formatHex(
+                java.security.MessageDigest.getInstance("SHA-256").digest(payload.getBytes(StandardCharsets.UTF_8)));
+        assertThat(CutoverMigrationPlanner.sha256(payload)).isEqualTo(expected);
+    }
+
     // ---- helpers ------------------------------------------------------------------------------------------
 
     private static CutoverPlan plan(CutoverMappingProfile profile, String students, String enrollments) {

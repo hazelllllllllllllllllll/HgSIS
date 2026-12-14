@@ -134,7 +134,7 @@ public final class OneRosterCsvProvider implements RosterImportProvider {
         }
 
         List<RosterRecord> out = new ArrayList<>();
-        List<String> problems = new ArrayList<>();
+        ProblemCollector problems = new ProblemCollector(MAX_LISTED_PROBLEMS);
 
         forEachRow(root, "orgs.csv", limits, budget, row -> {
             if (missingId(row, "orgs.csv", problems, "sourcedId")) {
@@ -236,19 +236,48 @@ public final class OneRosterCsvProvider implements RosterImportProvider {
         });
 
         if (!problems.isEmpty()) {
-            String listed = String.join("; ", problems.subList(0, Math.min(problems.size(), MAX_LISTED_PROBLEMS)));
-            String more = problems.size() > MAX_LISTED_PROBLEMS
-                    ? "; and " + (problems.size() - MAX_LISTED_PROBLEMS) + " more"
-                    : "";
+            String listed = String.join("; ", problems.listed());
+            int extra = problems.total() - problems.listed().size();
+            String more = extra > 0 ? "; and " + extra + " more" : "";
             throw new CutoverRefusedException("ROSTER_INTEGRITY", "oneroster-csv: export refused, "
-                    + problems.size() + " integrity problem(s): " + listed + more);
+                    + problems.total() + " integrity problem(s): " + listed + more);
         }
         return new RosterSnapshot(out);
     }
 
+    /** Retains at most {@code maxListed} problem messages in memory while counting every violation. */
+    private static final class ProblemCollector {
+        private final int maxListed;
+        private final List<String> listed = new ArrayList<>();
+        private int total;
+
+        ProblemCollector(int maxListed) {
+            this.maxListed = maxListed;
+        }
+
+        void add(String message) {
+            total++;
+            if (listed.size() < maxListed) {
+                listed.add(message);
+            }
+        }
+
+        boolean isEmpty() {
+            return total == 0;
+        }
+
+        int total() {
+            return total;
+        }
+
+        List<String> listed() {
+            return listed;
+        }
+    }
+
     /** Returns userSourcedId -> {role, orgSourcedId}; a {@code primary} roleType beats any other. */
     private static Map<String, String[]> rolesFromRolesFile(Root root, CsvReader.Limits limits,
-            CsvReader.Budget budget, List<String> problems) {
+            CsvReader.Budget budget, ProblemCollector problems) {
         Map<String, String[]> roles = new HashMap<>();
         Set<String> primary = new HashSet<>();
         forEachRow(root, "roles.csv", limits, budget, row -> {
@@ -419,7 +448,7 @@ public final class OneRosterCsvProvider implements RosterImportProvider {
      * Records one {@code MISSING_ID} problem when any of {@code columns} is blank; a blank id would let a row slip
      * past every reference check. Deleted rows are included: without an id nobody can tell what was deleted.
      */
-    private static boolean missingId(CsvReader.Row row, String file, List<String> problems, String... columns) {
+    private static boolean missingId(CsvReader.Row row, String file, ProblemCollector problems, String... columns) {
         for (String c : columns) {
             if (row.get(c).isEmpty()) {
                 problems.add(file + " line " + row.lineNumber() + " MISSING_ID");
