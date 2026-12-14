@@ -218,7 +218,8 @@ public class DailyAttendanceRollupService {
             SELECT CASE
                 WHEN EXISTS (SELECT 1 FROM dbo.rotation_days WHERE calendar_date = ? AND in_session = 1) THEN 1
                 WHEN EXISTS (SELECT 1 FROM dbo.calendar_days
-                             WHERE calendar_date = ? AND day_type NOT IN (N'no_school', N'staff_only')) THEN 1
+                             WHERE calendar_date = ?
+                               AND day_type NOT IN (N'no_school', N'staff_only', N'forgiven_weather', N'forgiven_waiver', N'pd_counted')) THEN 1
                 WHEN EXISTS (SELECT 1 FROM dbo.rotation_days WHERE calendar_date = ?) THEN 0
                 WHEN EXISTS (SELECT 1 FROM dbo.calendar_days WHERE calendar_date = ? AND school_id IS NULL) THEN 0
                 WHEN ? = 1 THEN 0
@@ -693,7 +694,11 @@ public class DailyAttendanceRollupService {
             return baseMinutes != null ? baseMinutes : DEFAULT_PERIOD_MINUTES;
         }
 
-        if ("no_school".equals(calDayType) || "staff_only".equals(calDayType)) {
+        if ("no_school".equals(calDayType)
+                || "staff_only".equals(calDayType)
+                || "forgiven_weather".equals(calDayType)
+                || "forgiven_waiver".equals(calDayType)
+                || "pd_counted".equals(calDayType)) {
             return null;
         }
         if (weekend && calDayType == null) {

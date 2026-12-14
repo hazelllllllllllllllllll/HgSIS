@@ -3,6 +3,7 @@ package org.hydrogen.voice.relay;
 import java.util.Objects;
 import org.hydrogen.core.role.ConditionalOnHydrogenRole;
 import org.hydrogen.core.role.HydrogenRole;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -15,6 +16,7 @@ import org.springframework.web.bind.annotation.RestController;
  */
 @RestController
 @ConditionalOnHydrogenRole(HydrogenRole.VOICE)
+@ConditionalOnProperty(name = "hydrogen.voice.relay-token-secret")
 public class VoiceReadinessController {
 
     public record VoiceReadinessStatus(String status, int activeCalls) {}

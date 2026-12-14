@@ -34,6 +34,7 @@ import org.hydrogen.domain.roles.StudentScopeService;
 import org.hydrogen.domain.sped.SpecialProgramsTodoProvider;
 import org.hydrogen.domain.sped.SpedAccessService;
 import org.hydrogen.domain.sped.SpedDistrictSettingsService;
+import org.hydrogen.domain.staff.StaffCredentialTodoProvider;
 import org.hydrogen.domain.substitute.SubstituteTodoProvider;
 import org.hydrogen.domain.transportation.TransportationTodoProvider;
 import org.hydrogen.spi.PackKey;
@@ -79,6 +80,7 @@ public class TodoEngine {
     private final SubstituteTodoProvider substituteTodos;
     private final IntegrationsTodoProvider integrationsTodos;
     private final SpecialProgramsTodoProvider specialProgramsTodos;
+    private final StaffCredentialTodoProvider staffCredentialTodos;
     private final SpiTodoRules spi;
     private final Clock clock;
 
@@ -125,6 +127,7 @@ public class TodoEngine {
         this.specialProgramsTodos = new SpecialProgramsTodoProvider(
                 spedAccess,
                 new SpedDistrictSettingsService(spedAccess, resolveSpecialProgramsPack(registry, stateCode)));
+        this.staffCredentialTodos = new StaffCredentialTodoProvider();
         Duration budget = Objects.requireNonNull(pluginRuleBudget, "pluginRuleBudget");
         this.spi = pluginExecutor == null
                 ? new SpiTodoRules(loader, budget)
@@ -215,6 +218,9 @@ public class TodoEngine {
         if (schoolYear > 0 && specialProgramsTodos.hasAnyPermission(reach)) {
             items.addAll(specialProgramsTodos.evaluate(ds, reach, schoolYear, today, schoolNames));
         }
+        if (staffCredentialTodos.hasAnyPermission(reach)) {
+            items.addAll(staffCredentialTodos.evaluate(ds, reach, schoolYear, today, schoolNames));
+        }
         if (hasReach) {
             for (SpiTodoRules.Counted c : spi.evaluate(tenant, reach.userId(), today, clock, skipped)) {
                 items.add(toPluginItem(c, schoolYear));
@@ -269,6 +275,7 @@ public class TodoEngine {
                 || substituteTodos.hasAnyPermission(reach)
                 || integrationsTodos.hasPermission(reach)
                 || specialProgramsTodos.hasAnyPermission(reach)
+                || staffCredentialTodos.hasAnyPermission(reach)
                 || reach.hasPermission(CounselingTodoProvider.PERM_EDP_MISSING)
                 || reach.hasPermission(CounselingTodoProvider.PERM_CREDIT_RECOVERY_RISK)
                 || reach.hasPermission(CounselingTodoProvider.PERM_EWS_HIGH_RISK)
@@ -346,6 +353,9 @@ public class TodoEngine {
                 candidates.addAll(specialProgramsTodos.evaluateRule(
                         ds, reach, schoolYear, today, loadSchoolNames(jdbc), ruleId));
             }
+        } else if (StaffCredentialTodoProvider.hasRule(ruleId)) {
+            candidates.addAll(staffCredentialTodos.evaluateRule(
+                    ds, reach, schoolYear, today, loadSchoolNames(jdbc), ruleId));
         } else if (spi.findRule(ruleId).isPresent()) {
             spi.evaluateSingle(tenant, userId, today, clock, ruleId)
                     .ifPresent(c -> candidates.add(toPluginItem(c, schoolYear)));

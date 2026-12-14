@@ -31,8 +31,10 @@ import org.springframework.jdbc.core.simple.JdbcClient;
  */
 public class SpedDistrictSettingsService {
 
-    private static final Set<String> INSTRUCTIONAL_DAY_TYPES = Set.of("instructional", "half_day", "count_day");
-    private static final Set<String> NON_SCHOOL_DAY_TYPES = Set.of("no_school", "staff_only");
+    private static final Set<String> INSTRUCTIONAL_DAY_TYPES = Set.of(
+            "instructional", "half_day", "count_day", "delayed_start", "early_release_weather");
+    private static final Set<String> NON_SCHOOL_DAY_TYPES = Set.of(
+            "no_school", "staff_only", "forgiven_weather", "forgiven_waiver", "pd_counted");
 
     private final SpedAccessService accessService;
     private final SpecialProgramsCompliancePack compliancePack;

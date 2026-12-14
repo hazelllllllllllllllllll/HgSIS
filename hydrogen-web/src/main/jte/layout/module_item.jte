@@ -24,6 +24,8 @@
         case "Visitors" -> "/visitors";
         case "Data" -> "/data";
         case "Integrations" -> "/integrations";
+        case "Calendar" -> "/district/calendar";
+        case "Staff" -> "/district/staff";
         case "Roles" -> "/district/roles";
         default -> null;
     };

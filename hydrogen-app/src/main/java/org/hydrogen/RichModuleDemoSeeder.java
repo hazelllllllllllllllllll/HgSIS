@@ -81,6 +81,7 @@ final class RichModuleDemoSeeder {
         seedIntegrationsAndAuthEvents(db, now);
         seedSpecialProgramsSuitePhase1(db, today, now);
         seedSpecialProgramsSuitePhase2And3(db, today, now);
+        seedPilotWave1Foundation(db, today, now);
 
         log.info("Rich demo data pack ready for District A");
     }
@@ -3543,5 +3544,199 @@ final class RichModuleDemoSeeder {
         } catch (NoSuchAlgorithmException e) {
             throw new IllegalStateException("SHA-256 unavailable", e);
         }
+    }
+
+    // ---- 13. Pilot Wave 1 Foundation: Calendar Snow Days, Staff/REP Credentials & Comms Metrics (V040-V042) ----
+
+    private static void seedPilotWave1Foundation(JdbcClient db, LocalDate today, Instant now) {
+        Long yearId = db.sql("SELECT TOP 1 id FROM dbo.school_years WHERE is_current = 1 ORDER BY id DESC")
+                .query(Long.class).optional().orElse(null);
+        Long highId = schoolId(db, HIGH_SCHOOL);
+        Long elemId = schoolId(db, ELEM_SCHOOL);
+        if (yearId == null || highId == null) {
+            return;
+        }
+
+        // 1. Mark 2 past unused weekdays as Lake-Effect Snow Days (forgiven_weather) so 180-day / 6-day gauge is live.
+        long snowCount = db.sql("SELECT COUNT(*) FROM dbo.calendar_days WHERE school_year_id = ? AND day_type = N'forgiven_weather'")
+                .param(yearId).query(Long.class).single();
+        if (snowCount == 0L) {
+            List<Long> candidateDayIds = db.sql("""
+                            SELECT TOP 2 cd.id
+                            FROM dbo.calendar_days cd
+                            WHERE cd.school_year_id = ?
+                              AND cd.school_id IS NULL
+                              AND cd.day_type = N'instructional'
+                              AND cd.calendar_date < ?
+                              AND NOT EXISTS (
+                                  SELECT 1 FROM dbo.daily_attendances da WHERE da.attendance_date = cd.calendar_date
+                              )
+                            ORDER BY cd.calendar_date DESC
+                            """)
+                    .params(yearId, Date.valueOf(today.minusDays(5)))
+                    .query(Long.class)
+                    .list();
+            for (Long dayId : candidateDayIds) {
+                db.sql("""
+                        UPDATE dbo.calendar_days
+                        SET day_type = N'forgiven_weather',
+                            instructional_minutes = 375,
+                            forgiven_reason = N'Lake-effect snow advisory'
+                        WHERE id = ?
+                        """).param(dayId).update();
+            }
+        }
+
+        // 2. Staff Directory Profiles, 6-Digit Michigan PICs, MDE Credentials & REP Assignments (V041)
+        seedStaffMember(db, "teacher.a@a.test", "482910", "EMP-1001", "Morgan", "Teacher",
+                highId, "Mathematics Teacher", "517-555-0142", "Room 214", today.minusYears(6));
+        seedStaffMember(db, "counselor@a.test", "482911", "EMP-1002", "Jordan", "Ellis",
+                highId, "School Counselor", "517-555-0148", "Guidance 104", today.minusYears(4));
+        seedStaffMember(db, "sped@a.test", "482912", "EMP-1003", "Casey", "SpEdDirector",
+                highId, "Special Education Director", "517-555-0115", "Admin 201", today.minusYears(8));
+        seedStaffMember(db, "slp@a.test", "482913", "EMP-1004", "Sasha", "SLP",
+                elemId != null ? elemId : highId, "Speech-Language Pathologist", "517-555-0163", "Suite 118", today.minusYears(3));
+
+        Long teacherId = db.sql("SELECT TOP 1 id FROM dbo.users WHERE email = N'teacher.a@a.test'").query(Long.class).optional().orElse(null);
+        Long counselorId = db.sql("SELECT TOP 1 id FROM dbo.users WHERE email = N'counselor@a.test'").query(Long.class).optional().orElse(null);
+        Long spedId = db.sql("SELECT TOP 1 id FROM dbo.users WHERE email = N'sped@a.test'").query(Long.class).optional().orElse(null);
+        Long slpId = db.sql("SELECT TOP 1 id FROM dbo.users WHERE email = N'slp@a.test'").query(Long.class).optional().orElse(null);
+
+        if (teacherId != null) {
+            seedStaffCredential(db, teacherId, "MI-PRO-482910", "professional_teaching",
+                    today.minusYears(3), today.plusYears(2), "[\"EX\",\"DX\"]", "active", "Secondary Mathematics & Science");
+            seedStaffRepAssignment(db, teacherId, yearId, highId, "00001", "EX", "9-12", new BigDecimal("1.00"));
+        }
+        if (counselorId != null) {
+            seedStaffCredential(db, counselorId, "MI-SC-482911", "school_counselor",
+                    today.minusYears(5).plusDays(42), today.plusDays(42), "[\"NT\"]", "active", "Renewal application in progress");
+            seedStaffRepAssignment(db, counselorId, yearId, highId, "00201", "NT", "9-12", new BigDecimal("1.00"));
+        }
+        if (spedId != null) {
+            seedStaffCredential(db, spedId, "MI-ADM-482912", "administrator",
+                    today.minusYears(2), today.plusYears(3), "[\"SA\",\"SM\"]", "active", "Special Education Director approval");
+            seedStaffRepAssignment(db, spedId, yearId, highId, "00017", "SA", "K-12", new BigDecimal("1.00"));
+        }
+        if (slpId != null) {
+            seedStaffCredential(db, slpId, "MI-SLP-482913", "related_service",
+                    today.minusYears(2), today.plusYears(3), "[\"SB\"]", "active", "ASHA CCC-SLP & MDE school approval");
+            seedStaffRepAssignment(db, slpId, yearId, elemId != null ? elemId : highId, "00191", "SB", "K-12", new BigDecimal("1.00"));
+        }
+
+        // 3. Anonymized Communications Delivery Health Samples (V042 — SHA-256 recipient hashes only, zero PII!)
+        long commsCount = db.sql("SELECT COUNT(*) FROM dbo.comms_delivery_events").query(Long.class).single();
+        if (commsCount == 0L) {
+            seedCommsDeliveryEvent(db, "email_otp", "smtp", "delivered", "demo-smtp-001",
+                    sha256Hex("demo-parent-otp-1"), 250, now.minus(2, ChronoUnit.DAYS));
+            seedCommsDeliveryEvent(db, "email_outreach", "smtp", "delivered", "demo-smtp-002",
+                    sha256Hex("demo-family-broadcast-2"), 250, now.minus(1, ChronoUnit.DAYS));
+            seedCommsDeliveryEvent(db, "sms", "twilio", "delivered", "SM000000000000000000000000000001",
+                    sha256Hex("demo-sms-attendance-3"), 201, now.minus(6, ChronoUnit.HOURS));
+            seedCommsDeliveryEvent(db, "sms", "twilio", "inbound_stop", "SM000000000000000000000000000002",
+                    sha256Hex("demo-sms-optout-4"), 200, now.minus(3, ChronoUnit.HOURS));
+        }
+    }
+
+    private static void seedStaffMember(
+            JdbcClient db,
+            String email,
+            String pic,
+            String empNo,
+            String firstName,
+            String lastName,
+            long schoolId,
+            String jobTitle,
+            String phone,
+            String room,
+            LocalDate hireDate) {
+        Long userId = db.sql("SELECT TOP 1 id FROM dbo.users WHERE email = ?")
+                .param(email).query(Long.class).optional().orElse(null);
+        if (userId == null) {
+            return;
+        }
+        long existing = db.sql("SELECT COUNT(*) FROM dbo.staff_profiles WHERE user_id = ?")
+                .param(userId).query(Long.class).single();
+        if (existing == 0L) {
+            db.sql("""
+                    INSERT INTO dbo.staff_profiles
+                        (user_id, pic, employee_number, legal_first_name, legal_last_name,
+                         hire_date, employment_status, primary_school_id, fte, job_title, phone, room_number)
+                    VALUES (?, ?, ?, ?, ?, ?, N'active', ?, 1.00, ?, ?, ?)
+                    """)
+                    .params(userId, pic, empNo, firstName, lastName,
+                            Date.valueOf(hireDate), schoolId, jobTitle, phone, room)
+                    .update();
+            db.sql("UPDATE dbo.users SET state_staff_id = ? WHERE id = ? AND (state_staff_id IS NULL OR state_staff_id <> ?)")
+                    .params(pic, userId, pic)
+                    .update();
+        }
+    }
+
+    private static void seedStaffCredential(
+            JdbcClient db,
+            long userId,
+            String number,
+            String type,
+            LocalDate issuedOn,
+            LocalDate expiresOn,
+            String endorsementsJson,
+            String status,
+            String notes) {
+        long existing = db.sql("SELECT COUNT(*) FROM dbo.staff_credentials WHERE user_id = ? AND credential_number = ?")
+                .params(userId, number).query(Long.class).single();
+        if (existing == 0L) {
+            db.sql("""
+                    INSERT INTO dbo.staff_credentials
+                        (user_id, credential_number, credential_type, issued_on, expires_on, endorsements_json, status, notes)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                    """)
+                    .params(userId, number, type, Date.valueOf(issuedOn), Date.valueOf(expiresOn),
+                            endorsementsJson, status, notes)
+                    .update();
+        }
+    }
+
+    private static void seedStaffRepAssignment(
+            JdbcClient db,
+            long userId,
+            long yearId,
+            long schoolId,
+            String code,
+            String fieldCode,
+            String gradeSpan,
+            BigDecimal fte) {
+        long existing = db.sql("""
+                        SELECT COUNT(*) FROM dbo.staff_rep_assignments
+                        WHERE user_id = ? AND school_year_id = ? AND rep_assignment_code = ?
+                        """)
+                .params(userId, yearId, code).query(Long.class).single();
+        if (existing == 0L) {
+            db.sql("""
+                    INSERT INTO dbo.staff_rep_assignments
+                        (user_id, school_year_id, school_id, rep_assignment_code, rep_field_code, grade_span, fte, active)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, 1)
+                    """)
+                    .params(userId, yearId, schoolId, code, fieldCode, gradeSpan, fte)
+                    .update();
+        }
+    }
+
+    private static void seedCommsDeliveryEvent(
+            JdbcClient db,
+            String channel,
+            String providerType,
+            String status,
+            String extId,
+            String recipientHashSha256,
+            int httpStatus,
+            Instant createdAt) {
+        db.sql("""
+                INSERT INTO dbo.comms_delivery_events
+                    (channel, provider_type, status, external_message_id, recipient_hash_sha256, http_status, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+                """)
+                .params(channel, providerType, status, extId, recipientHashSha256, httpStatus,
+                        LocalDateTime.ofInstant(createdAt, ZoneOffset.UTC))
+                .update();
     }
 }

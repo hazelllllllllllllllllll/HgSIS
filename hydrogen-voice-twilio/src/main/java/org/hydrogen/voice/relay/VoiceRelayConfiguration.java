@@ -7,6 +7,7 @@ import org.hydrogen.core.role.HydrogenRole;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.context.SmartLifecycle;
 import org.springframework.context.annotation.Bean;
@@ -22,6 +23,7 @@ import tools.jackson.databind.ObjectMapper;
  */
 @Configuration(proxyBeanMethods = false)
 @ConditionalOnHydrogenRole(HydrogenRole.VOICE)
+@ConditionalOnProperty(name = "hydrogen.voice.relay-token-secret")
 public class VoiceRelayConfiguration {
 
     public static final String CONVERSATION_RELAY_PATH = "/webhooks/twilio/conversation-relay";
@@ -102,6 +104,8 @@ public class VoiceRelayConfiguration {
 
     @Configuration(proxyBeanMethods = false)
     @EnableWebSocket
+    @ConditionalOnHydrogenRole(HydrogenRole.VOICE)
+    @ConditionalOnProperty(name = "hydrogen.voice.relay-token-secret")
     @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
     static class VoiceRelayWebSocketMappingConfig implements WebSocketConfigurer {
 

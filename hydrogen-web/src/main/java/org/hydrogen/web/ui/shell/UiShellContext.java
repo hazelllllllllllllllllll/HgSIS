@@ -187,6 +187,7 @@ public final class UiShellContext {
             case "Transportation" -> "/transportation";
             case "Discipline" -> "/discipline";
             case "Special Ed" -> "/sped";
+            case "Stability Liaison" -> "/special-programs/stability";
             case "Health" -> "/health";
             case "Counseling" -> "/counseling";
             case "Substitutes" -> "/substitutes";
@@ -197,6 +198,8 @@ public final class UiShellContext {
             case "Visitors" -> "/visitors";
             case "Data" -> "/data";
             case "Integrations" -> "/integrations";
+            case "Calendar" -> "/district/calendar";
+            case "Staff" -> "/district/staff";
             case "Roles" -> "/district/roles";
             case "Appearance" -> "/ui/appearance";
             default -> null;

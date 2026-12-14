@@ -116,7 +116,11 @@ public class HydrogenSecurityConfig {
                 .requestCache(c -> c.requestCache(new NullRequestCache()))
                 .csrf(c -> {
                     c.csrfTokenRepository(new SessionCsrfTokenRepository());
-                    c.ignoringRequestMatchers("/api/webhooks/fees/**", "/webhooks/substitutes/imports/*");
+                    c.ignoringRequestMatchers(
+                            "/api/webhooks/fees/**",
+                            "/webhooks/substitutes/imports/*",
+                            "/webhooks/twilio/sms-inbound",
+                            "/webhooks/twilio/status");
                     if (setupEnabled) {
                         // First-run setup runs before any district or session database exists and is gated by
                         // SetupTokenService's 256-bit POST body token.
@@ -132,9 +136,13 @@ public class HydrogenSecurityConfig {
                     // stream finishing); district routing binds no district on it, so the session cannot be
                     // read there. ERROR dispatches render the error page for a request already decided.
                     a.dispatcherTypeMatchers(DispatcherType.ASYNC, DispatcherType.ERROR).permitAll();
-                    a.requestMatchers("/", "/sign-in", "/sign-in/**", "/css/**", "/js/**", "/img/**", "/healthz", "/favicon.ico", "/error")
+                    a.requestMatchers("/", "/sign-in", "/sign-in/**", "/portal/activate", "/css/**", "/js/**", "/img/**", "/healthz", "/favicon.ico", "/error")
                             .permitAll();
-                    a.requestMatchers(HttpMethod.POST, "/api/webhooks/fees/**", "/webhooks/substitutes/imports/*")
+                    a.requestMatchers(HttpMethod.POST,
+                                    "/api/webhooks/fees/**",
+                                    "/webhooks/substitutes/imports/*",
+                                    "/webhooks/twilio/sms-inbound",
+                                    "/webhooks/twilio/status")
                             .permitAll();
                     if (setupEnabled) {
                         a.requestMatchers("/setup", "/setup/**").permitAll();

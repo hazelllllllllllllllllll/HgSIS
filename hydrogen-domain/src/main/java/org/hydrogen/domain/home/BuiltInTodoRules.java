@@ -556,7 +556,8 @@ final class BuiltInTodoRules {
                 String type = cal.getOrDefault(d, districtCal.get(d));
                 Boolean inSess = rd.get(d);
                 boolean open = (type == null ? d.getDayOfWeek().getValue() <= 5
-                        : ("instructional".equals(type) || "half_day".equals(type) || "count_day".equals(type)))
+                        : ("instructional".equals(type) || "half_day".equals(type) || "count_day".equals(type)
+                                || "delayed_start".equals(type) || "early_release_weather".equals(type)))
                         && (inSess == null || inSess);
                 if (open && ++found == instructionalDays) {
                     cutoff = d;

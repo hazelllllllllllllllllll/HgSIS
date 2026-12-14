@@ -1,0 +1,478 @@
+/* District Calendar, Michigan 180-Day / 1,098-Hour Tracker, Grading Setup & Attendance Codes
+   Additive stylesheet (prefix: cal-). Token-only flat styling with 0px corners and semantic UI variables. */
+
+/* Page rhythm */
+.cal-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.cal-page > :is(.b3c-box, .b3c-filter, .b3c-figures, .b3c-forms, .b3c-cols) {
+  margin-bottom: 0;
+}
+
+.cal-inline-form {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+}
+
+/* Semantic KPI tile modifiers (0,2,0 beats .b3c-figures div; zero Tier-3 compartment hue) */
+.b3c-figures > .cal-fig--ok {
+  background: var(--ui-green);
+}
+
+.b3c-figures > .cal-fig--warn {
+  background: var(--ui-deep-orange);
+}
+
+.b3c-figures > .cal-fig--danger {
+  background: var(--ui-red);
+}
+
+/* Flat status banner (<= 1 per page; --standard buttons stay crisp white face with dark ink) */
+.cal-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+  padding: 14px 18px;
+  border-radius: 0;
+  background: var(--accent);
+  color: var(--ui-on-color);
+}
+
+.cal-banner--ok {
+  background: var(--ui-green);
+}
+
+.cal-banner--warn {
+  background: var(--ui-deep-orange);
+}
+
+.cal-banner--danger {
+  background: var(--ui-red);
+}
+
+.cal-banner__title {
+  margin: 0;
+  font-size: var(--type-body);
+  font-weight: var(--type-semibold);
+  color: var(--ui-on-color);
+}
+
+.cal-banner__text {
+  margin: 2px 0 0;
+  font-size: var(--type-small);
+  color: var(--ui-on-color);
+}
+
+.cal-banner .app-button--standard {
+  border-color: var(--ui-on-color);
+  background-color: var(--ui-on-color);
+  color: var(--ui-ink);
+}
+
+.cal-banner .app-button--standard:hover,
+.cal-banner .app-button--standard:active {
+  border-color: var(--ui-on-color);
+  background-color: var(--ui-page-alt);
+  color: var(--ui-ink);
+}
+
+.cal-banner .app-button--standard:focus-visible {
+  outline: 2px solid var(--ui-on-color);
+  outline-offset: 2px;
+}
+
+/* Filter bar month pager */
+.cal-filter-pager {
+  margin-inline-start: auto;
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+/* Legend strip */
+.cal-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) 18px;
+  border-top: 1px solid var(--ui-line);
+  border-bottom: 1px solid var(--ui-line);
+  background: var(--ui-page-alt);
+}
+
+/* 7-column flat calendar grid */
+.cal-weekdays {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  border-bottom: 1px solid var(--ui-box-border);
+  background: var(--ui-page-alt);
+}
+
+.cal-weekdays > div {
+  padding: var(--space-2);
+  color: var(--ui-quiet);
+  font-size: var(--type-small);
+  font-weight: var(--type-semibold);
+  border-right: 1px solid var(--ui-line);
+}
+
+.cal-weekdays > div:last-child {
+  border-right: 0;
+}
+
+.cal-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+}
+
+.cal-cell {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+  min-height: 7.25rem;
+  padding: var(--space-2);
+  border-right: 1px solid var(--ui-line);
+  border-bottom: 1px solid var(--ui-line);
+  background: var(--ui-box);
+}
+
+.cal-cell:nth-child(7n) {
+  border-right: 0;
+}
+
+.cal-cell--weekend,
+.cal-cell--holiday,
+.cal-cell--outside {
+  background: var(--ui-page-alt);
+}
+
+.cal-cell--outside {
+  color: var(--ui-quiet);
+}
+
+.cal-cell--weather,
+.cal-cell--delayed {
+  background: var(--ui-orange-surface);
+}
+
+.cal-cell--waiver,
+.cal-cell--half {
+  background: var(--accent-surface);
+}
+
+.cal-cell--pd {
+  background: var(--ui-blue-grey-surface);
+}
+
+.cal-cell--today {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.cal-cell__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-1);
+}
+
+.cal-cell__day {
+  color: var(--ui-strong);
+  font-size: var(--type-subheading);
+  font-weight: var(--type-semibold);
+}
+
+.cal-cell__dow {
+  display: none;
+  margin-inline-end: var(--space-1);
+  color: var(--ui-quiet);
+  font-size: var(--type-small);
+  font-weight: var(--type-regular);
+}
+
+.cal-cell__mins {
+  color: var(--ui-quiet);
+  font-size: var(--type-small);
+}
+
+.cal-cell__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+.cal-cell__note {
+  margin: 0;
+  color: var(--ui-quiet);
+  font-size: var(--type-small);
+  overflow-wrap: anywhere;
+}
+
+.cal-cell__actions {
+  margin-top: auto;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  padding-top: var(--space-1);
+}
+
+.cal-cell__btn {
+  font-size: var(--type-small);
+  height: auto;
+  min-height: 1.5rem;
+}
+
+/* Native <progress> statutory gauges (zero inline width styles) */
+.cal-gauge {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 8rem;
+}
+
+.cal-progress {
+  display: block;
+  width: 100%;
+  max-width: 10rem;
+  height: 6px;
+  border: 0;
+  border-radius: 0;
+  background: var(--progress-track);
+}
+
+.cal-progress--ok {
+  --progress-fill: var(--ui-green);
+}
+
+.cal-progress--warn {
+  --progress-fill: var(--ui-deep-orange);
+}
+
+.cal-progress--danger {
+  --progress-fill: var(--ui-red);
+}
+
+/* 2-column stacked form grid inside .b3c-box */
+.cal-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+  align-items: start;
+}
+
+.cal-form-grid__full {
+  grid-column: 1 / -1;
+}
+
+.cal-form-grid > :is(.app-field, .app-check, .app-toggle) {
+  margin-top: 0;
+}
+
+.cal-form-actions {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--ui-line);
+}
+
+.cal-field-hint {
+  margin: var(--space-1) 0 0;
+  color: var(--ui-quiet);
+  font-size: var(--type-small);
+}
+
+.cal-fieldset {
+  margin: 0;
+  padding: var(--space-3);
+  border: 1px solid var(--ui-line);
+  border-radius: 0;
+  background: var(--ui-page-alt);
+}
+
+.cal-fieldset > legend {
+  padding-inline: var(--space-1);
+  color: var(--ui-strong);
+  font-size: var(--type-small);
+  font-weight: var(--type-semibold);
+}
+
+.cal-check-group {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2) var(--space-3);
+  margin-top: var(--space-1);
+}
+
+/* Grading scale contiguous band editor rows (div grid, NEVER <td> inputs) */
+.cal-band-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+  margin-bottom: var(--space-3);
+}
+
+.cal-band-row {
+  display: grid;
+  grid-template-columns: 5rem repeat(5, minmax(0, 1fr)) 7.5rem;
+  gap: var(--space-2);
+  align-items: end;
+  padding: var(--space-2);
+  border: 1px solid var(--ui-line);
+  background: var(--ui-page-alt);
+}
+
+.cal-band-row > .app-field {
+  margin-top: 0;
+}
+
+.cal-policy-form-wrap {
+  padding: 18px;
+  border-top: 1px solid var(--ui-line);
+}
+
+.cal-section-subhead {
+  margin: 0 0 var(--space-2);
+  color: var(--ui-strong);
+  font-size: var(--type-body);
+  font-weight: var(--type-semibold);
+}
+
+/* High-contrast mode (body.a11y-contrast) — pure tokens, zero hex */
+body.a11y-contrast .cal-banner {
+  border: 2px solid var(--a11y-contrast-fg);
+  background: var(--a11y-contrast-bg);
+  color: var(--a11y-contrast-fg);
+}
+
+body.a11y-contrast .cal-banner .app-button--standard {
+  border: 2px solid var(--a11y-contrast-accent);
+  background: var(--a11y-contrast-bg);
+  color: var(--a11y-contrast-accent);
+}
+
+/* Tablet & phone breakpoints */
+@media (max-width: 820px) {
+  .cal-form-grid,
+  .cal-check-group {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .cal-band-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 599px) {
+  .cal-page :is(.app-button, .app-field__input, .app-field__select) {
+    min-height: 2.75rem;
+  }
+
+  .cal-form-actions {
+    justify-content: stretch;
+  }
+
+  .cal-form-actions .app-button {
+    flex: 1 1 auto;
+  }
+
+  .b3c-filter .app-field {
+    flex: 1 1 100%;
+  }
+
+  .cal-filter-pager {
+    margin-inline-start: 0;
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .cal-weekdays {
+    display: none;
+  }
+
+  .cal-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .cal-cell {
+    min-height: 0;
+    border-right: 0;
+  }
+
+  .cal-cell--outside {
+    display: none;
+  }
+
+  .cal-cell__dow {
+    display: inline;
+  }
+
+  .cal-cell__btn {
+    min-height: 2.75rem;
+  }
+
+  /* Responsive data-label card stacking for wide tables */
+  .frame .b3c-table-wide.cal-stack {
+    min-width: 0;
+  }
+
+  .frame .b3c-table-wide.cal-stack thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .frame .b3c-table-wide.cal-stack tr {
+    display: block;
+    padding: var(--space-2) var(--space-3);
+    border-bottom: 1px solid var(--ui-line);
+  }
+
+  .frame .b3c-table-wide.cal-stack :is(th[scope="row"], td) {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: var(--space-1) var(--space-2);
+    min-width: 0;
+    height: auto;
+    padding: var(--space-1) 0;
+    border: 0;
+    text-align: start;
+    white-space: normal;
+  }
+
+  .frame .b3c-table-wide.cal-stack :is(th, td):first-child,
+  .frame .b3c-table-wide.cal-stack :is(th, td):last-child {
+    padding-inline: 0;
+  }
+
+  .frame .b3c-table-wide.cal-stack :is(th[scope="row"], td)::before {
+    content: attr(data-label);
+    color: var(--ui-quiet);
+    font-size: var(--type-small);
+    font-weight: var(--type-regular);
+  }
+
+  .frame .b3c-table-wide.cal-stack .b3c-table-wide__actions {
+    justify-content: flex-start;
+  }
+}
