@@ -54,6 +54,7 @@ import org.springframework.test.annotation.DirtiesContext;
         properties = {
             "hydrogen.sse.heartbeat-seconds=1",
             "hydrogen.sse.poll-interval-ms=100",
+            "hydrogen.sse.max-per-client=3",
             "spring.flyway.enabled=false",
             "spring.main.banner-mode=off"
         })
@@ -98,6 +99,7 @@ class SseIsolationTest {
     void closeClients() {
         clients.forEach(SseClient::close);
         clients.clear();
+        controller.stopAll();
     }
 
     // ---- isolation ---------------------------------------------------------------------------
@@ -252,6 +254,43 @@ class SseIsolationTest {
     }
 
     // ---- the streaming client ------------------------------------------------------------------
+
+    @Test
+    void exceedingMaxPerClientStreamsReturns429AndClosingReleasesTheSlot() throws Exception {
+        SseClient c1 = connect("district-a.test", "cap-1", null);
+        SseClient c2 = connect("district-a.test", "cap-2", null);
+        SseClient c3 = connect("district-a.test", "cap-3", null);
+        c1.awaitLine(KEEP_ALIVE);
+        c2.awaitLine(KEEP_ALIVE);
+        c3.awaitLine(KEEP_ALIVE);
+
+        HttpResponse<String> fourth = HttpClient.newHttpClient()
+                .send(request("district-a.test", "cap-4", null), HttpResponse.BodyHandlers.ofString());
+        assertThat(fourth.statusCode()).isEqualTo(429);
+
+        // Closing one stream frees a slot once the server notices the disconnect on its next heartbeat/write.
+        c1.close();
+        Awaitility.await().atMost(Duration.ofSeconds(15)).untilAsserted(() -> {
+            assertThat(controller.activeSubscriptions()).isLessThan(3);
+        });
+        SseClient replacement = connect("district-a.test", "cap-4", null);
+        replacement.awaitLine(KEEP_ALIVE);
+    }
+
+    @Test
+    void privateUserChannelsRequireMatchingSignedInUserId() throws Exception {
+        HttpResponse<String> anon = HttpClient.newHttpClient()
+                .send(request("district-a.test", "user:42:todos", null), HttpResponse.BodyHandlers.ofString());
+        assertThat(anon.statusCode()).isEqualTo(403);
+
+        assertThatThrownBy(() -> SseStreamController.enforceChannelAuthorization("user:42:todos", 99L))
+                .hasMessageContaining("403");
+        assertThatThrownBy(() -> SseStreamController.enforceChannelAuthorization("user:notanumber", 42L))
+                .hasMessageContaining("403");
+        // Matching signed-in user is permitted.
+        SseStreamController.enforceChannelAuthorization("user:42:todos", 42L);
+        SseStreamController.enforceChannelAuthorization("user:42", 42L);
+    }
 
     private SseClient connect(String hostName, String channel, String lastEventId) throws Exception {
         HttpResponse<InputStream> response = HttpClient.newBuilder()
