@@ -1,95 +1,116 @@
-@import org.hydrogen.domain.portals.PortalAccessService.AccessStatus
 @import org.hydrogen.domain.portals.PortalAccessService.PortalHomeView
 @import org.hydrogen.domain.portals.PortalAccessService.ViewerRole
+@import org.hydrogen.web.portals.PortalChromeModel
 @param String districtName
 @param boolean privacyBlurred
 @param String currentPath
 @param PortalHomeView home
-!{var portalLabel = home.primaryRole() == ViewerRole.STUDENT ? "Student Portal" : "Family Portal";}
-<%-- The family or student portal's front page: the linked students in one flat box. A child the person may open is a
-     pivot and a row with an Open link; a child locked at age 18 is a row with the consent words and no link and no
-     student number. Names, numbers and contact details keep data-pii-blur. --%>
-@template.layout.b3c_shell(
-    pageTitle = portalLabel,
+@param PortalChromeModel portalChrome = null
+@param boolean feesEnabled = false
+@template.layout.portal_shell(
+    pageTitle = home.primaryRole() == ViewerRole.STUDENT ? "Student Portal" : "Family Portal",
     districtName = districtName,
-    schoolName = portalLabel,
     privacyBlurred = privacyBlurred,
     currentPath = currentPath,
-    activeModule = "Home",
-    heading = portalLabel,
-    stepper = @`<span class="b3c-list-meta"><b class="b3c-num">${home.linkedStudents().size()}</b> student record(s)</span>`,
-    pivots = @`
-        @template.layout.pivot(label = "Overview", href = "/portal", current = true)
-        @for (var st : home.linkedStudents())
-            @if (st.allowed())
-                <a class="app-pivot" href="/portal/students/${st.studentId()}" data-pii-blur>${st.displayName()}</a>
-            @endif
-        @endfor
-    `,
+    portalChrome = portalChrome,
+    portalLabel = home.primaryRole() == ViewerRole.STUDENT ? "Student Portal" : "Family Portal",
+    studentViewer = home.primaryRole() == ViewerRole.STUDENT,
     main = @`
-        <link rel="stylesheet" href="/css/students.css">
-        <link rel="stylesheet" href="/css/portals.css">
-        <div class="pt-page">
-            <section class="b3c-box b3c-box--flush" aria-labelledby="linked-title">
-                <div class="b3c-box__head"><h2 class="b3c-box__title" id="linked-title">Linked students</h2><span class="b3c-box__meta">Published academic standing and attendance</span></div>
-                @if (home.linkedStudents().isEmpty())
-                    <p class="b3c-box__empty">No active student links are available on this account.</p>
-                @else
-                    <div class="b3c-box__scroll">
-                        <table class="b3c-table-wide pt-table">
-                            <caption class="b3c-sr-only">Students linked to this account</caption>
-                            <thead>
-                                <tr>
-                                    <th scope="col">Student</th>
-                                    <th scope="col">Student ID</th>
-                                    <th scope="col">Grade</th>
-                                    <th scope="col">School</th>
-                                    <th scope="col">Relationship</th>
-                                    <th scope="col">Portal status</th>
-                                    <th scope="col"><span class="b3c-sr-only">Action</span></th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                @for (var card : home.linkedStudents())
-                                    @if (card.allowed())
-                                        <tr>
-                                            <td class="admin-list__name" data-label="Student"><span data-pii-blur>${card.displayName()}</span></td>
-                                            <td class="b3c-num" data-label="Student ID"><span data-pii-blur>${card.sisId()}</span></td>
-                                            <td class="b3c-num" data-label="Grade">${card.gradeLevel() != null ? card.gradeLevel() : "Not on file"}</td>
-                                            <td data-label="School">${card.schoolName()}</td>
-                                            <td data-label="Relationship">${card.relationship() != null ? card.relationship() : "Linked"}</td>
-                                            <td data-label="Portal status"><span class="b3c-chip b3c-chip--ok">@template.layout.icon(name = "check")Active</span></td>
-                                            <td class="b3c-table-wide__actions" data-label="Action"><a class="app-button app-button--main" href="/portal/students/${card.studentId()}">Open Portal</a></td>
-                                        </tr>
-                                    @else
-                                        <tr class="pt-table__locked">
-                                            <td class="admin-list__name" data-label="Student"><span data-pii-blur>${card.displayName()}</span></td>
-                                            <td colspan="6" data-label="Portal status">
-                                                <span class="b3c-chip b3c-chip--warn">@template.layout.icon(name = "lock")Locked · Age 18 · Adult Consent Required</span>
-                                                <span class="b3c-quiet">FERPA transfer of rights at age 18</span>
-                                            </td>
-                                        </tr>
-                                    @endif
-                                @endfor
-                            </tbody>
-                        </table>
-                    </div>
-                @endif
-            </section>
-
-            <section class="b3c-box" aria-labelledby="account-title">
-                <div class="b3c-box__head"><h2 class="b3c-box__title" id="account-title">Account</h2></div>
-                <div class="pt-account-meta">
-                    <p class="pt-account-line"><strong data-pii-blur>${home.viewerDisplayName()}</strong></p>
-                    @if (home.safeViewerEmail() != null)
-                        <p class="pt-account-line" data-pii-blur>${home.safeViewerEmail()}</p>
-                    @endif
-                    @if (home.safeViewerPhone() != null)
-                        <p class="pt-account-line b3c-num" data-pii-blur>${home.safeViewerPhone()}</p>
-                    @endif
-                </div>
-                <div class="pt-account-actions"><a class="app-button app-button--standard" href="/account/security">@template.layout.icon(name = "verified")Passkeys &amp; sign-in security</a></div>
-            </section>
+        !{boolean isStudent = home.primaryRole() == ViewerRole.STUDENT;
+          boolean singleActiveChild = home.linkedStudents().size() == 1 && home.linkedStudents().getFirst().allowed();}
+        <div class="pt-context">
+            <div class="pt-context__identity">
+                <h1 class="pt-title">${isStudent ? "Welcome back" : "Your family"}</h1>
+                <p class="pt-ids">Grades, attendance, and school updates</p>
+            </div>
         </div>
+
+        @if (home.linkedStudents().isEmpty())
+            <section class="b3c-box" aria-labelledby="linked-empty-title">
+                <div class="b3c-box__head">
+                    <h2 class="b3c-box__title" id="linked-empty-title">Linked students</h2>
+                </div>
+                <p class="b3c-box__empty">No active student links are available on this account.</p>
+            </section>
+        @elseif (singleActiveChild)
+            !{var child = home.linkedStudents().getFirst();}
+            <section class="pt-child-card" aria-labelledby="spotlight-student-name">
+                <div class="pt-child-card__head">
+                    <div>
+                        <h2 class="pt-child-card__name" id="spotlight-student-name" data-pii-blur>${child.displayName()}</h2>
+                        <p class="pt-child-card__meta">
+                            Grade <b class="b3c-num">${child.gradeLevel() != null && !child.gradeLevel().isBlank() ? child.gradeLevel() : "—"}</b>
+                            · ${child.schoolName()}
+                            · ID <b class="b3c-num" data-pii-blur>${child.sisId()}</b>
+                        </p>
+                    </div>
+                    <span class="b3c-chip b3c-chip--ok">@template.layout.icon(name = "check")Active</span>
+                </div>
+                <div class="pt-quick-links" aria-label="Jump directly to section">
+                    <a class="app-button app-button--main" href="/portal/students/${child.studentId()}">@template.layout.icon(name = "grid_view")Open Portal</a>
+                    @if (child.canViewGrades())
+                        <a class="app-button app-button--standard" href="/portal/students/${child.studentId()}/academics">@template.layout.icon(name = "school")${isStudent ? "My Classes" : "Academics"}</a>
+                    @endif
+                    @if (child.canViewAttendance())
+                        <a class="app-button app-button--standard" href="/portal/students/${child.studentId()}/attendance">@template.layout.icon(name = "event_available")${isStudent ? "Attendance" : "Attendance & Dismissal"}</a>
+                    @endif
+                    <a class="app-button app-button--standard" href="/portal/students/${child.studentId()}/household">@template.layout.icon(name = "payments")Meals, Fees &amp; Devices</a>
+                    <a class="app-button app-button--standard" href="/portal/students/${child.studentId()}/support">@template.layout.icon(name = "assignment_ind")${isStudent && child.adultStudent() ? "Privacy & Support" : "Health & Support"}</a>
+                </div>
+            </section>
+        @else
+            <ul class="pt-child-grid" aria-label="Linked students">
+                @for (var card : home.linkedStudents())
+                    @if (card.allowed())
+                        <li class="pt-child-card">
+                            <div class="pt-child-card__head">
+                                <div>
+                                    <h2 class="pt-child-card__name" data-pii-blur>${card.displayName()}</h2>
+                                    <p class="pt-child-card__meta">
+                                        Grade <b class="b3c-num">${card.gradeLevel() != null && !card.gradeLevel().isBlank() ? card.gradeLevel() : "—"}</b>
+                                        · ${card.schoolName()}
+                                    </p>
+                                    <p class="pt-child-card__meta">
+                                        ID <b class="b3c-num" data-pii-blur>${card.sisId()}</b>
+                                        @if (card.relationship() != null && !card.relationship().isBlank()) · ${card.relationship()}@endif
+                                    </p>
+                                </div>
+                                <span class="b3c-chip b3c-chip--ok">@template.layout.icon(name = "check")Active</span>
+                            </div>
+                            <div class="pt-child-card__actions">
+                                <a class="app-button app-button--main" href="/portal/students/${card.studentId()}">Open Portal</a>
+                            </div>
+                        </li>
+                    @else
+                        <li class="pt-child-card pt-child-card--locked">
+                            <div class="pt-child-card__head">
+                                <div>
+                                    <h2 class="pt-child-card__name" data-pii-blur>${card.displayName()}</h2>
+                                    <p class="pt-child-card__meta">FERPA transfer of rights at age 18 — student must grant consent to share records.</p>
+                                </div>
+                            </div>
+                            <div class="pt-child-card__actions">
+                                <span class="b3c-chip b3c-chip--warn">@template.layout.icon(name = "lock")Locked · Age 18 · Adult Consent Required</span>
+                            </div>
+                        </li>
+                    @endif
+                @endfor
+            </ul>
+        @endif
+
+        <section class="b3c-box" aria-labelledby="household-actions-title">
+            <div class="pt-strip-bar">
+                <div class="pt-strip-bar__info">
+                    @template.layout.icon(name = "verified")
+                    <h2 class="b3c-box__title" id="household-actions-title">${isStudent ? "Account & security" : "Household quick actions"}</h2>
+                </div>
+                <div class="pt-quick-links">
+                    @if (!isStudent && feesEnabled)
+                        <a class="app-button app-button--standard" href="/portal/fees">@template.layout.icon(name = "payments")Pay fees for all children</a>
+                    @endif
+                    <a class="app-button app-button--standard" href="/account/security">@template.layout.icon(name = "verified")Passkeys &amp; sign-in security</a>
+                </div>
+            </div>
+        </section>
     `
 )

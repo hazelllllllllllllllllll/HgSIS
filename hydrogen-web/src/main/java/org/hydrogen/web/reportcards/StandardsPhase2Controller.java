@@ -34,8 +34,12 @@ import org.hydrogen.domain.standards.StandardsPhase2Models.PortalReportCardsWork
 import org.hydrogen.domain.standards.StandardsPhase2Models.PortalStandardsProgressView;
 import org.hydrogen.web.audit.AccessLogInterceptor;
 import org.hydrogen.web.audit.AuditsStudentAccess;
+import org.hydrogen.web.portals.PortalChromeLoader;
+import org.hydrogen.web.portals.PortalChromeModel;
 import org.hydrogen.web.security.TemplateSecurity;
 import org.hydrogen.web.ui.PrivacyBlurFilter;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -74,6 +78,25 @@ public class StandardsPhase2Controller {
     private final ReportCardBulkPrintService bulkPrint;
     private final PortalStandardsAndReportCardService portalService;
     private final SchoolDirectory schools;
+    private final PortalChromeLoader portalChromeLoader;
+
+    @Autowired
+    public StandardsPhase2Controller(
+            TenantPoolManager pools,
+            ReportCardAccessService reportCardAccess,
+            ReportCardPublishingService publishing,
+            ReportCardBulkPrintService bulkPrint,
+            PortalStandardsAndReportCardService portalService,
+            SchoolDirectory schools,
+            ObjectProvider<PortalChromeLoader> portalChromeLoaderProvider) {
+        this.pools = Objects.requireNonNull(pools, "pools");
+        this.reportCardAccess = Objects.requireNonNull(reportCardAccess, "reportCardAccess");
+        this.publishing = Objects.requireNonNull(publishing, "publishing");
+        this.bulkPrint = Objects.requireNonNull(bulkPrint, "bulkPrint");
+        this.portalService = Objects.requireNonNull(portalService, "portalService");
+        this.schools = Objects.requireNonNull(schools, "schools");
+        this.portalChromeLoader = portalChromeLoaderProvider != null ? portalChromeLoaderProvider.getIfAvailable() : null;
+    }
 
     public StandardsPhase2Controller(
             TenantPoolManager pools,
@@ -82,12 +105,7 @@ public class StandardsPhase2Controller {
             ReportCardBulkPrintService bulkPrint,
             PortalStandardsAndReportCardService portalService,
             SchoolDirectory schools) {
-        this.pools = Objects.requireNonNull(pools, "pools");
-        this.reportCardAccess = Objects.requireNonNull(reportCardAccess, "reportCardAccess");
-        this.publishing = Objects.requireNonNull(publishing, "publishing");
-        this.bulkPrint = Objects.requireNonNull(bulkPrint, "bulkPrint");
-        this.portalService = Objects.requireNonNull(portalService, "portalService");
-        this.schools = Objects.requireNonNull(schools, "schools");
+        this(pools, reportCardAccess, publishing, bulkPrint, portalService, schools, null);
     }
 
     // ---- Bulk batch PDF print & mailing queue ------------------------------------------------------------
@@ -291,6 +309,9 @@ public class StandardsPhase2Controller {
             model.put("privacyBlurred", PrivacyBlurFilter.isBlurred(request));
             model.put("currentPath", requestPath(request));
             model.put("workspace", workspace);
+            if (portalChromeLoader != null) {
+                model.put("portalChrome", portalChromeLoader.load(ds, actor, studentId, PortalChromeModel.TAB_ACADEMICS));
+            }
             return new ModelAndView("reportcards/portal_report_cards", model);
         } catch (PortalAccessDeniedException e) {
             return handlePortalDenied(request, tenant, studentId, e);
@@ -395,6 +416,9 @@ public class StandardsPhase2Controller {
             model.put("privacyBlurred", PrivacyBlurFilter.isBlurred(request));
             model.put("currentPath", requestPath(request));
             model.put("progress", progress);
+            if (portalChromeLoader != null) {
+                model.put("portalChrome", portalChromeLoader.load(ds, actor, studentId, PortalChromeModel.TAB_ACADEMICS));
+            }
             return new ModelAndView("reportcards/portal_standards", model);
         } catch (PortalAccessDeniedException e) {
             return handlePortalDenied(request, tenant, studentId, e);

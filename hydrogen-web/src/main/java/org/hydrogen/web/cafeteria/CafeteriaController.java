@@ -31,8 +31,12 @@ import org.hydrogen.domain.enrollment.StudentService;
 import org.hydrogen.web.audit.AccessLogInterceptor;
 import org.hydrogen.web.audit.AuditsStudentAccess;
 import org.hydrogen.web.audit.NonStudentEndpoint;
+import org.hydrogen.web.portals.PortalChromeLoader;
+import org.hydrogen.web.portals.PortalChromeModel;
 import org.hydrogen.web.security.TemplateSecurity;
 import org.hydrogen.web.ui.PrivacyBlurFilter;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -69,6 +73,25 @@ public class CafeteriaController {
     private final CafeteriaCepService cepService;
     private final StudentService students;
     private final SchoolDirectory schools;
+    private final PortalChromeLoader portalChromeLoader;
+
+    @Autowired
+    public CafeteriaController(
+            TenantPoolManager pools,
+            CafeteriaAccessService access,
+            CafeteriaEligibilityService eligibility,
+            CafeteriaCepService cepService,
+            StudentService students,
+            SchoolDirectory schools,
+            ObjectProvider<PortalChromeLoader> portalChromeLoaderProvider) {
+        this.pools = Objects.requireNonNull(pools, "pools");
+        this.access = Objects.requireNonNull(access, "access");
+        this.eligibility = Objects.requireNonNull(eligibility, "eligibility");
+        this.cepService = Objects.requireNonNull(cepService, "cepService");
+        this.students = Objects.requireNonNull(students, "students");
+        this.schools = Objects.requireNonNull(schools, "schools");
+        this.portalChromeLoader = portalChromeLoaderProvider != null ? portalChromeLoaderProvider.getIfAvailable() : null;
+    }
 
     public CafeteriaController(
             TenantPoolManager pools,
@@ -77,12 +100,7 @@ public class CafeteriaController {
             CafeteriaCepService cepService,
             StudentService students,
             SchoolDirectory schools) {
-        this.pools = Objects.requireNonNull(pools, "pools");
-        this.access = Objects.requireNonNull(access, "access");
-        this.eligibility = Objects.requireNonNull(eligibility, "eligibility");
-        this.cepService = Objects.requireNonNull(cepService, "cepService");
-        this.students = Objects.requireNonNull(students, "students");
-        this.schools = Objects.requireNonNull(schools, "schools");
+        this(pools, access, eligibility, cepService, students, schools, null);
     }
 
     // ---- Role-Smart Landing (/cafeteria) ---------------------------------------------------------------
@@ -796,12 +814,21 @@ public class CafeteriaController {
         if (!card.moduleEnabled()) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Meal benefits module is not enabled.");
         }
-        String schoolName = students.find(ds, studentId).map(Student::schoolName).orElse(tenant.displayName());
+        Student student = students.find(ds, studentId).orElse(null);
+        String schoolName = student != null ? student.schoolName() : tenant.displayName();
+        String studentDisplayName = student != null ? student.firstName() + " " + student.lastName() : null;
+        PortalChromeModel portalChrome = portalChromeLoader != null
+                ? portalChromeLoader.load(ds, actor, studentId, PortalChromeModel.TAB_HOUSEHOLD)
+                : null;
         model.addAttribute("districtName", tenant.displayName());
         model.addAttribute("schoolName", schoolName);
+        model.addAttribute("studentDisplayName", studentDisplayName);
+        model.addAttribute("gradeLevel", student != null ? student.gradeLevel() : null);
+        model.addAttribute("sisId", student != null ? student.sisId() : null);
         model.addAttribute("privacyBlurred", PrivacyBlurFilter.isBlurred(request));
         model.addAttribute("currentPath", requestPath(request));
         model.addAttribute("card", card);
+        model.addAttribute("portalChrome", portalChrome);
         return "cafeteria/portal_benefits";
     }
 

@@ -367,12 +367,112 @@ class PortalControllerTest {
                 assertThat(queryLong("SELECT COUNT(*) FROM dbo.access_log_entries WHERE action = N'simulated_portal_what_if'"))
                         .isGreaterThanOrEqualTo(1L));
 
-        // Verify every portals/*.jte template has zero <svg tags and zero banned words.
-        for (String jte : List.of("index.jte", "student.jte", "age_18_blocked.jte")) {
+        // Verify every portals/*.jte and layout/portal_shell.jte template has zero <svg tags, zero teal, and zero banned words.
+        for (String jte : List.of(
+                "index.jte", "student.jte", "academics.jte", "attendance.jte",
+                "household.jte", "support.jte", "nav.jte", "age_18_blocked.jte", "special_programs.jte")) {
             String src = Files.readString(Path.of("src/main/jte/portals/" + jte));
             assertThat(src).as(jte).doesNotContain("<svg");
+            assertThat(src.toLowerCase(Locale.ROOT)).as("zero teal in " + jte)
+                    .doesNotContain("--ui-teal").doesNotContain("007278").doesNotContain("teal");
             assertCopyClean(jte, src);
         }
+        String shellSrc = Files.readString(Path.of("src/main/jte/layout/portal_shell.jte"));
+        assertThat(shellSrc).as("portal_shell.jte").doesNotContain("<svg");
+        assertThat(shellSrc.toLowerCase(Locale.ROOT)).as("zero teal in portal_shell.jte")
+                .doesNotContain("--ui-teal").doesNotContain("007278").doesNotContain("teal");
+        assertCopyClean("layout/portal_shell.jte", shellSrc);
+    }
+
+    @Test
+    void dedicatedPortalChromeFiveTabNavigationAndChildSwitcherExcludeAllStaffChrome() throws Exception {
+        Browser parent = new Browser("198.51.100.13");
+        parent.signInWithOtp("parent@portal-web.test");
+
+        // 1) Landing page /portal has dedicated portal chrome, zero staff chrome, and child switcher for 2+ children.
+        HttpResponse<String> home = parent.get("/portal");
+        assertThat(home.statusCode()).isEqualTo(200);
+        assertNoStoreHeaders(home);
+        assertDedicatedPortalChrome("GET /portal", home.body());
+        assertThat(home.body())
+                .contains("data-pt-switcher")
+                .contains("Family Portal")
+                .contains("href=\"/account/security\"");
+
+        // 2) All 5 tabs render HTTP 200 for the minor child with unified 5-tab bar, active tab state, and zero staff chrome.
+        Map<String, String> tabPaths = new LinkedHashMap<>();
+        tabPaths.put("Overview", "/portal/students/" + minorStudentId);
+        tabPaths.put("Academics", "/portal/students/" + minorStudentId + "/academics");
+        tabPaths.put("Attendance &amp; Dismissal", "/portal/students/" + minorStudentId + "/attendance");
+        tabPaths.put("Meals, Fees &amp; Devices", "/portal/students/" + minorStudentId + "/household");
+        tabPaths.put("Health &amp; Support", "/portal/students/" + minorStudentId + "/support");
+
+        for (var entry : tabPaths.entrySet()) {
+            String path = entry.getValue();
+            HttpResponse<String> resp = parent.get(path);
+            assertThat(resp.statusCode()).as(path).isEqualTo(200);
+            assertNoStoreHeaders(resp);
+            assertDedicatedPortalChrome("GET " + path, resp.body());
+            assertCopyClean("GET " + path, resp.body());
+            assertThat(resp.body())
+                    .as("5-tab nav on " + path)
+                    .contains("aria-label=\"Student portal sections\"")
+                    .contains("href=\"/portal/students/" + minorStudentId + "\"")
+                    .contains("href=\"/portal/students/" + minorStudentId + "/academics\"")
+                    .contains("href=\"/portal/students/" + minorStudentId + "/attendance\"")
+                    .contains("href=\"/portal/students/" + minorStudentId + "/household\"")
+                    .contains("href=\"/portal/students/" + minorStudentId + "/support\"")
+                    .contains("data-pt-switcher")
+                    .contains("data-pii-blur>Sofia Minor")
+                    .doesNotContain("LW-1801");
+            Matcher title = Pattern.compile("<title>([^<]*)</title>").matcher(resp.body());
+            assertThat(title.find()).isTrue();
+            assertThat(title.group(1)).doesNotContain("Sofia").doesNotContain("Minor");
+        }
+
+        // 3) All 4 new sub-tab routes enforce FERPA Age-18 blocking (403) for unwaived parent and render clean blocked chrome.
+        for (String suffix : List.of("/academics", "/attendance", "/household", "/support")) {
+            HttpResponse<String> blocked = parent.get("/portal/students/" + adultStudentId + suffix);
+            assertThat(blocked.statusCode()).as("Age-18 block on " + suffix).isEqualTo(403);
+            assertNoStoreHeaders(blocked);
+            assertDedicatedPortalChrome("403 " + suffix, blocked.body());
+            assertThat(blocked.body())
+                    .contains("FERPA")
+                    .doesNotContain("Noah Adult")
+                    .doesNotContain("Genetics Midterm");
+        }
+
+        // 4) Student viewer sees Student Portal badge, zero child switcher, and FERPA sharing controls on Tab 5 Support.
+        Browser adultStudent = new Browser("198.51.100.14");
+        adultStudent.signInWithOtp("noah18@portal-web.test");
+        HttpResponse<String> supportPage = adultStudent.get("/portal/students/" + adultStudentId + "/support");
+        assertThat(supportPage.statusCode()).isEqualTo(200);
+        assertNoStoreHeaders(supportPage);
+        assertDedicatedPortalChrome("GET support (student)", supportPage.body());
+        assertThat(supportPage.body())
+                .contains("Student Portal")
+                .contains("FERPA age-18 guardian sharing")
+                .doesNotContain("data-pt-switcher")
+                .doesNotContain("never-leak@secret.test");
+    }
+
+    private static void assertDedicatedPortalChrome(String label, String html) {
+        assertThat(html).as(label + " byte-0 doctype").startsWith("<!DOCTYPE html>");
+        assertThat(html).as(label + " zero staff chrome")
+                .doesNotContain("orbit-deck2")
+                .doesNotContain("orbit-megamenu")
+                .doesNotContain("ADMINISTRATIVE PORTAL")
+                .doesNotContain("b3c-quick-jump")
+                .doesNotContain("frame-quick-launch")
+                .doesNotContain("/ui/appearance")
+                .doesNotContain("/css/skins/orbit.css")
+                .doesNotContain("/js/skins/orbit.js");
+        assertThat(Pattern.compile("<header[\\s>]").matcher(html).results().count())
+                .as(label + " exactly one <header>").isEqualTo(1);
+        assertThat(Pattern.compile("<main[\\s>]").matcher(html).results().count())
+                .as(label + " exactly one <main>").isEqualTo(1);
+        assertThat(Pattern.compile("<h1[\\s>]").matcher(html).results().count())
+                .as(label + " exactly one <h1>").isEqualTo(1);
     }
 
     private static void assertNoStoreHeaders(HttpResponse<String> response) {
@@ -494,7 +594,7 @@ class PortalControllerTest {
     @EnableAutoConfiguration(excludeName = "org.springframework.boot.jdbc.autoconfigure.DataSourceAutoConfiguration")
     @Import({
         HydrogenSecurityConfig.class, HydrogenSessionConfig.class, SignInController.class,
-        PortalsDomainConfig.class, PortalController.class,
+        PortalsDomainConfig.class, PortalChromeLoader.class, PortalController.class,
         PrivacyBlurController.class, PrivacyBlurFilter.class, AccessLogWebConfig.class, AccessLogRepository.class
     })
     static class TestApp {

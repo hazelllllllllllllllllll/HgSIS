@@ -1,6 +1,7 @@
 @import org.hydrogen.domain.fees.FeeModels
 @import org.hydrogen.domain.fees.FeePhase2Models.PortalChildBalance
 @import org.hydrogen.domain.fees.FeePhase2Models.PortalFeesWorkspace
+@import org.hydrogen.web.portals.PortalChromeModel
 @param String districtName
 @param boolean privacyBlurred
 @param String currentPath
@@ -8,9 +9,11 @@
 @param PortalChildBalance selectedChild
 @param String lang
 @param String error
+@param PortalChromeModel portalChrome = null
 !{
     boolean rtl = "ar".equals(lang);
-    String portalLabel = "STUDENT".equals(workspace.viewerRole()) ? "Student Portal" : "Family Portal";
+    boolean isStudent = "STUDENT".equals(workspace.viewerRole());
+    String portalLabel = isStudent ? "Student Portal" : "Family Portal";
     String bannerTitle = switch (lang) {
         case "es" -> "Solicitud confidencial de ajuste de cuotas";
         case "ar" -> "طلب سري لتعديل الرسوم المدرسية";
@@ -30,23 +33,25 @@
         default -> "Submit confidential request";
     };
 }
-@template.layout.b3c_shell(
+@template.layout.portal_shell(
     pageTitle = "Confidential fee adjustment request",
     districtName = districtName,
-    schoolName = portalLabel,
     privacyBlurred = privacyBlurred,
     currentPath = currentPath,
-    activeModule = "Home",
-    heading = "Confidential fee adjustment request",
-    stepper = @`<span class="b3c-list-meta"><b>${portalLabel}</b> · Encrypted Tier-3 submission</span>`,
-    pivots = @`
-        @template.layout.pivot(label = "Overview", href = "/portal")
-        @template.layout.pivot(label = "Fees", href = "/portal/fees")
-    `,
+    portalChrome = portalChrome,
+    portalLabel = portalLabel,
+    studentViewer = isStudent,
+    extraCss = "/css/fees.css",
     main = @`
-        <link rel="stylesheet" href="/css/portals.css">
-        <link rel="stylesheet" href="/css/fees.css">
-        <div class="pt-page fee-page fee-touch">
+        <div class="pt-context">
+            <div class="pt-context__identity">
+                <h1 class="pt-title">Confidential fee adjustment request</h1>
+                <p class="pt-ids">Private encrypted request</p>
+            </div>
+            <a class="app-button app-button--text" href="/portal/fees">@template.layout.icon(name = "arrow_back")Back to Fees &amp; accounts</a>
+        </div>
+
+        <div class="fee-page fee-touch">
             <nav class="fee-subnav" aria-label="Language">
                 <a class="app-button ${"en".equals(lang) ? "app-button--main" : "app-button--standard"}" href="/portal/fees/waiver-request?lang=en${selectedChild != null ? "&studentId=" + selectedChild.studentId() : ""}">English</a>
                 <a class="app-button ${"es".equals(lang) ? "app-button--main" : "app-button--standard"}" href="/portal/fees/waiver-request?lang=es${selectedChild != null ? "&studentId=" + selectedChild.studentId() : ""}">Español</a>
@@ -79,12 +84,12 @@
                             <input type="hidden" name="studentId" value="${selectedChild.studentId()}">
                             <div class="app-field">
                                 <span class="app-field__label">Student</span>
-                                <p><strong data-pii-blur="true">${selectedChild.studentDisplayName()}</strong> · ${selectedChild.schoolName()}</p>
+                                <p><strong data-pii-blur>${selectedChild.studentDisplayName()}</strong> · ${selectedChild.schoolName()}</p>
                             </div>
                         @else
                             <div class="app-field">
                                 <label class="app-field__label" for="wvr-student">Student</label>
-                                <select class="app-field__select" id="wvr-student" name="studentId" required data-pii-blur="true">
+                                <select class="app-field__select" id="wvr-student" name="studentId" required data-pii-blur>
                                     @for (var c : workspace.children())
                                         <option value="${c.studentId()}" selected="${c.studentId() == selectedChild.studentId()}">
                                             ${c.studentDisplayName()} · ${c.schoolName()}
@@ -114,7 +119,7 @@
                         <div class="app-field">
                             <label class="app-field__label" for="wvr-reason">Reason for request</label>
                             <textarea class="app-field__input app-field__input--multiline" id="wvr-reason"
-                                      name="evidencePlaintext" rows="6" data-pii-blur="true" required></textarea>
+                                      name="evidencePlaintext" rows="6" data-pii-blur required></textarea>
                             <p class="b3c-quiet">Encrypted immediately on submission</p>
                         </div>
 

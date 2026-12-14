@@ -10,6 +10,7 @@ import org.hydrogen.core.role.HydrogenRole;
 import org.hydrogen.domain.portals.PortalAccessService;
 import org.hydrogen.domain.portals.PortalAccessService.AccessDecision;
 import org.hydrogen.domain.portals.PortalAccessService.AccessStatus;
+import org.hydrogen.domain.portals.PortalAccessService.LinkedStudentCard;
 import org.hydrogen.domain.portals.PortalAccessService.ViewerRole;
 import org.hydrogen.domain.sped.SpecialProgramsModels.PortalSpecialProgramsSummary;
 import org.hydrogen.domain.sped.SpecialProgramsModels.PwnPrintView;
@@ -19,8 +20,11 @@ import org.hydrogen.domain.sped.SpedNotFoundException;
 import org.hydrogen.domain.sped.SpedPortalService;
 import org.hydrogen.domain.sped.SpedValidationException;
 import org.hydrogen.web.audit.AuditsStudentAccess;
+import org.hydrogen.web.portals.PortalChromeLoader;
+import org.hydrogen.web.portals.PortalChromeModel;
 import org.hydrogen.web.ui.PrivacyBlurFilter;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Controller;
@@ -43,16 +47,28 @@ public class SpedPortalController {
     private final SpedWeb web;
     private final SpedPortalService spedPortalService;
     private final PortalAccessService portalAccessService;
+    private final PortalChromeLoader portalChromeLoader;
 
+    @Autowired
     public SpedPortalController(
             SpedWeb web,
             SpedPortalService spedPortalService,
-            ObjectProvider<PortalAccessService> portalAccessServiceProvider) {
+            ObjectProvider<PortalAccessService> portalAccessServiceProvider,
+            ObjectProvider<PortalChromeLoader> portalChromeLoaderProvider) {
         this.web = Objects.requireNonNull(web, "web");
         this.spedPortalService = Objects.requireNonNull(spedPortalService, "spedPortalService");
         this.portalAccessService = portalAccessServiceProvider != null
                 ? portalAccessServiceProvider.getIfAvailable(PortalAccessService::new)
                 : new PortalAccessService();
+        PortalChromeLoader resolved = portalChromeLoaderProvider != null ? portalChromeLoaderProvider.getIfAvailable() : null;
+        this.portalChromeLoader = resolved != null ? resolved : new PortalChromeLoader(this.portalAccessService);
+    }
+
+    public SpedPortalController(
+            SpedWeb web,
+            SpedPortalService spedPortalService,
+            ObjectProvider<PortalAccessService> portalAccessServiceProvider) {
+        this(web, spedPortalService, portalAccessServiceProvider, null);
     }
 
     @ExceptionHandler(SpedAccessDeniedException.class)
@@ -96,6 +112,12 @@ public class SpedPortalController {
         }
 
         PortalSpecialProgramsSummary summary = spedPortalService.loadSpecialProgramsSummary(ds, actor, studentId);
+        PortalChromeModel portalChrome = portalChromeLoader.load(ds, actor, studentId, PortalChromeModel.TAB_SUPPORT);
+        LinkedStudentCard activeCard = portalChrome.linkedStudents().stream()
+                .filter(st -> st.studentId() == studentId && st.allowed())
+                .findFirst()
+                .orElse(null);
+
         Map<String, Object> model = SpedWeb.model();
         model.put("districtName", web.tenant().displayName());
         model.put("privacyBlurred", PrivacyBlurFilter.isBlurred(request));
@@ -103,6 +125,12 @@ public class SpedPortalController {
         model.put("summary", summary);
         model.put("isStudentViewer", decision.viewerRole() == ViewerRole.STUDENT);
         model.put("notice", SpedWeb.takeNotice(request, SpedWeb.NoticePage.PORTAL));
+        model.put("portalChrome", portalChrome);
+        if (activeCard != null) {
+            model.put("gradeLevel", activeCard.gradeLevel());
+            model.put("schoolName", activeCard.schoolName());
+            model.put("sisId", activeCard.sisId());
+        }
         return web.page("portals/special_programs", model);
     }
 

@@ -36,9 +36,12 @@ import org.hydrogen.spi.payments.PaymentGatewayProvider.ConnectionCheckResult;
 import org.hydrogen.web.audit.AccessLogInterceptor;
 import org.hydrogen.web.audit.AuditsStudentAccess;
 import org.hydrogen.web.audit.NonStudentEndpoint;
+import org.hydrogen.web.portals.PortalChromeLoader;
+import org.hydrogen.web.portals.PortalChromeModel;
 import org.hydrogen.web.security.TemplateSecurity;
 import org.hydrogen.web.ui.PrivacyBlurFilter;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -78,6 +81,31 @@ public class FeePhase2Controller {
     private final FeePdfService pdfService;
     private final PortalAccessService portalAccess;
     private final SchoolDirectory schools;
+    private final PortalChromeLoader portalChromeLoader;
+
+    @Autowired
+    public FeePhase2Controller(
+            TenantPoolManager pools,
+            FeeAccessService access,
+            FeeGatewayConfigService gatewayConfig,
+            FeeOnlineCheckoutService checkoutService,
+            FeeNoticeService noticeService,
+            FeeWaiverCipherService waiverCipher,
+            FeePdfService pdfService,
+            ObjectProvider<PortalAccessService> portalAccessProvider,
+            SchoolDirectory schools,
+            ObjectProvider<PortalChromeLoader> portalChromeLoaderProvider) {
+        this.pools = Objects.requireNonNull(pools, "pools");
+        this.access = Objects.requireNonNull(access, "access");
+        this.gatewayConfig = Objects.requireNonNull(gatewayConfig, "gatewayConfig");
+        this.checkoutService = Objects.requireNonNull(checkoutService, "checkoutService");
+        this.noticeService = Objects.requireNonNull(noticeService, "noticeService");
+        this.waiverCipher = Objects.requireNonNull(waiverCipher, "waiverCipher");
+        this.pdfService = Objects.requireNonNull(pdfService, "pdfService");
+        this.portalAccess = portalAccessProvider.getIfAvailable(PortalAccessService::new);
+        this.schools = Objects.requireNonNull(schools, "schools");
+        this.portalChromeLoader = portalChromeLoaderProvider != null ? portalChromeLoaderProvider.getIfAvailable() : null;
+    }
 
     public FeePhase2Controller(
             TenantPoolManager pools,
@@ -89,15 +117,8 @@ public class FeePhase2Controller {
             FeePdfService pdfService,
             ObjectProvider<PortalAccessService> portalAccessProvider,
             SchoolDirectory schools) {
-        this.pools = Objects.requireNonNull(pools, "pools");
-        this.access = Objects.requireNonNull(access, "access");
-        this.gatewayConfig = Objects.requireNonNull(gatewayConfig, "gatewayConfig");
-        this.checkoutService = Objects.requireNonNull(checkoutService, "checkoutService");
-        this.noticeService = Objects.requireNonNull(noticeService, "noticeService");
-        this.waiverCipher = Objects.requireNonNull(waiverCipher, "waiverCipher");
-        this.pdfService = Objects.requireNonNull(pdfService, "pdfService");
-        this.portalAccess = portalAccessProvider.getIfAvailable(PortalAccessService::new);
-        this.schools = Objects.requireNonNull(schools, "schools");
+        this(pools, access, gatewayConfig, checkoutService, noticeService, waiverCipher, pdfService,
+                portalAccessProvider, schools, null);
     }
 
     // ---- 1. Payment Gateway Configuration & Settlement Reconciliation (/fees/settings/gateways) --------
@@ -380,6 +401,7 @@ public class FeePhase2Controller {
         model.addAttribute("paymentStatus", paymentStatus);
         model.addAttribute("notice", notice);
         model.addAttribute("error", error);
+        model.addAttribute("portalChrome", loadPortalChrome(ds, actor, null));
         return "fees/portal_fees";
     }
 
@@ -448,6 +470,7 @@ public class FeePhase2Controller {
         model.addAttribute("privacyBlurred", PrivacyBlurFilter.isBlurred(request));
         model.addAttribute("currentPath", requestPath(request));
         model.addAttribute("sim", sim);
+        model.addAttribute("portalChrome", loadPortalChrome(ds, actor, null));
         return "fees/portal_checkout_simulator";
     }
 
@@ -552,6 +575,7 @@ public class FeePhase2Controller {
         model.addAttribute("selectedChild", selectedChild);
         model.addAttribute("lang", FeeNoticeService.normalizeLanguageCode(lang));
         model.addAttribute("error", error);
+        model.addAttribute("portalChrome", loadPortalChrome(ds, actor, selectedChild != null ? selectedChild.studentId() : null));
         return "fees/portal_waiver_request";
     }
 
@@ -635,6 +659,12 @@ public class FeePhase2Controller {
     }
 
     // ---- Helpers ---------------------------------------------------------------------------------------
+
+    private PortalChromeModel loadPortalChrome(DataSource ds, long actor, Long activeStudentId) {
+        return portalChromeLoader != null
+                ? portalChromeLoader.load(ds, actor, activeStudentId, PortalChromeModel.TAB_HOUSEHOLD)
+                : null;
+    }
 
     private DeskAccess requireDesk(DataSource ds, long actor, java.util.function.Predicate<DeskAccess> check) {
         DeskAccess desk = access.deskAccessFor(ds, actor);

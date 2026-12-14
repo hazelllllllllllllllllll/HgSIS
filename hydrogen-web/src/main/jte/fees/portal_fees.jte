@@ -2,6 +2,7 @@
 @import org.hydrogen.domain.fees.FeeGatewayConfigService
 @import org.hydrogen.domain.fees.FeeModels
 @import org.hydrogen.domain.fees.FeePhase2Models.PortalFeesWorkspace
+@import org.hydrogen.web.portals.PortalChromeModel
 @param String districtName
 @param boolean privacyBlurred
 @param String currentPath
@@ -9,27 +10,31 @@
 @param String paymentStatus
 @param String notice
 @param String error
-!{var portalLabel = "STUDENT".equals(workspace.viewerRole()) ? "Student Portal" : "Family Portal";}
-@template.layout.b3c_shell(
+@param PortalChromeModel portalChrome = null
+!{boolean isStudent = "STUDENT".equals(workspace.viewerRole());
+  String portalLabel = isStudent ? "Student Portal" : "Family Portal";}
+@template.layout.portal_shell(
     pageTitle = portalLabel + " · Fees and accounts",
     districtName = districtName,
-    schoolName = portalLabel,
     privacyBlurred = privacyBlurred,
     currentPath = currentPath,
-    activeModule = "Home",
-    heading = "Fees and accounts",
-    stepper = @`<span class="b3c-list-meta"><b>${portalLabel}</b> · View open items, pay online, or request a confidential adjustment</span>`,
-    headerActions = @`
-        <a class="app-button app-button--standard" href="/portal/fees/waiver-request">Request fee adjustment</a>
-    `,
-    pivots = @`
-        @template.layout.pivot(label = "Overview", href = "/portal")
-        @template.layout.pivot(label = "Fees", href = "/portal/fees", current = true)
-    `,
+    portalChrome = portalChrome,
+    portalLabel = portalLabel,
+    studentViewer = isStudent,
+    extraCss = "/css/fees.css",
     main = @`
-        <link rel="stylesheet" href="/css/portals.css">
-        <link rel="stylesheet" href="/css/fees.css">
-        <div class="pt-page fee-page fee-touch">
+        <div class="pt-context">
+            <div class="pt-context__identity">
+                <h1 class="pt-title">Fees &amp; accounts</h1>
+                <p class="pt-ids">View open items, pay online, or request a confidential adjustment</p>
+            </div>
+            <div class="pt-quick-links">
+                <a class="app-button app-button--text" href="/portal">@template.layout.icon(name = "arrow_back")All children</a>
+                <a class="app-button app-button--standard" href="/portal/fees/waiver-request">Request fee adjustment</a>
+            </div>
+        </div>
+
+        <div class="fee-page fee-touch">
             @if (error != null && !error.isBlank())
                 <div class="fee-banner fee-banner--danger" role="alert"><p class="fee-banner__title">${error}</p></div>
             @elseif (notice != null && !notice.isBlank())
@@ -68,9 +73,9 @@
                         <p class="b3c-quiet">Online checkout is currently unavailable. Please pay at the school Front Desk.</p>
                         @for (var child : workspace.children())
                             <fieldset class="fee-portal-group">
-                                <legend data-pii-blur="true">${child.studentDisplayName()} · Grade ${child.gradeLevel() != null ? child.gradeLevel() : "—"} · ${child.schoolName()}</legend>
+                                <legend data-pii-blur>${child.studentDisplayName()} · Grade ${child.gradeLevel() != null ? child.gradeLevel() : "—"} · ${child.schoolName()}</legend>
                                 @if (child.openObligations().isEmpty())
-                                    <p class="b3c-quiet">No open fees.</p>
+                                    <p class="b3c-quiet">All school fees are paid ($0.00 balance).</p>
                                 @else
                                     @for (var ob : child.openObligations())
                                         <div class="fee-ob">
@@ -99,14 +104,16 @@
                                 <div class="b3c-box__head">
                                     <h2 class="b3c-box__title">
                                         @if ("fund_11".equals(gw.fundScope()))
-                                            General school fees (Fund 11)
+                                            School fees
                                         @elseif ("fund_29".equals(gw.fundScope()))
-                                            Student activity fees (Fund 29)
+                                            Activity &amp; club fees
                                         @else
                                             Online multi-child checkout
                                         @endif
                                     </h2>
-                                    <span class="b3c-box__meta">${gw.displayName()}</span>
+                                    <span class="b3c-box__meta">
+                                        @if ("fund_11".equals(gw.fundScope()))Fund 11 · @elseif ("fund_29".equals(gw.fundScope()))Fund 29 · @endif${gw.displayName()}
+                                    </span>
                                 </div>
                                 @if (workspace.hasSplitFundGateways())
                                     <p class="b3c-quiet">School activity fees settle to a separate district merchant account and check out separately.</p>
@@ -118,7 +125,7 @@
                                         !{var childObs = child.openObligationsForFund(gw.fundScope());}
                                         @if (!childObs.isEmpty())
                                             <fieldset class="fee-portal-group">
-                                                <legend data-pii-blur="true">${child.studentDisplayName()} · Grade ${child.gradeLevel() != null ? child.gradeLevel() : "—"} · ${child.schoolName()}</legend>
+                                                <legend data-pii-blur>${child.studentDisplayName()} · Grade ${child.gradeLevel() != null ? child.gradeLevel() : "—"} · ${child.schoolName()}</legend>
                                                 @for (var ob : childObs)
                                                     <div class="fee-ob">
                                                         <label class="app-check">
@@ -198,7 +205,7 @@
                                 @for (var req : workspace.waiverRequests())
                                     <tr>
                                         <td data-label="Request #" class="b3c-num">${req.requestNumber()}</td>
-                                        <td data-label="Student"><span data-pii-blur="true">${req.studentDisplayName()}</span></td>
+                                        <td data-label="Student"><span data-pii-blur>${req.studentDisplayName()}</span></td>
                                         <td data-label="Submitted" class="b3c-num">${req.submittedAt().toString().substring(0, 10)}</td>
                                         <td data-label="Status">
                                             <span class="b3c-chip ${"approved_full".equals(req.status()) || "approved_partial".equals(req.status()) ? "b3c-chip--ok" : ("pending".equals(req.status()) ? "b3c-chip--info" : "")}">
@@ -235,7 +242,7 @@
                                     @for (var rcpt : child.receipts())
                                         <tr>
                                             <td data-label="Receipt #" class="b3c-num">${rcpt.receiptNumber()}</td>
-                                            <td data-label="Student"><span data-pii-blur="true">${child.studentDisplayName()}</span></td>
+                                            <td data-label="Student"><span data-pii-blur>${child.studentDisplayName()}</span></td>
                                             <td data-label="Total" class="b3c-table-wide__num b3c-num">${FeeModels.formatUsd(rcpt.totalAmount())}</td>
                                             <td data-label="Status"><span class="b3c-chip ${"active".equals(rcpt.status()) ? "b3c-chip--ok" : "b3c-chip--warn"}">${rcpt.status()}</span></td>
                                             <td data-label="Actions" class="b3c-table-wide__actions">

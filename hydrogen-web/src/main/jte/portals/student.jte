@@ -1,8 +1,10 @@
-@import java.util.Map
+@import java.math.BigDecimal
+@import java.util.List
 @import org.hydrogen.domain.assets.AssetModels.ParentPortalDevicesSummary
 @import org.hydrogen.domain.cafeteria.CafeteriaModels.PortalMealBenefitsCard
 @import org.hydrogen.domain.counseling.CounselingModels.PortalEdpSummary
 @import org.hydrogen.domain.counseling.CounselingPhase2Models.PortalIripCardView
+@import org.hydrogen.domain.fees.FeeModels
 @import org.hydrogen.domain.fees.FeeModels.PortalStudentFeeSummary
 @import org.hydrogen.domain.health.HealthNoticeService.PortalHealthComplianceSummary
 @import org.hydrogen.domain.portals.PortalAccessService.StudentPortalView
@@ -10,11 +12,20 @@
 @import org.hydrogen.domain.sped.SpecialProgramsModels.PortalSpecialProgramsSummary
 @import org.hydrogen.domain.standards.StandardsPhase2Models.PortalReportCardsWorkspace
 @import org.hydrogen.domain.standards.StandardsPhase2Models.PortalStandardsProgressView
+@import org.hydrogen.domain.transportation.DailyDismissalModels.PortalDismissalView
+@import org.hydrogen.web.portals.PortalChromeModel
+@import org.hydrogen.web.portals.PortalController
+@import org.hydrogen.web.portals.PortalController.OverviewAcademicStats
+@import org.hydrogen.web.portals.PortalController.OverviewActionItem
+@import org.hydrogen.web.portals.PortalController.RecentAssignmentRow
 @param String districtName
 @param boolean privacyBlurred
 @param String currentPath
 @param StudentPortalView view
-@param Map<String, String> hypotheticalInputs
+@param PortalChromeModel portalChrome = null
+@param OverviewAcademicStats academicStats = null
+@param List<RecentAssignmentRow> recentAssignments = null
+@param List<OverviewActionItem> actionItems = null
 @param String errorMessage = null
 @param PortalHealthComplianceSummary healthCompliance = null
 @param PortalMealBenefitsCard mealBenefitsCard = null
@@ -25,450 +36,217 @@
 @param PortalStandardsProgressView portalStandardsProgress = null
 @param PortalIripCardView iripCard = null
 @param PortalSpecialProgramsSummary specialProgramsSummary = null
-!{var portalLabel = view.access().viewerRole() == ViewerRole.STUDENT ? "Student Portal" : "Family Portal";}
-!{var selectedCourseOpt = view.selectedCourse();}
-<%-- One student's portal page: the student's name as the page's one title, a tile for each class, the what-if sandbox for
-     the selected class (a band that says nothing is saved or sent, the now and what-if figures side by side, and inputs
-     with a dashed orange border), attendance, and the adult student's guardian consents. Names, numbers, addresses and
-     contacts keep data-pii-blur; every form, field name and data-what-if hook is unchanged. --%>
-@template.layout.b3c_shell(
-    pageTitle = portalLabel,
+@param PortalDismissalView dismissalSummary = null
+@template.layout.portal_shell(
+    pageTitle = view.access().viewerRole() == ViewerRole.STUDENT ? "Student Portal" : "Family Portal",
     districtName = districtName,
-    schoolName = view.schoolName(),
     privacyBlurred = privacyBlurred,
     currentPath = currentPath,
-    activeModule = "Home",
-    stepper = @`<a class="b3c-step" href="/portal">‹ ${portalLabel}</a>`,
-    pivots = @`
-        @template.layout.pivot(label = "Overview", href = "/portal/students/" + view.studentId(), current = !selectedCourseOpt.isPresent())
-        @if (view.access().canViewGrades())
-            @for (var c : view.courses())
-                @template.layout.pivot(label = c.courseCode(), href = "/portal/students/" + view.studentId() + "?sectionId=" + c.sectionId(), current = selectedCourseOpt.isPresent() && selectedCourseOpt.get().sectionId() == c.sectionId())
-            @endfor
-            @if (portalReportCards != null)
-                @template.layout.pivot(label = "Report cards", href = "/portal/students/" + view.studentId() + "/report-cards", current = false)
-            @endif
-            @if (portalStandardsProgress != null && portalStandardsProgress.moduleEnabled() && portalStandardsProgress.k5Student())
-                @template.layout.pivot(label = "Standards", href = "/portal/students/" + view.studentId() + "/standards", current = false)
-            @endif
-        @endif
-    `,
+    portalChrome = portalChrome,
+    portalLabel = view.access().viewerRole() == ViewerRole.STUDENT ? "Student Portal" : "Family Portal",
+    studentViewer = view.access().viewerRole() == ViewerRole.STUDENT,
     main = @`
-        <link rel="stylesheet" href="/css/students.css">
-        <link rel="stylesheet" href="/css/portals.css">
-        @if (iripCard != null && iripCard.moduleEnabled() && !iripCard.items().isEmpty())
-            <link rel="stylesheet" href="/css/counseling.css">
+        !{boolean isStudent = view.access().viewerRole() == ViewerRole.STUDENT;
+          OverviewAcademicStats stats = academicStats != null ? academicStats : new OverviewAcademicStats(null, view.courses().size(), 0);
+          List<OverviewActionItem> actions = actionItems != null ? actionItems : List.of();
+          List<RecentAssignmentRow> recent = recentAssignments != null ? recentAssignments : List.of();
+          boolean hasFees = feeStudentSummary != null && feeStudentSummary.moduleEnabled() && feeStudentSummary.allowed();
+          boolean hasMeals = mealBenefitsCard != null && mealBenefitsCard.moduleEnabled();
+          boolean hasSped = PortalController.hasSpecialProgramsContent(specialProgramsSummary);
+          boolean spedAlreadyInActions = actions.stream().anyMatch(i -> i.href().contains("/special-programs"));}
+        @template.portals.nav(
+            studentId = view.studentId(),
+            studentDisplayName = view.studentDisplayName(),
+            gradeLevel = view.gradeLevel(),
+            schoolName = view.schoolName(),
+            sisId = view.sisId(),
+            activeTab = "overview",
+            portalChrome = portalChrome
+        )
+
+        @if (errorMessage != null && !errorMessage.isBlank())
+            <div class="sx-problems" role="alert">${errorMessage}</div>
         @endif
-        <div class="pt-page">
-            <h1 class="pt-title" data-pii-blur>${view.studentDisplayName()}</h1>
-            <p class="pt-ids">
-                ID <b class="b3c-num" data-pii-blur>${view.sisId()}</b> · Grade <b class="b3c-num">${view.gradeLevel() != null ? view.gradeLevel() : "Not on file"}</b> · ${view.schoolName()}
-                @if (view.safeHouseholdAddress() != null)
-                    · Address on file: <span data-pii-blur>${view.safeHouseholdAddress()}</span>
-                @endif
-            </p>
 
-            @if (errorMessage != null && !errorMessage.isBlank())
-                <div class="sx-problems" role="alert">${errorMessage}</div>
-            @endif
-
+        <ul class="pt-kpi-grid" aria-label="At-a-glance status">
             @if (view.access().canViewGrades())
-                <section aria-labelledby="standing-title">
-                    <div class="b3c-box__head"><h2 class="b3c-box__title" id="standing-title">Current course standing</h2><span class="b3c-box__meta">Computed strictly from published assignments</span></div>
-                    @if (view.courses().isEmpty())
-                        <p class="b3c-note">No active course sections scheduled.</p>
-                    @else
-                        <ul class="pt-tiles">
-                            @for (var course : view.courses())
-                                <li>
-                                    <a class="pt-tile" id="course-section-${course.sectionId()}" href="/portal/students/${view.studentId()}?sectionId=${course.sectionId()}" aria-current="${selectedCourseOpt.isPresent() && selectedCourseOpt.get().sectionId() == course.sectionId() ? "true" : null}">
-                                        <span class="pt-tile__course">${course.courseCode()} · ${course.courseTitle()} (§${course.sectionNumber()})</span>
-                                        <span class="pt-tile__meta">${course.teacherNames()} · ${course.gradingPeriodName() != null ? course.gradingPeriodName() : "Current"}</span>
-                                        <span class="pt-tile__grade">
-                                            @if (course.displayCurrentPercentage() != null)
-                                                <span class="pt-tile__letter">${course.displayCurrentLetter() != null ? course.displayCurrentLetter() : ""}</span>
-                                                <span class="pt-tile__pct b3c-num">${course.displayCurrentPercentage().toPlainString()}%</span>
-                                            @else
-                                                <span class="pt-tile__none">No grades yet</span>
-                                            @endif
-                                        </span>
-                                        <span class="pt-tile__meta pt-tile__foot">
-                                            @if (course.projection().current().missingCount() > 0)
-                                                <span class="b3c-chip b3c-chip--warn">@template.layout.icon(name = "warning")<span class="b3c-num">${course.projection().current().missingCount()}</span> missing</span>
-                                            @else
-                                                <span class="b3c-chip">0 missing</span>
-                                            @endif
-                                            <span>Try what-if scores</span>
-                                        </span>
-                                    </a>
-                                </li>
-                            @endfor
-                        </ul>
-
-                        @if (selectedCourseOpt.isPresent())
-                            !{var selected = selectedCourseOpt.get();}
-                            !{var proj = selected.projection();}
-                            <p class="pt-band" role="note"><strong>What-if is on.</strong> Nothing here is saved or sent to your teacher; it never changes official gradebook scores.</p>
-
-                            <section class="b3c-box" aria-labelledby="whatif-title">
-                                <div class="b3c-box__head"><h2 class="b3c-box__title" id="whatif-title">What-if grade calculator · ${selected.courseCode()} ${selected.courseTitle()}</h2></div>
-                                <dl class="pt-compare">
-                                    <div>
-                                        <dt>Now (current published standing)</dt>
-                                        <dd class="b3c-num">${proj.current().letterGrade() != null ? proj.current().letterGrade() : "—"} <small class="b3c-num">${proj.current().percentage() != null ? proj.current().percentage().toPlainString() + "%" : "—"} · ${proj.current().pointsEarned().toPlainString()} / ${proj.current().pointsPossible().toPlainString()} pts</small></dd>
-                                    </div>
-                                    <div class="is-whatif" data-what-if-projected>
-                                        <dt>What if (projected what-if standing)</dt>
-                                        <dd class="b3c-num">${proj.projected().letterGrade() != null ? proj.projected().letterGrade() : "—"} <small class="b3c-num">${proj.projected().percentage() != null ? proj.projected().percentage().toPlainString() + "%" : "—"} · ${proj.projected().pointsEarned().toPlainString()} / ${proj.projected().pointsPossible().toPlainString()} pts</small></dd>
-                                    </div>
-                                    <div>
-                                        <dt>Difference</dt>
-                                        <dd class="b3c-num">
-                                            @if (proj.deltaPercentage() != null)
-                                                ${proj.deltaPercentage().signum() >= 0 ? "+" : ""}${proj.deltaPercentage().toPlainString()}%
-                                            @else
-                                                —
-                                            @endif
-                                        </dd>
-                                    </div>
-                                </dl>
-
-                                @if (!proj.projected().categories().isEmpty())
-                                    <div class="b3c-box__scroll">
-                                        <table class="b3c-table-wide">
-                                            <caption class="b3c-sr-only">Projected category standing</caption>
-                                            <thead>
-                                                <tr>
-                                                    <th scope="col">Category</th>
-                                                    <th scope="col" class="b3c-table-wide__num">Weight</th>
-                                                    <th scope="col" class="b3c-table-wide__num">Projected points</th>
-                                                    <th scope="col" class="b3c-table-wide__num">Projected category %</th>
-                                                </tr>
-                                            </thead>
-                                            <tbody>
-                                                @for (var cat : proj.projected().categories())
-                                                    <tr>
-                                                        <td class="admin-list__name">${cat.name()}</td>
-                                                        <td class="b3c-table-wide__num b3c-num">${cat.weightPercent().toPlainString()}%</td>
-                                                        <td class="b3c-table-wide__num b3c-num">${cat.pointsEarned().toPlainString()} / ${cat.pointsPossible().toPlainString()}</td>
-                                                        <td class="b3c-table-wide__num b3c-num">${cat.percentage() != null ? cat.percentage().toPlainString() + "%" : "—"}</td>
-                                                    </tr>
-                                                @endfor
-                                            </tbody>
-                                        </table>
-                                    </div>
-                                @endif
-                            </section>
-
-                            <form method="post" action="/portal/students/${view.studentId()}/what-if" data-what-if-form>
-                                @template.layout.csrf()
-                                <input type="hidden" name="sectionId" value="${selected.sectionId()}">
-                                <section class="b3c-box b3c-box--flush" aria-labelledby="assignments-title">
-                                    <div class="b3c-box__head"><h2 class="b3c-box__title" id="assignments-title">Published assignments</h2><span class="b3c-box__meta">Type a score to see what it would do</span></div>
-                                    @if (proj.assignments().isEmpty())
-                                        <p class="b3c-box__empty">No published assignments in this section yet.</p>
-                                    @else
-                                        <div class="b3c-box__scroll">
-                                            <table class="b3c-table-wide">
-                                                <caption class="b3c-sr-only">Published assignments and hypothetical scores</caption>
-                                                <thead>
-                                                    <tr>
-                                                        <th scope="col">Published Assignment</th>
-                                                        <th scope="col">Category</th>
-                                                        <th scope="col">Due</th>
-                                                        <th scope="col" class="b3c-table-wide__num">Score</th>
-                                                        <th scope="col">Status</th>
-                                                        <th scope="col" class="b3c-table-wide__num">Hypothetical Score</th>
-                                                    </tr>
-                                                </thead>
-                                                <tbody>
-                                                    @for (var item : proj.assignments())
-                                                        !{var a = item.assignment();}
-                                                        !{var inputKey = Long.toString(a.assignmentId());}
-                                                        !{var inputVal = hypotheticalInputs != null && hypotheticalInputs.containsKey(inputKey) ? hypotheticalInputs.get(inputKey) : "";}
-                                                        <tr>
-                                                            <td class="admin-list__name">
-                                                                ${a.title()}
-                                                                @if (a.extraCredit()) <span class="b3c-chip">Extra Credit</span>@endif
-                                                                @if (item.dropped()) <span class="b3c-chip">Dropped Lowest</span>@endif
-                                                            </td>
-                                                            <td>${a.categoryName() != null ? a.categoryName() : "Uncategorized"}</td>
-                                                            <td class="b3c-num">${a.dueDate() != null ? a.dueDate().toString() : "—"}</td>
-                                                            <td class="b3c-table-wide__num b3c-num">
-                                                                ${a.actualScore() != null ? a.actualScore().toPlainString() : "—"} / ${a.pointsPossible().toPlainString()}
-                                                            </td>
-                                                            <td>
-                                                                <span class="b3c-chip${"missing".equals(a.statusCode()) ? " b3c-chip--warn" : ""}">${a.statusCode()}</span>
-                                                                @if (item.hypothetical()) <span class="b3c-chip b3c-chip--warn">What-If: ${item.effectiveScore().toPlainString()}</span>@endif
-                                                            </td>
-                                                            <td class="b3c-table-wide__num">
-                                                                <label class="visually-hidden" for="hypothetical_${a.assignmentId()}">Hypothetical points for ${a.title()}</label>
-                                                                <input id="hypothetical_${a.assignmentId()}"
-                                                                       class="pt-whatif-input"
-                                                                       name="hypothetical_${a.assignmentId()}"
-                                                                       type="text"
-                                                                       inputmode="decimal"
-                                                                       value="${inputVal}"
-                                                                       placeholder="${a.actualScore() != null ? a.actualScore().toPlainString() : "0.00"}">
-                                                            </td>
-                                                        </tr>
-                                                    @endfor
-                                                </tbody>
-                                            </table>
-                                        </div>
-                                        <p class="pt-actions">
-                                            <a class="app-button app-button--standard" href="/portal/students/${view.studentId()}?sectionId=${selected.sectionId()}">Reset Sandbox</a>
-                                            <button type="submit" class="app-button app-button--main">@template.layout.icon(name = "play_arrow")Calculate What-If Projection</button>
-                                        </p>
-                                    @endif
-                                </section>
-                            </form>
-                        @endif
-                    @endif
-                </section>
-            @else
-                <p class="b3c-note">Gradebook visibility is not enabled on this guardian portal link.</p>
+                <li>
+                    <a class="pt-kpi${stats.totalMissingCount() > 0 ? " pt-kpi--warn" : ""}" href="/portal/students/${view.studentId()}/academics">
+                        <span class="pt-kpi__label">${isStudent ? "My Classes" : "Classes & Grades"}</span>
+                        <span class="pt-kpi__value">
+                            @if (stats.averageGradePercent() != null)
+                                ${stats.averageGradePercent().toPlainString()}%
+                            @elseif (portalStandardsProgress != null && portalStandardsProgress.moduleEnabled() && portalStandardsProgress.k5Student())
+                                Standards
+                            @else
+                                ${stats.courseCount()}
+                            @endif
+                        </span>
+                        <span class="pt-kpi__sub">
+                            @if (stats.totalMissingCount() > 0)
+                                ${stats.courseCount()} ${stats.courseCount() == 1 ? "class" : "classes"} · ${stats.totalMissingCount()} missing
+                            @elseif (stats.courseCount() > 0)
+                                ${stats.courseCount()} ${stats.courseCount() == 1 ? "class" : "classes"} · All work turned in
+                            @else
+                                No classes scheduled
+                            @endif
+                        </span>
+                    </a>
+                </li>
             @endif
 
             @if (view.access().canViewAttendance() && view.attendance() != null)
-                !{var att = view.attendance();}
-                <section aria-labelledby="attendance-title">
-                    <div class="b3c-box__head"><h2 class="b3c-box__title" id="attendance-title">Attendance summary</h2><span class="b3c-box__meta b3c-num">Rate ${att.attendanceRatePercent().toPlainString()}% across ${att.daysRecorded()} instructional day(s)</span></div>
-                    <dl class="b3c-figures">
-                        <div class="pt-fig--ok"><dt>Present</dt><dd class="b3c-num">${att.daysPresent()}</dd></div>
-                        <div><dt>Tardy</dt><dd class="b3c-num">${att.daysTardy()}</dd></div>
-                        <div><dt>Half-day</dt><dd class="b3c-num">${att.daysHalfDay()}</dd></div>
-                        <div class="pt-fig--warn"><dt>Absent (Excused)</dt><dd class="b3c-num">${att.daysAbsentExcused()}</dd></div>
-                        <div class="${att.daysAbsentUnexcused() > 0 ? "pt-fig--danger" : "pt-fig--ok"}"><dt>Absent (Unexcused)</dt><dd class="b3c-num">${att.daysAbsentUnexcused()}</dd></div>
-                    </dl>
-                </section>
-                @if (!att.recentDays().isEmpty())
-                    <section class="b3c-box b3c-box--flush" aria-labelledby="recent-title">
-                        <div class="b3c-box__head"><h2 class="b3c-box__title" id="recent-title">Recent days</h2></div>
-                        <div class="b3c-box__scroll">
-                            <table class="b3c-table-wide">
-                                <caption class="b3c-sr-only">Recent attendance days</caption>
-                                <thead>
-                                    <tr>
-                                        <th scope="col">Date</th>
-                                        <th scope="col">Daily Status</th>
-                                        <th scope="col" class="b3c-table-wide__num">Instructional Minutes</th>
-                                        <th scope="col" class="b3c-table-wide__num">Ratio</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    @for (var day : att.recentDays())
-                                        <tr>
-                                            <td class="b3c-num">${day.date().toString()}</td>
-                                            <td><span class="b3c-chip${day.dailyStatus().startsWith("absent") ? " b3c-chip--warn" : ""}">${day.dailyStatus()}</span></td>
-                                            <td class="b3c-table-wide__num b3c-num">${day.minutesPresent()} / ${day.minutesScheduled()}</td>
-                                            <td class="b3c-table-wide__num b3c-num">${day.attendanceRatio().toPlainString()}</td>
-                                        </tr>
-                                    @endfor
-                                </tbody>
-                            </table>
-                        </div>
-                    </section>
+                !{var att = view.attendance();
+                  int unexcused = att.daysAbsentUnexcused();
+                  boolean highRate = att.attendanceRatePercent() != null && att.attendanceRatePercent().compareTo(new BigDecimal("95.00")) >= 0;
+                  String attClass = unexcused >= 3 ? " pt-kpi--danger" : (unexcused > 0 ? " pt-kpi--warn" : (highRate ? " pt-kpi--ok" : ""));}
+                <li>
+                    <a class="pt-kpi${attClass}" href="/portal/students/${view.studentId()}/attendance">
+                        <span class="pt-kpi__label">${isStudent ? "Your Attendance" : "Attendance"}</span>
+                        <span class="pt-kpi__value">${att.attendanceRatePercent().toPlainString()}%</span>
+                        <span class="pt-kpi__sub">
+                            @if (unexcused == 0)
+                                0 unexcused absences
+                            @else
+                                ${unexcused} unexcused ${unexcused == 1 ? "absence" : "absences"}
+                            @endif
+                        </span>
+                    </a>
+                </li>
+            @endif
+
+            @if (hasFees || hasMeals)
+                !{boolean owesFees = hasFees && feeStudentSummary.currentBalance().signum() > 0;
+                  boolean mealNeedsAction = hasMeals && mealBenefitsCard.actionNeeded();
+                  String hhClass = (owesFees || mealNeedsAction) ? " pt-kpi--warn" : " pt-kpi--ok";}
+                <li>
+                    <a class="pt-kpi${hhClass}" href="/portal/students/${view.studentId()}/household">
+                        <span class="pt-kpi__label">Balance &amp; Meals</span>
+                        <span class="pt-kpi__value">
+                            @if (hasFees)
+                                ${FeeModels.formatUsd(feeStudentSummary.currentBalance())}
+                            @else
+                                ${mealBenefitsCard.statusLabel()}
+                            @endif
+                        </span>
+                        <span class="pt-kpi__sub">
+                            @if (hasMeals)
+                                ${mealBenefitsCard.canDownloadNoticePdf() ? "Notice ready" : "Meal account active"}
+                            @elseif (owesFees)
+                                ${feeStudentSummary.openObligations().size()} open ${feeStudentSummary.openObligations().size() == 1 ? "item" : "items"}
+                            @else
+                                All school fees paid
+                            @endif
+                        </span>
+                    </a>
+                </li>
+            @endif
+
+            <li>
+                <a class="pt-kpi${actions.isEmpty() ? " pt-kpi--ok" : " pt-kpi--warn"}" href="${actions.isEmpty() ? "/portal/students/" + view.studentId() + "/support" : "#pt-actions-card"}">
+                    <span class="pt-kpi__label">Action Items</span>
+                    <span class="pt-kpi__value">${actions.size()}</span>
+                    <span class="pt-kpi__sub">
+                        @if (actions.isEmpty())
+                            All caught up
+                        @elseif (actions.size() == 1)
+                            1 item needs attention
+                        @else
+                            ${actions.size()} items need attention
+                        @endif
+                    </span>
+                </a>
+            </li>
+        </ul>
+
+        @if (!actions.isEmpty())
+            <section id="pt-actions-card" class="b3c-box pt-attention" aria-labelledby="pt-actions-title">
+                <div class="b3c-box__head">
+                    <h2 class="b3c-box__title" id="pt-actions-title">@template.layout.icon(name = "notifications")Needs your attention</h2>
+                    <span class="b3c-box__meta b3c-num">${actions.size()} ${actions.size() == 1 ? "item" : "items"}</span>
+                </div>
+                <ul class="pt-attention-list">
+                    @for (var item : actions)
+                        <li class="pt-attention-item">
+                            <span class="pt-attention-item__text">
+                                @template.layout.icon(name = item.icon())
+                                <span>${item.label()}</span>
+                            </span>
+                            <a class="app-button app-button--standard" href="${item.href()}">${item.actionLabel()}</a>
+                        </li>
+                    @endfor
+                </ul>
+            </section>
+        @endif
+
+        @if (view.access().canViewGrades())
+            <section class="b3c-box" aria-labelledby="standing-title">
+                <div class="b3c-box__head">
+                    <h2 class="b3c-box__title" id="standing-title">${isStudent ? "Your classes" : "Current classes"}</h2>
+                    <a class="app-button app-button--text" href="/portal/students/${view.studentId()}/academics">@template.layout.icon(name = "grading")Try What-If calculator</a>
+                </div>
+                @if (view.courses().isEmpty())
+                    <p class="b3c-note">No active classes scheduled.</p>
+                @else
+                    <ul class="pt-tiles">
+                        @for (var course : view.courses())
+                            <li>
+                                <a class="pt-tile" id="course-section-${course.sectionId()}" href="/portal/students/${view.studentId()}/academics?sectionId=${course.sectionId()}">
+                                    <span class="pt-tile__course">${course.courseTitle()} · ${course.courseCode()}</span>
+                                    <span class="pt-tile__meta">${course.teacherNames()} · ${course.gradingPeriodName() != null ? course.gradingPeriodName() : "Current"}</span>
+                                    <span class="pt-tile__grade">
+                                        @if (course.displayCurrentPercentage() != null)
+                                            <span class="pt-tile__letter">${course.displayCurrentLetter() != null ? course.displayCurrentLetter() : ""}</span>
+                                            <span class="pt-tile__pct b3c-num">${course.displayCurrentPercentage().toPlainString()}%</span>
+                                        @else
+                                            <span class="pt-tile__none">No grades yet</span>
+                                        @endif
+                                    </span>
+                                    <span class="pt-tile__meta pt-tile__foot">
+                                        @if (course.projection().current().missingCount() > 0)
+                                            <span class="b3c-chip b3c-chip--warn">@template.layout.icon(name = "warning")<span class="b3c-num">${course.projection().current().missingCount()}</span> missing</span>
+                                        @else
+                                            <span class="b3c-chip b3c-chip--ok">@template.layout.icon(name = "check")Up to date</span>
+                                        @endif
+                                        <span>@template.layout.icon(name = "chevron_right")</span>
+                                    </span>
+                                </a>
+                            </li>
+                        @endfor
+                    </ul>
                 @endif
-            @elseif (!view.access().canViewAttendance())
-                <p class="b3c-note">Attendance visibility is not enabled on this guardian portal link.</p>
-            @endif
+            </section>
 
-            @if (healthCompliance != null && healthCompliance.moduleEnabled())
-                <section class="b3c-box" aria-labelledby="health-compliance-title">
+            @if (!recent.isEmpty())
+                <section class="b3c-box b3c-box--flush" aria-labelledby="recent-work-title">
                     <div class="b3c-box__head">
-                        <h2 class="b3c-box__title" id="health-compliance-title">Immunization &amp; screening compliance</h2>
-                        <span class="b3c-box__meta">${healthCompliance.schoolYearName()} · Read-only compliance status</span>
+                        <h2 class="b3c-box__title" id="recent-work-title">Recent &amp; missing assignments</h2>
+                        <span class="b3c-box__meta">Based on posted teacher grades</span>
                     </div>
-                    <dl class="b3c-figures">
-                        <div>
-                            <dt>MCIR status</dt>
-                            <dd>${healthCompliance.mcirStatus()}</dd>
-                        </div>
-                        <div class="${healthCompliance.missingVaccineGroups().isEmpty() ? "pt-fig--ok" : "pt-fig--warn"}">
-                            <dt>Missing vaccines</dt>
-                            <dd class="b3c-num">${healthCompliance.missingVaccineGroups().isEmpty() ? "None" : String.join(", ", healthCompliance.missingVaccineGroups())}</dd>
-                        </div>
-                        @if (healthCompliance.kindergartenScreeningRequired())
-                            <div class="${healthCompliance.missingScreenings().isEmpty() ? "pt-fig--ok" : "pt-fig--warn"}">
-                                <dt>Kindergarten screenings</dt>
-                                <dd>${healthCompliance.missingScreenings().isEmpty() ? "Complete" : "Missing: " + String.join(", ", healthCompliance.missingScreenings())}</dd>
-                            </div>
-                        @endif
-                        @if (healthCompliance.hasActiveWaiver())
-                            <div class="pt-fig--ok">
-                                <dt>Waiver on file</dt>
-                                <dd>Active certified waiver</dd>
-                            </div>
-                        @endif
-                    </dl>
-                </section>
-            @endif
-
-            @if (mealBenefitsCard != null && mealBenefitsCard.moduleEnabled())
-                <section class="b3c-box" aria-labelledby="meal-benefits-title">
-                    <div class="b3c-box__head">
-                        <h2 class="b3c-box__title" id="meal-benefits-title">Meal benefits</h2>
-                        <span class="b3c-box__meta">${mealBenefitsCard.schoolYearName()} · ${mealBenefitsCard.statusLabel()}</span>
-                    </div>
-                    <div class="pt-card-actions">
-                        <a class="app-button app-button--standard" href="/portal/cafeteria/students/${view.studentId()}">Open meal benefits &amp; notices</a>
-                    </div>
-                </section>
-            @endif
-
-            @if (feeStudentSummary != null && feeStudentSummary.moduleEnabled() && feeStudentSummary.allowed())
-                <section class="b3c-box" aria-labelledby="fees-summary-title">
-                    <div class="b3c-box__head">
-                        <h2 class="b3c-box__title" id="fees-summary-title">Student fees &amp; account balance</h2>
-                        <span class="b3c-box__meta b3c-num">Current balance: $${feeStudentSummary.currentBalance().toPlainString()}</span>
-                    </div>
-                    @if (feeStudentSummary.openObligations().isEmpty())
-                        <p class="b3c-note">No open fee obligations on file.</p>
-                    @else
-                        <p class="b3c-note"><span class="b3c-num">${feeStudentSummary.openObligations().size()}</span> open item(s) totaling <span class="b3c-num">$${feeStudentSummary.currentBalance().toPlainString()}</span>.</p>
-                    @endif
-                    <div class="pt-card-actions">
-                        <a class="app-button app-button--standard" href="/portal/fees/waiver-request?studentId=${view.studentId()}">Request fee adjustment</a>
-                        <a class="app-button app-button--main" href="/portal/fees">Pay online</a>
-                    </div>
-                </section>
-            @endif
-
-            @if (edpSummary != null && edpSummary.moduleEnabled() && edpSummary.edpRequiredForGrade())
-                <section class="b3c-box" aria-labelledby="edp-summary-title">
-                    <div class="b3c-box__head">
-                        <h2 class="b3c-box__title" id="edp-summary-title">Educational Development Plan (EDP)</h2>
-                        <span class="b3c-box__meta">${edpSummary.schoolYearName()} · ${edpSummary.status()}</span>
-                    </div>
-                    <dl class="b3c-figures">
-                        <div>
-                            <dt>Primary pathway</dt>
-                            <dd>${edpSummary.primaryPathwayLabel() != null && !edpSummary.primaryPathwayLabel().isBlank() ? edpSummary.primaryPathwayLabel() : "Not selected"}</dd>
-                        </div>
-                        <div>
-                            <dt>Postsecondary goal</dt>
-                            <dd>${edpSummary.postsecondaryGoalLabel() != null && !edpSummary.postsecondaryGoalLabel().isBlank() ? edpSummary.postsecondaryGoalLabel() : "Not selected"}</dd>
-                        </div>
-                        <div class="${edpSummary.reviewedOn() != null ? "pt-fig--ok" : "pt-fig--warn"}">
-                            <dt>Annual review</dt>
-                            <dd class="b3c-num">${edpSummary.reviewedOn() != null ? edpSummary.reviewedOn().toString() : "Pending"}</dd>
-                        </div>
-                    </dl>
-                    @if (edpSummary.allowPortalAck())
-                        <form method="post" action="/portal/students/${view.studentId()}/edp/acknowledge" class="pt-card-actions">
-                            @template.layout.csrf()
-                            <button type="submit" class="app-button app-button--main">Acknowledge annual EDP review</button>
-                        </form>
-                    @endif
-                </section>
-            @endif
-
-            @if (iripCard != null)
-                @template.counseling.portal_irip_card(iripCard = iripCard)
-            @endif
-
-            @if (specialProgramsSummary != null && (!specialProgramsSummary.activePlans().isEmpty() || !specialProgramsSummary.finalizedPwns().isEmpty() || !specialProgramsSummary.upcomingMeetings().isEmpty() || !specialProgramsSummary.consentSignatures().isEmpty()))
-                <section class="b3c-box" aria-labelledby="portal-sped-title">
-                    <div class="b3c-box__head">
-                        <h2 class="b3c-box__title" id="portal-sped-title">Special programs and support plan</h2>
-                        <span class="b3c-box__meta b3c-num">${specialProgramsSummary.activePlans().size()} active plan(s) · ${specialProgramsSummary.finalizedPwns().size()} notice(s)</span>
-                    </div>
-                    @if (!specialProgramsSummary.activePlans().isEmpty())
-                        !{var primaryPlan = specialProgramsSummary.activePlans().getFirst();}
-                        <p class="b3c-note">
-                            Active <strong>${primaryPlan.planTypeLabel()}</strong>
-                            @if (primaryPlan.annualReviewDueOn() != null)
-                                · Next annual review <span class="b3c-num">${primaryPlan.annualReviewDueOn().toString()}</span>
-                            @endif
-                            @if (primaryPlan.caseManagerName() != null)
-                                · Case manager ${primaryPlan.caseManagerName()}
-                            @endif
-                        </p>
-                    @else
-                        <p class="b3c-note">View notices, meeting invitations, procedural safeguards, and consent records.</p>
-                    @endif
-                    <div class="pt-card-actions">
-                        <a class="app-button app-button--standard" href="/portal/students/${view.studentId()}/special-programs">@template.layout.icon(name = "family_restroom")Open special programs</a>
-                    </div>
-                </section>
-            @endif
-
-            @if (portalReportCards != null)
-                <section class="b3c-box" aria-labelledby="portal-report-cards-title">
-                    <div class="b3c-box__head">
-                        <h2 class="b3c-box__title" id="portal-report-cards-title">Report cards and progress reports</h2>
-                        <span class="b3c-box__meta b3c-num">${portalReportCards.releasedCards().size()} released</span>
-                    </div>
-                    @if (portalReportCards.releasedCards().isEmpty())
-                        <p class="b3c-note">No report cards have been released to the portal yet.</p>
-                    @else
-                        <p class="b3c-note">
-                            Latest released: <strong>${portalReportCards.releasedCards().getFirst().periodName()}</strong>
-                            (<span class="b3c-num">${portalReportCards.releasedCards().getFirst().issuedDate() != null ? portalReportCards.releasedCards().getFirst().issuedDate().toString() : "Released"}</span>).
-                        </p>
-                    @endif
-                    <div class="pt-card-actions">
-                        <a class="app-button app-button--standard" href="/portal/students/${view.studentId()}/report-cards">View report cards</a>
-                        @if (portalStandardsProgress != null && portalStandardsProgress.moduleEnabled() && portalStandardsProgress.k5Student())
-                            <a class="app-button app-button--standard" href="/portal/students/${view.studentId()}/standards">Standards progress summary</a>
-                        @endif
-                    </div>
-                </section>
-            @endif
-
-            @if (portalAssetsSummary != null)
-                @template.assets.portal_devices_card(summary = portalAssetsSummary)
-            @endif
-
-            @if (view.access().viewerRole() == ViewerRole.STUDENT && !view.guardianConsents().isEmpty())
-                <section class="b3c-box b3c-box--flush" aria-labelledby="consent-title">
-                    <div class="b3c-box__head"><h2 class="b3c-box__title" id="consent-title">FERPA age-18 guardian sharing</h2><span class="b3c-box__meta">${view.access().adultStudent() ? "Adult student rights active — manage guardian portal consent" : "Automatic guardian access until age 18"}</span></div>
                     <div class="b3c-box__scroll">
-                        <table class="b3c-table-wide">
-                            <caption class="b3c-sr-only">Guardian consent for this adult student</caption>
+                        <table class="b3c-table-wide pt-stack">
+                            <caption class="b3c-sr-only">Recent and missing published assignments</caption>
                             <thead>
                                 <tr>
-                                    <th scope="col">Guardian</th>
-                                    <th scope="col">Relationship</th>
-                                    <th scope="col">Contact</th>
-                                    <th scope="col">Adult Consent</th>
-                                    <th scope="col"><span class="b3c-sr-only">Action</span></th>
+                                    <th scope="col">Assignment</th>
+                                    <th scope="col">Class</th>
+                                    <th scope="col" class="b3c-table-wide__num">Score</th>
+                                    <th scope="col">Status</th>
                                 </tr>
                             </thead>
                             <tbody>
-                                @for (var gc : view.guardianConsents())
+                                @for (var row : recent)
                                     <tr>
-                                        <td class="admin-list__name"><span data-pii-blur>${gc.displayName()}</span></td>
-                                        <td>${gc.relationship() != null ? gc.relationship() : "Guardian"}</td>
-                                        <td>
-                                            @if (gc.custodyRestricted())
-                                                <span class="b3c-quiet">Restricted</span>
-                                            @elseif (gc.safeEmail() != null)
-                                                <span data-pii-blur>${gc.safeEmail()}</span>
-                                            @else
-                                                Not on file
-                                            @endif
+                                        <td class="admin-list__name" data-label="Assignment">${row.assignmentTitle()}</td>
+                                        <td data-label="Class">${row.courseTitle()}</td>
+                                        <td class="b3c-table-wide__num b3c-num" data-label="Score">
+                                            ${row.actualScore() != null ? row.actualScore().toPlainString() : "—"} / ${row.pointsPossible().toPlainString()}
                                         </td>
-                                        <td>
-                                            @if (gc.adultConsentGranted())
-                                                <span class="b3c-chip b3c-chip--ok">@template.layout.icon(name = "check")Consent Granted</span>
+                                        <td data-label="Status">
+                                            @if ("missing".equalsIgnoreCase(row.statusCode()))
+                                                <span class="b3c-chip b3c-chip--warn">@template.layout.icon(name = "warning")Missing</span>
                                             @else
-                                                <span class="b3c-chip b3c-chip--warn">No Adult Waiver</span>
-                                            @endif
-                                        </td>
-                                        <td class="b3c-table-wide__actions">
-                                            @if (view.access().adultStudent())
-                                                <form method="post" action="/portal/students/${view.studentId()}/ferpa-consent" class="pt-inline-form">
-                                                    @template.layout.csrf()
-                                                    <input type="hidden" name="guardianId" value="${gc.guardianId()}">
-                                                    <input type="hidden" name="decision" value="${gc.adultConsentGranted() ? "revoke" : "grant"}">
-                                                    <button type="submit" class="${gc.adultConsentGranted() ? "app-button app-button--standard app-button--danger" : "app-button app-button--main"}">
-                                                        ${gc.adultConsentGranted() ? "Revoke Consent" : "Grant Adult Consent"}
-                                                    </button>
-                                                </form>
-                                            @else
-                                                <span class="b3c-quiet">Available at age 18</span>
+                                                <span class="b3c-chip">${row.statusCode()}</span>
                                             @endif
                                         </td>
                                     </tr>
@@ -476,8 +254,54 @@
                             </tbody>
                         </table>
                     </div>
+                    <div class="pt-actions">
+                        <a class="app-button app-button--standard" href="/portal/students/${view.studentId()}/academics">@template.layout.icon(name = "grading")View all assignments &amp; What-If calculator</a>
+                    </div>
                 </section>
             @endif
-        </div>
+        @else
+            <section class="b3c-box">
+                <p class="b3c-note">Grade visibility is not enabled on this portal link.</p>
+            </section>
+        @endif
+
+        @if (dismissalSummary != null)
+            <section class="b3c-box" aria-labelledby="pt-dismissal-strip-title">
+                <div class="pt-strip-bar">
+                    <div class="pt-strip-bar__info">
+                        @template.layout.icon(name = "route")
+                        <div>
+                            <h2 class="b3c-box__title" id="pt-dismissal-strip-title">Going home today: ${dismissalSummary.todayPlan().resolvedModeLabel()}</h2>
+                            <p class="b3c-quiet">
+                                @if (dismissalSummary.todayPlan().isBusRider() && dismissalSummary.todayPlan().routeCode() != null)
+                                    Bus ${dismissalSummary.todayPlan().busNumber() != null ? dismissalSummary.todayPlan().busNumber() : dismissalSummary.todayPlan().routeCode()} ·
+                                @endif
+                                @if (dismissalSummary.canSubmitChange())
+                                    Changes open until <span class="b3c-num">${dismissalSummary.cutoff().cutoffTimeLabel()}</span>
+                                @else
+                                    Changes closed for today
+                                @endif
+                            </p>
+                        </div>
+                    </div>
+                    <a class="app-button app-button--standard" href="/portal/students/${view.studentId()}/dismissal">Change today's plan</a>
+                </div>
+            </section>
+        @endif
+
+        @if (hasSped && !spedAlreadyInActions)
+            <section class="b3c-box" aria-labelledby="pt-sped-strip-title">
+                <div class="pt-strip-bar">
+                    <div class="pt-strip-bar__info">
+                        @template.layout.icon(name = "accessibility_new")
+                        <div>
+                            <h2 class="b3c-box__title" id="pt-sped-strip-title">Special programs &amp; support plan</h2>
+                            <p class="b3c-quiet">View active plans, notices, meetings, and consent records.</p>
+                        </div>
+                    </div>
+                    <a class="app-button app-button--standard" href="/portal/students/${view.studentId()}/special-programs">Open special programs</a>
+                </div>
+            </section>
+        @endif
     `
 )

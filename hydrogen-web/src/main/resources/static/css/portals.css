@@ -1,7 +1,216 @@
-/* The family and student portals and the OAuth consent card on the design pass's grammar. Loads after /css/b3c.css and
-   uses only its tokens. One tile per class (letter, percent, missing work), a what-if sandbox that says plainly that
-   nothing is saved or sent, and flat consent cards. The what-if figure is a full-color flat orange tile with its label always present,
-   so colour is never the only signal. Corners are 0; flat throughout. No external URLs. */
+/* Family & Student Portal chrome, 5-tab navigation, Overview status tiles, child switcher,
+   What-If grade sandbox, and OAuth consent card on Hydrogen's flat l24-ui grammar.
+   Loads after /css/b3c.css and uses only tokens from ui/tokens.css.
+   Corners are 0; flat surfaces throughout; zero shadows (except callout menus); zero gradients;
+   zero hardcoded hex colors; zero external URLs. */
+
+/* ---- Dedicated Portal Shell Chrome (replaces staff shell on /portal/**) ---------------------------------- */
+
+.pt-body {
+  background: var(--ui-page-alt);
+  color: var(--ui-text);
+}
+
+.pt-shell {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  min-width: 0;
+  background: var(--ui-page-alt);
+}
+
+.pt-bar {
+  position: relative;
+  z-index: 25;
+  display: flex;
+  align-items: stretch;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-height: 3rem; /* 48px calm single-deck portal bar */
+  padding-inline: var(--space-3);
+  background: var(--school-color);
+  color: var(--ui-on-color);
+}
+
+.pt-bar__left {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.pt-bar__brand {
+  display: inline-flex;
+  align-items: center;
+  min-height: 3rem;
+  color: var(--ui-on-color);
+  font-size: var(--type-subheading);
+  font-weight: var(--type-semibold);
+  text-decoration: none;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pt-bar__brand:hover {
+  text-decoration: underline;
+}
+
+.pt-bar__badge {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 2px var(--space-2);
+  background: var(--accent-dark);
+  color: var(--ui-on-color);
+  font-size: var(--type-small);
+  font-weight: var(--type-semibold);
+  white-space: nowrap;
+  flex: none;
+}
+
+.pt-bar__badge .icon {
+  font-size: var(--icon-16);
+}
+
+.pt-bar__right {
+  display: flex;
+  align-items: stretch;
+  gap: var(--space-1);
+  flex: none;
+}
+
+/* ---- Persistent Child Switcher (shown only when guardian has 2+ linked children) ------------------------- */
+
+.pt-switcher {
+  position: relative;
+  display: flex;
+  align-items: stretch;
+}
+
+.pt-switcher__trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding-inline: var(--space-2);
+  min-height: 3rem;
+  color: var(--ui-on-color);
+  font-size: var(--type-body);
+  font-weight: var(--type-semibold);
+  white-space: nowrap;
+  list-style: none;
+  cursor: pointer;
+}
+
+.pt-switcher__trigger::-webkit-details-marker {
+  display: none;
+}
+
+.pt-switcher__trigger:hover,
+.pt-switcher[open] > .pt-switcher__trigger {
+  background: var(--ui-on-color-fill);
+}
+
+.pt-switcher__trigger .icon {
+  font-size: var(--icon-16);
+}
+
+.pt-switcher__name {
+  max-width: 12rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pt-switcher__panel {
+  position: absolute;
+  z-index: 35;
+  top: 100%;
+  right: 0;
+  min-width: 17rem;
+  max-width: calc(100vw - 1rem);
+  border: 1px solid var(--ui-box-border);
+  background: var(--ui-box);
+  box-shadow: var(--ui-callout-shadow);
+  color: var(--ui-text);
+}
+
+.pt-switcher__head {
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--ui-line);
+  color: var(--ui-quiet);
+  font-size: var(--type-small);
+  font-weight: var(--type-semibold);
+}
+
+.pt-switcher__item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-height: 2.75rem;
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--ui-line);
+  color: var(--ui-strong);
+  text-decoration: none;
+}
+
+a.pt-switcher__item:hover {
+  background: var(--accent-hover);
+}
+
+a.pt-switcher__item[aria-current="page"] {
+  background: var(--accent-surface);
+  color: var(--accent-text);
+  font-weight: var(--type-semibold);
+}
+
+.pt-switcher__item--locked {
+  color: var(--ui-quiet);
+  background: var(--ui-page-alt);
+}
+
+.pt-switcher__item-main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.pt-switcher__item-meta {
+  color: var(--ui-quiet);
+  font-size: var(--type-small);
+  font-weight: var(--type-regular);
+}
+
+.pt-switcher__all {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 2.75rem;
+  padding: 0 var(--space-3);
+  color: var(--accent-link);
+  font-size: var(--type-body);
+  font-weight: var(--type-semibold);
+  text-decoration: none;
+}
+
+.pt-switcher__all:hover {
+  background: var(--accent-hover);
+}
+
+.pt-switcher__all .icon {
+  font-size: var(--icon-16);
+}
+
+/* ---- Main Centered Portal Workspace ---------------------------------------------------------------------- */
+
+.pt-main {
+  flex: 1 0 auto;
+  width: 100%;
+  max-width: 70rem; /* 1120px comfortable reading & table measure */
+  margin-inline: auto;
+  padding: var(--space-4);
+  min-width: 0;
+}
 
 .pt-page {
   display: flex;
@@ -15,7 +224,26 @@
   margin: 0;
 }
 
-.pt-title {
+/* ---- Persistent Student Context Strip & 5-Tab Bar -------------------------------------------------------- */
+
+.pt-context {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+  padding-bottom: var(--space-2);
+}
+
+.pt-context__identity {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.pt-title,
+.pt-strip__name {
   margin: 0;
   color: var(--ui-strong);
   font-size: var(--type-title);
@@ -23,20 +251,266 @@
   line-height: 1.15;
 }
 
-.pt-ids {
-  margin: calc(-1 * var(--space-2)) 0 0;
+.pt-ids,
+.pt-strip__meta {
+  margin: 0;
   color: var(--ui-text);
   font-size: var(--type-body);
 }
 
-.pt-ids b {
+.pt-ids b,
+.pt-strip__meta b {
   color: var(--ui-strong);
   font-weight: var(--type-semibold);
 }
 
+.pt-tabs {
+  display: flex;
+  align-items: stretch;
+  gap: 0;
+  border: 1px solid var(--ui-box-border);
+  background: var(--ui-box);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.pt-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.pt-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex: 0 0 auto;
+  min-height: 2.75rem; /* 44px touch target across all breakpoints */
+  padding: 0 var(--space-3);
+  border-bottom: 3px solid transparent;
+  color: var(--ui-text);
+  font-size: var(--type-body);
+  font-weight: var(--type-regular);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.pt-tab .icon {
+  font-size: var(--icon-18);
+  color: var(--ui-quiet);
+}
+
+.pt-tab:hover {
+  background: var(--accent-hover);
+  color: var(--ui-strong);
+}
+
+.pt-tab[aria-current="page"] {
+  border-bottom-color: var(--accent);
+  background: var(--accent-surface);
+  color: var(--accent-text);
+  font-weight: var(--type-semibold);
+}
+
+.pt-tab[aria-current="page"] .icon {
+  color: var(--accent-text);
+}
+
+.pt-tab__badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.25rem;
+  height: 1.25rem;
+  padding: 0 5px;
+  background: var(--ui-deep-orange);
+  color: var(--ui-on-color);
+  font-size: var(--type-caps);
+  font-weight: var(--type-semibold);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Sub-tabs inside Academics / Attendance & Dismissal */
+.pt-subtabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+/* ---- Landing Page: Child Cards Grid & Household Quick Bar ------------------------------------------------ */
+
+.pt-child-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(20rem, 100%), 1fr));
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pt-child-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-3) 18px;
+  border: 1px solid var(--ui-box-border);
+  background: var(--ui-box);
+}
+
+.pt-child-card--locked {
+  background: var(--ui-page-alt);
+  border-color: var(--ui-control-border);
+}
+
+.pt-child-card__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.pt-child-card__name {
+  margin: 0;
+  color: var(--ui-strong);
+  font-size: var(--type-hub);
+  font-weight: var(--type-light);
+  line-height: 1.2;
+}
+
+.pt-child-card__meta {
+  margin: var(--space-1) 0 0;
+  color: var(--ui-quiet);
+  font-size: var(--type-body);
+}
+
+.pt-child-card__meta b {
+  color: var(--ui-strong);
+  font-weight: var(--type-semibold);
+}
+
+.pt-child-card__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: auto;
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--ui-line);
+}
+
+.pt-quick-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+/* ---- Overview: 4 At-a-Glance Status Tiles ---------------------------------------------------------------- */
+
+.pt-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pt-kpi {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: 14px 16px;
+  background: var(--accent);
+  color: var(--ui-on-color);
+  text-decoration: none;
+}
+
+.pt-kpi:hover {
+  background: var(--accent-dark);
+}
+
+.pt-kpi--ok {
+  background: var(--ui-green);
+}
+
+.pt-kpi--ok:hover {
+  background: var(--ui-green-dark);
+}
+
+.pt-kpi--warn {
+  background: var(--ui-deep-orange);
+}
+
+.pt-kpi--warn:hover {
+  background: var(--ui-deep-orange-dark);
+}
+
+.pt-kpi--danger {
+  background: var(--ui-red);
+}
+
+.pt-kpi--danger:hover {
+  background: var(--ui-red-dark);
+}
+
+.pt-kpi__label {
+  font-size: var(--type-small);
+  font-weight: var(--type-semibold);
+  color: var(--ui-on-color);
+}
+
+.pt-kpi__value {
+  font-size: var(--type-hub);
+  font-weight: var(--type-light);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.15;
+  color: var(--ui-on-color);
+}
+
+.pt-kpi__sub {
+  font-size: var(--type-small);
+  color: var(--ui-on-color);
+}
+
+/* ---- Overview: Needs Your Attention List ----------------------------------------------------------------- */
+
+.pt-attention-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pt-attention-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--ui-line);
+}
+
+.pt-attention-item:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+
+.pt-attention-item__text {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  color: var(--ui-strong);
+}
+
+.pt-attention-item__text .icon {
+  font-size: var(--icon-18);
+  color: var(--ui-deep-orange);
+}
+
+/* ---- Overview & Academics: Class Tiles & Course Picker --------------------------------------------------- */
+
 .pt-tiles {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(15rem, 100%), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(16rem, 100%), 1fr));
   gap: var(--space-3);
   margin: 0;
   padding: 0;
@@ -48,7 +522,7 @@
   flex-direction: column;
   gap: var(--space-2);
   box-sizing: border-box;
-  min-height: 7.5rem;
+  min-height: 7rem;
   padding: 14px 18px 16px;
   border: 1px solid var(--ui-box-border);
   background: var(--ui-box);
@@ -111,7 +585,14 @@
   font-size: var(--type-body);
 }
 
-/* What-if: full-color flat orange band says clearly that nothing is saved or sent. */
+.pt-course-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+/* ---- What-If Grade Calculator Sandbox -------------------------------------------------------------------- */
+
 .pt-band {
   margin: 0;
   padding: 10px 14px;
@@ -170,7 +651,6 @@
   font-weight: var(--type-regular);
 }
 
-/* Full-color semantic figure tiles for attendance, compliance & EDP (zero teal). */
 .pt-page .b3c-figures .pt-fig--ok {
   background: var(--ui-green);
   color: var(--ui-on-color);
@@ -206,6 +686,84 @@
   text-align: right;
 }
 
+.pt-disclosure {
+  margin-top: var(--space-2);
+  border-top: 1px solid var(--ui-line);
+  padding-top: var(--space-2);
+}
+
+.pt-disclosure > summary {
+  cursor: pointer;
+  color: var(--accent-link);
+  font-size: var(--type-body);
+  font-weight: var(--type-semibold);
+}
+
+/* ---- Key-Value Lists, Action Rows & Compact Strips ------------------------------------------------------- */
+
+.pt-dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  gap: var(--space-3);
+  margin: 0;
+}
+
+.pt-dl dt {
+  color: var(--ui-quiet);
+  font-size: var(--type-small);
+}
+
+.pt-dl dd {
+  margin: 2px 0 0;
+  color: var(--ui-strong);
+  font-size: var(--type-body);
+  font-weight: var(--type-semibold);
+}
+
+.pt-strip-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+}
+
+.pt-strip-bar__info {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.pt-strip-bar__info .icon {
+  font-size: var(--icon-20);
+  color: var(--accent-text);
+}
+
+.pt-all-clear {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+}
+
+.pt-all-clear .icon {
+  font-size: var(--icon-24);
+  color: var(--ui-green-text);
+  margin-top: 2px;
+}
+
+.pt-all-clear h2 {
+  margin: 0;
+  font-size: var(--type-heading);
+  font-weight: var(--type-semibold);
+  color: var(--ui-strong);
+}
+
+.pt-all-clear p {
+  margin: var(--space-1) 0 0;
+  color: var(--ui-text);
+}
+
 .pt-actions {
   display: flex;
   flex-wrap: wrap;
@@ -224,12 +782,21 @@
   margin: var(--space-3) 0 0;
 }
 
+.pt-prepay-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--ui-line);
+}
+
 .pt-inline-form {
   display: inline;
   margin: 0;
 }
 
-/* Primary CTA links inside .b3c-table-wide keep white text over the accent fill. */
 .frame .pt-page .b3c-table-wide a.app-button--main {
   color: var(--ui-on-color);
   text-decoration: none;
@@ -239,7 +806,8 @@
   text-decoration: none;
 }
 
-/* The consent and blocked cards: one flat box, the explanation in plain words, the answers as buttons. */
+/* ---- FERPA Blocked & OAuth Consent Cards (preserved for zero regression) --------------------------------- */
+
 .pt-card {
   max-width: 40rem;
 }
@@ -301,31 +869,59 @@
   margin: 0;
 }
 
-.pt-account-meta {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-}
-
-.pt-account-line {
-  margin: 0;
-  color: var(--ui-text);
-  font-size: var(--type-body);
-}
-
-.pt-account-line strong {
-  color: var(--ui-strong);
-  font-weight: var(--type-semibold);
-}
-
-.pt-account-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-  margin: var(--space-3) 0 0;
-}
+/* ---- Mobile-First 390px Responsive Rules ----------------------------------------------------------------- */
 
 @media (max-width: 599px) {
+  .pt-bar {
+    padding-inline: var(--space-2);
+  }
+
+  .pt-bar__badge {
+    display: none;
+  }
+
+  .pt-bar .b3c-user__name {
+    max-width: 6.5rem;
+  }
+
+  .pt-switcher__name {
+    max-width: 7rem;
+  }
+
+  .pt-main {
+    padding: var(--space-3);
+  }
+
+  .pt-title,
+  .pt-strip__name {
+    font-size: var(--type-hub);
+  }
+
+  .pt-tabs {
+    position: sticky;
+    top: 0;
+    z-index: 15;
+    margin-inline: calc(-1 * var(--space-3));
+    border-left: 0;
+    border-right: 0;
+    scroll-snap-type: x proximity;
+  }
+
+  .pt-tab {
+    scroll-snap-align: start;
+  }
+
+  .pt-subtabs,
+  .pt-course-pills {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    padding-bottom: 2px;
+  }
+
+  .pt-kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
   .pt-tile,
   .pt-page .app-button,
   .pt-page .sx-button,
@@ -345,8 +941,9 @@
   .pt-actions .app-button,
   .pt-answers .app-button,
   .pt-card-actions .app-button,
-  .pt-account-actions .app-button {
+  .pt-child-card__actions .app-button {
     width: 100%;
+    justify-content: center;
   }
 
   .pt-page .b3c-table-wide a,
@@ -357,12 +954,12 @@
     min-width: 44px;
   }
 
-  /* Linked students table stacks cleanly into key-value cards on 390px phones. */
-  .frame .pt-table {
+  /* Responsive stacking for portal data tables (.pt-stack) on 390px phones. */
+  .frame .pt-stack {
     min-width: 0;
   }
 
-  .frame .pt-table thead {
+  .frame .pt-stack thead {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -371,23 +968,23 @@
     white-space: nowrap;
   }
 
-  .frame .pt-table tbody,
-  .frame .pt-table tr,
-  .frame .pt-table td {
+  .frame .pt-stack tbody,
+  .frame .pt-stack tr,
+  .frame .pt-stack td {
     display: block;
     width: 100%;
   }
 
-  .frame .pt-table tr {
+  .frame .pt-stack tr {
     padding: var(--space-2) 16px;
     border-bottom: 1px solid var(--ui-box-border);
   }
 
-  .frame .pt-table tbody tr:last-child {
+  .frame .pt-stack tbody tr:last-child {
     border-bottom: 0;
   }
 
-  .frame .pt-table td {
+  .frame .pt-stack td {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -401,13 +998,13 @@
     text-align: end;
   }
 
-  .frame .pt-table :is(th, td):first-child,
-  .frame .pt-table :is(th, td):last-child {
+  .frame .pt-stack :is(th, td):first-child,
+  .frame .pt-stack :is(th, td):last-child {
     padding-left: 0;
     padding-right: 0;
   }
 
-  .frame .pt-table td::before {
+  .frame .pt-stack td::before {
     content: attr(data-label);
     flex: 0 0 auto;
     color: var(--ui-quiet);
@@ -416,15 +1013,15 @@
     text-align: start;
   }
 
-  .frame .pt-table .b3c-table-wide__actions {
+  .frame .pt-stack .b3c-table-wide__actions {
     padding-top: var(--space-2);
   }
 
-  .frame .pt-table .b3c-table-wide__actions::before {
+  .frame .pt-stack .b3c-table-wide__actions::before {
     display: none;
   }
 
-  .frame .pt-table .b3c-table-wide__actions .app-button {
+  .frame .pt-stack .b3c-table-wide__actions .app-button {
     width: 100%;
     justify-content: center;
   }

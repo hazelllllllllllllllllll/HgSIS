@@ -1,0 +1,59 @@
+@import org.hydrogen.web.portals.PortalChromeModel
+@param long studentId
+@param String studentDisplayName
+@param String gradeLevel = null
+@param String schoolName = null
+@param String sisId = null
+@param String activeTab = "overview"
+@param PortalChromeModel portalChrome = null
+@param boolean showAcademics = true
+@param boolean showAttendance = true
+@param boolean showHousehold = true
+@param boolean showSupport = true
+@param int supportBadge = 0
+!{boolean academicsVisible = portalChrome != null ? portalChrome.showAcademics() : showAcademics;
+  boolean attendanceVisible = portalChrome != null ? portalChrome.showAttendance() : showAttendance;
+  boolean householdVisible = portalChrome != null ? portalChrome.showHousehold() : showHousehold;
+  boolean supportVisible = portalChrome != null ? portalChrome.showSupport() : showSupport;
+  int effectiveBadge = supportBadge > 0 ? supportBadge : (portalChrome != null ? portalChrome.pendingActionCount() : 0);}
+<div class="pt-context">
+    <div class="pt-context__identity">
+        <h1 class="pt-strip__name" data-pii-blur>${studentDisplayName}</h1>
+        <p class="pt-strip__meta">
+            Grade <b class="b3c-num">${gradeLevel != null && !gradeLevel.isBlank() ? gradeLevel : "—"}</b>
+            @if (schoolName != null && !schoolName.isBlank()) · ${schoolName}@endif
+            @if (sisId != null && !sisId.isBlank()) · ID <b class="b3c-num" data-pii-blur>${sisId}</b>@endif
+        </p>
+    </div>
+    @if (portalChrome != null && portalChrome.hasMultipleChildren())
+        <a class="app-button app-button--text" href="/portal">@template.layout.icon(name = "arrow_back")All children</a>
+    @endif
+</div>
+<nav class="pt-tabs" aria-label="Student portal sections">
+    <a class="pt-tab" href="/portal/students/${studentId}" aria-current="${"overview".equals(activeTab) ? "page" : null}">
+        @template.layout.icon(name = "grid_view")Overview
+    </a>
+    @if (academicsVisible)
+        <a class="pt-tab" href="/portal/students/${studentId}/academics" aria-current="${"academics".equals(activeTab) ? "page" : null}">
+            @template.layout.icon(name = "school")Academics
+        </a>
+    @endif
+    @if (attendanceVisible)
+        <a class="pt-tab" href="/portal/students/${studentId}/attendance" aria-current="${"attendance".equals(activeTab) ? "page" : null}">
+            @template.layout.icon(name = "event_available")Attendance &amp; Dismissal
+        </a>
+    @endif
+    @if (householdVisible)
+        <a class="pt-tab" href="/portal/students/${studentId}/household" aria-current="${"household".equals(activeTab) ? "page" : null}">
+            @template.layout.icon(name = "payments")Meals, Fees &amp; Devices
+        </a>
+    @endif
+    @if (supportVisible)
+        <a class="pt-tab" href="/portal/students/${studentId}/support" aria-current="${"support".equals(activeTab) ? "page" : null}">
+            @template.layout.icon(name = "assignment_ind")Health &amp; Support
+            @if (effectiveBadge > 0)
+                <span class="pt-tab__badge">${effectiveBadge}</span>
+            @endif
+        </a>
+    @endif
+</nav>

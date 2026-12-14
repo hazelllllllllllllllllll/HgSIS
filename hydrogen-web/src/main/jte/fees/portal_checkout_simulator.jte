@@ -1,25 +1,29 @@
 @import org.hydrogen.domain.fees.FeeModels
 @import org.hydrogen.domain.fees.FeePhase2Models.SimulatorCheckoutView
+@import org.hydrogen.web.portals.PortalChromeModel
 @param String districtName
 @param boolean privacyBlurred
 @param String currentPath
 @param SimulatorCheckoutView sim
-@template.layout.b3c_shell(
+@param PortalChromeModel portalChrome = null
+@template.layout.portal_shell(
     pageTitle = "Hosted checkout simulator",
     districtName = districtName,
-    schoolName = "Online checkout",
     privacyBlurred = privacyBlurred,
     currentPath = currentPath,
-    activeModule = "Home",
-    heading = "Hosted checkout simulator",
-    stepper = @`<span class="b3c-list-meta"><b>${sim.gatewayDisplayName()}</b> · ${sim.mode()} mode · Session <span class="b3c-num">${sim.intentUuid()}</span></span>`,
-    pivots = @`
-        @template.layout.pivot(label = "Fees", href = "/portal/fees")
-    `,
+    portalChrome = portalChrome,
+    portalLabel = "Family Portal",
+    extraCss = "/css/fees.css",
     main = @`
-        <link rel="stylesheet" href="/css/portals.css">
-        <link rel="stylesheet" href="/css/fees.css">
-        <div class="pt-page fee-page fee-touch">
+        <div class="pt-context">
+            <div class="pt-context__identity">
+                <h1 class="pt-title">Hosted checkout simulator</h1>
+                <p class="pt-ids"><b>${sim.gatewayDisplayName()}</b> · ${sim.mode()} mode · Session <span class="b3c-num">${sim.intentUuid()}</span></p>
+            </div>
+            <a class="app-button app-button--text" href="/portal/fees">@template.layout.icon(name = "arrow_back")Back to Fees</a>
+        </div>
+
+        <div class="fee-page fee-touch">
             <div class="fee-banner" role="status">
                 <div>
                     <p class="fee-banner__title">Simulated hosted payment page (${sim.gatewayDisplayName()})</p>
@@ -36,7 +40,7 @@
                 <ul class="fee-list">
                     @for (var item : sim.items())
                         <li>
-                            <span><b data-pii-blur="true">${item.studentDisplayName()}</b> · ${item.description()} (Fund <span class="b3c-num">${item.fundCode()}</span>)</span>
+                            <span><b data-pii-blur>${item.studentDisplayName()}</b> · ${item.description()} (Fund <span class="b3c-num">${item.fundCode()}</span>)</span>
                             <span class="b3c-num">${FeeModels.formatUsd(item.amount())}</span>
                         </li>
                     @endfor

@@ -1,35 +1,49 @@
+@import org.hydrogen.domain.portals.PortalAccessService.ViewerRole
 @import org.hydrogen.domain.standards.StandardsPhase2Models.PortalDomainMasteryBar
 @import org.hydrogen.domain.standards.StandardsPhase2Models.PortalDomainProgressSection
 @import org.hydrogen.domain.standards.StandardsPhase2Models.PortalPublishedEvidenceRow
 @import org.hydrogen.domain.standards.StandardsPhase2Models.PortalStandardProgressRow
 @import org.hydrogen.domain.standards.StandardsPhase2Models.PortalStandardsProgressView
+@import org.hydrogen.web.portals.PortalChromeModel
 @param String districtName
 @param boolean privacyBlurred
 @param String currentPath
 @param PortalStandardsProgressView progress
-@template.layout.b3c_shell(
-    pageTitle = "Standards progress",
+@param PortalChromeModel portalChrome = null
+!{boolean isStudent = progress.viewerRole() == ViewerRole.STUDENT;
+  String portalLabel = isStudent ? "Student Portal" : "Family Portal";}
+@template.layout.portal_shell(
+    pageTitle = portalLabel + " · Standards progress",
     districtName = districtName,
-    schoolName = progress.schoolName(),
     privacyBlurred = privacyBlurred,
     currentPath = currentPath,
-    activeModule = "Home",
-    stepper = @`<a class="b3c-step" href="/portal/students/${progress.studentId()}">&#8249; Back to student overview</a>`,
-    pivots = @`
-        @template.layout.pivot(label = "overview", href = "/portal/students/" + progress.studentId(), current = false)
-        @template.layout.pivot(label = "report cards", href = "/portal/students/" + progress.studentId() + "/report-cards", current = false)
-        @template.layout.pivot(label = "standards", href = "/portal/students/" + progress.studentId() + "/standards", current = true)
-    `,
+    portalChrome = portalChrome,
+    portalLabel = portalLabel,
+    studentViewer = isStudent,
+    extraCss = "/css/standards.css",
     main = @`
-        <link rel="stylesheet" href="/css/students.css">
-        <link rel="stylesheet" href="/css/portals.css">
-        <link rel="stylesheet" href="/css/standards.css">
         <div class="pt-page${progress.rtl() ? " sbg-rtl" : ""}">
-            <h1 class="pt-title" data-pii-blur="true">${progress.studentDisplayName()}</h1>
-            <p class="pt-ids">
-                ID <b class="b3c-num" data-pii-blur="true">${progress.sisId()}</b> · Grade <b class="b3c-num">${progress.gradeLevel() != null && !progress.gradeLevel().isBlank() ? progress.gradeLevel() : "Not on file"}</b> · ${progress.schoolName()}
-                @if (!progress.schoolYearName().isBlank()) · ${progress.schoolYearName()}@endif
-            </p>
+            @template.portals.nav(
+                studentId = progress.studentId(),
+                studentDisplayName = progress.studentDisplayName(),
+                gradeLevel = progress.gradeLevel(),
+                schoolName = progress.schoolName(),
+                sisId = progress.sisId(),
+                activeTab = "academics",
+                portalChrome = portalChrome
+            )
+
+            <nav class="pt-subtabs" aria-label="Academic sections">
+                <a class="app-button app-button--standard" href="/portal/students/${progress.studentId()}/academics">
+                    @template.layout.icon(name = "grading")Classes &amp; What-If
+                </a>
+                <a class="app-button app-button--standard" href="/portal/students/${progress.studentId()}/report-cards">
+                    @template.layout.icon(name = "description")Report Cards
+                </a>
+                <a class="app-button app-button--main" href="/portal/students/${progress.studentId()}/standards" aria-current="page">
+                    @template.layout.icon(name = "insights")Standards (K-5)
+                </a>
+            </nav>
 
             <nav class="std-subnav" aria-label="Standards language">
                 <a class="app-button ${"en".equals(progress.languageCode()) ? "app-button--main" : "app-button--standard"}" href="/portal/students/${progress.studentId()}/standards?lang=en" aria-current="${"en".equals(progress.languageCode()) ? "page" : null}">English</a>
@@ -45,7 +59,7 @@
                 </div>
 
                 @if (!progress.k5Student())
-                    <p class="b3c-box__empty">Standards mastery summaries apply to K-5 grade levels. View course grades on the student overview or released report cards.</p>
+                    <p class="b3c-box__empty">Standards mastery summaries apply to K-5 grade levels. View course grades on Academics or released report cards.</p>
                 @elseif (progress.domains().isEmpty())
                     <p class="b3c-box__empty">No posted standards marks are available for this school year yet.</p>
                 @else
@@ -104,8 +118,8 @@
                                             <tr>
                                                 <td data-label="Reporting standard">${stRow.standardLabel()}</td>
                                                 @for (String pCode : progress.periodColumns())
-                                                    !{String mark = stRow.markFor(pCode);}
-                                                    !{boolean acc = stRow.accommodatedFor(pCode);}
+                                                    !{String mark = stRow.markFor(pCode);
+                                                      boolean acc = stRow.accommodatedFor(pCode);}
                                                     <td data-label="${pCode}" class="b3c-table-wide__num b3c-num">
                                                         @if (mark != null && !mark.isBlank())
                                                             <span class="${stRow.chipClassFor(mark)}">${mark}${acc ? "*" : ""}</span>

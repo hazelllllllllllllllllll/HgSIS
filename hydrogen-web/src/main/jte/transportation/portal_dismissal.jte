@@ -1,30 +1,41 @@
 @import org.hydrogen.domain.transportation.DailyDismissalModels.PortalDismissalView
+@import org.hydrogen.web.portals.PortalChromeModel
 @param String districtName
 @param boolean privacyBlurred
 @param String currentPath
 @param PortalDismissalView view
 @param String notice = null
 @param String error = null
-@template.layout.b3c_shell(
+@param PortalChromeModel portalChrome = null
+@template.layout.portal_shell(
     pageTitle = "Family Portal · Daily dismissal",
     districtName = districtName,
-    schoolName = view.schoolName(),
     privacyBlurred = privacyBlurred,
     currentPath = currentPath,
-    activeModule = "Home",
-    stepper = @`<a class="b3c-step" href="/portal/students/${view.studentId()}">‹ Back to student overview</a>`,
+    portalChrome = portalChrome,
+    portalLabel = "Family Portal",
+    extraCss = "/css/transportation.css",
     main = @`
-        <link rel="stylesheet" href="/css/students.css">
-        <link rel="stylesheet" href="/css/portals.css">
-        <link rel="stylesheet" href="/css/transportation.css">
-        <div class="pt-page trn-page trn-touch">
-            <h1 class="pt-title">Daily dismissal · <span data-pii-blur="true">${view.studentDisplayName()}</span></h1>
-            <p class="pt-ids">
-                ID <b class="b3c-num" data-pii-blur="true">${view.sisId()}</b>
-                · Grade <b>${view.gradeLevel() != null ? view.gradeLevel() : "Not on file"}</b>
-                · ${view.schoolName()} · <span class="b3c-num">${view.todayLabel()}</span>
-            </p>
+        @template.portals.nav(
+            studentId = view.studentId(),
+            studentDisplayName = view.studentDisplayName(),
+            gradeLevel = view.gradeLevel(),
+            schoolName = view.schoolName(),
+            sisId = view.sisId(),
+            activeTab = "attendance",
+            portalChrome = portalChrome
+        )
 
+        <nav class="pt-subtabs" aria-label="Attendance and dismissal sections">
+            <a class="app-button app-button--standard" href="/portal/students/${view.studentId()}/attendance">
+                @template.layout.icon(name = "event_available")Attendance
+            </a>
+            <a class="app-button app-button--main" href="/portal/students/${view.studentId()}/dismissal" aria-current="page">
+                @template.layout.icon(name = "route")Daily Dismissal
+            </a>
+        </nav>
+
+        <div class="trn-page trn-touch">
             @if (notice != null && !notice.isBlank())
                 <div class="trn-banner trn-banner--ok" role="status">
                     <div><p class="trn-banner__title">${notice}</p></div>
@@ -74,7 +85,7 @@
                         @if (view.todayPlan().stopDescription() != null) · ${view.todayPlan().stopDescription()}@endif
                     @endif
                     @if (view.todayPlan().busPassCode() != null)
-                        <span class="b3c-chip b3c-chip--ok" data-pii-blur="true">Approved · Bus pass ${view.todayPlan().busPassCode()}</span>
+                        <span class="b3c-chip b3c-chip--ok" data-pii-blur>Approved · Bus pass ${view.todayPlan().busPassCode()}</span>
                     @elseif (view.todayPlan().changedToday())
                         <span class="b3c-chip b3c-chip--ok">Approved change active</span>
                     @endif
@@ -124,7 +135,7 @@
                                 <option value="parent_pickup">Parent pickup</option>
                                 <option value="walker">Walker</option>
                                 <option value="aftercare">Aftercare</option>
-                                <option value="bus">Single-day bus pass · requires Front Desk approval</option>
+                                <option value="bus">Single-day bus pass (school approval needed)</option>
                             </select>
                         </div>
                     </fieldset>
@@ -143,7 +154,7 @@
                     <div class="app-field trn-form-grid__full" data-trn-pickup-fields>
                         <label class="app-field__label" for="pt-pickup-name">Pickup adult name (photo ID required at Front Desk)</label>
                         <input class="app-field__input" id="pt-pickup-name" type="text" name="pickupPersonName"
-                               maxlength="200" disabled="${!view.canSubmitChange()}" data-pii-blur="true">
+                               maxlength="200" disabled="${!view.canSubmitChange()}" data-pii-blur>
                     </div>
 
                     <div class="app-field trn-form-grid__full">

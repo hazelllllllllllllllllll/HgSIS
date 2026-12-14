@@ -203,14 +203,49 @@ public class SpedDomainConfig {
     }
 
     @Bean
+    SpedServiceDeliveryService spedServiceDeliveryService(
+            SpedAccessService accessService, ObjectProvider<AppLockService> appLockProvider) {
+        return new SpedServiceDeliveryService(accessService, appLockProvider.getIfAvailable());
+    }
+
+    @Bean
+    SpedGoalProgressService spedGoalProgressService(
+            SpedAccessService accessService,
+            ObjectProvider<PdfDocumentRenderer> rendererProvider,
+            ObjectProvider<AppLockService> appLockProvider) {
+        return new SpedGoalProgressService(
+                accessService,
+                rendererProvider.getIfAvailable(PdfDocumentRenderer::new),
+                appLockProvider.getIfAvailable());
+    }
+
+    @Bean
+    SpedAccommodationReceiptService spedAccommodationReceiptService(
+            SpedAccessService accessService, SpedDistrictSettingsService settingsService) {
+        return new SpedAccommodationReceiptService(accessService, settingsService);
+    }
+
+    @Bean
+    SpedMedicaidSbsService spedMedicaidSbsService(
+            SpedAccessService accessService,
+            SpedDistrictSettingsService settingsService,
+            SpecialProgramsCompliancePack compliancePack,
+            ObjectProvider<AppLockService> appLockProvider) {
+        return new SpedMedicaidSbsService(
+                accessService, settingsService, compliancePack, appLockProvider.getIfAvailable());
+    }
+
+    @Bean
     SpedPortalService spedPortalService(
             ObjectProvider<PortalAccessService> portalAccessProvider,
             SpedComplianceDocumentService complianceDocumentService,
-            SpedDistrictSettingsService settingsService) {
+            SpedDistrictSettingsService settingsService,
+            SpedGoalProgressService goalProgressService) {
         return new SpedPortalService(
                 portalAccessProvider.getIfAvailable(PortalAccessService::new),
                 complianceDocumentService,
-                settingsService);
+                settingsService,
+                goalProgressService);
     }
 
     @Bean

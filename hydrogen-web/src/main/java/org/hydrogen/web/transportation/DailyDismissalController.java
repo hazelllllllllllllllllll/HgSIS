@@ -24,8 +24,12 @@ import org.hydrogen.domain.transportation.TransportationAccessService.DeskAccess
 import org.hydrogen.web.audit.AccessLogInterceptor;
 import org.hydrogen.web.audit.AuditsStudentAccess;
 import org.hydrogen.web.audit.NonStudentEndpoint;
+import org.hydrogen.web.portals.PortalChromeLoader;
+import org.hydrogen.web.portals.PortalChromeModel;
 import org.hydrogen.web.security.TemplateSecurity;
 import org.hydrogen.web.ui.PrivacyBlurFilter;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -59,16 +63,28 @@ public class DailyDismissalController {
     private final TransportationAccessService access;
     private final DailyDismissalService dismissal;
     private final SchoolDirectory schools;
+    private final PortalChromeLoader portalChromeLoader;
+
+    @Autowired
+    public DailyDismissalController(
+            TenantPoolManager pools,
+            TransportationAccessService access,
+            DailyDismissalService dismissal,
+            SchoolDirectory schools,
+            ObjectProvider<PortalChromeLoader> portalChromeLoaderProvider) {
+        this.pools = Objects.requireNonNull(pools, "pools");
+        this.access = Objects.requireNonNull(access, "access");
+        this.dismissal = Objects.requireNonNull(dismissal, "dismissal");
+        this.schools = Objects.requireNonNull(schools, "schools");
+        this.portalChromeLoader = portalChromeLoaderProvider != null ? portalChromeLoaderProvider.getIfAvailable() : null;
+    }
 
     public DailyDismissalController(
             TenantPoolManager pools,
             TransportationAccessService access,
             DailyDismissalService dismissal,
             SchoolDirectory schools) {
-        this.pools = Objects.requireNonNull(pools, "pools");
-        this.access = Objects.requireNonNull(access, "access");
-        this.dismissal = Objects.requireNonNull(dismissal, "dismissal");
-        this.schools = Objects.requireNonNull(schools, "schools");
+        this(pools, access, dismissal, schools, null);
     }
 
     // ---- 1. Live Daily Dismissal Tablet Board (/dismissal) ---------------------------------------------
@@ -513,6 +529,9 @@ public class DailyDismissalController {
         model.addAttribute("view", view);
         model.addAttribute("notice", notice);
         model.addAttribute("error", error);
+        if (portalChromeLoader != null) {
+            model.addAttribute("portalChrome", portalChromeLoader.load(ds, actor, studentId, PortalChromeModel.TAB_ATTENDANCE));
+        }
         return "transportation/portal_dismissal";
     }
 

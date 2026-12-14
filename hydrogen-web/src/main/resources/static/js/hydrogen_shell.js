@@ -127,6 +127,22 @@
     });
   }
 
+  /* ---- Family Portal child switcher: a click outside it, or Escape, closes it ---- */
+
+  var portalSwitcher = document.querySelector('[data-pt-switcher]');
+  if (portalSwitcher) {
+    document.addEventListener('click', function (event) {
+      if (portalSwitcher.open && !portalSwitcher.contains(event.target)) { portalSwitcher.open = false; }
+    });
+    document.addEventListener('keydown', function (event) {
+      if (event.key === 'Escape' && portalSwitcher.open) {
+        portalSwitcher.open = false;
+        var trigger = portalSwitcher.querySelector('summary');
+        if (trigger) { trigger.focus(); }
+      }
+    });
+  }
+
   /* ---- Phone menu: the bar's menu button opens the module list over the page, and Escape closes it ---- */
 
   var menuButton = document.querySelector('[data-frame-menu-button]');

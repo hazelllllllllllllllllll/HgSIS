@@ -8,6 +8,7 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Objects;
 import javax.sql.DataSource;
+import org.hydrogen.documents.PdfDocumentRenderer;
 import org.hydrogen.domain.portals.PortalAccessService;
 import org.hydrogen.domain.portals.PortalAccessService.AccessDecision;
 import org.hydrogen.domain.portals.PortalAccessService.ViewerRole;
@@ -21,6 +22,7 @@ import org.hydrogen.domain.sped.SpecialProgramsModels.PwnPrintView;
 import org.hydrogen.domain.sped.SpecialProgramsModels.SpedDistrictSettings;
 import org.hydrogen.domain.sped.SpecialProgramsModels.SpedMeeting;
 import org.hydrogen.domain.sped.SpecialProgramsModels.SubmitPortalConsentCommand;
+import org.hydrogen.domain.sped.SpecialProgramsPhase2Models.PublishedProgressReportSummary;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
 /**
@@ -35,15 +37,27 @@ public class SpedPortalService {
     private final PortalAccessService portalAccessService;
     private final SpedComplianceDocumentService complianceDocumentService;
     private final SpedDistrictSettingsService settingsService;
+    private final SpedGoalProgressService goalProgressService;
 
     public SpedPortalService(
             PortalAccessService portalAccessService,
             SpedComplianceDocumentService complianceDocumentService,
             SpedDistrictSettingsService settingsService) {
+        this(portalAccessService, complianceDocumentService, settingsService, null);
+    }
+
+    public SpedPortalService(
+            PortalAccessService portalAccessService,
+            SpedComplianceDocumentService complianceDocumentService,
+            SpedDistrictSettingsService settingsService,
+            SpedGoalProgressService goalProgressService) {
         this.portalAccessService = portalAccessService != null ? portalAccessService : new PortalAccessService();
         this.complianceDocumentService = Objects.requireNonNull(
                 complianceDocumentService, "complianceDocumentService");
         this.settingsService = Objects.requireNonNull(settingsService, "settingsService");
+        this.goalProgressService = goalProgressService != null
+                ? goalProgressService
+                : new SpedGoalProgressService(new SpedAccessService(), new PdfDocumentRenderer(), null);
     }
 
     /**
@@ -175,6 +189,70 @@ public class SpedPortalService {
         Objects.requireNonNull(ds, "ds");
         Objects.requireNonNull(cmd, "cmd");
         return complianceDocumentService.submitPortalConsentSignature(ds, actorUserId, cmd);
+    }
+
+    /**
+     * Lists published, portal-visible periodic IEP/504 Goal Progress Reports for {@code studentId},
+     * enforcing {@link PortalAccessService} custody, {@code no_contact}, and FERPA Age-18 viewing checks.
+     */
+    public List<PublishedProgressReportSummary> listPublishedProgressReports(
+            DataSource ds, long actorUserId, long studentId) {
+        Objects.requireNonNull(ds, "ds");
+        JdbcClient jdbc = JdbcClient.create(ds);
+        authorizePortalViewer(ds, jdbc, actorUserId, studentId);
+        return goalProgressService.listPublishedReportsForStudentInternal(jdbc, studentId);
+    }
+
+    /**
+     * Renders a published IEP/504 Goal Progress Report PDF for an authorized portal viewer (default {@code en})
+     * and records {@code guardian_viewed_at} on first view.
+     */
+    public byte[] downloadPublishedProgressReportPdf(
+            DataSource ds, String districtName, long actorUserId, long studentId, long reportId) {
+        return downloadPublishedProgressReportPdf(ds, districtName, actorUserId, studentId, reportId, "en");
+    }
+
+    /**
+     * Renders a published IEP/504 Goal Progress Report PDF ({@code en} or {@code es}) for an authorized
+     * portal viewer and records {@code guardian_viewed_at} on first view.
+     */
+    public byte[] downloadPublishedProgressReportPdf(
+            DataSource ds,
+            String districtName,
+            long actorUserId,
+            long studentId,
+            long reportId,
+            String languageCode) {
+        Objects.requireNonNull(ds, "ds");
+        JdbcClient jdbc = JdbcClient.create(ds);
+        authorizePortalViewer(ds, jdbc, actorUserId, studentId);
+        return goalProgressService.renderPublishedReportPdfForPortal(
+                ds, districtName, actorUserId, studentId, reportId, true, languageCode);
+    }
+
+    private AccessDecision authorizePortalViewer(
+            DataSource ds, JdbcClient jdbc, long actorUserId, long studentId) {
+        AccessDecision decision = portalAccessService.authorizeStudentAccess(ds, actorUserId, studentId);
+        if (!decision.allowed()) {
+            throw new SpedAccessDeniedException(
+                    "Portal access denied for student " + studentId + " (" + decision.status() + ")");
+        }
+        if (decision.viewerRole() == ViewerRole.GUARDIAN && decision.guardianId() != null) {
+            String rawFlags = jdbc.sql("""
+                            SELECT TOP (1) flags_json
+                            FROM dbo.student_guardians
+                            WHERE student_id = ? AND guardian_id = ? AND ended_at IS NULL
+                            ORDER BY id DESC
+                            """)
+                    .params(studentId, decision.guardianId())
+                    .query(String.class)
+                    .optional()
+                    .orElse(null);
+            if (SpedComplianceDocumentService.containsNoContactFlag(rawFlags)) {
+                throw new SpedAccessDeniedException("Portal access denied due to no_contact restriction");
+            }
+        }
+        return decision;
     }
 
     private static LocalDate localDate(Date d) {
