@@ -1,38 +1,28 @@
 package org.hydrogen.state.mi;
 
 import java.util.Collection;
-import java.util.Comparator;
-import java.util.LinkedHashMap;
-import java.util.Map;
-import java.util.NoSuchElementException;
 import java.util.Optional;
-import java.util.ServiceLoader;
 import java.util.Set;
-import java.util.stream.Collectors;
+import org.hydrogen.spi.LoadedPlugins;
 import org.hydrogen.spi.PackKey;
-import org.hydrogen.spi.SpiVersion;
 import org.hydrogen.spi.StateCompliancePack;
 
 /**
- * Resolves state compliance packs by {@code (stateCode, schoolYearStart)} so several school years of the same state
- * (and several states) are loaded side by side in one JVM. Refuses duplicates and packs built for another SPI version.
+ * Backwards-compatible delegate to {@link org.hydrogen.spi.StateCompliancePackRegistry}.
+ *
+ * <p>New callers should use {@link org.hydrogen.spi.StateCompliancePackRegistry} directly so state-agnostic hosts
+ * do not depend on {@code hydrogen-state-mi}.
  */
 public final class StateCompliancePackRegistry {
 
-    private final Map<PackKey, StateCompliancePack> packs = new LinkedHashMap<>();
+    private final org.hydrogen.spi.StateCompliancePackRegistry delegate;
 
     public StateCompliancePackRegistry(Collection<? extends StateCompliancePack> candidates) {
-        for (StateCompliancePack pack : candidates) {
-            if (pack.spiVersion() != SpiVersion.CURRENT) {
-                throw new IllegalStateException("Pack " + pack.getClass().getName() + " was built for SPI version "
-                        + pack.spiVersion() + " but this host implements version " + SpiVersion.CURRENT);
-            }
-            StateCompliancePack previous = packs.putIfAbsent(pack.key(), pack);
-            if (previous != null) {
-                throw new IllegalStateException("Two packs claim " + pack.key() + ": "
-                        + previous.getClass().getName() + " and " + pack.getClass().getName());
-            }
-        }
+        this.delegate = new org.hydrogen.spi.StateCompliancePackRegistry(candidates);
+    }
+
+    private StateCompliancePackRegistry(org.hydrogen.spi.StateCompliancePackRegistry delegate) {
+        this.delegate = delegate;
     }
 
     /** Every pack registered through {@code META-INF/services/org.hydrogen.spi.StateCompliancePack}. */
@@ -41,26 +31,24 @@ public final class StateCompliancePackRegistry {
     }
 
     public static StateCompliancePackRegistry fromServiceLoader(ClassLoader loader) {
+        return new StateCompliancePackRegistry(org.hydrogen.spi.StateCompliancePackRegistry.fromServiceLoader(loader));
+    }
+
+    public static StateCompliancePackRegistry fromLoadedPlugins(LoadedPlugins plugins) {
         return new StateCompliancePackRegistry(
-                ServiceLoader.load(StateCompliancePack.class, loader).stream().map(ServiceLoader.Provider::get).toList());
+                org.hydrogen.spi.StateCompliancePackRegistry.fromLoadedPlugins(
+                        plugins, StateCompliancePackRegistry.class.getClassLoader()));
     }
 
     public Set<PackKey> keys() {
-        return Set.copyOf(packs.keySet());
+        return delegate.keys();
     }
 
     public Optional<StateCompliancePack> find(String stateCode, int schoolYearStart) {
-        return Optional.ofNullable(packs.get(new PackKey(stateCode, schoolYearStart)));
+        return delegate.find(stateCode, schoolYearStart);
     }
 
     public StateCompliancePack require(String stateCode, int schoolYearStart) {
-        PackKey key = new PackKey(stateCode, schoolYearStart);
-        StateCompliancePack pack = packs.get(key);
-        if (pack == null) {
-            throw new NoSuchElementException("No compliance pack for " + key + "; available: "
-                    + packs.keySet().stream().sorted(Comparator.comparing(PackKey::toString))
-                            .map(PackKey::toString).collect(Collectors.joining(", ")));
-        }
-        return pack;
+        return delegate.require(stateCode, schoolYearStart);
     }
 }

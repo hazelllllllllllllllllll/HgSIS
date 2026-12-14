@@ -243,15 +243,39 @@ public final class OhioGraduationAudit implements GraduationAuditor {
                 new Requirement(AREA_ELECTIVE, "Electives", new BigDecimal("4.50")));
     }
 
+    /** The ORC 3313.603(C) credit table for pre-2022 cohorts or (O) Financial Literacy excusal (5.00 Electives). */
+    private List<Requirement> defaultRequirementsWithoutFinLit() {
+        return List.of(
+                new Requirement(AREA_ELA, "English Language Arts", new BigDecimal("4.00")),
+                new Requirement(AREA_MATH, "Mathematics", new BigDecimal("4.00")),
+                new Requirement(AREA_SCIENCE, "Science", new BigDecimal("3.00")),
+                new Requirement(AREA_SOCIAL_STUDIES, "Social Studies", new BigDecimal("3.00")),
+                new Requirement(AREA_HEALTH, "Health", new BigDecimal("0.50")),
+                new Requirement(AREA_PE, "Physical Education", new BigDecimal("0.50")),
+                new Requirement(AREA_ELECTIVE, "Electives", new BigDecimal("5.00")));
+    }
+
+    private static boolean isFinancialLiteracyExempt(GraduationAuditInput input) {
+        return input.financialLiteracyExcused()
+                || (input.ninthGradeEntryYear() != null && input.ninthGradeEntryYear() < 2022);
+    }
+
     @Override
     public GraduationAudit audit(GraduationAuditInput input) {
-        validate(input);
+        boolean finLitExempt = isFinancialLiteracyExempt(input);
+        validate(input, finLitExempt);
         // Negligible values (< 0.0001, e.g. 1E-50000000) become zero before any rounding or subtraction can expand them.
-        List<Requirement> requirements = input.requirements().isEmpty()
-                ? defaultRequirements()
-                : withStatutoryFinancialLiteracy(input.requirements().stream()
-                        .map(r -> new Requirement(r.area(), r.label(), bounded(r.requiredCredits())))
-                        .toList());
+        List<Requirement> requirements;
+        if (input.requirements().isEmpty()) {
+            requirements = finLitExempt ? defaultRequirementsWithoutFinLit() : defaultRequirements();
+        } else {
+            List<Requirement> boundedReqs = input.requirements().stream()
+                    .map(r -> new Requirement(r.area(), r.label(), bounded(r.requiredCredits())))
+                    .toList();
+            requirements = finLitExempt
+                    ? shiftExemptFinancialLiteracyToElectives(boundedReqs)
+                    : withStatutoryFinancialLiteracy(boundedReqs);
+        }
         Map<String, CurriculumOverride> overrides = new HashMap<>();
         for (CurriculumOverride override : input.overrides()) {
             overrides.put(override.area(), new CurriculumOverride(override.area(), bounded(override.requiredCredits())));
@@ -330,8 +354,35 @@ public final class OhioGraduationAudit implements GraduationAuditor {
 
     // ---- validation ------------------------------------------------------------------------------------------
 
+    private static List<Requirement> shiftExemptFinancialLiteracyToElectives(List<Requirement> reqs) {
+        BigDecimal finLitCredits = ZERO;
+        List<Requirement> out = new ArrayList<>(reqs.size());
+        for (Requirement r : reqs) {
+            if (AREA_FINANCIAL_LITERACY.equals(r.area())) {
+                finLitCredits = finLitCredits.add(r.requiredCredits());
+            } else {
+                out.add(r);
+            }
+        }
+        if (finLitCredits.signum() > 0) {
+            boolean shifted = false;
+            for (int i = 0; i < out.size(); i++) {
+                Requirement r = out.get(i);
+                if (AREA_ELECTIVE.equals(r.area())) {
+                    out.set(i, new Requirement(r.area(), r.label(), r.requiredCredits().add(finLitCredits)));
+                    shifted = true;
+                    break;
+                }
+            }
+            if (!shifted) {
+                out.add(new Requirement(AREA_ELECTIVE, "Electives", finLitCredits));
+            }
+        }
+        return List.copyOf(out);
+    }
+
     /** Refuses hostile or meaningless input before any arithmetic, naming where it is but never echoing the value. */
-    private static void validate(GraduationAuditInput input) {
+    private static void validate(GraduationAuditInput input, boolean finLitExempt) {
         Set<String> requirementAreas = new HashSet<>();
         for (Requirement r : input.requirements()) {
             if (r.area() == null || r.area().isBlank()) {
@@ -345,7 +396,7 @@ public final class OhioGraduationAudit implements GraduationAuditor {
                 throw new IllegalArgumentException(REFUSED + ": requirement area " + r.area() + " has no requiredCredits");
             }
             checkCredit(r.requiredCredits(), "requirement area " + r.area());
-            if (AREA_FINANCIAL_LITERACY.equals(r.area()) && r.requiredCredits().compareTo(HALF) < 0) {
+            if (!finLitExempt && AREA_FINANCIAL_LITERACY.equals(r.area()) && r.requiredCredits().compareTo(HALF) < 0) {
                 throw new IllegalArgumentException(REFUSED
                         + ": financial_literacy cannot be reduced below 0.50 (ORC 3313.603(C)(9)(a))");
             }
@@ -362,7 +413,7 @@ public final class OhioGraduationAudit implements GraduationAuditor {
                 throw new IllegalArgumentException(REFUSED + ": override area " + o.area() + " has no requiredCredits");
             }
             checkCredit(o.requiredCredits(), "override area " + o.area());
-            if (AREA_FINANCIAL_LITERACY.equals(o.area()) && o.requiredCredits().compareTo(HALF) < 0) {
+            if (!finLitExempt && AREA_FINANCIAL_LITERACY.equals(o.area()) && o.requiredCredits().compareTo(HALF) < 0) {
                 throw new IllegalArgumentException(REFUSED
                         + ": financial_literacy cannot be reduced below 0.50 (ORC 3313.603(C)(9)(a))");
             }
