@@ -301,6 +301,72 @@ class CountySnapshotIngestServiceTest {
         assertSmallCellRejected(missingComplementary);
     }
 
+    @Test
+    void rejectsUnsuppressedSubgroupRowWithSmallComplementOmittingSuppressedSiblings() {
+        String smallComplementSubgroup = """
+                {
+                  "schemaVersion": "1.0",
+                  "districtSlug": "plymouth-canton",
+                  "schoolYear": "2026-27",
+                  "snapshotDate": "2026-12-12",
+                  "totalEnrollment": 100,
+                  "totalEnrollmentSuppressed": false,
+                  "suppressionThreshold": 10,
+                  "subgroupMetrics": [
+                    {"metricKey": "support_plan_distribution", "subgroupKey": "general_ed", "periodDate": "2026-12-12", "numerator": 95, "denominator": 100, "suppressed": false}
+                  ],
+                  "generatedAt": "2026-12-13T14:55:00Z"
+                }
+                """;
+        assertSmallCellRejected(smallComplementSubgroup);
+
+        // Complement == threshold (90/100 -> complement 10) and 100% (100/100 -> complement 0) remain valid
+        String thresholdComplement = smallComplementSubgroup.replace("\"numerator\": 95", "\"numerator\": 90");
+        assertThat(service.ingest("plymouth-canton", thresholdComplement.getBytes(StandardCharsets.UTF_8))
+                        .status())
+                .isEqualTo("accepted");
+
+        String fullComplementZero = smallComplementSubgroup.replace("\"numerator\": 95", "\"numerator\": 100");
+        assertThat(service.ingest("plymouth-canton", fullComplementZero.getBytes(StandardCharsets.UTF_8))
+                        .status())
+                .isEqualTo("accepted");
+    }
+
+    @Test
+    void rejectsChronicAbsentCountWhenTotalEnrollmentIsNullAndKeepsZeroOnZeroValid() {
+        String nullEnrollmentWithChronicCount = """
+                {
+                  "schemaVersion": "1.0",
+                  "districtSlug": "plymouth-canton",
+                  "schoolYear": "2026-27",
+                  "snapshotDate": "2026-12-12",
+                  "totalEnrollment": null,
+                  "totalEnrollmentSuppressed": false,
+                  "chronicAbsentCount": 15,
+                  "chronicAbsentSuppressed": false,
+                  "suppressionThreshold": 10,
+                  "subgroupMetrics": [],
+                  "generatedAt": "2026-12-13T14:55:00Z"
+                }
+                """;
+        assertSmallCellRejected(nullEnrollmentWithChronicCount);
+
+        String nullEnrollmentWithZeroChronic =
+                nullEnrollmentWithChronicCount.replace("\"chronicAbsentCount\": 15", "\"chronicAbsentCount\": 0");
+        assertSmallCellRejected(nullEnrollmentWithZeroChronic);
+
+        String zeroEnrollmentWithPositiveChronic =
+                nullEnrollmentWithChronicCount.replace("\"totalEnrollment\": null", "\"totalEnrollment\": 0");
+        assertSmallCellRejected(zeroEnrollmentWithPositiveChronic);
+
+        String zeroEnrollmentWithZeroChronic = nullEnrollmentWithChronicCount
+                .replace("\"totalEnrollment\": null", "\"totalEnrollment\": 0")
+                .replace("\"chronicAbsentCount\": 15", "\"chronicAbsentCount\": 0");
+        CountySnapshotIngestReceipt receipt =
+                service.ingest("plymouth-canton", zeroEnrollmentWithZeroChronic.getBytes(StandardCharsets.UTF_8));
+        assertThat(receipt.status()).isEqualTo("accepted");
+    }
+
     private void assertSmallCellRejected(String json) {
         assertThatThrownBy(() -> service.ingest("plymouth-canton", json.getBytes(StandardCharsets.UTF_8)))
                 .isInstanceOf(CountyIngestValidationException.class)

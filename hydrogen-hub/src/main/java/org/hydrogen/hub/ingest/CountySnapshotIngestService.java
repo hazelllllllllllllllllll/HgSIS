@@ -163,7 +163,7 @@ public class CountySnapshotIngestService {
             if (slugNode == null || !slugNode.isString()) {
                 return Optional.empty();
             }
-            String slug = slugNode.asString().trim();
+            String slug = slugNode.asString();
             return slug.isEmpty() ? Optional.empty() : Optional.of(slug);
         } catch (JacksonException e) {
             return Optional.empty();
@@ -376,7 +376,7 @@ public class CountySnapshotIngestService {
             }
         }
 
-        // 4. Chronic absence primary, numerator <= denominator, and complement protection.
+        // 4. Chronic absence primary, non-null denominator, numerator <= denominator, and complement protection.
         Integer chronicCount = payload.chronicAbsentCount();
         if (chronicCount != null) {
             if (chronicCount < 0) {
@@ -388,22 +388,25 @@ public class CountySnapshotIngestService {
                         "small_cell_violation",
                         "Unsuppressed small cell in chronicAbsentCount (< " + threshold + ")");
             }
-            if (payload.isTotalEnrollmentSuppressed()) {
+            if (payload.isTotalEnrollmentSuppressed() || enrollment == null) {
                 throw new CountyIngestValidationException(
                         "small_cell_violation",
-                        "chronicAbsentCount cannot be reported when totalEnrollment is suppressed");
+                        "chronicAbsentCount cannot be reported when totalEnrollment is null or suppressed");
             }
-            if (enrollment != null) {
-                if (chronicCount > enrollment) {
-                    throw new CountyIngestValidationException(
-                            "small_cell_violation", "chronicAbsentCount must not exceed totalEnrollment");
-                }
-                int complement = enrollment - chronicCount;
-                if (enrollment > 0 && complement > 0 && complement < threshold) {
-                    throw new CountyIngestValidationException(
-                            "small_cell_violation",
-                            "chronicAbsentCount reveals a small complement (< " + threshold + ")");
-                }
+            if (chronicCount > 0 && enrollment < threshold) {
+                throw new CountyIngestValidationException(
+                        "small_cell_violation",
+                        "chronicAbsentCount cannot be reported when totalEnrollment < " + threshold);
+            }
+            if (chronicCount > enrollment) {
+                throw new CountyIngestValidationException(
+                        "small_cell_violation", "chronicAbsentCount must not exceed totalEnrollment");
+            }
+            int complement = enrollment - chronicCount;
+            if (enrollment > 0 && complement > 0 && complement < threshold) {
+                throw new CountyIngestValidationException(
+                        "small_cell_violation",
+                        "chronicAbsentCount reveals a small complement (< " + threshold + ")");
             }
         }
         Integer chronicRateBps = payload.chronicAbsentRateBps();
@@ -519,6 +522,12 @@ public class CountySnapshotIngestService {
                     throw new CountyIngestValidationException(
                             "small_cell_violation",
                             "Unsuppressed small cell in subgroup denominator (< " + threshold + ")");
+                }
+                int complement = den - num;
+                if (complement > 0 && complement < threshold) {
+                    throw new CountyIngestValidationException(
+                            "small_cell_violation",
+                            "Subgroup metric reveals a small complement (< " + threshold + ")");
                 }
             }
 

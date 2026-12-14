@@ -5,6 +5,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.Objects;
+import java.util.regex.Pattern;
 import org.hydrogen.core.role.ConditionalOnHydrogenRole;
 import org.hydrogen.core.role.HydrogenRole;
 import org.hydrogen.hub.ingest.CountyIngestAuthException;
@@ -40,6 +41,8 @@ public class CountySnapshotIngestController {
 
     private static final Logger log = LoggerFactory.getLogger(CountySnapshotIngestController.class);
     private static final String CACHE_CONTROL_NO_STORE = "no-store";
+    private static final int MAX_SLUG_LENGTH = 63;
+    private static final Pattern SLUG_PATTERN = Pattern.compile("^[a-z0-9]([a-z0-9-]*[a-z0-9])?$");
 
     private final CountyIngestSignatureVerifier signatureVerifier;
     private final CountySnapshotIngestService ingestService;
@@ -88,12 +91,13 @@ public class CountySnapshotIngestController {
             return unauthorizedResponse();
         }
 
-        // 3. Resolve district slug from X-Hydrogen-District header (or top-level JSON string fallback).
-        String districtSlug = (districtHeader != null && !districtHeader.isBlank())
-                ? districtHeader.trim()
+        // 3. Resolve district slug from X-Hydrogen-District header (or top-level JSON string fallback)
+        //    and validate format strictly BEFORE signature verification or logging untrusted input.
+        String districtSlug = (districtHeader != null)
+                ? trimHttpWhitespace(districtHeader)
                 : ingestService.peekDistrictSlug(rawBody).orElse(null);
-        if (districtSlug == null || districtSlug.isBlank()) {
-            log.warn("Rejected snapshot ingest: unable to resolve districtSlug");
+        if (!isValidDistrictSlug(districtSlug)) {
+            log.warn("Rejected snapshot ingest: missing or malformed districtSlug");
             return unauthorizedResponse();
         }
 
@@ -120,6 +124,25 @@ public class CountySnapshotIngestController {
             log.warn("Rejected snapshot payload for district {}: {} - {}", districtSlug, e.code(), e.getMessage());
             return errorResponse(HttpStatus.BAD_REQUEST, e.code(), e.getMessage());
         }
+    }
+
+    private static boolean isValidDistrictSlug(String districtSlug) {
+        return districtSlug != null
+                && !districtSlug.isEmpty()
+                && districtSlug.length() <= MAX_SLUG_LENGTH
+                && SLUG_PATTERN.matcher(districtSlug).matches();
+    }
+
+    private static String trimHttpWhitespace(String value) {
+        int start = 0;
+        int end = value.length();
+        while (start < end && (value.charAt(start) == ' ' || value.charAt(start) == '\t')) {
+            start++;
+        }
+        while (end > start && (value.charAt(end - 1) == ' ' || value.charAt(end - 1) == '\t')) {
+            end--;
+        }
+        return value.substring(start, end);
     }
 
     private static byte[] readBoundedBody(InputStream inputStream, int maxBytes) throws IOException {

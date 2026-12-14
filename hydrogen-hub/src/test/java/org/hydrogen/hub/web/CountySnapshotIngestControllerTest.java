@@ -7,14 +7,20 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import jakarta.servlet.ServletInputStream;
+import java.io.ByteArrayInputStream;
+import java.io.FilterInputStream;
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import org.hydrogen.hub.config.CountyHubConfiguration;
 import org.hydrogen.hub.ingest.CountyIngestAuthException;
@@ -28,14 +34,20 @@ import org.hydrogen.hub.repository.CountyIngestRepository;
 import org.hydrogen.hub.repository.CountyMetricsRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
+import org.springframework.mock.web.DelegatingServletInputStream;
+import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.test.web.servlet.MockMvc;
 
 /**
@@ -53,6 +65,7 @@ import org.springframework.test.web.servlet.MockMvc;
             "hydrogen.hub.ingest.secrets.inactive-district=" + CountySnapshotIngestControllerTest.INACTIVE_SECRET
         })
 @AutoConfigureMockMvc
+@ExtendWith(OutputCaptureExtension.class)
 class CountySnapshotIngestControllerTest {
 
     static final String PLYMOUTH_SECRET = "whsec_plymouth_canton_test_secret_0123456789abcdef";
@@ -283,6 +296,217 @@ class CountySnapshotIngestControllerTest {
                 .andExpect(status().isContentTooLarge())
                 .andExpect(header().string("Cache-Control", "no-store"))
                 .andExpect(jsonPath("$.error").value("payload_too_large"));
+    }
+
+    @Test
+    void chunkedStreamingOversizedBodyWithUnknownContentLengthReturns413() throws Exception {
+        byte[] oversized = new byte[300 * 1024];
+        java.util.Arrays.fill(oversized, (byte) ' ');
+        long ts = FIXED_NOW.getEpochSecond();
+        String sig = CountyIngestSignatureVerifier.sign(PLYMOUTH_SECRET, ts, oversized);
+        AtomicInteger bytesRead = new AtomicInteger();
+
+        mockMvc.perform(post("/api/ingest/snapshots")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .header(HttpHeaders.TRANSFER_ENCODING, "chunked")
+                        .header(CountyIngestSignatureVerifier.HEADER_DISTRICT, "plymouth-canton")
+                        .header(CountyIngestSignatureVerifier.HEADER_TIMESTAMP, Long.toString(ts))
+                        .header(CountyIngestSignatureVerifier.HEADER_SIGNATURE, sig)
+                        .with(request -> streamingUnknownLengthRequest(request, oversized, bytesRead)))
+                .andExpect(status().isContentTooLarge())
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.error").value("payload_too_large"));
+
+        // Proves Content-Length was -1 and readBoundedBody streamed past 256 KB then halted early with null
+        assertThat(bytesRead.get()).isGreaterThan(256 * 1024).isLessThan(oversized.length);
+        assertThat(repository.snapshots).isEmpty();
+    }
+
+    @Test
+    void mismatchedDistrictHeaderAndBodySlugReturns401() throws Exception {
+        String bodyForOtherDistrict = validPayloadJson().replace("\"plymouth-canton\"", "\"cedar-creek-academy\"");
+        long ts = FIXED_NOW.getEpochSecond();
+        String sig = CountyIngestSignatureVerifier.sign(
+                PLYMOUTH_SECRET, ts, bodyForOtherDistrict.getBytes(StandardCharsets.UTF_8));
+
+        mockMvc.perform(post("/api/ingest/snapshots")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .header(CountyIngestSignatureVerifier.HEADER_DISTRICT, "plymouth-canton")
+                        .header(CountyIngestSignatureVerifier.HEADER_TIMESTAMP, Long.toString(ts))
+                        .header(CountyIngestSignatureVerifier.HEADER_SIGNATURE, sig)
+                        .content(bodyForOtherDistrict))
+                .andExpect(status().isUnauthorized())
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.error").value("unauthorized"));
+
+        assertThat(repository.snapshots).isEmpty();
+    }
+
+    @Test
+    void newlineInjectedAndInvalidDistrictSlugsReturn401WithoutLoggingUntrustedValue(CapturedOutput output)
+            throws Exception {
+        String body = validPayloadJson();
+        long ts = FIXED_NOW.getEpochSecond();
+        String sig = CountyIngestSignatureVerifier.sign(PLYMOUTH_SECRET, ts, body.getBytes(StandardCharsets.UTF_8));
+
+        for (String badHeaderSlug : List.of(
+                "plymouth-canton\nFORGED_HEADER_LOG_ENTRY",
+                "plymouth-canton\r\nFORGED_CRLF_LOG_ENTRY",
+                "plymouth-canton\n",
+                "\n",
+                "Plymouth-Canton",
+                "-plymouth-canton",
+                "plymouth-canton-",
+                "plymouth_canton",
+                "a".repeat(64))) {
+            mockMvc.perform(post("/api/ingest/snapshots")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .header(CountyIngestSignatureVerifier.HEADER_DISTRICT, badHeaderSlug)
+                            .header(CountyIngestSignatureVerifier.HEADER_TIMESTAMP, Long.toString(ts))
+                            .header(CountyIngestSignatureVerifier.HEADER_SIGNATURE, sig)
+                            .content(body))
+                    .andExpect(status().isUnauthorized())
+                    .andExpect(header().string("Cache-Control", "no-store"))
+                    .andExpect(jsonPath("$.error").value("unauthorized"));
+        }
+
+        // Also test fallback JSON districtSlug with newline injection when X-Hydrogen-District is omitted
+        String jsonInjectedBody =
+                body.replace("\"districtSlug\": \"plymouth-canton\"", "\"districtSlug\": \"plymouth-canton\\nFORGED_JSON_LOG_ENTRY\"");
+        String jsonInjectedSig = CountyIngestSignatureVerifier.sign(
+                PLYMOUTH_SECRET, ts, jsonInjectedBody.getBytes(StandardCharsets.UTF_8));
+
+        mockMvc.perform(post("/api/ingest/snapshots")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .header(CountyIngestSignatureVerifier.HEADER_TIMESTAMP, Long.toString(ts))
+                        .header(CountyIngestSignatureVerifier.HEADER_SIGNATURE, jsonInjectedSig)
+                        .content(jsonInjectedBody))
+                .andExpect(status().isUnauthorized())
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.error").value("unauthorized"));
+
+        assertThat(output.getAll())
+                .doesNotContain(
+                        "FORGED_HEADER_LOG_ENTRY",
+                        "FORGED_CRLF_LOG_ENTRY",
+                        "FORGED_JSON_LOG_ENTRY",
+                        "Plymouth-Canton",
+                        "plymouth_canton",
+                        "UNKNOWN_OR_UNCONFIGURED_DISTRICT");
+        assertThat(repository.snapshots).isEmpty();
+    }
+
+    @Test
+    void unsuppressedSubgroupComplementAndNullEnrollmentChronicCountReturn400() throws Exception {
+        String smallSubgroupComplementBody = """
+                {
+                  "schemaVersion": "1.0",
+                  "districtSlug": "plymouth-canton",
+                  "schoolYear": "2026-27",
+                  "snapshotDate": "2026-12-12",
+                  "totalEnrollment": 100,
+                  "totalEnrollmentSuppressed": false,
+                  "suppressionThreshold": 10,
+                  "subgroupMetrics": [
+                    {"metricKey": "support_plan_distribution", "subgroupKey": "general_ed", "periodDate": "2026-12-12", "numerator": 95, "denominator": 100, "suppressed": false}
+                  ],
+                  "generatedAt": "2026-12-13T14:55:00Z"
+                }
+                """;
+        long ts = FIXED_NOW.getEpochSecond();
+        String sig1 = CountyIngestSignatureVerifier.sign(
+                PLYMOUTH_SECRET, ts, smallSubgroupComplementBody.getBytes(StandardCharsets.UTF_8));
+
+        mockMvc.perform(post("/api/ingest/snapshots")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .header(CountyIngestSignatureVerifier.HEADER_DISTRICT, "plymouth-canton")
+                        .header(CountyIngestSignatureVerifier.HEADER_TIMESTAMP, Long.toString(ts))
+                        .header(CountyIngestSignatureVerifier.HEADER_SIGNATURE, sig1)
+                        .content(smallSubgroupComplementBody))
+                .andExpect(status().isBadRequest())
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.error").value("small_cell_violation"));
+
+        String nullEnrollmentChronicBody = """
+                {
+                  "schemaVersion": "1.0",
+                  "districtSlug": "plymouth-canton",
+                  "schoolYear": "2026-27",
+                  "snapshotDate": "2026-12-12",
+                  "totalEnrollment": null,
+                  "totalEnrollmentSuppressed": false,
+                  "chronicAbsentCount": 15,
+                  "chronicAbsentSuppressed": false,
+                  "suppressionThreshold": 10,
+                  "subgroupMetrics": [],
+                  "generatedAt": "2026-12-13T14:55:00Z"
+                }
+                """;
+        String sig2 = CountyIngestSignatureVerifier.sign(
+                PLYMOUTH_SECRET, ts, nullEnrollmentChronicBody.getBytes(StandardCharsets.UTF_8));
+
+        mockMvc.perform(post("/api/ingest/snapshots")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .header(CountyIngestSignatureVerifier.HEADER_DISTRICT, "plymouth-canton")
+                        .header(CountyIngestSignatureVerifier.HEADER_TIMESTAMP, Long.toString(ts))
+                        .header(CountyIngestSignatureVerifier.HEADER_SIGNATURE, sig2)
+                        .content(nullEnrollmentChronicBody))
+                .andExpect(status().isBadRequest())
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.error").value("small_cell_violation"));
+
+        assertThat(repository.snapshots).isEmpty();
+    }
+
+    private static MockHttpServletRequest streamingUnknownLengthRequest(
+            MockHttpServletRequest original, byte[] payload, AtomicInteger bytesRead) {
+        ServletInputStream stream = new DelegatingServletInputStream(
+                new FilterInputStream(new ByteArrayInputStream(payload)) {
+                    @Override
+                    public int read() throws IOException {
+                        int b = super.read();
+                        if (b != -1) {
+                            bytesRead.incrementAndGet();
+                        }
+                        return b;
+                    }
+
+                    @Override
+                    public int read(byte[] b, int off, int len) throws IOException {
+                        int n = super.read(b, off, len);
+                        if (n > 0) {
+                            bytesRead.addAndGet(n);
+                        }
+                        return n;
+                    }
+                });
+        MockHttpServletRequest streaming = new MockHttpServletRequest(
+                original.getServletContext(), original.getMethod(), original.getRequestURI()) {
+            @Override
+            public int getContentLength() {
+                return -1;
+            }
+
+            @Override
+            public long getContentLengthLong() {
+                return -1L;
+            }
+
+            @Override
+            public ServletInputStream getInputStream() {
+                return stream;
+            }
+        };
+        streaming.setServletPath(original.getServletPath());
+        streaming.setPathInfo(original.getPathInfo());
+        streaming.setContentType(original.getContentType());
+        streaming.setCharacterEncoding(original.getCharacterEncoding());
+        for (String headerName : Collections.list(original.getHeaderNames())) {
+            for (String value : Collections.list(original.getHeaders(headerName))) {
+                streaming.addHeader(headerName, value);
+            }
+        }
+        return streaming;
     }
 
     private static String validPayloadJson() {
