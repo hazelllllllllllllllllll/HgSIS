@@ -5,6 +5,7 @@
     String href = switch (module) {
         case "Home" -> "/home";
         case "Students" -> "/students";
+        case "Pre-Enrollment" -> "/pre-enrollment";
         case "Attendance" -> "/attendance/clerk";
         case "Gradebook" -> "/gradebook";
         case "Scheduling" -> "/scheduling";

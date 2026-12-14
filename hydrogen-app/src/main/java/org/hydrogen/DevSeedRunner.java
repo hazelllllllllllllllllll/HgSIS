@@ -766,6 +766,7 @@ final class DevSeedRunner implements AutoCloseable {
                     "Report cards for the first semester go home next week. Please check your student's schedule "
                             + "in the family portal.");
             seedDemoDisciplineIncident(db, "Alder Ridge High School", "A-1001", "schooladmin.a@a.test");
+            seedDemoPreEnrollmentPacket(db, "Alder Ridge High School", "registrar.a@a.test");
         } else if ("district-b".equals(district.slug())) {
             seedAssignmentCategory(db, "SCI7", "01", "Labs", "100.000", 10);
             seedAssignment(db, "SCI7", "01", "Labs", "Lab 1: Cell structure", "20.00",
@@ -834,6 +835,69 @@ final class DevSeedRunner implements AutoCloseable {
                         """)
                 .params(LocalDate.of(2026, 9, 18), sisId, adminEmail)
                 .update();
+    }
+
+    private static void seedDemoPreEnrollmentPacket(JdbcClient db, String schoolName, String registrarEmail) {
+        db.sql("""
+                        IF NOT EXISTS (SELECT 1 FROM dbo.pre_enrollment_packets WHERE packet_number = N'REG-2026-DEMO01')
+                            INSERT INTO dbo.pre_enrollment_packets
+                                (packet_number, school_id, school_year_id, status,
+                                 student_first_name, student_last_name, birth_date, grade_level,
+                                 home_language, prior_school_name, street_line_1, city, state_code, postal_code,
+                                 requested_entry_date, entry_code, submitted_at, created_by_user_id)
+                            SELECT N'REG-2026-DEMO01', s.id, sy.id, N'submitted',
+                                   N'Elena', N'Morales', ?, N'09',
+                                   N'Spanish', N'Oakview Middle School', N'412 Maple Street', N'Plymouth', N'MI', N'48170',
+                                   ?, N'E1', SYSUTCDATETIME(), u.id
+                            FROM dbo.schools s
+                            CROSS JOIN dbo.school_years sy
+                            JOIN dbo.users u ON u.email = ?
+                            WHERE s.name = ? AND sy.is_current = 1
+                        """)
+                .params(LocalDate.of(2012, 4, 15), LocalDate.of(2026, 9, 25), registrarEmail, schoolName)
+                .update();
+        db.sql("""
+                        IF NOT EXISTS (
+                            SELECT 1 FROM dbo.pre_enrollment_guardians g
+                            JOIN dbo.pre_enrollment_packets p ON p.id = g.packet_id
+                            WHERE p.packet_number = N'REG-2026-DEMO01'
+                        )
+                            INSERT INTO dbo.pre_enrollment_guardians
+                                (packet_id, first_name, last_name, relationship, email, phone_mobile,
+                                 preferred_language, interpreter_needed, educational_rights, lives_with, emergency_priority)
+                            SELECT p.id, N'Sofia', N'Morales', N'Mother', N'sofia.morales@family.test',
+                                   N'734-555-0194', N'Spanish', 1, 1, 1, 1
+                            FROM dbo.pre_enrollment_packets p
+                            WHERE p.packet_number = N'REG-2026-DEMO01'
+                        """)
+                .update();
+        String[][] demoChecklist = {
+            {"residency_proof", "verified"},
+            {"birth_certificate", "verified"},
+            {"immunization_mcir", "received"},
+            {"home_language_survey", "verified"},
+            {"emergency_contacts", "verified"},
+            {"prior_school_records", "missing"}
+        };
+        for (String[] row : demoChecklist) {
+            db.sql("""
+                            IF NOT EXISTS (
+                                SELECT 1 FROM dbo.pre_enrollment_checklist_items ci
+                                JOIN dbo.pre_enrollment_packets p ON p.id = ci.packet_id
+                                WHERE p.packet_number = N'REG-2026-DEMO01' AND ci.item_key = ?
+                            )
+                                INSERT INTO dbo.pre_enrollment_checklist_items
+                                    (packet_id, item_key, status, verified_by_user_id, verified_at)
+                                SELECT p.id, ?, ?,
+                                       CASE WHEN ? = N'verified' THEN u.id ELSE NULL END,
+                                       CASE WHEN ? = N'verified' THEN SYSUTCDATETIME() ELSE NULL END
+                                FROM dbo.pre_enrollment_packets p
+                                JOIN dbo.users u ON u.email = ?
+                                WHERE p.packet_number = N'REG-2026-DEMO01'
+                            """)
+                    .params(row[0], row[0], row[1], row[1], row[1], registrarEmail)
+                    .update();
+        }
     }
 
     private static void seedGradingPeriod(JdbcClient db, String code, String name, LocalDate startsOn, LocalDate endsOn) {

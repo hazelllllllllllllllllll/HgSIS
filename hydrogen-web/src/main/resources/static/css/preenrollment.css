@@ -1,0 +1,169 @@
+/* Flat l24-ui styling for Pre-Enrollment & Online Registration (zero gradients, zero radius, zero shadows). */
+.pe-kpi-row {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 12px;
+    margin-bottom: 16px;
+}
+
+.pe-kpi {
+    border: 1px solid var(--border, #d1d5db);
+    border-left: 3px solid var(--accent, #0078d4);
+    background: var(--surface, #ffffff);
+    padding: 10px 12px;
+}
+
+.pe-kpi--warn {
+    border-left-color: #b45309;
+}
+
+.pe-kpi--ok {
+    border-left-color: #15803d;
+}
+
+.pe-kpi__label {
+    font-size: 12px;
+    color: var(--muted, #52525b);
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+}
+
+.pe-kpi__value {
+    font-size: 22px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    margin-top: 2px;
+}
+
+.pe-badge {
+    display: inline-block;
+    padding: 2px 7px;
+    font-size: 12px;
+    font-weight: 600;
+    border: 1px solid #d1d5db;
+    background: #f3f4f6;
+    color: #1f2937;
+    white-space: nowrap;
+}
+
+.pe-badge--submitted { background: #eff6ff; border-color: #93c5fd; color: #1d4ed8; }
+.pe-badge--info_requested { background: #fffbeb; border-color: #fcd34d; color: #92400e; }
+.pe-badge--enrolled { background: #ecfdf5; border-color: #86efac; color: #166534; }
+.pe-badge--denied { background: #fef2f2; border-color: #fca5a5; color: #991b1b; }
+.pe-badge--verified { background: #ecfdf5; border-color: #86efac; color: #166534; }
+.pe-badge--received { background: #eff6ff; border-color: #93c5fd; color: #1d4ed8; }
+.pe-badge--waived { background: #f3f4f6; border-color: #cbd5e1; color: #334155; }
+.pe-badge--missing { background: #fef2f2; border-color: #fca5a5; color: #991b1b; }
+
+.pe-banner {
+    border: 1px solid #d1d5db;
+    border-left: 4px solid #0078d4;
+    background: #f8fafc;
+    padding: 12px 14px;
+    margin-bottom: 16px;
+}
+
+.pe-banner--warn {
+    border-color: #f59e0b;
+    border-left-color: #b45309;
+    background: #fffbeb;
+}
+
+.pe-banner--danger {
+    border-color: #f87171;
+    border-left-color: #b91c1c;
+    background: #fef2f2;
+}
+
+.pe-banner--ok {
+    border-color: #86efac;
+    border-left-color: #15803d;
+    background: #ecfdf5;
+}
+
+.pe-grid-2 {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+    margin-bottom: 16px;
+}
+
+.pe-form-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+}
+
+.pe-field {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.pe-field--full {
+    grid-column: 1 / -1;
+}
+
+.pe-field label {
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.pe-field input[type="text"],
+.pe-field input[type="date"],
+.pe-field input[type="email"],
+.pe-field input[type="number"],
+.pe-field select,
+.pe-field textarea {
+    padding: 7px 9px;
+    border: 1px solid #9ca3af;
+    background: #ffffff;
+    font-size: 14px;
+    min-height: 36px;
+}
+
+.pe-inline-form {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    align-items: center;
+}
+
+.pe-inline-form input[type="text"],
+.pe-inline-form select {
+    padding: 4px 7px;
+    border: 1px solid #9ca3af;
+    font-size: 13px;
+    min-height: 32px;
+}
+
+.pe-dl {
+    display: grid;
+    grid-template-columns: 160px minmax(0, 1fr);
+    gap: 6px 12px;
+    margin: 0;
+}
+
+.pe-dl dt {
+    color: var(--muted, #52525b);
+    font-size: 13px;
+}
+
+.pe-dl dd {
+    margin: 0;
+    font-size: 14px;
+}
+
+.pe-actions-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+    margin-top: 12px;
+}
+
+@media (max-width: 780px) {
+    .pe-kpi-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .pe-grid-2, .pe-form-grid { grid-template-columns: 1fr; }
+    .pe-dl { grid-template-columns: 1fr; }
+}
