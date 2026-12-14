@@ -162,14 +162,18 @@
             </div>
             <p class="hint">Many districts only: the database for jobs, sessions and live events.</p>
             <div class="field">
+                <label for="integratedSecurity">Authentication</label>
+                <span><input id="integratedSecurity" name="integratedSecurity" type="checkbox" value="true" checked="${page.form().integratedSecurity()}"> Use integrated security (service account / gMSA)</span>
+            </div>
+            <div class="field">
                 <label for="username">SQL Server login</label>
-                <input id="username" name="username" type="text" value="${page.form().username()}" required spellcheck="false">
+                <input id="username" name="username" type="text" value="${page.form().username()}" spellcheck="false">
             </div>
             <div class="field">
                 <label for="password">Password</label>
-                <input id="password" name="password" type="password" required autocomplete="off">
+                <input id="password" name="password" type="password" autocomplete="off">
             </div>
-            <p class="hint">Use a login that may create tables and change database settings. It is used once, here, and is not stored.</p>
+            <p class="hint">Leave login and password blank when using integrated security. Otherwise use a login that may create tables and change database settings; it is used once, here, and is not stored.</p>
             <div class="field">
                 <label for="trustServerCertificate">Server certificate</label>
                 <span><input id="trustServerCertificate" name="trustServerCertificate" type="checkbox" value="true" checked="${page.form().trustServerCertificate()}"> Trust it even if it is self-issued</span>

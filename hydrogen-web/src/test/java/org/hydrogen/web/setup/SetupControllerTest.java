@@ -2,6 +2,7 @@ package org.hydrogen.web.setup;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import java.net.URI;
 import java.net.URLEncoder;
@@ -334,6 +335,32 @@ class SetupControllerTest {
                 .isInstanceOf(IllegalArgumentException.class);
         assertThat(new SetupDatabase.Target("h", 1433, "db", "u", "p", false).jdbcUrl())
                 .isEqualTo("jdbc:sqlserver://h:1433;databaseName=db;encrypt=true;trustServerCertificate=false;loginTimeout=10");
+        SetupDatabase.Target integrated = new SetupDatabase.Target("h", 1433, "db", "", "", true, true);
+        assertThat(integrated.jdbcUrl())
+                .isEqualTo("jdbc:sqlserver://h:1433;databaseName=db;encrypt=true;trustServerCertificate=true;integratedSecurity=true;loginTimeout=10");
+        assertThat(integrated.username()).isNull();
+        assertThat(integrated.password()).isNull();
+        assertThat(integrated.toString()).contains("auth=integrated");
+    }
+
+    @Test
+    @Order(44)
+    void testDbSupportsIntegratedSecurityWhenExplicitlySelectedOnIntegratedHosts() throws Exception {
+        assumeTrue(SharedSqlServer.serverJdbcUrl().toLowerCase(Locale.ROOT).contains("integratedsecurity=true"),
+                "Integrated security SQL Server host");
+        Map<String, String> fields = new LinkedHashMap<>();
+        fields.put("mode", "single");
+        fields.put("host", SharedSqlServer.host());
+        fields.put("port", String.valueOf(SharedSqlServer.mappedPort()));
+        fields.put("database", dbCheck);
+        fields.put("integratedSecurity", "true");
+        fields.put("trustServerCertificate", "true");
+        fields.put("token", token());
+
+        HttpResponse<String> response = post("/setup/test-db", form(fields));
+
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(response.body()).contains("Connected to " + dbCheck);
     }
 
     @Test

@@ -21,10 +21,11 @@ public record SetupPage(Form form, String outcome, String title, List<String> li
             String opsDatabase,
             String username,
             String slug,
-            boolean trustServerCertificate) {
+            boolean trustServerCertificate,
+            boolean integratedSecurity) {
 
         static Form blank() {
-            return new Form("single", "", "1433", "", "", "", "", false);
+            return new Form("single", "", "1433", "", "", "", "", false, false);
         }
 
         public boolean isMulti() {

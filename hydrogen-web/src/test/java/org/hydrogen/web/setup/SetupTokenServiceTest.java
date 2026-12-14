@@ -6,8 +6,13 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.AclEntry;
+import java.nio.file.attribute.AclEntryType;
+import java.nio.file.attribute.AclFileAttributeView;
 import java.nio.file.attribute.PosixFilePermission;
 import java.nio.file.attribute.PosixFilePermissions;
+import java.nio.file.attribute.UserPrincipal;
+import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -58,6 +63,29 @@ class SetupTokenServiceTest {
                 .isEqualTo(PosixFilePermissions.fromString("rw-------"))
                 .doesNotContainAnyElementsOf(Set.of(
                         PosixFilePermission.GROUP_READ, PosixFilePermission.OTHERS_READ));
+    }
+
+    @Test
+    void theTokenFileAclIsRestrictedToOwnerAndAdministratorsOnNonPosixHosts() throws Exception {
+        assumeTrue(!FileSystems.getDefault().supportedFileAttributeViews().contains("posix"), "Non-POSIX host");
+        assumeTrue(Files.getFileAttributeView(dir, AclFileAttributeView.class) != null, "ACL file attribute view");
+
+        new SetupTokenService(tokenFile());
+
+        AclFileAttributeView aclView = Files.getFileAttributeView(tokenFile(), AclFileAttributeView.class);
+        assertThat(aclView).isNotNull();
+        UserPrincipal owner = aclView.getOwner();
+        List<AclEntry> entries = aclView.getAcl();
+        assertThat(entries).isNotEmpty();
+        assertThat(entries).allSatisfy(entry -> {
+            assertThat(entry.type()).isEqualTo(AclEntryType.ALLOW);
+            String name = entry.principal().getName();
+            boolean isOwner = entry.principal().equals(owner);
+            boolean isAdmins = "BUILTIN\\Administrators".equalsIgnoreCase(name);
+            assertThat(isOwner || isAdmins)
+                    .as("unexpected ACL principal on setup-token.txt: %s (owner=%s)", name, owner.getName())
+                    .isTrue();
+        });
     }
 
     @Test

@@ -160,8 +160,13 @@ public class SetupController {
             lines.add("hydrogen.tenancy.single.slug=" + forms.slug());
             lines.add("hydrogen.tenancy.single.jdbc-url=" + forms.targets().get(0).jdbcUrl());
         }
-        lines.add("Give the running service its own limited SQL Server login, not the one you just used. "
-                + "Passwords are never shown here.");
+        if (forms.targets().get(0).integratedSecurity()) {
+            lines.add("The running service connects with integrated security (its service account or gMSA); "
+                    + "grant that account least-privilege access before restarting.");
+        } else {
+            lines.add("Give the running service its own limited SQL Server login, not the one you just used. "
+                    + "Passwords are never shown here.");
+        }
         return lines;
     }
 
@@ -198,7 +203,8 @@ public class SetupController {
                 clean(params.get("opsDatabase")),
                 clean(params.get("username")),
                 clean(params.get("slug")),
-                isTrue(params.get("trustServerCertificate")));
+                isTrue(params.get("trustServerCertificate")),
+                isTrue(params.get("integratedSecurity")));
         return new SetupPage(form, null, "", List.of());
     }
 
@@ -236,11 +242,12 @@ public class SetupController {
             String user = clean(params.get("username"));
             String password = params.get("password");
             boolean trust = isTrue(params.get("trustServerCertificate"));
+            boolean integrated = isTrue(params.get("integratedSecurity"));
             SetupDatabase.Target first =
-                    new SetupDatabase.Target(host, port, clean(params.get("database")), user, password, trust);
+                    new SetupDatabase.Target(host, port, clean(params.get("database")), user, password, trust, integrated);
             if (mode.equals("multi")) {
                 SetupDatabase.Target ops =
-                        new SetupDatabase.Target(host, port, clean(params.get("opsDatabase")), user, password, trust);
+                        new SetupDatabase.Target(host, port, clean(params.get("opsDatabase")), user, password, trust, integrated);
                 return new Forms(true, null, List.of(first, ops));
             }
             String slug = clean(params.get("slug"));
