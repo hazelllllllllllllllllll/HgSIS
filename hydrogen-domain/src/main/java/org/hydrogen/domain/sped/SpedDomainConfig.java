@@ -6,12 +6,22 @@ import java.nio.file.Path;
 import java.security.GeneralSecurityException;
 import java.security.MessageDigest;
 import java.util.Base64;
+import java.util.Comparator;
 import java.util.Locale;
+import java.util.Optional;
+import java.util.ServiceConfigurationError;
+import org.hydrogen.db.lock.AppLockService;
 import org.hydrogen.documents.PdfDocumentRenderer;
+import org.hydrogen.domain.portals.PortalAccessService;
 import org.hydrogen.dr.crypto.DistrictEnvelopeCipher;
 import org.hydrogen.dr.crypto.KeyEncryptionKey;
 import org.hydrogen.dr.crypto.KeyMaterialZeroizer;
 import org.hydrogen.dr.crypto.KeyRing;
+import org.hydrogen.spi.PackKey;
+import org.hydrogen.spi.StateCompliancePack;
+import org.hydrogen.spi.StateCompliancePackRegistry;
+import org.hydrogen.spi.sped.SpecialProgramsCompliancePack;
+import org.hydrogen.state.mi.sped.MichiganSpecialProgramsPack;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
@@ -38,8 +48,9 @@ public class SpedDomainConfig {
     }
 
     @Bean
-    SupportPlanService supportPlanService(SpedAccessService accessService) {
-        return new SupportPlanService(accessService);
+    SupportPlanService supportPlanService(
+            SpedAccessService accessService, ObjectProvider<AppLockService> appLockProvider) {
+        return new SupportPlanService(accessService, appLockProvider.getIfAvailable());
     }
 
     @Bean
@@ -129,5 +140,82 @@ public class SpedDomainConfig {
             ObjectProvider<PdfDocumentRenderer> rendererProvider) {
         PdfDocumentRenderer renderer = rendererProvider.getIfAvailable(PdfDocumentRenderer::new);
         return new SupportPlanPdfService(accessService, supportPlanService, clinicalNoteService, renderer);
+    }
+
+    @Bean
+    SpecialProgramsCompliancePack specialProgramsCompliancePack(
+            ObjectProvider<StateCompliancePackRegistry> registryProvider, Environment environment) {
+        String stateCode = environment.getProperty("hydrogen.state-code", "MI").trim().toUpperCase(Locale.ROOT);
+        try {
+            StateCompliancePackRegistry registry = registryProvider.getIfAvailable(
+                    StateCompliancePackRegistry::fromServiceLoader);
+            if (registry != null) {
+                Optional<SpecialProgramsCompliancePack> resolved = registry.keys().stream()
+                        .filter(k -> k.stateCode().equalsIgnoreCase(stateCode))
+                        .max(Comparator.comparingInt(PackKey::schoolYearStart))
+                        .flatMap(k -> registry.find(k.stateCode(), k.schoolYearStart()))
+                        .flatMap(StateCompliancePack::specialProgramsPack);
+                if (resolved.isPresent()) {
+                    return resolved.get();
+                }
+            }
+        } catch (RuntimeException | ServiceConfigurationError | LinkageError e) {
+            log.warn("Could not resolve SpecialProgramsCompliancePack via registry; defaulting to Michigan MARSE pack", e);
+        }
+        return MichiganSpecialProgramsPack.INSTANCE;
+    }
+
+    @Bean
+    SpedDistrictSettingsService spedDistrictSettingsService(
+            SpedAccessService accessService, SpecialProgramsCompliancePack compliancePack) {
+        return new SpedDistrictSettingsService(accessService, compliancePack);
+    }
+
+    @Bean
+    SpedReferralEvaluationService spedReferralEvaluationService(
+            SpedAccessService accessService,
+            SpedDistrictSettingsService settingsService,
+            DistrictEnvelopeCipher spedClinicalNoteCipher,
+            ObjectProvider<AppLockService> appLockProvider) {
+        return new SpedReferralEvaluationService(
+                accessService, settingsService, spedClinicalNoteCipher, appLockProvider.getIfAvailable());
+    }
+
+    @Bean
+    SpedComplianceDocumentService spedComplianceDocumentService(
+            SpedAccessService accessService,
+            SpedDistrictSettingsService settingsService,
+            ObjectProvider<PortalAccessService> portalAccessProvider,
+            ObjectProvider<AppLockService> appLockProvider) {
+        return new SpedComplianceDocumentService(
+                accessService,
+                settingsService,
+                portalAccessProvider.getIfAvailable(PortalAccessService::new),
+                appLockProvider.getIfAvailable());
+    }
+
+    @Bean
+    SpedBehaviorMdrService spedBehaviorMdrService(
+            SpedAccessService accessService,
+            SpedDistrictSettingsService settingsService,
+            ObjectProvider<AppLockService> appLockProvider) {
+        return new SpedBehaviorMdrService(accessService, settingsService, appLockProvider.getIfAvailable());
+    }
+
+    @Bean
+    SpedPortalService spedPortalService(
+            ObjectProvider<PortalAccessService> portalAccessProvider,
+            SpedComplianceDocumentService complianceDocumentService,
+            SpedDistrictSettingsService settingsService) {
+        return new SpedPortalService(
+                portalAccessProvider.getIfAvailable(PortalAccessService::new),
+                complianceDocumentService,
+                settingsService);
+    }
+
+    @Bean
+    SpecialProgramsTodoProvider specialProgramsTodoProvider(
+            SpedAccessService accessService, SpedDistrictSettingsService settingsService) {
+        return new SpecialProgramsTodoProvider(accessService, settingsService);
     }
 }

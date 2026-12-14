@@ -13,9 +13,11 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.ServiceConfigurationError;
 import java.util.regex.Pattern;
 import javax.sql.DataSource;
@@ -29,10 +31,17 @@ import org.hydrogen.domain.home.BuiltInTodoRules.Finding;
 import org.hydrogen.domain.home.HomeReach.PermissionScope;
 import org.hydrogen.domain.integrations.IntegrationsTodoProvider;
 import org.hydrogen.domain.roles.StudentScopeService;
+import org.hydrogen.domain.sped.SpecialProgramsTodoProvider;
+import org.hydrogen.domain.sped.SpedAccessService;
+import org.hydrogen.domain.sped.SpedDistrictSettingsService;
 import org.hydrogen.domain.substitute.SubstituteTodoProvider;
 import org.hydrogen.domain.transportation.TransportationTodoProvider;
+import org.hydrogen.spi.PackKey;
+import org.hydrogen.spi.StateCompliancePack;
+import org.hydrogen.spi.sped.SpecialProgramsCompliancePack;
 import org.hydrogen.state.mi.StateCompliancePackRegistry;
 import org.hydrogen.state.mi.counseling.MichiganCounselingPack;
+import org.hydrogen.state.mi.sped.MichiganSpecialProgramsPack;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -69,6 +78,7 @@ public class TodoEngine {
     private final TransportationTodoProvider transportationTodos;
     private final SubstituteTodoProvider substituteTodos;
     private final IntegrationsTodoProvider integrationsTodos;
+    private final SpecialProgramsTodoProvider specialProgramsTodos;
     private final SpiTodoRules spi;
     private final Clock clock;
 
@@ -111,6 +121,10 @@ public class TodoEngine {
         this.transportationTodos = new TransportationTodoProvider(clock, clock.getZone());
         this.substituteTodos = new SubstituteTodoProvider(clock, clock.getZone());
         this.integrationsTodos = new IntegrationsTodoProvider();
+        SpedAccessService spedAccess = new SpedAccessService();
+        this.specialProgramsTodos = new SpecialProgramsTodoProvider(
+                spedAccess,
+                new SpedDistrictSettingsService(spedAccess, resolveSpecialProgramsPack(registry, stateCode)));
         Duration budget = Objects.requireNonNull(pluginRuleBudget, "pluginRuleBudget");
         this.spi = pluginExecutor == null
                 ? new SpiTodoRules(loader, budget)
@@ -198,6 +212,9 @@ public class TodoEngine {
         if (integrationsTodos.hasPermission(reach)) {
             items.addAll(integrationsTodos.evaluate(ds, reach, today));
         }
+        if (schoolYear > 0 && specialProgramsTodos.hasAnyPermission(reach)) {
+            items.addAll(specialProgramsTodos.evaluate(ds, reach, schoolYear, today, schoolNames));
+        }
         if (hasReach) {
             for (SpiTodoRules.Counted c : spi.evaluate(tenant, reach.userId(), today, clock, skipped)) {
                 items.add(toPluginItem(c, schoolYear));
@@ -251,6 +268,7 @@ public class TodoEngine {
                 || transportationTodos.hasAnyPermission(reach)
                 || substituteTodos.hasAnyPermission(reach)
                 || integrationsTodos.hasPermission(reach)
+                || specialProgramsTodos.hasAnyPermission(reach)
                 || reach.hasPermission(CounselingTodoProvider.PERM_EDP_MISSING)
                 || reach.hasPermission(CounselingTodoProvider.PERM_CREDIT_RECOVERY_RISK)
                 || reach.hasPermission(CounselingTodoProvider.PERM_EWS_HIGH_RISK)
@@ -323,6 +341,11 @@ public class TodoEngine {
                     ds, reach, schoolYear, today, loadSchoolNames(jdbc), ruleId));
         } else if (IntegrationsTodoProvider.hasRule(ruleId)) {
             candidates.addAll(integrationsTodos.evaluateRule(ds, reach, today, ruleId));
+        } else if (SpecialProgramsTodoProvider.hasRule(ruleId)) {
+            if (schoolYear > 0) {
+                candidates.addAll(specialProgramsTodos.evaluateRule(
+                        ds, reach, schoolYear, today, loadSchoolNames(jdbc), ruleId));
+            }
         } else if (spi.findRule(ruleId).isPresent()) {
             spi.evaluateSingle(tenant, userId, today, clock, ruleId)
                     .ifPresent(c -> candidates.add(toPluginItem(c, schoolYear)));
@@ -409,6 +432,22 @@ public class TodoEngine {
                 : rule.id() + ":all:c" + c.count();
         return new TodoItem(key, rule.id(), rule.title(), rule.description(),
                 severity(rule.severity()), c.count(), null, null, "", false, null, true, true);
+    }
+
+    private static SpecialProgramsCompliancePack resolveSpecialProgramsPack(
+            StateCompliancePackRegistry registry, String stateCode) {
+        if (registry != null) {
+            String wanted = stateCode == null ? "MI" : stateCode.trim().toUpperCase(Locale.ROOT);
+            Optional<SpecialProgramsCompliancePack> found = registry.keys().stream()
+                    .filter(k -> k.stateCode().equalsIgnoreCase(wanted))
+                    .max(Comparator.comparingInt(PackKey::schoolYearStart))
+                    .flatMap(k -> registry.find(k.stateCode(), k.schoolYearStart()))
+                    .flatMap(StateCompliancePack::specialProgramsPack);
+            if (found.isPresent()) {
+                return found.get();
+            }
+        }
+        return MichiganSpecialProgramsPack.INSTANCE;
     }
 
     private static TodoSeverity severity(org.hydrogen.spi.TodoRuleProvider.Severity severity) {

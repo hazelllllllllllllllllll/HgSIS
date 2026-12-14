@@ -13,14 +13,28 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import javax.sql.DataSource;
 import org.hydrogen.db.audit.ActorContextConnection;
+import org.hydrogen.db.lock.AppLockService;
+import org.hydrogen.domain.sped.SpecialProgramsModels.AddExtendedAccommodationCommand;
+import org.hydrogen.domain.sped.SpecialProgramsModels.AddExtendedGoalCommand;
+import org.hydrogen.domain.sped.SpecialProgramsModels.AddPlanGoalBenchmarkCommand;
+import org.hydrogen.domain.sped.SpecialProgramsModels.PlanGoalBenchmark;
+import org.hydrogen.domain.sped.SpecialProgramsModels.PlanTransitionPlan;
+import org.hydrogen.domain.sped.SpecialProgramsModels.SupportPlanSections;
+import org.hydrogen.domain.sped.SpecialProgramsModels.UpdatePlanSectionsCommand;
+import org.hydrogen.domain.sped.SpecialProgramsModels.UpsertTransitionPlanCommand;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
@@ -43,11 +57,31 @@ public class SupportPlanService {
     public static final Set<String> VALID_FREQUENCY_UNITS = Set.of("week", "month", "grading_period");
     public static final Set<String> VALID_GRANT_LEVELS =
             Set.of("accommodations_only", "full_plan", "clinical_notes");
+    public static final Set<String> VALID_STATE_ASSESSMENT_PATHWAYS = Set.of(
+            "standard_without_accomm",
+            "standard_with_accomm",
+            "mi_access_functional",
+            "mi_access_supported",
+            "mi_access_participation",
+            "exempt_not_tested_grade");
+    public static final Set<String> VALID_PARENT_CONSENT_STATUSES = Set.of(
+            "not_requested", "pending", "consented", "partial_consent", "declined", "waived_annual");
+    public static final Set<String> VALID_ACCOMMODATION_SCOPES = Set.of(
+            "classroom", "district_assessment", "state_assessment", "all");
+    public static final Set<String> VALID_STATE_ASSESSMENT_PROGRAMS = Set.of(
+            "m_step", "sat", "psat", "mi_access", "wida_access", "act_workkeys", "nwea", "other");
+    public static final Set<String> VALID_PROGRESS_SCHEDULES = Set.of(
+            "each_grading_period", "quarterly", "trimester", "semester", "monthly");
+    public static final Set<String> VALID_BENCHMARK_STATUSES = Set.of(
+            "not_started", "in_progress", "met", "discontinued");
+
+    private static final int PLAN_LOCK_SECONDS = 10;
 
     /** Max bound IDs per {@code IN (...)}; SQL Server rejects statements over 2,100 parameters. */
     static final int IN_CHUNK_SIZE = 500;
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
+    private static final TypeReference<List<String>> STRING_LIST = new TypeReference<>() {};
 
     public record CreateSupportPlanCommand(
             long studentId,
@@ -87,9 +121,15 @@ public class SupportPlanService {
             String setting) {}
 
     private final SpedAccessService accessService;
+    private final AppLockService appLockService;
 
     public SupportPlanService(SpedAccessService accessService) {
+        this(accessService, null);
+    }
+
+    public SupportPlanService(SpedAccessService accessService, AppLockService appLockService) {
         this.accessService = Objects.requireNonNull(accessService, "accessService");
+        this.appLockService = appLockService;
     }
 
     /**
@@ -420,55 +460,40 @@ public class SupportPlanService {
             requireActiveStaffAtSchool(jdbc, caseManagerId, schoolId);
         }
 
-        try {
-            return new ActorContextConnection(ds).callAs(actorUserId, conn -> {
-                boolean priorAutoCommit = conn.getAutoCommit();
-                conn.setAutoCommit(false);
-                try {
-                    if ("active".equals(status)) {
-                        requireNoOtherActivePlan(conn, cmd.studentId(), planType, null);
+        String lockKey = "sped:plan:student:" + cmd.studentId() + ":" + planType;
+        return inAuditedLockedTransaction(ds, actorUserId, lockKey, PLAN_LOCK_SECONDS, conn -> {
+            if ("active".equals(status)) {
+                requireNoOtherActivePlan(conn, cmd.studentId(), planType, null);
+            }
+            try (PreparedStatement ps = conn.prepareStatement("""
+                    INSERT INTO dbo.support_plans (
+                        student_id, school_id, plan_type, status, effective_on,
+                        annual_review_due_on, reeval_due_on, case_manager_user_id,
+                        primary_disability_code, lre_code, summary_json, created_by_user_id
+                    )
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """, Statement.RETURN_GENERATED_KEYS)) {
+                ps.setLong(1, cmd.studentId());
+                ps.setLong(2, schoolId);
+                ps.setString(3, planType);
+                ps.setString(4, status);
+                setNullableDate(ps, 5, cmd.effectiveOn());
+                setNullableDate(ps, 6, cmd.annualReviewDueOn());
+                setNullableDate(ps, 7, cmd.reevalDueOn());
+                setNullableLong(ps, 8, caseManagerId);
+                setNullableString(ps, 9, disabilityCode);
+                setNullableString(ps, 10, lreCode);
+                setNullableString(ps, 11, summaryJson);
+                ps.setLong(12, actorUserId);
+                ps.executeUpdate();
+                try (ResultSet keys = ps.getGeneratedKeys()) {
+                    if (!keys.next()) {
+                        throw new IllegalStateException("Insert into support_plans returned no key");
                     }
-                    long planId;
-                    try (PreparedStatement ps = conn.prepareStatement("""
-                            INSERT INTO dbo.support_plans (
-                                student_id, school_id, plan_type, status, effective_on,
-                                annual_review_due_on, reeval_due_on, case_manager_user_id,
-                                primary_disability_code, lre_code, summary_json, created_by_user_id
-                            )
-                            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                            """, Statement.RETURN_GENERATED_KEYS)) {
-                        ps.setLong(1, cmd.studentId());
-                        ps.setLong(2, schoolId);
-                        ps.setString(3, planType);
-                        ps.setString(4, status);
-                        setNullableDate(ps, 5, cmd.effectiveOn());
-                        setNullableDate(ps, 6, cmd.annualReviewDueOn());
-                        setNullableDate(ps, 7, cmd.reevalDueOn());
-                        setNullableLong(ps, 8, caseManagerId);
-                        setNullableString(ps, 9, disabilityCode);
-                        setNullableString(ps, 10, lreCode);
-                        setNullableString(ps, 11, summaryJson);
-                        ps.setLong(12, actorUserId);
-                        ps.executeUpdate();
-                        try (ResultSet keys = ps.getGeneratedKeys()) {
-                            if (!keys.next()) {
-                                throw new IllegalStateException("Insert into support_plans returned no key");
-                            }
-                            planId = keys.getLong(1);
-                        }
-                    }
-                    conn.commit();
-                    return planId;
-                } catch (SQLException | RuntimeException ex) {
-                    conn.rollback();
-                    throw ex;
-                } finally {
-                    conn.setAutoCommit(priorAutoCommit);
+                    return keys.getLong(1);
                 }
-            });
-        } catch (SQLException e) {
-            throw new IllegalStateException("Failed to create support plan", e);
-        }
+            }
+        });
     }
 
     /**
@@ -523,35 +548,539 @@ public class SupportPlanService {
         Objects.requireNonNull(ds, "ds");
         String status = normalizeEnum(newStatus, VALID_PLAN_STATUSES, "status");
         SupportPlan plan = requireManageablePlan(ds, actorUserId, studentId, planId);
-        try {
-            new ActorContextConnection(ds).runAs(actorUserId, conn -> {
-                boolean priorAutoCommit = conn.getAutoCommit();
-                conn.setAutoCommit(false);
-                try {
-                    if ("active".equals(status)) {
-                        requireNoOtherActivePlan(conn, studentId, plan.planType(), plan.id());
+        String lockKey = "sped:plan:student:" + studentId + ":" + plan.planType();
+        inAuditedLockedTransaction(ds, actorUserId, lockKey, PLAN_LOCK_SECONDS, conn -> {
+            if ("active".equals(status)) {
+                requireNoOtherActivePlan(conn, studentId, plan.planType(), plan.id());
+            }
+            try (PreparedStatement ps = conn.prepareStatement("""
+                    UPDATE dbo.support_plans
+                    SET status = ?, updated_at = SYSUTCDATETIME()
+                    WHERE id = ? AND student_id = ?
+                    """)) {
+                ps.setString(1, status);
+                ps.setLong(2, plan.id());
+                ps.setLong(3, studentId);
+                ps.executeUpdate();
+            }
+            return null;
+        });
+    }
+
+    // ---- Phase 1 Structured IEP / 504 Sections, Benchmarks, Transition & Transportation Bridge -------
+
+    /** Loads Phase 1 structured IEP/504 section fields for one plan (Tier 2+). */
+    public SupportPlanSections getPlanSections(DataSource ds, long actorUserId, long studentId, long planId) {
+        Objects.requireNonNull(ds, "ds");
+        accessService.requirePlanTier(ds, actorUserId, studentId, planId, SpedAccessTier.FULL_PLAN);
+        return loadPlanSections(JdbcClient.create(ds), studentId, planId)
+                .orElseThrow(() -> new SpedNotFoundException("Support plan " + planId + " not found for student " + studentId));
+    }
+
+    /**
+     * Updates structured Phase 1 IEP/504 sections (PLAAFP, Special Factors JSON, Supplementary Aids JSON,
+     * LRE %, ESY, state assessment pathway, secondary disability codes, and specialized transportation) under
+     * {@link AppLockService}.
+     *
+     * <p>When {@code specialized_transportation_required} toggles, atomically enqueues a
+     * {@code dbo.transport_change_requests} row with {@code request_type = N'iep_transport_changed'} and
+     * {@code source = N'sis_event'} so Transportation &amp; SE-4094 reconciliation stays synchronized.
+     */
+    public SupportPlanSections updatePlanSections(
+            DataSource ds, long actorUserId, long studentId, long planId, UpdatePlanSectionsCommand cmd) {
+        Objects.requireNonNull(ds, "ds");
+        Objects.requireNonNull(cmd, "cmd");
+        SupportPlan plan = requireManageablePlan(ds, actorUserId, studentId, planId);
+
+        if (cmd.lreGenEdPct() != null
+                && (cmd.lreGenEdPct().compareTo(BigDecimal.ZERO) < 0
+                        || cmd.lreGenEdPct().compareTo(new BigDecimal("100.00")) > 0)) {
+            throw new SpedValidationException("lre_gen_ed_pct must be between 0.00 and 100.00");
+        }
+        String assessmentPathway = cmd.stateAssessmentPathway() == null || cmd.stateAssessmentPathway().isBlank()
+                ? null
+                : normalizeEnum(cmd.stateAssessmentPathway(), VALID_STATE_ASSESSMENT_PATHWAYS, "state_assessment_pathway");
+        String consentStatus = cmd.parentConsentStatus() == null || cmd.parentConsentStatus().isBlank()
+                ? null
+                : normalizeEnum(cmd.parentConsentStatus(), VALID_PARENT_CONSENT_STATUSES, "parent_consent_status");
+        String specialFactorsJson = cmd.specialFactorsJson() == null || cmd.specialFactorsJson().isBlank()
+                ? null
+                : validateRequiredJson(cmd.specialFactorsJson(), "special_factors_json");
+        String suppAidsJson = cmd.supplementaryAidsJson() == null || cmd.supplementaryAidsJson().isBlank()
+                ? null
+                : validateRequiredJson(cmd.supplementaryAidsJson(), "supplementary_aids_json");
+        String secDisJson = cmd.secondaryDisabilityCodes() == null
+                ? null
+                : serializeStringList(cmd.secondaryDisabilityCodes());
+        String primaryDis = cleanMax(cmd.primaryDisabilityCode(), 20);
+        String lreCode = cleanMax(cmd.lreCode(), 20);
+        String esyRationale = cleanMax(cmd.esyRationale(), 1000);
+        String plaafpParentInput = cleanMax(cmd.plaafpParentInput(), 2000);
+        String plaafpStrengths = cleanMax(cmd.plaafpStudentStrengths(), 2000);
+        String programServiceCode = cleanMax(cmd.primaryProgramServiceCode(), 20);
+        String exitReasonCode = cleanMax(cmd.exitReasonCode(), 20);
+
+        String lockKey = "sped:plan:student:" + studentId + ":" + plan.planType();
+        inAuditedLockedTransaction(ds, actorUserId, lockKey, PLAN_LOCK_SECONDS, conn -> {
+            boolean previousTransport = false;
+            Long existingSchoolYearId = null;
+            String existingSecDis = "[]";
+            String existingSpecialFactors = "{}";
+            String existingSuppAids = "[]";
+            boolean existingEsy = false;
+            boolean existingTransition = false;
+            String existingConsentStatus = "not_requested";
+            try (PreparedStatement read = conn.prepareStatement("""
+                    SELECT school_year_id,
+                           specialized_transportation_required,
+                           secondary_disability_codes_json,
+                           special_factors_json,
+                           supplementary_aids_json,
+                           esy_required,
+                           transition_required,
+                           parent_consent_status
+                    FROM dbo.support_plans WITH (UPDLOCK, HOLDLOCK)
+                    WHERE id = ? AND student_id = ?
+                    """)) {
+                read.setLong(1, planId);
+                read.setLong(2, studentId);
+                try (ResultSet rs = read.executeQuery()) {
+                    if (!rs.next()) {
+                        throw new SpedNotFoundException("Support plan " + planId + " not found");
                     }
-                    try (PreparedStatement ps = conn.prepareStatement("""
-                            UPDATE dbo.support_plans
-                            SET status = ?, updated_at = SYSUTCDATETIME()
-                            WHERE id = ? AND student_id = ?
+                    long syRaw = rs.getLong("school_year_id");
+                    existingSchoolYearId = rs.wasNull() ? null : syRaw;
+                    previousTransport = rs.getBoolean("specialized_transportation_required");
+                    existingSecDis = rs.getString("secondary_disability_codes_json");
+                    existingSpecialFactors = rs.getString("special_factors_json");
+                    existingSuppAids = rs.getString("supplementary_aids_json");
+                    existingEsy = rs.getBoolean("esy_required");
+                    existingTransition = rs.getBoolean("transition_required");
+                    existingConsentStatus = rs.getString("parent_consent_status");
+                }
+            }
+
+            Long effectiveSchoolYearId = cmd.schoolYearId() != null ? cmd.schoolYearId() : existingSchoolYearId;
+            boolean nextTransport = cmd.specializedTransportationRequired() != null
+                    ? cmd.specializedTransportationRequired()
+                    : previousTransport;
+            boolean nextEsy = cmd.esyRequired() != null ? cmd.esyRequired() : existingEsy;
+            boolean nextTransition = cmd.transitionRequired() != null ? cmd.transitionRequired() : existingTransition;
+            String nextSecDis = secDisJson != null ? secDisJson : existingSecDis;
+            String nextSpecialFactors = specialFactorsJson != null ? specialFactorsJson : existingSpecialFactors;
+            String nextSuppAids = suppAidsJson != null ? suppAidsJson : existingSuppAids;
+            String nextConsentStatus = consentStatus != null ? consentStatus : existingConsentStatus;
+
+            try (PreparedStatement ps = conn.prepareStatement("""
+                    UPDATE dbo.support_plans
+                    SET school_year_id = ?,
+                        program_referral_id = COALESCE(?, program_referral_id),
+                        eligibility_evaluation_id = COALESCE(?, eligibility_evaluation_id),
+                        supersedes_plan_id = COALESCE(?, supersedes_plan_id),
+                        primary_disability_code = COALESCE(?, primary_disability_code),
+                        secondary_disability_codes_json = ?,
+                        lre_code = COALESCE(?, lre_code),
+                        lre_gen_ed_pct = ?,
+                        esy_required = ?,
+                        esy_rationale = ?,
+                        specialized_transportation_required = ?,
+                        plaafp_academic = ?,
+                        plaafp_functional = ?,
+                        plaafp_parent_input = ?,
+                        plaafp_student_strengths = ?,
+                        special_factors_json = ?,
+                        supplementary_aids_json = ?,
+                        state_assessment_pathway = ?,
+                        transition_required = ?,
+                        transfer_of_rights_notified_on = ?,
+                        meeting_held_on = ?,
+                        initial_iep_date = ?,
+                        primary_program_service_code = ?,
+                        exit_reason_code = ?,
+                        exited_on = ?,
+                        parent_consent_status = ?,
+                        updated_at = SYSUTCDATETIME()
+                    WHERE id = ? AND student_id = ?
+                    """)) {
+                setNullableLong(ps, 1, effectiveSchoolYearId);
+                setNullableLong(ps, 2, cmd.programReferralId());
+                setNullableLong(ps, 3, cmd.eligibilityEvaluationId());
+                setNullableLong(ps, 4, cmd.supersedesPlanId());
+                setNullableString(ps, 5, primaryDis);
+                ps.setString(6, nextSecDis);
+                setNullableString(ps, 7, lreCode);
+                if (cmd.lreGenEdPct() == null) {
+                    ps.setNull(8, Types.DECIMAL);
+                } else {
+                    ps.setBigDecimal(8, cmd.lreGenEdPct());
+                }
+                ps.setBoolean(9, nextEsy);
+                setNullableString(ps, 10, esyRationale);
+                ps.setBoolean(11, nextTransport);
+                setNullableString(ps, 12, cleanOptionalUnbounded(cmd.plaafpAcademic()));
+                setNullableString(ps, 13, cleanOptionalUnbounded(cmd.plaafpFunctional()));
+                setNullableString(ps, 14, plaafpParentInput);
+                setNullableString(ps, 15, plaafpStrengths);
+                ps.setString(16, nextSpecialFactors);
+                ps.setString(17, nextSuppAids);
+                setNullableString(ps, 18, assessmentPathway);
+                ps.setBoolean(19, nextTransition);
+                setNullableDate(ps, 20, cmd.transferOfRightsNotifiedOn());
+                setNullableDate(ps, 21, cmd.meetingHeldOn());
+                setNullableDate(ps, 22, cmd.initialIepDate());
+                setNullableString(ps, 23, programServiceCode);
+                setNullableString(ps, 24, exitReasonCode);
+                setNullableDate(ps, 25, cmd.exitedOn());
+                ps.setString(26, nextConsentStatus);
+                ps.setLong(27, planId);
+                ps.setLong(28, studentId);
+                ps.executeUpdate();
+            }
+
+            // V022 Transportation cross-module bridge: emit iep_transport_changed whenever the bit toggles.
+            if (cmd.specializedTransportationRequired() != null && nextTransport != previousTransport) {
+                long transportYearId = effectiveSchoolYearId != null
+                        ? effectiveSchoolYearId
+                        : resolveSchoolYearIdOnConnection(conn);
+                if (transportYearId > 0) {
+                    Map<String, Object> payload = new LinkedHashMap<>();
+                    payload.put("supportPlanId", planId);
+                    payload.put("planType", plan.planType());
+                    payload.put("previousRequired", previousTransport);
+                    payload.put("specializedTransportationRequired", nextTransport);
+                    String payloadJson = JSON.writeValueAsString(payload);
+                    try (PreparedStatement tcr = conn.prepareStatement("""
+                            INSERT INTO dbo.transport_change_requests (
+                                student_id, school_id, school_year_id, request_type, source,
+                                status, payload_json, submitted_by_user_id
+                            )
+                            VALUES (?, ?, ?, N'iep_transport_changed', N'sis_event', N'pending', ?, ?)
                             """)) {
-                        ps.setString(1, status);
-                        ps.setLong(2, plan.id());
-                        ps.setLong(3, studentId);
-                        ps.executeUpdate();
+                        tcr.setLong(1, studentId);
+                        tcr.setLong(2, plan.schoolId());
+                        tcr.setLong(3, transportYearId);
+                        tcr.setString(4, payloadJson);
+                        tcr.setLong(5, actorUserId);
+                        tcr.executeUpdate();
                     }
-                    conn.commit();
-                } catch (SQLException | RuntimeException ex) {
-                    conn.rollback();
-                    throw ex;
-                } finally {
-                    conn.setAutoCommit(priorAutoCommit);
+                }
+            }
+            return null;
+        });
+
+        return getPlanSections(ds, actorUserId, studentId, planId);
+    }
+
+    /** Adds an annual goal with full Phase 1 metadata (goal number, standard code, evaluation method, schedule, role). */
+    public long addGoalWithDetails(DataSource ds, long actorUserId, long studentId, AddExtendedGoalCommand cmd) {
+        Objects.requireNonNull(ds, "ds");
+        Objects.requireNonNull(cmd, "cmd");
+        SupportPlan plan = requireManageablePlan(ds, actorUserId, studentId, cmd.supportPlanId());
+        String domain = requireTrimmed(cmd.domain(), "Goal domain", 80);
+        String goalText = requireTrimmed(cmd.goalText(), "Goal text", 2000);
+        String baseline = cleanMax(cmd.baseline(), 1000);
+        String targetCriteria = cleanMax(cmd.targetCriteria(), 1000);
+        String progressStatus = cleanMax(cmd.progressStatus(), 40);
+        String standardCode = cleanMax(cmd.standardCode(), 64);
+        String evaluationMethod = cleanMax(cmd.evaluationMethod(), 300);
+        String schedule = cmd.progressReportingSchedule() == null || cmd.progressReportingSchedule().isBlank()
+                ? "each_grading_period"
+                : normalizeEnum(cmd.progressReportingSchedule(), VALID_PROGRESS_SCHEDULES, "progress_reporting_schedule");
+        String responsibleRole = cleanMax(cmd.responsibleRole(), 100);
+
+        try {
+            return new ActorContextConnection(ds).callAs(actorUserId, conn -> {
+                try (PreparedStatement ps = conn.prepareStatement("""
+                        INSERT INTO dbo.plan_goals (
+                            support_plan_id, goal_number, domain, goal_text, baseline, target_criteria,
+                            progress_status, target_date, reporting_standard_id, standard_code,
+                            evaluation_method, progress_reporting_schedule, responsible_role, sort_order, active
+                        )
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
+                        """, Statement.RETURN_GENERATED_KEYS)) {
+                    ps.setLong(1, plan.id());
+                    if (cmd.goalNumber() == null) {
+                        ps.setNull(2, Types.SMALLINT);
+                    } else {
+                        ps.setShort(2, cmd.goalNumber());
+                    }
+                    ps.setString(3, domain);
+                    ps.setString(4, goalText);
+                    setNullableString(ps, 5, baseline);
+                    setNullableString(ps, 6, targetCriteria);
+                    setNullableString(ps, 7, progressStatus);
+                    setNullableDate(ps, 8, cmd.targetDate());
+                    setNullableLong(ps, 9, cmd.reportingStandardId());
+                    setNullableString(ps, 10, standardCode);
+                    setNullableString(ps, 11, evaluationMethod);
+                    ps.setString(12, schedule);
+                    setNullableString(ps, 13, responsibleRole);
+                    ps.setInt(14, cmd.sortOrder());
+                    ps.executeUpdate();
+                    try (ResultSet keys = ps.getGeneratedKeys()) {
+                        if (!keys.next()) {
+                            throw new IllegalStateException("Insert into plan_goals returned no key");
+                        }
+                        return keys.getLong(1);
+                    }
                 }
             });
         } catch (SQLException e) {
-            throw new IllegalStateException("Failed to update support plan status", e);
+            throw new IllegalStateException("Failed to add detailed plan goal", e);
         }
+    }
+
+    /** Adds an accommodation with Phase 1 state-assessment scope, program, code, and modification flag. */
+    public long addAccommodationWithDetails(
+            DataSource ds, long actorUserId, long studentId, AddExtendedAccommodationCommand cmd) {
+        Objects.requireNonNull(ds, "ds");
+        Objects.requireNonNull(cmd, "cmd");
+        SupportPlan plan = requireManageablePlan(ds, actorUserId, studentId, cmd.supportPlanId());
+        String category = normalizeEnum(cmd.category(), VALID_ACCOMMODATION_CATEGORIES, "category");
+        String description = requireTrimmed(cmd.description(), "Accommodation description", 1000);
+        String scope = cmd.accommodationScope() == null || cmd.accommodationScope().isBlank()
+                ? "classroom"
+                : normalizeEnum(cmd.accommodationScope(), VALID_ACCOMMODATION_SCOPES, "accommodation_scope");
+        String program = cmd.stateAssessmentProgram() == null || cmd.stateAssessmentProgram().isBlank()
+                ? null
+                : normalizeEnum(cmd.stateAssessmentProgram(), VALID_STATE_ASSESSMENT_PROGRAMS, "state_assessment_program");
+        String stateCode = cleanMax(cmd.stateAccommodationCode(), 40);
+        String freq = cleanMax(cmd.frequencyOrCondition(), 300);
+
+        try {
+            return new ActorContextConnection(ds).callAs(actorUserId, conn -> {
+                try (PreparedStatement ps = conn.prepareStatement("""
+                        INSERT INTO dbo.plan_accommodations (
+                            support_plan_id, category, description, applies_to_host_schools, active, sort_order,
+                            accommodation_scope, state_assessment_program, state_accommodation_code,
+                            is_modification, frequency_or_condition
+                        )
+                        VALUES (?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?)
+                        """, Statement.RETURN_GENERATED_KEYS)) {
+                    ps.setLong(1, plan.id());
+                    ps.setString(2, category);
+                    ps.setString(3, description);
+                    ps.setBoolean(4, cmd.appliesToHostSchools());
+                    ps.setInt(5, cmd.sortOrder());
+                    ps.setString(6, scope);
+                    setNullableString(ps, 7, program);
+                    setNullableString(ps, 8, stateCode);
+                    ps.setBoolean(9, cmd.modification());
+                    setNullableString(ps, 10, freq);
+                    ps.executeUpdate();
+                    try (ResultSet keys = ps.getGeneratedKeys()) {
+                        if (!keys.next()) {
+                            throw new IllegalStateException("Insert into plan_accommodations returned no key");
+                        }
+                        return keys.getLong(1);
+                    }
+                }
+            });
+        } catch (SQLException e) {
+            throw new IllegalStateException("Failed to add detailed plan accommodation", e);
+        }
+    }
+
+    /** Adds a short-term objective / benchmark under an annual goal. */
+    public PlanGoalBenchmark addGoalBenchmark(
+            DataSource ds,
+            long actorUserId,
+            long studentId,
+            long supportPlanId,
+            long planGoalId,
+            AddPlanGoalBenchmarkCommand cmd) {
+        Objects.requireNonNull(ds, "ds");
+        Objects.requireNonNull(cmd, "cmd");
+        requireManageablePlan(ds, actorUserId, studentId, supportPlanId);
+        if (cmd.sequenceNumber() < 1) {
+            throw new SpedValidationException("sequence_number must be at least 1");
+        }
+        String text = requireTrimmed(cmd.benchmarkText(), "Benchmark text", 1000);
+        String criteria = cleanMax(cmd.targetCriteria(), 500);
+        String status = cmd.status() == null || cmd.status().isBlank()
+                ? "in_progress"
+                : normalizeEnum(cmd.status(), VALID_BENCHMARK_STATUSES, "status");
+
+        Integer goalMatches = JdbcClient.create(ds)
+                .sql("SELECT COUNT(*) FROM dbo.plan_goals WHERE id = ? AND support_plan_id = ?")
+                .params(planGoalId, supportPlanId)
+                .query(Integer.class)
+                .single();
+        if (goalMatches == null || goalMatches == 0) {
+            throw new SpedNotFoundException("Goal " + planGoalId + " not found on plan " + supportPlanId);
+        }
+
+        long id;
+        try {
+            id = new ActorContextConnection(ds).callAs(actorUserId, conn -> {
+                try (PreparedStatement ps = conn.prepareStatement("""
+                        INSERT INTO dbo.plan_goal_benchmarks (
+                            plan_goal_id, sequence_number, benchmark_text, target_criteria, target_date, status, active
+                        )
+                        VALUES (?, ?, ?, ?, ?, ?, 1)
+                        """, Statement.RETURN_GENERATED_KEYS)) {
+                    ps.setLong(1, planGoalId);
+                    ps.setShort(2, (short) cmd.sequenceNumber());
+                    ps.setString(3, text);
+                    setNullableString(ps, 4, criteria);
+                    setNullableDate(ps, 5, cmd.targetDate());
+                    ps.setString(6, status);
+                    ps.executeUpdate();
+                    try (ResultSet keys = ps.getGeneratedKeys()) {
+                        if (!keys.next()) {
+                            throw new IllegalStateException("Insert into plan_goal_benchmarks returned no key");
+                        }
+                        return keys.getLong(1);
+                    }
+                }
+            });
+        } catch (SQLException e) {
+            throw new IllegalStateException("Failed to add goal benchmark", e);
+        }
+        return loadBenchmarkById(JdbcClient.create(ds), id)
+                .orElseThrow(() -> new SpedNotFoundException("Benchmark " + id + " not found"));
+    }
+
+    /** Lists short-term objectives / benchmarks for an annual goal (Tier 2+). */
+    public List<PlanGoalBenchmark> listGoalBenchmarks(
+            DataSource ds, long actorUserId, long studentId, long supportPlanId, long planGoalId) {
+        Objects.requireNonNull(ds, "ds");
+        accessService.requirePlanTier(ds, actorUserId, studentId, supportPlanId, SpedAccessTier.FULL_PLAN);
+        return JdbcClient.create(ds)
+                .sql("""
+                        SELECT b.id, b.plan_goal_id, b.sequence_number, b.benchmark_text,
+                               b.target_criteria, b.target_date, b.status, b.active, b.created_at, b.updated_at
+                        FROM dbo.plan_goal_benchmarks b
+                        JOIN dbo.plan_goals g ON g.id = b.plan_goal_id
+                        WHERE b.plan_goal_id = ?
+                          AND g.support_plan_id = ?
+                          AND b.active = 1
+                        ORDER BY b.sequence_number ASC, b.id ASC
+                        """)
+                .params(planGoalId, supportPlanId)
+                .query((rs, n) -> mapBenchmark(rs))
+                .list();
+    }
+
+    /** Loads the Secondary Transition Plan for a support plan (Tier 2+). */
+    public Optional<PlanTransitionPlan> getTransitionPlan(
+            DataSource ds, long actorUserId, long studentId, long supportPlanId) {
+        Objects.requireNonNull(ds, "ds");
+        accessService.requirePlanTier(ds, actorUserId, studentId, supportPlanId, SpedAccessTier.FULL_PLAN);
+        return loadTransitionPlan(JdbcClient.create(ds), supportPlanId, studentId);
+    }
+
+    /** Upserts the Secondary Transition Plan (Age 14/16+ and Age 17/18 Transfer of Rights) for a support plan. */
+    public PlanTransitionPlan upsertTransitionPlan(
+            DataSource ds, long actorUserId, long studentId, long supportPlanId, UpsertTransitionPlanCommand cmd) {
+        Objects.requireNonNull(ds, "ds");
+        Objects.requireNonNull(cmd, "cmd");
+        SupportPlan plan = requireManageablePlan(ds, actorUserId, studentId, supportPlanId);
+
+        String eduGoal = cleanMax(cmd.postsecondaryEducationGoal(), 1000);
+        String empGoal = cleanMax(cmd.postsecondaryEmploymentGoal(), 1000);
+        String livGoal = cleanMax(cmd.independentLivingGoal(), 1000);
+        String assessmentsJson = cmd.transitionAssessmentsJson() == null || cmd.transitionAssessmentsJson().isBlank()
+                ? "[]"
+                : validateRequiredJson(cmd.transitionAssessmentsJson(), "transition_assessments_json");
+        String courseOfStudy = cleanMax(cmd.courseOfStudySummary(), 2000);
+        String agenciesJson = cmd.agencyLinkagesJson() == null || cmd.agencyLinkagesJson().isBlank()
+                ? "[]"
+                : validateRequiredJson(cmd.agencyLinkagesJson(), "agency_linkages_json");
+
+        String lockKey = "sped:plan:student:" + studentId + ":" + plan.planType();
+        inAuditedLockedTransaction(ds, actorUserId, lockKey, PLAN_LOCK_SECONDS, conn -> {
+            Long existingId = null;
+            try (PreparedStatement find = conn.prepareStatement(
+                    "SELECT id FROM dbo.plan_transition_plans WHERE support_plan_id = ?")) {
+                find.setLong(1, supportPlanId);
+                try (ResultSet rs = find.executeQuery()) {
+                    if (rs.next()) {
+                        existingId = rs.getLong(1);
+                    }
+                }
+            }
+
+            if (existingId == null) {
+                try (PreparedStatement ins = conn.prepareStatement("""
+                        INSERT INTO dbo.plan_transition_plans (
+                            support_plan_id, student_id, postsecondary_education_goal,
+                            postsecondary_employment_goal, independent_living_goal,
+                            transition_assessments_json, course_of_study_summary, linked_edp_id,
+                            agency_linkages_json, agency_invite_consent_obtained,
+                            transfer_of_rights_age17_notified, transfer_of_rights_notified_on,
+                            rights_transferred_at_18_on, court_guardianship_on_file
+                        )
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        """)) {
+                    ins.setLong(1, supportPlanId);
+                    ins.setLong(2, studentId);
+                    setNullableString(ins, 3, eduGoal);
+                    setNullableString(ins, 4, empGoal);
+                    setNullableString(ins, 5, livGoal);
+                    ins.setString(6, assessmentsJson);
+                    setNullableString(ins, 7, courseOfStudy);
+                    setNullableLong(ins, 8, cmd.linkedEdpId());
+                    ins.setString(9, agenciesJson);
+                    ins.setBoolean(10, cmd.agencyInviteConsentObtained());
+                    ins.setBoolean(11, cmd.transferOfRightsAge17Notified());
+                    setNullableDate(ins, 12, cmd.transferOfRightsNotifiedOn());
+                    setNullableDate(ins, 13, cmd.rightsTransferredAt18On());
+                    ins.setBoolean(14, cmd.courtGuardianshipOnFile());
+                    ins.executeUpdate();
+                }
+            } else {
+                try (PreparedStatement upd = conn.prepareStatement("""
+                        UPDATE dbo.plan_transition_plans
+                        SET postsecondary_education_goal = ?,
+                            postsecondary_employment_goal = ?,
+                            independent_living_goal = ?,
+                            transition_assessments_json = ?,
+                            course_of_study_summary = ?,
+                            linked_edp_id = ?,
+                            agency_linkages_json = ?,
+                            agency_invite_consent_obtained = ?,
+                            transfer_of_rights_age17_notified = ?,
+                            transfer_of_rights_notified_on = ?,
+                            rights_transferred_at_18_on = ?,
+                            court_guardianship_on_file = ?,
+                            updated_at = SYSUTCDATETIME()
+                        WHERE id = ?
+                        """)) {
+                    setNullableString(upd, 1, eduGoal);
+                    setNullableString(upd, 2, empGoal);
+                    setNullableString(upd, 3, livGoal);
+                    upd.setString(4, assessmentsJson);
+                    setNullableString(upd, 5, courseOfStudy);
+                    setNullableLong(upd, 6, cmd.linkedEdpId());
+                    upd.setString(7, agenciesJson);
+                    upd.setBoolean(8, cmd.agencyInviteConsentObtained());
+                    upd.setBoolean(9, cmd.transferOfRightsAge17Notified());
+                    setNullableDate(upd, 10, cmd.transferOfRightsNotifiedOn());
+                    setNullableDate(upd, 11, cmd.rightsTransferredAt18On());
+                    upd.setBoolean(12, cmd.courtGuardianshipOnFile());
+                    upd.setLong(13, existingId);
+                    upd.executeUpdate();
+                }
+            }
+
+            try (PreparedStatement syncPlan = conn.prepareStatement("""
+                    UPDATE dbo.support_plans
+                    SET transition_required = 1,
+                        transfer_of_rights_notified_on = COALESCE(?, transfer_of_rights_notified_on),
+                        updated_at = SYSUTCDATETIME()
+                    WHERE id = ? AND student_id = ?
+                    """)) {
+                setNullableDate(syncPlan, 1, cmd.transferOfRightsNotifiedOn());
+                syncPlan.setLong(2, supportPlanId);
+                syncPlan.setLong(3, studentId);
+                syncPlan.executeUpdate();
+            }
+            return null;
+        });
+
+        return loadTransitionPlan(JdbcClient.create(ds), supportPlanId, studentId)
+                .orElseThrow(() -> new SpedNotFoundException("Transition plan not found for plan " + supportPlanId));
     }
 
     public long addGoal(DataSource ds, long actorUserId, long studentId, AddPlanGoalCommand cmd) {
@@ -1206,6 +1735,197 @@ public class SupportPlanService {
         } else {
             ps.setLong(idx, value);
         }
+    }
+
+    private <T> T inAuditedLockedTransaction(
+            DataSource ds,
+            long actorUserId,
+            String lockKey,
+            int timeoutSeconds,
+            ActorContextConnection.ConnectionCallback<T> work) {
+        if (appLockService != null) {
+            return appLockService.withTransactionLock(ds, lockKey, timeoutSeconds, jdbc -> {
+                try {
+                    return new ActorContextConnection(ds).callAs(actorUserId, work);
+                } catch (SQLException e) {
+                    throw new IllegalStateException("Support plan write failed under lock " + lockKey, e);
+                }
+            });
+        }
+        TransactionTemplate tx = new TransactionTemplate(new DataSourceTransactionManager(ds));
+        return tx.execute(status -> {
+            try {
+                return new ActorContextConnection(ds).callAs(actorUserId, work);
+            } catch (SQLException e) {
+                throw new IllegalStateException("Support plan write failed", e);
+            }
+        });
+    }
+
+    private Optional<SupportPlanSections> loadPlanSections(JdbcClient jdbc, long studentId, long planId) {
+        return jdbc.sql("""
+                        SELECT id, student_id, school_id, school_year_id, program_referral_id,
+                               eligibility_evaluation_id, supersedes_plan_id, primary_disability_code,
+                               secondary_disability_codes_json, lre_code, lre_gen_ed_pct,
+                               esy_required, esy_rationale, specialized_transportation_required,
+                               plaafp_academic, plaafp_functional, plaafp_parent_input, plaafp_student_strengths,
+                               special_factors_json, supplementary_aids_json, state_assessment_pathway,
+                               transition_required, transfer_of_rights_notified_on, meeting_held_on,
+                               initial_iep_date, primary_program_service_code, exit_reason_code,
+                               exited_on, parent_consent_status, parent_consented_at
+                        FROM dbo.support_plans
+                        WHERE id = ? AND student_id = ?
+                        """)
+                .params(planId, studentId)
+                .query((rs, n) -> new SupportPlanSections(
+                        rs.getLong("id"),
+                        rs.getLong("student_id"),
+                        rs.getLong("school_id"),
+                        nullableLong(rs, "school_year_id"),
+                        nullableLong(rs, "program_referral_id"),
+                        nullableLong(rs, "eligibility_evaluation_id"),
+                        nullableLong(rs, "supersedes_plan_id"),
+                        rs.getString("primary_disability_code"),
+                        parseStringList(rs.getString("secondary_disability_codes_json")),
+                        rs.getString("lre_code"),
+                        rs.getBigDecimal("lre_gen_ed_pct"),
+                        rs.getBoolean("esy_required"),
+                        rs.getString("esy_rationale"),
+                        rs.getBoolean("specialized_transportation_required"),
+                        rs.getString("plaafp_academic"),
+                        rs.getString("plaafp_functional"),
+                        rs.getString("plaafp_parent_input"),
+                        rs.getString("plaafp_student_strengths"),
+                        rs.getString("special_factors_json"),
+                        rs.getString("supplementary_aids_json"),
+                        rs.getString("state_assessment_pathway"),
+                        rs.getBoolean("transition_required"),
+                        localDate(rs.getDate("transfer_of_rights_notified_on")),
+                        localDate(rs.getDate("meeting_held_on")),
+                        localDate(rs.getDate("initial_iep_date")),
+                        rs.getString("primary_program_service_code"),
+                        rs.getString("exit_reason_code"),
+                        localDate(rs.getDate("exited_on")),
+                        rs.getString("parent_consent_status"),
+                        instant(rs.getTimestamp("parent_consented_at"))))
+                .optional();
+    }
+
+    private Optional<PlanGoalBenchmark> loadBenchmarkById(JdbcClient jdbc, long id) {
+        return jdbc.sql("""
+                        SELECT id, plan_goal_id, sequence_number, benchmark_text, target_criteria,
+                               target_date, status, active, created_at, updated_at
+                        FROM dbo.plan_goal_benchmarks
+                        WHERE id = ?
+                        """)
+                .param(id)
+                .query((rs, n) -> mapBenchmark(rs))
+                .optional();
+    }
+
+    private static PlanGoalBenchmark mapBenchmark(ResultSet rs) throws SQLException {
+        return new PlanGoalBenchmark(
+                rs.getLong("id"),
+                rs.getLong("plan_goal_id"),
+                rs.getInt("sequence_number"),
+                rs.getString("benchmark_text"),
+                rs.getString("target_criteria"),
+                localDate(rs.getDate("target_date")),
+                rs.getString("status"),
+                rs.getBoolean("active"),
+                instant(rs.getTimestamp("created_at")),
+                instant(rs.getTimestamp("updated_at")));
+    }
+
+    private Optional<PlanTransitionPlan> loadTransitionPlan(JdbcClient jdbc, long supportPlanId, long studentId) {
+        return jdbc.sql("""
+                        SELECT id, support_plan_id, student_id, postsecondary_education_goal,
+                               postsecondary_employment_goal, independent_living_goal,
+                               transition_assessments_json, course_of_study_summary, linked_edp_id,
+                               agency_linkages_json, agency_invite_consent_obtained,
+                               transfer_of_rights_age17_notified, transfer_of_rights_notified_on,
+                               rights_transferred_at_18_on, court_guardianship_on_file,
+                               created_at, updated_at
+                        FROM dbo.plan_transition_plans
+                        WHERE support_plan_id = ? AND student_id = ?
+                        """)
+                .params(supportPlanId, studentId)
+                .query((rs, n) -> new PlanTransitionPlan(
+                        rs.getLong("id"),
+                        rs.getLong("support_plan_id"),
+                        rs.getLong("student_id"),
+                        rs.getString("postsecondary_education_goal"),
+                        rs.getString("postsecondary_employment_goal"),
+                        rs.getString("independent_living_goal"),
+                        rs.getString("transition_assessments_json"),
+                        rs.getString("course_of_study_summary"),
+                        nullableLong(rs, "linked_edp_id"),
+                        rs.getString("agency_linkages_json"),
+                        rs.getBoolean("agency_invite_consent_obtained"),
+                        rs.getBoolean("transfer_of_rights_age17_notified"),
+                        localDate(rs.getDate("transfer_of_rights_notified_on")),
+                        localDate(rs.getDate("rights_transferred_at_18_on")),
+                        rs.getBoolean("court_guardianship_on_file"),
+                        instant(rs.getTimestamp("created_at")),
+                        instant(rs.getTimestamp("updated_at"))))
+                .optional();
+    }
+
+    private static long resolveSchoolYearIdOnConnection(java.sql.Connection conn) throws SQLException {
+        try (PreparedStatement ps = conn.prepareStatement(
+                "SELECT TOP (1) id FROM dbo.school_years ORDER BY is_current DESC, starts_on DESC, id DESC");
+                ResultSet rs = ps.executeQuery()) {
+            return rs.next() ? rs.getLong(1) : 0L;
+        }
+    }
+
+    private static Long nullableLong(ResultSet rs, String col) throws SQLException {
+        long raw = rs.getLong(col);
+        return rs.wasNull() ? null : raw;
+    }
+
+    private static List<String> parseStringList(String json) {
+        if (json == null || json.isBlank()) {
+            return List.of();
+        }
+        try {
+            List<String> parsed = JSON.readValue(json, STRING_LIST);
+            return parsed == null ? List.of() : List.copyOf(parsed);
+        } catch (RuntimeException e) {
+            return List.of();
+        }
+    }
+
+    private static String serializeStringList(List<String> items) {
+        List<String> clean = new ArrayList<>();
+        for (String item : items) {
+            if (item != null && !item.isBlank()) {
+                clean.add(item.trim());
+            }
+        }
+        String encoded = JSON.writeValueAsString(clean);
+        if (encoded.length() > 500) {
+            throw new SpedValidationException("secondary_disability_codes_json exceeds 500 characters");
+        }
+        return encoded;
+    }
+
+    private static String validateRequiredJson(String raw, String field) {
+        String trimmed = raw.trim();
+        try {
+            JSON.readTree(trimmed);
+            return trimmed;
+        } catch (RuntimeException e) {
+            throw new SpedValidationException(field + " must be valid JSON");
+        }
+    }
+
+    private static String cleanOptionalUnbounded(String raw) {
+        if (raw == null) {
+            return null;
+        }
+        String trimmed = raw.trim();
+        return trimmed.isEmpty() ? null : trimmed;
     }
 
     private static void setNullableString(PreparedStatement ps, int idx, String value) throws SQLException {

@@ -42,6 +42,17 @@ public class SpedAccessService {
     public static final String PERM_MANAGE_IEP = "sped.manage_iep";
     public static final String PERM_MANAGE_504 = "sped.manage_504";
     public static final String PERM_RESTRICTED = "sped.restricted";
+    public static final String PERM_REFERRALS_MANAGE = "sped.referrals_manage";
+    public static final String PERM_EVALUATIONS_MANAGE = "sped.evaluations_manage";
+    public static final String PERM_COMPLIANCE_NOTICES = "sped.compliance_notices";
+    public static final String PERM_MDR_MANAGE = "sped.mdr_manage";
+    public static final String PERM_SERVICE_DELIVERY = "sped.service_delivery";
+    public static final String PERM_SERVICE_COSIGN = "sped.service_cosign";
+    public static final String PERM_PROGRESS_MANAGE = "sped.progress_manage";
+    public static final String PERM_PROGRESS_PUBLISH = "sped.progress_publish";
+    public static final String PERM_ACCOMMODATIONS_ACK = "sped.accommodations_ack";
+    public static final String PERM_MEDICAID_BILLING = "sped.medicaid_billing";
+    public static final String PERM_SETTINGS_MANAGE = "sped.settings_manage";
 
     private static final Set<String> SPED_PERMISSIONS = Set.of(
             PERM_DESK,
@@ -49,7 +60,56 @@ public class SpedAccessService {
             PERM_VIEW_PLANS,
             PERM_MANAGE_IEP,
             PERM_MANAGE_504,
-            PERM_RESTRICTED);
+            PERM_RESTRICTED,
+            PERM_REFERRALS_MANAGE,
+            PERM_EVALUATIONS_MANAGE,
+            PERM_COMPLIANCE_NOTICES,
+            PERM_MDR_MANAGE,
+            PERM_SERVICE_DELIVERY,
+            PERM_SERVICE_COSIGN,
+            PERM_PROGRESS_MANAGE,
+            PERM_PROGRESS_PUBLISH,
+            PERM_ACCOMMODATIONS_ACK,
+            PERM_MEDICAID_BILLING,
+            PERM_SETTINGS_MANAGE);
+
+    /**
+     * Effective school/caseload/provider scoping for Special Programs desks, queries, and Smart Home To-Dos.
+     *
+     * <p>{@code districtWide} covers every school; {@code schoolIds} covers specific schools under
+     * {@code open_enrollments}/{@code all_enrollments}; {@code caseloadOnly} restricts to active
+     * {@code iep_caseload} plans/assignments; {@code providerOnly} restricts strictly to active
+     * {@code dbo.plan_service_providers} rows ({@code related_service_provider} with {@code reach = 'none'}).
+     */
+    public record ComplianceScope(
+            boolean districtWide,
+            Set<Long> schoolIds,
+            boolean caseloadOnly,
+            boolean providerOnly,
+            Set<Long> assignedPlanIds,
+            Set<Long> assignedStudentIds) {
+
+        public static final ComplianceScope NONE =
+                new ComplianceScope(false, Set.of(), false, false, Set.of(), Set.of());
+
+        public ComplianceScope {
+            schoolIds = schoolIds == null ? Set.of() : Set.copyOf(schoolIds);
+            assignedPlanIds = assignedPlanIds == null ? Set.of() : Set.copyOf(assignedPlanIds);
+            assignedStudentIds = assignedStudentIds == null ? Set.of() : Set.copyOf(assignedStudentIds);
+        }
+
+        public boolean hasAccess() {
+            return districtWide || !schoolIds.isEmpty() || caseloadOnly || providerOnly;
+        }
+
+        public boolean hasEnrollmentReach() {
+            return districtWide || !schoolIds.isEmpty();
+        }
+
+        public boolean coversSchool(long schoolId) {
+            return districtWide || schoolIds.contains(schoolId);
+        }
+    }
 
     record RoleAssignment(Long schoolId, String reach, Set<String> permissions) {
         boolean hasAny(String... keys) {
@@ -111,7 +171,22 @@ public class SpedAccessService {
         }
         List<RoleAssignment> roles = loadSpedRoleAssignments(jdbc, userId);
         for (RoleAssignment role : roles) {
-            if (role.hasAny(PERM_DESK, PERM_VIEW_PLANS, PERM_RESTRICTED, PERM_MANAGE_IEP, PERM_MANAGE_504)) {
+            if (role.hasAny(
+                    PERM_DESK,
+                    PERM_VIEW_PLANS,
+                    PERM_RESTRICTED,
+                    PERM_MANAGE_IEP,
+                    PERM_MANAGE_504,
+                    PERM_REFERRALS_MANAGE,
+                    PERM_EVALUATIONS_MANAGE,
+                    PERM_COMPLIANCE_NOTICES,
+                    PERM_MDR_MANAGE,
+                    PERM_SERVICE_DELIVERY,
+                    PERM_SERVICE_COSIGN,
+                    PERM_PROGRESS_MANAGE,
+                    PERM_PROGRESS_PUBLISH,
+                    PERM_MEDICAID_BILLING,
+                    PERM_SETTINGS_MANAGE)) {
                 return true;
             }
         }
@@ -125,7 +200,10 @@ public class SpedAccessService {
                 .param(userId)
                 .query(Integer.class)
                 .single();
-        return grantCount != null && grantCount > 0;
+        if (grantCount != null && grantCount > 0) {
+            return true;
+        }
+        return !loadActiveServiceProviderPlanIds(jdbc, userId).isEmpty();
     }
 
     /**
@@ -344,8 +422,10 @@ public class SpedAccessService {
                             cm);
                 })
                 .list();
-        // One preload of the actor's active grants and per-role enrollment reach sets replaces per-plan queries.
-        EvalCache cache = EvalCache.bulk(loadActiveGrantLevels(jdbc, userId));
+        // One preload of the actor's active grants, provider assignments, and per-role enrollment reach sets.
+        EvalCache cache = EvalCache.bulk(
+                loadActiveGrantLevels(jdbc, userId),
+                loadActiveServiceProviderPlanIds(jdbc, userId));
         Set<Long> allowed = new LinkedHashSet<>();
         for (PlanMeta plan : allPlans) {
             if (evaluatePlanAccessInternal(jdbc, userId, plan, roles, cache, true).tier().canViewFullPlan()) {
@@ -366,6 +446,271 @@ public class SpedAccessService {
         return decision;
     }
 
+    // ---- Phase 1 Special Programs Permission & Scope Helpers -----------------------------------------
+
+    /** Fail-closed district module switch ({@code dbo.district_modules('special_ed') = 1}). */
+    public boolean isModuleEnabled(DataSource ds) {
+        Objects.requireNonNull(ds, "ds");
+        return JdbcClient.create(ds)
+                .sql("SELECT enabled FROM dbo.district_modules WHERE module_key = N'special_ed'")
+                .query(Boolean.class)
+                .optional()
+                .orElse(false);
+    }
+
+    /** Whether active user {@code userId} holds {@code permissionKey} on any active role assignment. */
+    public boolean hasPermission(DataSource ds, long userId, String permissionKey) {
+        Objects.requireNonNull(ds, "ds");
+        if (userId <= 0 || permissionKey == null || permissionKey.isBlank()) {
+            return false;
+        }
+        JdbcClient jdbc = JdbcClient.create(ds);
+        if (!isActiveUser(jdbc, userId)) {
+            return false;
+        }
+        return loadSpedRoleAssignments(jdbc, userId).stream().anyMatch(r -> r.hasAny(permissionKey));
+    }
+
+    /** Whether active user {@code userId} holds {@code permissionKey} covering {@code schoolId}. */
+    public boolean hasPermissionAtSchool(DataSource ds, long userId, long schoolId, String permissionKey) {
+        Objects.requireNonNull(ds, "ds");
+        if (userId <= 0 || schoolId <= 0 || permissionKey == null || permissionKey.isBlank()) {
+            return false;
+        }
+        JdbcClient jdbc = JdbcClient.create(ds);
+        if (!isActiveUser(jdbc, userId)) {
+            return false;
+        }
+        return loadSpedRoleAssignments(jdbc, userId).stream()
+                .anyMatch(r -> r.hasAny(permissionKey) && r.coversSchool(schoolId));
+    }
+
+    /** Requires {@code permissionKey} globally (any school or district-wide); throws {@link SpedAccessDeniedException}. */
+    public void requirePermission(DataSource ds, long userId, String permissionKey) {
+        if (!hasPermission(ds, userId, permissionKey)) {
+            throw new SpedAccessDeniedException("User " + userId + " lacks permission " + permissionKey);
+        }
+    }
+
+    /**
+     * Checks whether {@code userId} holds {@code requiredPermission} AND reaches {@code studentId} at
+     * {@code schoolId} via enrollment reach, active {@code iep_caseload} reach, active
+     * {@code dbo.plan_service_providers} assignment, or an explicit active {@code plan_access_grants} row.
+     */
+    public boolean hasStudentComplianceAccess(
+            DataSource ds, long userId, long studentId, long schoolId, String requiredPermission) {
+        Objects.requireNonNull(ds, "ds");
+        if (userId <= 0 || studentId <= 0 || schoolId <= 0 || requiredPermission == null || requiredPermission.isBlank()) {
+            return false;
+        }
+        JdbcClient jdbc = JdbcClient.create(ds);
+        if (!isActiveUser(jdbc, userId)) {
+            return false;
+        }
+        List<RoleAssignment> roles = loadSpedRoleAssignments(jdbc, userId);
+        boolean holdsPermissionAtSchool = false;
+        for (RoleAssignment role : roles) {
+            if (!role.hasAny(requiredPermission)) {
+                continue;
+            }
+            if (!role.coversSchool(schoolId)) {
+                continue;
+            }
+            holdsPermissionAtSchool = true;
+            if (role.isEnrollmentReach() && reachesStudentByEnrollment(jdbc, studentId, role)) {
+                return true;
+            }
+            if (role.isCaseloadReach()
+                    && (hasOpenPrimaryEnrollmentAt(jdbc, studentId, schoolId)
+                            || isActiveCaseManagerForStudent(jdbc, userId, studentId))) {
+                return true;
+            }
+        }
+        if (!holdsPermissionAtSchool) {
+            return false;
+        }
+        // Related-service providers (reach = 'none') or explicitly granted staff reach strictly assigned students.
+        if (hasActiveServiceProviderForStudent(jdbc, userId, studentId)) {
+            return true;
+        }
+        return hasActiveFullPlanGrantForStudent(jdbc, userId, studentId);
+    }
+
+    public void requireStudentComplianceAccess(
+            DataSource ds, long userId, long studentId, long schoolId, String requiredPermission) {
+        if (!hasStudentComplianceAccess(ds, userId, studentId, schoolId, requiredPermission)) {
+            throw new SpedAccessDeniedException(
+                    "User " + userId + " lacks " + requiredPermission + " access for student " + studentId);
+        }
+    }
+
+    /**
+     * Tier-3A clinical access check at the student/evaluation level (used for sealed MET evaluation reports
+     * in {@code dbo.sped_evaluation_assessments}): requires {@code sped.restricted} reaching this student or an
+     * active {@code clinical_notes} grant on a support plan of this student.
+     */
+    public boolean hasTier3ClinicalAccessForStudent(DataSource ds, long userId, long studentId, long schoolId) {
+        Objects.requireNonNull(ds, "ds");
+        if (userId <= 0 || studentId <= 0 || schoolId <= 0) {
+            return false;
+        }
+        JdbcClient jdbc = JdbcClient.create(ds);
+        if (!isActiveUser(jdbc, userId)) {
+            return false;
+        }
+        List<RoleAssignment> roles = loadSpedRoleAssignments(jdbc, userId);
+        for (RoleAssignment role : roles) {
+            if (!role.hasAny(PERM_RESTRICTED) || !role.coversSchool(schoolId)) {
+                continue;
+            }
+            if (role.isEnrollmentReach() && reachesStudentByEnrollment(jdbc, studentId, role)) {
+                return true;
+            }
+            if (role.isCaseloadReach()
+                    && (isActiveCaseManagerForStudent(jdbc, userId, studentId)
+                            || hasOpenPrimaryEnrollmentAt(jdbc, studentId, schoolId))) {
+                return true;
+            }
+        }
+        Integer clinicalGrants = jdbc.sql("""
+                        SELECT COUNT(*)
+                        FROM dbo.plan_access_grants pag
+                        JOIN dbo.support_plans sp ON sp.id = pag.support_plan_id
+                        WHERE pag.user_id = ?
+                          AND sp.student_id = ?
+                          AND pag.revoked_at IS NULL
+                          AND pag.grant_level = N'clinical_notes'
+                        """)
+                .params(userId, studentId)
+                .query(Integer.class)
+                .single();
+        return clinicalGrants != null && clinicalGrants > 0;
+    }
+
+    public void requireTier3ClinicalAccessForStudent(DataSource ds, long userId, long studentId, long schoolId) {
+        if (!hasTier3ClinicalAccessForStudent(ds, userId, studentId, schoolId)) {
+            throw new SpedAccessDeniedException(
+                    "User " + userId + " lacks Tier 3A clinical access for student " + studentId);
+        }
+    }
+
+    /**
+     * Resolves how {@code userId} is scoped for a Special Programs permission (or To-Do permission), distinguishing
+     * district-wide/school enrollment reach ({@code sped_director}, {@code special_programs_director},
+     * {@code school_admin}), {@code iep_caseload} reach ({@code case_manager}), and {@code reach = 'none'}
+     * related-service provider reach ({@code dbo.plan_service_providers}).
+     */
+    public ComplianceScope resolveComplianceScope(DataSource ds, long userId, String permissionKey) {
+        Objects.requireNonNull(ds, "ds");
+        if (userId <= 0 || permissionKey == null || permissionKey.isBlank()) {
+            return ComplianceScope.NONE;
+        }
+        JdbcClient jdbc = JdbcClient.create(ds);
+        if (!isActiveUser(jdbc, userId)) {
+            return ComplianceScope.NONE;
+        }
+        record PermRow(Long schoolId, String reach) {}
+        List<PermRow> rows = jdbc.sql("""
+                        SELECT ura.school_id, r.reach
+                        FROM dbo.user_role_assignments ura
+                        JOIN dbo.roles r ON r.id = ura.role_id
+                        JOIN dbo.role_permissions rp ON rp.role_id = r.id
+                        WHERE ura.user_id = ?
+                          AND ura.active = 1
+                          AND (ura.ended_at IS NULL OR ura.ended_at > SYSUTCDATETIME())
+                          AND rp.permission_key = ?
+                        """)
+                .params(userId, permissionKey)
+                .query((rs, n) -> {
+                    long schoolRaw = rs.getLong("school_id");
+                    return new PermRow(rs.wasNull() ? null : schoolRaw, rs.getString("reach"));
+                })
+                .list();
+
+        if (rows.isEmpty()) {
+            return ComplianceScope.NONE;
+        }
+
+        boolean districtWide = false;
+        Set<Long> schools = new LinkedHashSet<>();
+        boolean hasCaseload = false;
+        boolean hasProviderNone = false;
+        for (PermRow row : rows) {
+            if ("open_enrollments".equals(row.reach()) || "all_enrollments".equals(row.reach())) {
+                if (row.schoolId() == null) {
+                    districtWide = true;
+                } else {
+                    schools.add(row.schoolId());
+                }
+            } else if ("iep_caseload".equals(row.reach()) || "caseload".equals(row.reach())) {
+                hasCaseload = true;
+            } else if ("none".equals(row.reach())) {
+                hasProviderNone = true;
+            }
+        }
+
+        if (districtWide || !schools.isEmpty()) {
+            return new ComplianceScope(districtWide, schools, false, false, Set.of(), Set.of());
+        }
+
+        Set<Long> providerPlanIds = loadActiveServiceProviderPlanIds(jdbc, userId);
+        Set<Long> providerStudentIds = providerPlanIds.isEmpty()
+                ? Set.of()
+                : loadActiveServiceProviderStudentIds(jdbc, userId);
+
+        if (hasCaseload) {
+            return new ComplianceScope(false, Set.of(), true, false, providerPlanIds, providerStudentIds);
+        }
+        if (hasProviderNone) {
+            return new ComplianceScope(false, Set.of(), false, true, providerPlanIds, providerStudentIds);
+        }
+        return ComplianceScope.NONE;
+    }
+
+    public boolean canManageReferrals(DataSource ds, long userId) {
+        return hasPermission(ds, userId, PERM_REFERRALS_MANAGE);
+    }
+
+    public boolean canManageEvaluations(DataSource ds, long userId) {
+        return hasPermission(ds, userId, PERM_EVALUATIONS_MANAGE);
+    }
+
+    public boolean canManageComplianceNotices(DataSource ds, long userId) {
+        return hasPermission(ds, userId, PERM_COMPLIANCE_NOTICES);
+    }
+
+    public boolean canManageMdr(DataSource ds, long userId) {
+        return hasPermission(ds, userId, PERM_MDR_MANAGE);
+    }
+
+    public boolean canManageSettings(DataSource ds, long userId) {
+        return hasPermission(ds, userId, PERM_SETTINGS_MANAGE);
+    }
+
+    public boolean canLogServiceDelivery(DataSource ds, long userId) {
+        return hasPermission(ds, userId, PERM_SERVICE_DELIVERY);
+    }
+
+    public boolean canCosignServices(DataSource ds, long userId) {
+        return hasPermission(ds, userId, PERM_SERVICE_COSIGN);
+    }
+
+    public boolean canManageProgress(DataSource ds, long userId) {
+        return hasPermission(ds, userId, PERM_PROGRESS_MANAGE);
+    }
+
+    public boolean canPublishProgress(DataSource ds, long userId) {
+        return hasPermission(ds, userId, PERM_PROGRESS_PUBLISH);
+    }
+
+    public boolean canManageMedicaid(DataSource ds, long userId) {
+        return hasPermission(ds, userId, PERM_MEDICAID_BILLING);
+    }
+
+    public boolean canAcknowledgeAccommodations(DataSource ds, long userId) {
+        return hasPermission(ds, userId, PERM_ACCOMMODATIONS_ACK);
+    }
+
     // ---- Internal evaluation -------------------------------------------------------------------------
 
     /**
@@ -374,20 +719,24 @@ public class SpedAccessService {
      */
     private static final class EvalCache {
         private final Map<Long, String> grantLevelsByPlan;
+        private final Set<Long> serviceProviderPlanIds;
         private final Map<String, Set<Long>> reachedStudentsByRole = new HashMap<>();
 
-        private EvalCache(Map<Long, String> grantLevelsByPlan) {
+        private EvalCache(Map<Long, String> grantLevelsByPlan, Set<Long> serviceProviderPlanIds) {
             this.grantLevelsByPlan = grantLevelsByPlan;
+            this.serviceProviderPlanIds = serviceProviderPlanIds;
         }
 
-        static EvalCache bulk(Map<Long, String> grantLevelsByPlan) {
-            return new EvalCache(grantLevelsByPlan);
+        static EvalCache bulk(Map<Long, String> grantLevelsByPlan, Set<Long> serviceProviderPlanIds) {
+            return new EvalCache(grantLevelsByPlan, serviceProviderPlanIds);
         }
     }
 
     /** Students with many plans share one preload of grants and enrollment reach instead of per-plan queries. */
     private EvalCache cacheFor(JdbcClient jdbc, long userId, List<PlanMeta> plans) {
-        return plans.size() > BULK_PLAN_THRESHOLD ? EvalCache.bulk(loadActiveGrantLevels(jdbc, userId)) : null;
+        return plans.size() > BULK_PLAN_THRESHOLD
+                ? EvalCache.bulk(loadActiveGrantLevels(jdbc, userId), loadActiveServiceProviderPlanIds(jdbc, userId))
+                : null;
     }
 
     private static final int BULK_PLAN_THRESHOLD = 20;
@@ -442,6 +791,11 @@ public class SpedAccessService {
                 }
                 canManage504 = true;
             }
+        }
+
+        // 2b. Related-service provider assignment on THIS non-exited plan (reach = 'none' strict scoping).
+        if (!tier2 && !plan.isExited() && hasActiveServiceProviderAssignment(jdbc, userId, plan, cache)) {
+            tier2 = true;
         }
 
         // Grant rights follow the plan TYPE: manage_504 (e.g. school_admin) can never grant on an IEP, and a role
@@ -889,6 +1243,112 @@ public class SpedAccessService {
                 .list();
     }
 
+    private boolean hasActiveServiceProviderAssignment(
+            JdbcClient jdbc, long userId, PlanMeta plan, EvalCache cache) {
+        if (cache != null) {
+            return cache.serviceProviderPlanIds.contains(plan.id());
+        }
+        LocalDate today = LocalDate.now();
+        Integer count = jdbc.sql("""
+                        SELECT COUNT(*)
+                        FROM dbo.plan_service_providers psp
+                        WHERE psp.support_plan_id = ?
+                          AND psp.student_id = ?
+                          AND psp.provider_user_id = ?
+                          AND psp.active = 1
+                          AND psp.starts_on <= ?
+                          AND (psp.ends_on IS NULL OR psp.ends_on >= ?)
+                        """)
+                .params(plan.id(), plan.studentId(), userId,
+                        java.sql.Date.valueOf(today), java.sql.Date.valueOf(today))
+                .query(Integer.class)
+                .single();
+        return count != null && count > 0;
+    }
+
+    private Set<Long> loadActiveServiceProviderPlanIds(JdbcClient jdbc, long userId) {
+        LocalDate today = LocalDate.now();
+        return new HashSet<>(jdbc.sql("""
+                        SELECT DISTINCT psp.support_plan_id
+                        FROM dbo.plan_service_providers psp
+                        JOIN dbo.support_plans sp ON sp.id = psp.support_plan_id
+                        WHERE psp.provider_user_id = ?
+                          AND psp.active = 1
+                          AND psp.starts_on <= ?
+                          AND (psp.ends_on IS NULL OR psp.ends_on >= ?)
+                          AND sp.status <> N'exited'
+                        """)
+                .params(userId, java.sql.Date.valueOf(today), java.sql.Date.valueOf(today))
+                .query(Long.class)
+                .list());
+    }
+
+    private Set<Long> loadActiveServiceProviderStudentIds(JdbcClient jdbc, long userId) {
+        LocalDate today = LocalDate.now();
+        return new HashSet<>(jdbc.sql("""
+                        SELECT DISTINCT psp.student_id
+                        FROM dbo.plan_service_providers psp
+                        JOIN dbo.support_plans sp ON sp.id = psp.support_plan_id
+                        WHERE psp.provider_user_id = ?
+                          AND psp.active = 1
+                          AND psp.starts_on <= ?
+                          AND (psp.ends_on IS NULL OR psp.ends_on >= ?)
+                          AND sp.status <> N'exited'
+                        """)
+                .params(userId, java.sql.Date.valueOf(today), java.sql.Date.valueOf(today))
+                .query(Long.class)
+                .list());
+    }
+
+    private boolean hasActiveServiceProviderForStudent(JdbcClient jdbc, long userId, long studentId) {
+        LocalDate today = LocalDate.now();
+        Integer count = jdbc.sql("""
+                        SELECT COUNT(*)
+                        FROM dbo.plan_service_providers psp
+                        JOIN dbo.support_plans sp ON sp.id = psp.support_plan_id
+                        WHERE psp.provider_user_id = ?
+                          AND psp.student_id = ?
+                          AND psp.active = 1
+                          AND psp.starts_on <= ?
+                          AND (psp.ends_on IS NULL OR psp.ends_on >= ?)
+                          AND sp.status <> N'exited'
+                        """)
+                .params(userId, studentId, java.sql.Date.valueOf(today), java.sql.Date.valueOf(today))
+                .query(Integer.class)
+                .single();
+        return count != null && count > 0;
+    }
+
+    private boolean isActiveCaseManagerForStudent(JdbcClient jdbc, long userId, long studentId) {
+        Integer count = jdbc.sql("""
+                        SELECT COUNT(*)
+                        FROM dbo.support_plans sp
+                        WHERE sp.student_id = ?
+                          AND sp.case_manager_user_id = ?
+                          AND sp.status <> N'exited'
+                        """)
+                .params(studentId, userId)
+                .query(Integer.class)
+                .single();
+        return count != null && count > 0;
+    }
+
+    private boolean hasActiveFullPlanGrantForStudent(JdbcClient jdbc, long userId, long studentId) {
+        Integer count = jdbc.sql("""
+                        SELECT COUNT(*)
+                        FROM dbo.plan_access_grants pag
+                        JOIN dbo.support_plans sp ON sp.id = pag.support_plan_id
+                        WHERE pag.user_id = ?
+                          AND sp.student_id = ?
+                          AND pag.revoked_at IS NULL
+                          AND pag.grant_level IN (N'full_plan', N'clinical_notes')
+                        """)
+                .params(userId, studentId)
+                .query(Integer.class)
+                .single();
+        return count != null && count > 0;
+    }
+
     private List<RoleAssignment> loadSpedRoleAssignments(JdbcClient jdbc, long userId) {
         record Row(long assignmentId, Long schoolId, String reach, String permKey) {}
         List<Row> rows = jdbc.sql("""
@@ -905,7 +1365,18 @@ public class SpedAccessService {
                               N'sped.view_plans',
                               N'sped.manage_iep',
                               N'sped.manage_504',
-                              N'sped.restricted'
+                              N'sped.restricted',
+                              N'sped.referrals_manage',
+                              N'sped.evaluations_manage',
+                              N'sped.compliance_notices',
+                              N'sped.mdr_manage',
+                              N'sped.service_delivery',
+                              N'sped.service_cosign',
+                              N'sped.progress_manage',
+                              N'sped.progress_publish',
+                              N'sped.accommodations_ack',
+                              N'sped.medicaid_billing',
+                              N'sped.settings_manage'
                           )
                         """)
                 .param(userId)

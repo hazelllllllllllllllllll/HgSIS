@@ -21,6 +21,9 @@ import javax.sql.DataSource;
 import org.hydrogen.db.audit.ActorContextConnection;
 import org.hydrogen.domain.discipline.DisciplineAccessService.DeskAccess;
 import org.hydrogen.domain.discipline.DisciplineModels.*;
+import org.hydrogen.domain.sped.SpedBehaviorMdrService;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
 /**
@@ -37,9 +40,35 @@ public class DisciplineService {
     private static final BigDecimal MAX_REMOVAL_DAYS = new BigDecimal("365.00");
 
     private final DisciplineAccessService access;
+    private volatile ObjectProvider<SpedBehaviorMdrService> mdrServiceProvider;
+    private volatile SpedBehaviorMdrService directMdrService;
 
     public DisciplineService(DisciplineAccessService access) {
         this.access = Objects.requireNonNull(access, "access");
+    }
+
+    public DisciplineService(DisciplineAccessService access, SpedBehaviorMdrService mdrService) {
+        this.access = Objects.requireNonNull(access, "access");
+        this.directMdrService = mdrService;
+    }
+
+    /** Optional Spring injection hook so removal actions auto-notify Special Programs MDR monitoring. */
+    @Autowired(required = false)
+    void bindSpedBehaviorMdrService(ObjectProvider<SpedBehaviorMdrService> provider) {
+        this.mdrServiceProvider = provider;
+    }
+
+    /** Explicit setter for non-Spring / test wiring of the Special Programs MDR hook. */
+    public void setSpedBehaviorMdrService(SpedBehaviorMdrService mdrService) {
+        this.directMdrService = mdrService;
+    }
+
+    private SpedBehaviorMdrService resolveMdrService() {
+        if (directMdrService != null) {
+            return directMdrService;
+        }
+        ObjectProvider<SpedBehaviorMdrService> provider = mdrServiceProvider;
+        return provider == null ? null : provider.getIfAvailable();
     }
 
     public record DeskView(DeskAccess access, DeskMetrics metrics, List<IncidentRow> incidents) {}
@@ -481,6 +510,23 @@ public class DisciplineService {
                 }
             }
         });
+
+        if (removalDays.compareTo(ZERO) > 0) {
+            SpedBehaviorMdrService mdrService = resolveMdrService();
+            if (mdrService != null) {
+                LocalDate decisionDate = req.startsOn() != null ? req.startsOn() : LocalDate.now();
+                mdrService.onDisciplineRemovalRecorded(
+                        ds,
+                        actorUserId,
+                        req.studentId(),
+                        meta.schoolId(),
+                        meta.schoolYearId(),
+                        req.incidentId(),
+                        actionId,
+                        removalDays,
+                        decisionDate);
+            }
+        }
 
         return JdbcClient.create(ds)
                 .sql("""

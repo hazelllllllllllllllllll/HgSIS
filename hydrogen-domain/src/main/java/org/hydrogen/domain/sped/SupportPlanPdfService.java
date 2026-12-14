@@ -1,9 +1,12 @@
 package org.hydrogen.domain.sped;
 
+import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.sql.Date;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 import javax.sql.DataSource;
 import org.hydrogen.documents.DistrictHeader;
@@ -11,6 +14,7 @@ import org.hydrogen.documents.IepPlanDocument;
 import org.hydrogen.documents.PdfDocumentRenderer;
 import org.hydrogen.documents.StudentHeader;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -26,6 +30,7 @@ import tools.jackson.databind.json.JsonMapper;
 public class SupportPlanPdfService {
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
+    private static final TypeReference<List<String>> STRING_LIST = new TypeReference<>() {};
 
     private final SpedAccessService accessService;
     private final SupportPlanService planService;
@@ -92,10 +97,6 @@ public class SupportPlanPdfService {
                 planService.listAccommodationsForPlan(ds, actorUserId, studentId, planId).stream()
                         .filter(PlanAccommodation::active)
                         .toList();
-        List<PlanGoal> goals =
-                planService.listGoalsForPlan(ds, actorUserId, studentId, planId).stream()
-                        .filter(PlanGoal::active)
-                        .toList();
         List<PlanServiceLog> services =
                 planService.listServiceLogsForPlan(ds, actorUserId, studentId, planId).stream()
                         .filter(PlanServiceLog::active)
@@ -105,6 +106,7 @@ public class SupportPlanPdfService {
         JdbcClient jdbc = JdbcClient.create(ds);
         StudentHeader studentHeader = loadStudentHeader(jdbc, studentId);
         DistrictHeader districtHeader = loadDistrictHeader(jdbc, districtName, plan.schoolId(), plan.schoolName());
+        PlanPdfExtras extras = loadPlanPdfExtras(jdbc, planId, studentId);
 
         IepPlanDocument.PlanKind kind = plan.isIep()
                 ? IepPlanDocument.PlanKind.IEP
@@ -112,20 +114,30 @@ public class SupportPlanPdfService {
 
         IepPlanDocument.EligibilitySummary eligibility = null;
         if (plan.primaryDisabilityCode() != null && !plan.primaryDisabilityCode().isBlank()) {
+            Integer pctGenEd = extras.lreGenEdPct() == null
+                    ? null
+                    : extras.lreGenEdPct().setScale(0, RoundingMode.HALF_UP).intValue();
             eligibility = new IepPlanDocument.EligibilitySummary(
                     plan.primaryDisabilityCode(),
-                    List.of(),
+                    extras.secondaryDisabilityCodes(),
                     plan.lreCode() == null ? "" : plan.lreCode(),
-                    null,
-                    false,
-                    false,
-                    null,
-                    null);
+                    pctGenEd,
+                    extras.esyRequired(),
+                    extras.specializedTransportationRequired(),
+                    extras.reedDate(),
+                    extras.metDate());
         }
 
         StringBuilder presentLevels = new StringBuilder();
+        appendSection(presentLevels, "Academic Present Levels", extras.plaafpAcademic());
+        appendSection(presentLevels, "Functional Present Levels", extras.plaafpFunctional());
+        appendSection(presentLevels, "Student Strengths", extras.plaafpStudentStrengths());
+        appendSection(presentLevels, "Parent Input", extras.plaafpParentInput());
         String summaryText = extractSummaryText(plan.summaryJson());
         if (summaryText != null && !summaryText.isBlank()) {
+            if (!presentLevels.isEmpty()) {
+                presentLevels.append("\n\n");
+            }
             presentLevels.append(summaryText);
         }
 
@@ -149,19 +161,26 @@ public class SupportPlanPdfService {
             }
         }
 
-        List<IepPlanDocument.AnnualGoal> docGoals = new ArrayList<>(goals.size());
-        int goalNumber = 1;
-        for (PlanGoal g : goals) {
+        List<GoalPdfRow> detailedGoals = loadGoalPdfRows(jdbc, planId);
+        List<IepPlanDocument.AnnualGoal> docGoals = new ArrayList<>(detailedGoals.size());
+        int fallbackNumber = 1;
+        for (GoalPdfRow g : detailedGoals) {
+            int num = g.goalNumber() != null ? g.goalNumber() : fallbackNumber;
+            fallbackNumber++;
+            String evalMethod = (g.evaluationMethod() != null && !g.evaluationMethod().isBlank())
+                    ? g.evaluationMethod()
+                    : (g.progressStatus() == null ? "" : g.progressStatus());
+            String schedule = formatProgressSchedule(g.progressReportingSchedule(), g.targetDate());
             docGoals.add(new IepPlanDocument.AnnualGoal(
-                    goalNumber++,
+                    num,
                     g.domain(),
                     g.baseline(),
                     g.goalText(),
                     g.targetCriteria(),
-                    g.progressStatus(),
-                    g.targetDate() == null ? "" : "Target: " + g.targetDate(),
-                    "",
-                    ""));
+                    evalMethod,
+                    schedule,
+                    g.standardCode() == null ? "" : g.standardCode(),
+                    g.responsibleRole() == null ? "" : g.responsibleRole()));
         }
 
         List<IepPlanDocument.AccommodationItem> docAccommodations = accommodations.stream()
@@ -259,6 +278,141 @@ public class SupportPlanPdfService {
                 .optional()
                 .orElse(new SchoolMeta(fallbackSchoolName == null ? "" : fallbackSchoolName, ""));
         return new DistrictHeader(resolvedDistrictName, "", school.name(), school.code());
+    }
+
+    private record PlanPdfExtras(
+            List<String> secondaryDisabilityCodes,
+            BigDecimal lreGenEdPct,
+            boolean esyRequired,
+            boolean specializedTransportationRequired,
+            LocalDate reedDate,
+            LocalDate metDate,
+            String plaafpAcademic,
+            String plaafpFunctional,
+            String plaafpParentInput,
+            String plaafpStudentStrengths) {
+
+        static final PlanPdfExtras EMPTY = new PlanPdfExtras(
+                List.of(), null, false, false, null, null, null, null, null, null);
+    }
+
+    private record GoalPdfRow(
+            Integer goalNumber,
+            String domain,
+            String baseline,
+            String goalText,
+            String targetCriteria,
+            String progressStatus,
+            LocalDate targetDate,
+            String evaluationMethod,
+            String progressReportingSchedule,
+            String standardCode,
+            String responsibleRole) {}
+
+    private PlanPdfExtras loadPlanPdfExtras(JdbcClient jdbc, long planId, long studentId) {
+        return jdbc.sql("""
+                        SELECT sp.secondary_disability_codes_json,
+                               sp.lre_gen_ed_pct,
+                               sp.esy_required,
+                               sp.specialized_transportation_required,
+                               sp.plaafp_academic,
+                               sp.plaafp_functional,
+                               sp.plaafp_parent_input,
+                               sp.plaafp_student_strengths,
+                               ev.reed_completed_on,
+                               ev.met_completed_on
+                        FROM dbo.support_plans sp
+                        LEFT JOIN dbo.sped_evaluations ev ON ev.id = sp.eligibility_evaluation_id
+                        WHERE sp.id = ? AND sp.student_id = ?
+                        """)
+                .params(planId, studentId)
+                .query((rs, n) -> {
+                    Date reed = rs.getDate("reed_completed_on");
+                    Date met = rs.getDate("met_completed_on");
+                    return new PlanPdfExtras(
+                            parseStringList(rs.getString("secondary_disability_codes_json")),
+                            rs.getBigDecimal("lre_gen_ed_pct"),
+                            rs.getBoolean("esy_required"),
+                            rs.getBoolean("specialized_transportation_required"),
+                            reed == null ? null : reed.toLocalDate(),
+                            met == null ? null : met.toLocalDate(),
+                            rs.getString("plaafp_academic"),
+                            rs.getString("plaafp_functional"),
+                            rs.getString("plaafp_parent_input"),
+                            rs.getString("plaafp_student_strengths"));
+                })
+                .optional()
+                .orElse(PlanPdfExtras.EMPTY);
+    }
+
+    private List<GoalPdfRow> loadGoalPdfRows(JdbcClient jdbc, long planId) {
+        return jdbc.sql("""
+                        SELECT goal_number, domain, baseline, goal_text, target_criteria,
+                               progress_status, target_date, evaluation_method,
+                               progress_reporting_schedule, standard_code, responsible_role
+                        FROM dbo.plan_goals
+                        WHERE support_plan_id = ? AND active = 1
+                        ORDER BY sort_order ASC, CASE WHEN goal_number IS NULL THEN 1 ELSE 0 END, goal_number ASC, id ASC
+                        """)
+                .param(planId)
+                .query((rs, n) -> {
+                    int gn = rs.getInt("goal_number");
+                    Integer goalNumber = rs.wasNull() ? null : gn;
+                    Date target = rs.getDate("target_date");
+                    return new GoalPdfRow(
+                            goalNumber,
+                            rs.getString("domain"),
+                            rs.getString("baseline"),
+                            rs.getString("goal_text"),
+                            rs.getString("target_criteria"),
+                            rs.getString("progress_status"),
+                            target == null ? null : target.toLocalDate(),
+                            rs.getString("evaluation_method"),
+                            rs.getString("progress_reporting_schedule"),
+                            rs.getString("standard_code"),
+                            rs.getString("responsible_role"));
+                })
+                .list();
+    }
+
+    private static List<String> parseStringList(String json) {
+        if (json == null || json.isBlank()) {
+            return List.of();
+        }
+        try {
+            List<String> parsed = JSON.readValue(json, STRING_LIST);
+            return parsed == null ? List.of() : List.copyOf(parsed);
+        } catch (RuntimeException e) {
+            return List.of();
+        }
+    }
+
+    private static void appendSection(StringBuilder sb, String heading, String body) {
+        if (body == null || body.isBlank()) {
+            return;
+        }
+        if (!sb.isEmpty()) {
+            sb.append("\n\n");
+        }
+        sb.append(heading).append(": ").append(body.trim());
+    }
+
+    private static String formatProgressSchedule(String schedule, LocalDate targetDate) {
+        String label = "";
+        if (schedule != null && !schedule.isBlank()) {
+            label = switch (schedule.trim().toLowerCase(Locale.ROOT)) {
+                case "each_grading_period" -> "Each grading period";
+                case "quarterly" -> "Quarterly";
+                case "trimester" -> "Each trimester";
+                case "semester" -> "Each semester";
+                case "monthly" -> "Monthly";
+                default -> schedule.trim();
+            };
+        }
+        if (targetDate != null) {
+            return label.isEmpty() ? "Target: " + targetDate : label + " (Target: " + targetDate + ")";
+        }
+        return label;
     }
 
     private static String extractSummaryText(String summaryJson) {

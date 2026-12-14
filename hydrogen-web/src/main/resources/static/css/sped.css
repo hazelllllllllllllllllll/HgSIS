@@ -2,8 +2,8 @@
    tokens. Each tier says who sees it, in words, above its content; position, the labelled kicker and the "Seen by"
    sentence carry the boundary, and colour is the third signal, never the first. Tier 1 (shared outward) uses the
    school accent on a crisp white panel, Tier 2 (home school's team) uses deep purple kicker text on a crisp white
-   panel, and Tier 3 (restricted clinical notes) uses the signature confidential teal (#007278) flat banner with
-   white text. Corners are 0; flat throughout; zero shadows, zero side strips. No external URLs. */
+   panel, and Tier 3 (restricted clinical notes) uses the signature confidential teal token (var(--ui-teal)) flat
+   banner with on-color text. Corners are 0; flat throughout; zero shadows, zero side strips. No external URLs. */
 
 .tier-page {
   display: flex;
@@ -206,22 +206,22 @@
   color: var(--ui-deep-purple-text);
 }
 
-/* Tier 3 confidential compartment ONLY: flat full-color teal (#007278) banner with crisp white text. */
+/* Tier 3 confidential compartment ONLY: flat full-color teal token banner with crisp on-color text. */
 .tier--3 {
-  border-color: #007278;
+  border-color: var(--sped-tier3-teal, var(--ui-teal));
 }
 
 .tier--3 .tier__head {
   border-bottom: 0;
-  background: #007278;
-  color: #ffffff;
+  background: var(--sped-tier3-teal, var(--ui-teal));
+  color: var(--ui-on-color);
 }
 
 .tier--3 .tier__kicker,
 .tier--3 .tier__title,
 .tier--3 .tier__who,
 .tier--3 .tier__who b {
-  color: #ffffff;
+  color: var(--ui-on-color);
 }
 
 .tier--3 .tier__body,
@@ -525,5 +525,475 @@
 
   .tier-kv dd {
     margin-bottom: var(--space-2);
+  }
+}
+
+/* =================================================================================================================
+   Special Programs Suite (Phase 1 & Phase 2) additions.
+   Flat l24-ui on --ui-page-alt canvas, crisp white .b3c-box panels.
+   0px corners, flat solid surfaces, zero decorative side strips, zero inline styles.
+   STRICT TEAL LOCK: --sped-tier3-teal (var(--ui-teal)) is used ONLY on Tier-3 clinical notes, sealed psych evals,
+   and sealed liaison compartments.
+   ================================================================================================================= */
+
+:root {
+  --sped-tier3-teal: var(--ui-teal); /* Locked exclusively to Tier-3 confidential/sealed compartments */
+}
+
+/* ---- KPI figure modifiers (specificity 0,2,0 beats .b3c-figures div; NEVER add a teal KPI tile) ----------------- */
+
+.tier-page > .b3c-figures,
+.tier-page > .sped-banner,
+.tier-page > .sped-subnav,
+.tier-page > .sped-stepper {
+  margin-bottom: 0;
+}
+
+.b3c-figures > .sped-fig--ok     { background: var(--ui-green); }
+.b3c-figures > .sped-fig--warn   { background: var(--ui-deep-orange); }
+.b3c-figures > .sped-fig--danger { background: var(--ui-red); }
+
+/* ---- Single full-color flat page banner (<= 1 per page; --teal is Tier-3 confidential compartments ONLY) -------- */
+
+.sped-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+  margin: 0 0 var(--space-3);
+  padding: 14px 18px;
+  border-radius: 0;
+  background: var(--accent);
+  color: var(--ui-on-color);
+}
+.sped-banner--ok     { background: var(--ui-green); }
+.sped-banner--warn   { background: var(--ui-deep-orange); }
+.sped-banner--danger { background: var(--ui-red); }
+.sped-banner--teal   { background: var(--sped-tier3-teal); color: var(--ui-on-color); } /* Tier-3 ONLY */
+
+.sped-banner__title {
+  margin: 0;
+  color: var(--ui-on-color);
+  font-size: var(--type-body);
+  font-weight: var(--type-semibold);
+}
+.sped-banner__text {
+  margin: 2px 0 0;
+  color: var(--ui-on-color);
+  font-size: var(--type-small);
+}
+.sped-banner a:not(.app-button) {
+  color: var(--ui-on-color);
+  text-decoration: underline;
+}
+
+/* ---- Second-level sub-navigation inside one pivot or plan builder ----------------------------------------------- */
+
+.sped-subnav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-3);
+}
+
+/* ---- Filter bar field sizing & two-column form grid ------------------------------------------------------------- */
+
+.tier-page .b3c-filter > .app-field {
+  flex: 0 1 13rem;
+  min-width: 10rem;
+  margin-top: 0;
+}
+.tier-page .b3c-filter > .app-check {
+  margin-top: 0;
+}
+
+.sped-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+  align-items: start;
+}
+.sped-form-grid > .app-field,
+.sped-form-grid > .app-check {
+  margin-top: 0;
+}
+.sped-form-grid__full {
+  grid-column: 1 / -1;
+}
+
+.sped-actions-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+}
+
+.sped-inline-form {
+  display: inline;
+  margin: 0;
+}
+
+.sped-subline {
+  display: block;
+  color: var(--ui-quiet);
+  font-size: var(--type-small);
+  font-weight: var(--type-regular);
+}
+
+/* ---- 4-step flat evaluation timeline stepper (Referral -> REED & Consent -> MET -> Eligibility) ----------------- */
+
+.sped-stepper {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-2);
+  margin: 0 0 var(--space-3);
+  padding: 0;
+  list-style: none;
+}
+
+.sped-step {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 14px;
+  border: 1px solid var(--ui-box-border);
+  border-radius: 0;
+  background: var(--ui-box);
+  color: var(--ui-text);
+}
+
+.sped-step--done {
+  border-color: var(--ui-green);
+  background: var(--ui-green-surface);
+  color: var(--ui-green-text);
+}
+
+.sped-step--current {
+  border-color: var(--accent);
+  border-bottom: 3px solid var(--accent);
+  background: var(--ui-box);
+  color: var(--ui-strong);
+}
+
+.sped-step--overdue {
+  border-color: var(--ui-red);
+  border-bottom: 3px solid var(--ui-red);
+  background: var(--ui-red-surface);
+  color: var(--ui-red-text);
+}
+
+.sped-step__head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-size: var(--type-body);
+  font-weight: var(--type-semibold);
+}
+.sped-step__head .icon {
+  font-size: var(--icon-16);
+}
+.sped-step__meta {
+  color: var(--ui-quiet);
+  font-size: var(--type-small);
+}
+.sped-step--done .sped-step__meta,
+.sped-step--overdue .sped-step__meta {
+  color: inherit;
+}
+
+/* ---- Pure HTML/CSS <progress> meters (MARSE 30-day clock, MDR 10-day clock, Service fulfillment %) -------------- */
+
+.sped-meter {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 7rem;
+}
+
+.sped-progress {
+  appearance: none;
+  display: block;
+  width: 100%;
+  max-width: 24rem;
+  height: 0.5rem;
+  border: 0;
+  border-radius: 0;
+  background: var(--ui-line);
+  --progress-fill: var(--accent);
+}
+.sped-progress--ok     { --progress-fill: var(--ui-green); }
+.sped-progress--warn   { --progress-fill: var(--ui-deep-orange); }
+.sped-progress--danger { --progress-fill: var(--ui-red); }
+
+.sped-progress::-webkit-progress-bar   { background: var(--ui-line); }
+.sped-progress::-webkit-progress-value { background: var(--progress-fill); }
+.sped-progress::-moz-progress-bar      { background: var(--progress-fill); }
+
+/* ---- Server-rendered inline SVG goal progress timeline & bar meters (strict CSP, zero inline styles) ------------ */
+
+.sped-chart {
+  margin: var(--space-3) 0;
+  padding: var(--space-2) 0;
+  border-top: 1px solid var(--ui-line);
+  border-bottom: 1px solid var(--ui-line);
+}
+.sped-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  background: var(--ui-box);
+}
+.sped-svg__grid   { stroke: var(--ui-line); stroke-width: 1; }
+.sped-svg__axis   { stroke: var(--ui-control-border); stroke-width: 1.5; }
+.sped-svg__label  { fill: var(--ui-quiet); font-size: 11px; font-variant-numeric: tabular-nums; }
+.sped-svg__target { stroke: var(--ui-quiet); stroke-width: 2; fill: none; }
+.sped-svg__line   { stroke: var(--accent); stroke-width: 2.5; fill: none; stroke-linejoin: miter; }
+.sped-svg__pt     { fill: var(--accent); stroke: var(--ui-box); stroke-width: 1; }
+.sped-svg__pt--ok    { fill: var(--ui-green); }
+.sped-svg__pt--warn  { fill: var(--ui-deep-orange); }
+.sped-svg__pt--alert { fill: var(--ui-red); }
+
+/* ---- Structured definition list, checklists, MDR 2-prong blocks & batch service session cards ------------------- */
+
+.sped-dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  gap: var(--space-3);
+  margin: 0;
+}
+.sped-dl dt {
+  margin: 0 0 2px;
+  color: var(--ui-quiet);
+  font-size: var(--type-small);
+}
+.sped-dl dd {
+  margin: 0;
+  color: var(--ui-strong);
+  font-weight: var(--type-semibold);
+}
+
+.sped-checklist {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.sped-checklist li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--ui-line);
+  font-size: var(--type-body);
+}
+.sped-checklist li:last-child { border-bottom: 0; }
+
+.sped-prong {
+  padding: var(--space-3);
+  border: 1px solid var(--ui-line);
+  background: var(--ui-box);
+}
+.sped-prong + .sped-prong {
+  margin-top: var(--space-3);
+}
+.sped-prong__title {
+  margin: 0 0 var(--space-1);
+  color: var(--ui-strong);
+  font-size: var(--type-subheading);
+  font-weight: var(--type-semibold);
+}
+
+.sped-preset-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-1);
+}
+
+.sped-session-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.sped-session-card {
+  padding: var(--space-3);
+  border: 1px solid var(--ui-box-border);
+  background: var(--ui-box);
+}
+.sped-session-card__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin-bottom: var(--space-2);
+  padding-bottom: var(--space-2);
+  border-bottom: 1px solid var(--ui-line);
+}
+
+.sped-sticky-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+  padding: 12px 18px;
+  border: 1px solid var(--ui-box-border);
+  background: var(--ui-box);
+}
+
+/* ---- Standalone PWN & Safeguards print view (supports RTL Arabic and UTF-8 Bengali) ----------------------------- */
+
+.sped-print-body {
+  margin: 0;
+  background: var(--ui-page);
+  color: var(--ui-black);
+  font-family: "Noto Sans", "Noto Sans Arabic", "Noto Sans Bengali", Arial, sans-serif;
+}
+.sped-print-body--rtl {
+  direction: rtl;
+}
+.sped-print-toolbar {
+  max-width: 8in;
+  margin: 0 auto;
+  padding: var(--space-2) 0.5in;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  border-bottom: 1px solid var(--ui-line);
+}
+.sped-print-sheet {
+  max-width: 8in;
+  margin: 0 auto;
+  padding: 0.45in 0.5in;
+}
+.sped-print-head {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding-bottom: var(--space-2);
+  margin-bottom: var(--space-3);
+  border-bottom: 2px solid var(--ui-black);
+}
+.sped-print-head h1 {
+  margin: 0;
+  font-size: 1.35rem;
+}
+.sped-print-section {
+  margin: var(--space-3) 0;
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--ui-line);
+}
+.sped-print-section h2 {
+  margin: 0 0 var(--space-2);
+  font-size: 1rem;
+}
+
+@media print {
+  @page { size: letter; margin: 0.5in; }
+  .sped-print-toolbar { display: none; }
+  .sped-print-sheet { max-width: none; padding: 0; }
+  [data-pii-blur] { filter: none; }
+}
+
+/* ---- Touch tablets & coarse pointers (>= 44px tap targets for service-delivery quick logger) -------------------- */
+
+@media (pointer: coarse), (max-width: 1024px) {
+  .sped-touch .app-button,
+  .sped-touch .app-field__input,
+  .sped-touch .app-field__select,
+  .sped-touch .app-check {
+    min-height: 2.75rem; /* 44px */
+    min-width: 2.75rem;
+  }
+  .sped-touch .app-field__input--multiline {
+    min-height: calc(3lh + var(--space-2));
+  }
+}
+
+/* ---- Responsive breakpoints ------------------------------------------------------------------------------------- */
+
+@media (max-width: 62rem) {
+  .sped-stepper {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .tier-page .b3c-cols {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 599px) {
+  .sped-subnav {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+  }
+  .sped-stepper,
+  .sped-form-grid,
+  .sped-dl {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .tier-page .b3c-filter > .app-field {
+    flex: 1 1 100%;
+  }
+  .sped-sticky-bar {
+    position: sticky;
+    bottom: 0;
+    z-index: 10;
+  }
+  .sped-sticky-bar .app-button {
+    width: 100%;
+  }
+
+  /* Tables marked .sped-stack convert to crisp flat row cards on phones (every <td> carries data-label). */
+  .frame .b3c-table-wide.sped-stack { min-width: 0; }
+  .frame .b3c-table-wide.sped-stack thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .frame .b3c-table-wide.sped-stack tr {
+    display: block;
+    padding: var(--space-2) var(--space-3);
+    border-bottom: 1px solid var(--ui-line);
+  }
+  .frame .b3c-table-wide.sped-stack td {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: var(--space-1) var(--space-2);
+    height: auto;
+    padding: var(--space-1) 0;
+    border: 0;
+    text-align: start;
+    white-space: normal;
+  }
+  .frame .b3c-table-wide.sped-stack td:first-child,
+  .frame .b3c-table-wide.sped-stack td:last-child {
+    padding-left: 0;
+    padding-right: 0;
+  }
+  .frame .b3c-table-wide.sped-stack td::before {
+    content: attr(data-label);
+    color: var(--ui-quiet);
+    font-size: var(--type-small);
+  }
+  .frame .b3c-table-wide.sped-stack .b3c-table-wide__actions {
+    justify-content: flex-start;
+  }
+  .sped-print-toolbar,
+  .sped-print-sheet {
+    padding-inline: var(--space-3);
+  }
+  .sped-print-head {
+    flex-wrap: wrap;
   }
 }
