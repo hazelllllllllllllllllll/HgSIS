@@ -1,9 +1,12 @@
 package org.hydrogen.domain.sped;
 
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.security.GeneralSecurityException;
 import java.security.MessageDigest;
 import java.util.Base64;
+import java.util.Locale;
 import org.hydrogen.documents.PdfDocumentRenderer;
 import org.hydrogen.dr.crypto.DistrictEnvelopeCipher;
 import org.hydrogen.dr.crypto.KeyEncryptionKey;
@@ -68,12 +71,40 @@ public class SpedDomainConfig {
                 KeyMaterialZeroizer.wipe(key);
             }
         }
+        if (isFirstRunSetup(environment)) {
+            // First-run setup mode: no district database exists yet, and only /setup is reachable.
+            // Hold a destroyed KEK so zero key material exists and any accidental cipher call fails closed.
+            log.info("First-run setup mode: clinical-notes cipher is locked until {} and tenancy are configured", PROP_KEK);
+            KeyEncryptionKey locked = KeyEncryptionKey.generate(version);
+            locked.destroy();
+            return new DistrictEnvelopeCipher(KeyRing.of(locked));
+        }
         // Production: the clinical-notes KEK is an independent secret. It is NEVER derived from, or coupled to,
         // hydrogen.auth.secret-key (rotating or leaking one must not touch the other), and there is no ephemeral
         // fallback that would make already-written notes undecryptable after a restart.
         throw new IllegalStateException("Missing " + PROP_KEK + ": set a base64-encoded 32-byte AES-256 key encryption "
                 + "key (or provide a KeyRing bean) before starting with Tier 3 clinical notes enabled. "
                 + "Refusing to derive it from hydrogen.auth.secret-key or to generate an ephemeral one.");
+    }
+
+    private static boolean isFirstRunSetup(Environment environment) {
+        if (!environment.getProperty("hydrogen.setup.enabled", Boolean.class, false)) {
+            return false;
+        }
+        String tenancyMode = environment.getProperty("hydrogen.tenancy.mode", "");
+        if (tenancyMode != null && !tenancyMode.isBlank()) {
+            return false;
+        }
+        String configuredTokenFile = environment.getProperty("hydrogen.setup.token-file", "");
+        Path tokenFile;
+        if (configuredTokenFile != null && !configuredTokenFile.isBlank()) {
+            tokenFile = Path.of(configuredTokenFile.trim()).toAbsolutePath();
+        } else if (System.getProperty("os.name", "").toLowerCase(Locale.ROOT).startsWith("win")) {
+            tokenFile = Path.of("C:\\ProgramData\\HydrogenSIS\\setup-token.txt").toAbsolutePath();
+        } else {
+            tokenFile = Path.of(System.getProperty("java.io.tmpdir"), "hydrogen-setup", "setup-token.txt").toAbsolutePath();
+        }
+        return !Files.exists(tokenFile.resolveSibling("setup.lock"));
     }
 
     private static byte[] sha256(String value) {

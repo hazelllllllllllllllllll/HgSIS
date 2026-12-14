@@ -4,12 +4,16 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Base64;
 import java.util.Map;
 import org.hydrogen.dr.crypto.DistrictEnvelopeCipher;
+import org.hydrogen.dr.crypto.EnvelopeCryptoException;
 import org.hydrogen.dr.crypto.KeyEncryptionKey;
 import org.hydrogen.dr.crypto.KeyRing;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.support.DefaultListableBeanFactory;
 import org.springframework.core.env.MapPropertySource;
 import org.springframework.core.env.StandardEnvironment;
@@ -68,5 +72,37 @@ class SpedDomainConfigTest {
         DefaultListableBeanFactory withRing = new DefaultListableBeanFactory();
         withRing.registerSingleton("keyRing", KeyRing.of(KeyEncryptionKey.generate("kek-v1")));
         assertThat(cipher(env(Map.of()), withRing)).isNotNull();
+    }
+
+    @Test
+    void firstRunSetupModeBootsWithALockedCipherAndStillFailsFastOnceLockedOrConfigured(@TempDir Path dir)
+            throws Exception {
+        DefaultListableBeanFactory beans = new DefaultListableBeanFactory();
+        Path tokenFile = dir.resolve("setup-token.txt");
+
+        DistrictEnvelopeCipher setupCipher = cipher(env(Map.of(
+                "hydrogen.setup.enabled", "true",
+                "hydrogen.setup.token-file", tokenFile.toString())), beans);
+        assertThat(setupCipher).isNotNull();
+        // Locked cipher holds zero live key bytes and refuses any cryptographic operation.
+        assertThatThrownBy(() -> setupCipher.generateDek("district-a", "clinical-notes"))
+                .isInstanceOf(EnvelopeCryptoException.class)
+                .hasMessageContaining("destroyed");
+
+        // Once tenancy is configured, KEK is strictly required even if setup.enabled is still true.
+        assertThatThrownBy(() -> cipher(env(Map.of(
+                "hydrogen.setup.enabled", "true",
+                "hydrogen.setup.token-file", tokenFile.toString(),
+                "hydrogen.tenancy.mode", "single")), beans))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining(SpedDomainConfig.PROP_KEK);
+
+        // Once setup.lock is written, KEK is strictly required even with blank tenancy mode.
+        Files.createFile(dir.resolve("setup.lock"));
+        assertThatThrownBy(() -> cipher(env(Map.of(
+                "hydrogen.setup.enabled", "true",
+                "hydrogen.setup.token-file", tokenFile.toString())), beans))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining(SpedDomainConfig.PROP_KEK);
     }
 }
