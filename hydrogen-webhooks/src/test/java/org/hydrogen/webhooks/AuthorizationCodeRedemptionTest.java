@@ -108,6 +108,11 @@ class AuthorizationCodeRedemptionTest {
         AuthorizationCodeRecord storedShorter = code(T0, T0.plusSeconds(20), null);
         assertThat(rejection(at(T0.plusSeconds(20)).redeem(storedShorter, DISTRICT, CLIENT, REDIRECT, VERIFIER)))
                 .isEqualTo(CodeRedemption.Reason.EXPIRED);
+
+        // A code with a future issuedAt cannot extend its lifetime past now + ttl; fail closed.
+        AuthorizationCodeRecord futureIssued = code(T0.plusSeconds(5), T0.plus(Duration.ofMinutes(2)), null);
+        assertThat(rejection(at(T0).redeem(futureIssued, DISTRICT, CLIENT, REDIRECT, VERIFIER)))
+                .isEqualTo(CodeRedemption.Reason.EXPIRED);
     }
 
     @Test

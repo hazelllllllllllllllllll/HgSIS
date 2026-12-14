@@ -57,6 +57,9 @@ public final class AuthorizationCodeEvaluator {
             return new CodeRedemption.RevokeTokensIssuedFromCode(stored.codeHash());
         }
         Instant now = clock.instant();
+        if (stored.issuedAt().isAfter(now)) {
+            return new CodeRedemption.Reject(CodeRedemption.Reason.EXPIRED);
+        }
         Instant deadline = stored.expiresAt();
         Instant capped = stored.issuedAt().plus(policy.ttl());
         if (capped.isBefore(deadline)) {
