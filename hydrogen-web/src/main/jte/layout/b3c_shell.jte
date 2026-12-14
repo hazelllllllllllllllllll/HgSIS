@@ -32,10 +32,10 @@
      takes no room. pivots are the record's sections as lower-case links (layout/pivot.jte); recordHeader is the
      block under the page header (the student header); headerActions are the page's buttons, main one last.
      A page that prints its own <h1> leaves heading out; one that doesn't passes it, and the header shows it. --%>
-!{var dailyModules = new String[] {"Home", "Attendance", "Gradebook", "Report Cards"};}
-!{var enrollmentModules = new String[] {"Students", "Pre-Enrollment", "Scheduling", "Transportation"};}
-!{var supportModules = new String[] {"Discipline", "Special Ed", "Health", "Substitutes"};}
-!{var districtModules = new String[] {"Outreach", "Visitors", "Data", "Roles"};}
+!{var dailyModules = new String[] {"Home", "Attendance", "Gradebook", "Report Cards", "Substitutes"};}
+!{var enrollmentModules = new String[] {"Students", "Pre-Enrollment", "Scheduling", "Transportation", "Assets"};}
+!{var supportModules = new String[] {"Discipline", "Special Ed", "Health", "Counseling", "Outreach"};}
+!{var districtModules = new String[] {"Cafeteria", "Fees", "Visitors", "Data", "Roles"};}
 !{var currentUser = org.hydrogen.web.security.TemplateSecurity.currentUser();}
 !{var scope = districtName + " · " + schoolName;}
 !{String moduleHref = activeModule == null ? null : switch (activeModule) {
@@ -51,8 +51,12 @@
     case "Discipline" -> "/discipline";
     case "Special Ed" -> "/sped";
     case "Health" -> "/health";
+    case "Counseling" -> "/counseling";
     case "Substitutes" -> "/substitutes";
     case "Outreach" -> "/outreach";
+    case "Cafeteria" -> "/cafeteria";
+    case "Fees" -> "/fees";
+    case "Assets" -> "/assets";
     case "Visitors" -> "/visitors";
     case "Data" -> "/data";
     case "Roles" -> "/district/roles";

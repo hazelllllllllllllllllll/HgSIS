@@ -15,8 +15,12 @@
         case "Discipline" -> "/discipline";
         case "Special Ed" -> "/sped";
         case "Health" -> "/health";
+        case "Counseling" -> "/counseling";
         case "Substitutes" -> "/substitutes";
         case "Outreach" -> "/outreach";
+        case "Cafeteria" -> "/cafeteria";
+        case "Fees" -> "/fees";
+        case "Assets" -> "/assets";
         case "Visitors" -> "/visitors";
         case "Data" -> "/data";
         case "Roles" -> "/district/roles";

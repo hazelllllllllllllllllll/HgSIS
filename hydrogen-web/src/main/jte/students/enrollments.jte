@@ -1,6 +1,7 @@
 @import java.util.Collection
 @import java.util.List
 @import java.util.Map
+@import org.hydrogen.domain.assets.AssetModels.WithdrawalGuardSummary
 @import org.hydrogen.domain.enrollment.Enrollment
 @import org.hydrogen.domain.enrollment.SchoolOption
 @import org.hydrogen.web.students.FormState
@@ -15,6 +16,7 @@
 @param String activeForm
 @param long activeEnrollment
 @param String today
+@param WithdrawalGuardSummary assetGuard = null
 @template.students.frame(
     frame = frame,
     main = @`
@@ -107,6 +109,9 @@
                             </select>
                         </div>
                         <div class="sx-field"><label for="t${enrollment.id()}-entry">Entry code at the new school</label><input id="t${enrollment.id()}-entry" name="entryCode" value="${activeForm.equals("transfer") ? form.v("entryCode") : ""}" autocomplete="off"></div>
+                        @if (assetGuard != null)
+                            <div class="sx-span">@template.assets.withdrawal_guard_fragment(guard = assetGuard, transferMode = true)</div>
+                        @endif
                         <div class="sx-actions"><button type="submit" class="sx-button" disabled="${!frame.canEdit()}">Transfer</button></div>
                     </form>
                 </details>
@@ -116,6 +121,9 @@
                         @template.layout.csrf()
                         <input type="hidden" name="q" value="${frame.q()}">
                         <p class="sx-hint sx-span">Withdrawing ends this enrollment. The student, guardians, history, attendance and grades are kept.</p>
+                        @if (assetGuard != null)
+                            <div class="sx-span">@template.assets.withdrawal_guard_fragment(guard = assetGuard, transferMode = false)</div>
+                        @endif
                         <div class="sx-field"><label for="w${enrollment.id()}-date">Last day <span class="sx-req">(required)</span></label><input id="w${enrollment.id()}-date" type="date" name="date" value="${activeForm.equals("withdraw") && !form.v("date").isEmpty() ? form.v("date") : today}" required></div>
                         <div class="sx-field">
                             <label for="w${enrollment.id()}-exit">Exit code <span class="sx-req">(required)</span></label>

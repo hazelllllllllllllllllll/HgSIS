@@ -68,7 +68,7 @@ public class StudentScopeService {
                 return ScopeFilter.UNRESTRICTED;
             }
         }
-        Predicate predicate = predicateFor(userGrants, false);
+        Predicate predicate = predicateFor(userGrants, userId, false);
         return predicate == null ? ScopeFilter.NONE : new ScopeFilter(predicate.sql(), predicate.params());
     }
 
@@ -152,7 +152,7 @@ public class StudentScopeService {
     public List<Long> visibleStudentIds(DataSource ds, long userId) {
         Objects.requireNonNull(ds, "ds");
         JdbcClient jdbc = JdbcClient.create(ds);
-        Predicate predicate = predicateFor(grants(jdbc, userId), false);
+        Predicate predicate = predicateFor(grants(jdbc, userId), userId, false);
         if (predicate == null) {
             return List.of();
         }
@@ -165,7 +165,7 @@ public class StudentScopeService {
     private boolean matches(DataSource ds, long userId, long studentId, boolean editing) {
         Objects.requireNonNull(ds, "ds");
         JdbcClient jdbc = JdbcClient.create(ds);
-        Predicate predicate = predicateFor(grants(jdbc, userId), editing);
+        Predicate predicate = predicateFor(grants(jdbc, userId), userId, editing);
         if (predicate == null) {
             return false;
         }
@@ -203,7 +203,7 @@ public class StudentScopeService {
     }
 
     /** One SQL condition on {@code dbo.students s} that is true when any usable grant reaches the student; null if none can. */
-    private static Predicate predicateFor(List<Grant> grants, boolean editing) {
+    private static Predicate predicateFor(List<Grant> grants, long userId, boolean editing) {
         List<String> alternatives = new ArrayList<>();
         List<Object> params = new ArrayList<>();
         for (Grant grant : grants) {
@@ -233,8 +233,18 @@ public class StudentScopeService {
                         params.add(grant.schoolId());
                     }
                 }
+                case CASELOAD -> {
+                    if (grant.schoolId() == null) {
+                        alternatives.add("EXISTS (SELECT 1 FROM sis_internal.student_in_counselor_caseload(s.id, ?, NULL, NULL))");
+                        params.add(userId);
+                    } else {
+                        alternatives.add("EXISTS (SELECT 1 FROM sis_internal.student_in_counselor_caseload(s.id, ?, ?, NULL))");
+                        params.add(userId);
+                        params.add(grant.schoolId());
+                    }
+                }
                 default -> {
-                    // own_classes, caseload, iep_caseload and none cover no one until their tables exist.
+                    // own_classes, iep_caseload and none cover no one here.
                 }
             }
         }

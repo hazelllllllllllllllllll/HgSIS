@@ -3,6 +3,8 @@ package org.hydrogen.domain.enrollment;
 import org.hydrogen.core.state.StateCompliancePack;
 import org.hydrogen.core.state.StateCompliancePacks;
 import org.hydrogen.db.lock.AppLockService;
+import org.hydrogen.domain.assets.AssetWithdrawalGuardService;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -27,8 +29,8 @@ public class EnrollmentDomainConfig {
     }
 
     @Bean
-    EnrollmentService enrollmentService() {
-        return new EnrollmentService(pack, locks);
+    EnrollmentService enrollmentService(ObjectProvider<AssetWithdrawalGuardService> assetGuardProvider) {
+        return new EnrollmentService(pack, locks, assetGuardProvider.getIfAvailable());
     }
 
     @Bean

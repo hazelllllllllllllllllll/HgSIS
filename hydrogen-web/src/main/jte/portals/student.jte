@@ -1,4 +1,8 @@
 @import java.util.Map
+@import org.hydrogen.domain.assets.AssetModels.ParentPortalDevicesSummary
+@import org.hydrogen.domain.cafeteria.CafeteriaModels.PortalMealBenefitsCard
+@import org.hydrogen.domain.counseling.CounselingModels.PortalEdpSummary
+@import org.hydrogen.domain.fees.FeeModels.PortalStudentFeeSummary
 @import org.hydrogen.domain.health.HealthNoticeService.PortalHealthComplianceSummary
 @import org.hydrogen.domain.portals.PortalAccessService.StudentPortalView
 @import org.hydrogen.domain.portals.PortalAccessService.ViewerRole
@@ -9,6 +13,10 @@
 @param Map<String, String> hypotheticalInputs
 @param String errorMessage = null
 @param PortalHealthComplianceSummary healthCompliance = null
+@param PortalMealBenefitsCard mealBenefitsCard = null
+@param PortalStudentFeeSummary feeStudentSummary = null
+@param PortalEdpSummary edpSummary = null
+@param ParentPortalDevicesSummary portalAssetsSummary = null
 !{var portalLabel = view.access().viewerRole() == ViewerRole.STUDENT ? "Student Portal" : "Family Portal";}
 !{var selectedCourseOpt = view.selectedCourse();}
 <%-- One student's portal page: the student's name as the page's one title, a tile for each class, the what-if sandbox for
@@ -278,6 +286,65 @@
                         @endif
                     </dl>
                 </section>
+            @endif
+
+            @if (mealBenefitsCard != null && mealBenefitsCard.moduleEnabled())
+                <section class="b3c-box" aria-labelledby="meal-benefits-title">
+                    <div class="b3c-box__head">
+                        <h2 class="b3c-box__title" id="meal-benefits-title">Meal benefits</h2>
+                        <span class="b3c-box__meta">${mealBenefitsCard.schoolYearName()} · ${mealBenefitsCard.statusLabel()}</span>
+                    </div>
+                    <p class="b3c-note">
+                        <a class="app-button app-button--standard" href="/portal/cafeteria/students/${view.studentId()}">Open meal benefits &amp; notices</a>
+                    </p>
+                </section>
+            @endif
+
+            @if (feeStudentSummary != null && feeStudentSummary.moduleEnabled() && feeStudentSummary.allowed())
+                <section class="b3c-box" aria-labelledby="fees-summary-title">
+                    <div class="b3c-box__head">
+                        <h2 class="b3c-box__title" id="fees-summary-title">Student fees &amp; account balance</h2>
+                        <span class="b3c-box__meta">Current balance: $${feeStudentSummary.currentBalance().toPlainString()}</span>
+                    </div>
+                    @if (feeStudentSummary.openObligations().isEmpty())
+                        <p class="b3c-note">No open fee obligations on file.</p>
+                    @else
+                        <p class="b3c-note"><span class="b3c-num">${feeStudentSummary.openObligations().size()}</span> open item(s) totaling $${feeStudentSummary.currentBalance().toPlainString()}.</p>
+                    @endif
+                </section>
+            @endif
+
+            @if (edpSummary != null && edpSummary.moduleEnabled() && edpSummary.edpRequiredForGrade())
+                <section class="b3c-box" aria-labelledby="edp-summary-title">
+                    <div class="b3c-box__head">
+                        <h2 class="b3c-box__title" id="edp-summary-title">Educational Development Plan (EDP)</h2>
+                        <span class="b3c-box__meta">${edpSummary.schoolYearName()} · ${edpSummary.status()}</span>
+                    </div>
+                    <dl class="b3c-figures">
+                        <div>
+                            <dt>Primary pathway</dt>
+                            <dd>${edpSummary.primaryPathwayLabel() != null && !edpSummary.primaryPathwayLabel().isBlank() ? edpSummary.primaryPathwayLabel() : "Not selected"}</dd>
+                        </div>
+                        <div>
+                            <dt>Postsecondary goal</dt>
+                            <dd>${edpSummary.postsecondaryGoalLabel() != null && !edpSummary.postsecondaryGoalLabel().isBlank() ? edpSummary.postsecondaryGoalLabel() : "Not selected"}</dd>
+                        </div>
+                        <div>
+                            <dt>Annual review</dt>
+                            <dd>${edpSummary.reviewedOn() != null ? edpSummary.reviewedOn().toString() : "Pending"}</dd>
+                        </div>
+                    </dl>
+                    @if (edpSummary.allowPortalAck())
+                        <form method="post" action="/portal/students/${view.studentId()}/edp/acknowledge">
+                            @template.layout.csrf()
+                            <button type="submit" class="app-button app-button--standard">Acknowledge annual EDP review</button>
+                        </form>
+                    @endif
+                </section>
+            @endif
+
+            @if (portalAssetsSummary != null)
+                @template.assets.portal_devices_card(summary = portalAssetsSummary)
             @endif
 
             @if (view.access().viewerRole() == ViewerRole.STUDENT && !view.guardianConsents().isEmpty())

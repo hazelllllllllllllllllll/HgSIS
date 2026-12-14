@@ -1,0 +1,295 @@
+/* assets.css: flat l24-ui for 1:1 Devices, Chromebooks & Asset Tracking.
+   0px corners, no shadows, no gradients, no side strips, no inline styles, no teal compartment. */
+
+.ast-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.ast-page > .b3c-box,
+.ast-page > .b3c-filter,
+.ast-page > .b3c-figures {
+  margin-bottom: 0;
+}
+
+/* KPI tiles reuse .b3c-figures (grid, 300-weight figures). Specificity 0,2,0 beats .b3c-figures div. */
+.b3c-figures > .ast-fig--ok     { background: var(--ui-green); }
+.b3c-figures > .ast-fig--warn   { background: var(--ui-deep-orange); }
+.b3c-figures > .ast-fig--danger { background: var(--ui-red); }
+.b3c-figures .ast-fig__sub {
+  margin: var(--space-1) 0 0;
+  font-size: var(--type-small);
+  font-weight: var(--type-regular);
+  line-height: 1.3;
+  color: var(--ui-on-color);
+}
+.b3c-figures--spaced {
+  margin-bottom: var(--space-3);
+}
+
+/* One full-color flat banner per page (or reusable live status banner in Kiosk mode). */
+.ast-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+  margin: 0 0 var(--space-3);
+  padding: 14px 18px;
+  background: var(--accent);
+  color: var(--ui-on-color);
+}
+.ast-banner--ok     { background: var(--ui-green); }
+.ast-banner--warn   { background: var(--ui-deep-orange); }
+.ast-banner--danger { background: var(--ui-red); }
+.ast-banner__title {
+  margin: 0;
+  font-weight: var(--type-semibold);
+  color: var(--ui-on-color);
+}
+.ast-banner__text {
+  margin: 2px 0 0;
+  font-size: var(--type-small);
+  color: var(--ui-on-color);
+}
+.ast-banner ul.ast-banner__text {
+  padding-left: 1.25rem;
+}
+.ast-banner a {
+  color: var(--ui-on-color);
+}
+.ast-banner__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+}
+
+/* Second-level subnav inside one pivot (kiosk modes). */
+.ast-subnav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-3);
+}
+
+/* Barcode Kiosk scan lane & focus-lock controls. */
+.ast-scan-input {
+  height: 3.5rem;
+  font-size: var(--type-heading);
+  font-variant-numeric: tabular-nums;
+}
+.ast-step {
+  margin: 0 0 var(--space-4);
+}
+.ast-step[aria-disabled="true"] {
+  color: var(--ui-quiet);
+}
+.ast-borrower-match {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin: var(--space-2) 0 0;
+  font-size: var(--type-small);
+}
+.ast-hotkeys {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-2);
+  margin: var(--space-2) 0 var(--space-3);
+}
+.ast-hotkeys .app-button {
+  justify-content: flex-start;
+  text-align: left;
+  gap: var(--space-2);
+}
+.ast-kiosk-options {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: var(--space-2) 0 var(--space-3);
+}
+.ast-kiosk-checks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  align-items: center;
+}
+.ast-kiosk-checks > .app-check {
+  margin-top: 0;
+}
+
+/* Recent scans side column list (22rem side column inside .b3c-cols). */
+.ast-scans {
+  list-style: none;
+  margin: var(--space-3) 0 0;
+  padding: 0;
+}
+.ast-scans li {
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--ui-line);
+}
+.ast-scans__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  font-size: var(--type-small);
+}
+.ast-scans__meta {
+  margin: 2px 0 0;
+  font-size: var(--type-small);
+  color: var(--ui-quiet);
+}
+.ast-box-foot {
+  margin-top: var(--space-3);
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--ui-line);
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+}
+
+/* Stacked two-column forms inside white boxes. */
+.ast-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+  align-items: start;
+}
+.ast-form-grid__full {
+  grid-column: 1 / -1;
+}
+.ast-form-grid > .app-field,
+.ast-form-grid > .app-check {
+  margin-top: 0;
+}
+.ast-form-actions {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+  padding-top: var(--space-1);
+}
+
+/* Filter bar field sizing inside native .b3c-filter. */
+.b3c-filter .ast-filter-field {
+  flex: 0 1 13rem;
+  min-width: 9.5rem;
+}
+.ast-inline-form {
+  display: inline-flex;
+  align-items: center;
+  margin: 0;
+}
+.ast-dl {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2) var(--space-4);
+  margin: 0;
+}
+.ast-dl div {
+  min-width: 0;
+}
+.ast-dl dt {
+  font-size: var(--type-small);
+  color: var(--ui-quiet);
+}
+.ast-dl dd {
+  margin: 2px 0 0;
+}
+.ast-timeline {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.ast-timeline li {
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--ui-line);
+}
+.ast-timeline__head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--space-2);
+  font-size: var(--type-small);
+}
+.ast-timeline__detail {
+  margin: 2px 0 0;
+  font-size: var(--type-small);
+  color: var(--ui-quiet);
+}
+.ast-disclosure {
+  margin-top: var(--space-3);
+}
+.ast-disclosure > summary {
+  cursor: pointer;
+  font-weight: var(--type-semibold);
+}
+.ast-guard-subhead {
+  margin: var(--space-2) 0 2px;
+  font-size: var(--type-small);
+  font-weight: var(--type-semibold);
+  color: var(--ui-on-color);
+}
+.ast-ack-row {
+  margin: 0 0 var(--space-3);
+}
+
+@media (max-width: 599px) {
+  .ast-subnav {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+  }
+  .ast-form-grid,
+  .ast-dl {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ast-hotkeys {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .ast-touch .app-button,
+  .ast-touch .app-field__input,
+  .ast-touch .app-field__select {
+    min-height: 2.75rem;
+  }
+  .ast-banner__actions {
+    width: 100%;
+  }
+  .ast-banner__actions .app-button {
+    width: 100%;
+    justify-content: center;
+  }
+
+  /* Tables marked .ast-stack turn into one flat card per row. Every <td> carries data-label. */
+  .frame .b3c-table-wide.ast-stack thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .frame .b3c-table-wide.ast-stack tr {
+    display: block;
+    padding: var(--space-2) var(--space-3);
+    border-bottom: 1px solid var(--ui-line);
+  }
+  .frame .b3c-table-wide.ast-stack td {
+    display: flex;
+    justify-content: space-between;
+    gap: var(--space-2);
+    padding: var(--space-1) 0;
+    border: 0;
+    text-align: start;
+  }
+  .frame .b3c-table-wide.ast-stack td::before {
+    content: attr(data-label);
+    color: var(--ui-quiet);
+  }
+  .frame .b3c-table-wide.ast-stack .b3c-table-wide__actions {
+    justify-content: flex-start;
+  }
+}

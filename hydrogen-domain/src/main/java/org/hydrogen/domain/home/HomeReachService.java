@@ -30,6 +30,7 @@ public class HomeReachService {
         JdbcClient jdbc = JdbcClient.create(ds);
         boolean officeAll = false;
         boolean teacherAll = false;
+        boolean hasCaseload = false;
         Set<Long> officeSchools = new HashSet<>();
         Set<Long> teacherSchools = new HashSet<>();
         Map<String, ScopeAcc> officePerms = new HashMap<>();
@@ -82,12 +83,15 @@ public class HomeReachService {
                         add(teacherPerms, perm, school);
                     }
                 }
+                case CASELOAD -> {
+                    hasCaseload = true;
+                }
                 default -> {
-                    // caseload, iep_caseload and none have no Home surface until their tables exist.
+                    // iep_caseload and none have no office/teacher Home surface.
                 }
             }
         }
-        var filter = officeAll || !officeSchools.isEmpty()
+        var filter = (officeAll || !officeSchools.isEmpty() || hasCaseload)
                 ? scope.viewFilter(ds, userId)
                 : StudentScopeService.ScopeFilter.NONE;
         return new HomeReach(userId, officeAll, officeSchools, teacherAll, teacherSchools, filter,

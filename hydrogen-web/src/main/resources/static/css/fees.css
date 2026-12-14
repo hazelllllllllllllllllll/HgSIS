@@ -1,0 +1,240 @@
+/* fees.css: flat l24-ui. 0px corners, no shadows, no gradients, no side strips, no inline styles.
+   Teal (#007278) is reserved strictly for Tier-3 confidential waiver views. */
+
+.fee-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.fee-page > .b3c-box,
+.fee-page > .b3c-filter,
+.fee-page > .b3c-figures {
+  margin-bottom: 0;
+}
+
+/* KPI tiles reuse .b3c-figures (grid, 300-weight figures). Specificity 0,2,0 beats .b3c-figures div. */
+.b3c-figures > .fee-fig--ok     { background: var(--ui-green); }
+.b3c-figures > .fee-fig--warn   { background: var(--ui-deep-orange); }
+.b3c-figures > .fee-fig--danger { background: var(--ui-red); }
+.b3c-figures > .fee-fig--teal   { background: #007278; }
+
+/* One full-color flat banner per page, at most. */
+.fee-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+  margin: 0 0 var(--space-3);
+  padding: 14px 18px;
+  background: var(--accent);
+  color: var(--ui-on-color);
+}
+.fee-banner--ok     { background: var(--ui-green); }
+.fee-banner--warn   { background: var(--ui-deep-orange); }
+.fee-banner--danger { background: var(--ui-red); }
+.fee-banner--teal   { background: #007278; }
+.fee-banner__title  { margin: 0; font-weight: var(--type-semibold); color: var(--ui-on-color); }
+.fee-banner__text   { margin: 2px 0 0; font-size: var(--type-small); color: var(--ui-on-color); }
+.fee-banner a       { color: var(--ui-on-color); }
+
+/* Second-level sections inside one pivot (waivers). */
+.fee-subnav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-3);
+}
+
+/* Two-column stacked form inside a wide box. One column below 600px. */
+.fee-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+  align-items: start;
+}
+.fee-form-grid__full {
+  grid-column: 1 / -1;
+}
+.fee-form-grid > .app-field,
+.fee-form-grid > .app-check {
+  margin-top: 0;
+}
+.fee-form-actions {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  padding-top: var(--space-1);
+}
+
+/* Fee Desk 3-column layout (.frame--focus). */
+.fee-desk {
+  display: grid;
+  grid-template-columns: 18rem minmax(0, 1fr) 20rem;
+  gap: var(--space-3);
+  align-items: start;
+}
+@media (max-width: 1099px) {
+  .fee-desk { grid-template-columns: 18rem minmax(0, 1fr); }
+  .fee-desk__tender { grid-column: 1 / -1; }
+}
+@media (max-width: 599px) {
+  .fee-desk { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* Stacked obligation blocks inside the Desk center column (no inputs inside <td>). */
+.fee-ob {
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--ui-line);
+}
+.fee-ob:last-of-type {
+  border-bottom: 0;
+}
+.fee-ob__meta {
+  margin: 4px 0 var(--space-1);
+  font-size: var(--type-small);
+}
+
+/* Flat divided lists for household siblings and recent receipts. */
+.fee-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--ui-line);
+}
+.fee-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-2);
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--ui-line);
+}
+.fee-list__sub {
+  flex: 1 0 100%;
+  margin: 0;
+  font-size: var(--type-small);
+}
+.fee-list__total {
+  font-weight: var(--type-semibold);
+  padding-top: var(--space-2);
+}
+
+/* Big tabular totals on tender box and blind drawer count. */
+.fee-total-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding-bottom: var(--space-2);
+  margin-bottom: var(--space-2);
+  border-bottom: 1px solid var(--ui-line);
+}
+.fee-total-fig {
+  font-size: 1.75rem;
+  font-weight: 300;
+  line-height: 1.1;
+}
+.fee-full-btn {
+  width: 100%;
+  justify-content: center;
+}
+
+/* Blind drawer denomination grid. */
+.fee-denoms {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  gap: var(--space-3);
+}
+.fee-denoms > .app-field {
+  margin-top: 0;
+}
+
+/* Flat disclosures & inline single-button forms. */
+.fee-disclosure {
+  margin-top: var(--space-3);
+}
+.fee-disclosure > summary {
+  cursor: pointer;
+}
+.fee-disclosure__panel {
+  margin-top: var(--space-2);
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--ui-line);
+}
+.fee-inline-form {
+  display: inline;
+  margin: 0;
+}
+.fee-fieldset {
+  margin: 0 0 var(--space-3);
+  padding: 0;
+  border: 0;
+}
+.fee-fieldset > legend {
+  font-weight: var(--type-semibold);
+  margin-bottom: var(--space-2);
+  padding: 0;
+}
+.fee-radio-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+.fee-radio-stack .app-radio-row {
+  margin: 0;
+}
+.fee-note-box {
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--ui-line);
+  margin-bottom: var(--space-2);
+  white-space: pre-wrap;
+}
+
+@media (max-width: 599px) {
+  .fee-subnav { flex-wrap: nowrap; overflow-x: auto; }
+  .fee-form-grid { grid-template-columns: minmax(0, 1fr); }
+  .fee-denoms { grid-template-columns: minmax(0, 1fr); }
+  .fee-touch .app-button,
+  .fee-touch .app-field__input,
+  .fee-touch .app-field__select { min-height: 2.75rem; }
+  .fee-sticky-collect {
+    position: sticky;
+    bottom: 0;
+    background: var(--ui-box);
+    padding-top: var(--space-2);
+    border-top: 1px solid var(--ui-line);
+  }
+
+  /* Tables marked .fee-stack turn into one flat card per row. Every <td> carries data-label. */
+  .frame .b3c-table-wide.fee-stack thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .frame .b3c-table-wide.fee-stack tr {
+    display: block;
+    padding: var(--space-2) var(--space-3);
+    border-bottom: 1px solid var(--ui-line);
+  }
+  .frame .b3c-table-wide.fee-stack td {
+    display: flex;
+    justify-content: space-between;
+    gap: var(--space-2);
+    padding: var(--space-1) 0;
+    border: 0;
+    text-align: start;
+  }
+  .frame .b3c-table-wide.fee-stack td::before {
+    content: attr(data-label);
+    color: var(--ui-quiet);
+  }
+  .frame .b3c-table-wide.fee-stack .b3c-table-wide__actions {
+    justify-content: flex-start;
+  }
+}

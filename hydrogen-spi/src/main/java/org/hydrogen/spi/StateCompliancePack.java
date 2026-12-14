@@ -1,6 +1,8 @@
 package org.hydrogen.spi;
 
 import java.util.Optional;
+import org.hydrogen.spi.cafeteria.ChildNutritionCompliancePack;
+import org.hydrogen.spi.counseling.CounselingCompliancePack;
 import org.hydrogen.spi.health.ImmunizationCompliancePack;
 import org.hydrogen.spi.reporting.StateReportingPack;
 import org.hydrogen.spi.standards.StandardsCatalogPack;
@@ -53,6 +55,16 @@ public interface StateCompliancePack extends SpiComponent {
 
     /** Optional state-specific pupil transportation compliance pack (e.g., Michigan SE-4159 / SE-4094). */
     default Optional<TransportationCompliancePack> transportationPack() {
+        return Optional.empty();
+    }
+
+    /** Optional state-specific child nutrition &amp; USDA eligibility compliance pack (e.g., Michigan School Meals / CEP). */
+    default Optional<ChildNutritionCompliancePack> childNutritionPack() {
+        return Optional.empty();
+    }
+
+    /** Optional state-specific counseling, EDP, Personal Curriculum &amp; early-literacy IRIP pack. */
+    default Optional<CounselingCompliancePack> counselingPack() {
         return Optional.empty();
     }
 

@@ -37,7 +37,34 @@ public class SchemaCatalogService {
             Map.entry("reporting_transportation.student_assignments_v", "Effective-dated AM/PM student bus route and stop assignments."),
             Map.entry("reporting_transportation.daily_dismissal_v", "Daily dismissal modes, bus runs, and parent pickup clearances."),
             Map.entry("reporting_transportation.count_week_se4159_v", "Michigan SE-4159 October Count Week ridership totals."),
-            Map.entry("reporting_transportation.se4094_reconciliation_v", "Specialized transportation IEP/route reconciliation records."));
+            Map.entry("reporting_transportation.se4094_reconciliation_v", "Specialized transportation IEP/route reconciliation records."),
+            Map.entry("reporting_cafeteria.accounts_v", "Operational student, staff, and guest meal account balances and restrictions (no eligibility status)."),
+            Map.entry("reporting_cafeteria.pos_safety_v", "Active cafeteria food-allergy alerts and dietary notes for serving-line safety."),
+            Map.entry("reporting_cafeteria.classroom_counts_v", "Daily morning classroom lunch counts grouped by school, section, and option."),
+            Map.entry("reporting_cafeteria.ledger_transactions_v", "Append-only operational double-entry meal ledger transactions."),
+            Map.entry("reporting_cafeteria.shift_closeouts_v", "Cashier shift drawer expected vs counted totals and variances."),
+            Map.entry("reporting_cafeteria.monthly_claims_v", "Aggregate monthly USDA and state meal claims by school."),
+            Map.entry("reporting_cafeteria.edit_checks_v", "Daily reimbursable meal counts cross-checked against present attendance counts."),
+            Map.entry("reporting_cafeteria.cep_summary_v", "Aggregate school CEP Identified Student Percentages (ISP x 1.6) with small-cell suppression."),
+            Map.entry("reporting_fees.student_balances_v", "Student fee account balances and overdue totals in your school scope."),
+            Map.entry("reporting_fees.obligations_v", "Itemized student fee obligations, funds, payments, and open balances."),
+            Map.entry("reporting_fees.ledger_transactions_v", "Append-only student fee ledger history with neutral adjustment labels."),
+            Map.entry("reporting_fees.athletic_clearance_v", "Stigma-free Cleared or Pending athletic fee clearance roster (zero dollar or waiver columns)."),
+            Map.entry("reporting_fees.cash_drawers_v", "Cash drawer closeout reconciliations and variance tracking."),
+            Map.entry("reporting_fees.gl_journal_summary_v", "PII-free Michigan MPSAM Fund 11 and Fund 29 General Ledger summary."),
+            Map.entry("reporting_counseling.caseload_assignments_v", "Resolved counselor caseload assignments by school, grade, and rule/override."),
+            Map.entry("reporting_counseling.edp_status_v", "Grade 7-12 Educational Development Plan (EDP) completion and annual review status."),
+            Map.entry("reporting_counseling.mtss_plans_v", "Active Tier 2-3 MTSS and Read by Grade Three IRIP intervention plans."),
+            Map.entry("reporting_counseling.mtss_progress_v", "MTSS/IRIP progress-monitoring probe results and goal targets."),
+            Map.entry("reporting_counseling.ews_risk_v", "Explainable ABC Early Warning System risk tiers and component flags."),
+            Map.entry("reporting_counseling.postsecondary_milestones_v", "Postsecondary, FAFSA, and scholarship tracking milestones."),
+            Map.entry("reporting_counseling.support_referrals_v", "504 and IEP support referral handoffs and review status."),
+            Map.entry("reporting_assets.inventory_v", "Fleet catalog with asset tags, serials, models, states, and MDM telemetry (no student PII)."),
+            Map.entry("reporting_assets.assignments_v", "Active and historical device and equipment assignments with minimal student identity."),
+            Map.entry("reporting_assets.custody_events_v", "Read-only projection of append-only asset chain-of-custody events."),
+            Map.entry("reporting_assets.repair_tickets_v", "Asset repair queue with SLA open days, swap loaners, and billing status."),
+            Map.entry("reporting_assets.withdrawal_clearance_v", "Withdrawn and transferred students holding unreturned equipment."),
+            Map.entry("reporting_assets.fleet_summary_v", "PII-free grouped fleet counts by school, category, and lifecycle state."));
 
     private static final int SAMPLE_COLUMN_LIMIT = 6;
 
@@ -59,13 +86,20 @@ public class SchemaCatalogService {
                         JOIN sys.schemas AS s ON s.schema_id = v.schema_id
                         JOIN sys.columns AS c ON c.object_id = v.object_id
                         JOIN sys.types AS t ON t.user_type_id = c.user_type_id
-                        WHERE s.name IN (N'reporting', N'reporting_plans', N'reporting_health', N'reporting_transportation')
+                        WHERE s.name IN (
+                            N'reporting', N'reporting_plans', N'reporting_health', N'reporting_transportation',
+                            N'reporting_cafeteria', N'reporting_fees', N'reporting_counseling', N'reporting_assets'
+                        )
                         ORDER BY
                             CASE s.name
                                 WHEN N'reporting' THEN 0
                                 WHEN N'reporting_plans' THEN 1
                                 WHEN N'reporting_health' THEN 2
-                                ELSE 3
+                                WHEN N'reporting_transportation' THEN 3
+                                WHEN N'reporting_cafeteria' THEN 4
+                                WHEN N'reporting_fees' THEN 5
+                                WHEN N'reporting_counseling' THEN 6
+                                ELSE 7
                             END,
                             v.name,
                             c.column_id""")

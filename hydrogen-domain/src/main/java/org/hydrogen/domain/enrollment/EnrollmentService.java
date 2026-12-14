@@ -15,6 +15,7 @@ import javax.sql.DataSource;
 import org.hydrogen.core.state.StateCompliancePack;
 import org.hydrogen.core.state.StateFieldViolation;
 import org.hydrogen.db.lock.AppLockService;
+import org.hydrogen.domain.assets.AssetWithdrawalGuardService;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
 /**
@@ -54,10 +55,16 @@ public final class EnrollmentService {
 
     private final StateCompliancePack pack;
     private final AppLockService locks;
+    private final AssetWithdrawalGuardService assetGuard;
 
     public EnrollmentService(StateCompliancePack pack, AppLockService locks) {
+        this(pack, locks, null);
+    }
+
+    public EnrollmentService(StateCompliancePack pack, AppLockService locks, AssetWithdrawalGuardService assetGuard) {
         this.pack = Objects.requireNonNull(pack, "pack");
         this.locks = Objects.requireNonNull(locks, "locks");
+        this.assetGuard = assetGuard;
     }
 
     // ---- reading --------------------------------------------------------------------------------------
@@ -121,6 +128,9 @@ public final class EnrollmentService {
                 refreshStudentRow(jdbc, current.studentId());
                 return null;
             });
+            if (assetGuard != null) {
+                assetGuard.onStudentWithdrawn(ds, actor, current.studentId());
+            }
             return ServiceResult.ok(null);
         });
     }
@@ -168,6 +178,9 @@ public final class EnrollmentService {
                 refreshStudentRow(jdbc, current.studentId());
                 return id;
             });
+            if (assetGuard != null) {
+                assetGuard.onStudentTransferred(ds, actor, current.studentId(), current.schoolId(), request.toSchoolId());
+            }
             return ServiceResult.ok(created);
         });
     }
@@ -197,6 +210,9 @@ public final class EnrollmentService {
                 refreshStudentRow(jdbc, current.studentId());
                 return null;
             });
+            if (assetGuard != null) {
+                assetGuard.onStudentWithdrawn(ds, actor, current.studentId());
+            }
             return ServiceResult.ok(null);
         });
     }

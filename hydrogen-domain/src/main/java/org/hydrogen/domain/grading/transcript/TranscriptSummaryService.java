@@ -90,10 +90,21 @@ public class TranscriptSummaryService {
         List<TranscriptEntry> spiEntries = toSpiEntries(rawRows, scale);
         List<TranscriptEntry> retakeApplied = RetakePolicy.apply(spiEntries, effectivePolicy, courseDefaults);
         GpaCalculator.GpaSummary gpa = GpaCalculator.summarize(retakeApplied);
+        List<GraduationAuditInput.CurriculumOverride> pcOverrides = jdbc.sql("""
+                        SELECT mmc_requirement_area, required_credits
+                        FROM dbo.student_personal_curriculum_overrides
+                        WHERE student_id = ? AND active = 1
+                        ORDER BY id ASC
+                        """)
+                .param(studentId)
+                .query((rs, n) -> new GraduationAuditInput.CurriculumOverride(
+                        rs.getString("mmc_requirement_area"),
+                        rs.getBigDecimal("required_credits")))
+                .list();
         GraduationAudit mmcAudit = MMC_AUDIT.audit(new GraduationAuditInput(
                 MichiganMmcAudit.defaultRequirements(),
                 retakeApplied,
-                List.of(),
+                pcOverrides,
                 gradeLevel));
 
         List<TranscriptEntryRecord> records = new ArrayList<>(rawRows.size());

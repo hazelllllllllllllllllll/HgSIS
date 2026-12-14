@@ -5,11 +5,15 @@ import org.hydrogen.spi.CountDayAuditor;
 import org.hydrogen.spi.GraduationAuditor;
 import org.hydrogen.spi.StateCompliancePack;
 import org.hydrogen.spi.StudentFieldValidator;
+import org.hydrogen.spi.cafeteria.ChildNutritionCompliancePack;
+import org.hydrogen.spi.counseling.CounselingCompliancePack;
 import org.hydrogen.spi.health.ImmunizationCompliancePack;
 import org.hydrogen.spi.reporting.StateReportingPack;
 import org.hydrogen.spi.standards.StandardsCatalogPack;
 import org.hydrogen.spi.transportation.TransportationCompliancePack;
 import org.hydrogen.state.mi.attendance.MichiganCountDayAudit;
+import org.hydrogen.state.mi.cafeteria.MichiganChildNutritionPack;
+import org.hydrogen.state.mi.counseling.MichiganCounselingPack;
 import org.hydrogen.state.mi.grading.MichiganMmcAudit;
 import org.hydrogen.state.mi.health.MichiganImmunizationPack;
 import org.hydrogen.state.mi.msds.MichiganMsdsReportingPack;
@@ -31,6 +35,8 @@ public abstract class MichiganStatePack implements StateCompliancePack {
     private final StateReportingPack reportingPack = new MichiganMsdsReportingPack();
     private final StandardsCatalogPack standardsPack = new MichiganK5StandardsPack();
     private final TransportationCompliancePack transportationPack = new MichiganTransportationPack();
+    private final ChildNutritionCompliancePack childNutritionPack = new MichiganChildNutritionPack();
+    private final CounselingCompliancePack counselingPack = new MichiganCounselingPack();
 
     protected MichiganStatePack(int schoolYearStart) {
         this.schoolYearStart = schoolYearStart;
@@ -84,5 +90,15 @@ public abstract class MichiganStatePack implements StateCompliancePack {
     @Override
     public Optional<TransportationCompliancePack> transportationPack() {
         return Optional.of(transportationPack);
+    }
+
+    @Override
+    public Optional<ChildNutritionCompliancePack> childNutritionPack() {
+        return Optional.of(childNutritionPack);
+    }
+
+    @Override
+    public Optional<CounselingCompliancePack> counselingPack() {
+        return Optional.of(counselingPack);
     }
 }

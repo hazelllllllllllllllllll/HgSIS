@@ -12,9 +12,14 @@ import org.hydrogen.core.role.HydrogenRole;
 import org.hydrogen.core.tenant.TenantContext;
 import org.hydrogen.core.tenant.TenantDescriptor;
 import org.hydrogen.db.tenancy.TenantPoolManager;
+import org.hydrogen.domain.assets.AssetInventoryService;
+import org.hydrogen.domain.cafeteria.CafeteriaEligibilityService;
+import org.hydrogen.domain.counseling.CounselingEdpService;
+import org.hydrogen.domain.fees.FeeLedgerService;
 import org.hydrogen.domain.health.HealthNoticeService;
 import org.hydrogen.domain.portals.PortalAccessService;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.hydrogen.domain.portals.PortalAccessService.AccessDecision;
 import org.hydrogen.domain.portals.PortalAccessService.AccessStatus;
 import org.hydrogen.domain.portals.PortalAccessService.PortalHomeView;
@@ -59,14 +64,35 @@ public class PortalController {
     private final TenantPoolManager pools;
     private final PortalAccessService portalService;
     private final HealthNoticeService healthNoticeService;
+    private final CafeteriaEligibilityService cafeteriaEligibilityService;
+    private final FeeLedgerService feeLedgerService;
+    private final CounselingEdpService counselingEdpService;
+    private final AssetInventoryService assetInventoryService;
+
+    @Autowired
+    public PortalController(
+            TenantPoolManager pools,
+            PortalAccessService portalService,
+            ObjectProvider<HealthNoticeService> healthNoticeService,
+            ObjectProvider<CafeteriaEligibilityService> cafeteriaEligibilityService,
+            ObjectProvider<FeeLedgerService> feeLedgerService,
+            ObjectProvider<CounselingEdpService> counselingEdpService,
+            ObjectProvider<AssetInventoryService> assetInventoryService) {
+        this.pools = pools;
+        this.portalService = portalService;
+        this.healthNoticeService = healthNoticeService != null ? healthNoticeService.getIfAvailable() : null;
+        this.cafeteriaEligibilityService =
+                cafeteriaEligibilityService != null ? cafeteriaEligibilityService.getIfAvailable() : null;
+        this.feeLedgerService = feeLedgerService != null ? feeLedgerService.getIfAvailable() : null;
+        this.counselingEdpService = counselingEdpService != null ? counselingEdpService.getIfAvailable() : null;
+        this.assetInventoryService = assetInventoryService != null ? assetInventoryService.getIfAvailable() : null;
+    }
 
     public PortalController(
             TenantPoolManager pools,
             PortalAccessService portalService,
             ObjectProvider<HealthNoticeService> healthNoticeService) {
-        this.pools = pools;
-        this.portalService = portalService;
-        this.healthNoticeService = healthNoticeService != null ? healthNoticeService.getIfAvailable() : null;
+        this(pools, portalService, healthNoticeService, null, null, null, null);
     }
 
     @GetMapping
@@ -110,7 +136,7 @@ public class PortalController {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.FORBIDDEN));
 
         Map<String, Object> model = studentModel(request, tenant, view, Map.of(), null);
-        attachHealthCompliance(model, dataSource, studentId);
+        attachPortalCards(model, dataSource, actor, studentId);
         return new ModelAndView("portals/student", model);
     }
 
@@ -184,7 +210,7 @@ public class PortalController {
                     .orElseThrow(() -> new ResponseStatusException(HttpStatus.FORBIDDEN));
             HttpStatus status = validationError == null ? HttpStatus.OK : HttpStatus.UNPROCESSABLE_ENTITY;
             Map<String, Object> model = studentModel(request, tenant, view, rawInputs, validationError);
-            attachHealthCompliance(model, dataSource, studentId);
+            attachPortalCards(model, dataSource, actor, studentId);
             return new ModelAndView("portals/student", model, status);
         } catch (IllegalArgumentException | ArithmeticException badScore) {
             StudentPortalView fallbackView = portalService
@@ -194,15 +220,69 @@ public class PortalController {
                     badScore instanceof ArithmeticException
                             ? "Enter valid decimal point values (for example 88 or 92.5)."
                             : badScore.getMessage());
-            attachHealthCompliance(model, dataSource, studentId);
+            attachPortalCards(model, dataSource, actor, studentId);
             return new ModelAndView("portals/student", model, HttpStatus.UNPROCESSABLE_ENTITY);
         }
     }
 
-    private void attachHealthCompliance(Map<String, Object> model, DataSource ds, long studentId) {
+    private void attachPortalCards(Map<String, Object> model, DataSource ds, long actor, long studentId) {
         if (healthNoticeService != null) {
             model.put("healthCompliance", healthNoticeService.loadPortalComplianceSummary(ds, studentId));
         }
+        if (cafeteriaEligibilityService != null) {
+            try {
+                model.put("mealBenefitsCard",
+                        cafeteriaEligibilityService.loadPortalMealBenefitsCard(ds, actor, studentId));
+            } catch (SecurityException ignored) {
+                // Omit when not authorized.
+            }
+        }
+        if (feeLedgerService != null) {
+            try {
+                model.put("feeStudentSummary", feeLedgerService.loadPortalStudentFeeSummary(ds, actor, studentId));
+            } catch (SecurityException ignored) {
+                // Omit when not authorized.
+            }
+        }
+        if (counselingEdpService != null) {
+            try {
+                model.put("edpSummary", counselingEdpService.loadPortalEdpSummary(ds, actor, studentId));
+            } catch (SecurityException ignored) {
+                // Omit when not authorized.
+            }
+        }
+        if (assetInventoryService != null) {
+            try {
+                model.put("portalAssetsSummary",
+                        assetInventoryService.loadParentPortalDevicesSummary(ds, actor, studentId));
+            } catch (SecurityException ignored) {
+                // Omit when not authorized.
+            }
+        }
+    }
+
+    @PostMapping("/students/{studentId}/edp/acknowledge")
+    @AuditsStudentAccess(action = "acknowledged_portal_edp")
+    public ModelAndView acknowledgeEdp(
+            @PathVariable("studentId") long studentId,
+            HttpServletRequest request,
+            HttpServletResponse response) {
+        noStore(response);
+        long actor = requireActor(request);
+        TenantDescriptor tenant = TenantContext.requireCurrent();
+        DataSource dataSource = ds(tenant);
+
+        AccessDecision decision = portalService.authorizeStudentAccess(dataSource, actor, studentId);
+        if (!decision.allowed()) {
+            return handleDeniedStudentAccess(request, tenant, studentId, decision);
+        }
+        if (counselingEdpService == null) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Counseling module unavailable");
+        }
+        counselingEdpService.acknowledgePortalEdpReview(dataSource, actor, studentId);
+        RedirectView redirect = new RedirectView(URI.create("/portal/students/" + studentId).toString(), true, false, false);
+        redirect.setStatusCode(HttpStatus.SEE_OTHER);
+        return new ModelAndView(redirect);
     }
 
     @PostMapping("/students/{studentId}/ferpa-consent")

@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Map;
 import org.hydrogen.core.role.ConditionalOnHydrogenRole;
 import org.hydrogen.core.role.HydrogenRole;
+import org.hydrogen.domain.assets.AssetWithdrawalGuardService;
 import org.hydrogen.domain.enrollment.Enrollment;
 import org.hydrogen.domain.enrollment.EnrollmentChange;
 import org.hydrogen.domain.enrollment.EnrollmentRequest;
@@ -20,6 +21,7 @@ import org.hydrogen.domain.enrollment.Student;
 import org.hydrogen.domain.enrollment.TransferRequest;
 import org.hydrogen.domain.enrollment.WithdrawRequest;
 import org.hydrogen.web.audit.AuditsStudentAccess;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -44,11 +46,17 @@ public class StudentEnrollmentsController {
     private final StudentWeb web;
     private final EnrollmentService enrollments;
     private final SchoolDirectory schools;
+    private final AssetWithdrawalGuardService assetGuard;
 
-    public StudentEnrollmentsController(StudentWeb web, EnrollmentService enrollments, SchoolDirectory schools) {
+    public StudentEnrollmentsController(
+            StudentWeb web,
+            EnrollmentService enrollments,
+            SchoolDirectory schools,
+            ObjectProvider<AssetWithdrawalGuardService> assetGuardProvider) {
         this.web = web;
         this.enrollments = enrollments;
         this.schools = schools;
+        this.assetGuard = assetGuardProvider != null ? assetGuardProvider.getIfAvailable() : null;
     }
 
     @GetMapping
@@ -203,6 +211,7 @@ public class StudentEnrollmentsController {
         model.put("activeForm", activeForm);
         model.put("activeEnrollment", activeEnrollment);
         model.put("today", LocalDate.now().toString());
+        model.put("assetGuard", assetGuard != null ? assetGuard.previewWithdrawalGuard(web.ds(), student.id()).orElse(null) : null);
         return model;
     }
 

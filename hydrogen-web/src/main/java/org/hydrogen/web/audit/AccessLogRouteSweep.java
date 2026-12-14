@@ -37,7 +37,11 @@ public final class AccessLogRouteSweep {
             "/transportation",
             "/dismissal",
             "/substitutes",
-            "/sub");
+            "/sub",
+            "/cafeteria",
+            "/fees",
+            "/counseling",
+            "/assets");
 
     private AccessLogRouteSweep() {}
 

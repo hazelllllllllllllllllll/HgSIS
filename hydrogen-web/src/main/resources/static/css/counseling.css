@@ -1,0 +1,252 @@
+/* counseling.css: flat l24-ui. 0px corners, no shadows, no gradients, no side strips, no inline styles. */
+
+.cns-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+/* KPI tiles reuse .b3c-figures (grid, 300-weight figures). Specificity 0,2,0 beats .b3c-figures div. */
+.b3c-figures > .cns-fig--ok     { background: var(--ui-green); }
+.b3c-figures > .cns-fig--warn   { background: var(--ui-deep-orange); }
+.b3c-figures > .cns-fig--danger { background: var(--ui-red); }
+.b3c-figures > .cns-fig--teal   { background: #007278; }
+
+/* One full-color flat banner per page, at most. Teal #007278 is reserved strictly for Tier-3 notes. */
+.cns-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+  margin: 0 0 var(--space-3);
+  padding: 14px 18px;
+  background: var(--accent);
+  color: var(--ui-on-color);
+}
+.cns-banner--ok     { background: var(--ui-green); }
+.cns-banner--warn   { background: var(--ui-deep-orange); }
+.cns-banner--danger { background: var(--ui-red); }
+.cns-banner--teal   { background: #007278; }
+.cns-banner__title  { margin: 0; font-weight: var(--type-semibold); color: var(--ui-on-color); }
+.cns-banner__text   { margin: 2px 0 0; font-size: var(--type-small); color: var(--ui-on-color); }
+.cns-banner a       { color: var(--ui-on-color); }
+
+/* Second-level sub-navigation inside student Counseling pages. */
+.cns-subnav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-3);
+}
+
+/* Stacked two-column form layout inside wide boxes. */
+.cns-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+.cns-form-grid__full {
+  grid-column: 1 / -1;
+}
+
+.cns-inline-form {
+  display: inline;
+  margin: 0;
+}
+
+.cns-actions-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+  margin-top: var(--space-3);
+}
+
+.cns-box-head-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+}
+
+/* Michigan 6 Career Pathways radio tile grid on EDP page. */
+.cns-pathways {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  gap: var(--space-2);
+  margin: var(--space-2) 0 var(--space-3);
+}
+.cns-pathway-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: var(--space-3);
+  border: 1px solid var(--ui-line);
+  cursor: pointer;
+}
+.cns-pathway-tile__head {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  font-weight: var(--type-semibold);
+}
+.cns-pathway-tile__desc {
+  margin: 0;
+  font-size: var(--type-small);
+  color: var(--ui-quiet);
+}
+
+/* Five-column 4-year course plan grid (Grade 8 HS credit + Grades 9-12). */
+.cns-years {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  gap: var(--space-3);
+  align-items: start;
+}
+.cns-year-col {
+  border: 1px solid var(--ui-line);
+  padding: var(--space-3);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.cns-year-col__head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  border-bottom: 1px solid var(--ui-line);
+  padding-bottom: var(--space-2);
+}
+.cns-year-col__title {
+  margin: 0;
+  font-size: var(--type-body);
+  font-weight: var(--type-semibold);
+}
+.cns-course-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.cns-course-item {
+  border-bottom: 1px solid var(--ui-line);
+  padding-bottom: var(--space-2);
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+.cns-course-item__meta {
+  font-size: var(--type-small);
+  color: var(--ui-quiet);
+}
+.cns-year-col__add {
+  margin-top: var(--space-2);
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--ui-line);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+/* Tier-3 decrypted confidential note blocks. */
+.cns-note-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.cns-note {
+  padding: var(--space-3);
+  border: 1px solid var(--ui-line);
+  background: #ffffff;
+}
+.cns-note__head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin-bottom: var(--space-2);
+  border-bottom: 1px solid var(--ui-line);
+  padding-bottom: var(--space-2);
+}
+.cns-note__title {
+  margin: 0;
+  font-weight: var(--type-semibold);
+}
+.cns-note__body {
+  margin: 0;
+  white-space: pre-wrap;
+}
+
+.cns-dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  gap: var(--space-3);
+  margin: 0;
+}
+.cns-dl dt {
+  font-size: var(--type-small);
+  color: var(--ui-quiet);
+  margin-bottom: 2px;
+}
+.cns-dl dd {
+  margin: 0;
+  font-weight: var(--type-semibold);
+}
+
+.cns-disclosure {
+  margin-top: var(--space-3);
+}
+.cns-disclosure__panel {
+  margin-top: var(--space-3);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--ui-line);
+}
+
+.cns-subline {
+  display: block;
+  font-size: var(--type-small);
+  color: var(--ui-quiet);
+}
+
+@media (max-width: 599px) {
+  .cns-subnav { flex-wrap: nowrap; overflow-x: auto; }
+  .cns-form-grid { grid-template-columns: minmax(0, 1fr); }
+  .cns-pathways { grid-template-columns: minmax(0, 1fr); }
+  .cns-years { grid-template-columns: minmax(0, 1fr); }
+  .cns-touch .app-button,
+  .cns-touch .app-field__input,
+  .cns-touch .app-field__select { min-height: 2.75rem; }
+
+  /* Tables marked .cns-stack turn into one flat card per row. Every <td> carries data-label. */
+  .frame .b3c-table-wide.cns-stack thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .frame .b3c-table-wide.cns-stack tr {
+    display: block;
+    padding: var(--space-2) var(--space-3);
+    border-bottom: 1px solid var(--ui-line);
+  }
+  .frame .b3c-table-wide.cns-stack td {
+    display: flex;
+    justify-content: space-between;
+    gap: var(--space-2);
+    padding: var(--space-1) 0;
+    border: 0;
+    text-align: start;
+  }
+  .frame .b3c-table-wide.cns-stack td::before {
+    content: attr(data-label);
+    color: var(--ui-quiet);
+  }
+  .frame .b3c-table-wide.cns-stack .b3c-table-wide__actions {
+    justify-content: flex-start;
+  }
+}

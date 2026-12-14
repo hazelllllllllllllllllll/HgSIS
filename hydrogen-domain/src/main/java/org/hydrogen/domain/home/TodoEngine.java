@@ -20,9 +20,15 @@ import java.util.ServiceConfigurationError;
 import java.util.regex.Pattern;
 import javax.sql.DataSource;
 import org.hydrogen.core.tenant.TenantDescriptor;
+import org.hydrogen.domain.assets.AssetsTodoProvider;
+import org.hydrogen.domain.counseling.CounselingAccessService;
+import org.hydrogen.domain.counseling.CounselingTodoProvider;
+import org.hydrogen.domain.fees.FeesTodoProvider;
 import org.hydrogen.domain.home.BuiltInTodoRules.Finding;
 import org.hydrogen.domain.home.HomeReach.PermissionScope;
+import org.hydrogen.domain.roles.StudentScopeService;
 import org.hydrogen.state.mi.StateCompliancePackRegistry;
+import org.hydrogen.state.mi.counseling.MichiganCounselingPack;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -52,6 +58,9 @@ public class TodoEngine {
     private final HomeReachService reaches;
     private final CountDayTodoRule countDay;
     private final HealthTodoProvider healthTodos;
+    private final FeesTodoProvider feesTodos;
+    private final CounselingTodoProvider counselingTodos;
+    private final AssetsTodoProvider assetsTodos;
     private final SpiTodoRules spi;
     private final Clock clock;
 
@@ -86,6 +95,10 @@ public class TodoEngine {
         }
         this.countDay = new CountDayTodoRule(registry, stateCode);
         this.healthTodos = new HealthTodoProvider(stateCode, clock.getZone().getId());
+        this.feesTodos = new FeesTodoProvider(clock, clock.getZone());
+        this.counselingTodos = new CounselingTodoProvider(
+                new CounselingAccessService(new StudentScopeService()), new MichiganCounselingPack());
+        this.assetsTodos = new AssetsTodoProvider(clock.getZone());
         Duration budget = Objects.requireNonNull(pluginRuleBudget, "pluginRuleBudget");
         this.spi = pluginExecutor == null
                 ? new SpiTodoRules(loader, budget)
@@ -149,6 +162,15 @@ public class TodoEngine {
                 items.add(toItem(f, schoolNames));
             }
             items.addAll(healthTodos.evaluate(ds, reach, schoolYear, today, schoolNames));
+            items.addAll(feesTodos.evaluate(ds, reach, schoolYear, today, schoolNames));
+        }
+        if (schoolYear > 0 && (hasReach || !reach.studentFilter().isNone()
+                || reach.hasPermission(CounselingTodoProvider.PERM_EDP_MISSING)
+                || reach.hasPermission(CounselingTodoProvider.PERM_CREDIT_RECOVERY_RISK))) {
+            items.addAll(counselingTodos.evaluate(ds, reach, schoolYear, today, schoolNames));
+        }
+        if (schoolYear > 0 && assetsTodos.hasAnyPermission(reach)) {
+            items.addAll(assetsTodos.evaluate(ds, reach, schoolYear, today, schoolNames));
         }
         if (hasReach) {
             for (SpiTodoRules.Counted c : spi.evaluate(tenant, reach.userId(), today, clock, skipped)) {
@@ -196,7 +218,11 @@ public class TodoEngine {
         }
         String ruleId = todoKey.substring(0, colon);
         HomeReach reach = reaches.reachOf(ds, userId);
-        boolean hasReach = reach.hasOffice() || reach.hasTeaching();
+        boolean hasReach = reach.hasOffice() || reach.hasTeaching()
+                || !reach.studentFilter().isNone()
+                || assetsTodos.hasAnyPermission(reach)
+                || reach.hasPermission(CounselingTodoProvider.PERM_EDP_MISSING)
+                || reach.hasPermission(CounselingTodoProvider.PERM_CREDIT_RECOVERY_RISK);
         if (!hasReach) {
             throw new NoSuchElementException("No such To-Do for this person");
         }
@@ -233,6 +259,21 @@ public class TodoEngine {
         } else if (HealthTodoProvider.hasRule(ruleId)) {
             if (schoolYear > 0) {
                 candidates.addAll(healthTodos.evaluateRule(
+                        ds, reach, schoolYear, today, loadSchoolNames(jdbc), ruleId));
+            }
+        } else if (FeesTodoProvider.hasRule(ruleId)) {
+            if (schoolYear > 0) {
+                candidates.addAll(feesTodos.evaluateRule(
+                        ds, reach, schoolYear, today, loadSchoolNames(jdbc), ruleId));
+            }
+        } else if (CounselingTodoProvider.hasRule(ruleId)) {
+            if (schoolYear > 0) {
+                candidates.addAll(counselingTodos.evaluateRule(
+                        ds, reach, schoolYear, today, loadSchoolNames(jdbc), ruleId));
+            }
+        } else if (AssetsTodoProvider.hasRule(ruleId)) {
+            if (schoolYear > 0) {
+                candidates.addAll(assetsTodos.evaluateRule(
                         ds, reach, schoolYear, today, loadSchoolNames(jdbc), ruleId));
             }
         } else if (spi.findRule(ruleId).isPresent()) {

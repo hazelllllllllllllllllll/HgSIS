@@ -1,0 +1,138 @@
+/* cafeteria.css: flat l24-ui for Cafeteria & Child Nutrition.
+   0px corners, no shadows, no gradients, no side strips, no inline styles.
+   Teal (#007278) is reserved strictly for Tier-3 confidential meal eligibility views (USDA 7 CFR 245.6). */
+
+.caf-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.caf-page > .b3c-box,
+.caf-page > .b3c-filter,
+.caf-page > .b3c-figures,
+.caf-page > .caf-banner,
+.caf-page > .caf-subnav {
+  margin-bottom: 0;
+}
+
+/* KPI tiles reuse .b3c-figures (grid, 300-weight figures). Specificity 0,2,0 beats .b3c-figures div. */
+.b3c-figures > .caf-fig--ok     { background: var(--ui-green); }
+.b3c-figures > .caf-fig--warn   { background: var(--ui-deep-orange); }
+.b3c-figures > .caf-fig--danger { background: var(--ui-red); }
+.b3c-figures > .caf-fig--teal   { background: #007278; }
+
+/* One full-color flat banner per page, at most. */
+.caf-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+  margin: 0 0 var(--space-3);
+  padding: 14px 18px;
+  background: var(--accent);
+  color: var(--ui-on-color);
+}
+.caf-banner--ok     { background: var(--ui-green); }
+.caf-banner--warn   { background: var(--ui-deep-orange); }
+.caf-banner--danger { background: var(--ui-red); }
+.caf-banner--teal   { background: #007278; }
+.caf-banner__title  { margin: 0; font-weight: var(--type-semibold); color: var(--ui-on-color); }
+.caf-banner__text   { margin: 2px 0 0; font-size: var(--type-small); color: var(--ui-on-color); }
+.caf-banner a       { color: var(--ui-on-color); }
+
+/* Second-level sections inside the eligibility pivot. */
+.caf-subnav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-3);
+}
+
+/* Two-column stacked form inside a wide box. One column below 600px. */
+.caf-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+  align-items: start;
+}
+.caf-form-grid__full {
+  grid-column: 1 / -1;
+}
+.caf-form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+}
+.caf-inline-form {
+  display: inline;
+}
+
+/* Definition list inside detail / last-import boxes. */
+.caf-dl {
+  display: grid;
+  grid-template-columns: minmax(10rem, 14rem) minmax(0, 1fr);
+  gap: var(--space-1) var(--space-3);
+  margin: 0;
+}
+.caf-dl dt {
+  color: var(--ui-quiet);
+  font-size: var(--type-small);
+}
+.caf-dl dd {
+  margin: 0;
+}
+
+/* Sibling extension grouped household blocks. */
+.caf-hh-group {
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--ui-line);
+}
+.caf-hh-group:last-of-type {
+  border-bottom: 0;
+}
+.caf-hh-group__title {
+  margin: 0 0 var(--space-1);
+  font-size: var(--type-body);
+  font-weight: var(--type-semibold);
+}
+.caf-hh-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.caf-hh-list li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-1) 0;
+}
+
+/* Confidential eligibility card inside student record. */
+.caf-confidential-wrap {
+  margin-top: var(--space-3);
+}
+.caf-chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+@media (max-width: 599px) {
+  .caf-subnav { flex-wrap: nowrap; overflow-x: auto; }
+  .caf-form-grid { grid-template-columns: minmax(0, 1fr); }
+  .caf-dl { grid-template-columns: minmax(0, 1fr); }
+  .caf-touch .app-button,
+  .caf-touch .app-field__input,
+  .caf-touch .app-field__select { min-height: 2.75rem; }
+
+  /* Tables marked .caf-stack turn into one flat card per row. Every <td> carries data-label. */
+  .frame .b3c-table-wide.caf-stack thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .frame .b3c-table-wide.caf-stack tr { display: block; padding: var(--space-2) var(--space-3); border-bottom: 1px solid var(--ui-line); }
+  .frame .b3c-table-wide.caf-stack td { display: flex; justify-content: space-between; gap: var(--space-2); padding: var(--space-1) 0; border: 0; text-align: start; }
+  .frame .b3c-table-wide.caf-stack td::before { content: attr(data-label); color: var(--ui-quiet); }
+  .frame .b3c-table-wide.caf-stack .b3c-table-wide__actions { justify-content: flex-start; }
+}
