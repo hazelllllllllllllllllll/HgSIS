@@ -86,8 +86,8 @@ class ScheduledReportEmailWorkerTest {
         migrator.migrateDistrict(tenantA, dsA);
         migrator.migrateDistrict(tenantB, dsB);
 
-        adminA = seedDistrict(dsA, "district-wa", "District WA", "confidential.admin.a@wa.test", 2);
-        adminB = seedDistrict(dsB, "district-wb", "District WB", "confidential.admin.b@wb.test", 1);
+        adminA = seedDistrict(dsA, "district-wa", "District WA", "confidential.admin.a@wa.test", 12);
+        adminB = seedDistrict(dsB, "district-wb", "District WB", "confidential.admin.b@wb.test", 3);
     }
 
     @AfterAll
@@ -104,6 +104,13 @@ class ScheduledReportEmailWorkerTest {
         SharedSqlServer.dropDatabaseQuietly(opsDb);
         SharedSqlServer.dropDatabaseQuietly(districtADb);
         SharedSqlServer.dropDatabaseQuietly(districtBDb);
+    }
+
+    @Test
+    void theFallbackSenderUsedWithoutAMailTransportSaysItDeliversNothing() {
+        ReportEmailSender fallback = new ScheduledReportEmailWorker.UnconfiguredEmailSender();
+        assertThat(fallback.delivers()).isFalse();
+        assertThat(((ReportEmailSender) email -> {}).delivers()).isTrue();
     }
 
     @Test
@@ -243,18 +250,20 @@ class ScheduledReportEmailWorkerTest {
                                 .until(() -> sender.sent.size() == 2);
                     });
 
-            // Verify District A got count 2, District B got count 1, and tampered schedule was deactivated without sending!
+            // District A (12 students) gets its real count; District B (3 students) is a small cell and gets none.
+            // The tampered schedule was deactivated without sending!
             CountOnlyReportEmail emailA = sender.sent.stream()
                     .filter(e -> "district-wa".equals(e.districtSlug()))
                     .findFirst()
                     .orElseThrow();
-            assertThat(emailA.blockSummaries().getFirst().rows()).containsExactly(Map.of("student_count", 2));
+            assertThat(emailA.blockSummaries().getFirst().rows()).containsExactly(Map.of("student_count", 12));
 
             CountOnlyReportEmail emailB = sender.sent.stream()
                     .filter(e -> "district-wb".equals(e.districtSlug()))
                     .findFirst()
                     .orElseThrow();
-            assertThat(emailB.blockSummaries().getFirst().rows()).containsExactly(Map.of("student_count", 1));
+            assertThat(emailB.blockSummaries().getFirst().rows())
+                    .containsExactly(Map.of("student_count", CountOnlyReportEmail.SUPPRESSED_CELL));
 
             Boolean tamperedStillActive = JdbcClient.create(dsA)
                     .sql("SELECT active FROM dbo.report_schedules WHERE id = ?")

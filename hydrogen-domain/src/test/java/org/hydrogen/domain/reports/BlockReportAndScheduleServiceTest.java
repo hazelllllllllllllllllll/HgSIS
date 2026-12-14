@@ -3,7 +3,6 @@ package org.hydrogen.domain.reports;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import java.math.BigDecimal;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
@@ -19,7 +18,6 @@ import java.util.Set;
 import javax.sql.DataSource;
 import org.hydrogen.core.tenant.TenantDescriptor;
 import org.hydrogen.db.migration.HydrogenMigrator;
-import org.hydrogen.db.query.SisQueryRunner;
 import org.hydrogen.db.test.SharedSqlServer;
 import org.hydrogen.domain.roles.RoleRepository;
 import org.hydrogen.domain.roles.RoleService;
@@ -78,7 +76,7 @@ class BlockReportAndScheduleServiceTest {
         RoleService roles = new RoleService(new RoleRepository());
         reportService = new BlockReportService(roles);
         scheduleService = new ScheduledReportEmailService(
-                reportService, roles, new SisQueryRunner(), Clock.fixed(FIXED_NOW, ZoneOffset.UTC));
+                reportService, roles, Clock.fixed(FIXED_NOW, ZoneOffset.UTC));
 
         long districtId = insert("INSERT INTO dbo.districts (slug, name) VALUES (N'district-rep', N'District Reports')");
         long yearId = insert("INSERT INTO dbo.school_years (name, starts_on, ends_on, is_current) "
@@ -280,22 +278,31 @@ class BlockReportAndScheduleServiceTest {
         assertThat(dispatched).isEqualTo(3);
         assertThat(captured).hasSize(3);
 
+        // Every group here has fewer than 10 students, so every count and percentage is suppressed before the
+        // sender sees it; only the (non-identifying) school label survives.
+        String hidden = CountOnlyReportEmail.SUPPRESSED_CELL;
         CountOnlyReportEmail toDistrictAdmin = captured.stream()
                 .filter(e -> e.recipientUserId() == districtAdmin)
                 .findFirst()
                 .orElseThrow();
         assertThat(toDistrictAdmin.blockSummaries().get(0).rows())
-                .containsExactly(Map.of("student_count", 3));
+                .containsExactly(Map.of("student_count", hidden));
         assertThat(toDistrictAdmin.blockSummaries().get(1).rows()).hasSize(2);
-        assertThat(new BigDecimal(toDistrictAdmin.blockSummaries().get(1).rows().get(0).get("active_pct").toString()))
-                .isEqualByComparingTo("100.00");
+        assertThat(toDistrictAdmin.blockSummaries().get(1).rows())
+                .allSatisfy(row -> {
+                    assertThat(row.get("total_count")).isEqualTo(hidden);
+                    assertThat(row.get("active_pct")).isEqualTo(hidden);
+                });
+        assertThat(toDistrictAdmin.blockSummaries().get(1).rows())
+                .extracting(r -> r.get("school_name"))
+                .containsExactly("North High", "South High");
 
         CountOnlyReportEmail toNorthAdmin = captured.stream()
                 .filter(e -> e.recipientUserId() == schoolAdminNorth)
                 .findFirst()
                 .orElseThrow();
         assertThat(toNorthAdmin.blockSummaries().get(0).rows())
-                .containsExactly(Map.of("student_count", 2));
+                .containsExactly(Map.of("student_count", hidden));
         assertThat(toNorthAdmin.blockSummaries().get(1).rows())
                 .extracting(r -> r.get("school_name"))
                 .containsExactly("North High");
@@ -305,7 +312,7 @@ class BlockReportAndScheduleServiceTest {
                 .findFirst()
                 .orElseThrow();
         assertThat(toSouthAdmin.blockSummaries().get(0).rows())
-                .containsExactly(Map.of("student_count", 1));
+                .containsExactly(Map.of("student_count", hidden));
     }
 
     // ---- Helpers ----------------------------------------------------------------------------------------

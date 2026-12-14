@@ -215,6 +215,33 @@ class ReportsControllerWebTest {
         assertThat(acceptedSchedule.statusCode()).isEqualTo(303);
         assertThat(queryLong("SELECT COUNT(*) FROM dbo.report_schedules WHERE count_only_verified = 1"))
                 .isEqualTo(1L);
+
+        // A schedule that would fire more than hourly, or a malformed recipient list, is a clean 400 with the form
+        // shown again, never a 500.
+        HttpResponse<String> tooOften = admin.post(
+                countPath + "/schedules",
+                Map.of("_csrf", countShowCsrf, "cronExpr", "* * * * *", "recipientRoles", "district_admin"));
+        assertThat(tooOften.statusCode()).isEqualTo(400);
+        assertThat(tooOften.body()).contains("at most once an hour");
+        HttpResponse<String> badRoles = admin.post(
+                countPath + "/schedules",
+                Map.of("_csrf", countShowCsrf, "cronExpr", "0 7 * * 1-5", "recipientRolesJson", "{not json"));
+        assertThat(badRoles.statusCode()).isEqualTo(400);
+        assertThat(queryLong("SELECT COUNT(*) FROM dbo.report_schedules")).isEqualTo(1L);
+
+        // Turning the schedule off: CSRF-protected, owner-only, and idempotent-refusing the second time.
+        long scheduleId = queryLong("SELECT id FROM dbo.report_schedules WHERE active = 1");
+        String offPath = countPath + "/schedules/" + scheduleId + "/deactivate";
+        assertThat(admin.post(offPath, Map.of()).statusCode()).isEqualTo(403);
+        assertThat(northRegistrar.post(offPath, Map.of("_csrf", extractCsrf(northRegistrar.get("/reports").body())))
+                .statusCode()).isEqualTo(403);
+        assertThat(queryLong("SELECT COUNT(*) FROM dbo.report_schedules WHERE active = 1")).isEqualTo(1L);
+        HttpResponse<String> turnedOff = admin.post(offPath, Map.of("_csrf", extractCsrf(admin.get(countPath).body())));
+        assertThat(turnedOff.statusCode()).isEqualTo(303);
+        assertThat(queryLong("SELECT COUNT(*) FROM dbo.report_schedules WHERE active = 1")).isZero();
+        assertThat(admin.post(offPath, Map.of("_csrf", extractCsrf(admin.get(countPath).body()))).statusCode())
+                .isEqualTo(404);
+
         assertThat(queryLong("SELECT COUNT(*) FROM dbo.access_log_entries WHERE action LIKE N'reports.%'"))
                 .isGreaterThanOrEqualTo(4L);
     }

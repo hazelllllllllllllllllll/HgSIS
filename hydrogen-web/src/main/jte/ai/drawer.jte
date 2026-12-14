@@ -39,7 +39,7 @@
                     <li>
                         <a class="b3c-tree-item${current ? " is-active" : ""}"
                            href="/ai?conversationId=${item.id()}"
-                           aria-current="${current ? "page" : null}">${item.title()}</a>
+                           aria-current="${current ? "page" : null}"><span data-pii-blur>${item.title()}</span></a>
                     </li>
                 @endfor
             </ul>
@@ -65,7 +65,7 @@
             </p>
         @else
             <div class="b3c-sec-head">
-                <span>@template.layout.icon(name = "auto_awesome")${activeConversation != null ? activeConversation.title() : "New question"}</span>
+                <span>@template.layout.icon(name = "auto_awesome")@if (activeConversation != null)<span data-pii-blur>${activeConversation.title()}</span>@else New question@endif</span>
                 <span class="b3c-sec-meta">ZDR verified (${availability.detectedProviderId()})</span>
             </div>
 
@@ -83,9 +83,9 @@
                                         <summary>SQL provenance (${msg.provenance().size()} ${msg.provenance().size() == 1 ? "query" : "queries"})</summary>
                                         <ul>
                                             @for (AiProvenanceEntry prov : msg.provenance())
-                                                <li>
+                                                <li data-pii-blur>
                                                     <code>${prov.sql()}</code>
-                                                    <span class="b3c-sec-meta">(${prov.rowCount()} rows)</span>
+                                                    <span class="b3c-sec-meta">(${prov.rowCount()}${prov.truncated() ? "+" : ""} rows${prov.truncated() ? ", first rows only" : ""})</span>
                                                 </li>
                                             @endfor
                                         </ul>

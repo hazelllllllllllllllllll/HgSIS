@@ -20,11 +20,23 @@ public record CountOnlyReportEmail(
         List<BlockSummary> blockSummaries,
         Instant generatedAt) {
 
+    /** Counts and measures of a group smaller than {@link #SMALL_CELL_THRESHOLD} are replaced by this text. */
+    public static final String SUPPRESSED_CELL = "<10 (suppressed)";
+
+    /** A group with at least one but fewer than this many members is never shown (FERPA small-cell suppression). */
+    public static final int SMALL_CELL_THRESHOLD = 10;
+
+    /** @param truncated whether the block had more rows than an email table carries, and only the first are shown */
     public record BlockSummary(
             String blockId,
             String blockTitle,
             List<String> columns,
-            List<Map<String, Object>> rows) {
+            List<Map<String, Object>> rows,
+            boolean truncated) {
+
+        public BlockSummary(String blockId, String blockTitle, List<String> columns, List<Map<String, Object>> rows) {
+            this(blockId, blockTitle, columns, rows, false);
+        }
 
         public BlockSummary {
             Objects.requireNonNull(blockId, "blockId");

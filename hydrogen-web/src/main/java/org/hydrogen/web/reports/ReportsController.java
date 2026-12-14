@@ -158,9 +158,10 @@ public class ReportsController {
             HttpServletResponse response,
             Model model) {
         RequestCtx ctx = requireReportUser(request, response);
-        List<String> resolvedRoles = resolveRecipientRoles(recipientRoles, recipientRolesJson);
-        NewScheduleForm form = new NewScheduleForm(cronExpr, resolvedRoles);
+        List<String> submittedRoles = recipientRoles == null ? List.of() : recipientRoles;
         try {
+            List<String> resolvedRoles = resolveRecipientRoles(recipientRoles, recipientRolesJson);
+            submittedRoles = resolvedRoles;
             schedules.createSchedule(
                     ctx.ds(),
                     ctx.userId(),
@@ -171,10 +172,33 @@ public class ReportsController {
             if (e.kind() == ReportException.Kind.NOT_FOUND) {
                 throw new ResponseStatusException(HttpStatus.NOT_FOUND, e.getMessage(), e);
             }
-            response.setStatus(statusOf(e).value());
-            ExecutedBlockReport executed =
-                    reports.executeReport(ctx.tenant(), ctx.ds(), ctx.userId(), reportId);
-            return renderShow(ctx, model, request, executed, form, e.getMessage(), null);
+            HttpStatus status = statusOf(e);
+            ExecutedBlockReport executed;
+            try {
+                executed = reports.executeReport(ctx.tenant(), ctx.ds(), ctx.userId(), reportId);
+            } catch (ReportException cannotRerender) {
+                // The page behind the form cannot be rebuilt either; answer with the original refusal.
+                throw new ResponseStatusException(status, e.getMessage(), e);
+            }
+            response.setStatus(status.value());
+            return renderShow(
+                    ctx, model, request, executed, new NewScheduleForm(cronExpr, submittedRoles), e.getMessage(), null);
+        }
+    }
+
+    @PostMapping("/reports/{id}/schedules/{scheduleId}/deactivate")
+    @AuditsStudentAccess("reports.schedule.deactivate")
+    public String deactivateSchedule(
+            @PathVariable("id") long reportId,
+            @PathVariable("scheduleId") long scheduleId,
+            HttpServletRequest request,
+            HttpServletResponse response) {
+        RequestCtx ctx = requireReportUser(request, response);
+        try {
+            schedules.deactivateSchedule(ctx.ds(), ctx.userId(), reportId, scheduleId);
+            return redirect(request, "/reports/" + reportId + "?unscheduled");
+        } catch (ReportException e) {
+            throw new ResponseStatusException(statusOf(e), e.getMessage(), e);
         }
     }
 
@@ -274,6 +298,9 @@ public class ReportsController {
         }
         if (request.getParameter("scheduled") != null) {
             return "The count-only email schedule was created.";
+        }
+        if (request.getParameter("unscheduled") != null) {
+            return "The email schedule was turned off.";
         }
         return null;
     }

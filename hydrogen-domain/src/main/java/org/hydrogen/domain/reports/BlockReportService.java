@@ -13,8 +13,6 @@ import java.util.List;
 import java.util.Objects;
 import javax.sql.DataSource;
 import org.hydrogen.core.tenant.TenantDescriptor;
-import org.hydrogen.db.query.SisQueryResult;
-import org.hydrogen.db.query.SisQueryRunner;
 import org.hydrogen.domain.roles.Access;
 import org.hydrogen.domain.roles.RoleService;
 import org.hydrogen.reporting.tsql.TsqlAllowlistValidator;
@@ -41,20 +39,22 @@ public class BlockReportService {
     public static final String DATA_SHARE_DISTRICT_PERMISSION = "data.share_district";
     public static final int MAX_BLOCKS = 20;
     public static final Duration DEFAULT_TIMEOUT = Duration.ofSeconds(15);
+    /** The most rows one block returns; a bigger result is cut here, in the query, never read into memory. */
+    public static final int BLOCK_ROW_CAP = 500;
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final TypeReference<List<ReportBlock>> BLOCK_LIST = new TypeReference<>() {};
 
     private final RoleService roles;
-    private final SisQueryRunner queryRunner;
+    private final ScopedReportingQuery queryRunner;
     private final TsqlAllowlistValidator validator = new TsqlAllowlistValidator();
 
     @Autowired
     public BlockReportService(RoleService roles) {
-        this(roles, new SisQueryRunner());
+        this(roles, new ScopedReportingQuery());
     }
 
-    BlockReportService(RoleService roles, SisQueryRunner queryRunner) {
+    BlockReportService(RoleService roles, ScopedReportingQuery queryRunner) {
         this.roles = Objects.requireNonNull(roles, "roles");
         this.queryRunner = Objects.requireNonNull(queryRunner, "queryRunner");
     }
@@ -219,22 +219,43 @@ public class BlockReportService {
                                 + "): " + validated.reason());
             }
             try {
-                SisQueryResult qr = queryRunner.queryAsUser(tenant, userId, validated.sql(), DEFAULT_TIMEOUT);
+                ScopedReportingQuery.Result qr = queryRunner.run(
+                        tenant, userId, false, ValidationPolicy.DEFAULT, validated.sql(), DEFAULT_TIMEOUT, BLOCK_ROW_CAP);
+                recordQueryLog(
+                        ds,
+                        userId,
+                        qr.normalizedSql(),
+                        "succeeded",
+                        qr.rows().size(),
+                        (int) Math.min(Integer.MAX_VALUE, Math.max(0L, qr.elapsedMs())),
+                        qr.truncated() ? "ROW_CAP" : null);
+                results.add(new ExecutedReportBlock(block, qr.columns(), qr.rows(), qr.elapsedMs(), qr.truncated()));
+            } catch (ScopedReportingQuery.Rejected rejected) {
+                recordQueryLog(ds, userId, validated.sql(), "rejected", null, 0, rejected.code());
+                throw new ReportException(
+                        ReportException.Kind.INVALID,
+                        "Block '" + block.title() + "' was refused (" + rejected.code() + "): " + rejected.reason(),
+                        rejected);
+            } catch (ScopedReportingQuery.Failed failed) {
                 recordQueryLog(
                         ds,
                         userId,
                         validated.sql(),
-                        "succeeded",
-                        qr.rows().size(),
-                        (int) Math.min(Integer.MAX_VALUE, Math.max(0L, qr.elapsedMs())),
-                        null);
-                results.add(new ExecutedReportBlock(block, qr.columns(), qr.rows(), qr.elapsedMs()));
-            } catch (SisQueryRunner.SisQueryException e) {
-                recordQueryLog(ds, userId, validated.sql(), "failed", null, 0, "SQL_" + e.sqlErrorCode());
+                        failed.timedOut() ? "timed_out" : "failed",
+                        null,
+                        0,
+                        "SQL_" + failed.sqlErrorCode());
                 throw new ReportException(
                         ReportException.Kind.INVALID,
-                        "Block '" + block.title() + "' failed execution: " + e.getMessage(),
-                        e);
+                        "Block '" + block.title() + "' failed execution (SQL Server error "
+                                + failed.sqlErrorCode() + ").",
+                        failed);
+            } catch (IllegalArgumentException badHint) {
+                recordQueryLog(ds, userId, validated.sql(), "rejected", null, 0, "MAXDOP_VIOLATION");
+                throw new ReportException(
+                        ReportException.Kind.INVALID,
+                        "Block '" + block.title() + "' failed SQL validation: " + badHint.getMessage(),
+                        badHint);
             }
         }
         return new ExecutedBlockReport(report, results);

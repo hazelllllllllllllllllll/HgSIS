@@ -405,6 +405,75 @@ class CustomFieldServiceTest {
         assertThat(busDef.id()).isPositive();
     }
 
+    @Test
+    void numberValuesAndSelectOptionsAreCappedAndEveryWriteNamesItsActor() {
+        service.createDefinition(
+                ds,
+                districtAdmin,
+                new CustomFieldService.CreateCustomFieldRequest(
+                        CustomFieldEntityType.STUDENT, "locker_fee", "Locker Fee", CustomFieldDataType.NUMBER,
+                        List.of(), false, false, 10));
+
+        // A normal number, and one exactly at the 32-character limit, are stored.
+        service.writeEntityValues(ds, districtAdmin, CustomFieldEntityType.STUDENT, studentNorth,
+                Map.of("locker_fee", "12345678901234567890123456789012"));
+        assertThat(service.readEntityValues(ds, CustomFieldEntityType.STUDENT, studentNorth))
+                .containsKey("locker_fee");
+
+        // Too long as text, as an exponent that renders a million digits, and as a BigDecimal object (which a
+        // string-length check alone would let through).
+        for (Object tooBig : List.<Object>of(
+                "123456789012345678901234567890123",
+                "1E+999999",
+                "1E-999999",
+                new BigDecimal("1E+999999"),
+                new BigDecimal("0.1234567890123456789012345678901234567890"))) {
+            assertThatThrownBy(() -> service.writeEntityValues(
+                            ds, districtAdmin, CustomFieldEntityType.STUDENT, studentNorth, Map.of("locker_fee", tooBig)))
+                    .as(String.valueOf(tooBig).length() > 60 ? "a very long number" : String.valueOf(tooBig))
+                    .isInstanceOf(CustomFieldException.class)
+                    .extracting(e -> ((CustomFieldException) e).kind())
+                    .isEqualTo(CustomFieldException.Kind.INVALID);
+        }
+
+        // Select options: 100 of 100 characters is allowed; 101 options, or one of 101 characters, is not.
+        List<String> hundred = new java.util.ArrayList<>();
+        for (int i = 0; i < CustomFieldService.MAX_SELECT_OPTIONS; i++) {
+            hundred.add(String.format("option-%03d", i));
+        }
+        service.createDefinition(
+                ds,
+                districtAdmin,
+                new CustomFieldService.CreateCustomFieldRequest(
+                        CustomFieldEntityType.STUDENT, "many_choices", "Many Choices", CustomFieldDataType.SELECT,
+                        hundred, false, false, 20));
+        List<String> tooMany = new java.util.ArrayList<>(hundred);
+        tooMany.add("one-too-many");
+        assertThatThrownBy(() -> service.createDefinition(
+                        ds,
+                        districtAdmin,
+                        new CustomFieldService.CreateCustomFieldRequest(
+                                CustomFieldEntityType.STUDENT, "too_many", "Too Many", CustomFieldDataType.SELECT,
+                                tooMany, false, false, 30)))
+                .isInstanceOf(CustomFieldException.class)
+                .extracting(e -> ((CustomFieldException) e).kind())
+                .isEqualTo(CustomFieldException.Kind.INVALID);
+        assertThatThrownBy(() -> service.createDefinition(
+                        ds,
+                        districtAdmin,
+                        new CustomFieldService.CreateCustomFieldRequest(
+                                CustomFieldEntityType.STUDENT, "long_option", "Long Option", CustomFieldDataType.SELECT,
+                                List.of("x".repeat(CustomFieldService.MAX_SELECT_OPTION_LENGTH + 1)), false, false, 40)))
+                .isInstanceOf(CustomFieldException.class)
+                .extracting(e -> ((CustomFieldException) e).kind())
+                .isEqualTo(CustomFieldException.Kind.INVALID);
+
+        // An unattributed write to a student's record is refused outright, never silently accepted.
+        assertThatThrownBy(() -> service.writeEntityValues(
+                        ds, null, CustomFieldEntityType.STUDENT, studentNorth, Map.of("locker_fee", "5")))
+                .isInstanceOf(NullPointerException.class);
+    }
+
     // ---- Helpers ----------------------------------------------------------------------------------------
 
     private static void assign(long userId, String roleKey, Long schoolId) throws SQLException {

@@ -61,7 +61,7 @@
 
         <div class="b3c-sec-head">
             <span>@template.layout.icon(name = "build")Configuration</span>
-            <span class="b3c-sec-meta">Fails closed unless ZDR is verified_none</span>
+            <span class="b3c-sec-meta">ZDR status is read from the installed provider; it cannot be typed in</span>
         </div>
         <form method="post" action="/district/ai-settings">
             @template.layout.csrf()
@@ -70,17 +70,6 @@
                     <tr>
                         <th scope="row"><label for="ai-enabled">Enable Ask AI</label></th>
                         <td><input id="ai-enabled" name="enabled" type="checkbox" value="true" checked="${form.enabled()}"></td>
-                    </tr>
-                    <tr>
-                        <th scope="row"><label for="ai-zdr-status">District ZDR status</label></th>
-                        <td>
-                            <select id="ai-zdr-status" name="zdrStatus">
-                                <option value="unverified" selected="${"unverified".equals(form.zdrStatus())}">unverified</option>
-                                <option value="verified_none" selected="${"verified_none".equals(form.zdrStatus())}">verified_none</option>
-                                <option value="blocked" selected="${"blocked".equals(form.zdrStatus())}">blocked</option>
-                                <option value="error" selected="${"error".equals(form.zdrStatus())}">error</option>
-                            </select>
-                        </td>
                     </tr>
                     <tr>
                         <th scope="row"><label for="ai-provider-id">Provider ID</label></th>

@@ -7,17 +7,19 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.regex.Pattern;
 import javax.sql.DataSource;
 import org.hydrogen.core.tenant.TenantDescriptor;
 import org.hydrogen.db.query.SisQueryResult;
-import org.hydrogen.db.query.SisQueryRunner;
 import org.hydrogen.domain.roles.RoleService;
+import org.hydrogen.reporting.tsql.ValidationPolicy;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -45,22 +47,33 @@ public class ScheduledReportEmailService {
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final TypeReference<List<String>> STRING_LIST = new TypeReference<>() {};
 
+    /** The most rows one block puts in an email table. */
+    public static final int MAX_EMAIL_ROWS = 50;
+    /** The most blocks a scheduled report may have. */
+    public static final int MAX_SCHEDULED_BLOCKS = 10;
+    /** The most recipients one run of one schedule emails. */
+    public static final int MAX_RECIPIENTS_PER_RUN = 100;
+    /** No schedule may fire more often than this. */
+    public static final Duration MIN_CRON_INTERVAL = Duration.ofHours(1);
+
+    private static final Duration CRON_CHECK_HORIZON = Duration.ofDays(400);
+    private static final int CRON_CHECK_MAX_FIRES = 20_000;
+
     private final BlockReportService reports;
     private final RoleService roles;
-    private final SisQueryRunner queryRunner;
+    private final ScopedReportingQuery queryRunner;
     private final CountOnlyQueryVerifier countOnlyVerifier = new CountOnlyQueryVerifier();
     private final Clock clock;
 
     @Autowired
     public ScheduledReportEmailService(BlockReportService reports, RoleService roles) {
-        this(reports, roles, new SisQueryRunner(), Clock.systemUTC());
+        this(reports, roles, Clock.systemUTC());
     }
 
-    public ScheduledReportEmailService(
-            BlockReportService reports, RoleService roles, SisQueryRunner queryRunner, Clock clock) {
+    public ScheduledReportEmailService(BlockReportService reports, RoleService roles, Clock clock) {
         this.reports = Objects.requireNonNull(reports, "reports");
         this.roles = Objects.requireNonNull(roles, "roles");
-        this.queryRunner = Objects.requireNonNull(queryRunner, "queryRunner");
+        this.queryRunner = new ScopedReportingQuery();
         this.clock = Objects.requireNonNull(clock, "clock");
     }
 
@@ -81,7 +94,7 @@ public class ScheduledReportEmailService {
         // Strictly verify every block in the report is count-only (zero student PII columns!).
         verifyAllBlocksCountOnly(report);
 
-        String normalizedCron = normalizeAndValidateCron(request.cronExpr());
+        String normalizedCron = normalizeAndValidateCron(request.cronExpr(), clock.instant());
         List<String> normalizedRoles = validateRecipientRoles(ds, request.recipientRoles());
         Instant now = clock.instant();
         Instant nextRun = computeNextRun(normalizedCron, now);
@@ -119,9 +132,45 @@ public class ScheduledReportEmailService {
     }
 
     /**
+     * Turns off one schedule of a report. Allowed to the report's owner, a district administrator, or the person
+     * who created the schedule.
+     *
+     * @throws ReportException {@code NOT_FOUND} if the schedule does not exist, is already off, or belongs to
+     *     another report
+     */
+    public void deactivateSchedule(DataSource ds, long actorUserId, long reportId, long scheduleId) {
+        Objects.requireNonNull(ds, "ds");
+        BlockReport report = reports.getReport(ds, actorUserId, reportId);
+        JdbcClient jdbc = JdbcClient.create(ds);
+        ReportSchedule schedule = jdbc.sql("""
+                        SELECT id, custom_report_id, cron_expr, recipient_roles_json, count_only_verified,
+                               last_run_at, next_run_at, active, created_by_user_id, created_at, updated_at
+                        FROM dbo.report_schedules
+                        WHERE id = ? AND custom_report_id = ? AND active = 1""")
+                .params(scheduleId, report.id())
+                .query(ScheduledReportEmailService::mapSchedule)
+                .optional()
+                .orElseThrow(() -> new ReportException(ReportException.Kind.NOT_FOUND, "Schedule not found."));
+        boolean mayManage = report.ownerUserId() == actorUserId
+                || (schedule.createdByUserId() != null && schedule.createdByUserId() == actorUserId)
+                || roles.accessOf(ds, actorUserId).isDistrictAdmin();
+        if (!mayManage) {
+            throw new ReportException(
+                    ReportException.Kind.FORBIDDEN,
+                    "Only the report owner, the schedule's creator or a district administrator may turn it off.");
+        }
+        jdbc.sql("UPDATE dbo.report_schedules SET active = 0, updated_at = SYSUTCDATETIME() WHERE id = ?")
+                .param(schedule.id())
+                .update();
+    }
+
+    /**
      * Evaluates all active schedules in {@code tenant} whose {@code next_run_at <= asOf} (or {@code next_run_at IS NULL}),
      * executes their count-only queries per recipient user via {@code sis_query}, and dispatches summaries through
-     * {@code sender}. Logs zero PII.
+     * {@code sender}. Logs zero PII. One failing schedule or recipient never stops the others.
+     *
+     * <p>When {@code sender} does not really deliver ({@link ReportEmailSender#delivers()}), nothing is claimed or
+     * advanced: the schedules stay due until a mail transport is configured.
      *
      * @return total count-only emails dispatched for this district
      */
@@ -147,9 +196,26 @@ public class ScheduledReportEmailService {
                 .query(ScheduledReportEmailService::mapSchedule)
                 .list();
 
+        if (!due.isEmpty() && !sender.delivers()) {
+            log.warn(
+                    "No report email transport is configured; {} due report schedule(s) left due and unclaimed: district={}",
+                    due.size(),
+                    tenant.slug());
+            return 0;
+        }
+
         int sentCount = 0;
         for (ReportSchedule schedule : due) {
-            sentCount += evaluateSingleSchedule(tenant, ds, jdbc, schedule, asOf, sender);
+            try {
+                sentCount += evaluateSingleSchedule(tenant, ds, jdbc, schedule, asOf, sender);
+            } catch (RuntimeException e) {
+                log.error(
+                        "Scheduled report evaluation failed: district={} scheduleId={} reportId={} cause={}",
+                        tenant.slug(),
+                        schedule.id(),
+                        schedule.customReportId(),
+                        e.getClass().getSimpleName());
+            }
         }
         return sentCount;
     }
@@ -174,18 +240,30 @@ public class ScheduledReportEmailService {
             return 0;
         }
 
+        // The person who scheduled this must still be allowed to: a departed or demoted creator must not leave a
+        // standing data feed behind. A schedule with no creator (a row edited by hand) is switched off too.
+        if (!creatorStillEntitled(ds, jdbc, schedule.createdByUserId())) {
+            log.warn(
+                    "Deactivated scheduled report: its creator is gone or no longer holds {}: district={} scheduleId={} reportId={}",
+                    BlockReportService.DATA_QUERY_PERMISSION,
+                    tenant.slug(),
+                    schedule.id(),
+                    report.id());
+            deactivate(jdbc, schedule.id());
+            return 0;
+        }
+
         // Re-verify count-only invariant at dispatch time (defense in depth against direct DB edits).
+        List<CountOnlyQueryVerifier.Verified> verifiedBlocks;
         try {
-            verifyAllBlocksCountOnly(report);
+            verifiedBlocks = verifyBlocks(report);
         } catch (ReportException piiViolation) {
             log.error(
                     "Blocked scheduled report dispatch due to count-only policy failure: district={} scheduleId={} reportId={}",
                     tenant.slug(),
                     schedule.id(),
                     report.id());
-            jdbc.sql("UPDATE dbo.report_schedules SET active = 0, updated_at = SYSUTCDATETIME() WHERE id = ?")
-                    .param(schedule.id())
-                    .update();
+            deactivate(jdbc, schedule.id());
             return 0;
         }
 
@@ -206,37 +284,15 @@ public class ScheduledReportEmailService {
             return 0;
         }
 
-        List<Recipient> recipients = resolveRecipients(jdbc, schedule.recipientRoles());
+        List<Recipient> recipients = resolveRecipients(jdbc, schedule.recipientRoles(), tenant.slug(), schedule.id());
         int sentForSchedule = 0;
         for (Recipient recipient : recipients) {
-            List<CountOnlyReportEmail.BlockSummary> summaries = new ArrayList<>(report.blocks().size());
-            boolean recipientBlocked = false;
-            for (ReportBlock block : report.blocks()) {
-                String verifiedSql = countOnlyVerifier.verifyCountOnlySql(block.sql());
-                SisQueryResult qr = queryRunner.queryAsUser(tenant, recipient.userId(), verifiedSql, QUERY_TIMEOUT);
-                try {
-                    countOnlyVerifier.verifyRuntimeRows(qr);
-                } catch (ReportException runtimeViolation) {
-                    log.error(
-                            "Aborted scheduled report email after runtime shape check: district={} scheduleId={} reportId={}",
-                            tenant.slug(),
-                            schedule.id(),
-                            report.id());
-                    recipientBlocked = true;
-                    break;
+            try {
+                List<CountOnlyReportEmail.BlockSummary> summaries =
+                        summarizeForRecipient(tenant, ds, schedule, report, verifiedBlocks, recipient);
+                if (summaries == null) {
+                    continue;
                 }
-                BlockReportService.recordQueryLog(
-                        ds,
-                        recipient.userId(),
-                        verifiedSql,
-                        "succeeded",
-                        qr.rows().size(),
-                        (int) Math.min(Integer.MAX_VALUE, Math.max(0L, qr.elapsedMs())),
-                        null);
-                summaries.add(new CountOnlyReportEmail.BlockSummary(
-                        block.id(), block.title(), qr.columns(), qr.rows()));
-            }
-            if (!recipientBlocked) {
                 sender.send(new CountOnlyReportEmail(
                         tenant.slug(),
                         schedule.id(),
@@ -247,6 +303,14 @@ public class ScheduledReportEmailService {
                         summaries,
                         asOf));
                 sentForSchedule++;
+            } catch (RuntimeException e) {
+                // One recipient's failure (lost access, a refused query, a bounced send) never stops the rest.
+                log.error(
+                        "Scheduled report email failed for one recipient: district={} scheduleId={} reportId={} cause={}",
+                        tenant.slug(),
+                        schedule.id(),
+                        report.id(),
+                        e.getClass().getSimpleName());
             }
         }
 
@@ -259,21 +323,142 @@ public class ScheduledReportEmailService {
         return sentForSchedule;
     }
 
-    public void verifyAllBlocksCountOnly(BlockReport report) {
-        Objects.requireNonNull(report, "report");
-        for (ReportBlock block : report.blocks()) {
-            countOnlyVerifier.verifyCountOnlySql(block.sql());
+    /** Runs every block as {@code recipient}, or returns {@code null} when the recipient's data failed a check. */
+    private List<CountOnlyReportEmail.BlockSummary> summarizeForRecipient(
+            TenantDescriptor tenant,
+            DataSource ds,
+            ReportSchedule schedule,
+            BlockReport report,
+            List<CountOnlyQueryVerifier.Verified> verifiedBlocks,
+            Recipient recipient) {
+        List<CountOnlyReportEmail.BlockSummary> summaries = new ArrayList<>(report.blocks().size());
+        for (int i = 0; i < report.blocks().size(); i++) {
+            ReportBlock block = report.blocks().get(i);
+            CountOnlyQueryVerifier.Verified verified = verifiedBlocks.get(i);
+
+            ScopedReportingQuery.Result qr = queryRunner.run(
+                    tenant,
+                    recipient.userId(),
+                    false,
+                    ValidationPolicy.DEFAULT,
+                    verified.sql(),
+                    QUERY_TIMEOUT,
+                    MAX_EMAIL_ROWS);
+            SisQueryResult asResult = new SisQueryResult(qr.columns(), qr.rows(), qr.elapsedMs());
+            try {
+                countOnlyVerifier.verifyRuntimeRows(asResult, verified.roles());
+            } catch (ReportException runtimeViolation) {
+                log.error(
+                        "Aborted scheduled report email after runtime shape check: district={} scheduleId={} reportId={}",
+                        tenant.slug(),
+                        schedule.id(),
+                        report.id());
+                return null;
+            }
+            BlockReportService.recordQueryLog(
+                    ds,
+                    recipient.userId(),
+                    verified.sql(),
+                    "succeeded",
+                    qr.rows().size(),
+                    (int) Math.min(Integer.MAX_VALUE, Math.max(0L, qr.elapsedMs())),
+                    qr.truncated() ? "ROW_CAP" : null);
+
+            summaries.add(new CountOnlyReportEmail.BlockSummary(
+                    block.id(),
+                    block.title(),
+                    qr.columns(),
+                    suppressSmallCells(qr.columns(), qr.rows(), verified.roles()),
+                    qr.truncated()));
         }
+        return summaries;
     }
 
-    private record Recipient(long userId, String email) {}
+    /**
+     * Small-cell suppression: in any row where a COUNT is at least 1 but under
+     * {@link CountOnlyReportEmail#SMALL_CELL_THRESHOLD}, every count and measure is replaced by
+     * {@link CountOnlyReportEmail#SUPPRESSED_CELL}; only the grouping labels remain. A percentage or average of
+     * a group of three identifies as much as the count would.
+     */
+    static List<Map<String, Object>> suppressSmallCells(
+            List<String> columns, List<Map<String, Object>> rows, List<CountOnlyQueryVerifier.Role> roles) {
+        List<Map<String, Object>> out = new ArrayList<>(rows.size());
+        for (Map<String, Object> row : rows) {
+            boolean small = false;
+            for (int i = 0; i < roles.size(); i++) {
+                if (roles.get(i) == CountOnlyQueryVerifier.Role.COUNT && row.get(columns.get(i)) instanceof Number n) {
+                    long count = n.longValue();
+                    if (count > 0 && count < CountOnlyReportEmail.SMALL_CELL_THRESHOLD) {
+                        small = true;
+                    }
+                }
+            }
+            if (!small) {
+                out.add(row);
+                continue;
+            }
+            Map<String, Object> masked = new LinkedHashMap<>();
+            for (int i = 0; i < roles.size(); i++) {
+                String column = columns.get(i);
+                masked.put(
+                        column,
+                        roles.get(i) == CountOnlyQueryVerifier.Role.DIMENSION
+                                ? row.get(column)
+                                : CountOnlyReportEmail.SUPPRESSED_CELL);
+            }
+            out.add(masked);
+        }
+        return out;
+    }
 
-    private static List<Recipient> resolveRecipients(JdbcClient jdbc, List<String> roleKeys) {
+    private boolean creatorStillEntitled(DataSource ds, JdbcClient jdbc, Long creatorUserId) {
+        if (creatorUserId == null) {
+            return false;
+        }
+        int active = jdbc.sql("SELECT COUNT(*) FROM dbo.users WHERE id = ? AND status = N'active'")
+                .param(creatorUserId)
+                .query(Integer.class)
+                .single();
+        return active == 1 && reports.mayUseReports(ds, creatorUserId);
+    }
+
+    private static void deactivate(JdbcClient jdbc, long scheduleId) {
+        jdbc.sql("UPDATE dbo.report_schedules SET active = 0, updated_at = SYSUTCDATETIME() WHERE id = ?")
+                .param(scheduleId)
+                .update();
+    }
+
+    public void verifyAllBlocksCountOnly(BlockReport report) {
+        verifyBlocks(report);
+    }
+
+    private List<CountOnlyQueryVerifier.Verified> verifyBlocks(BlockReport report) {
+        Objects.requireNonNull(report, "report");
+        if (report.blocks().size() > MAX_SCHEDULED_BLOCKS) {
+            throw new ReportException(
+                    ReportException.Kind.INVALID,
+                    "A scheduled report can have at most " + MAX_SCHEDULED_BLOCKS + " blocks.");
+        }
+        List<CountOnlyQueryVerifier.Verified> verified = new ArrayList<>(report.blocks().size());
+        for (ReportBlock block : report.blocks()) {
+            verified.add(countOnlyVerifier.analyze(block.sql()));
+        }
+        return verified;
+    }
+
+    record Recipient(long userId, String email) {}
+
+    /**
+     * Active people with an active role assignment, in one of the chosen roles, that holds {@code data.query}.
+     * A family or student portal account holds no such role, so it can never be emailed, whatever the schedule says.
+     */
+    static List<Recipient> resolveRecipients(
+            JdbcClient jdbc, List<String> roleKeys, String districtSlug, long scheduleId) {
         if (roleKeys.isEmpty()) {
             return List.of();
         }
-        return jdbc.sql("""
-                        SELECT DISTINCT u.id, u.email
+        List<Recipient> found = jdbc.sql("""
+                        SELECT DISTINCT TOP (%d) u.id, u.email
                         FROM dbo.users u
                         JOIN dbo.user_role_assignments ura ON ura.user_id = u.id
                         JOIN dbo.roles r ON r.id = ura.role_id
@@ -281,10 +466,22 @@ public class ScheduledReportEmailService {
                           AND ura.active = 1
                           AND (ura.ended_at IS NULL OR ura.ended_at > SYSUTCDATETIME())
                           AND r.role_key IN (:roleKeys)
-                        ORDER BY u.id ASC""")
+                          AND EXISTS (SELECT 1 FROM dbo.role_permissions rp
+                                      WHERE rp.role_id = r.id AND rp.permission_key = N'%s')
+                        ORDER BY u.id ASC""".formatted(MAX_RECIPIENTS_PER_RUN + 1, BlockReportService.DATA_QUERY_PERMISSION))
                 .param("roleKeys", roleKeys)
                 .query((rs, n) -> new Recipient(rs.getLong("id"), rs.getString("email")))
                 .list();
+        if (found.size() > MAX_RECIPIENTS_PER_RUN) {
+            log.warn(
+                    "Scheduled report has more than {} eligible recipients; only the first {} are emailed: district={} scheduleId={}",
+                    MAX_RECIPIENTS_PER_RUN,
+                    MAX_RECIPIENTS_PER_RUN,
+                    districtSlug,
+                    scheduleId);
+            return found.subList(0, MAX_RECIPIENTS_PER_RUN);
+        }
+        return found;
     }
 
     private static List<String> validateRecipientRoles(DataSource ds, List<String> rawRoles) {
@@ -321,7 +518,7 @@ public class ScheduledReportEmailService {
         return roleList;
     }
 
-    static String normalizeAndValidateCron(String cronExpr) {
+    static String normalizeAndValidateCron(String cronExpr, Instant reference) {
         if (cronExpr == null || cronExpr.isBlank()) {
             throw new ReportException(ReportException.Kind.INVALID, "Cron schedule expression is required.");
         }
@@ -331,12 +528,40 @@ public class ScheduledReportEmailService {
                     ReportException.Kind.INVALID, "Cron expression cannot exceed 100 characters.");
         }
         String springCron = toSpringSixFieldCron(trimmed);
+        CronExpression parsed;
         try {
-            CronExpression.parse(springCron);
-            return trimmed;
+            parsed = CronExpression.parse(springCron);
         } catch (IllegalArgumentException e) {
             throw new ReportException(
                     ReportException.Kind.INVALID, "Invalid cron schedule expression '" + trimmed + "'.", e);
+        }
+        requireMinimumInterval(parsed, trimmed, reference);
+        return trimmed;
+    }
+
+    /**
+     * Walks the schedule's real firing times (not its fields: {@code 0 0/59 * * * *} fires a minute apart at every
+     * hour boundary) and refuses it if any two consecutive fires are closer than {@link #MIN_CRON_INTERVAL}.
+     */
+    private static void requireMinimumInterval(CronExpression parsed, String cronExpr, Instant reference) {
+        ZonedDateTime cursor = ZonedDateTime.ofInstant(reference, ZoneOffset.UTC);
+        ZonedDateTime horizon = cursor.plus(CRON_CHECK_HORIZON);
+        ZonedDateTime previous = parsed.next(cursor);
+        if (previous == null) {
+            throw new ReportException(
+                    ReportException.Kind.INVALID, "Cron expression '" + cronExpr + "' never fires.");
+        }
+        for (int fires = 0; fires < CRON_CHECK_MAX_FIRES && previous.isBefore(horizon); fires++) {
+            ZonedDateTime next = parsed.next(previous);
+            if (next == null) {
+                return;
+            }
+            if (Duration.between(previous, next).compareTo(MIN_CRON_INTERVAL) < 0) {
+                throw new ReportException(
+                        ReportException.Kind.INVALID,
+                        "A report schedule can run at most once an hour; '" + cronExpr + "' fires more often.");
+            }
+            previous = next;
         }
     }
 

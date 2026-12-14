@@ -53,6 +53,10 @@ public class CustomFieldService {
     public static final String DATA_QUERY_PERMISSION = "data.query";
     public static final Pattern FIELD_KEY_PATTERN = Pattern.compile("^[a-z0-9_]{1,64}$");
     public static final int MAX_TEXT_VALUE_LENGTH = 2_000;
+    /** The longest a NUMBER value may be written, as text, digits and sign and point included. */
+    public static final int MAX_NUMBER_LENGTH = 32;
+    public static final int MAX_SELECT_OPTIONS = 100;
+    public static final int MAX_SELECT_OPTION_LENGTH = 100;
     public static final Duration QUERY_TIMEOUT = Duration.ofSeconds(15);
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
@@ -116,7 +120,8 @@ public class CustomFieldService {
 
         JdbcClient jdbc = JdbcClient.create(ds);
         try {
-            long id = jdbc.sql("""
+            // Inside the audit actor context, so the audit trigger names who defined the field.
+            long id = audited(ds, actorUserId, () -> jdbc.sql("""
                             INSERT INTO dbo.custom_field_definitions
                                 (entity_type, field_key, label, field_type, options_json,
                                  required, searchable, sort_order, active)
@@ -132,7 +137,7 @@ public class CustomFieldService {
                             request.searchable() ? 1 : 0,
                             request.sortOrder())
                     .query(Long.class)
-                    .single();
+                    .single());
             return getDefinition(ds, id);
         } catch (DuplicateKeyException e) {
             throw new CustomFieldException(
@@ -153,7 +158,7 @@ public class CustomFieldService {
         String label = validateLabel(request.label());
         String optionsJson = normalizeOptionsJson(existing.fieldType(), request.options());
 
-        JdbcClient.create(ds)
+        audited(ds, actorUserId, () -> JdbcClient.create(ds)
                 .sql("""
                         UPDATE dbo.custom_field_definitions
                         SET label = ?,
@@ -170,7 +175,7 @@ public class CustomFieldService {
                         request.searchable() ? 1 : 0,
                         request.sortOrder(),
                         definitionId)
-                .update();
+                .update());
 
         return getDefinition(ds, definitionId);
     }
@@ -180,14 +185,14 @@ public class CustomFieldService {
         requireDistrictAdmin(ds, actorUserId);
         getDefinition(ds, definitionId);
 
-        JdbcClient.create(ds)
+        audited(ds, actorUserId, () -> JdbcClient.create(ds)
                 .sql("""
                         UPDATE dbo.custom_field_definitions
                         SET active = 0,
                             updated_at = SYSUTCDATETIME()
                         WHERE id = ?""")
                 .param(definitionId)
-                .update();
+                .update());
 
         return getDefinition(ds, definitionId);
     }
@@ -244,6 +249,8 @@ public class CustomFieldService {
             long entityId,
             Map<String, Object> incomingValues) {
         Objects.requireNonNull(ds, "ds");
+        // Every write is attributed: an unattributed change to a student's record is never accepted.
+        Objects.requireNonNull(actorUserId, "actorUserId");
         Objects.requireNonNull(entityType, "entityType");
         Objects.requireNonNull(incomingValues, "incomingValues");
 
@@ -436,11 +443,28 @@ public class CustomFieldService {
                     CustomFieldException.Kind.INVALID,
                     "Select custom fields require at least one allowed option.");
         }
+        if (options.size() > MAX_SELECT_OPTIONS * 2) {
+            // Bound the work before trimming and de-duplicating a hostile list.
+            throw new CustomFieldException(
+                    CustomFieldException.Kind.INVALID,
+                    "A select custom field can have at most " + MAX_SELECT_OPTIONS + " options.");
+        }
         Set<String> unique = new LinkedHashSet<>();
         for (String opt : options) {
             if (opt != null && !opt.isBlank()) {
-                unique.add(opt.trim());
+                String trimmed = opt.trim();
+                if (trimmed.length() > MAX_SELECT_OPTION_LENGTH) {
+                    throw new CustomFieldException(
+                            CustomFieldException.Kind.INVALID,
+                            "A select option cannot exceed " + MAX_SELECT_OPTION_LENGTH + " characters.");
+                }
+                unique.add(trimmed);
             }
+        }
+        if (unique.size() > MAX_SELECT_OPTIONS) {
+            throw new CustomFieldException(
+                    CustomFieldException.Kind.INVALID,
+                    "A select custom field can have at most " + MAX_SELECT_OPTIONS + " options.");
         }
         if (unique.isEmpty()) {
             throw new CustomFieldException(
@@ -483,12 +507,6 @@ public class CustomFieldService {
     }
 
     private static BigDecimal coerceExactDecimal(CustomFieldDefinition def, Object rawValue) {
-        if (rawValue instanceof BigDecimal bd) {
-            return bd;
-        }
-        if (rawValue instanceof Integer || rawValue instanceof Long || rawValue instanceof Short) {
-            return BigDecimal.valueOf(((Number) rawValue).longValue());
-        }
         if (rawValue instanceof Double d && (d.isNaN() || d.isInfinite())) {
             throw new CustomFieldException(
                     CustomFieldException.Kind.INVALID, "Value for '" + def.label() + "' must be a finite number.");
@@ -497,14 +515,40 @@ public class CustomFieldService {
             throw new CustomFieldException(
                     CustomFieldException.Kind.INVALID, "Value for '" + def.label() + "' must be a finite number.");
         }
-        try {
-            return new BigDecimal(rawValue.toString().trim());
-        } catch (NumberFormatException e) {
-            throw new CustomFieldException(
-                    CustomFieldException.Kind.INVALID,
-                    "Value for '" + def.label() + "' must be a valid number.",
-                    e);
+        BigDecimal value;
+        if (rawValue instanceof BigDecimal bd) {
+            value = bd;
+        } else if (rawValue instanceof Integer || rawValue instanceof Long || rawValue instanceof Short) {
+            value = BigDecimal.valueOf(((Number) rawValue).longValue());
+        } else {
+            String text = rawValue.toString().trim();
+            // Cap the text BEFORE parsing: a long digit string is parsed in full.
+            if (text.length() > MAX_NUMBER_LENGTH) {
+                throw tooLongNumber(def);
+            }
+            try {
+                value = new BigDecimal(text);
+            } catch (NumberFormatException e) {
+                throw new CustomFieldException(
+                        CustomFieldException.Kind.INVALID,
+                        "Value for '" + def.label() + "' must be a valid number.",
+                        e);
+            }
         }
+        // 1E+999999 is a short string but a million-character plain number, so bound precision and scale
+        // before ever rendering it, then bound the plain text that will be stored.
+        if (value.precision() > MAX_NUMBER_LENGTH
+                || Math.abs((long) value.scale()) > MAX_NUMBER_LENGTH
+                || value.stripTrailingZeros().toPlainString().length() > MAX_NUMBER_LENGTH) {
+            throw tooLongNumber(def);
+        }
+        return value;
+    }
+
+    private static CustomFieldException tooLongNumber(CustomFieldDefinition def) {
+        return new CustomFieldException(
+                CustomFieldException.Kind.INVALID,
+                "Value for '" + def.label() + "' cannot be longer than " + MAX_NUMBER_LENGTH + " characters.");
     }
 
     private static String coerceIsoDate(CustomFieldDefinition def, Object rawValue) {
@@ -564,10 +608,7 @@ public class CustomFieldService {
         }
     }
 
-    private static <T> T audited(DataSource ds, Long actor, Supplier<T> work) {
-        if (actor == null) {
-            return work.get();
-        }
+    private static <T> T audited(DataSource ds, long actor, Supplier<T> work) {
         if (!TransactionSynchronizationManager.isActualTransactionActive()) {
             return new TransactionTemplate(new DataSourceTransactionManager(ds))
                     .execute(status -> audited(ds, actor, work));

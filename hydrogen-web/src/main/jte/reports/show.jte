@@ -48,7 +48,7 @@
             !{var block = item.block();}
             <div class="b3c-sec-head" data-block-id="${block.id()}" data-block-kind="${block.kind().jsonValue()}">
                 <span>@template.layout.icon(name = "insights")${block.title()}</span>
-                <span class="b3c-sec-meta">${block.kind().jsonValue()} · ${item.rows().size()} rows</span>
+                <span class="b3c-sec-meta">${block.kind().jsonValue()} · ${item.rows().size()}${item.truncated() ? "+" : ""} rows</span>
             </div>
             @if (block.kind() == ReportBlock.Kind.METRIC && item.rows().size() == 1 && item.columns().size() == 1)
                 !{var val = item.rows().getFirst().get(item.columns().getFirst());}
@@ -56,6 +56,9 @@
             @elseif (item.rows().isEmpty())
                 <p class="b3c-note">No rows in your reach matched this block.</p>
             @else
+                @if (item.truncated())
+                    <p class="b3c-note" role="status">Showing the first ${item.rows().size()} rows; narrow the block's query to see the rest.</p>
+                @endif
                 <table class="b3c-table">
                     <caption class="b3c-sr-only">${block.title()}</caption>
                     <thead>
@@ -81,7 +84,7 @@
 
         <div class="b3c-sec-head" id="schedules">
             <span>@template.layout.icon(name = "mail")Count-only scheduled emails</span>
-            <span class="b3c-sec-meta">PII columns are structurally rejected</span>
+            <span class="b3c-sec-meta">PII columns are structurally rejected; groups under 10 are suppressed</span>
         </div>
         @if (schedules.isEmpty())
             <p class="b3c-note">No recurring count-only email schedules exist for this report.</p>
@@ -93,6 +96,9 @@
                         <th scope="col">Cron schedule</th>
                         <th scope="col">Recipient roles</th>
                         <th scope="col">Posture</th>
+                        @if (maySchedule)
+                            <th scope="col">Turn off</th>
+                        @endif
                     </tr>
                 </thead>
                 <tbody>
@@ -101,6 +107,14 @@
                             <td><code>${sched.cronExpr()}</code></td>
                             <td>${String.join(", ", sched.recipientRoles())}</td>
                             <td>Count-only verified</td>
+                            @if (maySchedule)
+                                <td>
+                                    <form method="post" action="/reports/${report.id()}/schedules/${sched.id()}/deactivate">
+                                        @template.layout.csrf()
+                                        <button type="submit">Turn off</button>
+                                    </form>
+                                </td>
+                            @endif
                         </tr>
                     @endfor
                 </tbody>

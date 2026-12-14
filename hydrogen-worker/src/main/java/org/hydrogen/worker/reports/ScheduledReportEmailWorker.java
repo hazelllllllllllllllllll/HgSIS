@@ -15,6 +15,7 @@ import org.hydrogen.core.tenant.TenantContext;
 import org.hydrogen.core.tenant.TenantDescriptor;
 import org.hydrogen.db.tenancy.TenantPoolManager;
 import org.hydrogen.db.tenancy.TenantRegistry;
+import org.hydrogen.domain.reports.CountOnlyReportEmail;
 import org.hydrogen.domain.reports.ReportEmailSender;
 import org.hydrogen.domain.reports.ScheduledReportEmailService;
 import org.hydrogen.worker.DistrictTaskPayload;
@@ -61,11 +62,7 @@ public class ScheduledReportEmailWorker {
                 pools,
                 registry,
                 scheduleService,
-                emailSenders.getIfAvailable(() -> email -> log.info(
-                        "No ReportEmailSender configured; count-only report summary not transmitted: district={} scheduleId={} reportId={}",
-                        email.districtSlug(),
-                        email.scheduleId(),
-                        email.reportId())),
+                emailSenders.getIfAvailable(UnconfiguredEmailSender::new),
                 Clock.systemUTC());
     }
 
@@ -80,6 +77,27 @@ public class ScheduledReportEmailWorker {
         this.scheduleService = Objects.requireNonNull(scheduleService, "scheduleService");
         this.sender = Objects.requireNonNull(sender, "sender");
         this.clock = Objects.requireNonNull(clock, "clock");
+    }
+
+    /**
+     * Stands in when no {@link ReportEmailSender} bean exists. It delivers nothing, and says so, so the schedule
+     * service leaves due schedules unclaimed instead of advancing them and silently discarding every run.
+     */
+    static final class UnconfiguredEmailSender implements ReportEmailSender {
+
+        @Override
+        public boolean delivers() {
+            return false;
+        }
+
+        @Override
+        public void send(CountOnlyReportEmail email) {
+            log.warn(
+                    "No ReportEmailSender configured; count-only report summary not transmitted: district={} scheduleId={} reportId={}",
+                    email.districtSlug(),
+                    email.scheduleId(),
+                    email.reportId());
+        }
     }
 
     public static DistrictTaskPayload payload(String districtSlug) {

@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.ServiceConfigurationError;
 import java.util.ServiceLoader;
 import java.util.function.Supplier;
@@ -65,10 +66,17 @@ public class AiAssistantService {
     private final AiQueryRunner queryRunner = new AiQueryRunner();
     private final Duration queryTimeout;
 
+    /** One entry per (district, conversation) whose turn is being completed; reference counted so it never leaks. */
+    private final ConcurrentHashMap<String, TurnLock> turnLocks = new ConcurrentHashMap<>();
+
+    private static final class TurnLock {
+        int holders;
+    }
+
     @Autowired
     public AiAssistantService(ObjectProvider<AiProvider> springProviders, RoleService roles) {
         this(
-                () -> discoverProviders(springProviders, AiAssistantService.class.getClassLoader()),
+                memoized(() -> discoverProviders(springProviders, AiAssistantService.class.getClassLoader())),
                 roles,
                 DEFAULT_QUERY_TIMEOUT);
     }
@@ -92,6 +100,32 @@ public class AiAssistantService {
     }
 
     // ---- SPI discovery ----------------------------------------------------------------------------------
+
+    /**
+     * Discovers the installed providers once. The installed JARs and Spring beans do not change while the
+     * process runs, and discovery instantiates every {@link ServiceLoader} entry, so it must not run on every
+     * request. Supplied-by-test suppliers are NOT wrapped: they may deliberately change between calls.
+     */
+    static Supplier<List<AiProvider>> memoized(Supplier<List<AiProvider>> discovery) {
+        return new Supplier<>() {
+            private volatile List<AiProvider> cached;
+
+            @Override
+            public List<AiProvider> get() {
+                List<AiProvider> local = cached;
+                if (local == null) {
+                    synchronized (this) {
+                        local = cached;
+                        if (local == null) {
+                            local = List.copyOf(discovery.get());
+                            cached = local;
+                        }
+                    }
+                }
+                return local;
+            }
+        };
+    }
 
     static List<AiProvider> discoverProviders(ObjectProvider<AiProvider> springProviders, ClassLoader classLoader) {
         List<AiProvider> found = new ArrayList<>();
@@ -178,7 +212,6 @@ public class AiAssistantService {
             boolean enabled,
             String providerId,
             String awsRegion,
-            String zdrStatus,
             Long dailyTokenCap,
             Integer monthlyBudgetCents,
             Integer perUserHourlyCap,
@@ -193,12 +226,6 @@ public class AiAssistantService {
             throw new AiException(AiException.Kind.FORBIDDEN, "Only district administrators may change AI settings.");
         }
 
-        String zdrStatus = clean(request.zdrStatus());
-        if (zdrStatus == null || !AiDistrictSettings.VALID_ZDR_STATUSES.contains(zdrStatus)) {
-            throw new AiException(
-                    AiException.Kind.INVALID,
-                    "ZDR status must be one of: unverified, verified_none, blocked, error.");
-        }
         validateNonNegative("Daily token cap", request.dailyTokenCap());
         validateNonNegative("Monthly budget (cents)", request.monthlyBudgetCents());
         validateNonNegative("Per-user hourly cap", request.perUserHourlyCap());
@@ -206,19 +233,18 @@ public class AiAssistantService {
         String providerId = clean(request.providerId());
         String awsRegion = clean(request.awsRegion());
 
+        // The district's ZDR status is never taken from the request: an administrator typing "verified_none"
+        // must not be able to switch student data on. It is read from the provider JAR actually installed.
+        Optional<AiProvider> matched = resolveProvider(providerId);
+        String zdrStatus = deriveZdrStatus(matched);
+
         if (request.enabled()) {
-            if (!AiDistrictSettings.ZDR_VERIFIED_NONE.equals(zdrStatus)) {
-                throw new AiException(
-                        AiException.Kind.UNAVAILABLE,
-                        "Ask AI cannot be enabled until Zero Data Retention status is verified_none.");
-            }
-            Optional<AiProvider> matched = resolveProvider(providerId);
             if (matched.isEmpty()) {
                 throw new AiException(
                         AiException.Kind.UNAVAILABLE,
                         "Ask AI cannot be enabled because no matching AiProvider JAR is installed.");
             }
-            if (!matched.get().mayReceiveStudentData() || matched.get().zdrStatus() != AiProvider.ZdrStatus.VERIFIED) {
+            if (!AiDistrictSettings.ZDR_VERIFIED_NONE.equals(zdrStatus)) {
                 throw new AiException(
                         AiException.Kind.UNAVAILABLE,
                         "Ask AI cannot be enabled because the installed AiProvider has not verified Zero Data Retention.");
@@ -235,7 +261,7 @@ public class AiAssistantService {
                             aws_region = ?,
                             zdr_status = ?,
                             zdr_verified_at = CASE
-                                WHEN ? = 1 THEN COALESCE(zdr_verified_at, SYSUTCDATETIME())
+                                WHEN ? = 1 THEN SYSUTCDATETIME()
                                 ELSE NULL
                             END,
                             daily_token_cap = ?,
@@ -456,6 +482,26 @@ public class AiAssistantService {
         Objects.requireNonNull(ds, "ds");
         requireQueryPermission(ds, userId);
 
+        // One turn at a time per conversation: a second concurrent request (a double click, a reconnecting
+        // stream) waits here, then finds the assistant reply already written and returns it instead of
+        // calling the provider, and spending the budget, a second time.
+        String key = tenant.slug() + ":" + conversationId;
+        TurnLock lock = turnLocks.compute(key, (k, existing) -> {
+            TurnLock l = existing == null ? new TurnLock() : existing;
+            l.holders++;
+            return l;
+        });
+        try {
+            synchronized (lock) {
+                return completePendingTurnExclusively(tenant, ds, userId, conversationId);
+            }
+        } finally {
+            turnLocks.compute(key, (k, l) -> l == null || --l.holders <= 0 ? null : l);
+        }
+    }
+
+    private AiMessage completePendingTurnExclusively(
+            TenantDescriptor tenant, DataSource ds, long userId, long conversationId) {
         AiDistrictSettings settings = getDistrictSettings(ds);
         AiProvider provider = requireActiveVerifiedProvider(ds, settings, userId);
 
@@ -520,17 +566,18 @@ public class AiAssistantService {
                 AiQueryRunner.ExecutedAiQuery executed =
                         queryRunner.execute(tenant, ds, userId, proposedSql, queryTimeout);
                 SisQueryResult qr = executed.result();
-                List<Map<String, Object>> capped =
-                        qr.rows().size() > AI_QUERY_ROW_CAP ? qr.rows().subList(0, AI_QUERY_ROW_CAP) : qr.rows();
+                // The runner already stopped reading at the cap, so a huge result set was never materialized.
+                List<Map<String, Object>> capped = qr.rows();
                 provenance.add(new AiProvenanceEntry(
-                        executed.normalizedSql(), executed.referencedViews(), qr.rows().size()));
+                        executed.normalizedSql(), executed.referencedViews(), capped.size(), executed.truncated()));
 
                 Map<String, Object> payload = new LinkedHashMap<>();
                 payload.put("ok", true);
                 payload.put("sql", executed.normalizedSql());
                 payload.put("columns", qr.columns());
                 payload.put("rows", capped);
-                payload.put("rowCount", qr.rows().size());
+                payload.put("rowCount", capped.size());
+                payload.put("truncated", executed.truncated());
                 toolPayloadJson = JSON.writeValueAsString(payload);
             } catch (AiException queryRefused) {
                 Map<String, Object> errPayload = new LinkedHashMap<>();
@@ -588,6 +635,21 @@ public class AiAssistantService {
     }
 
     // ---- Internal helpers -------------------------------------------------------------------------------
+
+    /** The district ZDR status the installed provider supports; {@code unverified} when there is none. */
+    static String deriveZdrStatus(Optional<AiProvider> provider) {
+        if (provider.isEmpty()) {
+            return AiDistrictSettings.ZDR_UNVERIFIED;
+        }
+        AiProvider p = provider.get();
+        return switch (p.zdrStatus()) {
+            case VERIFIED -> p.mayReceiveStudentData()
+                    ? AiDistrictSettings.ZDR_VERIFIED_NONE
+                    : AiDistrictSettings.ZDR_BLOCKED;
+            case NOT_VERIFIED -> AiDistrictSettings.ZDR_BLOCKED;
+            case UNKNOWN -> AiDistrictSettings.ZDR_UNVERIFIED;
+        };
+    }
 
     private Optional<AiProvider> resolveProvider(String wantedProviderId) {
         List<AiProvider> providers = providerSupplier.get();

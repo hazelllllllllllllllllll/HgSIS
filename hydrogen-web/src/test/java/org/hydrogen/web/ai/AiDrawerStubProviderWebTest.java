@@ -160,15 +160,21 @@ class AiDrawerStubProviderWebTest {
         assertThat(sped.post("/ai/conversations", Map.of("_csrf", spedCsrf0, "prompt", "Hello")).statusCode())
                 .isEqualTo(503);
 
-        // Admin cannot enable AI while zdrStatus = unverified -> 503.
+        // Admin cannot enable AI for a provider that is not installed -> 503, whatever the form claims.
         HttpResponse<String> settingsPage = admin.get("/district/ai-settings");
+        assertThat(settingsPage.body()).doesNotContain("name=\"zdrStatus\"");
         String adminCsrf = extractCsrf(settingsPage.body());
         assertThat(admin.post(
                         "/district/ai-settings",
-                        Map.of("_csrf", adminCsrf, "enabled", "true", "zdrStatus", "unverified"))
+                        Map.of(
+                                "_csrf", adminCsrf,
+                                "enabled", "true",
+                                "providerId", "no-such-provider",
+                                "zdrStatus", "verified_none"))
                 .statusCode()).isEqualTo(503);
 
-        // Admin enables AI with zdrStatus = verified_none -> 303 redirect.
+        // The district ZDR status is read from the installed provider, never from the form: a posted
+        // "unverified" changes nothing, and a posted "verified_none" proves nothing.
         HttpResponse<String> enabledResp = admin.post(
                 "/district/ai-settings",
                 Map.of(
@@ -176,8 +182,10 @@ class AiDrawerStubProviderWebTest {
                         "enabled", "true",
                         "providerId", "stub-web-zdr",
                         "awsRegion", "us-east-1",
-                        "zdrStatus", "verified_none"));
+                        "zdrStatus", "unverified"));
         assertThat(enabledResp.statusCode()).isEqualTo(303);
+        assertThat(queryString("SELECT zdr_status FROM dbo.ai_district_settings WHERE id = 1"))
+                .isEqualTo("verified_none");
 
         // SpEd director posts deferred question that triggers tool lookup on restricted.plan_details_v,
         // then streams via GET /ai/conversations/{id}/stream!
@@ -200,15 +208,19 @@ class AiDrawerStubProviderWebTest {
         assertThat(sse.headers().firstValue("X-Accel-Buffering")).hasValue("no");
         assertThat(sse.body())
                 .contains("event:token")
-                .contains("event:provenance")
-                .contains("\"rowCount\":0")
-                .contains("Restricted count is 0")
+                .contains("not available to Ask AI")
+                .doesNotContain("event:provenance")
+                .doesNotContain("Unexpected leak")
                 .contains("event:done")
                 .contains("data:[DONE]");
+        // The stream is per-user data: shared caches must key it on the session cookie.
+        assertThat(sse.headers().allValues("Vary")).anySatisfy(v -> assertThat(v).containsIgnoringCase("Cookie"));
 
         // Registrar (User B) CANNOT view or stream SpEd Director's (User A) conversation -> 404!
         assertThat(registrar.get("/ai?conversationId=" + convId).statusCode()).isEqualTo(404);
-        assertThat(registrar.getSse("/ai/conversations/" + convId + "/stream").statusCode()).isEqualTo(404);
+        HttpResponse<String> refusedStream = registrar.getSse("/ai/conversations/" + convId + "/stream");
+        assertThat(refusedStream.statusCode()).isEqualTo(404);
+        assertThat(refusedStream.headers().allValues("Vary")).anySatisfy(v -> assertThat(v).containsIgnoringCase("Cookie"));
     }
 
     // ---- Test client & setup ----------------------------------------------------------------------------
@@ -297,6 +309,16 @@ class AiDrawerStubProviderWebTest {
                     }
                 }
             }
+        }
+    }
+
+    private static String queryString(String sql) throws SQLException {
+        try (Connection c = DriverManager.getConnection(
+                        SharedSqlServer.jdbcUrl(db), SharedSqlServer.username(), SharedSqlServer.password());
+                Statement s = c.createStatement();
+                java.sql.ResultSet rs = s.executeQuery(sql)) {
+            rs.next();
+            return rs.getString(1);
         }
     }
 
@@ -409,9 +431,9 @@ class AiDrawerStubProviderWebTest {
                                 25,
                                 18);
                     }
-                    boolean zero = request.userPrompt().contains("\"rowCount\":0");
+                    boolean refused = request.userPrompt().contains("\"ok\":false");
                     return new AiResponse(
-                            zero ? "Restricted count is 0 under sis_ai_mode=1." : "Unexpected leak!",
+                            refused ? "The clinical view is not available to Ask AI." : "Unexpected leak!",
                             30,
                             12);
                 }

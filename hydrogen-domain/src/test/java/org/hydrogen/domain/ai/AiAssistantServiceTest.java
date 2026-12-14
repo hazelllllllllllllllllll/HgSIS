@@ -15,12 +15,16 @@ import java.sql.Statement;
 import java.time.Duration;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Stream;
 import javax.sql.DataSource;
 import org.hydrogen.core.tenant.TenantDescriptor;
 import org.hydrogen.db.migration.HydrogenMigrator;
-import org.hydrogen.db.query.SisQueryResult;
 import org.hydrogen.db.query.SisQueryRunner;
 import org.hydrogen.db.test.SharedSqlServer;
 import org.hydrogen.domain.roles.RoleRepository;
@@ -183,7 +187,7 @@ class AiAssistantServiceTest {
                         ds,
                         districtAdmin,
                         new AiAssistantService.UpdateAiSettingsRequest(
-                                true, null, "us-east-1", "verified_none", null, null, null, false)))
+                                true, null, "us-east-1", null, null, null, false)))
                 .isInstanceOf(AiException.class)
                 .extracting(e -> ((AiException) e).kind())
                 .isEqualTo(AiException.Kind.UNAVAILABLE);
@@ -255,7 +259,7 @@ class AiAssistantServiceTest {
                 ds,
                 districtAdmin,
                 new AiAssistantService.UpdateAiSettingsRequest(
-                        true, "stub-zdr", "us-east-1", "verified_none", 100_000L, 5_000, 10, false));
+                        true, "stub-zdr", "us-east-1", 100_000L, 5_000, 10, false));
         assertThat(withVerified.availability(ds).available()).isTrue();
 
         AiConversation conv = withVerified.submitUserPrompt(
@@ -302,25 +306,29 @@ class AiAssistantServiceTest {
                 ds,
                 districtAdmin,
                 new AiAssistantService.UpdateAiSettingsRequest(
-                        true, "stub-zdr", "us-east-1", "verified_none", null, null, null, false));
+                        true, "stub-zdr", "us-east-1", null, null, null, false));
 
-        // 1. Direct executeReportingQuery on restricted.plan_details_v returns 0 rows for BOTH SpEd director and explicit grantee!
-        SisQueryResult spedRestrictedInAiMode = service.executeReportingQuery(
-                tenant, ds, spedDirector, "SELECT sis_id FROM restricted.plan_details_v");
-        assertThat(spedRestrictedInAiMode.rows()).isEmpty();
+        // 1. restricted.* is not reachable from Ask AI at all: the AI path validates under ValidationPolicy.DEFAULT,
+        //    so the clinical view is refused before SQL Server, for the SpEd director and the explicit grantee alike.
+        assertThatThrownBy(() -> service.executeReportingQuery(
+                        tenant, ds, spedDirector, "SELECT sis_id FROM restricted.plan_details_v"))
+                .isInstanceOf(AiException.class)
+                .extracting(e -> ((AiException) e).kind())
+                .isEqualTo(AiException.Kind.INVALID);
+        assertThatThrownBy(() -> service.executeReportingQuery(
+                        tenant, ds, explicitClinicalGrantee, "SELECT sis_id FROM restricted.plan_details_v"))
+                .isInstanceOf(AiException.class)
+                .extracting(e -> ((AiException) e).kind())
+                .isEqualTo(AiException.Kind.INVALID);
 
-        SisQueryResult granteeRestrictedInAiMode = service.executeReportingQuery(
-                tenant, ds, explicitClinicalGrantee, "SELECT sis_id FROM restricted.plan_details_v");
-        assertThat(granteeRestrictedInAiMode.rows()).isEmpty();
-
-        // 2. Confirm SESSION_CONTEXT(N'sis_ai_mode') = 1 cannot prevent normal reporting.students_v scoped reads:
-        //    Turn 1 tool call against restricted.plan_details_v sees 0 rows in provenance!
+        // 2. A model tool call at the clinical view is answered with the refusal, leaves no provenance entry,
+        //    and the clinical data never reaches the model.
         AiConversation spedConv = service.submitUserPrompt(
                 tenant, ds, spedDirector, null, "Check restricted plans", null, true);
         List<AiMessage> spedMessages = service.listMessages(ds, spedDirector, spedConv.id());
         AiMessage assistant1 = spedMessages.getLast();
-        assertThat(assistant1.provenance()).hasSize(1);
-        assertThat(assistant1.provenance().getFirst().rowCount()).isZero();
+        assertThat(assistant1.provenance()).isEmpty();
+        assertThat(assistant1.content()).contains("AI query rejected").doesNotContain("AI-A1");
 
         // 3. Registrar A querying reporting.students_v via AI tool sees ONLY North High (AI-A1), NEVER South High (AI-B1)!
         AiConversation regAConv = service.submitUserPrompt(
@@ -336,10 +344,11 @@ class AiAssistantServiceTest {
                 .isInstanceOf(AiException.class)
                 .extracting(e -> ((AiException) e).kind())
                 .isEqualTo(AiException.Kind.INVALID);
+        // Both restricted.* lookups, the model's restricted.* tool call and the raw dbo.* query were logged as rejected.
         assertThat(JdbcClient.create(ds)
                 .sql("SELECT COUNT(*) FROM dbo.query_log_entries WHERE source = N'ai' AND status = N'rejected'")
                 .query(Integer.class)
-                .single()).isEqualTo(1);
+                .single()).isEqualTo(4);
     }
 
     @Test
@@ -351,7 +360,7 @@ class AiAssistantServiceTest {
                 ds,
                 districtAdmin,
                 new AiAssistantService.UpdateAiSettingsRequest(
-                        true, "stub-zdr", "us-east-1", "verified_none", null, null, 1, false));
+                        true, "stub-zdr", "us-east-1", null, null, 1, false));
 
         // Teacher without data.query permission is refused with FORBIDDEN.
         assertThatThrownBy(() -> service.submitUserPrompt(
@@ -386,6 +395,125 @@ class AiAssistantServiceTest {
                 .isInstanceOf(AiException.class)
                 .extracting(e -> ((AiException) e).kind())
                 .isEqualTo(AiException.Kind.CAP_EXCEEDED);
+    }
+
+    @Test
+    void districtZdrStatusIsDerivedFromTheInstalledProviderNeverFromTheRequest() {
+        AiProvider unverified = new AiProvider() {
+            @Override
+            public String providerId() {
+                return "stub-unverified";
+            }
+
+            @Override
+            public ZdrStatus zdrStatus() {
+                return ZdrStatus.NOT_VERIFIED;
+            }
+
+            @Override
+            public AiResponse complete(AiRequest request) {
+                throw new AssertionError("an unverified provider must never be called");
+            }
+        };
+        AiAssistantService withUnverified =
+                new AiAssistantService(() -> List.of(unverified), roles, Duration.ofSeconds(10));
+
+        // An administrator cannot switch AI on over a provider that has not verified ZDR; there is no request
+        // field left that could claim otherwise.
+        assertThatThrownBy(() -> withUnverified.updateDistrictSettings(
+                        ds,
+                        districtAdmin,
+                        new AiAssistantService.UpdateAiSettingsRequest(
+                                true, "stub-unverified", "us-east-1", null, null, null, false)))
+                .isInstanceOf(AiException.class)
+                .extracting(e -> ((AiException) e).kind())
+                .isEqualTo(AiException.Kind.UNAVAILABLE);
+        AiDistrictSettings blocked = withUnverified.getDistrictSettings(ds);
+        assertThat(blocked.enabled()).isFalse();
+        assertThat(blocked.zdrStatus()).isEqualTo("unverified");
+
+        // Saving with AI off records what the provider really is, and never a verification timestamp.
+        AiDistrictSettings saved = withUnverified.updateDistrictSettings(
+                ds,
+                districtAdmin,
+                new AiAssistantService.UpdateAiSettingsRequest(
+                        false, "stub-unverified", "us-east-1", null, null, null, false));
+        assertThat(saved.zdrStatus()).isEqualTo("blocked");
+        assertThat(saved.zdrVerifiedAt()).isNull();
+
+        // With a really verified provider, the status and timestamp come from it.
+        AiAssistantService withVerified = new AiAssistantService(
+                () -> List.of(stubVerifiedProvider(req -> new AiProvider.AiResponse("ok", 1, 1))),
+                roles,
+                Duration.ofSeconds(10));
+        AiDistrictSettings enabled = withVerified.updateDistrictSettings(
+                ds,
+                districtAdmin,
+                new AiAssistantService.UpdateAiSettingsRequest(
+                        true, "stub-zdr", "us-east-1", null, null, null, false));
+        assertThat(enabled.enabled()).isTrue();
+        assertThat(enabled.zdrStatus()).isEqualTo("verified_none");
+        assertThat(enabled.zdrVerifiedAt()).isNotNull();
+    }
+
+    @Test
+    void concurrentCompletionsOfOneConversationCallTheProviderOnce() throws Exception {
+        AtomicInteger providerCalls = new AtomicInteger();
+        AiProvider slow = stubVerifiedProvider(req -> {
+            providerCalls.incrementAndGet();
+            try {
+                Thread.sleep(400);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+            return new AiProvider.AiResponse("One answer", 10, 5);
+        });
+        AiAssistantService service = new AiAssistantService(() -> List.of(slow), roles, Duration.ofSeconds(10));
+        service.updateDistrictSettings(
+                ds,
+                districtAdmin,
+                new AiAssistantService.UpdateAiSettingsRequest(
+                        true, "stub-zdr", "us-east-1", null, null, null, false));
+
+        AiConversation conv = service.submitUserPrompt(tenant, ds, registrarA, null, "Double click", null, false);
+
+        int callers = 4;
+        ExecutorService pool = Executors.newFixedThreadPool(callers);
+        try {
+            CountDownLatch go = new CountDownLatch(1);
+            List<Future<AiMessage>> futures = new java.util.ArrayList<>();
+            for (int i = 0; i < callers; i++) {
+                futures.add(pool.submit(() -> {
+                    go.await();
+                    return service.completePendingTurn(tenant, ds, registrarA, conv.id());
+                }));
+            }
+            go.countDown();
+            List<Long> messageIds = new java.util.ArrayList<>();
+            for (Future<AiMessage> f : futures) {
+                messageIds.add(f.get(20, TimeUnit.SECONDS).id());
+            }
+            assertThat(messageIds).hasSize(callers).containsOnly(messageIds.getFirst());
+        } finally {
+            pool.shutdownNow();
+        }
+
+        assertThat(providerCalls.get()).as("the provider is called, and paid for, exactly once").isEqualTo(1);
+        assertThat(count("SELECT COUNT(*) FROM dbo.ai_messages WHERE role = N'assistant'")).isEqualTo(1);
+        assertThat(count("SELECT COUNT(*) FROM dbo.ai_usage_ledger WHERE status = N'succeeded'")).isEqualTo(1);
+    }
+
+    @Test
+    void autowiredProviderDiscoveryRunsOnceNotOnEveryRequest() {
+        AtomicInteger discoveries = new AtomicInteger();
+        java.util.function.Supplier<List<AiProvider>> memoized = AiAssistantService.memoized(() -> {
+            discoveries.incrementAndGet();
+            return List.of(stubVerifiedProvider(req -> new AiProvider.AiResponse("x", 1, 1)));
+        });
+        for (int i = 0; i < 25; i++) {
+            assertThat(memoized.get()).hasSize(1);
+        }
+        assertThat(discoveries.get()).isEqualTo(1);
     }
 
     // ---- Helpers ----------------------------------------------------------------------------------------
