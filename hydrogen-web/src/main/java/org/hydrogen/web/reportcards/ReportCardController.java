@@ -106,6 +106,8 @@ public class ReportCardController {
         model.addAttribute("selectedRun", run);
         model.addAttribute("snapshots", run == null ? List.of() : publishing.listSnapshots(ds, actor, run.id()));
         model.addAttribute("canPublish", desk.canPublish());
+        model.addAttribute("canBulkPrint", desk.canBulkPrint());
+        model.addAttribute("canConfigure", desk.canConfigure());
         model.addAttribute("notice", notice);
         model.addAttribute("error", error);
         return "reportcards/index";

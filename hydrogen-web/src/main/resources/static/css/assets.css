@@ -293,3 +293,87 @@
     justify-content: flex-start;
   }
 }
+
+/* Wave 7B Phase 2 additions: repairs, Fees bridge state, MDM dry-run and webhook audit.
+   Flat l24-ui: 0px corners, zero shadows, zero gradients, zero inline styles, zero teal. */
+
+.ast-cost-summary {
+  margin: 0 0 var(--space-3);
+}
+.ast-cost-summary div {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-1) 0;
+  border-bottom: 1px solid var(--ui-line);
+}
+.ast-cost-summary dt {
+  color: var(--ui-quiet);
+  font-size: var(--type-small);
+}
+.ast-cost-summary dd {
+  margin: 0;
+  font-weight: var(--type-semibold);
+  color: var(--ui-strong);
+  font-variant-numeric: tabular-nums;
+}
+
+.ast-bridge-state {
+  margin: 0 0 var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--ui-line);
+  background: var(--ui-page-alt);
+}
+.ast-bridge-state__meta {
+  margin: var(--space-1) 0 0;
+  font-size: var(--type-small);
+  color: var(--ui-quiet);
+}
+.ast-bridge-state__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+
+.ast-billable-out {
+  display: block;
+  padding: var(--space-2) 0;
+  font-size: var(--type-subheading);
+  font-weight: var(--type-semibold);
+  color: var(--ui-strong);
+  font-variant-numeric: tabular-nums;
+}
+
+.ast-conditional[hidden] {
+  display: none;
+}
+
+.ast-payload {
+  margin: var(--space-2) 0 0;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--ui-line);
+  background: var(--ui-page-alt);
+  color: var(--ui-strong);
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: var(--type-small);
+  overflow-x: auto;
+  white-space: pre;
+}
+
+.ast-swap-prompt {
+  margin: var(--space-2) 0;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--ui-line);
+  background: var(--ui-page-alt);
+  color: var(--ui-strong);
+  font-size: var(--type-body);
+}
+
+@media (max-width: 599px) {
+  .ast-bridge-state__actions .app-button {
+    width: 100%;
+    justify-content: center;
+    min-height: 2.75rem;
+  }
+}

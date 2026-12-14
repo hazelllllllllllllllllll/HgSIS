@@ -4,6 +4,36 @@
 (function () {
   'use strict';
 
+  var damageForm = document.querySelector('[data-ast-damage-form]');
+  if (damageForm) {
+    var covSel = damageForm.querySelector('[data-ast-coverage]');
+    var policeWrap = damageForm.querySelector('[data-ast-police-wrap]');
+    var assessedInp = damageForm.querySelector('[data-ast-assessed]');
+    var waivedInp = damageForm.querySelector('[data-ast-waived]');
+    var billableOut = damageForm.querySelector('[data-ast-billable]');
+
+    function syncDamageUi() {
+      var cov = covSel ? covSel.value : '';
+      if (policeWrap) {
+        policeWrap.hidden = cov !== 'police_report_waived';
+      }
+      var assessed = parseFloat((assessedInp ? assessedInp.value : '0').replace(/[^0-9.]/g, '')) || 0;
+      var waived = parseFloat((waivedInp ? waivedInp.value : '0').replace(/[^0-9.]/g, '')) || 0;
+      if (cov === 'manufacturer_warranty' || cov === 'normal_wear_waived' || cov === 'police_report_waived') {
+        waived = assessed;
+      }
+      var billable = Math.max(0, assessed - waived);
+      if (billableOut) {
+        billableOut.textContent = '$' + billable.toFixed(2);
+      }
+    }
+
+    if (covSel) { covSel.addEventListener('change', syncDamageUi); }
+    if (assessedInp) { assessedInp.addEventListener('input', syncDamageUi); }
+    if (waivedInp) { waivedInp.addEventListener('input', syncDamageUi); }
+    syncDamageUi();
+  }
+
   var root = document.querySelector('[data-ast-kiosk]');
   if (!root) {
     return;
@@ -469,13 +499,56 @@
     }
   }
 
-  // ---- Loaner Swap mode (1-transaction atomic swap) ---------------------------------------------------
+  // ---- Loaner Swap & Swap-Back mode (1-transaction atomic swap) ---------------------------------------
 
   if (mode === 'loaner_swap') {
     var swapForm = document.getElementById('ast-swap-form');
+    var swapBackForm = document.getElementById('ast-swap-back-form');
     var brokenInput = document.getElementById('ast-broken-barcode');
     var loanerInput = document.getElementById('ast-loaner-barcode');
     var damageSelect = document.getElementById('ast-swap-damage');
+    var sbPrimaryInput = document.getElementById('ast-sb-primary');
+    var sbLoanerInput = document.getElementById('ast-sb-loaner');
+    var sbNotesInput = document.getElementById('ast-sb-notes');
+    var dirRadios = Array.prototype.slice.call(document.querySelectorAll('[data-ast-swap-dir]'));
+    var damageHotkeys = Array.prototype.slice.call(document.querySelectorAll('[data-ast-swap-damage]'));
+
+    function setSwapDirection(dir) {
+      var isBack = dir === 'back';
+      if (swapForm) { swapForm.hidden = isBack; }
+      if (swapBackForm) { swapBackForm.hidden = !isBack; }
+      if (isBack && sbPrimaryInput) {
+        sbPrimaryInput.focus();
+      } else if (!isBack && brokenInput) {
+        brokenInput.focus();
+      }
+    }
+
+    dirRadios.forEach(function (radio) {
+      radio.addEventListener('change', function () {
+        if (radio.checked) {
+          setSwapDirection(radio.getAttribute('data-ast-swap-dir'));
+        }
+      });
+    });
+    setSwapDirection('out');
+
+    function selectSwapDamage(code) {
+      if (damageSelect) { damageSelect.value = code; }
+      damageHotkeys.forEach(function (btn) {
+        var active = btn.getAttribute('data-ast-swap-damage') === code;
+        btn.classList.toggle('app-button--main', active);
+        btn.classList.toggle('app-button--standard', !active);
+        btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+      });
+    }
+
+    damageHotkeys.forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        selectSwapDamage(btn.getAttribute('data-ast-swap-damage'));
+        if (loanerInput) { loanerInput.focus(); }
+      });
+    });
 
     if (brokenInput) {
       brokenInput.addEventListener('keydown', function (ev) {
@@ -532,6 +605,63 @@
       swapForm.addEventListener('submit', function (ev) {
         ev.preventDefault();
         submitSwap();
+      });
+    }
+
+    if (sbPrimaryInput) {
+      sbPrimaryInput.addEventListener('keydown', function (ev) {
+        if (ev.key === 'Enter' && sbPrimaryInput.value.trim() !== '') {
+          ev.preventDefault();
+          if (sbLoanerInput) { sbLoanerInput.focus(); }
+        }
+      });
+    }
+
+    function submitSwapBack() {
+      var primaryCode = sbPrimaryInput ? sbPrimaryInput.value.trim() : '';
+      var loanerCode = sbLoanerInput ? sbLoanerInput.value.trim() : '';
+      if (!primaryCode && !loanerCode) {
+        return;
+      }
+      postJson('/assets/api/kiosk/swap-back', {
+        primaryAssetBarcode: primaryCode || null,
+        loanerAssetBarcode: loanerCode || null,
+        resolutionNotes: sbNotesInput ? sbNotesInput.value.trim() : null
+      }).then(function (res) {
+        var d = res.data;
+        if (d.ok) {
+          playTone(true);
+          bumpTally(tallyRet);
+          showResult('ok', d.headline, d.detail, d.elapsedMs);
+          prependRecentScan(d.primaryAssetTag, 'to', d.studentName, 'Swap-back (' + d.loanerAssetTag + ' returned)', 'ok', 'Swap-back');
+          if (sbPrimaryInput) { sbPrimaryInput.value = ''; sbPrimaryInput.focus(); }
+          if (sbLoanerInput) { sbLoanerInput.value = ''; }
+          if (sbNotesInput) { sbNotesInput.value = ''; }
+        } else {
+          playTone(false);
+          bumpTally(tallyErr);
+          showResult('danger', d.headline || 'Swap-back failed', d.detail || '', d.elapsedMs);
+          if (sbPrimaryInput) { sbPrimaryInput.focus(); }
+        }
+      }).catch(function () {
+        playTone(false);
+        bumpTally(tallyErr);
+        showResult('danger', 'Swap-back request failed', 'Retry or submit directly.', 0);
+      });
+    }
+
+    if (sbLoanerInput) {
+      sbLoanerInput.addEventListener('keydown', function (ev) {
+        if (ev.key === 'Enter') {
+          ev.preventDefault();
+          submitSwapBack();
+        }
+      });
+    }
+    if (swapBackForm) {
+      swapBackForm.addEventListener('submit', function (ev) {
+        ev.preventDefault();
+        submitSwapBack();
       });
     }
   }

@@ -16,6 +16,8 @@
 @param Long selectedSchoolId = null
 @param String overrideQuery = ""
 @param boolean canOpenCaseload = false
+@param boolean canOpenEws = false
+@param boolean canOpenMtss = false
 @param boolean canOpenEdp = false
 @param boolean canOpenReferrals = false
 @param boolean canOpenRules = true
@@ -42,6 +44,8 @@
         @template.counseling.pivots(
             current = "rules",
             canOpenCaseload = canOpenCaseload,
+            canOpenEws = canOpenEws,
+            canOpenMtss = canOpenMtss,
             canOpenEdp = canOpenEdp,
             canOpenReferrals = canOpenReferrals,
             canOpenRules = canOpenRules

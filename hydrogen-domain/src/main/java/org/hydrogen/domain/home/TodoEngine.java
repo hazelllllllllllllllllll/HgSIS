@@ -178,7 +178,9 @@ public class TodoEngine {
         }
         if (schoolYear > 0 && (hasReach || !reach.studentFilter().isNone()
                 || reach.hasPermission(CounselingTodoProvider.PERM_EDP_MISSING)
-                || reach.hasPermission(CounselingTodoProvider.PERM_CREDIT_RECOVERY_RISK))) {
+                || reach.hasPermission(CounselingTodoProvider.PERM_CREDIT_RECOVERY_RISK)
+                || reach.hasPermission(CounselingTodoProvider.PERM_EWS_HIGH_RISK)
+                || reach.hasPermission(CounselingTodoProvider.PERM_MTSS_OVERDUE))) {
             items.addAll(counselingTodos.evaluate(ds, reach, schoolYear, today, schoolNames));
         }
         if (schoolYear > 0 && assetsTodos.hasAnyPermission(reach)) {
@@ -250,7 +252,9 @@ public class TodoEngine {
                 || substituteTodos.hasAnyPermission(reach)
                 || integrationsTodos.hasPermission(reach)
                 || reach.hasPermission(CounselingTodoProvider.PERM_EDP_MISSING)
-                || reach.hasPermission(CounselingTodoProvider.PERM_CREDIT_RECOVERY_RISK);
+                || reach.hasPermission(CounselingTodoProvider.PERM_CREDIT_RECOVERY_RISK)
+                || reach.hasPermission(CounselingTodoProvider.PERM_EWS_HIGH_RISK)
+                || reach.hasPermission(CounselingTodoProvider.PERM_MTSS_OVERDUE);
         if (!hasReach) {
             throw new NoSuchElementException("No such To-Do for this person");
         }

@@ -10,6 +10,8 @@
 @param Long selectedSchoolId = null
 @param String selectedStatus = "all"
 @param boolean canOpenCaseload = false
+@param boolean canOpenEws = false
+@param boolean canOpenMtss = false
 @param boolean canOpenEdp = false
 @param boolean canOpenReferrals = true
 @param boolean canOpenRules = false
@@ -28,6 +30,8 @@
         @template.counseling.pivots(
             current = "referrals",
             canOpenCaseload = canOpenCaseload,
+            canOpenEws = canOpenEws,
+            canOpenMtss = canOpenMtss,
             canOpenEdp = canOpenEdp,
             canOpenReferrals = canOpenReferrals,
             canOpenRules = canOpenRules

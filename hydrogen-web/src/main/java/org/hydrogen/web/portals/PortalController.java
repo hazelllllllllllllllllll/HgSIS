@@ -15,9 +15,11 @@ import org.hydrogen.db.tenancy.TenantPoolManager;
 import org.hydrogen.domain.assets.AssetInventoryService;
 import org.hydrogen.domain.cafeteria.CafeteriaEligibilityService;
 import org.hydrogen.domain.counseling.CounselingEdpService;
+import org.hydrogen.domain.counseling.MtssInterventionService;
 import org.hydrogen.domain.fees.FeeLedgerService;
 import org.hydrogen.domain.health.HealthNoticeService;
 import org.hydrogen.domain.portals.PortalAccessService;
+import org.hydrogen.domain.standards.PortalStandardsAndReportCardService;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.hydrogen.domain.portals.PortalAccessService.AccessDecision;
@@ -68,6 +70,8 @@ public class PortalController {
     private final FeeLedgerService feeLedgerService;
     private final CounselingEdpService counselingEdpService;
     private final AssetInventoryService assetInventoryService;
+    private final PortalStandardsAndReportCardService portalStandardsService;
+    private final MtssInterventionService mtssInterventionService;
 
     @Autowired
     public PortalController(
@@ -77,7 +81,9 @@ public class PortalController {
             ObjectProvider<CafeteriaEligibilityService> cafeteriaEligibilityService,
             ObjectProvider<FeeLedgerService> feeLedgerService,
             ObjectProvider<CounselingEdpService> counselingEdpService,
-            ObjectProvider<AssetInventoryService> assetInventoryService) {
+            ObjectProvider<AssetInventoryService> assetInventoryService,
+            ObjectProvider<PortalStandardsAndReportCardService> portalStandardsService,
+            ObjectProvider<MtssInterventionService> mtssInterventionService) {
         this.pools = pools;
         this.portalService = portalService;
         this.healthNoticeService = healthNoticeService != null ? healthNoticeService.getIfAvailable() : null;
@@ -86,13 +92,17 @@ public class PortalController {
         this.feeLedgerService = feeLedgerService != null ? feeLedgerService.getIfAvailable() : null;
         this.counselingEdpService = counselingEdpService != null ? counselingEdpService.getIfAvailable() : null;
         this.assetInventoryService = assetInventoryService != null ? assetInventoryService.getIfAvailable() : null;
+        this.portalStandardsService =
+                portalStandardsService != null ? portalStandardsService.getIfAvailable() : null;
+        this.mtssInterventionService =
+                mtssInterventionService != null ? mtssInterventionService.getIfAvailable() : null;
     }
 
     public PortalController(
             TenantPoolManager pools,
             PortalAccessService portalService,
             ObjectProvider<HealthNoticeService> healthNoticeService) {
-        this(pools, portalService, healthNoticeService, null, null, null, null);
+        this(pools, portalService, healthNoticeService, null, null, null, null, null, null);
     }
 
     @GetMapping
@@ -255,6 +265,23 @@ public class PortalController {
             try {
                 model.put("portalAssetsSummary",
                         assetInventoryService.loadParentPortalDevicesSummary(ds, actor, studentId));
+            } catch (SecurityException ignored) {
+                // Omit when not authorized.
+            }
+        }
+        if (portalStandardsService != null) {
+            try {
+                model.put("portalReportCards",
+                        portalStandardsService.loadReleasedReportCards(ds, actor, studentId));
+                model.put("portalStandardsProgress",
+                        portalStandardsService.loadStandardsProgress(ds, actor, studentId, null));
+            } catch (SecurityException ignored) {
+                // Omit when grade viewing or FERPA adult consent blocks portal access.
+            }
+        }
+        if (mtssInterventionService != null) {
+            try {
+                model.put("iripCard", mtssInterventionService.loadPortalIripCard(ds, actor, studentId));
             } catch (SecurityException ignored) {
                 // Omit when not authorized.
             }

@@ -19,7 +19,7 @@
 @param String notice = null
 @param String error = null
 @template.layout.b3c_shell(
-    pageTitle = "Assets · Scan kiosk",
+    pageTitle = "loaner_swap".equals(mode) ? "Scan · Loaner swap" : "Assets · Scan kiosk",
     districtName = districtName,
     schoolName = schoolName,
     privacyBlurred = privacyBlurred,
@@ -173,20 +173,37 @@
                             </div>
                         </form>
                     @elseif ("loaner_swap".equals(mode))
-                        <form id="ast-swap-form" method="post" action="/assets/scan/loaner-swap">
+                        <fieldset class="ast-step">
+                            <legend class="app-field__label">Swap direction</legend>
+                            <div class="app-radio-row">
+                                <label class="app-radio">
+                                    <input type="radio" name="swapDirection" value="swap_out" checked data-ast-swap-dir="out">
+                                    <span>Swap out loaner for broken device</span>
+                                </label>
+                                <label class="app-radio">
+                                    <input type="radio" name="swapDirection" value="swap_back" data-ast-swap-dir="back">
+                                    <span>Swap back repaired device</span>
+                                </label>
+                            </div>
+                        </fieldset>
+
+                        <form id="ast-swap-form" method="post" action="/assets/scan/loaner-swap" data-ast-swap-panel="out">
                             @template.layout.csrf()
                             <div class="app-field ast-step">
-                                <label class="app-field__label" for="ast-broken-barcode">1 · Scan broken student device</label>
+                                <label class="app-field__label" for="ast-broken-barcode">1 · Scan broken primary device</label>
                                 <input class="app-field__input ast-scan-input" id="ast-broken-barcode" name="brokenAssetBarcode"
                                        type="text" autocomplete="off" autofocus
                                        placeholder="Scan primary device tag or serial">
                             </div>
-                            <div class="app-field ast-step">
-                                <label class="app-field__label" for="ast-loaner-barcode">2 · Scan pool loaner to issue</label>
-                                <input class="app-field__input ast-scan-input" id="ast-loaner-barcode" name="loanerAssetBarcode"
-                                       type="text" autocomplete="off"
-                                       placeholder="Scan available loaner tag">
+
+                            <p class="app-field__label">Damage code hotkey</p>
+                            <div class="ast-hotkeys" role="group" aria-label="Swap damage hotkeys">
+                                <button type="button" class="app-button app-button--main" data-ast-swap-damage="cracked_screen" aria-pressed="true"><kbd class="b3c-kbd">3</kbd> Cracked screen</button>
+                                <button type="button" class="app-button app-button--standard" data-ast-swap-damage="missing_keys" aria-pressed="false"><kbd class="b3c-kbd">4</kbd> Missing keys</button>
+                                <button type="button" class="app-button app-button--standard" data-ast-swap-damage="water_damage" aria-pressed="false"><kbd class="b3c-kbd">5</kbd> Liquid damage</button>
+                                <button type="button" class="app-button app-button--standard" data-ast-swap-damage="other" aria-pressed="false"><kbd class="b3c-kbd">6</kbd> Other / hold</button>
                             </div>
+
                             <div class="app-field ast-step">
                                 <label class="app-field__label" for="ast-swap-damage">Damage code</label>
                                 <select class="app-field__select" id="ast-swap-damage" name="damageCode">
@@ -199,8 +216,38 @@
                                     <option value="other">Other damage</option>
                                 </select>
                             </div>
+                            <div class="app-field ast-step">
+                                <label class="app-field__label" for="ast-loaner-barcode">2 · Scan pool loaner tag</label>
+                                <input class="app-field__input ast-scan-input" id="ast-loaner-barcode" name="loanerAssetBarcode"
+                                       type="text" autocomplete="off"
+                                       placeholder="Scan available pool loaner tag">
+                            </div>
                             <div class="ast-form-actions">
-                                <button type="submit" class="app-button app-button--main">Complete loaner swap</button>
+                                <button type="submit" class="app-button app-button--main">Commit loaner swap</button>
+                            </div>
+                        </form>
+
+                        <form id="ast-swap-back-form" method="post" action="/assets/scan/swap-back" data-ast-swap-panel="back" class="ast-disclosure">
+                            @template.layout.csrf()
+                            <p class="ast-swap-prompt">Swap back: return temporary pool loaner to stock and re-issue repaired primary device in one atomic transaction.</p>
+                            <div class="app-field ast-step">
+                                <label class="app-field__label" for="ast-sb-primary">1 · Scan repaired primary device</label>
+                                <input class="app-field__input ast-scan-input" id="ast-sb-primary" name="primaryAssetBarcode"
+                                       type="text" autocomplete="off"
+                                       placeholder="Scan repaired device tag or serial">
+                            </div>
+                            <div class="app-field ast-step">
+                                <label class="app-field__label" for="ast-sb-loaner">2 · Scan returning swap loaner</label>
+                                <input class="app-field__input ast-scan-input" id="ast-sb-loaner" name="loanerAssetBarcode"
+                                       type="text" autocomplete="off"
+                                       placeholder="Scan returning loaner tag">
+                            </div>
+                            <div class="app-field ast-step">
+                                <label class="app-field__label" for="ast-sb-notes">Resolution notes (optional)</label>
+                                <input class="app-field__input" id="ast-sb-notes" name="resolutionNotes" type="text" placeholder="Verified display and keyboard">
+                            </div>
+                            <div class="ast-form-actions">
+                                <button type="submit" class="app-button app-button--main">Complete swap-back</button>
                             </div>
                         </form>
                     @else

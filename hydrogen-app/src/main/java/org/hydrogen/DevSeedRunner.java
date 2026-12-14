@@ -85,7 +85,9 @@ final class DevSeedRunner implements AutoCloseable {
                             new SeedUser("sped@a.test", "Casey SpEdDirector", "sped_director", null),
                             new SeedUser("nurse.a@a.test", "Nadia Nurse", "school_nurse", null),
                             new SeedUser("transport@a.test", "Sam TransportCoord", "transportation_coordinator", null),
-                            new SeedUser("driver@a.test", "Pat BusDriver", "bus_driver", null)),
+                            new SeedUser("driver@a.test", "Pat BusDriver", "bus_driver", null),
+                            new SeedUser("parent.a@a.test", "Elena Hernandez", null, null),
+                            new SeedUser("student.a@a.test", "Maya Hernandez", null, null)),
                     List.of(
                             new SeedStudent("A-1001", "9940281741", "Maya", "Hernandez", "11",
                                     LocalDate.of(2010, 3, 14), "Alder Ridge High School"),
@@ -772,6 +774,7 @@ final class DevSeedRunner implements AutoCloseable {
             seedDemoDisciplineIncident(db, "Alder Ridge High School", "A-1001", "schooladmin.a@a.test");
             seedDemoPreEnrollmentPacket(db, "Alder Ridge High School", "registrar.a@a.test");
             seedDemoScheduleBuilder(db, "Alder Ridge High School", "registrar.a@a.test");
+            seedDemoPortalLinks(db);
         } else if ("district-b".equals(district.slug())) {
             seedAssignmentCategory(db, "SCI7", "01", "Labs", "100.000", 10);
             seedAssignment(db, "SCI7", "01", "Labs", "Lab 1: Cell structure", "20.00",
@@ -784,6 +787,56 @@ final class DevSeedRunner implements AutoCloseable {
                             + "WHERE status = 'active'\n"
                             + "ORDER BY grade_level, last_name, first_name");
         }
+    }
+
+    private static void seedDemoPortalLinks(JdbcClient db) {
+        // Parent Portal account (parent.a@a.test) linked to Maya Hernandez (A-1001, Grade 11) and Liam Brooks (A-1003, Grade 05).
+        db.sql("""
+                        IF NOT EXISTS (
+                            SELECT 1 FROM dbo.guardians g
+                            JOIN dbo.users u ON u.id = g.user_id
+                            WHERE u.email = N'parent.a@a.test'
+                        )
+                            INSERT INTO dbo.guardians (user_id, first_name, last_name, email, phone_mobile, preferred_language)
+                            SELECT u.id, N'Elena', N'Hernandez', u.email, N'+17345550142', N'en'
+                            FROM dbo.users u
+                            WHERE u.email = N'parent.a@a.test'
+                        """)
+                .update();
+        for (String sisId : List.of("A-1001", "A-1003")) {
+            db.sql("""
+                            IF NOT EXISTS (
+                                SELECT 1 FROM dbo.student_guardians sg
+                                JOIN dbo.students s ON s.id = sg.student_id
+                                JOIN dbo.guardians g ON g.id = sg.guardian_id
+                                JOIN dbo.users u ON u.id = g.user_id
+                                WHERE s.sis_id = ? AND u.email = N'parent.a@a.test' AND sg.ended_at IS NULL
+                            )
+                                INSERT INTO dbo.student_guardians
+                                    (student_id, guardian_id, relationship, educational_rights, lives_with, flags_json)
+                                SELECT s.id, g.id, N'Mother', 1, 1, N'["has_portal_access","pickup_allowed"]'
+                                FROM dbo.students s
+                                JOIN dbo.guardians g ON g.user_id = (SELECT id FROM dbo.users WHERE email = N'parent.a@a.test')
+                                WHERE s.sis_id = ?
+                            """)
+                    .params(sisId, sisId)
+                    .update();
+        }
+        // Student Portal account (student.a@a.test) linked to Maya Hernandez (A-1001) via custom_fields_json.portalUserId.
+        db.sql("""
+                        UPDATE s
+                        SET custom_fields_json = JSON_MODIFY(
+                                COALESCE(NULLIF(s.custom_fields_json, N''), N'{}'),
+                                N'$.portalUserId',
+                                u.id)
+                        FROM dbo.students s
+                        CROSS JOIN dbo.users u
+                        WHERE s.sis_id = N'A-1001'
+                          AND u.email = N'student.a@a.test'
+                          AND (s.custom_fields_json IS NULL
+                               OR TRY_CAST(JSON_VALUE(s.custom_fields_json, N'$.portalUserId') AS BIGINT) IS NULL)
+                        """)
+                .update();
     }
 
     private static void seedDemoDisciplineIncident(

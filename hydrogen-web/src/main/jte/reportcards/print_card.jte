@@ -1,7 +1,12 @@
+@import org.hydrogen.domain.reportcards.ReportCardModels
 @import org.hydrogen.domain.reportcards.ReportCardModels.PrintRow
 @import org.hydrogen.domain.reportcards.ReportCardModels.PrintView
 @import org.hydrogen.web.security.TemplateSecurity
 @param PrintView view
+@param String backHref = null
+@param String backLabel = null
+@param String switchBaseHref = null
+@param String pdfDownloadBaseHref = null
 <!DOCTYPE html>
 <html lang="${view.lang()}" dir="${view.rtl() ? "rtl" : "ltr"}">
 <head>
@@ -9,10 +14,25 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="robots" content="noindex, nofollow">
     <title>${view.t("title")}</title>
+    <link rel="stylesheet" href="/css/b3c.css">
     <link rel="stylesheet" href="/css/standards.css">
 </head>
 <body class="rc-print${view.rtl() ? " rc-rtl" : ""}">
 <div class="rc-toolbar">
+    @if (backHref != null && !backHref.isBlank())
+        <a class="app-button app-button--text" href="${backHref}">${backLabel != null && !backLabel.isBlank() ? backLabel : "Back"}</a>
+    @endif
+    @if (switchBaseHref != null && !switchBaseHref.isBlank())
+        <nav class="std-inline-actions" aria-label="Report card language">
+            <a class="app-button ${"en".equals(view.lang()) ? "app-button--main" : "app-button--standard"}" href="${switchBaseHref}?lang=en" aria-current="${"en".equals(view.lang()) ? "page" : null}">English</a>
+            <a class="app-button ${"es".equals(view.lang()) ? "app-button--main" : "app-button--standard"}" href="${switchBaseHref}?lang=es" aria-current="${"es".equals(view.lang()) ? "page" : null}">Espa&#241;ol</a>
+            <a class="app-button ${"ar".equals(view.lang()) ? "app-button--main" : "app-button--standard"}" href="${switchBaseHref}?lang=ar" aria-current="${"ar".equals(view.lang()) ? "page" : null}">&#1575;&#1604;&#1593;&#1585;&#1576;&#1610;&#1577;</a>
+            <a class="app-button ${"bn".equals(view.lang()) ? "app-button--main" : "app-button--standard"}" href="${switchBaseHref}?lang=bn" aria-current="${"bn".equals(view.lang()) ? "page" : null}">&#2476;&#2494;&#2434;&#2482;&#2494;</a>
+        </nav>
+    @endif
+    @if (pdfDownloadBaseHref != null && !pdfDownloadBaseHref.isBlank() && ReportCardModels.isPdfLanguage(view.lang()))
+        <a class="app-button app-button--standard" href="${pdfDownloadBaseHref}?lang=${view.lang()}">Download PDF</a>
+    @endif
     <button type="button" class="app-button app-button--main" id="rc-print-button">${view.t("print")}</button>
 </div>
 <main class="rc-sheet">

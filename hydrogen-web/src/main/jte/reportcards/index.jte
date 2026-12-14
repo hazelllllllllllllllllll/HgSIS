@@ -17,26 +17,28 @@
 @param RunRow selectedRun
 @param List<SnapshotRow> snapshots
 @param boolean canPublish
+@param boolean canBulkPrint = false
+@param boolean canConfigure = false
 @param String notice = null
 @param String error = null
 @template.layout.b3c_shell(
-    pageTitle = "Report Cards",
+    pageTitle = "Report cards",
     districtName = districtName,
     schoolName = schoolName,
     privacyBlurred = privacyBlurred,
     currentPath = currentPath,
-    activeModule = "Gradebook",
-    heading = "Report Cards",
+    activeModule = "Report Cards",
+    heading = "Report cards",
     stepper = @`<span class="b3c-list-meta">Publish and snapshot K-12 report cards, release them to the family portal, and re-issue amended versions</span>`,
+    pivots = @`@template.reportcards.pivots(current = "publish", schoolId = selectedSchoolId, canBulkPrint = canBulkPrint, canConfigure = canConfigure)`,
     main = @`
         <link rel="stylesheet" href="/css/students.css">
         <link rel="stylesheet" href="/css/standards.css">
         <div class="std-page">
-            @if (notice != null && !notice.isBlank())
-                <div class="std-banner std-banner--ok" role="status"><p class="std-banner__title">${notice}</p></div>
-            @endif
             @if (error != null && !error.isBlank())
-                <div class="std-banner std-banner--danger" role="alert"><p class="std-banner__title">${error}</p></div>
+                <div class="sbg-banner sbg-banner--danger" role="alert"><p class="sbg-banner__title">${error}</p></div>
+            @elseif (notice != null && !notice.isBlank())
+                <div class="sbg-banner sbg-banner--ok" role="status"><p class="sbg-banner__title">${notice}</p></div>
             @endif
 
             <form class="b3c-filter" method="get" action="/report-cards">
@@ -61,7 +63,7 @@
 
             @if (readiness != null)
                 <dl class="b3c-figures" aria-label="Report card readiness">
-                    <div class="${readiness.sectionsPosted() == readiness.sectionsTotal() ? "std-fig--ok" : "std-fig--warn"}">
+                    <div class="${readiness.sectionsPosted() == readiness.sectionsTotal() ? "sbg-fig--ok" : "sbg-fig--warn"}">
                         <dt>Standards sections posted</dt>
                         <dd class="b3c-num">${readiness.sectionsPosted()} / ${readiness.sectionsTotal()}</dd>
                     </div>
@@ -84,7 +86,7 @@
             @if (canPublish && selectedPeriodId > 0)
                 <section class="b3c-box" aria-labelledby="rc-publish-title">
                     <div class="b3c-box__head"><h2 class="b3c-box__title" id="rc-publish-title">Publish and snapshot</h2></div>
-                    <form class="std-form-grid" method="post" action="/report-cards/publish">
+                    <form class="sbg-form-grid" method="post" action="/report-cards/publish">
                         @template.layout.csrf()
                         <input type="hidden" name="schoolId" value="${selectedSchoolId}">
                         <input type="hidden" name="periodId" value="${selectedPeriodId}">
@@ -117,7 +119,7 @@
                     <p class="b3c-box__empty">No report card runs have been published for this school yet.</p>
                 @else
                     <div class="b3c-box__scroll" tabindex="0" role="region" aria-label="Report card runs table">
-                        <table class="b3c-table-wide">
+                        <table class="b3c-table-wide sbg-stack">
                             <thead>
                                 <tr>
                                     <th scope="col">Run</th>
@@ -131,12 +133,12 @@
                             <tbody>
                                 @for (RunRow r : runs)
                                     <tr>
-                                        <td><a href="/report-cards?schoolId=${selectedSchoolId}&amp;periodId=${r.gradingPeriodId()}&amp;runId=${r.id()}">#${r.id()} ${r.runLabel() == null ? "" : r.runLabel()}</a></td>
-                                        <td>${r.periodCode()}</td>
-                                        <td><span class="b3c-chip">${r.status()}</span></td>
-                                        <td class="b3c-table-wide__num">${r.studentCount()}</td>
-                                        <td class="b3c-table-wide__num">${r.familiesViewed()} / ${r.studentCount()}</td>
-                                        <td class="b3c-num">${r.portalReleaseAt() == null ? "Held" : r.portalReleaseAt().toString()}</td>
+                                        <td data-label="Run"><a href="/report-cards?schoolId=${selectedSchoolId}&amp;periodId=${r.gradingPeriodId()}&amp;runId=${r.id()}">#${r.id()} ${r.runLabel() == null ? "" : r.runLabel()}</a></td>
+                                        <td data-label="Period">${r.periodCode()}</td>
+                                        <td data-label="Status"><span class="b3c-chip">${r.status()}</span></td>
+                                        <td data-label="Students" class="b3c-table-wide__num b3c-num">${r.studentCount()}</td>
+                                        <td data-label="Viewed by family" class="b3c-table-wide__num b3c-num">${r.familiesViewed()} / ${r.studentCount()}</td>
+                                        <td data-label="Portal release" class="b3c-num">${r.portalReleaseAt() == null ? "Held" : r.portalReleaseAt().toString()}</td>
                                     </tr>
                                 @endfor
                             </tbody>
@@ -147,7 +149,12 @@
 
             @if (selectedRun != null)
                 <section class="b3c-box b3c-box--flush" aria-labelledby="rc-run-title">
-                    <div class="b3c-box__head"><h2 class="b3c-box__title" id="rc-run-title">Run #${selectedRun.id()} snapshots</h2></div>
+                    <div class="b3c-box__head">
+                        <h2 class="b3c-box__title" id="rc-run-title">Run #${selectedRun.id()} snapshots</h2>
+                        @if (canBulkPrint)
+                            <a class="app-button app-button--standard" href="/report-cards/bulk-print?schoolId=${selectedSchoolId}&amp;runId=${selectedRun.id()}">@template.layout.icon(name = "description")Bulk print queue</a>
+                        @endif
+                    </div>
                     @if (canPublish)
                         <div class="std-release-bar">
                             <form class="std-inline-form" method="post" action="/report-cards/runs/${selectedRun.id()}/release">
@@ -171,7 +178,7 @@
                         </div>
                     @endif
                     <div class="b3c-box__scroll" tabindex="0" role="region" aria-label="Run snapshots table">
-                        <table class="b3c-table-wide">
+                        <table class="b3c-table-wide sbg-stack">
                             <thead>
                                 <tr>
                                     <th scope="col">Student</th>
@@ -186,36 +193,23 @@
                             <tbody>
                                 @for (SnapshotRow s : snapshots)
                                     <tr>
-                                        <td>
+                                        <td data-label="Student">
                                             <span data-pii-blur="true">${s.lastName()}, ${s.firstName()}</span>
                                             <span class="std-grid__hint b3c-num" data-pii-blur="true">${s.sisId()}</span>
                                         </td>
-                                        <td>${s.gradeLevel() == null ? "—" : s.gradeLevel()}</td>
-                                        <td>${s.cardKind()}</td>
-                                        <td class="b3c-num">v${s.versionNumber()} ${s.current() ? "" : "(superseded)"}</td>
-                                        <td>${s.languageCode()} / ${s.renderFormat()}</td>
-                                        <td>${s.familyViewed() ? "Yes" : "No"}</td>
-                                        <td class="b3c-table-wide__actions">
+                                        <td data-label="Grade">${s.gradeLevel() == null ? "—" : s.gradeLevel()}</td>
+                                        <td data-label="Card">${s.cardKind()}</td>
+                                        <td data-label="Version" class="b3c-num">v${s.versionNumber()} ${s.current() ? "" : "(superseded)"}</td>
+                                        <td data-label="Language">${s.languageCode()} / ${s.renderFormat()}</td>
+                                        <td data-label="Viewed">${s.familyViewed() ? "Yes" : "No"}</td>
+                                        <td data-label="Open" class="b3c-table-wide__actions">
                                             <div class="std-inline-actions">
                                                 @if ("pdf".equals(s.renderFormat()))
                                                     <a class="app-button app-button--text" href="/report-cards/snapshots/${s.id()}/pdf?lang=${s.languageCode()}">PDF</a>
                                                 @endif
                                                 <a class="app-button app-button--text" href="/report-cards/snapshots/${s.id()}/print?lang=${s.languageCode()}">Print view</a>
                                                 @if (canPublish && s.current())
-                                                    <details class="std-row-disclosure">
-                                                        <summary class="app-button app-button--standard">Re-issue</summary>
-                                                        <form class="std-row-disclosure__form" method="post" action="/report-cards/snapshots/${s.id()}/reissue">
-                                                            @template.layout.csrf()
-                                                            <input type="hidden" name="schoolId" value="${selectedSchoolId}">
-                                                            <input type="hidden" name="periodId" value="${selectedRun.gradingPeriodId()}">
-                                                            <input type="hidden" name="runId" value="${selectedRun.id()}">
-                                                            <div class="app-field">
-                                                                <label class="app-field__label" for="rc-reason-${s.id()}">Amendment reason</label>
-                                                                <input class="app-field__input" id="rc-reason-${s.id()}" type="text" name="amendmentReason" maxlength="500" required>
-                                                            </div>
-                                                            <button type="submit" class="app-button app-button--main">Re-issue</button>
-                                                        </form>
-                                                    </details>
+                                                    <a class="app-button app-button--text" href="#rc-reissue-${s.id()}">Re-issue</a>
                                                 @endif
                                             </div>
                                         </td>
@@ -224,6 +218,32 @@
                             </tbody>
                         </table>
                     </div>
+                    @if (canPublish && !snapshots.isEmpty())
+                        <div class="sbg-reissue-list" aria-label="Snapshot amendments">
+                            @for (SnapshotRow s : snapshots)
+                                @if (s.current())
+                                    <details class="sbg-row-disclosure" id="rc-reissue-${s.id()}">
+                                        <summary class="sbg-row-disclosure__summary">
+                                            Re-issue snapshot for <span data-pii-blur="true">${s.lastName()}, ${s.firstName()}</span> (<span class="b3c-num" data-pii-blur="true">${s.sisId()}</span> · v${s.versionNumber()})
+                                        </summary>
+                                        <form class="sbg-row-disclosure__form" method="post" action="/report-cards/snapshots/${s.id()}/reissue">
+                                            @template.layout.csrf()
+                                            <input type="hidden" name="schoolId" value="${selectedSchoolId}">
+                                            <input type="hidden" name="periodId" value="${selectedRun.gradingPeriodId()}">
+                                            <input type="hidden" name="runId" value="${selectedRun.id()}">
+                                            <div class="app-field">
+                                                <label class="app-field__label" for="rc-reason-${s.id()}">Amendment reason</label>
+                                                <input class="app-field__input" id="rc-reason-${s.id()}" type="text" name="amendmentReason" maxlength="500" required>
+                                            </div>
+                                            <div class="std-form-actions">
+                                                <button type="submit" class="app-button app-button--main">Issue amended version</button>
+                                            </div>
+                                        </form>
+                                    </details>
+                                @endif
+                            @endfor
+                        </div>
+                    @endif
                 </section>
             @endif
         </div>

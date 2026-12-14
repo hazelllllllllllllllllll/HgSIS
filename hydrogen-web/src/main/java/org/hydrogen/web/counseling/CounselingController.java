@@ -112,6 +112,9 @@ public class CounselingController {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Counseling module is disabled");
         }
         if (!desk.canOpenCaseloadPivot()) {
+            if (desk.canOpenMtssPivot()) {
+                return "redirect:/counseling/mtss";
+            }
             if (desk.canOpenRulesPivot()) {
                 return "redirect:/counseling/rules";
             }
@@ -1020,6 +1023,8 @@ public class CounselingController {
         model.addAttribute("schools", visibleSchools);
         model.addAttribute("selectedSchoolId", selectedSchoolId);
         model.addAttribute("canOpenCaseload", desk.canOpenCaseloadPivot());
+        model.addAttribute("canOpenEws", desk.canOpenEwsPivot());
+        model.addAttribute("canOpenMtss", desk.canOpenMtssPivot());
         model.addAttribute("canOpenEdp", desk.canOpenEdpPivot());
         model.addAttribute("canOpenReferrals", desk.canOpenReferralsPivot());
         model.addAttribute("canOpenRules", desk.canOpenRulesPivot());

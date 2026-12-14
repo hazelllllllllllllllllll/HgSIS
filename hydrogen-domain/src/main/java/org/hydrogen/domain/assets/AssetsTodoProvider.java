@@ -251,7 +251,7 @@ public final class AssetsTodoProvider {
                 "Open repair tickets past the district repair SLA or repaired devices awaiting student swap-back.",
                 scope, schoolYear, schoolNames, bySchool,
                 pair -> (pair.total() >= 10 || pair.urgent() > 0) ? TodoSeverity.CRITICAL : TodoSeverity.WARNING,
-                schoolId -> "/assets/inventory?state=in_repair" + (schoolId != null ? "&schoolId=" + schoolId : ""));
+                schoolId -> "/assets/repairs?bucket=backlog" + (schoolId != null ? "&schoolId=" + schoolId : ""));
     }
 
     // ---- Shared helpers ---------------------------------------------------------------------------------

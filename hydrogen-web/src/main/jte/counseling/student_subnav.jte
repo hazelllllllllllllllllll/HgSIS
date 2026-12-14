@@ -9,7 +9,13 @@
     <a class="app-button ${"edp".equals(current) ? "app-button--main" : "app-button--standard"}"
        href="/students/${studentId}/counseling/edp"
        aria-current="${"edp".equals(current) ? "page" : null}">EDP</a>
+    <a class="app-button ${"mtss".equals(current) ? "app-button--main" : "app-button--standard"}"
+       href="/students/${studentId}/counseling/mtss"
+       aria-current="${"mtss".equals(current) ? "page" : null}">MTSS</a>
     @if (canViewTier2)
+        <a class="app-button ${"ews".equals(current) ? "app-button--main" : "app-button--standard"}"
+           href="/students/${studentId}/counseling/ews"
+           aria-current="${"ews".equals(current) ? "page" : null}">EWS</a>
         <a class="app-button ${"conferences".equals(current) ? "app-button--main" : "app-button--standard"}"
            href="/students/${studentId}/counseling/conferences"
            aria-current="${"conferences".equals(current) ? "page" : null}">Conferences</a>

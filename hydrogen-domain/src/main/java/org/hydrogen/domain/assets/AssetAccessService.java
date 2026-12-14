@@ -53,7 +53,7 @@ public class AssetAccessService {
 
         public boolean hasAnyAssetWorkspaceAccess() {
             return moduleEnabled && (canDesk || canKioskScan || canManageCatalog
-                    || canWithdrawalClearance || canManageSettings);
+                    || canManageRepairs || canWithdrawalClearance || canMdmSync || canManageSettings);
         }
 
         public boolean allowsSchool(Long schoolId) {
@@ -241,6 +241,22 @@ public class AssetAccessService {
         DeskAccess access = deskAccessFor(ds, userId);
         if (!access.moduleEnabled() || !access.canAssessDamage()) {
             throw new SecurityException("Not authorized to assess asset damage charges.");
+        }
+        return access;
+    }
+
+    public DeskAccess requireRepairsManage(DataSource ds, long userId) {
+        DeskAccess access = deskAccessFor(ds, userId);
+        if (!access.moduleEnabled() || !access.canManageRepairs()) {
+            throw new SecurityException("Not authorized to manage asset repair tickets.");
+        }
+        return access;
+    }
+
+    public DeskAccess requireMdmSync(DataSource ds, long userId) {
+        DeskAccess access = deskAccessFor(ds, userId);
+        if (!access.moduleEnabled() || !access.canMdmSync()) {
+            throw new SecurityException("Not authorized to manage MDM and directory sync.");
         }
         return access;
     }

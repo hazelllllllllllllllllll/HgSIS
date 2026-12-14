@@ -12,6 +12,8 @@
 @param String selectedGrade = ""
 @param String searchQuery = ""
 @param boolean canOpenCaseload = true
+@param boolean canOpenEws = false
+@param boolean canOpenMtss = false
 @param boolean canOpenEdp = false
 @param boolean canOpenReferrals = false
 @param boolean canOpenRules = false
@@ -38,6 +40,8 @@
         @template.counseling.pivots(
             current = "caseload",
             canOpenCaseload = canOpenCaseload,
+            canOpenEws = canOpenEws,
+            canOpenMtss = canOpenMtss,
             canOpenEdp = canOpenEdp,
             canOpenReferrals = canOpenReferrals,
             canOpenRules = canOpenRules

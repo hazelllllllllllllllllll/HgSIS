@@ -92,6 +92,26 @@ public class CounselingDomainConfig {
     }
 
     @Bean
+    EwsCalculationService ewsCalculationService(
+            CounselingAccessService access,
+            CounselingCaseloadService caseloads,
+            CounselingCompliancePack counselingPack) {
+        return new EwsCalculationService(access, caseloads, counselingPack);
+    }
+
+    @Bean
+    MtssInterventionService mtssInterventionService(
+            CounselingAccessService access,
+            CounselingCaseloadService caseloads,
+            CounselingCompliancePack counselingPack,
+            ObjectProvider<PortalAccessService> portalAccessProvider,
+            ObjectProvider<PdfDocumentRenderer> rendererProvider) {
+        PortalAccessService portalAccess = portalAccessProvider.getIfAvailable(PortalAccessService::new);
+        PdfDocumentRenderer renderer = rendererProvider.getIfAvailable(PdfDocumentRenderer::new);
+        return new MtssInterventionService(access, caseloads, counselingPack, portalAccess, renderer);
+    }
+
+    @Bean
     CounselingTodoProvider counselingTodoProvider(
             CounselingAccessService access,
             CounselingCompliancePack counselingPack) {

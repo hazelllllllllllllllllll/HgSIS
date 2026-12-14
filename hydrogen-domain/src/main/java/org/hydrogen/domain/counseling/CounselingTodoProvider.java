@@ -1,9 +1,11 @@
 package org.hydrogen.domain.counseling;
 
 import java.math.BigDecimal;
+import java.sql.Date;
 import java.sql.Timestamp;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -52,11 +54,15 @@ public final class CounselingTodoProvider {
     public static final String RULE_EDP_MISSING = "counseling_edp_missing";
     public static final String RULE_CREDIT_RECOVERY_RISK = "counseling_credit_recovery_risk";
     public static final String RULE_REFERRAL_PENDING = "counseling_referral_pending";
+    public static final String RULE_EWS_HIGH_RISK = "counseling_ews_high_risk";
+    public static final String RULE_MTSS_PROGRESS_OVERDUE = "counseling_mtss_progress_overdue";
 
     private static final Set<String> RULE_IDS = Set.of(
             RULE_EDP_MISSING,
             RULE_CREDIT_RECOVERY_RISK,
-            RULE_REFERRAL_PENDING);
+            RULE_REFERRAL_PENDING,
+            RULE_EWS_HIGH_RISK,
+            RULE_MTSS_PROGRESS_OVERDUE);
 
     private static final Set<String> HS_GRADES = Set.of("09", "10", "11", "12");
     private static final MichiganMmcAudit MMC_AUDIT = new MichiganMmcAudit();
@@ -103,14 +109,19 @@ public final class CounselingTodoProvider {
             return List.of();
         }
         DeskAccess desk = access.deskAccessFor(ds, reach.userId());
-        if (!desk.moduleEnabled() || (!desk.hasEnrollmentReach() && !desk.hasCaseloadReach())) {
+        if (!desk.moduleEnabled()
+                || (!desk.hasEnrollmentReach() && !desk.hasCaseloadReach() && !desk.hasInterventionistRoleOnly())) {
             return List.of();
         }
         Map<Long, String> names = schoolNames == null ? Map.of() : schoolNames;
         List<TodoItem> out = new ArrayList<>();
-        out.addAll(evalEdpMissing(ds, reach, desk, schoolYear, today, names));
-        out.addAll(evalCreditRecoveryRisk(ds, reach, desk, schoolYear, names));
-        out.addAll(evalReferralsPending(ds, reach, desk, schoolYear, today, names));
+        if (desk.hasEnrollmentReach() || desk.hasCaseloadReach()) {
+            out.addAll(evalEdpMissing(ds, reach, desk, schoolYear, today, names));
+            out.addAll(evalCreditRecoveryRisk(ds, reach, desk, schoolYear, names));
+            out.addAll(evalReferralsPending(ds, reach, desk, schoolYear, today, names));
+            out.addAll(evalEwsHighRisk(ds, reach, desk, schoolYear, names));
+        }
+        out.addAll(evalMtssProgressOverdue(ds, reach, desk, schoolYear, today, names));
         return out;
     }
 
@@ -123,14 +134,21 @@ public final class CounselingTodoProvider {
             return List.of();
         }
         DeskAccess desk = access.deskAccessFor(ds, reach.userId());
-        if (!desk.moduleEnabled() || (!desk.hasEnrollmentReach() && !desk.hasCaseloadReach())) {
+        if (!desk.moduleEnabled()
+                || (!desk.hasEnrollmentReach() && !desk.hasCaseloadReach() && !desk.hasInterventionistRoleOnly())) {
             return List.of();
         }
         Map<Long, String> names = schoolNames == null ? Map.of() : schoolNames;
         return switch (ruleId) {
-            case RULE_EDP_MISSING -> evalEdpMissing(ds, reach, desk, schoolYear, today, names);
-            case RULE_CREDIT_RECOVERY_RISK -> evalCreditRecoveryRisk(ds, reach, desk, schoolYear, names);
-            case RULE_REFERRAL_PENDING -> evalReferralsPending(ds, reach, desk, schoolYear, today, names);
+            case RULE_EDP_MISSING -> (desk.hasEnrollmentReach() || desk.hasCaseloadReach())
+                    ? evalEdpMissing(ds, reach, desk, schoolYear, today, names) : List.of();
+            case RULE_CREDIT_RECOVERY_RISK -> (desk.hasEnrollmentReach() || desk.hasCaseloadReach())
+                    ? evalCreditRecoveryRisk(ds, reach, desk, schoolYear, names) : List.of();
+            case RULE_REFERRAL_PENDING -> (desk.hasEnrollmentReach() || desk.hasCaseloadReach())
+                    ? evalReferralsPending(ds, reach, desk, schoolYear, today, names) : List.of();
+            case RULE_EWS_HIGH_RISK -> (desk.hasEnrollmentReach() || desk.hasCaseloadReach())
+                    ? evalEwsHighRisk(ds, reach, desk, schoolYear, names) : List.of();
+            case RULE_MTSS_PROGRESS_OVERDUE -> evalMtssProgressOverdue(ds, reach, desk, schoolYear, today, names);
             default -> List.of();
         };
     }
@@ -309,6 +327,176 @@ public final class CounselingTodoProvider {
                     rc.count(),
                     "/counseling/referrals?schoolId=" + rc.schoolId() + "&status=submitted",
                     rc.schoolId(),
+                    schoolName,
+                    false,
+                    null,
+                    false,
+                    true));
+        }
+        return items;
+    }
+
+    // ---- Rule 4 (Phase 2): Unreviewed EWS High-Risk Students --------------------------------------------
+
+    private List<TodoItem> evalEwsHighRisk(
+            DataSource ds, HomeReach reach, DeskAccess desk, long schoolYear, Map<Long, String> schoolNames) {
+        if (!reach.hasPermission(PERM_EWS_HIGH_RISK)) {
+            return List.of();
+        }
+        JdbcClient jdbc = JdbcClient.create(ds);
+        boolean useCaseloadOnly = desk.hasCaseloadReach() && !desk.hasEnrollmentReach();
+        List<Object> params = new ArrayList<>();
+        StringBuilder sql = new StringBuilder("""
+                SELECT ew.school_id, COUNT(*) AS cnt
+                FROM dbo.student_ews_snapshots AS ew
+                JOIN dbo.students AS st ON st.id = ew.student_id
+                WHERE ew.school_year_id = ?
+                  AND ew.risk_tier = N'high_risk'
+                  AND ew.review_status = N'unreviewed'
+                  AND st.status = N'active'
+                """);
+        params.add(schoolYear);
+        appendScopeClause(sql, params, reach.userId(), desk, useCaseloadOnly, "ew.student_id", "ew.school_id", "ew.school_year_id");
+        sql.append(" GROUP BY ew.school_id");
+
+        record EwsCount(long schoolId, long count) {}
+        List<EwsCount> counts = jdbc.sql(sql.toString())
+                .params(params)
+                .query((rs, n) -> new EwsCount(rs.getLong("school_id"), rs.getLong("cnt")))
+                .list();
+
+        List<TodoItem> items = new ArrayList<>();
+        for (EwsCount ec : counts) {
+            if (ec.count() <= 0) {
+                continue;
+            }
+            String schoolName = schoolNames.getOrDefault(ec.schoolId(), "School #" + ec.schoolId());
+            items.add(new TodoItem(
+                    RULE_EWS_HIGH_RISK + ":school:" + ec.schoolId() + ":sy:" + schoolYear,
+                    RULE_EWS_HIGH_RISK,
+                    "Early Warning high-risk students awaiting review",
+                    ec.count() + (ec.count() == 1 ? " student is" : " students are")
+                            + " flagged high risk on Early Warning indicators and awaiting triage.",
+                    TodoSeverity.CRITICAL,
+                    ec.count(),
+                    "/counseling/ews?schoolId=" + ec.schoolId() + "&riskTier=high_risk&triage=unreviewed",
+                    ec.schoolId(),
+                    schoolName,
+                    false,
+                    null,
+                    false,
+                    true));
+        }
+        return items;
+    }
+
+    // ---- Rule 5 (Phase 2): Overdue MTSS Progress Checks & 30-Day IRIP Deadlines -------------------------
+
+    private List<TodoItem> evalMtssProgressOverdue(
+            DataSource ds, HomeReach reach, DeskAccess desk, long schoolYear, LocalDate today, Map<Long, String> schoolNames) {
+        if (!reach.hasPermission(PERM_MTSS_OVERDUE)) {
+            return List.of();
+        }
+        JdbcClient jdbc = JdbcClient.create(ds);
+        int iripDeadlineDays = jdbc.sql("SELECT irip_creation_deadline_days FROM dbo.counseling_district_settings WHERE id = 1")
+                .query(Integer.class)
+                .optional()
+                .orElse(30);
+
+        List<Object> params = new ArrayList<>();
+        StringBuilder sql = new StringBuilder("""
+                SELECT mp.school_id, mp.domain, mp.monitoring_cadence_days, mp.starts_on,
+                       mp.irip_identified_on, mp.irip_parent_notified_on, lp.last_probe_date
+                FROM dbo.mtss_intervention_plans AS mp
+                JOIN dbo.students AS st ON st.id = mp.student_id
+                OUTER APPLY (
+                    SELECT MAX(pp.recorded_on) AS last_probe_date
+                    FROM dbo.mtss_progress_points AS pp
+                    WHERE pp.plan_id = mp.id AND pp.voided_at IS NULL
+                ) AS lp
+                WHERE mp.school_year_id = ?
+                  AND mp.status = N'active'
+                  AND st.status = N'active'
+                """);
+        params.add(schoolYear);
+
+        if (desk.hasInterventionistRoleOnly()) {
+            sql.append("""
+                      AND (
+                          mp.lead_user_id = ?
+                          OR EXISTS (
+                              SELECT 1 FROM dbo.mtss_plan_staff AS mps
+                              WHERE mps.plan_id = mp.id AND mps.user_id = ? AND mps.active = 1
+                          )
+                      )
+                    """);
+            params.add(reach.userId());
+            params.add(reach.userId());
+        } else {
+            boolean useCaseloadOnly = desk.hasCaseloadReach() && !desk.hasEnrollmentReach();
+            appendScopeClause(sql, params, reach.userId(), desk, useCaseloadOnly, "mp.student_id", "mp.school_id", "mp.school_year_id");
+        }
+
+        record MtssDueRow(
+                long schoolId,
+                String domain,
+                int cadenceDays,
+                LocalDate startsOn,
+                LocalDate iripIdentifiedOn,
+                LocalDate iripParentNotifiedOn,
+                LocalDate lastProbeDate) {}
+
+        List<MtssDueRow> rows = jdbc.sql(sql.toString())
+                .params(params)
+                .query((rs, n) -> {
+                    Date s = rs.getDate("starts_on");
+                    Date id = rs.getDate("irip_identified_on");
+                    Date not = rs.getDate("irip_parent_notified_on");
+                    Date lp = rs.getDate("last_probe_date");
+                    return new MtssDueRow(
+                            rs.getLong("school_id"),
+                            rs.getString("domain"),
+                            rs.getInt("monitoring_cadence_days"),
+                            s == null ? null : s.toLocalDate(),
+                            id == null ? null : id.toLocalDate(),
+                            not == null ? null : not.toLocalDate(),
+                            lp == null ? null : lp.toLocalDate());
+                })
+                .list();
+
+        Map<Long, Long> dueCounts = new LinkedHashMap<>();
+        Map<Long, Boolean> hasUrgentIrip = new HashMap<>();
+        for (MtssDueRow r : rows) {
+            LocalDate ref = r.lastProbeDate() != null ? r.lastProbeDate() : r.startsOn();
+            boolean probeOverdue = ref != null && ChronoUnit.DAYS.between(ref, today) > r.cadenceDays();
+            boolean iripUrgent = "reading_irip".equals(r.domain())
+                    && r.iripIdentifiedOn() != null
+                    && r.iripParentNotifiedOn() == null
+                    && ChronoUnit.DAYS.between(today, r.iripIdentifiedOn().plusDays(iripDeadlineDays)) <= 7L;
+            if (probeOverdue || iripUrgent) {
+                dueCounts.merge(r.schoolId(), 1L, Long::sum);
+                if (iripUrgent) {
+                    hasUrgentIrip.put(r.schoolId(), true);
+                }
+            }
+        }
+
+        List<TodoItem> items = new ArrayList<>();
+        for (var entry : dueCounts.entrySet()) {
+            long schoolId = entry.getKey();
+            long count = entry.getValue();
+            boolean critical = hasUrgentIrip.getOrDefault(schoolId, false);
+            String schoolName = schoolNames.getOrDefault(schoolId, "School #" + schoolId);
+            items.add(new TodoItem(
+                    RULE_MTSS_PROGRESS_OVERDUE + ":school:" + schoolId + ":sy:" + schoolYear,
+                    RULE_MTSS_PROGRESS_OVERDUE,
+                    "MTSS progress checks or IRIP deadlines due",
+                    count + (count == 1 ? " active intervention plan has" : " active intervention plans have")
+                            + " an overdue progress check or approaching 30-day IRIP deadline.",
+                    critical ? TodoSeverity.CRITICAL : TodoSeverity.WARNING,
+                    count,
+                    "/counseling/mtss?schoolId=" + schoolId + "&status=overdue_check",
+                    schoolId,
                     schoolName,
                     false,
                     null,

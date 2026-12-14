@@ -18,10 +18,13 @@ import org.hydrogen.domain.home.StaffTodayService;
 import org.hydrogen.domain.home.TeacherNowService;
 import org.hydrogen.domain.home.TodoEngine;
 import org.hydrogen.domain.home.TodoResult;
+import org.hydrogen.domain.portals.PortalAccessService;
 import org.hydrogen.web.audit.AccessLogInterceptor;
 import org.hydrogen.web.audit.AuditsStudentAccess;
 import org.hydrogen.web.security.TemplateSecurity;
 import org.hydrogen.web.ui.PrivacyBlurFilter;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Controller;
@@ -52,14 +55,23 @@ public class HomeController {
     private final TeacherNowService teacherNow;
     private final StaffTodayService staffToday;
     private final TodoEngine todos;
+    private final PortalAccessService portalAccess;
 
     public HomeController(TenantPoolManager pools, HomeReachService reaches, TeacherNowService teacherNow,
             StaffTodayService staffToday, TodoEngine todos) {
+        this(pools, reaches, teacherNow, staffToday, todos, null);
+    }
+
+    @Autowired
+    public HomeController(TenantPoolManager pools, HomeReachService reaches, TeacherNowService teacherNow,
+            StaffTodayService staffToday, TodoEngine todos,
+            ObjectProvider<PortalAccessService> portalAccessProvider) {
         this.pools = pools;
         this.reaches = reaches;
         this.teacherNow = teacherNow;
         this.staffToday = staffToday;
         this.todos = todos;
+        this.portalAccess = portalAccessProvider != null ? portalAccessProvider.getIfAvailable() : null;
     }
 
     @GetMapping("/home")
@@ -74,6 +86,14 @@ public class HomeController {
         TenantDescriptor tenant = TenantContext.requireCurrent();
         DataSource ds = pools.primaryFor(tenant);
         HomeReach reach = reaches.reachOf(ds, actor);
+        if (portalAccess != null
+                && !reach.hasOffice()
+                && !reach.hasTeaching()
+                && reach.studentFilter().isNone()
+                && !reach.hasPermission("students.menu")
+                && portalAccess.resolvePortalHome(ds, actor).hasAccess()) {
+            return new ModelAndView("redirect:/portal");
+        }
         TodoResult result = todos.compute(ds, tenant, reach, showDismissed);
         var user = TemplateSecurity.currentUser();
         HomePage page = new HomePage(tenant.displayName(), PrivacyBlurFilter.isBlurred(request),

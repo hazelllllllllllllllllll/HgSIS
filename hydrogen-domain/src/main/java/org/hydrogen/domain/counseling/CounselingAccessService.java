@@ -93,6 +93,16 @@ public class CounselingAccessService {
                     && (hasCaseloadReach() || hasEnrollmentReach());
         }
 
+        public boolean canOpenEwsPivot() {
+            return moduleEnabled && (canViewEws || canManageEws)
+                    && (hasCaseloadReach() || hasEnrollmentReach() || hasInterventionistRoleOnly);
+        }
+
+        public boolean canOpenMtssPivot() {
+            return moduleEnabled && (canViewMtss || canManageMtss)
+                    && (canViewDesk || canManageMtss || hasCaseloadReach() || hasEnrollmentReach() || hasInterventionistRoleOnly);
+        }
+
         public boolean canOpenEdpPivot() {
             return moduleEnabled && (canViewEdp || canManageEdp)
                     && (hasCaseloadReach() || hasEnrollmentReach());
@@ -349,6 +359,53 @@ public class CounselingAccessService {
 
         return new StudentCounselingAccess(
                 true, tier1, hostOnly, tier2, manageEdp, managePc, manageConfPostsec, tier3);
+    }
+
+    /** True when {@code userId} holds an active assignment on {@code dbo.mtss_plan_staff} for {@code planId}. */
+    public boolean isAssignedToMtssPlan(DataSource ds, long userId, long planId) {
+        Objects.requireNonNull(ds, "ds");
+        if (userId <= 0 || planId <= 0) {
+            return false;
+        }
+        return JdbcClient.create(ds)
+                .sql("""
+                        SELECT COUNT(*)
+                        FROM dbo.mtss_plan_staff
+                        WHERE plan_id = ? AND user_id = ? AND active = 1
+                        """)
+                .params(planId, userId)
+                .query(Integer.class)
+                .optional()
+                .orElse(0) > 0;
+    }
+
+    /**
+     * True when {@code userId} holds an active role with {@code counseling.mtss_manage} scoped to
+     * {@code schoolId} (or district-wide {@code school_id IS NULL}), including {@code interventionist}
+     * ({@code reach = 'none'}) when creating a new MTSS plan at their building.
+     */
+    public boolean canManageMtssAtSchool(DataSource ds, long userId, long schoolId) {
+        Objects.requireNonNull(ds, "ds");
+        if (!isModuleEnabled(ds) || userId <= 0 || schoolId <= 0) {
+            return false;
+        }
+        return JdbcClient.create(ds)
+                .sql("""
+                        SELECT COUNT(*)
+                        FROM dbo.user_role_assignments AS ura
+                        JOIN dbo.roles AS r ON r.id = ura.role_id
+                        JOIN dbo.users AS u ON u.id = ura.user_id AND u.status = N'active'
+                        JOIN dbo.role_permissions AS rp ON rp.role_id = r.id
+                             AND rp.permission_key = N'counseling.mtss_manage'
+                        WHERE ura.user_id = ?
+                          AND ura.active = 1
+                          AND (ura.ended_at IS NULL OR ura.ended_at > SYSUTCDATETIME())
+                          AND (ura.school_id IS NULL OR ura.school_id = ?)
+                        """)
+                .params(userId, schoolId)
+                .query(Integer.class)
+                .optional()
+                .orElse(0) > 0;
     }
 
     private static boolean isInCounselorCaseloadWithNotePermission(DataSource ds, long userId, long studentId) {

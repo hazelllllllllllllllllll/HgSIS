@@ -2,10 +2,13 @@
 @import org.hydrogen.domain.assets.AssetModels.ParentPortalDevicesSummary
 @import org.hydrogen.domain.cafeteria.CafeteriaModels.PortalMealBenefitsCard
 @import org.hydrogen.domain.counseling.CounselingModels.PortalEdpSummary
+@import org.hydrogen.domain.counseling.CounselingPhase2Models.PortalIripCardView
 @import org.hydrogen.domain.fees.FeeModels.PortalStudentFeeSummary
 @import org.hydrogen.domain.health.HealthNoticeService.PortalHealthComplianceSummary
 @import org.hydrogen.domain.portals.PortalAccessService.StudentPortalView
 @import org.hydrogen.domain.portals.PortalAccessService.ViewerRole
+@import org.hydrogen.domain.standards.StandardsPhase2Models.PortalReportCardsWorkspace
+@import org.hydrogen.domain.standards.StandardsPhase2Models.PortalStandardsProgressView
 @param String districtName
 @param boolean privacyBlurred
 @param String currentPath
@@ -17,6 +20,9 @@
 @param PortalStudentFeeSummary feeStudentSummary = null
 @param PortalEdpSummary edpSummary = null
 @param ParentPortalDevicesSummary portalAssetsSummary = null
+@param PortalReportCardsWorkspace portalReportCards = null
+@param PortalStandardsProgressView portalStandardsProgress = null
+@param PortalIripCardView iripCard = null
 !{var portalLabel = view.access().viewerRole() == ViewerRole.STUDENT ? "Student Portal" : "Family Portal";}
 !{var selectedCourseOpt = view.selectedCourse();}
 <%-- One student's portal page: the student's name as the page's one title, a tile for each class, the what-if sandbox for
@@ -37,11 +43,20 @@
             @for (var c : view.courses())
                 @template.layout.pivot(label = c.courseCode(), href = "/portal/students/" + view.studentId() + "?sectionId=" + c.sectionId(), current = selectedCourseOpt.isPresent() && selectedCourseOpt.get().sectionId() == c.sectionId())
             @endfor
+            @if (portalReportCards != null)
+                @template.layout.pivot(label = "Report cards", href = "/portal/students/" + view.studentId() + "/report-cards", current = false)
+            @endif
+            @if (portalStandardsProgress != null && portalStandardsProgress.moduleEnabled() && portalStandardsProgress.k5Student())
+                @template.layout.pivot(label = "Standards", href = "/portal/students/" + view.studentId() + "/standards", current = false)
+            @endif
         @endif
     `,
     main = @`
         <link rel="stylesheet" href="/css/students.css">
         <link rel="stylesheet" href="/css/portals.css">
+        @if (iripCard != null && iripCard.moduleEnabled() && !iripCard.items().isEmpty())
+            <link rel="stylesheet" href="/css/counseling.css">
+        @endif
         <div class="pt-page">
             <h1 class="pt-title" data-pii-blur>${view.studentDisplayName()}</h1>
             <p class="pt-ids">
@@ -344,6 +359,33 @@
                             <button type="submit" class="app-button app-button--standard">Acknowledge annual EDP review</button>
                         </form>
                     @endif
+                </section>
+            @endif
+
+            @if (iripCard != null)
+                @template.counseling.portal_irip_card(iripCard = iripCard)
+            @endif
+
+            @if (portalReportCards != null)
+                <section class="b3c-box" aria-labelledby="portal-report-cards-title">
+                    <div class="b3c-box__head">
+                        <h2 class="b3c-box__title" id="portal-report-cards-title">Report cards and progress reports</h2>
+                        <span class="b3c-box__meta b3c-num">${portalReportCards.releasedCards().size()} released</span>
+                    </div>
+                    @if (portalReportCards.releasedCards().isEmpty())
+                        <p class="b3c-note">No report cards have been released to the portal yet.</p>
+                    @else
+                        <p class="b3c-note">
+                            Latest released: <strong>${portalReportCards.releasedCards().getFirst().periodName()}</strong>
+                            (${portalReportCards.releasedCards().getFirst().issuedDate() != null ? portalReportCards.releasedCards().getFirst().issuedDate().toString() : "Released"}).
+                        </p>
+                    @endif
+                    <p class="b3c-note">
+                        <a class="app-button app-button--standard" href="/portal/students/${view.studentId()}/report-cards">View report cards</a>
+                        @if (portalStandardsProgress != null && portalStandardsProgress.moduleEnabled() && portalStandardsProgress.k5Student())
+                            <a class="app-button app-button--standard" href="/portal/students/${view.studentId()}/standards">Standards progress summary</a>
+                        @endif
+                    </p>
                 </section>
             @endif
 

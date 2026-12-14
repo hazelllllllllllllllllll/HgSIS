@@ -333,32 +333,7 @@ public class AssetController {
         return "redirect:/assets/scan?mode=collection";
     }
 
-    @PostMapping("/assets/scan/loaner-swap")
-    @AuditsStudentAccess(action = "kiosk_loaner_swap")
-    public String formLoanerSwap(
-            @RequestParam("brokenAssetBarcode") String brokenAssetBarcode,
-            @RequestParam("loanerAssetBarcode") String loanerAssetBarcode,
-            @RequestParam(name = "damageCode", defaultValue = "cracked_screen") String damageCode,
-            @RequestParam(name = "notes", required = false) String notes,
-            HttpServletRequest request,
-            HttpServletResponse response,
-            RedirectAttributes redirect) {
-        noStore(response);
-        try {
-            KioskActionResult res = kiosk.loanerSwap(ds(), requireActor(request),
-                    new LoanerSwapRequest(brokenAssetBarcode, loanerAssetBarcode, damageCode, "moderate", null, notes));
-            if (res.ok()) {
-                redirect.addAttribute("notice", res.headline());
-            } else {
-                redirect.addAttribute("error", res.headline());
-            }
-        } catch (SecurityException e) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, e.getMessage(), e);
-        } catch (IllegalArgumentException e) {
-            redirect.addAttribute("error", e.getMessage());
-        }
-        return "redirect:/assets/scan?mode=loaner_swap";
-    }
+    // Note: POST /assets/scan/loaner-swap and POST /assets/scan/swap-back are owned by AssetPhase2Controller.
 
     @PostMapping("/assets/scan/audit")
     @NonStudentEndpoint("Physical asset location audit form post only; returns no student data")
@@ -611,34 +586,7 @@ public class AssetController {
         return "redirect:/assets/items/" + assetId;
     }
 
-    @PostMapping("/assets/items/{assetId}/lost-stolen")
-    @AuditsStudentAccess(action = "marked_asset_lost_or_stolen")
-    public String markLostOrStolen(
-            @PathVariable("assetId") long assetId,
-            @RequestParam("targetState") String targetState,
-            @RequestParam(name = "policeReportNumber", required = false) String policeReportNumber,
-            @RequestParam(name = "requestMdmDisable", defaultValue = "false") boolean requestMdmDisable,
-            @RequestParam(name = "confirmed", defaultValue = "false") boolean confirmed,
-            @RequestParam(name = "note", required = false) String note,
-            HttpServletRequest request,
-            HttpServletResponse response,
-            RedirectAttributes redirect) {
-        noStore(response);
-        if (!confirmed) {
-            redirect.addAttribute("error", "Confirm that this device is lost or stolen before submitting.");
-            return "redirect:/assets/items/" + assetId;
-        }
-        try {
-            inventory.markLostOrStolen(ds(), requireActor(request), assetId, targetState,
-                    policeReportNumber, requestMdmDisable, note);
-            redirect.addAttribute("notice", "Asset marked " + targetState + ".");
-        } catch (SecurityException e) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, e.getMessage(), e);
-        } catch (IllegalArgumentException e) {
-            redirect.addAttribute("error", e.getMessage());
-        }
-        return "redirect:/assets/items/" + assetId;
-    }
+    // Note: POST /assets/items/{assetId}/lost-stolen is owned by AssetPhase2Controller.
 
     @PostMapping("/assets/items/{assetId}/recover")
     @AuditsStudentAccess(action = "recovered_asset")

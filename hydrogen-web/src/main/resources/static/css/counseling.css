@@ -250,3 +250,198 @@
     justify-content: flex-start;
   }
 }
+
+/* Wave 7B Phase 2 additions: EWS drilldown, MTSS SVG trend chart, fidelity & IRIP print view.
+   Flat l24-ui: 0px corners, zero shadows, zero gradients, zero inline styles. */
+
+.cns-figures--side {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.cns-metric-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+  gap: var(--space-2) var(--space-3);
+  margin: 0 0 var(--space-3);
+}
+.cns-metric-list div {
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--ui-line);
+}
+.cns-metric-list dt {
+  color: var(--ui-quiet);
+  font-size: var(--type-small);
+  margin: 0 0 2px;
+}
+.cns-metric-list dd {
+  margin: 0;
+  color: var(--ui-strong);
+  font-weight: var(--type-semibold);
+  font-variant-numeric: tabular-nums;
+}
+.cns-metric-list small {
+  display: block;
+  color: var(--ui-quiet);
+  font-weight: var(--type-regular);
+  font-size: var(--type-small);
+}
+
+/* Pure-SVG flat progress-monitoring trend chart (CSP-clean, zero inline styles). */
+.cns-chart {
+  margin: var(--space-3) 0;
+  padding: var(--space-2) 0;
+  border-top: 1px solid var(--ui-line);
+  border-bottom: 1px solid var(--ui-line);
+}
+.cns-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  background: var(--ui-box);
+}
+.cns-svg__grid {
+  stroke: var(--ui-line);
+  stroke-width: 1;
+}
+.cns-svg__axis {
+  stroke: var(--ui-control-border);
+  stroke-width: 1.5;
+}
+.cns-svg__label {
+  fill: var(--ui-quiet);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.cns-svg__aimline {
+  stroke: var(--ui-quiet);
+  stroke-width: 2;
+  fill: none;
+}
+.cns-svg__actual {
+  stroke: var(--accent);
+  stroke-width: 2.5;
+  fill: none;
+  stroke-linejoin: miter;
+}
+.cns-svg__pt {
+  fill: var(--accent);
+  stroke: var(--ui-box);
+  stroke-width: 1;
+}
+.cns-svg__pt--ok {
+  fill: var(--ui-green);
+}
+.cns-svg__pt--warn {
+  fill: var(--ui-deep-orange);
+}
+.cns-svg__pt--alert {
+  fill: var(--ui-red);
+}
+
+.cns-chart-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  margin: var(--space-2) 0 0;
+  color: var(--ui-quiet);
+  font-size: var(--type-small);
+}
+.cns-swatch {
+  display: inline-block;
+  width: 14px;
+  height: 6px;
+  margin-inline-end: 6px;
+  vertical-align: middle;
+}
+.cns-swatch--aim {
+  border-top: 2px dashed var(--ui-quiet);
+  height: 0;
+}
+.cns-swatch--actual {
+  background: var(--accent);
+}
+
+.cns-team-list {
+  list-style: none;
+  margin: 0 0 var(--space-3);
+  padding: 0;
+}
+.cns-team-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--ui-line);
+}
+
+/* Standalone Michigan IRIP family print sheet (supports RTL for Arabic and UTF-8 Bengali). */
+.cns-print-body {
+  margin: 0;
+  background: #ffffff;
+  color: #111111;
+  font-family: "Noto Sans", "Noto Sans Arabic", "Noto Sans Bengali", Arial, sans-serif;
+}
+.cns-print-body--rtl {
+  direction: rtl;
+}
+.cns-print-toolbar {
+  max-width: 8in;
+  margin: 0 auto;
+  padding: var(--space-2) 0.5in;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+  border-bottom: 1px solid var(--ui-line);
+}
+.cns-print-sheet {
+  max-width: 8in;
+  margin: 0 auto;
+  padding: 0.45in 0.5in;
+}
+.cns-print-head {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+  border-bottom: 2px solid #111111;
+  padding-bottom: var(--space-2);
+  margin-bottom: var(--space-3);
+}
+.cns-print-head h1 {
+  margin: 0;
+  font-size: 1.35rem;
+}
+.cns-print-section {
+  margin: var(--space-3) 0;
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--ui-line);
+}
+.cns-print-section h2 {
+  margin: 0 0 var(--space-2);
+  font-size: 1rem;
+}
+.cns-print-sigs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-4);
+  margin-top: var(--space-5);
+}
+.cns-print-sigs div {
+  border-top: 1px solid #111111;
+  padding-top: 4px;
+  font-size: var(--type-small);
+}
+
+@media print {
+  @page { size: letter; margin: 0.5in; }
+  .cns-print-toolbar { display: none; }
+  .cns-print-sheet { max-width: none; padding: 0; }
+  [data-pii-blur] { filter: none; }
+}
+
+@media (max-width: 599px) {
+  .cns-metric-list { grid-template-columns: minmax(0, 1fr); }
+  .cns-print-sigs { grid-template-columns: minmax(0, 1fr); }
+}

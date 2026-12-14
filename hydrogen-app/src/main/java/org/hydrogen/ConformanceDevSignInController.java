@@ -49,19 +49,34 @@ class ConformanceDevSignInController implements DevSignInOptionsProvider {
                     u.id,
                     u.email,
                     u.display_name,
-                    COALESCE(r.name, N'Staff (no role)') AS role_label,
+                    CASE
+                        WHEN r.name IS NOT NULL THEN r.name COLLATE DATABASE_DEFAULT
+                        WHEN EXISTS (SELECT 1 FROM dbo.guardians g WHERE g.user_id = u.id) THEN N'Parent Portal'
+                        WHEN EXISTS (
+                            SELECT 1 FROM dbo.students st
+                            WHERE st.status = N'active'
+                              AND TRY_CAST(JSON_VALUE(st.custom_fields_json, N'$.portalUserId') AS BIGINT) = u.id
+                        ) THEN N'Student Portal'
+                        ELSE N'Staff (no role)'
+                    END AS role_label,
                     s.name AS school_name,
-                    CASE r.role_key
-                        WHEN N'district_admin' THEN 1
-                        WHEN N'school_admin' THEN 2
-                        WHEN N'registrar' THEN 3
-                        WHEN N'attendance_clerk' THEN 4
-                        WHEN N'teacher' THEN 5
-                        WHEN N'counselor' THEN 6
-                        WHEN N'case_manager' THEN 7
-                        WHEN N'sped_director' THEN 8
-                        WHEN N'pupil_accountant' THEN 9
-                        WHEN NULL THEN 99
+                    CASE
+                        WHEN r.role_key = N'district_admin' THEN 1
+                        WHEN r.role_key = N'school_admin' THEN 2
+                        WHEN r.role_key = N'registrar' THEN 3
+                        WHEN r.role_key = N'attendance_clerk' THEN 4
+                        WHEN r.role_key = N'teacher' THEN 5
+                        WHEN r.role_key = N'counselor' THEN 6
+                        WHEN r.role_key = N'case_manager' THEN 7
+                        WHEN r.role_key = N'sped_director' THEN 8
+                        WHEN r.role_key = N'pupil_accountant' THEN 9
+                        WHEN r.role_key IS NULL AND EXISTS (SELECT 1 FROM dbo.guardians g WHERE g.user_id = u.id) THEN 10
+                        WHEN r.role_key IS NULL AND EXISTS (
+                            SELECT 1 FROM dbo.students st
+                            WHERE st.status = N'active'
+                              AND TRY_CAST(JSON_VALUE(st.custom_fields_json, N'$.portalUserId') AS BIGINT) = u.id
+                        ) THEN 11
+                        WHEN r.role_key IS NULL THEN 99
                         ELSE 50
                     END AS role_rank,
                     ROW_NUMBER() OVER (
@@ -88,7 +103,7 @@ class ConformanceDevSignInController implements DevSignInOptionsProvider {
                        ON s.id = ura.school_id
                 WHERE u.status = N'active'
             )
-            SELECT TOP 12
+            SELECT TOP 16
                 role_label,
                 display_name,
                 school_name,
@@ -167,6 +182,30 @@ class ConformanceDevSignInController implements DevSignInOptionsProvider {
                         AuthMethod.EMAIL_OTP,
                         false,
                         sessions.clock().instant()));
+        boolean hasStaffRole = JdbcClient.create(ds)
+                .sql("SELECT COUNT(*) FROM dbo.user_role_assignments WHERE user_id = ? AND active = 1 AND ended_at IS NULL")
+                .param(user.id())
+                .query(Integer.class)
+                .single() > 0;
+        if (!hasStaffRole && "/home".equals(landingPath)) {
+            boolean hasPortal = JdbcClient.create(ds)
+                    .sql("""
+                            SELECT CASE
+                                WHEN EXISTS (SELECT 1 FROM dbo.guardians g WHERE g.user_id = ?)
+                                  OR EXISTS (
+                                      SELECT 1 FROM dbo.students s
+                                      WHERE s.status = N'active'
+                                        AND TRY_CAST(JSON_VALUE(s.custom_fields_json, N'$.portalUserId') AS BIGINT) = ?
+                                  )
+                                THEN 1 ELSE 0 END
+                            """)
+                    .params(user.id(), user.id())
+                    .query(Integer.class)
+                    .single() == 1;
+            if (hasPortal) {
+                return "redirect:/portal";
+            }
+        }
         return "redirect:" + landingPath;
     }
 }
