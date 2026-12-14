@@ -1,6 +1,8 @@
-/* Hydrogen SIS Gradebook workstation styles: flat l24-ui design tokens (--ui-*), crisp borders,
-   tabular numerals, sticky roster/grade columns, dirty-cell cues, and 44px mobile tap targets.
-   Zero external URLs. */
+/* Hydrogen SIS Gradebook on the design pass's grammar: flat l24-ui tokens (--ui-*), crisp borders, tabular numerals.
+   The scores grid is a spreadsheet: a cell is a plain right-aligned number until it has focus, the student and the
+   period grade stay put while the assignments scroll, and a state (M, EX, L, I) is a code plus a flat tint, never
+   colour alone. gradebook_grid.js toggles the gb-cell--* and gb-grade-pill--* classes below; it is not changed here.
+   Flat throughout, 0 corners. Zero external URLs. */
 
 .gb-page {
   display: flex;
@@ -9,15 +11,21 @@
   min-width: 0;
 }
 
+.gb-facts {
+  margin: calc(-1 * var(--space-1)) 0 0;
+  font-size: var(--type-small);
+}
+
+/* The toolbar: grading period, then state chips; the actions of the scores form sit on the line below. */
 .gb-bar {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-end;
+  align-items: center;
   justify-content: space-between;
-  gap: var(--space-2);
-  padding: var(--space-2) var(--space-3);
-  border: 1px solid var(--ui-box-border);
-  background: var(--ui-page-alt);
+  gap: var(--space-2) var(--space-4);
+  padding: 0;
+  border: 0;
+  background: transparent;
 }
 
 .gb-bar__group {
@@ -27,74 +35,58 @@
   gap: var(--space-2);
 }
 
-.gb-tabs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1);
-  border-bottom: 1px solid var(--ui-line);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.gb-tab {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
-  min-height: var(--control-height);
-  padding: 0 var(--space-3);
-  border: 1px solid transparent;
-  border-bottom: 2px solid transparent;
-  color: var(--ui-quiet);
-  font-size: var(--type-body);
-  text-decoration: none;
-}
-
-.gb-tab:hover {
-  color: var(--ui-strong);
-  background: var(--accent-hover);
-}
-
-.gb-tab.is-active {
-  color: var(--ui-strong);
-  font-weight: var(--type-semibold);
-  border-bottom-color: var(--accent);
+.gb-bar__group label {
+  color: var(--ui-text);
+  font-size: var(--type-small);
 }
 
 .gb-chip {
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
-  padding: 0.125rem var(--space-2);
+  box-sizing: border-box;
+  height: 1.375rem;
+  padding: 0 var(--space-2);
   border: 1px solid var(--ui-box-border);
   background: var(--ui-box);
   color: var(--ui-text);
   font-size: var(--type-small);
   font-variant-numeric: tabular-nums;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.gb-chip .icon {
+  font-size: var(--type-small);
+  margin: 0;
 }
 
 .gb-chip--accent {
-  border-color: var(--accent);
+  border-color: var(--accent-surface);
   background: var(--accent-surface);
   color: var(--accent-text);
 }
 
 .gb-chip--ok {
-  border-color: var(--ui-green);
+  border-color: var(--ui-green-surface);
   background: var(--ui-green-surface);
   color: var(--ui-green-text);
 }
 
 .gb-chip--warn {
-  border-color: var(--ui-orange);
+  border-color: var(--ui-orange-surface);
   background: var(--ui-orange-surface);
   color: var(--ui-orange-text);
 }
 
 .gb-chip--danger {
-  border-color: var(--ui-red);
+  border-color: var(--ui-red-surface);
   background: var(--ui-red-surface);
   color: var(--ui-red-text);
+}
+
+.gb-chip[hidden] {
+  display: none;
 }
 
 .gb-toolbar {
@@ -103,7 +95,11 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2);
-  padding: var(--space-2) 0;
+  padding: 0 0 var(--space-2);
+}
+
+.gb-toolbar--box {
+  padding: 0 18px var(--space-2);
 }
 
 .gb-toolbar__actions {
@@ -112,6 +108,41 @@
   align-items: center;
   gap: var(--space-2);
 }
+
+/* New assignment: a standard button that opens its form as a flat box under the toolbar. */
+.gb-new {
+  margin: 0;
+}
+
+.gb-new__summary {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  box-sizing: border-box;
+  min-height: var(--control-height);
+  padding: 0 calc(3 * var(--space-1));
+  border: 1px solid var(--ui-control-border);
+  background: var(--ui-control-face);
+  color: var(--ui-strong);
+  font-size: var(--type-body);
+  list-style: none;
+  cursor: pointer;
+}
+
+.gb-new__summary::-webkit-details-marker {
+  display: none;
+}
+
+.gb-new__summary:hover {
+  border-color: var(--accent-light);
+  background: var(--accent-hover);
+}
+
+.gb-new > .gb-box {
+  margin-top: var(--space-2);
+}
+
+/* ---- the grid -------------------------------------------------------------------------------------------------- */
 
 .gb-grid-wrap {
   width: 100%;
@@ -130,7 +161,8 @@
 
 .gb-table th,
 .gb-table td {
-  padding: var(--space-1) var(--space-2);
+  box-sizing: border-box;
+  padding: 0 var(--space-2);
   border-right: 1px solid var(--ui-line);
   border-bottom: 1px solid var(--ui-line);
   vertical-align: middle;
@@ -139,41 +171,76 @@
   color: var(--ui-strong);
 }
 
+.gb-table tbody th,
+.gb-table tbody td {
+  height: 30px;
+  white-space: nowrap;
+}
+
 .gb-table thead th {
   position: sticky;
   top: 0;
   z-index: 2;
+  padding: var(--space-2);
+  border-bottom: 1px solid var(--ui-box-border);
   background: var(--ui-page-alt);
   color: var(--ui-strong);
+  font-size: var(--type-small);
   font-weight: var(--type-semibold);
+  vertical-align: bottom;
 }
 
 .gb-col-student {
   position: sticky;
   left: 0;
   z-index: 3;
-  min-width: 12rem;
-  max-width: 16rem;
+  width: 14rem;
+  min-width: 14rem;
+  max-width: 14rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .gb-table thead .gb-col-student {
   z-index: 4;
 }
 
+.gb-table tbody th.gb-col-student {
+  font-weight: var(--type-regular);
+}
+
 .gb-col-grade {
-  min-width: 7.5rem;
+  position: sticky;
+  left: 14rem;
+  z-index: 3;
+  width: 7rem;
+  min-width: 7rem;
+  border-right: 2px solid var(--ui-box-border);
+  text-align: right;
   white-space: nowrap;
 }
 
+.gb-table thead .gb-col-grade {
+  z-index: 4;
+  text-align: right;
+}
+
 .gb-col-item {
-  min-width: 8.5rem;
-  vertical-align: top;
+  min-width: 7rem;
 }
 
 .gb-item-head {
   display: flex;
   flex-direction: column;
-  gap: 0.125rem;
+  gap: 2px;
+}
+
+.gb-item-head__cat {
+  color: var(--ui-quiet);
+  font-size: var(--type-caps);
+  font-weight: var(--type-semibold);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
 }
 
 .gb-item-head__title {
@@ -184,107 +251,76 @@
 .gb-item-head__meta {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-1);
+  gap: 0 var(--space-1);
   color: var(--ui-quiet);
-  font-size: var(--type-small);
+  font-size: var(--type-caps);
   font-weight: var(--type-regular);
 }
 
-.gb-student-name {
-  font-weight: var(--type-semibold);
-  color: var(--ui-strong);
-}
-
-.gb-student-meta {
-  display: block;
+.gb-row-n {
+  display: inline-block;
+  width: 1.5rem;
   color: var(--ui-quiet);
   font-size: var(--type-small);
 }
 
-.gb-grade-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
-  padding: 0.125rem var(--space-2);
-  border: 1px solid var(--ui-box-border);
-  background: var(--ui-page-alt);
+.gb-student-name {
   color: var(--ui-strong);
-  font-size: var(--type-small);
   font-weight: var(--type-semibold);
+  text-decoration: none;
 }
 
-.gb-grade-pill--high {
-  border-color: var(--ui-green);
-  background: var(--ui-green-surface);
-  color: var(--ui-green-text);
+.gb-student-name:hover {
+  text-decoration: underline;
 }
 
-.gb-grade-pill--mid {
-  border-color: var(--ui-orange);
-  background: var(--ui-orange-surface);
-  color: var(--ui-orange-text);
+.gb-student-meta {
+  margin-left: var(--space-2);
+  color: var(--ui-quiet);
+  font-size: var(--type-caps);
+}
+
+/* Inside a table cell outside the grid (term marks) the meta line sits under the name. */
+.b3c-table-wide .gb-student-meta {
+  display: block;
+  margin: 0;
+}
+
+/* The period grade: letter and percent as plain figures; under 60 is red text, never a pill. */
+.gb-grade-pill {
+  display: inline-block;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ui-strong);
+  font-weight: var(--type-semibold);
+  font-variant-numeric: tabular-nums;
 }
 
 .gb-grade-pill--low {
-  border-color: var(--ui-red);
-  background: var(--ui-red-surface);
   color: var(--ui-red-text);
 }
 
 .gb-grade-pill--inc {
-  border-color: var(--ui-purple);
-  background: var(--ui-purple-surface);
   color: var(--ui-purple-text);
 }
 
+/* A cell: the number, right-aligned; the input has no border of its own until it has focus. */
 .gb-cell {
   position: relative;
-  padding: var(--space-1);
-}
-
-.gb-cell--dirty {
-  background: var(--ui-blue-surface);
-  box-shadow: inset 3px 0 0 var(--accent);
-}
-
-.gb-cell--invalid {
-  background: var(--ui-red-surface);
-  box-shadow: inset 3px 0 0 var(--ui-red);
-}
-
-.gb-cell--missing .gb-score-input {
-  border-color: var(--ui-red);
-  background: var(--ui-red-surface);
-  color: var(--ui-red-text);
-}
-
-.gb-cell--late .gb-score-input {
-  border-color: var(--ui-orange);
-  background: var(--ui-orange-surface);
-  color: var(--ui-orange-text);
-}
-
-.gb-cell--exempt .gb-score-input {
-  border-color: var(--ui-blue-grey);
-  background: var(--ui-blue-grey-surface);
-  color: var(--ui-blue-grey-text);
-}
-
-.gb-cell--incomplete .gb-score-input {
-  border-color: var(--ui-purple);
-  background: var(--ui-purple-surface);
-  color: var(--ui-purple-text);
+  padding: 0;
 }
 
 .gb-score-input {
   box-sizing: border-box;
+  display: block;
   width: 100%;
   min-width: 5.5rem;
-  height: var(--control-height);
+  height: 29px;
   padding: 0 var(--space-2);
-  border: 1px solid var(--ui-control-border);
+  border: 0;
   border-radius: 0;
-  background: var(--ui-box);
+  background: transparent;
   color: var(--ui-strong);
   font-family: inherit;
   font-size: var(--type-body);
@@ -292,37 +328,152 @@
   text-align: right;
 }
 
+/* A crisp blue ring on the cell with focus, and a tint on that student's sticky cells. */
 .gb-score-input:focus {
-  border-color: var(--field-focus);
-  outline: 2px solid var(--field-focus);
+  background: var(--ui-box);
+  outline: 2px solid var(--accent);
   outline-offset: -2px;
 }
 
 .gb-score-input:disabled {
-  border-color: var(--control-disabled-border);
-  background: var(--control-disabled-face);
-  color: var(--ui-quiet);
+  background: transparent;
+  color: var(--ui-strong);
+  -webkit-text-fill-color: currentColor;
+  opacity: 1;
 }
+
+.gb-table tbody tr:focus-within th.gb-col-student,
+.gb-table tbody tr:focus-within td.gb-col-grade {
+  background: var(--accent-surface);
+}
+
+/* A state is a code at the left of the cell plus a flat tint, so colour is never the only signal. */
+.gb-cell--missing::before,
+.gb-cell--late::before,
+.gb-cell--exempt::before,
+.gb-cell--incomplete::before {
+  position: absolute;
+  top: 50%;
+  left: var(--space-2);
+  transform: translateY(-50%);
+  font-size: var(--type-caps);
+  font-weight: var(--type-semibold);
+  letter-spacing: 0.04em;
+  pointer-events: none;
+}
+
+.gb-cell--missing::before { content: "M"; }
+.gb-cell--late::before { content: "L"; }
+.gb-cell--exempt::before { content: "EX"; }
+.gb-cell--incomplete::before { content: "I"; }
+
+.gb-table td.gb-cell--missing {
+  background: var(--ui-red-surface);
+  color: var(--ui-red-text);
+}
+
+.gb-table td.gb-cell--late {
+  background: var(--ui-orange-surface);
+  color: var(--ui-orange-text);
+}
+
+.gb-table td.gb-cell--exempt {
+  background: var(--ui-blue-grey-surface);
+  color: var(--ui-blue-grey-text);
+}
+
+.gb-table td.gb-cell--incomplete {
+  background: var(--ui-purple-surface);
+  color: var(--ui-purple-text);
+}
+
+.gb-cell--missing .gb-score-input { color: var(--ui-red-text); }
+.gb-cell--exempt .gb-score-input { color: var(--ui-blue-grey-text); }
+.gb-cell--incomplete .gb-score-input { color: var(--ui-purple-text); }
+.gb-cell--late .gb-score-input { color: var(--ui-strong); }
+
+/* Changed and not saved: a 2px orange rule under the cell. An invalid entry gets a red rule. */
+.gb-table td.gb-cell--dirty {
+  border-bottom: 2px solid var(--ui-orange);
+}
+
+.gb-table td.gb-cell--invalid {
+  background: var(--ui-red-surface);
+  border-bottom: 2px solid var(--ui-red);
+}
+
+/* ---- under the grid: the key and the keyboard help -------------------------------------------------------------- */
 
 .gb-key {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-2);
+  gap: var(--space-1) var(--space-4);
   align-items: center;
+  padding: var(--space-2) 0 0;
   color: var(--ui-quiet);
   font-size: var(--type-small);
 }
 
+.gb-key__item {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.gb-key__item i {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.5rem;
+  height: 1.125rem;
+  font-size: var(--type-caps);
+  font-style: normal;
+  font-weight: var(--type-semibold);
+}
+
+.gb-key__item--m i { background: var(--ui-red-surface); color: var(--ui-red-text); }
+.gb-key__item--ex i { background: var(--ui-blue-grey-surface); color: var(--ui-blue-grey-text); }
+.gb-key__item--l i { background: var(--ui-orange-surface); color: var(--ui-orange-text); }
+.gb-key__item--i i { background: var(--ui-purple-surface); color: var(--ui-purple-text); }
+.gb-key__item--d i { border: 1px solid var(--ui-line); border-bottom: 2px solid var(--ui-orange); background: var(--ui-box); }
+
+.gb-key__help {
+  margin-left: auto;
+}
+
+.gb-key kbd {
+  padding: 0 var(--space-1);
+  border: 1px solid var(--ui-box-border);
+  background: var(--ui-box);
+  color: var(--ui-text);
+  font-family: inherit;
+  font-size: var(--type-caps);
+}
+
+/* ---- boxes and forms on the categories and term marks pages ---------------------------------------------------- */
+
 .gb-box {
-  padding: var(--space-3);
+  padding: 14px 18px 16px;
   border: 1px solid var(--ui-box-border);
   background: var(--ui-box);
 }
 
+.gb-box--flush {
+  padding: 14px 0 0;
+}
+
+.gb-box--flush > .b3c-box__head {
+  padding: 0 18px;
+}
+
+.gb-box--flush > .gb-inline-form {
+  padding: 0 18px var(--space-3);
+}
+
 .gb-box__title {
   margin: 0 0 var(--space-2);
-  font-size: var(--type-subheading);
-  font-weight: var(--type-semibold);
+  font-size: var(--type-heading);
+  font-weight: var(--type-light);
   color: var(--ui-strong);
 }
 
@@ -352,18 +503,46 @@
   color: var(--ui-quiet);
 }
 
+/* ---- phones: every target 44px, the sticky columns give way ---------------------------------------------------- */
+
 @media (max-width: 599px) {
-  .gb-tab,
   .gb-score-input,
   .gb-check,
+  .gb-new__summary,
   .gb-page .sx-button,
   .gb-page select {
     min-height: 44px;
     min-width: 44px;
   }
 
+  .gb-table tbody th,
+  .gb-table tbody td {
+    height: 44px;
+  }
+
+  .gb-score-input {
+    height: 43px;
+  }
+
   .gb-col-student {
     position: static;
+    width: auto;
     min-width: 9rem;
+    max-width: none;
+  }
+
+  .gb-col-grade {
+    position: static;
+    min-width: 6rem;
+  }
+
+  .gb-key__help {
+    margin-left: 0;
+  }
+
+  .gb-page a.sx-link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
   }
 }

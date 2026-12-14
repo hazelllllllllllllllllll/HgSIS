@@ -1,0 +1,520 @@
+/* Special education on the design pass's grammar: the three tiers of a plan. Loads after /css/b3c.css and uses only its
+   tokens. Each tier says who sees it, in words, above its content; position, the labelled kicker and the "Seen by"
+   sentence carry the boundary, and colour is the third signal, never the first. Tier 1 is teal and shared outward,
+   Tier 2 is deep purple and stays with the home school's team, Tier 3 is a dark head over a grey body and its content
+   is never in the page until it is opened. Corners are 0; flat throughout. No external URLs. */
+
+.tier-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.tier-planbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  margin: 0;
+  color: var(--ui-text);
+  font-size: var(--type-body);
+}
+
+.tier-planbar strong {
+  color: var(--ui-strong);
+  font-weight: var(--type-semibold);
+}
+
+.tier-planbar__spacer {
+  flex: 1 1 auto;
+}
+
+.tier-plans {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: 0;
+}
+
+.tier-plans a {
+  display: inline-flex;
+  align-items: center;
+  box-sizing: border-box;
+  min-height: var(--control-height);
+  padding: 0 calc(3 * var(--space-1));
+  border: 1px solid var(--ui-control-border);
+  background: var(--ui-control-face);
+  color: var(--ui-strong);
+  font-size: var(--type-body);
+  text-decoration: none;
+}
+
+.tier-plans a:hover {
+  border-color: var(--accent-light);
+  background: var(--accent-hover);
+}
+
+.tier-plans a[aria-current="page"] {
+  border-color: var(--ui-deep-purple);
+  border-bottom: 3px solid var(--ui-deep-purple);
+  font-weight: var(--type-semibold);
+}
+
+/* ---- the ruler: one split, in words, above the tiers ------------------------------------------------------------ */
+
+.tier-reach {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0 var(--space-3);
+  margin: 0;
+}
+
+.tier-reach > div {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 0 0 var(--space-1);
+  border-bottom: 2px solid;
+  font-size: var(--type-small);
+  font-weight: var(--type-semibold);
+}
+
+.tier-reach .icon {
+  font-size: var(--type-body);
+}
+
+.tier-reach__out {
+  grid-column: 1;
+  border-color: var(--ui-teal);
+  color: var(--ui-teal-text);
+}
+
+.tier-reach__in {
+  grid-column: 2 / -1;
+  border-color: var(--ui-strong);
+  color: var(--ui-strong);
+}
+
+/* ---- a tier ---------------------------------------------------------------------------------------------------- */
+
+.tier-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-3);
+  align-items: stretch;
+  min-width: 0;
+}
+
+.tier-grid--solo {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.tier-grid--two {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.tier {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border: 1px solid var(--ui-box-border);
+  background: var(--ui-box);
+}
+
+.tier__head {
+  padding: var(--space-3) 18px var(--space-2);
+  border-bottom: 1px solid var(--ui-line);
+}
+
+.tier__kicker {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-1);
+  font-size: var(--type-caps);
+  font-weight: var(--type-semibold);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.tier__kicker .icon {
+  font-size: var(--type-body);
+}
+
+.tier__title {
+  margin: 0;
+  color: var(--ui-strong);
+  font-size: var(--type-hub);
+  font-weight: var(--type-light);
+  line-height: 1.2;
+}
+
+.tier__who {
+  margin: var(--space-2) 0 0;
+  color: var(--ui-text);
+  font-size: var(--type-small);
+  line-height: 1.45;
+}
+
+.tier__who b {
+  color: var(--ui-strong);
+  font-weight: var(--type-semibold);
+}
+
+.tier__body {
+  flex: 1 1 auto;
+  padding: var(--space-3) 18px;
+}
+
+.tier__foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-2) 18px;
+  border-top: 1px solid var(--ui-line);
+  color: var(--ui-quiet);
+  font-size: var(--type-small);
+}
+
+.tier__foot a {
+  display: inline-flex;
+  align-items: center;
+  color: var(--accent-link);
+  text-decoration: none;
+}
+
+.tier__foot a:hover {
+  text-decoration: underline;
+}
+
+.tier--1 {
+  border-top: 4px solid var(--ui-teal);
+}
+
+.tier--1 .tier__kicker {
+  color: var(--ui-teal-text);
+}
+
+.tier--2 {
+  border-top: 4px solid var(--ui-deep-purple);
+}
+
+.tier--2 .tier__kicker {
+  color: var(--ui-deep-purple-text);
+}
+
+.tier--3 {
+  border-color: var(--ui-strong);
+}
+
+.tier--3 .tier__head {
+  border-bottom: 0;
+  background: var(--ui-bar);
+}
+
+.tier--3 .tier__kicker,
+.tier--3 .tier__title,
+.tier--3 .tier__who,
+.tier--3 .tier__who b {
+  color: var(--ui-on-color);
+}
+
+.tier--3 .tier__body,
+.tier--3 .tier__foot {
+  background: var(--ui-page-alt);
+}
+
+/* ---- tier contents ---------------------------------------------------------------------------------------------- */
+
+.tier-label {
+  margin: 0 0 var(--space-1);
+  color: var(--ui-quiet);
+  font-size: var(--type-caps);
+  font-weight: var(--type-semibold);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.tier-acc {
+  margin: 0 0 var(--space-3);
+  padding: 0;
+  list-style: none;
+}
+
+.tier-acc:last-child {
+  margin-bottom: 0;
+}
+
+.tier-acc li {
+  display: flex;
+  gap: var(--space-2);
+  padding: 5px 0;
+  border-bottom: 1px solid var(--ui-line);
+  color: var(--ui-strong);
+  font-size: var(--type-body);
+  line-height: 1.4;
+}
+
+.tier-acc li:last-child {
+  border-bottom: 0;
+}
+
+.tier-acc .icon {
+  flex: none;
+  margin-top: 2px;
+  color: var(--ui-teal-text);
+  font-size: var(--type-small);
+}
+
+.tier-acc form {
+  margin: 0 0 0 auto;
+}
+
+.tier-empty {
+  margin: 0;
+  color: var(--ui-quiet);
+  font-size: var(--type-body);
+}
+
+.tier-note {
+  margin: 0;
+  color: var(--ui-text);
+  font-size: var(--type-small);
+}
+
+.tier-kv {
+  display: grid;
+  grid-template-columns: 7rem minmax(0, 1fr);
+  gap: 6px var(--space-3);
+  margin: 0 0 var(--space-3);
+  font-size: var(--type-body);
+}
+
+.tier-kv dt {
+  color: var(--ui-quiet);
+}
+
+.tier-kv dd {
+  margin: 0;
+  color: var(--ui-strong);
+  font-variant-numeric: tabular-nums;
+}
+
+.tier-goal {
+  padding: 6px 0;
+  border-bottom: 1px solid var(--ui-line);
+  font-size: var(--type-body);
+}
+
+.tier-goal:last-child {
+  border-bottom: 0;
+}
+
+.tier-goal__top {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-2);
+  color: var(--ui-strong);
+}
+
+.tier-goal__top span:last-child {
+  color: var(--ui-quiet);
+  font-size: var(--type-small);
+  white-space: nowrap;
+}
+
+.tier-goal__meta {
+  margin: 2px 0 0;
+  color: var(--ui-quiet);
+  font-size: var(--type-small);
+}
+
+.tier-svc {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tier-svc li {
+  padding: 5px 0;
+  border-bottom: 1px solid var(--ui-line);
+  color: var(--ui-strong);
+  font-size: var(--type-body);
+}
+
+.tier-svc li:last-child {
+  border-bottom: 0;
+}
+
+.tier-svc small {
+  display: block;
+  color: var(--ui-quiet);
+  font-size: var(--type-small);
+}
+
+/* Tier 3: a sealed document is a drawing of grey bars, never blurred text. */
+.tier-sealed {
+  margin: 0 0 var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--ui-box-border);
+  background: var(--ui-box);
+}
+
+.tier-sealed__top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.tier-sealed strong {
+  display: block;
+  color: var(--ui-strong);
+  font-size: var(--type-body);
+  font-weight: var(--type-semibold);
+}
+
+.tier-sealed small {
+  color: var(--ui-quiet);
+  font-size: var(--type-small);
+}
+
+.tier-sealed__lines {
+  margin-top: var(--space-2);
+}
+
+.tier-sealed__lines i {
+  display: block;
+  height: 8px;
+  margin-top: 5px;
+  background: var(--ui-line);
+}
+
+.tier-sealed__lines i:nth-child(2) {
+  width: 86%;
+}
+
+.tier-sealed__lines i:nth-child(3) {
+  width: 62%;
+}
+
+/* A small standard button (24px), the Open on a sealed document. */
+.tier-open {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  box-sizing: border-box;
+  height: 1.5rem;
+  padding: 0 var(--space-2);
+  border: 1px solid var(--ui-control-border);
+  background: var(--ui-control-face);
+  color: var(--ui-strong);
+  font-size: var(--type-small);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.tier-open:hover {
+  border-color: var(--accent-light);
+  background: var(--accent-hover);
+}
+
+.tier-open .icon {
+  font-size: var(--type-small);
+}
+
+/* ---- the manage forms under the tiers --------------------------------------------------------------------------- */
+
+.tier-manage {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(22rem, 100%), 1fr));
+  gap: var(--space-3);
+  align-items: start;
+}
+
+.tier-manage .sx-form-block {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  box-sizing: border-box;
+  margin: 0;
+  padding: 14px 18px 16px;
+  border: 1px solid var(--ui-box-border);
+  background: var(--ui-box);
+}
+
+.tier-manage .sx-form-block h3 {
+  margin: 0 0 var(--space-1);
+  color: var(--ui-strong);
+  font-size: var(--type-heading);
+  font-weight: var(--type-light);
+}
+
+.tier-manage .sx-form-block label {
+  color: var(--ui-text);
+  font-size: var(--type-small);
+}
+
+.tier-manage .sx-form-block :is(input:not([type="checkbox"]), select, textarea) {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: var(--control-height);
+  padding: 0 var(--space-2);
+  border: 1px solid var(--ui-control-border);
+  border-radius: 0;
+  background: var(--ui-box);
+  color: var(--ui-strong);
+  font: inherit;
+  font-size: var(--type-body);
+}
+
+.tier-manage .sx-form-block textarea {
+  padding: var(--space-2);
+}
+
+.tier-manage .sx-form-block button[type="submit"] {
+  align-self: flex-start;
+  margin-top: var(--space-2);
+}
+
+/* ---- narrow: one column, the ruler stacks ----------------------------------------------------------------------- */
+
+@media (max-width: 62rem) {
+  .tier-grid,
+  .tier-grid--two {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .tier-reach {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-2) 0;
+  }
+
+  .tier-reach__out,
+  .tier-reach__in {
+    grid-column: 1;
+  }
+}
+
+@media (max-width: 599px) {
+  .tier-open,
+  .tier__foot a,
+  .tier-plans a,
+  .tier-manage .sx-form-block button[type="submit"],
+  .tier-acc button {
+    min-height: 44px;
+    min-width: 44px;
+  }
+
+  .tier-kv {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+
+  .tier-kv dd {
+    margin-bottom: var(--space-2);
+  }
+}

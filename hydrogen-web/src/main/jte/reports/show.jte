@@ -17,144 +17,142 @@
 @param String error
 @param String notice
 !{var report = executed.report();}
+<%-- One block report: each block in its own flat box (a metric as one large number, a table full width), then the
+     count-only schedules. Block cells keep data-pii-blur. --%>
 @template.layout.b3c_shell(
     pageTitle = report.title(),
+    heading = report.title(),
     districtName = districtName,
     schoolName = "Data workspace",
     privacyBlurred = privacyBlurred,
     currentPath = currentPath,
     activeModule = "Data",
     stepper = @`<span class="b3c-list-meta"><b>${executed.executedBlocks().size()}</b> blocks</span>`,
-    tree = @`
-        <ul class="b3c-tree-list">
-            <li><a class="b3c-tree-item" href="/reports">All block reports</a></li>
-            <li><span class="b3c-tree-item is-active" aria-current="page">${report.title()}</span></li>
-            <li><a class="b3c-tree-item" href="/ai">Ask AI</a></li>
-        </ul>
+    headerActions = @`<a class="app-button app-button--standard" href="/reports">All reports</a>`,
+    pivots = @`
+        @template.layout.pivot(label = "Report", href = "/reports/" + report.id(), current = true)
+        @if (maySchedule || !schedules.isEmpty())
+            @template.layout.pivot(label = "Scheduled emails", href = "#schedules")
+        @endif
     `,
     main = @`
-        <h1 class="b3c-name">${report.title()}</h1>
-        @if (report.description() != null)
-            <p class="b3c-note">${report.description()}</p>
-        @endif
-        @if (error != null)
-            <p class="b3c-flag b3c-flag-warn" role="alert">${error}</p>
-        @endif
-        @if (notice != null)
-            <p class="b3c-flag" role="status">${notice}</p>
-        @endif
-
-        @for (ExecutedReportBlock item : executed.executedBlocks())
-            !{var block = item.block();}
-            <div class="b3c-sec-head" data-block-id="${block.id()}" data-block-kind="${block.kind().jsonValue()}">
-                <span>@template.layout.icon(name = "insights")${block.title()}</span>
-                <span class="b3c-sec-meta">${block.kind().jsonValue()} · ${item.rows().size()}${item.truncated() ? "+" : ""} rows</span>
-            </div>
-            @if (block.kind() == ReportBlock.Kind.METRIC && item.rows().size() == 1 && item.columns().size() == 1)
-                !{var val = item.rows().getFirst().get(item.columns().getFirst());}
-                <p class="b3c-metric"><strong class="b3c-num" data-pii-blur>${val == null ? "Not on file" : val.toString()}</strong></p>
-            @elseif (item.rows().isEmpty())
-                <p class="b3c-note">No rows in your reach matched this block.</p>
-            @else
-                @if (item.truncated())
-                    <p class="b3c-note" role="status">Showing the first ${item.rows().size()} rows; narrow the block's query to see the rest.</p>
-                @endif
-                <table class="b3c-table">
-                    <caption class="b3c-sr-only">${block.title()}</caption>
-                    <thead>
-                        <tr>
-                            @for (String col : item.columns())
-                                <th scope="col">${col}</th>
-                            @endfor
-                        </tr>
-                    </thead>
-                    <tbody>
-                        @for (Map<String, Object> row : item.rows())
-                            <tr>
-                                @for (String col : item.columns())
-                                    !{var cell = row.get(col);}
-                                    <td data-pii-blur>${cell == null ? "Not on file" : cell.toString()}</td>
-                                @endfor
-                            </tr>
-                        @endfor
-                    </tbody>
-                </table>
+        <link rel="stylesheet" href="/css/students.css">
+        <link rel="stylesheet" href="/css/ai.css">
+        <div class="ai-page">
+            @if (report.description() != null)
+                <p class="b3c-note">${report.description()}</p>
             @endif
-        @endfor
+            @if (error != null)
+                <p class="sx-problems" role="alert">${error}</p>
+            @endif
+            @if (notice != null)
+                <p class="sx-notice" role="status">${notice}</p>
+            @endif
 
-        <div class="b3c-sec-head" id="schedules">
-            <span>@template.layout.icon(name = "mail")Count-only scheduled emails</span>
-            <span class="b3c-sec-meta">PII columns are structurally rejected; groups under 10 are suppressed</span>
-        </div>
-        @if (schedules.isEmpty())
-            <p class="b3c-note">No recurring count-only email schedules exist for this report.</p>
-        @else
-            <table class="b3c-table">
-                <caption class="b3c-sr-only">Active schedules for ${report.title()}</caption>
-                <thead>
-                    <tr>
-                        <th scope="col">Cron schedule</th>
-                        <th scope="col">Recipient roles</th>
-                        <th scope="col">Posture</th>
-                        @if (maySchedule)
-                            <th scope="col">Turn off</th>
+            @for (ExecutedReportBlock item : executed.executedBlocks())
+                !{var block = item.block();}
+                <section class="b3c-box b3c-box--flush" aria-labelledby="block-title-${block.id()}" data-block-id="${block.id()}" data-block-kind="${block.kind().jsonValue()}">
+                    <div class="b3c-box__head"><h2 class="b3c-box__title" id="block-title-${block.id()}">${block.title()}</h2><span class="b3c-box__meta">${block.kind().jsonValue()} · ${item.rows().size()}${item.truncated() ? "+" : ""} rows</span></div>
+                    @if (block.kind() == ReportBlock.Kind.METRIC && item.rows().size() == 1 && item.columns().size() == 1)
+                        !{var val = item.rows().getFirst().get(item.columns().getFirst());}
+                        <p class="ai-metric"><strong class="b3c-num" data-pii-blur>${val == null ? "Not on file" : val.toString()}</strong></p>
+                    @elseif (item.rows().isEmpty())
+                        <p class="b3c-box__empty">No rows in your reach matched this block.</p>
+                    @else
+                        @if (item.truncated())
+                            <p class="b3c-box__empty" role="status">Showing the first ${item.rows().size()} rows; narrow the block's query to see the rest.</p>
                         @endif
-                    </tr>
-                </thead>
-                <tbody>
-                    @for (ReportSchedule sched : schedules)
-                        <tr>
-                            <td><code>${sched.cronExpr()}</code></td>
-                            <td>${String.join(", ", sched.recipientRoles())}</td>
-                            <td>Count-only verified</td>
-                            @if (maySchedule)
-                                <td>
-                                    <form method="post" action="/reports/${report.id()}/schedules/${sched.id()}/deactivate">
-                                        @template.layout.csrf()
-                                        <button type="submit">Turn off</button>
-                                    </form>
-                                </td>
-                            @endif
-                        </tr>
-                    @endfor
-                </tbody>
-            </table>
-        @endif
+                        <div class="b3c-box__scroll">
+                            <table class="b3c-table-wide">
+                                <caption class="b3c-sr-only">${block.title()}</caption>
+                                <thead>
+                                    <tr>
+                                        @for (String col : item.columns())
+                                            <th scope="col">${col}</th>
+                                        @endfor
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @for (Map<String, Object> row : item.rows())
+                                        <tr>
+                                            @for (String col : item.columns())
+                                                !{var cell = row.get(col);}
+                                                <td data-pii-blur>${cell == null ? "Not on file" : cell.toString()}</td>
+                                            @endfor
+                                        </tr>
+                                    @endfor
+                                </tbody>
+                            </table>
+                        </div>
+                    @endif
+                </section>
+            @endfor
 
-        @if (maySchedule)
-            <form method="post" action="/reports/${report.id()}/schedules">
-                @template.layout.csrf()
-                <table class="b3c-table">
-                    <tbody>
-                        <tr>
-                            <th scope="row"><label for="sched-cron">Cron schedule (UTC)</label></th>
-                            <td><input id="sched-cron" name="cronExpr" type="text" maxlength="100" required value="${scheduleForm.cronExpr()}"></td>
-                        </tr>
-                        <tr>
-                            <th scope="row">Recipient roles</th>
-                            <td>
+            <section class="b3c-box b3c-box--flush" id="schedules" aria-labelledby="schedules-title">
+                <div class="b3c-box__head"><h2 class="b3c-box__title" id="schedules-title">Count-only scheduled emails</h2><span class="b3c-box__meta">PII columns are structurally rejected; groups under 10 are suppressed</span></div>
+                @if (schedules.isEmpty())
+                    <p class="b3c-box__empty">No recurring count-only email schedules exist for this report.</p>
+                @else
+                    <div class="b3c-box__scroll">
+                        <table class="b3c-table-wide">
+                            <caption class="b3c-sr-only">Active schedules for ${report.title()}</caption>
+                            <thead>
+                                <tr>
+                                    <th scope="col">Cron schedule</th>
+                                    <th scope="col">Recipient roles</th>
+                                    <th scope="col">Posture</th>
+                                    @if (maySchedule)
+                                        <th scope="col"><span class="b3c-sr-only">Turn off</span></th>
+                                    @endif
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @for (ReportSchedule sched : schedules)
+                                    <tr>
+                                        <td><code>${sched.cronExpr()}</code></td>
+                                        <td>${String.join(", ", sched.recipientRoles())}</td>
+                                        <td><span class="b3c-chip b3c-chip--ok">@template.layout.icon(name = "check")Count-only verified</span></td>
+                                        @if (maySchedule)
+                                            <td class="b3c-table-wide__actions">
+                                                <form method="post" action="/reports/${report.id()}/schedules/${sched.id()}/deactivate">
+                                                    @template.layout.csrf()
+                                                    <button type="submit" class="app-button app-button--standard">Turn off</button>
+                                                </form>
+                                            </td>
+                                        @endif
+                                    </tr>
+                                @endfor
+                            </tbody>
+                        </table>
+                    </div>
+                @endif
+            </section>
+
+            @if (maySchedule)
+                <section class="b3c-box" aria-labelledby="new-schedule-title">
+                    <div class="b3c-box__head"><h2 class="b3c-box__title" id="new-schedule-title">Schedule a count-only email</h2><span class="b3c-box__meta">Scheduled emails reject queries selecting student names, numbers, email addresses, birth dates or non-aggregate rows</span></div>
+                    <form method="post" action="/reports/${report.id()}/schedules">
+                        @template.layout.csrf()
+                        <div class="ai-config">
+                            <label for="sched-cron">Cron schedule (UTC)</label>
+                            <div><input id="sched-cron" name="cronExpr" type="text" maxlength="100" required value="${scheduleForm.cronExpr()}"></div>
+                            <span class="ai-config__l">Recipient roles</span>
+                            <div class="ai-checks">
                                 @for (RoleSummary r : availableRoles)
-                                    <label>
+                                    <label class="ai-check">
                                         <input type="checkbox"
                                                name="recipientRoles"
                                                value="${r.role().key()}"
                                                checked="${scheduleForm.recipientRoles().contains(r.role().key())}">
                                         ${r.role().name()}
-                                    </label><br>
+                                    </label>
                                 @endfor
-                            </td>
-                        </tr>
-                    </tbody>
-                </table>
-                <button type="submit" class="b3c-primary">Schedule count-only email</button>
-            </form>
-        @endif
-    `,
-    rail = @`
-        <a class="b3c-primary" href="/reports">All reports</a>
-        <h2 class="b3c-act-head">Zero-PII delivery</h2>
-        <p class="b3c-note">
-            Scheduled emails reject queries selecting student names, student numbers, email addresses, birth dates, or non-aggregate rows.
-        </p>
+                            </div>
+                        </div>
+                        <p><button type="submit" class="app-button app-button--main">Schedule count-only email</button></p>
+                    </form>
+                </section>
+            @endif
+        </div>
     `
 )

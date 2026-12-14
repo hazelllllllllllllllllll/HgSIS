@@ -13,6 +13,8 @@
 @param OutreachWeb web
 @param boolean canCompose
 @param String notice
+<%-- One broadcast: the figures, the message, and the per-recipient audit. Names, students and destinations keep
+     data-pii-blur. --%>
 @template.layout.b3c_shell(
     pageTitle = broadcast.title(),
     heading = broadcast.title(),
@@ -22,117 +24,87 @@
     currentPath = currentPath,
     activeModule = "Outreach",
     stepper = @`<span class="b3c-list-meta"><b class="b3c-num">${deliveries.size()}</b> recipients · Status: <b>${broadcast.status()}</b></span>`,
-    tree = @`
-        <ul class="b3c-tree-list">
-            <li><a class="b3c-tree-item" href="/outreach">Broadcast Console</a></li>
-            <li><a class="b3c-tree-item" href="/outreach/new">Compose Broadcast</a></li>
-            <li><a class="b3c-tree-item is-active" href="${currentPath}" aria-current="page">Broadcast #${broadcast.id()}</a></li>
-        </ul>
+    headerActions = @`
+        <a class="app-button app-button--standard" href="/outreach">All broadcasts</a>
+        @if(canCompose)
+            <a class="app-button app-button--main" href="/outreach/new">@template.layout.icon(name = "add")New broadcast</a>
+        @endif
+    `,
+    pivots = @`
+        @template.layout.pivot(label = "Summary", href = "#broadcast-summary", current = true)
+        @template.layout.pivot(label = "Message", href = "#message-content")
+        @template.layout.pivot(label = "Recipient audit", href = "#recipient-audit")
     `,
     main = @`
         <link rel="stylesheet" href="/css/students.css">
-        <div class="sx-page">
+        <link rel="stylesheet" href="/css/outreach.css">
+        <div class="outreach-page">
             @if(notice != null)
                 <p class="sx-notice" role="status">${notice}</p>
             @endif
 
-            <div class="b3c-sec-head">
-                <span>@template.layout.icon(name = "campaign")Broadcast Summary</span>
-                <span class="b3c-sec-meta">${broadcast.priority().label()} · ${broadcast.audienceSummary()}</span>
-            </div>
+            <section id="broadcast-summary" aria-labelledby="summary-title">
+                <div class="b3c-box__head"><h2 class="b3c-box__title" id="summary-title">Broadcast summary</h2><span class="b3c-box__meta">${broadcast.priority().label()} · ${broadcast.audienceSummary()}</span></div>
+                <dl class="outreach-kpis">
+                    <div><dt>Queued</dt><dd>${broadcast.queuedCount()}</dd></div>
+                    <div><dt>Sent</dt><dd>${broadcast.sentCount()}</dd></div>
+                    <div><dt>Suppressed (Opt-Out)</dt><dd>${broadcast.suppressedOptOutCount()}</dd></div>
+                    <div><dt>Suppressed (Carrier SMS STOP)</dt><dd>${broadcast.suppressedCarrierStopCount()}</dd></div>
+                    <div><dt>Suppressed (Quiet Hours)</dt><dd>${broadcast.suppressedQuietHoursCount()}</dd></div>
+                    <div class="${broadcast.failedCount() > 0 ? "is-bad" : ""}"><dt>Failed</dt><dd>${broadcast.failedCount()}</dd></div>
+                </dl>
+                <p class="outreach-hint">
+                    <span class="b3c-chip b3c-chip--status">${broadcast.status()}</span>
+                    ${broadcast.channels().stream().map(OutreachChannel::label).collect(Collectors.joining(", "))}
+                    · Created ${web.formatInstant(broadcast.createdAt())}
+                </p>
+            </section>
 
-            <div class="sx-table-wrap">
-                <table class="b3c-table">
-                    <caption class="b3c-sr-only">Broadcast metadata and delivery counts</caption>
-                    <thead>
-                        <tr>
-                            <th scope="col">Category</th>
-                            <th scope="col">Channels</th>
-                            <th scope="col">Status</th>
-                            <th scope="col">Queued</th>
-                            <th scope="col">Sent</th>
-                            <th scope="col">Suppressed (Opt-Out)</th>
-                            <th scope="col">Suppressed (Carrier SMS STOP)</th>
-                            <th scope="col">Suppressed (Quiet Hours)</th>
-                            <th scope="col">Failed</th>
-                            <th scope="col">Created</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        <tr>
-                            <td>${broadcast.priority().label()}</td>
-                            <td>${broadcast.channels().stream().map(OutreachChannel::label).collect(Collectors.joining(", "))}</td>
-                            <td>${broadcast.status()}</td>
-                            <td class="b3c-num">${broadcast.queuedCount()}</td>
-                            <td class="b3c-num">${broadcast.sentCount()}</td>
-                            <td class="b3c-num">${broadcast.suppressedOptOutCount()}</td>
-                            <td class="b3c-num">${broadcast.suppressedCarrierStopCount()}</td>
-                            <td class="b3c-num">${broadcast.suppressedQuietHoursCount()}</td>
-                            <td class="b3c-num">${broadcast.failedCount()}</td>
-                            <td class="b3c-num">${web.formatInstant(broadcast.createdAt())}</td>
-                        </tr>
-                    </tbody>
-                </table>
-            </div>
+            <section class="b3c-box" id="message-content" aria-labelledby="message-title">
+                <div class="b3c-box__head"><h2 class="b3c-box__title" id="message-title">Message content</h2><span class="b3c-box__meta">Created by ${broadcast.createdByName() == null ? "System" : broadcast.createdByName()}</span></div>
+                <p class="outreach-body">${broadcast.bodyText()}</p>
+            </section>
 
-            <div class="b3c-sec-head">
-                <span>@template.layout.icon(name = "mail")Message Content</span>
-                <span class="b3c-sec-meta">Created by ${broadcast.createdByName() == null ? "System" : broadcast.createdByName()}</span>
-            </div>
-            <p>${broadcast.bodyText()}</p>
-
-            <div class="b3c-sec-head" id="recipient-audit">
-                <span>@template.layout.icon(name = "fact_check")Per-Recipient Delivery &amp; Suppression Audit</span>
-                <span class="b3c-sec-meta">${deliveries.size()} rows</span>
-            </div>
-
-            @if(deliveries.isEmpty())
-                <p class="b3c-note">No eligible contact destinations matched this broadcast.</p>
-            @else
-                <div class="sx-table-wrap">
-                    <table class="b3c-table">
-                        <caption class="b3c-sr-only">Per-recipient outreach delivery and suppression audit</caption>
-                        <thead>
-                            <tr>
-                                <th scope="col">Guardian</th>
-                                <th scope="col">Student</th>
-                                <th scope="col">Channel</th>
-                                <th scope="col">Destination</th>
-                                <th scope="col">Delivery / Suppression Status</th>
-                                <th scope="col">Compliance / Error Code</th>
-                                <th scope="col">Attempts</th>
-                                <th scope="col">Provider Ref</th>
-                                <th scope="col">Sent At</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            @for (var d : deliveries)
+            <section class="b3c-box b3c-box--flush" id="recipient-audit" aria-labelledby="audit-title">
+                <div class="b3c-box__head"><h2 class="b3c-box__title" id="audit-title">Per-recipient delivery &amp; suppression audit</h2><span class="b3c-box__meta">${deliveries.size()} rows</span></div>
+                @if(deliveries.isEmpty())
+                    <p class="b3c-box__empty">No eligible contact destinations matched this broadcast.</p>
+                @else
+                    <div class="b3c-box__scroll">
+                        <table class="b3c-table-wide">
+                            <caption class="b3c-sr-only">Per-recipient outreach delivery and suppression audit</caption>
+                            <thead>
                                 <tr>
-                                    <td><span data-pii-blur>${d.guardianName() == null ? "Not on file" : d.guardianName()}</span></td>
-                                    <td><span data-pii-blur>${d.studentName() == null ? "Not on file" : d.studentName()}</span></td>
-                                    <td>${d.channel().label()}</td>
-                                    <td><span data-pii-blur>${d.destination()}</span></td>
-                                    <td>${d.auditOutcome()}</td>
-                                    <td>${d.errorCode() == null ? "None" : d.errorCode()}</td>
-                                    <td class="b3c-num">${d.attemptCount()}</td>
-                                    <td class="b3c-num">${d.providerMessageId() == null ? "Not on file" : d.providerMessageId()}</td>
-                                    <td class="b3c-num">${web.formatInstant(d.sentAt())}</td>
+                                    <th scope="col">Guardian</th>
+                                    <th scope="col">Student</th>
+                                    <th scope="col">Channel</th>
+                                    <th scope="col">Destination</th>
+                                    <th scope="col">Delivery / Suppression Status</th>
+                                    <th scope="col">Compliance / Error Code</th>
+                                    <th scope="col" class="b3c-table-wide__num">Attempts</th>
+                                    <th scope="col">Provider Ref</th>
+                                    <th scope="col">Sent At</th>
                                 </tr>
-                            @endfor
-                        </tbody>
-                    </table>
-                </div>
-            @endif
+                            </thead>
+                            <tbody>
+                                @for (var d : deliveries)
+                                    <tr>
+                                        <td class="admin-list__name"><span data-pii-blur>${d.guardianName() == null ? "Not on file" : d.guardianName()}</span></td>
+                                        <td><span data-pii-blur>${d.studentName() == null ? "Not on file" : d.studentName()}</span></td>
+                                        <td>${d.channel().label()}</td>
+                                        <td><span data-pii-blur>${d.destination()}</span></td>
+                                        <td>${d.auditOutcome()}</td>
+                                        <td>${d.errorCode() == null ? "None" : d.errorCode()}</td>
+                                        <td class="b3c-table-wide__num b3c-num">${d.attemptCount()}</td>
+                                        <td class="b3c-num">${d.providerMessageId() == null ? "Not on file" : d.providerMessageId()}</td>
+                                        <td class="b3c-num">${web.formatInstant(d.sentAt())}</td>
+                                    </tr>
+                                @endfor
+                            </tbody>
+                        </table>
+                    </div>
+                @endif
+            </section>
         </div>
-    `,
-    rail = @`
-        @if(canCompose)
-            <a class="b3c-primary sx-rail-primary" href="/outreach/new">New Broadcast</a>
-        @endif
-        <h2 class="b3c-act-head">Navigation</h2>
-        <ul class="b3c-act-list">
-            <li><a class="b3c-act-link" href="/outreach">All broadcasts</a></li>
-            <li><a class="b3c-act-link" href="#recipient-audit">Recipient audit</a></li>
-        </ul>
     `
 )

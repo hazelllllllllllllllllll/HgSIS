@@ -15,6 +15,12 @@
 !{var readOnly = !view.editable() || periodLocked;}
 !{var periodIdParam = period != null ? Long.toString(period.id()) : "";}
 !{var periodQueryPrefix = period != null ? "gradingPeriodId=" + period.id() + "&" : "";}
+!{var onCategories = "categories".equals(tab);}
+!{var onMarks = "marks".equals(tab);}
+<%-- A class's gradebook on the grammar of the design pass: one column, the class as the page's title, the pages of the
+     gradebook as lower-case pivots (scores, term marks, categories), a toolbar (grading period, state chips, the
+     actions with Save scores as the one main button) and the grid as a spreadsheet. The grid keeps every input, hidden
+     field and data-gb-* hook that gradebook_grid.js reads; the look comes from gradebook.css. --%>
 @template.layout.b3c_shell(
     pageTitle = "Gradebook · " + sec.courseCode() + " §" + sec.sectionNumber(),
     districtName = districtName,
@@ -22,38 +28,34 @@
     privacyBlurred = privacyBlurred,
     currentPath = currentPath,
     activeModule = "Gradebook",
+    heading = sec.courseTitle(),
     stepper = @`
         <span class="b3c-list-meta">
             <b>${sec.courseCode()}</b> §${sec.sectionNumber()}
             @if (sec.periodCode() != null) · Period <b class="b3c-num">${sec.periodCode()}</b>@endif
-            @if (period != null) · <span class="b3c-num">${period.code()}</span>@endif
+            @if (sec.room() != null) · Room ${sec.room()}@endif
+            · <b class="b3c-num">${view.roster().size()}</b> students
         </span>
     `,
-    tree = @`
-        <ul class="b3c-tree-list">
-            <li><a class="b3c-tree-item${"scores".equals(tab) ? " is-active" : ""}" href="/gradebook/sections/${sec.sectionId()}@if(period != null)?gradingPeriodId=${period.id()}@endif" aria-current="${"scores".equals(tab) ? "page" : null}">@template.layout.icon(name = "grading")Scores Grid</a></li>
-            <li><a class="b3c-tree-item${"categories".equals(tab) ? " is-active" : ""}" href="/gradebook/sections/${sec.sectionId()}?${periodQueryPrefix}tab=categories" aria-current="${"categories".equals(tab) ? "page" : null}">@template.layout.icon(name = "category")Categories (${view.categories().size()})</a></li>
-            <li><a class="b3c-tree-item${"marks".equals(tab) ? " is-active" : ""}" href="/gradebook/sections/${sec.sectionId()}?${periodQueryPrefix}tab=marks" aria-current="${"marks".equals(tab) ? "page" : null}">@template.layout.icon(name = "sync")Term Marks</a></li>
-        </ul>
+    pivots = @`
+        @template.layout.pivot(label = "Scores", href = "/gradebook/sections/" + sec.sectionId() + (period != null ? "?gradingPeriodId=" + period.id() : ""), current = !onCategories && !onMarks)
+        @template.layout.pivot(label = "Term marks", href = "/gradebook/sections/" + sec.sectionId() + "?" + periodQueryPrefix + "tab=marks", current = onMarks)
+        @template.layout.pivot(label = "Categories (" + view.categories().size() + ")", href = "/gradebook/sections/" + sec.sectionId() + "?" + periodQueryPrefix + "tab=categories", current = onCategories)
     `,
     main = @`
         <link rel="stylesheet" href="/css/students.css">
         <link rel="stylesheet" href="/css/gradebook.css">
         <div class="gb-page" data-gradebook-page>
-            <div class="b3c-sec-head">
-                <h1>${sec.courseCode()} · ${sec.courseTitle()} (§${sec.sectionNumber()})</h1>
-                <span class="b3c-sec-meta">
-                    ${sec.teachingBuildingName()}
-                    @if (sec.hostSchoolName() != null && !sec.hostSchoolName().equals(sec.schoolName())) · Offered by ${sec.schoolName()}@endif
-                    @if (sec.room() != null) · Room ${sec.room()}@endif
-                    · ${sec.schoolYearName()}
-                </span>
-            </div>
+            <p class="b3c-note gb-facts">
+                ${sec.teachingBuildingName()}
+                @if (sec.hostSchoolName() != null && !sec.hostSchoolName().equals(sec.schoolName())) · Offered by ${sec.schoolName()}@endif
+                · ${sec.schoolYearName()}
+            </p>
 
             <div class="gb-bar">
                 <form method="get" action="/gradebook/sections/${sec.sectionId()}" class="gb-bar__group">
                     <input type="hidden" name="tab" value="${tab}">
-                    <label for="gb-period-select">Grading Period</label>
+                    <label for="gb-period-select">Grading period</label>
                     <select id="gb-period-select" name="gradingPeriodId">
                         @for (var gp : view.gradingPeriods())
                             <option value="${gp.id()}" selected="${period != null && period.id() == gp.id()}">
@@ -65,17 +67,19 @@
                 </form>
 
                 <div class="gb-bar__group">
-                    @if (view.weightedMode())
-                        <span class="gb-chip gb-chip--accent">Weighted (${GradebookCalculator.formatCompact(view.totalWeight())}%)</span>
-                    @else
-                        <span class="gb-chip">Total Points</span>
-                    @endif
-                    <span class="gb-chip">Scale: ${view.scaleName()}</span>
                     @if (periodLocked)
                         <span class="gb-chip gb-chip--warn">@template.layout.icon(name = "lock")Period Locked</span>
                     @elseif (period != null && period.isUnlocked())
                         <span class="gb-chip gb-chip--accent">Unlocked for Revision</span>
+                    @elseif (period != null)
+                        <span class="gb-chip gb-chip--ok">@template.layout.icon(name = "check")Open</span>
                     @endif
+                    @if (view.weightedMode())
+                        <span class="gb-chip">Weighted (${GradebookCalculator.formatCompact(view.totalWeight())}%)</span>
+                    @else
+                        <span class="gb-chip">Total Points</span>
+                    @endif
+                    <span class="gb-chip">Scale: ${view.scaleName()}</span>
                     @if (!view.editable())
                         <span class="gb-chip">Read-only</span>
                     @endif
@@ -89,9 +93,9 @@
                 <div class="sx-problems" role="alert">${error}</div>
             @endif
 
-            @if ("categories".equals(tab))
-                <section class="gb-box" aria-label="Gradebook categories">
-                    <h2 class="gb-box__title">@template.layout.icon(name = "category")Categories &amp; Weights</h2>
+            @if (onCategories)
+                <section class="gb-box gb-box--flush" aria-labelledby="gb-categories-title">
+                    <div class="b3c-box__head"><h2 class="b3c-box__title" id="gb-categories-title">Categories &amp; weights</h2></div>
                     @if (!readOnly)
                         <form method="post" action="/gradebook/sections/${sec.sectionId()}/categories" class="gb-inline-form">
                             @template.layout.csrf()
@@ -114,32 +118,33 @@
                     @endif
 
                     @if (view.categories().isEmpty())
-                        <p class="b3c-note">No categories yet. Add weighted categories (for example, Assessments 60% and Practice 40%) or stay in total-points mode.</p>
+                        <p class="b3c-box__empty">No categories yet. Add weighted categories (for example, Assessments 60% and Practice 40%) or stay in total-points mode.</p>
                     @else
-                        <div class="gb-grid-wrap">
-                            <table class="gb-table">
+                        <div class="b3c-box__scroll">
+                            <table class="b3c-table-wide">
+                                <caption class="b3c-sr-only">Categories and weights</caption>
                                 <thead>
                                     <tr>
                                         <th scope="col">Category</th>
-                                        <th scope="col">Weight %</th>
-                                        <th scope="col">Drop lowest</th>
-                                        @if (!readOnly)<th scope="col">Actions</th>@endif
+                                        <th scope="col" class="b3c-table-wide__num">Weight %</th>
+                                        <th scope="col" class="b3c-table-wide__num">Drop lowest</th>
+                                        @if (!readOnly)<th scope="col"><span class="b3c-sr-only">Actions</span></th>@endif
                                     </tr>
                                 </thead>
                                 <tbody>
                                     @for (var cat : view.categories())
                                         <tr>
-                                            <td>${cat.name()}</td>
-                                            <td>${GradebookCalculator.formatCompact(cat.weightPercent())}%</td>
-                                            <td>${cat.dropLowest()}</td>
+                                            <td class="admin-list__name">${cat.name()}</td>
+                                            <td class="b3c-table-wide__num b3c-num">${GradebookCalculator.formatCompact(cat.weightPercent())}%</td>
+                                            <td class="b3c-table-wide__num b3c-num">${cat.dropLowest()}</td>
                                             @if (!readOnly)
-                                                <td>
+                                                <td class="b3c-table-wide__actions">
                                                     <form method="post" action="/gradebook/sections/${sec.sectionId()}/categories" class="sx-inline">
                                                         @template.layout.csrf()
                                                         <input type="hidden" name="action" value="delete">
                                                         <input type="hidden" name="gradingPeriodId" value="${periodIdParam}">
                                                         <input type="hidden" name="categoryId" value="${cat.id()}">
-                                                        <button type="submit" class="sx-button sx-button-quiet">@template.layout.icon(name = "delete")Remove</button>
+                                                        <button type="submit" class="sx-button sx-button-quiet">Remove</button>
                                                     </form>
                                                 </td>
                                             @endif
@@ -150,42 +155,42 @@
                         </div>
                     @endif
                 </section>
-            @elseif ("marks".equals(tab))
-                <section class="gb-box" aria-label="Staged term marks">
-                    <h2 class="gb-box__title">@template.layout.icon(name = "sync")Term Marks Sync</h2>
+            @elseif (onMarks)
+                <section class="gb-box gb-box--flush" aria-labelledby="gb-marks-title">
+                    <div class="b3c-box__head"><h2 class="b3c-box__title" id="gb-marks-title">Term marks</h2><span class="b3c-box__meta">Posted marks cannot be overwritten unless the grading period is unlocked.</span></div>
                     @if (period == null)
-                        <p class="b3c-note">No grading period is configured for this section yet.</p>
+                        <p class="b3c-box__empty">No grading period is configured for this section yet.</p>
                     @else
                         @if (!readOnly)
-                            <div class="gb-toolbar">
+                            <div class="gb-toolbar gb-toolbar--box">
                                 <div class="gb-toolbar__actions">
                                     <form method="post" action="/gradebook/sections/${sec.sectionId()}/sync-term-marks" class="sx-inline">
                                         @template.layout.csrf()
                                         <input type="hidden" name="gradingPeriodId" value="${period.id()}">
                                         <input type="hidden" name="mode" value="draft">
-                                        <button type="submit" class="sx-button sx-button-quiet">@template.layout.icon(name = "sync")Sync Draft Marks</button>
+                                        <button type="submit" class="sx-button sx-button-quiet">Sync Draft Marks</button>
                                     </form>
                                     <form method="post" action="/gradebook/sections/${sec.sectionId()}/sync-term-marks" class="sx-inline">
                                         @template.layout.csrf()
                                         <input type="hidden" name="gradingPeriodId" value="${period.id()}">
                                         <input type="hidden" name="mode" value="submit">
-                                        <button type="submit" class="sx-button">@template.layout.icon(name = "check")Submit &amp; Post Term Marks</button>
+                                        <button type="submit" class="sx-button">Submit &amp; Post Term Marks</button>
                                     </form>
                                 </div>
-                                <span class="b3c-note">Posted marks cannot be overwritten unless the grading period is unlocked.</span>
                             </div>
                         @endif
 
-                        <div class="gb-grid-wrap">
-                            <table class="gb-table">
+                        <div class="b3c-box__scroll">
+                            <table class="b3c-table-wide">
+                                <caption class="b3c-sr-only">Calculated and synced term marks</caption>
                                 <thead>
                                     <tr>
                                         <th scope="col">Student</th>
-                                        <th scope="col">Calculated</th>
-                                        <th scope="col">Synced %</th>
+                                        <th scope="col" class="b3c-table-wide__num">Calculated</th>
+                                        <th scope="col" class="b3c-table-wide__num">Synced %</th>
                                         <th scope="col">Letter</th>
-                                        <th scope="col">GPA</th>
-                                        <th scope="col">Credits</th>
+                                        <th scope="col" class="b3c-table-wide__num">GPA</th>
+                                        <th scope="col" class="b3c-table-wide__num">Credits</th>
                                         <th scope="col">Status</th>
                                     </tr>
                                 </thead>
@@ -194,7 +199,7 @@
                                         !{var calc = view.gradeFor(student.studentId());}
                                         !{var tm = view.termMarkFor(student.studentId());}
                                         <tr>
-                                            <td>
+                                            <td class="admin-list__name">
                                                 @if (student.canViewProfile())
                                                     <a href="/students/${student.studentId()}" class="sx-link" data-pii-blur>${student.displayName()}</a>
                                                 @else
@@ -202,17 +207,17 @@
                                                 @endif
                                                 <span class="gb-student-meta">ID <span data-pii-blur>${student.sisId()}</span></span>
                                             </td>
-                                            <td>
+                                            <td class="b3c-table-wide__num b3c-num">
                                                 @if (calc != null && (calc.percent() != null || calc.incomplete()))
                                                     @if (calc.percent() != null)${calc.percent().toPlainString()}% @endif<strong>${calc.letterGrade() != null ? calc.letterGrade() : ""}</strong>
                                                 @else
                                                     —
                                                 @endif
                                             </td>
-                                            <td>${tm != null && tm.percentage() != null ? tm.percentage().toPlainString() + "%" : "—"}</td>
+                                            <td class="b3c-table-wide__num b3c-num">${tm != null && tm.percentage() != null ? tm.percentage().toPlainString() + "%" : "—"}</td>
                                             <td><strong>${tm != null && tm.letterGrade() != null ? tm.letterGrade() : "—"}</strong></td>
-                                            <td>${tm != null && tm.gpaPoints() != null ? tm.gpaPoints().toPlainString() : "—"}</td>
-                                            <td>${tm != null ? tm.creditsEarned().toPlainString() + " / " + tm.creditsAttempted().toPlainString() : "—"}</td>
+                                            <td class="b3c-table-wide__num b3c-num">${tm != null && tm.gpaPoints() != null ? tm.gpaPoints().toPlainString() : "—"}</td>
+                                            <td class="b3c-table-wide__num b3c-num">${tm != null ? tm.creditsEarned().toPlainString() + " / " + tm.creditsAttempted().toPlainString() : "—"}</td>
                                             <td>
                                                 @if (tm == null)
                                                     <span class="gb-chip">Not synced</span>
@@ -236,8 +241,8 @@
                     <p class="b3c-note">No grading period is configured for this section yet.</p>
                 @else
                     @if (!readOnly)
-                        <details class="sx-details">
-                            <summary>@template.layout.icon(name = "add")New Assignment</summary>
+                        <details class="sx-details gb-new">
+                            <summary class="gb-new__summary">@template.layout.icon(name = "add")New assignment</summary>
                             <div class="gb-box">
                                 <form method="post" action="/gradebook/sections/${sec.sectionId()}/assignments" class="gb-inline-form">
                                     @template.layout.csrf()
@@ -284,35 +289,26 @@
 
                         <div class="gb-toolbar">
                             <div class="gb-toolbar__actions">
-                                <button type="submit" class="sx-button" disabled="${readOnly || view.assignments().isEmpty() || view.roster().isEmpty()}" data-gb-save-btn>
-                                    @template.layout.icon(name = "save")Save Scores
-                                </button>
                                 <button type="button" class="sx-button sx-button-quiet" disabled data-gb-undo-btn title="Undo (Ctrl+Z)">
                                     @template.layout.icon(name = "undo")Undo
                                 </button>
                                 <button type="button" class="sx-button sx-button-quiet" disabled data-gb-redo-btn title="Redo (Ctrl+Y)">
-                                    @template.layout.icon(name = "replay")Redo
+                                    Redo
                                 </button>
                                 <button type="button" class="sx-button sx-button-quiet" disabled="${readOnly || view.assignments().isEmpty()}" data-gb-fill-down-btn title="Fill down column (Ctrl+D)">
-                                    @template.layout.icon(name = "arrow_downward")Fill Down
+                                    Fill Down
                                 </button>
-                                <span class="gb-chip gb-chip--warn" role="status" aria-live="polite" data-gb-dirty-badge hidden>Unsaved changes</span>
                             </div>
-                            <span class="gb-status-live" role="status" aria-live="polite" data-gb-status-live></span>
+                            <div class="gb-toolbar__actions">
+                                <span class="gb-status-live" role="status" aria-live="polite" data-gb-status-live></span>
+                                <span class="gb-chip gb-chip--warn" role="status" aria-live="polite" data-gb-dirty-badge hidden>Unsaved changes</span>
+                                <button type="submit" class="sx-button gb-save" disabled="${readOnly || view.assignments().isEmpty() || view.roster().isEmpty()}" data-gb-save-btn>
+                                    Save Scores
+                                </button>
+                            </div>
                         </div>
 
                         <div class="sx-problems" role="alert" data-gb-ajax-error hidden></div>
-
-                        <div class="gb-key" id="gb-shorthand-key">
-                            <span>Shorthand:</span>
-                            <span><kbd>85</kbd> points</span>
-                            <span><kbd>85%</kbd> percent</span>
-                            <span><kbd>M</kbd> missing (0)</span>
-                            <span><kbd>L</kbd> / <kbd>L 85</kbd> late</span>
-                            <span><kbd>X</kbd> / <kbd>E</kbd> exempt</span>
-                            <span><kbd>I</kbd> incomplete</span>
-                            <span>· <kbd>Ctrl+D</kbd> fill down · <kbd>Ctrl+Z</kbd>/<kbd>Y</kbd> undo/redo</span>
-                        </div>
 
                         @if (view.roster().isEmpty())
                             <p class="b3c-note">No active students are scheduled in this section.</p>
@@ -322,14 +318,14 @@
                                     <thead>
                                         <tr>
                                             <th scope="col" class="gb-col-student">Student</th>
-                                            <th scope="col" class="gb-col-grade">Current Grade</th>
+                                            <th scope="col" class="gb-col-grade">@if (period != null)${period.code()} grade@else Current grade@endif</th>
                                             @for (var asgn : view.assignments())
                                                 !{var cat = view.categoryFor(asgn.categoryId());}
                                                 <th scope="col" class="gb-col-item">
                                                     <div class="gb-item-head">
+                                                        @if (cat != null)<span class="gb-item-head__cat">${cat.name()}</span>@endif
                                                         <span class="gb-item-head__title">${asgn.title()}</span>
                                                         <span class="gb-item-head__meta">
-                                                            @if (cat != null)<span>${cat.name()}</span> · @endif
                                                             <span>${GradebookCalculator.formatCompact(asgn.pointsPossible())} pts</span>
                                                             @if (asgn.extraCredit())<span>· EC</span>@endif
                                                             @if (asgn.publishedToPortal())<span>· Portal</span>@endif
@@ -350,6 +346,7 @@
                                             !{var pillClass = calc == null ? "" : (calc.incomplete() ? " gb-grade-pill--inc" : (calc.percent() == null ? "" : (calc.percent().compareTo(new BigDecimal("80")) >= 0 ? " gb-grade-pill--high" : (calc.percent().compareTo(new BigDecimal("60")) >= 0 ? " gb-grade-pill--mid" : " gb-grade-pill--low"))));}
                                             <tr>
                                                 <th scope="row" class="gb-col-student">
+                                                    <span class="gb-row-n" aria-hidden="true">${rowIdx + 1}</span>
                                                     @if (student.canViewProfile())
                                                         <a href="/students/${student.studentId()}" class="sx-link gb-student-name" data-pii-blur>${student.displayName()}</a>
                                                     @else
@@ -408,16 +405,19 @@
                                 </table>
                             </div>
                         @endif
+
+                        <div class="gb-key" id="gb-shorthand-key">
+                            <span class="gb-key__item gb-key__item--m"><i>M</i>Missing, counts as 0</span>
+                            <span class="gb-key__item gb-key__item--ex"><i>EX</i>Excused, not counted</span>
+                            <span class="gb-key__item gb-key__item--l"><i>L</i>Late</span>
+                            <span class="gb-key__item gb-key__item--i"><i>I</i>Incomplete</span>
+                            <span class="gb-key__item gb-key__item--d"><i></i>Changed, not saved</span>
+                            <span class="gb-key__help">Type a score, <kbd>85%</kbd> or <kbd>M</kbd> <kbd>EX</kbd> <kbd>L</kbd> <kbd>I</kbd> · <kbd>Ctrl+D</kbd> fills down · <kbd>Ctrl+Z</kbd>/<kbd>Y</kbd> undo/redo</span>
+                        </div>
                     </form>
                 @endif
             @endif
         </div>
         <script src="/js/gradebook_grid.js" defer nonce="${TemplateSecurity.cspNonce()}"></script>
-    `,
-    rail = @`
-        <h2 class="b3c-act-head">Gradebook</h2>
-        <p class="b3c-note">Roster: ${view.roster().size()} · Assignments: ${view.assignments().size()}</p>
-        <h2 class="b3c-act-head">Scale</h2>
-        <p class="b3c-note">${view.scaleName()}</p>
     `
 )

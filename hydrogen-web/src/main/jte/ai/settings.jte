@@ -9,102 +9,71 @@
 @param SettingsForm form
 @param String error
 @param String notice
+<%-- AI settings: the detected runtime posture, then the configuration form. Every field name is unchanged. --%>
 @template.layout.b3c_shell(
     pageTitle = "AI settings",
+    heading = "AI settings",
     districtName = districtName,
     schoolName = "District administration",
     privacyBlurred = privacyBlurred,
     currentPath = currentPath,
     activeModule = "Roles",
     stepper = @`<span class="b3c-list-meta"><b>${availability.available() ? "Enabled" : "Disabled"}</b></span>`,
-    tree = @`
-        <ul class="b3c-tree-list">
-            <li><a class="b3c-tree-item" href="/district/roles">Roles and permissions</a></li>
-            <li><span class="b3c-tree-item is-active" aria-current="page">AI settings</span></li>
-            <li><a class="b3c-tree-item" href="/district/custom-fields">Custom fields</a></li>
-        </ul>
+    headerActions = @`<a class="app-button app-button--standard" href="/ai">@template.layout.icon(name = "auto_awesome")Open Ask AI</a>`,
+    pivots = @`
+        @template.layout.pivot(label = "Roles and permissions", href = "/district/roles")
+        @template.layout.pivot(label = "AI settings", href = "/district/ai-settings", current = true)
+        @template.layout.pivot(label = "Custom fields", href = "/district/custom-fields")
     `,
     main = @`
-        <h1 class="b3c-name">AI settings</h1>
-        @if (error != null)
-            <p class="b3c-flag b3c-flag-warn" role="alert">${error}</p>
-        @endif
-        @if (notice != null)
-            <p class="b3c-flag" role="status">${notice}</p>
-        @endif
+        <link rel="stylesheet" href="/css/students.css">
+        <link rel="stylesheet" href="/css/ai.css">
+        <div class="ai-page">
+            @if (error != null)
+                <p class="sx-problems" role="alert">${error}</p>
+            @endif
+            @if (notice != null)
+                <p class="sx-notice" role="status">${notice}</p>
+            @endif
 
-        <div class="b3c-sec-head">
-            <span>@template.layout.icon(name = "admin_panel_settings")Runtime and Zero Data Retention posture</span>
-            <span class="b3c-sec-meta">${districtName}</span>
-        </div>
-        <table class="b3c-table">
-            <caption class="b3c-sr-only">Detected AI provider and ZDR posture</caption>
-            <tbody>
-                <tr>
-                    <th scope="row">Provider JAR</th>
-                    <td>${availability.providerPresent() ? "Installed (" + availability.detectedProviderId() + ")" : "Not installed"}</td>
-                </tr>
-                <tr>
-                    <th scope="row">Provider ZDR status</th>
-                    <td>${availability.providerZdrVerified() ? "Verified" : "Unverified"}</td>
-                </tr>
-                <tr>
-                    <th scope="row">District ZDR status</th>
-                    <td>${settings.zdrStatus()}</td>
-                </tr>
-                <tr>
-                    <th scope="row">Operational status</th>
-                    <td>${availability.reason()}</td>
-                </tr>
-            </tbody>
-        </table>
+            <section class="b3c-box" aria-labelledby="ai-posture-title">
+                <div class="b3c-box__head"><h2 class="b3c-box__title" id="ai-posture-title">Runtime and Zero Data Retention posture</h2><span class="b3c-box__meta">${districtName}</span></div>
+                <dl class="ai-facts">
+                    <dt>Provider JAR</dt>
+                    <dd>${availability.providerPresent() ? "Installed (" + availability.detectedProviderId() + ")" : "Not installed"}</dd>
+                    <dt>Provider ZDR status</dt>
+                    <dd>${availability.providerZdrVerified() ? "Verified" : "Unverified"}</dd>
+                    <dt>District ZDR status</dt>
+                    <dd>${settings.zdrStatus()}</dd>
+                    <dt>Operational status</dt>
+                    <dd>${availability.reason()}</dd>
+                </dl>
+                <p class="b3c-note ai-gap">Districts that omit the AI provider JAR from disk run with zero AI code loaded, and Ask AI stays unavailable.</p>
+            </section>
 
-        <div class="b3c-sec-head">
-            <span>@template.layout.icon(name = "build")Configuration</span>
-            <span class="b3c-sec-meta">ZDR status is read from the installed provider; it cannot be typed in</span>
+            <section class="b3c-box" aria-labelledby="ai-config-title">
+                <div class="b3c-box__head"><h2 class="b3c-box__title" id="ai-config-title">Configuration</h2><span class="b3c-box__meta">ZDR status is read from the installed provider; it cannot be typed in</span></div>
+                <form method="post" action="/district/ai-settings">
+                    @template.layout.csrf()
+                    <div class="ai-config">
+                        <label for="ai-enabled">Enable Ask AI</label>
+                        <div><input id="ai-enabled" name="enabled" type="checkbox" value="true" checked="${form.enabled()}"></div>
+                        <label for="ai-provider-id">Provider ID</label>
+                        <div><input id="ai-provider-id" name="providerId" type="text" maxlength="64" value="${form.providerId()}"></div>
+                        <label for="ai-aws-region">Cloud region</label>
+                        <div><input id="ai-aws-region" name="awsRegion" type="text" maxlength="32" value="${form.awsRegion()}"></div>
+                        <label for="ai-daily-cap">Daily token cap</label>
+                        <div><input id="ai-daily-cap" name="dailyTokenCap" type="number" min="0" value="${form.dailyTokenCap()}"></div>
+                        <label for="ai-monthly-budget">Monthly budget (cents)</label>
+                        <div><input id="ai-monthly-budget" name="monthlyBudgetCents" type="number" min="0" value="${form.monthlyBudgetCents()}"></div>
+                        <label for="ai-hourly-cap">Per-user hourly cap</label>
+                        <div><input id="ai-hourly-cap" name="perUserHourlyCap" type="number" min="0" value="${form.perUserHourlyCap()}"></div>
+                        <label for="ai-haiku-why">Enable short explanations</label>
+                        <div><input id="ai-haiku-why" name="haikuWhyEnabled" type="checkbox" value="true" checked="${form.haikuWhyEnabled()}"></div>
+                    </div>
+                    <p><button type="submit" class="app-button app-button--main">Save AI settings</button></p>
+                </form>
+            </section>
         </div>
-        <form method="post" action="/district/ai-settings">
-            @template.layout.csrf()
-            <table class="b3c-table">
-                <tbody>
-                    <tr>
-                        <th scope="row"><label for="ai-enabled">Enable Ask AI</label></th>
-                        <td><input id="ai-enabled" name="enabled" type="checkbox" value="true" checked="${form.enabled()}"></td>
-                    </tr>
-                    <tr>
-                        <th scope="row"><label for="ai-provider-id">Provider ID</label></th>
-                        <td><input id="ai-provider-id" name="providerId" type="text" maxlength="64" value="${form.providerId()}"></td>
-                    </tr>
-                    <tr>
-                        <th scope="row"><label for="ai-aws-region">Cloud region</label></th>
-                        <td><input id="ai-aws-region" name="awsRegion" type="text" maxlength="32" value="${form.awsRegion()}"></td>
-                    </tr>
-                    <tr>
-                        <th scope="row"><label for="ai-daily-cap">Daily token cap</label></th>
-                        <td><input id="ai-daily-cap" name="dailyTokenCap" type="number" min="0" value="${form.dailyTokenCap()}"></td>
-                    </tr>
-                    <tr>
-                        <th scope="row"><label for="ai-monthly-budget">Monthly budget (cents)</label></th>
-                        <td><input id="ai-monthly-budget" name="monthlyBudgetCents" type="number" min="0" value="${form.monthlyBudgetCents()}"></td>
-                    </tr>
-                    <tr>
-                        <th scope="row"><label for="ai-hourly-cap">Per-user hourly cap</label></th>
-                        <td><input id="ai-hourly-cap" name="perUserHourlyCap" type="number" min="0" value="${form.perUserHourlyCap()}"></td>
-                    </tr>
-                    <tr>
-                        <th scope="row"><label for="ai-haiku-why">Enable short explanations</label></th>
-                        <td><input id="ai-haiku-why" name="haikuWhyEnabled" type="checkbox" value="true" checked="${form.haikuWhyEnabled()}"></td>
-                    </tr>
-                </tbody>
-            </table>
-            <button type="submit" class="b3c-primary">Save AI settings</button>
-        </form>
-    `,
-    rail = @`
-        <a class="b3c-primary" href="/ai">Open Ask AI</a>
-        <h2 class="b3c-act-head">Separable JAR</h2>
-        <p class="b3c-note">
-            Districts that omit the AI provider JAR from disk run with zero AI code loaded and Ask AI remains unavailable.
-        </p>
     `
 )

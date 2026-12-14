@@ -1,6 +1,7 @@
 @param String districtName
 @param boolean privacyBlurred
 @param String currentPath
+<%-- The blocked card: one flat box that says why, in plain words. It names no student and carries no record. --%>
 @template.layout.b3c_shell(
     pageTitle = "Adult Student Consent Required",
     districtName = districtName,
@@ -10,26 +11,19 @@
     activeModule = "Home",
     heading = "FERPA Age-18 Transfer of Rights",
     stepper = @`<a class="b3c-step" href="/portal">‹ Back to Family Portal</a>`,
-    tree = @`
-        <ul class="b3c-tree-list">
-            <li><a class="b3c-tree-item" href="/portal">Overview</a></li>
-        </ul>
-    `,
+    headerActions = @`<a class="app-button app-button--standard" href="/portal">Return to Portal</a>`,
     main = @`
         <link rel="stylesheet" href="/css/students.css">
-        <div class="sx-page">
-            <div class="b3c-sec-head">
-                <span>@template.layout.icon(name = "lock")Access Restricted Under FERPA</span>
-                <span class="b3c-sec-meta">Adult student consent required</span>
-            </div>
-            <p class="b3c-note">
-                Under the Family Educational Rights and Privacy Act (FERPA), educational record rights transfer
-                directly to the student on their 18th birthday. Guardian portal access to grades, assignments,
-                and attendance is blocked unless an active adult consent waiver is on file.
-            </p>
+        <link rel="stylesheet" href="/css/portals.css">
+        <div class="pt-page">
+            <section class="b3c-box pt-card pt-card--blocked" aria-labelledby="blocked-title">
+                <div class="b3c-box__head"><h2 class="b3c-box__title" id="blocked-title">@template.layout.icon(name = "lock") Access restricted under FERPA</h2><span class="b3c-box__meta">Adult student consent required</span></div>
+                <p>
+                    Under the Family Educational Rights and Privacy Act (FERPA), educational record rights transfer
+                    directly to the student on their 18th birthday. Guardian portal access to grades, assignments,
+                    and attendance is blocked unless an active adult consent waiver is on file.
+                </p>
+            </section>
         </div>
-    `,
-    rail = @`
-        <a class="b3c-primary sx-rail-primary" href="/portal">Return to Portal</a>
     `
 )

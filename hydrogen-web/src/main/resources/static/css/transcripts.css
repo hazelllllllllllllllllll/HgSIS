@@ -1,0 +1,197 @@
+/* The transcript page and the term marks posting desk on the design pass's grammar. Loads after /css/b3c.css and uses
+   only its tokens. Four figures across the top, the eight Michigan Merit Curriculum areas as a list with a 4px flat bar,
+   the course history as a full-width table, and the amendments as a vertical timeline with square markers. The bar is a
+   <progress> element (a style attribute would be blocked by the page's policy). Corners are 0; flat throughout.
+   No external URLs. */
+
+.tx-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.tx-page .b3c-box,
+.tx-page .b3c-figures {
+  margin: 0;
+}
+
+.tx-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.tx-stack > .b3c-box {
+  margin: 0;
+}
+
+.tx-figures dd small {
+  color: var(--ui-quiet);
+  font-size: var(--type-small);
+  font-weight: var(--type-regular);
+}
+
+/* MMC: area, earned of required, a 4px bar, a chip with its word. */
+.tx-mmc {
+  margin: 0;
+  padding: 0 18px 16px;
+  list-style: none;
+}
+
+.tx-mmc li {
+  display: grid;
+  grid-template-columns: minmax(10rem, 1.4fr) 7rem minmax(6rem, 1fr) 8rem;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 36px;
+  border-bottom: 1px solid var(--ui-line);
+  font-size: var(--type-body);
+}
+
+.tx-mmc li:last-child {
+  border-bottom: 0;
+}
+
+.tx-mmc__area {
+  color: var(--ui-strong);
+  font-weight: var(--type-semibold);
+}
+
+.tx-mmc__num {
+  color: var(--ui-text);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.tx-bar {
+  display: block;
+  width: 100%;
+  height: 4px;
+  border: 0;
+  border-radius: 0;
+  background: var(--ui-line);
+  color: var(--accent);
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.tx-bar::-webkit-progress-bar {
+  background: var(--ui-line);
+}
+
+.tx-bar::-webkit-progress-value {
+  background: var(--accent);
+}
+
+.tx-bar::-moz-progress-bar {
+  background: var(--accent);
+}
+
+.tx-bar--met {
+  color: var(--ui-green);
+}
+
+.tx-bar--met::-webkit-progress-value {
+  background: var(--ui-green);
+}
+
+.tx-bar--met::-moz-progress-bar {
+  background: var(--ui-green);
+}
+
+/* Amendments: a 1px line with an 8px square marker at each entry. Newest first. */
+.tx-timeline {
+  position: relative;
+  margin: 0;
+  padding: 0 0 0 var(--space-4);
+  border-left: 1px solid var(--ui-box-border);
+  list-style: none;
+}
+
+.tx-timeline li {
+  position: relative;
+  padding: 0 0 var(--space-3);
+  color: var(--ui-text);
+  font-size: var(--type-body);
+  line-height: 1.45;
+}
+
+.tx-timeline li:last-child {
+  padding-bottom: 0;
+}
+
+.tx-timeline li::before {
+  content: "";
+  position: absolute;
+  top: 5px;
+  left: calc(-1 * var(--space-4) - 4px);
+  width: 8px;
+  height: 8px;
+  background: var(--ui-strong);
+}
+
+.tx-timeline__when {
+  display: block;
+  color: var(--ui-quiet);
+  font-size: var(--type-small);
+  font-variant-numeric: tabular-nums;
+}
+
+.tx-timeline__change {
+  color: var(--ui-strong);
+  font-weight: var(--type-semibold);
+  font-variant-numeric: tabular-nums;
+}
+
+.tx-timeline__reason {
+  display: block;
+  margin-top: 2px;
+}
+
+.tx-amend {
+  margin: 0;
+}
+
+.tx-amend > summary {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: 1.5rem;
+  color: var(--accent-link);
+  font-size: var(--type-small);
+  cursor: pointer;
+}
+
+.tx-amend .sx-form {
+  margin-top: var(--space-2);
+}
+
+.tx-hint {
+  display: block;
+  color: var(--ui-quiet);
+  font-size: var(--type-small);
+}
+
+@media (max-width: 62rem) {
+  .tx-mmc li {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--space-1) var(--space-3);
+    padding: var(--space-1) 0;
+  }
+
+  .tx-mmc li .tx-bar {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 599px) {
+  .tx-amend > summary,
+  .tx-page .b3c-table-wide a,
+  .tx-page .app-button,
+  .tx-page .sx-button {
+    min-height: 44px;
+    min-width: 44px;
+  }
+}

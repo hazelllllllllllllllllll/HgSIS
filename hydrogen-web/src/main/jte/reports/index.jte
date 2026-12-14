@@ -9,111 +9,105 @@
 @param boolean mayShareDistrict
 @param String error
 @param String notice
+<%-- Block reports: a full-width table of the reports the person may open, and the new-report form as its own flat box.
+     Every field name is unchanged. --%>
 @template.layout.b3c_shell(
     pageTitle = "Block reports",
+    heading = "Block reports",
     districtName = districtName,
     schoolName = "Data workspace",
     privacyBlurred = privacyBlurred,
     currentPath = currentPath,
     activeModule = "Data",
     stepper = @`<span class="b3c-list-meta"><b>${reports.size()}</b> reports</span>`,
-    tree = @`
-        <ul class="b3c-tree-list">
-            <li><span class="b3c-tree-item is-active" aria-current="page">Block reports</span></li>
-            <li><a class="b3c-tree-item" href="/ai">Ask AI</a></li>
-        </ul>
+    headerActions = @`<a class="app-button app-button--main" href="#new-report">@template.layout.icon(name = "add")New report</a>`,
+    pivots = @`
+        @template.layout.pivot(label = "Data workspace", href = "/data")
+        @template.layout.pivot(label = "Ask AI", href = "/ai")
+        @template.layout.pivot(label = "Block reports", href = "/reports", current = true)
     `,
     main = @`
-        <h1 class="b3c-name">Block reports</h1>
-        @if (error != null)
-            <p class="b3c-flag b3c-flag-warn" role="alert">${error}</p>
-        @endif
-        @if (notice != null)
-            <p class="b3c-flag" role="status">${notice}</p>
-        @endif
+        <link rel="stylesheet" href="/css/students.css">
+        <link rel="stylesheet" href="/css/ai.css">
+        <div class="ai-page">
+            @if (error != null)
+                <p class="sx-problems" role="alert">${error}</p>
+            @endif
+            @if (notice != null)
+                <p class="sx-notice" role="status">${notice}</p>
+            @endif
 
-        <div class="b3c-sec-head">
-            <span>@template.layout.icon(name = "analytics")Saved reports</span>
-            <span class="b3c-sec-meta">${districtName}</span>
-        </div>
-        @if (reports.isEmpty())
-            <p class="b3c-note">No block reports have been created yet.</p>
-        @else
-            <table class="b3c-table">
-                <caption class="b3c-sr-only">Block reports visible to you</caption>
-                <thead>
-                    <tr>
-                        <th scope="col">Title</th>
-                        <th scope="col">Blocks</th>
-                        <th scope="col">Visibility</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @for (BlockReport report : reports)
-                        <tr>
-                            <th scope="row"><a href="/reports/${report.id()}">${report.title()}</a></th>
-                            <td class="b3c-num">${report.blocks().size()}</td>
-                            <td>${report.sharedWithDistrict() ? "Shared district-wide" : "Private"}</td>
-                        </tr>
-                    @endfor
-                </tbody>
-            </table>
-        @endif
+            <section class="b3c-box b3c-box--flush" aria-labelledby="reports-title">
+                <div class="b3c-box__head"><h2 class="b3c-box__title" id="reports-title">Saved reports</h2><span class="b3c-box__meta">${districtName}</span></div>
+                @if (reports.isEmpty())
+                    <p class="b3c-box__empty">No block reports have been created yet.</p>
+                @else
+                    <div class="b3c-box__scroll">
+                        <table class="b3c-table-wide">
+                            <caption class="b3c-sr-only">Block reports visible to you</caption>
+                            <thead>
+                                <tr>
+                                    <th scope="col">Title</th>
+                                    <th scope="col" class="b3c-table-wide__num">Blocks</th>
+                                    <th scope="col">Visibility</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @for (BlockReport report : reports)
+                                    <tr>
+                                        <td class="admin-list__name"><a href="/reports/${report.id()}">${report.title()}</a></td>
+                                        <td class="b3c-table-wide__num b3c-num">${report.blocks().size()}</td>
+                                        <td>
+                                            @if (report.sharedWithDistrict())
+                                                <span class="b3c-chip b3c-chip--info">Shared district-wide</span>
+                                            @else
+                                                <span class="b3c-chip">Private</span>
+                                            @endif
+                                        </td>
+                                    </tr>
+                                @endfor
+                            </tbody>
+                        </table>
+                    </div>
+                @endif
+            </section>
 
-        <div class="b3c-sec-head" id="new-report">
-            <span>@template.layout.icon(name = "add")New block report</span>
-            <span class="b3c-sec-meta">Queries run read-only over reporting views</span>
-        </div>
-        <form method="post" action="/reports">
-            @template.layout.csrf()
-            <table class="b3c-table">
-                <tbody>
-                    <tr>
-                        <th scope="row"><label for="report-title">Title</label></th>
-                        <td><input id="report-title" name="title" type="text" maxlength="200" required value="${form.title()}"></td>
-                    </tr>
-                    <tr>
-                        <th scope="row"><label for="report-desc">Description</label></th>
-                        <td><input id="report-desc" name="description" type="text" maxlength="1000" value="${form.description()}"></td>
-                    </tr>
-                    <tr>
-                        <th scope="row"><label for="block-kind">Primary block kind</label></th>
-                        <td>
+            <section class="b3c-box" id="new-report" aria-labelledby="new-report-title">
+                <div class="b3c-box__head"><h2 class="b3c-box__title" id="new-report-title">New block report</h2><span class="b3c-box__meta">Queries run read-only over reporting views</span></div>
+                <form method="post" action="/reports">
+                    @template.layout.csrf()
+                    <div class="ai-config">
+                        <label for="report-title">Title</label>
+                        <div><input id="report-title" name="title" type="text" maxlength="200" required value="${form.title()}"></div>
+                        <label for="report-desc">Description</label>
+                        <div><input id="report-desc" name="description" type="text" maxlength="1000" value="${form.description()}"></div>
+                        <label for="block-kind">Primary block kind</label>
+                        <div>
                             <select id="block-kind" name="blockKind">
                                 <option value="metric" selected="${"metric".equals(form.blockKind())}">Metric</option>
                                 <option value="table" selected="${"table".equals(form.blockKind())}">Table</option>
                                 <option value="chart" selected="${"chart".equals(form.blockKind())}">Chart</option>
                             </select>
-                        </td>
-                    </tr>
-                    <tr>
-                        <th scope="row"><label for="block-title">Block title</label></th>
-                        <td><input id="block-title" name="blockTitle" type="text" maxlength="160" value="${form.blockTitle()}"></td>
-                    </tr>
-                    <tr>
-                        <th scope="row"><label for="block-sql">Block SQL (reporting.*)</label></th>
-                        <td><textarea id="block-sql" name="blockSql" rows="3">${form.blockSql()}</textarea></td>
-                    </tr>
-                    <tr>
-                        <th scope="row"><label for="blocks-json">Multi-block JSON (optional)</label></th>
-                        <td><textarea id="blocks-json" name="blocksJson" rows="3">${form.blocksJson()}</textarea></td>
-                    </tr>
-                    @if (mayShareDistrict)
-                        <tr>
-                            <th scope="row"><label for="report-shared">Share district-wide</label></th>
-                            <td><input id="report-shared" name="sharedWithDistrict" type="checkbox" value="true" checked="${form.sharedWithDistrict()}"></td>
-                        </tr>
-                    @endif
-                </tbody>
-            </table>
-            <button type="submit" class="b3c-primary">Create report</button>
-        </form>
-    `,
-    rail = @`
-        <a class="b3c-primary" href="#new-report">New report</a>
-        <h2 class="b3c-act-head">Count-only email</h2>
-        <p class="b3c-note">
-            Reports containing only aggregate counts and percentages can be scheduled for recurring email summaries without exposing student PII.
-        </p>
+                        </div>
+                        <label for="block-title">Block title</label>
+                        <div><input id="block-title" name="blockTitle" type="text" maxlength="160" value="${form.blockTitle()}"></div>
+                        <label for="block-sql">Block SQL (reporting.*)</label>
+                        <div><textarea id="block-sql" name="blockSql" rows="3">${form.blockSql()}</textarea></div>
+                        <label for="blocks-json">Multi-block JSON (optional)</label>
+                        <div><textarea id="blocks-json" name="blocksJson" rows="3">${form.blocksJson()}</textarea></div>
+                        @if (mayShareDistrict)
+                            <label for="report-shared">Share district-wide</label>
+                            <div><input id="report-shared" name="sharedWithDistrict" type="checkbox" value="true" checked="${form.sharedWithDistrict()}"></div>
+                        @endif
+                    </div>
+                    <p><button type="submit" class="app-button app-button--standard">Create report</button></p>
+                </form>
+            </section>
+
+            <section class="b3c-box" aria-labelledby="count-only-title">
+                <div class="b3c-box__head"><h2 class="b3c-box__title" id="count-only-title">Count-only email</h2></div>
+                <p class="ai-see">Reports containing only aggregate counts and percentages can be scheduled for recurring email summaries without exposing student PII.</p>
+            </section>
+        </div>
     `
 )

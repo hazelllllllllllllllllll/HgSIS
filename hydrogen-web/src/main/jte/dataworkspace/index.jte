@@ -14,12 +14,10 @@
             <b class="b3c-num">${page.totalSavedQueries()}</b> saved
         </span>
     `,
-    tree = @`
-        <ul class="b3c-tree-list">
-            <li><a class="b3c-tree-item is-active" href="/data" aria-current="page">SQL Workspace</a></li>
-            <li><a class="b3c-tree-item" href="#sis-sql-editor">SQL Editor</a></li>
-            <li><a class="b3c-tree-item" href="#sis-results-region">Results</a></li>
-        </ul>
+    headerActions = @`
+        <a class="app-button app-button--standard" href="/reports">Block reports</a>
+        <a class="app-button app-button--standard sis-ai-link" href="/ai">@template.layout.icon(name = "auto_awesome")Ask AI</a>
+        <a class="app-button app-button--standard" href="/data">@template.layout.icon(name = "add")New blank query</a>
     `,
     main = @`
         @if(page.notice() != null && !page.notice().isBlank())
@@ -38,7 +36,7 @@
                             aria-selected="true"
                             aria-controls="sis-panel-views"
                             data-catalog-tab="views">
-                        @template.layout.icon(name = "table_rows")Views (${page.totalViews()})
+                        Views (${page.totalViews()})
                     </button>
                     <button type="button"
                             role="tab"
@@ -47,7 +45,7 @@
                             aria-selected="false"
                             aria-controls="sis-panel-saved"
                             data-catalog-tab="saved">
-                        @template.layout.icon(name = "bookmark")Saved (${page.totalSavedQueries()})
+                        Saved (${page.totalSavedQueries()})
                     </button>
                 </div>
 
@@ -250,7 +248,7 @@
                 <div class="sis-workspace__toolbar">
                     <div class="sis-workspace__actions">
                         <button type="submit" form="sis-query-form" class="app-button app-button--raised" data-run-query="true">
-                            @template.layout.icon(name = "play_arrow")<span class="app-button__label">Run (Ctrl+Enter)</span>
+                            @template.layout.icon(name = "play_arrow")<span class="app-button__label">Run Ctrl+Enter</span>
                         </button>
 
                         <button type="button"
@@ -273,7 +271,7 @@
                                 class="app-button app-button--outlined"
                                 data-catalog-toggle="true"
                                 aria-expanded="true">
-                            @template.layout.icon(name = "menu_open")<span class="app-button__label">Hide catalog</span>
+                            <span class="app-button__label">Hide catalog</span>
                         </button>
                     </div>
 
@@ -452,14 +450,5 @@
         </div>
 
         <script src="/js/data_workspace.js" defer nonce="${org.hydrogen.web.security.TemplateSecurity.cspNonce()}"></script>
-    `,
-    rail = @`
-        <a class="b3c-primary" href="/data">New blank query</a>
-        <h2 class="b3c-act-head">Workspace limits</h2>
-        <ul class="b3c-act-list">
-            <li><span class="b3c-act-link">Preview cap: ${page.previewRowCap()} rows</span></li>
-            <li><span class="b3c-act-link">CSV export cap: ${page.exportRowCap()} rows</span></li>
-            <li><span class="b3c-act-link">Read-only sis_query views</span></li>
-        </ul>
     `
 )
