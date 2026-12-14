@@ -1,7 +1,9 @@
 package org.hydrogen.domain.grading.transcript;
 
+import java.time.ZoneId;
 import org.hydrogen.db.lock.AppLockService;
 import org.hydrogen.domain.roles.StudentScopeService;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
@@ -34,7 +36,12 @@ public class TranscriptDomainConfig {
     }
 
     @Bean
-    TranscriptPdfService transcriptPdfService(TranscriptSummaryService summaryService) {
-        return new TranscriptPdfService(summaryService);
+    TranscriptPdfService transcriptPdfService(
+            TranscriptSummaryService summaryService,
+            @Value("${hydrogen.district-time-zone:America/Detroit}") String districtTimeZone) {
+        ZoneId zone = (districtTimeZone == null || districtTimeZone.isBlank())
+                ? TranscriptPdfService.DISTRICT_ZONE
+                : ZoneId.of(districtTimeZone.trim());
+        return new TranscriptPdfService(summaryService, zone);
     }
 }

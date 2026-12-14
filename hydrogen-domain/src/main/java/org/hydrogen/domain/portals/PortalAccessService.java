@@ -228,26 +228,37 @@ public final class PortalAccessService {
     }
 
     private final Clock clock;
+    private final ZoneId districtZone;
     private final WhatIfCalculator calculator;
     private final OpaqueTokenGenerator tokenGenerator;
 
     public PortalAccessService() {
-        this(Clock.system(DISTRICT_ZONE), new WhatIfCalculator(), new OpaqueTokenGenerator());
+        this(Clock.system(DISTRICT_ZONE), DISTRICT_ZONE, new WhatIfCalculator(), new OpaqueTokenGenerator());
     }
 
     public PortalAccessService(Clock clock, WhatIfCalculator calculator) {
-        this(clock, calculator, new OpaqueTokenGenerator());
+        this(clock, DISTRICT_ZONE, calculator, new OpaqueTokenGenerator());
+    }
+
+    public PortalAccessService(Clock clock, ZoneId districtZone, WhatIfCalculator calculator) {
+        this(clock, districtZone, calculator, new OpaqueTokenGenerator());
     }
 
     PortalAccessService(Clock clock, WhatIfCalculator calculator, OpaqueTokenGenerator tokenGenerator) {
+        this(clock, DISTRICT_ZONE, calculator, tokenGenerator);
+    }
+
+    PortalAccessService(
+            Clock clock, ZoneId districtZone, WhatIfCalculator calculator, OpaqueTokenGenerator tokenGenerator) {
         this.clock = Objects.requireNonNull(clock, "clock");
+        this.districtZone = Objects.requireNonNull(districtZone, "districtZone");
         this.calculator = Objects.requireNonNull(calculator, "calculator");
         this.tokenGenerator = Objects.requireNonNull(tokenGenerator, "tokenGenerator");
     }
 
-    /** Today's calendar date in the district time zone ({@code America/Detroit}). */
+    /** Today's calendar date in the configured district time zone (default {@code America/Detroit}). */
     public LocalDate todayInDistrictZone() {
-        return LocalDate.now(clock.withZone(DISTRICT_ZONE));
+        return LocalDate.now(clock.withZone(districtZone));
     }
 
     /** True once {@code birthDate + 18 years <= todayInDetroit}. Null birth dates are treated as minor. */

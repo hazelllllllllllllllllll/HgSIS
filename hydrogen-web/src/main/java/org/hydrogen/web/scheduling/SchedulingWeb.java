@@ -4,6 +4,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.net.URI;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.time.format.DateTimeParseException;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -22,8 +23,11 @@ import org.hydrogen.domain.enrollment.StudentSearchService;
 import org.hydrogen.domain.enrollment.StudentService;
 import org.hydrogen.domain.roles.StudentScopeService;
 import org.hydrogen.domain.roles.StudentScopeService.ScopeFilter;
+import org.hydrogen.domain.scheduling.SchedulingClock;
 import org.hydrogen.domain.scheduling.SchedulingScopeService;
 import org.hydrogen.web.audit.AccessLogInterceptor;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
@@ -58,11 +62,25 @@ public class SchedulingWeb {
             StudentSearchService search,
             StudentScopeService studentScope,
             SchedulingScopeService schedulingScope) {
+        this(pools, students, search, studentScope, schedulingScope, SchedulingClock.DISTRICT_ZONE.getId());
+    }
+
+    @Autowired
+    public SchedulingWeb(
+            TenantPoolManager pools,
+            StudentService students,
+            StudentSearchService search,
+            StudentScopeService studentScope,
+            SchedulingScopeService schedulingScope,
+            @Value("${hydrogen.district-time-zone:America/Detroit}") String districtTimeZone) {
         this.pools = pools;
         this.students = students;
         this.search = search;
         this.studentScope = studentScope;
         this.schedulingScope = schedulingScope;
+        if (districtTimeZone != null && !districtTimeZone.isBlank()) {
+            SchedulingClock.configureDistrictZone(ZoneId.of(districtTimeZone.trim()));
+        }
     }
 
     public TenantDescriptor tenant() {

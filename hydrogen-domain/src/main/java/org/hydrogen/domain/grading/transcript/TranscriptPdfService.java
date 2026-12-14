@@ -54,14 +54,28 @@ public class TranscriptPdfService {
 
     private final TranscriptSummaryService summaryService;
     private final PdfDocumentRenderer renderer;
+    private final ZoneId districtZone;
 
     public TranscriptPdfService(TranscriptSummaryService summaryService) {
-        this(summaryService, new PdfDocumentRenderer(resolveTemplatePack()));
+        this(summaryService, new PdfDocumentRenderer(resolveTemplatePack()), DISTRICT_ZONE);
+    }
+
+    public TranscriptPdfService(TranscriptSummaryService summaryService, ZoneId districtZone) {
+        this(summaryService, new PdfDocumentRenderer(resolveTemplatePack()), districtZone);
     }
 
     TranscriptPdfService(TranscriptSummaryService summaryService, PdfDocumentRenderer renderer) {
+        this(summaryService, renderer, DISTRICT_ZONE);
+    }
+
+    TranscriptPdfService(TranscriptSummaryService summaryService, PdfDocumentRenderer renderer, ZoneId districtZone) {
         this.summaryService = Objects.requireNonNull(summaryService, "summaryService");
         this.renderer = Objects.requireNonNull(renderer, "renderer");
+        this.districtZone = Objects.requireNonNull(districtZone, "districtZone");
+    }
+
+    public ZoneId districtZone() {
+        return districtZone;
     }
 
     private static DocumentTemplatePack resolveTemplatePack() {
@@ -90,7 +104,7 @@ public class TranscriptPdfService {
             String registrarName,
             LocalDate issuedDate) {
         Objects.requireNonNull(ds, "ds");
-        LocalDate effectiveDate = issuedDate == null ? LocalDate.now(DISTRICT_ZONE) : issuedDate;
+        LocalDate effectiveDate = issuedDate == null ? LocalDate.now(districtZone) : issuedDate;
         JdbcClient jdbc = JdbcClient.create(ds);
 
         StudentDocumentContext ctx = loadStudentContext(jdbc, studentId);
@@ -145,7 +159,7 @@ public class TranscriptPdfService {
         int seq = 1;
         for (TranscriptAmendmentRecord am : chronologicalAmendments) {
             LocalDate amendedOn = (am.approvedAt() != null ? am.approvedAt() : am.createdAt())
-                    .atZone(DISTRICT_ZONE)
+                    .atZone(districtZone)
                     .toLocalDate();
             footnotes.add(new TranscriptDocument.AmendmentFootnote(
                     seq++,
@@ -207,7 +221,7 @@ public class TranscriptPdfService {
             Long gradingPeriodId,
             LocalDate issuedDate) {
         Objects.requireNonNull(ds, "ds");
-        LocalDate effectiveDate = issuedDate == null ? LocalDate.now(DISTRICT_ZONE) : issuedDate;
+        LocalDate effectiveDate = issuedDate == null ? LocalDate.now(districtZone) : issuedDate;
         JdbcClient jdbc = JdbcClient.create(ds);
 
         StudentDocumentContext ctx = loadStudentContext(jdbc, studentId);
