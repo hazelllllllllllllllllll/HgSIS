@@ -168,7 +168,11 @@ class UiShellArchitectureTest {
                 .contains("id=\"orbit-megamenu\"")
                 .contains("id=\"orbit-favorites-popover\"")
                 .contains("id=\"orbit-workspaces-popover\"")
-                .contains("data-orbit-tabstrip");
+                .contains(">Menu<")
+                .contains(">Favorites<")
+                .contains(">Workspaces<")
+                .doesNotContain("orbit-deck3")
+                .doesNotContain("data-orbit-tabstrip");
         assertThat(Pattern.compile("<header[\\s>]").matcher(html).results().count()).isEqualTo(1);
         assertThat(Pattern.compile("<h1[\\s>]").matcher(html).results().count()).isEqualTo(1);
 
@@ -378,7 +382,7 @@ class UiShellArchitectureTest {
         UiShell custom = new UiShell(
                 "aurora",
                 "Aurora Shell",
-                "Contributed sixth shell descriptor.",
+                "Contributed third shell descriptor.",
                 "/css/skins/aurora.css",
                 "/js/skins/aurora.js",
                 "skin--aurora");
@@ -386,111 +390,9 @@ class UiShellArchitectureTest {
 
         assertThat(registry.defaultShell().id()).isEqualTo("orbit");
         assertThat(registry.all()).extracting(UiShell::id)
-                .containsExactly("orbit", "hydrogen", "orbital", "broadsheet", "atlas", "aurora");
+                .containsExactly("orbit", "hydrogen", "aurora");
         assertThat(registry.find("aurora")).contains(custom);
         assertThat(registry.resolveOrDefault("nonexistent").id()).isEqualTo("orbit");
-    }
-
-    @Test
-    void allThreeReimaginedSkinsSwitchCleanlyPreserveHooksEnforcePermissionsAndSupportFocusAndFavorites() throws Exception {
-        Browser admin = signedIn("admin@shell.test");
-        String galleryHtml = admin.get("/ui/appearance").body();
-        for (String id : List.of("orbit", "hydrogen", "orbital", "broadsheet", "atlas")) {
-            assertThat(galleryHtml).as("Appearance gallery card for %s", id)
-                    .contains("data-shell-card=\"" + id + "\"");
-        }
-
-        // Pin a favorite once for admin so every skin's favorites area renders it.
-        String favCsrf = extractCsrf(galleryHtml);
-        HttpResponse<String> pinResp = admin.post("/ui/favorites/toggle", Map.of(
-                "_csrf", favCsrf,
-                "href", "/scheduling",
-                "label", "Master Schedule Pin",
-                "area", "Enrollment",
-                "next", "/test-shell/normal"));
-        assertThat(pinResp.statusCode()).isEqualTo(303);
-
-        try {
-            Browser teacher = signedIn("teacher@shell.test");
-            Map<String, String> focusOmitMarkers = Map.of(
-                    "orbital", "class=\"odk-dock-wrap",
-                    "broadsheet", "class=\"brd-nav",
-                    "atlas", "class=\"atl-spine");
-
-            for (String skinId : List.of("orbital", "broadsheet", "atlas")) {
-                String csrf = extractCsrf(admin.get("/ui/appearance").body());
-                HttpResponse<String> switched = admin.post("/ui/skin", Map.of(
-                        "_csrf", csrf,
-                        "shell", skinId,
-                        "next", "/test-shell/normal"));
-                assertThat(switched.statusCode()).as("POST /ui/skin -> %s", skinId).isEqualTo(303);
-                assertThat(switched.headers().allValues("Set-Cookie"))
-                        .anyMatch(c -> c.startsWith("hydrogen_ui_shell=" + skinId + ";"));
-
-                // Static CSS and JS assets serve cleanly from same origin.
-                assertThat(admin.get("/css/skins/" + skinId + ".css").statusCode()).isEqualTo(200);
-                assertThat(admin.get("/js/skins/" + skinId + ".js").statusCode()).isEqualTo(200);
-
-                // Normal page: byte-1 doctype, 6 platform hooks, symmetric skin switching, favorites, single <header>/<h1>.
-                String html = admin.get("/test-shell/normal").body();
-                assertThat(html).as("byte-1 doctype for %s", skinId).startsWith("<!DOCTYPE html>");
-                assertThat(bodyOpeningTag(html))
-                        .contains("skin--" + skinId)
-                        .contains("data-ui-shell=\"" + skinId + "\"");
-                assertThat(html)
-                        .contains("href=\"/css/skins/" + skinId + ".css\"")
-                        .contains("src=\"/js/skins/" + skinId + ".js\"")
-                        .contains("id=\"main-content\"")
-                        .contains("id=\"page-content\"")
-                        .contains("data-quick-jump")
-                        .contains("for=\"b3c-quick-jump\"")
-                        .contains("action=\"/ui/privacy-blur\"")
-                        .contains("href=\"/account/security\"")
-                        .contains("action=\"/sign-out\"")
-                        .contains("Master Schedule Pin")
-                        .contains("/district/roles")
-                        .contains("/integrations");
-                assertThat(Pattern.compile("<header[\\s>]").matcher(html).results().count())
-                        .as("single <header> in %s", skinId).isEqualTo(1);
-                assertThat(Pattern.compile("<h1[\\s>]").matcher(html).results().count())
-                        .as("single <h1> in %s", skinId).isEqualTo(1);
-
-                // Focus mode: omits Quick Jump & primary nav chrome, preserves hooks and single <header>/<h1>.
-                String focusHtml = admin.get("/test-shell/focus").body();
-                assertThat(focusHtml)
-                        .contains("id=\"main-content\"")
-                        .contains("id=\"page-content\"")
-                        .contains("action=\"/ui/privacy-blur\"")
-                        .contains("href=\"/account/security\"")
-                        .contains("action=\"/sign-out\"")
-                        .doesNotContain("data-quick-jump")
-                        .doesNotContain(focusOmitMarkers.get(skinId));
-                assertThat(Pattern.compile("<header[\\s>]").matcher(focusHtml).results().count())
-                        .as("single <header> in %s focusMode", skinId).isEqualTo(1);
-                assertThat(Pattern.compile("<h1[\\s>]").matcher(focusHtml).results().count())
-                        .as("single <h1> in %s focusMode", skinId).isEqualTo(1);
-
-                // Permission filtering for teacher: hides unauthorized admin modules.
-                teacher.setCookie("hydrogen_ui_shell", skinId);
-                String teacherHtml = teacher.get("/test-shell/normal").body();
-                assertThat(bodyOpeningTag(teacherHtml)).contains("skin--" + skinId);
-                assertThat(teacherHtml)
-                        .contains("/home")
-                        .contains("/gradebook")
-                        .doesNotContain("/district/roles")
-                        .doesNotContain("/integrations")
-                        .doesNotContain("/sped");
-            }
-        } finally {
-            // Unpin the test favorite and reset cookie back to orbit so sibling tests start clean.
-            String resetCsrf = extractCsrf(admin.get("/ui/appearance").body());
-            admin.post("/ui/favorites/toggle", Map.of(
-                    "_csrf", resetCsrf,
-                    "href", "/scheduling",
-                    "label", "Master Schedule Pin",
-                    "area", "Enrollment",
-                    "next", "/ui/appearance"));
-        }
     }
 
     @Test
@@ -502,7 +404,7 @@ class UiShellArchitectureTest {
 
         List<Path> skinCssFiles = filesUnder(skinCssDir, ".css");
         assertThat(skinCssFiles).extracting(p -> p.getFileName().toString())
-                .contains("orbit.css", "hydrogen.css", "orbital.css", "broadsheet.css", "atlas.css", "appearance.css");
+                .containsExactlyInAnyOrder("orbit.css", "hydrogen.css", "appearance.css");
 
         // Rule 3 (0 hardcoded hex colors) + Rule 5 (0 teal) + Rule 6 (0 external URLs / banned words) in /css/skins/*.css
         for (Path cssFile : skinCssFiles) {
@@ -513,21 +415,13 @@ class UiShellArchitectureTest {
             assertNoTeal(cssFile, css);
             assertNoExternalUrls(cssFile, css);
             assertNoBannedWords(cssFile, css);
-            String name = cssFile.getFileName().toString();
-            if (List.of("orbital.css", "broadsheet.css", "atlas.css").contains(name)) {
-                assertThat(css).as("%s reduced motion + responsive rules", name)
-                        .contains("prefers-reduced-motion")
-                        .contains(".a11y-reduced-motion")
-                        .contains("max-width: 599px");
-            }
         }
 
         // Rule 5 (0 teal) + Rule 6 (0 inline style=, 0 on*=, 0 inline <script>, 0 <svg, 0 external URLs, 0 banned words) in layout/** and appearance.jte
         List<Path> templates = new ArrayList<>(filesUnder(layoutDir, ".jte"));
         templates.add(appearanceJte);
         assertThat(templates).extracting(p -> p.getFileName().toString())
-                .contains("orbit_chrome.jte", "hydrogen_chrome.jte", "orbital_chrome.jte",
-                        "broadsheet_chrome.jte", "atlas_chrome.jte", "skin_account_panel.jte");
+                .contains("orbit_chrome.jte", "hydrogen_chrome.jte", "skin_account_panel.jte");
         for (Path jteFile : templates) {
             String jte = Files.readString(jteFile);
             assertNoTeal(jteFile, jte);
@@ -550,7 +444,7 @@ class UiShellArchitectureTest {
         // Rule 6 (0 .style. property mutations, 0 external URLs, 0 banned words) in /js/skins/*.js
         List<Path> skinJsFiles = filesUnder(skinJsDir, ".js");
         assertThat(skinJsFiles).extracting(p -> p.getFileName().toString())
-                .contains("orbit.js", "orbital.js", "broadsheet.js", "atlas.js");
+                .containsExactly("orbit.js");
         for (Path jsFile : skinJsFiles) {
             String js = Files.readString(jsFile);
             assertThat(js).as("Rule 6: %s must contain ZERO .style. mutations", jsFile).doesNotContain(".style.");

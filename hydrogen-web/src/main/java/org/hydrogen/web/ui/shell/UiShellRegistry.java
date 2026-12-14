@@ -30,14 +30,11 @@ public class UiShellRegistry {
 
     public static final String ORBIT_ID = "orbit";
     public static final String HYDROGEN_ID = "hydrogen";
-    public static final String ORBITAL_ID = "orbital";
-    public static final String BROADSHEET_ID = "broadsheet";
-    public static final String ATLAS_ID = "atlas";
 
     public static final UiShell ORBIT = new UiShell(
             ORBIT_ID,
             "Administrative Suite",
-            "Double-deck accent header, 3-column permission-filtered mega-menu, favorites, workspace tabs, and dense full-width framing.",
+            "Two-deck accent header with labeled Menu, Favorites, and Workspaces controls, 3-column permission-filtered mega-menu, Compress density, and dockable left rail.",
             "/css/skins/orbit.css",
             "/js/skins/orbit.js",
             "skin--orbit");
@@ -50,32 +47,8 @@ public class UiShellRegistry {
             null,
             "skin--hydrogen");
 
-    public static final UiShell ORBITAL = new UiShell(
-            ORBITAL_ID,
-            "Orbital Dock",
-            "Full-width spatial canvas with a floating top telemetry capsule, Command Lens search, and centered bottom domain dock with fan-out module tray.",
-            "/css/skins/orbital.css",
-            "/js/skins/orbital.js",
-            "skin--orbital");
-
-    public static final UiShell BROADSHEET = new UiShell(
-            BROADSHEET_ID,
-            "Broadsheet",
-            "Architectural editorial ledger with crisp square geometry, drafting-dot canvas, solid school-color masthead, and numbered dual-track top navigation.",
-            "/css/skins/broadsheet.css",
-            "/js/skins/broadsheet.js",
-            "skin--broadsheet");
-
-    public static final UiShell ATLAS = new UiShell(
-            ATLAS_ID,
-            "Atlas",
-            "School-color iconic vertical spine with 1-click Privacy Shield, collapsible domain shelf, and gently sculpted inset workspace sheet.",
-            "/css/skins/atlas.css",
-            "/js/skins/atlas.js",
-            "skin--atlas");
-
     public static final UiShell DEFAULT_SHELL = ORBIT;
-    public static final List<UiShell> BUILTIN_SHELLS = List.of(ORBIT, HYDROGEN, ORBITAL, BROADSHEET, ATLAS);
+    public static final List<UiShell> BUILTIN_SHELLS = List.of(ORBIT, HYDROGEN);
 
     private final Map<String, UiShell> shellsById;
     private final List<UiShell> orderedShells;

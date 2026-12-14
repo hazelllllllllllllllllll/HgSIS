@@ -10,8 +10,6 @@
 
   var STORAGE_COMPRESS = 'hydrogen_orbit_compressed';
   var STORAGE_DOCK = 'hydrogen_orbit_docked';
-  var STORAGE_TABS = 'hydrogen_orbit_recent_tabs';
-  var MAX_RECENT_TABS = 4;
   var HOVER_INTENT_MS = 55;
 
   function safeGet(store, key) {
@@ -20,11 +18,6 @@
 
   function safeSet(store, key, value) {
     try { if (store) { store.setItem(key, value); } } catch (e) { /* ignore storage restrictions */ }
-  }
-
-  function isSafeLocalHref(href) {
-    return typeof href === 'string' && href.length > 0 && href.length <= 500 &&
-      href.charAt(0) === '/' && href.indexOf('//') !== 0 && href.indexOf('\\') === -1;
   }
 
   /* ---- 1. Mutual-exclusivity popovers (Mega-Menu, Favorites, Workspaces, Account) ---- */
@@ -293,42 +286,7 @@
     });
   }
 
-  /* ---- 5. Deck 3 recent workspace tabs (sessionStorage, DOM nodes only) ---- */
-
-  var tabStrip = document.querySelector('[data-orbit-tabstrip]');
-  var recentHost = document.querySelector('[data-orbit-recent-tabs]');
-  if (tabStrip && recentHost) {
-    var curHref = tabStrip.getAttribute('data-current-tab-href') || window.location.pathname;
-    var curLabel = (tabStrip.getAttribute('data-current-tab-label') || '').trim();
-    var historyList = [];
-    try {
-      var raw = safeGet(window.sessionStorage, STORAGE_TABS);
-      var parsed = raw ? JSON.parse(raw) : [];
-      if (Array.isArray(parsed)) {
-        historyList = parsed.filter(function (item) {
-          return item && isSafeLocalHref(item.href) && typeof item.label === 'string' && item.label.length > 0;
-        });
-      }
-    } catch (e) {
-      historyList = [];
-    }
-
-    var others = historyList.filter(function (item) { return item.href !== curHref; }).slice(0, MAX_RECENT_TABS);
-    others.forEach(function (item) {
-      var link = document.createElement('a');
-      link.className = 'orbit-tab orbit-tab--recent';
-      link.setAttribute('href', item.href);
-      link.textContent = item.label;
-      recentHost.appendChild(link);
-    });
-
-    if (isSafeLocalHref(curHref) && curLabel.length > 0) {
-      var updated = [{ href: curHref, label: curLabel }].concat(others).slice(0, MAX_RECENT_TABS + 1);
-      safeSet(window.sessionStorage, STORAGE_TABS, JSON.stringify(updated));
-    }
-  }
-
-  /* ---- 6. Dense data table row selection & Up/Down keyboard focus ---- */
+  /* ---- 5. Dense data table row selection & Up/Down keyboard focus ---- */
 
   var tables = document.querySelectorAll('#page-content .admin-list__table, #page-content .b3c-table-wide');
   Array.prototype.forEach.call(tables, function (table) {

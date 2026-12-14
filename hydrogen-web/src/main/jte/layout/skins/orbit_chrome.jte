@@ -113,38 +113,41 @@
         </div>
 
         <div class="orbit-deck2">
-            <div class="orbit-squares">
-                <button type="button" class="orbit-sq orbit-sq--menu"
+            <div class="orbit-nav-controls">
+                <button type="button" class="orbit-nav-btn orbit-nav-btn--menu"
                         data-orbit-popover-trigger="megamenu"
                         aria-expanded="false"
                         aria-controls="orbit-megamenu"
-                        aria-label="Administrative menu"
                         aria-keyshortcuts="Alt+M"
-                        title="Administrative menu (Alt+M)">
+                        title="Open all modules menu (Alt+M)">
                     @template.layout.icon(name = "menu")
+                    <span class="orbit-nav-btn__label">Menu</span>
+                    @template.layout.icon(name = "expand_more", extraClass = "orbit-nav-btn__caret")
                 </button>
-                <button type="button" class="orbit-sq orbit-sq--favorites"
+                <button type="button" class="orbit-nav-btn orbit-nav-btn--favorites"
                         data-orbit-popover-trigger="favorites"
                         aria-expanded="false"
                         aria-controls="orbit-favorites-popover"
-                        aria-label="Favorites"
                         title="Pinned favorites">
                     @template.layout.icon(name = "grade")
+                    <span class="orbit-nav-btn__label">Favorites</span>
+                    @if (!favorites.isEmpty())
+                        <span class="orbit-nav-btn__count b3c-num">${favorites.size()}</span>
+                    @endif
                 </button>
-                <button type="button" class="orbit-sq orbit-sq--workspaces"
+                <button type="button" class="orbit-nav-btn orbit-nav-btn--workspaces"
                         data-orbit-popover-trigger="workspaces"
                         aria-expanded="false"
                         aria-controls="orbit-workspaces-popover"
-                        aria-label="Workspaces"
                         title="Switch workspace">
-                    @template.layout.icon(name = "language")
+                    @template.layout.icon(name = "view_module")
+                    <span class="orbit-nav-btn__label">Workspaces</span>
                 </button>
             </div>
 
             <div class="orbit-deck2__identity">
-                <a class="orbit-home-link" href="/home" aria-label="Home" title="Home">
-                    @template.layout.icon(name = "apps")
-                </a>
+                <a class="orbit-home-link" href="/home" title="Go to Smart Home">Home</a>
+                <span class="orbit-crumb-sep" aria-hidden="true">/</span>
                 <button type="button" class="orbit-crumb-btn" data-orbit-open-area="${activeAreaId}" title="Open ${activeModule != null ? activeModule : "Administrative"} menu">
                     ${deck2Breadcrumb}
                 </button>
@@ -174,26 +177,21 @@
                 @endif
                 <button type="button" class="orbit-util-btn" data-orbit-print title="Print Screen">
                     @template.layout.icon(name = "article")
-                    <span class="orbit-util-btn__label">Print Screen</span>
+                    <span class="orbit-util-btn__label">Print</span>
                 </button>
                 <button type="button" class="orbit-util-btn" data-orbit-compress aria-pressed="false" title="Toggle compact density">
                     @template.layout.icon(name = "table_rows")
-                    <span class="orbit-util-btn__label">Compress</span>
+                    <span class="orbit-util-btn__label">Compact</span>
                 </button>
                 <button type="button" class="orbit-util-btn orbit-util-btn--dock" data-orbit-dock aria-pressed="false" title="Dock left quick-launch rail">
                     @template.layout.icon(name = "push_pin")
-                    <span class="orbit-util-btn__label">Dock</span>
+                    <span class="orbit-util-btn__label">Dock Rail</span>
                 </button>
                 <a class="orbit-util-btn" href="${safePath}" target="_blank" rel="noopener" title="Open screen in a new browser tab">
                     @template.layout.icon(name = "open_in_new")
-                    <span class="orbit-util-btn__label">New Window</span>
+                    <span class="orbit-util-btn__label">New Tab</span>
                 </a>
             </div>
-        </div>
-
-        <div class="orbit-deck3" data-orbit-tabstrip data-current-tab-label="${tabLabel}" data-current-tab-href="${safePath}">
-            <span class="orbit-tab orbit-tab--active" aria-current="page">${tabLabel}</span>
-            <div class="orbit-tabs-recent" data-orbit-recent-tabs></div>
         </div>
 
         <div id="orbit-megamenu" class="orbit-megamenu" data-orbit-popover="megamenu" data-orbit-active-area="${activeAreaId}" role="region" aria-label="Administrative menu" hidden>
