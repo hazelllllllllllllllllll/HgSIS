@@ -23,7 +23,7 @@
     <link rel="preload" href="/css/fonts/l24-icons.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="preload" href="/css/fonts/segoe-ui-symbol-icons.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="stylesheet" href="/css/b3c.css">
-    <link rel="stylesheet" href="/css/portals.css">
+    <link rel="stylesheet" href="/css/portals.css?v=12">
     @if (extraCss != null && !extraCss.isBlank())
         <link rel="stylesheet" href="${extraCss}">
     @endif

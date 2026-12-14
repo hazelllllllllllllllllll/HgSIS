@@ -20,23 +20,35 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 @ConditionalOnDataWorkspaceRole
 public class StaticResourceCachingConfig implements WebMvcConfigurer {
 
-    private static final CacheControl STATIC_CACHE = CacheControl.maxAge(Duration.ofHours(24))
+    private static final CacheControl IMMUTABLE_ASSET_CACHE = CacheControl.maxAge(Duration.ofHours(24))
             .cachePublic()
             .staleWhileRevalidate(Duration.ofDays(7));
 
+    /**
+     * Stylesheets and scripts always revalidate via {@code Last-Modified} / {@code 304 Not Modified} so
+     * browsers and reverse proxies never serve stale CSS/JS after an upgrade while keeping repeat loads instant.
+     */
+    private static final CacheControl REVALIDATE_CACHE = CacheControl.noCache()
+            .cachePublic()
+            .mustRevalidate();
+
     @Override
     public void addResourceHandlers(ResourceHandlerRegistry registry) {
-        registry.addResourceHandler("/css/**")
-                .addResourceLocations("classpath:/static/css/")
-                .setCacheControl(STATIC_CACHE)
-                .setUseLastModified(true);
-        registry.addResourceHandler("/js/**")
-                .addResourceLocations("classpath:/static/js/")
-                .setCacheControl(STATIC_CACHE)
+        registry.addResourceHandler("/css/fonts/**")
+                .addResourceLocations("classpath:/static/css/fonts/")
+                .setCacheControl(IMMUTABLE_ASSET_CACHE)
                 .setUseLastModified(true);
         registry.addResourceHandler("/img/**")
                 .addResourceLocations("classpath:/static/img/")
-                .setCacheControl(STATIC_CACHE)
+                .setCacheControl(IMMUTABLE_ASSET_CACHE)
+                .setUseLastModified(true);
+        registry.addResourceHandler("/css/**")
+                .addResourceLocations("classpath:/static/css/")
+                .setCacheControl(REVALIDATE_CACHE)
+                .setUseLastModified(true);
+        registry.addResourceHandler("/js/**")
+                .addResourceLocations("classpath:/static/js/")
+                .setCacheControl(REVALIDATE_CACHE)
                 .setUseLastModified(true);
     }
 }
