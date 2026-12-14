@@ -166,10 +166,7 @@ test('4. Data Workspace (/data): saved query, SELECT * as the registrar is scope
   await expect(results).toContainText('Hernandez');
   await expect(results).toContainText('Plainwell');
   await expect(results).not.toContainText('Brooks');
-  // KNOWN GAP, owned by dataworkspace/index.jte (the UI branch): the results table's scroll wrapper
-  // (.sis-results-scroll) has no keyboard access (axe "scrollable-region-focusable"). Only that one region is excluded
-  // here; remove the exclusion once the wrapper is focusable.
-  await assertAxeAndWords(page, 'data workspace results', ['.sis-results-scroll']);
+  await assertAxeAndWords(page, 'data workspace results');
   await context.close();
 
   const b = await signedInPage(browser, 'admin@b.test', DISTRICT_B);
