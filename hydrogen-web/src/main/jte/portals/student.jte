@@ -10,13 +10,12 @@
 !{var portalLabel = view.access().viewerRole() == ViewerRole.STUDENT ? "Student Portal" : "Family Portal";}
 !{var selectedCourseOpt = view.selectedCourse();}
 @template.layout.b3c_shell(
-    pageTitle = portalLabel + " · " + view.studentDisplayName(),
+    pageTitle = portalLabel,
     districtName = districtName,
     schoolName = view.schoolName(),
     privacyBlurred = privacyBlurred,
     currentPath = currentPath,
     activeModule = "Home",
-    heading = view.studentDisplayName(),
     stepper = @`<a class="b3c-step" href="/portal">‹ ${portalLabel}</a>`,
     tree = @`
         <ul class="b3c-tree-list">
@@ -37,6 +36,7 @@
     main = @`
         <link rel="stylesheet" href="/css/students.css">
         <div class="sx-page">
+            <h1 class="app-header-title" data-pii-blur>${view.studentDisplayName()}</h1>
             <div class="b3c-sec-head">
                 <span>@template.layout.icon(name = "person")Student Summary</span>
                 <span class="b3c-sec-meta">

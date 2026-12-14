@@ -53,27 +53,25 @@
                         </thead>
                         <tbody>
                             @for (var card : home.linkedStudents())
-                                <tr>
-                                    <td><strong data-pii-blur>${card.displayName()}</strong></td>
-                                    <td class="b3c-num"><span data-pii-blur>${card.sisId()}</span></td>
-                                    <td>${card.gradeLevel() != null ? card.gradeLevel() : "Not on file"}</td>
-                                    <td>${card.schoolName()}</td>
-                                    <td>${card.relationship() != null ? card.relationship() : "Linked"}</td>
-                                    <td>
-                                        @if (card.accessStatus() == AccessStatus.AGE_18_CONSENT_REQUIRED)
-                                            <span class="b3c-flag b3c-flag-warn">@template.layout.icon(name = "lock")Age 18 · Adult Consent Required</span>
-                                        @else
-                                            <span class="b3c-flag">@template.layout.icon(name = "check")Active</span>
-                                        @endif
-                                    </td>
-                                    <td>
-                                        @if (card.allowed())
-                                            <a class="b3c-act-link" href="/portal/students/${card.studentId()}">Open Portal</a>
-                                        @else
+                                @if (card.allowed())
+                                    <tr>
+                                        <td><strong data-pii-blur>${card.displayName()}</strong></td>
+                                        <td class="b3c-num"><span data-pii-blur>${card.sisId()}</span></td>
+                                        <td>${card.gradeLevel() != null ? card.gradeLevel() : "Not on file"}</td>
+                                        <td>${card.schoolName()}</td>
+                                        <td>${card.relationship() != null ? card.relationship() : "Linked"}</td>
+                                        <td><span class="b3c-flag">@template.layout.icon(name = "check")Active</span></td>
+                                        <td><a class="b3c-act-link" href="/portal/students/${card.studentId()}">Open Portal</a></td>
+                                    </tr>
+                                @else
+                                    <tr>
+                                        <td><strong data-pii-blur>${card.displayName()}</strong></td>
+                                        <td colspan="6">
+                                            <span class="b3c-flag b3c-flag-warn">@template.layout.icon(name = "lock")Locked · Age 18 · Adult Consent Required</span>
                                             <span class="b3c-sec-meta">FERPA transfer of rights at age 18</span>
-                                        @endif
-                                    </td>
-                                </tr>
+                                        </td>
+                                    </tr>
+                                @endif
                             @endfor
                         </tbody>
                     </table>

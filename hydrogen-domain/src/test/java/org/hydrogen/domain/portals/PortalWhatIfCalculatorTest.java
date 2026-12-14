@@ -2,9 +2,12 @@ package org.hydrogen.domain.portals;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
 import java.math.BigDecimal;
+import java.time.Duration;
 import java.time.LocalDate;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import org.hydrogen.domain.portals.WhatIfCalculator.AssignmentEntry;
@@ -91,5 +94,40 @@ class PortalWhatIfCalculatorTest {
         assertThatThrownBy(() -> calculator.project(categories, published, Map.of(1L, new BigDecimal("-1.00"))))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("negative");
+    }
+
+    @Test
+    void scientificNotationAndOversizedHypotheticalInputsAreRejectedInstantlyBeforeAnySetScale() {
+        List<CategorySpec> categories = List.of(new CategorySpec(1L, "Quizzes", BigDecimal.ZERO, 0));
+        List<AssignmentEntry> published = List.of(
+                new AssignmentEntry(7L, 1L, "Quizzes", "Quiz 1", null,
+                        new BigDecimal("20.00"), true, false, new BigDecimal("10.00"), "scored"));
+
+        // The string parser refuses exponent forms, over-long strings, and excess scale/precision.
+        for (String hostile : new String[] {
+            "1e-100000000", "1e-2000000000", "1E+1000000000", "9e9", "12345678901234567", "0.12345", "1234567890123"}) {
+            assertTimeoutPreemptively(Duration.ofSeconds(2), () ->
+                    assertThatThrownBy(() -> WhatIfCalculator.parseHypotheticalScore(hostile))
+                            .as(hostile)
+                            .isInstanceOf(IllegalArgumentException.class));
+        }
+        assertThat(WhatIfCalculator.parseHypotheticalScore(" 92.5 ")).isEqualByComparingTo("92.5");
+
+        // Even a hostile BigDecimal handed straight to project() on a REAL assignment id is refused before setScale.
+        for (String hostile : new String[] {"1e-100000000", "1e-2000000000", "1E+1000000000"}) {
+            BigDecimal poisoned = new BigDecimal(hostile);
+            assertTimeoutPreemptively(Duration.ofSeconds(2), () ->
+                    assertThatThrownBy(() -> calculator.project(categories, published, Map.of(7L, poisoned)))
+                            .as(hostile)
+                            .isInstanceOf(IllegalArgumentException.class));
+        }
+
+        Map<Long, BigDecimal> tooMany = new LinkedHashMap<>();
+        for (long i = 1; i <= WhatIfCalculator.MAX_HYPOTHETICAL_ENTRIES + 1; i++) {
+            tooMany.put(i, BigDecimal.ONE);
+        }
+        assertThatThrownBy(() -> calculator.project(categories, published, tooMany))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("Too many");
     }
 }

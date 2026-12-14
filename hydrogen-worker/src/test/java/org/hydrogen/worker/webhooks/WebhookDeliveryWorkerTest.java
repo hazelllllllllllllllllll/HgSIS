@@ -372,6 +372,78 @@ class WebhookDeliveryWorkerTest {
                 });
     }
 
+    @Test
+    void aWorkerThatLostItsClaimMidDispatchWritesNothingAndRenewedItsLeaseBeforeSending() {
+        Instant now = Instant.parse("2026-12-14T09:00:00Z");
+        Clock fixed = Clock.fixed(now, ZoneOffset.UTC);
+        WebhookService service = WebhookService.withCustomDns(SECRETS, fixed,
+                host -> new InetAddress[] {InetAddress.ofLiteral("93.184.216.34")});
+
+        CreatedWebhookEndpoint okEp = service.registerEndpoint(
+                districtDs, DISTRICT, null, "Fence OK", "https://hooks.public.test/fence-ok",
+                Set.of("fence.ok"));
+        CreatedWebhookEndpoint failEp = service.registerEndpoint(
+                districtDs, DISTRICT, null, "Fence Fail", "https://hooks.public.test/fence-fail",
+                Set.of("fence.fail"));
+        long okId = service.enqueueEvent(districtDs, "evt_fence_ok", "fence.ok", Map.of("n", 1))
+                .getFirst().deliveryId();
+        long failId = service.enqueueEvent(districtDs, "evt_fence_fail", "fence.fail", Map.of("n", 2))
+                .getFirst().deliveryId();
+
+        Map<Long, LocalDateTime> leaseSeenDuringDispatch = new java.util.concurrent.ConcurrentHashMap<>();
+        WebhookDeliveryWorker.Transport stolenClaimTransport = (webhook, signed) -> {
+            long id = Long.parseLong(signed.deliveryHeaderId().substring("dlv_".length()));
+            leaseSeenDuringDispatch.put(id, jdbc.sql("SELECT next_attempt_at FROM dbo.webhook_deliveries WHERE id = ?")
+                    .param(id).query(LocalDateTime.class).single());
+            // Another worker re-claims the row while this one is still sending (a claim bumps attempt_count).
+            jdbc.sql("UPDATE dbo.webhook_deliveries SET attempt_count = attempt_count + 1 WHERE id = ?")
+                    .param(id).update();
+            return signed.url().endsWith("/fence-ok")
+                    ? new DeliveryAttemptResult(true, ErrorCode.NONE, 204, Duration.ZERO, "", false, null, 5L)
+                    : new DeliveryAttemptResult(
+                            false, ErrorCode.HTTP_SERVER_ERROR, 500, Duration.ZERO, "boom", false, null, 5L);
+        };
+
+        try (WebhookDeliveryWorker worker = new WebhookDeliveryWorker(
+                pools, registry, service, fixed, RetryBackoffPolicy.defaults(), stolenClaimTransport, 25)) {
+            BatchOutcome outcome = worker.processDistrict(districtDs, DISTRICT);
+
+            // Both rows were claimed, but neither outcome is counted: the stale worker lost its fence.
+            assertThat(outcome.claimed()).isEqualTo(2);
+            assertThat(outcome.delivered()).isZero();
+            assertThat(outcome.scheduledForRetry()).isZero();
+            assertThat(outcome.deadLettered()).isZero();
+
+            Map<String, Object> okRow = jdbc.sql("SELECT status, attempt_count, delivered_at "
+                    + "FROM dbo.webhook_deliveries WHERE id = ?").param(okId).query().singleRow();
+            assertThat(okRow.get("status")).isEqualTo("retrying");
+            assertThat(okRow.get("attempt_count")).isEqualTo(2);
+            assertThat(okRow.get("delivered_at")).isNull();
+
+            Map<String, Object> failRow = jdbc.sql("SELECT status, attempt_count, last_error_code "
+                    + "FROM dbo.webhook_deliveries WHERE id = ?").param(failId).query().singleRow();
+            assertThat(failRow.get("status")).isEqualTo("retrying");
+            assertThat(failRow.get("attempt_count")).isEqualTo(2);
+            assertThat(failRow.get("last_error_code")).isNull();
+
+            // No endpoint counter moved for either lost write.
+            for (long endpointId : new long[] {okEp.endpoint().id(), failEp.endpoint().id()}) {
+                Integer failures = jdbc.sql("SELECT consecutive_failures FROM dbo.webhook_endpoints WHERE id = ?")
+                        .param(endpointId).query(Integer.class).single();
+                assertThat(failures).isZero();
+            }
+
+            // Each row's lease was renewed to at least a minute out BEFORE its request went on the wire.
+            LocalDateTime atLeast = LocalDateTime.ofInstant(now.plusSeconds(60), ZoneOffset.UTC);
+            assertThat(leaseSeenDuringDispatch).containsKeys(okId, failId);
+            leaseSeenDuringDispatch.values().forEach(lease -> assertThat(lease).isAfterOrEqualTo(atLeast));
+        } finally {
+            // Park the rows so a later test's worker never claims them.
+            jdbc.sql("UPDATE dbo.webhook_deliveries SET status = N'dead_letter', next_attempt_at = NULL "
+                    + "WHERE id IN (?, ?)").params(okId, failId).update();
+        }
+    }
+
     @Configuration(proxyBeanMethods = false)
     static class SchedulerTestInfra {
 

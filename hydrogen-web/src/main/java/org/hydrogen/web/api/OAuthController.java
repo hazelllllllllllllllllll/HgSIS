@@ -15,33 +15,41 @@ import org.hydrogen.core.tenant.TenantContext;
 import org.hydrogen.core.tenant.TenantDescriptor;
 import org.hydrogen.db.tenancy.TenantPoolManager;
 import org.hydrogen.domain.api.OAuthPkceService;
+import org.hydrogen.domain.api.OAuthPkceService.AuthorizationPreview;
 import org.hydrogen.domain.api.OAuthPkceService.IssuedAuthorizationCode;
 import org.hydrogen.domain.api.OAuthPkceService.IssuedTokenPair;
 import org.hydrogen.domain.api.OAuthPkceService.OAuthErrorCode;
 import org.hydrogen.domain.api.OAuthPkceService.OAuthException;
 import org.hydrogen.web.audit.AccessLogInterceptor;
 import org.hydrogen.web.audit.NonStudentEndpoint;
+import org.hydrogen.web.ui.PrivacyBlurFilter;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.ResponseBody;
+import org.springframework.web.servlet.ModelAndView;
 
 /**
  * OAuth 2.0 Authorization Code + PKCE ({@code S256}-only) endpoints:
  * <ul>
- *   <li>{@code GET/POST /oauth/authorize}: requires interactive session authentication; rejects {@code plain}
- *       and unregistered {@code redirect_uri}s; issues single-use {@code S256} authorization codes.</li>
+ *   <li>{@code GET /oauth/authorize}: requires interactive session authentication, validates the client, exact
+ *       {@code redirect_uri}, {@code S256} PKCE challenge and scopes, and renders a consent page. It NEVER issues
+ *       a code, so a link or image tag cannot silently authorize a client.</li>
+ *   <li>{@code POST /oauth/authorize}: CSRF-protected (session chain); only {@code decision=approve} issues a
+ *       single-use {@code S256} code and redirects with {@code ?code=&state=}; {@code decision=deny} redirects
+ *       with {@code ?error=access_denied&state=}.</li>
  *   <li>{@code POST /oauth/token}: exchanges single-use authorization codes + PKCE {@code code_verifier}, and
  *       rotates refresh tokens with reuse detection.</li>
  *   <li>{@code POST /oauth/revoke}: revokes an access or refresh token (RFC 7009).</li>
  * </ul>
  */
-@RestController
+@Controller
 @ConditionalOnHydrogenRole(HydrogenRole.WEB)
 @RequestMapping("/oauth")
 @NonStudentEndpoint(reason = "OAuth2 PKCE authorization and token lifecycle endpoints; return no student PII")
@@ -55,25 +63,96 @@ public class OAuthController {
         this.oauthService = oauthService;
     }
 
-    @GetMapping(path = "/authorize", produces = MediaType.APPLICATION_JSON_VALUE)
-    @NonStudentEndpoint(reason = "OAuth2 PKCE authorization code issuance; returns no student PII")
-    public ResponseEntity<?> authorizeGet(
+    @GetMapping(path = "/authorize")
+    @NonStudentEndpoint(reason = "OAuth2 PKCE consent page; renders no student PII and issues no code")
+    public Object authorizeConsent(
             @RequestParam Map<String, String> params,
             HttpServletRequest request,
             HttpServletResponse response) {
-        return handleAuthorize(params, request, response);
+        noStore(response);
+        Long userId = interactiveUser(request);
+        if (userId == null) {
+            return unauthenticated();
+        }
+        TenantDescriptor tenant = TenantContext.requireCurrent();
+        try {
+            AuthorizationPreview preview = oauthService.validateAuthorizationRequest(
+                    pools.primaryFor(tenant),
+                    userId,
+                    params.get("response_type"),
+                    params.get("client_id"),
+                    params.get("redirect_uri"),
+                    params.get("scope"),
+                    params.get("code_challenge"),
+                    params.get("code_challenge_method"));
+
+            Map<String, String> hidden = new LinkedHashMap<>();
+            hidden.put("response_type", params.get("response_type"));
+            hidden.put("client_id", preview.clientId());
+            hidden.put("redirect_uri", preview.redirectUri());
+            hidden.put("scope", params.get("scope") == null ? "" : params.get("scope"));
+            hidden.put("code_challenge", params.get("code_challenge"));
+            hidden.put("code_challenge_method", params.get("code_challenge_method"));
+            if (params.get("state") != null) {
+                hidden.put("state", params.get("state"));
+            }
+
+            Map<String, Object> model = new LinkedHashMap<>();
+            model.put("districtName", tenant.displayName());
+            model.put("privacyBlurred", PrivacyBlurFilter.isBlurred(request));
+            model.put("currentPath", "/oauth/authorize");
+            model.put("clientName", preview.clientName());
+            model.put("scopeLines", preview.scopes().stream().map(OAuthController::scopeLine).toList());
+            model.put("hiddenFields", hidden);
+            return new ModelAndView("portals/oauth_authorize", model);
+        } catch (OAuthException ex) {
+            return oauthErrorResponse(ex);
+        }
     }
 
-    @PostMapping(path = "/authorize", produces = MediaType.APPLICATION_JSON_VALUE)
+    @PostMapping(path = "/authorize")
     @NonStudentEndpoint(reason = "OAuth2 PKCE authorization code issuance; returns no student PII")
-    public ResponseEntity<?> authorizePost(
+    public Object authorizeDecision(
             @RequestParam Map<String, String> params,
             HttpServletRequest request,
             HttpServletResponse response) {
-        return handleAuthorize(params, request, response);
+        noStore(response);
+        Long userId = interactiveUser(request);
+        if (userId == null) {
+            return unauthenticated();
+        }
+        TenantDescriptor tenant = TenantContext.requireCurrent();
+        String decision = params.get("decision");
+        try {
+            if ("deny".equals(decision)) {
+                // Only redirect to a registered redirect_uri of an active client; never to a free-form URL.
+                AuthorizationPreview target = oauthService.validateClientAndRedirect(
+                        pools.primaryFor(tenant), params.get("client_id"), params.get("redirect_uri"));
+                return redirectTo(target.redirectUri(), "error", "access_denied", params.get("state"));
+            }
+            if (!"approve".equals(decision)) {
+                // A missing or unknown decision is never an approval.
+                throw new OAuthException(OAuthErrorCode.INVALID_REQUEST, "decision must be approve or deny.");
+            }
+            IssuedAuthorizationCode issued = oauthService.issueAuthorizationCode(
+                    pools.primaryFor(tenant),
+                    tenant.slug(),
+                    userId,
+                    params.get("response_type"),
+                    params.get("client_id"),
+                    params.get("redirect_uri"),
+                    params.get("scope"),
+                    params.get("code_challenge"),
+                    params.get("code_challenge_method"),
+                    params.get("state"));
+            return redirectTo(issued.redirectUri(), "code", issued.rawCode(), issued.state());
+        } catch (OAuthException ex) {
+            return oauthErrorResponse(ex);
+        }
     }
 
     @PostMapping(path = "/token", produces = MediaType.APPLICATION_JSON_VALUE)
+    @ResponseBody
     @NonStudentEndpoint(reason = "OAuth2 PKCE token exchange and refresh rotation; returns no student PII")
     public ResponseEntity<Map<String, Object>> token(
             @RequestParam Map<String, String> params,
@@ -121,6 +200,7 @@ public class OAuthController {
     }
 
     @PostMapping(path = "/revoke", produces = MediaType.APPLICATION_JSON_VALUE)
+    @ResponseBody
     @NonStudentEndpoint(reason = "OAuth2 token revocation endpoint; returns no student PII")
     public ResponseEntity<Map<String, Object>> revoke(
             @RequestParam Map<String, String> params,
@@ -141,43 +221,44 @@ public class OAuthController {
         }
     }
 
-    private ResponseEntity<?> handleAuthorize(
-            Map<String, String> params,
-            HttpServletRequest request,
-            HttpServletResponse response) {
-        noStore(response);
+    private static Long interactiveUser(HttpServletRequest request) {
         Object userAttr = request.getAttribute(AccessLogInterceptor.USER_ID_ATTRIBUTE);
-        if (!(userAttr instanceof Number id) || id.longValue() <= 0) {
-            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
-                    .body(Map.of("error", "access_denied", "error_description", "Interactive sign-in required."));
-        }
-        TenantDescriptor tenant = TenantContext.requireCurrent();
-        try {
-            IssuedAuthorizationCode issued = oauthService.issueAuthorizationCode(
-                    pools.primaryFor(tenant),
-                    tenant.slug(),
-                    id.longValue(),
-                    params.get("response_type"),
-                    params.get("client_id"),
-                    params.get("redirect_uri"),
-                    params.get("scope"),
-                    params.get("code_challenge"),
-                    params.get("code_challenge_method"),
-                    params.get("state"));
+        return userAttr instanceof Number id && id.longValue() > 0 ? id.longValue() : null;
+    }
 
-            String base = issued.redirectUri();
-            String sep = base.contains("?") ? "&" : "?";
-            StringBuilder target = new StringBuilder(base)
-                    .append(sep)
-                    .append("code=")
-                    .append(URLEncoder.encode(issued.rawCode(), StandardCharsets.UTF_8));
-            if (issued.state() != null && !issued.state().isEmpty()) {
-                target.append("&state=").append(URLEncoder.encode(issued.state(), StandardCharsets.UTF_8));
-            }
-            return ResponseEntity.status(HttpStatus.FOUND).location(URI.create(target.toString())).build();
-        } catch (OAuthException ex) {
-            return oauthErrorResponse(ex);
+    private static ResponseEntity<Map<String, Object>> unauthenticated() {
+        return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(Map.of("error", "access_denied", "error_description", "Interactive sign-in required."));
+    }
+
+    private static ResponseEntity<Void> redirectTo(
+            String base, String key, String value, String state) {
+        String sep = base.contains("?") ? "&" : "?";
+        StringBuilder target = new StringBuilder(base)
+                .append(sep)
+                .append(key)
+                .append('=')
+                .append(URLEncoder.encode(value, StandardCharsets.UTF_8));
+        if (state != null && !state.isEmpty()) {
+            target.append("&state=").append(URLEncoder.encode(state, StandardCharsets.UTF_8));
         }
+        return ResponseEntity.status(HttpStatus.FOUND).location(URI.create(target.toString())).build();
+    }
+
+    /** One human-readable consent line for a scope. */
+    public record ScopeLine(String scope, String description) {}
+
+    private static ScopeLine scopeLine(String scope) {
+        return new ScopeLine(scope, switch (scope) {
+            case OAuthPkceService.SCOPE_STUDENTS_READ ->
+                    "Read the student records you are allowed to see";
+            case OAuthPkceService.SCOPE_SECTIONS_READ ->
+                    "Read course sections you are allowed to see";
+            case OAuthPkceService.SCOPE_ENROLLMENTS_READ ->
+                    "Read enrollments for the students you are allowed to see";
+            default -> "Access granted by this scope";
+        });
     }
 
     private record ClientCredentials(String clientId, String clientSecret) {}
@@ -207,7 +288,7 @@ public class OAuthController {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("error", ex.oauthError());
         body.put("error_description", ex.safeDescription());
-        ResponseEntity.BodyBuilder builder = ResponseEntity.status(status);
+        ResponseEntity.BodyBuilder builder = ResponseEntity.status(status).contentType(MediaType.APPLICATION_JSON);
         if (status == HttpStatus.UNAUTHORIZED) {
             builder.header(HttpHeaders.WWW_AUTHENTICATE, "Basic realm=\"hydrogen-oauth\"");
         }

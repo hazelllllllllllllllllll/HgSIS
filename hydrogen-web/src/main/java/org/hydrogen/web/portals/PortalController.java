@@ -18,6 +18,7 @@ import org.hydrogen.domain.portals.PortalAccessService.AccessStatus;
 import org.hydrogen.domain.portals.PortalAccessService.PortalHomeView;
 import org.hydrogen.domain.portals.PortalAccessService.StudentPortalView;
 import org.hydrogen.domain.portals.PortalAccessService.ViewerRole;
+import org.hydrogen.domain.portals.WhatIfCalculator;
 import org.hydrogen.web.audit.AccessLogInterceptor;
 import org.hydrogen.web.audit.AuditsStudentAccess;
 import org.hydrogen.web.ui.PrivacyBlurFilter;
@@ -143,16 +144,27 @@ public class PortalController {
             if (value.isEmpty()) {
                 continue;
             }
-            rawInputs.put(Long.toString(assignmentId), value);
+            if (rawInputs.size() >= WhatIfCalculator.MAX_HYPOTHETICAL_ENTRIES) {
+                validationError = "Too many hypothetical scores; submit at most "
+                        + WhatIfCalculator.MAX_HYPOTHETICAL_ENTRIES + ".";
+                break;
+            }
+            // Echo only a bounded prefix back to the form so a hostile value is never reflected whole.
+            rawInputs.put(Long.toString(assignmentId),
+                    value.length() > WhatIfCalculator.MAX_HYPOTHETICAL_INPUT_CHARS
+                            ? value.substring(0, WhatIfCalculator.MAX_HYPOTHETICAL_INPUT_CHARS)
+                            : value);
             try {
-                BigDecimal parsed = new BigDecimal(value);
+                BigDecimal parsed = WhatIfCalculator.parseHypotheticalScore(value);
                 if (parsed.compareTo(BigDecimal.ZERO) < 0) {
                     validationError = "Enter non-negative hypothetical point values.";
                 } else {
                     hypotheticalScores.put(assignmentId, parsed);
                 }
-            } catch (NumberFormatException badNumber) {
-                validationError = "Enter valid decimal point values (for example 88 or 92.5).";
+            } catch (IllegalArgumentException | ArithmeticException badNumber) {
+                validationError = badNumber.getMessage() == null
+                        ? "Enter valid decimal point values (for example 88 or 92.5)."
+                        : badNumber.getMessage();
             }
         }
 
@@ -165,12 +177,15 @@ public class PortalController {
             return new ModelAndView("portals/student",
                     studentModel(request, tenant, view, rawInputs, validationError),
                     status);
-        } catch (IllegalArgumentException badScore) {
+        } catch (IllegalArgumentException | ArithmeticException badScore) {
             StudentPortalView fallbackView = portalService
                     .loadStudentPortalView(dataSource, actor, studentId, sectionId, Map.of())
                     .orElseThrow(() -> new ResponseStatusException(HttpStatus.FORBIDDEN));
             return new ModelAndView("portals/student",
-                    studentModel(request, tenant, fallbackView, rawInputs, badScore.getMessage()),
+                    studentModel(request, tenant, fallbackView, rawInputs,
+                            badScore instanceof ArithmeticException
+                                    ? "Enter valid decimal point values (for example 88 or 92.5)."
+                                    : badScore.getMessage()),
                     HttpStatus.UNPROCESSABLE_ENTITY);
         }
     }
@@ -214,9 +229,7 @@ public class PortalController {
             TenantDescriptor tenant,
             long studentId,
             AccessDecision decision) {
-        if (decision.status() == AccessStatus.STUDENT_NOT_FOUND) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND);
-        }
+        // A missing student and an unlinked one answer identically (403) so ids cannot be probed for existence.
         if (decision.status() == AccessStatus.AGE_18_CONSENT_REQUIRED) {
             Map<String, Object> model = new LinkedHashMap<>();
             model.put("districtName", tenant.displayName());

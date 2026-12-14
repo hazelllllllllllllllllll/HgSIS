@@ -934,12 +934,15 @@ public final class PortalAccessService {
             String given = row.preferredFirstName() != null && !row.preferredFirstName().isBlank()
                     ? row.preferredFirstName()
                     : row.firstName();
+            // A card locked behind the FERPA Age-18 gate discloses only the name and relationship: no SIS id,
+            // grade level, or school, which are education-record data the adult student has not shared.
+            boolean locked = status != AccessStatus.ALLOWED;
             cards.add(new LinkedStudentCard(
                     row.studentId(),
-                    row.sisId(),
+                    locked ? null : row.sisId(),
                     given + " " + row.lastName(),
-                    row.gradeLevel(),
-                    row.schoolName(),
+                    locked ? null : row.gradeLevel(),
+                    locked ? null : row.schoolName(),
                     row.relationship(),
                     status,
                     adult,

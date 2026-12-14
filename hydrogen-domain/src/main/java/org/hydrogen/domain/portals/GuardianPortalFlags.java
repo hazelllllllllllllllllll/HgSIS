@@ -17,7 +17,8 @@ import tools.jackson.databind.json.JsonMapper;
  * {@code ["no_portal_access", "no_grades", "no_attendance", "custody_restricted", "no_contact"]}) and object
  * maps ({@code {"has_portal_access": false, "can_view_grades": false, "can_view_attendance": false,
  * "custody_restrictions": true}}), defaulting fail-safe whenever {@code educational_rights} is explicitly false
- * or {@code no_contact} is present.
+ * or {@code no_contact} is present, and failing closed for any {@code flags_json} that is neither a JSON array nor a
+ * JSON object.
  */
 public record GuardianPortalFlags(
         boolean hasPortalAccess,
@@ -93,6 +94,10 @@ public record GuardianPortalFlags(
                     if (isTrue(map, "custody_restrictions", "custodyRestrictions", "no_contact")) {
                         custody = true;
                     }
+                } else {
+                    // A scalar, quoted string, or other non-object/non-array shape is not a recognized flag set:
+                    // fail closed rather than treating it as "no restrictions".
+                    return new GuardianPortalFlags(false, false, false, true);
                 }
             } catch (RuntimeException malformed) {
                 // Fail closed if flags_json cannot be parsed cleanly.

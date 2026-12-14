@@ -209,6 +209,12 @@ class ApiV1ControllerTest {
 
         HttpResponse<String> badToken = get(HOST_A, "/api/v1/students", "hyd_at_invalid_token_value");
         assertThat(badToken.statusCode()).isEqualTo(401);
+        assertThat(badToken.headers().firstValue("WWW-Authenticate")).hasValueSatisfying(v -> assertThat(v).contains("Bearer"));
+        // Every /api/v1 response, including the filter-chain 401, is private and varies by Authorization.
+        for (HttpResponse<String> r : List.of(missingToken, badToken)) {
+            assertThat(r.headers().firstValue("Cache-Control")).hasValue("private, no-store");
+            assertThat(r.headers().allValues("Vary")).anyMatch(v -> v.toLowerCase().contains("authorization"));
+        }
 
         // 2) Wrong scope: sections:read token succeeds on /api/v1/sections (North High section ONLY!)
         //    and is rejected with 403 insufficient_scope on /api/v1/students, /api/v1/students/{id}, /api/v1/enrollments!
@@ -226,6 +232,15 @@ class ApiV1ControllerTest {
         //    NEVER South High student, NEVER birthDate, and gets 403 on /api/v1/sections!
         HttpResponse<String> studentsOk = get(HOST_A, "/api/v1/students", studentsAndEnrollmentsTokenNorthA);
         assertThat(studentsOk.statusCode()).isEqualTo(200);
+        assertThat(studentsOk.headers().firstValue("Cache-Control")).hasValue("private, no-store");
+        assertThat(studentsOk.headers().allValues("Vary")).anyMatch(v -> v.toLowerCase().contains("authorization"));
+        assertThat(studentsOk.body()).contains("\"page\":{\"limit\":50,\"nextAfterId\":null}");
+        assertThat(get(HOST_A, "/api/v1/students?limit=1000", studentsAndEnrollmentsTokenNorthA).body())
+                .contains("\"limit\":200");
+        assertThat(get(HOST_A, "/api/v1/students?limit=0", studentsAndEnrollmentsTokenNorthA).statusCode()).isEqualTo(400);
+        assertThat(get(HOST_A, "/api/v1/students?afterId=-5", studentsAndEnrollmentsTokenNorthA).statusCode()).isEqualTo(400);
+        assertThat(get(HOST_A, "/api/v1/students?afterId=" + studentNorthA, studentsAndEnrollmentsTokenNorthA).body())
+                .doesNotContain("N-100");
         assertThat(studentsOk.body())
                 .contains("N-100")
                 .contains("Nora")
@@ -260,7 +275,9 @@ class ApiV1ControllerTest {
             assertThat(countAccessLogs(dbA, "/api/v1/enrollments", registrarNorthUserA, 200)).isGreaterThanOrEqualTo(1L);
             assertThat(countAccessLogs(dbA, "/api/v1/students", registrarNorthUserA, 403)).isGreaterThanOrEqualTo(1L);
         });
-        assertThat(countAnyAccessLogsForPath(dbA, "/api/v1/sections")).isZero();
+        // /api/v1/sections derives from student schedules for guardian/student tokens, so it is audited like the rest.
+        Awaitility.await().atMost(Duration.ofSeconds(10)).untilAsserted(() ->
+                assertThat(countAccessLogs(dbA, "/api/v1/sections", registrarNorthUserA, 200)).isGreaterThanOrEqualTo(1L));
     }
 
     private HttpResponse<String> get(String host, String path, String bearerToken) throws Exception {

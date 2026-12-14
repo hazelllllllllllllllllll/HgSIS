@@ -27,6 +27,15 @@ public final class WhatIfCalculator {
     private static final BigDecimal HUNDRED = new BigDecimal("100");
     private static final BigDecimal MAX_HYPOTHETICAL_MULTIPLIER = new BigDecimal("10");
     private static final BigDecimal MAX_ABSOLUTE_HYPOTHETICAL = new BigDecimal("10000.00");
+
+    /** Longest raw hypothetical score string accepted from a viewer. */
+    public static final int MAX_HYPOTHETICAL_INPUT_CHARS = 16;
+    /** Most fractional digits a hypothetical score may carry. */
+    public static final int MAX_HYPOTHETICAL_SCALE = 4;
+    /** Most significant digits a hypothetical score may carry. */
+    public static final int MAX_HYPOTHETICAL_PRECISION = 12;
+    /** Most hypothetical scores one What-If request may submit. */
+    public static final int MAX_HYPOTHETICAL_ENTRIES = 200;
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final TypeReference<List<Map<String, Object>>> RULES_LIST = new TypeReference<>() {};
 
@@ -189,6 +198,44 @@ public final class WhatIfCalculator {
         }
     }
 
+    /**
+     * Parses one viewer-typed hypothetical score. Rejects, before any {@link BigDecimal} arithmetic, strings that
+     * are too long, use scientific notation ({@code 1e-100000000} would make {@code setScale} allocate or spin for
+     * ages), or carry more than {@value #MAX_HYPOTHETICAL_SCALE} decimals or {@value #MAX_HYPOTHETICAL_PRECISION}
+     * significant digits.
+     *
+     * @throws IllegalArgumentException with a fixed, safe-to-display message
+     */
+    public static BigDecimal parseHypotheticalScore(String raw) {
+        String value = raw == null ? "" : raw.trim();
+        if (value.isEmpty()) {
+            throw new IllegalArgumentException("Enter valid decimal point values (for example 88 or 92.5).");
+        }
+        if (value.length() > MAX_HYPOTHETICAL_INPUT_CHARS
+                || value.indexOf('e') >= 0
+                || value.indexOf('E') >= 0) {
+            throw new IllegalArgumentException("Enter valid decimal point values (for example 88 or 92.5).");
+        }
+        BigDecimal parsed;
+        try {
+            parsed = new BigDecimal(value);
+        } catch (NumberFormatException badNumber) {
+            throw new IllegalArgumentException("Enter valid decimal point values (for example 88 or 92.5).");
+        }
+        requireBoundedMagnitude(parsed);
+        return parsed;
+    }
+
+    private static void requireBoundedMagnitude(BigDecimal value) {
+        // scale() and precision() are O(1) for the ranges tested here; they run before any compareTo/setScale.
+        if (value.scale() > MAX_HYPOTHETICAL_SCALE
+                || value.precision() > MAX_HYPOTHETICAL_PRECISION
+                || (long) value.precision() - (long) value.scale() > MAX_HYPOTHETICAL_PRECISION) {
+            throw new IllegalArgumentException(
+                    "Hypothetical scores may have at most " + MAX_HYPOTHETICAL_SCALE + " decimal places.");
+        }
+    }
+
     public ProjectionResult project(
             List<CategorySpec> categories,
             List<AssignmentEntry> publishedAssignments,
@@ -236,6 +283,10 @@ public final class WhatIfCalculator {
         for (AssignmentEntry entry : publishedAssignments) {
             byId.put(entry.assignmentId(), entry);
         }
+        if (hypotheticalScores.size() > MAX_HYPOTHETICAL_ENTRIES) {
+            throw new IllegalArgumentException(
+                    "Too many hypothetical scores; submit at most " + MAX_HYPOTHETICAL_ENTRIES + ".");
+        }
         Map<Long, BigDecimal> clean = new LinkedHashMap<>();
         for (Map.Entry<Long, BigDecimal> entry : hypotheticalScores.entrySet()) {
             Long id = entry.getKey();
@@ -248,6 +299,7 @@ public final class WhatIfCalculator {
                 // Unknown or unpublished assignment IDs are ignored so callers cannot probe draft items.
                 continue;
             }
+            requireBoundedMagnitude(raw);
             if (raw.compareTo(BigDecimal.ZERO) < 0) {
                 throw new IllegalArgumentException("Hypothetical score cannot be negative.");
             }

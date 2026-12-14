@@ -186,13 +186,76 @@ class OAuthControllerTest {
         assertThat(plainAttempt.statusCode()).isEqualTo(400);
         assertThat(plainAttempt.body()).contains("invalid_request");
 
-        // Issues single-use S256 authorization code via 302 Found
-        HttpResponse<String> authorized = user.getJson("/oauth/authorize?response_type=code&client_id=lms-sync"
+        String authorizeQuery = "response_type=code&client_id=lms-sync"
                 + "&redirect_uri=" + URLEncoder.encode(REDIRECT_URI, StandardCharsets.UTF_8)
-                + "&scope=students:read&code_challenge=" + challenge + "&code_challenge_method=S256&state=s42");
+                + "&scope=students:read&code_challenge=" + challenge + "&code_challenge_method=S256&state=s42";
+        Map<String, String> approveForm = new LinkedHashMap<>();
+        approveForm.put("response_type", "code");
+        approveForm.put("client_id", "lms-sync");
+        approveForm.put("redirect_uri", REDIRECT_URI);
+        approveForm.put("scope", "students:read");
+        approveForm.put("code_challenge", challenge);
+        approveForm.put("code_challenge_method", "S256");
+        approveForm.put("state", "s42");
+        long codesBefore = authCodeCount();
+
+        // GET /oauth/authorize renders the CONSENT page: 200, no redirect, and NO code is ever issued.
+        HttpResponse<String> consent = user.getHtml("/oauth/authorize?" + authorizeQuery);
+        assertThat(consent.statusCode()).isEqualTo(200);
+        assertThat(consent.headers().firstValue("Location")).isEmpty();
+        assertThat(consent.headers().firstValue("Cache-Control")).hasValueSatisfying(v -> assertThat(v).contains("no-store"));
+        assertThat(consent.body())
+                .contains("LMS Sync")
+                .contains("students:read")
+                .contains("name=\"decision\"")
+                .contains("value=\"approve\"")
+                .contains("value=\"deny\"")
+                .contains("name=\"code_challenge\"")
+                .doesNotContain("hyd_code_");
+        assertThat(authCodeCount()).as("GET must never issue a code").isEqualTo(codesBefore);
+        String csrf = extractCsrf(consent.body());
+
+        // A GET that would have approved under the old behaviour (an <img src> / link) still only shows consent.
+        assertThat(user.getHtml("/oauth/authorize?" + authorizeQuery).statusCode()).isEqualTo(200);
+        assertThat(authCodeCount()).isEqualTo(codesBefore);
+
+        // POST without a CSRF token is refused and issues nothing.
+        HttpResponse<String> noCsrf = user.postHtml("/oauth/authorize", withDecision(approveForm, "approve", null));
+        assertThat(noCsrf.statusCode()).isEqualTo(403);
+        assertThat(authCodeCount()).isEqualTo(codesBefore);
+
+        // A missing or unknown decision is a 400, never an approval.
+        HttpResponse<String> noDecision = user.postHtml("/oauth/authorize", withDecision(approveForm, null, csrf));
+        assertThat(noDecision.statusCode()).isEqualTo(400);
+        assertThat(user.postHtml("/oauth/authorize", withDecision(approveForm, "maybe", csrf)).statusCode())
+                .isEqualTo(400);
+        assertThat(authCodeCount()).isEqualTo(codesBefore);
+
+        // Hidden fields are attacker-editable: the POST re-validates, so an unregistered redirect_uri is refused.
+        Map<String, String> tampered = new LinkedHashMap<>(approveForm);
+        tampered.put("redirect_uri", "https://evil.example.test/cb");
+        HttpResponse<String> tamperedPost = user.postHtml("/oauth/authorize", withDecision(tampered, "approve", csrf));
+        assertThat(tamperedPost.statusCode()).isEqualTo(400);
+        assertThat(tamperedPost.headers().firstValue("Location")).isEmpty();
+        assertThat(user.postHtml("/oauth/authorize", withDecision(tampered, "deny", csrf)).statusCode())
+                .as("deny never redirects to an unregistered redirect_uri").isEqualTo(400);
+        assertThat(authCodeCount()).isEqualTo(codesBefore);
+
+        // Deny redirects with access_denied and the state, and issues nothing.
+        HttpResponse<String> denied = user.postHtml("/oauth/authorize", withDecision(approveForm, "deny", csrf));
+        assertThat(denied.statusCode()).isEqualTo(302);
+        assertThat(denied.headers().firstValue("Location").orElseThrow())
+                .startsWith(REDIRECT_URI + "?error=access_denied")
+                .contains("&state=s42")
+                .doesNotContain("code=");
+        assertThat(authCodeCount()).isEqualTo(codesBefore);
+
+        // Approve (CSRF + decision=approve) issues the single-use S256 code via 302 Found.
+        HttpResponse<String> authorized = user.postHtml("/oauth/authorize", withDecision(approveForm, "approve", csrf));
         assertThat(authorized.statusCode()).isEqualTo(302);
         String location = authorized.headers().firstValue("Location").orElseThrow();
         assertThat(location).startsWith(REDIRECT_URI + "?code=hyd_code_").contains("&state=s42");
+        assertThat(authCodeCount()).isEqualTo(codesBefore + 1);
         String code = extractQueryParam(URI.create(location), "code");
 
         // Stateless POST /oauth/token (no cookies, no CSRF) exchanges code + code_verifier
@@ -224,6 +287,23 @@ class OAuthControllerTest {
 
         HttpResponse<String> revokedApi = getApiStateless("/api/v1/students", accessToken);
         assertThat(revokedApi.statusCode()).isEqualTo(401);
+    }
+
+    private static Map<String, String> withDecision(Map<String, String> base, String decision, String csrf) {
+        Map<String, String> form = new LinkedHashMap<>(base);
+        if (decision != null) {
+            form.put("decision", decision);
+        }
+        if (csrf != null) {
+            form.put("_csrf", csrf);
+        }
+        return form;
+    }
+
+    private static long authCodeCount() {
+        DriverManagerDataSource ds = new DriverManagerDataSource(
+                SharedSqlServer.jdbcUrl(db), SharedSqlServer.username(), SharedSqlServer.password());
+        return JdbcClient.create(ds).sql("SELECT COUNT(*) FROM dbo.oauth_auth_codes").query(Long.class).single();
     }
 
     private HttpResponse<String> postFormStateless(String path, Map<String, String> form) throws Exception {

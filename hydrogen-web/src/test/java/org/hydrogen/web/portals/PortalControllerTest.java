@@ -235,6 +235,16 @@ class PortalControllerTest {
                 .doesNotContain("never-leak@secret.test")
                 .doesNotContain("734-555-9999");
         assertCopyClean("GET /portal", home.body());
+        // The locked Age-18 card is minimal: no SIS id and no "Open Portal" link for that student.
+        assertThat(home.body())
+                .doesNotContain("LW-1801")
+                .doesNotContain("/portal/students/" + adultStudentId + "\"")
+                .contains("LW-1501"); // the unlocked minor still shows its SIS id
+
+        // An unknown student id and an unlinked one are indistinguishable: both 403 (no existence oracle).
+        HttpResponse<String> unknownStudent = parent.get("/portal/students/987654321");
+        assertThat(unknownStudent.statusCode()).isEqualTo(403);
+        assertNoStoreHeaders(unknownStudent);
 
         // 2) Parent requesting 18+ student page gets 403 Forbidden with ZERO grades/assignments/attendance leaked!
         HttpResponse<String> blockedShow = parent.get("/portal/students/" + adultStudentId);
@@ -252,6 +262,11 @@ class PortalControllerTest {
         adultStudent.signInWithOtp("noah18@portal-web.test");
         HttpResponse<String> selfPage = adultStudent.get("/portal/students/" + adultStudentId);
         assertThat(selfPage.statusCode()).isEqualTo(200);
+        // The student's name is blurrable PII and is never put in the browser tab title.
+        assertThat(selfPage.body()).contains("data-pii-blur>Noah Adult");
+        Matcher title = Pattern.compile("<title>([^<]*)</title>").matcher(selfPage.body());
+        assertThat(title.find()).isTrue();
+        assertThat(title.group(1)).doesNotContain("Noah").doesNotContain("Adult");
         assertThat(selfPage.body())
                 .contains("Honors Biology")
                 .contains("Genetics Midterm")
@@ -323,6 +338,25 @@ class PortalControllerTest {
                 .contains("+49.00%")
                 .doesNotContain("SECRET_DRAFT_EXAM");
         assertCopyClean("POST what-if", whatIf.body());
+
+        // Hostile numerics are refused instantly with a clean 422 (never an unbounded setScale), as are floods.
+        long hostileStarted = System.nanoTime();
+        for (String hostile : List.of("1e-100000000", "1e-2000000000", "1E+1000000000", "0.123456")) {
+            HttpResponse<String> bad = parent.post("/portal/students/" + minorStudentId + "/what-if", Map.of(
+                    "_csrf", csrf,
+                    "sectionId", Long.toString(sectionId),
+                    "hypothetical_" + missingAssignmentId, hostile));
+            assertThat(bad.statusCode()).as(hostile).isEqualTo(422);
+            assertThat(bad.body()).as(hostile).doesNotContain("Exception");
+        }
+        Map<String, String> flood = new java.util.LinkedHashMap<>();
+        flood.put("_csrf", csrf);
+        flood.put("sectionId", Long.toString(sectionId));
+        for (int i = 1; i <= 201; i++) {
+            flood.put("hypothetical_" + (5_000_000 + i), "1");
+        }
+        assertThat(parent.post("/portal/students/" + minorStudentId + "/what-if", flood).statusCode()).isEqualTo(422);
+        assertThat(Duration.ofNanos(System.nanoTime() - hostileStarted)).isLessThan(Duration.ofSeconds(30));
 
         // ZERO writes to gradebook_scores or record_changes!
         assertThat(queryLong("SELECT COUNT(*) FROM dbo.gradebook_scores")).isEqualTo(scoresBefore);

@@ -199,6 +199,11 @@ class PortalAccessServiceTest {
                     assertThat(c.accessStatus()).isEqualTo(AccessStatus.AGE_18_CONSENT_REQUIRED);
                     assertThat(c.canViewGrades()).isFalse();
                     assertThat(c.canViewAttendance()).isFalse();
+                    // A locked card is minimal: no SIS id, grade level, or school.
+                    assertThat(c.sisId()).isNull();
+                    assertThat(c.gradeLevel()).isNull();
+                    assertThat(c.schoolName()).isNull();
+                    assertThat(c.displayName()).isNotBlank();
                 });
 
         // Under-18 student cannot grant adult student_consent.

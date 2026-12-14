@@ -46,7 +46,11 @@ import org.springframework.transaction.support.TransactionTemplate;
  * <p>Security &amp; operational invariants:
  * <ul>
  *   <li>Claims rows in a short transaction using {@code WITH (UPDLOCK, READPAST, ROWLOCK)} and a lease horizon on
- *       {@code next_attempt_at}, releasing the JDBC connection before any network I/O runs.</li>
+ *       {@code next_attempt_at} sized to the whole batch, releasing the JDBC connection before any network I/O
+ *       runs.</li>
+ *   <li>Renews each row's lease before dispatching it, and fences every status write with
+ *       {@code WHERE id = ? AND status = 'retrying' AND attempt_count = ?}: a worker whose lease was lost to
+ *       another claim (which bumps {@code attempt_count}) writes nothing and counts nothing.</li>
  *   <li>Never logs or persists signing secrets, raw URLs, request payloads, or receiver response bodies in
  *       {@code last_error_code} or log lines — only bounded enum codes and numeric identifiers.</li>
  * </ul>
@@ -54,7 +58,14 @@ import org.springframework.transaction.support.TransactionTemplate;
 public final class WebhookDeliveryWorker implements AutoCloseable {
 
     public static final int DEFAULT_BATCH_SIZE = 25;
-    private static final Duration CLAIM_LEASE = Duration.ofSeconds(60);
+    /**
+     * Worst-case wall time of one delivery (the dispatcher's total deadline). The batch claim lease is sized as
+     * {@code batchSize x this} plus {@link #DISPATCH_LEASE}, and every row's lease is renewed to
+     * {@link #DISPATCH_LEASE} immediately before it is dispatched, so a slow batch never lets a second worker
+     * re-claim a row that is still in flight.
+     */
+    private static final Duration PER_DELIVERY_DEADLINE = HttpWebhookDispatcher.Config.defaults().totalTimeout();
+    private static final Duration DISPATCH_LEASE = Duration.ofSeconds(60);
     private static final Logger log = LoggerFactory.getLogger(WebhookDeliveryWorker.class);
 
     /** Signed HTTP envelope handed to a transport. {@code toString()} omits URL, secret, and body. */
@@ -218,6 +229,7 @@ public final class WebhookDeliveryWorker implements AutoCloseable {
                 case DELIVERED -> deliveredCount++;
                 case RETRYING -> retryCount++;
                 case DEAD_LETTER -> deadLetterCount++;
+                case LOST_LEASE -> { }
             }
         }
 
@@ -231,7 +243,7 @@ public final class WebhookDeliveryWorker implements AutoCloseable {
 
     // ---- Internals --------------------------------------------------------------------------------------
 
-    private enum OutcomeKind { DELIVERED, RETRYING, DEAD_LETTER }
+    private enum OutcomeKind { DELIVERED, RETRYING, DEAD_LETTER, LOST_LEASE }
 
     private record ClaimedDelivery(
             long id,
@@ -251,7 +263,8 @@ public final class WebhookDeliveryWorker implements AutoCloseable {
     private List<ClaimedDelivery> claimDueDeliveries(DataSource ds) {
         Instant now = nowMillis();
         LocalDateTime nowUtc = toUtcDateTime(now);
-        LocalDateTime leaseUntilUtc = toUtcDateTime(now.plus(CLAIM_LEASE));
+        LocalDateTime leaseUntilUtc = toUtcDateTime(
+                now.plus(PER_DELIVERY_DEADLINE.multipliedBy(batchSize)).plus(DISPATCH_LEASE));
 
         List<ClaimedDelivery> claimed = new TransactionTemplate(new DataSourceTransactionManager(ds))
                 .execute(status -> JdbcClient.create(ds).sql("""
@@ -285,6 +298,12 @@ public final class WebhookDeliveryWorker implements AutoCloseable {
 
     private OutcomeKind dispatchOne(DataSource ds, String districtSlug, ClaimedDelivery delivery) {
         JdbcClient jdbc = JdbcClient.create(ds);
+        if (!renewLease(jdbc, delivery)) {
+            // Another worker re-claimed (or finished) this row; dispatching would double-deliver.
+            log.warn("Webhook delivery lease lost before dispatch: district={} deliveryId={}",
+                    districtSlug, delivery.id());
+            return OutcomeKind.LOST_LEASE;
+        }
         Optional<EndpointRecord> endpointOpt = jdbc.sql("""
                 SELECT id, url, secret_ciphertext, active,
                        CASE WHEN disabled_at IS NOT NULL THEN 1 ELSE 0 END AS is_disabled
@@ -301,8 +320,9 @@ public final class WebhookDeliveryWorker implements AutoCloseable {
                 .optional();
 
         if (endpointOpt.isEmpty() || !endpointOpt.get().active() || endpointOpt.get().disabled()) {
-            markDeadLetter(jdbc, delivery.id(), delivery.endpointId(), 0, "ENDPOINT_DISABLED", false);
-            return OutcomeKind.DEAD_LETTER;
+            return markDeadLetter(jdbc, delivery, delivery.endpointId(), 0, "ENDPOINT_DISABLED", false)
+                    ? OutcomeKind.DEAD_LETTER
+                    : OutcomeKind.LOST_LEASE;
         }
 
         EndpointRecord endpoint = endpointOpt.get();
@@ -313,8 +333,9 @@ public final class WebhookDeliveryWorker implements AutoCloseable {
         } catch (RuntimeException badCiphertext) {
             log.warn("Webhook secret unlock failed: district={} endpointId={} deliveryId={}",
                     districtSlug, endpoint.id(), delivery.id());
-            markDeadLetter(jdbc, delivery.id(), endpoint.id(), 0, "SECRET_DECRYPT_FAILED", true);
-            return OutcomeKind.DEAD_LETTER;
+            return markDeadLetter(jdbc, delivery, endpoint.id(), 0, "SECRET_DECRYPT_FAILED", true)
+                    ? OutcomeKind.DEAD_LETTER
+                    : OutcomeKind.LOST_LEASE;
         }
 
         String deliveryHeaderId = "dlv_" + delivery.id();
@@ -348,14 +369,15 @@ public final class WebhookDeliveryWorker implements AutoCloseable {
         Instant finishedAt = nowMillis();
 
         return switch (decision.action()) {
-            case DONE -> {
-                markDelivered(jdbc, delivery.id(), endpoint.id(), attemptResult.httpStatus(), finishedAt);
-                yield OutcomeKind.DELIVERED;
-            }
+            case DONE -> markDelivered(jdbc, delivery, endpoint.id(), attemptResult.httpStatus(), finishedAt)
+                    ? OutcomeKind.DELIVERED
+                    : OutcomeKind.LOST_LEASE;
             case RETRY -> {
                 Instant nextAttemptAt = finishedAt.plus(decision.delay());
                 String code = safeErrorCode(attemptResult, false);
-                markRetrying(jdbc, delivery.id(), endpoint.id(), attemptResult.httpStatus(), code, nextAttemptAt);
+                if (!markRetrying(jdbc, delivery, endpoint.id(), attemptResult.httpStatus(), code, nextAttemptAt)) {
+                    yield OutcomeKind.LOST_LEASE;
+                }
                 log.info("Webhook delivery scheduled for retry: district={} deliveryId={} attempt={} code={}",
                         districtSlug, delivery.id(), delivery.attemptCount(), code);
                 yield OutcomeKind.RETRYING;
@@ -363,7 +385,9 @@ public final class WebhookDeliveryWorker implements AutoCloseable {
             case DEAD_LETTER -> {
                 boolean exhausted = delivery.attemptCount() >= retryPolicy.maxAttempts();
                 String code = safeErrorCode(attemptResult, exhausted);
-                markDeadLetter(jdbc, delivery.id(), endpoint.id(), attemptResult.httpStatus(), code, true);
+                if (!markDeadLetter(jdbc, delivery, endpoint.id(), attemptResult.httpStatus(), code, true)) {
+                    yield OutcomeKind.LOST_LEASE;
+                }
                 log.warn("Webhook delivery dead-lettered: district={} deliveryId={} attempt={} code={}",
                         districtSlug, delivery.id(), delivery.attemptCount(), code);
                 yield OutcomeKind.DEAD_LETTER;
@@ -371,22 +395,35 @@ public final class WebhookDeliveryWorker implements AutoCloseable {
         };
     }
 
-    private static void markDelivered(
-            JdbcClient jdbc, long deliveryId, long endpointId, int httpStatus, Instant deliveredAt) {
-        jdbc.sql("""
+    /** Fence shared by every status write: still the same claim of this row (same attempt, still in flight). */
+    private static final String CLAIM_FENCE = " WHERE id = ? AND status = N'retrying' AND attempt_count = ?";
+
+    private boolean renewLease(JdbcClient jdbc, ClaimedDelivery delivery) {
+        int renewed = jdbc.sql("UPDATE dbo.webhook_deliveries SET next_attempt_at = ?" + CLAIM_FENCE)
+                .params(toUtcDateTime(nowMillis().plus(DISPATCH_LEASE)), delivery.id(), delivery.attemptCount())
+                .update();
+        return renewed == 1;
+    }
+
+    private static boolean markDelivered(
+            JdbcClient jdbc, ClaimedDelivery delivery, long endpointId, int httpStatus, Instant deliveredAt) {
+        int updated = jdbc.sql("""
                 UPDATE dbo.webhook_deliveries
                 SET status = N'delivered',
                     last_http_status = ?,
                     last_error_code = NULL,
                     next_attempt_at = NULL,
                     delivered_at = ?
-                WHERE id = ?
-                """)
+                """ + CLAIM_FENCE)
                 .params(
                         httpStatus > 0 ? httpStatus : new SqlParameterValue(Types.INTEGER, null),
                         toUtcDateTime(deliveredAt),
-                        deliveryId)
+                        delivery.id(),
+                        delivery.attemptCount())
                 .update();
+        if (updated != 1) {
+            return false;
+        }
         jdbc.sql("""
                 UPDATE dbo.webhook_endpoints
                 SET consecutive_failures = 0,
@@ -395,55 +432,64 @@ public final class WebhookDeliveryWorker implements AutoCloseable {
                 """)
                 .param(endpointId)
                 .update();
+        return true;
     }
 
-    private static void markRetrying(
+    private static boolean markRetrying(
             JdbcClient jdbc,
-            long deliveryId,
+            ClaimedDelivery delivery,
             long endpointId,
             int httpStatus,
             String errorCode,
             Instant nextAttemptAt) {
-        jdbc.sql("""
+        int updated = jdbc.sql("""
                 UPDATE dbo.webhook_deliveries
                 SET status = N'retrying',
                     last_http_status = ?,
                     last_error_code = ?,
                     next_attempt_at = ?
-                WHERE id = ?
-                """)
+                """ + CLAIM_FENCE)
                 .params(
                         httpStatus > 0 ? httpStatus : new SqlParameterValue(Types.INTEGER, null),
                         errorCode,
                         toUtcDateTime(nextAttemptAt),
-                        deliveryId)
+                        delivery.id(),
+                        delivery.attemptCount())
                 .update();
+        if (updated != 1) {
+            return false;
+        }
         incrementEndpointFailures(jdbc, endpointId);
+        return true;
     }
 
-    private static void markDeadLetter(
+    private static boolean markDeadLetter(
             JdbcClient jdbc,
-            long deliveryId,
+            ClaimedDelivery delivery,
             long endpointId,
             int httpStatus,
             String errorCode,
             boolean bumpEndpointFailures) {
-        jdbc.sql("""
+        int updated = jdbc.sql("""
                 UPDATE dbo.webhook_deliveries
                 SET status = N'dead_letter',
                     last_http_status = ?,
                     last_error_code = ?,
                     next_attempt_at = NULL
-                WHERE id = ?
-                """)
+                """ + CLAIM_FENCE)
                 .params(
                         httpStatus > 0 ? httpStatus : new SqlParameterValue(Types.INTEGER, null),
                         errorCode,
-                        deliveryId)
+                        delivery.id(),
+                        delivery.attemptCount())
                 .update();
+        if (updated != 1) {
+            return false;
+        }
         if (bumpEndpointFailures) {
             incrementEndpointFailures(jdbc, endpointId);
         }
+        return true;
     }
 
     private static void incrementEndpointFailures(JdbcClient jdbc, long endpointId) {

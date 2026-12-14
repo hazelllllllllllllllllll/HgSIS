@@ -5,6 +5,8 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
@@ -20,6 +22,13 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.core.context.SecurityContext;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.web.SecurityFilterChain;
@@ -67,10 +76,32 @@ public class ApiSecurityConfig {
                 .headers(h -> h
                         .frameOptions(f -> f.deny())
                         .referrerPolicy(r -> r.policy(ReferrerPolicyHeaderWriter.ReferrerPolicy.NO_REFERRER)))
-                .authorizeHttpRequests(a -> a.anyRequest().permitAll())
+                .exceptionHandling(e -> e.authenticationEntryPoint(bearerEntryPoint()))
+                .authorizeHttpRequests(a -> a
+                        // The token endpoints authenticate the OAuth client themselves (secret / PKCE verifier).
+                        .requestMatchers("/oauth/token", "/oauth/revoke").permitAll()
+                        // Every /api/v1 route requires a verified Bearer principal at the filter-chain level;
+                        // the controller still enforces per-route scope.
+                        .requestMatchers("/api/v1/**").authenticated()
+                        .anyRequest().denyAll())
                 .addFilterBefore(new BearerTokenAuthenticationFilter(pools, oauthPkceService),
                         AnonymousAuthenticationFilter.class);
         return http.build();
+    }
+
+    /** JSON {@code 401} with {@code WWW-Authenticate: Bearer} for any unauthenticated {@code /api/v1} request. */
+    static AuthenticationEntryPoint bearerEntryPoint() {
+        return (request, response, authException) -> {
+            response.setStatus(HttpStatus.UNAUTHORIZED.value());
+            response.setHeader(HttpHeaders.WWW_AUTHENTICATE,
+                    "Bearer realm=\"hydrogen-api\", error=\"invalid_token\"");
+            response.setHeader(HttpHeaders.CACHE_CONTROL, "private, no-store");
+            response.setHeader(HttpHeaders.VARY, HttpHeaders.AUTHORIZATION);
+            response.setContentType(MediaType.APPLICATION_JSON_VALUE);
+            response.setCharacterEncoding(StandardCharsets.UTF_8.name());
+            response.getWriter().write(
+                    "{\"error\":{\"code\":\"unauthorized\",\"message\":\"Valid Bearer access token required.\"}}");
+        };
     }
 
     static final class BearerTokenAuthenticationFilter extends OncePerRequestFilter {
@@ -90,6 +121,13 @@ public class ApiSecurityConfig {
             request.removeAttribute(AccessLogInterceptor.USER_ID_ATTRIBUTE);
             request.removeAttribute(VERIFIED_TOKEN_ATTRIBUTE);
 
+            // Bearer-authenticated responses vary per token and must never be stored by a shared cache.
+            String uri = request.getRequestURI();
+            if (uri != null && (uri.equals("/api/v1") || uri.startsWith("/api/v1/"))) {
+                response.setHeader(HttpHeaders.CACHE_CONTROL, "private, no-store");
+                response.setHeader(HttpHeaders.VARY, HttpHeaders.AUTHORIZATION);
+            }
+
             Optional<TenantDescriptor> tenantOpt = TenantContext.current();
             String authHeader = request.getHeader(HttpHeaders.AUTHORIZATION);
             if (tenantOpt.isPresent() && authHeader != null) {
@@ -97,11 +135,25 @@ public class ApiSecurityConfig {
                 if (trimmed.length() > 7 && trimmed.substring(0, 7).toLowerCase(Locale.ROOT).equals("bearer ")) {
                     String rawToken = trimmed.substring(7).trim();
                     TenantDescriptor tenant = tenantOpt.get();
-                    oauthPkceService.verifyAccessToken(pools.primaryFor(tenant), tenant.slug(), rawToken)
-                            .ifPresent(verified -> {
-                                request.setAttribute(VERIFIED_TOKEN_ATTRIBUTE, verified);
-                                request.setAttribute(AccessLogInterceptor.USER_ID_ATTRIBUTE, verified.userId());
-                            });
+                    Optional<VerifiedAccessToken> verified =
+                            oauthPkceService.verifyAccessToken(pools.primaryFor(tenant), tenant.slug(), rawToken);
+                    if (verified.isPresent()) {
+                        VerifiedAccessToken token = verified.get();
+                        request.setAttribute(VERIFIED_TOKEN_ATTRIBUTE, token);
+                        request.setAttribute(AccessLogInterceptor.USER_ID_ATTRIBUTE, token.userId());
+                        List<SimpleGrantedAuthority> authorities = token.scopes().stream()
+                                .map(scope -> new SimpleGrantedAuthority("SCOPE_" + scope))
+                                .toList();
+                        SecurityContext context = SecurityContextHolder.createEmptyContext();
+                        context.setAuthentication(new UsernamePasswordAuthenticationToken(token, null, authorities));
+                        SecurityContextHolder.setContext(context);
+                        try {
+                            chain.doFilter(request, response);
+                        } finally {
+                            SecurityContextHolder.clearContext();
+                        }
+                        return;
+                    }
                 }
             }
             chain.doFilter(request, response);

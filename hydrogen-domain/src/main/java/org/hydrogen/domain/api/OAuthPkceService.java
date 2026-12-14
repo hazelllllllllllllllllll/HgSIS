@@ -140,6 +140,18 @@ public final class OAuthPkceService {
         }
     }
 
+    /** A fully validated authorization request, ready to show on the consent page (no code is issued). */
+    public record AuthorizationPreview(
+            long oauthClientId,
+            String clientId,
+            String clientName,
+            String redirectUri,
+            Set<String> scopes) {
+        public AuthorizationPreview {
+            scopes = Set.copyOf(scopes);
+        }
+    }
+
     /** Token endpoint response payload (raw tokens returned once; only SHA-256 hashes stored). */
     public record IssuedTokenPair(
             String accessToken,
@@ -268,8 +280,79 @@ public final class OAuthPkceService {
     }
 
     /**
+     * Validates an authorization request (active client, exact {@code redirect_uri}, {@code response_type=code},
+     * {@code S256} PKCE challenge, active user, permitted scopes) WITHOUT issuing anything. The consent page
+     * ({@code GET /oauth/authorize}) uses this; it never writes a row.
+     */
+    public AuthorizationPreview validateAuthorizationRequest(
+            DataSource ds,
+            long authenticatedUserId,
+            String responseType,
+            String clientId,
+            String redirectUri,
+            String scopeParameter,
+            String codeChallenge,
+            String codeChallengeMethod) {
+        Objects.requireNonNull(ds, "ds");
+        JdbcClient jdbc = JdbcClient.create(ds);
+        ClientRow client = validateAuthorizationRequest(
+                jdbc, authenticatedUserId, responseType, clientId, redirectUri, codeChallenge, codeChallengeMethod);
+        ScopeMatcher.ScopeDecision scopeDecision = ScopeMatcher.authorize(client.allowedScopes(), scopeParameter);
+        if (!scopeDecision.granted()) {
+            throw new OAuthException(OAuthErrorCode.INVALID_SCOPE, "Requested scope is invalid or not permitted.");
+        }
+        return new AuthorizationPreview(
+                client.id(), client.clientId(), client.name(), redirectUri, scopeDecision.scopes());
+    }
+
+    /**
+     * Validates only the client and exact {@code redirect_uri}; used before redirecting an
+     * {@code access_denied} error back to a client (never redirect to an unvalidated URI).
+     */
+    public AuthorizationPreview validateClientAndRedirect(DataSource ds, String clientId, String redirectUri) {
+        Objects.requireNonNull(ds, "ds");
+        ClientRow client = findActiveClient(JdbcClient.create(ds), clientId)
+                .orElseThrow(() -> new OAuthException(OAuthErrorCode.INVALID_CLIENT, "Unknown or inactive OAuth client."));
+        requireRegisteredRedirect(client, redirectUri);
+        return new AuthorizationPreview(client.id(), client.clientId(), client.name(), redirectUri, Set.of());
+    }
+
+    private ClientRow validateAuthorizationRequest(
+            JdbcClient jdbc,
+            long authenticatedUserId,
+            String responseType,
+            String clientId,
+            String redirectUri,
+            String codeChallenge,
+            String codeChallengeMethod) {
+        ClientRow client = findActiveClient(jdbc, clientId)
+                .orElseThrow(() -> new OAuthException(OAuthErrorCode.INVALID_CLIENT, "Unknown or inactive OAuth client."));
+        requireRegisteredRedirect(client, redirectUri);
+        if (!"code".equals(responseType)) {
+            throw new OAuthException(OAuthErrorCode.UNSUPPORTED_RESPONSE_TYPE, "response_type must be code.");
+        }
+        if (!PkceVerifier.METHOD_S256.equals(codeChallengeMethod)) {
+            throw new OAuthException(OAuthErrorCode.INVALID_REQUEST, "PKCE code_challenge_method must be S256.");
+        }
+        if (!PkceVerifier.isValidChallenge(codeChallenge)) {
+            throw new OAuthException(OAuthErrorCode.INVALID_REQUEST, "Malformed PKCE S256 code_challenge.");
+        }
+        if (!isUserActive(jdbc, authenticatedUserId)) {
+            throw new OAuthException(OAuthErrorCode.INVALID_GRANT, "User account is inactive.");
+        }
+        return client;
+    }
+
+    private static void requireRegisteredRedirect(ClientRow client, String redirectUri) {
+        if (redirectUri == null || client.redirectUris().stream().noneMatch(u -> exactlyEqual(u, redirectUri))) {
+            throw new OAuthException(OAuthErrorCode.INVALID_REQUEST, "Unregistered redirect_uri.");
+        }
+    }
+
+    /**
      * Validates an authorization request and issues a single-use {@code S256} PKCE authorization code,
-     * storing ONLY its SHA-256 {@code code_hash} in {@code dbo.oauth_auth_codes}.
+     * storing ONLY its SHA-256 {@code code_hash} in {@code dbo.oauth_auth_codes}. Callers must only reach this
+     * after an explicit, CSRF-protected user approval.
      */
     public IssuedAuthorizationCode issueAuthorizationCode(
             DataSource ds,
@@ -286,24 +369,8 @@ public final class OAuthPkceService {
         Objects.requireNonNull(districtSlug, "districtSlug");
 
         JdbcClient jdbc = JdbcClient.create(ds);
-        ClientRow client = findActiveClient(jdbc, clientId)
-                .orElseThrow(() -> new OAuthException(OAuthErrorCode.INVALID_CLIENT, "Unknown or inactive OAuth client."));
-
-        if (redirectUri == null || !client.redirectUris().stream().anyMatch(u -> exactlyEqual(u, redirectUri))) {
-            throw new OAuthException(OAuthErrorCode.INVALID_REQUEST, "Unregistered redirect_uri.");
-        }
-        if (!"code".equals(responseType)) {
-            throw new OAuthException(OAuthErrorCode.UNSUPPORTED_RESPONSE_TYPE, "response_type must be code.");
-        }
-        if (!PkceVerifier.METHOD_S256.equals(codeChallengeMethod)) {
-            throw new OAuthException(OAuthErrorCode.INVALID_REQUEST, "PKCE code_challenge_method must be S256.");
-        }
-        if (!PkceVerifier.isValidChallenge(codeChallenge)) {
-            throw new OAuthException(OAuthErrorCode.INVALID_REQUEST, "Malformed PKCE S256 code_challenge.");
-        }
-        if (!isUserActive(jdbc, authenticatedUserId)) {
-            throw new OAuthException(OAuthErrorCode.INVALID_GRANT, "User account is inactive.");
-        }
+        ClientRow client = validateAuthorizationRequest(
+                jdbc, authenticatedUserId, responseType, clientId, redirectUri, codeChallenge, codeChallengeMethod);
 
         ScopeMatcher.ScopeDecision scopeDecision = ScopeMatcher.authorize(client.allowedScopes(), scopeParameter);
         if (!scopeDecision.granted()) {
@@ -510,6 +577,7 @@ public final class OAuthPkceService {
     private record ClientRow(
             long id,
             String clientId,
+            String name,
             String clientType,
             String clientSecretHash,
             List<String> redirectUris,
@@ -519,12 +587,34 @@ public final class OAuthPkceService {
 
     private record StoredRefreshRow(long userId, String authCodeHash, RefreshTokenRecord record) {}
 
+    /**
+     * Result of a token-issuing transaction. A refusal that must leave revocations behind is returned as a value
+     * (so the transaction COMMITS those revocations) and thrown only after the commit; throwing from inside the
+     * {@link TransactionTemplate} callback would roll the revocation back and leave the minted tokens live.
+     */
+    private record TxOutcome(IssuedTokenPair issued, OAuthException refusal) {
+        static TxOutcome issued(IssuedTokenPair pair) {
+            return new TxOutcome(pair, null);
+        }
+
+        static TxOutcome refused(OAuthException refusal) {
+            return new TxOutcome(null, refusal);
+        }
+
+        IssuedTokenPair orThrow() {
+            if (refusal != null) {
+                throw refusal;
+            }
+            return issued;
+        }
+    }
+
     private IssuedTokenPair redeemAtomically(
             DataSource ds,
             ClientRow client,
             StoredAuthCode stored,
             CodeRedemption.Redeem redeem) {
-        return new TransactionTemplate(new DataSourceTransactionManager(ds)).execute(status -> {
+        TxOutcome outcome = new TransactionTemplate(new DataSourceTransactionManager(ds)).execute(status -> {
             JdbcClient jdbc = JdbcClient.create(ds);
             Instant usedAt = redeem.markUsed().usedAt().truncatedTo(ChronoUnit.MILLIS);
             int updated = jdbc.sql("""
@@ -535,11 +625,14 @@ public final class OAuthPkceService {
                     .params(toUtcDateTime(usedAt), redeem.markUsed().codeHash())
                     .update();
             if (updated != 1) {
+                // A concurrent redemption won: revoke what it minted, and COMMIT that revocation.
                 CodeRedemption.RevokeTokensIssuedFromCode lost = redeem.markUsed().lostCompareAndSet();
                 revokeTokensForAuthCode(jdbc, lost.codeHash(), usedAt);
-                throw new OAuthException(OAuthErrorCode.INVALID_GRANT, "Authorization code replay detected.");
+                return TxOutcome.refused(new OAuthException(
+                        OAuthErrorCode.INVALID_GRANT, "Authorization code replay detected."));
             }
             if (stored == null || !isUserActive(jdbc, stored.userId())) {
+                // No tokens exist yet, so there is nothing to revoke; roll the used_at mark back.
                 throw new OAuthException(OAuthErrorCode.INVALID_GRANT, "User account is inactive.");
             }
 
@@ -556,14 +649,15 @@ public final class OAuthPkceService {
                     client.id(), stored.userId(), scopesJson, usedAt, refreshExpires);
 
             long expiresIn = Math.max(1L, Duration.between(usedAt, accessExpires).toSeconds());
-            return new IssuedTokenPair(
+            return TxOutcome.issued(new IssuedTokenPair(
                     access.rawToken(),
                     refresh.rawToken(),
                     "Bearer",
                     expiresIn,
                     redeem.scopes(),
-                    familyId);
+                    familyId));
         });
+        return Objects.requireNonNull(outcome, "transaction outcome").orThrow();
     }
 
     private IssuedTokenPair rotateAtomically(
@@ -571,7 +665,7 @@ public final class OAuthPkceService {
             ClientRow client,
             StoredRefreshRow stored,
             RefreshDecision decision) {
-        return new TransactionTemplate(new DataSourceTransactionManager(ds)).execute(status -> {
+        TxOutcome outcome = new TransactionTemplate(new DataSourceTransactionManager(ds)).execute(status -> {
             JdbcClient jdbc = JdbcClient.create(ds);
             Instant now = nowMillis();
             int rotated = jdbc.sql("""
@@ -585,13 +679,16 @@ public final class OAuthPkceService {
                     .params(toUtcDateTime(now), decision.rotation().presentedHash())
                     .update();
             if (rotated != 1) {
+                // Concurrent reuse: revoke the family and COMMIT the revocation (never roll it back).
                 RefreshDecision lost = decision.rotation().lostCompareAndSet();
                 revokeEntireFamily(jdbc, lost.familyId(), REASON_REFRESH_REUSE, now);
-                throw new OAuthException(OAuthErrorCode.INVALID_GRANT, "Concurrent refresh token reuse detected.");
+                return TxOutcome.refused(new OAuthException(
+                        OAuthErrorCode.INVALID_GRANT, "Concurrent refresh token reuse detected."));
             }
             if (stored == null || !isUserActive(jdbc, stored.userId())) {
                 revokeEntireFamily(jdbc, decision.familyId(), REASON_FAMILY_REVOKED, now);
-                throw new OAuthException(OAuthErrorCode.INVALID_GRANT, "User account is inactive.");
+                return TxOutcome.refused(new OAuthException(
+                        OAuthErrorCode.INVALID_GRANT, "User account is inactive."));
             }
 
             // Retire prior active access tokens in the family on rotation so only the new bearer stays live.
@@ -618,14 +715,15 @@ public final class OAuthPkceService {
                     client.id(), stored.userId(), scopesJson, now, refreshExpiry);
 
             long expiresIn = Math.max(1L, Duration.between(now, accessExpiry).toSeconds());
-            return new IssuedTokenPair(
+            return TxOutcome.issued(new IssuedTokenPair(
                     newAccess.rawToken(),
                     newRefresh.rawToken(),
                     "Bearer",
                     expiresIn,
                     decision.grantedScopes(),
-                    decision.familyId());
+                    decision.familyId()));
         });
+        return Objects.requireNonNull(outcome, "transaction outcome").orThrow();
     }
 
     private static void insertTokenRow(
@@ -706,7 +804,7 @@ public final class OAuthPkceService {
             return Optional.empty();
         }
         return jdbc.sql("""
-                SELECT id, client_id, client_type, client_secret_hash, redirect_uris_json, allowed_scopes_json
+                SELECT id, client_id, name, client_type, client_secret_hash, redirect_uris_json, allowed_scopes_json
                 FROM dbo.oauth_clients
                 WHERE client_id = ? AND active = 1
                 """)
@@ -714,6 +812,7 @@ public final class OAuthPkceService {
                 .query((rs, n) -> new ClientRow(
                         rs.getLong("id"),
                         rs.getString("client_id"),
+                        rs.getString("name"),
                         rs.getString("client_type"),
                         rs.getString("client_secret_hash"),
                         JSON.readValue(rs.getString("redirect_uris_json"), STRING_LIST),
