@@ -457,6 +457,53 @@ class UiShellArchitectureTest {
     }
 
     @Test
+    void orbitPolishMaintainsMetallicHeadersRoundedSurfacesAndKpiPreservation() throws IOException {
+        String orbitCss = Files.readString(Path.of("src/main/resources/static/css/skins/orbit.css"));
+        String appearanceCss = Files.readString(Path.of("src/main/resources/static/css/skins/appearance.css"));
+
+        // Radius & metallic surface tokens defined for light and dark modes
+        assertThat(orbitCss)
+                .contains("--orbit-radius-card:")
+                .contains("--orbit-radius-control:")
+                .contains("--orbit-metal-top:")
+                .contains("--orbit-metal-mid:")
+                .contains("--orbit-metal-bottom:")
+                .contains("--orbit-metal-border:")
+                .contains("body.skin--orbit.dark-mode");
+
+        // Brushed metallic linear-gradient applied to table headers and card/toolbar headers
+        assertThat(orbitCss)
+                .contains("linear-gradient(180deg, var(--orbit-metal-top)")
+                .contains("border-radius: var(--orbit-radius-card)")
+                .contains("border-radius: var(--orbit-radius-control)");
+
+        // Review Focus #3: KPI tile block uses background-image sheen, never background shorthand reset
+        String kpiBlock = sliceBetween(
+                orbitCss,
+                "/* Preserve full-color semantic KPI tile fills",
+                "body.skin--orbit #page-content .b3c-figures dd");
+        assertThat(kpiBlock)
+                .contains("border-radius: var(--orbit-radius-card)")
+                .contains("background-image:")
+                .doesNotContain("background:");
+
+        // Review Focus #1: Sticky thead th uses opaque metallic tokens (no transparent stop in table header rule)
+        String theadBlock = sliceBetween(orbitCss, "thead th {", "tbody tr {");
+        assertThat(theadBlock)
+                .contains("linear-gradient(180deg, var(--orbit-metal-top)")
+                .doesNotContain("transparent");
+
+        // Review Focus #5: Print mode resets box-shadow and high-contrast guard exists
+        assertThat(orbitCss)
+                .contains("body.skin--orbit.a11y-contrast")
+                .contains("box-shadow: none");
+
+        // Appearance preview card reflects orbit polish
+        assertThat(appearanceCss)
+                .contains(".ui-shell-card__preview--orbit");
+    }
+
+    @Test
     void v037MigrationDeniesSisQueryAccessToNewTables() throws SQLException {
         try (Connection conn = DriverManager.getConnection(jdbcUrl(db), SharedSqlServer.username(), SharedSqlServer.password());
                 Statement stmt = conn.createStatement()) {

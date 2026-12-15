@@ -121,6 +121,54 @@
   background: var(--ui-page-alt);
 }
 
+.ui-shell-card__preview--orbit .ui-shell-preview__bar {
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--accent-light) 22%, var(--accent)) 0%,
+    var(--accent) 55%,
+    color-mix(in srgb, var(--accent-dark) 40%, var(--accent)) 100%
+  );
+}
+
+.ui-shell-card__preview--orbit .ui-shell-preview__deck2 {
+  background: linear-gradient(
+    180deg,
+    var(--accent-dark) 0%,
+    color-mix(in srgb, var(--accent-dark) 84%, var(--ui-strong)) 100%
+  );
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--ui-on-color) 18%, transparent);
+}
+
+.ui-shell-card__preview--orbit .ui-shell-preview__canvas {
+  background: color-mix(in srgb, var(--ui-blue-grey) 7%, var(--ui-page-alt));
+}
+
+.ui-shell-card__preview--orbit .ui-shell-preview__card {
+  border-radius: 5px;
+  border-color: color-mix(in srgb, var(--ui-blue-grey) 28%, var(--ui-box-border));
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--ui-page-alt) 76%, var(--ui-blue-grey)) 0 28%,
+    var(--ui-box) 28% 100%
+  );
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--ui-on-color) 70%, transparent);
+}
+
+body.skin--orbit .ui-shell-card,
+body.skin--orbit .ui-appearance__banner {
+  border-radius: var(--orbit-radius-card, 8px);
+}
+
+body.skin--orbit .ui-shell-card {
+  overflow: hidden;
+  border-color: var(--orbit-card-border, var(--ui-box-border));
+  box-shadow: var(--orbit-card-shadow, none);
+}
+
+body.skin--orbit .ui-shell-card--active {
+  border-color: var(--accent);
+}
+
 .ui-shell-card__body {
   display: flex;
   flex-direction: column;
