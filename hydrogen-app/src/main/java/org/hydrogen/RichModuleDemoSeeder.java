@@ -3840,7 +3840,7 @@ final class RichModuleDemoSeeder {
         Long firstSectionId = db.sql("""
                         SELECT TOP 1 s.id
                           FROM dbo.sections s
-                          JOIN dbo.section_enrollments se ON se.section_id = s.id AND se.dropped_on IS NULL
+                          JOIN dbo.student_schedules ss ON ss.section_id = s.id AND ss.status = N'active'
                          WHERE s.school_id = ?
                          ORDER BY s.id
                         """)
@@ -3862,10 +3862,10 @@ final class RichModuleDemoSeeder {
                     .param(chartId).query(Long.class).single();
             if (seated == 0L) {
                 List<Long> roster = db.sql("""
-                                SELECT TOP 12 se.student_id
-                                  FROM dbo.section_enrollments se
-                                  JOIN dbo.students st ON st.id = se.student_id
-                                 WHERE se.section_id = ? AND se.dropped_on IS NULL
+                                SELECT TOP 12 ss.student_id
+                                  FROM dbo.student_schedules ss
+                                  JOIN dbo.students st ON st.id = ss.student_id
+                                 WHERE ss.section_id = ? AND ss.status = N'active'
                                  ORDER BY st.last_name, st.first_name
                                 """)
                         .param(firstSectionId).query(Long.class).list();
@@ -3937,7 +3937,7 @@ final class RichModuleDemoSeeder {
         Long userId = db.sql("SELECT TOP 1 id FROM dbo.users WHERE email = ?")
                 .param(email).query(Long.class).optional().orElse(null);
         if (userId == null) {
-            db.sql("INSERT INTO dbo.users (email, display_name, active) VALUES (?, ?, 1)")
+            db.sql("INSERT INTO dbo.users (email, display_name, status) VALUES (?, ?, N'active')")
                     .params(email, displayName).update();
             userId = db.sql("SELECT TOP 1 id FROM dbo.users WHERE email = ?")
                     .param(email).query(Long.class).single();
@@ -3945,7 +3945,7 @@ final class RichModuleDemoSeeder {
                     .param(userId).query(Long.class).single();
             if (hasIdentity == 0L) {
                 db.sql("""
-                                INSERT INTO dbo.auth_identities (user_id, provider, external_subject)
+                                INSERT INTO dbo.auth_identities (user_id, provider, email)
                                 VALUES (?, N'email_otp', ?)
                                 """)
                         .params(userId, email).update();
