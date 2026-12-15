@@ -328,12 +328,41 @@ else
 fi
 
 echo "=== [VM 4/8] Configuring SQL Server 2022 Express (2048 MB RAM cap) ==="
-if [[ ! -f /var/opt/mssql/mssql.conf ]]; then
-  MSSQL_PID=Express ACCEPT_EULA=Y MSSQL_SA_PASSWORD="${SQL_SA_PW}" /opt/mssql/bin/mssql-conf -n setup >/dev/null
+# Prevent mssql-server's default 30-minute TimeoutStopSec from ever hanging a restart
+install -d -m 0755 /etc/systemd/system/mssql-server.service.d
+cat > /etc/systemd/system/mssql-server.service.d/timeout.conf <<'DROPINEOF'
+[Service]
+TimeoutStopSec=45s
+DROPINEOF
+systemctl daemon-reload
+
+# Unstick any prior deactivating mssql-server unit (happens if SIGTERM arrives during cold boot)
+if [[ "$(systemctl is-active mssql-server 2>/dev/null || true)" == "deactivating" ]]; then
+  echo "      Clearing stuck deactivating mssql-server state..."
+  systemctl kill -s SIGKILL mssql-server 2>/dev/null || true
+  sleep 2
+  systemctl reset-failed mssql-server 2>/dev/null || true
 fi
-/opt/mssql/bin/mssql-conf set memory.memorylimitmb 2048 >/dev/null
-systemctl enable mssql-server >/dev/null
-systemctl restart mssql-server
+
+if [[ ! -f /var/opt/mssql/mssql.conf ]]; then
+  MSSQL_PID=Express ACCEPT_EULA=Y MSSQL_SA_PASSWORD="${SQL_SA_PW}" /opt/mssql/bin/mssql-conf -n setup </dev/null
+fi
+
+CURRENT_MEM="$(grep -E '^\s*memorylimitmb\s*=' /var/opt/mssql/mssql.conf 2>/dev/null | awk -F= '{gsub(/[[:space:]]/,"",$2); print $2}' || true)"
+NEED_RESTART="false"
+if [[ "${CURRENT_MEM}" != "2048" ]]; then
+  /opt/mssql/bin/mssql-conf set memory.memorylimitmb 2048 </dev/null
+  NEED_RESTART="true"
+fi
+
+systemctl enable mssql-server >/dev/null 2>&1 || true
+if [[ "$(systemctl is-active mssql-server 2>/dev/null || true)" != "active" ]]; then
+  systemctl start mssql-server
+elif [[ "${NEED_RESTART}" == "true" ]]; then
+  # Wait briefly for sqlservr to finish booting before sending SIGTERM
+  sleep 10
+  systemctl restart mssql-server
+fi
 
 SQLCMD="/opt/mssql-tools18/bin/sqlcmd"
 SQL_READY="false"
