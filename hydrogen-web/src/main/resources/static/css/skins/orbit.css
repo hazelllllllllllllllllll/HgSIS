@@ -16,8 +16,10 @@
   --orbit-metal-border: color-mix(in srgb, var(--ui-blue-grey) 32%, var(--ui-box-border));
   --orbit-metal-sheen: color-mix(in srgb, var(--ui-on-color) 82%, transparent);
   --orbit-card-border: color-mix(in srgb, var(--ui-blue-grey) 22%, var(--ui-box-border));
-  --orbit-card-shadow: 0 1px 3px color-mix(in srgb, var(--ui-strong) 8%, transparent),
-    0 1px 1px color-mix(in srgb, var(--ui-strong) 4%, transparent);
+  --orbit-card-shadow: 0 1px 3px color-mix(in srgb, var(--ui-black) 8%, transparent),
+    0 1px 1px color-mix(in srgb, var(--ui-black) 4%, transparent);
+  --orbit-btn-sheen-top: color-mix(in srgb, var(--ui-on-color) 60%, transparent);
+  --orbit-btn-sheen-bottom: color-mix(in srgb, var(--ui-blue-grey) 14%, transparent);
 }
 
 body.skin--orbit.dark-mode {
@@ -29,6 +31,8 @@ body.skin--orbit.dark-mode {
   --orbit-metal-sheen: color-mix(in srgb, var(--ui-on-color) 14%, transparent);
   --orbit-card-border: color-mix(in srgb, var(--ui-blue-grey) 26%, var(--ui-box-border));
   --orbit-card-shadow: 0 2px 6px color-mix(in srgb, var(--ui-black) 35%, transparent);
+  --orbit-btn-sheen-top: color-mix(in srgb, var(--ui-on-color) 10%, transparent);
+  --orbit-btn-sheen-bottom: color-mix(in srgb, var(--ui-black) 22%, transparent);
 }
 
 :root:has(> body.skin--orbit.orbit-compressed) {
@@ -56,7 +60,7 @@ body.skin--orbit .frame-bar.b3c-header.orbit-header {
   padding: 0;
   background: var(--accent);
   color: var(--ui-on-color);
-  box-shadow: 0 2px 6px color-mix(in srgb, var(--ui-strong) 14%, transparent);
+  box-shadow: 0 2px 6px color-mix(in srgb, var(--ui-black) 18%, transparent);
 }
 
 /* ---- Deck 1: Primary utility bar (44px; 38px compressed) --------------------------------------------------- */
@@ -177,10 +181,10 @@ body.skin--orbit .orbit-deck1 .b3c-quick-input {
   padding: 0 3.5rem 0 1.85rem;
   border: 1px solid color-mix(in srgb, var(--ui-on-color) 30%, transparent);
   border-radius: var(--orbit-radius-control);
-  background: color-mix(in srgb, var(--ui-strong) 20%, transparent);
+  background: color-mix(in srgb, var(--ui-black) 20%, transparent);
   color: var(--ui-on-color);
   font-size: 12.5px;
-  box-shadow: inset 0 1px 2px color-mix(in srgb, var(--ui-strong) 22%, transparent);
+  box-shadow: inset 0 1px 2px color-mix(in srgb, var(--ui-black) 24%, transparent);
 }
 
 body.skin--orbit .orbit-deck1 .b3c-quick-input::placeholder {
@@ -190,7 +194,7 @@ body.skin--orbit .orbit-deck1 .b3c-quick-input::placeholder {
 body.skin--orbit .orbit-deck1 .b3c-quick-input:focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: -2px;
-  background: color-mix(in srgb, var(--ui-strong) 28%, transparent);
+  background: color-mix(in srgb, var(--ui-black) 28%, transparent);
 }
 
 body.skin--orbit .orbit-deck1 .b3c-quick-icon {
@@ -234,7 +238,7 @@ body.skin--orbit .orbit-deck2 {
   background: linear-gradient(
     180deg,
     var(--accent-dark) 0%,
-    color-mix(in srgb, var(--accent-dark) 84%, var(--ui-strong)) 100%
+    color-mix(in srgb, var(--accent-dark) 84%, var(--ui-black)) 100%
   );
   color: var(--ui-on-color);
   border-top: 1px solid color-mix(in srgb, var(--ui-on-color) 20%, transparent);
@@ -596,7 +600,7 @@ body.skin--orbit .orbit-mm-area:hover {
 }
 
 body.skin--orbit .orbit-mm-area.is-active {
-  background: var(--accent-tint);
+  background: var(--accent-surface);
   color: var(--ui-strong);
   box-shadow: inset 3px 0 0 0 var(--accent);
   outline: 1px dotted var(--ui-strong);
@@ -825,7 +829,7 @@ body.skin--orbit .orbit-popover__item {
 }
 
 body.skin--orbit .orbit-popover__item:hover {
-  background: var(--accent-tint);
+  background: var(--accent-surface);
 }
 
 body.skin--orbit .orbit-popover__link,
@@ -1009,18 +1013,17 @@ body.skin--orbit.orbit-compressed #page-content {
   gap: var(--space-2);
 }
 
+/* Slightly rounded cards & containers (preserve semantic surfaces like .outreach-emergency and .int-card brand stripes) */
 body.skin--orbit #page-content :is(
-  .b3c-box:not(.ai-unavailable),
+  .b3c-box:not(.ai-unavailable):not(.outreach-emergency),
   .app-flat-box,
   .gb-box,
-  .int-card,
   .hlth-card,
   .hlth-note-card,
   .sped-session-card,
   .cms-test-card,
   .fee-preview-card,
   .sbg-domain-card,
-  .trn-driver-card,
   .trn-queue-card,
   .trn-note-card,
   .sub-note-card,
@@ -1034,23 +1037,41 @@ body.skin--orbit #page-content :is(
   box-shadow: var(--orbit-card-shadow);
 }
 
-body.skin--orbit #page-content :is(
-  .b3c-box:not(.ai-unavailable) > .b3c-box__head,
-  .sis-todo-panel__head,
-  .int-card__head,
-  .hlth-card__head,
-  .sped-session-card__head,
-  .trn-driver-card__head
-) {
+body.skin--orbit #page-content :is(.int-card, .b3c-box.outreach-emergency) {
+  border-radius: var(--orbit-radius-card);
+  box-shadow: var(--orbit-card-shadow);
+}
+
+/* Preserve semantic deep-orange header on .sis-todo-panel while rounding its top corners to match the card. */
+body.skin--orbit #page-content .sis-todo-panel__head {
+  border-radius: calc(var(--orbit-radius-card) - 1px) calc(var(--orbit-radius-card) - 1px) 0 0;
+  background-image: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--ui-on-color) 14%, transparent) 0%,
+    transparent 55%
+  );
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--ui-on-color) 26%, transparent);
+}
+
+/* Metallic tops for card headers */
+body.skin--orbit #page-content .b3c-box:not(.ai-unavailable):not(.outreach-emergency) > .b3c-box__head {
   min-height: 30px;
   padding: 5px 12px;
-  border-bottom: 1px solid var(--orbit-metal-border);
-  border-radius: calc(var(--orbit-radius-card) - 1px) calc(var(--orbit-radius-card) - 1px) 0 0;
-  background: linear-gradient(180deg, var(--orbit-metal-top) 0%, var(--orbit-metal-mid) 54%, var(--orbit-metal-bottom) 100%);
+  border: 1px solid var(--orbit-metal-border);
+  border-radius: var(--orbit-radius-control);
+  background-color: var(--orbit-metal-mid);
+  background-image: linear-gradient(180deg, var(--orbit-metal-top) 0%, var(--orbit-metal-mid) 54%, var(--orbit-metal-bottom) 100%);
   box-shadow: inset 0 1px 0 var(--orbit-metal-sheen);
 }
 
-body.skin--orbit #page-content .b3c-box:not(.ai-unavailable) > .b3c-box__head .b3c-box__title {
+body.skin--orbit #page-content .b3c-box--flush:not(.ai-unavailable):not(.outreach-emergency) > .b3c-box__head {
+  margin: 0;
+  border: 0;
+  border-bottom: 1px solid var(--orbit-metal-border);
+  border-radius: calc(var(--orbit-radius-card) - 1px) calc(var(--orbit-radius-card) - 1px) 0 0;
+}
+
+body.skin--orbit #page-content .b3c-box:not(.ai-unavailable):not(.outreach-emergency) > .b3c-box__head .b3c-box__title {
   font-size: 12.5px;
   font-weight: 700;
   letter-spacing: 0.03em;
@@ -1066,7 +1087,7 @@ body.skin--orbit #page-content :is(.b3c-figures > div, .pe-kpi, .sb-kpi) {
     180deg,
     color-mix(in srgb, var(--ui-on-color) 14%, transparent) 0%,
     transparent 52%,
-    color-mix(in srgb, var(--ui-strong) 10%, transparent) 100%
+    color-mix(in srgb, var(--ui-black) 14%, transparent) 100%
   );
   box-shadow: inset 0 1px 0 color-mix(in srgb, var(--ui-on-color) 28%, transparent), var(--orbit-card-shadow);
 }
@@ -1076,21 +1097,14 @@ body.skin--orbit #page-content .sis-today-stat {
   font-variant-numeric: tabular-nums;
 }
 
-body.skin--orbit #page-content :is(
-  .b3c-toolbar,
-  .sis-toolbar,
-  .gb-toolbar,
-  .rc-toolbar,
-  .cns-print-toolbar,
-  .sped-print-toolbar,
-  .stf-print-toolbar
-) {
+body.skin--orbit #page-content :is(.b3c-toolbar, .sis-toolbar, .gb-toolbar) {
   min-height: 36px;
   padding: 6px 12px;
   margin-bottom: var(--space-2);
   border: 1px solid var(--orbit-metal-border);
   border-radius: var(--orbit-radius-control);
-  background: linear-gradient(180deg, var(--orbit-metal-top) 0%, var(--orbit-metal-mid) 54%, var(--orbit-metal-bottom) 100%);
+  background-color: var(--orbit-metal-mid);
+  background-image: linear-gradient(180deg, var(--orbit-metal-top) 0%, var(--orbit-metal-mid) 54%, var(--orbit-metal-bottom) 100%);
   box-shadow: inset 0 1px 0 var(--orbit-metal-sheen);
 }
 
@@ -1100,9 +1114,8 @@ body.skin--orbit #page-content :is(
   .b3c-table,
   .gb-table,
   .pk-table,
-  .rc-table,
-  .pe-guardians-table,
-  .vis-watchlist-table
+  .pe-guardians-table table,
+  .vis-watchlist-table table
 ) {
   border-collapse: collapse;
   font-size: 12.5px;
@@ -1114,9 +1127,8 @@ body.skin--orbit #page-content :is(
   .b3c-table,
   .gb-table,
   .pk-table,
-  .rc-table,
-  .pe-guardians-table,
-  .vis-watchlist-table
+  .pe-guardians-table table,
+  .vis-watchlist-table table
 ) thead th {
   position: sticky;
   top: 0;
@@ -1124,7 +1136,8 @@ body.skin--orbit #page-content :is(
   padding: 4px 10px;
   border-top: 1px solid var(--orbit-metal-border);
   border-bottom: 1px solid var(--orbit-metal-border);
-  background: linear-gradient(180deg, var(--orbit-metal-top) 0%, var(--orbit-metal-mid) 52%, var(--orbit-metal-bottom) 100%);
+  background-color: var(--orbit-metal-mid);
+  background-image: linear-gradient(180deg, var(--orbit-metal-top) 0%, var(--orbit-metal-mid) 52%, var(--orbit-metal-bottom) 100%);
   box-shadow: inset 0 1px 0 var(--orbit-metal-sheen);
   color: var(--ui-strong);
   font-size: 12px;
@@ -1153,24 +1166,35 @@ body.skin--orbit.orbit-compressed #page-content :is(.admin-list__table, .b3c-tab
   padding: 2px 8px;
 }
 
-body.skin--orbit #page-content :is(.admin-list__table, .b3c-table-wide) tbody tr:hover {
+body.skin--orbit #page-content :is(.admin-list__table, .b3c-table-wide) tbody tr:hover,
+body.skin--orbit #page-content :is(.admin-list__table, .b3c-table-wide) tbody tr:hover > * {
   background: var(--accent-surface);
 }
 
-body.skin--orbit #page-content :is(.admin-list__table, .b3c-table-wide) tbody tr.is-row-selected {
+body.skin--orbit #page-content :is(.admin-list__table, .b3c-table-wide) tbody tr.is-row-selected,
+body.skin--orbit #page-content :is(.admin-list__table, .b3c-table-wide) tbody tr.is-row-selected > * {
   background: color-mix(in srgb, var(--accent-surface) 75%, var(--accent));
   color: var(--ui-strong);
 }
 
-body.skin--orbit #page-content .b3c-box > table:last-child tbody tr:last-child > :first-child {
+body.skin--orbit #page-content :is(
+  .b3c-box > table:last-child,
+  .b3c-box--flush > :is(.b3c-box__scroll, .admin-list__scroll, .sx-table-wrap):last-child > table
+) tbody tr:last-child > :first-child {
   border-bottom-left-radius: calc(var(--orbit-radius-card) - 1px);
 }
 
-body.skin--orbit #page-content .b3c-box > table:last-child tbody tr:last-child > :last-child {
+body.skin--orbit #page-content :is(
+  .b3c-box > table:last-child,
+  .b3c-box--flush > :is(.b3c-box__scroll, .admin-list__scroll, .sx-table-wrap):last-child > table
+) tbody tr:last-child > :last-child {
   border-bottom-right-radius: calc(var(--orbit-radius-card) - 1px);
 }
 
-body.skin--orbit #page-content .b3c-box > table:last-child tbody tr:last-child > :is(td, th) {
+body.skin--orbit #page-content :is(
+  .b3c-box > table:last-child,
+  .b3c-box--flush > :is(.b3c-box__scroll, .admin-list__scroll, .sx-table-wrap):last-child > table
+) tbody tr:last-child > :is(td, th) {
   border-bottom: 0;
 }
 
@@ -1199,28 +1223,30 @@ body.skin--orbit :is(
   border-radius: var(--orbit-radius-control);
 }
 
-body.skin--orbit :is(.app-button--standard, .sx-button:not(.b3c-primary)) {
+/* Translucent subtle sheen on secondary buttons so hover, disabled, notice, and banner fills stay legible. */
+body.skin--orbit :where(.app-button--standard, .sx-button-quiet):not(:disabled):not(.app-notice *, .int-brand-banner *, .int-banner *) {
   border-color: var(--orbit-metal-border);
-  background-image: linear-gradient(180deg, var(--ui-box) 0%, var(--orbit-metal-mid) 100%);
+  background-image: linear-gradient(180deg, var(--orbit-btn-sheen-top) 0%, transparent 55%, var(--orbit-btn-sheen-bottom) 100%);
   box-shadow: inset 0 1px 0 var(--orbit-metal-sheen);
 }
 
-body.skin--orbit :is(
+body.skin--orbit :where(
   .b3c-primary,
   .app-button--main,
+  .sx-button:not(.sx-button-quiet),
   .sis-hero-btn--primary,
   .mdc-button--raised,
   .mdc-button--unelevated
-) {
+):not(:disabled) {
   background-image: linear-gradient(
     180deg,
     color-mix(in srgb, var(--ui-on-color) 18%, transparent) 0%,
     transparent 55%,
-    color-mix(in srgb, var(--ui-strong) 14%, transparent) 100%
+    color-mix(in srgb, var(--ui-black) 16%, transparent) 100%
   );
   box-shadow:
     inset 0 1px 0 color-mix(in srgb, var(--ui-on-color) 32%, transparent),
-    0 1px 2px color-mix(in srgb, var(--ui-strong) 16%, transparent);
+    0 1px 2px color-mix(in srgb, var(--ui-black) 20%, transparent);
 }
 
 body.skin--orbit #page-content :is(.sx-form, .app-field) :is(input:not([type="checkbox"], [type="radio"]), select) {
@@ -1243,11 +1269,8 @@ body.skin--orbit #page-content :is(
   .b3c-chip,
   .app-chip,
   .gb-chip,
-  .gb-grade-pill,
   .pe-badge,
-  .sb-badge,
-  .sub-chip,
-  .sub-pill
+  .sb-badge
 ) {
   border-radius: var(--orbit-radius-pill);
 }
@@ -1330,6 +1353,12 @@ body.skin--orbit .orbit-print-header {
 }
 
 @media print {
+  body.skin--orbit {
+    --orbit-canvas-bg: var(--ui-box);
+    --orbit-card-shadow: none;
+    --orbit-metal-sheen: transparent;
+  }
+
   body.skin--orbit .orbit-header,
   body.skin--orbit .frame-quick-launch,
   body.skin--orbit .frame-phone-menu,
@@ -1352,9 +1381,27 @@ body.skin--orbit .orbit-print-header {
     background: var(--ui-box);
   }
 
-  body.skin--orbit #page-content .b3c-box,
-  body.skin--orbit #page-content .b3c-box > .b3c-box__head,
-  body.skin--orbit #page-content thead th {
+  body.skin--orbit #page-content :is(
+    .b3c-box:not(.ai-unavailable):not(.outreach-emergency),
+    .b3c-box:not(.ai-unavailable):not(.outreach-emergency) > .b3c-box__head,
+    .sis-todo-panel__head,
+    .b3c-toolbar,
+    .sis-toolbar,
+    .gb-toolbar,
+    .b3c-figures > div,
+    .pe-kpi,
+    .sb-kpi
+  ),
+  body.skin--orbit #page-content :is(
+    .admin-list__table,
+    .b3c-table-wide,
+    .b3c-table,
+    .gb-table,
+    .pk-table,
+    .pe-guardians-table table,
+    .vis-watchlist-table table
+  ) thead th,
+  body.skin--orbit :is(.app-button, .sx-button, .sx-button-quiet, .b3c-primary, .sis-hero-btn--primary, .mdc-button) {
     background-image: none;
     box-shadow: none;
   }
@@ -1362,16 +1409,54 @@ body.skin--orbit .orbit-print-header {
 
 /* ---- High-Contrast Reading Theme Guard --------------------------------------------------------------------- */
 
+body.skin--orbit.a11y-contrast {
+  --orbit-canvas-bg: var(--a11y-contrast-bg);
+  --orbit-metal-top: var(--a11y-contrast-bg);
+  --orbit-metal-mid: var(--a11y-contrast-bg);
+  --orbit-metal-bottom: var(--a11y-contrast-bg);
+  --orbit-metal-border: var(--a11y-contrast-fg);
+  --orbit-metal-sheen: transparent;
+  --orbit-card-border: var(--a11y-contrast-fg);
+  --orbit-card-shadow: none;
+  --orbit-btn-sheen-top: transparent;
+  --orbit-btn-sheen-bottom: transparent;
+}
+
 body.skin--orbit.a11y-contrast .orbit-deck1,
 body.skin--orbit.a11y-contrast .orbit-deck2,
 body.skin--orbit.a11y-contrast .orbit-sq,
 body.skin--orbit.a11y-contrast .orbit-popover__head,
-body.skin--orbit.a11y-contrast #page-content .b3c-box,
-body.skin--orbit.a11y-contrast #page-content .b3c-box > .b3c-box__head,
-body.skin--orbit.a11y-contrast #page-content thead th,
-body.skin--orbit.a11y-contrast #page-content .b3c-figures > div,
-body.skin--orbit.a11y-contrast .app-button,
-body.skin--orbit.a11y-contrast .b3c-primary {
+body.skin--orbit.a11y-contrast .b3c-main > .frame-page-header,
+body.skin--orbit.a11y-contrast #page-content :is(
+  .b3c-box:not(.ai-unavailable):not(.outreach-emergency),
+  .b3c-box:not(.ai-unavailable):not(.outreach-emergency) > .b3c-box__head,
+  .sis-todo-panel,
+  .sis-todo-panel__head,
+  .int-card,
+  .hlth-card,
+  .sped-session-card,
+  .b3c-toolbar,
+  .sis-toolbar,
+  .gb-toolbar,
+  .b3c-figures > div,
+  .pe-kpi,
+  .sb-kpi
+),
+body.skin--orbit.a11y-contrast :is(.app-button, .sx-button, .sx-button-quiet, .b3c-primary, .sis-hero-btn--primary, .mdc-button) {
+  background-image: none;
+  box-shadow: none;
+}
+
+body.skin--orbit.a11y-contrast #page-content :is(
+  .admin-list__table,
+  .b3c-table-wide,
+  .b3c-table,
+  .gb-table,
+  .pk-table,
+  .pe-guardians-table table,
+  .vis-watchlist-table table
+) thead th {
+  background-color: var(--a11y-contrast-bg);
   background-image: none;
   box-shadow: none;
 }

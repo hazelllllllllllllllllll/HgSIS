@@ -504,6 +504,61 @@ class UiShellArchitectureTest {
     }
 
     @Test
+    void orbitPolishFixesContrastPrintHighContrastAndCardCascadeEdgeCases() throws IOException {
+        String orbitCss = Files.readString(Path.of("src/main/resources/static/css/skins/orbit.css"));
+
+        // Critical #1: Primary .sx-button must NOT be styled as a secondary silver button
+        assertThat(orbitCss)
+                .doesNotContain(".sx-button:not(.b3c-primary)")
+                .contains(".sx-button-quiet")
+                .contains(".sx-button:not(.sx-button-quiet)");
+
+        // Critical #2: .sis-todo-panel__head keeps its semantic deep-orange fill (not overwritten by silver metallic header)
+        String cardHeadBlock = sliceBetween(orbitCss, "/* Metallic tops for card headers", "/* Preserve full-color semantic KPI tile fills");
+        assertThat(cardHeadBlock).doesNotContain(".sis-todo-panel__head");
+
+        // Critical #3: .outreach-emergency is excluded from white card & silver header overrides
+        String cardBoxBlock = sliceBetween(orbitCss, "/* Slightly rounded cards & containers", "/* Metallic tops for card headers");
+        assertThat(cardBoxBlock).contains(":not(.outreach-emergency)");
+        assertThat(cardHeadBlock).contains(":not(.outreach-emergency)");
+
+        // Critical #4 & Important #6: thead th sets opaque background-color separately from background-image,
+        // and a11y-contrast overrides metallic tokens + thead th background-color to --a11y-contrast-bg
+        String theadBlock = sliceBetween(orbitCss, "thead th {", "tbody tr {");
+        assertThat(theadBlock)
+                .contains("background-color: var(--orbit-metal-mid)")
+                .contains("background-image: linear-gradient(180deg, var(--orbit-metal-top)");
+        String contrastBlock = orbitCss.substring(orbitCss.indexOf("/* ---- High-Contrast Reading Theme Guard"));
+        assertThat(contrastBlock)
+                .contains("--orbit-metal-mid: var(--a11y-contrast-bg)")
+                .contains("--orbit-card-border: var(--a11y-contrast-fg)")
+                .contains("background-color: var(--a11y-contrast-bg)");
+
+        // Important #5: @media print overrides tokens and uses matching specificity selectors
+        String printBlock = sliceBetween(orbitCss, "@media print {", "/* ---- High-Contrast Reading Theme Guard");
+        assertThat(printBlock)
+                .contains("--orbit-card-shadow: none")
+                .contains(".b3c-toolbar")
+                .contains(".b3c-figures > div");
+
+        // Important #7: .int-card border-top vendor stripe is NOT overwritten by a border: shorthand
+        String borderedCardRule = sliceBetween(orbitCss, "/* Slightly rounded cards & containers", "}");
+        assertThat(borderedCardRule).contains("border: 1px solid").doesNotContain(".int-card,");
+
+        // Important #8: KPIs, primary buttons, and dark chrome use --ui-black (never --ui-strong which flips white in dark mode),
+        // and menus use --accent-surface instead of --accent-tint
+        String kpiBlock = sliceBetween(orbitCss, "/* Preserve full-color semantic KPI tile fills", "body.skin--orbit #page-content .b3c-figures dd");
+        assertThat(kpiBlock).doesNotContain("--ui-strong").contains("--ui-black");
+        assertThat(orbitCss).doesNotContain("background: var(--accent-tint)");
+
+        // Important #9: Table hover/selection styles child cells (> *) and rounds flushed .b3c-box__scroll tables
+        assertThat(orbitCss)
+                .contains("tbody tr:hover > *")
+                .contains("tbody tr.is-row-selected > *")
+                .contains(".b3c-box__scroll");
+    }
+
+    @Test
     void v037MigrationDeniesSisQueryAccessToNewTables() throws SQLException {
         try (Connection conn = DriverManager.getConnection(jdbcUrl(db), SharedSqlServer.username(), SharedSqlServer.password());
                 Statement stmt = conn.createStatement()) {
