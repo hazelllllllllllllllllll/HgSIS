@@ -30,7 +30,7 @@
         activeSecondaryLabel = "Fees";
         activeSecondaryPath = "fees";
     } else if ("assets".equals(c)) {
-        activeSecondaryLabel = "Assets";
+        activeSecondaryLabel = "Devices";
         activeSecondaryPath = "assets";
     } else if ("portal-access".equals(c)) {
         activeSecondaryLabel = "Portal access";
@@ -40,11 +40,11 @@
         activeSecondaryPath = "history";
     }
 }
-@template.layout.pivot(label = "Summary", href = "/students/" + studentId + "/record" + qSuffix, current = "record".equals(c))
+@template.layout.pivot(label = "Demographics", href = "/students/" + studentId + "/record" + qSuffix, current = "record".equals(c))
 @template.layout.pivot(label = "Attendance", href = "/students/" + studentId + "/attendance" + qSuffix, current = "attendance".equals(c))
 @template.layout.pivot(label = "Schedule", href = "/students/" + studentId + "/schedule" + qSuffix, current = "schedule".equals(c))
-@template.layout.pivot(label = "Family", href = "/students/" + studentId + "/guardians" + qSuffix, current = "guardians".equals(c))
-@template.layout.pivot(label = "Plans", href = "/students/" + studentId + "/sped" + qSuffix, current = "plans".equals(c) || "sped".equals(c))
+@template.layout.pivot(label = "Parents & Guardians", href = "/students/" + studentId + "/guardians" + qSuffix, current = "guardians".equals(c))
+@template.layout.pivot(label = "IEP / 504 Plans", href = "/students/" + studentId + "/sped" + qSuffix, current = "plans".equals(c) || "sped".equals(c))
 @template.layout.pivot(label = "Transcript", href = "/students/" + studentId + "/transcript" + qSuffix, current = "transcript".equals(c))
 @if (activeSecondaryLabel != null)
     @template.layout.pivot(label = activeSecondaryLabel, href = "/students/" + studentId + "/" + activeSecondaryPath + qSuffix, current = true)
@@ -59,7 +59,7 @@
         @if (!"transportation".equals(c))<a href="/students/${studentId}/transportation${qSuffix}">Transportation</a>@endif
         @if (!"cafeteria".equals(c))<a href="/students/${studentId}/cafeteria${qSuffix}">Cafeteria</a>@endif
         @if (!"fees".equals(c))<a href="/students/${studentId}/fees${qSuffix}">Fees</a>@endif
-        @if (!"assets".equals(c))<a href="/students/${studentId}/assets${qSuffix}">Assets</a>@endif
+        @if (!"assets".equals(c))<a href="/students/${studentId}/assets${qSuffix}">Devices</a>@endif
         @if (!"portal-access".equals(c))<a href="/students/${studentId}/portal-access${qSuffix}">Portal access</a>@endif
         @if (!"history".equals(c))<a href="/students/${studentId}/history${qSuffix}">History</a>@endif
     </div>

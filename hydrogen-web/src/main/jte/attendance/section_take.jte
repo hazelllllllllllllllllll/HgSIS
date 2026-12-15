@@ -36,7 +36,7 @@
     `,
     heading = sec.courseTitle(),
     pivots = @`
-        @template.layout.pivot(label = "Roll-call list", href = "/attendance/sections/" + sec.sectionId() + "?date=" + sheet.attendanceDate().toString(), current = true)
+        @template.layout.pivot(label = "Class attendance", href = "/attendance/sections/" + sec.sectionId() + "?date=" + sheet.attendanceDate().toString(), current = true)
         @template.layout.pivot(label = "Seating chart", href = "/attendance/sections/" + sec.sectionId() + "/seating?date=" + sheet.attendanceDate().toString(), current = false)
     `,
     extraCss = "/css/students.css",
@@ -71,7 +71,7 @@
 
             <section class="b3c-box" aria-labelledby="roll-call-title">
                 <div class="b3c-box__head">
-                    <h2 class="b3c-box__title" id="roll-call-title">Class roll-call</h2>
+                    <h2 class="b3c-box__title" id="roll-call-title">Class attendance</h2>
                     <span class="b3c-box__meta" data-attendance-summary aria-live="polite">Roster: <span class="b3c-num">${sheet.roster().size()}</span></span>
                 </div>
 

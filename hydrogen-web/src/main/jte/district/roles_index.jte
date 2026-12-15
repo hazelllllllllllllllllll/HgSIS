@@ -33,9 +33,9 @@
             <a class="app-button app-button--main" href="#new-role">@template.layout.icon(name = "add")New role</a>
         @endif
     `,
+    extraCss = "/css/students.css",
     main = @`
-        <link rel="stylesheet" href="/css/students.css">
-        <p class="b3c-note b3c-note--lead">Reach says which students a role covers, at the schools where it is given. A role can only give away what its giver holds.</p>
+        <p class="b3c-note b3c-note--lead">Student Access controls which students a role can see within its assigned buildings or tracks. A user can only assign permissions they already hold.</p>
         @if (error != null)
             <p class="sx-problems" role="alert">${error}</p>
         @endif
@@ -51,14 +51,14 @@
                     <table class="b3c-table-wide">
                         <caption class="b3c-sr-only">Roles in this district</caption>
                         <thead>
-                            <tr><th scope="col">Role</th><th scope="col">Kind</th><th scope="col">Reach</th><th scope="col">Who can give it</th><th scope="col" class="b3c-table-wide__num">Permissions</th><th scope="col" class="b3c-table-wide__num">People</th></tr>
+                            <tr><th scope="col">Role</th><th scope="col">Type</th><th scope="col">Student Access</th><th scope="col">Assignable By</th><th scope="col" class="b3c-table-wide__num">Permissions</th><th scope="col" class="b3c-table-wide__num">People</th></tr>
                         </thead>
                         <tbody>
                             @for (var summary : roles)
                                 !{var role = summary.role();}
                                 <tr>
                                     <th scope="row"><a href="/district/roles/${role.id()}/edit">${role.name()}</a></th>
-                                    <td>@if (role.builtIn())<span class="b3c-chip">Built in@if (role.edited()), edited@endif</span>@else Custom@endif</td>
+                                    <td>@if (role.builtIn())<span class="b3c-chip">System@if (role.edited()), edited@endif</span>@else Custom@endif</td>
                                     <td>${role.reach().label()}</td>
                                     <td>${role.assignableBy().label()}</td>
                                     <td class="b3c-table-wide__num b3c-num">${role.permissions().size()}</td>
@@ -85,7 +85,7 @@
                             <input id="role-description" name="description" type="text" maxlength="1000" value="${form.description()}">
                         </div>
                         <div class="sx-field">
-                            <label for="role-reach">Reach</label>
+                            <label for="role-reach">Student Access</label>
                             <select id="role-reach" name="reach">
                                 @for (var reach : reaches)
                                     <option value="${reach.dbValue()}" selected="${reach.dbValue().equals(form.reach())}">${reach.label()}</option>

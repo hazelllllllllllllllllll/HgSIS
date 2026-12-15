@@ -30,9 +30,9 @@
     activeModule = "Roles",
     stepper = @`<a class="b3c-step" href="/district/roles">‹ All roles</a>`,
     heading = role.name(),
+    extraCss = "/css/students.css",
     main = @`
-        <link rel="stylesheet" href="/css/students.css">
-        <p class="b3c-ids b3c-ids--lead"><span>@if (role.builtIn())<span class="b3c-chip">Built in@if (role.edited()), edited@endif</span>@else Custom role@endif</span><span>${role.assignableBy().label()}</span><span>${role.scopeRule().label()}</span></p>
+        <p class="b3c-ids b3c-ids--lead"><span>@if (role.builtIn())<span class="b3c-chip">System@if (role.edited()), edited@endif</span>@else Custom role@endif</span><span>${role.assignableBy().label()}</span><span>${role.scopeRule().label()}</span></p>
         @if (role.description() != null)
             <p class="b3c-note">${role.description()}</p>
         @endif
@@ -47,10 +47,10 @@
             @template.layout.csrf()
             <input type="hidden" name="rowVersion" value="${role.rowVersionHex()}">
             <section class="b3c-box" aria-labelledby="perms-title">
-                <div class="b3c-box__head"><h2 class="b3c-box__title" id="perms-title">Reach and permissions</h2><span class="b3c-box__meta"><span class="b3c-num">${chosenPermissions.size()}</span> of <span class="b3c-num">${catalog.all().size()}</span> permissions</span></div>
+                <div class="b3c-box__head"><h2 class="b3c-box__title" id="perms-title">Student access &amp; permissions</h2><span class="b3c-box__meta"><span class="b3c-num">${chosenPermissions.size()}</span> of <span class="b3c-num">${catalog.all().size()}</span> permissions</span></div>
                 <div class="sx-form">
                     <div class="sx-field">
-                        <label for="role-reach">Reach</label>
+                        <label for="role-reach">Student Access</label>
                         <select id="role-reach" name="reach" disabled="${!mayEdit || districtAdminRole}">
                             @for (var reach : reaches)
                                 <option value="${reach.dbValue()}" selected="${reach.dbValue().equals(chosenReach)}">${reach.label()}</option>

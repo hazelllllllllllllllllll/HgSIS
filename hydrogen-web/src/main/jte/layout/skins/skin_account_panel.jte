@@ -11,9 +11,9 @@
         @template.layout.csrf()
         <input type="hidden" name="blur" value="${privacyBlurred ? "off" : "on"}">
         <input type="hidden" name="next" value="${safePath}">
-        <button type="submit" class="b3c-account__item" aria-pressed="${privacyBlurred ? "true" : "false"}" aria-label="Privacy Blur: ${privacyBlurred ? "On" : "Off"}">
+        <button type="submit" class="b3c-account__item" aria-pressed="${privacyBlurred ? "true" : "false"}" aria-label="Privacy Mode: ${privacyBlurred ? "On" : "Off"}" title="Hide student names and IDs on screen">
             @template.layout.icon(name = privacyBlurred ? "lock" : "visibility")
-            <span class="b3c-account__label">Privacy Blur</span>
+            <span class="b3c-account__label">Privacy Mode</span>
             <b class="b3c-account__state" data-privacy-blur-state>${privacyBlurred ? "On" : "Off"}</b>
         </button>
     </form>
@@ -33,7 +33,7 @@
         @endfor
     @endif
     @if (!focusMode)
-        <a class="b3c-account__item" href="/ui/appearance">@template.layout.icon(name = "view_module")<span class="b3c-account__label">Appearance &amp; Skins</span></a>
+        <a class="b3c-account__item" href="/ui/appearance">@template.layout.icon(name = "view_module")<span class="b3c-account__label">Appearance &amp; Display</span></a>
     @endif
     @if (currentUser != null)
         <a class="b3c-account__item" href="/account/security">@template.layout.icon(name = "verified")<span class="b3c-account__label">Account security</span></a>

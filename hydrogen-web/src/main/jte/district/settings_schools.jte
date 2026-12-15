@@ -3,6 +3,7 @@
 @import org.hydrogen.domain.district.DistrictSettingsModels.SchoolSummary
 @import org.hydrogen.domain.district.DistrictSettingsModels.SettingsOverviewMetrics
 @import org.hydrogen.domain.enrollment.Problem
+@import org.hydrogen.web.ui.shell.UiShellContext
 @param String districtName
 @param boolean privacyBlurred
 @param String currentPath
@@ -12,9 +13,10 @@
 @param List<CampusSummary> campuses
 @param List<Problem> problems
 @param String notice = null
+!{var terms = UiShellContext.terminology();}
 
 @template.layout.b3c_shell(
-    pageTitle = "Schools & Campuses",
+    pageTitle = "Buildings & " + terms.buildingPlural(),
     districtName = districtName,
     schoolName = "District-wide",
     privacyBlurred = privacyBlurred,
@@ -25,7 +27,7 @@
     stepper = @``,
     pivots = @`@template.district.settings_pivots(activeTab = "schools")`,
     headerActions = @`
-        <a class="app-button app-button--standard" href="/district/calendar/years">@template.layout.icon(name = "calendar_month")School Years &amp; Terms</a>
+        <a class="app-button app-button--standard" href="/district/calendar/years">@template.layout.icon(name = "calendar_month")School Years &amp; Semesters</a>
     `,
     main = @`
     <div class="ds-stack">
@@ -52,11 +54,11 @@
 
         <dl class="b3c-figures">
             <div>
-                <dt>Active schools</dt>
+                <dt>Active ${terms.buildingPlural()}</dt>
                 <dd>${metrics.activeSchools()}</dd>
             </div>
             <div>
-                <dt>Archived schools</dt>
+                <dt>Archived ${terms.buildingPlural()}</dt>
                 <dd>${metrics.archivedSchools()}</dd>
             </div>
             <div>
@@ -71,18 +73,18 @@
 
         <section class="b3c-box">
             <div class="b3c-box__head">
-                <h2 class="b3c-box__title">Schools &amp; Buildings</h2>
+                <h2 class="b3c-box__title">Buildings &amp; ${terms.buildingPlural()}</h2>
                 <span class="b3c-box__meta">${schools.size()} total</span>
             </div>
             <div class="b3c-box__body">
                 @if (schools.isEmpty())
-                    <p class="ds-field__hint">No schools are configured yet. Add your first school below.</p>
+                    <p class="ds-field__hint">No ${terms.buildingPlural().toLowerCase(java.util.Locale.ROOT)} are configured yet. Add your first ${terms.buildingSingular().toLowerCase(java.util.Locale.ROOT)} below.</p>
                 @else
                     <div class="b3c-table-scroll">
                         <table class="b3c-table">
                             <thead>
                                 <tr>
-                                    <th>School</th>
+                                    <th>${terms.buildingSingular()}</th>
                                     <th>Building type</th>
                                     <th>State / EEM code</th>
                                     <th>Campus</th>

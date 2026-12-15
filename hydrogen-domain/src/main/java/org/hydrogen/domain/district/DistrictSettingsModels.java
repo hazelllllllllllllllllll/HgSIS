@@ -68,28 +68,28 @@ public final class DistrictSettingsModels {
                         "Daily clinic visits, medication orders & MAR logs, vision/hearing/dental screenings, and Michigan MCIR tracking."),
                 new ModuleCatalogEntry("counseling", "Counseling, EDP, EWS & MTSS / IRIP", "Student Support",
                         "Counselor caseloads, Michigan 7-12 EDPs, Early Warning System, MTSS Tier 2/3 plans, and Read by Grade Three IRIPs."),
-                new ModuleCatalogEntry("outreach", "Family Outreach & Broadcasts", "Communication",
+                new ModuleCatalogEntry("outreach", "Family Messaging & Broadcasts", "Communication",
                         "Multilingual SMS, email, and voice broadcasts with quiet-hours guards and STOP opt-out compliance."),
                 new ModuleCatalogEntry("standards", "K-5 Standards Gradebook & Report Cards", "Academics",
                         "Standards-based evidence scoring, multilingual K-5 report card runs, bulk print packets, and family mastery views."),
-                new ModuleCatalogEntry("substitute", "Substitute Console & Coverage Desk", "Daily Operations",
+                new ModuleCatalogEntry("substitute", "Sub Coverage & Substitute Console", "Daily Operations",
                         "Daily teacher absence coverage, QR day-pass sign-in, digital sub binders, payroll export, and Count Day holds."),
                 new ModuleCatalogEntry("transportation", "Transportation & Live Dismissal", "Daily Operations",
                         "Bus routes, stops, rider manifests, live afternoon dismissal board, parent change requests, and Count Week logs."),
-                new ModuleCatalogEntry("visitors", "Visitor Tracking & Front Desk", "Daily Operations",
-                        "Campus visitor sign-in/out, watchlist screening, printable badges, and student late-arrival / early-dismissal logs."),
+                new ModuleCatalogEntry("visitors", "Visitor Check-In & Front Desk", "Daily Operations",
+                        "Building visitor sign-in/out, watchlist screening, printable badges, and student late-arrival / early-dismissal logs."),
                 new ModuleCatalogEntry("cafeteria", "Cafeteria POS & Child Nutrition", "Finance & Operations",
                         "Serving-line touch POS, meal accounts, USDA CEP & Direct Certification, and monthly reimbursement claims."),
                 new ModuleCatalogEntry("fees", "Fees, Fines & Athletic Accounts", "Finance & Operations",
                         "Double-entry student fee ledger, cash drawers, online checkout, athletic fee clearance, and MPSAM GL exports."),
-                new ModuleCatalogEntry("assets", "1:1 Devices & Asset Tracking", "Technology",
+                new ModuleCatalogEntry("assets", "Devices & Chromebooks (1:1)", "Technology",
                         "Chromebook/iPad inventory, barcode kiosk check-in/out, repair/RMA tickets, damage billing, and MDM sync."),
-                new ModuleCatalogEntry("data_workspace", "Data Workspace & Reports", "Data & Analytics",
+                new ModuleCatalogEntry("data_workspace", "Custom Reports & Queries", "Data & Analytics",
                         "Read-only SQL reporting workspace, saved district queries, block reports, and count-only scheduled emails."),
                 new ModuleCatalogEntry("integrations", "Integration Hub & Webhooks", "Technology",
                         "Central connector hub for LMS, Clever, CEPI, payments, routing, Google/Microsoft directories, and OAuth/webhooks."),
                 new ModuleCatalogEntry("ai_assistant", "AI Reporting Assistant (Bedrock)", "Data & Analytics",
-                        "Zero-data-retention AWS Bedrock assistant for natural-language SQL exploration inside Data Workspace."),
+                        "Zero-data-retention AWS Bedrock assistant for natural-language SQL exploration inside Custom Reports & Queries."),
                 new ModuleCatalogEntry("county_hub", "ISD / County Aggregate Hub", "Data & Analytics",
                         "Anonymized small-cell-suppressed aggregate snapshot publishing to an Intermediate School District hub."));
         Map<String, ModuleCatalogEntry> map = new LinkedHashMap<>();
@@ -117,6 +117,136 @@ public final class DistrictSettingsModels {
         }
         String clean = raw.trim().toLowerCase(Locale.ROOT);
         return VALID_ACCENT_KEYS.contains(clean) ? clean : "blue";
+    }
+
+    /** Preset option for configurable district terminology labels. */
+    public record TerminologyOption(String value, String plural, String label) {}
+
+    public static final List<TerminologyOption> BUILDING_LABEL_PRESETS = List.of(
+            new TerminologyOption("Track", "Tracks", "Track / Tracks"),
+            new TerminologyOption("Building", "Buildings", "Building / Buildings"),
+            new TerminologyOption("School", "Schools", "School / Schools"),
+            new TerminologyOption("Campus", "Campuses", "Campus / Campuses"));
+
+    public static final List<TerminologyOption> MARKING_PERIOD_PRESETS = List.of(
+            new TerminologyOption("Marking Period", "Marking Periods", "Marking Period / Marking Periods"),
+            new TerminologyOption("Quarter", "Quarters", "Quarter / Quarters"),
+            new TerminologyOption("Trimester", "Trimesters", "Trimester / Trimesters"),
+            new TerminologyOption("Grading Period", "Grading Periods", "Grading Period / Grading Periods"));
+
+    public static final List<String> LOCAL_ID_PRESETS = List.of("Local ID", "Student ID", "District ID");
+    public static final List<String> STATE_ID_PRESETS = List.of("State ID", "UIC", "SSID");
+    public static final List<String> GUARDIAN_PRESETS = List.of("Parent / Guardian", "Guardian", "Family Contact");
+    public static final List<String> HOMEROOM_PRESETS = List.of("Homeroom", "Advisory", "Mentor Group");
+
+    /**
+     * Per-district K-12 terminology preferences ({@code dbo.districts.terminology_json}, {@code V047}).
+     * Defaults use familiar school-office vocabulary: Track/Tracks, Marking Period, Local ID, State ID.
+     */
+    public record DistrictTerminology(
+            String buildingSingular,
+            String buildingPlural,
+            String markingPeriodSingular,
+            String markingPeriodPlural,
+            String localIdLabel,
+            String stateIdLabel,
+            String guardianLabel,
+            String homeroomLabel) {
+
+        public static final DistrictTerminology DEFAULT = new DistrictTerminology(
+                "Track",
+                "Tracks",
+                "Marking Period",
+                "Marking Periods",
+                "Local ID",
+                "State ID",
+                "Parent / Guardian",
+                "Homeroom");
+
+        public static DistrictTerminology fromJson(String json) {
+            if (json == null || json.isBlank()) {
+                return DEFAULT;
+            }
+            String bSing = readJsonString(json, "buildingSingular", DEFAULT.buildingSingular);
+            String bPlur = readJsonString(json, "buildingPlural", inferPlural(bSing, DEFAULT.buildingPlural));
+            String mSing = readJsonString(json, "markingPeriodSingular", DEFAULT.markingPeriodSingular);
+            String mPlur = readJsonString(json, "markingPeriodPlural", inferPlural(mSing, DEFAULT.markingPeriodPlural));
+            String localId = readJsonString(json, "localIdLabel", DEFAULT.localIdLabel);
+            String stateId = readJsonString(json, "stateIdLabel", DEFAULT.stateIdLabel);
+            String guardian = readJsonString(json, "guardianLabel", DEFAULT.guardianLabel);
+            String homeroom = readJsonString(json, "homeroomLabel", DEFAULT.homeroomLabel);
+            return new DistrictTerminology(bSing, bPlur, mSing, mPlur, localId, stateId, guardian, homeroom);
+        }
+
+        public String toJson() {
+            return "{"
+                    + "\"buildingSingular\":\"" + escapeJson(buildingSingular) + "\","
+                    + "\"buildingPlural\":\"" + escapeJson(buildingPlural) + "\","
+                    + "\"markingPeriodSingular\":\"" + escapeJson(markingPeriodSingular) + "\","
+                    + "\"markingPeriodPlural\":\"" + escapeJson(markingPeriodPlural) + "\","
+                    + "\"localIdLabel\":\"" + escapeJson(localIdLabel) + "\","
+                    + "\"stateIdLabel\":\"" + escapeJson(stateIdLabel) + "\","
+                    + "\"guardianLabel\":\"" + escapeJson(guardianLabel) + "\","
+                    + "\"homeroomLabel\":\"" + escapeJson(homeroomLabel) + "\""
+                    + "}";
+        }
+
+        private static String inferPlural(String singular, String fallback) {
+            if (singular == null || singular.isBlank()) {
+                return fallback;
+            }
+            for (TerminologyOption opt : BUILDING_LABEL_PRESETS) {
+                if (opt.value().equalsIgnoreCase(singular)) {
+                    return opt.plural();
+                }
+            }
+            for (TerminologyOption opt : MARKING_PERIOD_PRESETS) {
+                if (opt.value().equalsIgnoreCase(singular)) {
+                    return opt.plural();
+                }
+            }
+            return singular.endsWith("s") ? singular + "es" : singular + "s";
+        }
+
+        private static String readJsonString(String json, String key, String fallback) {
+            String needle = "\"" + key + "\"";
+            int idx = json.indexOf(needle);
+            if (idx < 0) {
+                return fallback;
+            }
+            int colon = json.indexOf(':', idx + needle.length());
+            if (colon < 0) {
+                return fallback;
+            }
+            int open = json.indexOf('"', colon + 1);
+            if (open < 0) {
+                return fallback;
+            }
+            StringBuilder out = new StringBuilder();
+            boolean escape = false;
+            for (int i = open + 1; i < json.length(); i++) {
+                char c = json.charAt(i);
+                if (escape) {
+                    out.append(c);
+                    escape = false;
+                } else if (c == '\\') {
+                    escape = true;
+                } else if (c == '"') {
+                    String val = out.toString().trim();
+                    return val.isEmpty() ? fallback : val;
+                } else {
+                    out.append(c);
+                }
+            }
+            return fallback;
+        }
+
+        private static String escapeJson(String s) {
+            if (s == null) {
+                return "";
+            }
+            return s.replace("\\", "\\\\").replace("\"", "\\\"");
+        }
     }
 
     public static String accentLabel(String key) {

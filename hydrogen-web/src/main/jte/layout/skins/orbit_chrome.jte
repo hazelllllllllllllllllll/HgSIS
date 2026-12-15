@@ -82,21 +82,21 @@
             </div>
             <div class="frame-suite b3c-tools">
                 <div class="b3c-quick" role="search">
-                    <label class="visually-hidden b3c-sr-only" for="b3c-quick-jump">Jump to a student, class or screen</label>
+                    <label class="visually-hidden b3c-sr-only" for="b3c-quick-jump">Search students, classes, or pages</label>
                     @template.layout.icon(name = "search", extraClass = "b3c-quick-icon")
                     <input id="b3c-quick-jump" class="b3c-quick-input" type="search" data-quick-jump
-                           placeholder="Jump to a student, class or screen" autocomplete="off"
+                           placeholder="Search students, classes, or pages" autocomplete="off"
                            aria-keyshortcuts="Control+K Meta+K /">
                     <kbd class="b3c-kbd" data-quick-jump-hint aria-hidden="true">Ctrl K</kbd>
-                    <button type="button" class="b3c-quick-close" data-quick-jump-close aria-label="Close Quick Jump">@template.layout.icon(name = "close")</button>
+                    <button type="button" class="b3c-quick-close" data-quick-jump-close aria-label="Close search">@template.layout.icon(name = "close")</button>
                 </div>
-                <a class="frame-suite__item b3c-quick-open" href="/students" data-quick-jump-open aria-label="Jump to a student, class or screen">@template.layout.icon(name = "search")</a>
+                <a class="frame-suite__item b3c-quick-open" href="/students" data-quick-jump-open aria-label="Search students, classes, or pages">@template.layout.icon(name = "search")</a>
                 @if (nav.canViewOutreach())
-                    <a class="frame-suite__item orbit-deck1__link" href="/outreach" title="Outreach &amp; Alerts" aria-label="Outreach &amp; Alerts">@template.layout.icon(name = "notifications")</a>
+                    <a class="frame-suite__item orbit-deck1__link" href="/outreach" title="Family Messaging &amp; Alerts" aria-label="Family Messaging &amp; Alerts">@template.layout.icon(name = "notifications")</a>
                 @endif
                 <details class="b3c-account" data-b3c-account>
                     <summary class="frame-suite__item b3c-user">
-                        <span class="b3c-blur-indicator" data-privacy-blur-badge hidden="${!privacyBlurred}" title="Privacy Blur is on">@template.layout.icon(name = "lock")</span>
+                        <span class="b3c-blur-indicator" data-privacy-blur-badge hidden="${!privacyBlurred}" title="Privacy Mode is on (student info hidden)">@template.layout.icon(name = "lock")</span>
                         <span class="b3c-user__name">${currentUser != null ? currentUser.displayName() : "Not signed in"}</span>
                         @template.layout.icon(name = "expand_more")
                     </summary>
@@ -135,11 +135,11 @@
                 </button>
                 <button type="button" class="orbit-sq orbit-sq--workspaces"
                         data-orbit-popover-trigger="workspaces"
-                        data-tooltip="Workspaces"
+                        data-tooltip="Switch Portal"
                         aria-expanded="false"
                         aria-controls="orbit-workspaces-popover"
-                        aria-label="Workspaces"
-                        title="Workspaces">
+                        aria-label="Switch Portal"
+                        title="Switch Portal">
                     @template.layout.icon(name = "view_module")
                 </button>
             </div>
@@ -183,14 +183,14 @@
                     @template.layout.icon(name = "table_rows")
                     <span class="orbit-util-btn__label">Compact</span>
                 </button>
-                <button type="button" class="orbit-util-btn orbit-util-btn--dock" data-orbit-dock aria-pressed="false" title="Dock left quick-launch rail">
+                <button type="button" class="orbit-util-btn orbit-util-btn--dock" data-orbit-dock aria-pressed="false" title="Pin left sidebar menu">
                     @template.layout.icon(name = "push_pin")
-                    <span class="orbit-util-btn__label">Dock Rail</span>
+                    <span class="orbit-util-btn__label">Pin Sidebar</span>
                 </button>
-                <a class="orbit-util-btn" href="${safePath}" target="_blank" rel="noopener" title="Open screen in a new browser tab">
+                <button type="button" class="orbit-util-btn" data-orbit-popout="${safePath}" title="Pop out screen in a separate window">
                     @template.layout.icon(name = "open_in_new")
-                    <span class="orbit-util-btn__label">New Tab</span>
-                </a>
+                    <span class="orbit-util-btn__label">Pop Out</span>
+                </button>
             </div>
         </div>
 
@@ -238,10 +238,11 @@
                                         <p class="orbit-mm-heading">FEATURES</p>
                                         <ul class="orbit-mm-list">
                                             @for (var link : areaFeatures)
-                                                <li class="orbit-mm-row">
-                                                    <a class="orbit-mm-link" href="${link.href()}">${link.label()}</a>
-                                                    <a class="orbit-mm-popout" href="${link.href()}" target="_blank" rel="noopener" aria-label="Open ${link.label()} in new tab" title="Open in new tab">@template.layout.icon(name = "open_in_new")</a>
-                                                </li>
+                                                @if (linkModuleCrumb || (!link.href().startsWith("/attendance/clerk") && !link.href().startsWith("/attendance/excuses")))
+                                                    <li class="orbit-mm-row">
+                                                        <a class="orbit-mm-link" href="${link.href()}">${link.label()}</a>
+                                                    </li>
+                                                @endif
                                             @endfor
                                         </ul>
                                     </div>
@@ -253,7 +254,6 @@
                                             @for (var link : areaReports)
                                                 <li class="orbit-mm-row">
                                                     <a class="orbit-mm-link" href="${link.href()}">${link.label()}</a>
-                                                    <a class="orbit-mm-popout" href="${link.href()}" target="_blank" rel="noopener" aria-label="Open ${link.label()} in new tab" title="Open in new tab">@template.layout.icon(name = "open_in_new")</a>
                                                 </li>
                                             @endfor
                                         </ul>
@@ -269,7 +269,6 @@
                                                 @for (var link : areaCodes)
                                                     <li class="orbit-mm-row">
                                                         <a class="orbit-mm-link orbit-mm-link--dark" href="${link.href()}">${link.label()}</a>
-                                                        <a class="orbit-mm-popout orbit-mm-popout--dark" href="${link.href()}" target="_blank" rel="noopener" aria-label="Open ${link.label()} in new tab" title="Open in new tab">@template.layout.icon(name = "open_in_new")</a>
                                                     </li>
                                                 @endfor
                                             </ul>
@@ -282,7 +281,6 @@
                                                 @for (var link : areaSettings)
                                                     <li class="orbit-mm-row">
                                                         <a class="orbit-mm-link orbit-mm-link--dark" href="${link.href()}">${link.label()}</a>
-                                                        <a class="orbit-mm-popout orbit-mm-popout--dark" href="${link.href()}" target="_blank" rel="noopener" aria-label="Open ${link.label()} in new tab" title="Open in new tab">@template.layout.icon(name = "open_in_new")</a>
                                                     </li>
                                                 @endfor
                                             </ul>
@@ -295,7 +293,6 @@
                                                 @for (var link : areaUtilities)
                                                     <li class="orbit-mm-row">
                                                         <a class="orbit-mm-link orbit-mm-link--dark" href="${link.href()}">${link.label()}</a>
-                                                        <a class="orbit-mm-popout orbit-mm-popout--dark" href="${link.href()}" target="_blank" rel="noopener" aria-label="Open ${link.label()} in new tab" title="Open in new tab">@template.layout.icon(name = "open_in_new")</a>
                                                     </li>
                                                 @endfor
                                             </ul>
@@ -337,8 +334,8 @@
             @endif
         </div>
 
-        <div id="orbit-workspaces-popover" class="orbit-popover orbit-popover--workspaces" data-orbit-popover="workspaces" role="region" aria-label="Workspaces" hidden>
-            <div class="orbit-popover__head">Workspaces</div>
+        <div id="orbit-workspaces-popover" class="orbit-popover orbit-popover--workspaces" data-orbit-popover="workspaces" role="region" aria-label="Switch Portal" hidden>
+            <div class="orbit-popover__head">Switch Portal</div>
             <ul class="orbit-popover__list">
                 @for (var ws : nav.workspaces())
                     <li class="orbit-popover__item">
@@ -401,9 +398,9 @@
             <nav class="app-pivots app-pivots--small b3c-pivots" aria-label="Sections of this page" data-b3c-tree>${pivots}</nav>
         @endif
         <div id="page-content" class="b3c-body">
-            @if (pivots == null)<aside class="b3c-tree" aria-label="Record sections" data-b3c-tree>@if (tree != null)${tree}@endif</aside>@endif
+            @if (pivots == null)<aside class="b3c-tree" aria-label="Record sections" data-b3c-tree hidden="${tree == null}">@if (tree != null)${tree}@endif</aside>@endif
             <div class="b3c-sheet">${main}</div>
-            <aside class="b3c-actions" aria-label="Actions" data-b3c-actions>@if (rail != null)${rail}@endif</aside>
+            <aside class="b3c-actions" aria-label="Actions" data-b3c-actions hidden="${rail == null}">@if (rail != null)${rail}@endif</aside>
         </div>
     </main>
 </div>
@@ -427,10 +424,10 @@
                     @template.layout.csrf()
                     <input type="hidden" name="blur" value="${privacyBlurred ? "off" : "on"}">
                     <input type="hidden" name="next" value="${safePath}">
-                    <button type="submit" class="frame-phone-menu__item" aria-pressed="${privacyBlurred ? "true" : "false"}" aria-label="Privacy Blur: ${privacyBlurred ? "On" : "Off"}">@template.layout.icon(name = privacyBlurred ? "lock" : "visibility")Privacy Blur <b data-privacy-blur-state>${privacyBlurred ? "On" : "Off"}</b></button>
+                    <button type="submit" class="frame-phone-menu__item" aria-pressed="${privacyBlurred ? "true" : "false"}" aria-label="Privacy Mode: ${privacyBlurred ? "On" : "Off"}">@template.layout.icon(name = privacyBlurred ? "lock" : "visibility")Privacy Mode <b data-privacy-blur-state>${privacyBlurred ? "On" : "Off"}</b></button>
                 </form>
             </li>
-            <li><a class="frame-phone-menu__item" href="/ui/appearance">@template.layout.icon(name = "tune")Appearance &amp; Skins</a></li>
+            <li><a class="frame-phone-menu__item" href="/ui/appearance">@template.layout.icon(name = "tune")Appearance &amp; Display</a></li>
             @if (currentUser != null)
                 <li><a class="frame-phone-menu__item" href="/account/security">@template.layout.icon(name = "verified")Account security</a></li>
                 <li>

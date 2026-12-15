@@ -18,6 +18,7 @@ import javax.sql.DataSource;
 import org.hydrogen.db.audit.ActorContextConnection;
 import org.hydrogen.domain.district.DistrictSettingsModels.CampusSummary;
 import org.hydrogen.domain.district.DistrictSettingsModels.DistrictProfile;
+import org.hydrogen.domain.district.DistrictSettingsModels.DistrictTerminology;
 import org.hydrogen.domain.district.DistrictSettingsModels.ModuleCatalogEntry;
 import org.hydrogen.domain.district.DistrictSettingsModels.ModuleSwitchRow;
 import org.hydrogen.domain.district.DistrictSettingsModels.SaveCampusCommand;
@@ -235,6 +236,81 @@ public class DistrictSettingsService {
         } catch (SQLException e) {
             throw new IllegalStateException("Failed to update district profile", e);
         }
+    }
+
+    public DistrictTerminology loadTerminology(DataSource ds, long actorUserId) {
+        requireSettingsAccess(ds, actorUserId);
+        try {
+            String raw = JdbcClient.create(ds)
+                    .sql("SELECT TOP (1) terminology_json FROM dbo.districts ORDER BY id ASC")
+                    .query(String.class)
+                    .optional()
+                    .orElse(null);
+            return DistrictTerminology.fromJson(raw);
+        } catch (Exception e) {
+            return DistrictTerminology.DEFAULT;
+        }
+    }
+
+    public ServiceResult<DistrictTerminology> updateTerminology(
+            DataSource ds,
+            long actorUserId,
+            String buildingSingular,
+            String markingPeriodSingular,
+            String localIdLabel,
+            String stateIdLabel,
+            String guardianLabel,
+            String homeroomLabel) {
+        requireSettingsAccess(ds, actorUserId);
+        List<Problem> problems = new ArrayList<>();
+        String bSing = cleanTerm(buildingSingular, DistrictTerminology.DEFAULT.buildingSingular(), "buildingSingular", "Building / track label", problems);
+        String mSing = cleanTerm(markingPeriodSingular, DistrictTerminology.DEFAULT.markingPeriodSingular(), "markingPeriodSingular", "Marking period label", problems);
+        String lId = cleanTerm(localIdLabel, DistrictTerminology.DEFAULT.localIdLabel(), "localIdLabel", "Local ID label", problems);
+        String sId = cleanTerm(stateIdLabel, DistrictTerminology.DEFAULT.stateIdLabel(), "stateIdLabel", "State ID label", problems);
+        String guard = cleanTerm(guardianLabel, DistrictTerminology.DEFAULT.guardianLabel(), "guardianLabel", "Parent / guardian label", problems);
+        String home = cleanTerm(homeroomLabel, DistrictTerminology.DEFAULT.homeroomLabel(), "homeroomLabel", "Homeroom label", problems);
+        if (!problems.isEmpty()) {
+            return ServiceResult.failed(problems);
+        }
+        String bPlur = resolvePlural(bSing, DistrictSettingsModels.BUILDING_LABEL_PRESETS);
+        String mPlur = resolvePlural(mSing, DistrictSettingsModels.MARKING_PERIOD_PRESETS);
+        DistrictTerminology updated = new DistrictTerminology(bSing, bPlur, mSing, mPlur, lId, sId, guard, home);
+        String json = updated.toJson();
+        try {
+            new ActorContextConnection(ds).runAs(actorUserId, conn -> {
+                long districtId = requireDistrictId(conn);
+                try (PreparedStatement ps = conn.prepareStatement(
+                        "UPDATE dbo.districts SET terminology_json = ?, updated_at = SYSUTCDATETIME() WHERE id = ?")) {
+                    ps.setString(1, json);
+                    ps.setLong(2, districtId);
+                    ps.executeUpdate();
+                }
+            });
+            return ServiceResult.ok(updated);
+        } catch (SQLException e) {
+            throw new IllegalStateException("Failed to update district terminology", e);
+        }
+    }
+
+    private static String cleanTerm(String raw, String fallback, String field, String title, List<Problem> problems) {
+        String val = trimToNull(raw);
+        if (val == null) {
+            return fallback;
+        }
+        if (val.length() > 32) {
+            problems.add(Problem.of(field, title + " must be 32 characters or fewer."));
+            return fallback;
+        }
+        return val;
+    }
+
+    private static String resolvePlural(String singular, List<DistrictSettingsModels.TerminologyOption> presets) {
+        for (var opt : presets) {
+            if (opt.value().equalsIgnoreCase(singular)) {
+                return opt.plural();
+            }
+        }
+        return singular.endsWith("s") ? singular + "es" : singular + "s";
     }
 
     // ---- Schools & Buildings ----------------------------------------------------------------------------

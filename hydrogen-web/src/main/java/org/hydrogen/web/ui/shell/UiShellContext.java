@@ -162,6 +162,15 @@ public final class UiShellContext {
         return fallback;
     }
 
+    /** Returns the active district's K-12 terminology preferences ({@code V047}), falling back to school-friendly defaults. */
+    public static org.hydrogen.domain.district.DistrictSettingsModels.DistrictTerminology terminology() {
+        RequestState state = currentState();
+        if (state != null && state.branding().terminology() != null) {
+            return state.branding().terminology();
+        }
+        return org.hydrogen.domain.district.DistrictSettingsModels.DistrictTerminology.DEFAULT;
+    }
+
     public static List<UiShell> allShells() {
         RequestState state = currentState();
         return state != null ? state.allShells() : UiShellRegistry.BUILTIN_SHELLS;

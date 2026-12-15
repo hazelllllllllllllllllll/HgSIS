@@ -3,6 +3,7 @@
 @import org.hydrogen.domain.district.DistrictSettingsModels.SettingsOverviewMetrics
 @import org.hydrogen.domain.enrollment.Problem
 @import org.hydrogen.web.district.DistrictSettingsController
+@import org.hydrogen.web.ui.shell.UiShellContext
 @param String districtName
 @param boolean privacyBlurred
 @param String currentPath
@@ -11,9 +12,10 @@
 @param List<ModuleSwitchRow> modules
 @param List<Problem> problems
 @param String notice = null
+!{var terms = UiShellContext.terminology();}
 
 @template.layout.b3c_shell(
-    pageTitle = "District Modules",
+    pageTitle = "Enabled Features",
     districtName = districtName,
     schoolName = "District-wide",
     privacyBlurred = privacyBlurred,
@@ -51,27 +53,27 @@
 
         <dl class="b3c-figures">
             <div>
-                <dt>Modules enabled</dt>
+                <dt>Features enabled</dt>
                 <dd>${metrics.enabledModules()}</dd>
             </div>
             <div>
-                <dt>Modules disabled</dt>
+                <dt>Features disabled</dt>
                 <dd>${metrics.totalModules() - metrics.enabledModules()}</dd>
             </div>
             <div>
-                <dt>Total switches</dt>
+                <dt>Total features</dt>
                 <dd>${metrics.totalModules()}</dd>
             </div>
             <div>
-                <dt>Active schools</dt>
+                <dt>Active ${terms.buildingPlural()}</dt>
                 <dd>${metrics.activeSchools()}</dd>
             </div>
         </dl>
 
         <section class="b3c-box">
             <div class="b3c-box__head">
-                <h2 class="b3c-box__title">Optional District Modules</h2>
-                <span class="b3c-box__meta">Disabling a module hides it from staff navigation without deleting historical data</span>
+                <h2 class="b3c-box__title">Enabled District Features</h2>
+                <span class="b3c-box__meta">Disabling a feature hides it from staff navigation without deleting historical data</span>
             </div>
             <div class="b3c-box__body">
                 <div class="b3c-table-scroll">

@@ -171,7 +171,7 @@ class UiShellArchitectureTest {
                 .contains("orbit-sq--menu")
                 .contains("data-tooltip=\"Menu (Alt+M)\"")
                 .contains("data-tooltip=\"Favorites\"")
-                .contains("data-tooltip=\"Workspaces\"")
+                .contains("data-tooltip=\"Switch Portal\"")
                 .contains("Administrative Portal")
                 .doesNotContain("Administrative Access")
                 .doesNotContain("orbit-deck3")
@@ -457,104 +457,111 @@ class UiShellArchitectureTest {
     }
 
     @Test
-    void orbitPolishMaintainsMetallicHeadersRoundedSurfacesAndKpiPreservation() throws IOException {
+    void orbitChromaticMaintainsFlatMatteHeadersStructuredSignalKpisAndExplicitZeroRadii() throws IOException {
         String orbitCss = Files.readString(Path.of("src/main/resources/static/css/skins/orbit.css"));
         String appearanceCss = Files.readString(Path.of("src/main/resources/static/css/skins/appearance.css"));
 
-        // Radius & metallic surface tokens defined for light and dark modes
+        // Explicit unitful 0px radii & Orbit Chromatic matte surface tokens defined for light and dark modes
         assertThat(orbitCss)
-                .contains("--orbit-radius-card:")
-                .contains("--orbit-radius-control:")
-                .contains("--orbit-metal-top:")
-                .contains("--orbit-metal-mid:")
-                .contains("--orbit-metal-bottom:")
-                .contains("--orbit-metal-border:")
+                .contains("--orbit-radius-card: 0px;")
+                .contains("--orbit-radius-control: 0px;")
+                .contains("--orbit-radius-pill: 0px;")
+                .contains("--orbit-ctrl-h: 32px;")
+                .contains("--orbit-card-head-bg:")
+                .contains("--orbit-thead-bg:")
+                .contains("--orbit-zebra-bg:")
                 .contains("body.skin--orbit.dark-mode");
 
-        // Brushed metallic linear-gradient applied to table headers and card/toolbar headers
+        // Flat edge-to-edge color-keyed card headers & flat table column headers (zero 3-stop glossy gradients)
         assertThat(orbitCss)
-                .contains("linear-gradient(180deg, var(--orbit-metal-top)")
+                .contains("border-inline-start: 4px solid var(--b3c-box-key, var(--accent));")
+                .contains("margin: -12px -12px 12px;")
                 .contains("border-radius: var(--orbit-radius-card)")
-                .contains("border-radius: var(--orbit-radius-control)");
+                .contains("border-radius: var(--orbit-radius-control)")
+                .doesNotContain("--orbit-metal-top");
 
-        // Review Focus #3: KPI tile block uses background-image sheen, never background shorthand reset
+        // KPI tile block preserves full-color semantic fills (flat square, never resets background or background-color)
         String kpiBlock = sliceBetween(
                 orbitCss,
-                "/* Preserve full-color semantic KPI tile fills",
-                "body.skin--orbit #page-content .b3c-figures dd");
+                "/* Preserve full-color flat semantic KPI tile fills",
+                "/* ---- Unified Flat Filter Toolbars");
         assertThat(kpiBlock)
                 .contains("border-radius: var(--orbit-radius-card)")
-                .contains("background-image:")
-                .doesNotContain("background:");
+                .contains("background-image: none")
+                .contains("box-shadow: none")
+                .contains("font-variant-numeric: tabular-nums")
+                .doesNotContain("background:")
+                .doesNotContain("background-color:");
 
-        // Review Focus #1: Sticky thead th uses opaque metallic tokens (no transparent stop in table header rule)
+        // Sticky thead th uses flat opaque --orbit-thead-bg with sticky offset above scroll containers
         String theadBlock = sliceBetween(orbitCss, "thead th {", "tbody tr {");
         assertThat(theadBlock)
-                .contains("linear-gradient(180deg, var(--orbit-metal-top)")
+                .contains("background-color: var(--orbit-thead-bg)")
+                .contains("background-image: none")
+                .contains("top: var(--frame-bar-height, 74px)")
                 .doesNotContain("transparent");
 
-        // Review Focus #5: Print mode resets box-shadow and high-contrast guard exists
+        // Print mode & high-contrast guard exist
         assertThat(orbitCss)
                 .contains("body.skin--orbit.a11y-contrast")
                 .contains("box-shadow: none");
 
-        // Appearance preview card reflects orbit polish
+        // Appearance preview card reflects Orbit Chromatic
         assertThat(appearanceCss)
                 .contains(".ui-shell-card__preview--orbit");
     }
 
     @Test
-    void orbitPolishFixesContrastPrintHighContrastAndCardCascadeEdgeCases() throws IOException {
+    void orbitChromaticFixesContrastPrintHighContrastAndCardCascadeEdgeCases() throws IOException {
         String orbitCss = Files.readString(Path.of("src/main/resources/static/css/skins/orbit.css"));
 
-        // Critical #1: Primary .sx-button must NOT be styled as a secondary silver button
+        // Explicit 0px square cards & controls, unified 32px control height, dark-mode readable error text
         assertThat(orbitCss)
-                .doesNotContain(".sx-button:not(.b3c-primary)")
-                .contains(".sx-button-quiet")
-                .contains(".sx-button:not(.sx-button-quiet)");
+                .contains("--orbit-radius-card: 0px;")
+                .contains("--orbit-radius-control: 0px;")
+                .contains("--orbit-card-shadow: none;")
+                .contains("color: var(--ui-red-text);")
+                .doesNotContain(".sx-button:not(.b3c-primary)");
 
-        // Critical #2: .sis-todo-panel__head keeps its semantic deep-orange fill (not overwritten by silver metallic header)
-        String cardHeadBlock = sliceBetween(orbitCss, "/* Metallic tops for card headers", "/* Preserve full-color semantic KPI tile fills");
+        // .sis-todo-panel__head keeps its semantic deep-orange fill (not overwritten by matte card header)
+        String cardHeadBlock = sliceBetween(
+                orbitCss,
+                "body.skin--orbit #page-content .b3c-box:not(.ai-unavailable):not(.outreach-emergency) > .b3c-box__head {",
+                "/* ---- Structured Signal KPI Tiles");
         assertThat(cardHeadBlock).doesNotContain(".sis-todo-panel__head");
 
-        // Critical #3: .outreach-emergency is excluded from white card & silver header overrides
-        String cardBoxBlock = sliceBetween(orbitCss, "/* Slightly rounded cards & containers", "/* Metallic tops for card headers");
+        // .outreach-emergency is excluded from white card & matte header overrides
+        String cardBoxBlock = sliceBetween(orbitCss, "/* Flat square cards & containers", "/* Universal full-bleed matte color-keyed card headers");
         assertThat(cardBoxBlock).contains(":not(.outreach-emergency)");
         assertThat(cardHeadBlock).contains(":not(.outreach-emergency)");
 
-        // Critical #4 & Important #6: thead th sets opaque background-color separately from background-image,
-        // and a11y-contrast overrides metallic tokens + thead th background-color to --a11y-contrast-bg
-        String theadBlock = sliceBetween(orbitCss, "thead th {", "tbody tr {");
-        assertThat(theadBlock)
-                .contains("background-color: var(--orbit-metal-mid)")
-                .contains("background-image: linear-gradient(180deg, var(--orbit-metal-top)");
+        // High-contrast reading theme overrides Orbit Chromatic matte tokens + thead th background-color
         String contrastBlock = orbitCss.substring(orbitCss.indexOf("/* ---- High-Contrast Reading Theme Guard"));
         assertThat(contrastBlock)
-                .contains("--orbit-metal-mid: var(--a11y-contrast-bg)")
+                .contains("--orbit-card-head-bg: var(--a11y-contrast-bg)")
+                .contains("--orbit-thead-bg: var(--a11y-contrast-bg)")
                 .contains("--orbit-card-border: var(--a11y-contrast-fg)")
                 .contains("background-color: var(--a11y-contrast-bg)");
 
-        // Important #5: @media print overrides tokens and uses matching specificity selectors
+        // @media print overrides tokens and resets print surfaces
         String printBlock = sliceBetween(orbitCss, "@media print {", "/* ---- High-Contrast Reading Theme Guard");
         assertThat(printBlock)
                 .contains("--orbit-card-shadow: none")
                 .contains(".b3c-toolbar")
                 .contains(".b3c-figures > div");
 
-        // Important #7: .int-card border-top vendor stripe is NOT overwritten by a border: shorthand
-        String borderedCardRule = sliceBetween(orbitCss, "/* Slightly rounded cards & containers", "}");
+        // .int-card border-top vendor stripe is NOT overwritten by a border: shorthand
+        String borderedCardRule = sliceBetween(orbitCss, "/* Flat square cards & containers", "}");
         assertThat(borderedCardRule).contains("border: 1px solid").doesNotContain(".int-card,");
 
-        // Important #8: KPIs, primary buttons, and dark chrome use --ui-black (never --ui-strong which flips white in dark mode),
-        // and menus use --accent-surface instead of --accent-tint
-        String kpiBlock = sliceBetween(orbitCss, "/* Preserve full-color semantic KPI tile fills", "body.skin--orbit #page-content .b3c-figures dd");
-        assertThat(kpiBlock).doesNotContain("--ui-strong").contains("--ui-black");
+        // Dark-mode menus never use light-only --accent-tint
         assertThat(orbitCss).doesNotContain("background: var(--accent-tint)");
 
-        // Important #9: Table hover/selection styles child cells (> *) and rounds flushed .b3c-box__scroll tables
+        // Table hover/selection styles child cells (> *), puts left bar on :first-child only, and handles .b3c-box__scroll
         assertThat(orbitCss)
                 .contains("tbody tr:hover > *")
                 .contains("tbody tr.is-row-selected > *")
+                .contains("tbody tr.is-row-selected > :first-child")
                 .contains(".b3c-box__scroll");
     }
 

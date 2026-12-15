@@ -219,10 +219,11 @@ public class ShellNavigation {
         List<NavModule> allModules = new ArrayList<>();
 
         // ---- 1. Daily ----
+        var terms = UiShellContext.terminology();
         List<NavModule> daily = new ArrayList<>();
         daily.add(new NavModule(
                 "home", "Home", "Daily", "/home", "apps",
-                List.of(new NavLink("Smart Home", "/home")),
+                List.of(new NavLink("Home", "/home")),
                 a.any("data.query", "report_cards.desk") ? List.of(new NavLink("Reports Hub", "/reports")) : List.of(),
                 List.of(),
                 List.of(new NavLink("Account Security", "/account/security")),
@@ -231,7 +232,7 @@ public class ShellNavigation {
         if (a.any("attendance.desk", "attendance.desk_school_wide", "attendance.bulk_entry", "attendance.truancy_manage")) {
             List<NavLink> feats = new ArrayList<>();
             if (a.any("attendance.desk", "attendance.desk_school_wide")) {
-                feats.add(new NavLink("Attendance Desk", "/attendance/clerk"));
+                feats.add(new NavLink("Daily Attendance", "/attendance/clerk"));
                 feats.add(new NavLink("Absence Excuses", "/attendance/excuses"));
             }
             if (a.any("attendance.bulk_entry")) {
@@ -261,7 +262,7 @@ public class ShellNavigation {
                 settings.add(new NavLink("Standards Catalog", "/district/standards"));
             }
             if (a.any("academics.grading_setup", "district.settings")) {
-                settings.add(new NavLink("Grading Periods & Scales", "/district/grading-setup"));
+                settings.add(new NavLink(terms.markingPeriodPlural() + " & Scales", "/district/grading-setup"));
             }
             daily.add(new NavModule(
                     "gradebook", "Gradebook", "Daily", "/gradebook", "grading",
@@ -282,7 +283,7 @@ public class ShellNavigation {
 
         if (a.any("substitutes.desk", "substitutes.assign_coverage", "substitutes.issue_pass", "substitutes.settings")) {
             List<NavLink> feats = new ArrayList<>();
-            feats.add(new NavLink("Coverage Desk", "/substitutes"));
+            feats.add(new NavLink("Sub Coverage", "/substitutes"));
             List<NavLink> settings = new ArrayList<>();
             if (a.any("substitutes.settings")) {
                 settings.add(new NavLink("Substitute Policies", "/substitutes"));
@@ -316,7 +317,7 @@ public class ShellNavigation {
         if (a.any("students.edit_details", "enrollment_codes.record", "district.settings")) {
             enrollment.add(new NavModule(
                     "pre-enrollment", "Pre-Enrollment", "Enrollment", "/pre-enrollment", "person_add",
-                    List.of(new NavLink("Pre-Enrollment Queue", "/pre-enrollment")),
+                    List.of(new NavLink("New Student Registration", "/pre-enrollment")),
                     List.of(), List.of(), List.of(), List.of()));
         }
 
@@ -351,7 +352,7 @@ public class ShellNavigation {
 
         if (a.any("assets.desk", "assets.kiosk_scan", "assets.catalog_manage", "assets.repairs_manage")) {
             List<NavLink> feats = new ArrayList<>();
-            feats.add(new NavLink("Assets Inventory", "/assets"));
+            feats.add(new NavLink("Devices & Chromebooks", "/assets"));
             List<NavLink> utilities = new ArrayList<>();
             if (a.any("assets.kiosk_scan")) {
                 utilities.add(new NavLink("Barcode Scan Kiosk", "/assets/scan"));
@@ -434,7 +435,7 @@ public class ShellNavigation {
         if (a.any("health.desk", "health.clinic_log", "health.immunizations", "health.mar")) {
             support.add(new NavModule(
                     "health", "Health", "Support", "/health", "assignment_ind",
-                    List.of(new NavLink("Health Workspace", "/health")),
+                    List.of(new NavLink("Health Clinic", "/health")),
                     List.of(), List.of(), List.of(), List.of()));
         }
 
@@ -448,7 +449,7 @@ public class ShellNavigation {
         if (a.any("outreach.use", "outreach.manage", "outreach.district", "comms.view", "comms.manage")) {
             List<NavLink> feats = new ArrayList<>();
             if (a.any("outreach.use", "outreach.manage", "outreach.district")) {
-                feats.add(new NavLink("Family Outreach", "/outreach"));
+                feats.add(new NavLink("Family Messaging", "/outreach"));
             }
             List<NavLink> settings = new ArrayList<>();
             if (a.any("comms.view", "comms.manage")) {
@@ -466,7 +467,7 @@ public class ShellNavigation {
         List<NavModule> district = new ArrayList<>();
         if (a.any("cafeteria.desk", "cafeteria.pos_operate", "cafeteria.accounts_view", "cafeteria.claims_and_gl")) {
             List<NavLink> feats = new ArrayList<>();
-            feats.add(new NavLink("Cafeteria Workspace", "/cafeteria"));
+            feats.add(new NavLink("Cafeteria", "/cafeteria"));
             if (a.any("cafeteria.accounts_view")) {
                 feats.add(new NavLink("Meal Accounts", "/cafeteria/accounts"));
             }
@@ -492,14 +493,14 @@ public class ShellNavigation {
         if (a.any("students.menu") && a.any("attendance.desk", "staff.manage", "district.settings")) {
             district.add(new NavModule(
                     "visitors", "Visitors", "District", "/visitors", "badge",
-                    List.of(new NavLink("Visitor Desk", "/visitors")),
+                    List.of(new NavLink("Visitor Check-In", "/visitors")),
                     List.of(), List.of(), List.of(), List.of()));
         }
 
         if (a.any("data.query", "data.raw_tables", "data.share_district")) {
             district.add(new NavModule(
                     "data", "Data", "District", "/data", "analytics",
-                    List.of(new NavLink("Data Workspace", "/data")),
+                    List.of(new NavLink("Custom Reports & Queries", "/data")),
                     List.of(new NavLink("Reports Hub", "/reports")),
                     List.of(), List.of(), List.of()));
         }
@@ -517,11 +518,11 @@ public class ShellNavigation {
         if (a.any("calendar.view", "calendar.manage", "academics.grading_setup", "academics.attendance_codes")) {
             List<NavLink> feats = new ArrayList<>();
             if (a.any("calendar.view", "calendar.manage")) {
-                feats.add(new NavLink("Calendar & 180-Day Tracker", "/district/calendar"));
-                feats.add(new NavLink("School Years & Terms", "/district/calendar/years"));
+                feats.add(new NavLink("School Calendar & Instructional Days", "/district/calendar"));
+                feats.add(new NavLink("School Years & Semesters", "/district/calendar/years"));
             }
             List<NavLink> settings = a.any("academics.grading_setup")
-                    ? List.of(new NavLink("Grading Periods & Scales", "/district/grading-setup"))
+                    ? List.of(new NavLink(terms.markingPeriodPlural() + " & Scales", "/district/grading-setup"))
                     : List.of();
             List<NavLink> codes = a.any("academics.attendance_codes")
                     ? List.of(new NavLink("Attendance Codes", "/district/attendance-codes"))
@@ -541,10 +542,10 @@ public class ShellNavigation {
                 feats.add(new NavLink("Credentials & PIC Audit", "/district/staff?audit=expiring"));
             }
             if (a.any("portals.invitations_manage")) {
-                feats.add(new NavLink("Guardian Portal Invites", "/portals/invitations"));
+                feats.add(new NavLink("Parent Portal Access", "/portals/invitations"));
             }
             if (a.any("portals.student_accounts_manage", "portals.invitations_manage")) {
-                feats.add(new NavLink("Student Portal Accounts", "/portals/invitations/students"));
+                feats.add(new NavLink("Student Portal Access", "/portals/invitations/students"));
             }
             String primaryHref = !feats.isEmpty() ? feats.getFirst().href() : "/district/staff";
             district.add(new NavModule(
@@ -555,10 +556,10 @@ public class ShellNavigation {
         if (a.any("district.settings")) {
             List<NavLink> feats = List.of(
                     new NavLink("Profile & Branding", "/district/settings"),
-                    new NavLink("Schools & Campuses", "/district/settings/schools"),
-                    new NavLink("Module Switches", "/district/settings/modules"));
+                    new NavLink("Buildings & " + terms.buildingPlural(), "/district/settings/schools"),
+                    new NavLink("Enabled Features", "/district/settings/modules"));
             List<NavLink> codes = List.of(new NavLink("Custom Fields", "/district/custom-fields"));
-            List<NavLink> settings = List.of(new NavLink("Appearance & Skins", "/ui/appearance"));
+            List<NavLink> settings = List.of(new NavLink("Appearance & Display", "/ui/appearance"));
             district.add(new NavModule(
                     "district_settings", "District Settings", "District", "/district/settings", "settings",
                     feats, List.of(), codes, settings, List.of()));

@@ -33,7 +33,7 @@
     privacyBlurred = privacyBlurred,
     currentPath = currentPath,
     activeModule = "Attendance",
-    heading = "Attendance desk",
+    heading = "Daily attendance",
     stepper = @`<span class="b3c-list-meta">Date <b class="b3c-num">${date.toString()}</b></span>`,
     headerActions = @`
         @if (pendingExcuses.isEmpty())
@@ -79,14 +79,14 @@
             @endif
 
             <dl class="b3c-figures" aria-label="Today at the desk">
-                <div><dt>Classes not submitted</dt><dd class="b3c-num">${unsubmitted.size()}</dd></div>
+                <div><dt>Missing attendance</dt><dd class="b3c-num">${unsubmitted.size()}</dd></div>
                 <div><dt>Excuses waiting</dt><dd class="b3c-num">${pendingExcuses.size()}</dd></div>
                 <div><dt>Students in the rollup</dt><dd class="b3c-num">${dailyRows.size()}</dd></div>
                 <div><dt>Absent</dt><dd class="b3c-num">${absentToday}</dd></div>
             </dl>
 
             <section class="b3c-box b3c-box--flush" id="unsubmitted-sections" aria-labelledby="unsubmitted-title">
-                <div class="b3c-box__head"><h2 class="b3c-box__title" id="unsubmitted-title">Unsubmitted sections</h2><span class="b3c-box__meta"><span class="b3c-num">${unsubmitted.size()}</span> ${unsubmitted.size() == 1 ? "section" : "sections"} not yet submitted for <span class="b3c-num">${date.toString()}</span></span></div>
+                <div class="b3c-box__head"><h2 class="b3c-box__title" id="unsubmitted-title">Missing attendance</h2><span class="b3c-box__meta"><span class="b3c-num">${unsubmitted.size()}</span> ${unsubmitted.size() == 1 ? "class" : "classes"} not yet submitted for <span class="b3c-num">${date.toString()}</span></span></div>
                 @if (unsubmitted.isEmpty())
                     <p class="b3c-box__empty">All scheduled sections have submitted attendance for ${date.toString()}.</p>
                 @else

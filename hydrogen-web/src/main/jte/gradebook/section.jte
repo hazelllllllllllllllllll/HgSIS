@@ -2,6 +2,7 @@
 @import org.hydrogen.domain.grading.gradebook.GradebookCalculator
 @import org.hydrogen.domain.grading.gradebook.GradebookModels.SectionGradebookView
 @import org.hydrogen.web.security.TemplateSecurity
+@import org.hydrogen.web.ui.shell.UiShellContext
 @param String districtName
 @param boolean privacyBlurred
 @param String currentPath
@@ -10,6 +11,7 @@
 @param String notice
 @param String error
 !{var sec = view.section();}
+!{var terms = UiShellContext.terminology();}
 !{var period = view.selectedPeriod();}
 !{var periodLocked = period != null && period.isLocked();}
 !{var readOnly = !view.editable() || periodLocked;}
@@ -39,7 +41,7 @@
     `,
     pivots = @`
         @template.layout.pivot(label = "Scores", href = "/gradebook/sections/" + sec.sectionId() + (period != null ? "?gradingPeriodId=" + period.id() : ""), current = !onCategories && !onMarks)
-        @template.layout.pivot(label = "Term marks", href = "/gradebook/sections/" + sec.sectionId() + "?" + periodQueryPrefix + "tab=marks", current = onMarks)
+        @template.layout.pivot(label = "Posted grades", href = "/gradebook/sections/" + sec.sectionId() + "?" + periodQueryPrefix + "tab=marks", current = onMarks)
         @template.layout.pivot(label = "Categories (" + view.categories().size() + ")", href = "/gradebook/sections/" + sec.sectionId() + "?" + periodQueryPrefix + "tab=categories", current = onCategories)
     `,
     extraCss = "/css/students.css,/css/gradebook.css,/css/gradebook_seating.css",
@@ -54,7 +56,7 @@
             <div class="gb-bar">
                 <form method="get" action="/gradebook/sections/${sec.sectionId()}" class="gb-bar__group">
                     <input type="hidden" name="tab" value="${tab}">
-                    <label for="gb-period-select">Grading period</label>
+                    <label for="gb-period-select">${terms.markingPeriodSingular()}</label>
                     <select id="gb-period-select" name="gradingPeriodId" class="app-field__select">
                         @for (var gp : view.gradingPeriods())
                             <option value="${gp.id()}" selected="${period != null && period.id() == gp.id()}">

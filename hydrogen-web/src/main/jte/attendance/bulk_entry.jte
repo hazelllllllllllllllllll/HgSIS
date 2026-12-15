@@ -7,6 +7,7 @@
 @import org.hydrogen.domain.attendance.AttendanceProductivityModels.PeriodCodeOption
 @import org.hydrogen.domain.attendance.AttendanceProductivityModels.SectionOption
 @import org.hydrogen.domain.attendance.AttendanceQueryService.SchoolSummary
+@import org.hydrogen.web.ui.shell.UiShellContext
 @param String districtName
 @param String schoolScopeName
 @param boolean privacyBlurred
@@ -30,7 +31,8 @@
   String periodScope = form.periodScope() != null ? form.periodScope() : "full_day";
   boolean hasPreview = preview != null && preview.ok();
   String startDateVal = form.startDate() != null ? form.startDate().toString() : pivotDate;
-  String endDateVal = form.endDate() != null ? form.endDate().toString() : pivotDate;}
+  String endDateVal = form.endDate() != null ? form.endDate().toString() : pivotDate;
+  var terms = UiShellContext.terminology();}
 @template.layout.b3c_shell(
     pageTitle = "Bulk Attendance Entry",
     districtName = districtName,
@@ -128,7 +130,7 @@
                             <label class="abt-mode-card" for="abt-mode-ids">
                                 <input id="abt-mode-ids" type="radio" name="targetKind" value="manual_list" checked="${"manual_list".equals(targetKind)}">
                                 @template.layout.icon(name = "table_rows")
-                                <span>Pasted Student IDs</span>
+                                <span>Pasted ${terms.localIdLabel()}s</span>
                             </label>
                         </div>
                     </fieldset>
@@ -172,9 +174,9 @@
 
                     <div class="abt-target-pane abt-target-pane--ids">
                         <div class="app-field">
-                            <label class="app-field__label" for="abt-manual-ids">Pasted Student IDs</label>
-                            <textarea id="abt-manual-ids" name="manualSisIds" class="app-field__input app-field__input--multiline app-code" rows="4" placeholder="Paste Student IDs separated by commas, spaces, or new lines" data-pii-blur>${rawManualSisIds}</textarea>
-                            <p class="abt-field-hint">Up to 500 Student IDs per batch. IDs outside this building appear as unmatched in preview.</p>
+                            <label class="app-field__label" for="abt-manual-ids">Pasted ${terms.localIdLabel()}s</label>
+                            <textarea id="abt-manual-ids" name="manualSisIds" class="app-field__input app-field__input--multiline app-code" rows="4" placeholder="Paste ${terms.localIdLabel()}s separated by commas, spaces, or new lines" data-pii-blur>${rawManualSisIds}</textarea>
+                            <p class="abt-field-hint">Up to 500 ${terms.localIdLabel()}s per batch. IDs outside this ${terms.buildingSingular().toLowerCase(java.util.Locale.ROOT)} appear as unmatched in preview.</p>
                         </div>
                     </div>
 
@@ -331,7 +333,7 @@
                                 <thead>
                                     <tr>
                                         <th scope="col">Student</th>
-                                        <th scope="col">Student ID</th>
+                                        <th scope="col">${terms.localIdLabel()}</th>
                                         <th scope="col">Date &amp; period</th>
                                         <th scope="col">Current mark</th>
                                         <th scope="col">Proposed</th>
@@ -344,7 +346,7 @@
                                             <th scope="row" data-label="Student">
                                                 <a href="/students/${slot.studentId()}/attendance" data-pii-blur>${slot.displayName()}</a>
                                             </th>
-                                            <td class="b3c-num" data-label="Student ID" data-pii-blur>${slot.sisId()}</td>
+                                            <td class="b3c-num" data-label="${terms.localIdLabel()}" data-pii-blur>${slot.sisId()}</td>
                                             <td class="b3c-num" data-label="Date &amp; period">${slot.attendanceDate().toString()} · ${slot.sectionLabel()}</td>
                                             <td data-label="Current mark">
                                                 @if (slot.existingCode() == null)

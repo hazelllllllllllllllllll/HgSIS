@@ -1,7 +1,9 @@
 @import java.util.List
 @import org.hydrogen.domain.district.DistrictSettingsModels.AccentPreset
 @import org.hydrogen.domain.district.DistrictSettingsModels.DistrictProfile
+@import org.hydrogen.domain.district.DistrictSettingsModels.DistrictTerminology
 @import org.hydrogen.domain.district.DistrictSettingsModels.SettingsOverviewMetrics
+@import org.hydrogen.domain.district.DistrictSettingsModels.TerminologyOption
 @import org.hydrogen.domain.enrollment.Problem
 @import org.hydrogen.web.district.DistrictSettingsController
 @param String districtName
@@ -10,6 +12,13 @@
 @param String extraCss
 @param SettingsOverviewMetrics metrics
 @param DistrictProfile profile
+@param DistrictTerminology terminology = DistrictTerminology.DEFAULT
+@param List<TerminologyOption> buildingLabelPresets = org.hydrogen.domain.district.DistrictSettingsModels.BUILDING_LABEL_PRESETS
+@param List<TerminologyOption> markingPeriodPresets = org.hydrogen.domain.district.DistrictSettingsModels.MARKING_PERIOD_PRESETS
+@param List<String> localIdPresets = org.hydrogen.domain.district.DistrictSettingsModels.LOCAL_ID_PRESETS
+@param List<String> stateIdPresets = org.hydrogen.domain.district.DistrictSettingsModels.STATE_ID_PRESETS
+@param List<String> guardianPresets = org.hydrogen.domain.district.DistrictSettingsModels.GUARDIAN_PRESETS
+@param List<String> homeroomPresets = org.hydrogen.domain.district.DistrictSettingsModels.HOMEROOM_PRESETS
 @param List<AccentPreset> accentPresets
 @param List<String> timeZones
 @param List<Problem> problems
@@ -55,7 +64,7 @@
 
         <dl class="b3c-figures">
             <div>
-                <dt>Active schools</dt>
+                <dt>Active ${terminology.buildingPlural()}</dt>
                 <dd>${metrics.activeSchools()}</dd>
             </div>
             <div>
@@ -63,11 +72,11 @@
                 <dd>${metrics.activeStudents()}</dd>
             </div>
             <div>
-                <dt>Modules enabled</dt>
+                <dt>Features enabled</dt>
                 <dd>${metrics.enabledModules()} / ${metrics.totalModules()}</dd>
             </div>
             <div>
-                <dt>School accent</dt>
+                <dt>District accent</dt>
                 <dd>${metrics.accentLabel()}</dd>
             </div>
         </dl>
@@ -169,6 +178,80 @@
                     <div class="ds-actions">
                         <button type="submit" class="app-button app-button--main">@template.layout.icon(name = "save")Save profile &amp; branding</button>
                         <span class="ds-field__hint">Last updated: ${DistrictSettingsController.formatTimestamp(profile.updatedAt())}</span>
+                    </div>
+                </form>
+            </div>
+        </section>
+
+        <section class="b3c-box" id="district-terminology" aria-labelledby="ds-terms-title">
+            <div class="b3c-box__head">
+                <h2 class="b3c-box__title" id="ds-terms-title">District Terminology</h2>
+                <span class="b3c-box__meta">Use the exact words your staff already know across menus, records, and tables</span>
+            </div>
+            <div class="b3c-box__body">
+                <form method="post" action="/district/settings/terminology" class="ds-stack">
+                    @template.layout.csrf()
+                    <div class="ds-form-grid">
+                        <label class="ds-field">
+                            <span class="ds-field__label">Building / Track label</span>
+                            <select class="ds-select" name="buildingSingular">
+                                @for (var opt : buildingLabelPresets)
+                                    <option value="${opt.value()}" selected="${opt.value().equalsIgnoreCase(terminology.buildingSingular())}">${opt.label()}</option>
+                                @endfor
+                            </select>
+                            <span class="ds-field__hint">Used in navigation, district setup, and student building pickers.</span>
+                        </label>
+
+                        <label class="ds-field">
+                            <span class="ds-field__label">Marking period label</span>
+                            <select class="ds-select" name="markingPeriodSingular">
+                                @for (var opt : markingPeriodPresets)
+                                    <option value="${opt.value()}" selected="${opt.value().equalsIgnoreCase(terminology.markingPeriodSingular())}">${opt.label()}</option>
+                                @endfor
+                            </select>
+                            <span class="ds-field__hint">Used in Gradebook, Report Cards, and Calendar setup.</span>
+                        </label>
+
+                        <label class="ds-field">
+                            <span class="ds-field__label">Local student ID label</span>
+                            <select class="ds-select" name="localIdLabel">
+                                @for (var opt : localIdPresets)
+                                    <option value="${opt}" selected="${opt.equalsIgnoreCase(terminology.localIdLabel())}">${opt}</option>
+                                @endfor
+                            </select>
+                            <span class="ds-field__hint">Shown on student headers, rosters, bulk attendance, and portal lists.</span>
+                        </label>
+
+                        <label class="ds-field">
+                            <span class="ds-field__label">State student ID label</span>
+                            <select class="ds-select" name="stateIdLabel">
+                                @for (var opt : stateIdPresets)
+                                    <option value="${opt}" selected="${opt.equalsIgnoreCase(terminology.stateIdLabel())}">${opt}</option>
+                                @endfor
+                            </select>
+                            <span class="ds-field__hint">Maps to your state identifier (Michigan 10-digit UIC).</span>
+                        </label>
+
+                        <label class="ds-field">
+                            <span class="ds-field__label">Parent / Guardian label</span>
+                            <select class="ds-select" name="guardianLabel">
+                                @for (var opt : guardianPresets)
+                                    <option value="${opt}" selected="${opt.equalsIgnoreCase(terminology.guardianLabel())}">${opt}</option>
+                                @endfor
+                            </select>
+                        </label>
+
+                        <label class="ds-field">
+                            <span class="ds-field__label">Homeroom / Advisory label</span>
+                            <select class="ds-select" name="homeroomLabel">
+                                @for (var opt : homeroomPresets)
+                                    <option value="${opt}" selected="${opt.equalsIgnoreCase(terminology.homeroomLabel())}">${opt}</option>
+                                @endfor
+                            </select>
+                        </label>
+                    </div>
+                    <div class="ds-actions">
+                        <button type="submit" class="app-button app-button--standard">@template.layout.icon(name = "save")Save terminology</button>
                     </div>
                 </form>
             </div>

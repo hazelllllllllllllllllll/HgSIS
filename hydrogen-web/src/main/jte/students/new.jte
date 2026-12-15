@@ -3,6 +3,7 @@
 @import org.hydrogen.domain.enrollment.DuplicateCandidate
 @import org.hydrogen.domain.enrollment.SchoolOption
 @import org.hydrogen.web.students.FormState
+@import org.hydrogen.web.ui.shell.UiShellContext
 @param String districtName
 @param boolean privacyBlurred
 @param boolean canEdit
@@ -13,17 +14,18 @@
 @param List<String> grades
 @param Collection<String> roles
 @param String entryCodeHint
+!{var terms = UiShellContext.terminology();}
 @template.layout.b3c_shell(
     pageTitle = "New student",
     districtName = districtName,
-    schoolName = "All schools",
+    schoolName = "All " + terms.buildingPlural().toLowerCase(java.util.Locale.ROOT),
     privacyBlurred = privacyBlurred,
     currentPath = "/students/new",
     activeModule = "Students",
+    extraCss = "/css/students.css",
     stepper = @`<a class="b3c-step" href="/students">‹ Student list</a>`,
     heading = "New student",
     main = @`
-        <link rel="stylesheet" href="/css/students.css">
         <div class="sx-page">
         <p class="b3c-note">Saving checks for a student who is already on file, by state ID, or by birth date and name. Guardians and emergency contacts are added on the student's Family page.</p>
         @if(!canEdit)
@@ -60,13 +62,13 @@
             @template.students.field(form = form, name = "birthDate", label = "Birth date", type = "date", required = true, pii = true)
             @template.students.field(form = form, name = "gender", label = "Gender")
             @template.students.field(form = form, name = "multipleBirthOrder", label = "Multiple-birth order", type = "number", hint = "Blank, or 1 to 9")
-            @template.students.field(form = form, name = "sisId", label = "Student number", pii = true, hint = "Leave blank to assign the next one")
-            @template.students.field(form = form, name = "stateStudentId", label = "State student ID", pii = true, hint = "Leave blank until the state issues one")
+            @template.students.field(form = form, name = "sisId", label = terms.localIdLabel(), pii = true, hint = "Leave blank to assign the next one")
+            @template.students.field(form = form, name = "stateStudentId", label = terms.stateIdLabel(), pii = true, hint = "Leave blank until the state issues one")
             <fieldset class="sx-actions"><legend class="sx-legend">Enrollment</legend></fieldset>
             <div class="sx-field">
-                <label for="f-schoolId">School <span class="sx-req">(required)</span></label>
+                <label for="f-schoolId">${terms.buildingSingular()} <span class="sx-req">(required)</span></label>
                 <select id="f-schoolId" name="schoolId" required>
-                    <option value="">Choose a school</option>
+                    <option value="">Choose a ${terms.buildingSingular().toLowerCase(java.util.Locale.ROOT)}</option>
                     @for (var school : schools)
                         <option value="${school.id()}" selected="${form.is("schoolId", Long.toString(school.id()))}">${school.name()}</option>
                     @endfor

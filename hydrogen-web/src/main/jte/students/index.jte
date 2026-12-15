@@ -1,5 +1,6 @@
 @import org.hydrogen.domain.enrollment.SearchPage
 @import org.hydrogen.domain.enrollment.SearchQuery
+@import org.hydrogen.web.ui.shell.UiShellContext
 @param String districtName
 @param boolean privacyBlurred
 @param SearchQuery query
@@ -9,15 +10,17 @@
 @param boolean canEdit
 !{String q = query.text();}
 !{String qParam = java.net.URLEncoder.encode(q, java.nio.charset.StandardCharsets.UTF_8);}
+!{var terms = UiShellContext.terminology();}
 <%-- The directory: one column. The page header holds the one main action; the saved lists are pivots; then the
      search toolbar and a table as wide as the page. --%>
 @template.layout.b3c_shell(
     pageTitle = "Students",
     districtName = districtName,
-    schoolName = "All schools",
+    schoolName = "All " + terms.buildingPlural().toLowerCase(java.util.Locale.ROOT),
     privacyBlurred = privacyBlurred,
     currentPath = q.isEmpty() ? "/students" : "/students?q=" + qParam,
     activeModule = "Students",
+    extraCss = "/css/students.css",
     stepper = @`<span class="b3c-list-meta"><b class="b3c-num">${results.total()}</b> students</span>`,
     heading = "Students",
     headerActions = @`
@@ -33,13 +36,12 @@
         @template.layout.pivot(label = "Withdrawn", href = "/students?q=status%3Dwithdrawn", current = q.equals("status=withdrawn"))
     `,
     main = @`
-        <link rel="stylesheet" href="/css/students.css">
         <div class="sx-page">
         <div class="sis-toolbar b3c-toolbar">
             <form class="sis-search-form" method="get" action="/students" role="search">
                 <div class="app-field">
                     <label class="app-field__label" for="sx-q">Search students</label>
-                    <input id="sx-q" class="app-field__input" type="search" name="q" value="${q}" placeholder="Name, student number, or grade=10;school=canton" autocomplete="off">
+                    <input id="sx-q" class="app-field__input" type="search" name="q" value="${q}" placeholder="Name, ${terms.localIdLabel()}, ${terms.stateIdLabel()}, or grade=10" autocomplete="off">
                 </div>
                 <button type="submit" class="app-button app-button--standard">@template.layout.icon(name = "search")<span class="app-button__label">Search</span></button>
             </form>
@@ -51,7 +53,7 @@
                 <li><a href="/students?q=school%3Acanton">school:canton</a>: part of a school's name</li>
                 <li><a href="/students?q=role%3Dcenter_program">role=center_program</a>: the kind of enrollment (home, operating_shared_time, nonpublic_shared_time, center_program)</li>
                 <li><a href="/students?q=status%3Dwithdrawn">status=withdrawn</a> or status=all: students who have left</li>
-                <li>id=1001 or uic=99402: the start of a student number or state ID</li>
+                <li>id=1001 or uic=99402: the start of a Student ID or state ID</li>
                 <li>Separate filters with a space or a semicolon: grade=10;school=canton garcia</li>
             </ul>
         </details>
@@ -69,17 +71,18 @@
             <table class="admin-list__table b3c-table-wide">
                 <caption class="visually-hidden">Students</caption>
                 <thead>
-                    <tr><th scope="col">Name</th><th scope="col">Grade</th><th scope="col">School</th><th scope="col">Student no.</th><th scope="col">State ID</th><th scope="col">Status</th></tr>
+                    <tr><th scope="col">Name</th><th scope="col">Grade</th><th scope="col">${terms.buildingSingular()}</th><th scope="col">${terms.localIdLabel()}</th><th scope="col">${terms.stateIdLabel()}</th><th scope="col">Status</th></tr>
                 </thead>
                 <tbody>
                     @for (var row : results.rows())
+                        !{String statusDisplay = row.status() == null || row.status().isBlank() ? "" : Character.toUpperCase(row.status().charAt(0)) + row.status().substring(1).replace('_', ' ');}
                         <tr class="student-result">
                             <td class="admin-list__name" data-head="Name"><a href="/students/${row.id()}/record${q.isEmpty() ? "" : "?q=" + qParam}"><span data-pii-blur>${row.displayName()}</span></a></td>
-                            <td class="b3c-num" data-head="Grade">@if(row.gradeLevel() != null)${row.gradeLevel()}@else Not on file@endif</td>
-                            <td data-head="School">${row.schoolName()}</td>
-                            <td class="b3c-num" data-head="Student no."><span data-pii-blur>${row.sisId()}</span></td>
-                            <td class="b3c-num" data-head="State ID">@if(row.stateStudentId() != null)<span data-pii-blur>${row.stateStudentId()}</span>@else Not on file@endif</td>
-                            <td data-head="Status"><span class="b3c-chip b3c-chip--status ${"active".equalsIgnoreCase(row.status()) ? "b3c-chip--ok" : "b3c-chip--warn"}">${row.status()}</span></td>
+                            <td class="b3c-num" data-head="Grade">@if(row.gradeLevel() != null)${row.gradeLevel()}@else<span class="b3c-quiet">Not on file</span>@endif</td>
+                            <td data-head="${terms.buildingSingular()}">${row.schoolName()}</td>
+                            <td class="b3c-num" data-head="${terms.localIdLabel()}"><span data-pii-blur>${row.sisId()}</span></td>
+                            <td class="b3c-num" data-head="${terms.stateIdLabel()}">@if(row.stateStudentId() != null)<span data-pii-blur>${row.stateStudentId()}</span>@else<span class="b3c-quiet">Not on file</span>@endif</td>
+                            <td data-head="Status"><span class="b3c-chip b3c-chip--status ${"active".equalsIgnoreCase(row.status()) ? "b3c-chip--ok" : "b3c-chip--warn"}">${statusDisplay}</span></td>
                         </tr>
                     @endfor
                 </tbody>

@@ -2,10 +2,12 @@
 @import org.hydrogen.domain.enrollment.Enrollment
 @import org.hydrogen.web.students.FormState
 @import org.hydrogen.web.students.StudentFrame
+@import org.hydrogen.web.ui.shell.UiShellContext
 @param StudentFrame frame
 @param FormState form
 @param boolean editing
 @param List<Enrollment> open
+!{var terms = UiShellContext.terminology();}
 @template.students.frame(
     frame = frame,
     editing = editing,
@@ -26,8 +28,8 @@
                 @template.students.field(form = form, name = "gender", label = "Gender", prefix = "e-")
                 @template.students.field(form = form, name = "multipleBirthOrder", label = "Multiple-birth order", type = "number", prefix = "e-")
                 @template.students.field(form = form, name = "graduationCohortYear", label = "Graduation cohort year", type = "number", prefix = "e-")
-                @template.students.field(form = form, name = "sisId", label = "Student number", required = true, pii = true, prefix = "e-")
-                @template.students.field(form = form, name = "stateStudentId", label = "State student ID", pii = true, prefix = "e-")
+                @template.students.field(form = form, name = "sisId", label = terms.localIdLabel(), required = true, pii = true, prefix = "e-")
+                @template.students.field(form = form, name = "stateStudentId", label = terms.stateIdLabel(), pii = true, prefix = "e-")
                 <div class="sx-actions">
                     @if(frame.canEdit())<button type="submit" class="sx-button">Save changes</button>@else<button type="submit" class="sx-button" disabled>Save changes</button><span class="sx-hint">Sign in to save.</span>@endif
                     <a class="sx-button sx-button-quiet" href="${frame.href("record")}">Cancel</a>
@@ -45,8 +47,8 @@
                         @template.students.profile_field(label = "Gender", value = @`@if(frame.student().gender() != null)${frame.student().gender()}@else Not on file@endif`)
                         @template.students.profile_field(label = "Multiple-birth order", numeric = true, value = @`@if(frame.student().multipleBirthOrder() != null)${frame.student().multipleBirthOrder()}@else Not on file@endif`)
                         @template.students.profile_field(label = "Graduation cohort year", numeric = true, value = @`@if(frame.student().graduationCohortYear() != null)${frame.student().graduationCohortYear()}@else Not on file@endif`)
-                        @template.students.profile_field(label = "Student number", numeric = true, value = @`<span data-pii-blur>${frame.student().sisId()}</span>`)
-                        @template.students.profile_field(label = "State student ID", numeric = true, value = @`@if(frame.student().stateStudentId() != null)<span data-pii-blur>${frame.student().stateStudentId()}</span>@else Not on file@endif`)
+                        @template.students.profile_field(label = terms.localIdLabel(), numeric = true, value = @`<span data-pii-blur>${frame.student().sisId()}</span>`)
+                        @template.students.profile_field(label = terms.stateIdLabel(), numeric = true, value = @`@if(frame.student().stateStudentId() != null)<span data-pii-blur>${frame.student().stateStudentId()}</span>@else Not on file@endif`)
                         @template.students.profile_field(label = "Status", value = @`${frame.student().statusLabel()}`)
                     </div>
                 </section>
@@ -57,7 +59,7 @@
                     @else
                         @for (var enrollment : open)
                             <dl class="sis-kv">
-                                <dt>School</dt>
+                                <dt>${terms.buildingSingular()}</dt>
                                 <dd>${enrollment.schoolName()}@if(enrollment.primary()) · primary@endif</dd>
                                 <dt>Grade</dt>
                                 <dd class="b3c-num">${enrollment.gradeLevel()}</dd>

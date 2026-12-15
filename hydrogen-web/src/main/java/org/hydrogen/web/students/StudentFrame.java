@@ -29,13 +29,13 @@ public record StudentFrame(
 
     public String tabTitle() {
         return switch (tab) {
-            case "guardians" -> "Family & Contacts";
+            case "guardians" -> "Parents & Guardians";
             case "enrollments" -> "Enrollment & FTE";
             case "schedule" -> "Schedule";
             case "attendance" -> "Attendance";
             case "portal-access" -> "Student Portal Access";
             case "history" -> "Change History";
-            default -> "General / Summary";
+            default -> "Demographics";
         };
     }
 

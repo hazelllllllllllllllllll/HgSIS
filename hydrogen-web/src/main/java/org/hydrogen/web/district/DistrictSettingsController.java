@@ -116,6 +116,29 @@ public class DistrictSettingsController {
         return seeOther("/district/settings?notice=profile_saved");
     }
 
+    @PostMapping("/district/settings/terminology")
+    public Object saveTerminology(
+            @RequestParam(name = "buildingSingular", defaultValue = "Track") String buildingSingular,
+            @RequestParam(name = "markingPeriodSingular", defaultValue = "Marking Period") String markingPeriodSingular,
+            @RequestParam(name = "localIdLabel", defaultValue = "Local ID") String localIdLabel,
+            @RequestParam(name = "stateIdLabel", defaultValue = "State ID") String stateIdLabel,
+            @RequestParam(name = "guardianLabel", defaultValue = "Parent / Guardian") String guardianLabel,
+            @RequestParam(name = "homeroomLabel", defaultValue = "Homeroom") String homeroomLabel,
+            HttpServletRequest request,
+            HttpServletResponse response,
+            Model model) {
+        Context ctx = authorize(request, response);
+        var result = settingsService.updateTerminology(
+                ctx.ds(), ctx.userId(),
+                buildingSingular, markingPeriodSingular, localIdLabel, stateIdLabel, guardianLabel, homeroomLabel);
+        if (!result.ok()) {
+            response.setStatus(HttpStatus.UNPROCESSABLE_ENTITY.value());
+            DistrictProfile profile = settingsService.loadProfile(ctx.ds(), ctx.userId());
+            return renderProfile(ctx, model, request, profile, result.problems(), null);
+        }
+        return seeOther("/district/settings?notice=terminology_saved");
+    }
+
     // ---- Schools & Campuses -----------------------------------------------------------------------------
 
     @GetMapping("/district/settings/schools")
@@ -274,6 +297,13 @@ public class DistrictSettingsController {
         SettingsOverviewMetrics metrics = settingsService.loadOverviewMetrics(ctx.ds(), ctx.userId());
         populateCommonModel(ctx, model, request, "/district/settings", metrics, problems, notice);
         model.addAttribute("profile", profile);
+        model.addAttribute("terminology", settingsService.loadTerminology(ctx.ds(), ctx.userId()));
+        model.addAttribute("buildingLabelPresets", DistrictSettingsModels.BUILDING_LABEL_PRESETS);
+        model.addAttribute("markingPeriodPresets", DistrictSettingsModels.MARKING_PERIOD_PRESETS);
+        model.addAttribute("localIdPresets", DistrictSettingsModels.LOCAL_ID_PRESETS);
+        model.addAttribute("stateIdPresets", DistrictSettingsModels.STATE_ID_PRESETS);
+        model.addAttribute("guardianPresets", DistrictSettingsModels.GUARDIAN_PRESETS);
+        model.addAttribute("homeroomPresets", DistrictSettingsModels.HOMEROOM_PRESETS);
         model.addAttribute("accentPresets", DistrictSettingsModels.ACCENT_PRESETS);
         model.addAttribute("timeZones", DistrictSettingsModels.COMMON_TIME_ZONES);
         return "district/settings_profile";
@@ -360,7 +390,8 @@ public class DistrictSettingsController {
         }
         return switch (code.trim()) {
             case "profile_saved" -> "District profile and branding saved. Changes apply immediately across the app and sign-in screen.";
-            case "school_created" -> "School added to the district directory.";
+            case "terminology_saved" -> "District terminology saved. Updated labels apply immediately across navigation and screens.";
+            case "school_created" -> "Building / track added to the district directory.";
             case "school_updated" -> "School details updated.";
             case "school_archived" -> "School archived. Historical records remain intact.";
             case "school_reactivated" -> "School reactivated.";

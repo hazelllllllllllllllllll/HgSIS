@@ -77,7 +77,7 @@
             @endif
             <details class="b3c-account" data-b3c-account>
                 <summary class="frame-suite__item b3c-user">
-                    <span class="b3c-blur-indicator" data-privacy-blur-badge hidden="${!privacyBlurred}" title="Privacy Blur is on">@template.layout.icon(name = "lock")</span>
+                    <span class="b3c-blur-indicator" data-privacy-blur-badge hidden="${!privacyBlurred}" title="Privacy Mode is on (student info hidden)">@template.layout.icon(name = "lock")</span>
                     <span class="b3c-user__name" data-pii-blur>${currentUser != null ? currentUser.displayName() : "Account"}</span>
                     @template.layout.icon(name = "expand_more")
                 </summary>
@@ -86,9 +86,9 @@
                         @template.layout.csrf()
                         <input type="hidden" name="blur" value="${privacyBlurred ? "off" : "on"}">
                         <input type="hidden" name="next" value="${safePath}">
-                        <button type="submit" class="b3c-account__item" aria-pressed="${privacyBlurred ? "true" : "false"}" aria-label="Privacy Blur: ${privacyBlurred ? "On" : "Off"}">
+                        <button type="submit" class="b3c-account__item" aria-pressed="${privacyBlurred ? "true" : "false"}" aria-label="Privacy Mode: ${privacyBlurred ? "On" : "Off"}">
                             @template.layout.icon(name = privacyBlurred ? "lock" : "visibility")
-                            <span class="b3c-account__label">Privacy Blur</span>
+                            <span class="b3c-account__label">Privacy Mode</span>
                             <b class="b3c-account__state" data-privacy-blur-state>${privacyBlurred ? "On" : "Off"}</b>
                         </button>
                     </form>

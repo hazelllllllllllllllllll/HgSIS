@@ -1,5 +1,7 @@
 @import org.hydrogen.web.portals.StudentPortalAccountPageModels.StudentPortalBulkPage
+@import org.hydrogen.web.ui.shell.UiShellContext
 @param StudentPortalBulkPage page
+!{var terms = UiShellContext.terminology();}
 @template.layout.b3c_shell(
     pageTitle = "Student Portal Logins",
     districtName = page.districtName(),
@@ -175,8 +177,8 @@
                                 <thead>
                                     <tr>
                                         <th scope="col">Student</th>
-                                        <th scope="col">Student ID</th>
-                                        <th scope="col">School &amp; grade</th>
+                                        <th scope="col">${terms.localIdLabel()}</th>
+                                        <th scope="col">${terms.buildingSingular()} &amp; grade</th>
                                         <th scope="col">Proposed email</th>
                                         <th scope="col">Status</th>
                                         <th scope="col">Action</th>
@@ -186,8 +188,8 @@
                                     @for (var row : page.previewRows())
                                         <tr class="${row.conflict() ? "spo-row--conflict" : ""}">
                                             <th scope="row" data-label="Student"><span data-pii-blur>${row.displayName()}</span></th>
-                                            <td class="b3c-num" data-label="Student ID"><code class="app-code" data-pii-blur>${row.sisId()}</code></td>
-                                            <td data-label="School &amp; grade">${row.schoolAndGrade()}</td>
+                                            <td class="b3c-num" data-label="${terms.localIdLabel()}"><code class="app-code" data-pii-blur>${row.sisId()}</code></td>
+                                            <td data-label="${terms.buildingSingular()} &amp; grade">${row.schoolAndGrade()}</td>
                                             <td data-label="Proposed email"><code class="app-code" data-pii-blur>${row.proposedEmail()}</code></td>
                                             <td data-label="Status">
                                                 <span class="${row.chipClass()}">@template.layout.icon(name = row.chipIcon())${row.chipLabel()}</span>
@@ -221,8 +223,8 @@
                             <thead>
                                 <tr>
                                     <th scope="col">Student</th>
-                                    <th scope="col">Student ID</th>
-                                    <th scope="col">School &amp; grade</th>
+                                    <th scope="col">${terms.localIdLabel()}</th>
+                                    <th scope="col">${terms.buildingSingular()} &amp; grade</th>
                                     <th scope="col">Login email</th>
                                     <th scope="col">Sign-in</th>
                                     <th scope="col">Status</th>
@@ -234,8 +236,8 @@
                                 @for (var acc : page.recentAccounts())
                                     <tr>
                                         <th scope="row" data-label="Student"><span data-pii-blur>${acc.displayName()}</span></th>
-                                        <td class="b3c-num" data-label="Student ID"><code class="app-code" data-pii-blur>${acc.sisId()}</code></td>
-                                        <td data-label="School &amp; grade">${acc.schoolAndGrade()}</td>
+                                        <td class="b3c-num" data-label="${terms.localIdLabel()}"><code class="app-code" data-pii-blur>${acc.sisId()}</code></td>
+                                        <td data-label="${terms.buildingSingular()} &amp; grade">${acc.schoolAndGrade()}</td>
                                         <td data-label="Login email"><code class="app-code" data-pii-blur>${acc.email()}</code></td>
                                         <td data-label="Sign-in"><span class="b3c-chip b3c-chip--info">${acc.authModeLabel()}</span></td>
                                         <td data-label="Status">

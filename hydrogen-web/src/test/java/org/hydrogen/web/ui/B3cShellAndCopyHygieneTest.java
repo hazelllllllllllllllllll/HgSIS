@@ -160,9 +160,9 @@ class B3cShellAndCopyHygieneTest {
         for (String module : List.of("Home", "Students", "Attendance", "Gradebook", "Scheduling", "Special Ed", "Outreach", "Data", "Roles")) {
             assertThat(nav).as(module).contains(module);
         }
-        // The bar: Quick Jump's whole hint, Privacy Blur with its state in words and as the button's name, the person's menu.
-        assertThat(html).contains("placeholder=\"Jump to a student, class or screen\"");
-        assertThat(html).contains("aria-label=\"Privacy Blur: Off\"").contains("data-privacy-blur-state");
+        // The bar: Search placeholder, Privacy Mode with its state in words and as the button's name, the person's menu.
+        assertThat(html).contains("placeholder=\"Search students, classes, or pages\"");
+        assertThat(html).contains("aria-label=\"Privacy Mode: Off\"").contains("data-privacy-blur-state");
         assertThat(html).contains("Not signed in");
         assertThat(html).contains("data-quick-jump-open");
         // The student header: the portrait frame, the person glyph, and the status chip with its mark and its word.
