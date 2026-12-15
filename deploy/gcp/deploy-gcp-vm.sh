@@ -327,12 +327,12 @@ else
   chmod 600 /etc/hydrogen/sql-sa.pw
 fi
 
-echo "=== [VM 4/8] Configuring SQL Server 2022 Express (1400 MB RAM cap) ==="
-if ! systemctl is-active --quiet mssql-server; then
+echo "=== [VM 4/8] Configuring SQL Server 2022 Express (2048 MB RAM cap) ==="
+if [[ ! -f /var/opt/mssql/mssql.conf ]]; then
   MSSQL_PID=Express ACCEPT_EULA=Y MSSQL_SA_PASSWORD="${SQL_SA_PW}" /opt/mssql/bin/mssql-conf -n setup >/dev/null
 fi
-/opt/mssql/bin/mssql-conf set memory.memorylimitmb 1400 >/dev/null
-systemctl enable --now mssql-server >/dev/null
+/opt/mssql/bin/mssql-conf set memory.memorylimitmb 2048 >/dev/null
+systemctl enable mssql-server >/dev/null
 systemctl restart mssql-server
 
 SQLCMD="/opt/mssql-tools18/bin/sqlcmd"

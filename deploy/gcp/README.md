@@ -4,7 +4,7 @@ Cheapest reasonable Google Cloud setup for running a real-sign-in Hydrogen SIS d
 
 ## Architecture & Estimated Cost
 - **Compute:** 1× `e2-medium` VM (2 vCPU, 4 GB RAM, Ubuntu 22.04 LTS, 30 GB `pd-standard` + 2 GB swap) — **~$26/month** in GCP credits (~$1.20/month when stopped).
-- **Database:** Microsoft SQL Server 2022 Express on Linux (free license, capped at `1400 MB` RAM).
+- **Database:** Microsoft SQL Server 2022 Express on Linux (free license, capped at `2048 MB` RAM).
 - **Application:** Hydrogen SIS (`hydrogen-app.jar` on Eclipse Temurin JDK 25, `systemd` service, `-Xmx1024m`) running in **production `multi` tenancy mode** (zero `conformance` profile / zero dev-sign-in bypass).
 - **TLS & Routing:** Caddy reverse proxy with automatic Let's Encrypt HTTPS on `<EXTERNAL_IP>.sslip.io` (or your custom domain), enabling real `Secure` session cookies and **real WebAuthn / FIDO2 Passkeys**.
 - **Demo Data:** One-shot first-boot seed populates District A (`V001`–`V042`, 150 students, 190+ tables, live daily ops), registers your HTTPS hostname, and creates your real `district_admin` email identity.
