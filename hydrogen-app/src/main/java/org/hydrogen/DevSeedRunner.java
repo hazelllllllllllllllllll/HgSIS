@@ -146,15 +146,20 @@ final class DevSeedRunner implements AutoCloseable {
     private final String password;
     private final int seedCount;
     private final String dbPrefix;
+    private final boolean richShowcase;
     private HikariDataSource controlPool;
     private HikariDataSource opsPool;
 
     DevSeedRunner(String serverUrl, String username, String password) {
-        this(serverUrl, username, password, 0, "");
+        this(serverUrl, username, password, 0, "", false);
     }
 
     DevSeedRunner(String serverUrl, String username, String password, int seedCount) {
-        this(serverUrl, username, password, seedCount, "");
+        this(serverUrl, username, password, seedCount, "", false);
+    }
+
+    DevSeedRunner(String serverUrl, String username, String password, int seedCount, String dbPrefix) {
+        this(serverUrl, username, password, seedCount, dbPrefix, false);
     }
 
     /**
@@ -162,8 +167,15 @@ final class DevSeedRunner implements AutoCloseable {
      *     {@code jdbc:sqlserver://localhost:1433;encrypt=true;trustServerCertificate=true}
      * @param seedCount optional total student target in District A for latency benchmarking (0 disables bulk seed)
      * @param dbPrefix optional database-name prefix ({@code [a-z0-9_]{0,24}}) for isolated test runs
+     * @param richShowcase when true, populates District A with ~100 students, extra staff, and full-district daily ops
      */
-    DevSeedRunner(String serverUrl, String username, String password, int seedCount, String dbPrefix) {
+    DevSeedRunner(
+            String serverUrl,
+            String username,
+            String password,
+            int seedCount,
+            String dbPrefix,
+            boolean richShowcase) {
         this.serverUrl = Objects.requireNonNull(serverUrl, "serverUrl");
         this.username = Objects.requireNonNull(username, "username");
         this.password = Objects.requireNonNull(password, "password");
@@ -173,6 +185,7 @@ final class DevSeedRunner implements AutoCloseable {
             throw new IllegalArgumentException("dbPrefix must match [a-z0-9_]{0,24}, was: " + prefix);
         }
         this.dbPrefix = prefix;
+        this.richShowcase = richShowcase;
     }
 
     private String dbName(String base) {
@@ -197,7 +210,13 @@ final class DevSeedRunner implements AutoCloseable {
             seedM3ToM5DistrictData(district);
             seedHealthPhase1DistrictData(district);
             if ("district-a".equals(district.slug())) {
-                RichModuleDemoSeeder.seed(plain(dbName(district.database())));
+                try (HikariDataSource pooledDistrictDs = pool("seed-" + district.slug(), dbName(district.database()), 4)) {
+                    RichModuleDemoSeeder.seed(pooledDistrictDs);
+                    if (richShowcase) {
+                        org.hydrogen.showcase.ShowcaseCoreAcademicsSeeder.seed(pooledDistrictDs);
+                        org.hydrogen.showcase.ShowcaseOperationsSeeder.seed(pooledDistrictDs);
+                    }
+                }
             }
             if ("district-a".equals(district.slug()) && seedCount > district.students().size()) {
                 seedBenchmarkStudents(district, seedCount);
