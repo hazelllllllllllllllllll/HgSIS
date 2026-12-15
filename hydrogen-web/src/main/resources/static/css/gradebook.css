@@ -566,3 +566,242 @@
     min-height: 44px;
   }
 }
+
+/* ---- Administrative Suite (body.skin--orbit) polish ----------------------------------------------------------- */
+
+body.skin--orbit .gb-bar,
+body.skin--orbit .gb-box,
+body.skin--orbit .gb-grid-wrap,
+body.skin--orbit .gb-key {
+  border: 1px solid var(--orbit-card-border, var(--ui-box-border));
+  border-radius: var(--orbit-radius-card, 8px);
+  box-shadow: var(--orbit-card-shadow, none);
+}
+
+body.skin--orbit .gb-page .sx-problems {
+  border-radius: var(--orbit-radius-card, 8px);
+}
+
+body.skin--orbit .gb-bar select,
+body.skin--orbit .gb-inline-form .sx-field :is(input:not([type="checkbox"], [type="radio"]), select) {
+  height: 28px;
+  border-color: var(--ui-control-border);
+  border-radius: var(--orbit-radius-control, 5px);
+  font-size: 12.5px;
+}
+
+body.skin--orbit .gb-bar select:focus-visible,
+body.skin--orbit .gb-inline-form .sx-field :is(input, select):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -1px;
+}
+
+body.skin--orbit .gb-chip {
+  border-radius: var(--orbit-radius-pill, 999px);
+}
+
+body.skin--orbit .gb-chip:not(.gb-chip--accent):not(.gb-chip--ok):not(.gb-chip--warn):not(.gb-chip--danger) {
+  border-color: var(--orbit-card-border, var(--ui-box-border));
+}
+
+body.skin--orbit .gb-new__summary {
+  border-color: var(--orbit-metal-border, var(--ui-control-border));
+  border-radius: var(--orbit-radius-control, 5px);
+  background-image: linear-gradient(
+    180deg,
+    var(--orbit-btn-sheen-top, transparent) 0%,
+    transparent 55%,
+    var(--orbit-btn-sheen-bottom, transparent) 100%
+  );
+  box-shadow: inset 0 1px 0 var(--orbit-metal-sheen, transparent);
+}
+
+body.skin--orbit .gb-new__summary:hover,
+body.skin--orbit .gb-new[open] > .gb-new__summary {
+  border-color: var(--accent-light);
+  background-color: var(--accent-surface);
+}
+
+body.skin--orbit .gb-box > .b3c-box__head {
+  min-height: 30px;
+  padding: 5px 12px;
+  border: 1px solid var(--orbit-metal-border, var(--ui-box-border));
+  border-radius: var(--orbit-radius-control, 5px);
+  background-color: var(--orbit-metal-mid, var(--ui-page-alt));
+  background-image: linear-gradient(
+    180deg,
+    var(--orbit-metal-top, var(--ui-box)) 0%,
+    var(--orbit-metal-mid, var(--ui-page-alt)) 52%,
+    var(--orbit-metal-bottom, var(--ui-page-alt)) 100%
+  );
+  box-shadow: inset 0 1px 0 var(--orbit-metal-sheen, transparent);
+}
+
+body.skin--orbit .gb-box > .b3c-box__head .b3c-box__title {
+  font-size: 12.5px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: var(--accent-text);
+}
+
+body.skin--orbit .gb-box--flush {
+  padding-top: 0;
+}
+
+body.skin--orbit .gb-box--flush > .b3c-box__head {
+  margin: 0;
+  padding: 6px 14px;
+  border: 0;
+  border-bottom: 1px solid var(--orbit-metal-border, var(--ui-box-border));
+  border-radius: calc(var(--orbit-radius-card, 8px) - 1px) calc(var(--orbit-radius-card, 8px) - 1px) 0 0;
+}
+
+body.skin--orbit .gb-box--flush > .gb-inline-form {
+  padding: var(--space-3) 18px;
+}
+
+body.skin--orbit .gb-box--flush > .b3c-box__scroll:last-child > table tbody tr:last-child > :first-child {
+  border-bottom-left-radius: calc(var(--orbit-radius-card, 8px) - 1px);
+}
+
+body.skin--orbit .gb-box--flush > .b3c-box__scroll:last-child > table tbody tr:last-child > :last-child {
+  border-bottom-right-radius: calc(var(--orbit-radius-card, 8px) - 1px);
+}
+
+body.skin--orbit .gb-box--flush > .b3c-box__scroll:last-child > table tbody tr:last-child > :is(td, th) {
+  border-bottom: 0;
+}
+
+body.skin--orbit .gb-toolbar {
+  border: 1px solid var(--orbit-metal-border, var(--ui-box-border));
+  border-radius: var(--orbit-radius-control, 5px);
+  background-color: var(--orbit-metal-mid, var(--ui-page-alt));
+  background-image: linear-gradient(
+    180deg,
+    var(--orbit-metal-top, var(--ui-box)) 0%,
+    var(--orbit-metal-mid, var(--ui-page-alt)) 52%,
+    var(--orbit-metal-bottom, var(--ui-page-alt)) 100%
+  );
+  box-shadow: inset 0 1px 0 var(--orbit-metal-sheen, transparent);
+}
+
+body.skin--orbit .gb-toolbar--box {
+  margin: 0;
+  padding: 8px 18px;
+  border: 0;
+  border-bottom: 1px solid var(--orbit-metal-border, var(--ui-box-border));
+  border-radius: 0;
+}
+
+/* Keep border-collapse: separate on the spreadsheet grid so sticky columns preserve borders while scrolling. */
+body.skin--orbit .gb-table {
+  border-collapse: separate;
+  border-spacing: 0;
+}
+
+body.skin--orbit .gb-table thead th {
+  height: auto;
+  padding: var(--space-2);
+  border-top: 0;
+  border-right-color: var(--orbit-metal-border, var(--ui-box-border));
+  border-bottom: 1px solid var(--orbit-metal-border, var(--ui-box-border));
+  background-color: var(--orbit-metal-mid, var(--ui-page-alt));
+  background-image: linear-gradient(
+    180deg,
+    var(--orbit-metal-top, var(--ui-box)) 0%,
+    var(--orbit-metal-mid, var(--ui-page-alt)) 52%,
+    var(--orbit-metal-bottom, var(--ui-page-alt)) 100%
+  );
+  box-shadow: inset 0 1px 0 var(--orbit-metal-sheen, transparent);
+  vertical-align: bottom;
+}
+
+body.skin--orbit .gb-table thead th:first-child {
+  border-top-left-radius: calc(var(--orbit-radius-card, 8px) - 1px);
+}
+
+body.skin--orbit .gb-table thead th:last-child {
+  border-top-right-radius: calc(var(--orbit-radius-card, 8px) - 1px);
+  border-right: 0;
+}
+
+body.skin--orbit .gb-table tbody td:last-child {
+  border-right: 0;
+}
+
+body.skin--orbit .gb-table tbody tr:last-child > :is(th, td) {
+  border-bottom: 0;
+}
+
+body.skin--orbit .gb-table tbody tr:last-child > :first-child {
+  border-bottom-left-radius: calc(var(--orbit-radius-card, 8px) - 1px);
+}
+
+body.skin--orbit .gb-table tbody tr:last-child > :last-child {
+  border-bottom-right-radius: calc(var(--orbit-radius-card, 8px) - 1px);
+}
+
+body.skin--orbit .gb-col-grade {
+  border-right: 2px solid var(--orbit-metal-border, var(--ui-box-border));
+}
+
+body.skin--orbit .gb-table tbody tr:hover > :is(
+  th.gb-col-student,
+  td.gb-col-grade,
+  td.gb-cell:not(.gb-cell--missing):not(.gb-cell--late):not(.gb-cell--exempt):not(.gb-cell--incomplete):not(.gb-cell--invalid)
+) {
+  background-color: var(--accent-surface);
+}
+
+body.skin--orbit .gb-key__item i {
+  border-radius: var(--orbit-radius-control, 5px);
+}
+
+body.skin--orbit .gb-key kbd {
+  border-color: var(--orbit-metal-border, var(--ui-box-border));
+  border-radius: 4px;
+  background: var(--ui-page-alt);
+  box-shadow: inset 0 -1px 0 var(--orbit-metal-border, var(--ui-box-border));
+}
+
+@media (max-width: 599px) {
+  body.skin--orbit .gb-bar select,
+  body.skin--orbit .gb-inline-form .sx-field :is(input:not([type="checkbox"], [type="radio"]), select) {
+    height: auto;
+    min-height: 44px;
+  }
+}
+
+body.skin--orbit.a11y-contrast .gb-bar,
+body.skin--orbit.a11y-contrast .gb-box,
+body.skin--orbit.a11y-contrast .gb-box > .b3c-box__head,
+body.skin--orbit.a11y-contrast .gb-grid-wrap,
+body.skin--orbit.a11y-contrast .gb-key,
+body.skin--orbit.a11y-contrast .gb-key kbd,
+body.skin--orbit.a11y-contrast .gb-new__summary,
+body.skin--orbit.a11y-contrast .gb-toolbar {
+  background-image: none;
+  box-shadow: none;
+}
+
+body.skin--orbit.a11y-contrast .gb-table thead th {
+  background-color: var(--a11y-contrast-bg);
+  background-image: none;
+  box-shadow: none;
+}
+
+@media print {
+  body.skin--orbit .gb-bar,
+  body.skin--orbit .gb-box,
+  body.skin--orbit .gb-box > .b3c-box__head,
+  body.skin--orbit .gb-grid-wrap,
+  body.skin--orbit .gb-key,
+  body.skin--orbit .gb-key kbd,
+  body.skin--orbit .gb-new__summary,
+  body.skin--orbit .gb-toolbar,
+  body.skin--orbit .gb-table thead th {
+    background-image: none;
+    box-shadow: none;
+  }
+}

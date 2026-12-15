@@ -394,3 +394,243 @@
     min-height: 2.75rem;
   }
 }
+
+/* ---- Administrative Suite (orbit) polish ------------------------------------------------------------------- */
+
+body.skin--orbit .ast-banner {
+  border-radius: var(--orbit-radius-card, 8px);
+  background-image: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--ui-on-color) 14%, transparent) 0%,
+    transparent 52%,
+    color-mix(in srgb, var(--ui-black) 14%, transparent) 100%
+  );
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, var(--ui-on-color) 28%, transparent),
+    var(--orbit-card-shadow, 0 1px 3px color-mix(in srgb, var(--ui-black) 8%, transparent));
+}
+
+body.skin--orbit .ast-page .b3c-filter {
+  padding: 8px 12px;
+  border: 1px solid var(--orbit-metal-border, var(--ui-box-border));
+  border-radius: var(--orbit-radius-card, 8px);
+  background-color: var(--orbit-metal-mid, var(--ui-page-alt));
+  background-image: linear-gradient(
+    180deg,
+    var(--orbit-metal-top, var(--ui-box)) 0%,
+    var(--orbit-metal-mid, var(--ui-page-alt)) 52%,
+    var(--orbit-metal-bottom, var(--ui-page-alt)) 100%
+  );
+  box-shadow:
+    inset 0 1px 0 var(--orbit-metal-sheen, transparent),
+    var(--orbit-card-shadow, 0 1px 3px color-mix(in srgb, var(--ui-black) 8%, transparent));
+}
+
+body.skin--orbit .ast-subnav {
+  padding: 6px 8px;
+  border: 1px solid var(--orbit-metal-border, var(--ui-box-border));
+  border-radius: var(--orbit-radius-control, 5px);
+  background-color: var(--orbit-metal-mid, var(--ui-page-alt));
+  background-image: linear-gradient(
+    180deg,
+    var(--orbit-metal-top, var(--ui-box)) 0%,
+    var(--orbit-metal-mid, var(--ui-page-alt)) 52%,
+    var(--orbit-metal-bottom, var(--ui-page-alt)) 100%
+  );
+  box-shadow: inset 0 1px 0 var(--orbit-metal-sheen, transparent);
+}
+
+body.skin--orbit .ast-page .b3c-table-wide thead th {
+  border-top: 1px solid var(--orbit-metal-border, var(--ui-box-border));
+  border-bottom: 1px solid var(--orbit-metal-border, var(--ui-box-border));
+  background-color: var(--orbit-metal-mid, var(--ui-page-alt));
+  background-image: linear-gradient(
+    180deg,
+    var(--orbit-metal-top, var(--ui-box)) 0%,
+    var(--orbit-metal-mid, var(--ui-page-alt)) 52%,
+    var(--orbit-metal-bottom, var(--ui-page-alt)) 100%
+  );
+  box-shadow: inset 0 1px 0 var(--orbit-metal-sheen, transparent);
+}
+
+body.skin--orbit #page-content .app-field .ast-scan-input {
+  height: 3.5rem;
+  min-height: 3.5rem;
+  font-size: var(--type-heading);
+  border-color: var(--orbit-card-border, var(--ui-control-border));
+  border-radius: var(--orbit-radius-control, 5px);
+  box-shadow: inset 0 1px 2px color-mix(in srgb, var(--ui-black) 10%, transparent);
+}
+
+body.skin--orbit .ast-hotkeys .app-button {
+  border-radius: var(--orbit-radius-control, 5px);
+}
+
+body.skin--orbit .ast-hotkeys .app-button--standard:not(:disabled) {
+  border-color: var(--orbit-metal-border, var(--ui-control-border));
+  background-image: linear-gradient(
+    180deg,
+    var(--orbit-btn-sheen-top, transparent) 0%,
+    transparent 55%,
+    var(--orbit-btn-sheen-bottom, transparent) 100%
+  );
+  box-shadow:
+    inset 0 1px 0 var(--orbit-metal-sheen, transparent),
+    0 1px 2px color-mix(in srgb, var(--ui-black) 8%, transparent);
+}
+
+body.skin--orbit .ast-hotkeys .app-button--main:not(:disabled) {
+  background-image: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--ui-on-color) 18%, transparent) 0%,
+    transparent 55%,
+    color-mix(in srgb, var(--ui-black) 16%, transparent) 100%
+  );
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, var(--ui-on-color) 32%, transparent),
+    0 1px 2px color-mix(in srgb, var(--ui-black) 20%, transparent);
+}
+
+body.skin--orbit .ast-hotkeys .app-button:not(:disabled):active {
+  box-shadow: inset 0 1px 3px color-mix(in srgb, var(--ui-black) 20%, transparent);
+}
+
+body.skin--orbit .ast-page .b3c-kbd {
+  border-radius: 3px;
+  background-color: color-mix(in srgb, var(--ui-black) 10%, transparent);
+  box-shadow: inset 0 -1px 0 color-mix(in srgb, var(--ui-black) 18%, transparent);
+}
+
+body.skin--orbit .ast-scans li,
+body.skin--orbit .ast-timeline li {
+  margin-bottom: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--orbit-card-border, var(--ui-line));
+  border-radius: var(--orbit-radius-control, 5px);
+  background-color: var(--ui-box);
+  overflow: hidden;
+  box-shadow: var(--orbit-card-shadow, 0 1px 3px color-mix(in srgb, var(--ui-black) 8%, transparent));
+}
+
+body.skin--orbit .ast-scans li:last-child,
+body.skin--orbit .ast-timeline li:last-child {
+  margin-bottom: 0;
+}
+
+body.skin--orbit .ast-scans__head,
+body.skin--orbit .ast-timeline__head {
+  margin: calc(var(--space-2) * -1) calc(var(--space-3) * -1) var(--space-1);
+  padding: 5px var(--space-3);
+  border-bottom: 1px solid var(--orbit-metal-border, var(--ui-line));
+  border-radius: calc(var(--orbit-radius-control, 5px) - 1px) calc(var(--orbit-radius-control, 5px) - 1px) 0 0;
+  background-color: var(--orbit-metal-mid, var(--ui-page-alt));
+  background-image: linear-gradient(
+    180deg,
+    var(--orbit-metal-top, var(--ui-box)) 0%,
+    var(--orbit-metal-mid, var(--ui-page-alt)) 52%,
+    var(--orbit-metal-bottom, var(--ui-page-alt)) 100%
+  );
+  box-shadow: inset 0 1px 0 var(--orbit-metal-sheen, transparent);
+}
+
+body.skin--orbit details.ast-disclosure {
+  border: 1px solid var(--orbit-card-border, var(--ui-line));
+  border-radius: var(--orbit-radius-card, 8px);
+  background-color: var(--ui-box);
+  overflow: hidden;
+  box-shadow: var(--orbit-card-shadow, 0 1px 3px color-mix(in srgb, var(--ui-black) 8%, transparent));
+}
+
+body.skin--orbit details.ast-disclosure > summary {
+  padding: 8px var(--space-3);
+  background-color: var(--orbit-metal-mid, var(--ui-page-alt));
+  background-image: linear-gradient(
+    180deg,
+    var(--orbit-metal-top, var(--ui-box)) 0%,
+    var(--orbit-metal-mid, var(--ui-page-alt)) 52%,
+    var(--orbit-metal-bottom, var(--ui-page-alt)) 100%
+  );
+  box-shadow: inset 0 1px 0 var(--orbit-metal-sheen, transparent);
+}
+
+body.skin--orbit details.ast-disclosure[open] > summary {
+  border-bottom: 1px solid var(--orbit-metal-border, var(--ui-line));
+}
+
+body.skin--orbit details.ast-disclosure > :not(summary) {
+  padding: var(--space-3);
+}
+
+body.skin--orbit .ast-bridge-state,
+body.skin--orbit .ast-swap-prompt {
+  border: 1px solid var(--orbit-card-border, var(--ui-line));
+  border-radius: var(--orbit-radius-card, 8px);
+  box-shadow:
+    inset 0 1px 0 var(--orbit-metal-sheen, transparent),
+    var(--orbit-card-shadow, 0 1px 3px color-mix(in srgb, var(--ui-black) 8%, transparent));
+}
+
+body.skin--orbit .ast-billable-out {
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--orbit-metal-border, var(--ui-line));
+  border-radius: var(--orbit-radius-control, 5px);
+  background-color: var(--orbit-metal-mid, var(--ui-page-alt));
+  background-image: linear-gradient(
+    180deg,
+    var(--orbit-metal-top, var(--ui-box)) 0%,
+    var(--orbit-metal-mid, var(--ui-page-alt)) 52%,
+    var(--orbit-metal-bottom, var(--ui-page-alt)) 100%
+  );
+  box-shadow: inset 0 1px 0 var(--orbit-metal-sheen, transparent);
+}
+
+body.skin--orbit .ast-payload {
+  border: 1px solid var(--orbit-card-border, var(--ui-line));
+  border-radius: var(--orbit-radius-control, 5px);
+  box-shadow: inset 0 1px 2px color-mix(in srgb, var(--ui-black) 10%, transparent);
+}
+
+body.skin--orbit.a11y-contrast .ast-banner,
+body.skin--orbit.a11y-contrast .ast-page .b3c-filter,
+body.skin--orbit.a11y-contrast .ast-subnav,
+body.skin--orbit.a11y-contrast .ast-hotkeys .app-button,
+body.skin--orbit.a11y-contrast .ast-scans li,
+body.skin--orbit.a11y-contrast .ast-timeline li,
+body.skin--orbit.a11y-contrast .ast-scans__head,
+body.skin--orbit.a11y-contrast .ast-timeline__head,
+body.skin--orbit.a11y-contrast details.ast-disclosure,
+body.skin--orbit.a11y-contrast details.ast-disclosure > summary,
+body.skin--orbit.a11y-contrast .ast-bridge-state,
+body.skin--orbit.a11y-contrast .ast-swap-prompt,
+body.skin--orbit.a11y-contrast .ast-billable-out,
+body.skin--orbit.a11y-contrast .ast-payload {
+  background-image: none;
+  box-shadow: none;
+}
+
+body.skin--orbit.a11y-contrast .ast-page .b3c-table-wide thead th {
+  background-color: var(--a11y-contrast-bg);
+  background-image: none;
+  box-shadow: none;
+}
+
+@media print {
+  body.skin--orbit .ast-banner,
+  body.skin--orbit .ast-page .b3c-filter,
+  body.skin--orbit .ast-subnav,
+  body.skin--orbit .ast-page .b3c-table-wide thead th,
+  body.skin--orbit .ast-hotkeys .app-button,
+  body.skin--orbit .ast-scans li,
+  body.skin--orbit .ast-timeline li,
+  body.skin--orbit .ast-scans__head,
+  body.skin--orbit .ast-timeline__head,
+  body.skin--orbit details.ast-disclosure,
+  body.skin--orbit details.ast-disclosure > summary,
+  body.skin--orbit .ast-bridge-state,
+  body.skin--orbit .ast-swap-prompt,
+  body.skin--orbit .ast-billable-out,
+  body.skin--orbit .ast-payload {
+    background-image: none;
+    box-shadow: none;
+  }
+}

@@ -273,3 +273,168 @@ body.a11y-contrast .pk-policy-note {
     width: 100%;
   }
 }
+
+/* ============================================================================
+   Administrative Suite (body.skin--orbit) polish
+   ============================================================================ */
+
+/* Status banners: preserve semantic notice fills via subtle sheen and rounded corners. */
+body.skin--orbit .pk-banner {
+  border-radius: var(--orbit-radius-card, 8px);
+  background-image: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--ui-on-color) 14%, transparent) 0%,
+    transparent 55%,
+    color-mix(in srgb, var(--ui-black) 12%, transparent) 100%
+  );
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, var(--ui-on-color) 26%, transparent),
+    var(--orbit-card-shadow, none);
+}
+
+/* KPI tiles: preserve semantic green/orange/red fills via translucent sheen only. */
+body.skin--orbit .pk-page .b3c-figures > div {
+  border-radius: var(--orbit-radius-card, 8px);
+  background-image: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--ui-on-color) 14%, transparent) 0%,
+    transparent 52%,
+    color-mix(in srgb, var(--ui-black) 14%, transparent) 100%
+  );
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, var(--ui-on-color) 28%, transparent),
+    var(--orbit-card-shadow, none);
+}
+
+/* Policy note & session/2FA fact tiles */
+body.skin--orbit .pk-policy-note {
+  border: 1px solid color-mix(in srgb, var(--ui-orange) 34%, var(--orbit-card-border, var(--ui-box-border)));
+  border-top: 3px solid var(--ui-orange);
+  border-radius: var(--orbit-radius-control, 5px);
+}
+
+body.skin--orbit .pk-facts {
+  gap: var(--space-2);
+}
+
+body.skin--orbit .pk-facts > div {
+  padding: 8px 12px;
+  border: 1px solid var(--ui-line);
+  border-radius: var(--orbit-radius-control, 5px);
+  background: color-mix(in srgb, var(--ui-page-alt) 74%, var(--ui-box));
+}
+
+body.skin--orbit .pk-policy-form .app-check {
+  padding: 4px 8px;
+  border-radius: var(--orbit-radius-control, 5px);
+  transition: background-color 90ms ease-out;
+}
+
+body.skin--orbit .pk-policy-form .app-check:hover {
+  background: var(--accent-surface);
+}
+
+/* Brushed metallic filter strip & table headers for enrolled credentials and security events */
+body.skin--orbit .pk-filter-pad {
+  border-bottom: 1px solid var(--orbit-metal-border, var(--ui-line));
+  background-color: var(--orbit-metal-mid, var(--ui-page-alt));
+  background-image: linear-gradient(
+    180deg,
+    var(--orbit-metal-top, var(--ui-box)) 0%,
+    var(--orbit-metal-mid, var(--ui-page-alt)) 52%,
+    var(--orbit-metal-bottom, var(--ui-page-alt)) 100%
+  );
+  box-shadow: inset 0 1px 0 var(--orbit-metal-sheen, transparent);
+}
+
+body.skin--orbit .pk-table thead th {
+  border-top: 1px solid var(--orbit-metal-border, var(--ui-box-border));
+  border-bottom: 1px solid var(--orbit-metal-border, var(--ui-box-border));
+  background-color: var(--orbit-metal-mid, var(--ui-page-alt));
+  background-image: linear-gradient(
+    180deg,
+    var(--orbit-metal-top, var(--ui-box)) 0%,
+    var(--orbit-metal-mid, var(--ui-page-alt)) 52%,
+    var(--orbit-metal-bottom, var(--ui-page-alt)) 100%
+  );
+  box-shadow: inset 0 1px 0 var(--orbit-metal-sheen, transparent);
+  color: var(--ui-strong);
+}
+
+body.skin--orbit .pk-table tbody tr:hover > * {
+  background: var(--accent-surface);
+}
+
+/* Brushed metallic card footer & rename disclosure panel */
+body.skin--orbit .pk-box-footer {
+  border-top: 1px solid var(--orbit-metal-border, var(--ui-line));
+  border-radius: 0 0 calc(var(--orbit-radius-card, 8px) - 1px) calc(var(--orbit-radius-card, 8px) - 1px);
+  background-color: var(--orbit-metal-mid, var(--ui-page-alt));
+  background-image: linear-gradient(
+    180deg,
+    var(--orbit-metal-top, var(--ui-box)) 0%,
+    var(--orbit-metal-mid, var(--ui-page-alt)) 52%,
+    var(--orbit-metal-bottom, var(--ui-page-alt)) 100%
+  );
+  box-shadow: inset 0 1px 0 var(--orbit-metal-sheen, transparent);
+}
+
+body.skin--orbit .pk-disclosure > summary {
+  border-radius: var(--orbit-radius-control, 5px);
+}
+
+body.skin--orbit .pk-rename-form {
+  padding: var(--space-3);
+  border: 1px solid var(--orbit-card-border, var(--ui-line));
+  border-radius: var(--orbit-radius-control, 5px);
+  background: var(--ui-box);
+}
+
+/* Security status chips: pill shape with crisp semantic border definition */
+body.skin--orbit .pk-page .b3c-chip {
+  border-radius: var(--orbit-radius-pill, 999px);
+  font-weight: var(--type-semibold);
+}
+
+body.skin--orbit .pk-page .b3c-chip--ok,
+body.skin--orbit .pk-page .b3c-chip--warn,
+body.skin--orbit .pk-page .b3c-chip--alert,
+body.skin--orbit .pk-page .b3c-chip--info {
+  border-color: color-mix(in srgb, currentColor 24%, transparent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body.skin--orbit .pk-policy-form .app-check {
+    transition: none;
+  }
+}
+
+body.skin--orbit.a11y-reduced-motion .pk-policy-form .app-check {
+  transition: none;
+}
+
+/* High-contrast & print resets for orbit passkeys polish */
+body.skin--orbit.a11y-contrast .pk-banner,
+body.skin--orbit.a11y-contrast .pk-page .b3c-figures > div,
+body.skin--orbit.a11y-contrast .pk-filter-pad,
+body.skin--orbit.a11y-contrast .pk-box-footer {
+  background-image: none;
+  box-shadow: none;
+}
+
+body.skin--orbit.a11y-contrast .pk-table thead th {
+  background-color: var(--a11y-contrast-bg);
+  background-image: none;
+  box-shadow: none;
+}
+
+@media print {
+  body.skin--orbit .pk-banner,
+  body.skin--orbit .pk-page .b3c-figures > div,
+  body.skin--orbit .pk-filter-pad,
+  body.skin--orbit .pk-box-footer,
+  body.skin--orbit .pk-table thead th {
+    background-image: none;
+    box-shadow: none;
+  }
+}

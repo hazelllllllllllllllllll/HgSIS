@@ -318,3 +318,216 @@
     min-width: 44px;
   }
 }
+
+/* ============================================================================
+   Administrative Suite (body.skin--orbit) polish
+   ============================================================================ */
+
+/* Standalone KPI section headers (Delivery overview, Preview, Summary) */
+body.skin--orbit .outreach-page > section:not(.b3c-box) > .b3c-box__head {
+  align-items: center;
+  min-height: 30px;
+  margin-bottom: var(--space-2);
+  padding: 5px 12px;
+  border: 1px solid var(--orbit-metal-border, var(--ui-box-border));
+  border-radius: var(--orbit-radius-control, 5px);
+  background-color: var(--orbit-metal-mid, var(--ui-page-alt));
+  background-image: linear-gradient(
+    180deg,
+    var(--orbit-metal-top, var(--ui-box)) 0%,
+    var(--orbit-metal-mid, var(--ui-page-alt)) 52%,
+    var(--orbit-metal-bottom, var(--ui-page-alt)) 100%
+  );
+  box-shadow: inset 0 1px 0 var(--orbit-metal-sheen, transparent);
+}
+
+body.skin--orbit .outreach-page > section:not(.b3c-box) > .b3c-box__head .b3c-box__title {
+  color: var(--accent-text);
+  font-size: 12.5px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+
+/* KPI tiles: preserve semantic full-color fills via translucent sheen only. */
+body.skin--orbit .outreach-kpis div {
+  border-radius: var(--orbit-radius-card, 8px);
+  background-image: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--ui-on-color) 14%, transparent) 0%,
+    transparent 52%,
+    color-mix(in srgb, var(--ui-black) 14%, transparent) 100%
+  );
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, var(--ui-on-color) 28%, transparent),
+    var(--orbit-card-shadow, none);
+}
+
+/* Emergency callout card: preserve full-color var(--ui-red) background and white text. */
+body.skin--orbit #page-content .b3c-box.outreach-emergency {
+  border-color: color-mix(in srgb, var(--ui-black) 18%, var(--ui-red));
+  border-radius: var(--orbit-radius-card, 8px);
+  background-color: var(--ui-red);
+  background-image: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--ui-on-color) 12%, transparent) 0%,
+    transparent 54%,
+    color-mix(in srgb, var(--ui-black) 14%, transparent) 100%
+  );
+  color: var(--ui-on-color);
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, var(--ui-on-color) 26%, transparent),
+    var(--orbit-card-shadow, none);
+}
+
+body.skin--orbit #page-content .b3c-box.outreach-emergency > .b3c-box__head {
+  margin-bottom: var(--space-2);
+  padding-bottom: var(--space-2);
+  border-bottom: 1px solid var(--ui-on-color-line);
+}
+
+body.skin--orbit #page-content .b3c-box.outreach-emergency .b3c-box__title {
+  color: var(--ui-on-color);
+  font-size: 12.5px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+
+/* Filter bar, empty notes & message preview surface */
+body.skin--orbit .outreach-page > .b3c-filter,
+body.skin--orbit .outreach-page > .b3c-note {
+  border-color: var(--orbit-card-border, var(--ui-box-border));
+  border-radius: var(--orbit-radius-card, 8px);
+  box-shadow: var(--orbit-card-shadow, none);
+}
+
+body.skin--orbit .outreach-page .b3c-filter .sx-field :is(input, select),
+body.skin--orbit .outreach-form-row .sx-field :is(input, select) {
+  border-radius: var(--orbit-radius-control, 5px);
+}
+
+body.skin--orbit .outreach-body {
+  padding: var(--space-3);
+  border: 1px solid var(--ui-line);
+  border-radius: var(--orbit-radius-control, 5px);
+  background: var(--ui-page-alt);
+}
+
+/* Audience & channel pickers and compose controls */
+body.skin--orbit .outreach-compose select,
+body.skin--orbit .outreach-compose input[type="text"],
+body.skin--orbit .outreach-compose input:not([type]),
+body.skin--orbit .outreach-compose textarea {
+  border-radius: var(--orbit-radius-control, 5px);
+}
+
+body.skin--orbit .outreach-compose :is(select, input, textarea):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -1px;
+}
+
+body.skin--orbit .outreach-check {
+  border-color: var(--orbit-metal-border, var(--ui-control-border));
+  border-radius: var(--orbit-radius-control, 5px);
+  background-image: linear-gradient(
+    180deg,
+    var(--orbit-btn-sheen-top, transparent) 0%,
+    transparent 55%,
+    var(--orbit-btn-sheen-bottom, transparent) 100%
+  );
+  box-shadow: inset 0 1px 0 var(--orbit-metal-sheen, transparent);
+  transition: border-color 100ms ease-out, background-color 100ms ease-out;
+}
+
+body.skin--orbit .outreach-check:hover {
+  border-color: var(--accent);
+  background-color: var(--accent-surface);
+}
+
+body.skin--orbit .outreach-check:has(input:checked) {
+  border-color: var(--accent);
+  background-color: var(--accent-surface);
+  background-image: none;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent);
+}
+
+/* Brushed metallic compose send bar */
+body.skin--orbit .outreach-sendbar {
+  border-top: 1px solid var(--orbit-metal-border, var(--ui-line));
+  border-radius: 0 0 calc(var(--orbit-radius-card, 8px) - 1px) calc(var(--orbit-radius-card, 8px) - 1px);
+  background-color: var(--orbit-metal-mid, var(--ui-page-alt));
+  background-image: linear-gradient(
+    180deg,
+    var(--orbit-metal-top, var(--ui-box)) 0%,
+    var(--orbit-metal-mid, var(--ui-page-alt)) 52%,
+    var(--orbit-metal-bottom, var(--ui-page-alt)) 100%
+  );
+  box-shadow: inset 0 1px 0 var(--orbit-metal-sheen, transparent);
+}
+
+/* History & audit tables: brushed metallic headers and dark-mode-safe row hover */
+body.skin--orbit .outreach-page .b3c-table-wide thead th {
+  border-top: 1px solid var(--orbit-metal-border, var(--ui-box-border));
+  border-bottom: 1px solid var(--orbit-metal-border, var(--ui-box-border));
+  background-color: var(--orbit-metal-mid, var(--ui-page-alt));
+  background-image: linear-gradient(
+    180deg,
+    var(--orbit-metal-top, var(--ui-box)) 0%,
+    var(--orbit-metal-mid, var(--ui-page-alt)) 52%,
+    var(--orbit-metal-bottom, var(--ui-page-alt)) 100%
+  );
+  box-shadow: inset 0 1px 0 var(--orbit-metal-sheen, transparent);
+  color: var(--ui-strong);
+}
+
+body.skin--orbit .outreach-page .b3c-table-wide tbody tr:hover > * {
+  background: var(--accent-surface);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body.skin--orbit .outreach-check {
+    transition: none;
+  }
+}
+
+body.skin--orbit.a11y-reduced-motion .outreach-check {
+  transition: none;
+}
+
+/* High-contrast & print resets for orbit outreach polish */
+body.skin--orbit.a11y-contrast .outreach-page > section:not(.b3c-box) > .b3c-box__head,
+body.skin--orbit.a11y-contrast .outreach-kpis div,
+body.skin--orbit.a11y-contrast #page-content .b3c-box.outreach-emergency,
+body.skin--orbit.a11y-contrast .outreach-check,
+body.skin--orbit.a11y-contrast .outreach-sendbar,
+body.skin--orbit.a11y-contrast .outreach-page > .b3c-filter,
+body.skin--orbit.a11y-contrast .outreach-page > .b3c-note {
+  background-image: none;
+  box-shadow: none;
+}
+
+body.skin--orbit.a11y-contrast .outreach-kpis div,
+body.skin--orbit.a11y-contrast #page-content .b3c-box.outreach-emergency {
+  border: 2px solid var(--a11y-contrast-fg);
+}
+
+body.skin--orbit.a11y-contrast #page-content .outreach-page .b3c-table-wide thead th {
+  background-color: var(--a11y-contrast-bg);
+  background-image: none;
+  box-shadow: none;
+}
+
+@media print {
+  body.skin--orbit .outreach-page > section:not(.b3c-box) > .b3c-box__head,
+  body.skin--orbit .outreach-kpis div,
+  body.skin--orbit #page-content .b3c-box.outreach-emergency,
+  body.skin--orbit .outreach-check,
+  body.skin--orbit .outreach-sendbar,
+  body.skin--orbit .outreach-page > .b3c-filter,
+  body.skin--orbit .outreach-page > .b3c-note,
+  body.skin--orbit #page-content .outreach-page .b3c-table-wide thead th {
+    background-image: none;
+    box-shadow: none;
+  }
+}

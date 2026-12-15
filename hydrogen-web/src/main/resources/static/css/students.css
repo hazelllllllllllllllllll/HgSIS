@@ -365,3 +365,349 @@ details.sx-details > summary {
     font-size: var(--type-subheading);
   }
 }
+
+/* ---- Administrative Suite (orbit) module polish ------------------------------------------------------------ */
+
+/* Rounded semantic notices with subtle top sheen (preserves semantic info, error, and warning fills). */
+body.skin--orbit .sx-notice,
+body.skin--orbit .sx-problems,
+body.skin--orbit .sx-warn {
+  border-radius: var(--orbit-radius-card, 8px);
+  background-image: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--ui-on-color) 16%, transparent) 0%,
+    transparent 55%,
+    color-mix(in srgb, var(--ui-black) 10%, transparent) 100%
+  );
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, var(--ui-on-color) 26%, transparent),
+    var(--orbit-card-shadow, none);
+}
+
+/* Student record summary strip and portrait frame. */
+body.skin--orbit .b3c-main > .b3c-strip {
+  border-bottom: 1px solid var(--orbit-metal-border, var(--ui-line));
+  background-color: var(--orbit-metal-mid, var(--ui-page-alt));
+  background-image: linear-gradient(
+    180deg,
+    var(--orbit-metal-top, var(--ui-box)) 0%,
+    var(--orbit-metal-mid, var(--ui-page-alt)) 52%,
+    var(--orbit-metal-bottom, var(--ui-page-alt)) 100%
+  );
+  box-shadow: inset 0 1px 0 var(--orbit-metal-sheen, transparent);
+}
+
+body.skin--orbit .b3c-strip .b3c-photo {
+  border: 1px solid var(--orbit-card-border, var(--ui-box-border));
+  border-radius: var(--orbit-radius-card, 8px);
+  box-shadow: var(--orbit-card-shadow, none);
+}
+
+body.skin--orbit .b3c-step {
+  border-radius: var(--orbit-radius-control, 5px);
+}
+
+/* Student summary flat boxes and brushed metallic section sub-headers. */
+body.skin--orbit .sx-page .app-flat-box {
+  border: 1px solid var(--orbit-card-border, var(--ui-box-border));
+  border-radius: var(--orbit-radius-card, 8px);
+  box-shadow: var(--orbit-card-shadow, none);
+}
+
+body.skin--orbit .sx-page .app-flat-box__title {
+  margin: 0 0 var(--space-3);
+  padding: 6px 12px;
+  border: 1px solid var(--orbit-metal-border, var(--ui-box-border));
+  border-radius: var(--orbit-radius-control, 5px);
+  background-color: var(--orbit-metal-mid, var(--ui-page-alt));
+  background-image: linear-gradient(
+    180deg,
+    var(--orbit-metal-top, var(--ui-box)) 0%,
+    var(--orbit-metal-mid, var(--ui-page-alt)) 52%,
+    var(--orbit-metal-bottom, var(--ui-page-alt)) 100%
+  );
+  box-shadow: inset 0 1px 0 var(--orbit-metal-sheen, transparent);
+  color: var(--accent-text);
+  font-size: 12.5px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+
+/* Form controls, section legends, and search bars. */
+body.skin--orbit .sx-field input:not([type="checkbox"]):not([type="radio"]),
+body.skin--orbit .sx-field select,
+body.skin--orbit .sx-field textarea,
+body.skin--orbit .sx-search input {
+  border-radius: var(--orbit-radius-control, 5px);
+  box-shadow: inset 0 1px 2px color-mix(in srgb, var(--ui-black) 6%, transparent);
+}
+
+body.skin--orbit .sx-field input:focus-visible,
+body.skin--orbit .sx-field select:focus-visible,
+body.skin--orbit .sx-field textarea:focus-visible,
+body.skin--orbit .sx-search input:focus-visible {
+  border-color: var(--field-focus);
+  outline: 2px solid var(--field-focus);
+  outline-offset: -1px;
+}
+
+body.skin--orbit .sx-error {
+  color: var(--ui-red-text);
+}
+
+body.skin--orbit fieldset.sx-actions {
+  margin: var(--space-1) 0 0;
+  padding: 5px 10px;
+  border: 1px solid var(--orbit-metal-border, var(--ui-box-border));
+  border-radius: var(--orbit-radius-control, 5px);
+  background-color: var(--orbit-metal-mid, var(--ui-page-alt));
+  background-image: linear-gradient(
+    180deg,
+    var(--orbit-metal-top, var(--ui-box)) 0%,
+    var(--orbit-metal-mid, var(--ui-page-alt)) 52%,
+    var(--orbit-metal-bottom, var(--ui-page-alt)) 100%
+  );
+  box-shadow: inset 0 1px 0 var(--orbit-metal-sheen, transparent);
+}
+
+body.skin--orbit fieldset.sx-actions > .sx-legend {
+  padding: 0;
+  color: var(--accent-text);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+
+body.skin--orbit form.sx-search[role="search"] {
+  padding: 8px 12px;
+  margin-bottom: var(--space-3);
+  border: 1px solid var(--orbit-metal-border, var(--ui-box-border));
+  border-radius: var(--orbit-radius-control, 5px);
+  background-color: var(--orbit-metal-mid, var(--ui-page-alt));
+  background-image: linear-gradient(
+    180deg,
+    var(--orbit-metal-top, var(--ui-box)) 0%,
+    var(--orbit-metal-mid, var(--ui-page-alt)) 52%,
+    var(--orbit-metal-bottom, var(--ui-page-alt)) 100%
+  );
+  box-shadow: inset 0 1px 0 var(--orbit-metal-sheen, transparent);
+}
+
+/* Primary (.sx-button) and secondary (.sx-button-quiet) buttons. */
+body.skin--orbit .sx-button,
+body.skin--orbit a.sx-button,
+body.skin--orbit .sx-button-quiet,
+body.skin--orbit a.sx-button-quiet {
+  border-radius: var(--orbit-radius-control, 5px);
+}
+
+body.skin--orbit .sx-button:not(.sx-button-quiet):not(:disabled),
+body.skin--orbit a.sx-button:not(.sx-button-quiet) {
+  background-image: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--ui-on-color) 18%, transparent) 0%,
+    transparent 55%,
+    color-mix(in srgb, var(--ui-black) 16%, transparent) 100%
+  );
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, var(--ui-on-color) 32%, transparent),
+    0 1px 2px color-mix(in srgb, var(--ui-black) 20%, transparent);
+}
+
+body.skin--orbit .sx-button-quiet:not(:disabled),
+body.skin--orbit a.sx-button-quiet {
+  border-color: var(--orbit-metal-border, var(--ui-control-border));
+  background-image: linear-gradient(
+    180deg,
+    var(--orbit-btn-sheen-top, transparent) 0%,
+    transparent 55%,
+    var(--orbit-btn-sheen-bottom, transparent) 100%
+  );
+  box-shadow: inset 0 1px 0 var(--orbit-metal-sheen, transparent);
+}
+
+body.skin--orbit .sx-button-quiet:not(:disabled):hover,
+body.skin--orbit a.sx-button-quiet:hover {
+  background-color: var(--accent-surface);
+}
+
+body.skin--orbit .sx-button:disabled {
+  background-image: none;
+  box-shadow: none;
+}
+
+/* Disclosure panels (query syntax help & inline enrollment/family editors). */
+body.skin--orbit .sx-help {
+  padding: 6px 12px;
+  border: 1px solid var(--orbit-card-border, var(--ui-box-border));
+  border-radius: var(--orbit-radius-control, 5px);
+  background: var(--ui-box);
+  box-shadow: var(--orbit-card-shadow, none);
+}
+
+body.skin--orbit details.sx-details {
+  border: 1px solid var(--orbit-card-border, var(--ui-box-border));
+  border-radius: var(--orbit-radius-control, 5px);
+  background: var(--ui-box);
+  overflow: hidden;
+}
+
+body.skin--orbit details.sx-details > summary {
+  padding: 7px 12px;
+  background-color: var(--orbit-metal-mid, var(--ui-page-alt));
+  background-image: linear-gradient(
+    180deg,
+    var(--orbit-metal-top, var(--ui-box)) 0%,
+    var(--orbit-metal-mid, var(--ui-page-alt)) 52%,
+    var(--orbit-metal-bottom, var(--ui-page-alt)) 100%
+  );
+  box-shadow: inset 0 1px 0 var(--orbit-metal-sheen, transparent);
+  color: var(--accent-text);
+  font-weight: var(--type-semibold);
+}
+
+body.skin--orbit details.sx-details > summary:hover {
+  background-color: var(--accent-surface);
+}
+
+body.skin--orbit details.sx-details[open] > summary {
+  border-bottom: 1px solid var(--orbit-metal-border, var(--ui-line));
+}
+
+body.skin--orbit details.sx-details[open] > .sx-form,
+body.skin--orbit details.sx-details[open] > .sx-search {
+  padding: var(--space-3);
+  margin-bottom: 0;
+}
+
+/* Module tables & brushed metallic sticky headers. */
+body.skin--orbit .sx-table-wrap {
+  border: 1px solid var(--orbit-card-border, var(--ui-box-border));
+  border-radius: var(--orbit-radius-control, 5px);
+}
+
+body.skin--orbit .sx-table-wrap .b3c-table thead th,
+body.skin--orbit .sx-page .b3c-table thead th {
+  position: sticky;
+  top: 0;
+  border-bottom: 1px solid var(--orbit-metal-border, var(--ui-box-border));
+  background-color: var(--orbit-metal-mid, var(--ui-page-alt));
+  background-image: linear-gradient(
+    180deg,
+    var(--orbit-metal-top, var(--ui-box)) 0%,
+    var(--orbit-metal-mid, var(--ui-page-alt)) 52%,
+    var(--orbit-metal-bottom, var(--ui-page-alt)) 100%
+  );
+  box-shadow: inset 0 1px 0 var(--orbit-metal-sheen, transparent);
+  color: var(--ui-strong);
+  font-weight: var(--type-semibold);
+}
+
+body.skin--orbit .sx-table-wrap .b3c-table tbody tr:hover,
+body.skin--orbit .sx-table-wrap .b3c-table tbody tr:hover > * {
+  background: var(--accent-surface);
+}
+
+/* Pager & change history timeline items. */
+body.skin--orbit .sx-pager a {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 10px;
+  border: 1px solid var(--orbit-metal-border, var(--ui-control-border));
+  border-radius: var(--orbit-radius-control, 5px);
+  background-color: var(--ui-control-face);
+  background-image: linear-gradient(
+    180deg,
+    var(--orbit-btn-sheen-top, transparent) 0%,
+    transparent 55%,
+    var(--orbit-btn-sheen-bottom, transparent) 100%
+  );
+  box-shadow: inset 0 1px 0 var(--orbit-metal-sheen, transparent);
+  color: var(--accent-text);
+  text-decoration: none;
+  font-weight: var(--type-semibold);
+}
+
+body.skin--orbit .sx-pager a:hover {
+  background-color: var(--accent-surface);
+}
+
+body.skin--orbit .sx-event {
+  padding: var(--space-2);
+  border-radius: var(--orbit-radius-control, 5px);
+}
+
+body.skin--orbit .sx-event:hover {
+  background: var(--accent-surface);
+}
+
+body.skin--orbit .sx-event-when {
+  display: inline-block;
+  margin-bottom: 2px;
+  padding: 1px 7px;
+  border: 1px solid var(--orbit-card-border, var(--ui-line));
+  border-radius: var(--orbit-radius-pill, 999px);
+  background: var(--ui-page-alt);
+}
+
+/* High-contrast & print resets for orbit student rules. */
+body.skin--orbit.a11y-contrast .sx-notice,
+body.skin--orbit.a11y-contrast .sx-problems,
+body.skin--orbit.a11y-contrast .sx-warn,
+body.skin--orbit.a11y-contrast .b3c-main > .b3c-strip,
+body.skin--orbit.a11y-contrast .b3c-strip .b3c-photo,
+body.skin--orbit.a11y-contrast .sx-page .app-flat-box,
+body.skin--orbit.a11y-contrast .sx-page .app-flat-box__title,
+body.skin--orbit.a11y-contrast fieldset.sx-actions,
+body.skin--orbit.a11y-contrast form.sx-search[role="search"],
+body.skin--orbit.a11y-contrast .sx-button,
+body.skin--orbit.a11y-contrast a.sx-button,
+body.skin--orbit.a11y-contrast .sx-button-quiet,
+body.skin--orbit.a11y-contrast a.sx-button-quiet,
+body.skin--orbit.a11y-contrast .sx-help,
+body.skin--orbit.a11y-contrast details.sx-details > summary,
+body.skin--orbit.a11y-contrast .sx-pager a,
+body.skin--orbit.a11y-contrast .sx-field input,
+body.skin--orbit.a11y-contrast .sx-field select,
+body.skin--orbit.a11y-contrast .sx-field textarea,
+body.skin--orbit.a11y-contrast .sx-search input {
+  background-image: none;
+  box-shadow: none;
+}
+
+body.skin--orbit.a11y-contrast .sx-table-wrap .b3c-table thead th,
+body.skin--orbit.a11y-contrast .sx-page .b3c-table thead th {
+  background-color: var(--a11y-contrast-bg);
+  background-image: none;
+  box-shadow: none;
+}
+
+@media print {
+  body.skin--orbit .sx-notice,
+  body.skin--orbit .sx-problems,
+  body.skin--orbit .sx-warn,
+  body.skin--orbit .b3c-main > .b3c-strip,
+  body.skin--orbit .b3c-strip .b3c-photo,
+  body.skin--orbit .sx-page .app-flat-box,
+  body.skin--orbit .sx-page .app-flat-box__title,
+  body.skin--orbit fieldset.sx-actions,
+  body.skin--orbit form.sx-search[role="search"],
+  body.skin--orbit .sx-button,
+  body.skin--orbit a.sx-button,
+  body.skin--orbit .sx-button-quiet,
+  body.skin--orbit a.sx-button-quiet,
+  body.skin--orbit .sx-help,
+  body.skin--orbit details.sx-details > summary,
+  body.skin--orbit .sx-table-wrap .b3c-table thead th,
+  body.skin--orbit .sx-page .b3c-table thead th,
+  body.skin--orbit .sx-pager a,
+  body.skin--orbit .sx-field input,
+  body.skin--orbit .sx-field select,
+  body.skin--orbit .sx-field textarea,
+  body.skin--orbit .sx-search input {
+    background-image: none;
+    box-shadow: none;
+  }
+}

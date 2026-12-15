@@ -183,3 +183,208 @@
   .vis-badge-body { background: #ffffff; }
   .vis-badge-sheet { margin: 0 auto; }
 }
+
+/* ---- Administrative Suite (orbit) module polish ------------------------------------------------------------ */
+
+/* Semantic KPI tiles and Front Desk banners: rounded corners + subtle sheen (preserves semantic fills). */
+body.skin--orbit .b3c-figures > .vis-fig--ok,
+body.skin--orbit .b3c-figures > .vis-fig--warn,
+body.skin--orbit .b3c-figures > .vis-fig--danger {
+  border-radius: var(--orbit-radius-card, 8px);
+  background-image: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--ui-on-color) 14%, transparent) 0%,
+    transparent 52%,
+    color-mix(in srgb, var(--ui-black) 14%, transparent) 100%
+  );
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, var(--ui-on-color) 28%, transparent),
+    var(--orbit-card-shadow, none);
+}
+
+body.skin--orbit .vis-banner {
+  border-radius: var(--orbit-radius-card, 8px);
+  background-image: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--ui-on-color) 16%, transparent) 0%,
+    transparent 55%,
+    color-mix(in srgb, var(--ui-black) 14%, transparent) 100%
+  );
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, var(--ui-on-color) 26%, transparent),
+    var(--orbit-card-shadow, none);
+}
+
+/* Flagged visitor alert cards: rounded outer frame + cleanly rounded top header preserving semantic red fill. */
+body.skin--orbit .vis-alert-card {
+  border: 1px solid var(--orbit-card-border, var(--ui-box-border));
+  border-radius: var(--orbit-radius-card, 8px);
+  overflow: hidden;
+  background: var(--ui-box);
+  box-shadow: var(--orbit-card-shadow, none);
+}
+
+body.skin--orbit .vis-alert-card__head {
+  border-radius: calc(var(--orbit-radius-card, 8px) - 1px) calc(var(--orbit-radius-card, 8px) - 1px) 0 0;
+  background-image: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--ui-on-color) 16%, transparent) 0%,
+    transparent 55%,
+    color-mix(in srgb, var(--ui-black) 12%, transparent) 100%
+  );
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--ui-on-color) 26%, transparent);
+}
+
+body.skin--orbit .vis-alert-card__body {
+  border-radius: 0 0 calc(var(--orbit-radius-card, 8px) - 1px) calc(var(--orbit-radius-card, 8px) - 1px);
+}
+
+/* Form controls, inline actions, and watchlist table. */
+body.skin--orbit .vis-form-grid input:not([type="checkbox"]):not([type="radio"]),
+body.skin--orbit .vis-form-grid select,
+body.skin--orbit .vis-form-grid textarea,
+body.skin--orbit .vis-alert-card__form input:not([type="checkbox"]):not([type="radio"]),
+body.skin--orbit .vis-inline-form input:not([type="checkbox"]):not([type="radio"]),
+body.skin--orbit .vis-inline-form select {
+  border-radius: var(--orbit-radius-control, 5px);
+  box-shadow: inset 0 1px 2px color-mix(in srgb, var(--ui-black) 6%, transparent);
+}
+
+body.skin--orbit .vis-page .b3c-chip {
+  border-radius: var(--orbit-radius-pill, 999px);
+}
+
+body.skin--orbit .vis-watchlist-table {
+  border: 1px solid var(--orbit-card-border, var(--ui-box-border));
+  border-radius: var(--orbit-radius-control, 5px);
+}
+
+body.skin--orbit .vis-page .b3c-table-wide thead th,
+body.skin--orbit .vis-watchlist-table table thead th {
+  position: sticky;
+  top: 0;
+  border-bottom: 1px solid var(--orbit-metal-border, var(--ui-box-border));
+  background-color: var(--orbit-metal-mid, var(--ui-page-alt));
+  background-image: linear-gradient(
+    180deg,
+    var(--orbit-metal-top, var(--ui-box)) 0%,
+    var(--orbit-metal-mid, var(--ui-page-alt)) 52%,
+    var(--orbit-metal-bottom, var(--ui-page-alt)) 100%
+  );
+  box-shadow: inset 0 1px 0 var(--orbit-metal-sheen, transparent);
+}
+
+body.skin--orbit .vis-page .b3c-table-wide tbody tr:hover,
+body.skin--orbit .vis-page .b3c-table-wide tbody tr:hover > * {
+  background: var(--accent-surface);
+}
+
+/* Visitor badge preview card & actions bar. */
+body.skin--orbit .vis-badge-actions {
+  padding: 10px 14px;
+  border: 1px solid var(--orbit-metal-border, var(--ui-box-border));
+  border-radius: var(--orbit-radius-control, 5px);
+  background-color: var(--orbit-metal-mid, var(--ui-page-alt));
+  background-image: linear-gradient(
+    180deg,
+    var(--orbit-metal-top, var(--ui-box)) 0%,
+    var(--orbit-metal-mid, var(--ui-page-alt)) 52%,
+    var(--orbit-metal-bottom, var(--ui-page-alt)) 100%
+  );
+  box-shadow: inset 0 1px 0 var(--orbit-metal-sheen, transparent);
+}
+
+body.skin--orbit .vis-badge {
+  border: 1px solid var(--orbit-card-border, var(--ui-box-border));
+  border-radius: var(--orbit-radius-card, 8px);
+  overflow: hidden;
+  box-shadow: var(--orbit-card-shadow, none);
+}
+
+body.skin--orbit .vis-badge__band {
+  border-radius: calc(var(--orbit-radius-card, 8px) - 1px) calc(var(--orbit-radius-card, 8px) - 1px) 0 0;
+  background-image: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--ui-on-color) 18%, transparent) 0%,
+    transparent 55%,
+    color-mix(in srgb, var(--ui-black) 14%, transparent) 100%
+  );
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--ui-on-color) 28%, transparent);
+}
+
+body.skin--orbit .vis-badge__code {
+  background-image: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--ui-on-color) 12%, transparent) 0%,
+    transparent 55%,
+    color-mix(in srgb, var(--ui-black) 18%, transparent) 100%
+  );
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--ui-on-color) 16%, transparent);
+}
+
+body.skin--orbit .vis-badge__foot {
+  border-top: 1px solid var(--orbit-metal-border, var(--ui-line));
+  border-radius: 0 0 calc(var(--orbit-radius-card, 8px) - 1px) calc(var(--orbit-radius-card, 8px) - 1px);
+  background-color: var(--orbit-metal-mid, var(--ui-page-alt));
+  background-image: linear-gradient(
+    180deg,
+    var(--orbit-metal-top, var(--ui-box)) 0%,
+    var(--orbit-metal-mid, var(--ui-page-alt)) 52%,
+    var(--orbit-metal-bottom, var(--ui-page-alt)) 100%
+  );
+  box-shadow: inset 0 1px 0 var(--orbit-metal-sheen, transparent);
+}
+
+/* High-contrast & print resets for orbit visitor rules. */
+body.skin--orbit.a11y-contrast .b3c-figures > .vis-fig--ok,
+body.skin--orbit.a11y-contrast .b3c-figures > .vis-fig--warn,
+body.skin--orbit.a11y-contrast .b3c-figures > .vis-fig--danger,
+body.skin--orbit.a11y-contrast .vis-banner,
+body.skin--orbit.a11y-contrast .vis-alert-card,
+body.skin--orbit.a11y-contrast .vis-alert-card__head,
+body.skin--orbit.a11y-contrast .vis-badge-actions,
+body.skin--orbit.a11y-contrast .vis-badge,
+body.skin--orbit.a11y-contrast .vis-badge__band,
+body.skin--orbit.a11y-contrast .vis-badge__code,
+body.skin--orbit.a11y-contrast .vis-badge__foot,
+body.skin--orbit.a11y-contrast .vis-form-grid input,
+body.skin--orbit.a11y-contrast .vis-form-grid select,
+body.skin--orbit.a11y-contrast .vis-form-grid textarea,
+body.skin--orbit.a11y-contrast .vis-alert-card__form input,
+body.skin--orbit.a11y-contrast .vis-inline-form input,
+body.skin--orbit.a11y-contrast .vis-inline-form select {
+  background-image: none;
+  box-shadow: none;
+}
+
+body.skin--orbit.a11y-contrast .vis-page .b3c-table-wide thead th,
+body.skin--orbit.a11y-contrast .vis-watchlist-table table thead th {
+  background-color: var(--a11y-contrast-bg);
+  background-image: none;
+  box-shadow: none;
+}
+
+@media print {
+  body.skin--orbit .b3c-figures > .vis-fig--ok,
+  body.skin--orbit .b3c-figures > .vis-fig--warn,
+  body.skin--orbit .b3c-figures > .vis-fig--danger,
+  body.skin--orbit .vis-banner,
+  body.skin--orbit .vis-alert-card,
+  body.skin--orbit .vis-alert-card__head,
+  body.skin--orbit .vis-badge-actions,
+  body.skin--orbit .vis-badge,
+  body.skin--orbit .vis-badge__band,
+  body.skin--orbit .vis-badge__code,
+  body.skin--orbit .vis-badge__foot,
+  body.skin--orbit .vis-page .b3c-table-wide thead th,
+  body.skin--orbit .vis-watchlist-table table thead th,
+  body.skin--orbit .vis-form-grid input,
+  body.skin--orbit .vis-form-grid select,
+  body.skin--orbit .vis-form-grid textarea,
+  body.skin--orbit .vis-alert-card__form input,
+  body.skin--orbit .vis-inline-form input,
+  body.skin--orbit .vis-inline-form select {
+    background-image: none;
+    box-shadow: none;
+  }
+}

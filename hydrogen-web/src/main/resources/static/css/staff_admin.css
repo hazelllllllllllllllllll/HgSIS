@@ -152,3 +152,233 @@ body.a11y-contrast .stf-banner .app-button--standard {
   }
   .stf-letter:last-child { break-after: auto; page-break-after: auto; }
 }
+
+/* ---- Administrative Suite (orbit) polish ------------------------------------------------------------------- */
+
+body.skin--orbit .stf-page .b3c-filter {
+  border: 1px solid var(--orbit-card-border, var(--ui-box-border));
+  border-radius: var(--orbit-radius-card, 8px);
+  box-shadow: var(--orbit-card-shadow, none);
+}
+
+/* Preserve full-color semantic KPI & PIC/credential audit tiles while layering sheen */
+body.skin--orbit .stf-page .b3c-figures > div {
+  border-radius: var(--orbit-radius-card, 8px);
+  background-image: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--ui-on-color) 14%, transparent) 0%,
+    transparent 52%,
+    color-mix(in srgb, var(--ui-black) 14%, transparent) 100%
+  );
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, var(--ui-on-color) 28%, transparent),
+    var(--orbit-card-shadow, none);
+}
+
+/* Status & compliance banners: rounded with subtle sheen; preserve semantic background-color */
+body.skin--orbit .stf-banner {
+  border-radius: var(--orbit-radius-card, 8px);
+  background-image: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--ui-on-color) 14%, transparent) 0%,
+    transparent 55%,
+    color-mix(in srgb, var(--ui-black) 14%, transparent) 100%
+  );
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, var(--ui-on-color) 28%, transparent),
+    var(--orbit-card-shadow, none);
+}
+
+/* Preserve crisp banner button legibility in both light and dark modes */
+body.skin--orbit .stf-banner .app-button.app-button--standard {
+  border-radius: var(--orbit-radius-control, 5px);
+  border-color: color-mix(in srgb, var(--ui-on-color) 88%, var(--ui-black));
+  background-color: var(--ui-on-color);
+  background-image: linear-gradient(
+    180deg,
+    var(--ui-on-color) 0%,
+    color-mix(in srgb, var(--ui-on-color) 92%, var(--ui-blue-grey)) 100%
+  );
+  color: var(--ui-ink);
+  box-shadow:
+    inset 0 1px 0 var(--ui-on-color),
+    0 1px 2px color-mix(in srgb, var(--ui-black) 18%, transparent);
+}
+
+body.skin--orbit .stf-banner .app-button.app-button--standard:hover,
+body.skin--orbit .stf-banner .app-button.app-button--standard:active {
+  border-color: var(--ui-on-color);
+  background-color: color-mix(in srgb, var(--ui-on-color) 88%, var(--ui-blue-grey));
+  background-image: none;
+  color: var(--ui-ink);
+}
+
+body.skin--orbit .stf-banner .app-button.app-button--standard:focus-visible {
+  outline: 2px solid var(--ui-on-color);
+  outline-offset: 2px;
+}
+
+/* Credential, PIC audit & invitation cards with brushed metallic section and table headers */
+body.skin--orbit .stf-page .b3c-box {
+  border: 1px solid var(--orbit-card-border, var(--ui-box-border));
+  border-radius: var(--orbit-radius-card, 8px);
+  box-shadow: var(--orbit-card-shadow, none);
+}
+
+body.skin--orbit .stf-page .b3c-box > .b3c-box__head {
+  align-items: center;
+  border: 1px solid var(--orbit-metal-border, var(--ui-box-border));
+  border-radius: var(--orbit-radius-control, 5px);
+  background-color: var(--orbit-metal-mid, var(--ui-page-alt));
+  background-image: linear-gradient(
+    180deg,
+    var(--orbit-metal-top, var(--ui-box)) 0%,
+    var(--orbit-metal-mid, var(--ui-page-alt)) 52%,
+    var(--orbit-metal-bottom, var(--ui-page-alt)) 100%
+  );
+  box-shadow: inset 0 1px 0 var(--orbit-metal-sheen, transparent);
+}
+
+body.skin--orbit .stf-page .b3c-box--flush > .b3c-box__head {
+  margin: 0;
+  border: 0;
+  border-bottom: 1px solid var(--orbit-metal-border, var(--ui-box-border));
+  border-radius: calc(var(--orbit-radius-card, 8px) - 1px) calc(var(--orbit-radius-card, 8px) - 1px) 0 0;
+}
+
+body.skin--orbit .stf-page .b3c-table-wide thead th {
+  position: sticky;
+  top: 0;
+  border-top: 1px solid var(--orbit-metal-border, var(--ui-box-border));
+  border-bottom: 1px solid var(--orbit-metal-border, var(--ui-box-border));
+  background-color: var(--orbit-metal-mid, var(--ui-page-alt));
+  background-image: linear-gradient(
+    180deg,
+    var(--orbit-metal-top, var(--ui-box)) 0%,
+    var(--orbit-metal-mid, var(--ui-page-alt)) 52%,
+    var(--orbit-metal-bottom, var(--ui-page-alt)) 100%
+  );
+  box-shadow: inset 0 1px 0 var(--orbit-metal-sheen, transparent);
+  color: var(--ui-strong);
+}
+
+/* Identity chips, PIC/code badges & onboarding invite strips */
+body.skin--orbit .stf-page .b3c-chip,
+body.skin--orbit .stf-chip-row .b3c-chip {
+  border-radius: var(--orbit-radius-pill, 999px);
+}
+
+body.skin--orbit .stf-page code.app-code {
+  padding: 1px 6px;
+  border: 1px solid var(--orbit-card-border, var(--ui-line));
+  border-radius: var(--orbit-radius-control, 5px);
+  background: color-mix(in srgb, var(--ui-page-alt) 80%, var(--ui-box));
+}
+
+body.skin--orbit .stf-act-students {
+  border: 1px solid var(--orbit-card-border, var(--ui-box-border));
+  border-radius: var(--orbit-radius-card, 8px);
+  overflow: hidden;
+  box-shadow: var(--orbit-card-shadow, none);
+}
+
+body.skin--orbit .stf-act-students > li:hover {
+  background: var(--accent-surface);
+}
+
+/* Printable family invitation toolbar, letter cards & activation code boxes */
+body.skin--orbit .stf-print-toolbar {
+  border: 1px solid var(--orbit-metal-border, var(--ui-box-border));
+  border-radius: var(--orbit-radius-card, 8px);
+  background-color: var(--orbit-metal-mid, var(--ui-page-alt));
+  background-image: linear-gradient(
+    180deg,
+    var(--orbit-metal-top, var(--ui-box)) 0%,
+    var(--orbit-metal-mid, var(--ui-page-alt)) 52%,
+    var(--orbit-metal-bottom, var(--ui-page-alt)) 100%
+  );
+  box-shadow:
+    inset 0 1px 0 var(--orbit-metal-sheen, transparent),
+    var(--orbit-card-shadow, none);
+}
+
+body.skin--orbit .stf-letter {
+  border: 1px solid var(--orbit-card-border, var(--ui-box-border));
+  border-radius: var(--orbit-radius-card, 8px);
+  box-shadow: var(--orbit-card-shadow, none);
+}
+
+body.skin--orbit .stf-letter__head {
+  border-bottom-color: var(--orbit-metal-border, var(--ui-box-border));
+}
+
+body.skin--orbit .stf-letter__codebox {
+  border: 1px solid var(--orbit-metal-border, var(--ui-box-border));
+  border-radius: var(--orbit-radius-card, 8px);
+  background: color-mix(in srgb, var(--accent-surface) 38%, var(--ui-box));
+  box-shadow: inset 0 1px 0 var(--orbit-metal-sheen, transparent);
+}
+
+/* High-contrast & print resets for Orbit polish */
+body.skin--orbit.a11y-contrast .stf-banner,
+body.skin--orbit.a11y-contrast .stf-page .b3c-figures > div,
+body.skin--orbit.a11y-contrast .stf-page .b3c-filter,
+body.skin--orbit.a11y-contrast .stf-page .b3c-box,
+body.skin--orbit.a11y-contrast .stf-page .b3c-box > .b3c-box__head,
+body.skin--orbit.a11y-contrast .stf-act-students,
+body.skin--orbit.a11y-contrast .stf-print-toolbar,
+body.skin--orbit.a11y-contrast .stf-letter,
+body.skin--orbit.a11y-contrast .stf-letter__codebox,
+body.skin--orbit.a11y-contrast .stf-banner .app-button.app-button--standard {
+  background-image: none;
+  box-shadow: none;
+}
+
+body.skin--orbit.a11y-contrast .stf-page .b3c-table-wide thead th,
+body.skin--orbit.a11y-contrast .stf-page .b3c-box > .b3c-box__head,
+body.skin--orbit.a11y-contrast .stf-print-toolbar {
+  background-color: var(--a11y-contrast-bg);
+  background-image: none;
+  box-shadow: none;
+  color: var(--a11y-contrast-fg);
+}
+
+body.skin--orbit.a11y-contrast .stf-banner {
+  border: 2px solid var(--a11y-contrast-fg);
+  background-color: var(--a11y-contrast-bg);
+  color: var(--a11y-contrast-fg);
+}
+
+body.skin--orbit.a11y-contrast .stf-banner .app-button.app-button--standard,
+body.skin--orbit.a11y-contrast .stf-banner .app-button.app-button--standard:hover,
+body.skin--orbit.a11y-contrast .stf-banner .app-button.app-button--standard:active {
+  border: 2px solid var(--a11y-contrast-accent);
+  background-color: var(--a11y-contrast-bg);
+  color: var(--a11y-contrast-accent);
+}
+
+@media print {
+  body.skin--orbit .stf-banner,
+  body.skin--orbit .stf-page .b3c-figures > div,
+  body.skin--orbit .stf-page .b3c-filter,
+  body.skin--orbit .stf-page .b3c-box,
+  body.skin--orbit .stf-page .b3c-box > .b3c-box__head,
+  body.skin--orbit .stf-page .b3c-table-wide thead th,
+  body.skin--orbit .stf-act-students,
+  body.skin--orbit .stf-print-toolbar,
+  body.skin--orbit .stf-letter,
+  body.skin--orbit .stf-letter__codebox,
+  body.skin--orbit .stf-banner .app-button.app-button--standard {
+    background-image: none;
+    box-shadow: none;
+  }
+
+  body.skin--orbit .stf-letter {
+    border: 0;
+    border-radius: 0;
+  }
+
+  body.skin--orbit .stf-letter__codebox {
+    background: var(--ui-page-alt);
+  }
+}

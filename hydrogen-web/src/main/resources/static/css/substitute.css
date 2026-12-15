@@ -412,3 +412,362 @@
     justify-content: flex-start;
   }
 }
+
+/* ---- Administrative Suite (orbit) polish ------------------------------------------------------------------- */
+
+body.skin--orbit .sub-page .b3c-filter {
+  border: 1px solid var(--orbit-card-border, var(--ui-box-border));
+  border-radius: var(--orbit-radius-card, 8px);
+  box-shadow: var(--orbit-card-shadow, none);
+}
+
+body.skin--orbit .sub-subnav .app-button {
+  border-radius: var(--orbit-radius-control, 5px);
+}
+
+/* Preserve full-color semantic KPI tiles while layering sheen */
+body.skin--orbit .sub-page .b3c-figures > div {
+  border-radius: var(--orbit-radius-card, 8px);
+  background-image: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--ui-on-color) 14%, transparent) 0%,
+    transparent 52%,
+    color-mix(in srgb, var(--ui-black) 14%, transparent) 100%
+  );
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, var(--ui-on-color) 28%, transparent),
+    var(--orbit-card-shadow, none);
+}
+
+/* Console header band & status banners: preserve semantic background-color, layer sheen only */
+body.skin--orbit .sub-band {
+  background-image: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--ui-on-color) 16%, transparent) 0%,
+    transparent 55%,
+    color-mix(in srgb, var(--ui-black) 14%, transparent) 100%
+  );
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--ui-on-color) 28%, transparent);
+}
+
+body.skin--orbit .sub-sheet > .sub-band {
+  border-radius: var(--orbit-radius-card, 8px);
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, var(--ui-on-color) 28%, transparent),
+    var(--orbit-card-shadow, none);
+}
+
+body.skin--orbit .sub-band .app-button.app-button--standard {
+  border-radius: var(--orbit-radius-control, 5px);
+  border-color: color-mix(in srgb, var(--ui-on-color) 88%, var(--ui-black));
+  background-color: var(--ui-on-color);
+  background-image: linear-gradient(
+    180deg,
+    var(--ui-on-color) 0%,
+    color-mix(in srgb, var(--ui-on-color) 92%, var(--ui-blue-grey)) 100%
+  );
+  color: var(--ui-ink);
+  box-shadow:
+    inset 0 1px 0 var(--ui-on-color),
+    0 1px 2px color-mix(in srgb, var(--ui-black) 18%, transparent);
+}
+
+body.skin--orbit .sub-band .app-button.app-button--standard:hover,
+body.skin--orbit .sub-band .app-button.app-button--standard:active {
+  border-color: var(--ui-on-color);
+  background-color: color-mix(in srgb, var(--ui-on-color) 88%, var(--ui-blue-grey));
+  background-image: none;
+  color: var(--ui-ink);
+}
+
+body.skin--orbit .sub-banner {
+  border-radius: var(--orbit-radius-card, 8px);
+  background-image: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--ui-on-color) 14%, transparent) 0%,
+    transparent 55%,
+    color-mix(in srgb, var(--ui-black) 14%, transparent) 100%
+  );
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, var(--ui-on-color) 26%, transparent),
+    var(--orbit-card-shadow, none);
+}
+
+/* Coverage cards, note cards & brushed metallic section / table headers */
+body.skin--orbit :is(.sub-page, .sub-console, .sub-sheet) .b3c-box {
+  border: 1px solid var(--orbit-card-border, var(--ui-box-border));
+  border-radius: var(--orbit-radius-card, 8px);
+  box-shadow: var(--orbit-card-shadow, none);
+}
+
+body.skin--orbit :is(.sub-page, .sub-console, .sub-sheet) .b3c-box > .b3c-box__head {
+  align-items: center;
+  border: 1px solid var(--orbit-metal-border, var(--ui-box-border));
+  border-radius: var(--orbit-radius-control, 5px);
+  background-color: var(--orbit-metal-mid, var(--ui-page-alt));
+  background-image: linear-gradient(
+    180deg,
+    var(--orbit-metal-top, var(--ui-box)) 0%,
+    var(--orbit-metal-mid, var(--ui-page-alt)) 52%,
+    var(--orbit-metal-bottom, var(--ui-page-alt)) 100%
+  );
+  box-shadow: inset 0 1px 0 var(--orbit-metal-sheen, transparent);
+}
+
+body.skin--orbit :is(.sub-page, .sub-console, .sub-sheet) .b3c-box--flush > .b3c-box__head {
+  margin: 0;
+  border: 0;
+  border-bottom: 1px solid var(--orbit-metal-border, var(--ui-box-border));
+  border-radius: calc(var(--orbit-radius-card, 8px) - 1px) calc(var(--orbit-radius-card, 8px) - 1px) 0 0;
+}
+
+body.skin--orbit :is(.sub-page, .sub-console) .b3c-table-wide thead th {
+  position: sticky;
+  top: 0;
+  border-top: 1px solid var(--orbit-metal-border, var(--ui-box-border));
+  border-bottom: 1px solid var(--orbit-metal-border, var(--ui-box-border));
+  background-color: var(--orbit-metal-mid, var(--ui-page-alt));
+  background-image: linear-gradient(
+    180deg,
+    var(--orbit-metal-top, var(--ui-box)) 0%,
+    var(--orbit-metal-mid, var(--ui-page-alt)) 52%,
+    var(--orbit-metal-bottom, var(--ui-page-alt)) 100%
+  );
+  box-shadow: inset 0 1px 0 var(--orbit-metal-sheen, transparent);
+  color: var(--ui-strong);
+}
+
+/* End-of-day feedback note cards */
+body.skin--orbit .sub-note-card__head {
+  align-items: center;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--orbit-metal-border, var(--ui-box-border));
+  border-radius: var(--orbit-radius-control, 5px);
+  background-color: var(--orbit-metal-mid, var(--ui-page-alt));
+  background-image: linear-gradient(
+    180deg,
+    var(--orbit-metal-top, var(--ui-box)) 0%,
+    var(--orbit-metal-mid, var(--ui-page-alt)) 52%,
+    var(--orbit-metal-bottom, var(--ui-page-alt)) 100%
+  );
+  box-shadow: inset 0 1px 0 var(--orbit-metal-sheen, transparent);
+}
+
+body.skin--orbit .sub-note-card__actions {
+  border-top-color: var(--orbit-card-border, var(--ui-line));
+}
+
+/* Heads-up handoff box, webhook secret box & section pickers */
+body.skin--orbit .sub-headsup-box {
+  border: 1px solid color-mix(in srgb, var(--ui-deep-orange) 35%, var(--orbit-card-border, var(--ui-box-border)));
+  border-radius: var(--orbit-radius-card, 8px);
+  background: color-mix(in srgb, var(--ui-orange-surface) 55%, var(--ui-box));
+  box-shadow: inset 0 1px 0 var(--orbit-metal-sheen, transparent);
+}
+
+body.skin--orbit .sub-secret-box {
+  border: 1px solid var(--orbit-metal-border, var(--ui-box-border));
+  border-radius: var(--orbit-radius-card, 8px);
+  background: color-mix(in srgb, var(--ui-page-alt) 82%, var(--ui-box));
+  box-shadow:
+    inset 0 1px 0 var(--orbit-metal-sheen, transparent),
+    var(--orbit-card-shadow, none);
+}
+
+body.skin--orbit .sub-sections {
+  border: 1px solid var(--orbit-card-border, var(--ui-box-border));
+  border-radius: var(--orbit-radius-card, 8px);
+  background: color-mix(in srgb, var(--ui-page-alt) 75%, var(--ui-box));
+}
+
+body.skin--orbit .sub-code-hint {
+  display: inline-block;
+  padding: 1px 6px;
+  border: 1px solid var(--orbit-card-border, var(--ui-line));
+  border-radius: var(--orbit-radius-control, 5px);
+  background: color-mix(in srgb, var(--ui-page-alt) 80%, var(--ui-box));
+}
+
+/* Console period cards & period state pills */
+body.skin--orbit .sub-period {
+  border: 1px solid var(--orbit-card-border, var(--ui-box-border));
+  border-radius: var(--orbit-radius-card, 8px);
+  box-shadow: var(--orbit-card-shadow, none);
+  transition: border-color 110ms ease-out, background-color 110ms ease-out;
+}
+
+body.skin--orbit .sub-period:not(.sub-period--current):hover {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--orbit-card-border, var(--ui-box-border)));
+  background: var(--accent-surface);
+}
+
+body.skin--orbit .sub-period--current {
+  background-image: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--ui-on-color) 16%, transparent) 0%,
+    transparent 55%,
+    color-mix(in srgb, var(--ui-black) 14%, transparent) 100%
+  );
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, var(--ui-on-color) 28%, transparent),
+    var(--orbit-card-shadow, none);
+}
+
+body.skin--orbit .sub-period__state {
+  display: inline-flex;
+  align-self: flex-start;
+  align-items: center;
+  margin-top: 2px;
+  padding: 1px 8px;
+  border: 1px solid var(--orbit-card-border, var(--ui-line));
+  border-radius: var(--orbit-radius-pill, 999px);
+  background: color-mix(in srgb, var(--ui-page-alt) 85%, var(--ui-box));
+}
+
+body.skin--orbit .sub-period--done:not(.sub-period--current) .sub-period__state {
+  border-color: color-mix(in srgb, var(--ui-green) 32%, transparent);
+  background: var(--ui-green-surface);
+  color: var(--ui-green-text);
+}
+
+body.skin--orbit .sub-period--current .sub-period__state {
+  border-color: color-mix(in srgb, var(--ui-on-color) 34%, transparent);
+  background: color-mix(in srgb, var(--ui-on-color) 18%, transparent);
+  color: var(--ui-on-color);
+}
+
+/* Multi-line <details class="sub-chip"> and <details class="sub-accom"> accordions use control radius (never 999px) */
+body.skin--orbit .sub-chip,
+body.skin--orbit .sub-accom {
+  padding: 6px 10px;
+  border-radius: var(--orbit-radius-control, 5px);
+}
+
+body.skin--orbit .sub-chip {
+  background-image: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--ui-on-color) 14%, transparent) 0%,
+    transparent 60%
+  );
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--ui-on-color) 24%, transparent);
+}
+
+body.skin--orbit .sub-accom {
+  border-color: var(--orbit-card-border, var(--ui-line));
+  background: color-mix(in srgb, var(--ui-page-alt) 80%, var(--ui-box));
+}
+
+/* Inline status pills & attendance mark buttons */
+body.skin--orbit .sub-pill {
+  padding: 3px 10px;
+  border-radius: var(--orbit-radius-pill, 999px);
+  background-image: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--ui-on-color) 16%, transparent) 0%,
+    transparent 100%
+  );
+}
+
+body.skin--orbit .sub-mark span {
+  border-color: var(--orbit-metal-border, var(--ui-control-border));
+  border-radius: var(--orbit-radius-control, 5px);
+  background-image: linear-gradient(
+    180deg,
+    var(--orbit-btn-sheen-top, transparent) 0%,
+    transparent 55%,
+    var(--orbit-btn-sheen-bottom, transparent) 100%
+  );
+  box-shadow: inset 0 1px 0 var(--orbit-metal-sheen, transparent);
+}
+
+body.skin--orbit .sub-mark input:checked + span {
+  background-image: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--ui-on-color) 18%, transparent) 0%,
+    transparent 55%,
+    color-mix(in srgb, var(--ui-black) 16%, transparent) 100%
+  );
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--ui-on-color) 30%, transparent);
+}
+
+/* Sign-in input & printable Day Pass slip */
+body.skin--orbit .sub-code-input {
+  border-radius: var(--orbit-radius-control, 5px);
+}
+
+body.skin--orbit .sub-slip {
+  border-radius: var(--orbit-radius-card, 8px);
+  overflow: hidden;
+  box-shadow: var(--orbit-card-shadow, none);
+}
+
+body.skin--orbit .sub-slip__qr {
+  border-radius: var(--orbit-radius-control, 5px);
+  overflow: hidden;
+}
+
+/* High-contrast & print resets for Orbit polish */
+body.skin--orbit.a11y-contrast .sub-band,
+body.skin--orbit.a11y-contrast .sub-banner,
+body.skin--orbit.a11y-contrast .sub-page .b3c-figures > div,
+body.skin--orbit.a11y-contrast .sub-page .b3c-filter,
+body.skin--orbit.a11y-contrast :is(.sub-page, .sub-console, .sub-sheet) .b3c-box,
+body.skin--orbit.a11y-contrast :is(.sub-page, .sub-console, .sub-sheet) .b3c-box > .b3c-box__head,
+body.skin--orbit.a11y-contrast .sub-note-card__head,
+body.skin--orbit.a11y-contrast .sub-headsup-box,
+body.skin--orbit.a11y-contrast .sub-secret-box,
+body.skin--orbit.a11y-contrast .sub-period,
+body.skin--orbit.a11y-contrast .sub-chip,
+body.skin--orbit.a11y-contrast .sub-pill,
+body.skin--orbit.a11y-contrast .sub-mark span,
+body.skin--orbit.a11y-contrast .sub-slip,
+body.skin--orbit.a11y-contrast .sub-band .app-button.app-button--standard {
+  background-image: none;
+  box-shadow: none;
+}
+
+body.skin--orbit.a11y-contrast :is(.sub-page, .sub-console) .b3c-table-wide thead th,
+body.skin--orbit.a11y-contrast :is(.sub-page, .sub-console, .sub-sheet) .b3c-box > .b3c-box__head,
+body.skin--orbit.a11y-contrast .sub-note-card__head {
+  background-color: var(--a11y-contrast-bg);
+  background-image: none;
+  box-shadow: none;
+  color: var(--a11y-contrast-fg);
+}
+
+body.skin--orbit.a11y-contrast .sub-band,
+body.skin--orbit.a11y-contrast .sub-banner {
+  border: 2px solid var(--a11y-contrast-fg);
+  background-color: var(--a11y-contrast-bg);
+  color: var(--a11y-contrast-fg);
+}
+
+body.skin--orbit.a11y-contrast .sub-band .app-button.app-button--standard,
+body.skin--orbit.a11y-contrast .sub-band .app-button.app-button--standard:hover,
+body.skin--orbit.a11y-contrast .sub-band .app-button.app-button--standard:active {
+  border: 2px solid var(--a11y-contrast-accent);
+  background-color: var(--a11y-contrast-bg);
+  color: var(--a11y-contrast-accent);
+}
+
+@media print {
+  body.skin--orbit .sub-band,
+  body.skin--orbit .sub-banner,
+  body.skin--orbit .sub-page .b3c-figures > div,
+  body.skin--orbit .sub-page .b3c-filter,
+  body.skin--orbit :is(.sub-page, .sub-console, .sub-sheet) .b3c-box,
+  body.skin--orbit :is(.sub-page, .sub-console, .sub-sheet) .b3c-box > .b3c-box__head,
+  body.skin--orbit :is(.sub-page, .sub-console) .b3c-table-wide thead th,
+  body.skin--orbit .sub-note-card__head,
+  body.skin--orbit .sub-headsup-box,
+  body.skin--orbit .sub-secret-box,
+  body.skin--orbit .sub-period,
+  body.skin--orbit .sub-chip,
+  body.skin--orbit .sub-pill,
+  body.skin--orbit .sub-mark span,
+  body.skin--orbit .sub-slip,
+  body.skin--orbit .sub-band .app-button.app-button--standard {
+    background-image: none;
+    box-shadow: none;
+  }
+}
