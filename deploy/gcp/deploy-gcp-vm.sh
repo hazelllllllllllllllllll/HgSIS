@@ -380,69 +380,92 @@ if [[ "${SQL_READY}" != "true" ]]; then
 fi
 
 echo "=== [VM 5/8] Staging Hydrogen SIS JAR ==="
-if [[ -n "${JAR_URL}" ]]; then
-  echo "      Downloading hydrogen-app.jar..."
-  curl -fSL --retry 3 -o /tmp/hydrogen-app.jar "${JAR_URL}"
+SKIP_JAR="false"
+if [[ -f /opt/hydrogen/hydrogen-app.jar && -n "${JAR_SHA256}" ]]; then
+  EXISTING_SHA="$(sha256sum /opt/hydrogen/hydrogen-app.jar | awk '{print $1}')"
+  if [[ "${EXISTING_SHA,,}" == "${JAR_SHA256,,}" ]]; then
+    echo "      Existing /opt/hydrogen/hydrogen-app.jar already matches SHA-256 — reusing."
+    SKIP_JAR="true"
+  fi
 fi
-if [[ ! -f /tmp/hydrogen-app.jar ]]; then
-  echo "ERROR: /tmp/hydrogen-app.jar is missing." >&2
-  exit 1
-fi
-if [[ -n "${JAR_SHA256}" ]]; then
-  ACTUAL_SHA="$(sha256sum /tmp/hydrogen-app.jar | awk '{print $1}')"
-  if [[ "${ACTUAL_SHA,,}" != "${JAR_SHA256,,}" ]]; then
-    echo "ERROR: JAR SHA-256 mismatch! Expected ${JAR_SHA256}, got ${ACTUAL_SHA}" >&2
+if [[ "${SKIP_JAR}" != "true" ]]; then
+  if [[ -n "${JAR_URL}" ]]; then
+    echo "      Downloading hydrogen-app.jar..."
+    curl -fSL --retry 3 -o /tmp/hydrogen-app.jar "${JAR_URL}"
+  fi
+  if [[ ! -f /tmp/hydrogen-app.jar ]]; then
+    echo "ERROR: /tmp/hydrogen-app.jar is missing." >&2
     exit 1
   fi
-  echo "      SHA-256 verified: ${ACTUAL_SHA}"
+  if [[ -n "${JAR_SHA256}" ]]; then
+    ACTUAL_SHA="$(sha256sum /tmp/hydrogen-app.jar | awk '{print $1}')"
+    if [[ "${ACTUAL_SHA,,}" != "${JAR_SHA256,,}" ]]; then
+      echo "ERROR: JAR SHA-256 mismatch! Expected ${JAR_SHA256}, got ${ACTUAL_SHA}" >&2
+      exit 1
+    fi
+    echo "      SHA-256 verified: ${ACTUAL_SHA}"
+  fi
+  mv -f /tmp/hydrogen-app.jar /opt/hydrogen/hydrogen-app.jar
+  chown root:hydrogen /opt/hydrogen/hydrogen-app.jar
+  chmod 640 /opt/hydrogen/hydrogen-app.jar
 fi
-mv -f /tmp/hydrogen-app.jar /opt/hydrogen/hydrogen-app.jar
-chown root:hydrogen /opt/hydrogen/hydrogen-app.jar
-chmod 640 /opt/hydrogen/hydrogen-app.jar
 
 # Stop existing production service before seeding/reconfiguring
 systemctl stop hydrogen-sis 2>/dev/null || true
 
 echo "=== [VM 6/8] Running one-shot Flyway migrations & rich showcase seed (V001-V042) ==="
-SEED_LOG="/tmp/hydrogen-seed.log"
-HYDROGEN_SQL_URL="jdbc:sqlserver://127.0.0.1:1433;encrypt=true;trustServerCertificate=true" \
-HYDROGEN_SQL_USER="sa" \
-HYDROGEN_SQL_PASSWORD="${SQL_SA_PW}" \
-java -Xmx1024m -jar /opt/hydrogen/hydrogen-app.jar \
-  --spring.profiles.active=conformance \
-  --hydrogen.conformance.seed-count=0 \
-  --hydrogen.conformance.rich-showcase="${SEED_DEMO}" \
-  --server.address=127.0.0.1 \
-  --server.port=18080 \
-  --hydrogen.worker.scheduler.polling-interval-ms=3600000 \
-  >"${SEED_LOG}" 2>&1 &
-SEED_PID=$!
+ALREADY_SEEDED="$("${SQLCMD}" -I -S 127.0.0.1,1433 -U sa -P "${SQL_SA_PW}" -C -h -1 -W -Q "
+SET NOCOUNT ON;
+IF DB_ID(N'district_a') IS NOT NULL AND OBJECT_ID(N'district_a.dbo.students') IS NOT NULL
+  SELECT CASE WHEN (SELECT COUNT(*) FROM district_a.dbo.students) >= 50 THEN 1 ELSE 0 END;
+ELSE
+  SELECT 0;
+" 2>/dev/null | tr -d '[:space:]' || echo 0)"
 
-SEED_OK="false"
-for i in $(seq 1 180); do
-  if ! kill -0 "${SEED_PID}" 2>/dev/null; then
-    echo "ERROR: One-shot seed process exited unexpectedly:" >&2
+if [[ "${ALREADY_SEEDED}" == "1" ]]; then
+  echo "      District A already migrated & seeded — skipping one-shot seed."
+else
+  SEED_LOG="/tmp/hydrogen-seed.log"
+  HYDROGEN_SQL_URL="jdbc:sqlserver://127.0.0.1:1433;encrypt=true;trustServerCertificate=true" \
+  HYDROGEN_SQL_USER="sa" \
+  HYDROGEN_SQL_PASSWORD="${SQL_SA_PW}" \
+  java -Xmx1024m -jar /opt/hydrogen/hydrogen-app.jar \
+    --spring.profiles.active=conformance \
+    --hydrogen.conformance.seed-count=0 \
+    --hydrogen.conformance.rich-showcase="${SEED_DEMO}" \
+    --server.address=127.0.0.1 \
+    --server.port=18080 \
+    --hydrogen.worker.scheduler.polling-interval-ms=3600000 \
+    >"${SEED_LOG}" 2>&1 &
+  SEED_PID=$!
+
+  SEED_OK="false"
+  for i in $(seq 1 180); do
+    if ! kill -0 "${SEED_PID}" 2>/dev/null; then
+      echo "ERROR: One-shot seed process exited unexpectedly:" >&2
+      tail -n 60 "${SEED_LOG}" >&2
+      exit 1
+    fi
+    if curl -fsS "http://127.0.0.1:18080/healthz" >/dev/null 2>&1; then
+      SEED_OK="true"
+      break
+    fi
+    sleep 2
+  done
+  kill "${SEED_PID}" 2>/dev/null || true
+  wait "${SEED_PID}" 2>/dev/null || true
+
+  if [[ "${SEED_OK}" != "true" ]]; then
+    echo "ERROR: Timed out waiting for one-shot seed to finish." >&2
     tail -n 60 "${SEED_LOG}" >&2
     exit 1
   fi
-  if curl -fsS "http://127.0.0.1:18080/healthz" >/dev/null 2>&1; then
-    SEED_OK="true"
-    break
-  fi
-  sleep 2
-done
-kill "${SEED_PID}" 2>/dev/null || true
-wait "${SEED_PID}" 2>/dev/null || true
-
-if [[ "${SEED_OK}" != "true" ]]; then
-  echo "ERROR: Timed out waiting for one-shot seed to finish." >&2
-  tail -n 60 "${SEED_LOG}" >&2
-  exit 1
+  echo "      Migrations & District A showcase data ready."
 fi
-echo "      Migrations & District A showcase data ready."
 
 # Register VM HTTPS hostname in hydrogen_control & user's real admin email in district_a
-"${SQLCMD}" -S 127.0.0.1,1433 -U sa -P "${SQL_SA_PW}" -C -d hydrogen_control -b -Q "
+"${SQLCMD}" -I -S 127.0.0.1,1433 -U sa -P "${SQL_SA_PW}" -C -d hydrogen_control -b -Q "
+SET QUOTED_IDENTIFIER ON;
 IF NOT EXISTS (SELECT 1 FROM dbo.district_hostnames WHERE hostname = N'${APP_HOST}')
 BEGIN
   INSERT INTO dbo.district_hostnames (hostname, district_id)
@@ -450,7 +473,8 @@ BEGIN
 END
 "
 
-"${SQLCMD}" -S 127.0.0.1,1433 -U sa -P "${SQL_SA_PW}" -C -d district_a -b -Q "
+"${SQLCMD}" -I -S 127.0.0.1,1433 -U sa -P "${SQL_SA_PW}" -C -d district_a -b -Q "
+SET QUOTED_IDENTIFIER ON;
 DECLARE @uid BIGINT;
 SELECT @uid = id FROM dbo.users WHERE email = N'${ADMIN_EMAIL}';
 IF @uid IS NULL
