@@ -1,0 +1,178 @@
+@import java.util.List
+@import org.hydrogen.domain.district.DistrictSettingsModels.AccentPreset
+@import org.hydrogen.domain.district.DistrictSettingsModels.DistrictProfile
+@import org.hydrogen.domain.district.DistrictSettingsModels.SettingsOverviewMetrics
+@import org.hydrogen.domain.enrollment.Problem
+@import org.hydrogen.web.district.DistrictSettingsController
+@param String districtName
+@param boolean privacyBlurred
+@param String currentPath
+@param String extraCss
+@param SettingsOverviewMetrics metrics
+@param DistrictProfile profile
+@param List<AccentPreset> accentPresets
+@param List<String> timeZones
+@param List<Problem> problems
+@param String notice = null
+
+@template.layout.b3c_shell(
+    pageTitle = "District Settings",
+    districtName = districtName,
+    schoolName = "District-wide",
+    privacyBlurred = privacyBlurred,
+    currentPath = currentPath,
+    activeModule = "District Settings",
+    heading = "District Settings",
+    extraCss = extraCss,
+    stepper = @``,
+    pivots = @`@template.district.settings_pivots(activeTab = "profile")`,
+    headerActions = @`
+        <a class="app-button app-button--standard" href="/ui/appearance">@template.layout.icon(name = "tune")Appearance &amp; Skins</a>
+        <a class="app-button app-button--standard" href="/district/roles">@template.layout.icon(name = "admin_panel_settings")Roles &amp; Permissions</a>
+    `,
+    main = @`
+    <div class="ds-stack">
+        @if (notice != null && !notice.isBlank())
+            <div class="ds-banner ds-banner--ok" role="status">
+                @template.layout.icon(name = "check")
+                <span>${notice}</span>
+            </div>
+        @endif
+
+        @if (problems != null && !problems.isEmpty())
+            <div class="ds-banner ds-banner--error" role="alert">
+                @template.layout.icon(name = "warning")
+                <div>
+                    <div>Could not save district settings:</div>
+                    <ul class="ds-errors-list">
+                        @for (var problem : problems)
+                            <li>${problem.message()}</li>
+                        @endfor
+                    </ul>
+                </div>
+            </div>
+        @endif
+
+        <dl class="b3c-figures">
+            <div>
+                <dt>Active schools</dt>
+                <dd>${metrics.activeSchools()}</dd>
+            </div>
+            <div>
+                <dt>Active students</dt>
+                <dd>${metrics.activeStudents()}</dd>
+            </div>
+            <div>
+                <dt>Modules enabled</dt>
+                <dd>${metrics.enabledModules()} / ${metrics.totalModules()}</dd>
+            </div>
+            <div>
+                <dt>School accent</dt>
+                <dd>${metrics.accentLabel()}</dd>
+            </div>
+        </dl>
+
+        <section class="b3c-box">
+            <div class="b3c-box__head">
+                <h2 class="b3c-box__title">District Profile &amp; Branding</h2>
+                <span class="b3c-box__meta">Slug: <span class="ds-code">${profile.slug()}</span> · Year: ${metrics.currentSchoolYearName()}</span>
+            </div>
+            <div class="b3c-box__body">
+                <form method="post" action="/district/settings/profile" class="ds-stack">
+                    @template.layout.csrf()
+
+                    <div class="ds-form-grid">
+                        <label class="ds-field">
+                            <span class="ds-field__label">District display name</span>
+                            <input class="ds-input" type="text" name="name" value="${profile.name()}" maxlength="200" required>
+                            <span class="ds-field__hint">Shown on the sign-in screen, Family &amp; Student Portal, and printed notices/PDFs.</span>
+                        </label>
+
+                        <label class="ds-field">
+                            <span class="ds-field__label">Short header name (optional)</span>
+                            <input class="ds-input" type="text" name="shortName" value="${profile.shortName() != null ? profile.shortName() : ""}" maxlength="40" placeholder="Leave blank to use full display name">
+                            <span class="ds-field__hint">Compact label for the top navigation bar when the full legal name is long.</span>
+                        </label>
+
+                        <label class="ds-field">
+                            <span class="ds-field__label">State district code (CEPI / EEM)</span>
+                            <input class="ds-input" type="text" name="stateDistrictCode" value="${profile.stateDistrictCode() != null ? profile.stateDistrictCode() : ""}" maxlength="20" placeholder="e.g. 82010">
+                            <span class="ds-field__hint">Official 5-digit state entity code used on state reporting exports.</span>
+                        </label>
+
+                        <label class="ds-field">
+                            <span class="ds-field__label">District time zone</span>
+                            <select class="ds-select" name="timeZone">
+                                !{boolean matchedTz = false;}
+                                @for (var tz : timeZones)
+                                    !{boolean sel = tz.equals(profile.timeZone()); if (sel) matchedTz = true;}
+                                    <option value="${tz}" selected="${sel}">${tz}</option>
+                                @endfor
+                                @if (!matchedTz && profile.timeZone() != null && !profile.timeZone().isBlank())
+                                    <option value="${profile.timeZone()}" selected="true">${profile.timeZone()}</option>
+                                @endif
+                            </select>
+                            <span class="ds-field__hint">Controls daily attendance cutoffs, dismissal deadlines, and audit timestamps.</span>
+                        </label>
+                    </div>
+
+                    <fieldset class="ds-swatch-fieldset">
+                        <legend class="ds-swatch-legend">School accent color</legend>
+                        <p class="ds-field__hint">Updates the navigation bar, sign-in hero, and portal accents immediately. Teal is reserved exclusively for Tier-3 confidential compartments.</p>
+                        <div class="ds-swatch-grid">
+                            @for (var preset : accentPresets)
+                                !{boolean isSelected = preset.key().equals(profile.accentColor());}
+                                <label class="ds-swatch-option">
+                                    <input class="ds-swatch-radio" type="radio" name="accentColor" value="${preset.key()}" checked="${isSelected}">
+                                    <span class="ds-swatch-chip ${preset.swatchClass()}" aria-hidden="true"></span>
+                                    <span>${preset.label()}</span>
+                                    @if (isSelected)
+                                        <span class="ds-swatch-check" aria-hidden="true">@template.layout.icon(name = "check")</span>
+                                    @endif
+                                </label>
+                            @endfor
+                        </div>
+                    </fieldset>
+
+                    <div class="ds-form-grid--3">
+                        <label class="ds-field ds-form-grid--full">
+                            <span class="ds-field__label">Central administration street address</span>
+                            <input class="ds-input" type="text" name="streetLine1" value="${profile.streetLine1() != null ? profile.streetLine1() : ""}" maxlength="200" placeholder="e.g. 100 District Plaza">
+                        </label>
+
+                        <label class="ds-field">
+                            <span class="ds-field__label">City</span>
+                            <input class="ds-input" type="text" name="city" value="${profile.city() != null ? profile.city() : ""}" maxlength="100">
+                        </label>
+
+                        <label class="ds-field">
+                            <span class="ds-field__label">State</span>
+                            <input class="ds-input" type="text" name="stateCode" value="${profile.stateCode() != null ? profile.stateCode() : ""}" maxlength="2" placeholder="MI">
+                        </label>
+
+                        <label class="ds-field">
+                            <span class="ds-field__label">ZIP / Postal code</span>
+                            <input class="ds-input" type="text" name="postalCode" value="${profile.postalCode() != null ? profile.postalCode() : ""}" maxlength="20">
+                        </label>
+
+                        <label class="ds-field">
+                            <span class="ds-field__label">Main phone</span>
+                            <input class="ds-input" type="text" name="phone" value="${profile.phone() != null ? profile.phone() : ""}" maxlength="30" placeholder="(734) 555-0100">
+                        </label>
+
+                        <label class="ds-field ds-form-grid--full">
+                            <span class="ds-field__label">District website</span>
+                            <input class="ds-input" type="url" name="websiteUrl" value="${profile.websiteUrl() != null ? profile.websiteUrl() : ""}" maxlength="300" placeholder="https://www.example.k12.mi.us">
+                        </label>
+                    </div>
+
+                    <div class="ds-actions">
+                        <button type="submit" class="app-button app-button--main">@template.layout.icon(name = "save")Save profile &amp; branding</button>
+                        <span class="ds-field__hint">Last updated: ${DistrictSettingsController.formatTimestamp(profile.updatedAt())}</span>
+                    </div>
+                </form>
+            </div>
+        </section>
+    </div>
+    `
+)

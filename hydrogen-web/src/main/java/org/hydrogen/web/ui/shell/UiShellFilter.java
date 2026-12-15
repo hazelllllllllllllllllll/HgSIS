@@ -76,6 +76,9 @@ public class UiShellFilter extends OncePerRequestFilter {
         UiShellRepository.DistrictUiSettings settings = ds != null
                 ? repository.loadDistrictSettings(ds)
                 : UiShellRepository.DistrictUiSettings.DEFAULT;
+        UiShellRepository.DistrictBranding branding = ds != null
+                ? repository.loadDistrictBranding(ds)
+                : UiShellRepository.DistrictBranding.DEFAULT;
 
         UiShell districtDefault = registry.resolveOrDefault(settings.shellId());
         UiShell activeShell = districtDefault;
@@ -90,6 +93,7 @@ public class UiShellFilter extends OncePerRequestFilter {
                 activeShell,
                 districtDefault,
                 settings.allowUserOverride(),
+                branding,
                 registry.all(),
                 navigation,
                 repository,

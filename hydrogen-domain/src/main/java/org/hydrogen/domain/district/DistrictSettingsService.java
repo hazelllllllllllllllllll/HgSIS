@@ -1,0 +1,716 @@
+package org.hydrogen.domain.district;
+
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Statement;
+import java.sql.Timestamp;
+import java.sql.Types;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.zone.ZoneRulesException;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.Objects;
+import java.util.regex.Pattern;
+import javax.sql.DataSource;
+import org.hydrogen.db.audit.ActorContextConnection;
+import org.hydrogen.domain.district.DistrictSettingsModels.CampusSummary;
+import org.hydrogen.domain.district.DistrictSettingsModels.DistrictProfile;
+import org.hydrogen.domain.district.DistrictSettingsModels.ModuleCatalogEntry;
+import org.hydrogen.domain.district.DistrictSettingsModels.ModuleSwitchRow;
+import org.hydrogen.domain.district.DistrictSettingsModels.SaveCampusCommand;
+import org.hydrogen.domain.district.DistrictSettingsModels.SaveSchoolCommand;
+import org.hydrogen.domain.district.DistrictSettingsModels.SchoolSummary;
+import org.hydrogen.domain.district.DistrictSettingsModels.SettingsOverviewMetrics;
+import org.hydrogen.domain.district.DistrictSettingsModels.UpdateDistrictProfileCommand;
+import org.hydrogen.domain.enrollment.Problem;
+import org.hydrogen.domain.enrollment.ServiceResult;
+import org.springframework.jdbc.core.simple.JdbcClient;
+
+/**
+ * Domain service for District Profile &amp; Branding, Schools &amp; Campuses, and Module Switches ({@code V043}).
+ *
+ * <p>All reads and writes require the {@code district.settings} permission (default {@code district_admin}), and every
+ * mutation flows through {@link ActorContextConnection} so SQL Server's set-based {@code dbo.record_changes} triggers
+ * record {@code sis_actor_user_id}.
+ */
+public class DistrictSettingsService {
+
+    private static final Pattern STATE_CODE_PATTERN = Pattern.compile("^[A-Z]{2}$");
+    private static final Pattern ENTITY_CODE_PATTERN = Pattern.compile("^[A-Za-z0-9_-]{1,20}$");
+
+    /** Returns {@code true} when {@code actorUserId} holds active {@code district.settings} permission. */
+    public boolean hasSettingsAccess(DataSource ds, long actorUserId) {
+        Objects.requireNonNull(ds, "ds");
+        if (actorUserId <= 0) {
+            return false;
+        }
+        Long count = JdbcClient.create(ds).sql("""
+                        SELECT COUNT(*)
+                        FROM dbo.user_role_assignments ura
+                        JOIN dbo.role_permissions rp ON rp.role_id = ura.role_id
+                        JOIN dbo.users u ON u.id = ura.user_id
+                        WHERE ura.user_id = ?
+                          AND ura.active = 1
+                          AND u.status = N'active'
+                          AND rp.permission_key = ?
+                        """)
+                .params(actorUserId, DistrictSettingsModels.PERM_DISTRICT_SETTINGS)
+                .query(Long.class)
+                .single();
+        return count != null && count > 0;
+    }
+
+    public void requireSettingsAccess(DataSource ds, long actorUserId) {
+        if (!hasSettingsAccess(ds, actorUserId)) {
+            throw new SecurityException("Missing required permission: " + DistrictSettingsModels.PERM_DISTRICT_SETTINGS);
+        }
+    }
+
+    // ---- Profile & Branding -----------------------------------------------------------------------------
+
+    public DistrictProfile loadProfile(DataSource ds, long actorUserId) {
+        requireSettingsAccess(ds, actorUserId);
+        return queryDistrictProfile(JdbcClient.create(ds));
+    }
+
+    public SettingsOverviewMetrics loadOverviewMetrics(DataSource ds, long actorUserId) {
+        requireSettingsAccess(ds, actorUserId);
+        JdbcClient db = JdbcClient.create(ds);
+        DistrictProfile profile = queryDistrictProfile(db);
+
+        int activeSchools = intOrZero(db.sql("SELECT COUNT(*) FROM dbo.schools WHERE active = 1").query(Integer.class).single());
+        int archivedSchools = intOrZero(db.sql("SELECT COUNT(*) FROM dbo.schools WHERE active = 0").query(Integer.class).single());
+        int activeCampuses = intOrZero(db.sql("SELECT COUNT(*) FROM dbo.campuses").query(Integer.class).single());
+        int activeStudents = intOrZero(db.sql("SELECT COUNT(*) FROM dbo.students WHERE status = N'active'").query(Integer.class).single());
+        int enabledModules = intOrZero(db.sql("SELECT COUNT(*) FROM dbo.district_modules WHERE enabled = 1").query(Integer.class).single());
+        int totalModules = intOrZero(db.sql("SELECT COUNT(*) FROM dbo.district_modules").query(Integer.class).single());
+        String currentYear = db.sql("SELECT TOP (1) name FROM dbo.school_years WHERE is_current = 1 ORDER BY id DESC")
+                .query(String.class).optional().orElse("Not set");
+
+        return new SettingsOverviewMetrics(
+                activeSchools,
+                archivedSchools,
+                activeCampuses,
+                activeStudents,
+                enabledModules,
+                totalModules,
+                currentYear,
+                profile.accentLabel());
+    }
+
+    public ServiceResult<DistrictProfile> updateProfile(
+            DataSource ds, long actorUserId, UpdateDistrictProfileCommand cmd) {
+        requireSettingsAccess(ds, actorUserId);
+        Objects.requireNonNull(cmd, "cmd");
+
+        List<Problem> problems = new ArrayList<>();
+        String name = trimToNull(cmd.name());
+        String shortName = trimToNull(cmd.shortName());
+        String stateDistrictCode = trimToNull(cmd.stateDistrictCode());
+        String accentRaw = trimToNull(cmd.accentColor());
+        String timeZone = trimToNull(cmd.timeZone());
+        String streetLine1 = trimToNull(cmd.streetLine1());
+        String city = trimToNull(cmd.city());
+        String stateCode = trimToNull(cmd.stateCode());
+        String postalCode = trimToNull(cmd.postalCode());
+        String phone = trimToNull(cmd.phone());
+        String websiteUrl = trimToNull(cmd.websiteUrl());
+
+        if (name == null) {
+            problems.add(Problem.of("name", "Enter the district display name."));
+        } else if (name.length() > 200) {
+            problems.add(Problem.of("name", "District display name must be 200 characters or fewer."));
+        }
+        if (shortName != null && shortName.length() > 40) {
+            problems.add(Problem.of("shortName", "Short header name must be 40 characters or fewer."));
+        }
+        if (stateDistrictCode != null && !ENTITY_CODE_PATTERN.matcher(stateDistrictCode).matches()) {
+            problems.add(Problem.of("stateDistrictCode",
+                    "State district code may use letters, digits, hyphens, or underscores (up to 20 characters)."));
+        }
+
+        String accent = accentRaw == null ? "blue" : accentRaw.toLowerCase(Locale.ROOT);
+        if ("teal".equals(accent)) {
+            problems.add(Problem.of("accentColor",
+                    "Teal is reserved exclusively for Tier-3 confidential records. Choose another school accent color."));
+        } else if (!DistrictSettingsModels.VALID_ACCENT_KEYS.contains(accent)) {
+            problems.add(Problem.of("accentColor", "Choose one of the supported school accent colors."));
+        }
+
+        if (timeZone == null) {
+            timeZone = "America/Detroit";
+        } else if (timeZone.length() > 64) {
+            problems.add(Problem.of("timeZone", "Time zone identifier is too long."));
+        } else {
+            try {
+                ZoneId.of(timeZone);
+            } catch (ZoneRulesException e) {
+                problems.add(Problem.of("timeZone", "Enter a valid IANA time zone such as America/Detroit."));
+            }
+        }
+
+        if (streetLine1 != null && streetLine1.length() > 200) {
+            problems.add(Problem.of("streetLine1", "Street address must be 200 characters or fewer."));
+        }
+        if (city != null && city.length() > 100) {
+            problems.add(Problem.of("city", "City must be 100 characters or fewer."));
+        }
+        if (stateCode != null) {
+            stateCode = stateCode.toUpperCase(Locale.ROOT);
+            if (!STATE_CODE_PATTERN.matcher(stateCode).matches()) {
+                problems.add(Problem.of("stateCode", "State code must be a two-letter USPS abbreviation (for example MI)."));
+            }
+        }
+        if (postalCode != null && postalCode.length() > 20) {
+            problems.add(Problem.of("postalCode", "Postal code must be 20 characters or fewer."));
+        }
+        if (phone != null && phone.length() > 30) {
+            problems.add(Problem.of("phone", "Phone number must be 30 characters or fewer."));
+        }
+        if (websiteUrl != null) {
+            if (websiteUrl.length() > 300) {
+                problems.add(Problem.of("websiteUrl", "Website URL must be 300 characters or fewer."));
+            } else {
+                String lower = websiteUrl.toLowerCase(Locale.ROOT);
+                if (!lower.startsWith("https://") && !lower.startsWith("http://")) {
+                    problems.add(Problem.of("websiteUrl", "Website URL must start with https:// or http://."));
+                }
+            }
+        }
+
+        if (!problems.isEmpty()) {
+            return ServiceResult.failed(problems);
+        }
+
+        final String fName = name;
+        final String fShort = shortName;
+        final String fStateDistCode = stateDistrictCode;
+        final String fAccent = accent;
+        final String fTz = timeZone;
+        final String fStreet = streetLine1;
+        final String fCity = city;
+        final String fState = stateCode;
+        final String fZip = postalCode;
+        final String fPhone = phone;
+        final String fWeb = websiteUrl;
+
+        try {
+            new ActorContextConnection(ds).runAs(actorUserId, conn -> {
+                long districtId = requireDistrictId(conn);
+                try (PreparedStatement ps = conn.prepareStatement("""
+                        UPDATE dbo.districts
+                           SET name = ?,
+                               short_name = ?,
+                               state_district_code = ?,
+                               accent_color = ?,
+                               time_zone = ?,
+                               street_line_1 = ?,
+                               city = ?,
+                               state_code = ?,
+                               postal_code = ?,
+                               phone = ?,
+                               website_url = ?,
+                               updated_at = SYSUTCDATETIME()
+                         WHERE id = ?
+                        """)) {
+                    ps.setString(1, fName);
+                    setNullableString(ps, 2, fShort);
+                    setNullableString(ps, 3, fStateDistCode);
+                    ps.setString(4, fAccent);
+                    ps.setString(5, fTz);
+                    setNullableString(ps, 6, fStreet);
+                    setNullableString(ps, 7, fCity);
+                    setNullableString(ps, 8, fState);
+                    setNullableString(ps, 9, fZip);
+                    setNullableString(ps, 10, fPhone);
+                    setNullableString(ps, 11, fWeb);
+                    ps.setLong(12, districtId);
+                    ps.executeUpdate();
+                }
+            });
+            return ServiceResult.ok(queryDistrictProfile(JdbcClient.create(ds)));
+        } catch (SQLException e) {
+            throw new IllegalStateException("Failed to update district profile", e);
+        }
+    }
+
+    // ---- Schools & Buildings ----------------------------------------------------------------------------
+
+    public List<SchoolSummary> listSchools(DataSource ds, long actorUserId) {
+        requireSettingsAccess(ds, actorUserId);
+        return JdbcClient.create(ds).sql("""
+                        SELECT s.id,
+                               s.name,
+                               s.entity_type,
+                               s.state_school_code,
+                               s.campus_id,
+                               c.name AS campus_name,
+                               s.active,
+                               (SELECT COUNT(*)
+                                FROM dbo.enrollments e
+                                JOIN dbo.students st ON st.id = e.student_id
+                                WHERE e.school_id = s.id AND e.end_date IS NULL AND st.status = N'active') AS active_students,
+                               (SELECT COUNT(DISTINCT ura.user_id)
+                                FROM dbo.user_role_assignments ura
+                                WHERE ura.school_id = s.id AND ura.active = 1) AS assigned_staff
+                        FROM dbo.schools s
+                        LEFT JOIN dbo.campuses c ON c.id = s.campus_id
+                        ORDER BY s.active DESC, s.name ASC, s.id ASC
+                        """)
+                .query((rs, rowNum) -> {
+                    long campusRaw = rs.getLong("campus_id");
+                    Long campusId = rs.wasNull() ? null : campusRaw;
+                    return new SchoolSummary(
+                            rs.getLong("id"),
+                            rs.getString("name"),
+                            rs.getString("entity_type"),
+                            rs.getString("state_school_code"),
+                            campusId,
+                            rs.getString("campus_name"),
+                            rs.getBoolean("active"),
+                            rs.getInt("active_students"),
+                            rs.getInt("assigned_staff"));
+                })
+                .list();
+    }
+
+    public ServiceResult<Long> createSchool(DataSource ds, long actorUserId, SaveSchoolCommand cmd) {
+        requireSettingsAccess(ds, actorUserId);
+        Objects.requireNonNull(cmd, "cmd");
+        List<Problem> problems = validateSchoolCommand(ds, null, cmd);
+        if (!problems.isEmpty()) {
+            return ServiceResult.failed(problems);
+        }
+
+        String name = cmd.name().trim();
+        String entityType = normalizeEntityType(cmd.entityType());
+        String stateCode = trimToNull(cmd.stateSchoolCode());
+        Long campusId = cmd.campusId();
+
+        try {
+            long id = new ActorContextConnection(ds).callAs(actorUserId, conn -> {
+                long districtId = requireDistrictId(conn);
+                try (PreparedStatement ps = conn.prepareStatement("""
+                        INSERT INTO dbo.schools (district_id, name, entity_type, state_school_code, campus_id, active)
+                        VALUES (?, ?, ?, ?, ?, 1)
+                        """, Statement.RETURN_GENERATED_KEYS)) {
+                    ps.setLong(1, districtId);
+                    ps.setString(2, name);
+                    ps.setString(3, entityType);
+                    setNullableString(ps, 4, stateCode);
+                    setNullableLong(ps, 5, campusId);
+                    ps.executeUpdate();
+                    try (ResultSet keys = ps.getGeneratedKeys()) {
+                        if (keys.next()) {
+                            return keys.getLong(1);
+                        }
+                    }
+                }
+                throw new IllegalStateException("School insert did not return a generated key");
+            });
+            return ServiceResult.ok(id);
+        } catch (SQLException e) {
+            throw new IllegalStateException("Failed to create school", e);
+        }
+    }
+
+    public ServiceResult<Void> updateSchool(DataSource ds, long actorUserId, long schoolId, SaveSchoolCommand cmd) {
+        requireSettingsAccess(ds, actorUserId);
+        Objects.requireNonNull(cmd, "cmd");
+        if (!schoolExists(ds, schoolId)) {
+            return ServiceResult.failed("school", "School not found.");
+        }
+        List<Problem> problems = validateSchoolCommand(ds, schoolId, cmd);
+        if (!problems.isEmpty()) {
+            return ServiceResult.failed(problems);
+        }
+
+        String name = cmd.name().trim();
+        String entityType = normalizeEntityType(cmd.entityType());
+        String stateCode = trimToNull(cmd.stateSchoolCode());
+        Long campusId = cmd.campusId();
+
+        try {
+            new ActorContextConnection(ds).runAs(actorUserId, conn -> {
+                try (PreparedStatement ps = conn.prepareStatement("""
+                        UPDATE dbo.schools
+                           SET name = ?,
+                               entity_type = ?,
+                               state_school_code = ?,
+                               campus_id = ?,
+                               updated_at = SYSUTCDATETIME()
+                         WHERE id = ?
+                        """)) {
+                    ps.setString(1, name);
+                    ps.setString(2, entityType);
+                    setNullableString(ps, 3, stateCode);
+                    setNullableLong(ps, 4, campusId);
+                    ps.setLong(5, schoolId);
+                    ps.executeUpdate();
+                }
+            });
+            return ServiceResult.ok(null);
+        } catch (SQLException e) {
+            throw new IllegalStateException("Failed to update school", e);
+        }
+    }
+
+    public ServiceResult<Void> setSchoolActive(DataSource ds, long actorUserId, long schoolId, boolean active) {
+        requireSettingsAccess(ds, actorUserId);
+        JdbcClient db = JdbcClient.create(ds);
+        Boolean current = db.sql("SELECT active FROM dbo.schools WHERE id = ?")
+                .param(schoolId).query(Boolean.class).optional().orElse(null);
+        if (current == null) {
+            return ServiceResult.failed("school", "School not found.");
+        }
+        if (!active && Boolean.TRUE.equals(current)) {
+            int activeCount = intOrZero(db.sql("SELECT COUNT(*) FROM dbo.schools WHERE active = 1")
+                    .query(Integer.class).single());
+            if (activeCount <= 1) {
+                return ServiceResult.failed("school",
+                        "Cannot archive the only active school in the district. Add or reactivate another school first.");
+            }
+        }
+        try {
+            new ActorContextConnection(ds).runAs(actorUserId, conn -> {
+                try (PreparedStatement ps = conn.prepareStatement("""
+                        UPDATE dbo.schools
+                           SET active = ?,
+                               updated_at = SYSUTCDATETIME()
+                         WHERE id = ?
+                        """)) {
+                    ps.setBoolean(1, active);
+                    ps.setLong(2, schoolId);
+                    ps.executeUpdate();
+                }
+            });
+            return ServiceResult.ok(null);
+        } catch (SQLException e) {
+            throw new IllegalStateException("Failed to update school status", e);
+        }
+    }
+
+    // ---- Campuses ---------------------------------------------------------------------------------------
+
+    public List<CampusSummary> listCampuses(DataSource ds, long actorUserId) {
+        requireSettingsAccess(ds, actorUserId);
+        return JdbcClient.create(ds).sql("""
+                        SELECT c.id,
+                               c.name,
+                               c.passing_minutes,
+                               c.tsdl_reporting_mode,
+                               (SELECT COUNT(*) FROM dbo.schools s WHERE s.campus_id = c.id) AS school_count
+                        FROM dbo.campuses c
+                        ORDER BY c.name ASC, c.id ASC
+                        """)
+                .query((rs, rowNum) -> {
+                    int passingRaw = rs.getInt("passing_minutes");
+                    Integer passing = rs.wasNull() ? null : passingRaw;
+                    return new CampusSummary(
+                            rs.getLong("id"),
+                            rs.getString("name"),
+                            passing,
+                            rs.getString("tsdl_reporting_mode"),
+                            rs.getInt("school_count"));
+                })
+                .list();
+    }
+
+    public ServiceResult<Long> createCampus(DataSource ds, long actorUserId, SaveCampusCommand cmd) {
+        requireSettingsAccess(ds, actorUserId);
+        Objects.requireNonNull(cmd, "cmd");
+        List<Problem> problems = validateCampusCommand(cmd);
+        if (!problems.isEmpty()) {
+            return ServiceResult.failed(problems);
+        }
+
+        String name = cmd.name().trim();
+        Integer passing = cmd.passingMinutes();
+        String tsdl = trimToNull(cmd.tsdlReportingMode());
+
+        try {
+            long id = new ActorContextConnection(ds).callAs(actorUserId, conn -> {
+                long districtId = requireDistrictId(conn);
+                try (PreparedStatement ps = conn.prepareStatement("""
+                        INSERT INTO dbo.campuses (district_id, name, passing_minutes, tsdl_reporting_mode)
+                        VALUES (?, ?, ?, ?)
+                        """, Statement.RETURN_GENERATED_KEYS)) {
+                    ps.setLong(1, districtId);
+                    ps.setString(2, name);
+                    setNullableSmallInt(ps, 3, passing);
+                    setNullableString(ps, 4, tsdl);
+                    ps.executeUpdate();
+                    try (ResultSet keys = ps.getGeneratedKeys()) {
+                        if (keys.next()) {
+                            return keys.getLong(1);
+                        }
+                    }
+                }
+                throw new IllegalStateException("Campus insert did not return a generated key");
+            });
+            return ServiceResult.ok(id);
+        } catch (SQLException e) {
+            throw new IllegalStateException("Failed to create campus", e);
+        }
+    }
+
+    public ServiceResult<Void> updateCampus(DataSource ds, long actorUserId, long campusId, SaveCampusCommand cmd) {
+        requireSettingsAccess(ds, actorUserId);
+        Objects.requireNonNull(cmd, "cmd");
+        if (!campusExists(ds, campusId)) {
+            return ServiceResult.failed("campus", "Campus not found.");
+        }
+        List<Problem> problems = validateCampusCommand(cmd);
+        if (!problems.isEmpty()) {
+            return ServiceResult.failed(problems);
+        }
+
+        String name = cmd.name().trim();
+        Integer passing = cmd.passingMinutes();
+        String tsdl = trimToNull(cmd.tsdlReportingMode());
+
+        try {
+            new ActorContextConnection(ds).runAs(actorUserId, conn -> {
+                try (PreparedStatement ps = conn.prepareStatement("""
+                        UPDATE dbo.campuses
+                           SET name = ?,
+                               passing_minutes = ?,
+                               tsdl_reporting_mode = ?,
+                               updated_at = SYSUTCDATETIME()
+                         WHERE id = ?
+                        """)) {
+                    ps.setString(1, name);
+                    setNullableSmallInt(ps, 2, passing);
+                    setNullableString(ps, 3, tsdl);
+                    ps.setLong(4, campusId);
+                    ps.executeUpdate();
+                }
+            });
+            return ServiceResult.ok(null);
+        } catch (SQLException e) {
+            throw new IllegalStateException("Failed to update campus", e);
+        }
+    }
+
+    // ---- Module Switches --------------------------------------------------------------------------------
+
+    public List<ModuleSwitchRow> listModules(DataSource ds, long actorUserId) {
+        requireSettingsAccess(ds, actorUserId);
+        return JdbcClient.create(ds).sql("""
+                        SELECT m.module_key,
+                               m.enabled,
+                               m.updated_at,
+                               u.display_name AS updated_by_name
+                        FROM dbo.district_modules m
+                        LEFT JOIN dbo.users u ON u.id = m.updated_by_user_id
+                        ORDER BY m.module_key ASC
+                        """)
+                .query((rs, rowNum) -> {
+                    String key = rs.getString("module_key");
+                    ModuleCatalogEntry meta = DistrictSettingsModels.describeModule(key);
+                    Timestamp ts = rs.getTimestamp("updated_at");
+                    return new ModuleSwitchRow(
+                            key,
+                            meta.label(),
+                            meta.category(),
+                            meta.description(),
+                            rs.getBoolean("enabled"),
+                            rs.getString("updated_by_name"),
+                            ts == null ? null : ts.toInstant());
+                })
+                .list();
+    }
+
+    public ServiceResult<Boolean> setModuleEnabled(
+            DataSource ds, long actorUserId, String moduleKey, boolean enabled) {
+        requireSettingsAccess(ds, actorUserId);
+        String key = trimToNull(moduleKey);
+        if (key == null) {
+            return ServiceResult.failed("moduleKey", "Module key is required.");
+        }
+        String normalized = key.toLowerCase(Locale.ROOT);
+        Long exists = JdbcClient.create(ds)
+                .sql("SELECT COUNT(*) FROM dbo.district_modules WHERE module_key = ?")
+                .param(normalized)
+                .query(Long.class)
+                .single();
+        if (exists == null || exists == 0) {
+            return ServiceResult.failed("moduleKey", "Unknown module: " + normalized);
+        }
+        try {
+            new ActorContextConnection(ds).runAs(actorUserId, conn -> {
+                try (PreparedStatement ps = conn.prepareStatement("""
+                        UPDATE dbo.district_modules
+                           SET enabled = ?,
+                               updated_by_user_id = ?,
+                               updated_at = SYSUTCDATETIME()
+                         WHERE module_key = ?
+                        """)) {
+                    ps.setBoolean(1, enabled);
+                    ps.setLong(2, actorUserId);
+                    ps.setString(3, normalized);
+                    ps.executeUpdate();
+                }
+            });
+            return ServiceResult.ok(enabled);
+        } catch (SQLException e) {
+            throw new IllegalStateException("Failed to update district module switch", e);
+        }
+    }
+
+    // ---- Internal Helpers -------------------------------------------------------------------------------
+
+    private DistrictProfile queryDistrictProfile(JdbcClient db) {
+        return db.sql("""
+                        SELECT TOP (1)
+                               id, slug, name, short_name, state_district_code, accent_color,
+                               time_zone, street_line_1, city, state_code, postal_code,
+                               phone, website_url, updated_at
+                        FROM dbo.districts
+                        ORDER BY id ASC
+                        """)
+                .query((rs, rowNum) -> {
+                    Timestamp ts = rs.getTimestamp("updated_at");
+                    String stateCode = rs.getString("state_code");
+                    return new DistrictProfile(
+                            rs.getLong("id"),
+                            rs.getString("slug"),
+                            rs.getString("name"),
+                            rs.getString("short_name"),
+                            rs.getString("state_district_code"),
+                            DistrictSettingsModels.normalizeAccentColor(rs.getString("accent_color")),
+                            rs.getString("time_zone"),
+                            rs.getString("street_line_1"),
+                            rs.getString("city"),
+                            stateCode == null ? null : stateCode.trim(),
+                            rs.getString("postal_code"),
+                            rs.getString("phone"),
+                            rs.getString("website_url"),
+                            ts == null ? null : ts.toInstant());
+                })
+                .optional()
+                .orElseThrow(() -> new IllegalStateException("District row missing from dbo.districts"));
+    }
+
+    private List<Problem> validateSchoolCommand(DataSource ds, Long editingSchoolId, SaveSchoolCommand cmd) {
+        List<Problem> problems = new ArrayList<>();
+        String name = trimToNull(cmd.name());
+        String entityType = normalizeEntityType(cmd.entityType());
+        String stateCode = trimToNull(cmd.stateSchoolCode());
+
+        if (name == null) {
+            problems.add(Problem.of("name", "Enter the school or building name."));
+        } else if (name.length() > 200) {
+            problems.add(Problem.of("name", "School name must be 200 characters or fewer."));
+        }
+        if (!DistrictSettingsModels.VALID_ENTITY_TYPES.contains(entityType)) {
+            problems.add(Problem.of("entityType", "Choose a valid building entity type."));
+        }
+        if (stateCode != null) {
+            if (!ENTITY_CODE_PATTERN.matcher(stateCode).matches()) {
+                problems.add(Problem.of("stateSchoolCode",
+                        "State building code may use letters, digits, hyphens, or underscores (up to 20 characters)."));
+            } else {
+                Long dup = editingSchoolId == null
+                        ? JdbcClient.create(ds)
+                                .sql("SELECT COUNT(*) FROM dbo.schools WHERE state_school_code = ?")
+                                .param(stateCode).query(Long.class).single()
+                        : JdbcClient.create(ds)
+                                .sql("SELECT COUNT(*) FROM dbo.schools WHERE state_school_code = ? AND id <> ?")
+                                .params(stateCode, editingSchoolId).query(Long.class).single();
+                if (dup != null && dup > 0) {
+                    problems.add(Problem.of("stateSchoolCode",
+                            "Another building already uses state code " + stateCode + "."));
+                }
+            }
+        }
+        if (cmd.campusId() != null && !campusExists(ds, cmd.campusId())) {
+            problems.add(Problem.of("campusId", "Selected campus does not exist."));
+        }
+        return problems;
+    }
+
+    private List<Problem> validateCampusCommand(SaveCampusCommand cmd) {
+        List<Problem> problems = new ArrayList<>();
+        String name = trimToNull(cmd.name());
+        if (name == null) {
+            problems.add(Problem.of("name", "Enter the campus name."));
+        } else if (name.length() > 200) {
+            problems.add(Problem.of("name", "Campus name must be 200 characters or fewer."));
+        }
+        if (cmd.passingMinutes() != null && (cmd.passingMinutes() < 0 || cmd.passingMinutes() > 120)) {
+            problems.add(Problem.of("passingMinutes", "Passing time must be between 0 and 120 minutes."));
+        }
+        String tsdl = trimToNull(cmd.tsdlReportingMode());
+        if (tsdl != null && !DistrictSettingsModels.VALID_TSDL_MODES.contains(tsdl)) {
+            problems.add(Problem.of("tsdlReportingMode", "Choose a valid TSDL reporting mode."));
+        }
+        return problems;
+    }
+
+    private boolean schoolExists(DataSource ds, long schoolId) {
+        Long count = JdbcClient.create(ds).sql("SELECT COUNT(*) FROM dbo.schools WHERE id = ?")
+                .param(schoolId).query(Long.class).single();
+        return count != null && count > 0;
+    }
+
+    private boolean campusExists(DataSource ds, long campusId) {
+        Long count = JdbcClient.create(ds).sql("SELECT COUNT(*) FROM dbo.campuses WHERE id = ?")
+                .param(campusId).query(Long.class).single();
+        return count != null && count > 0;
+    }
+
+    private static long requireDistrictId(java.sql.Connection conn) throws SQLException {
+        try (PreparedStatement ps = conn.prepareStatement("SELECT TOP (1) id FROM dbo.districts ORDER BY id ASC");
+                ResultSet rs = ps.executeQuery()) {
+            if (rs.next()) {
+                return rs.getLong(1);
+            }
+            throw new IllegalStateException("District row missing from dbo.districts");
+        }
+    }
+
+    private static String normalizeEntityType(String raw) {
+        String clean = trimToNull(raw);
+        return clean == null ? "lea_school" : clean.toLowerCase(Locale.ROOT);
+    }
+
+    private static String trimToNull(String raw) {
+        if (raw == null) {
+            return null;
+        }
+        String t = raw.trim();
+        return t.isEmpty() ? null : t;
+    }
+
+    private static int intOrZero(Integer value) {
+        return value == null ? 0 : value;
+    }
+
+    private static void setNullableString(PreparedStatement ps, int index, String value) throws SQLException {
+        if (value == null) {
+            ps.setNull(index, Types.NVARCHAR);
+        } else {
+            ps.setString(index, value);
+        }
+    }
+
+    private static void setNullableLong(PreparedStatement ps, int index, Long value) throws SQLException {
+        if (value == null) {
+            ps.setNull(index, Types.BIGINT);
+        } else {
+            ps.setLong(index, value);
+        }
+    }
+
+    private static void setNullableSmallInt(PreparedStatement ps, int index, Integer value) throws SQLException {
+        if (value == null) {
+            ps.setNull(index, Types.SMALLINT);
+        } else {
+            ps.setShort(index, value.shortValue());
+        }
+    }
+}

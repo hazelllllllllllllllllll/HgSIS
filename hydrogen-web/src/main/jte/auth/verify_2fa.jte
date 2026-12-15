@@ -13,49 +13,49 @@
         <script src="/js/passkeys.js" defer nonce="${page.nonce()}"></script>
     @endif
 </head>
-<body class="school-color--blue h-auth-page">
+<body class="${org.hydrogen.web.ui.shell.UiShellContext.accentBodyClass()} h-auth-page">
 <a class="b3c-skip" href="#b3c-main">Skip to second step</a>
 <div class="h-auth-shell">
-    <aside class="h-auth-hero" aria-label="Portal access">
+    <aside class="h-auth-hero" aria-label="Two-step verification help">
         <svg class="h-auth-chevrons" viewBox="0 0 760 900" preserveAspectRatio="xMaxYMid slice" aria-hidden="true" focusable="false">
             <polygon class="h-auth-chevrons__band-primary" points="290,-40 480,-40 770,450 480,940 290,940 580,450"></polygon>
             <polygon class="h-auth-chevrons__band-secondary" points="110,-40 230,-40 520,450 230,940 110,940 400,450"></polygon>
             <polyline class="h-auth-chevrons__line-primary" points="420,-40 710,450 420,940"></polyline>
             <polyline class="h-auth-chevrons__line-secondary" points="250,-40 540,450 250,940"></polyline>
         </svg>
-        <nav class="h-auth-rail" aria-label="Portal access options">
+        <nav class="h-auth-rail" aria-label="Two-step verification guidance">
             <div class="h-auth-rail__item">
-                <a class="h-auth-rail__row" href="/sign-in#emailInput">
+                <details class="h-auth-rail__details">
+                    <summary class="h-auth-rail__row">
+                        <span class="h-auth-rail__text">
+                            <span class="h-auth-rail__title">Authenticator apps</span>
+                            <span class="h-auth-rail__sub">Six-digit verification codes</span>
+                        </span>
+                        <span class="h-auth-arrow h-auth-arrow--disclosure" aria-hidden="true"></span>
+                    </summary>
+                    <p class="h-auth-rail__drawer">Use any standard authenticator app on your phone or password manager to scan the QR code or enter the setup key.</p>
+                </details>
+            </div>
+            <div class="h-auth-rail__item">
+                <details class="h-auth-rail__details">
+                    <summary class="h-auth-rail__row">
+                        <span class="h-auth-rail__text">
+                            <span class="h-auth-rail__title">Lost device or recovery codes</span>
+                            <span class="h-auth-rail__sub">Signing in without your phone</span>
+                        </span>
+                        <span class="h-auth-arrow h-auth-arrow--disclosure" aria-hidden="true"></span>
+                    </summary>
+                    <p class="h-auth-rail__drawer">Enter one of your single-use recovery codes in the code field, or contact your district IT helpdesk to reset your second step.</p>
+                </details>
+            </div>
+            <div class="h-auth-rail__item">
+                <a class="h-auth-rail__row" href="/sign-in">
                     <span class="h-auth-rail__text">
-                        <span class="h-auth-rail__title">Parent Portal</span>
-                        <span class="h-auth-rail__sub">Email code access</span>
+                        <span class="h-auth-rail__title">Use a different account</span>
+                        <span class="h-auth-rail__sub">Return to district sign-in</span>
                     </span>
                     <span class="h-auth-arrow h-auth-arrow--forward" aria-hidden="true"></span>
                 </a>
-            </div>
-            <div class="h-auth-rail__item">
-                <details class="h-auth-rail__details">
-                    <summary class="h-auth-rail__row">
-                        <span class="h-auth-rail__text">
-                            <span class="h-auth-rail__title">First-time guardian access</span>
-                            <span class="h-auth-rail__sub">Updating your email on file</span>
-                        </span>
-                        <span class="h-auth-arrow h-auth-arrow--disclosure" aria-hidden="true"></span>
-                    </summary>
-                    <p class="h-auth-rail__drawer">Contact your student's school front desk to add or update the guardian email address linked to Parent Portal.</p>
-                </details>
-            </div>
-            <div class="h-auth-rail__item">
-                <details class="h-auth-rail__details">
-                    <summary class="h-auth-rail__row">
-                        <span class="h-auth-rail__text">
-                            <span class="h-auth-rail__title">Account help</span>
-                            <span class="h-auth-rail__sub">SSO &amp; authenticator resets</span>
-                        </span>
-                        <span class="h-auth-arrow h-auth-arrow--disclosure" aria-hidden="true"></span>
-                    </summary>
-                    <p class="h-auth-rail__drawer">Reach your school front desk for guardian access, or your IT helpdesk for Microsoft, Google, or 2FA resets.</p>
-                </details>
             </div>
         </nav>
     </aside>
@@ -70,6 +70,9 @@
                 <div class="h-auth-loader" data-auth-loader aria-hidden="true">
                     <span></span><span></span><span></span><span></span><span></span>
                 </div>
+                @if(page.districtName() != null && !page.districtName().isBlank())
+                    <p class="h-auth-field__label">${page.districtName()}</p>
+                @endif
 
                 @if(page.recoveryMode())
                     <div class="h-auth-step-head">
@@ -101,7 +104,13 @@
                             <span>${page.error()}</span>
                         </p>
                     @endif
-                    <p class="h-auth-notice">${page.displayName()}, your district asks for a second step. Add this key to an authenticator app, then enter the six-digit code it shows.</p>
+                    <p class="h-auth-notice">${page.displayName()}, your district asks for a second step. Scan this QR code or enter the setup key in an authenticator app, then enter the six-digit code it shows.</p>
+                    !{var qrUri = page.qrCodeDataUri();}
+                    @if(qrUri != null)
+                        <p class="h-auth-enrol-link">
+                            <img src="${qrUri}" width="180" height="180" alt="QR code to scan with your authenticator app">
+                        </p>
+                    @endif
                     <code class="h-auth-secret" data-totp-secret="${page.secret()}">${page.secret()}</code>
                     <p class="h-auth-enrol-link"><a class="h-auth-link" href="${page.otpauthUri()}">Open in an authenticator app on this device</a></p>
                     <form class="h-auth-form" method="post" action="/sign-in/verify-2fa/enrol" data-auth-form>

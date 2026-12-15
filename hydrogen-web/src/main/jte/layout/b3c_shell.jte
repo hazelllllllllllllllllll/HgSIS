@@ -15,12 +15,15 @@
 @param Content recordHeader = null
 @param boolean linkModuleCrumb = true
 @param boolean focusMode = false
+@param String extraCss = null
 <!DOCTYPE html>
 <html lang="en">
 !{var shell = org.hydrogen.web.ui.shell.UiShellContext.activeShell();
   var nav = org.hydrogen.web.ui.shell.UiShellContext.navigation();
   var favorites = org.hydrogen.web.ui.shell.UiShellContext.favorites();
   var allowUserOverride = org.hydrogen.web.ui.shell.UiShellContext.allowUserOverride();
+  var accentClass = org.hydrogen.web.ui.shell.UiShellContext.accentBodyClass();
+  var effectiveDistrictName = org.hydrogen.web.ui.shell.UiShellContext.resolveDistrictName(districtName);
   var currentUser = org.hydrogen.web.security.TemplateSecurity.currentUser();
   var cspNonce = org.hydrogen.web.security.TemplateSecurity.cspNonce();}
 <head>
@@ -30,15 +33,18 @@
     <link rel="preload" href="/css/fonts/l24-icons.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="preload" href="/css/fonts/segoe-ui-symbol-icons.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="stylesheet" href="/css/b3c.css">
+    @for (var cssHref : org.hydrogen.web.ui.shell.UiShellContext.extraStylesheets(extraCss))
+        <link rel="stylesheet" href="${cssHref}">
+    @endfor
     <link rel="stylesheet" href="${shell.stylesheetPath()}">
 </head>
-<body class="frame frame--side${focusMode ? " frame--focus" : ""} school-color--blue b3c-page ${shell.bodyClass()}${privacyBlurred ? " is-privacy-blurred" : ""}" data-ui-shell="${shell.id()}">
+<body class="frame frame--side${focusMode ? " frame--focus" : ""} ${accentClass} b3c-page ${shell.bodyClass()}${privacyBlurred ? " is-privacy-blurred" : ""}" data-ui-shell="${shell.id()}">
 <a class="skip-link b3c-skip" href="#main-content">Skip to main content</a>
 <div class="b3c-shell ${shell.bodyClass()}${privacyBlurred ? " is-privacy-blurred" : ""}" data-b3c-shell data-ui-shell="${shell.id()}">
     @if ("hydrogen".equals(shell.id()))
         @template.layout.skins.hydrogen_chrome(
             pageTitle = pageTitle,
-            districtName = districtName,
+            districtName = effectiveDistrictName,
             schoolName = schoolName,
             privacyBlurred = privacyBlurred,
             currentPath = currentPath,
@@ -60,7 +66,7 @@
     @else
         @template.layout.skins.orbit_chrome(
             pageTitle = pageTitle,
-            districtName = districtName,
+            districtName = effectiveDistrictName,
             schoolName = schoolName,
             privacyBlurred = privacyBlurred,
             currentPath = currentPath,

@@ -13,7 +13,7 @@
         <script src="/js/passkeys.js" defer nonce="${page.nonce()}"></script>
     @endif
 </head>
-<body class="school-color--blue h-auth-page">
+<body class="${org.hydrogen.web.ui.shell.UiShellContext.accentBodyClass()} h-auth-page">
 <a class="b3c-skip" href="#b3c-main">Skip to sign in</a>
 <div class="h-auth-shell">
     <aside class="h-auth-hero" aria-label="Portal access">
@@ -80,6 +80,10 @@
                 <div class="h-auth-loader" data-auth-loader aria-hidden="true">
                     <span></span><span></span><span></span><span></span><span></span>
                 </div>
+                !{var effectiveSignInDistrict = org.hydrogen.web.ui.shell.UiShellContext.resolveDistrictName(page.districtName());}
+                @if(effectiveSignInDistrict != null && !effectiveSignInDistrict.isBlank())
+                    <p class="h-auth-field__label">${effectiveSignInDistrict}</p>
+                @endif
 
                 @if(page.codeStep())
                     <div class="h-auth-step-head">

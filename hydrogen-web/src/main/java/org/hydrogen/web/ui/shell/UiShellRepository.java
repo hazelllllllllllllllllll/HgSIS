@@ -47,6 +47,11 @@ public class UiShellRepository {
                 new DistrictUiSettings(UiShellRegistry.ORBIT_ID, true, null, null);
     }
 
+    /** Live district display name &amp; non-teal school accent color ({@code dbo.districts}, {@code V043}). */
+    public record DistrictBranding(String displayName, String accentColor) {
+        public static final DistrictBranding DEFAULT = new DistrictBranding(null, "blue");
+    }
+
     /** One pinned chrome shortcut for a signed-in user ({@code dbo.user_favorites}). */
     public record UserFavorite(
             long id,
@@ -86,6 +91,42 @@ public class UiShellRepository {
             }
             log.warn("Unable to read dbo.district_ui_settings; falling back to defaults: {}", e.getMessage());
             return DistrictUiSettings.DEFAULT;
+        }
+    }
+
+    public DistrictBranding loadDistrictBranding(DataSource ds) {
+        if (ds == null) {
+            return DistrictBranding.DEFAULT;
+        }
+        String sql = "SELECT TOP (1) name, short_name, accent_color FROM dbo.districts ORDER BY id ASC";
+        try (var conn = ds.getConnection();
+                var stmt = conn.prepareStatement(sql);
+                var rs = stmt.executeQuery()) {
+            if (rs.next()) {
+                String name = rs.getString("name");
+                String shortName = rs.getString("short_name");
+                String effective = (shortName != null && !shortName.isBlank()) ? shortName.trim()
+                        : (name != null && !name.isBlank() ? name.trim() : null);
+                String accent = org.hydrogen.domain.district.DistrictSettingsModels
+                        .normalizeAccentColor(rs.getString("accent_color"));
+                return new DistrictBranding(effective, accent);
+            }
+            return DistrictBranding.DEFAULT;
+        } catch (SQLException e) {
+            // Graceful fallback for pre-V043 test databases
+            try (var conn = ds.getConnection();
+                    var stmt = conn.prepareStatement("SELECT TOP (1) name FROM dbo.districts ORDER BY id ASC");
+                    var rs = stmt.executeQuery()) {
+                if (rs.next()) {
+                    String name = rs.getString("name");
+                    if (name != null && !name.isBlank()) {
+                        return new DistrictBranding(name.trim(), "blue");
+                    }
+                }
+            } catch (SQLException ignored) {
+                log.debug("dbo.districts branding lookup fell back to defaults");
+            }
+            return DistrictBranding.DEFAULT;
         }
     }
 

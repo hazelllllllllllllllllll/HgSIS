@@ -203,8 +203,7 @@ public class ShellNavigation {
                     List.of());
             NavArea supportArea = new NavArea("support", "Support", "support", List.of(stabilityMod));
             List<WorkspaceItem> liaisonWorkspaces = List.of(
-                    new WorkspaceItem("stability", "Stability Liaison", "/special-programs/stability", "lock"),
-                    new WorkspaceItem("appearance", "Appearance & Skins", "/ui/appearance", "tune"));
+                    new WorkspaceItem("stability", "Stability Liaison", "/special-programs/stability", "lock"));
             return new NavigationView(
                     List.of(supportArea),
                     List.of(stabilityMod),
@@ -224,9 +223,7 @@ public class ShellNavigation {
                 List.of(new NavLink("Smart Home", "/home")),
                 a.any("data.query", "report_cards.desk") ? List.of(new NavLink("Reports Hub", "/reports")) : List.of(),
                 List.of(),
-                List.of(
-                        new NavLink("Appearance & Skins", "/ui/appearance"),
-                        new NavLink("Account Security", "/account/security")),
+                List.of(new NavLink("Account Security", "/account/security")),
                 List.of()));
 
         if (a.any("attendance.desk", "attendance.desk_school_wide")) {
@@ -541,8 +538,23 @@ public class ShellNavigation {
                     List.copyOf(feats), List.of(), List.of(), List.of(), List.of()));
         }
 
+        if (a.any("district.settings")) {
+            List<NavLink> feats = List.of(
+                    new NavLink("Profile & Branding", "/district/settings"),
+                    new NavLink("Schools & Campuses", "/district/settings/schools"),
+                    new NavLink("Module Switches", "/district/settings/modules"));
+            List<NavLink> codes = List.of(new NavLink("Custom Fields", "/district/custom-fields"));
+            List<NavLink> settings = List.of(new NavLink("Appearance & Skins", "/ui/appearance"));
+            district.add(new NavModule(
+                    "district_settings", "District Settings", "District", "/district/settings", "settings",
+                    feats, List.of(), codes, settings, List.of()));
+        }
+
         if (a.any("roles.edit", "district.settings", "staff.manage", "security.passkeys_manage")) {
             List<NavLink> settings = new ArrayList<>();
+            if (a.any("district.settings")) {
+                settings.add(new NavLink("District Settings", "/district/settings"));
+            }
             if (a.any("roles.edit", "staff.manage")) {
                 settings.add(new NavLink("Roles & Permissions", "/district/roles"));
             }
@@ -567,14 +579,12 @@ public class ShellNavigation {
         List<WorkspaceItem> workspaces = new ArrayList<>();
         workspaces.add(new WorkspaceItem("admin", "Administrative Portal", "/home", "school"));
         if (a.isTeaching() || a.any("gradebook.cover", "sections.view_any")) {
-            workspaces.add(new WorkspaceItem("teacher", "Teacher Desk", "/home", "assignment_ind"));
             workspaces.add(new WorkspaceItem("gradebook", "Gradebook", "/gradebook", "grading"));
         }
         if (a.any("data.query")) {
             workspaces.add(new WorkspaceItem("data", "Data & Reports", "/data", "analytics"));
         }
         workspaces.add(new WorkspaceItem("portal", "Parent / Student Portal", "/portal", "family_restroom"));
-        workspaces.add(new WorkspaceItem("appearance", "Appearance & Skins", "/ui/appearance", "tune"));
 
         boolean canViewReports = a.any("data.query", "report_cards.desk", "cafeteria.claims_and_gl");
         boolean canViewOutreach = a.any("outreach.use", "outreach.manage", "outreach.district");

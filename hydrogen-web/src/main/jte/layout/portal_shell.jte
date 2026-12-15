@@ -13,6 +13,8 @@
 <html lang="en">
 !{var currentUser = org.hydrogen.web.security.TemplateSecurity.currentUser();
   var cspNonce = org.hydrogen.web.security.TemplateSecurity.cspNonce();
+  var accentClass = org.hydrogen.web.ui.shell.UiShellContext.accentBodyClass();
+  var effectiveDistrictName = org.hydrogen.web.ui.shell.UiShellContext.resolveDistrictName(districtName);
   var effectiveLabel = portalChrome != null ? portalChrome.portalLabel() : portalLabel;
   var effectiveStudent = portalChrome != null ? portalChrome.studentViewer() : studentViewer;
   var safePath = org.hydrogen.web.ui.shell.UiShellContext.normalizePathForFavorite(currentPath);}
@@ -28,12 +30,12 @@
         <link rel="stylesheet" href="${extraCss}">
     @endif
 </head>
-<body class="frame school-color--blue pt-body${privacyBlurred ? " is-privacy-blurred" : ""}">
+<body class="frame ${accentClass} pt-body${privacyBlurred ? " is-privacy-blurred" : ""}">
 <a class="skip-link b3c-skip" href="#main-content">Skip to main content</a>
 <div class="pt-shell${privacyBlurred ? " is-privacy-blurred" : ""}" data-b3c-shell>
     <header class="frame-bar pt-bar">
         <div class="pt-bar__left">
-            <a class="pt-bar__brand" href="/portal">${districtName}</a>
+            <a class="pt-bar__brand" href="/portal">${effectiveDistrictName}</a>
             <span class="pt-bar__badge">@template.layout.icon(name = effectiveStudent ? "school" : "family_restroom")${effectiveLabel}</span>
         </div>
         <div class="pt-bar__right">

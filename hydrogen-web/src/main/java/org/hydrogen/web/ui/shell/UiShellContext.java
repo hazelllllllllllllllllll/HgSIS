@@ -2,6 +2,7 @@ package org.hydrogen.web.ui.shell;
 
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import javax.sql.DataSource;
@@ -36,6 +37,7 @@ public final class UiShellContext {
         private final UiShell activeShell;
         private final UiShell districtDefaultShell;
         private final boolean allowUserOverride;
+        private final UiShellRepository.DistrictBranding branding;
         private final List<UiShell> allShells;
         private final ShellNavigation shellNavigation;
         private final UiShellRepository repository;
@@ -50,6 +52,7 @@ public final class UiShellContext {
                 UiShell activeShell,
                 UiShell districtDefaultShell,
                 boolean allowUserOverride,
+                UiShellRepository.DistrictBranding branding,
                 List<UiShell> allShells,
                 ShellNavigation shellNavigation,
                 UiShellRepository repository,
@@ -59,12 +62,17 @@ public final class UiShellContext {
             this.activeShell = activeShell;
             this.districtDefaultShell = districtDefaultShell;
             this.allowUserOverride = allowUserOverride;
+            this.branding = branding != null ? branding : UiShellRepository.DistrictBranding.DEFAULT;
             this.allShells = List.copyOf(allShells);
             this.shellNavigation = shellNavigation;
             this.repository = repository;
             this.pools = pools;
             this.tenant = tenant;
             this.request = request;
+        }
+
+        UiShellRepository.DistrictBranding branding() {
+            return branding;
         }
 
         UiShell activeShell() {
@@ -135,6 +143,25 @@ public final class UiShellContext {
         return state == null || state.allowUserOverride();
     }
 
+    /** Returns the active non-teal {@code school-color--<key>} body class from {@code dbo.districts.accent_color}. */
+    public static String accentBodyClass() {
+        RequestState state = currentState();
+        String key = state != null ? state.branding().accentColor() : "blue";
+        return "school-color--" + org.hydrogen.domain.district.DistrictSettingsModels.normalizeAccentColor(key);
+    }
+
+    /** Prefers the live editable {@code dbo.districts.name}/{@code short_name} over the cached tenant descriptor. */
+    public static String resolveDistrictName(String fallback) {
+        RequestState state = currentState();
+        if (state != null) {
+            String live = state.branding().displayName();
+            if (live != null && !live.isBlank()) {
+                return live;
+            }
+        }
+        return fallback;
+    }
+
     public static List<UiShell> allShells() {
         RequestState state = currentState();
         return state != null ? state.allShells() : UiShellRegistry.BUILTIN_SHELLS;
@@ -171,6 +198,37 @@ public final class UiShellContext {
         return trimmed.startsWith("/") && !trimmed.startsWith("//") ? trimmed : "/home";
     }
 
+    /**
+     * Parses a single stylesheet path or comma-separated list (e.g. {@code "/css/students.css,/css/gradebook.css"})
+     * into validated same-origin {@code /css/...} hrefs for rendering inside {@code <head>} before the active skin.
+     */
+    public static List<String> extraStylesheets(String extraCss) {
+        if (extraCss == null || extraCss.isBlank()) {
+            return List.of();
+        }
+        List<String> out = new ArrayList<>();
+        for (String raw : extraCss.split(",")) {
+            String trimmed = raw.trim();
+            if (isValidExtraStylesheet(trimmed) && !out.contains(trimmed)) {
+                out.add(trimmed);
+            }
+        }
+        return List.copyOf(out);
+    }
+
+    private static boolean isValidExtraStylesheet(String path) {
+        if (!path.startsWith("/css/") || path.startsWith("//") || path.contains("..")) {
+            return false;
+        }
+        for (int i = 0; i < path.length(); i++) {
+            char c = path.charAt(i);
+            if (c == '\\' || c < 0x20 || c == 0x7f || Character.isWhitespace(c)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     public static String moduleHref(String activeModule) {
         if (activeModule == null) {
             return null;
@@ -201,6 +259,7 @@ public final class UiShellContext {
             case "Calendar" -> "/district/calendar";
             case "Staff" -> "/district/staff";
             case "Roles" -> "/district/roles";
+            case "District Settings" -> "/district/settings";
             case "Appearance" -> "/ui/appearance";
             default -> null;
         };
