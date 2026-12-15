@@ -44,10 +44,12 @@
     `,
     pivots = @`
         @template.layout.pivot(label = "Today", href = "/attendance/clerk?date=" + date.toString(), current = true)
+        @template.layout.pivot(label = "Bulk entry", href = "/attendance/clerk/bulk?date=" + date.toString())
         @template.layout.pivot(label = "Excuses", href = "/attendance/excuses")
+        @template.layout.pivot(label = "Truancy", href = "/attendance/truancy")
     `,
+    extraCss = "/css/students.css",
     main = @`
-        <link rel="stylesheet" href="/css/students.css">
         <div class="sx-page">
             <form method="get" action="/attendance/clerk" class="b3c-filter">
                 <div class="sx-field">
@@ -65,7 +67,8 @@
                         </select>
                     </div>
                 @endif
-                <button type="submit" class="sx-button sx-button-quiet">Apply</button>
+                <button type="submit" class="app-button app-button--main">Apply</button>
+                <a class="app-button app-button--quiet" href="/attendance/clerk">Reset</a>
             </form>
 
             @if (notice != null)
@@ -83,7 +86,7 @@
             </dl>
 
             <section class="b3c-box b3c-box--flush" id="unsubmitted-sections" aria-labelledby="unsubmitted-title">
-                <div class="b3c-box__head"><h2 class="b3c-box__title" id="unsubmitted-title">Unsubmitted sections</h2><span class="b3c-box__meta"><span class="b3c-num">${unsubmitted.size()}</span> section(s) not yet submitted for <span class="b3c-num">${date.toString()}</span></span></div>
+                <div class="b3c-box__head"><h2 class="b3c-box__title" id="unsubmitted-title">Unsubmitted sections</h2><span class="b3c-box__meta"><span class="b3c-num">${unsubmitted.size()}</span> ${unsubmitted.size() == 1 ? "section" : "sections"} not yet submitted for <span class="b3c-num">${date.toString()}</span></span></div>
                 @if (unsubmitted.isEmpty())
                     <p class="b3c-box__empty">All scheduled sections have submitted attendance for ${date.toString()}.</p>
                 @else
@@ -130,7 +133,7 @@
                             @endif
                             <div class="sx-field">
                                 <label for="barcode-sis">Student ID scan <span class="sx-req">(required)</span></label>
-                                <input id="barcode-sis" name="sisId" type="text" required autocomplete="off" placeholder="Scan badge or type student no.">
+                                <input id="barcode-sis" name="sisId" type="text" required autocomplete="off" placeholder="Scan badge or type Student ID">
                             </div>
                             <div class="sx-field">
                                 <label for="barcode-time">Arrival time</label>
@@ -150,7 +153,7 @@
                                 <input id="barcode-comment" name="comment" type="text" maxlength="400" autocomplete="off">
                             </div>
                             <div class="sx-actions">
-                                <button type="submit" class="sx-button sx-button-quiet">Record check-in</button>
+                                <button type="submit" class="app-button app-button--main">Record check-in</button>
                             </div>
                         </form>
                     </section>
@@ -166,7 +169,7 @@
                             @endif
                             <div class="sx-field">
                                 <label for="checkout-sis">Student ID scan <span class="sx-req">(required)</span></label>
-                                <input id="checkout-sis" name="sisId" type="text" required autocomplete="off" placeholder="Scan badge or type student no.">
+                                <input id="checkout-sis" name="sisId" type="text" required autocomplete="off" placeholder="Scan badge or type Student ID">
                             </div>
                             <div class="sx-field">
                                 <label for="checkout-time">Departure time</label>
@@ -188,7 +191,7 @@
                                 <input id="checkout-comment" name="comment" type="text" maxlength="400" autocomplete="off">
                             </div>
                             <div class="sx-actions">
-                                <button type="submit" class="sx-button sx-button-quiet">Record check-out</button>
+                                <button type="submit" class="app-button app-button--main">Record check-out</button>
                             </div>
                         </form>
                     </section>
@@ -204,12 +207,12 @@
                             @endif
                             <div class="sx-field">
                                 <label for="cm-student">Student <span class="sx-req">(required)</span></label>
-                                <select id="cm-student" name="studentId" required>
-                                    <option value="">Select student</option>
+                                <input id="cm-student" name="studentId" list="cm-student-list" type="text" required autocomplete="off" placeholder="Search by name or Student ID">
+                                <datalist id="cm-student-list">
                                     @for (var st : students)
                                         <option value="${st.studentId()}">${st.displayName()} (${st.sisId()})</option>
                                     @endfor
-                                </select>
+                                </datalist>
                             </div>
                             <div class="sx-field">
                                 <label for="cm-code">Attendance code <span class="sx-req">(required)</span></label>
@@ -223,14 +226,14 @@
                                 <label for="cm-comment">Note</label>
                                 <input id="cm-comment" name="comment" type="text" maxlength="400" autocomplete="off">
                             </div>
-                            <div class="sx-field">
-                                <label for="cm-lock">Lock against teacher overwrite</label>
+                            <div class="app-check">
                                 <%-- An unticked box sends nothing, so the hidden field says "false" and the box adds "true". --%>
                                 <input type="hidden" name="lock" value="false">
-                                <input id="cm-lock" type="checkbox" name="lock" value="true" checked>
+                                <input id="cm-lock" class="app-check__input" type="checkbox" name="lock" value="true" checked>
+                                <label for="cm-lock">Lock against teacher overwrite</label>
                             </div>
                             <div class="sx-actions">
-                                <button type="submit" class="sx-button sx-button-quiet">Save mark</button>
+                                <button type="submit" class="app-button app-button--main">Save mark</button>
                             </div>
                         </form>
                     </section>
@@ -238,7 +241,7 @@
             @endif
 
             <section class="b3c-box b3c-box--flush" id="pending-excuses" aria-labelledby="pending-title">
-                <div class="b3c-box__head"><h2 class="b3c-box__title" id="pending-title">Pending absence excuses</h2><span class="b3c-box__meta"><a href="/attendance/excuses">Manage and submit sibling excuses</a></span></div>
+                <div class="b3c-box__head b3c-box__head--warn"><h2 class="b3c-box__title" id="pending-title">Pending absence excuses</h2><span class="b3c-box__meta"><a href="/attendance/excuses">Manage and submit sibling excuses</a></span></div>
                 @if (pendingExcuses.isEmpty())
                     <p class="b3c-box__empty">No pending absence excuses in your school scope.</p>
                 @else
@@ -276,12 +279,12 @@
                                                     @template.layout.csrf()
                                                     <input type="hidden" name="returnTo" value="clerk">
                                                     <input type="hidden" name="applyBatch" value="${ex.batchSize() > 1 ? "true" : "false"}">
-                                                    <button type="submit" class="sx-button sx-button-quiet">${ex.batchSize() > 1 ? "Approve batch" : "Approve"}</button>
+                                                    <button type="submit" class="app-button app-button--standard">${ex.batchSize() > 1 ? "Approve batch" : "Approve"}</button>
                                                 </form>
                                                 <form method="post" action="/attendance/excuses/${ex.id()}/deny" class="sx-inline">
                                                     @template.layout.csrf()
                                                     <input type="hidden" name="returnTo" value="clerk">
-                                                    <button type="submit" class="sx-button sx-button-quiet">Deny</button>
+                                                    <button type="submit" class="app-button app-button--quiet">Deny</button>
                                                 </form>
                                             @else
                                                 <span class="sx-hint">Read-only</span>
@@ -296,7 +299,7 @@
             </section>
 
             <section class="b3c-box b3c-box--flush" id="daily-rollup" aria-labelledby="rollup-title">
-                <div class="b3c-box__head"><h2 class="b3c-box__title" id="rollup-title">Daily instructional-minutes rollup</h2><span class="b3c-box__meta"><span class="b3c-num">${dailyRows.size()}</span> student(s) on <span class="b3c-num">${date.toString()}</span></span></div>
+                <div class="b3c-box__head"><h2 class="b3c-box__title" id="rollup-title">Daily instructional-minutes rollup</h2><span class="b3c-box__meta"><span class="b3c-num">${dailyRows.size()}</span> ${dailyRows.size() == 1 ? "student" : "students"} on <span class="b3c-num">${date.toString()}</span></span></div>
                 @if (dailyRows.isEmpty())
                     <p class="b3c-box__empty">No daily rollups computed yet for ${date.toString()}.</p>
                 @else
@@ -324,7 +327,18 @@
                                         <td class="b3c-table-wide__num b3c-num">${row.minutesPresent()} / ${row.minutesScheduled()}</td>
                                         <td class="b3c-table-wide__num b3c-num">${row.attendanceRatio().toPlainString()}</td>
                                         <td>
-                                            <span class="b3c-chip ${row.dailyStatus().startsWith("absent") ? "b3c-chip--warn" : "b3c-chip--ok"}">${row.dailyStatus()}</span>
+                                            !{var rawStatus = row.dailyStatus() == null ? "" : row.dailyStatus();
+                                              var statusLabel = switch (rawStatus) {
+                                                  case "present" -> "Present";
+                                                  case "tardy" -> "Tardy";
+                                                  case "absent_unexcused" -> "Unexcused absence";
+                                                  case "absent_excused" -> "Excused absence";
+                                                  case "absent" -> "Absent";
+                                                  case "half_day" -> "Half day";
+                                                  case "unmarked" -> "Unmarked";
+                                                  default -> rawStatus.isBlank() ? "—" : Character.toUpperCase(rawStatus.charAt(0)) + rawStatus.substring(1).replace('_', ' ');
+                                              };}
+                                            <span class="b3c-chip ${rawStatus.startsWith("absent") ? "b3c-chip--warn" : "b3c-chip--ok"}">${statusLabel}</span>
                                             @if (row.clerkOverride()) <span class="b3c-chip">Clerk override (${row.overrideCode()})</span>@endif
                                         </td>
                                     </tr>

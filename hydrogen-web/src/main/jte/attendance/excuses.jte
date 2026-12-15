@@ -33,10 +33,12 @@
     stepper = @`<span class="b3c-list-meta"><b class="b3c-num">${excuses.size()}</b> excuse record(s)</span>`,
     pivots = @`
         @template.layout.pivot(label = "Today", href = "/attendance/clerk")
+        @template.layout.pivot(label = "Bulk entry", href = "/attendance/clerk/bulk")
         @template.layout.pivot(label = "Excuses", href = "/attendance/excuses", current = true)
+        @template.layout.pivot(label = "Truancy", href = "/attendance/truancy")
     `,
+    extraCss = "/css/students.css",
     main = @`
-        <link rel="stylesheet" href="/css/students.css">
         <div class="sx-page">
             @if (notice != null)
                 <p class="sx-notice" role="status">${notice}</p>

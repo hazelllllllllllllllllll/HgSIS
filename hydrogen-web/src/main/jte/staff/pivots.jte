@@ -7,4 +7,5 @@
 @endif
 @if (canManageInvitations)
     @template.layout.pivot(label = "Guardian portal invites", href = "/portals/invitations", current = "invitations".equals(current))
+    @template.layout.pivot(label = "Student portal logins", href = "/portals/invitations/students", current = "student-portal".equals(current))
 @endif

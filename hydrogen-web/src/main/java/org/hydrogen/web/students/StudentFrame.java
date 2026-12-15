@@ -33,6 +33,7 @@ public record StudentFrame(
             case "enrollments" -> "Enrollment & FTE";
             case "schedule" -> "Schedule";
             case "attendance" -> "Attendance";
+            case "portal-access" -> "Student Portal Access";
             case "history" -> "Change History";
             default -> "General / Summary";
         };

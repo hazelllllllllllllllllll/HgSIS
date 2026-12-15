@@ -34,7 +34,7 @@
             <b>${sec.courseCode()}</b> §${sec.sectionNumber()}
             @if (sec.periodCode() != null) · Period <b class="b3c-num">${sec.periodCode()}</b>@endif
             @if (sec.room() != null) · Room ${sec.room()}@endif
-            · <b class="b3c-num">${view.roster().size()}</b> students
+            · <b class="b3c-num">${view.roster().size()}</b> ${view.roster().size() == 1 ? "student" : "students"}
         </span>
     `,
     pivots = @`
@@ -42,9 +42,8 @@
         @template.layout.pivot(label = "Term marks", href = "/gradebook/sections/" + sec.sectionId() + "?" + periodQueryPrefix + "tab=marks", current = onMarks)
         @template.layout.pivot(label = "Categories (" + view.categories().size() + ")", href = "/gradebook/sections/" + sec.sectionId() + "?" + periodQueryPrefix + "tab=categories", current = onCategories)
     `,
+    extraCss = "/css/students.css,/css/gradebook.css,/css/gradebook_seating.css",
     main = @`
-        <link rel="stylesheet" href="/css/students.css">
-        <link rel="stylesheet" href="/css/gradebook.css">
         <div class="gb-page" data-gradebook-page>
             <p class="b3c-note gb-facts">
                 ${sec.teachingBuildingName()}
@@ -56,14 +55,14 @@
                 <form method="get" action="/gradebook/sections/${sec.sectionId()}" class="gb-bar__group">
                     <input type="hidden" name="tab" value="${tab}">
                     <label for="gb-period-select">Grading period</label>
-                    <select id="gb-period-select" name="gradingPeriodId">
+                    <select id="gb-period-select" name="gradingPeriodId" class="app-field__select">
                         @for (var gp : view.gradingPeriods())
                             <option value="${gp.id()}" selected="${period != null && period.id() == gp.id()}">
                                 ${gp.code()} · ${gp.name()}@if (gp.isLocked()) (Locked)@elseif (gp.isUnlocked()) (Unlocked)@endif
                             </option>
                         @endfor
                     </select>
-                    <button type="submit" class="sx-button sx-button-quiet">Load</button>
+                    <button type="submit" class="app-button app-button--standard">Load</button>
                 </form>
 
                 <div class="gb-bar__group">
@@ -113,7 +112,7 @@
                                 <label for="cat-new-drop">Drop lowest</label>
                                 <input id="cat-new-drop" type="number" name="dropLowest" min="0" step="1" value="0">
                             </div>
-                            <button type="submit" class="sx-button">@template.layout.icon(name = "add")Add Category</button>
+                            <button type="submit" class="app-button app-button--main">@template.layout.icon(name = "add")Add Category</button>
                         </form>
                     @endif
 
@@ -144,7 +143,7 @@
                                                         <input type="hidden" name="action" value="delete">
                                                         <input type="hidden" name="gradingPeriodId" value="${periodIdParam}">
                                                         <input type="hidden" name="categoryId" value="${cat.id()}">
-                                                        <button type="submit" class="sx-button sx-button-quiet">Remove</button>
+                                                        <button type="submit" class="app-button app-button--quiet">Remove</button>
                                                     </form>
                                                 </td>
                                             @endif
@@ -168,13 +167,13 @@
                                         @template.layout.csrf()
                                         <input type="hidden" name="gradingPeriodId" value="${period.id()}">
                                         <input type="hidden" name="mode" value="draft">
-                                        <button type="submit" class="sx-button sx-button-quiet">Sync Draft Marks</button>
+                                        <button type="submit" class="app-button app-button--standard">Sync Draft Marks</button>
                                     </form>
                                     <form method="post" action="/gradebook/sections/${sec.sectionId()}/sync-term-marks" class="sx-inline">
                                         @template.layout.csrf()
                                         <input type="hidden" name="gradingPeriodId" value="${period.id()}">
                                         <input type="hidden" name="mode" value="submit">
-                                        <button type="submit" class="sx-button">Submit &amp; Post Term Marks</button>
+                                        <button type="submit" class="app-button app-button--main">Submit &amp; Post Term Marks</button>
                                     </form>
                                 </div>
                             </div>
@@ -205,7 +204,7 @@
                                                 @else
                                                     <span class="gb-student-name" data-pii-blur>${student.displayName()}</span>
                                                 @endif
-                                                <span class="gb-student-meta">ID <span class="b3c-num" data-pii-blur>${student.sisId()}</span></span>
+                                                <span class="gb-student-meta">Student ID <span class="b3c-num" data-pii-blur>${student.sisId()}</span></span>
                                             </td>
                                             <td class="b3c-table-wide__num b3c-num">
                                                 @if (calc != null && (calc.percent() != null || calc.incomplete()))
@@ -240,10 +239,16 @@
                 @if (period == null)
                     <p class="b3c-note">No grading period is configured for this section yet.</p>
                 @else
+                    @template.gradebook.power_tools_panel(
+                        section = sec,
+                        period = period,
+                        assignments = view.assignments(),
+                        readOnly = readOnly
+                    )
                     @if (!readOnly)
-                        <details class="sx-details gb-new">
+                        <details class="b3c-details gb-new">
                             <summary class="gb-new__summary">@template.layout.icon(name = "add")New assignment</summary>
-                            <div class="gb-box">
+                            <div class="b3c-details__body">
                                 <form method="post" action="/gradebook/sections/${sec.sectionId()}/assignments" class="gb-inline-form">
                                     @template.layout.csrf()
                                     <input type="hidden" name="action" value="create">
@@ -254,7 +259,7 @@
                                     </div>
                                     <div class="sx-field">
                                         <label for="asgn-cat">Category</label>
-                                        <select id="asgn-cat" name="categoryId">
+                                        <select id="asgn-cat" name="categoryId" class="app-field__select">
                                             <option value="">Uncategorized</option>
                                             @for (var cat : view.categories())
                                                 <option value="${cat.id()}">${cat.name()}</option>
@@ -269,15 +274,15 @@
                                         <label for="asgn-due">Due date</label>
                                         <input id="asgn-due" type="date" name="dueDate">
                                     </div>
-                                    <label class="gb-check">
-                                        <input type="checkbox" name="extraCredit" value="true">
-                                        Extra credit
+                                    <label class="app-check gb-check">
+                                        <input class="app-check__input" type="checkbox" name="extraCredit" value="true">
+                                        <span>Extra credit</span>
                                     </label>
-                                    <label class="gb-check">
-                                        <input type="checkbox" name="publishedToPortal" value="true">
-                                        Publish to portal
+                                    <label class="app-check gb-check">
+                                        <input class="app-check__input" type="checkbox" name="publishedToPortal" value="true">
+                                        <span>Publish to portal</span>
                                     </label>
-                                    <button type="submit" class="sx-button">@template.layout.icon(name = "add")Add Assignment</button>
+                                    <button type="submit" class="app-button app-button--main">@template.layout.icon(name = "add")Add Assignment</button>
                                 </form>
                             </div>
                         </details>
@@ -289,20 +294,20 @@
 
                         <div class="gb-toolbar">
                             <div class="gb-toolbar__actions">
-                                <button type="button" class="sx-button sx-button-quiet" disabled data-gb-undo-btn title="Undo (Ctrl+Z)">
+                                <button type="button" class="app-button app-button--quiet" disabled data-gb-undo-btn title="Undo (Ctrl+Z)">
                                     @template.layout.icon(name = "undo")Undo
                                 </button>
-                                <button type="button" class="sx-button sx-button-quiet" disabled data-gb-redo-btn title="Redo (Ctrl+Y)">
+                                <button type="button" class="app-button app-button--quiet" disabled data-gb-redo-btn title="Redo (Ctrl+Y)">
                                     Redo
                                 </button>
-                                <button type="button" class="sx-button sx-button-quiet" disabled="${readOnly || view.assignments().isEmpty()}" data-gb-fill-down-btn title="Fill down column (Ctrl+D)">
+                                <button type="button" class="app-button app-button--quiet" disabled="${readOnly || view.assignments().isEmpty()}" data-gb-fill-down-btn title="Fill down column (Ctrl+D)">
                                     Fill Down
                                 </button>
                             </div>
                             <div class="gb-toolbar__actions">
                                 <span class="gb-status-live" role="status" aria-live="polite" data-gb-status-live></span>
                                 <span class="gb-chip gb-chip--warn" role="status" aria-live="polite" data-gb-dirty-badge hidden>Unsaved changes</span>
-                                <button type="submit" class="sx-button gb-save" disabled="${readOnly || view.assignments().isEmpty() || view.roster().isEmpty()}" data-gb-save-btn>
+                                <button type="submit" class="app-button app-button--main gb-save" disabled="${readOnly || view.assignments().isEmpty() || view.roster().isEmpty()}" data-gb-save-btn>
                                     Save Scores
                                 </button>
                             </div>
@@ -315,6 +320,7 @@
                         @else
                             <div class="gb-grid-wrap">
                                 <table class="gb-table" aria-describedby="gb-shorthand-key">
+                                    <caption class="b3c-sr-only">Section score grid</caption>
                                     <thead>
                                         <tr>
                                             <th scope="col" class="gb-col-student">Student</th>
@@ -353,7 +359,7 @@
                                                         <span class="gb-student-name" data-pii-blur>${student.displayName()}</span>
                                                     @endif
                                                     <span class="gb-student-meta">
-                                                        ID <span class="b3c-num" data-pii-blur>${student.sisId()}</span>
+                                                        Student ID <span class="b3c-num" data-pii-blur>${student.sisId()}</span>
                                                         @if (student.gradeLevel() != null) · Grade <span class="b3c-num">${student.gradeLevel()}</span>@endif
                                                     </span>
                                                 </th>

@@ -1,21 +1,66 @@
 @param long studentId
 @param String qSuffix = ""
 @param String current
-<%-- The sections of a student's record that exist, as lower-case pivots (the same row on every page of the record).
-     Every section is live in this build. qSuffix carries the search the person came from, so Prev and Next
-     keep stepping through it. --%>
-@template.layout.pivot(label = "Summary", href = "/students/" + studentId + "/record" + qSuffix, current = "record".equals(current))
-@template.layout.pivot(label = "Family", href = "/students/" + studentId + "/guardians" + qSuffix, current = "guardians".equals(current))
-@template.layout.pivot(label = "Enrollment", href = "/students/" + studentId + "/enrollments" + qSuffix, current = "enrollments".equals(current))
-@template.layout.pivot(label = "Schedule", href = "/students/" + studentId + "/schedule" + qSuffix, current = "schedule".equals(current))
-@template.layout.pivot(label = "Attendance", href = "/students/" + studentId + "/attendance" + qSuffix, current = "attendance".equals(current))
-@template.layout.pivot(label = "Transcript", href = "/students/" + studentId + "/transcript" + qSuffix, current = "transcript".equals(current))
-@template.layout.pivot(label = "Discipline", href = "/students/" + studentId + "/discipline" + qSuffix, current = "discipline".equals(current))
-@template.layout.pivot(label = "Health", href = "/students/" + studentId + "/health" + qSuffix, current = "health".equals(current))
-@template.layout.pivot(label = "Plans", href = "/students/" + studentId + "/sped" + qSuffix, current = "plans".equals(current) || "sped".equals(current))
-@template.layout.pivot(label = "Transportation", href = "/students/" + studentId + "/transportation" + qSuffix, current = "transportation".equals(current))
-@template.layout.pivot(label = "Counseling", href = "/students/" + studentId + "/counseling" + qSuffix, current = "counseling".equals(current))
-@template.layout.pivot(label = "Cafeteria", href = "/students/" + studentId + "/cafeteria" + qSuffix, current = "cafeteria".equals(current))
-@template.layout.pivot(label = "Fees", href = "/students/" + studentId + "/fees" + qSuffix, current = "fees".equals(current))
-@template.layout.pivot(label = "Assets", href = "/students/" + studentId + "/assets" + qSuffix, current = "assets".equals(current))
-@template.layout.pivot(label = "History", href = "/students/" + studentId + "/history" + qSuffix, current = "history".equals(current))
+<%-- Student record pivots: 6 primary tabs inline on one row, with the remaining 9 tabs in a keyboard-accessible
+     More overflow menu. If a secondary tab is currently active, it is promoted onto the primary row right before More
+     so the active page is always highlighted with aria-current="page". All 15 permitted tabs remain in the DOM. --%>
+!{
+    String c = current == null ? "" : current;
+    String activeSecondaryLabel = null;
+    String activeSecondaryPath = null;
+    if ("enrollments".equals(c)) {
+        activeSecondaryLabel = "Enrollment";
+        activeSecondaryPath = "enrollments";
+    } else if ("discipline".equals(c)) {
+        activeSecondaryLabel = "Discipline";
+        activeSecondaryPath = "discipline";
+    } else if ("health".equals(c)) {
+        activeSecondaryLabel = "Health";
+        activeSecondaryPath = "health";
+    } else if ("counseling".equals(c)) {
+        activeSecondaryLabel = "Counseling";
+        activeSecondaryPath = "counseling";
+    } else if ("transportation".equals(c)) {
+        activeSecondaryLabel = "Transportation";
+        activeSecondaryPath = "transportation";
+    } else if ("cafeteria".equals(c)) {
+        activeSecondaryLabel = "Cafeteria";
+        activeSecondaryPath = "cafeteria";
+    } else if ("fees".equals(c)) {
+        activeSecondaryLabel = "Fees";
+        activeSecondaryPath = "fees";
+    } else if ("assets".equals(c)) {
+        activeSecondaryLabel = "Assets";
+        activeSecondaryPath = "assets";
+    } else if ("portal-access".equals(c)) {
+        activeSecondaryLabel = "Portal access";
+        activeSecondaryPath = "portal-access";
+    } else if ("history".equals(c)) {
+        activeSecondaryLabel = "History";
+        activeSecondaryPath = "history";
+    }
+}
+@template.layout.pivot(label = "Summary", href = "/students/" + studentId + "/record" + qSuffix, current = "record".equals(c))
+@template.layout.pivot(label = "Attendance", href = "/students/" + studentId + "/attendance" + qSuffix, current = "attendance".equals(c))
+@template.layout.pivot(label = "Schedule", href = "/students/" + studentId + "/schedule" + qSuffix, current = "schedule".equals(c))
+@template.layout.pivot(label = "Family", href = "/students/" + studentId + "/guardians" + qSuffix, current = "guardians".equals(c))
+@template.layout.pivot(label = "Plans", href = "/students/" + studentId + "/sped" + qSuffix, current = "plans".equals(c) || "sped".equals(c))
+@template.layout.pivot(label = "Transcript", href = "/students/" + studentId + "/transcript" + qSuffix, current = "transcript".equals(c))
+@if (activeSecondaryLabel != null)
+    @template.layout.pivot(label = activeSecondaryLabel, href = "/students/" + studentId + "/" + activeSecondaryPath + qSuffix, current = true)
+@endif
+<details class="b3c-pivots__more b3c-pivots-more">
+    <summary class="app-pivot">More ▾</summary>
+    <div class="b3c-pivots__menu">
+        @if (!"enrollments".equals(c))<a href="/students/${studentId}/enrollments${qSuffix}">Enrollment</a>@endif
+        @if (!"discipline".equals(c))<a href="/students/${studentId}/discipline${qSuffix}">Discipline</a>@endif
+        @if (!"health".equals(c))<a href="/students/${studentId}/health${qSuffix}">Health</a>@endif
+        @if (!"counseling".equals(c))<a href="/students/${studentId}/counseling${qSuffix}">Counseling</a>@endif
+        @if (!"transportation".equals(c))<a href="/students/${studentId}/transportation${qSuffix}">Transportation</a>@endif
+        @if (!"cafeteria".equals(c))<a href="/students/${studentId}/cafeteria${qSuffix}">Cafeteria</a>@endif
+        @if (!"fees".equals(c))<a href="/students/${studentId}/fees${qSuffix}">Fees</a>@endif
+        @if (!"assets".equals(c))<a href="/students/${studentId}/assets${qSuffix}">Assets</a>@endif
+        @if (!"portal-access".equals(c))<a href="/students/${studentId}/portal-access${qSuffix}">Portal access</a>@endif
+        @if (!"history".equals(c))<a href="/students/${studentId}/history${qSuffix}">History</a>@endif
+    </div>
+</details>

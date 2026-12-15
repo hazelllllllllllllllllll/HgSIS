@@ -35,8 +35,12 @@
         </span>
     `,
     heading = sec.courseTitle(),
+    pivots = @`
+        @template.layout.pivot(label = "Roll-call list", href = "/attendance/sections/" + sec.sectionId() + "?date=" + sheet.attendanceDate().toString(), current = true)
+        @template.layout.pivot(label = "Seating chart", href = "/attendance/sections/" + sec.sectionId() + "/seating?date=" + sheet.attendanceDate().toString(), current = false)
+    `,
+    extraCss = "/css/students.css",
     main = @`
-        <link rel="stylesheet" href="/css/students.css">
         <div class="sx-page" data-attendance-sheet data-default-code="${defaultCode}">
             <p class="b3c-ids b3c-ids--sheet">
                 <span><b>${sec.courseCode()}</b> <span class="b3c-num">§${sec.sectionNumber()}</span></span>

@@ -82,6 +82,7 @@ final class RichModuleDemoSeeder {
         seedSpecialProgramsSuitePhase1(db, today, now);
         seedSpecialProgramsSuitePhase2And3(db, today, now);
         seedPilotWave1Foundation(db, today, now);
+        seedWave2ProductivityDemo(db, today, now);
 
         log.info("Rich demo data pack ready for District A");
     }
@@ -3738,5 +3739,250 @@ final class RichModuleDemoSeeder {
                 .params(channel, providerType, status, extId, recipientHashSha256, httpStatus,
                         LocalDateTime.ofInstant(createdAt, ZoneOffset.UTC))
                 .update();
+    }
+
+    // ---- 14. Pilot Wave 2 Productivity Demo (V044-V046) ---------------------------------------------
+
+    private static void seedWave2ProductivityDemo(JdbcClient db, LocalDate today, Instant now) {
+        Long adminId = db.sql("SELECT TOP 1 id FROM dbo.users WHERE email = N'admin@a.test'")
+                .query(Long.class).optional().orElse(null);
+        Long hsId = db.sql("SELECT TOP 1 id FROM dbo.schools WHERE name = ?")
+                .param(HIGH_SCHOOL).query(Long.class).optional().orElse(null);
+        Long yearId = db.sql("SELECT TOP 1 id FROM dbo.school_years WHERE is_current = 1 ORDER BY id DESC")
+                .query(Long.class).optional().orElse(null);
+        if (adminId == null || hsId == null || yearId == null) {
+            return;
+        }
+        LocalDateTime nowUtc = LocalDateTime.ofInstant(now, ZoneOffset.UTC);
+
+        // 1. V044: Student Portal Accounts — backfill existing Maya (A-1001) & provision Noah (A-1002)
+        seedStudentPortalAccountRow(db, "A-1001", "student.a@a.test", "Maya Hernandez", adminId, nowUtc);
+        seedStudentPortalAccountRow(db, "A-1002", "noah.patel@students.a.test", "Noah Patel", adminId, nowUtc);
+
+        // 2. V045: Sample Bulk Attendance Batch (Bus Route SC-R12 late arrival)
+        long existingBatches = db.sql("SELECT COUNT(*) FROM dbo.attendance_bulk_batches")
+                .query(Long.class).single();
+        if (existingBatches == 0L) {
+            var codeRow = db.sql("""
+                            SELECT TOP 1 id, code
+                              FROM dbo.attendance_codes
+                             WHERE active = 1
+                             ORDER BY CASE WHEN category = N'tardy' THEN 0 ELSE 1 END, id
+                            """)
+                    .query((rs, n) -> new Object[] { rs.getLong("id"), rs.getString("code") })
+                    .optional().orElse(null);
+            if (codeRow != null) {
+                LocalDate batchDate = today.minusDays(1);
+                db.sql("""
+                                INSERT INTO dbo.attendance_bulk_batches
+                                    (school_id, target_kind, target_label, start_date, end_date, period_scope,
+                                     period_codes_json, attendance_code_id, attendance_code, lock_marks, overwrite_locked,
+                                     target_student_count, applied_count, skipped_locked_count, skipped_unscheduled_count,
+                                     comment, actor_user_id, created_at)
+                                VALUES (?, N'bus_route', N'SC-R12 · North Ridge Express (Winter Delay)', ?, ?, N'specific_periods',
+                                        N'["1"]', ?, ?, 1, 0, 15, 14, 1, 0,
+                                        N'Bus SC-R12 arrived 14 minutes late due to icy road conditions.', ?, ?)
+                                """)
+                        .params(hsId, batchDate, batchDate, codeRow[0], codeRow[1], adminId, nowUtc)
+                        .update();
+            }
+        }
+
+        // 3. V045: Sample Truancy Notices (Tier 1 English + Tier 2 Spanish with conference logged)
+        Long s1 = db.sql("SELECT TOP 1 id FROM dbo.students WHERE sis_id = N'A-1002'")
+                .query(Long.class).optional().orElse(null);
+        Long s2 = db.sql("SELECT TOP 1 id FROM dbo.students WHERE sis_id = N'A-1001'")
+                .query(Long.class).optional().orElse(null);
+        if (s1 != null) {
+            long exists = db.sql("""
+                            SELECT COUNT(*) FROM dbo.attendance_truancy_notices
+                             WHERE student_id = ? AND school_year_id = ? AND tier = N'tier_1'
+                            """)
+                    .params(s1, yearId).query(Long.class).single();
+            if (exists == 0L) {
+                db.sql("""
+                                INSERT INTO dbo.attendance_truancy_notices
+                                    (student_id, school_id, school_year_id, tier, unexcused_days_snapshot,
+                                     absence_rate_pct_snapshot, enrolled_days_snapshot, status, language_code,
+                                     issued_at, delivery_channel, created_by_user_id, updated_by_user_id)
+                                VALUES (?, ?, ?, N'tier_1', ?, ?, 32, N'issued', N'en', ?, N'portal_and_print', ?, ?)
+                                """)
+                        .params(s1, hsId, yearId, new BigDecimal("3.00"), new BigDecimal("9.38"),
+                                LocalDateTime.ofInstant(now.minusSeconds(86400L * 4), ZoneOffset.UTC),
+                                adminId, adminId)
+                        .update();
+            }
+        }
+        if (s2 != null) {
+            long exists = db.sql("""
+                            SELECT COUNT(*) FROM dbo.attendance_truancy_notices
+                             WHERE student_id = ? AND school_year_id = ? AND tier = N'tier_2'
+                            """)
+                    .params(s2, yearId).query(Long.class).single();
+            if (exists == 0L) {
+                db.sql("""
+                                INSERT INTO dbo.attendance_truancy_notices
+                                    (student_id, school_id, school_year_id, tier, unexcused_days_snapshot,
+                                     absence_rate_pct_snapshot, enrolled_days_snapshot, status, language_code,
+                                     issued_at, delivery_channel, conference_date, conference_notes,
+                                     created_by_user_id, updated_by_user_id)
+                                VALUES (?, ?, ?, N'tier_2', ?, ?, 36, N'conference_held', N'es', ?, N'print_letter', ?,
+                                        N'Met with family and counselor; morning check-in plan started for 2 weeks.', ?, ?)
+                                """)
+                        .params(s2, hsId, yearId, new BigDecimal("5.00"), new BigDecimal("13.89"),
+                                LocalDateTime.ofInstant(now.minusSeconds(86400L * 7), ZoneOffset.UTC),
+                                today.minusDays(2), adminId, adminId)
+                        .update();
+            }
+        }
+
+        // 4. V046: Seating Chart (5x6), Section Late Policy & Sample Assignment PDF Attachment
+        Long firstSectionId = db.sql("""
+                        SELECT TOP 1 s.id
+                          FROM dbo.sections s
+                          JOIN dbo.section_enrollments se ON se.section_id = s.id AND se.dropped_on IS NULL
+                         WHERE s.school_id = ?
+                         ORDER BY s.id
+                        """)
+                .param(hsId).query(Long.class).optional().orElse(null);
+        if (firstSectionId != null) {
+            Long chartId = db.sql("SELECT id FROM dbo.section_seating_charts WHERE section_id = ?")
+                    .param(firstSectionId).query(Long.class).optional().orElse(null);
+            if (chartId == null) {
+                db.sql("""
+                                INSERT INTO dbo.section_seating_charts
+                                    (section_id, rows_count, cols_count, layout_label, updated_by_user_id)
+                                VALUES (?, 5, 6, N'Main Classroom Grid · Board Front', ?)
+                                """)
+                        .params(firstSectionId, adminId).update();
+                chartId = db.sql("SELECT id FROM dbo.section_seating_charts WHERE section_id = ?")
+                        .param(firstSectionId).query(Long.class).single();
+            }
+            long seated = db.sql("SELECT COUNT(*) FROM dbo.section_seat_assignments WHERE chart_id = ?")
+                    .param(chartId).query(Long.class).single();
+            if (seated == 0L) {
+                List<Long> roster = db.sql("""
+                                SELECT TOP 12 se.student_id
+                                  FROM dbo.section_enrollments se
+                                  JOIN dbo.students st ON st.id = se.student_id
+                                 WHERE se.section_id = ? AND se.dropped_on IS NULL
+                                 ORDER BY st.last_name, st.first_name
+                                """)
+                        .param(firstSectionId).query(Long.class).list();
+                for (int i = 0; i < roster.size(); i++) {
+                    int row = 1 + (i / 6);
+                    int col = 1 + (i % 6);
+                    db.sql("""
+                                    INSERT INTO dbo.section_seat_assignments (chart_id, student_id, seat_row, seat_col)
+                                    VALUES (?, ?, ?, ?)
+                                    """)
+                            .params(chartId, roster.get(i), row, col).update();
+                }
+            }
+
+            long latePolicyExists = db.sql("SELECT COUNT(*) FROM dbo.section_late_policies WHERE section_id = ?")
+                    .param(firstSectionId).query(Long.class).single();
+            if (latePolicyExists == 0L) {
+                db.sql("""
+                                INSERT INTO dbo.section_late_policies
+                                    (section_id, enabled, penalty_pct_per_day, max_penalty_pct, grace_days,
+                                     missing_floor_pct, updated_by_user_id)
+                                VALUES (?, 1, ?, ?, 1, ?, ?)
+                                """)
+                        .params(firstSectionId, new BigDecimal("10.00"), new BigDecimal("50.00"),
+                                new BigDecimal("50.00"), adminId)
+                        .update();
+            }
+
+            Long assignmentId = db.sql("SELECT TOP 1 id FROM dbo.assignments WHERE section_id = ? ORDER BY id")
+                    .param(firstSectionId).query(Long.class).optional().orElse(null);
+            if (assignmentId != null) {
+                long attachExists = db.sql("SELECT COUNT(*) FROM dbo.assignment_attachments WHERE storage_key = N'seed-wave2-rubric-pdf'")
+                        .query(Long.class).single();
+                if (attachExists == 0L) {
+                    byte[] samplePdf = ("%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n")
+                            .getBytes(StandardCharsets.US_ASCII);
+                    String sha = sha256Hex(samplePdf);
+                    db.sql("""
+                                    INSERT INTO dbo.assignment_attachments
+                                        (assignment_id, file_name, file_kind, content_type, byte_size,
+                                         sha256_hex, storage_key, content_bytes, visible_to_portal, uploaded_by_user_id)
+                                    VALUES (?, N'Unit_1_Study_Guide_Rubric.pdf', N'pdf', N'application/pdf', ?,
+                                            ?, N'seed-wave2-rubric-pdf', ?, 1, ?)
+                                    """)
+                            .params(assignmentId, (long) samplePdf.length, sha, samplePdf, adminId)
+                            .update();
+                }
+            }
+        }
+    }
+
+    private static void seedStudentPortalAccountRow(
+            JdbcClient db,
+            String sisId,
+            String email,
+            String displayName,
+            long provisionedByUserId,
+            LocalDateTime nowUtc) {
+        Long studentId = db.sql("SELECT TOP 1 id FROM dbo.students WHERE sis_id = ?")
+                .param(sisId).query(Long.class).optional().orElse(null);
+        if (studentId == null) {
+            return;
+        }
+        long existingLink = db.sql("SELECT COUNT(*) FROM dbo.student_portal_accounts WHERE student_id = ?")
+                .param(studentId).query(Long.class).single();
+        if (existingLink > 0L) {
+            return;
+        }
+        Long userId = db.sql("SELECT TOP 1 id FROM dbo.users WHERE email = ?")
+                .param(email).query(Long.class).optional().orElse(null);
+        if (userId == null) {
+            db.sql("INSERT INTO dbo.users (email, display_name, active) VALUES (?, ?, 1)")
+                    .params(email, displayName).update();
+            userId = db.sql("SELECT TOP 1 id FROM dbo.users WHERE email = ?")
+                    .param(email).query(Long.class).single();
+            long hasIdentity = db.sql("SELECT COUNT(*) FROM dbo.auth_identities WHERE user_id = ? AND provider = N'email_otp'")
+                    .param(userId).query(Long.class).single();
+            if (hasIdentity == 0L) {
+                db.sql("""
+                                INSERT INTO dbo.auth_identities (user_id, provider, external_subject)
+                                VALUES (?, N'email_otp', ?)
+                                """)
+                        .params(userId, email).update();
+            }
+        }
+        long userTaken = db.sql("SELECT COUNT(*) FROM dbo.student_portal_accounts WHERE user_id = ?")
+                .param(userId).query(Long.class).single();
+        if (userTaken > 0L) {
+            return;
+        }
+        db.sql("""
+                        INSERT INTO dbo.student_portal_accounts
+                            (student_id, user_id, email, enabled, provisioned_by_user_id, provisioned_at, last_invite_sent_at)
+                        VALUES (?, ?, ?, 1, ?, ?, ?)
+                        """)
+                .params(studentId, userId, email, provisionedByUserId, nowUtc, nowUtc)
+                .update();
+        db.sql("""
+                        UPDATE dbo.students
+                           SET custom_fields_json = JSON_MODIFY(
+                                   CASE WHEN custom_fields_json IS NULL OR ISJSON(custom_fields_json) = 0 THEN N'{}' ELSE custom_fields_json END,
+                                   N'$.portalUserId', ?)
+                         WHERE id = ?
+                        """)
+                .params(userId, studentId).update();
+    }
+
+    private static String sha256Hex(byte[] bytes) {
+        try {
+            byte[] digest = MessageDigest.getInstance("SHA-256").digest(bytes);
+            StringBuilder sb = new StringBuilder(64);
+            for (byte b : digest) {
+                sb.append(String.format("%02x", b));
+            }
+            return sb.toString();
+        } catch (Exception e) {
+            throw new IllegalStateException("SHA-256 unavailable", e);
+        }
     }
 }

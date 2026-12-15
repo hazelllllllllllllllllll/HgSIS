@@ -1,6 +1,4 @@
 @param String activeTab
-<nav class="b3c-pivots" aria-label="District settings sections">
-    <a class="b3c-pivot${"profile".equals(activeTab) ? " is-active" : ""}" href="/district/settings" aria-current="${"profile".equals(activeTab) ? "page" : null}">Profile &amp; Branding</a>
-    <a class="b3c-pivot${"schools".equals(activeTab) ? " is-active" : ""}" href="/district/settings/schools" aria-current="${"schools".equals(activeTab) ? "page" : null}">Schools &amp; Campuses</a>
-    <a class="b3c-pivot${"modules".equals(activeTab) ? " is-active" : ""}" href="/district/settings/modules" aria-current="${"modules".equals(activeTab) ? "page" : null}">Module Switches</a>
-</nav>
+@template.layout.pivot(label = "Profile & Branding", href = "/district/settings", current = "profile".equals(activeTab))
+@template.layout.pivot(label = "Schools & Campuses", href = "/district/settings/schools", current = "schools".equals(activeTab))
+@template.layout.pivot(label = "Module Switches", href = "/district/settings/modules", current = "modules".equals(activeTab))
