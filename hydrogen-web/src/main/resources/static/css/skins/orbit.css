@@ -947,20 +947,20 @@ body.skin--orbit.orbit-compressed #page-content {
   gap: var(--space-2);
 }
 
-body.skin--orbit #page-content .b3c-box {
+body.skin--orbit #page-content .b3c-box:not(.ai-unavailable) {
   border: 1px solid var(--ui-box-border);
   border-radius: 0;
   background: var(--ui-box);
 }
 
-body.skin--orbit #page-content .b3c-box__head {
+body.skin--orbit #page-content .b3c-box:not(.ai-unavailable) > .b3c-box__head {
   min-height: 30px;
   padding: 5px 12px;
   border-bottom: 1px solid var(--ui-line);
   background: var(--ui-page-alt);
 }
 
-body.skin--orbit #page-content .b3c-box__title {
+body.skin--orbit #page-content .b3c-box:not(.ai-unavailable) > .b3c-box__head .b3c-box__title {
   font-size: 12.5px;
   font-weight: 700;
   letter-spacing: 0.03em;
@@ -968,11 +968,10 @@ body.skin--orbit #page-content .b3c-box__title {
   color: var(--accent-text);
 }
 
+/* Preserve full-color semantic KPI tile fills from b3c.css and module stylesheets (white --ui-on-color text). */
 body.skin--orbit #page-content .b3c-figures > div {
-  border: 1px solid var(--ui-box-border);
   border-radius: 0;
-  background: var(--ui-box);
-  padding: 8px 12px;
+  padding: 10px 14px;
 }
 
 body.skin--orbit #page-content .b3c-figures dd,
