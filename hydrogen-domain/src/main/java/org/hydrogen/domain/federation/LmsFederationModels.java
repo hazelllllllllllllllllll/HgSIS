@@ -30,6 +30,14 @@ public final class LmsFederationModels {
     /** Resolved active SIS user reference for HMAC-authenticated federation calls. */
     public record ActiveUserRef(long userId, String email, String displayName) {}
 
+    /** Short-lived HMAC-SHA256-signed redirect minted for seamless SIS &rarr; LMS Single Sign-On launch handoff. */
+    public record SsoLaunchRedirect(
+            String redirectUrl,
+            String jti,
+            Instant expiresAt,
+            String lmsRole,
+            String nextPath) {}
+
     /**
      * Write-only view of district LMS federation settings ({@code dbo.lms_federation_settings}).
      * NEVER exposes raw or encrypted shared secrets — only {@code hasSharedSecret}.

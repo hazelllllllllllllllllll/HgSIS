@@ -137,7 +137,17 @@ public class HydrogenSecurityConfig {
                 .sessionManagement(s -> s.sessionFixation(f -> f.newSession()))
                 .headers(h -> h
                         .frameOptions(f -> f.deny())
-                        .referrerPolicy(r -> r.policy(ReferrerPolicyHeaderWriter.ReferrerPolicy.SAME_ORIGIN)))
+                        .referrerPolicy(r -> r.policy(ReferrerPolicyHeaderWriter.ReferrerPolicy.SAME_ORIGIN))
+                        .addHeaderWriter((req, res) -> {
+                            String path = req.getRequestURI();
+                            String ctx = req.getContextPath();
+                            if (path != null && ctx != null && !ctx.isEmpty() && path.startsWith(ctx)) {
+                                path = path.substring(ctx.length());
+                            }
+                            if ("/federation/lms-launch".equals(path)) {
+                                res.setHeader("Referrer-Policy", "no-referrer");
+                            }
+                        }))
                 .authorizeHttpRequests(a -> {
                     // An ASYNC dispatch continues a request already authorized on its REQUEST dispatch (an SSE
                     // stream finishing); district routing binds no district on it, so the session cannot be
@@ -145,6 +155,7 @@ public class HydrogenSecurityConfig {
                     a.dispatcherTypeMatchers(DispatcherType.ASYNC, DispatcherType.ERROR).permitAll();
                     a.requestMatchers("/", "/sign-in", "/sign-in/**", "/portal/activate", "/css/**", "/js/**", "/img/**", "/healthz", "/favicon.ico", "/error")
                             .permitAll();
+                    a.requestMatchers(HttpMethod.GET, "/federation/lms-launch").permitAll();
                     a.requestMatchers(HttpMethod.POST,
                                     "/api/webhooks/fees/**",
                                     "/webhooks/substitutes/imports/*",

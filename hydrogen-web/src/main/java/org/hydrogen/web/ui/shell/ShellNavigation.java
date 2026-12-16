@@ -6,6 +6,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import javax.sql.DataSource;
+import org.hydrogen.domain.federation.LmsFederationModels;
+import org.hydrogen.domain.federation.LmsFederationService;
 import org.hydrogen.domain.home.HomeReach;
 import org.hydrogen.domain.home.HomeReachService;
 import org.hydrogen.domain.portals.PortalAccessService;
@@ -326,46 +328,65 @@ public class ShellNavigation {
     private final HomeReachService reachService;
     private final PortalAccessService portalAccess;
     private final UiShellCache cache;
+    private final LmsFederationService federationService;
 
     public ShellNavigation() {
-        this((HomeReachService) null, null, null);
+        this((HomeReachService) null, null, null, null);
     }
 
     @Autowired
     public ShellNavigation(
             ObjectProvider<HomeReachService> reachServiceProvider,
             ObjectProvider<PortalAccessService> portalAccessProvider,
-            ObjectProvider<UiShellCache> cacheProvider) {
+            ObjectProvider<UiShellCache> cacheProvider,
+            ObjectProvider<LmsFederationService> federationServiceProvider) {
         this(
                 reachServiceProvider != null ? reachServiceProvider.getIfAvailable() : null,
                 portalAccessProvider != null
                         ? portalAccessProvider.getIfAvailable(PortalAccessService::new)
                         : new PortalAccessService(),
-                cacheProvider != null ? cacheProvider.getIfAvailable() : null);
+                cacheProvider != null ? cacheProvider.getIfAvailable() : null,
+                federationServiceProvider != null ? federationServiceProvider.getIfAvailable() : null);
+    }
+
+    public ShellNavigation(
+            ObjectProvider<HomeReachService> reachServiceProvider,
+            ObjectProvider<PortalAccessService> portalAccessProvider,
+            ObjectProvider<UiShellCache> cacheProvider) {
+        this(reachServiceProvider, portalAccessProvider, cacheProvider, null);
     }
 
     public ShellNavigation(
             ObjectProvider<HomeReachService> reachServiceProvider,
             ObjectProvider<PortalAccessService> portalAccessProvider) {
-        this(reachServiceProvider, portalAccessProvider, null);
+        this(reachServiceProvider, portalAccessProvider, null, null);
     }
 
     public ShellNavigation(ObjectProvider<HomeReachService> reachServiceProvider) {
-        this(reachServiceProvider != null ? reachServiceProvider.getIfAvailable() : null, new PortalAccessService(), null);
+        this(reachServiceProvider != null ? reachServiceProvider.getIfAvailable() : null, new PortalAccessService(), null, null);
     }
 
     public ShellNavigation(HomeReachService reachService) {
-        this(reachService, new PortalAccessService(), null);
+        this(reachService, new PortalAccessService(), null, null);
     }
 
     public ShellNavigation(HomeReachService reachService, PortalAccessService portalAccess) {
-        this(reachService, portalAccess, null);
+        this(reachService, portalAccess, null, null);
     }
 
     public ShellNavigation(HomeReachService reachService, PortalAccessService portalAccess, UiShellCache cache) {
+        this(reachService, portalAccess, cache, null);
+    }
+
+    public ShellNavigation(
+            HomeReachService reachService,
+            PortalAccessService portalAccess,
+            UiShellCache cache,
+            LmsFederationService federationService) {
         this.reachService = reachService;
         this.portalAccess = portalAccess;
         this.cache = cache;
+        this.federationService = federationService;
     }
 
     /** Full baseline navigation used only when unauthenticated or when no role service is wired in a minimal test. */
@@ -393,20 +414,26 @@ public class ShellNavigation {
     private NavigationView computeForUser(DataSource ds, long userId) {
         HomeReach reach = reachService.reachOf(ds, userId);
         boolean hasPortalAccess = checkPortalAccess(ds, userId);
-        return forReach(reach, hasPortalAccess);
+        boolean hasLmsFederation = checkLmsFederation(ds);
+        return forReach(reach, hasPortalAccess, hasLmsFederation);
     }
 
     /** Computes the permission-filtered navigation from an already-loaded {@link HomeReach}. */
     public NavigationView forReach(HomeReach reach) {
-        return forReach(reach, false);
+        return forReach(reach, false, false);
     }
 
     /** Computes the permission-filtered navigation from an already-loaded {@link HomeReach} and portal eligibility. */
     public NavigationView forReach(HomeReach reach, boolean hasPortalAccess) {
+        return forReach(reach, hasPortalAccess, false);
+    }
+
+    /** Computes the permission-filtered navigation from an already-loaded {@link HomeReach}, portal eligibility, and LMS federation status. */
+    public NavigationView forReach(HomeReach reach, boolean hasPortalAccess, boolean hasLmsFederation) {
         if (reach == null) {
             return BASELINE;
         }
-        return build(AccessCheck.fromReach(reach, hasPortalAccess));
+        return build(AccessCheck.fromReach(reach, hasPortalAccess, hasLmsFederation));
     }
 
     public boolean canManageDistrictSettings(DataSource ds, long userId) {
@@ -425,6 +452,22 @@ public class ShellNavigation {
             return portalAccess.resolvePortalHome(ds, userId).hasAccess();
         } catch (RuntimeException e) {
             log.debug("Portal access check failed closed for user {}: {}", userId, e.getMessage());
+            return false;
+        }
+    }
+
+    private boolean checkLmsFederation(DataSource ds) {
+        if (ds == null || federationService == null) {
+            return false;
+        }
+        try {
+            LmsFederationModels.FederationSettingsView settings = federationService.loadSettings(ds);
+            return settings.enabled()
+                    && settings.hasSharedSecret()
+                    && settings.lmsBaseUrl() != null
+                    && !settings.lmsBaseUrl().isBlank();
+        } catch (RuntimeException e) {
+            log.debug("LMS federation workspace check failed closed: {}", e.getMessage());
             return false;
         }
     }
@@ -1070,6 +1113,9 @@ public class ShellNavigation {
         if (a.hasPortalAccess()) {
             workspaces.add(new WorkspaceItem("portal", "Parent / Student Portal", "/portal", "family_restroom"));
         }
+        if (a.hasLmsFederation()) {
+            workspaces.add(new WorkspaceItem("lms", "Hydrogen LMS", "/federation/lms-launch?next=/lms/", "menu_book"));
+        }
 
         boolean canViewReports = a.any(
                 "data.query",
@@ -1120,6 +1166,8 @@ public class ShellNavigation {
 
         boolean hasPortalAccess();
 
+        boolean hasLmsFederation();
+
         boolean isBaseline();
 
         AccessCheck ALL = new AccessCheck() {
@@ -1144,12 +1192,17 @@ public class ShellNavigation {
             }
 
             @Override
+            public boolean hasLmsFederation() {
+                return false;
+            }
+
+            @Override
             public boolean isBaseline() {
                 return true;
             }
         };
 
-        static AccessCheck fromReach(HomeReach reach, boolean portalAccess) {
+        static AccessCheck fromReach(HomeReach reach, boolean portalAccess, boolean lmsFederation) {
             return new AccessCheck() {
                 @Override
                 public boolean any(String... permissionKeys) {
@@ -1174,6 +1227,11 @@ public class ShellNavigation {
                 @Override
                 public boolean hasPortalAccess() {
                     return portalAccess;
+                }
+
+                @Override
+                public boolean hasLmsFederation() {
+                    return lmsFederation;
                 }
 
                 @Override

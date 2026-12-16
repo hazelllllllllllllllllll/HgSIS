@@ -3,6 +3,7 @@ package org.hydrogen.domain.federation;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.net.URI;
+import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -29,6 +30,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
@@ -43,6 +46,7 @@ import org.hydrogen.domain.federation.LmsFederationModels.GradePassbackReceipt;
 import org.hydrogen.domain.federation.LmsFederationModels.GradePassbackRequest;
 import org.hydrogen.domain.federation.LmsFederationModels.RecentPassbackRow;
 import org.hydrogen.domain.federation.LmsFederationModels.SaveFederationSettingsRequest;
+import org.hydrogen.domain.federation.LmsFederationModels.SsoLaunchRedirect;
 import org.hydrogen.dr.crypto.DistrictEnvelopeCipher;
 import org.hydrogen.dr.crypto.EnvelopeCryptoException;
 import org.hydrogen.dr.crypto.KeyEncryptionKey;
@@ -82,10 +86,16 @@ public class LmsFederationService {
     public static final String PROP_FEDERATION_KEK_VERSION = "hydrogen.federation.kek-version";
     public static final String DEFAULT_KEK_VERSION = "kek-v1";
     public static final long HMAC_CLOCK_SKEW_SECONDS = 300L;
+    public static final long SSO_LAUNCH_TTL_SECONDS = 60L;
+    public static final String DEFAULT_LMS_NEXT_PATH = "/lms/";
 
     private static final int ENVELOPE_SCHEMA_VERSION = 2;
     private static final int MAX_LMS_URL_LENGTH = 500;
     private static final int MAX_SECRET_LENGTH = 512;
+    private static final int MAX_LMS_NEXT_PATH_LENGTH = 2048;
+    private static final Set<String> ADMIN_ROLE_KEYS = Set.of(
+            "district_admin", "school_admin", "principal", "superintendent", "registrar");
+    private static final Set<String> GUARDIAN_ROLE_KEYS = Set.of("guardian", "parent");
     private static final int SQL_INVALID_COLUMN_NAME = 207;
     private static final int SQL_INVALID_OBJECT_NAME = 208;
     private static final int SQL_UNIQUE_INDEX_VIOLATION = 2601;
@@ -303,6 +313,160 @@ public class LmsFederationService {
                         rs.getString("email"),
                         rs.getString("display_name")))
                 .optional();
+    }
+
+    // ---- 1b. SIS -> LMS Single Sign-On Launch Handoff --------------------------------------------------
+
+    /**
+     * Mints a short-lived (60s) HMAC-SHA256-signed SSO launch redirect URL for an active SIS user
+     * transitioning into Hydrogen LMS.
+     *
+     * <p>Returns {@link Optional#empty()} when LMS federation is disabled, {@code lms_base_url} or the shared
+     * secret is unconfigured, or {@code actorUserId} is not an active user in {@code dbo.users}.
+     */
+    public Optional<SsoLaunchRedirect> mintSsoLaunchRedirect(
+            DataSource ds, String districtSlug, long actorUserId, String requestedNextPath) {
+        if (ds == null || actorUserId <= 0) {
+            return Optional.empty();
+        }
+
+        JdbcClient jdbc = JdbcClient.create(ds);
+        Optional<RawSettingsRow> settingsOpt = loadRawSettings(jdbc);
+        if (settingsOpt.isEmpty()) {
+            return Optional.empty();
+        }
+        RawSettingsRow settings = settingsOpt.get();
+        if (!settings.enabled()
+                || settings.lmsBaseUrl() == null || settings.lmsBaseUrl().isBlank()
+                || settings.sharedSecretCiphertext() == null || settings.sharedSecretCiphertext().isBlank()) {
+            return Optional.empty();
+        }
+
+        Optional<ActiveUserRef> userOpt = findActiveUserById(jdbc, actorUserId);
+        if (userOpt.isEmpty()) {
+            return Optional.empty();
+        }
+        ActiveUserRef user = userOpt.get();
+        if (user.email() == null || user.email().isBlank()) {
+            return Optional.empty();
+        }
+
+        String lmsRole = mapSisRolesToLmsRole(loadActiveRoleKeys(jdbc, actorUserId));
+        String nextPath = sanitizeLmsNextPath(requestedNextPath);
+        String dbSlug = resolveDistrictSlug(jdbc);
+        String effectiveSlug = (districtSlug != null && !districtSlug.isBlank())
+                ? districtSlug.trim()
+                : dbSlug;
+
+        byte[] secretBytes;
+        try {
+            secretBytes = decryptValueBytes(
+                    settings.sharedSecretCiphertext(),
+                    dbSlug,
+                    CRYPTO_PURPOSE_SHARED_SECRET,
+                    sharedSecretAadContext(dbSlug));
+        } catch (RuntimeException ex) {
+            log.warn("Failed to decrypt LMS federation shared secret for SSO launch in district {}", dbSlug);
+            return Optional.empty();
+        }
+        if (secretBytes == null || isBlankUtf8(secretBytes)) {
+            KeyMaterialZeroizer.wipe(secretBytes);
+            return Optional.empty();
+        }
+
+        String jti = UUID.randomUUID().toString();
+        Instant expiresAt = clock.instant().plusSeconds(SSO_LAUNCH_TTL_SECONDS).truncatedTo(ChronoUnit.SECONDS);
+        String trimmedEmail = user.email().trim();
+        String displayName = (user.displayName() != null && !user.displayName().isBlank())
+                ? user.displayName().trim()
+                : trimmedEmail;
+
+        ObjectNode payload = JSON.createObjectNode();
+        payload.put("v", 1);
+        payload.put("jti", jti);
+        payload.put("email", trimmedEmail);
+        payload.put("displayName", displayName);
+        payload.put("role", lmsRole);
+        payload.put("sisUserId", user.userId());
+        payload.put("districtSlug", effectiveSlug);
+        payload.put("exp", expiresAt.getEpochSecond());
+        payload.put("next", nextPath);
+
+        byte[] jsonBytes = JSON.writeValueAsBytes(payload);
+        String payloadB64 = Base64.getUrlEncoder().withoutPadding().encodeToString(jsonBytes);
+        byte[] sigBytes;
+        try {
+            sigBytes = hmacSha256(secretBytes, payloadB64.getBytes(StandardCharsets.UTF_8));
+        } finally {
+            KeyMaterialZeroizer.wipe(secretBytes);
+        }
+
+        String sigHex = HexFormat.of().formatHex(sigBytes);
+        String token = payloadB64 + "." + sigHex;
+        String baseUrl = stripTrailingSlashes(settings.lmsBaseUrl().trim());
+        String redirectUrl = baseUrl + "/lms/sso/callback?token=" + URLEncoder.encode(token, StandardCharsets.UTF_8);
+
+        return Optional.of(new SsoLaunchRedirect(redirectUrl, jti, expiresAt, lmsRole, nextPath));
+    }
+
+    /**
+     * Sanitizes a requested relative path inside Hydrogen LMS for SSO launch handoff.
+     * Allows only safe relative {@code /...} paths (rejecting {@code //}, backslashes, ASCII control
+     * characters, and embedded {@code ://} schemes), defaulting to {@value #DEFAULT_LMS_NEXT_PATH}.
+     */
+    public static String sanitizeLmsNextPath(String rawNextPath) {
+        if (rawNextPath == null) {
+            return DEFAULT_LMS_NEXT_PATH;
+        }
+        String candidate = rawNextPath.trim();
+        if (candidate.isEmpty() || candidate.length() > MAX_LMS_NEXT_PATH_LENGTH) {
+            return DEFAULT_LMS_NEXT_PATH;
+        }
+        for (int i = 0; i < candidate.length(); i++) {
+            char c = candidate.charAt(i);
+            if (c < 0x20 || c == 0x7F || c == '\\') {
+                return DEFAULT_LMS_NEXT_PATH;
+            }
+        }
+        if (!candidate.startsWith("/") || candidate.startsWith("//") || candidate.contains("://")) {
+            return DEFAULT_LMS_NEXT_PATH;
+        }
+        return candidate;
+    }
+
+    /** Maps a user's active SIS {@code role_key} list to the highest-priority Hydrogen LMS role. */
+    static String mapSisRolesToLmsRole(List<String> sisRoleKeys) {
+        if (sisRoleKeys == null || sisRoleKeys.isEmpty()) {
+            return "mentor";
+        }
+        String bestRole = null;
+        int bestPriority = 0;
+        for (String rawKey : sisRoleKeys) {
+            if (rawKey == null || rawKey.isBlank()) {
+                continue;
+            }
+            String key = rawKey.trim().toLowerCase(Locale.ROOT);
+            String mapped;
+            int priority;
+            if (ADMIN_ROLE_KEYS.contains(key)) {
+                mapped = "admin";
+                priority = 4;
+            } else if (GUARDIAN_ROLE_KEYS.contains(key)) {
+                mapped = "guardian";
+                priority = 2;
+            } else if ("student".equals(key)) {
+                mapped = "student";
+                priority = 1;
+            } else {
+                mapped = "mentor";
+                priority = 3;
+            }
+            if (priority > bestPriority) {
+                bestPriority = priority;
+                bestRole = mapped;
+            }
+        }
+        return bestRole != null ? bestRole : "mentor";
     }
 
     // ---- 2. Constant-Time HMAC-SHA256 Verification -----------------------------------------------------
@@ -941,6 +1105,15 @@ public class LmsFederationService {
     }
 
     private String decryptValue(String envelopeJson, String expectedSlug, String expectedPurpose, String expectedAad) {
+        byte[] plain = decryptValueBytes(envelopeJson, expectedSlug, expectedPurpose, expectedAad);
+        try {
+            return new String(plain, StandardCharsets.UTF_8);
+        } finally {
+            KeyMaterialZeroizer.wipe(plain);
+        }
+    }
+
+    private byte[] decryptValueBytes(String envelopeJson, String expectedSlug, String expectedPurpose, String expectedAad) {
         if (envelopeJson == null || envelopeJson.isBlank()) {
             throw new EnvelopeCryptoException("Encrypted federation secret is empty.");
         }
@@ -958,8 +1131,7 @@ public class LmsFederationService {
             throw new EnvelopeCryptoException("Federation secret envelope binding mismatch.");
         }
         byte[] ct = Base64.getUrlDecoder().decode(root.path("ct").asString(""));
-        byte[] plain = cipher.decrypt(dek, ct, expectedAad);
-        return new String(plain, StandardCharsets.UTF_8);
+        return cipher.decrypt(dek, ct, expectedAad);
     }
 
     private static DistrictEnvelopeCipher buildCipher(
@@ -1031,6 +1203,58 @@ public class LmsFederationService {
             boolean courseworkTabEnabled,
             boolean gradePassbackEnabled,
             Instant updatedAt) {}
+
+    private Optional<ActiveUserRef> findActiveUserById(JdbcClient jdbc, long actorUserId) {
+        try {
+            return jdbc.sql("""
+                            SELECT id, email, display_name
+                            FROM dbo.users
+                            WHERE id = ?
+                              AND status = N'active'
+                            """)
+                    .param(actorUserId)
+                    .query((rs, n) -> new ActiveUserRef(
+                            rs.getLong("id"),
+                            rs.getString("email"),
+                            rs.getString("display_name")))
+                    .optional();
+        } catch (DataAccessException ex) {
+            if (isMissingObjectOrColumn(ex)) {
+                return Optional.empty();
+            }
+            throw ex;
+        }
+    }
+
+    private List<String> loadActiveRoleKeys(JdbcClient jdbc, long actorUserId) {
+        try {
+            return jdbc.sql("""
+                            SELECT r.role_key
+                            FROM dbo.user_role_assignments ura
+                            JOIN dbo.roles r ON r.id = ura.role_id
+                            WHERE ura.user_id = ?
+                              AND ura.active = 1
+                              AND (ura.ended_at IS NULL OR ura.ended_at > SYSUTCDATETIME())
+                            """)
+                    .param(actorUserId)
+                    .query(String.class)
+                    .list();
+        } catch (DataAccessException ex) {
+            if (isMissingObjectOrColumn(ex)) {
+                return List.of();
+            }
+            throw ex;
+        }
+    }
+
+    private static boolean isBlankUtf8(byte[] bytes) {
+        for (byte b : bytes) {
+            if (!Character.isWhitespace((char) (b & 0xFF))) {
+                return false;
+            }
+        }
+        return true;
+    }
 
     private Optional<RawSettingsRow> loadRawSettings(JdbcClient jdbc) {
         try {
