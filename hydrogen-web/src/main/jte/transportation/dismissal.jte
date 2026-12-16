@@ -422,6 +422,7 @@
                     @else
                         <div class="b3c-box__scroll">
                             <table class="b3c-table-wide trn-stack">
+                                <caption class="b3c-sr-only">Pending dismissal change requests</caption>
                                 <thead>
                                     <tr>
                                         <th scope="col">Submitted</th>
@@ -490,6 +491,7 @@
                     @else
                         <div class="b3c-box__scroll">
                             <table class="b3c-table-wide trn-stack">
+                                <caption class="b3c-sr-only">Single-day bus passes issued today</caption>
                                 <thead>
                                     <tr>
                                         <th scope="col">Pass code</th>
@@ -614,6 +616,7 @@
                     @else
                         <div class="b3c-box__scroll">
                             <table class="b3c-table-wide trn-stack">
+                                <caption class="b3c-sr-only">Today's dismissal plans</caption>
                                 <thead>
                                     <tr>
                                         <th scope="col">Student</th>

@@ -43,6 +43,7 @@
                 @else
                     <div class="b3c-box__scroll" tabindex="0" role="region" aria-label="Unreturned equipment">
                         <table class="b3c-table-wide ast-stack">
+                            <caption class="b3c-sr-only">Unreturned equipment</caption>
                             <thead>
                                 <tr>
                                     <th scope="col">Asset tag</th>

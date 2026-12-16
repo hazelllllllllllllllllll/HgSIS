@@ -63,8 +63,8 @@ import org.springframework.web.filter.OncePerRequestFilter;
  * also sets {@code SESSION_ID} to the id the request started with. When sign-in changes the session id, a style
  * sheet or font the sign-in page was still fetching under the old id could therefore finish after the sign-in and
  * put the old id back, and the browser's new cookie then named no session: the next page bounced to {@code /sign-in}.
- * {@link StaticFilesWithoutSessionFilter} hides the cookie from {@code /css}, {@code /js} and {@code /favicon.ico}
- * so those requests cannot race a sign-in (and cost no session reads or writes).
+ * {@link StaticFilesWithoutSessionFilter} hides the cookie from {@code /css}, {@code /js}, {@code /img} and
+ * {@code /favicon.ico} so those requests cannot race a sign-in (and cost no session reads or writes).
  */
 @Configuration(proxyBeanMethods = false)
 @ConditionalOnDataWorkspaceRole
@@ -131,7 +131,10 @@ public class HydrogenSessionConfig {
         @Override
         protected boolean shouldNotFilter(HttpServletRequest request) {
             String path = request.getRequestURI();
-            return !(path.startsWith("/css/") || path.startsWith("/js/") || path.equals("/favicon.ico"));
+            return !(path.startsWith("/css/")
+                    || path.startsWith("/js/")
+                    || path.startsWith("/img/")
+                    || path.equals("/favicon.ico"));
         }
 
         @Override

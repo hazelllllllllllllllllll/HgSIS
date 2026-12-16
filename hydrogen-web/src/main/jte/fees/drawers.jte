@@ -76,13 +76,14 @@
                 @else
                     <div class="b3c-box__scroll" tabindex="0" role="region" aria-label="Cash drawers table">
                         <table class="b3c-table-wide fee-stack">
+                            <caption class="b3c-sr-only">Cash drawers</caption>
                             <thead>
                             <tr>
-                                <th>Drawer</th>
-                                <th>Cashier</th>
-                                <th>Opened</th>
-                                <th>Status</th>
-                                <th>Actions</th>
+                                <th scope="col">Drawer</th>
+                                <th scope="col">Cashier</th>
+                                <th scope="col">Opened</th>
+                                <th scope="col">Status</th>
+                                <th scope="col">Actions</th>
                             </tr>
                             </thead>
                             <tbody>

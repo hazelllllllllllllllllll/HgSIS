@@ -324,20 +324,76 @@
     });
   }
 
+  var DRAWER_FOCUSABLE_SELECTOR =
+    'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), ' +
+    'select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+  var drawerPreviouslyFocused = null;
+  var drawerInertNodes = [];
+
+  function getDrawerFocusable(drawer) {
+    if (!drawer) {
+      return [];
+    }
+    return Array.prototype.slice.call(drawer.querySelectorAll(DRAWER_FOCUSABLE_SELECTOR)).filter(function (el) {
+      return !el.hidden && el.offsetParent !== null && !el.closest('[hidden]');
+    });
+  }
+
+  function setBackgroundInertForDrawer(drawer, makeInert) {
+    if (!makeInert) {
+      drawerInertNodes.forEach(function (node) {
+        if (node) {
+          node.inert = false;
+        }
+      });
+      drawerInertNodes = [];
+      return;
+    }
+    setBackgroundInertForDrawer(drawer, false);
+    if (!drawer || !document.body) {
+      return;
+    }
+    var cur = drawer;
+    while (cur && cur !== document.body && cur.parentElement) {
+      var parent = cur.parentElement;
+      var child = parent.firstElementChild;
+      while (child) {
+        if (child !== cur && !child.hasAttribute('data-gb-drawer-backdrop')
+            && child.tagName !== 'SCRIPT' && child.tagName !== 'STYLE'
+            && !child.inert) {
+          child.inert = true;
+          drawerInertNodes.push(child);
+        }
+        child = child.nextElementSibling;
+      }
+      cur = parent;
+    }
+  }
+
   function closeNewAssignmentDrawer(restoreFocus) {
     var drawer = document.querySelector('[data-gb-new-drawer]');
     var backdrop = document.querySelector('[data-gb-drawer-backdrop]');
     if (!drawer || !drawer.classList.contains('is-open')) {
+      setBackgroundInertForDrawer(null, false);
       return false;
     }
     drawer.classList.remove('is-open');
+    drawer.hidden = true;
     if (backdrop) {
       backdrop.classList.remove('is-open');
+      backdrop.hidden = true;
     }
+    setBackgroundInertForDrawer(drawer, false);
+    var returnTarget = drawerPreviouslyFocused;
+    drawerPreviouslyFocused = null;
     if (restoreFocus) {
-      var trigger = document.querySelector('[data-gb-open-drawer]');
-      if (trigger && typeof trigger.focus === 'function') {
-        trigger.focus();
+      if (returnTarget && returnTarget.isConnected && typeof returnTarget.focus === 'function') {
+        returnTarget.focus();
+      } else {
+        var trigger = document.querySelector('[data-gb-open-drawer]');
+        if (trigger && typeof trigger.focus === 'function') {
+          trigger.focus();
+        }
       }
     }
     return true;
@@ -349,15 +405,21 @@
     if (!drawer) {
       return;
     }
+    drawerPreviouslyFocused = document.activeElement;
     closeQuickPop();
     closeAllMenus(null);
+    drawer.hidden = false;
     drawer.classList.add('is-open');
     if (backdrop) {
+      backdrop.hidden = false;
       backdrop.classList.add('is-open');
     }
-    var firstField = drawer.querySelector('#asgn-title, input[type="text"]');
-    if (firstField && typeof firstField.focus === 'function') {
-      firstField.focus();
+    setBackgroundInertForDrawer(drawer, true);
+    var firstField = drawer.querySelector('#asgn-title, input:not([type="hidden"]):not([disabled])');
+    var focusables = getDrawerFocusable(drawer);
+    var initialTarget = firstField || (focusables.length > 0 ? focusables[0] : drawer);
+    if (initialTarget && typeof initialTarget.focus === 'function') {
+      initialTarget.focus();
     }
   }
 
@@ -1283,6 +1345,7 @@
   }
 
   function initAllForms() {
+    setBackgroundInertForDrawer(null, false);
     if (quickPopTd && !quickPopTd.isConnected) {
       closeQuickPop();
     }
@@ -1308,8 +1371,31 @@
     }
   });
 
-  /* Global keyboard shortcuts: Escape closes drawer -> menus -> quick-mark popover -> discards unsaved edits */
+  /* Global keyboard shortcuts: Tab focus trap inside modal drawer; Escape closes drawer -> menus -> quick-mark popover -> discards unsaved edits */
   document.addEventListener('keydown', function (event) {
+    if (event.key === 'Tab') {
+      var openDrawer = document.querySelector('[data-gb-new-drawer].is-open');
+      if (openDrawer) {
+        var focusables = getDrawerFocusable(openDrawer);
+        if (focusables.length === 0) {
+          event.preventDefault();
+          openDrawer.focus();
+          return;
+        }
+        var first = focusables[0];
+        var last = focusables[focusables.length - 1];
+        if (event.shiftKey) {
+          if (document.activeElement === first || !openDrawer.contains(document.activeElement)) {
+            event.preventDefault();
+            last.focus();
+          }
+        } else if (document.activeElement === last || !openDrawer.contains(document.activeElement)) {
+          event.preventDefault();
+          first.focus();
+        }
+      }
+      return;
+    }
     if (event.key !== 'Escape') {
       return;
     }

@@ -58,6 +58,7 @@
                 @else
                     <div class="b3c-box__scroll" tabindex="0" role="region" aria-label="Grading periods list">
                         <table class="b3c-table-wide cal-stack b3c-table--paired">
+                            <caption class="b3c-sr-only">Grading periods</caption>
                             <thead>
                                 <tr>
                                     <th scope="col">Grading period</th>
@@ -218,6 +219,7 @@
                 @else
                     <div class="b3c-box__scroll" tabindex="0" role="region" aria-label="Grading scales directory">
                         <table class="b3c-table-wide cal-stack">
+                            <caption class="b3c-sr-only">Grading scales</caption>
                             <thead>
                                 <tr>
                                     <th scope="col">Scale name</th>

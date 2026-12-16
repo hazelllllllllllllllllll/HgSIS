@@ -398,6 +398,7 @@
                             @else
                                 <div class="sis-results-scroll" tabindex="0" role="region" aria-label="Query results">
                                     <table class="admin-list__table sis-results-table">
+                                        <caption class="b3c-sr-only">Query results</caption>
                                         <thead>
                                             <tr>
                                                 @for(var col : page.result().columns())

@@ -183,6 +183,7 @@
                             @else
                                 <div class="b3c-box__scroll" tabindex="0" role="region" aria-label="Ready print packets table">
                                     <table class="b3c-table-wide sbg-stack">
+                                        <caption class="b3c-sr-only">Ready report card print packets</caption>
                                         <thead>
                                             <tr>
                                                 <th scope="col">Packet</th>
@@ -228,6 +229,7 @@
                             <div class="b3c-box__head"><h2 class="b3c-box__title" id="bp-lang-title">Language and portal read summary</h2></div>
                             <div class="b3c-box__scroll" tabindex="0" role="region" aria-label="Language summary table">
                                 <table class="b3c-table-wide sbg-stack">
+                                    <caption class="b3c-sr-only">Language and portal read summary</caption>
                                     <thead>
                                         <tr>
                                             <th scope="col">Language</th>

@@ -88,15 +88,16 @@
                 @else
                     <div class="b3c-box__scroll" tabindex="0" role="region" aria-label="Configured gateways table">
                         <table class="b3c-table-wide fee-stack b3c-table--paired">
+                            <caption class="b3c-sr-only">Configured payment gateways</caption>
                             <thead>
                             <tr>
-                                <th>Provider</th>
-                                <th>Display name</th>
-                                <th>Fund scope</th>
-                                <th>Mode</th>
-                                <th>Convenience fee</th>
-                                <th>Status</th>
-                                <th>Actions</th>
+                                <th scope="col">Provider</th>
+                                <th scope="col">Display name</th>
+                                <th scope="col">Fund scope</th>
+                                <th scope="col">Mode</th>
+                                <th scope="col">Convenience fee</th>
+                                <th scope="col">Status</th>
+                                <th scope="col">Actions</th>
                             </tr>
                             </thead>
                             <tbody>
@@ -393,15 +394,16 @@
 
                     <div class="b3c-box__scroll" tabindex="0" role="region" aria-label="Settlement preview rows">
                         <table class="b3c-table-wide fee-stack">
+                            <caption class="b3c-sr-only">Settlement preview rows</caption>
                             <thead>
                             <tr>
-                                <th>Line</th>
-                                <th>Reference</th>
-                                <th>Student</th>
-                                <th>Gross</th>
-                                <th>Gateway fee</th>
-                                <th>Net</th>
-                                <th>Status</th>
+                                <th scope="col">Line</th>
+                                <th scope="col">Reference</th>
+                                <th scope="col">Student</th>
+                                <th scope="col">Gross</th>
+                                <th scope="col">Gateway fee</th>
+                                <th scope="col">Net</th>
+                                <th scope="col">Status</th>
                             </tr>
                             </thead>
                             <tbody>

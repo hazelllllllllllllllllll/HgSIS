@@ -5,21 +5,17 @@ import java.math.RoundingMode;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 
 /**
  * Immutable domain value objects for Cafeteria POS &amp; Child Nutrition Phase 2 ({@code V026}/{@code V027}).
  *
- * <p>Enforces strict USDA 7 CFR 245.8 zero-overt-identification on all POS and meal-account records:
- * pricing tiers use opaque keys ({@code T1}, {@code T2}, {@code T3}, {@code ADULT}, {@code GUEST}) and
- * numeric {@link BigDecimal} prices only — never Free/Reduced/Paid eligibility labels.
+ * <p>Enforces strict USDA {@code 7 CFR § 245.8} zero-overt-identification on all POS lookup cards and
+ * meal-account records: serving-line lookup DTOs carry zero eligibility tier codes ({@code T1}/{@code T2}/{@code T3})
+ * and zero per-student meal prices; authoritative pricing is computed exclusively server-side at checkout.
  */
 public final class CafeteriaPhase2Models {
 
-    public static final String TIER_T1 = "T1";
-    public static final String TIER_T2 = "T2";
-    public static final String TIER_T3 = "T3";
     public static final String TIER_ADULT = "ADULT";
     public static final String TIER_GUEST = "GUEST";
 
@@ -71,10 +67,11 @@ public final class CafeteriaPhase2Models {
     }
 
     /**
-     * Stigma-free serving-line student card.
+     * Stigma-free serving-line student card ({@code 7 CFR § 245.8} bystander &amp; cashier privacy).
      *
-     * <p>{@code tierKey} is strictly opaque ({@code T1}, {@code T2}, or {@code T3}) and meal prices are
-     * numeric {@link BigDecimal} values only; individual eligibility terminology is never exposed.
+     * <p>Deliberately omits eligibility status, deterministic tier codes ({@code T1}/{@code T2}/{@code T3}),
+     * and per-student reimbursable meal prices so bystanders and cashiers cannot infer Free/Reduced/Paid
+     * eligibility; authoritative meal pricing is computed strictly server-side during checkout.
      */
     public record PosStudentCard(
             long studentId,
@@ -87,11 +84,8 @@ public final class CafeteriaPhase2Models {
             String schoolName,
             String homeroomLabel,
             String barcodeToken,
-            String tierKey,
             long balanceCents,
             BigDecimal balanceDollars,
-            BigDecimal breakfastPrice,
-            BigDecimal lunchPrice,
             boolean servedBreakfastToday,
             boolean servedLunchToday,
             boolean alacarteBlocked,
@@ -459,19 +453,4 @@ public final class CafeteriaPhase2Models {
             String redirectUrl,
             boolean simulatedReceipt,
             String receiptReference) {}
-
-    /** Maps an internal eligibility status to an opaque, non-identifying POS tier key. */
-    public static String opaqueTierKey(String internalEligibilityStatus, String mealProgramMode) {
-        if ("cep".equalsIgnoreCase(mealProgramMode)) {
-            return TIER_T1;
-        }
-        if (internalEligibilityStatus == null) {
-            return TIER_T3;
-        }
-        return switch (internalEligibilityStatus.trim().toLowerCase(Locale.ROOT)) {
-            case "free" -> TIER_T1;
-            case "reduced" -> TIER_T2;
-            default -> TIER_T3;
-        };
-    }
 }

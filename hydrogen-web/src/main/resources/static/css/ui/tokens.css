@@ -226,6 +226,14 @@
   --field-error: var(--ui-red); /* a field's 2px edge when it has an error */
 }
 
+/* Orbit light-canvas accessible greys (WCAG 2.1 AA on Orbit's #E6E7E9 canvas & #FFFFFF cards).
+   #595959 is 5.65:1 on #E6E7E9; #6E6E6E is 4.12:1 on #E6E7E9 and 5.10:1 on #FFFFFF.
+   Defined here so orbit.css stays 100% free of hardcoded hex literals. */
+:root {
+  --orbit-pivot-off: #595959;
+  --orbit-control-border: #6E6E6E;
+}
+
 /* Greys, dark mode on desktops. The preview class shows them on the dev page. */
 .dark-mode,
 .ui-preview--dark {

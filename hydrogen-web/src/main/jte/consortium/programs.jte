@@ -64,6 +64,7 @@
             @else
                 <div class="con-table-scroll">
                     <table class="b3c-table-wide con-fleet-table" data-no-row-select>
+                        <caption class="b3c-sr-only">Shared regional program links</caption>
                         <thead>
                             <tr>
                                 <th scope="col">Sending LEA</th>

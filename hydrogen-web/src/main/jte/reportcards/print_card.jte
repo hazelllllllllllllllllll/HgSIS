@@ -58,6 +58,7 @@
     </dl>
 
     <table class="rc-table">
+        <caption class="b3c-sr-only">Student report card marks</caption>
         <thead>
             <tr>
                 <th scope="col">${"k5_standards".equals(view.cardKind()) ? view.t("standard") : view.t("course")}</th>

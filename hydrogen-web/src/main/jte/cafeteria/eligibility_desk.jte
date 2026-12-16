@@ -91,6 +91,7 @@
                 @else
                     <div class="b3c-box__scroll" tabindex="0" role="region" aria-label="Next up tasks">
                         <table class="b3c-table-wide caf-stack">
+                            <caption class="b3c-sr-only">Meal eligibility tasks awaiting review</caption>
                             <thead>
                                 <tr>
                                     <th scope="col">Type</th>

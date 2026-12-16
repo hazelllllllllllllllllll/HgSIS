@@ -48,15 +48,16 @@
                     @else
                         <div class="b3c-box__scroll" tabindex="0" role="region" aria-label="Athletic programs">
                             <table class="b3c-table-wide fee-stack">
+                                <caption class="b3c-sr-only">Athletic programs</caption>
                                 <thead>
                                 <tr>
-                                    <th>Program</th>
-                                    <th>Season</th>
-                                    <th>School</th>
-                                    <th>On roster</th>
-                                    <th>Cleared</th>
-                                    <th>Pending</th>
-                                    <th>Actions</th>
+                                    <th scope="col">Program</th>
+                                    <th scope="col">Season</th>
+                                    <th scope="col">School</th>
+                                    <th scope="col">On roster</th>
+                                    <th scope="col">Cleared</th>
+                                    <th scope="col">Pending</th>
+                                    <th scope="col">Actions</th>
                                 </tr>
                                 </thead>
                                 <tbody>

@@ -146,6 +146,7 @@
                 </div>
                 <div class="b3c-box__scroll" tabindex="0" role="region" aria-label="Shift closeout history">
                     <table class="b3c-table-wide caf-stack">
+                        <caption class="b3c-sr-only">Submitted and verified cashier shifts</caption>
                         <thead>
                             <tr>
                                 <th scope="col">Date and line</th>

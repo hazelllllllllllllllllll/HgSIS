@@ -133,14 +133,15 @@
                         @else
                             <div class="b3c-box__scroll" tabindex="0" role="region" aria-label="Confidential waiver entitlements">
                                 <table class="b3c-table-wide fee-stack">
+                                    <caption class="b3c-sr-only">Confidential waiver entitlements</caption>
                                     <thead>
                                     <tr>
-                                        <th>Student</th>
-                                        <th>Tier</th>
-                                        <th>Basis</th>
-                                        <th>Effective</th>
-                                        <th>Notes</th>
-                                        <th>Actions</th>
+                                        <th scope="col">Student</th>
+                                        <th scope="col">Tier</th>
+                                        <th scope="col">Basis</th>
+                                        <th scope="col">Effective</th>
+                                        <th scope="col">Notes</th>
+                                        <th scope="col">Actions</th>
                                     </tr>
                                     </thead>
                                     <tbody>

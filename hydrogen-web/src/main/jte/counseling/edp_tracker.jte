@@ -116,15 +116,16 @@
                 @else
                     <div class="b3c-box__scroll" tabindex="0" role="region" aria-label="EDP tracker table">
                         <table class="b3c-table-wide cns-stack">
+                            <caption class="b3c-sr-only">Grade 7-12 EDP tracker</caption>
                             <thead>
                                 <tr>
-                                    <th>Student</th>
-                                    <th class="b3c-table-wide__num">Grade</th>
-                                    <th>Career pathway</th>
-                                    <th>Status</th>
-                                    <th class="b3c-table-wide__num">Planned cr</th>
-                                    <th>Reviewed on</th>
-                                    <th>Actions</th>
+                                    <th scope="col">Student</th>
+                                    <th scope="col" class="b3c-table-wide__num">Grade</th>
+                                    <th scope="col">Career pathway</th>
+                                    <th scope="col">Status</th>
+                                    <th scope="col" class="b3c-table-wide__num">Planned cr</th>
+                                    <th scope="col">Reviewed on</th>
+                                    <th scope="col">Actions</th>
                                 </tr>
                             </thead>
                             <tbody>

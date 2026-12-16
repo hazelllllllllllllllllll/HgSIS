@@ -294,15 +294,20 @@
       trayList.removeChild(trayList.firstChild);
     }
     var sum = 0;
+    var hasReimbursable = false;
     trayItems.forEach(function (line, idx) {
-      sum += line.priceCents * line.quantity;
+      if (line.reimbursable) {
+        hasReimbursable = true;
+      } else {
+        sum += line.priceCents * line.quantity;
+      }
       var li = document.createElement('li');
       var label = document.createElement('span');
       label.textContent = line.quantity + 'x ' + line.name;
       var right = document.createElement('span');
       var amt = document.createElement('strong');
-      amt.className = 'b3c-num';
-      amt.textContent = formatUsd(line.priceCents * line.quantity);
+      amt.className = line.reimbursable ? '' : 'b3c-num';
+      amt.textContent = line.reimbursable ? 'Meal' : formatUsd(line.priceCents * line.quantity);
       var rm = document.createElement('button');
       rm.type = 'button';
       rm.className = 'app-button app-button--text';
@@ -319,7 +324,11 @@
       trayList.appendChild(li);
     });
     if (trayTotalEl) {
-      trayTotalEl.textContent = formatUsd(sum);
+      if (hasReimbursable) {
+        trayTotalEl.textContent = sum > 0 ? formatUsd(sum) + ' + meal' : 'Calculated at checkout';
+      } else {
+        trayTotalEl.textContent = formatUsd(sum);
+      }
     }
   }
 
@@ -330,12 +339,13 @@
       }
       var id = parseInt(btn.getAttribute('data-caf-add-item') || '0', 10);
       var name = btn.getAttribute('data-caf-item-name') || 'Item';
-      var priceCents = parseInt(btn.getAttribute('data-caf-item-price-cents') || '0', 10);
+      var reimbursable = btn.getAttribute('data-caf-item-reimbursable') === 'true';
+      var priceCents = reimbursable ? 0 : parseInt(btn.getAttribute('data-caf-item-price-cents') || '0', 10);
       var existing = trayItems.find(function (x) { return x.menuItemId === id; });
       if (existing) {
         existing.quantity += 1;
       } else {
-        trayItems.push({ menuItemId: id, name: name, priceCents: priceCents, quantity: 1 });
+        trayItems.push({ menuItemId: id, name: name, priceCents: priceCents, reimbursable: reimbursable, quantity: 1 });
       }
       renderTray();
     });

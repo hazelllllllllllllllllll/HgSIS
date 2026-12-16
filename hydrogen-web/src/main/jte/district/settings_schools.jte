@@ -81,16 +81,17 @@
             @else
                 <div class="b3c-box__scroll">
                     <table class="b3c-table-wide">
+                            <caption class="b3c-sr-only">District buildings</caption>
                             <thead>
                                 <tr>
-                                    <th>${terms.buildingSingular()}</th>
-                                    <th>Building type</th>
-                                    <th>State / EEM code</th>
-                                    <th>Campus</th>
-                                    <th class="ds-num">Students</th>
-                                    <th class="ds-num">Staff</th>
-                                    <th>Status</th>
-                                    <th>Actions</th>
+                                    <th scope="col">${terms.buildingSingular()}</th>
+                                    <th scope="col">Building type</th>
+                                    <th scope="col">State / EEM code</th>
+                                    <th scope="col">Campus</th>
+                                    <th scope="col" class="ds-num">Students</th>
+                                    <th scope="col" class="ds-num">Staff</th>
+                                    <th scope="col">Status</th>
+                                    <th scope="col">Actions</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -225,13 +226,14 @@
             @else
                 <div class="b3c-box__scroll">
                     <table class="b3c-table-wide">
+                            <caption class="b3c-sr-only">Shared campuses</caption>
                             <thead>
                                 <tr>
-                                    <th>Campus</th>
-                                    <th class="ds-num">Passing minutes</th>
-                                    <th>TSDL mode</th>
-                                    <th class="ds-num">Schools</th>
-                                    <th>Edit</th>
+                                    <th scope="col">Campus</th>
+                                    <th scope="col" class="ds-num">Passing minutes</th>
+                                    <th scope="col">TSDL mode</th>
+                                    <th scope="col" class="ds-num">Schools</th>
+                                    <th scope="col">Edit</th>
                                 </tr>
                             </thead>
                             <tbody>

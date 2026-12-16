@@ -302,6 +302,12 @@ class IntegrationHubServiceTest {
         HealthCheckOutcome techCheck = sync.testConnection(ds, "int-a", itTech, "canvas");
         assertThat(techCheck.ok()).isTrue();
 
+        // 6b. P2-08: Manual sync without a live provider NEVER fabricates enabledSchools * 24 "succeeded" rows.
+        SyncRunOutcome liveNoProvider = sync.triggerManualSync(ds, "int-a", itTech, "canvas");
+        assertThat(liveNoProvider.status()).isEqualTo("no_provider_configured");
+        assertThat(liveNoProvider.recordCount()).isZero();
+        assertThat(sync.countSyncedRecordsLast24Hours(ds, itTech)).isZero();
+
         // 7. Append-only dbo.integration_activity_logs rejects UPDATE and DELETE with THROW 51020.
         long failedLogId = sync.recordActivityLog(
                 ds, districtAdmin, "canvas", "grade_passback",
@@ -370,6 +376,15 @@ class IntegrationHubServiceTest {
         } finally {
             jdbc.sql("UPDATE dbo.district_modules SET enabled = 1 WHERE module_key = N'integrations'").update();
         }
+
+        // 12. P2-08: Simulator-mode manual sync records honest dry_run with 0 processed rows.
+        connections.connectService(
+                ds, "int-a", districtAdmin, "revtrak",
+                new ConnectionConfigRequest("https://payments.revtrak.example", "simulator", Map.of(), null, null, false),
+                List.of(schoolA, schoolB));
+        SyncRunOutcome simDryRun = sync.triggerManualSync(ds, "int-a", itTech, "revtrak");
+        assertThat(simDryRun.status()).isEqualTo("dry_run");
+        assertThat(simDryRun.recordCount()).isZero();
     }
 
     private static long userWithRole(String email, String roleKey, Long schoolId) {

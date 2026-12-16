@@ -208,7 +208,40 @@ public final class AcademicsModels {
             String providerOrCollegeName,
             BigDecimal collegeCredits,
             String mentorName,
-            String notes) {}
+            String notes,
+            String creditDesignation,
+            int cteSegmentsCompleted,
+            boolean earlyMiddleCollegeExempt,
+            Integer tuitionBilledCents,
+            Integer tuitionCapCents) {
+
+        /** Backwards-compatible constructor prior to V073 Dual Enrollment &amp; CTE segment fields. */
+        public StudentCteDualRow(
+                long id,
+                long studentId,
+                String studentName,
+                String localId,
+                long schoolId,
+                String schoolName,
+                String gradeLevel,
+                long schoolYearId,
+                String schoolYearName,
+                Long courseId,
+                String courseLabel,
+                String programType,
+                String cteCipCode,
+                String ctePsn,
+                String cteStatus,
+                String providerOrCollegeName,
+                BigDecimal collegeCredits,
+                String mentorName,
+                String notes) {
+            this(id, studentId, studentName, localId, schoolId, schoolName, gradeLevel,
+                    schoolYearId, schoolYearName, courseId, courseLabel, programType,
+                    cteCipCode, ctePsn, cteStatus, providerOrCollegeName, collegeCredits,
+                    mentorName, notes, "both", 0, false, null, null);
+        }
+    }
 
     public record CteVirtualDashboard(
             List<SchoolOption> schools,
@@ -240,7 +273,32 @@ public final class AcademicsModels {
             String providerOrCollegeName,
             BigDecimal collegeCredits,
             String mentorName,
-            String notes) {}
+            String notes,
+            String creditDesignation,
+            Integer cteSegmentsCompleted,
+            boolean earlyMiddleCollegeExempt,
+            Integer tuitionBilledCents,
+            Integer tuitionCapCents) {
+
+        /** Backwards-compatible constructor prior to V073 Dual Enrollment &amp; CTE segment fields. */
+        public CreateCteDualCommand(
+                long studentId,
+                long schoolId,
+                long schoolYearId,
+                Long courseId,
+                String programType,
+                String cteCipCode,
+                String ctePsn,
+                String cteStatus,
+                String providerOrCollegeName,
+                BigDecimal collegeCredits,
+                String mentorName,
+                String notes) {
+            this(studentId, schoolId, schoolYearId, courseId, programType,
+                    cteCipCode, ctePsn, cteStatus, providerOrCollegeName,
+                    collegeCredits, mentorName, notes, "both", 0, false, null, null);
+        }
+    }
 
     // ---- Online Course Requests & Student/Family Portal -------------------------------------------------
 

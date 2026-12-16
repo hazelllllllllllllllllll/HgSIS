@@ -61,6 +61,7 @@
             <p class="cls-print-empty">No active students are currently enrolled in this section.</p>
         @elseif (isBlankRoll)
             <table class="cls-print-table">
+                <caption class="b3c-sr-only">Blank weekly roll sheet</caption>
                 <thead>
                     <tr>
                         <th scope="col" class="cls-print-col-num">#</th>
@@ -99,6 +100,7 @@
             </table>
         @else
             <table class="cls-print-table">
+                <caption class="b3c-sr-only">Class roster</caption>
                 <thead>
                     <tr>
                         <th scope="col" class="cls-print-col-num">#</th>

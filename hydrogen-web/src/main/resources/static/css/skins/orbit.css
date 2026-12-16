@@ -18,6 +18,11 @@
   --orbit-card-shadow: none;
 }
 
+body.skin--orbit:not(.dark-mode):not(.a11y-contrast) {
+  --ui-pivot-off: var(--orbit-pivot-off);
+  --ui-control-border: var(--orbit-control-border);
+}
+
 body.skin--orbit.dark-mode {
   --orbit-canvas-bg: color-mix(in srgb, var(--ui-page) 92%, var(--ui-black));
   --orbit-card-border: color-mix(in srgb, var(--ui-blue-grey) 32%, var(--ui-box-border));
@@ -143,7 +148,7 @@ body.skin--orbit .orbit-brand__school {
   white-space: nowrap;
   font-size: 11.5px;
   font-weight: 400;
-  color: color-mix(in srgb, var(--ui-on-color) 88%, transparent);
+  color: var(--ui-on-color);
 }
 
 body.skin--orbit .orbit-deck1 .b3c-tools {
@@ -165,7 +170,7 @@ body.skin--orbit .orbit-deck1 .b3c-quick-input {
   width: 100%;
   height: 28px;
   padding: 0 3.5rem 0 1.85rem;
-  border: 1px solid color-mix(in srgb, var(--ui-on-color) 34%, transparent);
+  border: 1px solid color-mix(in srgb, var(--ui-on-color) 82%, transparent);
   border-radius: var(--orbit-radius-control);
   background: var(--accent-dark);
   color: var(--ui-on-color);
@@ -174,7 +179,7 @@ body.skin--orbit .orbit-deck1 .b3c-quick-input {
 }
 
 body.skin--orbit .orbit-deck1 .b3c-quick-input::placeholder {
-  color: color-mix(in srgb, var(--ui-on-color) 84%, transparent);
+  color: var(--ui-on-color);
 }
 
 body.skin--orbit .orbit-deck1 .b3c-quick-input:focus-visible {
@@ -184,13 +189,13 @@ body.skin--orbit .orbit-deck1 .b3c-quick-input:focus-visible {
 }
 
 body.skin--orbit .orbit-deck1 .b3c-quick-icon {
-  color: color-mix(in srgb, var(--ui-on-color) 88%, transparent);
+  color: var(--ui-on-color);
 }
 
 body.skin--orbit .orbit-deck1 .b3c-kbd {
-  border-color: color-mix(in srgb, var(--ui-on-color) 34%, transparent);
+  border-color: color-mix(in srgb, var(--ui-on-color) 82%, transparent);
   border-radius: 0px;
-  color: color-mix(in srgb, var(--ui-on-color) 88%, transparent);
+  color: var(--ui-on-color);
 }
 
 body.skin--orbit .orbit-deck1__link {
@@ -224,7 +229,7 @@ body.skin--orbit [data-orbit-scope-picker] > summary {
   max-width: 18rem;
   height: 28px;
   padding: 0 var(--space-2);
-  border: 1px solid color-mix(in srgb, var(--ui-on-color) 34%, transparent);
+  border: 1px solid color-mix(in srgb, var(--ui-on-color) 82%, transparent);
   border-radius: var(--orbit-radius-control);
   background: var(--accent-dark);
   color: var(--ui-on-color);
@@ -540,7 +545,7 @@ body.skin--orbit .orbit-fav-star {
   border: 0;
   border-radius: var(--orbit-radius-control);
   background: transparent;
-  color: color-mix(in srgb, var(--ui-on-color) 72%, transparent);
+  color: var(--ui-on-color);
   cursor: pointer;
 }
 

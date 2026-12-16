@@ -55,6 +55,7 @@
             @else
                 <div class="b3c-box__scroll" tabindex="0" role="region" aria-label="Released report cards">
                     <table class="b3c-table-wide sbg-stack">
+                        <caption class="b3c-sr-only">Released report cards</caption>
                         <thead>
                             <tr>
                                 <th scope="col">Document</th>

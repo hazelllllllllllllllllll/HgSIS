@@ -83,6 +83,7 @@
             @else
                 <div class="cepi-table-scroll">
                     <table class="b3c-table-wide cepi-table" data-no-row-select>
+                        <caption class="b3c-sr-only">EEM entities</caption>
                         <thead>
                             <tr>
                                 <th scope="col">Entity Code</th>

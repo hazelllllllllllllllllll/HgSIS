@@ -50,6 +50,7 @@
                 @else
                     <div class="b3c-box__scroll" tabindex="0" role="region" aria-label="School years list">
                         <table class="b3c-table-wide cal-stack">
+                            <caption class="b3c-sr-only">School years</caption>
                             <thead>
                                 <tr>
                                     <th scope="col">School year</th>
@@ -147,6 +148,7 @@
                 @else
                     <div class="b3c-box__scroll" tabindex="0" role="region" aria-label="Terms list">
                         <table class="b3c-table-wide cal-stack">
+                            <caption class="b3c-sr-only">Academic terms</caption>
                             <thead>
                                 <tr>
                                     <th scope="col">Term</th>

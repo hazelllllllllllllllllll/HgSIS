@@ -84,16 +84,10 @@
     }
   }
 
-  /* ---- Quick Jump: Ctrl+K, Cmd+K, or "/" outside a text field focuses it ---- */
+  /* ---- Quick Jump: Ctrl+K or Cmd+K focuses it (WCAG 2.1.4: bare '/' single-key shortcut removed) ---- */
 
   function getQuickJump() {
     return document.querySelector('[data-quick-jump]');
-  }
-
-  function inTextField(element) {
-    if (!element) { return false; }
-    var tag = element.tagName;
-    return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || element.isContentEditable;
   }
 
   function syncQuickJumpHint() {
@@ -287,9 +281,7 @@
 
       var isChord = (event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey &&
         (event.key === 'k' || event.key === 'K');
-      var isSlash = event.key === '/' && !event.ctrlKey && !event.metaKey && !event.altKey &&
-        !inTextField(target);
-      if (isChord || isSlash) {
+      if (isChord) {
         event.preventDefault();
         quickJump.focus();
         quickJump.select();

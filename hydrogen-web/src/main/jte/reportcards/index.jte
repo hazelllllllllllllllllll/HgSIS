@@ -119,6 +119,7 @@
                 @else
                     <div class="b3c-box__scroll" tabindex="0" role="region" aria-label="Report card runs table">
                         <table class="b3c-table-wide sbg-stack">
+                            <caption class="b3c-sr-only">Report card runs</caption>
                             <thead>
                                 <tr>
                                     <th scope="col">Run</th>
@@ -178,6 +179,7 @@
                     @endif
                     <div class="b3c-box__scroll" tabindex="0" role="region" aria-label="Run snapshots table">
                         <table class="b3c-table-wide sbg-stack">
+                            <caption class="b3c-sr-only">Report card run snapshots</caption>
                             <thead>
                                 <tr>
                                     <th scope="col">Student</th>

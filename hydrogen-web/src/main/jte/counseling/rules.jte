@@ -120,16 +120,17 @@
                     @else
                         <div class="b3c-box__scroll" tabindex="0" role="region" aria-label="Caseload rules table">
                             <table class="b3c-table-wide cns-stack">
+                                <caption class="b3c-sr-only">Caseload assignment rules</caption>
                                 <thead>
                                     <tr>
-                                        <th class="b3c-table-wide__num">Priority</th>
-                                        <th>Counselor</th>
-                                        <th>Last name range</th>
-                                        <th>Grades</th>
-                                        <th>Cohort</th>
-                                        <th>Custom field</th>
-                                        <th class="b3c-table-wide__num">Projected</th>
-                                        <th>Actions</th>
+                                        <th scope="col" class="b3c-table-wide__num">Priority</th>
+                                        <th scope="col">Counselor</th>
+                                        <th scope="col">Last name range</th>
+                                        <th scope="col">Grades</th>
+                                        <th scope="col">Cohort</th>
+                                        <th scope="col">Custom field</th>
+                                        <th scope="col" class="b3c-table-wide__num">Projected</th>
+                                        <th scope="col">Actions</th>
                                     </tr>
                                 </thead>
                                 <tbody>
@@ -274,14 +275,15 @@
                 @else
                     <div class="b3c-box__scroll" tabindex="0" role="region" aria-label="Explicit overrides table">
                         <table class="b3c-table-wide cns-stack">
+                            <caption class="b3c-sr-only">Explicit caseload overrides</caption>
                             <thead>
                                 <tr>
-                                    <th>Student</th>
-                                    <th>Type</th>
-                                    <th>Counselor</th>
-                                    <th>Effective dates</th>
-                                    <th>Reason</th>
-                                    <th>Actions</th>
+                                    <th scope="col">Student</th>
+                                    <th scope="col">Type</th>
+                                    <th scope="col">Counselor</th>
+                                    <th scope="col">Effective dates</th>
+                                    <th scope="col">Reason</th>
+                                    <th scope="col">Actions</th>
                                 </tr>
                             </thead>
                             <tbody>

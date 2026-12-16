@@ -104,6 +104,7 @@
                 </div>
                 <div class="b3c-box__scroll" tabindex="0" role="region" aria-label="Fund 25 GL mappings">
                     <table class="b3c-table-wide caf-stack">
+                        <caption class="b3c-sr-only">Michigan Bulletin 1022 Fund 25 GL mappings</caption>
                         <thead>
                             <tr>
                                 <th scope="col">Category</th>

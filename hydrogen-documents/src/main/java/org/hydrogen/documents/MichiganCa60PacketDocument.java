@@ -32,7 +32,47 @@ public record MichiganCa60PacketDocument(
         BigDecimal totalCreditsAttempted,
         BigDecimal totalCreditsEarned,
         ImmunizationSummary immunizationSummary,
-        MmcProgressSummary mmcProgress) {
+        MmcProgressSummary mmcProgress,
+        List<String> statementsOfDisagreement) {
+
+    public MichiganCa60PacketDocument(
+            DistrictHeader district,
+            StudentHeader student,
+            String middleName,
+            String gender,
+            String studentStatus,
+            String homeAddress,
+            LocalDate generatedOn,
+            List<GuardianEntry> guardians,
+            List<EnrollmentEntry> enrollmentHistory,
+            List<AttendanceYearSummary> attendanceSummary,
+            List<TranscriptCourseEntry> transcriptCourses,
+            BigDecimal cumulativeUnweightedGpa,
+            BigDecimal cumulativeWeightedGpa,
+            BigDecimal totalCreditsAttempted,
+            BigDecimal totalCreditsEarned,
+            ImmunizationSummary immunizationSummary,
+            MmcProgressSummary mmcProgress) {
+        this(
+                district,
+                student,
+                middleName,
+                gender,
+                studentStatus,
+                homeAddress,
+                generatedOn,
+                guardians,
+                enrollmentHistory,
+                attendanceSummary,
+                transcriptCourses,
+                cumulativeUnweightedGpa,
+                cumulativeWeightedGpa,
+                totalCreditsAttempted,
+                totalCreditsEarned,
+                immunizationSummary,
+                mmcProgress,
+                List.of());
+    }
 
     public MichiganCa60PacketDocument {
         Objects.requireNonNull(district, "district");
@@ -56,6 +96,12 @@ public record MichiganCa60PacketDocument(
         mmcProgress = mmcProgress == null
                 ? new MmcProgressSummary("Not Evaluated", BigDecimal.ZERO, new BigDecimal("22.00"), List.of())
                 : mmcProgress;
+        statementsOfDisagreement = statementsOfDisagreement == null
+                ? List.of()
+                : statementsOfDisagreement.stream()
+                        .map(MichiganCa60PacketDocument::clean)
+                        .filter(s -> !s.isBlank())
+                        .toList();
     }
 
     /** Parent or legal guardian contact record included in the CA-60 demographic header. */

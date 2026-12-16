@@ -139,6 +139,7 @@
                             @endif
                             <div class="std-table-wrap">
                                 <table class="std-grid std-grid--wide">
+                                    <caption class="b3c-sr-only">Standards gradebook matrix</caption>
                                     <thead>
                                         <tr>
                                             <th scope="col" class="std-grid__standard">Reporting standard</th>
@@ -219,6 +220,7 @@
                             @else
                                 <div class="std-table-wrap std-table-wrap--flush">
                                     <table class="b3c-table-wide">
+                                        <caption class="b3c-sr-only">Standards evidence log</caption>
                                         <thead>
                                             <tr>
                                                 <th scope="col">Date</th>
@@ -281,6 +283,7 @@
                                         </div>
                                         <div class="std-form-grid__full std-table-wrap std-table-wrap--flush">
                                             <table class="std-grid">
+                                                <caption class="b3c-sr-only">Quick standards scores</caption>
                                                 <thead>
                                                     <tr>
                                                         <th scope="col">Quick scores</th>

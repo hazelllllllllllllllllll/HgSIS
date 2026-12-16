@@ -45,6 +45,7 @@
                 @else
                     <div class="b3c-box__scroll" tabindex="0" role="region" aria-label="Attendance codes matrix">
                         <table class="b3c-table-wide cal-stack b3c-table--paired">
+                            <caption class="b3c-sr-only">Attendance codes</caption>
                             <thead>
                                 <tr>
                                     <th scope="col">Code</th>

@@ -176,6 +176,7 @@
                             <span class="b3c-chip b3c-chip--ok">Primary</span>
                         </div>
                         <table class="b3c-table">
+                            <caption class="b3c-sr-only">Survivor student record summary</caption>
                             <tbody>
                                 <tr><th scope="row">Student</th><td data-pii-blur><a href="/students/${preview.survivorStudentId()}/record">${preview.survivorName()}</a></td></tr>
                                 <tr><th scope="row">Local ID</th><td class="b3c-num" data-pii-blur>${preview.survivorLocalId() != null ? preview.survivorLocalId() : "—"}</td></tr>
@@ -191,6 +192,7 @@
                             <span class="b3c-chip b3c-chip--alert">Will Retire</span>
                         </div>
                         <table class="b3c-table">
+                            <caption class="b3c-sr-only">Duplicate student record summary</caption>
                             <tbody>
                                 <tr><th scope="row">Student</th><td data-pii-blur><a href="/students/${preview.retiredStudentId()}/record">${preview.retiredName()}</a></td></tr>
                                 <tr><th scope="row">Local ID</th><td class="b3c-num" data-pii-blur>${preview.retiredLocalId() != null ? preview.retiredLocalId() : "—"}</td></tr>

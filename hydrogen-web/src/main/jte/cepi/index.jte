@@ -197,6 +197,7 @@
                 @else
                     <div class="cepi-table-scroll">
                         <table class="b3c-table-wide cepi-table" data-no-row-select>
+                            <caption class="b3c-sr-only">CEPI pre-flight validation findings</caption>
                             <thead>
                                 <tr>
                                     <th scope="col">Severity</th>
@@ -290,6 +291,7 @@
             @else
                 <div class="cepi-table-scroll">
                     <table class="b3c-table-wide cepi-table" data-no-row-select>
+                        <caption class="b3c-sr-only">Recent CEPI collection runs</caption>
                         <thead>
                             <tr>
                                 <th scope="col">Run</th>

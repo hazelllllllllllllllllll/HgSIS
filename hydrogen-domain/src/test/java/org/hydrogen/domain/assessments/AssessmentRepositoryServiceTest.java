@@ -17,9 +17,11 @@ import org.hydrogen.domain.assessments.AssessmentModels.AssessmentDashboard;
 import org.hydrogen.domain.assessments.AssessmentModels.AssessmentImportResult;
 import org.hydrogen.domain.assessments.AssessmentModels.AssessmentScoreRow;
 import org.hydrogen.domain.assessments.AssessmentModels.FamilyProficiencySummary;
+import org.hydrogen.domain.assessments.AssessmentModels.IripSignOffView;
 import org.hydrogen.domain.assessments.AssessmentModels.Rbg3AlertRow;
 import org.hydrogen.domain.assessments.AssessmentModels.RecordAssessmentCommand;
 import org.hydrogen.domain.assessments.AssessmentModels.StudentAssessmentProfile;
+import org.hydrogen.domain.assessments.AssessmentModels.UnscreenedK3StudentRow;
 import org.hydrogen.domain.roles.StudentScopeService;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -313,6 +315,137 @@ class AssessmentRepositoryServiceTest {
             assertThat(portalProfile.scores()).hasSize(5);
             assertThat(portalProfile.canManage()).isFalse();
             assertThat(portalProfile.hasActiveIrip()).isTrue();
+        } finally {
+            SharedSqlServer.dropDatabaseQuietly(dbName);
+        }
+    }
+
+    @Test
+    void mstepCutScore1271DyslexiaRisk30DayFallScreeningAndIripCollaborativeSignOff() {
+        String dbName = SharedSqlServer.createDatabase("assessments_v073_test");
+        try {
+            DataSource ds = migrateFreshDistrict(dbName, "assess-v073", "Dyslexia & RBG3 Compliance District");
+            JdbcClient db = JdbcClient.create(ds);
+
+            long districtId = db.sql("SELECT TOP (1) id FROM dbo.districts").query(Long.class).single();
+            long elemSchoolId = createSchool(db, districtId, "Oakridge Elementary", "07310");
+            long schoolYearId = createCurrentSchoolYear(db, "2026-27");
+
+            long adminId = createUser(db, "admin@v073.test", "Jordan Admin");
+            assignRole(db, adminId, "district_admin", null);
+
+            long grade3CutId = createStudent(db, elemSchoolId, "D-301", "8810112201", "Zoe", "Bates", "03");
+            long grade3AboveCutId = createStudent(db, elemSchoolId, "D-302", "8810112202", "Owen", "Park", "03");
+            long grade2UnscreenedId = createStudent(db, elemSchoolId, "D-201", "8810112203", "Nora", "Diaz", "02");
+            long grade6ExcludedId = createStudent(db, elemSchoolId, "D-601", "8810112204", "Eli", "Ross", "06");
+
+            LocalDate yearStart = LocalDate.of(2026, 8, 25);
+            enrollStudent(db, grade3CutId, elemSchoolId, schoolYearId, yearStart);
+            enrollStudent(db, grade3AboveCutId, elemSchoolId, schoolYearId, yearStart);
+            enrollStudent(db, grade2UnscreenedId, elemSchoolId, schoolYearId, yearStart);
+            enrollStudent(db, grade6ExcludedId, elemSchoolId, schoolYearId, yearStart);
+
+            // 1. M-STEP Grade 3 ELA scale score <= 1271 automatically sets rbg3Flagged = true
+            //    even when proficiency is partially_proficient and percentile > 25 (MCL 380.1280f).
+            AssessmentScoreRow atCut = service.recordScore(ds, adminId, new RecordAssessmentCommand(
+                    grade3CutId,
+                    "m_step",
+                    "ELA",
+                    "summative",
+                    LocalDate.of(2027, 4, 20),
+                    "03",
+                    new BigDecimal("1271.00"),
+                    42,
+                    "partially_proficient",
+                    50,
+                    520,
+                    "At statutory 1271 cut score"));
+            assertThat(atCut.rbg3Flagged()).isTrue();
+
+            AssessmentScoreRow aboveCut = service.recordScore(ds, adminId, new RecordAssessmentCommand(
+                    grade3AboveCutId,
+                    "m_step",
+                    "ELA",
+                    "summative",
+                    LocalDate.of(2027, 4, 20),
+                    "03",
+                    new BigDecimal("1272.00"),
+                    44,
+                    "partially_proficient",
+                    52,
+                    540,
+                    "Above statutory 1271 cut score"));
+            assertThat(aboveCut.rbg3Flagged()).isFalse();
+
+            // 2. PA 146/147 dyslexia screener + risk flag + subskill scores JSON.
+            String subskills = "{\"phonemic_awareness\":12,\"phonics\":28,\"fluency\":44}";
+            AssessmentScoreRow dyslexiaRow = service.recordScore(ds, adminId, new RecordAssessmentCommand(
+                    grade3CutId,
+                    "dibels",
+                    "Reading",
+                    "fall",
+                    LocalDate.of(2026, 9, 10),
+                    "03",
+                    new BigDecimal("210.00"),
+                    35,
+                    "partially_proficient",
+                    null,
+                    null,
+                    "Fall MDE-approved dyslexia screener",
+                    true,
+                    true,
+                    subskills));
+            assertThat(dyslexiaRow.isMdeApprovedDyslexiaScreener()).isTrue();
+            assertThat(dyslexiaRow.dyslexiaRiskFlagged()).isTrue();
+            assertThat(dyslexiaRow.subskillScoresJson()).isEqualTo(subskills);
+            assertThat(dyslexiaRow.rbg3Flagged()).isTrue();
+
+            // 3. IRIP created from dyslexia-risk assessment derives focus area from lowest subskill
+            //    and records collaborative teacher/principal/parent sign-offs.
+            long iripId = service.createRbg3IripFromAssessment(ds, adminId, dyslexiaRow.id());
+            Map<String, Object> iripMeta = db.sql("""
+                    SELECT irip_focus_area, structured_literacy_focus
+                    FROM dbo.mtss_intervention_plans
+                    WHERE id = ?
+                    """).param(iripId).query().singleRow();
+            assertThat(iripMeta.get("irip_focus_area")).isEqualTo("phonemic_awareness");
+            assertThat(String.valueOf(iripMeta.get("structured_literacy_focus"))).contains("PA 146/147");
+
+            IripSignOffView partialSignOff = service.recordIripSignOff(
+                    ds, adminId, iripId, LocalDate.of(2026, 9, 18), null, null);
+            assertThat(partialSignOff.teacherSignedOn()).isEqualTo(LocalDate.of(2026, 9, 18));
+            assertThat(partialSignOff.fullySigned()).isFalse();
+
+            IripSignOffView fullSignOff = service.recordIripSignOff(
+                    ds, adminId, iripId, null,
+                    LocalDate.of(2026, 9, 19), LocalDate.of(2026, 9, 20),
+                    "Systematic phonemic awareness and explicit decoding");
+            assertThat(fullSignOff.teacherSignedOn()).isEqualTo(LocalDate.of(2026, 9, 18));
+            assertThat(fullSignOff.principalSignedOn()).isEqualTo(LocalDate.of(2026, 9, 19));
+            assertThat(fullSignOff.parentSignedOn()).isEqualTo(LocalDate.of(2026, 9, 20));
+            assertThat(fullSignOff.structuredLiteracyFocus())
+                    .isEqualTo("Systematic phonemic awareness and explicit decoding");
+            assertThat(fullSignOff.fullySigned()).isTrue();
+
+            // 4. MCL 380.1280f(2) 30-school-day fall screening compliance check:
+            //    grade3CutId was screened on 2026-09-10; grade3AboveCutId and grade2UnscreenedId were not;
+            //    grade6ExcludedId is Grade 6 and must never be flagged.
+            var withinPeriod = service.findUnscreenedK3StudentsForFallWindow(
+                    ds, yearStart, LocalDate.of(2026, 9, 11));
+            assertThat(withinPeriod).extracting(UnscreenedK3StudentRow::studentId)
+                    .containsExactlyInAnyOrder(grade3AboveCutId, grade2UnscreenedId)
+                    .doesNotContain(grade3CutId, grade6ExcludedId);
+            assertThat(withinPeriod).allSatisfy(row -> assertThat(row.overdue()).isFalse());
+
+            var after30SchoolDays = service.findUnscreenedK3StudentsForFallWindow(
+                    ds, yearStart, LocalDate.of(2026, 10, 20));
+            assertThat(after30SchoolDays).extracting(UnscreenedK3StudentRow::studentId)
+                    .containsExactlyInAnyOrder(grade3AboveCutId, grade2UnscreenedId)
+                    .doesNotContain(grade3CutId, grade6ExcludedId);
+            assertThat(after30SchoolDays).allSatisfy(row -> {
+                assertThat(row.overdue()).isTrue();
+                assertThat(row.schoolDaysElapsed()).isGreaterThan(30);
+            });
         } finally {
             SharedSqlServer.dropDatabaseQuietly(dbName);
         }

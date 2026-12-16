@@ -199,6 +199,7 @@
             @else
                 <div class="b3c-box__scroll">
                     <table class="b3c-table-wide">
+                        <caption class="b3c-sr-only">Recent legacy import jobs</caption>
                         <thead>
                             <tr>
                                 <th scope="col">Job</th>

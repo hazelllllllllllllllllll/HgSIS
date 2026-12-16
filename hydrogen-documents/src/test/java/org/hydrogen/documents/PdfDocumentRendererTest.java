@@ -60,17 +60,54 @@ class PdfDocumentRendererTest {
                     .contains("Dr. M. Vance, Principal");
         }
 
-        // Official vs Unofficial distinctions
+        // Official vs Unofficial distinctions (including mandatory 34 CFR 99.33 non-redisclosure legend)
         assertThat(officialText)
                 .contains("OFFICIAL ACADEMIC TRANSCRIPT")
                 .contains("OFFICIAL SCHOOL SEAL")
                 .contains("VER-2026-AA-9941")
+                .contains("FERPA Notice (34 CFR 99.33)")
+                .contains("will not disclose them to any other party without prior written consent")
                 .doesNotContain("UNOFFICIAL");
 
         assertThat(unofficialText)
                 .contains("UNOFFICIAL TRANSCRIPT")
                 .contains("UNOFFICIAL COPY")
                 .doesNotContain("OFFICIAL SCHOOL SEAL");
+    }
+
+    @Test
+    void rendersMichiganCa60WithFerpaRedisclosureNoticeAndStatementsOfDisagreement() throws IOException {
+        MichiganCa60PacketRenderer ca60Renderer = new MichiganCa60PacketRenderer();
+        DistrictHeader dist = new DistrictHeader("Ann Arbor Public Schools", "81010", "Pioneer High School", "03069");
+        StudentHeader stu = new StudentHeader(
+                "Elena Sofia", "Morales", LocalDate.of(2010, 3, 22), "AA-202844", "9012345678", "11", 2028, LocalDate.of(2024, 8, 27));
+
+        // 17-argument backwards-compatible constructor still stamps 34 CFR 99.33 notice with zero disagreement section.
+        MichiganCa60PacketDocument baseDoc = new MichiganCa60PacketDocument(
+                dist, stu, "", "F", "active", "100 Main St, Ann Arbor, MI 48103",
+                LocalDate.of(2026, 12, 13), List.of(), List.of(), List.of(), List.of(),
+                new BigDecimal("3.875"), new BigDecimal("4.125"), new BigDecimal("18.50"), new BigDecimal("18.50"),
+                null, null);
+        String baseText = extractText(ca60Renderer.renderPdf(baseDoc));
+        assertThat(baseText)
+                .contains("FERPA Notice (34 CFR 99.33)")
+                .contains("will not disclose them to any other party without prior written consent")
+                .doesNotContain("FERPA Statements of Disagreement");
+
+        // 18-argument constructor includes active Statements of Disagreement (34 CFR 99.21).
+        MichiganCa60PacketDocument withStatements = new MichiganCa60PacketDocument(
+                dist, stu, "", "F", "active", "100 Main St, Ann Arbor, MI 48103",
+                LocalDate.of(2026, 12, 13), List.of(), List.of(), List.of(), List.of(),
+                new BigDecimal("3.875"), new BigDecimal("4.125"), new BigDecimal("18.50"), new BigDecimal("18.50"),
+                null, null,
+                List.of("[attendance - 2026-10-25 by Elena Morales] Parent contests 2026-09-18 absence mark."));
+        byte[] ca60Pdf = ca60Renderer.renderPdf(withStatements);
+        assertValidPdfHeader(ca60Pdf);
+        String withStatementsText = extractText(ca60Pdf);
+        assertThat(withStatementsText)
+                .contains("FERPA Notice (34 CFR 99.33)")
+                .containsIgnoringCase("FERPA Statements of Disagreement (34 CFR 99.21)")
+                .contains("Parent contests 2026-09-18 absence mark.");
     }
 
     @Test

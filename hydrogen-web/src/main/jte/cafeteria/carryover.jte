@@ -83,6 +83,7 @@
                 @else
                     <div class="b3c-box__scroll" tabindex="0" role="region" aria-label="Carryover roster">
                         <table class="b3c-table-wide caf-stack">
+                            <caption class="b3c-sr-only">Prior-year carryover roster</caption>
                             <thead>
                                 <tr>
                                     <th scope="col">Student</th>

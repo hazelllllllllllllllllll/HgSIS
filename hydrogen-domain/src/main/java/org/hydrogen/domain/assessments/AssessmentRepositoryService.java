@@ -11,6 +11,7 @@ import java.sql.SQLException;
 import java.sql.Statement;
 import java.sql.Timestamp;
 import java.sql.Types;
+import java.time.DayOfWeek;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -33,16 +34,20 @@ import org.hydrogen.domain.assessments.AssessmentModels.AssessmentImportBatchRow
 import org.hydrogen.domain.assessments.AssessmentModels.AssessmentImportResult;
 import org.hydrogen.domain.assessments.AssessmentModels.AssessmentScoreRow;
 import org.hydrogen.domain.assessments.AssessmentModels.FamilyProficiencySummary;
+import org.hydrogen.domain.assessments.AssessmentModels.IripSignOffView;
 import org.hydrogen.domain.assessments.AssessmentModels.ProficiencyLevel;
 import org.hydrogen.domain.assessments.AssessmentModels.Rbg3AlertRow;
 import org.hydrogen.domain.assessments.AssessmentModels.RecordAssessmentCommand;
 import org.hydrogen.domain.assessments.AssessmentModels.SchoolOption;
 import org.hydrogen.domain.assessments.AssessmentModels.StudentAssessmentProfile;
+import org.hydrogen.domain.assessments.AssessmentModels.UnscreenedK3StudentRow;
 import org.hydrogen.domain.roles.StudentScopeService;
 import org.hydrogen.domain.roles.StudentScopeService.ScopeFilter;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Longitudinal Assessment Repository service ({@code V058}):
@@ -67,18 +72,24 @@ public class AssessmentRepositoryService {
 
     public static final int MAX_CSV_BYTES = 15 * 1024 * 1024;
     public static final int MAX_CSV_ROWS = 25_000;
+    /** Michigan Read by Grade Three (MCL 380.1280f) M-STEP Grade 3 ELA statutory cut score. */
+    public static final BigDecimal MSTEP_GRADE_3_ELA_RBG3_CUT_SCORE = new BigDecimal("1271");
+    /** Michigan MCL 380.1280f(2) fall K-3 literacy screening window in school days. */
+    public static final int FALL_SCREENING_SCHOOL_DAY_DEADLINE = 30;
 
     private static final int MAX_PREVIEW_ERRORS = 100;
     private static final int MAX_FILE_NAME_LENGTH = 260;
     private static final int MAX_SUBJECT_LENGTH = 64;
     private static final int MAX_GRADE_LENGTH = 10;
     private static final int MAX_NOTES_LENGTH = 500;
+    private static final int MAX_STRUCTURED_LITERACY_FOCUS_LENGTH = 160;
+    private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final BigDecimal HUNDRED = new BigDecimal("100");
     private static final BigDecimal ZERO_PCT = new BigDecimal("0.0");
     private static final BigDecimal MAX_SCALE_SCORE = new BigDecimal("9999999.99");
     private static final BigDecimal MIN_SCALE_SCORE = new BigDecimal("-9999999.99");
 
-    private static final Set<String> RBG3_GRADES = Set.of("K", "KG", "0K", "1", "01", "2", "02", "3", "03");
+    private static final Set<String> RBG3_GRADES = Set.of("00", "K", "KG", "0K", "1", "01", "2", "02", "3", "03");
     private static final List<DateTimeFormatter> DATE_FORMATTERS = List.of(
             DateTimeFormatter.ISO_LOCAL_DATE,
             DateTimeFormatter.ofPattern("M/d/uuuu", Locale.US),
@@ -295,7 +306,11 @@ public class AssessmentRepositoryService {
         Integer growthPercentile = validatePercentile(command.growthPercentile(), "Growth percentile");
         Integer lexileScore = command.lexileScore();
         String notes = trimToNull(command.notes(), MAX_NOTES_LENGTH);
-        boolean rbg3Flagged = isRbg3Flagged(gradeTested, subjectArea, proficiency, percentile);
+        boolean mdeApprovedDyslexiaScreener = command.isMdeApprovedDyslexiaScreener();
+        boolean dyslexiaRiskFlagged = command.dyslexiaRiskFlagged();
+        String subskillScoresJson = normalizeOptionalJson(command.subskillScoresJson());
+        boolean rbg3Flagged = isRbg3Flagged(
+                family, gradeTested, subjectArea, proficiency, percentile, scaleScore, dyslexiaRiskFlagged);
         Long schoolYearId = resolveSchoolYearIdForDate(jdbc, administeredOn);
 
         long savedId;
@@ -320,6 +335,9 @@ public class AssessmentRepositoryService {
                             growthPercentile,
                             lexileScore,
                             rbg3Flagged,
+                            mdeApprovedDyslexiaScreener,
+                            dyslexiaRiskFlagged,
+                            subskillScoresJson,
                             null,
                             notes,
                             actorUserId);
@@ -443,7 +461,14 @@ public class AssessmentRepositoryService {
                         headers.value(row, headers.growthPercentileCol()), "Growth Percentile");
                 Integer lexileScore = parseOptionalLexile(headers.value(row, headers.lexileCol()));
                 String notes = trimToNull(headers.value(row, headers.notesCol()), MAX_NOTES_LENGTH);
-                boolean rbg3Flagged = isRbg3Flagged(gradeTested, subjectArea, proficiency, percentile);
+                boolean mdeApprovedDyslexiaScreener = parseOptionalBoolean(
+                        headers.value(row, headers.dyslexiaScreenerCol()));
+                boolean dyslexiaRiskFlagged = parseOptionalBoolean(
+                        headers.value(row, headers.dyslexiaRiskCol()));
+                String subskillScoresJson = normalizeOptionalJson(
+                        headers.value(row, headers.subskillScoresCol()));
+                boolean rbg3Flagged = isRbg3Flagged(
+                        family, gradeTested, subjectArea, proficiency, percentile, scaleScore, dyslexiaRiskFlagged);
                 Long schoolYearId = resolveSchoolYearFromSpans(schoolYears, administeredOn, currentSchoolYearId);
 
                 matchedRows++;
@@ -464,6 +489,9 @@ public class AssessmentRepositoryService {
                         growthPercentile,
                         lexileScore,
                         rbg3Flagged,
+                        mdeApprovedDyslexiaScreener,
+                        dyslexiaRiskFlagged,
+                        subskillScoresJson,
                         notes));
             } catch (IllegalArgumentException ex) {
                 skippedRows++;
@@ -512,6 +540,9 @@ public class AssessmentRepositoryService {
                                     item.growthPercentile(),
                                     item.lexileScore(),
                                     item.rbg3Flagged(),
+                                    item.isMdeApprovedDyslexiaScreener(),
+                                    item.dyslexiaRiskFlagged(),
+                                    item.subskillScoresJson(),
                                     createdBatchId,
                                     item.notes(),
                                     actorUserId);
@@ -616,6 +647,9 @@ public class AssessmentRepositoryService {
                                 1000);
                         String metricName = truncate(family.displayLabel() + " - " + source.subjectArea(), 120);
                         String metricUnit = source.scaleScore() != null ? "Scale Score" : "Percentile";
+                        String focusArea = deriveIripFocusArea(source.subskillScoresJson());
+                        String structuredLiteracyFocus = deriveStructuredLiteracyFocus(
+                                focusArea, source.dyslexiaRiskFlagged(), source.subskillScoresJson());
 
                         try (PreparedStatement ps = conn.prepareStatement("""
                                 INSERT INTO dbo.mtss_intervention_plans (
@@ -625,7 +659,7 @@ public class AssessmentRepositoryService {
                                     baseline_score, target_score, monitoring_cadence_days,
                                     starts_on, target_end_on, irip_identified_on,
                                     irip_parent_notified_on, irip_read_at_home_provided,
-                                    irip_focus_area, lead_user_id
+                                    irip_focus_area, structured_literacy_focus, lead_user_id
                                 ) VALUES (
                                     ?, ?, ?, N'tier_2', N'reading_irip', N'active',
                                     ?, ?, ?,
@@ -633,7 +667,7 @@ public class AssessmentRepositoryService {
                                     ?, NULL, 14,
                                     ?, NULL, ?,
                                     NULL, 0,
-                                    N'comprehension', ?
+                                    ?, ?, ?
                                 )
                                 """, Statement.RETURN_GENERATED_KEYS)) {
                             ps.setLong(1, source.studentId());
@@ -651,7 +685,9 @@ public class AssessmentRepositoryService {
                             }
                             ps.setDate(10, Date.valueOf(today));
                             ps.setDate(11, Date.valueOf(source.administeredOn()));
-                            ps.setLong(12, actorUserId);
+                            ps.setString(12, focusArea);
+                            setNullableString(ps, 13, structuredLiteracyFocus);
+                            ps.setLong(14, actorUserId);
                             ps.executeUpdate();
                             try (ResultSet keys = ps.getGeneratedKeys()) {
                                 if (!keys.next()) {
@@ -695,6 +731,237 @@ public class AssessmentRepositoryService {
         }
     }
 
+    // ---- RBG3 30-School-Day Fall Screening Window & Collaborative IRIP Sign-Off (P1-22) -----------------
+
+    /**
+     * Identifies active K-3 students who have not received a fall reading/literacy/dyslexia screening
+     * on or after {@code schoolYearStart} as of {@code asOfDate}, flagging those past Michigan's
+     * 30-school-day statutory deadline ({@code MCL 380.1280f(2)}).
+     */
+    public List<UnscreenedK3StudentRow> findUnscreenedK3StudentsForFallWindow(
+            DataSource ds, LocalDate schoolYearStart, LocalDate asOfDate) {
+        return findUnscreenedK3StudentsForFallWindow(ds, null, schoolYearStart, asOfDate);
+    }
+
+    /**
+     * School-filterable overload of {@link #findUnscreenedK3StudentsForFallWindow(DataSource, LocalDate, LocalDate)}.
+     */
+    public List<UnscreenedK3StudentRow> findUnscreenedK3StudentsForFallWindow(
+            DataSource ds, Long schoolId, LocalDate schoolYearStart, LocalDate asOfDate) {
+        Objects.requireNonNull(ds, "ds");
+        Objects.requireNonNull(schoolYearStart, "schoolYearStart");
+        Objects.requireNonNull(asOfDate, "asOfDate");
+
+        JdbcClient jdbc = JdbcClient.create(ds);
+        List<LocalDate> instructionalDates = loadInstructionalCalendarDates(jdbc, schoolId, schoolYearStart);
+
+        StringBuilder sql = new StringBuilder("""
+                SELECT
+                    s.id AS student_id,
+                    LTRIM(RTRIM(CONCAT(s.first_name, N' ', s.last_name))) AS student_name,
+                    s.sis_id AS local_id,
+                    COALESCE(enr.school_id, s.school_id) AS school_id,
+                    sc.name AS school_name,
+                    COALESCE(s.grade_level, N'') AS grade_level,
+                    COALESCE(enr.start_date, ?) AS enrollment_start_date
+                FROM dbo.students AS s
+                OUTER APPLY (
+                    SELECT TOP (1) e.school_id, e.start_date
+                    FROM dbo.enrollments AS e
+                    WHERE e.student_id = s.id
+                      AND e.end_date IS NULL
+                      AND e.start_date <= ?
+                    ORDER BY e.is_primary DESC, e.start_date DESC, e.id DESC
+                ) AS enr
+                JOIN dbo.schools AS sc ON sc.id = COALESCE(enr.school_id, s.school_id)
+                WHERE s.merged_into_student_id IS NULL
+                  AND s.status COLLATE DATABASE_DEFAULT = N'active'
+                  AND UPPER(LTRIM(RTRIM(COALESCE(s.grade_level, N'')))) COLLATE DATABASE_DEFAULT
+                      IN (N'00', N'K', N'KG', N'0K', N'1', N'01', N'2', N'02', N'3', N'03')
+                  AND (enr.start_date IS NOT NULL OR NOT EXISTS (
+                      SELECT 1 FROM dbo.enrollments AS any_e WHERE any_e.student_id = s.id
+                  ))
+                  AND NOT EXISTS (
+                      SELECT 1
+                      FROM dbo.student_assessments AS sa
+                      WHERE sa.student_id = s.id
+                        AND sa.administered_on >= ?
+                        AND sa.administered_on <= ?
+                        AND (
+                            sa.administration_window COLLATE DATABASE_DEFAULT = N'fall'
+                            OR sa.is_mde_approved_dyslexia_screener = 1
+                        )
+                        AND (
+                            sa.is_mde_approved_dyslexia_screener = 1
+                            OR LOWER(sa.subject_area) LIKE N'%read%'
+                            OR LOWER(sa.subject_area) = N'ela'
+                            OR LOWER(sa.subject_area) LIKE N'ela %'
+                            OR LOWER(sa.subject_area) LIKE N'% ela'
+                            OR LOWER(sa.subject_area) LIKE N'% ela %'
+                            OR LOWER(sa.subject_area) LIKE N'%english language arts%'
+                            OR LOWER(sa.subject_area) LIKE N'%literacy%'
+                            OR LOWER(sa.subject_area) LIKE N'%phonics%'
+                            OR LOWER(sa.subject_area) LIKE N'%dibels%'
+                            OR LOWER(sa.subject_area) LIKE N'%orf%'
+                            OR LOWER(sa.subject_area) LIKE N'%dyslexia%'
+                        )
+                  )
+                """);
+
+        List<Object> params = new ArrayList<>();
+        params.add(Date.valueOf(schoolYearStart));
+        params.add(Date.valueOf(asOfDate));
+        params.add(Date.valueOf(schoolYearStart));
+        params.add(Date.valueOf(asOfDate));
+        if (schoolId != null) {
+            sql.append(" AND COALESCE(enr.school_id, s.school_id) = ? ");
+            params.add(schoolId);
+        }
+        sql.append(" ORDER BY sc.name, s.grade_level, s.last_name, s.first_name, s.id");
+
+        return jdbc.sql(sql.toString())
+                .params(params)
+                .query((rs, n) -> {
+                    LocalDate enrollmentStart = readLocalDate(rs, "enrollment_start_date");
+                    LocalDate effectiveStart = (enrollmentStart != null && enrollmentStart.isAfter(schoolYearStart))
+                            ? enrollmentStart
+                            : schoolYearStart;
+                    int schoolDaysElapsed = countSchoolDaysInclusive(effectiveStart, asOfDate, instructionalDates);
+                    LocalDate dueOn = nthSchoolDayOnOrAfter(
+                            effectiveStart, FALL_SCREENING_SCHOOL_DAY_DEADLINE, instructionalDates);
+                    boolean overdue = schoolDaysElapsed > FALL_SCREENING_SCHOOL_DAY_DEADLINE;
+                    return new UnscreenedK3StudentRow(
+                            rs.getLong("student_id"),
+                            trimToEmpty(rs.getString("student_name")),
+                            trimToEmpty(rs.getString("local_id")),
+                            rs.getLong("school_id"),
+                            trimToEmpty(rs.getString("school_name")),
+                            trimToEmpty(rs.getString("grade_level")),
+                            effectiveStart,
+                            schoolDaysElapsed,
+                            dueOn,
+                            overdue);
+                })
+                .list();
+    }
+
+    /**
+     * Records teacher, principal, and parent collaborative sign-off dates on a Read by Grade Three
+     * IRIP plan ({@code MCL 380.1280f(3)}) inside {@link ActorContextConnection}.
+     */
+    public IripSignOffView recordIripSignOff(
+            DataSource ds,
+            long actorUserId,
+            long iripPlanId,
+            LocalDate teacherSignedOn,
+            LocalDate principalSignedOn,
+            LocalDate parentSignedOn) {
+        return recordIripSignOff(
+                ds, actorUserId, iripPlanId, teacherSignedOn, principalSignedOn, parentSignedOn, null);
+    }
+
+    /**
+     * Records teacher, principal, and parent collaborative sign-off dates and optional structured
+     * literacy focus on a Read by Grade Three IRIP plan ({@code MCL 380.1280f(3)}, PA 146/147).
+     */
+    public IripSignOffView recordIripSignOff(
+            DataSource ds,
+            long actorUserId,
+            long iripPlanId,
+            LocalDate teacherSignedOn,
+            LocalDate principalSignedOn,
+            LocalDate parentSignedOn,
+            String structuredLiteracyFocus) {
+        Objects.requireNonNull(ds, "ds");
+        requireManageAccess(ds, actorUserId);
+        if (iripPlanId <= 0) {
+            throw new IllegalArgumentException("iripPlanId must be positive.");
+        }
+
+        JdbcClient jdbc = JdbcClient.create(ds);
+        List<Long> studentIds = jdbc.sql("""
+                        SELECT student_id
+                        FROM dbo.mtss_intervention_plans
+                        WHERE id = ?
+                          AND domain COLLATE DATABASE_DEFAULT = N'reading_irip'
+                        """)
+                .param(iripPlanId)
+                .query(Long.class)
+                .list();
+        if (studentIds.isEmpty()) {
+            throw new IllegalArgumentException("Reading IRIP plan not found: " + iripPlanId);
+        }
+        long studentId = studentIds.getFirst();
+        if (!isStudentInScope(ds, jdbc, actorUserId, studentId)) {
+            throw new AssessmentAccessDeniedException(
+                    "You do not have scope to record IRIP sign-off for student " + studentId + ".");
+        }
+
+        String cleanFocus = trimToNull(structuredLiteracyFocus, MAX_STRUCTURED_LITERACY_FOCUS_LENGTH);
+
+        try {
+            new ActorContextConnection(ds).callAs(actorUserId, conn -> {
+                boolean prevAuto = conn.getAutoCommit();
+                conn.setAutoCommit(false);
+                try {
+                    try (PreparedStatement ps = conn.prepareStatement("""
+                            UPDATE dbo.mtss_intervention_plans
+                            SET irip_teacher_signed_on = COALESCE(?, irip_teacher_signed_on),
+                                irip_principal_signed_on = COALESCE(?, irip_principal_signed_on),
+                                irip_parent_signed_on = COALESCE(?, irip_parent_signed_on),
+                                structured_literacy_focus = COALESCE(?, structured_literacy_focus),
+                                updated_at = SYSUTCDATETIME()
+                            WHERE id = ?
+                            """)) {
+                        setNullableDate(ps, 1, teacherSignedOn);
+                        setNullableDate(ps, 2, principalSignedOn);
+                        setNullableDate(ps, 3, parentSignedOn);
+                        setNullableString(ps, 4, cleanFocus);
+                        ps.setLong(5, iripPlanId);
+                        ps.executeUpdate();
+                    }
+                    conn.commit();
+                    return null;
+                } catch (Throwable t) {
+                    rollbackQuietly(conn, t);
+                    if (t instanceof SQLException sqle) {
+                        throw sqle;
+                    }
+                    if (t instanceof RuntimeException re) {
+                        throw re;
+                    }
+                    throw new IllegalStateException("Failed to record IRIP sign-off.", t);
+                } finally {
+                    restoreAutoCommitQuietly(conn, prevAuto);
+                }
+            });
+        } catch (SQLException e) {
+            throw new IllegalStateException("Failed to record IRIP sign-off.", e);
+        }
+
+        return jdbc.sql("""
+                        SELECT id, student_id, irip_teacher_signed_on, irip_principal_signed_on,
+                               irip_parent_signed_on, structured_literacy_focus
+                        FROM dbo.mtss_intervention_plans
+                        WHERE id = ?
+                        """)
+                .param(iripPlanId)
+                .query((rs, n) -> {
+                    LocalDate tSigned = readLocalDate(rs, "irip_teacher_signed_on");
+                    LocalDate prSigned = readLocalDate(rs, "irip_principal_signed_on");
+                    LocalDate paSigned = readLocalDate(rs, "irip_parent_signed_on");
+                    return new IripSignOffView(
+                            rs.getLong("id"),
+                            rs.getLong("student_id"),
+                            tSigned,
+                            prSigned,
+                            paSigned,
+                            rs.getString("structured_literacy_focus"),
+                            tSigned != null && prSigned != null && paSigned != null);
+                })
+                .single();
+    }
+
     // ---- Automatic Michigan Read by Grade Three (RBG3) Rule ----------------------------------------------
 
     static boolean isRbg3Flagged(
@@ -702,6 +969,17 @@ public class AssessmentRepositoryService {
             String subjectArea,
             ProficiencyLevel proficiency,
             Integer percentile) {
+        return isRbg3Flagged(null, gradeTested, subjectArea, proficiency, percentile, null, false);
+    }
+
+    static boolean isRbg3Flagged(
+            AssessmentFamily family,
+            String gradeTested,
+            String subjectArea,
+            ProficiencyLevel proficiency,
+            Integer percentile,
+            BigDecimal scaleScore,
+            boolean dyslexiaRiskFlagged) {
         if (gradeTested == null || subjectArea == null || proficiency == null) {
             return false;
         }
@@ -723,9 +1001,21 @@ public class AssessmentRepositoryService {
                 || normSubject.contains("phonics")
                 || normSubject.contains("dibels")
                 || normSubject.contains("orf")
-                || normSubject.contains("comprehension");
+                || normSubject.contains("comprehension")
+                || normSubject.contains("dyslexia");
         if (!isReadingRelated) {
             return false;
+        }
+        if (dyslexiaRiskFlagged) {
+            return true;
+        }
+        // MCL 380.1280f: M-STEP Grade 3 ELA scale score <= 1271 automatically flags RBG3 reading deficiency.
+        boolean isGrade3 = "3".equals(normGrade) || "03".equals(normGrade);
+        if (family == AssessmentFamily.M_STEP
+                && isGrade3
+                && scaleScore != null
+                && scaleScore.compareTo(MSTEP_GRADE_3_ELA_RBG3_CUT_SCORE) <= 0) {
+            return true;
         }
         return proficiency == ProficiencyLevel.NOT_PROFICIENT
                 || (percentile != null && percentile <= 25);
@@ -937,7 +1227,10 @@ public class AssessmentRepositoryService {
                     sa.lexile_score,
                     sa.rbg3_flagged,
                     sa.linked_irip_plan_id,
-                    sa.notes
+                    sa.notes,
+                    sa.is_mde_approved_dyslexia_screener,
+                    sa.dyslexia_risk_flagged,
+                    sa.subskill_scores_json
                 FROM dbo.student_assessments AS sa
                 JOIN dbo.students AS s ON s.id = sa.student_id
                 JOIN dbo.schools AS sc ON sc.id = sa.school_id
@@ -1101,7 +1394,10 @@ public class AssessmentRepositoryService {
                             sa.lexile_score,
                             sa.rbg3_flagged,
                             sa.linked_irip_plan_id,
-                            sa.notes
+                            sa.notes,
+                            sa.is_mde_approved_dyslexia_screener,
+                            sa.dyslexia_risk_flagged,
+                            sa.subskill_scores_json
                         FROM dbo.student_assessments AS sa
                         JOIN dbo.students AS s ON s.id = sa.student_id
                         JOIN dbo.schools AS sc ON sc.id = sa.school_id
@@ -1167,7 +1463,10 @@ public class AssessmentRepositoryService {
                             sa.lexile_score,
                             sa.rbg3_flagged,
                             sa.linked_irip_plan_id,
-                            sa.notes
+                            sa.notes,
+                            sa.is_mde_approved_dyslexia_screener,
+                            sa.dyslexia_risk_flagged,
+                            sa.subskill_scores_json
                         FROM dbo.student_assessments AS sa
                         JOIN dbo.students AS s ON s.id = sa.student_id
                         JOIN dbo.schools AS sc ON sc.id = sa.school_id
@@ -1202,7 +1501,10 @@ public class AssessmentRepositoryService {
                 readNullableInt(rs, "lexile_score"),
                 rs.getBoolean("rbg3_flagged"),
                 readNullableLong(rs, "linked_irip_plan_id"),
-                rs.getString("notes"));
+                rs.getString("notes"),
+                rs.getBoolean("is_mde_approved_dyslexia_screener"),
+                rs.getBoolean("dyslexia_risk_flagged"),
+                rs.getString("subskill_scores_json"));
     }
 
     private static List<FamilyProficiencySummary> summarizeByFamily(List<AssessmentScoreRow> scores) {
@@ -1318,6 +1620,9 @@ public class AssessmentRepositoryService {
             Integer growthPercentile,
             Integer lexileScore,
             boolean rbg3Flagged,
+            boolean isMdeApprovedDyslexiaScreener,
+            boolean dyslexiaRiskFlagged,
+            String subskillScoresJson,
             Long importBatchId,
             String notes,
             long actorUserId) throws SQLException {
@@ -1355,6 +1660,9 @@ public class AssessmentRepositoryService {
                         growth_percentile = ?,
                         lexile_score = ?,
                         rbg3_flagged = ?,
+                        is_mde_approved_dyslexia_screener = ?,
+                        dyslexia_risk_flagged = ?,
+                        subskill_scores_json = ?,
                         import_batch_id = COALESCE(?, import_batch_id),
                         notes = ?,
                         updated_at = SYSUTCDATETIME()
@@ -1369,9 +1677,12 @@ public class AssessmentRepositoryService {
                 setNullableInt(upd, 7, growthPercentile);
                 setNullableInt(upd, 8, lexileScore);
                 upd.setBoolean(9, rbg3Flagged);
-                setNullableLong(upd, 10, importBatchId);
-                setNullableString(upd, 11, notes);
-                upd.setLong(12, existingId);
+                upd.setBoolean(10, isMdeApprovedDyslexiaScreener);
+                upd.setBoolean(11, dyslexiaRiskFlagged);
+                setNullableString(upd, 12, subskillScoresJson);
+                setNullableLong(upd, 13, importBatchId);
+                setNullableString(upd, 14, notes);
+                upd.setLong(15, existingId);
                 upd.executeUpdate();
             }
             return existingId;
@@ -1383,8 +1694,9 @@ public class AssessmentRepositoryService {
                     assessment_family, subject_area, administration_window, administered_on,
                     grade_tested, scale_score, percentile, proficiency_level,
                     growth_percentile, lexile_score, rbg3_flagged,
+                    is_mde_approved_dyslexia_screener, dyslexia_risk_flagged, subskill_scores_json,
                     import_batch_id, notes, created_by_user_id
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """, Statement.RETURN_GENERATED_KEYS)) {
             ins.setLong(1, studentId);
             ins.setLong(2, schoolId);
@@ -1400,9 +1712,12 @@ public class AssessmentRepositoryService {
             setNullableInt(ins, 12, growthPercentile);
             setNullableInt(ins, 13, lexileScore);
             ins.setBoolean(14, rbg3Flagged);
-            setNullableLong(ins, 15, importBatchId);
-            setNullableString(ins, 16, notes);
-            ins.setLong(17, actorUserId);
+            ins.setBoolean(15, isMdeApprovedDyslexiaScreener);
+            ins.setBoolean(16, dyslexiaRiskFlagged);
+            setNullableString(ins, 17, subskillScoresJson);
+            setNullableLong(ins, 18, importBatchId);
+            setNullableString(ins, 19, notes);
+            ins.setLong(20, actorUserId);
             ins.executeUpdate();
             try (ResultSet keys = ins.getGeneratedKeys()) {
                 if (!keys.next()) {
@@ -1507,7 +1822,10 @@ public class AssessmentRepositoryService {
                             sa.administered_on,
                             sa.scale_score,
                             sa.percentile,
-                            sa.proficiency_level
+                            sa.proficiency_level,
+                            sa.is_mde_approved_dyslexia_screener,
+                            sa.dyslexia_risk_flagged,
+                            sa.subskill_scores_json
                         FROM dbo.student_assessments AS sa
                         WHERE sa.id = ?
                         """)
@@ -1523,7 +1841,10 @@ public class AssessmentRepositoryService {
                         readLocalDate(rs, "administered_on"),
                         rs.getBigDecimal("scale_score"),
                         readNullableInt(rs, "percentile"),
-                        trimToEmpty(rs.getString("proficiency_level"))))
+                        trimToEmpty(rs.getString("proficiency_level")),
+                        rs.getBoolean("is_mde_approved_dyslexia_screener"),
+                        rs.getBoolean("dyslexia_risk_flagged"),
+                        rs.getString("subskill_scores_json")))
                 .list();
         return rows.isEmpty() ? null : rows.getFirst();
     }
@@ -2048,6 +2369,185 @@ public class AssessmentRepositoryService {
         }
     }
 
+    private static void setNullableDate(PreparedStatement ps, int index, LocalDate value) throws SQLException {
+        if (value == null) {
+            ps.setNull(index, Types.DATE);
+        } else {
+            ps.setDate(index, Date.valueOf(value));
+        }
+    }
+
+    private List<LocalDate> loadInstructionalCalendarDates(
+            JdbcClient jdbc, Long schoolId, LocalDate schoolYearStart) {
+        StringBuilder sql = new StringBuilder("""
+                SELECT DISTINCT calendar_date
+                FROM dbo.calendar_days
+                WHERE calendar_date >= ?
+                  AND day_type COLLATE DATABASE_DEFAULT IN (N'instructional', N'half_day', N'count_day')
+                """);
+        List<Object> params = new ArrayList<>();
+        params.add(Date.valueOf(schoolYearStart));
+        if (schoolId != null) {
+            sql.append(" AND (school_id = ? OR school_id IS NULL) ");
+            params.add(schoolId);
+        }
+        sql.append(" ORDER BY calendar_date ASC");
+        return jdbc.sql(sql.toString())
+                .params(params)
+                .query((rs, n) -> readLocalDate(rs, "calendar_date"))
+                .list();
+    }
+
+    private static int countSchoolDaysInclusive(
+            LocalDate startInclusive, LocalDate endInclusive, List<LocalDate> instructionalDates) {
+        if (endInclusive.isBefore(startInclusive)) {
+            return 0;
+        }
+        if (instructionalDates != null && !instructionalDates.isEmpty()) {
+            int count = 0;
+            for (LocalDate d : instructionalDates) {
+                if (d != null && !d.isBefore(startInclusive) && !d.isAfter(endInclusive)) {
+                    count++;
+                }
+            }
+            if (count > 0 || !endInclusive.isAfter(instructionalDates.getLast())) {
+                return count;
+            }
+        }
+        int weekdays = 0;
+        LocalDate cursor = startInclusive;
+        while (!cursor.isAfter(endInclusive)) {
+            DayOfWeek dow = cursor.getDayOfWeek();
+            if (dow != DayOfWeek.SATURDAY && dow != DayOfWeek.SUNDAY) {
+                weekdays++;
+            }
+            cursor = cursor.plusDays(1);
+        }
+        return weekdays;
+    }
+
+    private static LocalDate nthSchoolDayOnOrAfter(
+            LocalDate startInclusive, int targetSchoolDays, List<LocalDate> instructionalDates) {
+        int needed = Math.max(1, targetSchoolDays);
+        if (instructionalDates != null && !instructionalDates.isEmpty()) {
+            int seen = 0;
+            for (LocalDate d : instructionalDates) {
+                if (d != null && !d.isBefore(startInclusive)) {
+                    seen++;
+                    if (seen == needed) {
+                        return d;
+                    }
+                }
+            }
+        }
+        LocalDate cursor = startInclusive;
+        int seen = 0;
+        while (true) {
+            DayOfWeek dow = cursor.getDayOfWeek();
+            if (dow != DayOfWeek.SATURDAY && dow != DayOfWeek.SUNDAY) {
+                seen++;
+                if (seen == needed) {
+                    return cursor;
+                }
+            }
+            cursor = cursor.plusDays(1);
+        }
+    }
+
+    private static String normalizeOptionalJson(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        String trimmed = raw.trim();
+        try {
+            JSON.readTree(trimmed);
+            return trimmed;
+        } catch (RuntimeException ex) {
+            throw new IllegalArgumentException("Invalid JSON for subskill_scores_json.", ex);
+        }
+    }
+
+    private static boolean parseOptionalBoolean(String raw) {
+        String trimmed = trimToEmpty(raw).toLowerCase(Locale.ROOT);
+        return trimmed.equals("1")
+                || trimmed.equals("true")
+                || trimmed.equals("yes")
+                || trimmed.equals("y");
+    }
+
+    private static String deriveIripFocusArea(String subskillScoresJson) {
+        if (subskillScoresJson == null || subskillScoresJson.isBlank()) {
+            return "comprehension";
+        }
+        try {
+            Map<String, Object> parsed = JSON.readValue(
+                    subskillScoresJson, new TypeReference<Map<String, Object>>() {});
+            if (parsed == null || parsed.isEmpty()) {
+                return "comprehension";
+            }
+            String lowestFocus = null;
+            BigDecimal lowestScore = null;
+            for (Map.Entry<String, Object> entry : parsed.entrySet()) {
+                String mapped = mapSubskillToIripFocus(entry.getKey());
+                if (mapped == null || entry.getValue() == null) {
+                    continue;
+                }
+                BigDecimal numeric;
+                try {
+                    numeric = new BigDecimal(entry.getValue().toString().trim());
+                } catch (NumberFormatException ignored) {
+                    continue;
+                }
+                if (lowestScore == null || numeric.compareTo(lowestScore) < 0) {
+                    lowestScore = numeric;
+                    lowestFocus = mapped;
+                }
+            }
+            return lowestFocus != null ? lowestFocus : "comprehension";
+        } catch (RuntimeException ignored) {
+            return "comprehension";
+        }
+    }
+
+    private static String mapSubskillToIripFocus(String rawKey) {
+        if (rawKey == null) {
+            return null;
+        }
+        String norm = rawKey.trim().toLowerCase(Locale.ROOT);
+        if (norm.contains("phonem") || norm.contains("psf") || norm.contains("sound")) {
+            return "phonemic_awareness";
+        }
+        if (norm.contains("phoni") || norm.contains("decod") || norm.contains("nwf") || norm.contains("orthograph")) {
+            return "phonics";
+        }
+        if (norm.contains("fluen") || norm.contains("orf") || norm.contains("wcpm") || norm.contains("ran")) {
+            return "fluency";
+        }
+        if (norm.contains("vocab") || norm.contains("morph")) {
+            return "vocabulary";
+        }
+        if (norm.contains("comp") || norm.contains("maze")) {
+            return "comprehension";
+        }
+        return null;
+    }
+
+    private static String deriveStructuredLiteracyFocus(
+            String focusArea, boolean dyslexiaRiskFlagged, String subskillScoresJson) {
+        if (!dyslexiaRiskFlagged && (subskillScoresJson == null || subskillScoresJson.isBlank())) {
+            return null;
+        }
+        String focusLabel = switch (focusArea) {
+            case "phonemic_awareness" -> "Explicit phonemic awareness and phoneme-grapheme mapping";
+            case "phonics" -> "Systematic explicit phonics and decoding with decodable text";
+            case "fluency" -> "Guided oral reading fluency and rapid automaticity";
+            case "vocabulary" -> "Morphological analysis and academic vocabulary";
+            default -> "Structured literacy comprehension and decoding integration";
+        };
+        String prefix = dyslexiaRiskFlagged ? "PA 146/147 Dyslexia Risk Support: " : "Structured Literacy: ";
+        return truncate(prefix + focusLabel, MAX_STRUCTURED_LITERACY_FOCUS_LENGTH);
+    }
+
     private static void rollbackQuietly(Connection conn, Throwable primary) {
         try {
             if (!conn.getAutoCommit()) {
@@ -2115,7 +2615,10 @@ public class AssessmentRepositoryService {
             LocalDate administeredOn,
             BigDecimal scaleScore,
             Integer percentile,
-            String proficiencyLevel) {}
+            String proficiencyLevel,
+            boolean isMdeApprovedDyslexiaScreener,
+            boolean dyslexiaRiskFlagged,
+            String subskillScoresJson) {}
 
     private record ValidatedImportRow(
             long studentId,
@@ -2131,6 +2634,9 @@ public class AssessmentRepositoryService {
             Integer growthPercentile,
             Integer lexileScore,
             boolean rbg3Flagged,
+            boolean isMdeApprovedDyslexiaScreener,
+            boolean dyslexiaRiskFlagged,
+            String subskillScoresJson,
             String notes) {}
 
     private record HeaderMap(
@@ -2145,7 +2651,10 @@ public class AssessmentRepositoryService {
             int proficiencyCol,
             int growthPercentileCol,
             int lexileCol,
-            int notesCol) {
+            int notesCol,
+            int dyslexiaScreenerCol,
+            int dyslexiaRiskCol,
+            int subskillScoresCol) {
 
         static HeaderMap fromHeaderRow(List<String> headerRow) {
             int localId = -1;
@@ -2160,6 +2669,9 @@ public class AssessmentRepositoryService {
             int growthPercentile = -1;
             int lexile = -1;
             int notes = -1;
+            int dyslexiaScreener = -1;
+            int dyslexiaRisk = -1;
+            int subskillScores = -1;
 
             for (int i = 0; i < headerRow.size(); i++) {
                 String key = normalizeHeaderKey(headerRow.get(i));
@@ -2226,6 +2738,21 @@ public class AssessmentRepositoryService {
                             notes = i;
                         }
                     }
+                    case "ismdeapproveddyslexiascreener", "mdeapproveddyslexiascreener", "dyslexiascreener" -> {
+                        if (dyslexiaScreener < 0) {
+                            dyslexiaScreener = i;
+                        }
+                    }
+                    case "dyslexiariskflagged", "dyslexiarisk", "dyslexiaflag" -> {
+                        if (dyslexiaRisk < 0) {
+                            dyslexiaRisk = i;
+                        }
+                    }
+                    case "subskillscoresjson", "subskillscores", "subskills" -> {
+                        if (subskillScores < 0) {
+                            subskillScores = i;
+                        }
+                    }
                     default -> {
                         // Ignore unrecognized vendor metadata columns.
                     }
@@ -2233,7 +2760,8 @@ public class AssessmentRepositoryService {
             }
             return new HeaderMap(
                     localId, stateId, subject, window, testDate, grade,
-                    scaleScore, percentile, proficiency, growthPercentile, lexile, notes);
+                    scaleScore, percentile, proficiency, growthPercentile, lexile, notes,
+                    dyslexiaScreener, dyslexiaRisk, subskillScores);
         }
 
         String value(List<String> row, int colIndex) {

@@ -82,6 +82,7 @@
                 </div>
                 <div class="b3c-box__scroll" tabindex="0" role="region" aria-label="Incident participants">
                     <table class="b3c-table-wide">
+                        <caption class="b3c-sr-only">Incident participants</caption>
                         <thead>
                             <tr>
                                 <th scope="col">Student</th>
@@ -141,6 +142,7 @@
                 @else
                     <div class="b3c-box__scroll" tabindex="0" role="region" aria-label="Recorded actions">
                         <table class="b3c-table-wide">
+                            <caption class="b3c-sr-only">Recorded disciplinary and restorative actions</caption>
                             <thead>
                                 <tr>
                                     <th scope="col">Student</th>

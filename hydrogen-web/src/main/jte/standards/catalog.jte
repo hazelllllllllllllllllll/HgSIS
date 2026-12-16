@@ -81,6 +81,7 @@
                 @else
                     <div class="b3c-box__scroll" tabindex="0" role="region" aria-label="Standards frameworks table">
                         <table class="b3c-table-wide">
+                            <caption class="b3c-sr-only">Standards frameworks</caption>
                             <thead>
                                 <tr>
                                     <th scope="col">Code</th>
@@ -121,6 +122,7 @@
                     @else
                     <div class="b3c-box__scroll" tabindex="0" role="region" aria-label="Domains and translations table">
                         <table class="b3c-table-wide b3c-table--paired">
+                            <caption class="b3c-sr-only">Standards domains and translations</caption>
                             <thead>
                                 <tr>
                                     <th scope="col">Domain</th>
@@ -191,6 +193,7 @@
                         @else
                         <div class="b3c-box__scroll" tabindex="0" role="region" aria-label="Reporting standards table">
                             <table class="b3c-table-wide b3c-table--paired">
+                                <caption class="b3c-sr-only">Reporting standards</caption>
                                 <thead>
                                     <tr>
                                         <th scope="col">Code</th>
@@ -288,6 +291,7 @@
                 @if (!mappings.isEmpty())
                     <div class="std-table-wrap">
                         <table class="b3c-table-wide">
+                            <caption class="b3c-sr-only">Course to standards framework mappings</caption>
                             <thead>
                                 <tr>
                                     <th scope="col">Course</th>

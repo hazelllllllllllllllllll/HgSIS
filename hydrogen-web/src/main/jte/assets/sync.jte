@@ -175,6 +175,7 @@
                     </div>
                     <div class="b3c-box__scroll" tabindex="0" role="region" aria-label="Configured sync profiles">
                         <table class="b3c-table-wide ast-stack">
+                            <caption class="b3c-sr-only">Configured sync profiles</caption>
                             <thead>
                                 <tr>
                                     <th scope="col">Profile</th>
@@ -324,6 +325,7 @@
                         </div>
                         <div class="b3c-box__scroll" tabindex="0" role="region" aria-label="Sync diff preview rows">
                             <table class="b3c-table-wide ast-stack">
+                                <caption class="b3c-sr-only">Sync diff preview rows</caption>
                                 <thead>
                                     <tr>
                                         <th scope="col">Row</th>
@@ -382,6 +384,7 @@
                     @else
                         <div class="b3c-box__scroll" tabindex="0" role="region" aria-label="Sync batch history table">
                             <table class="b3c-table-wide ast-stack">
+                                <caption class="b3c-sr-only">Sync batch history</caption>
                                 <thead>
                                     <tr>
                                         <th scope="col">Batch</th>
@@ -482,6 +485,7 @@
                     @else
                         <div class="b3c-box__scroll" tabindex="0" role="region" aria-label="Asset webhook audit table">
                             <table class="b3c-table-wide ast-stack">
+                                <caption class="b3c-sr-only">Asset webhook deliveries</caption>
                                 <thead>
                                     <tr>
                                         <th scope="col">Sent (UTC)</th>

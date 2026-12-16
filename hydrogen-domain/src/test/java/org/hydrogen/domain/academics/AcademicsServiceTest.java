@@ -376,9 +376,9 @@ class AcademicsServiceTest {
     @Order(5)
     void cteCipPsnDualEnrollmentAndSection21fTracking() {
         CteDualCourseOption cteTagged = service.updateCourseProgramMetadata(
-                ds, schoolARegistrarUser, courseCteId, "15.0405", "PSN-55102", "in_person", "Kent Career Tech Center");
+                ds, schoolARegistrarUser, courseCteId, "15.0405", "55102", "in_person", "Kent Career Tech Center");
         assertThat(cteTagged.cteCipCode()).isEqualTo("15.0405");
-        assertThat(cteTagged.ctePsn()).isEqualTo("PSN-55102");
+        assertThat(cteTagged.ctePsn()).isEqualTo("55102");
         assertThat(cteTagged.deliveryMode()).isEqualTo("in_person");
 
         CteDualCourseOption dualTagged = service.updateCourseProgramMetadata(
@@ -395,7 +395,7 @@ class AcademicsServiceTest {
                 seniorTieOneId, highSchoolAId, currentYearId, courseCteId,
                 "cte", null, null, "concentrator", null, null, "Mr. Alvarez", "Robotics sequence year 2"));
         assertThat(cteRow.cteCipCode()).isEqualTo("15.0405");
-        assertThat(cteRow.ctePsn()).isEqualTo("PSN-55102");
+        assertThat(cteRow.ctePsn()).isEqualTo("55102");
         assertThat(cteRow.cteStatus()).isEqualTo("concentrator");
         assertThat(cteRow.courseLabel()).contains("CTE210");
 
@@ -583,6 +583,91 @@ class AcademicsServiceTest {
         });
         assertThat(passingRow.missingAreasCount()).isZero();
         assertThat(passingRow.computedStatus()).isEqualTo("on_track");
+    }
+
+    @Test
+    @Order(8)
+    void cteCipPsnValidationDualEnrollment10CourseCapEmcExemptionAnd12SegmentClassification() {
+        // 1. Michigan 6-digit CIP (XX.XXXX) and 5-digit PSN (XXXXX) validation.
+        assertThatThrownBy(() -> service.updateCourseProgramMetadata(
+                ds, schoolARegistrarUser, courseCteId, "150405", "55102", "in_person", "Kent Career Tech Center"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("CIP");
+        assertThatThrownBy(() -> service.updateCourseProgramMetadata(
+                ds, schoolARegistrarUser, courseCteId, "15.0405", "PSN-55102", "in_person", "Kent Career Tech Center"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("PSN");
+
+        long capStudentId = createStudent(highSchoolAId, "OR-DE10", "Tariq", "Mansour", "11", 2028);
+
+        // 2. Dual Enrollment credit designation, tuition cap persistence, and 10-course lifetime cap (MCL 388.513).
+        for (int i = 1; i <= 10; i++) {
+            String designation = switch (i % 3) {
+                case 0 -> "college_only";
+                case 1 -> "both";
+                default -> "high_school_only";
+            };
+            StudentCteDualRow row = service.addStudentCteDualEnrollment(ds, schoolARegistrarUser, new CreateCteDualCommand(
+                    capStudentId, highSchoolAId, currentYearId, courseDualId,
+                    "dual_enrollment", null, null, null, "Grand Rapids Community College",
+                    new BigDecimal("3.00"), null, "Dual course #" + i,
+                    designation, 0, false, 48000, 72500));
+            assertThat(row.creditDesignation()).isEqualTo(designation);
+            assertThat(row.tuitionBilledCents()).isEqualTo(48000);
+            assertThat(row.tuitionCapCents()).isEqualTo(72500);
+            assertThat(row.earlyMiddleCollegeExempt()).isFalse();
+        }
+
+        // 11th Dual Enrollment course without Early Middle College exemption is blocked!
+        assertThatThrownBy(() -> service.addStudentCteDualEnrollment(ds, schoolARegistrarUser, new CreateCteDualCommand(
+                capStudentId, highSchoolAId, nextYearId, courseDualId,
+                "dual_enrollment", null, null, null, "Grand Rapids Community College",
+                new BigDecimal("3.00"), null, "11th course over cap",
+                "both", 0, false, 48000, 72500)))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("10-course");
+
+        // 11th Dual Enrollment course WITH Early Middle College exemption succeeds!
+        StudentCteDualRow emcRow = service.addStudentCteDualEnrollment(ds, schoolARegistrarUser, new CreateCteDualCommand(
+                capStudentId, highSchoolAId, nextYearId, courseDualId,
+                "dual_enrollment", null, null, null, "Grand Rapids Community College",
+                new BigDecimal("3.00"), null, "EMC 13th-year exempt course",
+                "college_only", 0, true, 48000, 72500));
+        assertThat(emcRow.earlyMiddleCollegeExempt()).isTrue();
+        assertThat(emcRow.creditDesignation()).isEqualTo("college_only");
+
+        // 3. CTE 12-segment classification (Perkins V / MDE OCTE): >= 6 concentrator, == 12 completer.
+        StudentCteDualRow participantRow = service.addStudentCteDualEnrollment(ds, schoolARegistrarUser, new CreateCteDualCommand(
+                capStudentId, highSchoolAId, currentYearId, courseCteId,
+                "cte", "15.0405", "55102", null, "Kent Career Tech Center",
+                null, null, "3 segments completed",
+                "high_school_only", 3, false, null, null));
+        assertThat(participantRow.cteSegmentsCompleted()).isEqualTo(3);
+        assertThat(participantRow.cteStatus()).isEqualTo("participant");
+
+        StudentCteDualRow concentratorRow = service.addStudentCteDualEnrollment(ds, schoolARegistrarUser, new CreateCteDualCommand(
+                capStudentId, highSchoolAId, currentYearId, courseCteId,
+                "cte", "15.0405", "55102", null, "Kent Career Tech Center",
+                null, null, "6 segments completed",
+                "high_school_only", 6, false, null, null));
+        assertThat(concentratorRow.cteSegmentsCompleted()).isEqualTo(6);
+        assertThat(concentratorRow.cteStatus()).isEqualTo("concentrator");
+
+        StudentCteDualRow completerRow = service.addStudentCteDualEnrollment(ds, schoolARegistrarUser, new CreateCteDualCommand(
+                capStudentId, highSchoolAId, nextYearId, courseCteId,
+                "cte", "15.0405", "55102", null, "Kent Career Tech Center",
+                null, null, "All 12 segments completed",
+                "high_school_only", 12, false, null, null));
+        assertThat(completerRow.cteSegmentsCompleted()).isEqualTo(12);
+        assertThat(completerRow.cteStatus()).isEqualTo("completer");
+
+        assertThatThrownBy(() -> service.addStudentCteDualEnrollment(ds, schoolARegistrarUser, new CreateCteDualCommand(
+                capStudentId, highSchoolAId, nextYearId, courseCteId,
+                "cte", "15.0405", "55102", null, "Kent Career Tech Center",
+                null, null, "Invalid 13 segments",
+                "high_school_only", 13, false, null, null)))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("12");
     }
 
     // ---- Test Seeding & Helpers -------------------------------------------------------------------------

@@ -90,14 +90,15 @@
                         @else
                             <div class="b3c-box__scroll" tabindex="0" role="region" aria-label="GL summary">
                                 <table class="b3c-table-wide fee-stack">
+                                    <caption class="b3c-sr-only">General ledger journal summary</caption>
                                     <thead>
                                     <tr>
-                                        <th>Fund</th>
-                                        <th>GL account</th>
-                                        <th>Lines</th>
-                                        <th>Debits</th>
-                                        <th>Credits</th>
-                                        <th>Exported</th>
+                                        <th scope="col">Fund</th>
+                                        <th scope="col">GL account</th>
+                                        <th scope="col">Lines</th>
+                                        <th scope="col">Debits</th>
+                                        <th scope="col">Credits</th>
+                                        <th scope="col">Exported</th>
                                     </tr>
                                     </thead>
                                     <tbody>
@@ -133,13 +134,14 @@
                         @else
                             <div class="b3c-box__scroll" tabindex="0" role="region" aria-label="GL export batches">
                                 <table class="b3c-table-wide fee-stack">
+                                    <caption class="b3c-sr-only">General ledger export batches</caption>
                                     <thead>
                                     <tr>
-                                        <th>Batch</th>
-                                        <th>Format</th>
-                                        <th>Period</th>
-                                        <th>Lines</th>
-                                        <th>Balanced total</th>
+                                        <th scope="col">Batch</th>
+                                        <th scope="col">Format</th>
+                                        <th scope="col">Period</th>
+                                        <th scope="col">Lines</th>
+                                        <th scope="col">Balanced total</th>
                                     </tr>
                                     </thead>
                                     <tbody>

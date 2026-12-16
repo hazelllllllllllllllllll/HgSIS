@@ -141,6 +141,7 @@
                 @else
                     <div class="b3c-box__scroll" tabindex="0" role="region" aria-label="Near-match review queue">
                         <table class="b3c-table-wide caf-stack">
+                            <caption class="b3c-sr-only">Direct certification near-match review queue</caption>
                             <thead>
                                 <tr>
                                     <th scope="col">File record</th>

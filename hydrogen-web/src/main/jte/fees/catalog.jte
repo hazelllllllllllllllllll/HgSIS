@@ -45,15 +45,16 @@
                     @else
                         <div class="b3c-box__scroll" tabindex="0" role="region" aria-label="Fee catalog items">
                             <table class="b3c-table-wide fee-stack">
+                                <caption class="b3c-sr-only">Fee catalog items</caption>
                                 <thead>
                                 <tr>
-                                    <th>Code</th>
-                                    <th>Title</th>
-                                    <th>Category</th>
-                                    <th>Fund</th>
-                                    <th>GL revenue</th>
-                                    <th>Amount</th>
-                                    <th>Actions</th>
+                                    <th scope="col">Code</th>
+                                    <th scope="col">Title</th>
+                                    <th scope="col">Category</th>
+                                    <th scope="col">Fund</th>
+                                    <th scope="col">GL revenue</th>
+                                    <th scope="col">Amount</th>
+                                    <th scope="col">Actions</th>
                                 </tr>
                                 </thead>
                                 <tbody>

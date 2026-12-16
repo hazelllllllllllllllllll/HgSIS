@@ -224,27 +224,29 @@ class CafeteriaPhase2ServiceTest {
     @Test
     @Order(1)
     void posLookupOpaqueTiersAllergyHardStopOfflineSyncConflictsAndBlindShiftCloseout() {
-        // 1. Serving-line lookup by PIN & SIS ID: strictly opaque T1/T2/T3 keys, ZERO Free/Reduced/Paid strings!
+        // 1. Serving-line lookup by PIN & SIS ID: zero overt tier keys (T1/T2/T3), zero per-student meal prices,
+        //    and ZERO Free/Reduced/Paid strings (7 CFR 245.8 bystander & cashier privacy)!
         List<PosStudentCard> byPin = posService.lookupStudents(ds, cashier, schoolA, "4821", 10);
         assertThat(byPin).hasSize(1);
         PosStudentCard maya = byPin.getFirst();
         assertThat(maya.studentId()).isEqualTo(studentFreeAllergy);
-        assertThat(maya.tierKey()).isEqualTo(CafeteriaPhase2Models.TIER_T1);
-        assertThat(maya.lunchPrice()).isEqualByComparingTo(new BigDecimal("0.00"));
         assertThat(maya.severeAllergyHardStop()).isTrue();
         assertThat(maya.allAllergenTags()).contains("peanuts");
         assertThat(maya.toString().toLowerCase(Locale.ROOT))
                 .doesNotContain("free")
                 .doesNotContain("reduced")
-                .doesNotContain("paid");
+                .doesNotContain("paid")
+                .doesNotContain("tierkey")
+                .doesNotContain("breakfastprice")
+                .doesNotContain("lunchprice");
 
         PosStudentCard noah = posService.lookupStudents(ds, cashier, schoolA, "P2-102", 10).getFirst();
-        assertThat(noah.tierKey()).isEqualTo(CafeteriaPhase2Models.TIER_T2);
-        // State universal free meals is enabled by default in V026 -> $0.00 payable for first meal!
-        assertThat(noah.lunchPrice()).isEqualByComparingTo(new BigDecimal("0.00"));
+        assertThat(noah.studentId()).isEqualTo(studentReduced);
+        assertThat(noah.toString()).doesNotContain("T1").doesNotContain("T2").doesNotContain("T3");
 
         PosStudentCard liam = posService.lookupStudents(ds, cashier, schoolA, "P2-103", 10).getFirst();
-        assertThat(liam.tierKey()).isEqualTo(CafeteriaPhase2Models.TIER_T3);
+        assertThat(liam.studentId()).isEqualTo(studentPaid);
+        assertThat(liam.toString()).doesNotContain("T1").doesNotContain("T2").doesNotContain("T3");
 
         // Menu items flag peanut allergen conflict for Maya.
         List<PosMenuItem> mayaMenu = posService.listMenuItemsForStudent(ds, cashier, schoolA, studentFreeAllergy, "lunch");

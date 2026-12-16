@@ -85,6 +85,7 @@
                 @else
                     <div class="b3c-box__scroll" tabindex="0" role="region" aria-label="Seclusion and restraint event log">
                         <table class="b3c-table-wide">
+                            <caption class="b3c-sr-only">Seclusion and restraint event log</caption>
                             <thead>
                                 <tr>
                                     <th scope="col">Event / Student</th>
@@ -266,6 +267,7 @@
                 @else
                     <div class="b3c-box__scroll" tabindex="0" role="region" aria-label="Emergency Intervention Plans">
                         <table class="b3c-table-wide">
+                            <caption class="b3c-sr-only">Emergency Intervention Plans</caption>
                             <thead>
                                 <tr>
                                     <th scope="col">Student</th>

@@ -154,6 +154,7 @@
                             </summary>
                             <div class="b3c-details__body">
                                 <table class="b3c-table">
+                                    <caption class="b3c-sr-only">Residency change request details</caption>
                                     <tbody>
                                         <tr><th scope="row">Submitted By</th><td data-pii-blur>${req.submittedByName() != null ? req.submittedByName() : "Parent / Guardian"}</td></tr>
                                         <tr><th scope="row">Current Household Address</th><td data-pii-blur>${RegistrarDataOpsController.formatAddress(req.currentAddress())}</td></tr>

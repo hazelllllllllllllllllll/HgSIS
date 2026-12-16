@@ -47,6 +47,8 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping(path = "/api/v1", produces = MediaType.APPLICATION_JSON_VALUE)
 public class ApiV1Controller {
 
+    public static final String HEADER_FERPA_REDISCLOSURE_PROHIBITED = "X-FERPA-Redisclosure-Prohibited";
+
     private final TenantPoolManager pools;
     private final ApiV1QueryService queryService;
 
@@ -200,5 +202,6 @@ public class ApiV1Controller {
     private static void noStore(HttpServletResponse response) {
         response.setHeader(HttpHeaders.CACHE_CONTROL, "private, no-store");
         response.setHeader(HttpHeaders.VARY, HttpHeaders.AUTHORIZATION);
+        response.setHeader(HEADER_FERPA_REDISCLOSURE_PROHIBITED, "true");
     }
 }

@@ -117,14 +117,15 @@
                     @else
                         <div class="b3c-box__scroll" tabindex="0" role="region" aria-label="Balance reminder recipients">
                             <table class="b3c-table-wide fee-stack">
+                                <caption class="b3c-sr-only">Balance reminder recipients</caption>
                                 <thead>
                                 <tr>
-                                    <th>Student</th>
-                                    <th>Grade</th>
-                                    <th>Open balance</th>
-                                    <th>Language</th>
-                                    <th>Channel</th>
-                                    <th>Delivery status</th>
+                                    <th scope="col">Student</th>
+                                    <th scope="col">Grade</th>
+                                    <th scope="col">Open balance</th>
+                                    <th scope="col">Language</th>
+                                    <th scope="col">Channel</th>
+                                    <th scope="col">Delivery status</th>
                                 </tr>
                                 </thead>
                                 <tbody>

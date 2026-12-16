@@ -132,6 +132,7 @@
             @else
                 <div class="b3c-box__scroll">
                     <table class="b3c-table-wide">
+                        <caption class="b3c-sr-only">Import validation findings</caption>
                         <thead>
                             <tr>
                                 <th scope="col">Source File</th>

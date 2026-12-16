@@ -43,13 +43,14 @@
                     @else
                         <div class="b3c-box__scroll" tabindex="0" role="region" aria-label="Manage athletic roster">
                             <table class="b3c-table-wide fee-stack">
+                                <caption class="b3c-sr-only">Athletic program roster</caption>
                                 <thead>
                                 <tr>
-                                    <th>Student</th>
-                                    <th>Grade</th>
-                                    <th>Roster status</th>
-                                    <th>Fee clearance</th>
-                                    <th>Actions</th>
+                                    <th scope="col">Student</th>
+                                    <th scope="col">Grade</th>
+                                    <th scope="col">Roster status</th>
+                                    <th scope="col">Fee clearance</th>
+                                    <th scope="col">Actions</th>
                                 </tr>
                                 </thead>
                                 <tbody>

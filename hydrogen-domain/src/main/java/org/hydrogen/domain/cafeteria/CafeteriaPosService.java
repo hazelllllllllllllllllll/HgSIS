@@ -63,10 +63,6 @@ public class CafeteriaPosService {
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final TypeReference<List<String>> STRING_LIST = new TypeReference<>() {};
     private static final int LOCK_TIMEOUT_SECONDS = 10;
-    private static final int DEFAULT_BREAKFAST_PAID_CENTS = 200;
-    private static final int DEFAULT_BREAKFAST_REDUCED_CENTS = 30;
-    private static final int DEFAULT_LUNCH_PAID_CENTS = 325;
-    private static final int DEFAULT_LUNCH_REDUCED_CENTS = 40;
 
     private final CafeteriaAccessService access;
     private final ChildNutritionCompliancePack nutritionPack;
@@ -136,8 +132,8 @@ public class CafeteriaPosService {
     /**
      * Sub-second serving-line lookup by exact SIS ID, barcode token, lunch PIN, or student name prefix.
      *
-     * <p>Returns strictly stigma-free {@link PosStudentCard} entries (opaque {@code T1}/{@code T2}/{@code T3}
-     * tier keys and numeric prices only).
+     * <p>Returns strictly stigma-free {@link PosStudentCard} entries with zero eligibility tier codes
+     * and zero per-student meal prices ({@code 7 CFR § 245.8} bystander and cashier privacy).
      */
     public List<PosStudentCard> lookupStudents(
             DataSource ds, long actorUserId, long schoolId, String query, int limit) {
@@ -1088,15 +1084,8 @@ public class CafeteriaPosService {
         if (studentIds.isEmpty()) {
             return List.of();
         }
-        DistrictPolicy policy = loadDistrictPolicy(jdbc);
-        SchoolProgram schoolProg = loadSchoolProgram(jdbc, schoolId);
         long yearId = currentSchoolYearId(jdbc);
         LocalDate today = LocalDate.now(clock.withZone(districtZone));
-
-        int breakfastPaid = findBaseMealPrice(jdbc, schoolId, "breakfast", true, DEFAULT_BREAKFAST_PAID_CENTS);
-        int breakfastReduced = findBaseMealPrice(jdbc, schoolId, "breakfast", false, DEFAULT_BREAKFAST_REDUCED_CENTS);
-        int lunchPaid = findBaseMealPrice(jdbc, schoolId, "lunch", true, DEFAULT_LUNCH_PAID_CENTS);
-        int lunchReduced = findBaseMealPrice(jdbc, schoolId, "lunch", false, DEFAULT_LUNCH_REDUCED_CENTS);
 
         List<PosStudentCard> out = new ArrayList<>(studentIds.size());
         for (Long studentId : studentIds) {
@@ -1149,18 +1138,8 @@ public class CafeteriaPosService {
             if (!desk.allowsSchool(st.schoolId())) {
                 continue;
             }
-            String internalElig = loadInternalEligibility(jdbc, st.id(), yearId, today);
-            String tierKey = CafeteriaPhase2Models.opaqueTierKey(internalElig, schoolProg.mealProgramMode());
-
             boolean servedBreakfast = hasClaimedReimbursableMeal(jdbc, st.id(), today, "breakfast");
             boolean servedLunch = hasClaimedReimbursableMeal(jdbc, st.id(), today, "lunch");
-
-            MealPriceCalculation bfastCalc = nutritionPack.calculateMealPricing(
-                    schoolProg.mealProgramMode(), policy.stateUniversalFreeMeals(),
-                    internalElig, !servedBreakfast, breakfastPaid, breakfastReduced);
-            MealPriceCalculation lunchCalc = nutritionPack.calculateMealPricing(
-                    schoolProg.mealProgramMode(), policy.stateUniversalFreeMeals(),
-                    internalElig, !servedLunch, lunchPaid, lunchReduced);
 
             List<PosAllergyFlag> flags = loadAllergyFlags(jdbc, st.id());
             boolean hardStop = flags.stream().anyMatch(PosAllergyFlag::hardStop);
@@ -1184,11 +1163,8 @@ public class CafeteriaPosService {
                     st.schoolName(),
                     homeroom,
                     st.barcode(),
-                    tierKey,
                     st.balanceCents(),
                     centsToDollars(st.balanceCents()),
-                    centsToDollars(bfastCalc.studentPayableCents()),
-                    centsToDollars(lunchCalc.studentPayableCents()),
                     servedBreakfast,
                     servedLunch,
                     st.alacarteBlocked(),
@@ -1410,23 +1386,6 @@ public class CafeteriaPosService {
                 .optional()
                 .orElse(0);
         return count != null && count > 0;
-    }
-
-    private static int findBaseMealPrice(
-            JdbcClient jdbc, long schoolId, String period, boolean paid, int fallbackCents) {
-        String col = paid ? "paid_price_cents" : "reduced_price_cents";
-        return jdbc.sql("SELECT TOP (1) " + col + " " + """
-                         FROM dbo.cafeteria_menu_items
-                         WHERE active = 1
-                           AND is_reimbursable = 1
-                           AND meal_period = ?
-                           AND (school_id = ? OR school_id IS NULL)
-                         ORDER BY CASE WHEN school_id = ? THEN 0 ELSE 1 END, sort_order ASC, id ASC
-                         """)
-                .params(period, schoolId, schoolId)
-                .query(Integer.class)
-                .optional()
-                .orElse(fallbackCents);
     }
 
     private static String loadHomeroomLabel(JdbcClient jdbc, long studentId, long yearId) {

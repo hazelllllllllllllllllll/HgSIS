@@ -133,6 +133,7 @@
                     @else
                         <div class="b3c-box__scroll" tabindex="0" role="region" aria-label="Transportation routes table">
                             <table class="b3c-table-wide">
+                                <caption class="b3c-sr-only">Transportation routes</caption>
                                 <thead>
                                     <tr>
                                         <th scope="col">Route</th>
@@ -303,6 +304,7 @@
                     @else
                         <div class="b3c-box__scroll">
                             <table class="b3c-table-wide">
+                                <caption class="b3c-sr-only">Transportation change requests</caption>
                                 <thead>
                                     <tr>
                                         <th scope="col">Student</th>
@@ -617,6 +619,7 @@
                         <h3 class="trn-subhead">Recent sync batches</h3>
                         <div class="b3c-box__scroll">
                             <table class="b3c-table-wide">
+                                <caption class="b3c-sr-only">Recent transportation sync batches</caption>
                                 <thead>
                                     <tr>
                                         <th scope="col">Batch</th>
@@ -719,6 +722,7 @@
                         @else
                             <div class="b3c-box__scroll">
                                 <table class="b3c-table-wide">
+                                    <caption class="b3c-sr-only">SE-4094 specialized transportation reconciliation diagnostics</caption>
                                     <thead>
                                         <tr>
                                             <th scope="col">Student</th>

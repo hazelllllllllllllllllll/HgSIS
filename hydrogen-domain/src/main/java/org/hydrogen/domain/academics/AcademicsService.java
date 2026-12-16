@@ -22,6 +22,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
+import java.util.regex.Pattern;
 import javax.sql.DataSource;
 import org.hydrogen.db.audit.ActorContextConnection;
 import org.hydrogen.domain.academics.AcademicsModels.ClassRankDashboard;
@@ -103,10 +104,26 @@ public class AcademicsService {
             "early_middle_college",
             "section_21f_virtual");
 
+    /** Michigan 6-digit CTE Classification of Instructional Programs (CIP) format: {@code XX.XXXX}. */
+    public static final Pattern MICHIGAN_CTE_CIP_PATTERN = Pattern.compile("^\\d{2}\\.\\d{4}$");
+    /** Michigan 5-digit CTE Program Serial Number (PSN) format: {@code XXXXX}. */
+    public static final Pattern MICHIGAN_CTE_PSN_PATTERN = Pattern.compile("^\\d{5}$");
+    /** Michigan Postsecondary Enrollment Options Act (MCL 388.513) lifetime Dual Enrollment course cap. */
+    public static final int DUAL_ENROLLMENT_LIFETIME_COURSE_CAP = 10;
+    /** Perkins V / MDE OCTE CTE Concentrator threshold (at least 6 of 12 segments). */
+    public static final int CTE_CONCENTRATOR_MIN_SEGMENTS = 6;
+    /** Perkins V / MDE OCTE CTE Completer threshold (all 12 segments). */
+    public static final int CTE_COMPLETER_SEGMENTS = 12;
+
     private static final Set<String> VALID_CTE_STATUSES = Set.of(
             "participant",
             "concentrator",
             "completer");
+
+    private static final Set<String> VALID_CREDIT_DESIGNATIONS = Set.of(
+            "college_only",
+            "high_school_only",
+            "both");
 
     private static final Set<String> VALID_GRADUATION_STATUSES = Set.of(
             "on_track",
@@ -768,7 +785,12 @@ public class AcademicsService {
                            e.provider_or_college_name,
                            e.college_credits,
                            e.mentor_name,
-                           e.notes
+                           e.notes,
+                           e.credit_designation,
+                           e.cte_segments_completed,
+                           e.early_middle_college_exempt,
+                           e.tuition_billed_cents,
+                           e.tuition_cap_cents
                     FROM dbo.student_cte_dual_enrollments AS e
                     JOIN dbo.students AS s ON s.id = e.student_id
                     JOIN dbo.schools AS sc ON sc.id = e.school_id
@@ -821,7 +843,12 @@ public class AcademicsService {
                                 rs.getString("provider_or_college_name"),
                                 rs.getBigDecimal("college_credits"),
                                 rs.getString("mentor_name"),
-                                rs.getString("notes"));
+                                rs.getString("notes"),
+                                rs.getString("credit_designation"),
+                                rs.getInt("cte_segments_completed"),
+                                rs.getBoolean("early_middle_college_exempt"),
+                                readNullableInt(rs, "tuition_billed_cents"),
+                                readNullableInt(rs, "tuition_cap_cents"));
                     })
                     .list();
         }
@@ -870,8 +897,8 @@ public class AcademicsService {
                 "You are not authorized to update course CTE or delivery metadata.");
 
         String cleanMode = normalizeDeliveryMode(deliveryMode);
-        String cleanCip = trimToNull(cteCipCode, 16);
-        String cleanPsn = trimToNull(ctePsn, 24);
+        String cleanCip = validateCteCipCode(cteCipCode);
+        String cleanPsn = validateCtePsn(ctePsn);
         String cleanProvider = trimToNull(providerName, 160);
 
         return runAuditedTransaction(ds, actorUserId, jdbc -> {
@@ -941,7 +968,16 @@ public class AcademicsService {
         }
 
         String programType = normalizeRequiredProgramType(cmd.programType());
-        String cteStatus = normalizeNullableCteStatus(cmd.cteStatus());
+        String explicitCteStatus = normalizeNullableCteStatus(cmd.cteStatus());
+        String creditDesignation = normalizeCreditDesignation(cmd.creditDesignation());
+        int cteSegmentsCompleted = validateCteSegmentsCompleted(cmd.cteSegmentsCompleted());
+        boolean earlyMiddleCollegeExempt = cmd.earlyMiddleCollegeExempt();
+        Integer tuitionBilledCents = validateNonNegativeCents(cmd.tuitionBilledCents(), "Tuition billed");
+        Integer tuitionCapCents = validateNonNegativeCents(cmd.tuitionCapCents(), "Tuition cap");
+        String cteStatus = "cte".equals(programType)
+                ? classifyCteStatus(cteSegmentsCompleted, explicitCteStatus)
+                : explicitCteStatus;
+
         BigDecimal collegeCredits = null;
         if (cmd.collegeCredits() != null) {
             collegeCredits = cmd.collegeCredits().setScale(2, RoundingMode.HALF_UP);
@@ -949,8 +985,8 @@ public class AcademicsService {
                 throw new IllegalArgumentException("College credits must be between 0.00 and 120.00.");
             }
         }
-        String initialCip = trimToNull(cmd.cteCipCode(), 16);
-        String initialPsn = trimToNull(cmd.ctePsn(), 24);
+        String initialCip = validateCteCipCode(cmd.cteCipCode());
+        String initialPsn = validateCtePsn(cmd.ctePsn());
         String initialProvider = trimToNull(cmd.providerOrCollegeName(), 160);
         String cleanMentor = trimToNull(cmd.mentorName(), 120);
         String cleanNotes = trimToNull(cmd.notes(), 500);
@@ -969,6 +1005,25 @@ public class AcademicsService {
         return runAuditedTransaction(ds, actorUserId, jdbc -> {
             ensureSchoolExists(jdbc, cmd.schoolId(), "School not found.");
             ensureSchoolYearExists(jdbc, cmd.schoolYearId(), "School year not found.");
+
+            // MCL 388.513: enforce Michigan's 10-course lifetime Dual Enrollment cap unless Early Middle College exempt.
+            if ("dual_enrollment".equals(programType) && !earlyMiddleCollegeExempt) {
+                Integer existingDualCount = jdbc.sql("""
+                        SELECT COUNT(*)
+                        FROM dbo.student_cte_dual_enrollments
+                        WHERE student_id = ?
+                          AND program_type COLLATE DATABASE_DEFAULT = N'dual_enrollment'
+                          AND early_middle_college_exempt = 0
+                        """)
+                        .param(cmd.studentId())
+                        .query(Integer.class)
+                        .single();
+                if (existingDualCount != null && existingDualCount >= DUAL_ENROLLMENT_LIFETIME_COURSE_CAP) {
+                    throw new IllegalStateException(
+                            "Student has reached Michigan's 10-course lifetime Dual Enrollment cap (MCL 388.513); "
+                                    + "an Early Middle College exemption is required for additional courses.");
+                }
+            }
 
             String resolvedCip = initialCip;
             String resolvedPsn = initialPsn;
@@ -989,10 +1044,10 @@ public class AcademicsService {
                         .optional()
                         .orElseThrow(() -> new IllegalArgumentException("Course not found."));
                 if (resolvedCip == null) {
-                    resolvedCip = trimToNull(defaults.cip(), 16);
+                    resolvedCip = validateCteCipCode(defaults.cip());
                 }
                 if (resolvedPsn == null) {
-                    resolvedPsn = trimToNull(defaults.psn(), 24);
+                    resolvedPsn = validateCtePsn(defaults.psn());
                 }
                 if (resolvedProvider == null) {
                     resolvedProvider = trimToNull(defaults.provider(), 160);
@@ -1003,8 +1058,10 @@ public class AcademicsService {
                     INSERT INTO dbo.student_cte_dual_enrollments
                         (student_id, school_id, school_year_id, course_id, program_type,
                          cte_cip_code, cte_psn, cte_status, provider_or_college_name,
-                         college_credits, mentor_name, notes, created_by_user_id)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+                         college_credits, mentor_name, notes,
+                         credit_designation, cte_segments_completed, early_middle_college_exempt,
+                         tuition_billed_cents, tuition_cap_cents, created_by_user_id)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
                     SELECT CAST(SCOPE_IDENTITY() AS BIGINT)
                     """)
                     .params(
@@ -1020,6 +1077,11 @@ public class AcademicsService {
                             nullableDecimal(finalCollegeCredits),
                             nullableText(cleanMentor),
                             nullableText(cleanNotes),
+                            creditDesignation,
+                            cteSegmentsCompleted,
+                            earlyMiddleCollegeExempt ? 1 : 0,
+                            nullableInteger(tuitionBilledCents),
+                            nullableInteger(tuitionCapCents),
                             actorUserId)
                     .query(Long.class)
                     .single();
@@ -1045,7 +1107,12 @@ public class AcademicsService {
                            e.provider_or_college_name,
                            e.college_credits,
                            e.mentor_name,
-                           e.notes
+                           e.notes,
+                           e.credit_designation,
+                           e.cte_segments_completed,
+                           e.early_middle_college_exempt,
+                           e.tuition_billed_cents,
+                           e.tuition_cap_cents
                     FROM dbo.student_cte_dual_enrollments AS e
                     JOIN dbo.students AS s ON s.id = e.student_id
                     JOIN dbo.schools AS sc ON sc.id = e.school_id
@@ -1076,7 +1143,12 @@ public class AcademicsService {
                                 rs.getString("provider_or_college_name"),
                                 rs.getBigDecimal("college_credits"),
                                 rs.getString("mentor_name"),
-                                rs.getString("notes"));
+                                rs.getString("notes"),
+                                rs.getString("credit_designation"),
+                                rs.getInt("cte_segments_completed"),
+                                rs.getBoolean("early_middle_college_exempt"),
+                                readNullableInt(rs, "tuition_billed_cents"),
+                                readNullableInt(rs, "tuition_cap_cents"));
                     })
                     .single();
         });
@@ -2468,6 +2540,82 @@ public class AcademicsService {
         return norm;
     }
 
+    /** Validates a 6-digit Michigan CTE CIP code ({@code XX.XXXX}) when non-blank. */
+    public static String validateCteCipCode(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        String cleaned = raw.strip();
+        if (!MICHIGAN_CTE_CIP_PATTERN.matcher(cleaned).matches()) {
+            throw new IllegalArgumentException(
+                    "Michigan CTE CIP code must match 6-digit XX.XXXX format (got '" + cleaned + "').");
+        }
+        return cleaned;
+    }
+
+    /** Validates a 5-digit Michigan CTE Program Serial Number ({@code XXXXX}) when non-blank. */
+    public static String validateCtePsn(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        String cleaned = raw.strip();
+        if (!MICHIGAN_CTE_PSN_PATTERN.matcher(cleaned).matches()) {
+            throw new IllegalArgumentException(
+                    "Michigan CTE PSN must be a 5-digit numeric Program Serial Number (got '" + cleaned + "').");
+        }
+        return cleaned;
+    }
+
+    static String normalizeCreditDesignation(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return "both";
+        }
+        String norm = raw.strip().toLowerCase(Locale.ROOT);
+        if (!VALID_CREDIT_DESIGNATIONS.contains(norm)) {
+            throw new IllegalArgumentException("Unsupported credit designation: " + raw);
+        }
+        return norm;
+    }
+
+    static int validateCteSegmentsCompleted(Integer raw) {
+        if (raw == null) {
+            return 0;
+        }
+        if (raw < 0 || raw > CTE_COMPLETER_SEGMENTS) {
+            throw new IllegalArgumentException(
+                    "CTE segments completed must be between 0 and " + CTE_COMPLETER_SEGMENTS + " (got " + raw + ").");
+        }
+        return raw;
+    }
+
+    /**
+     * Classifies Michigan Perkins V / MDE OCTE 12-segment CTE status:
+     * {@code 12} segments = {@code completer}, {@code >= 6} segments = {@code concentrator},
+     * {@code 1..5} segments = {@code participant} (when no explicit status was supplied).
+     */
+    public static String classifyCteStatus(int segmentsCompleted, String explicitStatus) {
+        if (segmentsCompleted >= CTE_COMPLETER_SEGMENTS) {
+            return "completer";
+        }
+        if (segmentsCompleted >= CTE_CONCENTRATOR_MIN_SEGMENTS) {
+            return "concentrator";
+        }
+        if (explicitStatus != null && !explicitStatus.isBlank()) {
+            return explicitStatus;
+        }
+        if (segmentsCompleted > 0) {
+            return "participant";
+        }
+        return null;
+    }
+
+    private static Integer validateNonNegativeCents(Integer raw, String fieldName) {
+        if (raw != null && raw < 0) {
+            throw new IllegalArgumentException(fieldName + " cannot be negative.");
+        }
+        return raw;
+    }
+
     private static String normalizeNullableGraduationStatus(String raw) {
         if (raw == null || raw.isBlank()) {
             return null;
@@ -2608,6 +2756,15 @@ public class AcademicsService {
 
     private static Object nullableDecimal(BigDecimal value) {
         return value == null ? new SqlParameterValue(Types.DECIMAL, null) : value;
+    }
+
+    private static Object nullableInteger(Integer value) {
+        return value == null ? new SqlParameterValue(Types.INTEGER, null) : value;
+    }
+
+    private static Integer readNullableInt(java.sql.ResultSet rs, String column) throws SQLException {
+        int value = rs.getInt(column);
+        return rs.wasNull() ? null : value;
     }
 
     private static void appendInClause(StringBuilder sql, String prefix, Set<Long> ids, List<Object> params) {

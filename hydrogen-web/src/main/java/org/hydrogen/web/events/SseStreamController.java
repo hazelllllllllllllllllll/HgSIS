@@ -10,15 +10,19 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import javax.sql.DataSource;
 import org.hydrogen.core.role.ConditionalOnHydrogenRole;
 import org.hydrogen.core.role.HydrogenRole;
 import org.hydrogen.core.tenant.TenantContext;
+import org.hydrogen.core.tenant.TenantDescriptor;
 import org.hydrogen.db.ops.OpsDataSourceProvider;
+import org.hydrogen.db.tenancy.TenantPoolManager;
 import org.hydrogen.domain.auth.AuthUser;
 import org.hydrogen.web.audit.AccessLogInterceptor;
 import org.hydrogen.web.security.TemplateSecurity;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
@@ -56,6 +60,7 @@ public class SseStreamController {
     public static final int DEFAULT_MAX_PER_CLIENT = 8;
 
     private final OpsDataSourceProvider ops;
+    private final TenantPoolManager pools;
     private final Duration heartbeat;
     private final long pollIntervalMs;
     private final long timeoutMs;
@@ -68,21 +73,48 @@ public class SseStreamController {
             long heartbeatSeconds,
             long pollIntervalMs,
             long timeoutSeconds) {
-        this(ops, heartbeatSeconds, pollIntervalMs, timeoutSeconds, DEFAULT_MAX_PER_CLIENT);
+        this(ops, (TenantPoolManager) null, heartbeatSeconds, pollIntervalMs, timeoutSeconds, DEFAULT_MAX_PER_CLIENT);
+    }
+
+    public SseStreamController(
+            OpsDataSourceProvider ops,
+            long heartbeatSeconds,
+            long pollIntervalMs,
+            long timeoutSeconds,
+            int maxPerClient) {
+        this(ops, (TenantPoolManager) null, heartbeatSeconds, pollIntervalMs, timeoutSeconds, maxPerClient);
     }
 
     @Autowired
     public SseStreamController(
             OpsDataSourceProvider ops,
+            ObjectProvider<TenantPoolManager> poolsProvider,
             @Value("${hydrogen.sse.heartbeat-seconds:15}") long heartbeatSeconds,
             @Value("${hydrogen.sse.poll-interval-ms:500}") long pollIntervalMs,
             @Value("${hydrogen.sse.timeout-seconds:1800}") long timeoutSeconds,
             @Value("${hydrogen.sse.max-per-client:8}") int maxPerClient) {
+        this(
+                ops,
+                poolsProvider == null ? null : poolsProvider.getIfAvailable(),
+                heartbeatSeconds,
+                pollIntervalMs,
+                timeoutSeconds,
+                maxPerClient);
+    }
+
+    public SseStreamController(
+            OpsDataSourceProvider ops,
+            TenantPoolManager pools,
+            long heartbeatSeconds,
+            long pollIntervalMs,
+            long timeoutSeconds,
+            int maxPerClient) {
         if (heartbeatSeconds < 1 || pollIntervalMs < 10 || timeoutSeconds < 1 || maxPerClient < 1) {
             throw new IllegalArgumentException("hydrogen.sse needs heartbeat-seconds >= 1, poll-interval-ms >= 10, "
                     + "timeout-seconds >= 1 and max-per-client >= 1");
         }
         this.ops = Objects.requireNonNull(ops, "ops");
+        this.pools = pools;
         this.heartbeat = Duration.ofSeconds(heartbeatSeconds);
         this.pollIntervalMs = pollIntervalMs;
         this.timeoutMs = Duration.ofSeconds(timeoutSeconds).toMillis();
@@ -94,7 +126,8 @@ public class SseStreamController {
             HttpServletRequest request,
             @RequestParam("channel") String channel,
             @RequestHeader(value = "Last-Event-ID", required = false) String lastEventId) {
-        String districtSlug = TenantContext.requireCurrent().slug();
+        TenantDescriptor tenant = TenantContext.requireCurrent();
+        String districtSlug = tenant.slug();
         String channelKey;
         try {
             channelKey = LiveEventPublisher.channelKey(districtSlug, channel);
@@ -102,7 +135,10 @@ public class SseStreamController {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage(), e);
         }
         Long currentUserId = resolveCurrentUserId(request);
-        enforceChannelAuthorization(channel, currentUserId);
+        enforceChannelAuthorization(
+                channel,
+                currentUserId,
+                (prefix, targetId, actorUserId) -> canAccessScopedChannel(tenant, prefix, targetId, actorUserId));
 
         String remoteAddr = request == null || request.getRemoteAddr() == null ? "unknown" : request.getRemoteAddr();
         String clientKey = districtSlug + ":" + (currentUserId != null ? "u:" + currentUserId : "ip:" + remoteAddr);
@@ -132,26 +168,153 @@ public class SseStreamController {
         return null;
     }
 
+    @FunctionalInterface
+    interface ChannelScopeAuthorizer {
+        boolean canAccess(String prefix, long targetId, long actorUserId);
+    }
+
     /**
-     * Private user channels ({@code user:<id>} or {@code user:<id>:<topic>}) require a signed-in user matching
-     * {@code <id>}; another user or an anonymous caller is refused with 403.
+     * Enforces a strict FERPA ({@code 34 CFR § 99.31(a)(1)}) channel prefix allowlist without external scope
+     * verification (only {@code user:<actorUserId>} / {@code user:<actorUserId>:<topic>} can pass).
      */
     static void enforceChannelAuthorization(String channel, Long currentUserId) {
-        if (!channel.startsWith("user:")) {
+        enforceChannelAuthorization(channel, currentUserId, null);
+    }
+
+    /**
+     * Enforces a strict channel prefix allowlist:
+     * <ul>
+     *   <li>{@code user:<actorUserId>} or {@code user:<actorUserId>:<topic>} — signed-in user must match {@code <actorUserId>};</li>
+     *   <li>{@code school:<schoolId>} or {@code school:<schoolId>:<topic>} — actor must hold active school scope;</li>
+     *   <li>{@code section:<sectionId>} or {@code section:<sectionId>:<topic>} — actor must be assigned to or have
+     *       school-level enrollment scope over the active section;</li>
+     *   <li>Any other channel prefix or anonymous request is refused with {@code 403 Forbidden}.</li>
+     * </ul>
+     */
+    static void enforceChannelAuthorization(
+            String channel, Long currentUserId, ChannelScopeAuthorizer authorizer) {
+        if (channel == null || channel.isBlank() || currentUserId == null || currentUserId.longValue() <= 0) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Not authorized for this channel");
+        }
+        if (channel.startsWith("user:")) {
+            long targetUserId = parseScopedTargetId(channel, "user:");
+            if (targetUserId != currentUserId.longValue()) {
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Not authorized for this channel");
+            }
             return;
         }
-        String rest = channel.substring("user:".length());
+        if (channel.startsWith("school:")) {
+            long schoolId = parseScopedTargetId(channel, "school:");
+            if (authorizer == null || !authorizer.canAccess("school", schoolId, currentUserId.longValue())) {
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Not authorized for this school channel");
+            }
+            return;
+        }
+        if (channel.startsWith("section:")) {
+            long sectionId = parseScopedTargetId(channel, "section:");
+            if (authorizer == null || !authorizer.canAccess("section", sectionId, currentUserId.longValue())) {
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Not authorized for this section channel");
+            }
+            return;
+        }
+        throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Channel prefix is not permitted");
+    }
+
+    private static long parseScopedTargetId(String channel, String prefix) {
+        String rest = channel.substring(prefix.length());
         int colon = rest.indexOf(':');
         String idSegment = colon >= 0 ? rest.substring(0, colon) : rest;
-        long targetUserId;
+        if (colon >= 0 && rest.substring(colon + 1).isBlank()) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Not authorized for this channel");
+        }
+        long targetId;
         try {
-            targetUserId = Long.parseLong(idSegment);
+            targetId = Long.parseLong(idSegment);
         } catch (NumberFormatException e) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Not authorized for this channel");
         }
-        if (currentUserId == null || targetUserId <= 0 || currentUserId.longValue() != targetUserId) {
+        if (targetId <= 0) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Not authorized for this channel");
         }
+        return targetId;
+    }
+
+    private boolean canAccessScopedChannel(
+            TenantDescriptor tenant, String prefix, long targetId, long actorUserId) {
+        if (pools == null || tenant == null) {
+            return false;
+        }
+        DataSource ds = pools.primaryFor(tenant);
+        if (ds == null) {
+            return false;
+        }
+        return switch (prefix) {
+            case "school" -> hasSchoolScope(ds, actorUserId, targetId);
+            case "section" -> hasSectionScope(ds, actorUserId, targetId);
+            default -> false;
+        };
+    }
+
+    static boolean hasSchoolScope(DataSource ds, long actorUserId, long schoolId) {
+        Integer count = JdbcClient.create(ds)
+                .sql("""
+                        SELECT COUNT(*)
+                        FROM dbo.user_role_assignments AS a
+                        JOIN dbo.roles AS r ON r.id = a.role_id
+                        JOIN dbo.users AS u ON u.id = a.user_id
+                             AND u.status COLLATE DATABASE_DEFAULT = N'active'
+                        WHERE a.user_id = ?
+                          AND a.active = 1
+                          AND (a.ended_at IS NULL OR a.ended_at > SYSUTCDATETIME())
+                          AND r.reach COLLATE DATABASE_DEFAULT <> N'none'
+                          AND (
+                              a.school_id = ?
+                              OR (a.school_id IS NULL
+                                  AND r.reach COLLATE DATABASE_DEFAULT IN (N'open_enrollments', N'all_enrollments'))
+                          )
+                          AND EXISTS (SELECT 1 FROM dbo.schools AS sc WHERE sc.id = ?)
+                        """)
+                .params(actorUserId, schoolId, schoolId)
+                .query(Integer.class)
+                .single();
+        return count != null && count > 0;
+    }
+
+    static boolean hasSectionScope(DataSource ds, long actorUserId, long sectionId) {
+        Integer count = JdbcClient.create(ds)
+                .sql("""
+                        SELECT COUNT(*)
+                        FROM dbo.sections AS sec
+                        WHERE sec.id = ?
+                          AND sec.active = 1
+                          AND (
+                              EXISTS (
+                                  SELECT 1
+                                  FROM dbo.section_teachers AS st
+                                  JOIN dbo.users AS u ON u.id = st.user_id
+                                       AND u.status COLLATE DATABASE_DEFAULT = N'active'
+                                  WHERE st.section_id = sec.id
+                                    AND st.user_id = ?
+                                    AND st.active = 1
+                              )
+                              OR EXISTS (
+                                  SELECT 1
+                                  FROM dbo.user_role_assignments AS a
+                                  JOIN dbo.roles AS r ON r.id = a.role_id
+                                  JOIN dbo.users AS u ON u.id = a.user_id
+                                       AND u.status COLLATE DATABASE_DEFAULT = N'active'
+                                  WHERE a.user_id = ?
+                                    AND a.active = 1
+                                    AND (a.ended_at IS NULL OR a.ended_at > SYSUTCDATETIME())
+                                    AND r.reach COLLATE DATABASE_DEFAULT IN (N'open_enrollments', N'all_enrollments')
+                                    AND (a.school_id IS NULL OR a.school_id = sec.school_id)
+                              )
+                          )
+                        """)
+                .params(sectionId, actorUserId, actorUserId)
+                .query(Integer.class)
+                .single();
+        return count != null && count > 0;
     }
 
     private boolean tryAcquireClientSlot(String clientKey) {

@@ -59,13 +59,14 @@
                     </div>
                     <div class="b3c-box__scroll" tabindex="0" role="region" aria-label="Receipt items">
                         <table class="b3c-table-wide fee-stack">
+                            <caption class="b3c-sr-only">Receipt line items</caption>
                             <thead>
                             <tr>
-                                <th>Student</th>
-                                <th>Description</th>
-                                <th>Fund</th>
-                                <th>Paid</th>
-                                <th>Remaining</th>
+                                <th scope="col">Student</th>
+                                <th scope="col">Description</th>
+                                <th scope="col">Fund</th>
+                                <th scope="col">Paid</th>
+                                <th scope="col">Remaining</th>
                             </tr>
                             </thead>
                             <tbody>

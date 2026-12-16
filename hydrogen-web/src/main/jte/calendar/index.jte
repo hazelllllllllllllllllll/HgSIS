@@ -302,6 +302,7 @@
                 @else
                     <div class="b3c-box__scroll" tabindex="0" role="region" aria-label="Per-building instructional time compliance">
                         <table class="b3c-table-wide cal-stack">
+                            <caption class="b3c-sr-only">Per-building instructional time compliance</caption>
                             <thead>
                                 <tr>
                                     <th scope="col">Building</th>

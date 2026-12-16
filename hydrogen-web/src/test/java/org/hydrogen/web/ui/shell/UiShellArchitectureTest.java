@@ -136,6 +136,7 @@ class UiShellArchitectureTest {
                 INSERT INTO dbo.user_role_assignments (user_id, role_id, school_id)
                     SELECT u.id, r.id, s.id FROM dbo.users u, dbo.roles r, dbo.schools s
                     WHERE u.email = N'teacher@shell.test' AND r.role_key = N'teacher' AND s.name = N'Alder Ridge High';
+                UPDATE dbo.district_passkey_policies SET require_mfa_for_privileged = 0 WHERE id = 1;
                 """);
     }
 
@@ -563,6 +564,104 @@ class UiShellArchitectureTest {
                 .contains("tbody tr.is-row-selected > *")
                 .contains("tbody tr.is-row-selected > :first-child")
                 .contains(".b3c-box__scroll");
+    }
+
+    @Test
+    void wcag21AaContrastShortcutsModalTrapRouteAnnouncerAndTableSemanticsAreEnforced() throws IOException {
+        // P1-34: WCAG 2.1 AA 1.4.3 text & 1.4.11 non-text contrast in Orbit & tokens.css
+        String orbitCss = Files.readString(Path.of("src/main/resources/static/css/skins/orbit.css"));
+        String tokensCss = Files.readString(Path.of("src/main/resources/static/css/ui/tokens.css"));
+
+        String brandSchoolRule = sliceBetween(orbitCss, "body.skin--orbit .orbit-brand__school {", "}");
+        assertThat(brandSchoolRule)
+                .contains("color: var(--ui-on-color);")
+                .doesNotContain("88%");
+
+        String deck1Block = sliceBetween(orbitCss, "/* ---- Deck 1:", "/* ---- Deck 2:");
+        assertThat(deck1Block)
+                .doesNotContain("34%, transparent")
+                .doesNotContain("88%, transparent")
+                .doesNotContain("84%, transparent")
+                .contains("82%, transparent");
+
+        assertThat(tokensCss)
+                .contains("--orbit-pivot-off: #595959;")
+                .contains("--orbit-control-border: #6E6E6E;");
+        assertThat(orbitCss)
+                .contains("body.skin--orbit:not(.dark-mode):not(.a11y-contrast)")
+                .contains("--ui-pivot-off: var(--orbit-pivot-off);")
+                .contains("--ui-control-border: var(--orbit-control-border);");
+
+        // P1-35a: WCAG 2.1.4 — hydrogen_shell.js must not hijack bare '/' single-character shortcut (Ctrl/Cmd+K only)
+        String shellJs = Files.readString(Path.of("src/main/resources/static/js/hydrogen_shell.js"));
+        assertThat(shellJs)
+                .doesNotContain("event.key === '/'")
+                .doesNotContain("isSlash")
+                .contains("event.ctrlKey || event.metaKey");
+
+        // P1-35b: WCAG 4.1.3 — hydrogen_nav.js must register #hn-route-announcer aria-live region & move focus to main
+        String navJs = Files.readString(Path.of("src/main/resources/static/js/hydrogen_nav.js"));
+        assertThat(navJs)
+                .contains("hn-route-announcer")
+                .contains("aria-live")
+                .contains("aria-atomic")
+                .contains("announceRouteChange")
+                .contains("main#main-content")
+                .contains("preventScroll: true");
+
+        // P1-35c: WCAG 2.1.2 / 2.4.3 — Gradebook New Assignment drawer must trap focus & mark background inert
+        String gradebookJs = Files.readString(Path.of("src/main/resources/static/js/gradebook_grid.js"));
+        String gradebookJte = Files.readString(Path.of("src/main/jte/gradebook/section.jte"));
+        assertThat(gradebookJte)
+                .contains("role=\"dialog\"")
+                .contains("aria-modal=\"true\"")
+                .contains("aria-labelledby=\"gb-drawer-title\"")
+                .contains("data-gb-new-drawer");
+        assertThat(gradebookJs)
+                .contains("[data-gb-new-drawer]")
+                .contains("drawerPreviouslyFocused")
+                .contains("setBackgroundInertForDrawer")
+                .contains(".inert = true")
+                .contains(".inert = false")
+                .contains("event.key === 'Tab'")
+                .contains("event.shiftKey");
+
+        // P2-10: WCAG 1.3.1 — zero uncaptioned <table> (excluding role="presentation") and zero bare <th> without scope=
+        List<Path> jteFiles = filesUnder(Path.of("src/main/jte"), ".jte");
+        assertThat(jteFiles).isNotEmpty();
+        Pattern tableOpen = Pattern.compile("<table\\b([^>]*)>", Pattern.CASE_INSENSITIVE);
+        Pattern rolePresentation = Pattern.compile("\\brole\\s*=\\s*\"presentation\"", Pattern.CASE_INSENSITIVE);
+        Pattern captionTag = Pattern.compile("<caption\\b", Pattern.CASE_INSENSITIVE);
+        Pattern thOpen = Pattern.compile("<th(?=\\s|>)([^>]*)>", Pattern.CASE_INSENSITIVE);
+        Pattern scopeAttr = Pattern.compile("\\bscope\\s*=", Pattern.CASE_INSENSITIVE);
+
+        List<String> uncaptionedTables = new ArrayList<>();
+        List<String> bareThElements = new ArrayList<>();
+        for (Path jteFile : jteFiles) {
+            String jte = Files.readString(jteFile);
+            String lower = jte.toLowerCase(Locale.ROOT);
+            Matcher tm = tableOpen.matcher(jte);
+            while (tm.find()) {
+                String attrs = tm.group(1);
+                if (rolePresentation.matcher(attrs).find()) {
+                    continue;
+                }
+                int afterOpen = tm.end();
+                int closeIdx = lower.indexOf("</table>", afterOpen);
+                String inner = closeIdx >= 0 ? jte.substring(afterOpen, closeIdx) : jte.substring(afterOpen);
+                if (!captionTag.matcher(inner).find()) {
+                    uncaptionedTables.add(jteFile + " (offset " + tm.start() + ")");
+                }
+            }
+            Matcher thm = thOpen.matcher(jte);
+            while (thm.find()) {
+                if (!scopeAttr.matcher(thm.group(1)).find()) {
+                    bareThElements.add(jteFile + " (offset " + thm.start() + ")");
+                }
+            }
+        }
+        assertThat(uncaptionedTables).as("WCAG 1.3.1: every data <table> must include a <caption>").isEmpty();
+        assertThat(bareThElements).as("WCAG 1.3.1: every <th> must include a scope= attribute").isEmpty();
     }
 
     @Test

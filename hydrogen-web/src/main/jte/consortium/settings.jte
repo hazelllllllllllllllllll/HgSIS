@@ -137,6 +137,7 @@
             @else
                 <div class="con-table-scroll">
                     <table class="b3c-table-wide con-fleet-table" data-no-row-select>
+                        <caption class="b3c-sr-only">Provisioning runs and script exports</caption>
                         <thead>
                             <tr>
                                 <th scope="col">Run Kind</th>

@@ -149,7 +149,40 @@ public final class AssessmentModels {
             Integer lexileScore,
             boolean rbg3Flagged,
             Long linkedIripPlanId,
-            String notes) {}
+            String notes,
+            boolean isMdeApprovedDyslexiaScreener,
+            boolean dyslexiaRiskFlagged,
+            String subskillScoresJson) {
+
+        /** Backwards-compatible constructor prior to PA 146/147 dyslexia fields ({@code V073}). */
+        public AssessmentScoreRow(
+                long id,
+                long studentId,
+                String studentName,
+                String localId,
+                long schoolId,
+                String schoolName,
+                String gradeTested,
+                String assessmentFamily,
+                String familyLabel,
+                String subjectArea,
+                String administrationWindow,
+                LocalDate administeredOn,
+                BigDecimal scaleScore,
+                Integer percentile,
+                String proficiencyLevel,
+                String proficiencyLabel,
+                Integer growthPercentile,
+                Integer lexileScore,
+                boolean rbg3Flagged,
+                Long linkedIripPlanId,
+                String notes) {
+            this(id, studentId, studentName, localId, schoolId, schoolName, gradeTested,
+                    assessmentFamily, familyLabel, subjectArea, administrationWindow, administeredOn,
+                    scaleScore, percentile, proficiencyLevel, proficiencyLabel, growthPercentile,
+                    lexileScore, rbg3Flagged, linkedIripPlanId, notes, false, false, null);
+        }
+    }
 
     public record Rbg3AlertRow(
             long assessmentId,
@@ -249,7 +282,58 @@ public final class AssessmentModels {
             String proficiencyLevel,
             Integer growthPercentile,
             Integer lexileScore,
-            String notes) {}
+            String notes,
+            boolean isMdeApprovedDyslexiaScreener,
+            boolean dyslexiaRiskFlagged,
+            String subskillScoresJson) {
+
+        /** Backwards-compatible constructor prior to PA 146/147 dyslexia fields ({@code V073}). */
+        public RecordAssessmentCommand(
+                long studentId,
+                String assessmentFamily,
+                String subjectArea,
+                String administrationWindow,
+                LocalDate administeredOn,
+                String gradeTested,
+                BigDecimal scaleScore,
+                Integer percentile,
+                String proficiencyLevel,
+                Integer growthPercentile,
+                Integer lexileScore,
+                String notes) {
+            this(studentId, assessmentFamily, subjectArea, administrationWindow, administeredOn,
+                    gradeTested, scaleScore, percentile, proficiencyLevel, growthPercentile,
+                    lexileScore, notes, false, false, null);
+        }
+    }
+
+    /**
+     * Active K-3 student lacking a fall literacy/dyslexia screening within Michigan's 30-school-day
+     * statutory screening period ({@code MCL 380.1280f(2)}).
+     */
+    public record UnscreenedK3StudentRow(
+            long studentId,
+            String studentName,
+            String localId,
+            long schoolId,
+            String schoolName,
+            String gradeLevel,
+            LocalDate enrollmentStartDate,
+            int schoolDaysElapsed,
+            LocalDate screeningDueOn,
+            boolean overdue) {}
+
+    /**
+     * Collaborative sign-off status for a Michigan Read by Grade Three IRIP plan ({@code MCL 380.1280f(3)}).
+     */
+    public record IripSignOffView(
+            long iripPlanId,
+            long studentId,
+            LocalDate teacherSignedOn,
+            LocalDate principalSignedOn,
+            LocalDate parentSignedOn,
+            String structuredLiteracyFocus,
+            boolean fullySigned) {}
 
     public record AssessmentImportResult(
             long batchId,

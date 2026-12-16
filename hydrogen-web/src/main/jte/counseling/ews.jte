@@ -237,15 +237,16 @@
                     @else
                         <div class="b3c-box__scroll" tabindex="0" role="region" aria-label="Early warning risk queue">
                             <table class="b3c-table-wide cns-stack">
+                                <caption class="b3c-sr-only">Early warning risk queue</caption>
                                 <thead>
                                     <tr>
-                                        <th>Student</th>
-                                        <th>Composite</th>
-                                        <th>A · Attendance</th>
-                                        <th>B · Behavior</th>
-                                        <th>C · Course</th>
-                                        <th>Triage</th>
-                                        <th>Actions</th>
+                                        <th scope="col">Student</th>
+                                        <th scope="col">Composite</th>
+                                        <th scope="col">A · Attendance</th>
+                                        <th scope="col">B · Behavior</th>
+                                        <th scope="col">C · Course</th>
+                                        <th scope="col">Triage</th>
+                                        <th scope="col">Actions</th>
                                     </tr>
                                 </thead>
                                 <tbody>

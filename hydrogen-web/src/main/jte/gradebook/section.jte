@@ -519,8 +519,8 @@
                     </form>
 
                     @if (!readOnly)
-                        <div class="gb-drawer-backdrop" data-gb-drawer-backdrop></div>
-                        <aside class="gb-drawer" role="dialog" aria-modal="true" aria-labelledby="gb-drawer-title" data-gb-new-drawer>
+                        <div class="gb-drawer-backdrop" aria-hidden="true" data-gb-drawer-backdrop hidden></div>
+                        <aside class="gb-drawer" role="dialog" aria-modal="true" aria-labelledby="gb-drawer-title" tabindex="-1" data-gb-new-drawer hidden>
                             <div class="gb-drawer__head">
                                 <h2 id="gb-drawer-title" class="gb-drawer__title">New Assignment</h2>
                                 <button type="button" class="app-button app-button--quiet gb-drawer__close" aria-label="Close drawer" data-gb-close-drawer>

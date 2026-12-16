@@ -786,12 +786,66 @@
     }
   }
 
+  /* ---- WCAG 4.1.3 Route Announcer (created once, updated after every soft-nav swap) ---- */
+
+  function ensureRouteAnnouncer() {
+    var existing = document.getElementById('hn-route-announcer');
+    if (existing) {
+      return existing;
+    }
+    if (!document.body) {
+      return null;
+    }
+    var announcer = document.createElement('div');
+    announcer.id = 'hn-route-announcer';
+    announcer.className = 'b3c-sr-only';
+    announcer.setAttribute('aria-live', 'polite');
+    announcer.setAttribute('aria-atomic', 'true');
+    document.body.appendChild(announcer);
+    return announcer;
+  }
+
+  function announceRouteChange() {
+    var announcer = ensureRouteAnnouncer();
+    if (!announcer) {
+      return;
+    }
+    var h1 = document.querySelector('main#main-content h1, h1');
+    var headingText = h1 && h1.textContent ? h1.textContent.trim() : '';
+    var announcement = (document.title || '').trim() || headingText;
+    if (!announcement) {
+      return;
+    }
+    announcer.textContent = '';
+    window.setTimeout(function () {
+      var live = document.getElementById('hn-route-announcer');
+      if (live) {
+        live.textContent = announcement;
+      }
+    }, 30);
+  }
+
+  function focusElementWithoutScroll(el) {
+    if (!el || typeof el.focus !== 'function') {
+      return;
+    }
+    if (!el.hasAttribute('tabindex') && el.tagName !== 'INPUT' && el.tagName !== 'SELECT' &&
+        el.tagName !== 'TEXTAREA' && el.tagName !== 'BUTTON' && el.tagName !== 'A') {
+      el.setAttribute('tabindex', '-1');
+    }
+    try {
+      el.focus({ preventScroll: true });
+    } catch (_err) {
+      el.focus();
+    }
+  }
+
   function restoreScrollAndFocus(targetUrl, opts) {
+    var hashTarget = null;
     if (opts && opts.preserveScroll) {
       window.scrollTo(opts.savedScrollX || 0, opts.savedScrollY || 0);
     } else {
       var parsed = parseSameOriginUrl(targetUrl);
-      var hashTarget = null;
       if (parsed && parsed.hash && parsed.hash.length > 1) {
         try {
           hashTarget = document.getElementById(decodeURIComponent(parsed.hash.slice(1)));
@@ -826,8 +880,19 @@
               field.setSelectionRange(len, len);
             } catch (_err2) { /* ignore non-text input types */ }
           }
+          return;
         }
       }
+    }
+
+    if (hashTarget) {
+      focusElementWithoutScroll(hashTarget);
+      return;
+    }
+
+    var mainEl = document.querySelector('main#main-content');
+    if (mainEl) {
+      focusElementWithoutScroll(mainEl);
     }
   }
 
@@ -883,6 +948,7 @@
           return false;
         }
         restoreScrollAndFocus(targetUrl, opts);
+        announceRouteChange();
         finishProgress();
         document.dispatchEvent(new window.CustomEvent('hydrogen:load', {
           detail: {
@@ -1340,6 +1406,9 @@
       });
     }, LIVE_FILTER_DEBOUNCE_MS);
   });
+
+  /* Register the polite route-announcer live region up front so assistive tech observes updates. */
+  ensureRouteAnnouncer();
 
   /* Browser Back / Forward history support */
   try {

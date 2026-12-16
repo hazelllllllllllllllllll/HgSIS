@@ -128,14 +128,15 @@
                 @else
                     <div class="b3c-box__scroll" tabindex="0" role="region" aria-label="Caseload students table">
                         <table class="b3c-table-wide cns-stack">
+                            <caption class="b3c-sr-only">Caseload students</caption>
                             <thead>
                                 <tr>
-                                    <th>Student</th>
-                                    <th class="b3c-table-wide__num">Grade</th>
-                                    <th>7–12 EDP</th>
-                                    <th>MMC pace</th>
-                                    <th>Next step</th>
-                                    <th>Actions</th>
+                                    <th scope="col">Student</th>
+                                    <th scope="col" class="b3c-table-wide__num">Grade</th>
+                                    <th scope="col">7–12 EDP</th>
+                                    <th scope="col">MMC pace</th>
+                                    <th scope="col">Next step</th>
+                                    <th scope="col">Actions</th>
                                 </tr>
                             </thead>
                             <tbody>

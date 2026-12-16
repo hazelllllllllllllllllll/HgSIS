@@ -149,15 +149,16 @@
                 @else
                     <div class="b3c-box__scroll" tabindex="0" role="region" aria-label="MTSS intervention plans table">
                         <table class="b3c-table-wide cns-stack">
+                            <caption class="b3c-sr-only">MTSS intervention plans</caption>
                             <thead>
                                 <tr>
-                                    <th>Student</th>
-                                    <th>Tier and domain</th>
-                                    <th>Last probe / trend</th>
-                                    <th class="b3c-table-wide__num">Fidelity</th>
-                                    <th>IRIP / target date</th>
-                                    <th>Lead staff</th>
-                                    <th>Actions</th>
+                                    <th scope="col">Student</th>
+                                    <th scope="col">Tier and domain</th>
+                                    <th scope="col">Last probe / trend</th>
+                                    <th scope="col" class="b3c-table-wide__num">Fidelity</th>
+                                    <th scope="col">IRIP / target date</th>
+                                    <th scope="col">Lead staff</th>
+                                    <th scope="col">Actions</th>
                                 </tr>
                             </thead>
                             <tbody>

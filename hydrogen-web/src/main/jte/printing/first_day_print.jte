@@ -87,6 +87,7 @@
                             <p class="prt-empty-note">No active classes are currently scheduled for this student.</p>
                         @else
                             <table class="prt-schedule-table prt-schedule-table--compact">
+                                <caption class="b3c-sr-only">Student class schedule</caption>
                                 <thead>
                                     <tr>
                                         <th scope="col">Period</th>

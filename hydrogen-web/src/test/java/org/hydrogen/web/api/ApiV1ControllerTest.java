@@ -225,6 +225,7 @@ class ApiV1ControllerTest {
         //    and is rejected with 403 insufficient_scope on /api/v1/students, /api/v1/students/{id}, /api/v1/enrollments!
         HttpResponse<String> sectionsOk = get(HOST_A, "/api/v1/sections", sectionsOnlyTokenA);
         assertThat(sectionsOk.statusCode()).isEqualTo(200);
+        assertThat(sectionsOk.headers().firstValue("X-FERPA-Redisclosure-Prohibited")).hasValue("true");
         assertThat(sectionsOk.body()).contains("\"sectionNumber\":\"N1\"").doesNotContain("\"sectionNumber\":\"S1\"");
 
         for (String forbiddenPath : List.of("/api/v1/students", "/api/v1/students/" + studentNorthA, "/api/v1/enrollments")) {
@@ -237,6 +238,7 @@ class ApiV1ControllerTest {
         //    NEVER South High student, NEVER birthDate, and gets 403 on /api/v1/sections!
         HttpResponse<String> studentsOk = get(HOST_A, "/api/v1/students", studentsAndEnrollmentsTokenNorthA);
         assertThat(studentsOk.statusCode()).isEqualTo(200);
+        assertThat(studentsOk.headers().firstValue("X-FERPA-Redisclosure-Prohibited")).hasValue("true");
         assertThat(studentsOk.headers().firstValue("Cache-Control")).hasValue("private, no-store");
         assertThat(studentsOk.headers().allValues("Vary")).anyMatch(v -> v.toLowerCase().contains("authorization"));
         assertThat(studentsOk.headers().firstValue("Content-Security-Policy"))
@@ -257,8 +259,9 @@ class ApiV1ControllerTest {
                 .doesNotContain("2011-03-03")
                 .doesNotContain("birthDate");
 
-        assertThat(get(HOST_A, "/api/v1/students/" + studentNorthA, studentsAndEnrollmentsTokenNorthA).statusCode())
-                .isEqualTo(200);
+        HttpResponse<String> singleStudentOk = get(HOST_A, "/api/v1/students/" + studentNorthA, studentsAndEnrollmentsTokenNorthA);
+        assertThat(singleStudentOk.statusCode()).isEqualTo(200);
+        assertThat(singleStudentOk.headers().firstValue("X-FERPA-Redisclosure-Prohibited")).hasValue("true");
         // Out-of-scope South High student returns 404 without leaking PII
         HttpResponse<String> southDenied = get(HOST_A, "/api/v1/students/" + studentSouthA, studentsAndEnrollmentsTokenNorthA);
         assertThat(southDenied.statusCode()).isEqualTo(404);
@@ -266,6 +269,7 @@ class ApiV1ControllerTest {
 
         HttpResponse<String> enrollmentsOk = get(HOST_A, "/api/v1/enrollments", studentsAndEnrollmentsTokenNorthA);
         assertThat(enrollmentsOk.statusCode()).isEqualTo(200);
+        assertThat(enrollmentsOk.headers().firstValue("X-FERPA-Redisclosure-Prohibited")).hasValue("true");
         assertThat(enrollmentsOk.body())
                 .contains("\"studentId\":" + studentNorthA)
                 .doesNotContain("\"studentId\":" + studentSouthA)

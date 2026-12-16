@@ -141,6 +141,7 @@
                 @else
                     <div class="b3c-box__scroll" tabindex="0" role="region" aria-label="Health screenings table">
                         <table class="b3c-table-wide hlth-stack">
+                            <caption class="b3c-sr-only">Health screenings</caption>
                             <thead>
                                 <tr>
                                     <th scope="col">Student</th>

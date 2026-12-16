@@ -30,6 +30,7 @@
             @if (!summary.assignedItems().isEmpty())
                 <div class="b3c-box__scroll" tabindex="0" role="region" aria-label="Assigned devices">
                     <table class="b3c-table-wide pt-stack">
+                        <caption class="b3c-sr-only">Assigned devices</caption>
                         <thead>
                             <tr>
                                 <th scope="col">Equipment</th>
@@ -57,6 +58,7 @@
             @if (!summary.assessments().isEmpty())
                 <div class="b3c-box__scroll" tabindex="0" role="region" aria-label="Equipment assessments">
                     <table class="b3c-table-wide pt-stack">
+                        <caption class="b3c-sr-only">Equipment assessments</caption>
                         <thead>
                             <tr>
                                 <th scope="col">Asset tag</th>

@@ -208,7 +208,7 @@ class CafeteriaPosControllerTest {
         assertThat(shiftsOpenPage.body()).contains("Blind closeout").contains("Expected totals are hidden");
         assertNoTitlePiiAndNoBannedWords(shiftsOpenPage.body(), "Maya", "Patel");
 
-        // 3. GET /cafeteria/pos: focusMode = true (.frame--focus), zero overt-ID strings, allergy banner!
+        // 3. GET /cafeteria/pos: focusMode = true (.frame--focus), zero overt-ID markers (7 CFR 245.8), allergy banner!
         HttpResponse<String> posPage = get(cashier, "/cafeteria/pos?schoolId=" + schoolA + "&q=PW-101");
         assertThat(posPage.statusCode()).isEqualTo(200);
         assertThat(posPage.headers().firstValue("Cache-Control")).contains("private, no-store");
@@ -216,17 +216,22 @@ class CafeteriaPosControllerTest {
                 .contains("frame--focus")
                 .contains("Allergy safety check required")
                 .contains("Confirm tray checked safe")
-                .contains("data-caf-tier=\"T1\"")
-                .contains("cafeteria_pos.js");
+                .contains("data-caf-bystander-privacy=\"true\"")
+                .contains("cafeteria_pos.js")
+                .doesNotContain("data-caf-tier");
         assertThat(posPage.body().toLowerCase(Locale.ROOT))
                 .doesNotContain("free and reduced")
                 .doesNotContain("direct_cert_snap");
         assertNoTitlePiiAndNoBannedWords(posPage.body(), "Maya", "Patel");
 
-        // 4. GET /cafeteria/pos/lookup JSON: opaque tierKey T1, zero Free/Reduced/Paid strings!
+        // 4. GET /cafeteria/pos/lookup JSON: zero overt tierKey/breakfastPrice/lunchPrice or Free/Reduced/Paid strings!
         HttpResponse<String> lookupJson = get(cashier, "/cafeteria/pos/lookup?schoolId=" + schoolA + "&q=PW-101");
         assertThat(lookupJson.statusCode()).isEqualTo(200);
-        assertThat(lookupJson.body()).contains("\"tierKey\":\"T1\"").contains("\"severeAllergyHardStop\":true");
+        assertThat(lookupJson.body())
+                .contains("\"severeAllergyHardStop\":true")
+                .doesNotContain("\"tierKey\"")
+                .doesNotContain("\"breakfastPrice\"")
+                .doesNotContain("\"lunchPrice\"");
         assertThat(lookupJson.body().toLowerCase(Locale.ROOT))
                 .doesNotContain("\"free\"")
                 .doesNotContain("\"reduced\"")

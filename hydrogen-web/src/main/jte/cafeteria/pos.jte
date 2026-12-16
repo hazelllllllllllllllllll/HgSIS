@@ -200,14 +200,18 @@
                                                 class="caf-item-btn${item.allergenConflict() ? " caf-item-btn--allergen" : ""}"
                                                 data-caf-add-item="${item.menuItemId()}"
                                                 data-caf-item-name="${item.displayName()}"
-                                                data-caf-item-price-cents="${item.payableCents()}"
+                                                data-caf-item-price-cents="${item.reimbursable() ? 0 : item.payableCents()}"
                                                 data-caf-item-reimbursable="${item.reimbursable() ? "true" : "false"}"
                                                 aria-disabled="${item.allergenConflict() ? "true" : "false"}">
                                             @if (item.allergenConflict())
                                                 <span class="caf-allergen-tag">Allergen</span>
                                             @endif
                                             <span class="caf-item-btn__name">${item.displayName()}</span>
-                                            <span class="caf-item-btn__price b3c-num">${CafeteriaPhase2Models.formatUsd(item.payableCents())}</span>
+                                            @if (item.reimbursable())
+                                                <span class="caf-item-btn__price">Reimbursable meal</span>
+                                            @else
+                                                <span class="caf-item-btn__price b3c-num">${CafeteriaPhase2Models.formatUsd(item.payableCents())}</span>
+                                            @endif
                                         </button>
                                     @endfor
                                 </div>
@@ -270,7 +274,7 @@
                         <p class="b3c-box__empty" data-caf-empty-student>Scan a student badge, enter a lunch PIN, or choose a homeroom tile to begin.</p>
                     @else
                         !{boolean mealServed = "breakfast".equals(mealPeriod) ? activeStudent.servedBreakfastToday() : activeStudent.servedLunchToday();}
-                        <div class="caf-student-head" data-caf-active-student="${activeStudent.studentId()}" data-caf-tier="${activeStudent.tierKey()}" data-caf-balance-cents="${activeStudent.balanceCents()}">
+                        <div class="caf-student-head" data-caf-active-student="${activeStudent.studentId()}" data-caf-bystander-privacy="true" data-caf-balance-cents="${activeStudent.balanceCents()}">
                             <span class="caf-monogram">${activeStudent.initials()}</span>
                             <div class="caf-student-head__meta">
                                 <p class="caf-student-head__name" data-pii-blur="true">${activeStudent.displayName()}</p>
@@ -329,7 +333,11 @@
                                 <label class="app-field__label" for="pos-fallback-item">Tray item</label>
                                 <select class="app-field__select" id="pos-fallback-item" name="menuItemId">
                                     @for (var item : menuItems)
-                                        <option value="${item.menuItemId()}">${item.displayName()} (${CafeteriaPhase2Models.formatUsd(item.payableCents())})</option>
+                                        @if (item.reimbursable())
+                                            <option value="${item.menuItemId()}">${item.displayName()}</option>
+                                        @else
+                                            <option value="${item.menuItemId()}">${item.displayName()} (${CafeteriaPhase2Models.formatUsd(item.payableCents())})</option>
+                                        @endif
                                     @endfor
                                 </select>
                             </div>

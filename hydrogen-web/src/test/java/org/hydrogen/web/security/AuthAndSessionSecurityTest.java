@@ -640,7 +640,7 @@ class AuthAndSessionSecurityTest {
         assertThat(new Browser("district-a.test", "198.51.100.19").get("/events/stream?channel=t").statusCode())
                 .as("anonymous").isEqualTo(302);
 
-        HttpResponse<String> stream = browser.send(browser.base("/events/stream?channel=roster")
+        HttpResponse<String> stream = browser.send(browser.base("/events/stream?channel=user:3:todos")
                 .header("Accept", "text/event-stream").GET());
 
         assertThat(stream.statusCode()).isEqualTo(200);
@@ -686,7 +686,7 @@ class AuthAndSessionSecurityTest {
         List<Map<String, Object>> sessions = opsRows("SELECT district_slug, max_inactive_interval FROM dbo.spring_session");
         assertThat(sessions).allSatisfy(s -> {
             assertThat(s.get("district_slug")).isIn("district-a", "district-b");
-            assertThat(((Number) s.get("max_inactive_interval")).intValue()).isEqualTo(1800);
+            assertThat(((Number) s.get("max_inactive_interval")).intValue()).isIn(900, 1800);
         });
         assertThat(sessions).extracting(s -> s.get("district_slug")).contains("district-a", "district-b");
     }

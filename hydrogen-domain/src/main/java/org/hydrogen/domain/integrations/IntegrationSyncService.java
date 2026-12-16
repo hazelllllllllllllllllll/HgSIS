@@ -42,6 +42,16 @@ import org.springframework.jdbc.core.simple.JdbcClient;
  */
 public class IntegrationSyncService {
 
+    /** Pluggable real sync transport for a connected integration service. */
+    @FunctionalInterface
+    public interface SyncProvider {
+        SyncExecutionResult execute(
+                DataSource ds, String districtSlug, IntegrationConnection connection, int enabledSchoolCount);
+    }
+
+    /** Honest execution metrics returned by a real {@link SyncProvider}. */
+    public record SyncExecutionResult(String status, int recordsProcessed, String summary) {}
+
     private static final long HEALTH_TIMEOUT_SECONDS = 5L;
     private static final DateTimeFormatter ISO_UTC = DateTimeFormatter.ISO_INSTANT;
 
@@ -50,6 +60,7 @@ public class IntegrationSyncService {
     private final IntegrationConnectionService connections;
     private final Clock clock;
     private final ZoneId districtZone;
+    private final Map<String, SyncProvider> syncProviders;
 
     public IntegrationSyncService(
             IntegrationAccessService access,
@@ -57,11 +68,22 @@ public class IntegrationSyncService {
             IntegrationConnectionService connections,
             Clock clock,
             ZoneId districtZone) {
+        this(access, registry, connections, clock, districtZone, Map.of());
+    }
+
+    public IntegrationSyncService(
+            IntegrationAccessService access,
+            IntegrationRegistryService registry,
+            IntegrationConnectionService connections,
+            Clock clock,
+            ZoneId districtZone,
+            Map<String, SyncProvider> syncProviders) {
         this.access = Objects.requireNonNull(access, "access");
         this.registry = Objects.requireNonNull(registry, "registry");
         this.connections = Objects.requireNonNull(connections, "connections");
         this.clock = Objects.requireNonNull(clock, "clock");
         this.districtZone = Objects.requireNonNull(districtZone, "districtZone");
+        this.syncProviders = syncProviders == null ? Map.of() : Map.copyOf(syncProviders);
     }
 
     // ---- Connection Test & Parallel Health Check Fan-Out ------------------------------------------------
@@ -212,42 +234,75 @@ public class IntegrationSyncService {
                 throw new IllegalStateException("Cannot trigger sync while service is " + conn.status() + ".");
             }
 
-            Integer enabledSchools = jdbc.sql("""
+            long startNanos = System.nanoTime();
+            Integer enabledSchoolsRaw = jdbc.sql("""
                             SELECT COUNT(*) FROM dbo.integration_school_scopes
                             WHERE connection_id = ? AND enabled = 1
                             """)
                     .param(conn.id())
                     .query(Integer.class)
                     .single();
-            int recordsProcessed = Math.max(1, enabledSchools) * 24;
-            int durationMs = 145;
-            String summary = "Manual " + modeLabel(conn.transportMode()).toLowerCase(Locale.ROOT)
-                    + " sync completed across " + enabledSchools + " enabled school(s).";
+            int enabledSchools = enabledSchoolsRaw == null ? 0 : enabledSchoolsRaw;
+
+            SyncProvider provider = syncProviders.get(entry.serviceKey());
+            String status;
+            int recordsProcessed;
+            String summary;
+            boolean liveTransportExecuted = false;
+
+            if (provider != null && "live".equalsIgnoreCase(conn.transportMode())) {
+                SyncExecutionResult execResult = Objects.requireNonNull(
+                        provider.execute(ds, districtSlug, conn, enabledSchools),
+                        "SyncProvider returned null result");
+                status = normalizeSyncStatus(execResult.status());
+                recordsProcessed = Math.max(0, execResult.recordsProcessed());
+                summary = (execResult.summary() == null || execResult.summary().isBlank())
+                        ? "Live sync recorded " + recordsProcessed + " row(s) across "
+                                + enabledSchools + " enabled school(s)."
+                        : execResult.summary().trim();
+                liveTransportExecuted = "succeeded".equals(status) || "exceptions".equals(status);
+            } else if ("simulator".equalsIgnoreCase(conn.transportMode())
+                    || "csv_manual".equalsIgnoreCase(conn.transportMode())) {
+                status = "dry_run";
+                recordsProcessed = 0;
+                summary = "Dry-run " + modeLabel(conn.transportMode()).toLowerCase(Locale.ROOT)
+                        + " sync recorded across " + enabledSchools
+                        + " enabled school(s); 0 records transmitted (no live transport).";
+            } else {
+                status = "no_provider_configured";
+                recordsProcessed = 0;
+                summary = "No live sync provider configured for " + entry.descriptor().displayName()
+                        + " across " + enabledSchools + " enabled school(s); 0 records processed.";
+            }
+
+            int durationMs = (int) Math.max(0L, TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startNanos));
 
             long logId = appendLogInternal(jdbc, conn.id(), "sync",
                     "Manual sync · " + entry.descriptor().displayName(),
-                    "succeeded", recordsProcessed, durationMs, summary,
+                    status, recordsProcessed, durationMs, summary,
                     false, false, null, actorUserId, now);
 
-            jdbc.sql("UPDATE dbo.integration_connections SET last_sync_at = ?, updated_at = ? WHERE id = ?")
-                    .param(toUtc(now))
-                    .param(toUtc(now))
-                    .param(conn.id())
-                    .update();
+            if (liveTransportExecuted) {
+                jdbc.sql("UPDATE dbo.integration_connections SET last_sync_at = ?, updated_at = ? WHERE id = ?")
+                        .param(toUtc(now))
+                        .param(toUtc(now))
+                        .param(conn.id())
+                        .update();
 
-            jdbc.sql("""
-                            UPDATE dbo.integration_school_scopes
-                            SET last_activity_at = ?, updated_at = ?
-                            WHERE connection_id = ? AND enabled = 1
-                            """)
-                    .param(toUtc(now))
-                    .param(toUtc(now))
-                    .param(conn.id())
-                    .update();
+                jdbc.sql("""
+                                UPDATE dbo.integration_school_scopes
+                                SET last_activity_at = ?, updated_at = ?
+                                WHERE connection_id = ? AND enabled = 1
+                                """)
+                        .param(toUtc(now))
+                        .param(toUtc(now))
+                        .param(conn.id())
+                        .update();
+            }
 
             String corr = jdbc.sql("SELECT correlation_id FROM dbo.integration_activity_logs WHERE id = ?")
                     .param(logId).query(String.class).single();
-            return new SyncRunOutcome(logId, corr, "succeeded", recordsProcessed, durationMs, summary);
+            return new SyncRunOutcome(logId, corr, status, recordsProcessed, durationMs, summary);
         });
     }
 
@@ -718,6 +773,17 @@ public class IntegrationSyncService {
                 retFrom,
                 actor,
                 readUtcInstant(rs, "created_at"));
+    }
+
+    private static String normalizeSyncStatus(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return "no_provider_configured";
+        }
+        String norm = raw.trim().toLowerCase(Locale.ROOT);
+        return switch (norm) {
+            case "succeeded", "exceptions", "failed", "dry_run", "no_provider_configured" -> norm;
+            default -> throw new IllegalArgumentException("Unsupported sync activity status: " + raw);
+        };
     }
 
     public static String modeLabel(String transportMode) {

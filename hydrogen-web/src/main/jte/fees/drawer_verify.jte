@@ -98,12 +98,13 @@
                     </div>
                     <div class="b3c-box__scroll" tabindex="0" role="region" aria-label="Reconciliation table">
                         <table class="b3c-table-wide fee-stack">
+                            <caption class="b3c-sr-only">Expected versus counted cash drawer reconciliation</caption>
                             <thead>
                             <tr>
-                                <th>Tender</th>
-                                <th>Expected</th>
-                                <th>Counted</th>
-                                <th>Variance</th>
+                                <th scope="col">Tender</th>
+                                <th scope="col">Expected</th>
+                                <th scope="col">Counted</th>
+                                <th scope="col">Variance</th>
                             </tr>
                             </thead>
                             <tbody>

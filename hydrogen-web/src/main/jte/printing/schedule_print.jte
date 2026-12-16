@@ -115,6 +115,7 @@
                                     <p class="prt-empty-note">No active classes are currently scheduled.</p>
                                 @else
                                     <table class="prt-schedule-table prt-schedule-table--compact">
+                                        <caption class="b3c-sr-only">Compact student class schedule</caption>
                                         <thead>
                                             <tr>
                                                 <th scope="col">Per</th>
@@ -177,6 +178,7 @@
                                 <p class="prt-empty-note">No active classes are currently scheduled.</p>
                             @else
                                 <table class="prt-schedule-table">
+                                    <caption class="b3c-sr-only">Student class schedule</caption>
                                     <thead>
                                         <tr>
                                             <th scope="col">Period</th>

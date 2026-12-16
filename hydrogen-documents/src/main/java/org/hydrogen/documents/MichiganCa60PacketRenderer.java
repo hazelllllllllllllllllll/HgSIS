@@ -51,6 +51,11 @@ import org.xml.sax.SAXParseException;
  */
 public final class MichiganCa60PacketRenderer {
 
+    public static final String FERPA_REDISCLOSURE_NOTICE =
+            "FERPA Notice (34 CFR 99.33): These education records are disclosed on the condition that the "
+                    + "receiving party will not disclose them to any other party without prior written consent "
+                    + "of the parent or eligible student, except as authorized by law.";
+
     private static final String METADATA_IDENTITY = "Hydrogen SIS";
     private static final String BASE_DOCUMENT_URI = "hydrogen://ca60-packet/";
     private static final String EMBEDDED_FONT_RESOURCE = "/org/apache/pdfbox/resources/ttf/LiberationSans-Regular.ttf";
@@ -109,6 +114,7 @@ public final class MichiganCa60PacketRenderer {
         appendTranscriptSection(sb, doc);
         appendMmcProgressSection(sb, doc.mmcProgress());
         appendImmunizationSummarySection(sb, doc.immunizationSummary());
+        appendStatementsOfDisagreementSection(sb, doc.statementsOfDisagreement());
         appendCertificationAndPolicyFooter(sb, doc);
         sb.append("</div>\n");
 
@@ -383,6 +389,20 @@ public final class MichiganCa60PacketRenderer {
                 .append("</tr></table>\n");
     }
 
+    private static void appendStatementsOfDisagreementSection(StringBuilder sb, List<String> statements) {
+        if (statements == null || statements.isEmpty()) {
+            return;
+        }
+        sb.append("<div class=\"sec-heading\">8. FERPA Statements of Disagreement (34 CFR 99.21)</div>\n");
+        for (int i = 0; i < statements.size(); i++) {
+            sb.append("<div class=\"disagreement-box\"><strong>Statement ")
+                    .append(i + 1)
+                    .append(":</strong> ")
+                    .append(XmlEscaper.escape(statements.get(i)))
+                    .append("</div>\n");
+        }
+    }
+
     private static void appendCertificationAndPolicyFooter(StringBuilder sb, MichiganCa60PacketDocument doc) {
         sb.append("<div class=\"cert-box\">\n")
                 .append("  <div class=\"cert-title\">Registrar Cumulative Record Transfer Certification</div>\n")
@@ -396,6 +416,9 @@ public final class MichiganCa60PacketRenderer {
                 .append("    <td style=\"width:4%;\">&#160;</td>\n")
                 .append("    <td style=\"width:48%;\"><div class=\"sig-line\">&#160;</div><div class=\"sig-lbl\">Receiving School Verification &amp; Date Received</div></td>\n")
                 .append("  </tr></table>\n")
+                .append("</div>\n")
+                .append("<div class=\"redisclosure-notice\">")
+                .append(XmlEscaper.escape(FERPA_REDISCLOSURE_NOTICE))
                 .append("</div>\n")
                 .append("<div class=\"privacy-footer\">CONFIDENTIAL EDUCATIONAL RECORD (FERPA). ")
                 .append("Tier-3 sealed clinical, counseling, housing-stability (McKinney-Vento), and confidential discipline ")
@@ -696,6 +719,8 @@ public final class MichiganCa60PacketRenderer {
             .sig-grid { width: 100%; border-collapse: collapse; }
             .sig-line { border-bottom: 0.8pt solid #111827; height: 14pt; }
             .sig-lbl { font-size: 6.8pt; color: #334155; margin-top: 2pt; }
-            .privacy-footer { border-top: 0.6pt solid #475569; margin-top: 8pt; padding-top: 3pt; font-size: 6.8pt; font-style: italic; color: #334155; }
+            .disagreement-box { border: 0.6pt solid #334155; background-color: #f8fafc; padding: 4.5pt 6pt; font-size: 7.4pt; color: #111827; margin-bottom: 5pt; page-break-inside: avoid; }
+            .redisclosure-notice { border: 0.75pt solid #111827; background-color: #f8fafc; margin-top: 8pt; padding: 4.5pt 6pt; font-size: 7pt; font-weight: bold; color: #111827; page-break-inside: avoid; }
+            .privacy-footer { border-top: 0.6pt solid #475569; margin-top: 6pt; padding-top: 3pt; font-size: 6.8pt; font-style: italic; color: #334155; }
             """;
 }

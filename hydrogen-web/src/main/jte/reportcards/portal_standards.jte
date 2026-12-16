@@ -104,6 +104,7 @@
                             </summary>
                             <div class="b3c-box__scroll" tabindex="0" role="region" aria-label="${bar.domainName()} standards table">
                                 <table class="b3c-table-wide sbg-stack">
+                                    <caption class="b3c-sr-only">${bar.domainName()} reporting standards</caption>
                                     <thead>
                                         <tr>
                                             <th scope="col">Reporting standard</th>
@@ -175,6 +176,7 @@
                     </div>
                     <div class="b3c-box__scroll" tabindex="0" role="region" aria-label="Published formative checks">
                         <table class="b3c-table-wide sbg-stack">
+                            <caption class="b3c-sr-only">Published formative checks</caption>
                             <thead>
                                 <tr>
                                     <th scope="col">Date</th>

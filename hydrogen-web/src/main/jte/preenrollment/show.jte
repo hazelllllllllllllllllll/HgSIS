@@ -205,6 +205,7 @@
                 @else
                     <div class="b3c-box__scroll pe-guardians-table">
                     <table class="b3c-table-wide">
+                        <caption class="b3c-sr-only">Pre-enrollment guardians</caption>
                         <thead>
                             <tr>
                                 <th scope="col">Name</th>

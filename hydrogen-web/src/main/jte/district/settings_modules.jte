@@ -77,13 +77,14 @@
             </div>
             <div class="b3c-box__scroll">
                 <table class="b3c-table-wide">
+                        <caption class="b3c-sr-only">Enabled district features</caption>
                         <thead>
                             <tr>
-                                <th>Module</th>
-                                <th>Area</th>
-                                <th>Status</th>
-                                <th>Last changed</th>
-                                <th>Action</th>
+                                <th scope="col">Module</th>
+                                <th scope="col">Area</th>
+                                <th scope="col">Status</th>
+                                <th scope="col">Last changed</th>
+                                <th scope="col">Action</th>
                             </tr>
                         </thead>
                         <tbody>

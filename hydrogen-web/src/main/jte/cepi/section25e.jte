@@ -116,6 +116,7 @@
             @else
                 <div class="cepi-table-scroll">
                     <table class="b3c-table-wide cepi-table" data-no-row-select>
+                        <caption class="b3c-sr-only">Section 25e mid-year transfer claims</caption>
                         <thead>
                             <tr>
                                 <th scope="col">Student</th>

@@ -92,6 +92,7 @@
         <div>
             <h3 class="onb-print-section-title">7-Stage Launch Readiness Summary (${snapshot.blockerCount()} Critical Blocker(s))</h3>
             <table class="onb-print-table">
+                <caption class="b3c-sr-only">Launch readiness summary</caption>
                 <thead>
                     <tr>
                         <th scope="col">Stage</th>
