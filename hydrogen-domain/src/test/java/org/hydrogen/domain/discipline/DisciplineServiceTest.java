@@ -129,9 +129,47 @@ class DisciplineServiceTest {
         assertThat(summary.ideaMdrThresholdReached()).isTrue();
         assertThat(summary.openMdrCount()).isEqualTo(1);
 
-        // Completing the MDR clears the open MDR count while preserving cumulative days.
-        service.completeMdr(ds, schoolAdminA, inc1, act2.id(), LocalDate.of(2026, 10, 5));
-        assertThat(service.getStudentSummary(ds, spedDirector, iepStudentA).openMdrCount()).isZero();
+        // Direct completeMdr bypass without a formal 2-prong SpEd MDR review is prohibited (34 CFR 300.530).
+        assertThatThrownBy(() -> service.completeMdr(ds, schoolAdminA, inc1, act2.id(), LocalDate.of(2026, 10, 5)))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("34 CFR 300.530");
+
+        // Additional 1.00 removal day (cumulative 11.00 > 10.00) places action into stay-put pending_mdr_hold!
+        ActionRow actHold = service.addAction(ds, schoolAdminA, new AddActionRequest(
+                inc1, iepStudentA, "out_of_school_suspension", new BigDecimal("1.00"),
+                LocalDate.of(2026, 10, 9), LocalDate.of(2026, 10, 9), null));
+        assertThat(actHold.ideaMdrRequired()).isTrue();
+        assertThat(service.getActionStatus(ds, actHold.id())).isEqualTo("pending_mdr_hold");
+
+        // Weapon incident on IEP student triggers 45-day IAES action_status = 'iaes_45d' immediately!
+        long incWeapon = service.createIncident(ds, schoolAdminA, new CreateIncidentRequest(
+                schoolA, LocalDate.of(2026, 10, 12), "10:00", "hallway", "weapon_non_firearm", "safety_critical",
+                false, false, "Pocket knife discovered in locker.", iepStudentA, "offender", null));
+        ActionRow actIaes = service.addAction(ds, schoolAdminA, new AddActionRequest(
+                incWeapon, iepStudentA, "out_of_school_suspension", new BigDecimal("3.00"),
+                LocalDate.of(2026, 10, 12), LocalDate.of(2026, 10, 15), null));
+        assertThat(actIaes.ideaMdrRequired()).isTrue();
+        assertThat(service.getActionStatus(ds, actIaes.id())).isEqualTo("iaes_45d");
+
+        // EL-only student (plan_type = 'el_plan') with 11.00 removal days MUST NOT be flagged as IDEA/504!
+        long yearId = jdbc.sql("SELECT TOP 1 id FROM dbo.school_years WHERE is_current = 1").query(Long.class).single();
+        long elStudent = studentAt(schoolA, yearId, "D-1003", "Rami", "Khoury", "10");
+        jdbc.sql("""
+                        INSERT INTO dbo.support_plans
+                            (student_id, school_id, plan_type, status, effective_on, case_manager_user_id, created_by_user_id)
+                        VALUES (?, ?, N'el_plan', N'active', '2026-08-25', ?, ?)
+                        """)
+                .params(elStudent, schoolA, spedDirector, spedDirector)
+                .update();
+        long incEl = service.createIncident(ds, schoolAdminA, new CreateIncidentRequest(
+                schoolA, LocalDate.of(2026, 9, 14), null, "classroom", "disruption", "major",
+                false, false, "Repeated classroom disruption.", elStudent, "offender", null));
+        ActionRow actEl = service.addAction(ds, schoolAdminA, new AddActionRequest(
+                incEl, elStudent, "out_of_school_suspension", new BigDecimal("11.00"),
+                LocalDate.of(2026, 9, 15), LocalDate.of(2026, 9, 30), null));
+        assertThat(actEl.ideaMdrRequired()).isFalse();
+        assertThat(service.getActionStatus(ds, actEl.id())).isEqualTo("executed");
+        assertThat(service.getStudentSummary(ds, spedDirector, elStudent).hasActiveSupportPlan()).isFalse();
 
         // General-ed student with 10.00 removal days does NOT trigger IDEA MDR.
         long incGen = service.createIncident(ds, schoolAdminA, new CreateIncidentRequest(

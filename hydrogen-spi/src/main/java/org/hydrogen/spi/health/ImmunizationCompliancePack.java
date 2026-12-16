@@ -68,7 +68,22 @@ public interface ImmunizationCompliancePack {
             LocalDate provisionalNextDueOn,
             List<DoseRecord> doses,
             List<WaiverRecord> waivers,
-            List<ScreeningRecord> screenings) {}
+            List<ScreeningRecord> screenings,
+            LocalDate birthDate) {
+
+        public StudentImmunizationSnapshot(
+                String gradeLevel,
+                CohortClassification cohort,
+                LocalDate evaluationDate,
+                String authoritativeRegistryStatus,
+                LocalDate provisionalNextDueOn,
+                List<DoseRecord> doses,
+                List<WaiverRecord> waivers,
+                List<ScreeningRecord> screenings) {
+            this(gradeLevel, cohort, evaluationDate, authoritativeRegistryStatus,
+                    provisionalNextDueOn, doses, waivers, screenings, null);
+        }
+    }
 
     record LocalComplianceAssessment(
             String effectiveStatus,

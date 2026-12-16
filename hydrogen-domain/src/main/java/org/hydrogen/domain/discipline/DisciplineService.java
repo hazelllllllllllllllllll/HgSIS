@@ -169,7 +169,9 @@ public class DisciplineService {
                                st.grade_level, dp.role, dp.parent_notified, dp.parent_notified_at,
                                dp.parent_notification_method, dp.notes,
                                (SELECT TOP 1 sp.plan_type FROM dbo.support_plans sp
-                                WHERE sp.student_id = dp.student_id AND sp.status = N'active'
+                                WHERE sp.student_id = dp.student_id
+                                  AND sp.status = N'active'
+                                  AND sp.plan_type IN (N'iep', N'plan_504')
                                 ORDER BY CASE WHEN sp.plan_type = N'iep' THEN 0 ELSE 1 END, sp.id DESC) AS active_plan_type,
                                ISNULL((SELECT CAST(SUM(da.removal_days) AS DECIMAL(5,2))
                                        FROM dbo.discipline_actions da
@@ -232,7 +234,9 @@ public class DisciplineService {
 
         String activePlanType = jdbc.sql("""
                         SELECT TOP 1 plan_type FROM dbo.support_plans
-                        WHERE student_id = ? AND status = N'active'
+                        WHERE student_id = ?
+                          AND status = N'active'
+                          AND plan_type IN (N'iep', N'plan_504')
                         ORDER BY CASE WHEN plan_type = N'iep' THEN 0 ELSE 1 END, id DESC
                         """)
                 .param(studentId).query(String.class).optional().orElse(null);
@@ -437,11 +441,11 @@ public class DisciplineService {
         }
 
         // Verify school scope + participation
-        record IncMeta(long schoolId, long schoolYearId) {}
+        record IncMeta(long schoolId, long schoolYearId, String behaviorCode) {}
         IncMeta meta = JdbcClient.create(ds)
-                .sql("SELECT school_id, school_year_id FROM dbo.discipline_incidents WHERE id = ?")
+                .sql("SELECT school_id, school_year_id, behavior_code FROM dbo.discipline_incidents WHERE id = ?")
                 .param(req.incidentId())
-                .query((rs, n) -> new IncMeta(rs.getLong(1), rs.getLong(2)))
+                .query((rs, n) -> new IncMeta(rs.getLong(1), rs.getLong(2), rs.getString(3)))
                 .optional()
                 .orElseThrow(() -> new IllegalArgumentException("Incident not found."));
         if (!access.canManageStudent(ds, actorUserId, req.studentId(), meta.schoolId())) {
@@ -455,11 +459,18 @@ public class DisciplineService {
             throw new IllegalArgumentException("Student is not a participant on this incident.");
         }
 
+        boolean isSpecialCircumstance = SpedBehaviorMdrService.isSpecialCircumstanceBehaviorCode(meta.behaviorCode());
+
         long actionId = inAuditedTransaction(ds, actorUserId, conn -> {
-            // Check IDEA 34 CFR 300.530: active IEP/504 + cumulative removal days >= 10.00 triggers MDR.
+            // Check IDEA 34 CFR 300.530 / Section 504: ONLY active IEP/504 plans (never EL/Title I/Gifted!).
             boolean hasActivePlan = false;
-            try (PreparedStatement ps = conn.prepareStatement(
-                    "SELECT COUNT(*) FROM dbo.support_plans WHERE student_id = ? AND status = N'active'")) {
+            try (PreparedStatement ps = conn.prepareStatement("""
+                    SELECT COUNT(*)
+                    FROM dbo.support_plans
+                    WHERE student_id = ?
+                      AND status = N'active'
+                      AND plan_type IN (N'iep', N'plan_504')
+                    """)) {
                 ps.setLong(1, req.studentId());
                 try (ResultSet rs = ps.executeQuery()) {
                     rs.next();
@@ -480,15 +491,25 @@ public class DisciplineService {
                     priorDays = scale2(rs.getBigDecimal(1));
                 }
             }
+            BigDecimal cumulativeDays = priorDays.add(removalDays);
             boolean mdrRequired = hasActivePlan
                     && removalDays.compareTo(ZERO) > 0
-                    && priorDays.add(removalDays).compareTo(IDEA_MDR_THRESHOLD) >= 0;
+                    && (cumulativeDays.compareTo(IDEA_MDR_THRESHOLD) >= 0 || isSpecialCircumstance);
+
+            String actionStatus = "executed";
+            if (hasActivePlan && removalDays.compareTo(ZERO) > 0) {
+                if (isSpecialCircumstance) {
+                    actionStatus = "iaes_45d";
+                } else if (cumulativeDays.compareTo(IDEA_MDR_THRESHOLD) > 0) {
+                    actionStatus = "pending_mdr_hold";
+                }
+            }
 
             try (PreparedStatement ps = conn.prepareStatement("""
                     INSERT INTO dbo.discipline_actions
                         (incident_id, student_id, action_type, removal_days, starts_on, ends_on,
-                         restorative_plan, idea_mdr_required, decided_by_user_id)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);
+                         restorative_plan, idea_mdr_required, action_status, decided_by_user_id)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
                     SELECT CAST(SCOPE_IDENTITY() AS BIGINT);
                     """)) {
                 ps.setLong(1, req.incidentId());
@@ -499,7 +520,8 @@ public class DisciplineService {
                 ps.setObject(6, req.endsOn() == null ? null : Date.valueOf(req.endsOn()));
                 ps.setString(7, plan);
                 ps.setBoolean(8, mdrRequired);
-                ps.setLong(9, actorUserId);
+                ps.setString(9, actionStatus);
+                ps.setLong(10, actorUserId);
                 boolean hasResult = ps.execute();
                 while (!hasResult && ps.getUpdateCount() != -1) {
                     hasResult = ps.getMoreResults();
@@ -524,7 +546,8 @@ public class DisciplineService {
                         req.incidentId(),
                         actionId,
                         removalDays,
-                        decisionDate);
+                        decisionDate,
+                        meta.behaviorCode());
             }
         }
 
@@ -588,9 +611,55 @@ public class DisciplineService {
         });
     }
 
+    /** Returns the V068 stay-put / IAES {@code action_status} for a single discipline action. */
+    public String getActionStatus(DataSource ds, long actionId) {
+        return JdbcClient.create(ds)
+                .sql("SELECT action_status FROM dbo.discipline_actions WHERE id = ?")
+                .param(actionId)
+                .query(String.class)
+                .optional()
+                .orElseThrow(() -> new IllegalArgumentException("Discipline action not found."));
+    }
+
+    /** Returns a map of {@code actionId -> action_status} for all actions on {@code incidentId}. */
+    public Map<Long, String> listActionStatusesForIncident(DataSource ds, long incidentId) {
+        Map<Long, String> out = new LinkedHashMap<>();
+        JdbcClient.create(ds)
+                .sql("SELECT id, action_status FROM dbo.discipline_actions WHERE incident_id = ?")
+                .param(incidentId)
+                .query((rs, n) -> {
+                    out.put(rs.getLong("id"), rs.getString("action_status"));
+                    return null;
+                })
+                .list();
+        return Map.copyOf(out);
+    }
+
+    /**
+     * Direct MDR completion without a formal 2-prong determination in {@code dbo.sped_mdr_reviews} is
+     * strictly prohibited under IDEA 34 CFR 300.530(e). Only permits syncing {@code idea_mdr_completed_on}
+     * when a completed {@code dbo.sped_mdr_reviews} record already exists for the action's student.
+     */
     public void completeMdr(DataSource ds, long actorUserId, long incidentId, long actionId, LocalDate completedOn) {
         Objects.requireNonNull(completedOn, "completedOn");
         requireManageableIncidentSchool(ds, actorUserId, incidentId);
+        Integer completedFormalMdr = JdbcClient.create(ds)
+                .sql("""
+                        SELECT COUNT(*)
+                        FROM dbo.sped_mdr_reviews m
+                        JOIN dbo.discipline_actions da ON da.id = ? AND da.incident_id = ?
+                        WHERE m.student_id = da.student_id
+                          AND m.status = N'completed'
+                          AND m.mdr_held_on IS NOT NULL
+                        """)
+                .params(actionId, incidentId)
+                .query(Integer.class)
+                .single();
+        if (completedFormalMdr == null || completedFormalMdr == 0) {
+            throw new IllegalStateException(
+                    "Direct MDR completion is prohibited under 34 CFR 300.530(e); complete the formal "
+                            + "2-prong determination in the Special Education MDR workflow first.");
+        }
         inAuditedTransaction(ds, actorUserId, conn -> {
             try (PreparedStatement ps = conn.prepareStatement("""
                     UPDATE dbo.discipline_actions

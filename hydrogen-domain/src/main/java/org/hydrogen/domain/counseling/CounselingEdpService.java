@@ -79,6 +79,7 @@ public class CounselingEdpService {
             "world_language", "World Languages",
             "vp_arts", "Visual, Performing & Applied Arts",
             "pe_health", "Physical Education & Health",
+            "personal_finance", "Personal Finance",
             "elective", "Electives");
 
     private static final Map<String, String> BASIS_LABELS = Map.of(
@@ -277,10 +278,14 @@ public class CounselingEdpService {
         long yearId = caseloads.currentSchoolYearId(ds);
         String yearName = caseloads.schoolYearName(ds, yearId);
 
-        record StuMeta(long schoolId, String gradeLevel) {}
-        StuMeta stu = jdbc.sql("SELECT school_id, grade_level FROM dbo.students WHERE id = ?")
+        record StuMeta(long schoolId, String gradeLevel, Integer graduationCohortYear) {}
+        StuMeta stu = jdbc.sql("SELECT school_id, grade_level, graduation_cohort_year FROM dbo.students WHERE id = ?")
                 .param(studentId)
-                .query((rs, n) -> new StuMeta(rs.getLong("school_id"), rs.getString("grade_level")))
+                .query((rs, n) -> {
+                    int cohort = rs.getInt("graduation_cohort_year");
+                    Integer cohortObj = rs.wasNull() ? null : cohort;
+                    return new StuMeta(rs.getLong("school_id"), rs.getString("grade_level"), cohortObj);
+                })
                 .optional()
                 .orElseThrow(() -> new IllegalArgumentException("Student not found: " + studentId));
 
@@ -300,8 +305,9 @@ public class CounselingEdpService {
         }
 
         List<PersonalCurriculumOverrideRecord> pcOverrides = loadPersonalCurriculumRecords(jdbc, studentId);
+        // Only apply approved Personal Curriculum overrides (never unapproved drafts — P1-21).
         List<CurriculumOverride> spiOverrides = pcOverrides.stream()
-                .filter(PersonalCurriculumOverrideRecord::active)
+                .filter(o -> o.active() && o.approvedOn() != null)
                 .map(o -> new CurriculumOverride(o.mmcRequirementArea(), o.requiredCredits()))
                 .toList();
 
@@ -314,10 +320,15 @@ public class CounselingEdpService {
         allProjected.addAll(scheduledEntries);
         allProjected.addAll(plannedEntries);
 
-        GraduationAudit earnedAudit = MMC_AUDIT.audit(new GraduationAuditInput(
-                MichiganMmcAudit.defaultRequirements(), earnedEntries, spiOverrides, stu.gradeLevel()));
-        GraduationAudit projectedAudit = MMC_AUDIT.audit(new GraduationAuditInput(
-                MichiganMmcAudit.defaultRequirements(), allProjected, spiOverrides, stu.gradeLevel()));
+        Integer cohortYear = stu.graduationCohortYear();
+        Integer ninthGradeEntryYear = cohortYear != null ? cohortYear - 4 : null;
+        List<GraduationAuditInput.Requirement> requirements = loadRequirementsForCohort(jdbc, cohortYear);
+        GraduationAudit earnedAudit = MMC_AUDIT.audit(
+                new GraduationAuditInput(requirements, earnedEntries, spiOverrides, stu.gradeLevel(), ninthGradeEntryYear),
+                cohortYear);
+        GraduationAudit projectedAudit = MMC_AUDIT.audit(
+                new GraduationAuditInput(requirements, allProjected, spiOverrides, stu.gradeLevel(), ninthGradeEntryYear),
+                cohortYear);
 
         Set<String> failedAreas = findUnrecoveredFailureAreas(earnedEntries, earnedAudit.failedCourses());
         Map<String, AreaProgress> projByArea = new HashMap<>();
@@ -624,11 +635,14 @@ public class CounselingEdpService {
 
     public List<CurriculumOverride> loadActivePersonalCurriculumOverrides(DataSource ds, long studentId) {
         Objects.requireNonNull(ds, "ds");
+        // Strictly return approved Personal Curriculum overrides only (MCL 380.1278b(5)-(9) / P1-21).
         return JdbcClient.create(ds)
                 .sql("""
                         SELECT mmc_requirement_area, required_credits
                         FROM dbo.student_personal_curriculum_overrides
-                        WHERE student_id = ? AND active = 1
+                        WHERE student_id = ?
+                          AND active = 1
+                          AND approved_on IS NOT NULL
                         ORDER BY id ASC
                         """)
                 .param(studentId)
@@ -736,8 +750,8 @@ public class CounselingEdpService {
                     overrideId = readInsertedId(ins);
                 }
 
-                // Mark EDP personal_curriculum_active = 1 for current school year if present.
-                if (yearId > 0) {
+                // Mark EDP personal_curriculum_active = 1 only once the Personal Curriculum is approved (P1-21).
+                if (yearId > 0 && approvedOn != null) {
                     try (PreparedStatement upd = conn.prepareStatement("""
                             UPDATE dbo.student_edps
                             SET personal_curriculum_active = 1, updated_at = SYSUTCDATETIME()
@@ -752,6 +766,55 @@ public class CounselingEdpService {
             });
         } catch (SQLException e) {
             throw new IllegalStateException("Failed to save Personal Curriculum override", e);
+        }
+    }
+
+    /** Approves a pending Personal Curriculum draft and marks the student's current EDP as PC-active. */
+    public void approvePersonalCurriculumOverride(
+            DataSource ds, long actorUserId, long studentId, long overrideId, LocalDate approvedOn) {
+        Objects.requireNonNull(ds, "ds");
+        StudentCounselingAccess sa = access.studentAccessFor(ds, actorUserId, studentId);
+        if (!sa.moduleEnabled() || !sa.canManagePersonalCurriculum()) {
+            throw new SecurityException("Not authorized to approve Personal Curriculum overrides for student " + studentId);
+        }
+        LocalDate effectiveApproval = approvedOn != null ? approvedOn : LocalDate.now();
+        long yearId = caseloads.currentSchoolYearId(ds);
+        try {
+            new ActorContextConnection(ds).callAs(actorUserId, conn -> {
+                try (PreparedStatement ps = conn.prepareStatement("""
+                        UPDATE dbo.student_personal_curriculum_overrides
+                        SET approved_on = ?,
+                            approved_by_user_id = ?,
+                            annual_review_due_on = COALESCE(annual_review_due_on, ?),
+                            updated_at = SYSUTCDATETIME()
+                        WHERE id = ? AND student_id = ? AND active = 1
+                        """)) {
+                    ps.setDate(1, Date.valueOf(effectiveApproval));
+                    ps.setLong(2, actorUserId);
+                    ps.setDate(3, Date.valueOf(effectiveApproval.plusYears(1)));
+                    ps.setLong(4, overrideId);
+                    ps.setLong(5, studentId);
+                    int updated = ps.executeUpdate();
+                    if (updated == 0) {
+                        throw new IllegalArgumentException(
+                                "Active Personal Curriculum override " + overrideId + " not found for student " + studentId);
+                    }
+                }
+                if (yearId > 0) {
+                    try (PreparedStatement upd = conn.prepareStatement("""
+                            UPDATE dbo.student_edps
+                            SET personal_curriculum_active = 1, updated_at = SYSUTCDATETIME()
+                            WHERE student_id = ? AND school_year_id = ?
+                            """)) {
+                        upd.setLong(1, studentId);
+                        upd.setLong(2, yearId);
+                        upd.executeUpdate();
+                    }
+                }
+                return null;
+            });
+        } catch (SQLException e) {
+            throw new IllegalStateException("Failed to approve Personal Curriculum override", e);
         }
     }
 
@@ -776,7 +839,7 @@ public class CounselingEdpService {
                 }
                 int remaining = 0;
                 try (PreparedStatement cnt = conn.prepareStatement(
-                        "SELECT COUNT(*) FROM dbo.student_personal_curriculum_overrides WHERE student_id = ? AND active = 1")) {
+                        "SELECT COUNT(*) FROM dbo.student_personal_curriculum_overrides WHERE student_id = ? AND active = 1 AND approved_on IS NOT NULL")) {
                     cnt.setLong(1, studentId);
                     try (ResultSet rs = cnt.executeQuery()) {
                         if (rs.next()) remaining = rs.getInt(1);
@@ -1270,6 +1333,26 @@ public class CounselingEdpService {
                 .optional()
                 .orElse(ZERO);
         return seniorMath.add(earnedSeniorMath).compareTo(new BigDecimal("1.00")) >= 0;
+    }
+
+    private List<GraduationAuditInput.Requirement> loadRequirementsForCohort(JdbcClient jdbc, Integer cohortYear) {
+        if (cohortYear == null || cohortYear < MichiganMmcAudit.PERSONAL_FINANCE_COHORT_START) {
+            return MichiganMmcAudit.defaultRequirements();
+        }
+        record PolicyRow(BigDecimal pfCredits, String substitutionArea) {}
+        Optional<PolicyRow> policy = jdbc.sql("""
+                        SELECT TOP (1) personal_finance_credits, substitution_area
+                        FROM dbo.district_graduation_requirements
+                        WHERE cohort_year_from <= ?
+                        ORDER BY cohort_year_from DESC
+                        """)
+                .param(cohortYear)
+                .query((rs, n) -> new PolicyRow(
+                        rs.getBigDecimal("personal_finance_credits"),
+                        rs.getString("substitution_area")))
+                .optional();
+        return policy.map(p -> MichiganMmcAudit.defaultRequirements(cohortYear, p.pfCredits(), p.substitutionArea()))
+                .orElseGet(() -> MichiganMmcAudit.defaultRequirements(cohortYear));
     }
 
     private List<CourseOption> loadCourseCatalog(JdbcClient jdbc, long schoolId) {

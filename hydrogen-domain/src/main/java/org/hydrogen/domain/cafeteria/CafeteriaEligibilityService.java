@@ -15,9 +15,11 @@ import java.time.Clock;
 import java.time.DayOfWeek;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.Month;
 import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.HexFormat;
@@ -745,8 +747,18 @@ public class CafeteriaEligibilityService {
         String channel = "parent_portal".equalsIgnoreCase(req.submissionChannel()) ? "parent_portal" : "paper_desk";
         if ("paper_desk".equals(channel)) {
             requireTier3Manage(ds, actorUserId);
-        } else if (!access.isModuleEnabled(ds)) {
-            throw new SecurityException("Cafeteria module is disabled.");
+        } else {
+            if (!access.isModuleEnabled(ds)) {
+                throw new SecurityException("Cafeteria module is disabled.");
+            }
+            if (req.studentIds().isEmpty()) {
+                throw new IllegalArgumentException("At least one student must be listed on a meal benefits application.");
+            }
+            for (Long studentId : req.studentIds()) {
+                if (studentId == null || !portalAccess.authorizeStudentAccess(ds, actorUserId, studentId).allowed()) {
+                    throw new SecurityException("Not authorized to submit a meal benefits application for student " + studentId);
+                }
+            }
         }
 
         JdbcClient jdbc = JdbcClient.create(ds);
@@ -969,6 +981,7 @@ public class CafeteriaEligibilityService {
                 .optional()
                 .orElseThrow(() -> new IllegalArgumentException("Application not found: " + applicationId));
 
+        Timestamp reviewedAtUtc = Timestamp.valueOf(LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC));
         try {
             new ActorContextConnection(ds).runAs(actorUserId, conn -> {
                 try (PreparedStatement ps = conn.prepareStatement("""
@@ -976,17 +989,19 @@ public class CafeteriaEligibilityService {
                         SET final_status = ?,
                             reviewer_note = ?,
                             reviewed_by_user_id = ?,
-                            reviewed_at = SYSUTCDATETIME(),
+                            reviewed_at = ?,
                             notice_sent_at = CASE WHEN ? IN (N'approved_free', N'approved_reduced', N'denied_paid')
-                                                  THEN SYSUTCDATETIME() ELSE notice_sent_at END,
+                                                  THEN ? ELSE notice_sent_at END,
                             updated_at = SYSUTCDATETIME()
                         WHERE id = ?
                         """)) {
                     ps.setString(1, decision);
                     if (note == null || note.isEmpty()) ps.setNull(2, Types.NVARCHAR); else ps.setString(2, note);
                     ps.setLong(3, actorUserId);
-                    ps.setString(4, decision);
-                    ps.setLong(5, applicationId);
+                    ps.setTimestamp(4, reviewedAtUtc);
+                    ps.setString(5, decision);
+                    ps.setTimestamp(6, reviewedAtUtc);
+                    ps.setLong(7, applicationId);
                     ps.executeUpdate();
                 }
             });
@@ -1179,7 +1194,11 @@ public class CafeteriaEligibilityService {
         JdbcClient jdbc = JdbcClient.create(ds);
         YearInfo year = schoolYearId != null ? resolveYearById(jdbc, schoolYearId) : resolveCurrentYear(jdbc);
 
-        // October 1 pool: approved income/categorical NSLP applications only (exclude CEP-only michigan_ebf).
+        // October 1 pool (7 CFR 245.6a(c)(3)): approved income/categorical NSLP applications approved on
+        // or before October 1 of the school year (exclude CEP-only michigan_ebf and post-Oct-1 approvals).
+        LocalDate oct1 = LocalDate.of(year.startsOn().getYear(), Month.OCTOBER, 1);
+        Timestamp oct1ExclusiveUtc = Timestamp.valueOf(LocalDateTime.ofInstant(
+                oct1.plusDays(1).atStartOfDay(districtZone).toInstant(), ZoneOffset.UTC));
         List<VerificationCandidate> pool = jdbc.sql("""
                         SELECT id, application_number, final_status, household_size,
                                COALESCE(annual_income_cents_bucket, 0) AS annual_income_cents,
@@ -1190,9 +1209,10 @@ public class CafeteriaEligibilityService {
                           AND form_type = N'nslp_frl'
                           AND final_status IN (N'approved_free', N'approved_reduced')
                           AND verification_status = N'not_selected'
+                          AND COALESCE(reviewed_at, submitted_at) < ?
                         ORDER BY id
                         """)
-                .param(year.id())
+                .params(year.id(), oct1ExclusiveUtc)
                 .query((rs, n) -> new VerificationCandidate(
                         rs.getLong("id"),
                         rs.getString("application_number"),
@@ -1276,6 +1296,81 @@ public class CafeteriaEligibilityService {
                 cases.size(), responsesIn, noResponse, adverseDue, cases);
     }
 
+    /** Records the mandatory USDA 7 CFR 245.6a(f)(6) follow-up contact timestamp on a verification case. */
+    public void recordVerificationFollowUp(DataSource ds, long actorUserId, long caseId, String notes) {
+        updateVerificationCase(ds, actorUserId, caseId, "followup", null, notes);
+    }
+
+    /**
+     * Records a 10-calendar-day advance written adverse-action notice (USDA 7 CFR 245.6a(j)) on a
+     * verification case. Rejects any {@code effectiveOn} earlier than {@code noticeSentOn + 10 days}.
+     */
+    public void sendVerificationAdverseNotice(
+            DataSource ds,
+            long actorUserId,
+            long caseId,
+            LocalDate noticeSentOn,
+            LocalDate effectiveOn,
+            String notes) {
+        Objects.requireNonNull(ds, "ds");
+        requireTier3Manage(ds, actorUserId);
+        LocalDate sentDate = noticeSentOn != null ? noticeSentOn : today();
+        LocalDate effDate = effectiveOn != null ? effectiveOn : sentDate.plusDays(10);
+        if (effDate.isBefore(sentDate.plusDays(10))) {
+            throw new IllegalArgumentException(
+                    "USDA 7 CFR 245.6a(j) requires at least 10 calendar days advance adverse-action notice "
+                            + "(effective date must be on or after " + sentDate.plusDays(10) + ").");
+        }
+        JdbcClient jdbc = JdbcClient.create(ds);
+        Long applicationId = jdbc.sql("SELECT application_id FROM dbo.cafeteria_verification_cases WHERE id = ?")
+                .param(caseId)
+                .query(Long.class)
+                .optional()
+                .orElseThrow(() -> new IllegalArgumentException("Verification case not found: " + caseId));
+
+        try {
+            new ActorContextConnection(ds).runAs(actorUserId, conn -> {
+                try (PreparedStatement ps = conn.prepareStatement("""
+                        UPDATE dbo.cafeteria_verification_cases
+                        SET stage = N'adverse_notice',
+                            adverse_notice_sent_on = ?,
+                            adverse_effective_on = ?,
+                            notes = COALESCE(?, notes),
+                            updated_at = SYSUTCDATETIME()
+                        WHERE id = ?
+                        """)) {
+                    ps.setDate(1, Date.valueOf(sentDate));
+                    ps.setDate(2, Date.valueOf(effDate));
+                    if (notes == null || notes.isBlank()) ps.setNull(3, Types.NVARCHAR); else ps.setString(3, notes.trim());
+                    ps.setLong(4, caseId);
+                    ps.executeUpdate();
+                }
+                try (PreparedStatement up = conn.prepareStatement("""
+                        UPDATE dbo.cafeteria_applications
+                        SET verification_status = N'adverse_notice_sent',
+                            verification_adverse_due_on = ?,
+                            updated_at = SYSUTCDATETIME()
+                        WHERE id = ?
+                        """)) {
+                    up.setDate(1, Date.valueOf(effDate));
+                    up.setLong(2, applicationId);
+                    up.executeUpdate();
+                }
+            });
+        } catch (SQLException e) {
+            throw new IllegalStateException("Failed to send verification adverse-action notice", e);
+        }
+    }
+
+    /** Resolves a verification case with final outcome, enforcing follow-up and 10-day adverse-notice gates. */
+    public void resolveVerificationCase(
+            DataSource ds, long actorUserId, long caseId, String finalResult, String notes) {
+        if (finalResult == null || finalResult.isBlank()) {
+            throw new IllegalArgumentException("A final verification result is required.");
+        }
+        updateVerificationCase(ds, actorUserId, caseId, "completed", finalResult, notes);
+    }
+
     public void updateVerificationCase(
             DataSource ds,
             long actorUserId,
@@ -1288,22 +1383,65 @@ public class CafeteriaEligibilityService {
         String cleanStage = normalizeVerificationStage(stage);
         String cleanResult = (finalResult == null || finalResult.isBlank()) ? null : normalizeVerificationResult(finalResult);
         LocalDate today = today();
+        Timestamp nowUtc = Timestamp.valueOf(LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC));
         LocalDate adverseEffective = "adverse_notice".equals(cleanStage) ? today.plusDays(10) : null;
 
         JdbcClient jdbc = JdbcClient.create(ds);
-        record CaseLink(long id, long applicationId, long schoolYearId, String studentIdsJson) {}
+        record CaseLink(
+                long id,
+                long applicationId,
+                long schoolYearId,
+                String studentIdsJson,
+                Timestamp followUpContactAt,
+                LocalDate adverseNoticeSentOn,
+                LocalDate adverseEffectiveOn) {}
         CaseLink link = jdbc.sql("""
-                        SELECT vc.id, vc.application_id, vc.school_year_id, a.student_ids_json
+                        SELECT vc.id, vc.application_id, vc.school_year_id, a.student_ids_json,
+                               vc.follow_up_contact_at, vc.adverse_notice_sent_on, vc.adverse_effective_on
                         FROM dbo.cafeteria_verification_cases AS vc
                         JOIN dbo.cafeteria_applications AS a ON a.id = vc.application_id
                         WHERE vc.id = ?
                         """)
                 .param(caseId)
                 .query((rs, n) -> new CaseLink(
-                        rs.getLong("id"), rs.getLong("application_id"),
-                        rs.getLong("school_year_id"), rs.getString("student_ids_json")))
+                        rs.getLong("id"),
+                        rs.getLong("application_id"),
+                        rs.getLong("school_year_id"),
+                        rs.getString("student_ids_json"),
+                        rs.getTimestamp("follow_up_contact_at"),
+                        toLocalDate(rs.getDate("adverse_notice_sent_on")),
+                        toLocalDate(rs.getDate("adverse_effective_on"))))
                 .optional()
                 .orElseThrow(() -> new IllegalArgumentException("Verification case not found: " + caseId));
+
+        if ("completed".equals(cleanStage) && cleanResult != null) {
+            // 7 CFR 245.6a(f)(6): mandatory documented follow-up contact before non-response termination.
+            if ("no_response_to_paid".equals(cleanResult) && link.followUpContactAt() == null) {
+                throw new IllegalStateException(
+                        "USDA 7 CFR 245.6a(f)(6) requires a documented follow-up contact before terminating "
+                                + "meal benefits for non-response.");
+            }
+            // 7 CFR 245.6a(j): mandatory 10-calendar-day advance adverse-action notice before benefit reduction/termination.
+            if (isAdverseVerificationResult(cleanResult)) {
+                if (link.adverseNoticeSentOn() == null || link.adverseEffectiveOn() == null) {
+                    throw new IllegalStateException(
+                            "USDA 7 CFR 245.6a(j) requires a written adverse-action notice at least 10 calendar days "
+                                    + "before reducing or terminating Free/Reduced meal benefits.");
+                }
+                LocalDate minEffective = link.adverseNoticeSentOn().plusDays(10);
+                if (link.adverseEffectiveOn().isBefore(minEffective)) {
+                    throw new IllegalStateException(
+                            "USDA 7 CFR 245.6a(j) requires adverse_effective_on (" + link.adverseEffectiveOn()
+                                    + ") to be at least 10 calendar days after adverse_notice_sent_on ("
+                                    + link.adverseNoticeSentOn() + ").");
+                }
+                if (today.isBefore(link.adverseEffectiveOn())) {
+                    throw new IllegalStateException(
+                            "Cannot reduce or terminate meal benefits before the 10-calendar-day adverse notice "
+                                    + "effective date (" + link.adverseEffectiveOn() + ").");
+                }
+            }
+        }
 
         String appVerifStatus = switch (cleanStage) {
             case "first_request", "followup" -> "notice_sent";
@@ -1323,6 +1461,7 @@ public class CafeteriaEligibilityService {
                         SET stage = ?,
                             first_request_sent_on = CASE WHEN ? = N'first_request' AND first_request_sent_on IS NULL THEN ? ELSE first_request_sent_on END,
                             followup_sent_on = CASE WHEN ? = N'followup' AND followup_sent_on IS NULL THEN ? ELSE followup_sent_on END,
+                            follow_up_contact_at = CASE WHEN ? = N'followup' AND follow_up_contact_at IS NULL THEN ? ELSE follow_up_contact_at END,
                             response_received_on = CASE WHEN ? = N'response_received' AND response_received_on IS NULL THEN ? ELSE response_received_on END,
                             adverse_notice_sent_on = CASE WHEN ? = N'adverse_notice' AND adverse_notice_sent_on IS NULL THEN ? ELSE adverse_notice_sent_on END,
                             adverse_effective_on = COALESCE(?, adverse_effective_on),
@@ -1339,16 +1478,18 @@ public class CafeteriaEligibilityService {
                     ps.setString(4, cleanStage);
                     ps.setDate(5, Date.valueOf(today));
                     ps.setString(6, cleanStage);
-                    ps.setDate(7, Date.valueOf(today));
+                    ps.setTimestamp(7, nowUtc);
                     ps.setString(8, cleanStage);
                     ps.setDate(9, Date.valueOf(today));
-                    if (adverseEffective == null) ps.setNull(10, Types.DATE); else ps.setDate(10, Date.valueOf(adverseEffective));
-                    if (cleanResult == null) ps.setNull(11, Types.NVARCHAR); else ps.setString(11, cleanResult);
-                    if (notes == null || notes.isBlank()) ps.setNull(12, Types.NVARCHAR); else ps.setString(12, notes.trim());
-                    ps.setString(13, cleanStage);
-                    ps.setLong(14, actorUserId);
+                    ps.setString(10, cleanStage);
+                    ps.setDate(11, Date.valueOf(today));
+                    if (adverseEffective == null) ps.setNull(12, Types.DATE); else ps.setDate(12, Date.valueOf(adverseEffective));
+                    if (cleanResult == null) ps.setNull(13, Types.NVARCHAR); else ps.setString(13, cleanResult);
+                    if (notes == null || notes.isBlank()) ps.setNull(14, Types.NVARCHAR); else ps.setString(14, notes.trim());
                     ps.setString(15, cleanStage);
-                    ps.setLong(16, caseId);
+                    ps.setLong(16, actorUserId);
+                    ps.setString(17, cleanStage);
+                    ps.setLong(18, caseId);
                     ps.executeUpdate();
                 }
                 try (PreparedStatement up = conn.prepareStatement("""
@@ -1382,6 +1523,13 @@ public class CafeteriaEligibilityService {
                         null, null, false, null, false, today);
             }
         }
+    }
+
+    private static boolean isAdverseVerificationResult(String result) {
+        return "free_to_reduced".equals(result)
+                || "free_to_paid".equals(result)
+                || "reduced_to_paid".equals(result)
+                || "no_response_to_paid".equals(result);
     }
 
     public Fns742Summary buildFns742Summary(DataSource ds, long actorUserId, Long schoolYearId) {
@@ -1893,7 +2041,12 @@ public class CafeteriaEligibilityService {
                           AND src.basis_code IN (
                               N'direct_cert_snap', N'direct_cert_tanf', N'direct_cert_fdpir',
                               N'direct_cert_medicaid_free', N'direct_cert_medicaid_reduced')
-                          AND (cur.id IS NULL OR cur.eligibility_status = N'paid')
+                          AND (
+                              cur.id IS NULL
+                              OR cur.eligibility_status = N'paid'
+                              OR (src.eligibility_status = N'free' AND (cur.eligibility_status = N'reduced' OR cur.is_carryover = 1))
+                              OR (src.eligibility_status = N'reduced' AND cur.is_carryover = 1)
+                          )
                         ORDER BY hm1.household_id, sibling_display_name
                         """)
                 .params(schoolYearId, schoolYearId, schoolYearId)

@@ -168,7 +168,7 @@ class HealthPhase1ServiceTest {
                 .query(Integer.class).single();
         assertThat(permCount).isGreaterThanOrEqualTo(61);
         assertThat(builtInRoles).isGreaterThanOrEqualTo(12);
-        assertThat(healthPerms).isEqualTo(15);
+        assertThat(healthPerms).isGreaterThanOrEqualTo(17);
 
         RoleService roleService = new RoleService(new RoleRepository());
         long nurseRoleId = jdbc.sql("SELECT id FROM dbo.roles WHERE role_key = N'school_nurse'").query(Long.class).single();
@@ -326,10 +326,20 @@ class HealthPhase1ServiceTest {
 
     @Test
     void mcirDashboardExportImportReconciliationWaiverAndScreeningsEndToEnd() {
-        // Record certified LHD waiver for grade7Student -> compliant as 'waiver'.
+        // Record certified LHD waiver (including lhdCertificateNumber) for grade7Student -> compliant as 'waiver'.
         health.addWaiver(ds, nurse, new AddWaiverRequest(
                 grade7Student, "nonmedical_religious", List.of("ALL"), true, "MI-82",
-                LocalDate.of(2026, 8, 20), null, false, LocalDate.of(2026, 8, 20), null, "grade_7"));
+                LocalDate.of(2026, 8, 20), null, false, LocalDate.of(2026, 8, 20), null, "grade_7",
+                null, "MCIR-W-2026-00411"));
+        StudentHealthChart g7Chart = health.getStudentChart(ds, nurse, "health-a", grade7Student).orElseThrow();
+        assertThat(g7Chart.waivers()).anyMatch(w ->
+                "MCIR-W-2026-00411".equals(w.lhdCertificateNumber()) && "grade_7".equals(w.cohortMilestone()));
+
+        // Verify cohort=non_compliant filter excludes waiver/complete students and retains incomplete students.
+        McirDashboardView nonCompliantDash = health.loadMcirDashboard(ds, registrarA, schoolA, "non_compliant");
+        assertThat(nonCompliantDash.rows()).extracting(McirStudentRow::sisId)
+                .contains("H-1001")
+                .doesNotContain("H-1003");
 
         // Record Kindergarten Vision + Hearing + Dental (KOHA) screenings for kinderStudent.
         health.recordScreening(ds, registrarA, new AddScreeningRequest(

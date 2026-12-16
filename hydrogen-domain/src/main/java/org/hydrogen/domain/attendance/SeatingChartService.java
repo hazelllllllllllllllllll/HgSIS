@@ -585,7 +585,13 @@ public class SeatingChartService {
             List<Long> rosterStudentIds) {
         String idsJson = AttendanceDb.sortedIdsJson(rosterStudentIds);
         boolean isTeacher = attendanceAccess.isAssignedTeacher(ds, actorUserId, sectionId, effectiveDate);
-        boolean canSeeHealth = isTeacher || hasPermissionForSection(ds, actorUserId, sectionId, PERM_HEALTH_SAFETY_ALERTS);
+        boolean healthModuleEnabled = Boolean.TRUE.equals(jdbc.sql(
+                        "SELECT enabled FROM dbo.district_modules WHERE module_key = N'health'")
+                .query(Boolean.class)
+                .optional()
+                .orElse(false));
+        boolean canSeeHealth = healthModuleEnabled
+                && (isTeacher || hasPermissionForSection(ds, actorUserId, sectionId, PERM_HEALTH_SAFETY_ALERTS));
         boolean canSeeSped = hasPermissionForSection(ds, actorUserId, sectionId, PERM_SPED_VIEW_ACCOMMODATIONS);
         boolean canSeeEl = isTeacher || hasPermissionForSection(ds, actorUserId, sectionId, PERM_SEATING_CHARTS);
 
@@ -597,15 +603,19 @@ public class SeatingChartService {
             jdbc.sql("""
                     SELECT ha.student_id, ha.compact_chip_label, ha.severity
                     FROM dbo.health_alerts ha
+                    JOIN dbo.sections sec ON sec.id = ?
                     WHERE ha.active = 1
                       AND ha.student_id IN (SELECT CAST([value] AS BIGINT) FROM OPENJSON(?))
+                      AND (sec.host_school_id IS NULL
+                           OR ha.school_id = sec.host_school_id
+                           OR ha.applies_to_host_schools = 1)
                     ORDER BY CASE ha.severity
                                  WHEN N'life_threatening' THEN 0
                                  WHEN N'high' THEN 1
                                  ELSE 2
                              END, ha.id ASC
                     """)
-                    .param(idsJson)
+                    .params(sectionId, idsJson)
                     .query((rs, n) -> {
                         long sid = rs.getLong("student_id");
                         healthByStudent.putIfAbsent(sid,

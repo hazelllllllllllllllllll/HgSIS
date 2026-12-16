@@ -85,6 +85,7 @@ class SpecialProgramsPhase2ServiceTest {
     private static final String DISTRICT_NPI = "1234567893";
     private static final String SLP_NPI = "1245319599";
     private static final String SUPERVISED_OT_NPI = "1003000126";
+    private static final String SUPERVISOR_TYPE1_NPI = "1003000142";
     private static final String PHYSICIAN_NPI = "1003000134";
 
     private static final LocalDate TODAY = LocalDate.now(ZoneOffset.UTC);
@@ -245,6 +246,8 @@ class SpecialProgramsPhase2ServiceTest {
         // Resolve or create active IEPs for studentA and studentB (order-independent)
         long planA = findOrCreateActiveIep(studentA, "SLI");
         long planB = findOrCreateActiveIep(studentB, "OHI");
+        jdbc.sql("UPDATE dbo.support_plans SET parent_consent_status = N'consented' WHERE id IN (?, ?)")
+                .params(planA, planB).update();
 
         // Prescribed service minutes: 60 min/week SLP for A & B; 60 min/week OT for A
         long slpMinutesA = planService.addServiceLog(ds, directorId, studentA,
@@ -391,12 +394,49 @@ class SpecialProgramsPhase2ServiceTest {
                 .isInstanceOf(SpedValidationException.class)
                 .hasMessageContaining("co-sign");
 
-        // Clinical supervisor co-signs otSession -> now eligible with 2.00 units (23 min timed CPT 97530)!
+        // Clinical supervisor co-signs otSession -> WITHOUT an individual Type-1 supervisor NPI,
+        // district Type-2 NPI MUST NOT be silently substituted (P0-21)!
         ServiceDeliverySession cosignedOt = serviceDeliveryService.cosignSession(
                 ds, directorId, otSession.id(), new CosignDecisionCommand(true, "Clinical note reviewed and approved."));
         assertThat(cosignedOt.cosignStatus()).isEqualTo("cosigned");
         assertThat(cosignedOt.cosignedByUserId()).isEqualTo(directorId);
         assertThat(cosignedOt.cosignedAt()).isNotNull();
+
+        List<MedicaidEligibleSession> beforeSupervisorType1 = medicaidService.listEligibleSessions(
+                ds, directorId, TODAY.minusDays(10), TODAY, false);
+        assertThat(beforeSupervisorType1).filteredOn(s -> s.sessionId() == otSession.id()).singleElement()
+                .satisfies(s -> {
+                    assertThat(s.supervisingProviderNpi()).isNull();
+                    assertThat(s.billable()).isFalse();
+                    assertThat(s.blockingErrors()).anyMatch(err -> err.contains("supervising provider NPI"));
+                });
+
+        // P0-21: Expired (>12m) or null annual written notice, blank beneficiary ID, and unconsented IEP MUST exclude sessions!
+        medicaidService.upsertMedicaidConsent(ds, directorId, new UpsertMedicaidConsentCommand(
+                studentA, "MI-BEN-900100", "consented", null,
+                TODAY.minusDays(20), null, TODAY.minusYears(2), TODAY.minusDays(25), PHYSICIAN_NPI));
+        assertThat(medicaidService.listEligibleSessions(ds, directorId, TODAY.minusDays(10), TODAY, false)).isEmpty();
+
+        medicaidService.upsertMedicaidConsent(ds, directorId, new UpsertMedicaidConsentCommand(
+                studentA, "   ", "consented", null,
+                TODAY.minusDays(20), null, TODAY.minusDays(20), TODAY.minusDays(25), PHYSICIAN_NPI));
+        assertThat(medicaidService.listEligibleSessions(ds, directorId, TODAY.minusDays(10), TODAY, false)).isEmpty();
+
+        medicaidService.upsertMedicaidConsent(ds, directorId, new UpsertMedicaidConsentCommand(
+                studentA, "MI-BEN-900100", "consented", null,
+                TODAY.minusDays(20), null, TODAY.minusDays(20), TODAY.minusDays(25), PHYSICIAN_NPI));
+        jdbc.sql("UPDATE dbo.support_plans SET parent_consent_status = N'not_requested' WHERE id = ?")
+                .param(planA).update();
+        assertThat(medicaidService.listEligibleSessions(ds, directorId, TODAY.minusDays(10), TODAY, false)).isEmpty();
+        jdbc.sql("UPDATE dbo.support_plans SET parent_consent_status = N'consented' WHERE id = ?")
+                .param(planA).update();
+
+        // Assign individual Type-1 NPI to clinical supervisor (directorId) -> otSession is now billable with Type-1 NPI!
+        serviceDeliveryService.assignServiceProvider(
+                ds, directorId, studentA,
+                new AssignServiceProviderCommand(
+                        planA, otMinutesA, directorId, "ot", SUPERVISOR_TYPE1_NPI,
+                        false, null, TODAY.minusDays(30), null));
 
         List<MedicaidEligibleSession> afterCosign = medicaidService.listEligibleSessions(
                 ds, directorId, TODAY.minusDays(10), TODAY, true);
@@ -406,7 +446,8 @@ class SpecialProgramsPhase2ServiceTest {
                 .satisfies(s -> {
                     assertThat(s.billable()).isTrue();
                     assertThat(s.computedUnits()).isEqualByComparingTo("2.00");
-                    assertThat(s.supervisingProviderNpi()).isEqualTo(DISTRICT_NPI);
+                    assertThat(s.supervisingProviderNpi()).isEqualTo(SUPERVISOR_TYPE1_NPI);
+                    assertThat(s.supervisingProviderNpi()).isNotEqualTo(DISTRICT_NPI);
                 });
         assertThat(afterCosign).filteredOn(s -> s.sessionId() == slpIndiv.id()).singleElement()
                 .satisfies(s -> assertThat(s.computedUnits()).isEqualByComparingTo("1.00"));
@@ -423,6 +464,17 @@ class SpecialProgramsPhase2ServiceTest {
         assertThatThrownBy(() -> serviceDeliveryService.voidServiceSession(ds, slpProviderId, slpIndiv.id(), "Oops"))
                 .isInstanceOf(SpedValidationException.class)
                 .hasMessageContaining("Medicaid");
+
+        // P0-21: Finalizing a draft batch MUST fail if annual written notice expired after drafting!
+        medicaidService.upsertMedicaidConsent(ds, directorId, new UpsertMedicaidConsentCommand(
+                studentA, "MI-BEN-900100", "consented", null,
+                TODAY.minusDays(20), null, TODAY.minusYears(2), TODAY.minusDays(25), PHYSICIAN_NPI));
+        assertThatThrownBy(() -> medicaidService.finalizeBatch(ds, directorId, draft.id()))
+                .isInstanceOf(SpedValidationException.class)
+                .hasMessageContaining("annual notice");
+        medicaidService.upsertMedicaidConsent(ds, directorId, new UpsertMedicaidConsentCommand(
+                studentA, "MI-BEN-900100", "consented", null,
+                TODAY.minusDays(20), null, TODAY.minusDays(20), TODAY.minusDays(25), PHYSICIAN_NPI));
 
         // 7. Finalize batch immutably
         MedicaidClaimBatch finalized = medicaidService.finalizeBatch(ds, directorId, draft.id());

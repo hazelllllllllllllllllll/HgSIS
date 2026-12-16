@@ -14,6 +14,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -31,6 +32,7 @@ import org.hydrogen.domain.sped.SpecialProgramsModels.PlanTransitionPlan;
 import org.hydrogen.domain.sped.SpecialProgramsModels.SupportPlanSections;
 import org.hydrogen.domain.sped.SpecialProgramsModels.UpdatePlanSectionsCommand;
 import org.hydrogen.domain.sped.SpecialProgramsModels.UpsertTransitionPlanCommand;
+import org.hydrogen.state.mi.sped.MichiganSpecialProgramsPack;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -119,6 +121,21 @@ public class SupportPlanService {
             BigDecimal minutesPerPeriod,
             String frequencyUnit,
             String setting) {}
+
+    /** Michigan MARSE R 340.1721b 7/10/15-school-day FAPE clocks and Section 504 major life activities. */
+    public record MarseFapeClocks(
+            LocalDate fapeNoticeDueOn,
+            LocalDate fapeNoticeDeliveredOn,
+            String fapeNoticeDeliveryMethod,
+            LocalDate parentConsentDueOn,
+            LocalDate implementationDueOn,
+            LocalDate implementationStartedOn,
+            List<String> majorLifeActivities) {
+
+        public MarseFapeClocks {
+            majorLifeActivities = majorLifeActivities == null ? List.of() : List.copyOf(majorLifeActivities);
+        }
+    }
 
     private final SpedAccessService accessService;
     private final AppLockService appLockService;
@@ -459,19 +476,33 @@ public class SupportPlanService {
         if (explicitCaseManager) {
             requireActiveStaffAtSchool(jdbc, caseManagerId, schoolId);
         }
+        validateReviewAndReevalBounds(cmd.effectiveOn(), cmd.annualReviewDueOn(), cmd.reevalDueOn());
 
         String lockKey = "sped:plan:student:" + cmd.studentId() + ":" + planType;
         return inAuditedLockedTransaction(ds, actorUserId, lockKey, PLAN_LOCK_SECONDS, conn -> {
             if ("active".equals(status)) {
                 requireNoOtherActivePlan(conn, cmd.studentId(), planType, null);
             }
+            LocalDate fapeNoticeDueOn = null;
+            LocalDate parentConsentDueOn = null;
+            LocalDate implementationDueOn = null;
+            if ("iep".equals(planType) && cmd.effectiveOn() != null) {
+                CalendarDates cal = loadCalendarDatesOnConn(conn, schoolId, null);
+                fapeNoticeDueOn = MichiganSpecialProgramsPack.INSTANCE.fapeOfferNoticeDueDate(
+                        cmd.effectiveOn(), cal.instructional(), cal.nonSchool());
+                parentConsentDueOn = MichiganSpecialProgramsPack.INSTANCE.parentInitialConsentDueDate(
+                        fapeNoticeDueOn, cal.instructional(), cal.nonSchool());
+                implementationDueOn = MichiganSpecialProgramsPack.INSTANCE.iepImplementationDueDate(
+                        parentConsentDueOn, cal.instructional(), cal.nonSchool());
+            }
             try (PreparedStatement ps = conn.prepareStatement("""
                     INSERT INTO dbo.support_plans (
                         student_id, school_id, plan_type, status, effective_on,
                         annual_review_due_on, reeval_due_on, case_manager_user_id,
-                        primary_disability_code, lre_code, summary_json, created_by_user_id
+                        primary_disability_code, lre_code, summary_json, created_by_user_id,
+                        fape_notice_due_on, parent_consent_due_on, implementation_due_on
                     )
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """, Statement.RETURN_GENERATED_KEYS)) {
                 ps.setLong(1, cmd.studentId());
                 ps.setLong(2, schoolId);
@@ -485,6 +516,9 @@ public class SupportPlanService {
                 setNullableString(ps, 10, lreCode);
                 setNullableString(ps, 11, summaryJson);
                 ps.setLong(12, actorUserId);
+                setNullableDate(ps, 13, fapeNoticeDueOn);
+                setNullableDate(ps, 14, parentConsentDueOn);
+                setNullableDate(ps, 15, implementationDueOn);
                 ps.executeUpdate();
                 try (ResultSet keys = ps.getGeneratedKeys()) {
                     if (!keys.next()) {
@@ -550,21 +584,340 @@ public class SupportPlanService {
         SupportPlan plan = requireManageablePlan(ds, actorUserId, studentId, planId);
         String lockKey = "sped:plan:student:" + studentId + ":" + plan.planType();
         inAuditedLockedTransaction(ds, actorUserId, lockKey, PLAN_LOCK_SECONDS, conn -> {
+            LocalDate computedFapeDue = null;
+            LocalDate computedConsentDue = null;
+            LocalDate computedImplDue = null;
             if ("active".equals(status)) {
                 requireNoOtherActivePlan(conn, studentId, plan.planType(), plan.id());
+
+                LocalDate effectiveOn = null;
+                LocalDate annualReviewDueOn = null;
+                LocalDate reevalDueOn = null;
+                Long supersedesPlanId = null;
+                Long schoolYearId = null;
+                String parentConsentStatus = "not_requested";
+                LocalDate meetingHeldOn = null;
+                LocalDate initialIepDate = null;
+                LocalDate existingFapeDue = null;
+                LocalDate existingFapeDelivered = null;
+                LocalDate existingConsentDue = null;
+                LocalDate existingImplDue = null;
+                try (PreparedStatement meta = conn.prepareStatement("""
+                        SELECT effective_on, annual_review_due_on, reeval_due_on,
+                               supersedes_plan_id, school_year_id, parent_consent_status,
+                               meeting_held_on, initial_iep_date,
+                               fape_notice_due_on, fape_notice_delivered_on,
+                               parent_consent_due_on, implementation_due_on
+                        FROM dbo.support_plans WITH (UPDLOCK, HOLDLOCK)
+                        WHERE id = ? AND student_id = ?
+                        """)) {
+                    meta.setLong(1, plan.id());
+                    meta.setLong(2, studentId);
+                    try (ResultSet rs = meta.executeQuery()) {
+                        if (!rs.next()) {
+                            throw new SpedNotFoundException("Support plan " + plan.id() + " not found");
+                        }
+                        effectiveOn = localDate(rs.getDate("effective_on"));
+                        annualReviewDueOn = localDate(rs.getDate("annual_review_due_on"));
+                        reevalDueOn = localDate(rs.getDate("reeval_due_on"));
+                        supersedesPlanId = nullableLong(rs, "supersedes_plan_id");
+                        schoolYearId = nullableLong(rs, "school_year_id");
+                        parentConsentStatus = rs.getString("parent_consent_status");
+                        meetingHeldOn = localDate(rs.getDate("meeting_held_on"));
+                        initialIepDate = localDate(rs.getDate("initial_iep_date"));
+                        existingFapeDue = localDate(rs.getDate("fape_notice_due_on"));
+                        existingFapeDelivered = localDate(rs.getDate("fape_notice_delivered_on"));
+                        existingConsentDue = localDate(rs.getDate("parent_consent_due_on"));
+                        existingImplDue = localDate(rs.getDate("implementation_due_on"));
+                    }
+                }
+
+                validateReviewAndReevalBounds(effectiveOn, annualReviewDueOn, reevalDueOn);
+
+                if ("iep".equals(plan.planType())) {
+                    boolean isInitialIep = supersedesPlanId == null && !hasPriorNonDraftIep(conn, studentId, plan.id());
+                    if (isInitialIep) {
+                        requireInitialIepParentalConsent(conn, studentId, plan.id(), parentConsentStatus);
+                    }
+                    LocalDate anchorDate = meetingHeldOn != null
+                            ? meetingHeldOn
+                            : (initialIepDate != null ? initialIepDate : (effectiveOn != null ? effectiveOn : LocalDate.now()));
+                    CalendarDates cal = loadCalendarDatesOnConn(conn, plan.schoolId(), schoolYearId);
+                    computedFapeDue = existingFapeDue != null
+                            ? existingFapeDue
+                            : MichiganSpecialProgramsPack.INSTANCE.fapeOfferNoticeDueDate(
+                                    anchorDate, cal.instructional(), cal.nonSchool());
+                    LocalDate consentAnchor = existingFapeDelivered != null ? existingFapeDelivered : computedFapeDue;
+                    computedConsentDue = existingConsentDue != null
+                            ? existingConsentDue
+                            : MichiganSpecialProgramsPack.INSTANCE.parentInitialConsentDueDate(
+                                    consentAnchor, cal.instructional(), cal.nonSchool());
+                    computedImplDue = existingImplDue != null
+                            ? existingImplDue
+                            : MichiganSpecialProgramsPack.INSTANCE.iepImplementationDueDate(
+                                    computedConsentDue, cal.instructional(), cal.nonSchool());
+                }
             }
+
             try (PreparedStatement ps = conn.prepareStatement("""
                     UPDATE dbo.support_plans
-                    SET status = ?, updated_at = SYSUTCDATETIME()
+                    SET status = ?,
+                        fape_notice_due_on = COALESCE(?, fape_notice_due_on),
+                        parent_consent_due_on = COALESCE(?, parent_consent_due_on),
+                        implementation_due_on = COALESCE(?, implementation_due_on),
+                        updated_at = SYSUTCDATETIME()
                     WHERE id = ? AND student_id = ?
                     """)) {
                 ps.setString(1, status);
-                ps.setLong(2, plan.id());
+                setNullableDate(ps, 2, computedFapeDue);
+                setNullableDate(ps, 3, computedConsentDue);
+                setNullableDate(ps, 4, computedImplDue);
+                ps.setLong(5, plan.id());
+                ps.setLong(6, studentId);
+                ps.executeUpdate();
+            }
+            return null;
+        });
+    }
+
+    /** Loads Michigan MARSE 7/10/15-school-day FAPE clocks and Section 504 major life activities (Tier 2+). */
+    public MarseFapeClocks getMarseFapeClocks(DataSource ds, long actorUserId, long studentId, long planId) {
+        Objects.requireNonNull(ds, "ds");
+        accessService.requirePlanTier(ds, actorUserId, studentId, planId, SpedAccessTier.FULL_PLAN);
+        return JdbcClient.create(ds)
+                .sql("""
+                        SELECT fape_notice_due_on, fape_notice_delivered_on, fape_notice_delivery_method,
+                               parent_consent_due_on, implementation_due_on, implementation_started_on,
+                               major_life_activities_json
+                        FROM dbo.support_plans
+                        WHERE id = ? AND student_id = ?
+                        """)
+                .params(planId, studentId)
+                .query((rs, n) -> new MarseFapeClocks(
+                        localDate(rs.getDate("fape_notice_due_on")),
+                        localDate(rs.getDate("fape_notice_delivered_on")),
+                        rs.getString("fape_notice_delivery_method"),
+                        localDate(rs.getDate("parent_consent_due_on")),
+                        localDate(rs.getDate("implementation_due_on")),
+                        localDate(rs.getDate("implementation_started_on")),
+                        parseStringList(rs.getString("major_life_activities_json"))))
+                .optional()
+                .orElseThrow(() -> new SpedNotFoundException("Support plan " + planId + " not found for student " + studentId));
+    }
+
+    /**
+     * Records MARSE R 340.1721b FAPE offer notice delivery and recomputes the 10-school-day parent consent
+     * deadline and 15-school-day implementation deadline.
+     */
+    public MarseFapeClocks recordFapeNoticeDelivery(
+            DataSource ds,
+            long actorUserId,
+            long studentId,
+            long planId,
+            LocalDate deliveredOn,
+            String deliveryMethod) {
+        Objects.requireNonNull(ds, "ds");
+        if (deliveredOn == null) {
+            throw new SpedValidationException("fape_notice_delivered_on is required");
+        }
+        String method = requireTrimmed(deliveryMethod, "fape_notice_delivery_method", 40);
+        SupportPlan plan = requireManageablePlan(ds, actorUserId, studentId, planId);
+        String lockKey = "sped:plan:student:" + studentId + ":" + plan.planType();
+        inAuditedLockedTransaction(ds, actorUserId, lockKey, PLAN_LOCK_SECONDS, conn -> {
+            CalendarDates cal = loadCalendarDatesOnConn(conn, plan.schoolId(), null);
+            LocalDate consentDueOn = MichiganSpecialProgramsPack.INSTANCE.parentInitialConsentDueDate(
+                    deliveredOn, cal.instructional(), cal.nonSchool());
+            LocalDate implDueOn = MichiganSpecialProgramsPack.INSTANCE.iepImplementationDueDate(
+                    consentDueOn, cal.instructional(), cal.nonSchool());
+            try (PreparedStatement ps = conn.prepareStatement("""
+                    UPDATE dbo.support_plans
+                    SET fape_notice_delivered_on = ?,
+                        fape_notice_delivery_method = ?,
+                        parent_consent_due_on = ?,
+                        implementation_due_on = ?,
+                        updated_at = SYSUTCDATETIME()
+                    WHERE id = ? AND student_id = ?
+                    """)) {
+                ps.setDate(1, Date.valueOf(deliveredOn));
+                ps.setString(2, method);
+                ps.setDate(3, Date.valueOf(consentDueOn));
+                ps.setDate(4, Date.valueOf(implDueOn));
+                ps.setLong(5, planId);
+                ps.setLong(6, studentId);
+                ps.executeUpdate();
+            }
+            return null;
+        });
+        return getMarseFapeClocks(ds, actorUserId, studentId, planId);
+    }
+
+    /** Records when IEP implementation officially started (MARSE R 340.1721b 15-school-day clock). */
+    public MarseFapeClocks recordImplementationStarted(
+            DataSource ds, long actorUserId, long studentId, long planId, LocalDate startedOn) {
+        Objects.requireNonNull(ds, "ds");
+        if (startedOn == null) {
+            throw new SpedValidationException("implementation_started_on is required");
+        }
+        SupportPlan plan = requireManageablePlan(ds, actorUserId, studentId, planId);
+        String lockKey = "sped:plan:student:" + studentId + ":" + plan.planType();
+        inAuditedLockedTransaction(ds, actorUserId, lockKey, PLAN_LOCK_SECONDS, conn -> {
+            try (PreparedStatement ps = conn.prepareStatement("""
+                    UPDATE dbo.support_plans
+                    SET implementation_started_on = ?,
+                        updated_at = SYSUTCDATETIME()
+                    WHERE id = ? AND student_id = ?
+                    """)) {
+                ps.setDate(1, Date.valueOf(startedOn));
+                ps.setLong(2, planId);
                 ps.setLong(3, studentId);
                 ps.executeUpdate();
             }
             return null;
         });
+        return getMarseFapeClocks(ds, actorUserId, studentId, planId);
+    }
+
+    /** Updates Section 504 substantially limited major life activities (34 CFR 104.3(j)). */
+    public List<String> updateMajorLifeActivities(
+            DataSource ds, long actorUserId, long studentId, long planId, List<String> majorLifeActivities) {
+        Objects.requireNonNull(ds, "ds");
+        SupportPlan plan = requireManageablePlan(ds, actorUserId, studentId, planId);
+        List<String> clean = new ArrayList<>();
+        if (majorLifeActivities != null) {
+            for (String item : majorLifeActivities) {
+                if (item != null && !item.isBlank()) {
+                    clean.add(item.trim());
+                }
+            }
+        }
+        String json = JSON.writeValueAsString(clean);
+        String lockKey = "sped:plan:student:" + studentId + ":" + plan.planType();
+        inAuditedLockedTransaction(ds, actorUserId, lockKey, PLAN_LOCK_SECONDS, conn -> {
+            try (PreparedStatement ps = conn.prepareStatement("""
+                    UPDATE dbo.support_plans
+                    SET major_life_activities_json = ?,
+                        updated_at = SYSUTCDATETIME()
+                    WHERE id = ? AND student_id = ?
+                    """)) {
+                ps.setString(1, json);
+                ps.setLong(2, planId);
+                ps.setLong(3, studentId);
+                ps.executeUpdate();
+            }
+            return null;
+        });
+        return List.copyOf(clean);
+    }
+
+    private static void validateReviewAndReevalBounds(
+            LocalDate effectiveOn, LocalDate annualReviewDueOn, LocalDate reevalDueOn) {
+        LocalDate anchor = effectiveOn != null ? effectiveOn : LocalDate.now();
+        if (annualReviewDueOn != null && annualReviewDueOn.isAfter(anchor.plusYears(1))) {
+            throw new SpedValidationException(
+                    "annual_review_due_on (" + annualReviewDueOn
+                            + ") cannot exceed 1 year from effective_on (" + anchor + ") under 34 CFR 300.324(b)");
+        }
+        if (reevalDueOn != null && reevalDueOn.isAfter(anchor.plusYears(3))) {
+            throw new SpedValidationException(
+                    "reeval_due_on (" + reevalDueOn
+                            + ") cannot exceed 3 years from effective_on (" + anchor + ") under 34 CFR 300.303");
+        }
+    }
+
+    private static boolean hasPriorNonDraftIep(java.sql.Connection conn, long studentId, long planId) throws SQLException {
+        try (PreparedStatement ps = conn.prepareStatement("""
+                SELECT COUNT(*)
+                FROM dbo.support_plans
+                WHERE student_id = ?
+                  AND plan_type = N'iep'
+                  AND id <> ?
+                  AND status IN (N'active', N'expired', N'exited', N'transferred_in')
+                """)) {
+            ps.setLong(1, studentId);
+            ps.setLong(2, planId);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next() && rs.getInt(1) > 0;
+            }
+        }
+    }
+
+    private static void requireInitialIepParentalConsent(
+            java.sql.Connection conn, long studentId, long planId, String parentConsentStatus) throws SQLException {
+        String latestSignatureDecision = null;
+        try (PreparedStatement ps = conn.prepareStatement("""
+                SELECT TOP (1) decision
+                FROM dbo.sped_consent_signatures
+                WHERE student_id = ?
+                  AND consent_purpose = N'initial_iep_services'
+                  AND (support_plan_id = ? OR support_plan_id IS NULL)
+                ORDER BY signed_at DESC, id DESC
+                """)) {
+            ps.setLong(1, studentId);
+            ps.setLong(2, planId);
+            try (ResultSet rs = ps.executeQuery()) {
+                if (rs.next()) {
+                    latestSignatureDecision = rs.getString("decision");
+                }
+            }
+        }
+        if (latestSignatureDecision != null) {
+            if (!"consented".equalsIgnoreCase(latestSignatureDecision)) {
+                throw new SpedValidationException(
+                        "Initial IEP activation blocked (34 CFR 300.300(b)(1); MARSE R 340.1721b): "
+                                + "latest initial_iep_services consent signature is '" + latestSignatureDecision + "'");
+            }
+            return;
+        }
+        if (!"consented".equalsIgnoreCase(parentConsentStatus)) {
+            throw new SpedValidationException(
+                    "Initial IEP activation blocked (34 CFR 300.300(b)(1); MARSE R 340.1721b): "
+                            + "unrevoked initial_iep_services consent signature or parent_consent_status = 'consented' is required "
+                            + "(current parent_consent_status='" + parentConsentStatus + "')");
+        }
+    }
+
+    private record CalendarDates(Set<LocalDate> instructional, Set<LocalDate> nonSchool) {}
+
+    private static CalendarDates loadCalendarDatesOnConn(java.sql.Connection conn, long schoolId, Long schoolYearId)
+            throws SQLException {
+        long effectiveYearId = schoolYearId != null && schoolYearId > 0
+                ? schoolYearId
+                : resolveSchoolYearIdOnConnection(conn);
+        if (effectiveYearId <= 0) {
+            return new CalendarDates(Set.of(), Set.of());
+        }
+        Set<LocalDate> instructional = new LinkedHashSet<>();
+        Set<LocalDate> nonSchool = new LinkedHashSet<>();
+        try (PreparedStatement ps = conn.prepareStatement("""
+                SELECT calendar_date, day_type
+                FROM dbo.calendar_days
+                WHERE school_year_id = ?
+                  AND (school_id = ? OR school_id IS NULL)
+                ORDER BY CASE WHEN school_id = ? THEN 0 ELSE 1 END, calendar_date ASC
+                """)) {
+            ps.setLong(1, effectiveYearId);
+            ps.setLong(2, schoolId);
+            ps.setLong(3, schoolId);
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    LocalDate day = localDate(rs.getDate("calendar_date"));
+                    if (day == null || instructional.contains(day) || nonSchool.contains(day)) {
+                        continue;
+                    }
+                    String dayType = rs.getString("day_type");
+                    if ("instructional".equalsIgnoreCase(dayType)
+                            || "half_day".equalsIgnoreCase(dayType)
+                            || "count_day".equalsIgnoreCase(dayType)
+                            || "delayed_start".equalsIgnoreCase(dayType)
+                            || "early_release_weather".equalsIgnoreCase(dayType)) {
+                        instructional.add(day);
+                    } else {
+                        nonSchool.add(day);
+                    }
+                }
+            }
+        }
+        return new CalendarDates(Set.copyOf(instructional), Set.copyOf(nonSchool));
     }
 
     // ---- Phase 1 Structured IEP / 504 Sections, Benchmarks, Transition & Transportation Bridge -------
@@ -671,6 +1024,27 @@ public class SupportPlanService {
             String nextSuppAids = suppAidsJson != null ? suppAidsJson : existingSuppAids;
             String nextConsentStatus = consentStatus != null ? consentStatus : existingConsentStatus;
 
+            LocalDate computedFapeDue = null;
+            LocalDate computedConsentDue = null;
+            LocalDate computedImplDue = null;
+            if ("iep".equals(plan.planType())) {
+                LocalDate clockAnchor = cmd.meetingHeldOn() != null
+                        ? cmd.meetingHeldOn()
+                        : (cmd.initialIepDate() != null ? cmd.initialIepDate() : plan.effectiveOn());
+                if (clockAnchor != null) {
+                    CalendarDates cal = loadCalendarDatesOnConn(conn, plan.schoolId(), effectiveSchoolYearId);
+                    computedFapeDue = MichiganSpecialProgramsPack.INSTANCE.fapeOfferNoticeDueDate(
+                            clockAnchor, cal.instructional(), cal.nonSchool());
+                    computedConsentDue = MichiganSpecialProgramsPack.INSTANCE.parentInitialConsentDueDate(
+                            computedFapeDue, cal.instructional(), cal.nonSchool());
+                    LocalDate implAnchor = "consented".equalsIgnoreCase(nextConsentStatus)
+                            ? LocalDate.now()
+                            : computedConsentDue;
+                    computedImplDue = MichiganSpecialProgramsPack.INSTANCE.iepImplementationDueDate(
+                            implAnchor, cal.instructional(), cal.nonSchool());
+                }
+            }
+
             try (PreparedStatement ps = conn.prepareStatement("""
                     UPDATE dbo.support_plans
                     SET school_year_id = ?,
@@ -699,6 +1073,9 @@ public class SupportPlanService {
                         exit_reason_code = ?,
                         exited_on = ?,
                         parent_consent_status = ?,
+                        fape_notice_due_on = COALESCE(?, fape_notice_due_on),
+                        parent_consent_due_on = COALESCE(?, parent_consent_due_on),
+                        implementation_due_on = COALESCE(?, implementation_due_on),
                         updated_at = SYSUTCDATETIME()
                     WHERE id = ? AND student_id = ?
                     """)) {
@@ -732,8 +1109,11 @@ public class SupportPlanService {
                 setNullableString(ps, 24, exitReasonCode);
                 setNullableDate(ps, 25, cmd.exitedOn());
                 ps.setString(26, nextConsentStatus);
-                ps.setLong(27, planId);
-                ps.setLong(28, studentId);
+                setNullableDate(ps, 27, computedFapeDue);
+                setNullableDate(ps, 28, computedConsentDue);
+                setNullableDate(ps, 29, computedImplDue);
+                ps.setLong(30, planId);
+                ps.setLong(31, studentId);
                 ps.executeUpdate();
             }
 

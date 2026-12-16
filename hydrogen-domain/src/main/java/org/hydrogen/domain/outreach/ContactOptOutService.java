@@ -34,7 +34,9 @@ public class ContactOptOutService {
     private static final int MAX_KEY_LENGTH = 30;
 
     private static final Set<String> STOP_KEYWORDS =
-            Set.of("STOP", "STOPALL", "UNSUBSCRIBE", "CANCEL", "END", "QUIT");
+            Set.of("STOP", "STOPALL", "UNSUBSCRIBE", "CANCEL", "END", "QUIT", "REVOKE", "OPTOUT");
+    private static final List<String> NATURAL_STOP_PHRASES = List.of(
+            "opt out", "stop texting", "please stop", "do not text", "dont text", "unsubscribe me", "remove me");
     private static final Set<String> START_KEYWORDS =
             Set.of("START", "YES", "UNSTOP");
 
@@ -153,21 +155,65 @@ public class ContactOptOutService {
         return ServiceResult.ok(saved);
     }
 
+    /** Convenience subscriber-initiated opt-out wrapper (e.g., voice DTMF 9 or inbound SMS revocation). */
+    public ServiceResult<ContactOptOutEntry> optOut(
+            DataSource ds, OutreachChannel channel, String rawDestination, String keyword) {
+        return recordOptOut(ds, null, channel, rawDestination, SOURCE_INBOUND_STOP, keyword);
+    }
+
     /**
-     * Handles an inbound SMS keyword ({@code STOP}, {@code START}, etc.) and updates the district's
-     * carrier opt-out table if the keyword is a recognized CTIA opt-out/opt-in command.
+     * Matches FCC 24-24 (47 CFR 64.1200(a)(10)) revocation keywords ({@code STOP}, {@code REVOKE},
+     * {@code OPT OUT}, {@code OPTOUT}, {@code OPT-OUT}, etc.) and common natural-language revocation phrases.
+     */
+    public static Optional<String> matchStopKeyword(String rawBody) {
+        if (rawBody == null || rawBody.isBlank()) {
+            return Optional.empty();
+        }
+        String normalized = rawBody
+                .replace("'", "")
+                .replace("\u2019", "")
+                .trim()
+                .toLowerCase(Locale.ROOT)
+                .replaceAll("[^a-z0-9\\s]", " ")
+                .replaceAll("\\s+", " ")
+                .trim();
+        if (normalized.isEmpty()) {
+            return Optional.empty();
+        }
+        int space = normalized.indexOf(' ');
+        String firstWord = (space > 0 ? normalized.substring(0, space) : normalized).toUpperCase(Locale.ROOT);
+        if (STOP_KEYWORDS.contains(firstWord)) {
+            return Optional.of(firstWord);
+        }
+        if ("opt out".equals(normalized) || normalized.startsWith("opt out ")) {
+            return Optional.of("OPT_OUT");
+        }
+        for (String phrase : NATURAL_STOP_PHRASES) {
+            if (normalized.contains(phrase)) {
+                return Optional.of("OPT_OUT");
+            }
+        }
+        return Optional.empty();
+    }
+
+    /**
+     * Handles an inbound SMS keyword or natural-language revocation phrase (CTIA + FCC 2025 47 CFR 64.1200(a)(10))
+     * and updates the district's carrier opt-out table.
      */
     public boolean processInboundSmsKeyword(DataSource ds, String rawFromPhone, String rawBody) {
         Objects.requireNonNull(ds, "ds");
-        if (rawBody == null) {
+        if (rawBody == null || rawBody.isBlank()) {
             return false;
         }
-        String keyword = rawBody.trim().toUpperCase(Locale.ROOT);
-        if (STOP_KEYWORDS.contains(keyword)) {
-            return recordOptOut(ds, null, OutreachChannel.SMS, rawFromPhone, SOURCE_INBOUND_STOP, keyword).ok();
+        Optional<String> stopMatch = matchStopKeyword(rawBody);
+        if (stopMatch.isPresent()) {
+            return recordOptOut(ds, null, OutreachChannel.SMS, rawFromPhone, SOURCE_INBOUND_STOP, stopMatch.get()).ok();
         }
-        if (START_KEYWORDS.contains(keyword)) {
-            return revoke(ds, null, OutreachChannel.SMS, rawFromPhone, SOURCE_INBOUND_START, keyword, true).ok();
+        String trimmed = rawBody.trim().toUpperCase(Locale.ROOT);
+        int space = trimmed.indexOf(' ');
+        String firstToken = (space > 0 ? trimmed.substring(0, space) : trimmed).replaceAll("[^A-Z]", "");
+        if (START_KEYWORDS.contains(firstToken)) {
+            return revoke(ds, null, OutreachChannel.SMS, rawFromPhone, SOURCE_INBOUND_START, firstToken, true).ok();
         }
         return false;
     }

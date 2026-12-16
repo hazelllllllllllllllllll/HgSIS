@@ -87,6 +87,21 @@ class MichiganSpecialProgramsPackTest {
         assertThat(clocks.transitionMinAge()).isEqualTo(16);
         assertThat(clocks.transferOfRightsNoticeAge()).isEqualTo(17);
         assertThat(clocks.flepMonitoringYears()).isEqualTo(4);
+        assertThat(clocks.fapeOfferNoticeSchoolDays()).isEqualTo(7);
+        assertThat(clocks.parentInitialConsentSchoolDays()).isEqualTo(10);
+        assertThat(clocks.iepImplementationSchoolDays()).isEqualTo(15);
+
+        // Michigan MARSE R 340.1721b 7/10/15-school-day post-IEP FAPE clocks skipping Thanksgiving (Nov 26-27).
+        Set<LocalDate> marseHolidays = Set.of(LocalDate.of(2026, 11, 26), LocalDate.of(2026, 11, 27));
+        // Mon 2026-11-16 + 7 school days: Nov 17(1),18(2),19(3),20(4),23(5),24(6),25(7).
+        assertThat(pack.fapeOfferNoticeDueDate(LocalDate.of(2026, 11, 16), Set.of(), marseHolidays))
+                .isEqualTo(LocalDate.of(2026, 11, 25));
+        // Nov 25 + 10 school days (skipping Nov 26-27): Nov 30(1)..Dec 4(5), Dec 7(6)..Dec 11(10).
+        assertThat(pack.parentInitialConsentDueDate(LocalDate.of(2026, 11, 25), Set.of(), marseHolidays))
+                .isEqualTo(LocalDate.of(2026, 12, 11));
+        // Mon 2026-10-05 + 15 school days (no holidays): Oct 26.
+        assertThat(pack.iepImplementationDueDate(LocalDate.of(2026, 10, 5), Set.of(), Set.of()))
+                .isEqualTo(LocalDate.of(2026, 10, 26));
 
         // 10-school-day MARSE referral REED response skipping Thanksgiving Thu/Fri (2026-11-26, 2026-11-27).
         Set<LocalDate> holidays = Set.of(

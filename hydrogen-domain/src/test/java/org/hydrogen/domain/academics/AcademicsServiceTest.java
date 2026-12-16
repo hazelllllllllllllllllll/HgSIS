@@ -530,6 +530,61 @@ class AcademicsServiceTest {
         assertThat(reqAuditCount).isPositive();
     }
 
+    @Test
+    @Order(7)
+    void classOf2028RequiresPersonalFinanceAndUnapprovedPersonalCurriculumDraftIsIgnored() {
+        // Create a Class-of-2028 junior with full legacy 22.00 credits (zero Personal Finance).
+        long junior2028 = createStudent(highSchoolAId, "OR-1128", "Nadia", "Kouri", "11", 2028);
+        seedFullMmcTranscript(junior2028, highSchoolAId, new BigDecimal("4.000"), new BigDecimal("4.000"), "A");
+
+        // Unapproved Personal Curriculum draft (approved_on IS NULL) must NEVER reduce MMC requirements (P1-21).
+        jdbc.sql("""
+                INSERT INTO dbo.student_personal_curriculum_overrides
+                    (student_id, school_id, mmc_requirement_area, required_credits, modification_basis,
+                     parent_requested_on, approved_on, rationale, active)
+                VALUES (?, ?, N'personal_finance', 0.00, N'iep_modification', '2026-09-10', NULL, N'Unapproved draft', 1)
+                """)
+                .params(junior2028, highSchoolAId)
+                .update();
+
+        GraduationAuditDashboard dash = service.loadGraduationAuditDashboard(
+                ds, schoolARegistrarUser, highSchoolAId, "11", null);
+        GraduationAuditRow row = findGradStudent(dash.students(), junior2028);
+        assertThat(row.cohortYear()).isEqualTo(2028);
+        assertThat(row.areaBreakdown()).hasSize(9);
+        assertThat(row.areaBreakdown()).anySatisfy(a -> {
+            assertThat(a.areaKey()).isEqualTo("personal_finance");
+            assertThat(a.requiredCredits()).isEqualByComparingTo("0.50");
+            assertThat(a.earnedCredits()).isEqualByComparingTo("0.00");
+            assertThat(a.satisfied()).isFalse();
+        });
+        assertThat(row.computedStatus()).isEqualTo("off_track");
+        assertThat(row.missingAreasSummary()).contains("Personal Finance (-0.50)");
+
+        // Adding a 0.50-credit course tagged mmc_sub_requirement = 'personal_finance' satisfies PA 105!
+        jdbc.sql("""
+                INSERT INTO dbo.transcript_entries
+                    (student_id, school_year_id, school_id, course_code, course_title, subject_area,
+                     mmc_sub_requirement, grade_level, term_label, letter_grade, gpa_points, weighted_gpa_points,
+                     credits_attempted, credits_earned)
+                VALUES (?, ?, ?, N'FIN-280', N'Personal Finance', N'personal_finance', N'personal_finance',
+                        N'11', N'S1', N'A', 4.000, 4.000, 0.50, 0.50)
+                """)
+                .params(junior2028, currentYearId, highSchoolAId)
+                .update();
+
+        GraduationAuditDashboard afterPf = service.loadGraduationAuditDashboard(
+                ds, schoolARegistrarUser, highSchoolAId, "11", null);
+        GraduationAuditRow passingRow = findGradStudent(afterPf.students(), junior2028);
+        assertThat(passingRow.areaBreakdown()).anySatisfy(a -> {
+            assertThat(a.areaKey()).isEqualTo("personal_finance");
+            assertThat(a.earnedCredits()).isEqualByComparingTo("0.50");
+            assertThat(a.satisfied()).isTrue();
+        });
+        assertThat(passingRow.missingAreasCount()).isZero();
+        assertThat(passingRow.computedStatus()).isEqualTo("on_track");
+    }
+
     // ---- Test Seeding & Helpers -------------------------------------------------------------------------
 
     private static void seedFullMmcTranscript(

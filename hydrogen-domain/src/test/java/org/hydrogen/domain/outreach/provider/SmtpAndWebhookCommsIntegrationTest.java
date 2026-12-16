@@ -20,8 +20,10 @@ import java.sql.SQLException;
 import java.sql.Statement;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalTime;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -347,6 +349,78 @@ class SmtpAndWebhookCommsIntegrationTest {
         assertThat(statusRes.matchedDelivery()).isTrue();
         assertThat(statusRes.mappedStatus()).isEqualTo(CommsProviderModels.STATUS_DELIVERED);
         assertThat(deliveryStatus(deliveryId)).isEqualTo("delivered");
+
+        // 7. P0-29 (FCC 2025 TCPA): REVOKE, OPT OUT, OPT-OUT, and natural-language phrases immediately opt out!
+        for (String phrase : List.of("REVOKE", "OPT OUT", "opt-out", "Please stop texting me", "Do not text", "Remove me")) {
+            String phone = "+17345550166";
+            Map<String, String> revParams = Map.of("From", phone, "Body", phrase, "MessageSid", "SM-REV-" + Math.abs(phrase.hashCode()));
+            String revSig = signatureVerifier.computeSignature(
+                    "https://lakeview.test/webhooks/twilio/sms-inbound", revParams, TWILIO_AUTH_TOKEN);
+            InboundSmsOutcome revRes = webhookService.handleInboundSms(
+                    ds, DISTRICT_SLUG, "Lakeview Schools",
+                    "/webhooks/twilio/sms-inbound", "https://lakeview.test", null, revParams, revSig);
+            assertThat(revRes.signatureValid()).isTrue();
+            assertThat(revRes.keywordAction()).isEqualTo("stop");
+            assertThat(optOutService.isOptedOut(ds, OutreachChannel.SMS, phone)).isTrue();
+            // Reset via START for next phrase check
+            optOutService.processInboundSmsKeyword(ds, phone, "START");
+        }
+
+        // 8. P0-29: Unmatched free-text reply is persisted into dbo.comms_inbound_review_queue (+14 calendar days SLA).
+        Map<String, String> freeTextParams = Map.of(
+                "From", "+17345550155",
+                "Body", "Wrong number, please take my phone off your school list",
+                "MessageSid", "SM-FREETEXT-1");
+        String freeTextSig = signatureVerifier.computeSignature(
+                "https://lakeview.test/webhooks/twilio/sms-inbound", freeTextParams, TWILIO_AUTH_TOKEN);
+        InboundSmsOutcome freeTextOutcome = webhookService.handleInboundSms(
+                ds, DISTRICT_SLUG, "Lakeview Schools",
+                "/webhooks/twilio/sms-inbound", "https://lakeview.test", null, freeTextParams, freeTextSig);
+        assertThat(freeTextOutcome.signatureValid()).isTrue();
+        assertThat(freeTextOutcome.keywordAction()).isEqualTo("queued_review");
+        try (Connection c = connect();
+                PreparedStatement ps = c.prepareStatement("""
+                        SELECT status, DATEDIFF(day, received_at, due_by_at) AS sla_days
+                        FROM dbo.comms_inbound_review_queue
+                        WHERE from_address = N'+17345550155'
+                        """);
+                ResultSet rs = ps.executeQuery()) {
+            assertThat(rs.next()).isTrue();
+            assertThat(rs.getString("status")).isEqualTo("pending");
+            assertThat(rs.getInt("sla_days")).isEqualTo(14);
+        }
+
+        // 9. P1-32: Signed Twilio voice webhook prompt + DTMF 9 opt-out + 8:00 AM TCPA quiet-hours end!
+        Map<String, String> voiceInitParams = Map.of(
+                "CallSid", "CA-VOICE-1", "From", "+17345550100", "To", "+17345550188", "Direction", "outbound-api");
+        String voiceInitSig = signatureVerifier.computeSignature(
+                "https://lakeview.test/webhooks/twilio/voice", voiceInitParams, TWILIO_AUTH_TOKEN);
+        InboundSmsOutcome gatherRes = webhookService.handleInboundVoice(
+                ds, DISTRICT_SLUG, "Lakeview Schools",
+                "/webhooks/twilio/voice", "https://lakeview.test", null, voiceInitParams, voiceInitSig);
+        assertThat(gatherRes.signatureValid()).isTrue();
+        assertThat(gatherRes.keywordAction()).isEqualTo("voice_gather");
+        assertThat(gatherRes.twimlXml()).contains("<Gather").contains("press 9");
+
+        Map<String, String> voiceDtmfParams = Map.of(
+                "CallSid", "CA-VOICE-1", "From", "+17345550100", "To", "+17345550188",
+                "Direction", "outbound-api", "Digits", "9");
+        String voiceDtmfSig = signatureVerifier.computeSignature(
+                "https://lakeview.test/webhooks/twilio/voice", voiceDtmfParams, TWILIO_AUTH_TOKEN);
+        InboundSmsOutcome dtmfRes = webhookService.handleInboundVoice(
+                ds, DISTRICT_SLUG, "Lakeview Schools",
+                "/webhooks/twilio/voice", "https://lakeview.test", null, voiceDtmfParams, voiceDtmfSig);
+        assertThat(dtmfRes.signatureValid()).isTrue();
+        assertThat(dtmfRes.keywordAction()).isEqualTo("voice_opt_out");
+        assertThat(dtmfRes.twimlXml()).contains("<Say>").contains("unsubscribed").contains("<Hangup/>");
+        assertThat(optOutService.isOptedOut(ds, OutreachChannel.VOICE, "+17345550188")).isTrue();
+
+        assertThat(OutreachSettings.DEFAULT_QUIET_END).isEqualTo(LocalTime.of(8, 0));
+        OutreachSettings defaultSettings = OutreachSettings.defaults();
+        assertThat(defaultSettings.isQuietHours(
+                ZonedDateTime.of(2026, 10, 14, 7, 30, 0, 0, DETROIT).toInstant())).isTrue();
+        assertThat(defaultSettings.isQuietHours(
+                ZonedDateTime.of(2026, 10, 14, 8, 0, 0, 0, DETROIT).toInstant())).isFalse();
     }
 
     /** Minimal pure-JDK loopback SMTP server for wire-protocol integration testing. */

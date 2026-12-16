@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.zaxxer.hikari.HikariDataSource;
 import java.math.BigDecimal;
+import java.net.InetAddress;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;
@@ -27,6 +28,8 @@ import org.hydrogen.db.migration.HydrogenMigrator;
 import org.hydrogen.db.test.SharedSqlServer;
 import org.hydrogen.documents.PdfDocumentRenderer;
 import org.hydrogen.domain.roles.StudentScopeService;
+import org.hydrogen.domain.transportation.TransportSftpSyncService.HostKeyPinnedSftpClient;
+import org.hydrogen.domain.transportation.TransportSftpSyncService.HostKeyVerifiedTransport;
 import org.hydrogen.domain.transportation.TransportSftpSyncService.SftpConnectionCheck;
 import org.hydrogen.domain.transportation.TransportSftpSyncService.SftpCredentials;
 import org.hydrogen.domain.transportation.TransportSftpSyncService.SftpTransferClient;
@@ -40,6 +43,7 @@ import org.hydrogen.domain.transportation.TransportationModels.RidershipScanReco
 import org.hydrogen.domain.transportation.TransportationModels.SaveContractorSftpRequest;
 import org.hydrogen.domain.transportation.TransportationModels.SftpSyncRunResult;
 import org.hydrogen.domain.transportation.TransportationModels.UpdateAlternateAddressRequest;
+import org.hydrogen.domain.transportation.TransportationModels.UpsertProfileRequest;
 import org.hydrogen.domain.transportation.TransportationModels.VendorExportResult;
 import org.hydrogen.domain.transportation.TransportationVendorCodec.ParsedVendorAssignment;
 import org.hydrogen.dr.crypto.DistrictEnvelopeCipher;
@@ -89,6 +93,7 @@ class TransportContractorCompatibilityTest {
     private static long studentDaycare;
     private static long studentFormulaLocked;
     private static long studentConfidential;
+    private static long studentNonRider;
 
     @BeforeAll
     static void setUp() {
@@ -130,6 +135,13 @@ class TransportContractorCompatibilityTest {
         studentDaycare = studentAt(schoolA, yearCurrent, "C-2001", "8850200001", "Layla", "Hassan", "03", LocalDate.of(2017, 4, 15));
         studentFormulaLocked = studentAt(schoolA, yearCurrent, "C-2002", "8850200002", "Ethan", "Brooks", "05", LocalDate.of(2015, 11, 2));
         studentConfidential = studentAt(schoolA, yearCurrent, "C-2003", "8850200003", "Samira", "Khoury", "04", LocalDate.of(2016, 6, 9));
+        studentNonRider = studentAt(schoolA, yearCurrent, "C-2004", "8850200004", "Noah", "Walker", "02", LocalDate.of(2018, 2, 19));
+
+        // Mark studentFormulaLocked as an eligible bus rider and studentNonRider as a walk-zone non-rider (P1-33).
+        transport.upsertStudentProfile(ds, coordinator, new UpsertProfileRequest(
+                studentFormulaLocked, "eligible", "bus", "bus", null, false, List.of(), false, null));
+        transport.upsertStudentProfile(ds, coordinator, new UpsertProfileRequest(
+                studentNonRider, "walk_zone", "walker", "walker", null, false, List.of(), false, null));
 
         long hh1 = insert("INSERT INTO dbo.households (street_line_1, city, state_code, postal_code) "
                 + "VALUES (N'4100 West Michigan Avenue Apt 3C', N'Dearborn', N'MI', N'48124')", "households");
@@ -233,9 +245,21 @@ class TransportContractorCompatibilityTest {
                 .contains("\"880 N OAK DR, Dearborn, 48124\",MTWRF")
                 .doesNotContain("ELIG_SPEC")
                 .doesNotContain("HARBOR SHELTER")
+                .doesNotContain("C-2004") // P1-33: walk-zone non-rider excluded when riders_only = 1 (default)!
                 .contains("ASTHMA_INHALER")
                 .contains("'=CMD|CALC");
         assertNoConfidentialLeak(edulogCsv);
+
+        // P1-33: Setting riders_only = 0 opts into exporting non-riders too.
+        jdbc.sql("UPDATE dbo.transport_sync_profiles SET riders_only = 0 WHERE profile_key = N'durham-edulog-v1'").update();
+        try {
+            String allStudentsCsv = new String(
+                    transport.exportVendorFeed(ds, coordinator, "durham-edulog-v1", null).content(),
+                    StandardCharsets.UTF_8);
+            assertThat(allStudentsCsv).contains("C-2004");
+        } finally {
+            jdbc.sql("UPDATE dbo.transport_sync_profiles SET riders_only = 1 WHERE profile_key = N'durham-edulog-v1'").update();
+        }
 
         // 2. First Student / FirstView CSV export.
         VendorExportResult firstview = transport.exportVendorFeed(ds, coordinator, "first-student-firstview-v1", null);
@@ -333,6 +357,27 @@ class TransportContractorCompatibilityTest {
         String rawPrivateKey = "-----BEGIN OPENSSH PRIVATE KEY-----\nMOCKKEYDATA\n-----END OPENSSH PRIVATE KEY-----";
         String rawWebhookSecret = "whsec_durham_9a8b7c6d5e4f";
 
+        // P0-30: sftpEnabled = true MUST reject missing or non-SHA256 hostKeyFingerprint!
+        assertThatThrownBy(() -> sftpService.saveContractorSftpConfig(
+                ds, coordinator, durham.profileId(),
+                new SaveContractorSftpRequest(
+                        "durham", true, "0 0 2 * * *", true,
+                        "sftp.durham.example.test", 22, "oakridge_sftp",
+                        rawPassword, rawPrivateKey, "/outbound/sis", "/inbound/routes",
+                        "", rawWebhookSecret)))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("SHA256:");
+
+        assertThatThrownBy(() -> sftpService.saveContractorSftpConfig(
+                ds, coordinator, durham.profileId(),
+                new SaveContractorSftpRequest(
+                        "durham", true, "0 0 2 * * *", true,
+                        "sftp.durham.example.test", 22, "oakridge_sftp",
+                        rawPassword, rawPrivateKey, "/outbound/sis", "/inbound/routes",
+                        "MD5:deadbeef", rawWebhookSecret)))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("SHA256:");
+
         ContractorSftpConfigView saved = sftpService.saveContractorSftpConfig(
                 ds, coordinator, durham.profileId(),
                 new SaveContractorSftpRequest(
@@ -418,6 +463,61 @@ class TransportContractorCompatibilityTest {
         // Scheduled nightly runner processes enabled profiles automatically.
         int nightlyCount = sftpService.runScheduledNightlySyncs(ds);
         assertThat(nightlyCount).isGreaterThanOrEqualTo(1);
+
+        // P0-30: HostKeyPinnedSftpClient SSRF egress guard & constant-time SHA256 host-key pinning!
+        HostKeyPinnedSftpClient prodClient = new HostKeyPinnedSftpClient(
+                new HostKeyVerifiedTransport() {
+                    @Override
+                    public String probeHostKeyFingerprint(InetAddress addr, int port, SftpCredentials c) {
+                        return "SHA256:pinnedGoodKey1234567890";
+                    }
+
+                    @Override
+                    public void upload(InetAddress addr, int port, SftpCredentials c, String path, byte[] b) {
+                        // no-op verified transport
+                    }
+
+                    @Override
+                    public Optional<byte[]> downloadLatest(InetAddress addr, int port, SftpCredentials c, String path) {
+                        return Optional.empty();
+                    }
+                },
+                false,
+                host -> {
+                    if ("public.contractor.test".equals(host)) {
+                        return new InetAddress[] { InetAddress.ofLiteral("93.184.216.34") };
+                    }
+                    if ("rebind.internal.test".equals(host)) {
+                        return new InetAddress[] { InetAddress.ofLiteral("169.254.169.254") };
+                    }
+                    return new InetAddress[] { InetAddress.ofLiteral("127.0.0.1") };
+                });
+
+        for (String blockedHost : List.of(
+                "127.0.0.1", "localhost", "169.254.169.254", "10.0.0.5", "172.16.0.1",
+                "192.168.1.10", "[::1]", "[fe80::1]", "[fc00::1]", "rebind.internal.test")) {
+            SftpCredentials blockedCreds = new SftpCredentials(
+                    blockedHost, 22, "u", "p", null, "/out", "/in", "SHA256:pinnedGoodKey1234567890");
+            assertThat(prodClient.testConnection(blockedCreds).ok())
+                    .as("SSRF guard must block %s", blockedHost).isFalse();
+            assertThatThrownBy(() -> prodClient.uploadFile(blockedCreds, "/out/a.csv", new byte[] {1}))
+                    .as("uploadFile must reject SSRF target %s", blockedHost)
+                    .isInstanceOf(SecurityException.class);
+        }
+
+        // Mismatched host-key fingerprint fails closed with SecurityException!
+        SftpCredentials wrongKeyCreds = new SftpCredentials(
+                "public.contractor.test", 22, "u", "p", null, "/out", "/in", "SHA256:wrongKey9999999999");
+        assertThat(prodClient.testConnection(wrongKeyCreds).ok()).isFalse();
+        assertThatThrownBy(() -> prodClient.uploadFile(wrongKeyCreds, "/out/a.csv", new byte[] {1}))
+                .isInstanceOf(SecurityException.class)
+                .hasMessageContaining("host key fingerprint");
+
+        // Verified public IP + matching pinned SHA256 fingerprint succeeds!
+        SftpCredentials goodCreds = new SftpCredentials(
+                "public.contractor.test", 22, "u", "p", null, "/out", "/in", "SHA256:pinnedGoodKey1234567890");
+        assertThat(prodClient.testConnection(goodCreds).ok()).isTrue();
+        prodClient.uploadFile(goodCreds, "/out/a.csv", new byte[] {1, 2, 3});
     }
 
     @Test
@@ -447,6 +547,32 @@ class TransportContractorCompatibilityTest {
         assertThat(sftpService.verifyWebhookSignature(ds, "zonar-tracker-v1", payload, "sha256=" + "0".repeat(64))).isFalse();
         assertThat(sftpService.verifyWebhookSignature(ds, "zonar-tracker-v1", "tampered".getBytes(StandardCharsets.UTF_8), hexSig)).isFalse();
         assertThat(sftpService.verifyWebhookSignature(ds, "unknown-profile", payload, hexSig)).isFalse();
+
+        // P1-33: Timestamped HMAC-SHA256 verification (±300s replay window)!
+        String freshTs = Long.toString(Instant.now().getEpochSecond());
+        byte[] freshSignedInput = (freshTs + "." + new String(payload, StandardCharsets.UTF_8)).getBytes(StandardCharsets.UTF_8);
+        String freshTsSig = "sha256=" + HexFormat.of().formatHex(hmacSha256(webhookSecret, freshSignedInput));
+        assertThat(sftpService.verifyWebhookSignature(ds, "zonar-tracker-v1", freshTs, payload, freshTsSig)).isTrue();
+
+        String staleTs = Long.toString(Instant.now().minusSeconds(600).getEpochSecond());
+        byte[] staleSignedInput = (staleTs + "." + new String(payload, StandardCharsets.UTF_8)).getBytes(StandardCharsets.UTF_8);
+        String staleTsSig = "sha256=" + HexFormat.of().formatHex(hmacSha256(webhookSecret, staleSignedInput));
+        assertThat(sftpService.verifyWebhookSignature(ds, "zonar-tracker-v1", staleTs, payload, staleTsSig)).isFalse();
+
+        // P1-33: Blank externalEventId is rejected and inactive students are not matched!
+        assertThatThrownBy(() -> sftpService.ingestRidershipScan(ds, "zonar-tracker-v1",
+                new IngestRidershipScanRequest("C-2001", null, "boarded", "am", "407", "DUR-07", "Stop", "zonar", "   ", Instant.now())))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("externalEventId");
+
+        long withdrawnStudent = insert(
+                "INSERT INTO dbo.students (school_id, sis_id, uic, state_student_id, first_name, last_name, birth_date, grade_level, status) "
+                        + "VALUES (" + schoolA + ", N'C-INACT', N'8850200099', N'8850200099', N'Inactive', N'Pupil', '2017-01-01', N'03', N'withdrawn')",
+                "students");
+        assertThat(withdrawnStudent).isPositive();
+        assertThat(sftpService.ingestRidershipScan(ds, "zonar-tracker-v1",
+                new IngestRidershipScanRequest("C-INACT", null, "boarded", "am", "407", "DUR-07", "Stop", "zonar", "zpass-evt-inact", Instant.now())))
+                .isEmpty();
 
         // Ingest morning boarding scan + verify idempotent dedupe on (source_vendor, external_event_id).
         Instant now = Instant.now();

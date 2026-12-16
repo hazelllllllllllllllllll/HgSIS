@@ -225,7 +225,38 @@ class CafeteriaControllerTest {
         assertThat(settingsPage.body()).contains("Fund 25");
         assertNoTitlePiiAndNoBannedWords(settingsPage.body(), "Maya", "Patel");
 
-        // 8. FERPA access log captures cafeteria eligibility actions.
+        // 8. Verification Workbench UI & real follow-up / 10-day adverse notice / resolve routes (P0-28).
+        jdbc.sql("UPDATE dbo.cafeteria_applications SET reviewed_at = '2026-09-20 14:00:00' WHERE id = ?")
+                .param(appId).update();
+        assertThat(post(director, "/cafeteria/eligibility/verification/draw",
+                "samplingMethod=standard_3pct_error_prone&seed=20261001").statusCode()).isEqualTo(302);
+
+        HttpResponse<String> verPage = get(director, "/cafeteria/eligibility/verification");
+        assertThat(verPage.statusCode()).isEqualTo(200);
+        assertThat(verPage.body())
+                .contains("/cafeteria/verification/")
+                .contains("/follow-up")
+                .contains("/adverse-notice")
+                .contains("/resolve")
+                .doesNotContain("style=")
+                .doesNotContain("onclick=")
+                .doesNotContain("#007278")
+                .doesNotContainPattern("(?s)<td[^>]*>(?:(?!</td).)*<(input|select|textarea)[\\s>]");
+        assertNoTitlePiiAndNoBannedWords(verPage.body(), "Maya", "Patel");
+
+        long caseId = jdbc.sql("SELECT MAX(id) FROM dbo.cafeteria_verification_cases").query(Long.class).single();
+        assertThat(post(director, "/cafeteria/verification/" + caseId + "/follow-up",
+                "notes=" + enc("Second contact logged")).statusCode()).isEqualTo(302);
+        assertThat(post(director, "/cafeteria/verification/" + caseId + "/adverse-notice",
+                "noticeSentOn=2026-10-01&effectiveOn=2026-10-12&notes=" + enc("10-day adverse notice")).statusCode()).isEqualTo(302);
+        assertThat(post(director, "/cafeteria/verification/" + caseId + "/resolve",
+                "finalResult=no_change&notes=" + enc("Verified no change")).statusCode()).isEqualTo(302);
+
+        String resolvedStage = jdbc.sql("SELECT stage FROM dbo.cafeteria_verification_cases WHERE id = ?")
+                .param(caseId).query(String.class).single();
+        assertThat(resolvedStage).isEqualTo("completed");
+
+        // 9. FERPA access log captures cafeteria eligibility actions.
         Awaitility.await().atMost(Duration.ofSeconds(5)).untilAsserted(() -> {
             int logged = jdbc.sql("SELECT COUNT(*) FROM dbo.access_log_entries WHERE action LIKE N'%cafeteria%' OR action LIKE N'%portal_meal%'")
                     .query(Integer.class).single();

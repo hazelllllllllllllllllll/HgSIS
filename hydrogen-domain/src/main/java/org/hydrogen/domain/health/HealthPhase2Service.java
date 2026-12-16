@@ -51,6 +51,9 @@ public class HealthPhase2Service {
     private static final String PERM_MANAGE_ORDERS = "health.manage_med_orders";
     private static final String PERM_RN_COSIGN = "health.rn_cosign";
     private static final String PERM_ATTENDANCE_MARKS = "attendance.record_marks";
+    private static final String PERM_EMERGENCY_STOCK = "health.emergency_stock_manage";
+    private static final String PERM_TRAINED_STAFF = "health.trained_staff_manage";
+    private static final String PERM_HEALTH_DESK = "health.desk";
 
     /** Neutral note written to attendance: never a diagnosis or complaint. */
     public static final String ATTENDANCE_NOTE = "School clinic dismissal";
@@ -61,6 +64,14 @@ public class HealthPhase2Service {
     private static final Set<String> SCHEDULE_TYPES = Set.of("scheduled", "prn", "emergency_rescue");
     private static final Set<String> MAR_OUTCOMES = Set.of("given", "refused", "absent", "held");
     private static final Set<String> AMEND_OUTCOMES = Set.of("given", "refused", "absent", "held", "error_voided");
+    private static final Set<String> EMERGENCY_AGENT_KINDS =
+            Set.of("epinephrine_adult", "epinephrine_pediatric", "opioid_antagonist_naloxone");
+    private static final Set<String> EMERGENCY_STOCK_STATUSES = Set.of("active", "used", "expired", "retired");
+    private static final Set<String> TRAINING_KINDS = Set.of(
+            "epinephrine_auto_injector", "opioid_antagonist_naloxone", "cpr_aed", "seizure_first_aid", "diabetes_care");
+    private static final Set<String> TRAINING_STATUSES = Set.of("active", "expired", "revoked");
+    private static final int MIN_STOCK_EPI_DOSES = 2;
+    private static final int MIN_STOCK_EPI_TRAINED_STAFF = 2;
 
     private static final BigDecimal MAX_DECIMAL_9_2 = new BigDecimal("9999999.99");
 
@@ -456,6 +467,25 @@ public class HealthPhase2Service {
         if ("prn".equals(schedule) && prn == null) {
             throw new IllegalArgumentException("PRN orders require an indication.");
         }
+        String prescriber = trimToNull(req.prescriberName(), 200);
+        // MCL 380.1178: written parent permission is always required; prescriber instructions are required
+        // unless explicitly marked as an OTC medication covered by district standing order.
+        if (req.parentConsentOn() == null) {
+            throw new IllegalArgumentException("Written parent consent date is required for medication orders (MCL 380.1178).");
+        }
+        if (!req.otcStandingOrder() && prescriber == null) {
+            throw new IllegalArgumentException("Prescriber name is required for medication orders unless marked OTC with district standing order (MCL 380.1178).");
+        }
+        // MCL 380.1179: self-carry requires prescriber instructions, written parent consent, and physician ECP.
+        if (req.selfCarryAuthorized()) {
+            if (prescriber == null) {
+                throw new IllegalArgumentException("Self-carry medication authorization requires prescriber instructions (MCL 380.1179).");
+            }
+            boolean hasEcp = req.physicianEcpOnFile() || hasActiveEmergencyActionPlan(ds, req.studentId());
+            if (!hasEcp) {
+                throw new IllegalArgumentException("Self-carry medication authorization requires a physician Emergency Care Plan on file (MCL 380.1179).");
+            }
+        }
         String timesJson = toTimesJson(req.scheduleTimes());
         LocalDate starts = req.startsOn() == null ? LocalDate.now() : req.startsOn();
         if (req.expiresOn() != null && req.expiresOn().isBefore(starts)) {
@@ -496,7 +526,7 @@ public class HealthPhase2Service {
                 ps.setBoolean(i++, req.selfCarryAuthorized());
                 ps.setBoolean(i++, req.emergencyOverrideAllowed());
                 ps.setString(i++, status);
-                setNullableString(ps, i++, trimToNull(req.prescriberName(), 200));
+                setNullableString(ps, i++, prescriber);
                 setNullableDate(ps, i++, req.parentConsentOn());
                 ps.setDate(i++, Date.valueOf(starts));
                 setNullableDate(ps, i++, req.expiresOn());
@@ -634,10 +664,18 @@ public class HealthPhase2Service {
         String outcome = requireIn(req.outcome(), MAR_OUTCOMES, "Outcome");
         boolean given = "given".equals(outcome);
         Settings settings = loadSettings(ds);
+        boolean isRn = holds(ds, userId, PERM_RN_COSIGN, null);
 
         Long witness = null;
-        if (given && (req.witnessUserId() != null || (order.controlled() && settings.witnessRequired()))) {
-            witness = requireValidWitness(ds, userId, req.witnessUserId());
+        if (given) {
+            if (order.controlled() && settings.witnessRequired()) {
+                witness = requireValidWitness(ds, userId, req.witnessUserId(), true);
+            } else if (!isRn && !req.emergencyOverride()) {
+                // MCL 380.1178(1): non-RN administration of a non-emergency medication requires a second adult witness.
+                witness = requireValidAdultWitness(ds, userId, req.witnessUserId());
+            } else if (req.witnessUserId() != null) {
+                witness = requireValidWitness(ds, userId, req.witnessUserId(), order.controlled());
+            }
         }
 
         BigDecimal dose = req.doseQuantity() == null ? null : req.doseQuantity().setScale(2, RoundingMode.HALF_UP);
@@ -773,6 +811,347 @@ public class HealthPhase2Service {
     }
 
     // =====================================================================================================
+    // MCL 380.1179a Stock Epinephrine & MCL 15.671 Opioid Antagonist (Naloxone)
+    // =====================================================================================================
+
+    /** Records an emergency stock epinephrine or naloxone inventory lot for a school (MCL 380.1179a / MCL 15.671). */
+    public long recordStockInventory(DataSource ds, long userId, RecordStockInventoryRequest req) {
+        Objects.requireNonNull(req, "req");
+        if (req.schoolId() <= 0) {
+            throw new IllegalArgumentException("School ID is required.");
+        }
+        requireSchoolPermission(ds, userId, PERM_EMERGENCY_STOCK, req.schoolId());
+        String agentKind = requireIn(req.agentKind(), EMERGENCY_AGENT_KINDS, "Agent kind");
+        String lotNumber = requireTrim(req.lotNumber(), "Lot number", 64);
+        if (req.expiresOn() == null) {
+            throw new IllegalArgumentException("Expiration date is required.");
+        }
+        String locationLabel = requireTrim(req.locationLabel(), "Location label", 160);
+        if (req.quantityOnHand() < 0) {
+            throw new IllegalArgumentException("Quantity on hand cannot be negative.");
+        }
+        String status = req.status() == null || req.status().isBlank()
+                ? "active"
+                : requireIn(req.status(), EMERGENCY_STOCK_STATUSES, "Stock status");
+
+        return runWrite(ds, userId, "Failed to record emergency stock inventory", conn -> {
+            try (PreparedStatement ps = conn.prepareStatement("""
+                    INSERT INTO dbo.health_emergency_stock_inventory (
+                        school_id, agent_kind, lot_number, expires_on, location_label,
+                        quantity_on_hand, status, recorded_by_user_id
+                    )
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?);
+                    SELECT CAST(SCOPE_IDENTITY() AS BIGINT);
+                    """)) {
+                ps.setLong(1, req.schoolId());
+                ps.setString(2, agentKind);
+                ps.setString(3, lotNumber);
+                ps.setDate(4, Date.valueOf(req.expiresOn()));
+                ps.setString(5, locationLabel);
+                ps.setInt(6, req.quantityOnHand());
+                ps.setString(7, status);
+                ps.setLong(8, userId);
+                return readInsertedId(ps);
+            }
+        });
+    }
+
+    /** Records an active staff emergency health training certification for a school (MCL 380.1179a / MCL 15.671). */
+    public long recordTrainedStaff(DataSource ds, long userId, RecordTrainedStaffRequest req) {
+        Objects.requireNonNull(req, "req");
+        if (req.schoolId() <= 0) {
+            throw new IllegalArgumentException("School ID is required.");
+        }
+        requireSchoolPermission(ds, userId, PERM_TRAINED_STAFF, req.schoolId());
+        if (req.staffUserId() <= 0 || !isActiveUser(ds, req.staffUserId())) {
+            throw new IllegalArgumentException("Trained staff member must be an active user.");
+        }
+        String trainingKind = requireIn(req.trainingKind(), TRAINING_KINDS, "Training kind");
+        if (req.certifiedOn() == null || req.expiresOn() == null) {
+            throw new IllegalArgumentException("Certification and expiration dates are required.");
+        }
+        if (req.expiresOn().isBefore(req.certifiedOn())) {
+            throw new IllegalArgumentException("Training expiration date cannot be before certification date.");
+        }
+        String instructor = trimToNull(req.instructorOrOrg(), 160);
+        String status = req.status() == null || req.status().isBlank()
+                ? "active"
+                : requireIn(req.status(), TRAINING_STATUSES, "Training status");
+
+        return runWrite(ds, userId, "Failed to record emergency trained staff certification", conn -> {
+            try (PreparedStatement ps = conn.prepareStatement("""
+                    INSERT INTO dbo.health_trained_staff (
+                        school_id, user_id, training_kind, certified_on, expires_on, instructor_or_org, status
+                    )
+                    VALUES (?, ?, ?, ?, ?, ?, ?);
+                    SELECT CAST(SCOPE_IDENTITY() AS BIGINT);
+                    """)) {
+                ps.setLong(1, req.schoolId());
+                ps.setLong(2, req.staffUserId());
+                ps.setString(3, trainingKind);
+                ps.setDate(4, Date.valueOf(req.certifiedOn()));
+                ps.setDate(5, Date.valueOf(req.expiresOn()));
+                setNullableString(ps, 6, instructor);
+                ps.setString(7, status);
+                return readInsertedId(ps);
+            }
+        });
+    }
+
+    /**
+     * Appends an emergency stock epinephrine or naloxone administration record. {@code req.studentId()} may be
+     * {@code null} when administered to an unknown student or campus visitor per MCL 380.1179a.
+     */
+    public long recordEmergencyStockAdministration(
+            DataSource ds, long userId, RecordEmergencyStockAdminRequest req) {
+        Objects.requireNonNull(req, "req");
+        if (req.schoolId() <= 0) {
+            throw new IllegalArgumentException("School ID is required.");
+        }
+        if (!access.isModuleEnabled(ds)
+                || !(holds(ds, userId, PERM_EMERGENCY_STOCK, req.schoolId())
+                        || holds(ds, userId, PERM_MAR, req.schoolId())
+                        || holds(ds, userId, PERM_CLINIC_LOG, req.schoolId()))) {
+            throw new SecurityException("Not authorized to record emergency stock administrations for school " + req.schoolId());
+        }
+        String agentKind = requireIn(req.agentKind(), EMERGENCY_AGENT_KINDS, "Agent kind");
+        int doseCount = req.doseCount() <= 0 ? 1 : req.doseCount();
+        if (doseCount > 255) {
+            throw new IllegalArgumentException("Dose count is out of range.");
+        }
+        Long studentId = req.studentId() != null && req.studentId() > 0 ? req.studentId() : null;
+        if (studentId != null) {
+            int exists = JdbcClient.create(ds)
+                    .sql("SELECT COUNT(*) FROM dbo.students WHERE id = ?")
+                    .param(studentId).query(Integer.class).single();
+            if (exists == 0) {
+                throw new IllegalArgumentException("Student not found: " + studentId);
+            }
+        }
+        Long stockInvId = req.stockInventoryId() != null && req.stockInventoryId() > 0 ? req.stockInventoryId() : null;
+        if (stockInvId != null) {
+            Integer found = JdbcClient.create(ds)
+                    .sql("SELECT COUNT(*) FROM dbo.health_emergency_stock_inventory WHERE id = ? AND school_id = ?")
+                    .params(stockInvId, req.schoolId()).query(Integer.class).single();
+            if (found == null || found == 0) {
+                throw new IllegalArgumentException("Emergency stock inventory lot not found for school " + req.schoolId());
+            }
+        }
+        LocalDateTime adminAt = req.administeredAt() != null ? req.administeredAt() : LocalDateTime.now();
+        String outcomeNotes = trimToNull(req.outcomeNotes(), 1000);
+
+        return runWrite(ds, userId, "Failed to record emergency stock administration", conn -> {
+            if (stockInvId != null && req.usedSchoolStock()) {
+                try (PreparedStatement ps = conn.prepareStatement("""
+                        UPDATE dbo.health_emergency_stock_inventory
+                           SET quantity_on_hand = quantity_on_hand - ?,
+                               status = CASE WHEN quantity_on_hand - ? <= 0 THEN N'used' ELSE status END,
+                               updated_at = SYSUTCDATETIME()
+                         WHERE id = ? AND school_id = ? AND status = N'active' AND quantity_on_hand >= ?
+                        """)) {
+                    ps.setInt(1, doseCount);
+                    ps.setInt(2, doseCount);
+                    ps.setLong(3, stockInvId);
+                    ps.setLong(4, req.schoolId());
+                    ps.setInt(5, doseCount);
+                    if (ps.executeUpdate() != 1) {
+                        throw new IllegalArgumentException("Insufficient active emergency stock inventory for this administration.");
+                    }
+                }
+            }
+            try (PreparedStatement ps = conn.prepareStatement("""
+                    INSERT INTO dbo.health_emergency_stock_administrations (
+                        school_id, student_id, stock_inventory_id, agent_kind, administered_at,
+                        administered_by_user_id, known_prior_allergy, used_school_stock, dose_count,
+                        ems_called_at, parent_notified_at, outcome_notes
+                    )
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+                    SELECT CAST(SCOPE_IDENTITY() AS BIGINT);
+                    """)) {
+                ps.setLong(1, req.schoolId());
+                setNullableLong(ps, 2, studentId);
+                setNullableLong(ps, 3, stockInvId);
+                ps.setString(4, agentKind);
+                ps.setTimestamp(5, Timestamp.valueOf(adminAt));
+                ps.setLong(6, userId);
+                ps.setBoolean(7, req.knownPriorAllergy());
+                ps.setBoolean(8, req.usedSchoolStock());
+                ps.setInt(9, doseCount);
+                if (req.emsCalledAt() == null) ps.setNull(10, Types.TIMESTAMP);
+                else ps.setTimestamp(10, Timestamp.valueOf(req.emsCalledAt()));
+                if (req.parentNotifiedAt() == null) ps.setNull(11, Types.TIMESTAMP);
+                else ps.setTimestamp(11, Timestamp.valueOf(req.parentNotifiedAt()));
+                setNullableString(ps, 12, outcomeNotes);
+                return readInsertedId(ps);
+            }
+        });
+    }
+
+    /** Records the MDE annual report filing date on an emergency stock administration row (sole mutable field). */
+    public void markEmergencyStockAdminReportedToMde(
+            DataSource ds, long userId, long administrationId, LocalDate reportedOn) {
+        Objects.requireNonNull(reportedOn, "reportedOn");
+        Long schoolId = JdbcClient.create(ds)
+                .sql("SELECT school_id FROM dbo.health_emergency_stock_administrations WHERE id = ?")
+                .param(administrationId).query(Long.class).optional()
+                .orElseThrow(() -> new IllegalArgumentException("Emergency stock administration not found: " + administrationId));
+        requireSchoolPermission(ds, userId, PERM_EMERGENCY_STOCK, schoolId);
+        runWrite(ds, userId, "Failed to update MDE reporting date", conn -> {
+            try (PreparedStatement ps = conn.prepareStatement(
+                    "UPDATE dbo.health_emergency_stock_administrations SET reported_to_mde_on = ? WHERE id = ?")) {
+                ps.setDate(1, Date.valueOf(reportedOn));
+                ps.setLong(2, administrationId);
+                ps.executeUpdate();
+            }
+            return administrationId;
+        });
+    }
+
+    /** Evaluates MCL 380.1179a building readiness (>=2 unexpired stock epinephrine doses and >=2 active trained staff). */
+    public StockEpiReadinessResult checkBuildingStockEpiReadiness(DataSource ds, long userId, long schoolId) {
+        return checkBuildingStockEpiReadiness(ds, userId, schoolId, LocalDate.now());
+    }
+
+    /** Evaluates MCL 380.1179a building readiness as of {@code asOfDate}. */
+    public StockEpiReadinessResult checkBuildingStockEpiReadiness(
+            DataSource ds, long userId, long schoolId, LocalDate asOfDate) {
+        if (schoolId <= 0) {
+            throw new IllegalArgumentException("School ID is required.");
+        }
+        if (!access.isModuleEnabled(ds)
+                || !(holds(ds, userId, PERM_EMERGENCY_STOCK, schoolId)
+                        || holds(ds, userId, PERM_TRAINED_STAFF, schoolId)
+                        || holds(ds, userId, PERM_MAR, schoolId)
+                        || holds(ds, userId, PERM_HEALTH_DESK, schoolId))) {
+            throw new SecurityException("Not authorized to check emergency stock readiness for school " + schoolId);
+        }
+        LocalDate date = asOfDate != null ? asOfDate : LocalDate.now();
+        JdbcClient jdbc = JdbcClient.create(ds);
+
+        Integer epiDoses = jdbc.sql("""
+                        SELECT COALESCE(SUM(quantity_on_hand), 0)
+                        FROM dbo.health_emergency_stock_inventory
+                        WHERE school_id = ?
+                          AND status = N'active'
+                          AND agent_kind IN (N'epinephrine_adult', N'epinephrine_pediatric')
+                          AND expires_on >= ?
+                        """)
+                .params(schoolId, Date.valueOf(date))
+                .query(Integer.class)
+                .single();
+        Integer naloxoneDoses = jdbc.sql("""
+                        SELECT COALESCE(SUM(quantity_on_hand), 0)
+                        FROM dbo.health_emergency_stock_inventory
+                        WHERE school_id = ?
+                          AND status = N'active'
+                          AND agent_kind = N'opioid_antagonist_naloxone'
+                          AND expires_on >= ?
+                        """)
+                .params(schoolId, Date.valueOf(date))
+                .query(Integer.class)
+                .single();
+        Integer epiStaff = jdbc.sql("""
+                        SELECT COUNT(DISTINCT ts.user_id)
+                        FROM dbo.health_trained_staff AS ts
+                        JOIN dbo.users AS u ON u.id = ts.user_id AND u.status = N'active'
+                        WHERE ts.school_id = ?
+                          AND ts.training_kind = N'epinephrine_auto_injector'
+                          AND ts.status = N'active'
+                          AND ts.expires_on >= ?
+                        """)
+                .params(schoolId, Date.valueOf(date))
+                .query(Integer.class)
+                .single();
+        Integer naloxoneStaff = jdbc.sql("""
+                        SELECT COUNT(DISTINCT ts.user_id)
+                        FROM dbo.health_trained_staff AS ts
+                        JOIN dbo.users AS u ON u.id = ts.user_id AND u.status = N'active'
+                        WHERE ts.school_id = ?
+                          AND ts.training_kind = N'opioid_antagonist_naloxone'
+                          AND ts.status = N'active'
+                          AND ts.expires_on >= ?
+                        """)
+                .params(schoolId, Date.valueOf(date))
+                .query(Integer.class)
+                .single();
+
+        int eDoses = epiDoses == null ? 0 : epiDoses;
+        int eStaff = epiStaff == null ? 0 : epiStaff;
+        int nDoses = naloxoneDoses == null ? 0 : naloxoneDoses;
+        int nStaff = naloxoneStaff == null ? 0 : naloxoneStaff;
+        boolean dosesOk = eDoses >= MIN_STOCK_EPI_DOSES;
+        boolean staffOk = eStaff >= MIN_STOCK_EPI_TRAINED_STAFF;
+        return new StockEpiReadinessResult(
+                schoolId, eDoses, eStaff, nDoses, nStaff, dosesOk, staffOk, dosesOk && staffOk);
+    }
+
+    /**
+     * Exports the annual MDE emergency stock epinephrine / opioid antagonist administration report as CSV
+     * (MCL 380.1179a(5)). Rows with {@code student_id IS NULL} are labeled {@code unknown_or_visitor}.
+     */
+    public String exportAnnualMdeStockEpiCsv(
+            DataSource ds, long userId, Long schoolIdFilter, LocalDate fromDate, LocalDate toDate) {
+        if (!access.isModuleEnabled(ds) || !holds(ds, userId, PERM_EMERGENCY_STOCK, schoolIdFilter)) {
+            throw new SecurityException("Not authorized to export MDE emergency stock administration reports");
+        }
+        DeskAccess desk = access.deskAccessFor(ds, userId);
+        List<Object> params = new ArrayList<>();
+        StringBuilder sql = new StringBuilder("""
+                SELECT a.id, sc.name AS school_name, sc.state_school_code, a.administered_at, a.agent_kind,
+                       a.student_id, st.grade_level, a.known_prior_allergy, a.used_school_stock, a.dose_count,
+                       a.ems_called_at, a.parent_notified_at, a.reported_to_mde_on, a.outcome_notes
+                FROM dbo.health_emergency_stock_administrations AS a
+                JOIN dbo.schools AS sc ON sc.id = a.school_id
+                LEFT JOIN dbo.students AS st ON st.id = a.student_id
+                WHERE 1 = 1
+                """);
+        if (!holds(ds, userId, PERM_EMERGENCY_STOCK, null) || !desk.districtWide()) {
+            sql.append(schoolScopeClause("a.school_id", desk, params));
+        }
+        if (schoolIdFilter != null && schoolIdFilter > 0) {
+            sql.append(" AND a.school_id = ?");
+            params.add(schoolIdFilter);
+        }
+        if (fromDate != null) {
+            sql.append(" AND a.administered_at >= ?");
+            params.add(Timestamp.valueOf(fromDate.atStartOfDay()));
+        }
+        if (toDate != null) {
+            sql.append(" AND a.administered_at < ?");
+            params.add(Timestamp.valueOf(toDate.plusDays(1).atStartOfDay()));
+        }
+        sql.append(" ORDER BY a.administered_at ASC, a.id ASC");
+
+        StringBuilder csv = new StringBuilder();
+        csv.append("administration_id,school_name,state_school_code,administered_at,agent_kind,recipient_type,grade_level,known_prior_allergy,used_school_stock,dose_count,ems_called_at,parent_notified_at,reported_to_mde_on,outcome_notes\r\n");
+
+        JdbcClient.create(ds).sql(sql.toString()).params(params).query((rs, n) -> {
+            long stuId = rs.getLong("student_id");
+            boolean hasStudent = !rs.wasNull();
+            String recipientType = hasStudent ? "student" : "unknown_or_visitor";
+            Date mdeDate = rs.getDate("reported_to_mde_on");
+            csv.append(rs.getLong("id")).append(',')
+                    .append(csvCell(rs.getString("school_name"))).append(',')
+                    .append(csvCell(rs.getString("state_school_code"))).append(',')
+                    .append(csvCell(toIso(rs.getTimestamp("administered_at")))).append(',')
+                    .append(csvCell(rs.getString("agent_kind"))).append(',')
+                    .append(csvCell(recipientType)).append(',')
+                    .append(csvCell(hasStudent ? rs.getString("grade_level") : "")).append(',')
+                    .append(rs.getBoolean("known_prior_allergy") ? "true" : "false").append(',')
+                    .append(rs.getBoolean("used_school_stock") ? "true" : "false").append(',')
+                    .append(rs.getInt("dose_count")).append(',')
+                    .append(csvCell(toIso(rs.getTimestamp("ems_called_at")))).append(',')
+                    .append(csvCell(toIso(rs.getTimestamp("parent_notified_at")))).append(',')
+                    .append(csvCell(mdeDate != null ? mdeDate.toLocalDate().toString() : "")).append(',')
+                    .append(csvCell(rs.getString("outcome_notes")))
+                    .append("\r\n");
+            return null;
+        }).list();
+
+        return csv.toString();
+    }
+
+    // =====================================================================================================
     // Access helpers
     // =====================================================================================================
 
@@ -834,7 +1213,7 @@ public class HealthPhase2Service {
         return n != null && n > 0;
     }
 
-    private Long requireValidWitness(DataSource ds, long actorUserId, Long witnessUserId) {
+    private Long requireValidWitness(DataSource ds, long actorUserId, Long witnessUserId, boolean requireMarPermission) {
         if (witnessUserId == null || witnessUserId <= 0) {
             throw new IllegalArgumentException(
                     "A second MAR-authorized staff witness is required to administer a controlled medication.");
@@ -842,10 +1221,71 @@ public class HealthPhase2Service {
         if (witnessUserId == actorUserId) {
             throw new IllegalArgumentException("The witness must be a different staff member than the administering user.");
         }
-        if (!access.isModuleEnabled(ds) || !holds(ds, witnessUserId, PERM_MAR, null)) {
-            throw new IllegalArgumentException("The witness must be an active staff member with MAR authorization.");
+        if (requireMarPermission) {
+            if (!access.isModuleEnabled(ds) || !holds(ds, witnessUserId, PERM_MAR, null)) {
+                throw new IllegalArgumentException("The witness must be an active staff member with MAR authorization.");
+            }
+        } else if (!isActiveUser(ds, witnessUserId)) {
+            throw new IllegalArgumentException("The witness must be an active adult staff member.");
         }
         return witnessUserId;
+    }
+
+    private Long requireValidAdultWitness(DataSource ds, long actorUserId, Long witnessUserId) {
+        if (witnessUserId == null || witnessUserId <= 0) {
+            throw new IllegalArgumentException(
+                    "A second adult staff witness is required when a non-RN administers a non-emergency medication (MCL 380.1178(1)).");
+        }
+        if (witnessUserId == actorUserId) {
+            throw new IllegalArgumentException("The witness must be a different staff member than the administering user.");
+        }
+        if (!isActiveUser(ds, witnessUserId)) {
+            throw new IllegalArgumentException("The witness must be an active adult staff member.");
+        }
+        return witnessUserId;
+    }
+
+    private void requireSchoolPermission(DataSource ds, long userId, String permissionKey, long schoolId) {
+        if (!access.isModuleEnabled(ds) || !holds(ds, userId, permissionKey, schoolId)) {
+            throw new SecurityException("Not authorized: " + permissionKey + " is required for school " + schoolId);
+        }
+    }
+
+    private static boolean isActiveUser(DataSource ds, long userId) {
+        Integer n = JdbcClient.create(ds)
+                .sql("SELECT COUNT(*) FROM dbo.users WHERE id = ? AND status = N'active'")
+                .param(userId)
+                .query(Integer.class)
+                .single();
+        return n != null && n > 0;
+    }
+
+    private static boolean hasActiveEmergencyActionPlan(DataSource ds, long studentId) {
+        Integer n = JdbcClient.create(ds)
+                .sql("SELECT COUNT(*) FROM dbo.health_alerts WHERE student_id = ? AND active = 1")
+                .param(studentId)
+                .query(Integer.class)
+                .single();
+        return n != null && n > 0;
+    }
+
+    private static String toIso(Timestamp ts) {
+        return ts == null ? "" : ts.toLocalDateTime().toString();
+    }
+
+    private static String csvCell(String raw) {
+        if (raw == null || raw.isEmpty()) {
+            return "";
+        }
+        String s = raw.replace("\r", " ").replace("\n", " ");
+        char first = s.charAt(0);
+        if (first == '=' || first == '+' || first == '-' || first == '@') {
+            s = "'" + s;
+        }
+        if (s.indexOf(',') >= 0 || s.indexOf('"') >= 0) {
+            return "\"" + s.replace("\"", "\"\"") + "\"";
+        }
+        return s;
     }
 
     // =====================================================================================================

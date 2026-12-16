@@ -66,19 +66,23 @@ public final class HealthTodoProvider {
     public static final String PERM_K_SCREENING_MISSING = "todos.health_k_screening_missing";
     public static final String PERM_MED_DUE_OVERDUE = "todos.health_med_due_overdue";
     public static final String PERM_MED_EXPIRING = "todos.health_med_expiring";
+    public static final String PERM_EMERGENCY_STOCK_MANAGE = "health.emergency_stock_manage";
+    public static final String PERM_TRAINED_STAFF_MANAGE = "health.trained_staff_manage";
 
     public static final String RULE_MCIR_THRESHOLD_RISK = "health_mcir_threshold_risk";
     public static final String RULE_PROVISIONAL_EXPIRING = "health_provisional_expiring";
     public static final String RULE_K_SCREENING_MISSING = "health_k_screening_missing";
     public static final String RULE_MED_DUE_OVERDUE = "health_med_due_overdue";
     public static final String RULE_MED_EXPIRING = "health_med_expiring";
+    public static final String RULE_STOCK_EPI_READINESS = "health_stock_epi_readiness";
 
     private static final Set<String> RULE_IDS = Set.of(
             RULE_MCIR_THRESHOLD_RISK,
             RULE_PROVISIONAL_EXPIRING,
             RULE_K_SCREENING_MISSING,
             RULE_MED_DUE_OVERDUE,
-            RULE_MED_EXPIRING);
+            RULE_MED_EXPIRING,
+            RULE_STOCK_EPI_READINESS);
 
     private static final int PROVISIONAL_LOOKAHEAD_DAYS = 14;
     private static final int INVENTORY_EXPIRY_LOOKAHEAD_DAYS = 30;
@@ -144,6 +148,7 @@ public final class HealthTodoProvider {
         out.addAll(evalKindergartenScreeningMissing(ds, reach, schoolYear, today, names));
         out.addAll(evalScheduledMedDueOverdue(ds, reach, schoolYear, today, names));
         out.addAll(evalMedicationExpiringOrLowStock(ds, reach, schoolYear, today, names));
+        out.addAll(evalStockEpinephrineReadiness(ds, reach, schoolYear, today, names));
         return out;
     }
 
@@ -168,6 +173,7 @@ public final class HealthTodoProvider {
             case RULE_K_SCREENING_MISSING -> evalKindergartenScreeningMissing(ds, reach, schoolYear, today, names);
             case RULE_MED_DUE_OVERDUE -> evalScheduledMedDueOverdue(ds, reach, schoolYear, today, names);
             case RULE_MED_EXPIRING -> evalMedicationExpiringOrLowStock(ds, reach, schoolYear, today, names);
+            case RULE_STOCK_EPI_READINESS -> evalStockEpinephrineReadiness(ds, reach, schoolYear, today, names);
             default -> List.of();
         };
     }
@@ -210,7 +216,7 @@ public final class HealthTodoProvider {
         String studentFilter = HomeSql.named(reach.studentFilter(), params);
 
         String sql = """
-                SELECT s.id AS student_id, en.school_id, COALESCE(en.grade_level, s.grade_level) AS grade_level,
+                SELECT s.id AS student_id, en.school_id, s.birth_date, COALESCE(en.grade_level, s.grade_level) AS grade_level,
                        (SELECT MIN(e0.start_date) FROM dbo.enrollments e0 WHERE e0.student_id = s.id) AS earliest_entry,
                        CASE WHEN EXISTS (
                            SELECT 1 FROM dbo.enrollments e2
@@ -239,6 +245,7 @@ public final class HealthTodoProvider {
         record Row(
                 long studentId,
                 long schoolId,
+                LocalDate birthDate,
                 String grade,
                 LocalDate earliestEntry,
                 boolean hadPriorDk,
@@ -251,11 +258,13 @@ public final class HealthTodoProvider {
 
         List<Row> rows = HomeSql.bind(jdbc, sql, params)
                 .query((rs, n) -> {
+                    Date dob = rs.getDate("birth_date");
                     Date ear = rs.getDate("earliest_entry");
                     Date pd = rs.getDate("provisional_next_due_on");
                     return new Row(
                             rs.getLong("student_id"),
                             rs.getLong("school_id"),
+                            dob == null ? null : dob.toLocalDate(),
                             rs.getString("grade_level"),
                             ear == null ? null : ear.toLocalDate(),
                             rs.getInt("had_prior_dk") == 1,
@@ -287,7 +296,8 @@ public final class HealthTodoProvider {
                     r.grade(), cohort, today, authStatus, r.provDue(),
                     loadDoses(jdbc, r.studentId()),
                     loadWaivers(jdbc, r.studentId(), schoolYear),
-                    loadScreenings(jdbc, r.studentId(), schoolYear)));
+                    loadScreenings(jdbc, r.studentId(), schoolYear),
+                    r.birthDate()));
             statusesBySchool.computeIfAbsent(r.schoolId(), k -> new ArrayList<>()).add(eval.effectiveStatus());
         }
 
@@ -466,7 +476,7 @@ public final class HealthTodoProvider {
                 TodoSeverity.CRITICAL,
                 scope, schoolYear, today, schoolNames, bySchool, true,
                 schoolId -> reach.hasPermissionAt("health.mar", schoolId)
-                        ? "/health/mar" + (schoolId != null ? "?schoolId=" + schoolId : "")
+                        ? "/health/medications" + (schoolId != null ? "?schoolId=" + schoolId : "")
                         : null);
     }
 
@@ -510,8 +520,90 @@ public final class HealthTodoProvider {
                 scope, schoolYear, today, schoolNames, bySchool, false,
                 hasUrgent -> hasUrgent ? TodoSeverity.CRITICAL : TodoSeverity.WARNING,
                 schoolId -> reach.hasPermissionAt("health.mar", schoolId)
-                        ? "/health/mar" + (schoolId != null ? "?schoolId=" + schoolId : "")
+                        ? "/health/medications" + (schoolId != null ? "?schoolId=" + schoolId : "")
                         : null);
+    }
+
+    // ---- Rule 6: MCL 380.1179a building stock epinephrine readiness (<2 doses or <2 trained staff) ------
+
+    private List<TodoItem> evalStockEpinephrineReadiness(
+            DataSource ds, HomeReach reach, long schoolYear, LocalDate today, Map<Long, String> schoolNames) {
+        PermissionScope stockScope = reach.officeScope(PERM_EMERGENCY_STOCK_MANAGE);
+        PermissionScope staffScope = reach.officeScope(PERM_TRAINED_STAFF_MANAGE);
+        PermissionScope scope = mergeScopes(stockScope, staffScope);
+        if (scope.isEmpty()) {
+            return List.of();
+        }
+        JdbcClient jdbc = JdbcClient.create(ds);
+        Map<String, Object> params = scopeParams(reach, scope, schoolYear, today);
+
+        String sql = """
+                SELECT sc.id AS grp,
+                       ISNULL((
+                           SELECT SUM(inv.quantity_on_hand)
+                           FROM dbo.health_emergency_stock_inventory AS inv
+                           WHERE inv.school_id = sc.id
+                             AND inv.status = N'active'
+                             AND inv.agent_kind IN (N'epinephrine_adult', N'epinephrine_pediatric')
+                             AND inv.expires_on >= :today
+                       ), 0) AS epi_doses,
+                       (
+                           SELECT COUNT(DISTINCT ts.user_id)
+                           FROM dbo.health_trained_staff AS ts
+                           JOIN dbo.users AS u ON u.id = ts.user_id AND u.status = N'active'
+                           WHERE ts.school_id = sc.id
+                             AND ts.training_kind = N'epinephrine_auto_injector'
+                             AND ts.status = N'active'
+                             AND ts.expires_on >= :today
+                       ) AS epi_staff
+                FROM dbo.schools AS sc
+                WHERE (:permAll = 1 OR sc.id IN (:permSchools))
+                  AND EXISTS (
+                      SELECT 1
+                      FROM dbo.enrollments AS en
+                      JOIN dbo.students AS st ON st.id = en.student_id
+                      WHERE en.school_id = sc.id
+                        AND en.end_date IS NULL
+                        AND st.status = N'active'
+                  )""";
+
+        Map<Long, Long> gapsBySchool = new LinkedHashMap<>();
+        HomeSql.bind(jdbc, sql, params).query((rs, n) -> {
+            long schoolId = rs.getLong("grp");
+            int epiDoses = rs.getInt("epi_doses");
+            int epiStaff = rs.getInt("epi_staff");
+            long gaps = (epiDoses < 2 ? 1L : 0L) + (epiStaff < 2 ? 1L : 0L);
+            if (gaps > 0) {
+                gapsBySchool.put(schoolId, gaps);
+            }
+            return null;
+        }).list();
+
+        return groupCounts(
+                RULE_STOCK_EPI_READINESS,
+                "Stock epinephrine readiness gap",
+                "Building has fewer than 2 unexpired stock epinephrine auto-injectors or fewer than 2 active trained staff (MCL 380.1179a).",
+                TodoSeverity.CRITICAL,
+                scope, schoolYear, today, schoolNames, gapsBySchool, false,
+                schoolId -> (reach.hasPermissionAt("health.mar", schoolId)
+                                || reach.hasPermissionAt(PERM_EMERGENCY_STOCK_MANAGE, schoolId))
+                        ? "/health/medications" + (schoolId != null ? "?schoolId=" + schoolId : "")
+                        : null);
+    }
+
+    private static PermissionScope mergeScopes(PermissionScope a, PermissionScope b) {
+        if (a.districtWide() || b.districtWide()) {
+            return new PermissionScope(true, Set.of());
+        }
+        if (a.isEmpty()) {
+            return b;
+        }
+        if (b.isEmpty()) {
+            return a;
+        }
+        java.util.LinkedHashSet<Long> merged = new java.util.LinkedHashSet<>(a.schoolIds());
+        merged.addAll(b.schoolIds());
+        return new PermissionScope(false, merged);
     }
 
     // ---- Shared helpers ---------------------------------------------------------------------------------

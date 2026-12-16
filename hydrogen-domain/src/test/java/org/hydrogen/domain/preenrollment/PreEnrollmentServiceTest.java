@@ -225,6 +225,77 @@ class PreEnrollmentServiceTest {
         assertThat(teacherRows.rows()).isEmpty();
     }
 
+    @Test
+    void nonEnglishHlsAutoSeedsElScreeningWith30dAnd14dClocksAndImmediateEnrollmentBypassesDocBlocks() {
+        // 1. Start-of-year non-English 2-question HLS auto-seeds EL profile with 30-day screening & parent notice deadlines.
+        LocalDate startOfYearEntry = LocalDate.of(2026, 9, 1);
+        long elPacket = service.createPacket(
+                ds,
+                registrarA,
+                new CreatePacketRequest(
+                        schoolA, "Layla", null, "Mansour", null,
+                        LocalDate.of(2013, 3, 18), "F", "08", null, null, null,
+                        null, null, null, null, null, startOfYearEntry, "E1", true, null),
+                new PreEnrollmentService.ComplianceIntakeOptions("Arabic", "Arabic", false, false));
+
+        service.updateChecklistItem(ds, registrarA, elPacket, "residency_proof", "verified", null);
+        service.updateChecklistItem(ds, registrarA, elPacket, "birth_certificate", "verified", null);
+        service.updateChecklistItem(ds, registrarA, elPacket, "immunization_mcir", "verified", null);
+
+        PromotionResult elPromoted = service.approveAndEnroll(ds, registrarA, elPacket, true, "HLS intake");
+        var elRow = jdbc.sql("""
+                        SELECT home_language_code, primary_language_code, el_status, screening_due_on, parent_notice_due_on
+                        FROM dbo.student_el_profiles
+                        WHERE student_id = ?
+                        """)
+                .param(elPromoted.studentId())
+                .query((rs, n) -> List.of(
+                        rs.getString("home_language_code"),
+                        rs.getString("primary_language_code"),
+                        rs.getString("el_status"),
+                        rs.getDate("screening_due_on").toLocalDate().toString(),
+                        rs.getDate("parent_notice_due_on").toLocalDate().toString()))
+                .single();
+        assertThat(elRow).containsExactly("ar", "ar", "initial_screening", "2026-10-01", "2026-10-01");
+
+        // 2. McKinney-Vento immediate-enrollment pathway (missing DOB, residency, birth cert, MCIR) + unaccompanied youth!
+        LocalDate midYearEntry = LocalDate.of(2026, 11, 10);
+        long mvPacket = service.createPacket(
+                ds,
+                registrarA,
+                new CreatePacketRequest(
+                        schoolA, "Devon", null, "Carter", null,
+                        null, "M", "10", null, "English", "Riverdale High School",
+                        null, null, null, null, null, midYearEntry, "E1", true, null),
+                new PreEnrollmentService.ComplianceIntakeOptions("English", "English", true, true));
+
+        // Zero required documents verified — immediate-enrollment pathway bypasses all document hard-blocks.
+        PromotionResult mvPromoted = service.approveAndEnroll(ds, registrarA, mvPacket, true, "Enrolled immediately");
+        assertThat(mvPromoted.studentId()).isGreaterThan(0);
+
+        // Silent referral queued in dbo.stability_intake_referrals linked to student & packet (unaccompanied_youth = 1).
+        int referralCount = jdbc.sql("""
+                        SELECT COUNT(*)
+                        FROM dbo.stability_intake_referrals
+                        WHERE pre_enrollment_packet_id = ? AND student_id = ? AND unaccompanied_youth = 1 AND status = N'pending'
+                        """)
+                .params(mvPacket, mvPromoted.studentId())
+                .query(Integer.class)
+                .single();
+        assertThat(referralCount).isEqualTo(1);
+
+        // Auto-initiated inbound records_transfer_requests for prior school with zero homeless label.
+        String transferNote = jdbc.sql("""
+                        SELECT tracking_note
+                        FROM dbo.records_transfer_requests
+                        WHERE student_id = ? AND direction = N'inbound' AND partner_district_name = N'Riverdale High School'
+                        """)
+                .param(mvPromoted.studentId())
+                .query(String.class)
+                .single();
+        assertThat(transferNote).doesNotContainIgnoringCase("homeless");
+    }
+
     private static long userWithRole(String email, String roleKey, Long schoolId) {
         long uid = insert("INSERT INTO dbo.users (email, display_name) VALUES (N'" + email + "', N'" + email + "')", "users");
         jdbc.sql("INSERT INTO dbo.user_role_assignments (user_id, role_id, school_id) SELECT ?, id, ? FROM dbo.roles WHERE role_key = ?")

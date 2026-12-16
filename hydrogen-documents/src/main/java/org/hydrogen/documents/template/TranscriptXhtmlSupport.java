@@ -40,7 +40,7 @@ final class TranscriptXhtmlSupport {
 
         appendStudentBlock(sb, doc.student());
         appendCourseHistory(sb, doc);
-        appendCumulativeSummaryAndMmc(sb, doc);
+        appendCumulativeSummaryAndMmc(sb, doc, officialMode);
         appendAmendments(sb, doc);
         appendFooterSignature(sb, doc, officialMode);
 
@@ -123,7 +123,7 @@ final class TranscriptXhtmlSupport {
         }
     }
 
-    private static void appendCumulativeSummaryAndMmc(StringBuilder sb, TranscriptDocument doc) {
+    private static void appendCumulativeSummaryAndMmc(StringBuilder sb, TranscriptDocument doc, boolean officialMode) {
         TranscriptDocument.GpaSummary gpa = doc.gpaSummary();
         TranscriptDocument.MmcSummary mmc = doc.mmcSummary();
 
@@ -174,7 +174,8 @@ final class TranscriptXhtmlSupport {
 
             for (TranscriptDocument.MmcAreaRow area : mmc.areas()) {
                 String status = area.met() ? "Met" : "In Progress";
-                if (area.personalCurriculumOverride()) {
+                // Suppress (PC) marker on external official transcripts (34 CFR 104.4 / P1-21).
+                if (!officialMode && area.personalCurriculumOverride()) {
                     status = status + " (PC)";
                 }
                 sb.append("    <tr>")

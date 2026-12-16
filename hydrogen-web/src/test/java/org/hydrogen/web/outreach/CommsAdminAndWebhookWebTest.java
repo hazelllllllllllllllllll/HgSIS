@@ -193,6 +193,10 @@ class CommsAdminAndWebhookWebTest {
                     (broadcast_id, guardian_id, channel, destination_e164_or_email, status, provider_message_id)
                 VALUES (%d, %d, N'sms', N'+17345550177', N'sent', N'SM-WEB-STATUS-1001')
                 """.formatted(broadcastId, guardianId));
+
+        try (Connection c = connect(); Statement s = c.createStatement()) {
+            s.execute("UPDATE dbo.district_passkey_policies SET require_mfa_for_privileged = 0 WHERE id = 1");
+        }
     }
 
     @AfterAll
@@ -354,6 +358,38 @@ class CommsAdminAndWebhookWebTest {
             HttpResponse<String> validStatus = postWebhook("/webhooks/twilio/status", statusParams, validStatusSig);
             assertThat(validStatus.statusCode()).isEqualTo(204);
             assertThat(deliveryStatus(deliveryId)).isEqualTo("delivered");
+
+            // 6b. P0-29 & P1-32: Signed POST /webhooks/twilio/voice DTMF 9 opt-out + REVOKE / free-text queue!
+            Map<String, String> voiceParams = Map.of(
+                    "CallSid", "CA-WEB-9001",
+                    "From", "+17345550100",
+                    "To", "+17345550177",
+                    "Direction", "outbound-api",
+                    "Digits", "9");
+            assertThat(postWebhook("/webhooks/twilio/voice", voiceParams, "bad-sig").statusCode()).isEqualTo(403);
+            String validVoiceSig = verifier.computeSignature(
+                    "https://comms-web.test/webhooks/twilio/voice", voiceParams, rawTwilioToken);
+            HttpResponse<String> validVoice = postWebhook("/webhooks/twilio/voice", voiceParams, validVoiceSig);
+            assertThat(validVoice.statusCode()).isEqualTo(200);
+            assertThat(validVoice.headers().firstValue("Content-Type")).hasValueSatisfying(v -> assertThat(v).contains("xml"));
+            assertThat(validVoice.body()).contains("<Say>").contains("unsubscribed");
+            assertThat(isPhoneOptedOut("voice:+17345550177")).isTrue();
+
+            Map<String, String> freeTextParams = Map.of(
+                    "From", "+17345550144",
+                    "Body", "Please check why I am getting these messages",
+                    "MessageSid", "SM-WEB-FT-1");
+            String validFtSig = verifier.computeSignature(
+                    "https://comms-web.test/webhooks/twilio/sms-inbound", freeTextParams, rawTwilioToken);
+            HttpResponse<String> ftResp = postWebhook("/webhooks/twilio/sms-inbound", freeTextParams, validFtSig);
+            assertThat(ftResp.statusCode()).isEqualTo(200);
+            try (Connection c = connect();
+                    PreparedStatement ps = c.prepareStatement(
+                            "SELECT COUNT(*) FROM dbo.comms_inbound_review_queue WHERE from_address = N'+17345550144' AND status = N'pending'");
+                    ResultSet rs = ps.executeQuery()) {
+                assertThat(rs.next()).isTrue();
+                assertThat(rs.getInt(1)).isEqualTo(1);
+            }
 
             // 7. Rendered page hygiene: single <header>, single <h1>, zero inline style/on*/<script>,
             //    zero teal, zero <td> inputs, zero banned words, zero plaintext phone/email PII!
@@ -686,7 +722,10 @@ class CommsAdminAndWebhookWebTest {
                     .securityMatcher("/webhooks/twilio/**")
                     .csrf(c -> c.disable())
                     .authorizeHttpRequests(a -> a
-                            .requestMatchers(HttpMethod.POST, "/webhooks/twilio/sms-inbound", "/webhooks/twilio/status")
+                            .requestMatchers(HttpMethod.POST,
+                                    "/webhooks/twilio/sms-inbound",
+                                    "/webhooks/twilio/voice",
+                                    "/webhooks/twilio/status")
                             .permitAll()
                             .anyRequest().denyAll())
                     .build();

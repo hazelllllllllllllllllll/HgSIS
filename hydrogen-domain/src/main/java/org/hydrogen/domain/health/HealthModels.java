@@ -47,7 +47,26 @@ public final class HealthModels {
             boolean permanent,
             LocalDate effectiveOn,
             LocalDate expiresOn,
-            String cohortMilestone) {}
+            String cohortMilestone,
+            String physicianLicense,
+            String lhdCertificateNumber) {
+
+        public ImmunizationWaiver(
+                long id,
+                String waiverType,
+                List<String> exemptedGroups,
+                boolean lhdCertified,
+                String lhdJurisdictionCode,
+                LocalDate lhdCertifiedOn,
+                String physicianName,
+                boolean permanent,
+                LocalDate effectiveOn,
+                LocalDate expiresOn,
+                String cohortMilestone) {
+            this(id, waiverType, exemptedGroups, lhdCertified, lhdJurisdictionCode, lhdCertifiedOn,
+                    physicianName, permanent, effectiveOn, expiresOn, cohortMilestone, null, null);
+        }
+    }
 
     public record ScreeningEntry(
             long id,
@@ -186,7 +205,26 @@ public final class HealthModels {
             boolean permanent,
             LocalDate effectiveOn,
             LocalDate expiresOn,
-            String cohortMilestone) {}
+            String cohortMilestone,
+            String physicianLicense,
+            String lhdCertificateNumber) {
+
+        public AddWaiverRequest(
+                long studentId,
+                String waiverType,
+                List<String> exemptedGroups,
+                boolean lhdCertified,
+                String lhdJurisdictionCode,
+                LocalDate lhdCertifiedOn,
+                String physicianName,
+                boolean permanent,
+                LocalDate effectiveOn,
+                LocalDate expiresOn,
+                String cohortMilestone) {
+            this(studentId, waiverType, exemptedGroups, lhdCertified, lhdJurisdictionCode, lhdCertifiedOn,
+                    physicianName, permanent, effectiveOn, expiresOn, cohortMilestone, null, null);
+        }
+    }
 
     public record AddScreeningRequest(
             long studentId,

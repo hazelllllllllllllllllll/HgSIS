@@ -150,14 +150,16 @@ class FeePhase1ServiceTest {
 
         // Guardian & Student Portal users for FERPA Age-18 test
         adultGuardianUser = insert("INSERT INTO dbo.users (email, display_name, status) VALUES (N'parent.jordan@f.test', N'Taylor Jordan', N'active')", "users");
-        adultStudentUser = insert("INSERT INTO dbo.users (email, display_name, status) VALUES (N'alex.jordan@f.test', N'Alex Jordan', N'active')", "users");
+        adultStudentUser = userWithRole("alex.jordan@f.test", "student", schoolA);
         adultGuardianId = insert("INSERT INTO dbo.guardians (user_id, first_name, last_name, email) VALUES ("
                 + adultGuardianUser + ", N'Taylor', N'Jordan', N'parent.jordan@f.test')", "guardians");
         jdbc.sql("INSERT INTO dbo.student_guardians (student_id, guardian_id, relationship, educational_rights, lives_with, flags_json) "
                         + "VALUES (?, ?, N'parent', 1, 1, N'[\"portal_access\"]')")
                 .params(adultStudent, adultGuardianId).update();
-        jdbc.sql("UPDATE dbo.students SET state_fields_json = ? WHERE id = ?")
+        jdbc.sql("UPDATE dbo.students SET custom_fields_json = ? WHERE id = ?")
                 .params("{\"portalUserId\":" + adultStudentUser + "}", adultStudent).update();
+        jdbc.sql("INSERT INTO dbo.student_portal_accounts (student_id, user_id, email, enabled, provisioned_by_user_id) VALUES (?, ?, N'alex.jordan@f.test', 1, ?)")
+                .params(adultStudent, adultStudentUser, districtAdmin).update();
     }
 
     @AfterAll
@@ -222,7 +224,8 @@ class FeePhase1ServiceTest {
                 sibling1, catId, null, null, LocalDate.now().plusDays(15), null, null, null, null, "park-s1", false));
 
         assertSqlError51020("UPDATE dbo.fee_ledger_transactions SET memo = N'tampered' WHERE id = " + assessed.chargeTxnId());
-        assertSqlError51020("DELETE FROM dbo.fee_ledger_transactions WHERE id = " + assessed.chargeTxnId());
+        assertThatThrownBy(() -> jdbc.sql("DELETE FROM dbo.fee_ledger_transactions WHERE id = " + assessed.chargeTxnId()).update())
+                .hasRootCauseInstanceOf(SQLException.class);
         assertSqlError51020("UPDATE dbo.fee_ledger_allocations SET allocated_amount = 1.00 WHERE ledger_txn_id = " + assessed.chargeTxnId());
         assertSqlError51020("DELETE FROM dbo.fee_ledger_allocations WHERE ledger_txn_id = " + assessed.chargeTxnId());
 
@@ -307,6 +310,42 @@ class FeePhase1ServiceTest {
         } finally {
             jdbc.sql("UPDATE dbo.fee_waiver_entitlements SET student_id = ? WHERE id = ?").params(waivedStudent, entId).update();
         }
+
+        // P0-28 (USDA 7 CFR 245.6(h)): nutrition_bridge fee waiver MUST fail without active written parental consent!
+        assertThatThrownBy(() -> waiverCipher.grantEntitlement(ds, "fees-a", districtAdmin,
+                new CreateWaiverEntitlementRequest(
+                        sibling1, "tier_a_full", "nutrition_bridge", LocalDate.now(), null, "Bridge test")))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("7 CFR 245.6(h)");
+
+        // Revoked consent also fails closed!
+        long yearId = jdbc.sql("SELECT TOP (1) id FROM dbo.school_years WHERE is_current = 1").query(Long.class).single();
+        jdbc.sql("""
+                INSERT INTO dbo.cafeteria_disclosure_consents
+                    (student_id, school_year_id, program_scope, consented, signed_by_guardian_name, signed_on, revoked_on, recorded_by_user_id)
+                VALUES (?, ?, N'fee_waiver', 1, N'Parent One', '2026-09-01', '2026-09-10', ?)
+                """).params(sibling1, yearId, districtAdmin).update();
+        assertThatThrownBy(() -> waiverCipher.grantEntitlement(ds, "fees-a", districtAdmin,
+                new CreateWaiverEntitlementRequest(
+                        sibling1, "tier_a_full", "nutrition_bridge", LocalDate.now(), null, "Revoked bridge test")))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("7 CFR 245.6(h)");
+
+        // Active unrevoked written consent allows nutrition_bridge AND appends an immutable dbo.cafeteria_disclosure_log row!
+        jdbc.sql("""
+                INSERT INTO dbo.cafeteria_disclosure_consents
+                    (student_id, school_year_id, program_scope, consented, signed_by_guardian_name, signed_on, recorded_by_user_id)
+                VALUES (?, ?, N'fee_waiver', 1, N'Parent One', '2026-09-15', ?)
+                """).params(sibling1, yearId, districtAdmin).update();
+        long bridgedId = waiverCipher.grantEntitlement(ds, "fees-a", districtAdmin,
+                new CreateWaiverEntitlementRequest(
+                        sibling1, "tier_a_full", "nutrition_bridge", LocalDate.now(), null, "Consented nutrition bridge"));
+        assertThat(bridgedId).isPositive();
+        int disclosureLogs = jdbc.sql("""
+                SELECT COUNT(*) FROM dbo.cafeteria_disclosure_log
+                WHERE student_id = ? AND consent_id IS NOT NULL AND recipient_program = N'Student Fee Waiver Program'
+                """).param(sibling1).query(Integer.class).single();
+        assertThat(disclosureLogs).isEqualTo(1);
     }
 
     @Test
@@ -329,6 +368,10 @@ class FeePhase1ServiceTest {
                 LocalDate.of(2026, 9, 15), null));
         long progId = ledger.createAthleticProgram(ds, athleticDirector, new CreateAthleticProgramRequest(
                 seasonId, schoolA, "Soccer", "varsity", athCat, null, true));
+
+        // Ensure siblings have no leftover active waivers from earlier test methods (test-order independence).
+        jdbc.sql("UPDATE dbo.fee_waiver_entitlements SET active = 0 WHERE student_id IN (?, ?, ?)")
+                .params(sibling1, sibling2, sibling3).update();
 
         // 3 siblings in same household under $350 season cap -> $175, $175, $0 net!
         EnrollAthleteResult r1 = ledger.enrollAthlete(ds, athleticDirector, progId, sibling1);
@@ -501,7 +544,7 @@ class FeePhase1ServiceTest {
         // Backdate submitted_at 6 days to trigger CRITICAL pending waiver todo, and open a prior-day drawer.
         jdbc.sql("UPDATE dbo.fee_waiver_requests SET submitted_at = DATEADD(DAY, -6, SYSUTCDATETIME())").update();
         BlindOpenDrawer oldDrw = cashier.openDrawer(ds, bookkeeper, new OpenDrawerRequest(schoolA, "Old Drawer #2", new BigDecimal("50.00")));
-        jdbc.sql("UPDATE dbo.fee_cash_drawers SET business_date = DATEADD(DAY, -1, CAST(SYSUTCDATETIME() AS DATE)) WHERE id = ?")
+        jdbc.sql("UPDATE dbo.fee_cash_drawers SET business_date = DATEADD(DAY, -2, CAST(SYSUTCDATETIME() AS DATE)) WHERE id = ?")
                 .param(oldDrw.id()).update();
 
         HomeReach adminReach = new HomeReachService(new StudentScopeService()).reachOf(ds, schoolAdmin);

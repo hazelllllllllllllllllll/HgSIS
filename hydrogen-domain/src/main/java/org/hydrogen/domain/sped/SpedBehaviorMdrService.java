@@ -201,16 +201,33 @@ public class SpedBehaviorMdrService {
 
     // ---- V014 Discipline Hook & Live Cumulative Removal Monitoring -------------------------------------
 
+    /** Maps a V014 discipline {@code behavior_code} to an IDEA 34 CFR 300.530(g) 45-day IAES special circumstance. */
+    public static String specialCircumstanceForBehaviorCode(String behaviorCode) {
+        if (behaviorCode == null || behaviorCode.isBlank()) {
+            return SpecialProgramsCompliancePack.SPECIAL_CIRCUMSTANCE_NONE;
+        }
+        String norm = behaviorCode.trim().toLowerCase(Locale.ROOT);
+        return switch (norm) {
+            case "weapon_firearm", "weapon_non_firearm", "weapons" ->
+                    SpecialProgramsCompliancePack.SPECIAL_CIRCUMSTANCE_WEAPONS;
+            case "substance_drugs", "illegal_drugs", "drugs" ->
+                    SpecialProgramsCompliancePack.SPECIAL_CIRCUMSTANCE_ILLEGAL_DRUGS;
+            case "serious_bodily_injury" ->
+                    SpecialProgramsCompliancePack.SPECIAL_CIRCUMSTANCE_SERIOUS_BODILY_INJURY;
+            default -> SpecialProgramsCompliancePack.SPECIAL_CIRCUMSTANCE_NONE;
+        };
+    }
+
+    /** Returns {@code true} if {@code behaviorCode} qualifies for IDEA 45-school-day IAES special circumstances. */
+    public static boolean isSpecialCircumstanceBehaviorCode(String behaviorCode) {
+        return !SpecialProgramsCompliancePack.SPECIAL_CIRCUMSTANCE_NONE
+                .equals(specialCircumstanceForBehaviorCode(behaviorCode));
+    }
+
     /**
      * Hook invoked by {@code DisciplineService.addAction(...)} whenever a removal action with
-     * {@code removal_days > 0} is recorded. Serialized on {@code sped:mdr:student:{studentId}:{schoolYearId}}
-     * so concurrent removals cannot open duplicate {@code dbo.sped_mdr_reviews} rows.
-     *
-     * <p>When the student has an active IEP/504 plan or an open evaluation (basis of knowledge) and cumulative
-     * school-year {@code removal_days >= mdrTriggerRemovalDays} (default {@code 10.00}), sets
-     * {@code dbo.discipline_actions.idea_mdr_required = 1} and auto-opens (or updates) an open
-     * {@code dbo.sped_mdr_reviews} row with {@code mdr_due_on = +10 school days} via
-     * {@link SpecialProgramsCompliancePack}.
+     * {@code removal_days > 0} is recorded (backward-compatible overload that looks up {@code behavior_code}
+     * from {@code dbo.discipline_incidents}).
      */
     public Optional<MdrRemovalMonitoringStatus> onDisciplineRemovalRecorded(
             DataSource ds,
@@ -222,6 +239,32 @@ public class SpedBehaviorMdrService {
             long actionId,
             BigDecimal currentRemovalDays,
             LocalDate removalDecisionOn) {
+        return onDisciplineRemovalRecorded(
+                ds, actorUserId, studentId, schoolId, schoolYearId,
+                incidentId, actionId, currentRemovalDays, removalDecisionOn, null);
+    }
+
+    /**
+     * Hook invoked by {@code DisciplineService.addAction(...)} whenever a removal action with
+     * {@code removal_days > 0} is recorded. Serialized on {@code sped:mdr:student:{studentId}:{schoolYearId}}
+     * so concurrent removals cannot open duplicate {@code dbo.sped_mdr_reviews} rows.
+     *
+     * <p>Detects IDEA 34 CFR 300.530(g) 45-school-day IAES special circumstances (weapons, illegal drugs,
+     * serious bodily injury) from {@code behaviorCode}, enforces stay-put ({@code pending_mdr_hold}) when
+     * cumulative removal days exceed 10, sets {@code iaes_45d} on special-circumstance removals, and
+     * auto-opens (or updates) an open {@code dbo.sped_mdr_reviews} row with {@code mdr_due_on = +10 school days}.
+     */
+    public Optional<MdrRemovalMonitoringStatus> onDisciplineRemovalRecorded(
+            DataSource ds,
+            long actorUserId,
+            long studentId,
+            long schoolId,
+            long schoolYearId,
+            long incidentId,
+            long actionId,
+            BigDecimal currentRemovalDays,
+            LocalDate removalDecisionOn,
+            String behaviorCode) {
         Objects.requireNonNull(ds, "ds");
         if (currentRemovalDays == null || currentRemovalDays.compareTo(BigDecimal.ZERO) <= 0) {
             return Optional.empty();
@@ -246,13 +289,23 @@ public class SpedBehaviorMdrService {
                         studentId, schoolId, schoolYearId, false, false, cumulative, false, false, null, null);
             }
 
+            String effectiveBehaviorCode = (behaviorCode != null && !behaviorCode.isBlank())
+                    ? behaviorCode
+                    : findIncidentBehaviorCodeOnConn(conn, incidentId);
+            String spiSpecialCircumstance = specialCircumstanceForBehaviorCode(effectiveBehaviorCode);
+            String dbSpecialCircumstance = normalizeDbSpecialCircumstance(spiSpecialCircumstance);
+            boolean hasSpecialCircumstance = dbSpecialCircumstance != null;
+
             BigDecimal triggerDays = settings.mdrTriggerRemovalDays();
             BigDecimal approachingDays = settings.mdrApproachingRemovalDays();
-            boolean meetsTrigger = cumulative.compareTo(triggerDays) >= 0
+            boolean exceedsTenDays = cumulative.compareTo(triggerDays) > 0
                     || currentRemovalDays.compareTo(triggerDays) > 0;
+            boolean meetsTrigger = cumulative.compareTo(triggerDays) >= 0
+                    || currentRemovalDays.compareTo(triggerDays) > 0
+                    || hasSpecialCircumstance;
             MdrEvaluationResult spiCheck = pack.evaluateMdr(new MdrEvaluationInput(
                     cumulative, currentRemovalDays, hasActivePlan, hasPendingEval, false, false,
-                    SpecialProgramsCompliancePack.SPECIAL_CIRCUMSTANCE_NONE));
+                    spiSpecialCircumstance));
             boolean mdrRequired = meetsTrigger || spiCheck.mdrRequired();
             boolean approaching = !mdrRequired && cumulative.compareTo(approachingDays) >= 0;
 
@@ -260,14 +313,31 @@ public class SpedBehaviorMdrService {
             LocalDate openMdrDueOn = null;
 
             if (mdrRequired) {
-                try (PreparedStatement markAction = conn.prepareStatement("""
-                        UPDATE dbo.discipline_actions
-                        SET idea_mdr_required = 1,
-                            updated_at = SYSUTCDATETIME()
-                        WHERE id = ? AND idea_mdr_required = 0
-                        """)) {
-                    markAction.setLong(1, actionId);
-                    markAction.executeUpdate();
+                String actionStatus = hasSpecialCircumstance
+                        ? "iaes_45d"
+                        : (exceedsTenDays ? "pending_mdr_hold" : null);
+                if (actionStatus != null) {
+                    try (PreparedStatement markAction = conn.prepareStatement("""
+                            UPDATE dbo.discipline_actions
+                            SET idea_mdr_required = 1,
+                                action_status = ?,
+                                updated_at = SYSUTCDATETIME()
+                            WHERE id = ?
+                            """)) {
+                        markAction.setString(1, actionStatus);
+                        markAction.setLong(2, actionId);
+                        markAction.executeUpdate();
+                    }
+                } else {
+                    try (PreparedStatement markAction = conn.prepareStatement("""
+                            UPDATE dbo.discipline_actions
+                            SET idea_mdr_required = 1,
+                                updated_at = SYSUTCDATETIME()
+                            WHERE id = ? AND idea_mdr_required = 0
+                            """)) {
+                        markAction.setLong(1, actionId);
+                        markAction.executeUpdate();
+                    }
                 }
 
                 try (PreparedStatement findOpen = conn.prepareStatement("""
@@ -294,18 +364,26 @@ public class SpedBehaviorMdrService {
                             SET cumulative_removal_days = ?,
                                 triggering_incident_id = ?,
                                 triggering_action_id = ?,
+                                trigger_basis = CASE WHEN ? IS NOT NULL THEN N'special_circumstance_45d' ELSE trigger_basis END,
+                                special_circumstance_iaes = COALESCE(?, special_circumstance_iaes),
+                                iaes_max_school_days = CASE WHEN ? IS NOT NULL THEN COALESCE(iaes_max_school_days, 45) ELSE iaes_max_school_days END,
                                 updated_at = SYSUTCDATETIME()
                             WHERE id = ?
                             """)) {
                         upd.setBigDecimal(1, cumulative);
                         upd.setLong(2, incidentId);
                         upd.setLong(3, actionId);
-                        upd.setLong(4, openMdrId);
+                        setNullableString(upd, 4, dbSpecialCircumstance);
+                        setNullableString(upd, 5, dbSpecialCircumstance);
+                        setNullableString(upd, 6, dbSpecialCircumstance);
+                        upd.setLong(7, openMdrId);
                         upd.executeUpdate();
                     }
                 } else {
                     String triggerBasis;
-                    if (!hasActivePlan) {
+                    if (hasSpecialCircumstance) {
+                        triggerBasis = "special_circumstance_45d";
+                    } else if (!hasActivePlan) {
                         triggerBasis = "basis_of_knowledge";
                     } else if (currentRemovalDays.compareTo(triggerDays) > 0) {
                         triggerBasis = "single_over_10_days";
@@ -321,9 +399,9 @@ public class SpedBehaviorMdrService {
                                 student_id, school_id, school_year_id, support_plan_id,
                                 triggering_incident_id, triggering_action_id, trigger_basis,
                                 cumulative_removal_days, removal_decision_on, mdr_due_on,
-                                status, lead_user_id
+                                status, special_circumstance_iaes, iaes_max_school_days, lead_user_id
                             )
-                            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, N'open', ?)
+                            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, N'open', ?, ?, ?)
                             """, Statement.RETURN_GENERATED_KEYS)) {
                         ins.setLong(1, studentId);
                         ins.setLong(2, schoolId);
@@ -335,7 +413,13 @@ public class SpedBehaviorMdrService {
                         ins.setBigDecimal(8, cumulative);
                         ins.setDate(9, Date.valueOf(decisionDate));
                         ins.setDate(10, Date.valueOf(openMdrDueOn));
-                        setNullableLong(ins, 11, leadUserId != null ? leadUserId : actorUserId);
+                        setNullableString(ins, 11, dbSpecialCircumstance);
+                        if (hasSpecialCircumstance) {
+                            ins.setShort(12, (short) 45);
+                        } else {
+                            ins.setNull(12, Types.SMALLINT);
+                        }
+                        setNullableLong(ins, 13, leadUserId != null ? leadUserId : actorUserId);
                         ins.executeUpdate();
                         try (ResultSet keys = ins.getGeneratedKeys()) {
                             if (keys.next()) {
@@ -352,6 +436,89 @@ public class SpedBehaviorMdrService {
         });
 
         return Optional.ofNullable(status);
+    }
+
+    /**
+     * Manually opens an IDEA 34 CFR 300.536(a)(2) pattern-of-removals Manifestation Determination Review
+     * when a series of short-term removals constitutes a change of placement.
+     */
+    public SpedMdrReview openPatternOfRemovalsMdr(
+            DataSource ds,
+            long actorUserId,
+            long studentId,
+            long schoolId,
+            long schoolYearId,
+            Long triggeringIncidentId,
+            Long triggeringActionId,
+            LocalDate removalDecisionOn,
+            String patternRationale) {
+        Objects.requireNonNull(ds, "ds");
+        accessService.requireStudentComplianceAccess(
+                ds, actorUserId, studentId, schoolId, SpedAccessService.PERM_MDR_MANAGE);
+        LocalDate decisionDate = removalDecisionOn != null ? removalDecisionOn : LocalDate.now();
+        String rationale = cleanMax(patternRationale, 2000);
+        SpecialProgramsCompliancePack pack = settingsService.compliancePack();
+
+        String lockKey = "sped:mdr:student:" + studentId + ":" + schoolYearId;
+        long mdrId = inAuditedTx(ds, actorUserId, lockKey, conn -> {
+            Long activePlanId = findActivePlanIdOnConn(conn, studentId);
+            boolean hasPendingEval = hasPendingEvaluationOnConn(conn, studentId);
+            if (activePlanId == null && !hasPendingEval) {
+                throw new SpedValidationException(
+                        "Pattern-of-removals MDR requires an active IEP/504 plan or pending evaluation (basis of knowledge)");
+            }
+            BigDecimal cumulative = sumRemovalDaysOnConn(conn, studentId, schoolYearId);
+            LocalDate dueOn = settingsService.addSchoolDays(
+                    ds, schoolYearId, schoolId, decisionDate, pack.statutoryClocks().mdrHearingSchoolDays());
+            Long leadUserId = findCaseManagerUserIdOnConn(conn, activePlanId);
+
+            long insertedId;
+            try (PreparedStatement ins = conn.prepareStatement("""
+                    INSERT INTO dbo.sped_mdr_reviews (
+                        student_id, school_id, school_year_id, support_plan_id,
+                        triggering_incident_id, triggering_action_id, trigger_basis,
+                        cumulative_removal_days, removal_decision_on, mdr_due_on,
+                        status, determination_rationale, lead_user_id
+                    )
+                    VALUES (?, ?, ?, ?, ?, ?, N'pattern_of_removals', ?, ?, ?, N'open', ?, ?)
+                    """, Statement.RETURN_GENERATED_KEYS)) {
+                ins.setLong(1, studentId);
+                ins.setLong(2, schoolId);
+                ins.setLong(3, schoolYearId);
+                setNullableLong(ins, 4, activePlanId);
+                setNullableLong(ins, 5, triggeringIncidentId);
+                setNullableLong(ins, 6, triggeringActionId);
+                ins.setBigDecimal(7, cumulative);
+                ins.setDate(8, Date.valueOf(decisionDate));
+                ins.setDate(9, Date.valueOf(dueOn));
+                setNullableString(ins, 10, rationale);
+                setNullableLong(ins, 11, leadUserId != null ? leadUserId : actorUserId);
+                ins.executeUpdate();
+                try (ResultSet keys = ins.getGeneratedKeys()) {
+                    if (!keys.next()) {
+                        throw new IllegalStateException("Insert into sped_mdr_reviews returned no key");
+                    }
+                    insertedId = keys.getLong(1);
+                }
+            }
+
+            if (triggeringActionId != null) {
+                try (PreparedStatement holdAction = conn.prepareStatement("""
+                        UPDATE dbo.discipline_actions
+                        SET idea_mdr_required = 1,
+                            action_status = N'pending_mdr_hold',
+                            updated_at = SYSUTCDATETIME()
+                        WHERE id = ?
+                        """)) {
+                    holdAction.setLong(1, triggeringActionId);
+                    holdAction.executeUpdate();
+                }
+            }
+            return insertedId;
+        });
+
+        return loadMdrById(JdbcClient.create(ds), mdrId)
+                .orElseThrow(() -> new SpedNotFoundException("MDR review " + mdrId + " not found"));
     }
 
     // ---- MDR Queue & 2-Prong Determination -------------------------------------------------------------
@@ -513,23 +680,29 @@ public class SpedBehaviorMdrService {
                 upd.executeUpdate();
             }
 
-            // Write back completion date to V014 dbo.discipline_actions (triggering action + any open MDR actions in year).
+            // Write back completion date and final stay-put/IAES status to V014 dbo.discipline_actions.
+            String finalActionStatus = result.eligibleFor45DayIaes()
+                    ? "iaes_45d"
+                    : (result.isManifestation() ? "reversed_manifestation" : "executed");
             if (existing.triggeringActionId() != null) {
                 try (PreparedStatement wb = conn.prepareStatement("""
                         UPDATE dbo.discipline_actions
                         SET idea_mdr_required = 1,
                             idea_mdr_completed_on = ?,
+                            action_status = ?,
                             updated_at = SYSUTCDATETIME()
                         WHERE id = ?
                         """)) {
                     wb.setDate(1, Date.valueOf(heldOn));
-                    wb.setLong(2, existing.triggeringActionId());
+                    wb.setString(2, finalActionStatus);
+                    wb.setLong(3, existing.triggeringActionId());
                     wb.executeUpdate();
                 }
             }
             try (PreparedStatement wbAll = conn.prepareStatement("""
                     UPDATE da
                     SET da.idea_mdr_completed_on = ?,
+                        da.action_status = CASE WHEN da.action_status = N'pending_mdr_hold' THEN ? ELSE da.action_status END,
                         da.updated_at = SYSUTCDATETIME()
                     FROM dbo.discipline_actions da
                     JOIN dbo.discipline_incidents di ON di.id = da.incident_id
@@ -539,8 +712,9 @@ public class SpedBehaviorMdrService {
                       AND da.idea_mdr_completed_on IS NULL
                     """)) {
                 wbAll.setDate(1, Date.valueOf(heldOn));
-                wbAll.setLong(2, existing.studentId());
-                wbAll.setLong(3, existing.schoolYearId());
+                wbAll.setString(2, finalActionStatus);
+                wbAll.setLong(3, existing.studentId());
+                wbAll.setLong(4, existing.schoolYearId());
                 wbAll.executeUpdate();
             }
             return null;
@@ -587,6 +761,20 @@ public class SpedBehaviorMdrService {
                 .param(id)
                 .query((rs, n) -> mapBehaviorPlan(rs))
                 .optional();
+    }
+
+    private static String findIncidentBehaviorCodeOnConn(java.sql.Connection conn, long incidentId)
+            throws SQLException {
+        if (incidentId <= 0) {
+            return null;
+        }
+        try (PreparedStatement ps = conn.prepareStatement(
+                "SELECT behavior_code FROM dbo.discipline_incidents WHERE id = ?")) {
+            ps.setLong(1, incidentId);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next() ? rs.getString(1) : null;
+            }
+        }
     }
 
     private static Long findActivePlanIdOnConn(java.sql.Connection conn, long studentId) throws SQLException {

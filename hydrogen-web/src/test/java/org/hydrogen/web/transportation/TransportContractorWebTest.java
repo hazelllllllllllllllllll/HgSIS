@@ -197,6 +197,7 @@ class TransportContractorWebTest {
                 + "VALUES (" + secId + ", " + teacherId + ", N'primary', 1)");
         execute("INSERT INTO dbo.student_schedules (student_id, section_id, start_date, status) "
                 + "VALUES (" + studentId + ", " + secId + ", '2026-08-25', N'active')");
+        execute("UPDATE dbo.district_passkey_policies SET require_mfa_for_privileged = 0 WHERE id = 1");
     }
 
     @AfterAll
@@ -352,7 +353,8 @@ class TransportContractorWebTest {
                 .contains("Hannah Rivera")
                 .contains("734-555-0144");
 
-        // 7. Signed RFID Ridership Webhook: 401 on missing/bad HMAC, 200 on valid, deduplicates replay, 404 unknown!
+        // 7. Signed RFID Ridership Webhook: 401 on missing/bad/stale timestamp or HMAC, 400 on blank externalEventId,
+        //    200 on valid timestamped payload, deduplicates replay, 404 unknown!
         String scanJson = "{"
                 + "\"studentLocalId\":\"TC-1\","
                 + "\"studentStateId\":\"9950900001\","
@@ -367,16 +369,32 @@ class TransportContractorWebTest {
                 + "}";
         byte[] scanBytes = scanJson.getBytes(StandardCharsets.UTF_8);
         String webhookPath = "/webhooks/transport/scans/" + profileKey;
+        String freshTs = Long.toString(Instant.now().getEpochSecond());
+        String validSig = signTimestampedHmacSha256(rawWebhookSecret, freshTs, scanBytes);
 
-        HttpResponse<String> missingSigResp = postJsonWebhook(webhookPath, scanBytes, null);
+        HttpResponse<String> missingSigResp = postJsonWebhook(webhookPath, scanBytes, null, freshTs);
         assertThat(missingSigResp.statusCode()).isEqualTo(401);
         assertThat(missingSigResp.headers().firstValue("Cache-Control")).hasValue("private, no-store");
 
-        HttpResponse<String> badSigResp = postJsonWebhook(webhookPath, scanBytes, "sha256=0000000000000000");
+        HttpResponse<String> missingTsResp = postJsonWebhook(webhookPath, scanBytes, validSig, null);
+        assertThat(missingTsResp.statusCode()).isEqualTo(401);
+
+        String staleTs = Long.toString(Instant.now().minusSeconds(600).getEpochSecond());
+        HttpResponse<String> staleTsResp = postJsonWebhook(
+                webhookPath, scanBytes, signTimestampedHmacSha256(rawWebhookSecret, staleTs, scanBytes), staleTs);
+        assertThat(staleTsResp.statusCode()).isEqualTo(401);
+
+        HttpResponse<String> badSigResp = postJsonWebhook(webhookPath, scanBytes, "sha256=0000000000000000", freshTs);
         assertThat(badSigResp.statusCode()).isEqualTo(401);
 
-        String validSig = signHmacSha256(rawWebhookSecret, scanBytes);
-        HttpResponse<String> okResp = postJsonWebhook(webhookPath, scanBytes, validSig);
+        // Missing externalEventId returns 400 Bad Request even with valid signature.
+        byte[] noExtIdBytes = "{\"studentLocalId\":\"TC-1\",\"eventType\":\"boarded\",\"busNumber\":\"14\"}"
+                .getBytes(StandardCharsets.UTF_8);
+        HttpResponse<String> noExtIdResp = postJsonWebhook(
+                webhookPath, noExtIdBytes, signTimestampedHmacSha256(rawWebhookSecret, freshTs, noExtIdBytes), freshTs);
+        assertThat(noExtIdResp.statusCode()).isEqualTo(400);
+
+        HttpResponse<String> okResp = postJsonWebhook(webhookPath, scanBytes, validSig, freshTs);
         assertThat(okResp.statusCode()).isEqualTo(200);
         assertThat(okResp.headers().firstValue("Cache-Control")).hasValue("private, no-store");
         assertThat(okResp.headers().firstValue("Content-Type")).hasValueSatisfying(v -> assertThat(v).contains("application/json"));
@@ -386,7 +404,7 @@ class TransportContractorWebTest {
         assertThat(firstScanId).isPositive();
 
         // Replay with identical externalEventId deduplicates cleanly.
-        HttpResponse<String> replayResp = postJsonWebhook(webhookPath, scanBytes, validSig);
+        HttpResponse<String> replayResp = postJsonWebhook(webhookPath, scanBytes, validSig, freshTs);
         assertThat(replayResp.statusCode()).isEqualTo(200);
         JsonNode replayJson = JSON.readTree(replayResp.body());
         assertThat(replayJson.get("status").asString()).isEqualTo("recorded");
@@ -397,7 +415,7 @@ class TransportContractorWebTest {
                 + "\"externalEventId\":\"EVT-UNKNOWN-1\",\"scannedAt\":\"" + Instant.now() + "\"}")
                 .getBytes(StandardCharsets.UTF_8);
         HttpResponse<String> notFoundResp = postJsonWebhook(
-                webhookPath, unknownBytes, signHmacSha256(rawWebhookSecret, unknownBytes));
+                webhookPath, unknownBytes, signTimestampedHmacSha256(rawWebhookSecret, freshTs, unknownBytes), freshTs);
         assertThat(notFoundResp.statusCode()).isEqualTo(404);
 
         // 8. Live bus-scan chip surfaces on GET /students/{id}/transportation!
@@ -499,13 +517,18 @@ class TransportContractorWebTest {
         return m.group(1);
     }
 
-    private static String signHmacSha256(String secret, byte[] payload) throws Exception {
+    private static String signTimestampedHmacSha256(String secret, String timestamp, byte[] payload) throws Exception {
+        byte[] prefix = (timestamp + ".").getBytes(StandardCharsets.UTF_8);
+        byte[] combined = new byte[prefix.length + payload.length];
+        System.arraycopy(prefix, 0, combined, 0, prefix.length);
+        System.arraycopy(payload, 0, combined, prefix.length, payload.length);
         Mac mac = Mac.getInstance("HmacSHA256");
         mac.init(new SecretKeySpec(secret.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
-        return "sha256=" + HexFormat.of().formatHex(mac.doFinal(payload));
+        return "sha256=" + HexFormat.of().formatHex(mac.doFinal(combined));
     }
 
-    private HttpResponse<String> postJsonWebhook(String path, byte[] body, String signature) throws Exception {
+    private HttpResponse<String> postJsonWebhook(
+            String path, byte[] body, String signature, String timestamp) throws Exception {
         HttpRequest.Builder req = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path))
                 .header("X-Forwarded-Host", HOST)
                 .header("X-Forwarded-Proto", "https")
@@ -513,6 +536,9 @@ class TransportContractorWebTest {
                 .POST(HttpRequest.BodyPublishers.ofByteArray(body));
         if (signature != null) {
             req.header(TransportRidershipWebhookController.SIGNATURE_HEADER, signature);
+        }
+        if (timestamp != null) {
+            req.header(TransportRidershipWebhookController.TIMESTAMP_HEADER, timestamp);
         }
         return HttpClient.newHttpClient().send(req.build(), HttpResponse.BodyHandlers.ofString());
     }

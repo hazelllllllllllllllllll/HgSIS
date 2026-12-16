@@ -38,6 +38,11 @@ public final class MichiganSpecialProgramsPack implements SpecialProgramsComplia
     private static final Pattern ICD10_CM_PATTERN = Pattern.compile("^[A-Z][0-9]{2}(\\.[A-Z0-9]{1,4})?$");
     private static final Pattern PROGRAM_SERVICE_CODE_PATTERN = Pattern.compile("^[A-Z0-9]{2,10}$");
 
+    /** Michigan MARSE R 340.1721b(1)(b)-(d) post-IEP statutory school-day clocks. */
+    public static final int MARSE_FAPE_NOTICE_SCHOOL_DAYS = 7;
+    public static final int MARSE_PARENT_INITIAL_CONSENT_SCHOOL_DAYS = 10;
+    public static final int MARSE_IEP_IMPLEMENTATION_SCHOOL_DAYS = 15;
+
     private static final StatutoryClockConfig STATUTORY_CLOCKS = new StatutoryClockConfig(
             10,
             30,
@@ -48,7 +53,10 @@ public final class MichiganSpecialProgramsPack implements SpecialProgramsComplia
             MDR_TRIGGER_DAYS,
             16,
             17,
-            4);
+            4,
+            MARSE_FAPE_NOTICE_SCHOOL_DAYS,
+            MARSE_PARENT_INITIAL_CONSENT_SCHOOL_DAYS,
+            MARSE_IEP_IMPLEMENTATION_SCHOOL_DAYS);
 
     /** All 13 Michigan MARSE disability categories with official CEPI MSDS 2-digit codes. */
     private static final List<DisabilityCategorySpec> DISABILITY_CATEGORIES = List.of(

@@ -2441,6 +2441,10 @@ public class RegistrarLifecycleService {
                 WHERE student_id = ?
                   AND revoked_at IS NULL
                   AND (expires_on IS NULL OR expires_on >= ?)
+                  AND (
+                      (waiver_type = N'medical' AND NULLIF(LTRIM(RTRIM(physician_name)), N'') IS NOT NULL)
+                      OR lhd_certified = 1
+                  )
                 """)
                 .params(studentId, Date.valueOf(today))
                 .query(Integer.class)

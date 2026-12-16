@@ -54,7 +54,7 @@
             compact = true,
             extraFlags = @`
                 @for (var chip : StudentFrame.safetyChipsFor(student.id(), effectiveQSuffix))
-                    <a class="b3c-chip ${chip.chipClass()}" href="${chip.href()}">@template.layout.icon(name = chip.icon())${chip.label()}</a>
+                    <a class="b3c-chip ${chip.chipClass()}" href="${chip.href()}" data-pii-blur="true">@template.layout.icon(name = chip.icon())${chip.label()}</a>
                 @endfor
             `,
             actions = @`
@@ -94,7 +94,7 @@
                         @for (var alert : chart.alerts())
                             <article class="hlth-alert-tile ${"high".equals(alert.severity()) ? "hlth-alert-tile--high" : ("standard".equals(alert.severity()) ? "hlth-alert-tile--standard" : "")}">
                                 <div class="hlth-alert-tile__head">
-                                    <h3 class="hlth-alert-tile__label">${alert.chipLabel()}</h3>
+                                    <h3 class="hlth-alert-tile__label" data-pii-blur="true">${alert.chipLabel()}</h3>
                                     <span class="hlth-alert-tile__tag">${alert.severity() == null || alert.severity().isBlank() ? "" : Character.toUpperCase(alert.severity().charAt(0)) + alert.severity().substring(1).replace('_', ' ')}</span>
                                 </div>
                                 <p class="hlth-alert-tile__body">${alert.actionSummary()}</p>
@@ -283,10 +283,18 @@
                             @for (var w : chart.waivers())
                                 <li>
                                     <span>
-                                        <strong>${w.waiverType() == null || w.waiverType().isBlank() ? "" : Character.toUpperCase(w.waiverType().charAt(0)) + w.waiverType().substring(1).replace('_', ' ')}</strong> (${String.join(", ", w.exemptedGroups())}) · effective <span class="b3c-num">${w.effectiveOn().toString()}</span>
+                                        <strong>${w.waiverType() == null || w.waiverType().isBlank() ? "" : Character.toUpperCase(w.waiverType().charAt(0)) + w.waiverType().substring(1).replace('_', ' ')}</strong> (${String.join(", ", w.exemptedGroups())}) · ${w.cohortMilestone() != null ? w.cohortMilestone().replace('_', ' ') : "kindergarten"} · effective <span class="b3c-num">${w.effectiveOn().toString()}</span>
+                                        @if (w.physicianName() != null && !w.physicianName().isBlank())
+                                            · ${w.physicianName()}@if (w.physicianLicense() != null && !w.physicianLicense().isBlank()) (<span class="b3c-num">${w.physicianLicense()}</span>)@endif
+                                        @endif
+                                        @if (w.lhdCertificateNumber() != null && !w.lhdCertificateNumber().isBlank())
+                                            · Cert #<span class="b3c-num">${w.lhdCertificateNumber()}</span>
+                                        @endif
                                     </span>
                                     <span>
-                                        @if (w.lhdCertified())
+                                        @if ("medical".equals(w.waiverType()) && w.physicianName() != null && !w.physicianName().isBlank())
+                                            <span class="b3c-chip b3c-chip--info">Physician certified</span>
+                                        @elseif (w.lhdCertified())
                                             <span class="b3c-chip b3c-chip--info">LHD certified (${w.lhdJurisdictionCode()})</span>
                                         @else
                                             <span class="b3c-chip b3c-chip--warn">Uncertified</span>
@@ -311,6 +319,15 @@
                                     </select>
                                 </div>
                                 <div class="app-field">
+                                    <label class="app-field__label" for="w-milestone">Cohort milestone</label>
+                                    <select class="app-field__select" id="w-milestone" name="cohortMilestone" required>
+                                        <option value="kindergarten">Kindergarten entry</option>
+                                        <option value="grade_7">7th grade</option>
+                                        <option value="new_entrant">New district entrant</option>
+                                        <option value="other">Other</option>
+                                    </select>
+                                </div>
+                                <div class="app-field">
                                     <label class="app-field__label" for="w-groups">Exempted groups</label>
                                     <input class="app-field__input" id="w-groups" type="text" name="exemptedGroups" value="ALL">
                                 </div>
@@ -319,12 +336,24 @@
                                     <input class="app-field__input b3c-num" id="w-eff" type="date" name="effectiveOn" required>
                                 </div>
                                 <div class="app-field">
+                                    <label class="app-field__label" for="w-phys-name">Physician name (medical waiver)</label>
+                                    <input class="app-field__input" id="w-phys-name" type="text" name="physicianName" placeholder="Dr. Elena Martinez, MD" maxlength="200">
+                                </div>
+                                <div class="app-field">
+                                    <label class="app-field__label" for="w-phys-lic">Physician license number</label>
+                                    <input class="app-field__input b3c-num" id="w-phys-lic" type="text" name="physicianLicense" placeholder="MI-4301012345" maxlength="64">
+                                </div>
+                                <div class="app-field">
                                     <label class="app-field__label" for="w-lhd-code">LHD jurisdiction code</label>
                                     <input class="app-field__input" id="w-lhd-code" type="text" name="lhdJurisdictionCode" placeholder="MI-82 (Wayne)">
                                 </div>
                                 <div class="app-field">
                                     <label class="app-field__label" for="w-lhd-date">LHD certification date</label>
                                     <input class="app-field__input b3c-num" id="w-lhd-date" type="date" name="lhdCertifiedOn">
+                                </div>
+                                <div class="app-field">
+                                    <label class="app-field__label" for="w-lhd-cert-num">LHD waiver certificate number</label>
+                                    <input class="app-field__input b3c-num" id="w-lhd-cert-num" type="text" name="lhdCertificateNumber" placeholder="MCIR-W-2026-00142" maxlength="80">
                                 </div>
                                 <div class="hlth-check-group">
                                     <label class="app-check" for="w-lhd-cert">

@@ -32,8 +32,12 @@ class StopHelpComplianceTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"STOP", " stop ", "StopAll", "UNSUBSCRIBE", "cancel", "END", "Quit"})
-    void allCtiaStopKeywordsRecordOptOutAndReturnCompliantTwiml(String keyword) {
+    @ValueSource(strings = {
+        "STOP", " stop ", "StopAll", "UNSUBSCRIBE", "cancel", "END", "Quit",
+        "REVOKE", "OPT OUT", "opt-out", "OPTOUT",
+        "Please stop texting me", "Do not text this number", "Unsubscribe me", "Remove me from alerts"
+    })
+    void allCtiaAndFcc2025RevocationKeywordsRecordOptOutAndReturnCompliantTwiml(String keyword) {
         StopHelpProcessor.ProcessResult result = stopHelpProcessor.process(
                 "plymouth-canton", "(734) 555-0199", keyword, "Plymouth-Canton Schools (734) 555-0100");
 

@@ -60,7 +60,38 @@ public interface SpecialProgramsCompliancePack {
             BigDecimal mdrTriggerRemovalDays,
             int transitionMinAge,
             int transferOfRightsNoticeAge,
-            int flepMonitoringYears) {}
+            int flepMonitoringYears,
+            int fapeOfferNoticeSchoolDays,
+            int parentInitialConsentSchoolDays,
+            int iepImplementationSchoolDays) {
+
+        public StatutoryClockConfig(
+                int referralResponseSchoolDays,
+                int evaluationConsentSchoolDays,
+                int evaluationFederalCalendarDays,
+                int annualReviewMaxCalendarDays,
+                int triennialMaxYears,
+                int mdrHearingSchoolDays,
+                BigDecimal mdrTriggerRemovalDays,
+                int transitionMinAge,
+                int transferOfRightsNoticeAge,
+                int flepMonitoringYears) {
+            this(
+                    referralResponseSchoolDays,
+                    evaluationConsentSchoolDays,
+                    evaluationFederalCalendarDays,
+                    annualReviewMaxCalendarDays,
+                    triennialMaxYears,
+                    mdrHearingSchoolDays,
+                    mdrTriggerRemovalDays,
+                    transitionMinAge,
+                    transferOfRightsNoticeAge,
+                    flepMonitoringYears,
+                    7,
+                    10,
+                    15);
+        }
+    }
 
     record MdrEvaluationInput(
             BigDecimal cumulativeRemovalDays,
@@ -265,6 +296,42 @@ public interface SpecialProgramsCompliancePack {
         return addInstructionalDays(
                 removalDecisionOn,
                 statutoryClocks().mdrHearingSchoolDays(),
+                instructionalDates,
+                nonSchoolDates);
+    }
+
+    /** Computes the Michigan MARSE FAPE offer notice deadline (7 school days from IEP completion). */
+    default LocalDate fapeOfferNoticeDueDate(
+            LocalDate iepCompletedOn,
+            Set<LocalDate> instructionalDates,
+            Set<LocalDate> nonSchoolDates) {
+        return addInstructionalDays(
+                iepCompletedOn,
+                statutoryClocks().fapeOfferNoticeSchoolDays(),
+                instructionalDates,
+                nonSchoolDates);
+    }
+
+    /** Computes the Michigan MARSE parent initial consent deadline (10 school days from FAPE offer notice). */
+    default LocalDate parentInitialConsentDueDate(
+            LocalDate fapeNoticeDeliveredOn,
+            Set<LocalDate> instructionalDates,
+            Set<LocalDate> nonSchoolDates) {
+        return addInstructionalDays(
+                fapeNoticeDeliveredOn,
+                statutoryClocks().parentInitialConsentSchoolDays(),
+                instructionalDates,
+                nonSchoolDates);
+    }
+
+    /** Computes the Michigan MARSE IEP implementation deadline (15 school days from parent consent / FAPE notice). */
+    default LocalDate iepImplementationDueDate(
+            LocalDate consentOrOfferOn,
+            Set<LocalDate> instructionalDates,
+            Set<LocalDate> nonSchoolDates) {
+        return addInstructionalDays(
+                consentOrOfferOn,
+                statutoryClocks().iepImplementationSchoolDays(),
                 instructionalDates,
                 nonSchoolDates);
     }

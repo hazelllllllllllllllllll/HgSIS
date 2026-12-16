@@ -47,6 +47,7 @@ import tools.jackson.databind.json.JsonMapper;
 public class TransportRidershipWebhookController {
 
     public static final String SIGNATURE_HEADER = "X-Hydrogen-Signature";
+    public static final String TIMESTAMP_HEADER = "X-Hydrogen-Timestamp";
     public static final int MAX_BODY_BYTES = 64 * 1024;
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
@@ -68,6 +69,7 @@ public class TransportRidershipWebhookController {
     public ResponseEntity<Map<String, Object>> ingestRidershipScan(
             @PathVariable("profileKey") String profileKey,
             @RequestHeader(name = SIGNATURE_HEADER, required = false) String signatureHeader,
+            @RequestHeader(name = TIMESTAMP_HEADER, required = false) String timestampHeader,
             HttpServletRequest request,
             HttpServletResponse response) {
         applySecurityHeaders(response);
@@ -87,12 +89,16 @@ public class TransportRidershipWebhookController {
         try {
             validSig = signatureHeader != null
                     && !signatureHeader.isBlank()
-                    && sftpService.verifyWebhookSignature(ds, profileKey, rawBody, signatureHeader);
+                    && timestampHeader != null
+                    && !timestampHeader.isBlank()
+                    && sftpService.verifyWebhookSignature(ds, profileKey, timestampHeader, rawBody, signatureHeader);
         } catch (SecurityException e) {
             validSig = false;
         }
         if (!validSig) {
-            return jsonResponse(HttpStatus.UNAUTHORIZED.value(), Map.of("error", "Invalid or missing signature."));
+            return jsonResponse(
+                    HttpStatus.UNAUTHORIZED.value(),
+                    Map.of("error", "Invalid, expired, or missing webhook timestamp or signature."));
         }
 
         IngestRidershipScanRequest scanRequest;
@@ -140,6 +146,10 @@ public class TransportRidershipWebhookController {
         if (root == null || !root.isObject()) {
             throw new IllegalArgumentException("Request body must be a JSON object.");
         }
+        String externalEventId = textOrNull(root, "externalEventId");
+        if (externalEventId == null) {
+            throw new IllegalArgumentException("externalEventId is required.");
+        }
         return new IngestRidershipScanRequest(
                 textOrNull(root, "studentLocalId"),
                 textOrNull(root, "studentStateId"),
@@ -149,7 +159,7 @@ public class TransportRidershipWebhookController {
                 textOrNull(root, "routeCode"),
                 textOrNull(root, "stopDescription"),
                 textOrNull(root, "sourceVendor"),
-                textOrNull(root, "externalEventId"),
+                externalEventId,
                 parseOptionalInstant(root.get("scannedAt")));
     }
 

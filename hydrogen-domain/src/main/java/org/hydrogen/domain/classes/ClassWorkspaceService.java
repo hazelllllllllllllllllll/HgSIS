@@ -490,7 +490,7 @@ public class ClassWorkspaceService {
         // Hard server-side Smart-Board-Safe gate: ZERO support/health/EL queries when deskMode is off or blurred.
         boolean revealSupport = deskMode && !privacyBlurred;
         Map<Long, SupportFlags> supportByStudent = revealSupport
-                ? loadSupportFlags(jdbc, idsJson)
+                ? loadSupportFlags(jdbc, actorUserId, sectionId, idsJson)
                 : Map.of();
 
         List<ClassRosterStudent> roster = new ArrayList<>(rawStudents.size());
@@ -1002,7 +1002,8 @@ public class ClassWorkspaceService {
      * Loads Tier-1 support flags ONLY when called inside Private Desk Mode ({@code deskMode && !privacyBlurred}).
      * Never queries clinical notes, visit logs, MAR logs, or disability codes.
      */
-    private static Map<Long, SupportFlags> loadSupportFlags(JdbcClient jdbc, String idsJson) {
+    private static Map<Long, SupportFlags> loadSupportFlags(
+            JdbcClient jdbc, long actorUserId, long sectionId, String idsJson) {
         Set<Long> iepStudents = new HashSet<>();
         Set<Long> plan504Students = new HashSet<>();
         Map<Long, List<String>> accommodationsByStudent = new LinkedHashMap<>();
@@ -1057,16 +1058,27 @@ public class ClassWorkspaceService {
 
         Set<Long> healthStudents = new HashSet<>();
         try {
-            List<Long> ids = jdbc.sql("""
-                            SELECT DISTINCT ha.student_id
-                            FROM dbo.health_alerts ha
-                            WHERE ha.active = 1
-                              AND ha.student_id IN (SELECT CAST([value] AS BIGINT) FROM OPENJSON(?))
-                            """)
-                    .param(idsJson)
-                    .query(Long.class)
-                    .list();
-            healthStudents.addAll(ids);
+            boolean healthEnabled = Boolean.TRUE.equals(jdbc.sql(
+                            "SELECT enabled FROM dbo.district_modules WHERE module_key = N'health'")
+                    .query(Boolean.class)
+                    .optional()
+                    .orElse(false));
+            if (healthEnabled && canViewSectionHealthSafetyAlerts(jdbc, actorUserId, sectionId)) {
+                List<Long> ids = jdbc.sql("""
+                                SELECT DISTINCT ha.student_id
+                                FROM dbo.health_alerts ha
+                                JOIN dbo.sections sec ON sec.id = ?
+                                WHERE ha.active = 1
+                                  AND ha.student_id IN (SELECT CAST([value] AS BIGINT) FROM OPENJSON(?))
+                                  AND (sec.host_school_id IS NULL
+                                       OR ha.school_id = sec.host_school_id
+                                       OR ha.applies_to_host_schools = 1)
+                                """)
+                        .params(sectionId, idsJson)
+                        .query(Long.class)
+                        .list();
+                healthStudents.addAll(ids);
+            }
         } catch (DataAccessException ignored) {
             // Degrade gracefully.
         }
@@ -1106,6 +1118,39 @@ public class ClassWorkspaceService {
                     summary));
         }
         return result;
+    }
+
+    private static boolean canViewSectionHealthSafetyAlerts(JdbcClient jdbc, long actorUserId, long sectionId) {
+        if (actorUserId <= 0 || sectionId <= 0) {
+            return false;
+        }
+        Date today = Date.valueOf(SchedulingClock.today());
+        Integer count = jdbc.sql("""
+                        SELECT COUNT(*)
+                        FROM dbo.sections s
+                        WHERE s.id = ?
+                          AND s.active = 1
+                          AND (
+                              EXISTS (
+                                  SELECT 1
+                                  FROM dbo.user_role_assignments ura
+                                  JOIN dbo.users u ON u.id = ura.user_id AND u.status = N'active'
+                                  JOIN dbo.role_permissions rp ON rp.role_id = ura.role_id
+                                  WHERE ura.user_id = ?
+                                    AND ura.active = 1
+                                    AND (ura.ended_at IS NULL OR ura.ended_at > SYSUTCDATETIME())
+                                    AND rp.permission_key = N'health.view_safety_alerts'
+                                    AND (ura.school_id IS NULL
+                                         OR ura.school_id = s.school_id
+                                         OR ura.school_id = s.host_school_id)
+                              )
+                              OR\s""" + ASSIGNED_TEACHER_PREDICATE + """
+                          )
+                        """)
+                .params(sectionId, actorUserId, actorUserId, today, today)
+                .query(Integer.class)
+                .single();
+        return count != null && count > 0;
     }
 
     private static <T> T inAuditedTransaction(

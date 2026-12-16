@@ -189,6 +189,7 @@ public class DisciplineController {
         model.addAttribute("privacyBlurred", PrivacyBlurFilter.isBlurred(request));
         model.addAttribute("currentPath", requestPath(request));
         model.addAttribute("detail", detail);
+        model.addAttribute("actionStatuses", discipline.listActionStatusesForIncident(ds, incidentId));
         model.addAttribute("canManage", canManage);
         model.addAttribute("actionTypes", DisciplineTaxonomy.ACTION_TYPES);
         model.addAttribute("statuses", DisciplineTaxonomy.STATUSES);
@@ -273,31 +274,6 @@ public class DisciplineController {
         try {
             discipline.markParentNotified(ds, actor, incidentId, participantId, method);
             redirect.addAttribute("notice", "Parent notification recorded.");
-        } catch (SecurityException e) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, e.getMessage(), e);
-        } catch (IllegalArgumentException e) {
-            redirect.addAttribute("error", e.getMessage());
-        }
-        return "redirect:/discipline/" + incidentId;
-    }
-
-    @PostMapping("/discipline/{id}/actions/{actionId}/complete-mdr")
-    @AuditsStudentAccess(action = "completed_discipline_mdr")
-    public String completeMdr(
-            @PathVariable("id") long incidentId,
-            @PathVariable("actionId") long actionId,
-            @RequestParam("completedOn") String completedOnRaw,
-            HttpServletRequest request,
-            HttpServletResponse response,
-            RedirectAttributes redirect) {
-        noStore(response);
-        TenantDescriptor tenant = TenantContext.requireCurrent();
-        DataSource ds = pools.primaryFor(tenant);
-        long actor = requireActor(request);
-        try {
-            LocalDate completedOn = parseDate(completedOnRaw, "MDR completion date");
-            discipline.completeMdr(ds, actor, incidentId, actionId, completedOn);
-            redirect.addAttribute("notice", "IDEA Manifestation Determination Review recorded as complete.");
         } catch (SecurityException e) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, e.getMessage(), e);
         } catch (IllegalArgumentException e) {

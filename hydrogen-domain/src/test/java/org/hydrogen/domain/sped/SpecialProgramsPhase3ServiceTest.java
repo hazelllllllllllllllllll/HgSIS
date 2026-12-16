@@ -278,6 +278,19 @@ class SpecialProgramsPhase3ServiceTest {
         ElDashboardSummary dashboard = multiService.getElDashboard(ds, specialProgramsDirectorId, schoolA, null);
         assertThat(dashboard.totalProfiles()).isGreaterThanOrEqualTo(1);
         assertThat(dashboard.exitedMonitoredCount()).isGreaterThanOrEqualTo(1);
+
+        // Longitudinal WIDA history retained and FLEP M1-M4 review recorded.
+        List<SpecialProgramsMultiService.WidaHistoryEntry> history =
+                multiService.listWidaHistory(ds, specialProgramsDirectorId, studentEl);
+        assertThat(history).hasSize(1);
+        assertThat(history.getFirst().assessmentKind()).isEqualTo("wida_access");
+        assertThat(history.getFirst().compositeScore()).isEqualByComparingTo("4.85");
+
+        SpecialProgramsMultiService.FlepMonitoringReview review = multiService.recordFlepMonitoringReview(
+                ds, specialProgramsDirectorId, studentEl,
+                new SpecialProgramsMultiService.RecordFlepReviewCommand(1, TODAY, "on_track", "Meeting grade-level benchmarks"));
+        assertThat(review.monitoringYear()).isEqualTo(1);
+        assertThat(review.academicStatus()).isEqualTo("on_track");
     }
 
     @Test

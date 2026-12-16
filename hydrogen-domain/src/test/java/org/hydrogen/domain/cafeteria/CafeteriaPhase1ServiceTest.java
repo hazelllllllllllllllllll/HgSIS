@@ -178,7 +178,7 @@ class CafeteriaPhase1ServiceTest {
 
         assertThat(totalPerms).isGreaterThanOrEqualTo(77);
         assertThat(builtInRoles).isGreaterThanOrEqualTo(15);
-        assertThat(cafPerms).isEqualTo(16);
+        assertThat(cafPerms).isEqualTo(17);
         assertThat(cafRoles).isEqualTo(3);
 
         // School admin cannot self-assign Tier-3 food_service_director role.
@@ -295,20 +295,82 @@ class CafeteriaPhase1ServiceTest {
         int expired = eligibility.expireElapsedCarryovers(ds, director, LocalDate.of(2026, 11, 1));
         assertThat(expired).isEqualTo(1);
 
-        // 5. 3% Federal Verification draw + update + FNS-742 summary.
+        // 5. 3% Federal Verification draw (Oct 1 pool cutoff) + follow-up / 10-day adverse-notice gates + FNS-742 summary.
+        // Backdate appId approval to Sep 25 (on or before Oct 1) and add a post-Oct-1 app that MUST be excluded.
+        jdbc.sql("UPDATE dbo.cafeteria_applications SET reviewed_at = '2026-09-25 14:00:00' WHERE id = ?")
+                .param(appId).update();
+        long postOct1AppId = eligibility.submitApplication(ds, "caf-a", director, new SubmitApplicationRequest(
+                yearCurrent, "nslp_frl", null, "Brooks Household", "paper_desk", "en", 4,
+                List.of(studentCarryover), "Jordan Brooks", "1111", null, null,
+                List.of("Jordan Brooks"),
+                List.of(new IncomeLine("Jordan Brooks", 340_000, ChildNutritionCompliancePack.FREQ_MONTHLY)),
+                "Submitted after Oct 1"));
+        eligibility.reviewApplication(ds, director, postOct1AppId, new ReviewApplicationRequest("approved_free", "Oct 5 approval"));
+
         var verSample = eligibility.drawVerificationSample(
                 ds, director, yearCurrent, ChildNutritionCompliancePack.VERIF_STANDARD_3PCT_ERROR_PRONE, 99L);
+        assertThat(verSample.poolSize()).isEqualTo(1);
         assertThat(verSample.selectedCases()).hasSize(1);
+        assertThat(verSample.selectedCases().getFirst().applicationId()).isEqualTo(appId);
         VerificationDashboard verDash = eligibility.loadVerificationDashboard(ds, director, yearCurrent);
         assertThat(verDash.sampleSize()).isEqualTo(1);
-        eligibility.updateVerificationCase(ds, director, verDash.cases().getFirst().id(), "completed", "no_change", "Pay stubs verified");
+        long verCaseId = verDash.cases().getFirst().id();
+
+        // P0-28: Cannot terminate for non-response without documented follow_up_contact_at (7 CFR 245.6a(f)(6)).
+        assertThatThrownBy(() -> eligibility.resolveVerificationCase(
+                ds, director, verCaseId, "no_response_to_paid", "Skipping follow-up"))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("follow-up");
+
+        // Record mandatory follow-up contact; still blocked from reducing/terminating without 10-day adverse notice!
+        eligibility.recordVerificationFollowUp(ds, director, verCaseId, "Phone call & second letter sent");
+        assertThatThrownBy(() -> eligibility.resolveVerificationCase(
+                ds, director, verCaseId, "no_response_to_paid", "Skipping adverse notice"))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("10 calendar days");
+
+        // Adverse notice with <10 calendar days rejected!
+        assertThatThrownBy(() -> eligibility.sendVerificationAdverseNotice(
+                ds, director, verCaseId, LocalDate.of(2026, 10, 5), LocalDate.of(2026, 10, 12), "Too short"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("10 calendar days");
+
+        // Valid 10-day adverse notice dated today still blocks premature termination before effective date!
+        eligibility.sendVerificationAdverseNotice(
+                ds, director, verCaseId, LocalDate.of(2026, 10, 5), LocalDate.of(2026, 10, 15), "10-day notice mailed");
+        assertThatThrownBy(() -> eligibility.resolveVerificationCase(
+                ds, director, verCaseId, "free_to_paid", "Premature reduction"))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("2026-10-15");
+
+        // Non-adverse completion (no_change) succeeds cleanly without waiting for adverse notice.
+        eligibility.updateVerificationCase(ds, director, verCaseId, "completed", "no_change", "Pay stubs verified");
         Fns742Summary fns = eligibility.buildFns742Summary(ds, director, yearCurrent);
         assertThat(fns.verifiedNoChange()).isEqualTo(1);
+
+        // P1-30: Direct Cert sibling upgrade upgrades a 'reduced' / 'carryover' sibling to 'free'!
+        long siblingReduced = studentAt(schoolA, yearCurrent, "C-1006", "9960100006", "Zara", "Patel", "01", LocalDate.of(2019, 4, 4));
+        long patelHh = jdbc.sql("SELECT household_id FROM dbo.household_members WHERE student_id = ?")
+                .param(studentSnap).query(Long.class).single();
+        jdbc.sql("INSERT INTO dbo.household_members (household_id, student_id) VALUES (?, ?)")
+                .params(patelHh, siblingReduced).update();
+        jdbc.sql("""
+                INSERT INTO dbo.cafeteria_student_eligibility
+                    (student_id, school_year_id, eligibility_status, basis_code, is_carryover, carryover_expires_on, effective_from, active)
+                VALUES (?, ?, N'reduced', N'carryover', 1, '2026-10-15', '2026-08-31', 1)
+                """).params(siblingReduced, yearCurrent).update();
+        int upgradedSiblings = eligibility.applyPendingSiblingExtensions(ds, director);
+        assertThat(upgradedSiblings).isGreaterThanOrEqualTo(1);
+        String upgradedStatus = jdbc.sql("""
+                SELECT eligibility_status FROM dbo.cafeteria_student_eligibility
+                WHERE student_id = ? AND school_year_id = ? AND active = 1
+                """).params(siblingReduced, yearCurrent).query(String.class).single();
+        assertThat(upgradedStatus).isEqualTo("free");
 
         // 6. CEP ISP x 1.6 calculator: Tier-3 director sees exact counts; non-Tier-3 pupil_accountant gets n < 10 suppression!
         CepDashboard dirCep = cepService.loadCepDashboard(ds, director, yearCurrent);
         assertThat(dirCep.tier3Viewer()).isTrue();
-        assertThat(dirCep.schools()).anyMatch(s -> s.schoolId() == schoolA && !s.suppressedSmallN() && s.identifiedStudents() == 2);
+        assertThat(dirCep.schools()).anyMatch(s -> s.schoolId() == schoolA && !s.suppressedSmallN() && s.identifiedStudents() == 3);
 
         CepDashboard paCep = cepService.loadCepDashboard(ds, pupilAccountant, yearCurrent);
         assertThat(paCep.tier3Viewer()).isFalse();

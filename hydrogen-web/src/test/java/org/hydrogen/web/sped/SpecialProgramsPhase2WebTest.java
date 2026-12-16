@@ -112,6 +112,7 @@ class SpecialProgramsPhase2WebTest {
     private static final String DISTRICT_NPI = "1234567893";
     private static final String SLP_NPI = "1245319599";
     private static final String SUPERVISED_OT_NPI = "1003000126";
+    private static final String SUPERVISOR_TYPE1_NPI = "1003000142";
     private static final String PHYSICIAN_NPI = "1003000134";
 
     private static final LocalDate TODAY = LocalDate.now(ZoneOffset.UTC);
@@ -178,6 +179,7 @@ class SpecialProgramsPhase2WebTest {
         ds = new DriverManagerDataSource(
                 SharedSqlServer.jdbcUrl(dbName), SharedSqlServer.username(), SharedSqlServer.password());
         JdbcClient jdbc = JdbcClient.create(ds);
+        jdbc.sql("UPDATE dbo.district_passkey_policies SET require_mfa_for_privileged = 0 WHERE id = 1").update();
 
         long districtId = insert(jdbc, "INSERT INTO dbo.districts (slug, name) VALUES (N'sped-p2', N'Maple Creek Schools')");
         schoolId = insert(jdbc, "INSERT INTO dbo.schools (district_id, name, state_school_code) VALUES ("
@@ -251,12 +253,12 @@ class SpecialProgramsPhase2WebTest {
 
         // Active IEPs with Tier-1 accommodations, Tier-2 goals, and prescribed service minutes
         planAId = insert(jdbc, """
-                INSERT INTO dbo.support_plans (student_id, school_id, school_year_id, plan_type, status, effective_on, annual_review_due_on, case_manager_user_id, primary_disability_code, lre_code)
-                VALUES (%d, %d, %d, N'iep', N'active', '%s', '%s', %d, N'SLD_T2_SECRET', N'LRE-80')
+                INSERT INTO dbo.support_plans (student_id, school_id, school_year_id, plan_type, status, effective_on, annual_review_due_on, case_manager_user_id, primary_disability_code, lre_code, parent_consent_status)
+                VALUES (%d, %d, %d, N'iep', N'active', '%s', '%s', %d, N'SLD_T2_SECRET', N'LRE-80', N'consented')
                 """.formatted(studentAId, schoolId, schoolYearId, TODAY.minusDays(60), TODAY.plusDays(240), directorUserId));
         planBId = insert(jdbc, """
-                INSERT INTO dbo.support_plans (student_id, school_id, school_year_id, plan_type, status, effective_on, annual_review_due_on, case_manager_user_id, primary_disability_code, lre_code)
-                VALUES (%d, %d, %d, N'iep', N'active', '%s', '%s', %d, N'OHI', N'LRE-80')
+                INSERT INTO dbo.support_plans (student_id, school_id, school_year_id, plan_type, status, effective_on, annual_review_due_on, case_manager_user_id, primary_disability_code, lre_code, parent_consent_status)
+                VALUES (%d, %d, %d, N'iep', N'active', '%s', '%s', %d, N'OHI', N'LRE-80', N'consented')
                 """.formatted(studentBId, schoolId, schoolYearId, TODAY.minusDays(60), TODAY.plusDays(240), directorUserId));
 
         jdbc.sql("""
@@ -363,6 +365,13 @@ class SpecialProgramsPhase2WebTest {
                 "providerNpi", SUPERVISED_OT_NPI,
                 "requiresCosign", "true",
                 "supervisorUserId", Long.toString(directorUserId),
+                "startsOn", TODAY.minusDays(20).toString())).statusCode()).isEqualTo(303);
+        assertThat(director.post("/students/" + studentAId + "/sped/plans/" + planAId + "/providers", Map.of(
+                "_csrf", dirCsrf,
+                "planServiceMinutesId", Long.toString(otMinutesAId),
+                "providerUserId", Long.toString(directorUserId),
+                "discipline", "ot",
+                "providerNpi", SUPERVISOR_TYPE1_NPI,
                 "startsOn", TODAY.minusDays(20).toString())).statusCode()).isEqualTo(303);
 
         HttpResponse<String> slpServicesPage = slp.get("/sped/services");

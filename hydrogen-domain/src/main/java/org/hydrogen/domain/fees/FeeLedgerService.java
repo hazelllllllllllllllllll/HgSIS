@@ -1911,18 +1911,18 @@ public class FeeLedgerService {
         params.add(schoolYearId);
         StringBuilder sql = new StringBuilder("""
                 SELECT ISNULL(SUM(
-                    ob.assessed_amount - ob.reversed_amount
-                    - ISNULL((
-                        SELECT SUM(ABS(lt.signed_amount))
-                        FROM dbo.fee_ledger_transactions AS lt
-                        WHERE lt.obligation_id = ob.id
-                          AND lt.txn_type = N'waiver'
-                          AND lt.subtype_code = N'family_cap'
-                    ), 0.00)
+                    ob.assessed_amount - ob.reversed_amount - ISNULL(cap.cap_waived, 0.00)
                 ), 0.00)
                 FROM dbo.fee_athletic_enrollments AS ae
                 JOIN dbo.fee_athletic_programs AS p ON p.id = ae.program_id
                 JOIN dbo.fee_student_obligations AS ob ON ob.id = ae.obligation_id
+                OUTER APPLY (
+                    SELECT SUM(ABS(lt.signed_amount)) AS cap_waived
+                    FROM dbo.fee_ledger_transactions AS lt
+                    WHERE lt.obligation_id = ob.id
+                      AND lt.txn_type = N'waiver'
+                      AND lt.subtype_code = N'family_cap'
+                ) AS cap
                 WHERE ae.school_year_id = ?
                   AND ae.roster_status = N'active'
                   AND ob.status <> N'reversed'

@@ -724,7 +724,8 @@ public class TransportationService {
         SchoolYearInfo year = currentSchoolYear(jdbc);
         boolean healthEnabled = access.isHealthModuleEnabled(ds);
 
-        List<VendorExportRow> exportRows = loadVendorExportRows(jdbc, desk, year.id(), schoolId, healthEnabled);
+        List<VendorExportRow> exportRows = loadVendorExportRows(
+                jdbc, desk, year.id(), schoolId, healthEnabled, profile.ridersOnly());
         EncodedExport encoded = vendorCodec.exportCsv(profile.vendorType(), exportRows, false);
         String sha = sha256Hex(encoded.content());
         String summaryJson = JSON.writeValueAsString(Map.of(
@@ -778,7 +779,8 @@ public class TransportationService {
                 true, true, true, true, true, false, false, false, false, false, false, false,
                 false, true, Set.of(), Set.of());
 
-        List<VendorExportRow> exportRows = loadVendorExportRows(jdbc, systemDesk, year.id(), null, healthEnabled);
+        List<VendorExportRow> exportRows = loadVendorExportRows(
+                jdbc, systemDesk, year.id(), null, healthEnabled, profile.ridersOnly());
         EncodedExport encoded = vendorCodec.exportCsv(profile.vendorType(), exportRows, false);
         String sha = sha256Hex(encoded.content());
         String summaryJson = JSON.writeValueAsString(Map.of(
@@ -1529,7 +1531,8 @@ public class TransportationService {
             String busNumber, String legType, String vehicleCategory, Integer capacity,
             Long driverUserId, String driverDisplayName, String contractorName, boolean active) {}
 
-    private record SyncProfileRow(long id, String profileKey, String displayName, String vendorType, String direction) {}
+    private record SyncProfileRow(
+            long id, String profileKey, String displayName, String vendorType, String direction, boolean ridersOnly) {}
 
     private record GuardianContactRow(
             long guardianId, String firstName, String lastName, String email,
@@ -1953,13 +1956,14 @@ public class TransportationService {
     }
 
     private List<VendorExportRow> loadVendorExportRows(
-            JdbcClient jdbc, DeskAccess desk, long schoolYearId, Long schoolId, boolean healthEnabled) {
+            JdbcClient jdbc, DeskAccess desk, long schoolYearId, Long schoolId, boolean healthEnabled, boolean ridersOnly) {
         record BaseStudent(
                 long id, String sisId, String stateStudentId, String lastName, String firstName,
                 String middleName, long schoolId, String schoolCode, String gradeLevel, LocalDate birthDate,
                 String street1, String street2, String city, String stateCode, String postalCode,
                 String addressConfidentialityMode,
-                String eligibility, String accommJson, boolean iepSpec,
+                boolean hasTransportProfile, String eligibility, String defaultAmMode, String defaultPmMode,
+                boolean hasActiveAssignment, String accommJson, boolean iepSpec,
                 String altAmLine1, String altAmCity, String altAmZip, int altAmDaysMask,
                 String altPmLine1, String altPmCity, String altPmZip, int altPmDaysMask,
                 String altCaregiverName, String altCaregiverPhone) {}
@@ -1976,7 +1980,14 @@ public class TransportationService {
                                sc.state_school_code, st.grade_level, st.birth_date,
                                hh.street_line_1, hh.street_line_2, hh.city, hh.state_code, hh.postal_code,
                                hh.address_confidentiality_mode,
+                               CASE WHEN stp.id IS NOT NULL THEN 1 ELSE 0 END AS has_stp,
                                ISNULL(stp.eligibility_status, N'eligible') AS eligibility_status,
+                               ISNULL(stp.default_am_mode, N'carline') AS default_am_mode,
+                               ISNULL(stp.default_pm_mode, N'carline') AS default_pm_mode,
+                               CASE WHEN EXISTS (
+                                   SELECT 1 FROM dbo.student_transport_assignments AS sta
+                                   WHERE sta.student_id = st.id AND sta.school_year_id = ? AND sta.active = 1
+                               ) THEN 1 ELSE 0 END AS has_active_assign,
                                ISNULL(stp.accommodation_flags_json, N'[]') AS accommodation_flags_json,
                                CASE WHEN EXISTS (
                                    SELECT 1 FROM dbo.support_plans sp
@@ -2010,7 +2021,14 @@ public class TransportationService {
                                sc.state_school_code, st.grade_level, st.birth_date,
                                hh.street_line_1, hh.street_line_2, hh.city, hh.state_code, hh.postal_code,
                                hh.address_confidentiality_mode,
+                               CASE WHEN stp.id IS NOT NULL THEN 1 ELSE 0 END AS has_stp,
                                ISNULL(stp.eligibility_status, N'eligible') AS eligibility_status,
+                               ISNULL(stp.default_am_mode, N'carline') AS default_am_mode,
+                               ISNULL(stp.default_pm_mode, N'carline') AS default_pm_mode,
+                               CASE WHEN EXISTS (
+                                   SELECT 1 FROM dbo.student_transport_assignments AS sta
+                                   WHERE sta.student_id = st.id AND sta.school_year_id = ? AND sta.active = 1
+                               ) THEN 1 ELSE 0 END AS has_active_assign,
                                ISNULL(stp.accommodation_flags_json, N'[]') AS accommodation_flags_json,
                                CASE WHEN EXISTS (
                                    SELECT 1 FROM dbo.support_plans sp
@@ -2035,7 +2053,7 @@ public class TransportationService {
                         """.formatted(hhConfSelect);
 
         List<BaseStudent> students = jdbc.sql(sql)
-                .params(schoolYearId, schoolYearId)
+                .params(schoolYearId, schoolYearId, schoolYearId)
                 .query((rs, n) -> {
                     Date dob = rs.getDate("birth_date");
                     return new BaseStudent(
@@ -2046,7 +2064,12 @@ public class TransportationService {
                             rs.getString("street_line_1"), rs.getString("street_line_2"),
                             rs.getString("city"), rs.getString("state_code"), rs.getString("postal_code"),
                             rs.getString("address_confidentiality_mode"),
-                            rs.getString("eligibility_status"), rs.getString("accommodation_flags_json"),
+                            rs.getInt("has_stp") == 1,
+                            rs.getString("eligibility_status"),
+                            rs.getString("default_am_mode"),
+                            rs.getString("default_pm_mode"),
+                            rs.getInt("has_active_assign") == 1,
+                            rs.getString("accommodation_flags_json"),
                             rs.getInt("iep_spec") == 1,
                             hasAltCols ? safeStr(rs.getString("alt_am_address_line1")) : "",
                             hasAltCols ? safeStr(rs.getString("alt_am_city")) : "",
@@ -2066,6 +2089,19 @@ public class TransportationService {
             if (!desk.allowsSchool(s.schoolId())) continue;
             if (schoolId != null && schoolId > 0 && !schoolId.equals(s.schoolId())) continue;
 
+            boolean hasConf = confidential.hasActiveConfidentialArrangement(jdbc, s.id(), schoolYearId);
+            if (ridersOnly) {
+                boolean hasEligibleBusProfile = s.hasTransportProfile()
+                        && ("eligible".equalsIgnoreCase(s.eligibility())
+                                || "iep_mandated".equalsIgnoreCase(s.eligibility())
+                                || "cte_shuttle".equalsIgnoreCase(s.eligibility()))
+                        && ("bus".equalsIgnoreCase(s.defaultAmMode()) || "bus".equalsIgnoreCase(s.defaultPmMode()));
+                boolean isRider = s.hasActiveAssignment() || hasConf || s.iepSpec() || hasEligibleBusProfile;
+                if (!isRider) {
+                    continue;
+                }
+            }
+
             List<GuardianContactRow> safeGuardians = loadActiveGuardians(jdbc, s.id()).stream()
                     .filter(g -> !OutreachComplianceGuard.hasMalformedFlags(g.flagsJson())
                             && !OutreachComplianceGuard.hasCustodyRestriction(g.flagsJson()))
@@ -2079,7 +2115,6 @@ public class TransportationService {
 
             List<String> flags = parseStringList(s.accommJson());
             boolean curbToCurb = flags.stream().anyMatch(f -> "curb_to_curb".equalsIgnoreCase(f));
-            boolean hasConf = confidential.hasActiveConfidentialArrangement(jdbc, s.id(), schoolYearId);
             SafeAddress safeAddr = HouseholdAddressPolicy.resolveHouseholdAddress(
                     s.addressConfidentialityMode(),
                     s.street1(), s.street2(), s.city(), s.stateCode(), s.postalCode(),
@@ -2279,16 +2314,22 @@ public class TransportationService {
     private static Optional<SyncProfileRow> loadSyncProfileByKey(JdbcClient jdbc, String key) {
         if (key == null || key.isBlank()) return Optional.empty();
         String trimmed = key.trim();
+        boolean hasRidersOnly = jdbc.sql(
+                        "SELECT CASE WHEN COL_LENGTH(N'dbo.transport_sync_profiles', N'riders_only') IS NOT NULL THEN 1 ELSE 0 END")
+                .query(Integer.class)
+                .optional()
+                .orElse(0) == 1;
+        String ridersExpr = hasRidersOnly ? "riders_only" : "CAST(1 AS BIT) AS riders_only";
         return jdbc.sql("""
-                        SELECT id, profile_key, display_name, vendor_type, direction
+                        SELECT id, profile_key, display_name, vendor_type, direction, %s
                         FROM dbo.transport_sync_profiles
                         WHERE profile_key = ? OR vendor_type = ?
                         ORDER BY CASE WHEN profile_key = ? THEN 0 ELSE 1 END, id ASC
-                        """)
+                        """.formatted(ridersExpr))
                 .params(trimmed, TransportationVendorCodec.normalizeVendorType(trimmed), trimmed)
                 .query((rs, n) -> new SyncProfileRow(
                         rs.getLong("id"), rs.getString("profile_key"), rs.getString("display_name"),
-                        rs.getString("vendor_type"), rs.getString("direction")))
+                        rs.getString("vendor_type"), rs.getString("direction"), rs.getBoolean("riders_only")))
                 .list()
                 .stream()
                 .findFirst();

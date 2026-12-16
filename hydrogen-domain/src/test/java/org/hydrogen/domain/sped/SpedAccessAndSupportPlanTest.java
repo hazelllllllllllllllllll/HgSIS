@@ -496,6 +496,82 @@ class SpedAccessAndSupportPlanTest {
                 ds, formerCaseManagerId, studentId, homeSchoolId)).isFalse();
     }
 
+    @Test
+    void enforcesInitialIepConsentGateMarse71015ClocksAndAnnualTriennialBounds() {
+        JdbcClient jdbc = JdbcClient.create(ds);
+        long freshStudent = newEnrolledStudent(jdbc, "P018");
+
+        // P1-15: Annual review > +1 year and triennial > +3 years are rejected.
+        assertThatThrownBy(() -> planService.createPlan(ds, spedDirectorId, new SupportPlanService.CreateSupportPlanCommand(
+                freshStudent, homeSchoolId, "iep", "draft",
+                LocalDate.of(2026, 10, 5), LocalDate.of(2027, 10, 10), LocalDate.of(2029, 10, 5),
+                caseManagerId, "SLD", "GEN_ED_80_PLUS", null)))
+                .isInstanceOf(SpedValidationException.class)
+                .hasMessageContaining("annual_review_due_on");
+
+        assertThatThrownBy(() -> planService.createPlan(ds, spedDirectorId, new SupportPlanService.CreateSupportPlanCommand(
+                freshStudent, homeSchoolId, "iep", "draft",
+                LocalDate.of(2026, 10, 5), LocalDate.of(2027, 10, 5), LocalDate.of(2029, 10, 10),
+                caseManagerId, "SLD", "GEN_ED_80_PLUS", null)))
+                .isInstanceOf(SpedValidationException.class)
+                .hasMessageContaining("reeval_due_on");
+
+        // Create valid draft initial IEP -> MARSE 7/10/15-school-day clocks auto-computed.
+        long initialIep = planService.createPlan(ds, spedDirectorId, new SupportPlanService.CreateSupportPlanCommand(
+                freshStudent, homeSchoolId, "iep", "draft",
+                LocalDate.of(2026, 10, 5), LocalDate.of(2027, 10, 5), LocalDate.of(2029, 10, 5),
+                caseManagerId, "SLD", "GEN_ED_80_PLUS", null));
+
+        SupportPlanService.MarseFapeClocks clocks = planService.getMarseFapeClocks(ds, spedDirectorId, freshStudent, initialIep);
+        assertThat(clocks.fapeNoticeDueOn()).isEqualTo(LocalDate.of(2026, 10, 14));
+        assertThat(clocks.parentConsentDueOn()).isEqualTo(LocalDate.of(2026, 10, 28));
+        assertThat(clocks.implementationDueOn()).isEqualTo(LocalDate.of(2026, 11, 18));
+
+        // P0-18: Activating an initial IEP while parent_consent_status is not_requested / pending / declined MUST fail!
+        for (String blockedConsent : List.of("not_requested", "pending", "declined")) {
+            jdbc.sql("UPDATE dbo.support_plans SET parent_consent_status = ? WHERE id = ?")
+                    .params(blockedConsent, initialIep).update();
+            assertThatThrownBy(() -> planService.updatePlanStatus(ds, spedDirectorId, freshStudent, initialIep, "active"))
+                    .as("initial IEP activation with parent_consent_status=%s", blockedConsent)
+                    .isInstanceOf(SpedValidationException.class)
+                    .hasMessageContaining("34 CFR 300.300(b)(1)");
+        }
+
+        // Record FAPE offer delivery -> updates 10-school-day parent consent & 15-school-day implementation clocks.
+        SupportPlanService.MarseFapeClocks afterFape = planService.recordFapeNoticeDelivery(
+                ds, spedDirectorId, freshStudent, initialIep, LocalDate.of(2026, 10, 8), "portal");
+        assertThat(afterFape.fapeNoticeDeliveredOn()).isEqualTo(LocalDate.of(2026, 10, 8));
+        assertThat(afterFape.parentConsentDueOn()).isEqualTo(LocalDate.of(2026, 10, 22));
+
+        // Record an unrevoked initial_iep_services consent signature -> initial IEP activation now succeeds!
+        String sha = "a".repeat(64);
+        jdbc.sql("""
+                INSERT INTO dbo.sped_consent_signatures (
+                    student_id, school_id, consent_purpose, support_plan_id, decision, capture_channel,
+                    signer_role, typed_signature_name, document_sha256_hex, receipt_sha256_hex
+                )
+                VALUES (?, ?, N'initial_iep_services', ?, N'consented', N'portal_esign', N'guardian', N'Parent Test', ?, ?)
+                """).params(freshStudent, homeSchoolId, initialIep, sha, sha).update();
+
+        planService.updatePlanStatus(ds, spedDirectorId, freshStudent, initialIep, "active");
+        assertThat(planService.getPlan(ds, spedDirectorId, freshStudent, initialIep).status()).isEqualTo("active");
+
+        SupportPlanService.MarseFapeClocks started = planService.recordImplementationStarted(
+                ds, spedDirectorId, freshStudent, initialIep, LocalDate.of(2026, 10, 20));
+        assertThat(started.implementationStartedOn()).isEqualTo(LocalDate.of(2026, 10, 20));
+
+        // Section 504 major life activities (34 CFR 104.3(j))
+        long plan504 = planService.createPlan(ds, spedDirectorId, new SupportPlanService.CreateSupportPlanCommand(
+                freshStudent, homeSchoolId, "plan_504", "active",
+                LocalDate.of(2026, 10, 5), LocalDate.of(2027, 10, 5), LocalDate.of(2029, 10, 5),
+                caseManagerId, null, null, null));
+        List<String> activities = planService.updateMajorLifeActivities(
+                ds, spedDirectorId, freshStudent, plan504, List.of("reading", "concentrating"));
+        assertThat(activities).containsExactly("reading", "concentrating");
+        assertThat(planService.getMarseFapeClocks(ds, spedDirectorId, freshStudent, plan504).majorLifeActivities())
+                .containsExactly("reading", "concentrating");
+    }
+
     private static long createUserWithRole(
             JdbcClient jdbc, String email, String displayName, String roleKey, Long schoolId) {
         long userId = insert(jdbc, "INSERT INTO dbo.users (email, display_name, status) VALUES (N'"

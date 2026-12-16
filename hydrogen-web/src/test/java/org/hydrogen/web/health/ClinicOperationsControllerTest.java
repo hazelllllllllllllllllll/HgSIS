@@ -237,8 +237,18 @@ class ClinicOperationsControllerTest {
         // RN co-sign: required by the district, so an aide's order waits and only an RN can activate it.
         jdbc.sql("UPDATE dbo.health_district_settings SET require_rn_cosign_med_orders = 1 WHERE id = 1").update();
         try {
+            // Missing parentConsentOn is rejected cleanly with error redirect (MCL 380.1178).
+            HttpResponse<String> missingConsent = post(aide, "/health/medications/orders",
+                    "sisId=CW-3&medicationName=Albuterol&dosageText=" + enc("2 puffs")
+                            + "&route=inhaled&scheduleType=prn&prnIndication=" + enc("Wheezing")
+                            + "&prescriberName=" + enc("Dr. Rivera"));
+            assertThat(missingConsent.statusCode()).isEqualTo(302);
+            assertThat(location(missingConsent)).contains("error=");
+
             assertThat(post(aide, "/health/medications/orders",
-                    "sisId=CW-3&medicationName=Albuterol&dosageText=" + enc("2 puffs") + "&route=inhaled&scheduleType=prn&prnIndication=" + enc("Wheezing"))
+                    "sisId=CW-3&medicationName=Albuterol&dosageText=" + enc("2 puffs")
+                            + "&route=inhaled&scheduleType=prn&prnIndication=" + enc("Wheezing")
+                            + "&prescriberName=" + enc("Dr. Rivera") + "&parentConsentOn=" + LocalDate.now().minusDays(1))
                     .statusCode()).isEqualTo(302);
             long pendingOrder = lastOrder(medStudent);
             assertThat(orderStatus(pendingOrder)).isEqualTo("pending_rn_cosign");
@@ -257,7 +267,8 @@ class ClinicOperationsControllerTest {
         // Controlled substance: order, counted lot, then witness rules.
         assertThat(post(nurse, "/health/medications/orders",
                 "sisId=CW-3&medicationName=Methylphenidate&dosageText=" + enc("10 mg") + "&route=oral&scheduleType=scheduled&scheduleTimes="
-                        + enc("12:15") + "&controlled=true&prescriberName=" + enc("Dr. Rivera")).statusCode()).isEqualTo(302);
+                        + enc("12:15") + "&controlled=true&prescriberName=" + enc("Dr. Rivera")
+                        + "&parentConsentOn=" + LocalDate.now().minusDays(1)).statusCode()).isEqualTo(302);
         long orderId = lastOrder(medStudent);
         assertThat(orderStatus(orderId)).isEqualTo("active");
 

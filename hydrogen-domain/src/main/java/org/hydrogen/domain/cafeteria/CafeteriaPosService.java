@@ -272,7 +272,7 @@ public class CafeteriaPosService {
 
         if (studentId != null && studentId > 0) {
             long yearId = currentSchoolYearId(jdbc);
-            internalElig = loadInternalEligibility(jdbc, studentId, yearId);
+            internalElig = loadInternalEligibility(jdbc, studentId, yearId, today);
             alreadyClaimed = hasClaimedReimbursableMeal(jdbc, studentId, today, period);
             List<PosAllergyFlag> flags = loadAllergyFlags(jdbc, studentId);
             Set<String> tags = new LinkedHashSet<>();
@@ -437,8 +437,8 @@ public class CafeteriaPosService {
             DistrictPolicy policy = loadDistrictPolicy(jdbc);
             SchoolProgram schoolProg = loadSchoolProgram(jdbc, request.schoolId());
             long yearId = currentSchoolYearId(jdbc);
-            String internalElig = loadInternalEligibility(jdbc, request.studentId(), yearId);
             LocalDate serviceDate = shift.serviceDate();
+            String internalElig = loadInternalEligibility(jdbc, request.studentId(), yearId, serviceDate);
             boolean alreadyClaimedReimbursable = hasClaimedReimbursableMeal(jdbc, request.studentId(), serviceDate, mealPeriod);
 
             // 6. Price each line item via ChildNutritionCompliancePack.
@@ -1149,7 +1149,7 @@ public class CafeteriaPosService {
             if (!desk.allowsSchool(st.schoolId())) {
                 continue;
             }
-            String internalElig = loadInternalEligibility(jdbc, st.id(), yearId);
+            String internalElig = loadInternalEligibility(jdbc, st.id(), yearId, today);
             String tierKey = CafeteriaPhase2Models.opaqueTierKey(internalElig, schoolProg.mealProgramMode());
 
             boolean servedBreakfast = hasClaimedReimbursableMeal(jdbc, st.id(), today, "breakfast");
@@ -1368,17 +1368,27 @@ public class CafeteriaPosService {
                 .orElse(new SchoolProgram(ChildNutritionCompliancePack.MODE_STANDARD_NSLP));
     }
 
-    private static String loadInternalEligibility(JdbcClient jdbc, long studentId, long schoolYearId) {
+    private static String loadInternalEligibility(
+            JdbcClient jdbc, long studentId, long schoolYearId, LocalDate asOfDate) {
         if (schoolYearId <= 0) {
             return ChildNutritionCompliancePack.STATUS_PAID;
         }
+        LocalDate refDate = asOfDate != null ? asOfDate : LocalDate.now();
         return jdbc.sql("""
-                        SELECT eligibility_status
+                        SELECT eligibility_status, is_carryover, carryover_expires_on
                         FROM dbo.cafeteria_student_eligibility
                         WHERE student_id = ? AND school_year_id = ? AND active = 1
                         """)
                 .params(studentId, schoolYearId)
-                .query(String.class)
+                .query((rs, n) -> {
+                    String status = rs.getString("eligibility_status");
+                    boolean isCarryover = rs.getBoolean("is_carryover");
+                    Date expiresSql = rs.getDate("carryover_expires_on");
+                    if (isCarryover && expiresSql != null && expiresSql.toLocalDate().isBefore(refDate)) {
+                        return ChildNutritionCompliancePack.STATUS_PAID;
+                    }
+                    return status != null ? status : ChildNutritionCompliancePack.STATUS_PAID;
+                })
                 .optional()
                 .orElse(ChildNutritionCompliancePack.STATUS_PAID);
     }

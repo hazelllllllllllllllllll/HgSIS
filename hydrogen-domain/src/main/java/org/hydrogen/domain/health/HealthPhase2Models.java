@@ -251,7 +251,30 @@ public final class HealthPhase2Models {
             String prescriberName,
             LocalDate parentConsentOn,
             LocalDate startsOn,
-            LocalDate expiresOn) {}
+            LocalDate expiresOn,
+            boolean otcStandingOrder,
+            boolean physicianEcpOnFile) {
+
+        public CreateMedOrderRequest(
+                long studentId,
+                String medicationName,
+                String dosageText,
+                String route,
+                String scheduleType,
+                String scheduleTimes,
+                String prnIndication,
+                boolean controlled,
+                boolean selfCarryAuthorized,
+                boolean emergencyOverrideAllowed,
+                String prescriberName,
+                LocalDate parentConsentOn,
+                LocalDate startsOn,
+                LocalDate expiresOn) {
+            this(studentId, medicationName, dosageText, route, scheduleType, scheduleTimes, prnIndication,
+                    controlled, selfCarryAuthorized, emergencyOverrideAllowed, prescriberName, parentConsentOn,
+                    startsOn, expiresOn, false, false);
+        }
+    }
 
     public record ReceiveInventoryRequest(
             long schoolId,
@@ -275,5 +298,63 @@ public final class HealthPhase2Models {
             String outcome,
             BigDecimal doseQuantity,
             String notes,
-            Long witnessUserId) {}
+            Long witnessUserId,
+            boolean emergencyOverride) {
+
+        public RecordMarRequest(
+                long medicationOrderId,
+                Long inventoryId,
+                Long clinicVisitId,
+                LocalDateTime scheduledFor,
+                String outcome,
+                BigDecimal doseQuantity,
+                String notes,
+                Long witnessUserId) {
+            this(medicationOrderId, inventoryId, clinicVisitId, scheduledFor, outcome, doseQuantity, notes,
+                    witnessUserId, false);
+        }
+    }
+
+    // ---- MCL 380.1179a Emergency Stock Epinephrine & MCL 15.671 Opioid Antagonist (Naloxone) --------------
+
+    public record RecordStockInventoryRequest(
+            long schoolId,
+            String agentKind,
+            String lotNumber,
+            LocalDate expiresOn,
+            String locationLabel,
+            int quantityOnHand,
+            String status) {}
+
+    public record RecordTrainedStaffRequest(
+            long schoolId,
+            long staffUserId,
+            String trainingKind,
+            LocalDate certifiedOn,
+            LocalDate expiresOn,
+            String instructorOrOrg,
+            String status) {}
+
+    public record RecordEmergencyStockAdminRequest(
+            long schoolId,
+            Long studentId,
+            Long stockInventoryId,
+            String agentKind,
+            LocalDateTime administeredAt,
+            boolean knownPriorAllergy,
+            boolean usedSchoolStock,
+            int doseCount,
+            LocalDateTime emsCalledAt,
+            LocalDateTime parentNotifiedAt,
+            String outcomeNotes) {}
+
+    public record StockEpiReadinessResult(
+            long schoolId,
+            int unexpiredEpiDoses,
+            int activeEpiTrainedStaff,
+            int unexpiredNaloxoneDoses,
+            int activeNaloxoneTrainedStaff,
+            boolean epiDosesCompliant,
+            boolean epiStaffCompliant,
+            boolean fullyCompliant) {}
 }

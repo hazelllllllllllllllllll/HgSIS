@@ -12,7 +12,8 @@ import org.springframework.core.env.PropertyResolver;
 /**
  * District time-zone and quiet-hours configuration for family outreach.
  *
- * <p>Defaults to {@code America/Detroit} with quiet hours {@code 21:00}–{@code 07:00} local time.
+ * <p>Defaults to {@code America/Detroit} with TCPA-compliant quiet hours {@code 21:00}–{@code 08:00}
+ * local time ({@code 47 CFR § 64.1200(c)(1)}).
  */
 public final class OutreachSettings {
 
@@ -22,7 +23,7 @@ public final class OutreachSettings {
 
     public static final ZoneId DEFAULT_ZONE = ZoneId.of("America/Detroit");
     public static final LocalTime DEFAULT_QUIET_START = LocalTime.of(21, 0);
-    public static final LocalTime DEFAULT_QUIET_END = LocalTime.of(7, 0);
+    public static final LocalTime DEFAULT_QUIET_END = LocalTime.of(8, 0);
 
     private final Clock clock;
     private final ZoneId zone;

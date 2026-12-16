@@ -220,10 +220,11 @@ public class HealthPhase1Service {
                 try (PreparedStatement ps = conn.prepareStatement("""
                         INSERT INTO dbo.health_immunization_waivers (
                             student_id, school_year_id, waiver_type, exempted_vaccine_groups_json,
-                            lhd_certified, lhd_jurisdiction_code, lhd_certified_on,
-                            physician_name, is_permanent, effective_on, expires_on, cohort_milestone, recorded_by_user_id
+                            lhd_certified, lhd_jurisdiction_code, lhd_certified_on, lhd_certificate_number,
+                            physician_name, physician_license, is_permanent, effective_on, expires_on,
+                            cohort_milestone, recorded_by_user_id
                         )
-                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
                         SELECT CAST(SCOPE_IDENTITY() AS BIGINT);
                         """)) {
                     ps.setLong(1, req.studentId());
@@ -233,12 +234,14 @@ public class HealthPhase1Service {
                     ps.setBoolean(5, req.lhdCertified());
                     setNullableString(ps, 6, trimToNull(req.lhdJurisdictionCode(), 32));
                     setNullableDate(ps, 7, req.lhdCertifiedOn());
-                    setNullableString(ps, 8, trimToNull(req.physicianName(), 200));
-                    ps.setBoolean(9, req.permanent());
-                    ps.setDate(10, Date.valueOf(req.effectiveOn()));
-                    setNullableDate(ps, 11, req.expiresOn());
-                    ps.setString(12, milestone);
-                    ps.setLong(13, userId);
+                    setNullableString(ps, 8, trimToNull(req.lhdCertificateNumber(), 80));
+                    setNullableString(ps, 9, trimToNull(req.physicianName(), 200));
+                    setNullableString(ps, 10, trimToNull(req.physicianLicense(), 64));
+                    ps.setBoolean(11, req.permanent());
+                    ps.setDate(12, Date.valueOf(req.effectiveOn()));
+                    setNullableDate(ps, 13, req.expiresOn());
+                    ps.setString(14, milestone);
+                    ps.setLong(15, userId);
                     wid = readInsertedId(ps);
                 }
                 markLocalChangesDirty(conn, req.studentId());
@@ -327,7 +330,8 @@ public class HealthPhase1Service {
                     stu.grade(), cohort, today, authStatus, stu.provDue(),
                     loadDosesForStudent(ds, stu.id()),
                     loadWaiversForStudent(ds, stu.id(), year.id()),
-                    loadScreeningRecordsForStudent(ds, stu.id(), year.id())));
+                    loadScreeningRecordsForStudent(ds, stu.id(), year.id()),
+                    stu.dob()));
 
             if (cohort.isReportable()) {
                 reportableStatuses.add(eval.effectiveStatus());
@@ -676,7 +680,8 @@ public class HealthPhase1Service {
                 grade, cohort, LocalDate.now(), auth, stored.provDue(),
                 loadDosesForStudent(ds, studentId),
                 loadWaiversForStudent(ds, studentId, year.id()),
-                loadScreeningRecordsForStudent(ds, studentId, year.id())));
+                loadScreeningRecordsForStudent(ds, studentId, year.id()),
+                dob));
 
         return new McirStudentRow(
                 studentId, sisId, first, last, dob, grade, schoolId, schoolName, cohort.dbValue(),
@@ -740,11 +745,22 @@ public class HealthPhase1Service {
             String mcirStudentId, String reportedStatus, LocalDate provisionalDueOn, List<String> missingVaccines) {
         long schoolId = studentSchoolId(ds, studentId);
         SchoolYearInfo year = currentSchoolYear(ds);
-        String grade = JdbcClient.create(ds).sql("SELECT grade_level FROM dbo.students WHERE id = ?")
+        JdbcClient jdbc = JdbcClient.create(ds);
+        String grade = jdbc.sql("SELECT grade_level FROM dbo.students WHERE id = ?")
                 .param(studentId).query(String.class).optional().orElse("");
-        LocalDate earliest = JdbcClient.create(ds).sql("SELECT MIN(start_date) FROM dbo.enrollments WHERE student_id = ?")
+        LocalDate earliest = jdbc.sql("SELECT MIN(start_date) FROM dbo.enrollments WHERE student_id = ?")
                 .param(studentId).query(LocalDate.class).optional().orElse(null);
-        CohortClassification cohort = requireImmPack().classifyStudent(new CohortInput(grade, earliest, year.startYear(), false, null));
+        boolean hadPriorDk = jdbc.sql("""
+                        SELECT COUNT(*) FROM dbo.enrollments
+                        WHERE student_id = ? AND school_year_id < ?
+                          AND UPPER(ISNULL(grade_level, N'')) IN (N'DK', N'Y5', N'TK')
+                        """).params(studentId, schoolYearId).query(Integer.class).single() > 0;
+        String priorDkStatus = jdbc.sql("""
+                        SELECT TOP (1) mcir_status FROM dbo.health_mcir_statuses
+                        WHERE student_id = ? AND school_year_id < ? ORDER BY school_year_id DESC
+                        """).params(studentId, schoolYearId).query(String.class).optional().orElse(null);
+        CohortClassification cohort = requireImmPack().classifyStudent(
+                new CohortInput(grade, earliest, year.startYear(), hadPriorDk, priorDkStatus));
         String missingJson = JSON.writeValueAsString(missingVaccines == null ? List.of() : missingVaccines);
 
         try {
@@ -875,6 +891,8 @@ public class HealthPhase1Service {
             case "new_entrant_winter" -> cohort == CohortClassification.NEW_ENTRANT_WINTER;
             case "provisional" -> cohort.isReportable() && "provisional".equals(eval.effectiveStatus());
             case "incomplete" -> cohort.isReportable() && "incomplete".equals(eval.effectiveStatus());
+            case "non_compliant" -> cohort.isReportable()
+                    && ("incomplete".equals(eval.effectiveStatus()) || "provisional".equals(eval.effectiveStatus()));
             case "uncertified_waivers" -> eval.flags().contains("UNCERTIFIED_WAIVER");
             default -> cohort.isReportable();
         };
@@ -920,7 +938,8 @@ public class HealthPhase1Service {
         return JdbcClient.create(ds)
                 .sql("""
                         SELECT id, waiver_type, exempted_vaccine_groups_json, lhd_certified, lhd_jurisdiction_code,
-                               lhd_certified_on, physician_name, is_permanent, effective_on, expires_on, cohort_milestone
+                               lhd_certified_on, lhd_certificate_number, physician_name, physician_license,
+                               is_permanent, effective_on, expires_on, cohort_milestone
                         FROM dbo.health_immunization_waivers
                         WHERE student_id = ? AND school_year_id = ? AND revoked_at IS NULL
                         ORDER BY id DESC
@@ -935,7 +954,8 @@ public class HealthPhase1Service {
                             rs.getBoolean("lhd_certified"), rs.getString("lhd_jurisdiction_code"),
                             lhdDate != null ? lhdDate.toLocalDate() : null, rs.getString("physician_name"),
                             rs.getBoolean("is_permanent"), rs.getDate("effective_on").toLocalDate(),
-                            exp != null ? exp.toLocalDate() : null, rs.getString("cohort_milestone"));
+                            exp != null ? exp.toLocalDate() : null, rs.getString("cohort_milestone"),
+                            rs.getString("physician_license"), rs.getString("lhd_certificate_number"));
                 }).list();
     }
 

@@ -6,6 +6,7 @@ import java.io.IOException;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.nio.charset.StandardCharsets;
+import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
@@ -579,6 +580,88 @@ public class CafeteriaController {
             redirect.addAttribute("error", e.getMessage());
         }
         return "redirect:/cafeteria/eligibility/verification";
+    }
+
+    @PostMapping("/cafeteria/verification/{caseId}/follow-up")
+    @AuditsStudentAccess(action = "recorded_cafeteria_verification_followup")
+    public String recordVerificationFollowUp(
+            @PathVariable("caseId") long caseId,
+            @RequestParam(name = "notes", required = false) String notes,
+            HttpServletRequest request,
+            HttpServletResponse response,
+            RedirectAttributes redirect) {
+        noStore(response);
+        DataSource ds = currentDataSource();
+        long actor = requireActor(request);
+        try {
+            eligibility.recordVerificationFollowUp(ds, actor, caseId, notes);
+            redirect.addAttribute("notice", "Follow-up contact recorded for verification case.");
+        } catch (SecurityException e) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, e.getMessage(), e);
+        } catch (IllegalArgumentException | IllegalStateException e) {
+            redirect.addAttribute("error", e.getMessage());
+        }
+        return "redirect:/cafeteria/eligibility/verification";
+    }
+
+    @PostMapping("/cafeteria/verification/{caseId}/adverse-notice")
+    @AuditsStudentAccess(action = "sent_cafeteria_verification_adverse_notice")
+    public String sendVerificationAdverseNotice(
+            @PathVariable("caseId") long caseId,
+            @RequestParam(name = "noticeSentOn", required = false) String noticeSentOnRaw,
+            @RequestParam(name = "effectiveOn", required = false) String effectiveOnRaw,
+            @RequestParam(name = "notes", required = false) String notes,
+            HttpServletRequest request,
+            HttpServletResponse response,
+            RedirectAttributes redirect) {
+        noStore(response);
+        DataSource ds = currentDataSource();
+        long actor = requireActor(request);
+        try {
+            LocalDate sentOn = parseOptionalDate(noticeSentOnRaw, "Adverse notice sent date");
+            LocalDate effOn = parseOptionalDate(effectiveOnRaw, "Adverse effective date");
+            eligibility.sendVerificationAdverseNotice(ds, actor, caseId, sentOn, effOn, notes);
+            redirect.addAttribute("notice", "10-calendar-day advance adverse-action notice recorded.");
+        } catch (SecurityException e) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, e.getMessage(), e);
+        } catch (IllegalArgumentException | IllegalStateException e) {
+            redirect.addAttribute("error", e.getMessage());
+        }
+        return "redirect:/cafeteria/eligibility/verification";
+    }
+
+    @PostMapping("/cafeteria/verification/{caseId}/resolve")
+    @AuditsStudentAccess(action = "resolved_cafeteria_verification_case")
+    public String resolveVerificationCase(
+            @PathVariable("caseId") long caseId,
+            @RequestParam(name = "finalResult") String finalResult,
+            @RequestParam(name = "notes", required = false) String notes,
+            HttpServletRequest request,
+            HttpServletResponse response,
+            RedirectAttributes redirect) {
+        noStore(response);
+        DataSource ds = currentDataSource();
+        long actor = requireActor(request);
+        try {
+            eligibility.resolveVerificationCase(ds, actor, caseId, finalResult, notes);
+            redirect.addAttribute("notice", "Verification case resolved prospectively.");
+        } catch (SecurityException e) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, e.getMessage(), e);
+        } catch (IllegalArgumentException | IllegalStateException e) {
+            redirect.addAttribute("error", e.getMessage());
+        }
+        return "redirect:/cafeteria/eligibility/verification";
+    }
+
+    private static LocalDate parseOptionalDate(String raw, String fieldName) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        try {
+            return LocalDate.parse(raw.trim());
+        } catch (DateTimeParseException e) {
+            throw new IllegalArgumentException(fieldName + " must be formatted as YYYY-MM-DD.");
+        }
     }
 
     @GetMapping("/cafeteria/eligibility/verification/fns742.csv")

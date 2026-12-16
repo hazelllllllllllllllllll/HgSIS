@@ -67,10 +67,87 @@ public class SpecialProgramsMultiService {
 
     public static final Set<String> VALID_NOTICE_LANGUAGES = Set.of("en", "es", "ar", "bn");
 
+    public static final Set<String> VALID_WIDA_ASSESSMENT_KINDS = Set.of(
+            "wida_screener", "wida_access", "wida_alt_access");
+
+    public static final Set<String> VALID_FLEP_ACADEMIC_STATUSES = Set.of(
+            "on_track", "needs_support", "re_identified");
+
+    public static final BigDecimal MICHIGAN_WIDA_ACCESS_EXIT_THRESHOLD = new BigDecimal("4.80");
+    public static final BigDecimal MICHIGAN_WIDA_ALT_ACCESS_EXIT_THRESHOLD = new BigDecimal("5.00");
+
     private static final BigDecimal WIDA_MIN = new BigDecimal("1.00");
     private static final BigDecimal WIDA_MAX = new BigDecimal("6.00");
     private static final int LOCK_TIMEOUT_SECONDS = 10;
     private static final JsonMapper JSON = JsonMapper.builder().build();
+
+    /** Longitudinal WIDA assessment entry stored in {@code dbo.student_el_wida_history} ({@code V069}). */
+    public record WidaHistoryEntry(
+            long id,
+            long studentId,
+            String assessmentKind,
+            LocalDate administeredOn,
+            BigDecimal compositeScore,
+            BigDecimal listeningScore,
+            BigDecimal speakingScore,
+            BigDecimal readingScore,
+            BigDecimal writingScore,
+            Instant createdAt) {}
+
+    /** Command to append a WIDA Screener, WIDA ACCESS, or WIDA Alt ACCESS score row. */
+    public record RecordWidaAssessmentCommand(
+            String assessmentKind,
+            LocalDate administeredOn,
+            BigDecimal compositeScore,
+            BigDecimal listeningScore,
+            BigDecimal speakingScore,
+            BigDecimal readingScore,
+            BigDecimal writingScore,
+            LocalDate titleIiiNoticeDate) {}
+
+    /** Annual FLEP M1–M4 academic monitoring review stored in {@code dbo.el_flep_monitoring_reviews}. */
+    public record FlepMonitoringReview(
+            long id,
+            long studentId,
+            int monitoringYear,
+            LocalDate reviewedOn,
+            String academicStatus,
+            Long reviewerUserId,
+            String reviewerName,
+            String notes,
+            Instant createdAt) {}
+
+    /** Command to record or update a FLEP M1–M4 academic monitoring review. */
+    public record RecordFlepReviewCommand(
+            int monitoringYear,
+            LocalDate reviewedOn,
+            String academicStatus,
+            String notes) {}
+
+    /** Statutory 30-day (start-of-year) / 14-day (mid-year) EL screening &amp; parent-notice compliance alert. */
+    public record ElComplianceAlert(
+            long profileId,
+            long studentId,
+            String studentDisplayName,
+            long schoolId,
+            String schoolName,
+            String elStatus,
+            LocalDate screeningDueOn,
+            LocalDate parentNoticeDueOn,
+            LocalDate parentNoticeSentOn,
+            boolean screeningOverdue,
+            boolean parentNoticeOverdue) {}
+
+    /**
+     * Computes federal Title III / Michigan MDE screening and parent-notice statutory deadline:
+     * 30 calendar days for start-of-year enrollment (within 30 days of {@code schoolYearStartDate})
+     * or 14 calendar days (2 weeks) for mid-year enrollment ({@code 20 U.S.C. 6312(e)(3)}).
+     */
+    public static LocalDate computeStatutoryDueDate(LocalDate entryDate, LocalDate schoolYearStartDate) {
+        LocalDate effectiveEntry = entryDate != null ? entryDate : LocalDate.now();
+        boolean startOfYear = schoolYearStartDate == null || !effectiveEntry.isAfter(schoolYearStartDate.plusDays(30));
+        return effectiveEntry.plusDays(startOfYear ? 30 : 14);
+    }
 
     private final SpedDistrictSettingsService settingsService;
     private final AppLockService appLockService;
@@ -260,13 +337,49 @@ public class SpecialProgramsMultiService {
                 .orElseThrow(() -> new SpedNotFoundException("EL profile " + profileId + " not found"));
     }
 
-    /** Records WIDA Screener / WIDA ACCESS exact {@link BigDecimal} composite and domain scores. */
+    /**
+     * Records WIDA ACCESS exact {@link BigDecimal} composite and domain scores, appending to
+     * longitudinal {@code dbo.student_el_wida_history} while updating the profile's latest snapshot.
+     */
     public StudentElProfile recordWidaScores(
             DataSource ds, long actorUserId, long studentId, RecordWidaScoresCommand cmd) {
         Objects.requireNonNull(ds, "ds");
         Objects.requireNonNull(cmd, "cmd");
         if (cmd.widaYear() < 2000 || cmd.widaYear() > 2100) {
             throw new SpedValidationException("wida_year must be between 2000 and 2100");
+        }
+        LocalDate administeredOn = LocalDate.of(cmd.widaYear(), 3, 1);
+        recordWidaAssessment(
+                ds,
+                actorUserId,
+                studentId,
+                new RecordWidaAssessmentCommand(
+                        "wida_access",
+                        administeredOn,
+                        cmd.compositeScore(),
+                        cmd.listeningScore(),
+                        cmd.speakingScore(),
+                        cmd.readingScore(),
+                        cmd.writingScore(),
+                        cmd.titleIiiNoticeDate()));
+        return loadElProfileByStudent(JdbcClient.create(ds), studentId)
+                .orElseThrow(() -> new SpedNotFoundException("EL profile for student " + studentId + " not found"));
+    }
+
+    /**
+     * Appends a longitudinal WIDA score row ({@code wida_screener}, {@code wida_access}, or
+     * {@code wida_alt_access}) into {@code dbo.student_el_wida_history} without overwriting prior years,
+     * updates {@code dbo.student_el_profiles}' latest WIDA snapshot, and transitions
+     * {@code initial_screening} students scoring below 4.80 on {@code wida_screener} to {@code active_el}.
+     */
+    public WidaHistoryEntry recordWidaAssessment(
+            DataSource ds, long actorUserId, long studentId, RecordWidaAssessmentCommand cmd) {
+        Objects.requireNonNull(ds, "ds");
+        Objects.requireNonNull(cmd, "cmd");
+        String kind = normalizeEnum(cmd.assessmentKind(), VALID_WIDA_ASSESSMENT_KINDS, "assessment_kind");
+        LocalDate administeredOn = cmd.administeredOn() != null ? cmd.administeredOn() : LocalDate.now();
+        if (administeredOn.getYear() < 2000 || administeredOn.getYear() > 2100) {
+            throw new SpedValidationException("administered_on year must be between 2000 and 2100");
         }
         BigDecimal composite = validateWidaScore(cmd.compositeScore(), "wida_composite_score");
         BigDecimal listening = validateWidaScore(cmd.listeningScore(), "wida_listening_score");
@@ -282,40 +395,106 @@ public class SpecialProgramsMultiService {
                 .orElseThrow(() -> new SpedNotFoundException("EL profile for student " + studentId + " not found"));
         requireElAccessAtSchool(ds, actorUserId, existing.schoolId());
 
+        String nextStatus = existing.elStatus();
+        LocalDate nextEntryDate = existing.entryDate();
+        if ("wida_screener".equals(kind) && "initial_screening".equalsIgnoreCase(existing.elStatus())) {
+            if (composite.compareTo(MICHIGAN_WIDA_ACCESS_EXIT_THRESHOLD) < 0) {
+                nextStatus = "active_el";
+                if (nextEntryDate == null) {
+                    nextEntryDate = administeredOn;
+                }
+            } else {
+                nextStatus = "never_el";
+            }
+        }
+
+        final String finalStatus = nextStatus;
+        final LocalDate finalEntryDate = nextEntryDate;
         String lockKey = "sped:el:student:" + studentId;
-        inAuditedTx(ds, actorUserId, lockKey, conn -> {
+        long historyId = inAuditedTx(ds, actorUserId, lockKey, conn -> {
+            long insertedId;
+            try (PreparedStatement ins = conn.prepareStatement("""
+                    INSERT INTO dbo.student_el_wida_history (
+                        student_id, assessment_kind, administered_on,
+                        composite_score, listening_score, speaking_score, reading_score, writing_score
+                    )
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                    """, Statement.RETURN_GENERATED_KEYS)) {
+                ins.setLong(1, studentId);
+                ins.setString(2, kind);
+                ins.setDate(3, Date.valueOf(administeredOn));
+                ins.setBigDecimal(4, composite);
+                setNullableDecimal(ins, 5, listening);
+                setNullableDecimal(ins, 6, speaking);
+                setNullableDecimal(ins, 7, reading);
+                setNullableDecimal(ins, 8, writing);
+                ins.executeUpdate();
+                try (ResultSet keys = ins.getGeneratedKeys()) {
+                    if (!keys.next()) {
+                        throw new IllegalStateException("Insert into student_el_wida_history returned no key");
+                    }
+                    insertedId = keys.getLong(1);
+                }
+            }
+
             try (PreparedStatement ps = conn.prepareStatement("""
                     UPDATE dbo.student_el_profiles
-                    SET latest_wida_year = ?,
+                    SET el_status = ?,
+                        entry_date = COALESCE(?, entry_date),
+                        latest_wida_year = ?,
                         wida_composite_score = ?,
                         wida_listening_score = ?,
                         wida_speaking_score = ?,
                         wida_reading_score = ?,
                         wida_writing_score = ?,
                         last_title_iii_notice_on = COALESCE(?, last_title_iii_notice_on),
+                        parent_notice_sent_on = COALESCE(?, parent_notice_sent_on),
                         updated_at = SYSUTCDATETIME()
                     WHERE id = ?
                     """)) {
-                ps.setShort(1, (short) cmd.widaYear());
-                ps.setBigDecimal(2, composite);
-                setNullableDecimal(ps, 3, listening);
-                setNullableDecimal(ps, 4, speaking);
-                setNullableDecimal(ps, 5, reading);
-                setNullableDecimal(ps, 6, writing);
-                setNullableDate(ps, 7, cmd.titleIiiNoticeDate());
-                ps.setLong(8, existing.id());
+                ps.setString(1, finalStatus);
+                setNullableDate(ps, 2, finalEntryDate);
+                ps.setShort(3, (short) administeredOn.getYear());
+                ps.setBigDecimal(4, composite);
+                setNullableDecimal(ps, 5, listening);
+                setNullableDecimal(ps, 6, speaking);
+                setNullableDecimal(ps, 7, reading);
+                setNullableDecimal(ps, 8, writing);
+                setNullableDate(ps, 9, cmd.titleIiiNoticeDate());
+                setNullableDate(ps, 10, cmd.titleIiiNoticeDate());
+                ps.setLong(11, existing.id());
                 ps.executeUpdate();
             }
-            return null;
+            return insertedId;
         });
 
-        return loadElProfileById(JdbcClient.create(ds), existing.id())
-                .orElseThrow(() -> new SpedNotFoundException("EL profile " + existing.id() + " not found"));
+        return loadWidaHistoryById(JdbcClient.create(ds), historyId)
+                .orElseThrow(() -> new SpedNotFoundException("WIDA history row " + historyId + " not found"));
+    }
+
+    /** Returns longitudinal WIDA Screener / ACCESS / Alt ACCESS history for a student (newest first). */
+    public List<WidaHistoryEntry> listWidaHistory(DataSource ds, long actorUserId, long studentId) {
+        Objects.requireNonNull(ds, "ds");
+        JdbcClient jdbc = JdbcClient.create(ds);
+        long schoolId = resolveStudentSchoolId(jdbc, studentId);
+        requireElAccessAtSchool(ds, actorUserId, schoolId);
+        return jdbc.sql("""
+                        SELECT id, student_id, assessment_kind, administered_on,
+                               composite_score, listening_score, speaking_score, reading_score, writing_score, created_at
+                        FROM dbo.student_el_wida_history
+                        WHERE student_id = ?
+                        ORDER BY administered_on DESC, id DESC
+                        """)
+                .param(studentId)
+                .query((rs, n) -> mapWidaHistory(rs))
+                .list();
     }
 
     /**
      * Advances a student through the 4-year FLEP monitoring lifecycle
-     * ({@code active_el -> flep_monitoring Year 1 -> Year 2 -> Year 3 -> Year 4 -> exited_monitored}).
+     * ({@code active_el -> flep_monitoring Year 1 -> Year 2 -> Year 3 -> Year 4 -> exited_monitored}),
+     * enforcing Michigan's statutory WIDA ACCESS ({@code >= 4.80}) or WIDA Alt ACCESS ({@code >= 5.00})
+     * exit gate before transitioning out of {@code active_el} ({@code P1-26}).
      */
     public StudentElProfile advanceFlepMonitoring(
             DataSource ds, long actorUserId, long studentId, AdvanceFlepMonitoringCommand cmd) {
@@ -364,6 +543,11 @@ public class SpecialProgramsMultiService {
             }
         }
 
+        // P1-26: Enforce Michigan WIDA exit threshold before transitioning active_el/initial_screening -> flep_monitoring.
+        if (!existing.isFlepMonitoring() && "flep_monitoring".equals(nextStatus)) {
+            enforceMichiganWidaExitGate(jdbc, studentId, existing);
+        }
+
         final String finalStatus = nextStatus;
         final Integer finalYear = nextYear;
         final LocalDate finalExitDate = exitDate;
@@ -393,6 +577,189 @@ public class SpecialProgramsMultiService {
                 .orElseThrow(() -> new SpedNotFoundException("EL profile " + existing.id() + " not found"));
     }
 
+    /**
+     * Records a FLEP Year 1–4 (M1–M4) academic monitoring review ({@code dbo.el_flep_monitoring_reviews}).
+     * If {@code academicStatus} is {@code re_identified}, automatically transitions the student back to
+     * {@code active_el}.
+     */
+    public FlepMonitoringReview recordFlepMonitoringReview(
+            DataSource ds, long actorUserId, long studentId, RecordFlepReviewCommand cmd) {
+        Objects.requireNonNull(ds, "ds");
+        Objects.requireNonNull(cmd, "cmd");
+        validateFlepYear(cmd.monitoringYear());
+        String academicStatus = normalizeEnum(cmd.academicStatus(), VALID_FLEP_ACADEMIC_STATUSES, "academic_status");
+        LocalDate reviewedOn = cmd.reviewedOn() != null ? cmd.reviewedOn() : LocalDate.now();
+        String notes = cleanMax(cmd.notes(), 500);
+
+        JdbcClient jdbc = JdbcClient.create(ds);
+        StudentElProfile existing = loadElProfileByStudent(jdbc, studentId)
+                .orElseThrow(() -> new SpedNotFoundException("EL profile for student " + studentId + " not found"));
+        requireElAccessAtSchool(ds, actorUserId, existing.schoolId());
+
+        String lockKey = "sped:el:student:" + studentId;
+        long reviewId = inAuditedTx(ds, actorUserId, lockKey, conn -> {
+            Long existingReviewId = null;
+            try (PreparedStatement find = conn.prepareStatement("""
+                    SELECT id FROM dbo.el_flep_monitoring_reviews WITH (UPDLOCK, HOLDLOCK)
+                    WHERE student_id = ? AND monitoring_year = ?
+                    """)) {
+                find.setLong(1, studentId);
+                find.setByte(2, (byte) cmd.monitoringYear());
+                try (ResultSet rs = find.executeQuery()) {
+                    if (rs.next()) {
+                        existingReviewId = rs.getLong(1);
+                    }
+                }
+            }
+
+            long resultId;
+            if (existingReviewId == null) {
+                try (PreparedStatement ins = conn.prepareStatement("""
+                        INSERT INTO dbo.el_flep_monitoring_reviews (
+                            student_id, monitoring_year, reviewed_on, academic_status, reviewer_user_id, notes
+                        )
+                        VALUES (?, ?, ?, ?, ?, ?)
+                        """, Statement.RETURN_GENERATED_KEYS)) {
+                    ins.setLong(1, studentId);
+                    ins.setByte(2, (byte) cmd.monitoringYear());
+                    ins.setDate(3, Date.valueOf(reviewedOn));
+                    ins.setString(4, academicStatus);
+                    ins.setLong(5, actorUserId);
+                    setNullableString(ins, 6, notes);
+                    ins.executeUpdate();
+                    try (ResultSet keys = ins.getGeneratedKeys()) {
+                        if (!keys.next()) {
+                            throw new IllegalStateException("Insert into el_flep_monitoring_reviews returned no key");
+                        }
+                        resultId = keys.getLong(1);
+                    }
+                }
+            } else {
+                try (PreparedStatement upd = conn.prepareStatement("""
+                        UPDATE dbo.el_flep_monitoring_reviews
+                        SET reviewed_on = ?,
+                            academic_status = ?,
+                            reviewer_user_id = ?,
+                            notes = ?
+                        WHERE id = ?
+                        """)) {
+                    upd.setDate(1, Date.valueOf(reviewedOn));
+                    upd.setString(2, academicStatus);
+                    upd.setLong(3, actorUserId);
+                    setNullableString(upd, 4, notes);
+                    upd.setLong(5, existingReviewId);
+                    upd.executeUpdate();
+                }
+                resultId = existingReviewId;
+            }
+
+            if ("re_identified".equals(academicStatus)) {
+                try (PreparedStatement reid = conn.prepareStatement("""
+                        UPDATE dbo.student_el_profiles
+                        SET el_status = N'active_el',
+                            flep_monitoring_year = NULL,
+                            updated_at = SYSUTCDATETIME()
+                        WHERE id = ?
+                        """)) {
+                    reid.setLong(1, existing.id());
+                    reid.executeUpdate();
+                }
+            }
+            return resultId;
+        });
+
+        return loadFlepReviewById(JdbcClient.create(ds), reviewId)
+                .orElseThrow(() -> new SpedNotFoundException("FLEP monitoring review " + reviewId + " not found"));
+    }
+
+    /** Lists recorded FLEP M1–M4 academic monitoring reviews for a student. */
+    public List<FlepMonitoringReview> listFlepMonitoringReviews(DataSource ds, long actorUserId, long studentId) {
+        Objects.requireNonNull(ds, "ds");
+        JdbcClient jdbc = JdbcClient.create(ds);
+        long schoolId = resolveStudentSchoolId(jdbc, studentId);
+        requireElAccessAtSchool(ds, actorUserId, schoolId);
+        return jdbc.sql("""
+                        SELECT r.id, r.student_id, r.monitoring_year, r.reviewed_on, r.academic_status,
+                               r.reviewer_user_id, u.display_name AS reviewer_name, r.notes, r.created_at
+                        FROM dbo.el_flep_monitoring_reviews r
+                        LEFT JOIN dbo.users u ON u.id = r.reviewer_user_id
+                        WHERE r.student_id = ?
+                        ORDER BY r.monitoring_year ASC, r.id ASC
+                        """)
+                .param(studentId)
+                .query((rs, n) -> mapFlepReview(rs))
+                .list();
+    }
+
+    /**
+     * Surfaces overdue 30-day (start-of-year) and 14-day (mid-year) WIDA screening and Title III parent
+     * notification clocks ({@code 20 U.S.C. 6312(e)(3)}, {@code P0-23}).
+     */
+    public List<ElComplianceAlert> listOverdueElClocks(
+            DataSource ds, long actorUserId, Long schoolIdFilter, LocalDate asOfDate) {
+        Objects.requireNonNull(ds, "ds");
+        SchoolScope scope = requireElDeskScope(ds, actorUserId);
+        LocalDate effectiveAsOf = asOfDate != null ? asOfDate : LocalDate.now();
+
+        StringBuilder sql = new StringBuilder("""
+                SELECT el.id, el.student_id, st.first_name, st.last_name,
+                       el.school_id, sc.name AS school_name, el.el_status,
+                       el.screening_due_on, el.parent_notice_due_on,
+                       el.parent_notice_sent_on, el.last_title_iii_notice_on
+                FROM dbo.student_el_profiles el
+                JOIN dbo.students st ON st.id = el.student_id
+                JOIN dbo.schools sc ON sc.id = el.school_id
+                WHERE el.el_status IN (N'initial_screening', N'active_el')
+                """);
+        List<Object> params = new ArrayList<>();
+        appendSchoolScopeFilter(sql, params, scope, "el.school_id");
+        if (schoolIdFilter != null && schoolIdFilter > 0) {
+            if (!scope.coversSchool(schoolIdFilter)) {
+                throw new SpedAccessDeniedException(
+                        "User " + actorUserId + " lacks EL access to school " + schoolIdFilter);
+            }
+            sql.append(" AND el.school_id = ?");
+            params.add(schoolIdFilter);
+        }
+        sql.append(" ORDER BY el.screening_due_on ASC, el.parent_notice_due_on ASC, el.id ASC");
+
+        List<ElComplianceAlert> alerts = new ArrayList<>();
+        JdbcClient.create(ds)
+                .sql(sql.toString())
+                .params(params)
+                .query((rs, n) -> {
+                    String status = rs.getString("el_status");
+                    LocalDate screeningDue = localDate(rs.getDate("screening_due_on"));
+                    LocalDate noticeDue = localDate(rs.getDate("parent_notice_due_on"));
+                    LocalDate noticeSent = localDate(rs.getDate("parent_notice_sent_on"));
+                    LocalDate lastNotice = localDate(rs.getDate("last_title_iii_notice_on"));
+                    LocalDate effectiveSent = noticeSent != null ? noticeSent : lastNotice;
+                    boolean screeningOverdue = "initial_screening".equalsIgnoreCase(status)
+                            && screeningDue != null
+                            && effectiveAsOf.isAfter(screeningDue);
+                    boolean noticeOverdue = noticeDue != null
+                            && effectiveSent == null
+                            && effectiveAsOf.isAfter(noticeDue);
+                    if (screeningOverdue || noticeOverdue) {
+                        alerts.add(new ElComplianceAlert(
+                                rs.getLong("id"),
+                                rs.getLong("student_id"),
+                                rs.getString("last_name") + ", " + rs.getString("first_name"),
+                                rs.getLong("school_id"),
+                                rs.getString("school_name"),
+                                status,
+                                screeningDue,
+                                noticeDue,
+                                effectiveSent,
+                                screeningOverdue,
+                                noticeOverdue));
+                    }
+                    return null;
+                })
+                .list();
+        return List.copyOf(alerts);
+    }
+
     /** Records the date a Title III parent notification was delivered to the family. */
     public StudentElProfile recordTitleIiiNoticeDelivered(
             DataSource ds, long actorUserId, long studentId, LocalDate noticeDate) {
@@ -408,11 +775,13 @@ public class SpecialProgramsMultiService {
             try (PreparedStatement ps = conn.prepareStatement("""
                     UPDATE dbo.student_el_profiles
                     SET last_title_iii_notice_on = ?,
+                        parent_notice_sent_on = ?,
                         updated_at = SYSUTCDATETIME()
                     WHERE id = ?
                     """)) {
                 ps.setDate(1, Date.valueOf(effectiveDate));
-                ps.setLong(2, existing.id());
+                ps.setDate(2, Date.valueOf(effectiveDate));
+                ps.setLong(3, existing.id());
                 ps.executeUpdate();
             }
             return null;
@@ -1053,6 +1422,86 @@ public class SpecialProgramsMultiService {
             JOIN dbo.school_years sy ON sy.id = pe.school_year_id
             LEFT JOIN dbo.users u ON u.id = pe.coordinator_user_id
             """;
+
+    private void enforceMichiganWidaExitGate(JdbcClient jdbc, long studentId, StudentElProfile existing) {
+        record LatestSummative(String assessmentKind, BigDecimal compositeScore) {}
+        Optional<LatestSummative> latestHistory = jdbc.sql("""
+                        SELECT TOP (1) assessment_kind, composite_score
+                        FROM dbo.student_el_wida_history
+                        WHERE student_id = ?
+                          AND assessment_kind IN (N'wida_access', N'wida_alt_access')
+                        ORDER BY administered_on DESC, id DESC
+                        """)
+                .param(studentId)
+                .query((rs, n) -> new LatestSummative(
+                        rs.getString("assessment_kind"),
+                        scale2(rs.getBigDecimal("composite_score"))))
+                .optional();
+
+        String kind = latestHistory.map(LatestSummative::assessmentKind).orElse("wida_access");
+        BigDecimal score = latestHistory.map(LatestSummative::compositeScore).orElse(existing.widaCompositeScore());
+        BigDecimal threshold = "wida_alt_access".equalsIgnoreCase(kind)
+                ? MICHIGAN_WIDA_ALT_ACCESS_EXIT_THRESHOLD
+                : MICHIGAN_WIDA_ACCESS_EXIT_THRESHOLD;
+
+        if (score == null || score.compareTo(threshold) < 0) {
+            throw new SpedValidationException(
+                    "Student does not meet Michigan " + kind + " exit threshold (>= " + threshold.toPlainString()
+                            + "); recorded composite score is " + (score == null ? "missing" : score.toPlainString()) + ".");
+        }
+    }
+
+    private Optional<WidaHistoryEntry> loadWidaHistoryById(JdbcClient jdbc, long id) {
+        return jdbc.sql("""
+                        SELECT id, student_id, assessment_kind, administered_on,
+                               composite_score, listening_score, speaking_score, reading_score, writing_score, created_at
+                        FROM dbo.student_el_wida_history
+                        WHERE id = ?
+                        """)
+                .param(id)
+                .query((rs, n) -> mapWidaHistory(rs))
+                .optional();
+    }
+
+    private static WidaHistoryEntry mapWidaHistory(ResultSet rs) throws SQLException {
+        return new WidaHistoryEntry(
+                rs.getLong("id"),
+                rs.getLong("student_id"),
+                rs.getString("assessment_kind"),
+                localDate(rs.getDate("administered_on")),
+                scale2(rs.getBigDecimal("composite_score")),
+                scale2(rs.getBigDecimal("listening_score")),
+                scale2(rs.getBigDecimal("speaking_score")),
+                scale2(rs.getBigDecimal("reading_score")),
+                scale2(rs.getBigDecimal("writing_score")),
+                utcInstant(rs, "created_at"));
+    }
+
+    private Optional<FlepMonitoringReview> loadFlepReviewById(JdbcClient jdbc, long id) {
+        return jdbc.sql("""
+                        SELECT r.id, r.student_id, r.monitoring_year, r.reviewed_on, r.academic_status,
+                               r.reviewer_user_id, u.display_name AS reviewer_name, r.notes, r.created_at
+                        FROM dbo.el_flep_monitoring_reviews r
+                        LEFT JOIN dbo.users u ON u.id = r.reviewer_user_id
+                        WHERE r.id = ?
+                        """)
+                .param(id)
+                .query((rs, n) -> mapFlepReview(rs))
+                .optional();
+    }
+
+    private static FlepMonitoringReview mapFlepReview(ResultSet rs) throws SQLException {
+        return new FlepMonitoringReview(
+                rs.getLong("id"),
+                rs.getLong("student_id"),
+                rs.getInt("monitoring_year"),
+                localDate(rs.getDate("reviewed_on")),
+                rs.getString("academic_status"),
+                nullableLong(rs, "reviewer_user_id"),
+                rs.getString("reviewer_name"),
+                rs.getString("notes"),
+                utcInstant(rs, "created_at"));
+    }
 
     private Optional<StudentElProfile> loadElProfileById(JdbcClient jdbc, long id) {
         return jdbc.sql(EL_SELECT_SQL + " WHERE el.id = ?")

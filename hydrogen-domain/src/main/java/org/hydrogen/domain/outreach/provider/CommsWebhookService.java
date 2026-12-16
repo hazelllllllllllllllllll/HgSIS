@@ -1,6 +1,11 @@
 package org.hydrogen.domain.outreach.provider;
 
+import java.sql.Timestamp;
 import java.sql.Types;
+import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
+import java.time.temporal.ChronoUnit;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
@@ -8,6 +13,7 @@ import java.util.Optional;
 import java.util.Set;
 import javax.sql.DataSource;
 import org.hydrogen.domain.outreach.ContactOptOutService;
+import org.hydrogen.domain.outreach.OutreachChannel;
 import org.hydrogen.domain.outreach.provider.CommsProviderModels.CommsDeliveryEventCommand;
 import org.hydrogen.domain.outreach.provider.CommsProviderModels.InboundSmsOutcome;
 import org.hydrogen.domain.outreach.provider.CommsProviderModels.StatusCallbackOutcome;
@@ -26,11 +32,12 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 public class CommsWebhookService {
 
     private static final Set<String> STOP_KEYWORDS =
-            Set.of("STOP", "STOPALL", "UNSUBSCRIBE", "CANCEL", "END", "QUIT");
+            Set.of("STOP", "STOPALL", "UNSUBSCRIBE", "CANCEL", "END", "QUIT", "REVOKE", "OPTOUT");
     private static final Set<String> START_KEYWORDS =
             Set.of("START", "YES", "UNSTOP");
     private static final Set<String> HELP_KEYWORDS =
             Set.of("HELP", "INFO");
+    private static final int FCC_REVIEW_SLA_CALENDAR_DAYS = 14; // 10 business days (47 CFR 64.1200(a)(10))
 
     private final CommsProviderConfigService configService;
     private final CommsDeliveryEventService eventService;
@@ -77,12 +84,13 @@ public class CommsWebhookService {
         String body = param(formParams, "Body");
         String messageSid = param(formParams, "MessageSid");
         String keyword = extractKeyword(body);
+        Optional<String> stopMatch = ContactOptOutService.matchStopKeyword(body);
         String label = (districtDisplayName == null || districtDisplayName.isBlank())
                 ? "District"
                 : districtDisplayName.trim();
 
-        if (STOP_KEYWORDS.contains(keyword)) {
-            optOutService.processInboundSmsKeyword(ds, from, keyword);
+        if (stopMatch.isPresent() || STOP_KEYWORDS.contains(keyword)) {
+            optOutService.processInboundSmsKeyword(ds, from, body);
             eventService.recordEvent(ds, new CommsDeliveryEventCommand(
                     CommsProviderModels.CHANNEL_SMS,
                     cfg.providerSource(),
@@ -91,7 +99,7 @@ public class CommsWebhookService {
                     from,
                     200,
                     null,
-                    "Inbound CTIA STOP keyword processed."));
+                    "Inbound TCPA/CTIA revocation processed."));
             String twiml = twimlMessage(
                     "You have been unsubscribed from " + label
                             + " SMS alerts. Reply START to resubscribe or HELP for help.");
@@ -131,7 +139,107 @@ public class CommsWebhookService {
             return new InboundSmsOutcome(true, "help", twiml);
         }
 
+        // FCC 24-24 (47 CFR 64.1200(a)(10)): persist unmatched free-text inbound replies into
+        // dbo.comms_inbound_review_queue with a 10-business-day (14 calendar day) staff review SLA.
+        if (body != null && !body.isBlank() && from != null && !from.isBlank()) {
+            enqueueInboundReview(ds, "sms", from, body);
+            return new InboundSmsOutcome(true, "queued_review", "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response/>");
+        }
+
         return new InboundSmsOutcome(true, "ignored", "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response/>");
+    }
+
+    /**
+     * Verifies {@code X-Twilio-Signature} fail-closed for {@code POST /webhooks/twilio/voice},
+     * honors DTMF {@code 9} voice opt-out via {@link ContactOptOutService#optOut}, and returns
+     * compliant TwiML ({@code <Gather>} prompt or opt-out confirmation).
+     */
+    public InboundSmsOutcome handleInboundVoice(
+            DataSource ds,
+            String districtSlug,
+            String districtDisplayName,
+            String requestPath,
+            String requestOrigin,
+            String queryString,
+            Map<String, String> formParams,
+            String signatureHeader) {
+        Objects.requireNonNull(ds, "ds");
+        Optional<TwilioRuntimeConfig> cfgOpt = configService.resolveEffectiveTwilioConfig(ds, districtSlug);
+        if (cfgOpt.isEmpty()) {
+            return InboundSmsOutcome.rejected();
+        }
+        TwilioRuntimeConfig cfg = cfgOpt.get();
+        String expectedUrl = buildVerificationUrl(cfg.webhookBaseUrl(), requestOrigin, requestPath, queryString);
+        if (!signatureVerifier.verify(expectedUrl, formParams, signatureHeader, cfg.authToken())) {
+            return InboundSmsOutcome.rejected();
+        }
+
+        String digits = param(formParams, "Digits");
+        String direction = param(formParams, "Direction");
+        String from = param(formParams, "From");
+        String to = param(formParams, "To");
+        String callSid = param(formParams, "CallSid");
+        boolean isOutbound = direction != null && direction.toLowerCase(Locale.ROOT).startsWith("outbound");
+        String subscriberPhone = isOutbound
+                ? ((to != null && !to.isBlank()) ? to : from)
+                : ((from != null && !from.isBlank()) ? from : to);
+        String label = (districtDisplayName == null || districtDisplayName.isBlank())
+                ? "District"
+                : districtDisplayName.trim();
+
+        if ("9".equals(digits)) {
+            if (subscriberPhone != null && !subscriberPhone.isBlank()) {
+                optOutService.optOut(ds, OutreachChannel.VOICE, subscriberPhone, "DTMF_9");
+                eventService.recordEvent(ds, new CommsDeliveryEventCommand(
+                        CommsProviderModels.CHANNEL_VOICE,
+                        cfg.providerSource(),
+                        CommsProviderModels.STATUS_INBOUND_STOP,
+                        callSid,
+                        subscriberPhone,
+                        200,
+                        null,
+                        "Voice DTMF 9 opt-out processed."));
+            }
+            String twiml = "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response><Say>"
+                    + escapeXml("You have been unsubscribed from " + label + " automated voice calls. Goodbye.")
+                    + "</Say><Hangup/></Response>";
+            return new InboundSmsOutcome(true, "voice_opt_out", twiml);
+        }
+
+        String gatherAction = (requestPath == null || requestPath.isBlank()) ? "/webhooks/twilio/voice" : requestPath;
+        String twiml = "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response>"
+                + "<Gather numDigits=\"1\" action=\"" + escapeXml(gatherAction) + "\" method=\"POST\">"
+                + "<Say>"
+                + escapeXml("This is an automated message from " + label
+                        + ". To opt out of future automated voice calls, press 9.")
+                + "</Say></Gather><Hangup/></Response>";
+        return new InboundSmsOutcome(true, "voice_gather", twiml);
+    }
+
+    private static void enqueueInboundReview(DataSource ds, String channel, String fromAddress, String rawBody) {
+        Instant now = Instant.now();
+        Instant dueBy = now.plus(FCC_REVIEW_SLA_CALENDAR_DAYS, ChronoUnit.DAYS);
+        String safeFrom = fromAddress.trim();
+        if (safeFrom.length() > 160) {
+            safeFrom = safeFrom.substring(0, 160);
+        }
+        String safeBody = rawBody.trim();
+        if (safeBody.length() > 1000) {
+            safeBody = safeBody.substring(0, 1000);
+        }
+        JdbcClient.create(ds)
+                .sql("""
+                        INSERT INTO dbo.comms_inbound_review_queue
+                            (channel, from_address, raw_body, received_at, due_by_at, status)
+                        VALUES (?, ?, ?, ?, ?, N'pending')
+                        """)
+                .params(
+                        channel,
+                        safeFrom,
+                        safeBody,
+                        Timestamp.valueOf(LocalDateTime.ofInstant(now, ZoneOffset.UTC)),
+                        Timestamp.valueOf(LocalDateTime.ofInstant(dueBy, ZoneOffset.UTC)))
+                .update();
     }
 
     /**

@@ -612,6 +612,45 @@ class SpecialProgramsPhase1ServiceTest {
                 .query((rs, n) -> rs.getDate(1) == null ? null : rs.getDate(1).toLocalDate())
                 .single();
         assertThat(completedOnAction).isEqualTo(LocalDate.of(2026, 10, 20));
+        String reversedStatus = jdbc.sql("SELECT action_status FROM dbo.discipline_actions WHERE id = ?")
+                .param(act2.id()).query(String.class).single();
+        assertThat(reversedStatus).isEqualTo("reversed_manifestation");
+
+        // P0-19: Weapons/drugs special circumstance auto-opens 45-day IAES MDR even below 10 cumulative days!
+        long iaesStudentId = createEnrolledStudent(jdbc, schoolA, "SP1-IAES", "Nora", "Vance", LocalDate.of(2011, 5, 20), "10");
+        planService.createPlan(ds, directorId, new SupportPlanService.CreateSupportPlanCommand(
+                iaesStudentId, schoolA, "iep", "active",
+                LocalDate.of(2026, 9, 1), LocalDate.of(2027, 9, 1), LocalDate.of(2029, 9, 1),
+                caseManagerId, "OHI", "GEN_ED_80_PLUS", null));
+
+        long weaponInc = disciplineService.createIncident(ds, schoolAdminId, new CreateIncidentRequest(
+                schoolA, LocalDate.of(2026, 10, 18), "10:15", "hallway", "weapon_non_firearm", "safety_critical",
+                false, false, "Prohibited blade found in backpack.", iaesStudentId, "offender", null));
+        ActionRow weaponAct = disciplineService.addAction(ds, schoolAdminId, new AddActionRequest(
+                weaponInc, iaesStudentId, "out_of_school_suspension", new BigDecimal("2.00"),
+                LocalDate.of(2026, 10, 19), LocalDate.of(2026, 10, 20), null));
+        assertThat(weaponAct.ideaMdrRequired()).isTrue();
+        assertThat(disciplineService.getActionStatus(ds, weaponAct.id())).isEqualTo("iaes_45d");
+
+        List<SpedMdrReview> iaesMdrs = behaviorMdrService.listMdrReviews(ds, directorId, "open", schoolA)
+                .stream().filter(m -> m.studentId() == iaesStudentId).toList();
+        assertThat(iaesMdrs).singleElement().satisfies(m -> {
+            assertThat(m.triggerBasis()).isEqualTo("special_circumstance_45d");
+            assertThat(m.specialCircumstanceIaes()).isEqualTo("weapons");
+            assertThat(m.iaesMaxSchoolDays()).isEqualTo(45);
+        });
+
+        // Manual pattern-of-removals MDR opening (34 CFR 300.536(a)(2)).
+        long patternStudentId = createEnrolledStudent(jdbc, schoolA, "SP1-PAT", "Owen", "Hayes", LocalDate.of(2012, 1, 10), "09");
+        planService.createPlan(ds, directorId, new SupportPlanService.CreateSupportPlanCommand(
+                patternStudentId, schoolA, "plan_504", "active",
+                LocalDate.of(2026, 9, 1), LocalDate.of(2027, 9, 1), LocalDate.of(2029, 9, 1),
+                caseManagerId, null, null, null));
+        SpedMdrReview patternMdr = behaviorMdrService.openPatternOfRemovalsMdr(
+                ds, directorId, patternStudentId, schoolA, yearId, null, null,
+                LocalDate.of(2026, 10, 22), "Series of 3 similar removals totaling 8.5 days establishes a pattern.");
+        assertThat(patternMdr.triggerBasis()).isEqualTo("pattern_of_removals");
+        assertThat(patternMdr.status()).isEqualTo("open");
     }
 
     @Test

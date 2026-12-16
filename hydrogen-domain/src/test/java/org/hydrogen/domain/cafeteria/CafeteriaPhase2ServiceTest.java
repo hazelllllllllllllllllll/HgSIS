@@ -400,6 +400,81 @@ class CafeteriaPhase2ServiceTest {
         } finally {
             jdbc.sql("UPDATE dbo.district_modules SET enabled = 1 WHERE module_key = N'cafeteria'").update();
         }
+
+        // 5. P1-30: Expired carryover_expires_on falls back live to Paid in POS even before batch expiry!
+        long expiredCarryoverStudent = studentAt(
+                schoolA, yearCurrent, "P2-105", "9960300005", "Owen", "Grant", "04", LocalDate.of(2016, 2, 2));
+        jdbc.sql("""
+                INSERT INTO dbo.cafeteria_student_eligibility
+                    (student_id, school_year_id, eligibility_status, basis_code, is_carryover, carryover_expires_on, effective_from, active)
+                VALUES (?, ?, N'free', N'carryover', 1, '2026-10-10', '2026-08-31', 1)
+                """).params(expiredCarryoverStudent, yearCurrent).update();
+        jdbc.sql("""
+                INSERT INTO dbo.cafeteria_accounts (account_type, student_id, school_id, balance_cents, balance_dollars, barcode_token)
+                VALUES (N'student', ?, ?, 2000, 20.00, N'P2-105')
+                """).params(expiredCarryoverStudent, schoolA).update();
+        // Temporarily turn off Michigan universal free so Free ($0.00) vs Paid ($3.25) pricing is observable.
+        jdbc.sql("UPDATE dbo.cafeteria_district_settings SET state_universal_free_meals = 0 WHERE id = 1").update();
+        try {
+            List<PosMenuItem> expiredCarryMenu = posService.listMenuItemsForStudent(
+                    ds, cashier, schoolA, expiredCarryoverStudent, "lunch");
+            PosMenuItem lunchForExpired = expiredCarryMenu.stream()
+                    .filter(m -> m.menuItemId() == menuLunchId)
+                    .findFirst()
+                    .orElseThrow();
+            assertThat(lunchForExpired.payableCents()).isEqualTo(325);
+        } finally {
+            jdbc.sql("UPDATE dbo.cafeteria_district_settings SET state_universal_free_meals = 1 WHERE id = 1").update();
+        }
+
+        // 6. P1-30: Unresolved offline duplicate sync_conflict = 1 is excluded from claims AND blocks certification!
+        PosBatchSyncResult openConflictSync = posService.syncOfflineBatch(ds, cashier, List.of(
+                new PosSaleRequest(UUID.randomUUID().toString(), schoolA, shift.shiftId(), studentFreeAllergy, "lunch",
+                        "account", 0, true, true, FIXED_INSTANT, List.of(new PosSaleLineInput(menuLunchId, 1)))));
+        assertThat(openConflictSync.conflictCount()).isEqualTo(1);
+        MonthlyClaimReport claimWithOpenConflict = claimPdfService.buildMonthlyClaim(ds, director, schoolA, 2026, 10);
+        // Duplicate sync_conflict = 1 sale is excluded from claim count (matches prior total).
+        assertThat(claimWithOpenConflict.totalReimbursableLunches()).isEqualTo(claim.totalReimbursableLunches());
+        assertThatThrownBy(() -> claimPdfService.certifyMonthlyClaim(ds, director, schoolA, 2026, 10, "Attempted certify"))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("unresolved offline duplicate/sync conflict");
+
+        // Resolve the open conflict so subsequent edit-check & CEP tests run cleanly.
+        for (SyncConflictRow openC : posService.listSyncConflicts(ds, director, schoolA, true)) {
+            posService.resolveSyncConflict(ds, director, openC.conflictId(), "reclassified_second_meal", "Cleaned up");
+        }
+
+        // 7. P0-28 (7 CFR 210.8(a)(3)(ii)): Per-category Free/Reduced/Paid attendance-adjusted daily edit check!
+        // Mark studentFreeAllergy's eligibility inactive so eligibleFree = 0 while 1 Free lunch was claimed -> triggers exceeds_category_factor!
+        jdbc.sql("UPDATE dbo.cafeteria_student_eligibility SET active = 0 WHERE student_id = ?")
+                .param(studentFreeAllergy).update();
+        try {
+            EditCheckResult catCheck = claimPdfService.runEditChecks(ds, director, schoolA, 2026, 10);
+            assertThat(catCheck.allPassed()).isFalse();
+            assertThat(catCheck.warningCount()).isGreaterThanOrEqualTo(1);
+            assertThat(catCheck.days()).anyMatch(d -> "exceeds_category_factor".equals(d.status()));
+        } finally {
+            jdbc.sql("UPDATE dbo.cafeteria_student_eligibility SET active = 1 WHERE student_id = ?")
+                    .param(studentFreeAllergy).update();
+        }
+
+        // 8. P1-31: CEP school with NULL cep_free_claiming_pct MUST fail closed (never default to 100%)!
+        jdbc.sql("""
+                UPDATE dbo.cafeteria_school_settings
+                SET meal_program_mode = N'cep', cep_free_claiming_pct = NULL
+                WHERE school_id = ?
+                """).param(schoolA).update();
+        try {
+            assertThatThrownBy(() -> claimPdfService.buildMonthlyClaim(ds, director, schoolA, 2026, 10))
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessageContaining("cep_free_claiming_pct");
+        } finally {
+            jdbc.sql("""
+                    UPDATE dbo.cafeteria_school_settings
+                    SET meal_program_mode = N'standard_nslp', cep_free_claiming_pct = NULL
+                    WHERE school_id = ?
+                    """).param(schoolA).update();
+        }
     }
 
     private static long userWithRole(String email, String roleKey, Long schoolId) {

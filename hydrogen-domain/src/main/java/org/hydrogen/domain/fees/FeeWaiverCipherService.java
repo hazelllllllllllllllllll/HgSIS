@@ -139,6 +139,41 @@ public class FeeWaiverCipherService {
         long schoolYearId = currentSchoolYearId(ds);
         String slug = normalizeSlug(districtSlug);
 
+        // USDA 7 CFR 245.6(h)-(k): nutrition_bridge fee waivers REQUIRE an active, unrevoked written
+        // parental disclosure consent (program_scope = 'fee_waiver') and an append-only disclosure log entry.
+        Long verifiedConsentId = null;
+        Long verifiedAgreementId = null;
+        if ("nutrition_bridge".equals(basis)) {
+            JdbcClient jdbc = JdbcClient.create(ds);
+            verifiedConsentId = jdbc.sql("""
+                            SELECT TOP (1) id
+                            FROM dbo.cafeteria_disclosure_consents
+                            WHERE student_id = ?
+                              AND school_year_id = ?
+                              AND program_scope = N'fee_waiver'
+                              AND consented = 1
+                              AND revoked_on IS NULL
+                            ORDER BY signed_on DESC, id DESC
+                            """)
+                    .params(req.studentId(), schoolYearId)
+                    .query(Long.class)
+                    .optional()
+                    .orElseThrow(() -> new IllegalStateException(
+                            "USDA 7 CFR 245.6(h) requires an active, unrevoked written parental disclosure consent "
+                                    + "(program_scope = 'fee_waiver') before granting a nutrition_bridge fee waiver."));
+            verifiedAgreementId = jdbc.sql("""
+                            SELECT TOP (1) id
+                            FROM dbo.cafeteria_disclosure_agreements
+                            WHERE active = 1
+                              AND purpose_code = N'fee_waiver'
+                              AND expires_on >= CAST(SYSUTCDATETIME() AS DATE)
+                            ORDER BY expires_on DESC, id DESC
+                            """)
+                    .query(Long.class)
+                    .optional()
+                    .orElse(null);
+        }
+
         String ciphertext = null;
         String kekVersion = null;
         if (req.notesPlaintext() != null && !req.notesPlaintext().isBlank()) {
@@ -151,6 +186,8 @@ public class FeeWaiverCipherService {
 
         final String finalCiphertext = ciphertext;
         final String finalKekVersion = kekVersion;
+        final Long finalConsentId = verifiedConsentId;
+        final Long finalAgreementId = verifiedAgreementId;
         try {
             return new ActorContextConnection(ds).callAs(actorUserId, conn -> {
                 // Deactivate any prior active entitlement for this student and school year before inserting new one.
@@ -163,6 +200,7 @@ public class FeeWaiverCipherService {
                     deact.setLong(2, schoolYearId);
                     deact.executeUpdate();
                 }
+                long insertedId;
                 try (PreparedStatement ps = conn.prepareStatement("""
                         INSERT INTO dbo.fee_waiver_entitlements
                             (student_id, school_year_id, waiver_tier, basis_category, effective_from, effective_to,
@@ -188,8 +226,30 @@ public class FeeWaiverCipherService {
                         ps.setString(8, finalKekVersion);
                     }
                     ps.setLong(9, actorUserId);
-                    return readInsertedId(ps);
+                    insertedId = readInsertedId(ps);
                 }
+                if ("nutrition_bridge".equals(basis)) {
+                    try (PreparedStatement logPs = conn.prepareStatement("""
+                            INSERT INTO dbo.cafeteria_disclosure_log
+                                (student_id, consent_id, agreement_id, recipient_program, disclosed_by_user_id)
+                            VALUES (?, ?, ?, N'Student Fee Waiver Program', ?)
+                            """)) {
+                        logPs.setLong(1, req.studentId());
+                        if (finalConsentId == null) {
+                            logPs.setNull(2, Types.BIGINT);
+                        } else {
+                            logPs.setLong(2, finalConsentId);
+                        }
+                        if (finalAgreementId == null) {
+                            logPs.setNull(3, Types.BIGINT);
+                        } else {
+                            logPs.setLong(3, finalAgreementId);
+                        }
+                        logPs.setLong(4, actorUserId);
+                        logPs.executeUpdate();
+                    }
+                }
+                return insertedId;
             });
         } catch (SQLException e) {
             throw new IllegalStateException("Failed to save confidential waiver entitlement", e);

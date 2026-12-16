@@ -45,6 +45,36 @@ public class PreEnrollmentService {
     private static final String PACKET_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
     private static final SecureRandom RANDOM = new SecureRandom();
 
+    /**
+     * Extended V069 intake options capturing Michigan's 2-question Home Language Survey and neutral
+     * McKinney-Vento / Foster immediate-enrollment bypass flags (zero homeless labels in unsealed notes).
+     */
+    public record ComplianceIntakeOptions(
+            String hlsPrimaryLanguage,
+            String hlsHomeLanguage,
+            boolean immediateEnrollmentPathway,
+            boolean unaccompaniedYouthSelfEnroll) {
+
+        public static final ComplianceIntakeOptions STANDARD =
+                new ComplianceIntakeOptions(null, null, false, false);
+
+        public boolean bypassesEnrollmentDocumentBlocks() {
+            return immediateEnrollmentPathway || unaccompaniedYouthSelfEnroll;
+        }
+    }
+
+    /** Stored V069 Home Language Survey and immediate-enrollment pathway flags for a packet. */
+    public record PacketComplianceFlags(
+            String hlsPrimaryLanguage,
+            String hlsHomeLanguage,
+            boolean immediateEnrollmentPathway,
+            boolean unaccompaniedYouthSelfEnroll) {
+
+        public boolean bypassesEnrollmentDocumentBlocks() {
+            return immediateEnrollmentPathway || unaccompaniedYouthSelfEnroll;
+        }
+    }
+
     private final PreEnrollmentAccessService access;
     private final StudentService studentService;
     private final StudentScopeService studentScope;
@@ -131,6 +161,7 @@ public class PreEnrollmentService {
             long promotedId = rs.getLong("promoted_student_id");
             Long promoted = rs.wasNull() ? null : promotedId;
             Timestamp upd = rs.getTimestamp("updated_at");
+            Date dob = rs.getDate("birth_date");
             return new PacketSummary(
                     rs.getLong("id"),
                     rs.getString("packet_number"),
@@ -140,7 +171,7 @@ public class PreEnrollmentService {
                     rs.getString("status"),
                     rs.getString("student_first_name"),
                     rs.getString("student_last_name"),
-                    rs.getDate("birth_date").toLocalDate(),
+                    dob != null ? dob.toLocalDate() : null,
                     rs.getString("grade_level"),
                     rs.getDate("requested_entry_date").toLocalDate(),
                     rs.getInt("checklist_total"),
@@ -191,12 +222,13 @@ public class PreEnrollmentService {
                     Long promotedEnrollmentId = rs.wasNull() ? null : peId;
                     Timestamp sub = rs.getTimestamp("submitted_at");
                     Timestamp rev = rs.getTimestamp("reviewed_at");
+                    Date dob = rs.getDate("birth_date");
                     return new Header(
                             rs.getLong("id"), rs.getString("packet_number"), rs.getLong("school_id"),
                             rs.getString("school_name"), rs.getLong("school_year_id"), rs.getString("school_year_name"),
                             rs.getString("status"), rs.getString("student_first_name"), rs.getString("student_middle_name"),
                             rs.getString("student_last_name"), rs.getString("preferred_first_name"),
-                            rs.getDate("birth_date").toLocalDate(), rs.getString("gender"), rs.getString("grade_level"),
+                            dob != null ? dob.toLocalDate() : null, rs.getString("gender"), rs.getString("grade_level"),
                             rs.getString("state_student_id"), rs.getString("home_language"), rs.getString("prior_school_name"),
                             rs.getString("street_line_1"), rs.getString("street_line_2"), rs.getString("city"),
                             rs.getString("state_code"), rs.getString("postal_code"),
@@ -268,7 +300,7 @@ public class PreEnrollmentService {
         // Duplicate detection: only for packets not yet enrolled; respect actor's school scope so out-of-scope PII is never leaked.
         List<DuplicateCandidate> inScopeDuplicates = List.of();
         boolean outOfScopeDuplicate = false;
-        if (!"enrolled".equals(h.status())) {
+        if (!"enrolled".equals(h.status()) && (h.birthDate() != null || (h.stateStudentId() != null && !h.stateStudentId().isBlank()))) {
             ScopeFilter scope = studentScope.viewFilter(ds, userId);
             inScopeDuplicates = studentService.findDuplicates(
                     ds, h.firstName(), h.lastName(), h.birthDate(), h.stateStudentId(), null, scope);
@@ -290,8 +322,63 @@ public class PreEnrollmentService {
                 inScopeDuplicates, outOfScopeDuplicate));
     }
 
+    public PacketComplianceFlags getPacketComplianceFlags(DataSource ds, long userId, long packetId) {
+        PacketDetail packet = getPacket(ds, userId, packetId)
+                .orElseThrow(() -> new IllegalArgumentException("Pre-enrollment packet not found: " + packetId));
+        return loadComplianceFlags(JdbcClient.create(ds), packet.id());
+    }
+
+    public void updatePacketHlsAndPathway(
+            DataSource ds, long userId, long packetId, ComplianceIntakeOptions options) {
+        Objects.requireNonNull(options, "options");
+        PacketDetail packet = requireMutablePacket(ds, userId, packetId);
+        String hlsPrimary = trimToNull(options.hlsPrimaryLanguage(), 80);
+        String hlsHome = trimToNull(options.hlsHomeLanguage(), 80);
+        boolean immediatePathway = options.bypassesEnrollmentDocumentBlocks();
+        boolean unaccompanied = options.unaccompaniedYouthSelfEnroll();
+        try {
+            new ActorContextConnection(ds).callAs(userId, conn -> {
+                try (PreparedStatement ps = conn.prepareStatement("""
+                        UPDATE dbo.pre_enrollment_packets
+                           SET hls_primary_language = ?,
+                               hls_home_language = ?,
+                               immediate_enrollment_pathway = ?,
+                               unaccompanied_youth_self_enroll = ?,
+                               updated_at = SYSUTCDATETIME()
+                         WHERE id = ?
+                        """)) {
+                    setNullableString(ps, 1, hlsPrimary);
+                    setNullableString(ps, 2, hlsHome);
+                    ps.setBoolean(3, immediatePathway);
+                    ps.setBoolean(4, unaccompanied);
+                    ps.setLong(5, packet.id());
+                    ps.executeUpdate();
+                }
+                if (immediatePathway) {
+                    ensureSilentStabilityReferral(conn, packet.id(), null, packet.schoolId(), userId, unaccompanied);
+                }
+                return null;
+            });
+        } catch (SQLException e) {
+            throw new IllegalStateException("Failed to update HLS and immediate-enrollment flags for packet " + packetId, e);
+        }
+    }
+
     public long createPacket(DataSource ds, long userId, CreatePacketRequest req) {
+        return createPacket(ds, userId, req, ComplianceIntakeOptions.STANDARD);
+    }
+
+    /**
+     * Creates a pre-enrollment packet with Michigan's 2-question Home Language Survey and optional
+     * McKinney-Vento / Foster immediate-enrollment bypass ({@code P0-23}, {@code P0-24}).
+     * When {@code immediateEnrollmentPathway} or {@code unaccompaniedYouthSelfEnroll} is enabled,
+     * missing DOB is permitted and a silent write-only referral is queued in
+     * {@code dbo.stability_intake_referrals} with zero homeless labels in unsealed notes.
+     */
+    public long createPacket(
+            DataSource ds, long userId, CreatePacketRequest req, ComplianceIntakeOptions options) {
         Objects.requireNonNull(req, "req");
+        ComplianceIntakeOptions effectiveOpts = options != null ? options : ComplianceIntakeOptions.STANDARD;
         QueueAccess qa = requireAccess(ds, userId);
         if (!qa.allowsSchool(req.schoolId())) {
             throw new SecurityException("Not authorized to create pre-enrollment packets for school " + req.schoolId());
@@ -299,7 +386,9 @@ public class PreEnrollmentService {
         String first = requireText(req.studentFirstName(), "Student first name", 100);
         String last = requireText(req.studentLastName(), "Student last name", 100);
         String grade = requireText(req.gradeLevel(), "Grade level", 10);
-        if (req.birthDate() == null) {
+        boolean immediatePathway = effectiveOpts.bypassesEnrollmentDocumentBlocks();
+        boolean unaccompanied = effectiveOpts.unaccompaniedYouthSelfEnroll();
+        if (req.birthDate() == null && !immediatePathway) {
             throw new IllegalArgumentException("Student birth date is required.");
         }
         if (req.requestedEntryDate() == null) {
@@ -310,10 +399,23 @@ public class PreEnrollmentService {
             stateCode = stateCode.toUpperCase(Locale.ROOT);
         }
 
+        String hlsPrimary = trimToNull(effectiveOpts.hlsPrimaryLanguage(), 80);
+        String hlsHome = trimToNull(effectiveOpts.hlsHomeLanguage(), 80);
+        if (hlsHome == null) {
+            hlsHome = trimToNull(req.homeLanguage(), 80);
+        }
+        String legacyHomeLang = trimToNull(req.homeLanguage(), 50);
+        if (legacyHomeLang == null && hlsHome != null) {
+            legacyHomeLang = trimToNull(hlsHome, 50);
+        }
+
         long schoolYearId = currentSchoolYearId(ds);
         String status = req.submitImmediately() ? "submitted" : "draft";
         String packetNumber = generatePacketNumber(req.requestedEntryDate().getYear());
         String finalStateCode = stateCode;
+        String finalHlsPrimary = hlsPrimary;
+        String finalHlsHome = hlsHome;
+        String finalLegacyHomeLang = legacyHomeLang;
 
         try {
             return new ActorContextConnection(ds).callAs(userId, conn -> {
@@ -324,10 +426,13 @@ public class PreEnrollmentService {
                             student_first_name, student_middle_name, student_last_name, preferred_first_name,
                             birth_date, gender, grade_level, state_student_id, home_language, prior_school_name,
                             street_line_1, street_line_2, city, state_code, postal_code,
-                            requested_entry_date, entry_code, submitted_at, created_by_user_id
+                            requested_entry_date, entry_code, submitted_at, created_by_user_id,
+                            hls_primary_language, hls_home_language,
+                            immediate_enrollment_pathway, unaccompanied_youth_self_enroll
                         )
                         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
-                                CASE WHEN ? = N'submitted' THEN SYSUTCDATETIME() ELSE NULL END, ?);
+                                CASE WHEN ? = N'submitted' THEN SYSUTCDATETIME() ELSE NULL END, ?,
+                                ?, ?, ?, ?);
                         SELECT CAST(SCOPE_IDENTITY() AS BIGINT);
                         """)) {
                     ps.setString(1, packetNumber);
@@ -338,11 +443,15 @@ public class PreEnrollmentService {
                     setNullableString(ps, 6, trimToNull(req.studentMiddleName(), 100));
                     ps.setString(7, last);
                     setNullableString(ps, 8, trimToNull(req.preferredFirstName(), 100));
-                    ps.setDate(9, Date.valueOf(req.birthDate()));
+                    if (req.birthDate() != null) {
+                        ps.setDate(9, Date.valueOf(req.birthDate()));
+                    } else {
+                        ps.setNull(9, Types.DATE);
+                    }
                     setNullableString(ps, 10, trimToNull(req.gender(), 20));
                     ps.setString(11, grade);
                     setNullableString(ps, 12, trimToNull(req.stateStudentId(), 32));
-                    setNullableString(ps, 13, trimToNull(req.homeLanguage(), 50));
+                    setNullableString(ps, 13, finalLegacyHomeLang);
                     setNullableString(ps, 14, trimToNull(req.priorSchoolName(), 200));
                     setNullableString(ps, 15, trimToNull(req.streetLine1(), 200));
                     setNullableString(ps, 16, trimToNull(req.streetLine2(), 200));
@@ -353,6 +462,10 @@ public class PreEnrollmentService {
                     setNullableString(ps, 21, trimToNull(req.entryCode(), 10));
                     ps.setString(22, status);
                     ps.setLong(23, userId);
+                    setNullableString(ps, 24, finalHlsPrimary);
+                    setNullableString(ps, 25, finalHlsHome);
+                    ps.setBoolean(26, immediatePathway);
+                    ps.setBoolean(27, unaccompanied);
                     packetId = readInsertedId(ps);
                 }
 
@@ -374,6 +487,11 @@ public class PreEnrollmentService {
                         && req.primaryGuardian().lastName() != null
                         && !req.primaryGuardian().lastName().isBlank()) {
                     insertGuardianRow(conn, packetId, req.primaryGuardian());
+                }
+
+                // P0-24: Silently notify student_stability_liaison via write-only referral queue.
+                if (immediatePathway) {
+                    ensureSilentStabilityReferral(conn, packetId, null, req.schoolId(), userId, unaccompanied);
                 }
 
                 return packetId;
@@ -532,7 +650,9 @@ public class PreEnrollmentService {
             if (packet.isFinalized()) {
                 throw new IllegalStateException("Packet " + packet.packetNumber() + " is already " + packet.status() + ".");
             }
-            if (!packet.hasRequiredChecklistComplete()) {
+            PacketComplianceFlags complianceFlags = loadComplianceFlags(lockedJdbc, packetId);
+            boolean immediateBypass = complianceFlags.bypassesEnrollmentDocumentBlocks();
+            if (!immediateBypass && !packet.hasRequiredChecklistComplete()) {
                 throw new IllegalStateException(
                         "Verify or waive required documents (Proof of Residency, Birth Certificate, and Immunization) before enrolling.");
             }
@@ -591,7 +711,11 @@ public class PreEnrollmentService {
                         setNullableString(insStudent, 6, packet.studentMiddleName());
                         insStudent.setString(7, packet.studentLastName());
                         setNullableString(insStudent, 8, packet.preferredFirstName());
-                        insStudent.setDate(9, Date.valueOf(packet.birthDate()));
+                        if (packet.birthDate() != null) {
+                            insStudent.setDate(9, Date.valueOf(packet.birthDate()));
+                        } else {
+                            insStudent.setNull(9, Types.DATE);
+                        }
                         setNullableString(insStudent, 10, packet.gender());
                         insStudent.setString(11, packet.gradeLevel());
                         studentId = readInsertedId(insStudent);
@@ -697,7 +821,27 @@ public class PreEnrollmentService {
                         guardiansCreated++;
                     }
 
-                    // 6. Mark packet enrolled with promoted IDs.
+                    // 6. P0-23: Auto-seed dbo.student_el_profiles with 30-day/14-day statutory clocks on non-English HLS.
+                    if (PreEnrollmentTaxonomy.requiresElInitialScreening(
+                            complianceFlags.hlsPrimaryLanguage(),
+                            complianceFlags.hlsHomeLanguage(),
+                            packet.homeLanguage())) {
+                        autoSeedElInitialScreening(conn, studentId, packet, complianceFlags);
+                    }
+
+                    // 7. P0-24: Link silent stability referral & auto-initiate inbound records transfer request.
+                    if (immediateBypass) {
+                        ensureSilentStabilityReferral(
+                                conn, packetId, studentId, packet.schoolId(), userId,
+                                complianceFlags.unaccompaniedYouthSelfEnroll());
+                        if (packet.priorSchoolName() != null && !packet.priorSchoolName().isBlank()) {
+                            autoCreateInboundRecordsRequest(
+                                    conn, studentId, packet.schoolId(), packet.priorSchoolName(),
+                                    packet.requestedEntryDate(), userId);
+                        }
+                    }
+
+                    // 8. Mark packet enrolled with promoted IDs.
                     try (PreparedStatement upd = conn.prepareStatement("""
                             UPDATE dbo.pre_enrollment_packets
                                SET status = N'enrolled',
@@ -758,6 +902,178 @@ public class PreEnrollmentService {
         }
         sb.append(')');
         return sb.toString();
+    }
+
+    private static PacketComplianceFlags loadComplianceFlags(JdbcClient jdbc, long packetId) {
+        return jdbc.sql("""
+                        SELECT hls_primary_language, hls_home_language,
+                               immediate_enrollment_pathway, unaccompanied_youth_self_enroll
+                        FROM dbo.pre_enrollment_packets
+                        WHERE id = ?
+                        """)
+                .param(packetId)
+                .query((rs, n) -> new PacketComplianceFlags(
+                        rs.getString("hls_primary_language"),
+                        rs.getString("hls_home_language"),
+                        rs.getBoolean("immediate_enrollment_pathway"),
+                        rs.getBoolean("unaccompanied_youth_self_enroll")))
+                .optional()
+                .orElse(new PacketComplianceFlags(null, null, false, false));
+    }
+
+    private static void autoSeedElInitialScreening(
+            java.sql.Connection conn,
+            long studentId,
+            PacketDetail packet,
+            PacketComplianceFlags flags) throws SQLException {
+        try (PreparedStatement exists = conn.prepareStatement(
+                "SELECT COUNT(*) FROM dbo.student_el_profiles WHERE student_id = ?")) {
+            exists.setLong(1, studentId);
+            try (ResultSet rs = exists.executeQuery()) {
+                if (rs.next() && rs.getInt(1) > 0) {
+                    return;
+                }
+            }
+        }
+
+        LocalDate schoolYearStart = null;
+        try (PreparedStatement sy = conn.prepareStatement(
+                "SELECT starts_on FROM dbo.school_years WHERE id = ?")) {
+            sy.setLong(1, packet.schoolYearId());
+            try (ResultSet rs = sy.executeQuery()) {
+                if (rs.next()) {
+                    Date d = rs.getDate(1);
+                    if (d != null) {
+                        schoolYearStart = d.toLocalDate();
+                    }
+                }
+            }
+        }
+
+        LocalDate entryDate = packet.requestedEntryDate() != null ? packet.requestedEntryDate() : LocalDate.now();
+        // Start-of-year (within first 30 days of school year): 30-day screening & parent notice deadline.
+        // Mid-year entry: 14-day (2-week) statutory screening & parent notice deadline (20 U.S.C. 6312(e)(3)).
+        boolean startOfYear = schoolYearStart == null || !entryDate.isAfter(schoolYearStart.plusDays(30));
+        int deadlineDays = startOfYear ? 30 : 14;
+        LocalDate screeningDueOn = entryDate.plusDays(deadlineDays);
+        LocalDate parentNoticeDueOn = entryDate.plusDays(deadlineDays);
+
+        String rawHome = flags.hlsHomeLanguage() != null && !flags.hlsHomeLanguage().isBlank()
+                ? flags.hlsHomeLanguage()
+                : packet.homeLanguage();
+        String rawPrimary = flags.hlsPrimaryLanguage() != null && !flags.hlsPrimaryLanguage().isBlank()
+                ? flags.hlsPrimaryLanguage()
+                : rawHome;
+        if ((rawHome == null || rawHome.isBlank()) && rawPrimary != null) {
+            rawHome = rawPrimary;
+        }
+        String homeCode = PreEnrollmentTaxonomy.normalizeLanguageCode(rawHome);
+        String primaryCode = PreEnrollmentTaxonomy.normalizeLanguageCode(rawPrimary);
+
+        try (PreparedStatement ins = conn.prepareStatement("""
+                INSERT INTO dbo.student_el_profiles (
+                    student_id, school_id, home_language_code, primary_language_code,
+                    hls_completed_on, el_status, screening_due_on, parent_notice_due_on, parent_notice_sent_on
+                )
+                VALUES (?, ?, ?, ?, ?, N'initial_screening', ?, ?, NULL)
+                """)) {
+            ins.setLong(1, studentId);
+            ins.setLong(2, packet.schoolId());
+            ins.setString(3, homeCode);
+            ins.setString(4, primaryCode);
+            ins.setDate(5, Date.valueOf(entryDate));
+            ins.setDate(6, Date.valueOf(screeningDueOn));
+            ins.setDate(7, Date.valueOf(parentNoticeDueOn));
+            ins.executeUpdate();
+        }
+    }
+
+    private static void ensureSilentStabilityReferral(
+            java.sql.Connection conn,
+            long packetId,
+            Long studentId,
+            long schoolId,
+            long referredByUserId,
+            boolean unaccompaniedYouth) throws SQLException {
+        Long existingId = null;
+        try (PreparedStatement find = conn.prepareStatement("""
+                SELECT TOP (1) id
+                FROM dbo.stability_intake_referrals
+                WHERE pre_enrollment_packet_id = ?
+                ORDER BY id DESC
+                """)) {
+            find.setLong(1, packetId);
+            try (ResultSet rs = find.executeQuery()) {
+                if (rs.next()) {
+                    existingId = rs.getLong(1);
+                }
+            }
+        }
+        if (existingId != null) {
+            try (PreparedStatement upd = conn.prepareStatement("""
+                    UPDATE dbo.stability_intake_referrals
+                       SET student_id = COALESCE(?, student_id),
+                           unaccompanied_youth = ?
+                     WHERE id = ?
+                    """)) {
+                if (studentId != null) {
+                    upd.setLong(1, studentId);
+                } else {
+                    upd.setNull(1, Types.BIGINT);
+                }
+                upd.setBoolean(2, unaccompaniedYouth);
+                upd.setLong(3, existingId);
+                upd.executeUpdate();
+            }
+        } else {
+            try (PreparedStatement ins = conn.prepareStatement("""
+                    INSERT INTO dbo.stability_intake_referrals (
+                        pre_enrollment_packet_id, student_id, school_id,
+                        referred_by_user_id, status, unaccompanied_youth
+                    )
+                    VALUES (?, ?, ?, ?, N'pending', ?)
+                    """)) {
+                ins.setLong(1, packetId);
+                if (studentId != null) {
+                    ins.setLong(2, studentId);
+                } else {
+                    ins.setNull(2, Types.BIGINT);
+                }
+                ins.setLong(3, schoolId);
+                ins.setLong(4, referredByUserId);
+                ins.setBoolean(5, unaccompaniedYouth);
+                ins.executeUpdate();
+            }
+        }
+    }
+
+    private static void autoCreateInboundRecordsRequest(
+            java.sql.Connection conn,
+            long studentId,
+            long schoolId,
+            String priorSchoolName,
+            LocalDate requestedDate,
+            long createdByUserId) throws SQLException {
+        String cleanPartner = trimToNull(priorSchoolName, 200);
+        if (cleanPartner == null) {
+            return;
+        }
+        LocalDate reqDate = requestedDate != null ? requestedDate : LocalDate.now();
+        try (PreparedStatement ins = conn.prepareStatement("""
+                INSERT INTO dbo.records_transfer_requests (
+                    student_id, school_id, direction, partner_district_name,
+                    requested_date, due_date, status, tracking_note, created_by_user_id
+                )
+                VALUES (?, ?, N'inbound', ?, ?, ?, N'requested', N'Auto-initiated on immediate enrollment', ?)
+                """)) {
+            ins.setLong(1, studentId);
+            ins.setLong(2, schoolId);
+            ins.setString(3, cleanPartner);
+            ins.setDate(4, Date.valueOf(reqDate));
+            ins.setDate(5, Date.valueOf(reqDate.plusDays(14)));
+            ins.setLong(6, createdByUserId);
+            ins.executeUpdate();
+        }
     }
 
     private static long currentSchoolYearId(DataSource ds) {

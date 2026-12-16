@@ -91,15 +91,21 @@ public final class MichiganImmunizationPack implements ImmunizationCompliancePac
                     "exempt_not_reportable", "exempt_not_reportable", false, List.of(), List.of(), missingScreenings);
         }
 
-        // Count local doses & verified Varicella disease history.
+        // Collect local doses by vaccine group & verified Varicella disease history.
         Map<String, Integer> doseCounts = new HashMap<>();
+        List<DoseRecord> dtapTdapDoses = new ArrayList<>();
+        List<DoseRecord> polioDoses = new ArrayList<>();
         boolean varicellaHistory = false;
         if (snapshot.doses() != null) {
             for (DoseRecord d : snapshot.doses()) {
                 if (d.vaccineGroup() == null) continue;
                 String group = d.vaccineGroup().trim().toUpperCase(Locale.ROOT);
                 doseCounts.merge(group, 1, Integer::sum);
-                if ("VARICELLA".equals(group) && d.diseaseHistoryVerified()) {
+                if ("DTAP_TDAP".equals(group)) {
+                    dtapTdapDoses.add(d);
+                } else if ("POLIO".equals(group)) {
+                    polioDoses.add(d);
+                } else if ("VARICELLA".equals(group) && d.diseaseHistoryVerified()) {
                     varicellaHistory = true;
                 }
             }
@@ -147,14 +153,16 @@ public final class MichiganImmunizationPack implements ImmunizationCompliancePac
             }
         }
 
-        // Required minimums for Michigan school entry / 7th grade.
+        // Required minimums for Michigan school entry (K, Grade 7, and Grade 7-12 new entrants).
+        LocalDate birthDate = snapshot.birthDate();
+        boolean adolescent = isAdolescentRequirementCohort(snapshot.cohort(), snapshot.gradeLevel());
         Map<String, Integer> required = new LinkedHashMap<>();
-        required.put("DTAP_TDAP", snapshot.cohort() == CohortClassification.GRADE_7 ? 5 : 4);
-        required.put("POLIO", 3);
+        required.put("DTAP_TDAP", 4);
+        required.put("POLIO", 4);
         required.put("MMR", 2);
         required.put("HEPB", 3);
         required.put("VARICELLA", 2);
-        if (snapshot.cohort() == CohortClassification.GRADE_7) {
+        if (adolescent) {
             required.put("MCV4", 1);
         }
 
@@ -164,9 +172,29 @@ public final class MichiganImmunizationPack implements ImmunizationCompliancePac
             String group = req.getKey();
             int minDoses = req.getValue();
             int have = doseCounts.getOrDefault(group, 0);
-            boolean metByDoses = have >= minDoses || ("VARICELLA".equals(group) && varicellaHistory);
+            boolean metByDoses;
+            if ("DTAP_TDAP".equals(group)) {
+                if (adolescent) {
+                    boolean hasAdolescentTdap = hasAdolescentTdapDose(dtapTdapDoses, birthDate);
+                    metByDoses = have >= minDoses && hasAdolescentTdap;
+                    if (have >= minDoses && !hasAdolescentTdap) {
+                        flags.add("MISSING_ADOLESCENT_TDAP");
+                    }
+                } else {
+                    metByDoses = have >= minDoses;
+                }
+            } else if ("POLIO".equals(group)) {
+                metByDoses = isPolioSeriesComplete(polioDoses, birthDate);
+            } else if ("VARICELLA".equals(group)) {
+                metByDoses = have >= minDoses || varicellaHistory;
+            } else {
+                metByDoses = have >= minDoses;
+            }
             if (!metByDoses) {
-                if (validlyWaivedGroups.contains(group) || validlyWaivedGroups.contains("ALL")) {
+                boolean waived = validlyWaivedGroups.contains(group)
+                        || validlyWaivedGroups.contains("ALL")
+                        || ("DTAP_TDAP".equals(group) && validlyWaivedGroups.contains("TDAP"));
+                if (waived) {
                     waiverCoveredSomething = true;
                 } else {
                     missing.add(group);
@@ -218,7 +246,8 @@ public final class MichiganImmunizationPack implements ImmunizationCompliancePac
             }
         }
         int reportable = complete + waiver + provisional + incomplete;
-        int compliant = complete + waiver;
+        // MCL 388.1767(1),(4): complete, certified waiver, and provisional students all count in the compliant numerator.
+        int compliant = complete + waiver + provisional;
         if (reportable == 0) {
             return new BuildingComplianceSummary(
                     0, 0, 0, 0, 0, 0, dedupedDkY5Count, 10000, new BigDecimal("100.00"), 0, 0);
@@ -439,6 +468,71 @@ public final class MichiganImmunizationPack implements ImmunizationCompliancePac
             case NEW_ENTRANT_FALL, NEW_ENTRANT_WINTER -> "new_entrant";
             default -> "other";
         };
+    }
+
+    private static boolean isAdolescentRequirementCohort(CohortClassification cohort, String gradeLevel) {
+        if (cohort == CohortClassification.GRADE_7) {
+            return true;
+        }
+        if (cohort == CohortClassification.NEW_ENTRANT_FALL || cohort == CohortClassification.NEW_ENTRANT_WINTER) {
+            int gradeNum = parseNumericGrade(gradeLevel);
+            return gradeNum >= 7 && gradeNum <= 12;
+        }
+        return false;
+    }
+
+    private static int parseNumericGrade(String raw) {
+        String g = normalizeGrade(raw);
+        if (g.isEmpty()) {
+            return -1;
+        }
+        try {
+            return Integer.parseInt(g);
+        } catch (NumberFormatException ignored) {
+            return -1;
+        }
+    }
+
+    /**
+     * Michigan Grade 7 and Grade 7-12 new-entrant Tdap rule: requires a Tdap dose (CVX 115) or a dose in the
+     * DTaP/Tdap group administered at age 11 or older. Five childhood DTaP doses never satisfy adolescent Tdap.
+     */
+    private static boolean hasAdolescentTdapDose(List<DoseRecord> doses, LocalDate birthDate) {
+        LocalDate ageEleven = birthDate != null ? birthDate.plusYears(11) : null;
+        for (DoseRecord d : doses) {
+            String cvx = d.cvxCode() == null ? "" : d.cvxCode().trim();
+            if ("115".equals(cvx)) {
+                return true;
+            }
+            if (ageEleven != null && d.administeredOn() != null && !d.administeredOn().isBefore(ageEleven)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Michigan Polio rule: 4 doses satisfy the series; 3 doses satisfy the series only when the 3rd dose was
+     * administered on or after the student's 4th birthday.
+     */
+    private static boolean isPolioSeriesComplete(List<DoseRecord> polioDoses, LocalDate birthDate) {
+        if (polioDoses.size() >= 4) {
+            return true;
+        }
+        if (polioDoses.size() == 3 && birthDate != null) {
+            LocalDate ageFour = birthDate.plusYears(4);
+            List<LocalDate> dates = new ArrayList<>(3);
+            for (DoseRecord d : polioDoses) {
+                if (d.administeredOn() != null) {
+                    dates.add(d.administeredOn());
+                }
+            }
+            if (dates.size() == 3) {
+                dates.sort(LocalDate::compareTo);
+                return !dates.get(2).isBefore(ageFour);
+            }
+        }
+        return false;
     }
 
     private static String normalizeGrade(String raw) {

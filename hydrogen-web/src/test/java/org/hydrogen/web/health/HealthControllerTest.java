@@ -167,8 +167,24 @@ class HealthControllerTest {
         assertThat(nurseChart.statusCode()).isEqualTo(200);
         assertThat(nurseChart.headers().firstValue("Cache-Control")).contains("private, no-store");
         assertThat(nurseChart.body()).contains("Severe Allergy · EpiPen");
+        assertThat(nurseChart.body()).contains("data-pii-blur=\"true\"");
+        assertThat(nurseChart.body()).contains("name=\"physicianName\"");
+        assertThat(nurseChart.body()).contains("name=\"physicianLicense\"");
+        assertThat(nurseChart.body()).contains("name=\"lhdCertificateNumber\"");
+        assertThat(nurseChart.body()).contains("name=\"cohortMilestone\"");
         assertThat(nurseChart.body()).contains("Private clinical narrative only for the school nurse.");
         assertNoTitlePiiAndNoBannedWords(nurseChart.body(), "Maya", "Solis");
+
+        // Record certified waiver with lhdCertificateNumber and cohortMilestone via HTTP POST.
+        HttpResponse<String> waiverResp = post(nurse, "/students/" + studentK + "/health/waivers",
+                "waiverType=nonmedical_religious&cohortMilestone=kindergarten&exemptedGroups=ALL"
+                        + "&effectiveOn=2026-08-25&lhdCertified=true&lhdJurisdictionCode=MI-82"
+                        + "&lhdCertifiedOn=2026-08-20&lhdCertificateNumber=MCIR-W-2026-00777");
+        assertThat(waiverResp.statusCode()).isEqualTo(302);
+        String savedCert = JdbcClient.create(ds)
+                .sql("SELECT TOP (1) lhd_certificate_number FROM dbo.health_immunization_waivers WHERE student_id = ? ORDER BY id DESC")
+                .param(studentK).query(String.class).single();
+        assertThat(savedCert).isEqualTo("MCIR-W-2026-00777");
 
         // Health aide sees Tier 1 & Tier 2A, NEVER Tier 3!
         HttpResponse<String> aideChart = get(aide, "/students/" + studentK + "/health");

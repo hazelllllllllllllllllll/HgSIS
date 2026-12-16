@@ -371,7 +371,7 @@ class HealthPhase2ServiceTest {
     void marAmendmentsAreAppendOnlyAndNeverRewriteTheOriginal() {
         long orderId = clinic.createMedicationOrder(ds, nurse, order(sAmend, "Ondansetron", false));
         long original = clinic.recordMarAdministration(ds, aide,
-                new RecordMarRequest(orderId, null, null, null, "given", null, "Given in error", null));
+                new RecordMarRequest(orderId, null, null, null, "given", null, "Given in error", nurse));
 
         assertThatThrownBy(() -> clinic.amendMarAdministration(ds, aide, original, "error_voided", " "))
                 .isInstanceOf(IllegalArgumentException.class);
@@ -392,6 +392,124 @@ class HealthPhase2ServiceTest {
                 .param(original).update()).hasMessageContaining("append-only");
         assertThatThrownBy(() -> jdbc.sql("DELETE FROM dbo.health_mar_administrations WHERE id = ?")
                 .param(amendment).update()).hasMessageContaining("append-only");
+    }
+
+    @Test
+    void medicationOrderConsentPrescriberSelfCarryAndNonRnWitnessRules() {
+        // Missing parent consent is rejected (MCL 380.1178).
+        assertThatThrownBy(() -> clinic.createMedicationOrder(ds, nurse, new CreateMedOrderRequest(
+                sAmend, "Amoxicillin", "250 mg", "oral", "scheduled", "12:00", null,
+                false, false, false, "Dr. Patel", null, LocalDate.now(), LocalDate.now().plusDays(10))))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("parent consent");
+
+        // Missing prescriber is rejected unless marked OTC standing order.
+        assertThatThrownBy(() -> clinic.createMedicationOrder(ds, nurse, new CreateMedOrderRequest(
+                sAmend, "Acetaminophen", "325 mg", "oral", "prn", null, "Headache",
+                false, false, false, null, LocalDate.now(), LocalDate.now(), LocalDate.now().plusMonths(3))))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("Prescriber");
+
+        long otcId = clinic.createMedicationOrder(ds, nurse, new CreateMedOrderRequest(
+                sAmend, "Acetaminophen", "325 mg", "oral", "prn", null, "Headache",
+                false, false, false, null, LocalDate.now(), LocalDate.now(), LocalDate.now().plusMonths(3),
+                true, false));
+        assertThat(orderStatus(otcId)).isEqualTo("active");
+
+        // Self-carry requires prescriber + parent consent + physician ECP (MCL 380.1179).
+        assertThatThrownBy(() -> clinic.createMedicationOrder(ds, nurse, new CreateMedOrderRequest(
+                sAmend, "Albuterol Inhaler", "2 puffs", "inhaled", "prn", null, "Asthma",
+                false, true, true, "Dr. Patel", LocalDate.now(), LocalDate.now(), LocalDate.now().plusMonths(6),
+                false, false)))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("Emergency Care Plan");
+
+        long selfCarryId = clinic.createMedicationOrder(ds, nurse, new CreateMedOrderRequest(
+                sAmend, "Albuterol Inhaler", "2 puffs", "inhaled", "prn", null, "Asthma",
+                false, true, true, "Dr. Patel", LocalDate.now(), LocalDate.now(), LocalDate.now().plusMonths(6),
+                false, true));
+        assertThat(orderStatus(selfCarryId)).isEqualTo("active");
+
+        // Non-RN (health_aide) administering non-emergency med without 2nd adult witness is rejected (MCL 380.1178(1)).
+        assertThatThrownBy(() -> clinic.recordMarAdministration(ds, aide,
+                new RecordMarRequest(otcId, null, null, null, "given", null, "Afternoon dose", null)))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("witness");
+        // Self-witness is rejected.
+        assertThatThrownBy(() -> clinic.recordMarAdministration(ds, aide,
+                new RecordMarRequest(otcId, null, null, null, "given", null, "Afternoon dose", aide)))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("different");
+        // Distinct adult witness succeeds for non-RN non-controlled med.
+        long witnessedMar = clinic.recordMarAdministration(ds, aide,
+                new RecordMarRequest(otcId, null, null, null, "given", null, "Afternoon dose", registrar));
+        assertThat(witnessedMar).isPositive();
+        // Emergency override allows non-RN administration without 2nd adult witness.
+        long emergencyMar = clinic.recordMarAdministration(ds, aide,
+                new RecordMarRequest(selfCarryId, null, null, null, "given", null, "Emergency rescue", null, true));
+        assertThat(emergencyMar).isPositive();
+        // RN (school_nurse) administering non-controlled med does not require a witness.
+        long rnMar = clinic.recordMarAdministration(ds, nurse,
+                new RecordMarRequest(otcId, null, null, null, "given", null, "RN dose", null));
+        assertThat(rnMar).isPositive();
+    }
+
+    @Test
+    void stockEpinephrineAndNaloxoneReadinessNullableStudentAdminAndMdeCsvExport() {
+        LocalDate today = LocalDate.now();
+        // Initially building has 0 doses and 0 trained staff -> non-compliant.
+        StockEpiReadinessResult initial = clinic.checkBuildingStockEpiReadiness(ds, nurse, schoolA, today);
+        assertThat(initial.unexpiredEpiDoses()).isZero();
+        assertThat(initial.activeEpiTrainedStaff()).isZero();
+        assertThat(initial.fullyCompliant()).isFalse();
+
+        // Record 1 unexpired adult epi, 1 expired pediatric epi (excluded), 1 unexpired pediatric epi, and 1 naloxone lot.
+        long adultEpiLot = clinic.recordStockInventory(ds, nurse, new RecordStockInventoryRequest(
+                schoolA, "epinephrine_adult", "EPI-A-01", today.plusMonths(8), "Clinic Wall Cabinet", 1, "active"));
+        clinic.recordStockInventory(ds, schoolAdmin, new RecordStockInventoryRequest(
+                schoolA, "epinephrine_pediatric", "EPI-EXP-99", today.minusDays(5), "Expired Box", 4, "active"));
+        clinic.recordStockInventory(ds, schoolAdmin, new RecordStockInventoryRequest(
+                schoolA, "epinephrine_pediatric", "EPI-P-01", today.plusMonths(6), "Clinic Wall Cabinet", 1, "active"));
+        clinic.recordStockInventory(ds, nurse, new RecordStockInventoryRequest(
+                schoolA, "opioid_antagonist_naloxone", "NAL-01", today.plusMonths(12), "AED Station", 2, "active"));
+
+        // Record 2 distinct active epinephrine-trained staff.
+        clinic.recordTrainedStaff(ds, schoolAdmin, new RecordTrainedStaffRequest(
+                schoolA, nurse, "epinephrine_auto_injector", today.minusMonths(2), today.plusMonths(10), "Red Cross", "active"));
+        clinic.recordTrainedStaff(ds, schoolAdmin, new RecordTrainedStaffRequest(
+                schoolA, aide, "epinephrine_auto_injector", today.minusMonths(1), today.plusMonths(11), "Red Cross", "active"));
+
+        StockEpiReadinessResult ready = clinic.checkBuildingStockEpiReadiness(ds, schoolAdmin, schoolA, today);
+        assertThat(ready.unexpiredEpiDoses()).isEqualTo(2);
+        assertThat(ready.activeEpiTrainedStaff()).isEqualTo(2);
+        assertThat(ready.unexpiredNaloxoneDoses()).isEqualTo(2);
+        assertThat(ready.epiDosesCompliant()).isTrue();
+        assertThat(ready.epiStaffCompliant()).isTrue();
+        assertThat(ready.fullyCompliant()).isTrue();
+
+        // Log emergency stock epinephrine administration with studentId = null (unknown student / visitor).
+        long adminId = clinic.recordEmergencyStockAdministration(ds, nurse, new RecordEmergencyStockAdminRequest(
+                schoolA, null, adultEpiLot, "epinephrine_adult", today.atTime(10, 30),
+                false, true, 1, today.atTime(10, 31), null, "Campus visitor anaphylaxis; EMS transported."));
+        assertThat(adminId).isPositive();
+
+        // Stock lot decremented to 0 and marked 'used' -> building drops below 2 unexpired doses.
+        StockEpiReadinessResult afterUse = clinic.checkBuildingStockEpiReadiness(ds, nurse, schoolA, today);
+        assertThat(afterUse.unexpiredEpiDoses()).isEqualTo(1);
+        assertThat(afterUse.epiDosesCompliant()).isFalse();
+        assertThat(afterUse.fullyCompliant()).isFalse();
+
+        // Mark reported to MDE and export annual CSV.
+        clinic.markEmergencyStockAdminReportedToMde(ds, nurse, adminId, today);
+        String csv = clinic.exportAnnualMdeStockEpiCsv(ds, nurse, schoolA, today.minusDays(1), today.plusDays(1));
+        assertThat(csv).contains("administration_id,school_name,state_school_code,administered_at,agent_kind,recipient_type");
+        assertThat(csv).contains("epinephrine_adult,unknown_or_visitor,,false,true,1");
+        assertThat(csv).contains(today.toString());
+        assertThat(csv).contains("Campus visitor anaphylaxis");
+
+        // Teacher cannot access stock inventory or MDE export.
+        assertThatThrownBy(() -> clinic.exportAnnualMdeStockEpiCsv(ds, teacher, schoolA, null, null))
+                .isInstanceOf(SecurityException.class);
     }
 
     // ---- Helpers -----------------------------------------------------------------------------------------------

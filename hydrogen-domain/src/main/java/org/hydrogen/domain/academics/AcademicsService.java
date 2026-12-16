@@ -491,6 +491,7 @@ public class AcademicsService {
         Map<Long, List<RawTranscriptRow>> transcriptsByStudent = loadRawTranscripts(jdbc, students);
         Map<Long, List<CurriculumOverride>> pcOverridesByStudent = loadPersonalCurriculumOverrides(jdbc, students);
         Map<Long, Map<Integer, CounselorAuditOverride>> counselorOverridesByStudent = loadCounselorAuditOverrides(jdbc, students);
+        List<DistrictGradRequirementPolicy> districtPolicies = loadDistrictGraduationRequirements(jdbc);
 
         MichiganMmcAudit mmcAuditor = new MichiganMmcAudit();
         List<GraduationAuditRow> allRows = new ArrayList<>(students.size());
@@ -502,6 +503,7 @@ public class AcademicsService {
         for (ScopedStudent student : students) {
             List<RawTranscriptRow> rawRows = transcriptsByStudent.getOrDefault(student.id(), List.of());
             List<TranscriptEntry> spiEntries = new ArrayList<>(rawRows.size());
+            Map<Long, String> subRequirementsByEntryId = new HashMap<>();
             BigDecimal gpaDenom = ZERO_CREDITS;
             BigDecimal gpaNum = BigDecimal.ZERO;
 
@@ -514,6 +516,10 @@ public class AcademicsService {
                 if (!row.retakeExcluded() && att.signum() > 0) {
                     gpaDenom = gpaDenom.add(att);
                     gpaNum = gpaNum.add(pts.multiply(att));
+                }
+
+                if (row.effectiveSubRequirement() != null && !row.effectiveSubRequirement().isBlank()) {
+                    subRequirementsByEntryId.put(row.id(), row.effectiveSubRequirement().strip());
                 }
 
                 spiEntries.add(new TranscriptEntry(
@@ -539,14 +545,24 @@ public class AcademicsService {
                     ? gpaNum.divide(gpaDenom, 3, RoundingMode.HALF_UP)
                     : ZERO_GPA;
 
-            List<CurriculumOverride> pcOverrides = pcOverridesByStudent.getOrDefault(student.id(), List.of());
-            GraduationAudit audit = mmcAuditor.audit(new GraduationAuditInput(
-                    MichiganMmcAudit.defaultRequirements(),
-                    spiEntries,
-                    pcOverrides,
-                    student.gradeLevel()));
-
             int cohortYear = resolveCohortYear(student.graduationCohortYear(), student.gradeLevel(), baseGraduationYear);
+            DistrictGradRequirementPolicy policy = resolvePolicyForCohort(districtPolicies, cohortYear);
+            BigDecimal pfCredits = policy != null ? policy.personalFinanceCredits() : MichiganMmcAudit.DEFAULT_PERSONAL_FINANCE_CREDITS;
+            String substitutionArea = policy != null ? policy.substitutionArea() : "math";
+
+            List<CurriculumOverride> pcOverrides = pcOverridesByStudent.getOrDefault(student.id(), List.of());
+            GraduationAudit audit = mmcAuditor.audit(
+                    new GraduationAuditInput(
+                            MichiganMmcAudit.defaultRequirements(cohortYear, pfCredits, substitutionArea),
+                            spiEntries,
+                            pcOverrides,
+                            student.gradeLevel(),
+                            cohortYear - 4),
+                    cohortYear,
+                    pfCredits,
+                    substitutionArea,
+                    subRequirementsByEntryId);
+
             String computedStatus = mapMmcStatusToDashboardStatus(audit.status(), student.status());
 
             Map<Integer, CounselorAuditOverride> overridesForStudent =
@@ -1609,6 +1625,7 @@ public class AcademicsService {
             String courseCode,
             String courseTitle,
             String effectiveSubjectArea,
+            String effectiveSubRequirement,
             String letterGrade,
             BigDecimal creditsAttempted,
             BigDecimal creditsEarned,
@@ -1617,6 +1634,11 @@ public class AcademicsService {
             String courseLevel,
             boolean retakeExcluded,
             Instant postedAt) {}
+
+    private record DistrictGradRequirementPolicy(
+            int cohortYearFrom,
+            BigDecimal personalFinanceCredits,
+            String substitutionArea) {}
 
     private record CounselorAuditOverride(
             int cohortYear,
@@ -2003,6 +2025,8 @@ public class AcademicsService {
                            te.course_title,
                            COALESCE(NULLIF(LTRIM(RTRIM(te.subject_area COLLATE DATABASE_DEFAULT)), N''),
                                     cm.mmc_requirement_area COLLATE DATABASE_DEFAULT) AS effective_subject_area,
+                           COALESCE(NULLIF(LTRIM(RTRIM(te.mmc_sub_requirement COLLATE DATABASE_DEFAULT)), N''),
+                                    cm.mmc_sub_requirement COLLATE DATABASE_DEFAULT) AS effective_sub_requirement,
                            te.letter_grade,
                            te.credits_attempted,
                            te.credits_earned,
@@ -2013,7 +2037,7 @@ public class AcademicsService {
                            te.posted_at
                     FROM dbo.transcript_entries AS te
                     OUTER APPLY (
-                        SELECT TOP (1) c.mmc_requirement_area
+                        SELECT TOP (1) c.mmc_requirement_area, c.mmc_sub_requirement
                         FROM dbo.courses AS c
                         WHERE c.course_code COLLATE DATABASE_DEFAULT = te.course_code COLLATE DATABASE_DEFAULT
                           AND (c.school_id = te.school_id OR c.school_id IS NULL)
@@ -2035,6 +2059,7 @@ public class AcademicsService {
                                 rs.getString("course_code"),
                                 rs.getString("course_title"),
                                 rs.getString("effective_subject_area"),
+                                rs.getString("effective_sub_requirement"),
                                 rs.getString("letter_grade"),
                                 rs.getBigDecimal("credits_attempted"),
                                 rs.getBigDecimal("credits_earned"),
@@ -2052,6 +2077,29 @@ public class AcademicsService {
         return map;
     }
 
+    private List<DistrictGradRequirementPolicy> loadDistrictGraduationRequirements(JdbcClient jdbc) {
+        return jdbc.sql("""
+                        SELECT cohort_year_from, personal_finance_credits, substitution_area
+                        FROM dbo.district_graduation_requirements
+                        ORDER BY cohort_year_from DESC
+                        """)
+                .query((rs, n) -> new DistrictGradRequirementPolicy(
+                        rs.getInt("cohort_year_from"),
+                        rs.getBigDecimal("personal_finance_credits"),
+                        rs.getString("substitution_area")))
+                .list();
+    }
+
+    private static DistrictGradRequirementPolicy resolvePolicyForCohort(
+            List<DistrictGradRequirementPolicy> policies, int cohortYear) {
+        for (DistrictGradRequirementPolicy p : policies) {
+            if (cohortYear >= p.cohortYearFrom()) {
+                return p;
+            }
+        }
+        return null;
+    }
+
     private Map<Long, List<CurriculumOverride>> loadPersonalCurriculumOverrides(JdbcClient jdbc, List<ScopedStudent> students) {
         if (students.isEmpty()) {
             return Map.of();
@@ -2060,10 +2108,12 @@ public class AcademicsService {
         Map<Long, List<CurriculumOverride>> map = new HashMap<>();
         for (int start = 0; start < ids.size(); start += SQL_IN_CHUNK_SIZE) {
             List<Long> chunk = ids.subList(start, Math.min(ids.size(), start + SQL_IN_CHUNK_SIZE));
+            // Only apply approved Personal Curriculum overrides (MCL 380.1278b(5)-(9) / P1-21).
             StringBuilder sql = new StringBuilder("""
                     SELECT student_id, mmc_requirement_area, required_credits
                     FROM dbo.student_personal_curriculum_overrides
                     WHERE active = 1
+                      AND approved_on IS NOT NULL
                     """);
             List<Object> params = new ArrayList<>(chunk.size());
             appendInClause(sql, " AND student_id", new LinkedHashSet<>(chunk), params);
@@ -2505,6 +2555,7 @@ public class AcademicsService {
             case "world_language", "world_languages", "foreign_language" -> "world_language";
             case "vp_arts", "visual_performing_arts", "arts", "music", "art" -> "vp_arts";
             case "pe_health", "physical_education", "health", "pe" -> "pe_health";
+            case "personal_finance", "financial_literacy", "personal_financial_literacy" -> "personal_finance";
             default -> "elective";
         };
     }

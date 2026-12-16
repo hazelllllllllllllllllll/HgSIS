@@ -12,6 +12,7 @@
 @param String todayIso
 @param String notice = null
 @param String error = null
+@param Map<Long, String> actionStatuses = Map.of()
 !{var inc = detail.incident();}
 @template.layout.b3c_shell(
     pageTitle = "Incident " + inc.incidentNumber(),
@@ -47,6 +48,9 @@
                         <span class="b3c-chip${!"minor".equals(inc.severity()) ? " b3c-chip--warn" : ""}">${inc.severityLabel()}</span>
                         @if (inc.seclusionUsed())<span class="b3c-chip b3c-chip--warn">Seclusion (PA 394)</span>@endif
                         @if (inc.restraintUsed())<span class="b3c-chip b3c-chip--warn">Restraint (PA 394)</span>@endif
+                        @if (inc.seclusionUsed() || inc.restraintUsed())
+                            <a class="app-button app-button--standard" href="/discipline/seclusion-restraint?incidentId=${inc.id()}">MCL 380.1307 Log</a>
+                        @endif
                     </span>
                 </div>
                 <p class="disc-meta">
@@ -155,17 +159,24 @@
                                         <td class="b3c-table-wide__num b3c-num">${a.removalDays().toPlainString()}</td>
                                         <td class="b3c-num">@if (a.startsOn() != null)${a.startsOn().toString()}@if (a.endsOn() != null) → ${a.endsOn().toString()}@endif@else —@endif</td>
                                         <td>
+                                            !{String actStatus = actionStatuses.getOrDefault(a.id(), "executed");}
                                             @if (a.ideaMdrRequired())
                                                 @if (a.ideaMdrCompletedOn() != null)
                                                     <span class="b3c-chip b3c-chip--ok">Completed <span class="b3c-num">${a.ideaMdrCompletedOn().toString()}</span></span>
-                                                @elseif (canManage)
-                                                    <form method="post" action="/discipline/${inc.id()}/actions/${a.id()}/complete-mdr" class="disc-inline-form">
-                                                        @template.layout.csrf()
-                                                        <input type="hidden" name="completedOn" value="${todayIso}">
-                                                        <button type="submit" class="app-button app-button--standard">Mark MDR complete</button>
-                                                    </form>
+                                                    @if ("reversed_manifestation".equals(actStatus))
+                                                        <span class="b3c-chip">Reversed (Manifestation)</span>
+                                                    @elseif ("iaes_45d".equals(actStatus))
+                                                        <span class="b3c-chip b3c-chip--warn">45-Day IAES</span>
+                                                    @endif
                                                 @else
-                                                    <span class="b3c-chip b3c-chip--warn">MDR required</span>
+                                                    @if ("iaes_45d".equals(actStatus))
+                                                        <span class="b3c-chip b3c-chip--warn">45-Day IAES</span>
+                                                    @elseif ("pending_mdr_hold".equals(actStatus))
+                                                        <span class="b3c-chip b3c-chip--warn">Pending MDR Hold</span>
+                                                    @else
+                                                        <span class="b3c-chip b3c-chip--warn">MDR Required</span>
+                                                    @endif
+                                                    <a class="app-button app-button--standard" href="/students/${a.studentId()}/sped">SpEd MDR Workflow</a>
                                                 @endif
                                             @else
                                                 <span class="b3c-quiet">—</span>

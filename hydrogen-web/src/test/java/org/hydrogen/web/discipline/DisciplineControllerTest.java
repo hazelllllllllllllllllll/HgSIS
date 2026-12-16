@@ -33,6 +33,7 @@ import org.hydrogen.domain.audit.AccessLogRepository;
 import org.hydrogen.domain.auth.AuthMethod;
 import org.hydrogen.domain.auth.AuthUser;
 import org.hydrogen.domain.discipline.DisciplineDomainConfig;
+import org.hydrogen.domain.discipline.SeclusionRestraintDomainConfig;
 import org.hydrogen.domain.enrollment.EnrollmentDomainConfig;
 import org.hydrogen.domain.roles.StudentScopeService;
 import org.hydrogen.web.audit.AccessLogInterceptor;
@@ -145,9 +146,9 @@ class DisciplineControllerTest {
         String location = created.headers().firstValue("Location").orElseThrow();
         String incidentPath = URI.create(location).getPath();
 
-        // Incident detail opens, records 10.00-day removal -> triggers IDEA MDR alert banner!
+        // Incident detail opens, records 11.00-day removal -> triggers IDEA MDR alert banner + stay-put hold!
         HttpResponse<String> actResp = post(schoolAdminA, incidentPath + "/actions",
-                "studentId=" + studentA + "&actionType=out_of_school_suspension&removalDays=10.00&startsOn=2026-09-23");
+                "studentId=" + studentA + "&actionType=out_of_school_suspension&removalDays=11.00&startsOn=2026-09-23");
         assertThat(actResp.statusCode()).isEqualTo(302);
 
         HttpResponse<String> show = get(spedDirector, incidentPath);
@@ -155,13 +156,24 @@ class DisciplineControllerTest {
         assertThat(show.headers().firstValue("Cache-Control")).hasValue("private, no-store");
         assertThat(show.body())
                 .contains("IDEA Manifestation Determination Review (MDR) required")
+                .contains("Pending MDR Hold")
+                .contains("/students/" + studentA + "/sped")
+                .doesNotContain("/complete-mdr")
                 .contains("data-pii-blur");
         assertNoBannedWords(show.body());
+
+        // P0-19: Bypass route POST /discipline/{id}/actions/{actionId}/complete-mdr is REMOVED (404/405).
+        long actionId = JdbcClient.create(ds)
+                .sql("SELECT TOP 1 id FROM dbo.discipline_actions WHERE student_id = ? ORDER BY id DESC")
+                .param(studentA).query(Long.class).single();
+        HttpResponse<String> bypassResp = post(schoolAdminA, incidentPath + "/actions/" + actionId + "/complete-mdr",
+                "completedOn=2026-09-24");
+        assertThat(bypassResp.statusCode()).isIn(404, 405);
 
         // Student tab opens with zero student name in <title>.
         HttpResponse<String> stuTab = get(spedDirector, "/students/" + studentA + "/discipline");
         assertThat(stuTab.statusCode()).isEqualTo(200);
-        assertThat(stuTab.body()).contains("10.00").contains("IDEA 10-day removal threshold reached");
+        assertThat(stuTab.body()).contains("11.00").contains("IDEA 10-day removal threshold reached");
         Matcher title = Pattern.compile("<title>(.*?)</title>", Pattern.DOTALL).matcher(stuTab.body());
         assertThat(title.find()).isTrue();
         assertThat(title.group(1)).doesNotContain("Maya").doesNotContain("Solis");
@@ -172,6 +184,36 @@ class DisciplineControllerTest {
         assertThat(console.statusCode()).isEqualTo(200);
         assertThat(console.body()).contains("IDEA MDR");
         assertNoBannedWords(console.body());
+
+        // P0-20: Seclusion & Restraint route enforces RBAC, logs event, streams PDF & annual CSV.
+        assertThat(get(teacherA, "/discipline/seclusion-restraint").statusCode()).isEqualTo(403);
+        HttpResponse<String> srConsole = get(schoolAdminA, "/discipline/seclusion-restraint");
+        assertThat(srConsole.statusCode()).isEqualTo(200);
+        assertThat(srConsole.headers().firstValue("Cache-Control")).hasValue("private, no-store");
+        assertNoBannedWords(srConsole.body());
+
+        HttpResponse<String> srCreated = post(schoolAdminA, "/discipline/seclusion-restraint",
+                "studentId=" + studentA
+                        + "&schoolId=" + schoolA
+                        + "&eventKind=emergency_restraint"
+                        + "&occurredAt=2026-09-24T14:00"
+                        + "&endedAt=2026-09-24T14:05"
+                        + "&continuousObservationVerified=true"
+                        + "&observerUserId=" + schoolAdminA
+                        + "&emergencyJustification=" + encode("Prevented imminent harm."));
+        assertThat(srCreated.statusCode()).isEqualTo(302);
+
+        long srEventId = JdbcClient.create(ds)
+                .sql("SELECT TOP 1 id FROM dbo.seclusion_restraint_events WHERE student_id = ? ORDER BY id DESC")
+                .param(studentA).query(Long.class).single();
+        HttpResponse<byte[]> srPdf = getBytes(spedDirector, "/discipline/seclusion-restraint/" + srEventId + "/report.pdf");
+        assertThat(srPdf.statusCode()).isEqualTo(200);
+        assertThat(srPdf.headers().firstValue("Cache-Control")).hasValue("private, no-store");
+        assertThat(new String(srPdf.body(), 0, 5, StandardCharsets.US_ASCII)).isEqualTo("%PDF-");
+
+        HttpResponse<String> srCsv = get(spedDirector, "/discipline/seclusion-restraint/export.csv");
+        assertThat(srCsv.statusCode()).isEqualTo(200);
+        assertThat(srCsv.body()).contains("school_id,school_name,subgroup_category");
 
         // FERPA access log recorded the view.
         JdbcClient jdbc = JdbcClient.create(ds);
@@ -194,6 +236,15 @@ class DisciplineControllerTest {
                 .GET().build();
         return HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NEVER).build()
                 .send(req, HttpResponse.BodyHandlers.ofString());
+    }
+
+    private HttpResponse<byte[]> getBytes(long userId, String path) throws Exception {
+        HttpRequest req = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path))
+                .header("X-Forwarded-Host", "disc-w.test")
+                .header("X-Test-User", Long.toString(userId))
+                .GET().build();
+        return HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NEVER).build()
+                .send(req, HttpResponse.BodyHandlers.ofByteArray());
     }
 
     private HttpResponse<String> post(long userId, String path, String body) throws Exception {
@@ -230,8 +281,10 @@ class DisciplineControllerTest {
     })
     @Import({
         DisciplineDomainConfig.class,
+        SeclusionRestraintDomainConfig.class,
         EnrollmentDomainConfig.class,
         DisciplineController.class,
+        SeclusionRestraintController.class,
         AccessLogWebConfig.class,
         PrivacyBlurFilter.class,
         StudentScopeService.class,

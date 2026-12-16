@@ -3,8 +3,10 @@ package org.hydrogen.domain.transportation;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
+import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.Socket;
+import java.net.UnknownHostException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -20,8 +22,11 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.time.format.DateTimeParseException;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Collection;
@@ -36,6 +41,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.regex.Pattern;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import javax.sql.DataSource;
@@ -98,9 +104,16 @@ public class TransportSftpSyncService {
     public static final Set<String> VALID_CONTRACTOR_BRANDS = Set.of(
             "durham", "first_student", "trinity", "district_fleet", "other");
     public static final Set<String> VALID_SFTP_STATUSES = Set.of("ok", "dry_run", "failed", "pending");
+    public static final long WEBHOOK_TIMESTAMP_TOLERANCE_SECONDS = 300L;
 
     private static final int ENVELOPE_SCHEMA_VERSION = 2;
     private static final int DEFAULT_SFTP_PORT = 22;
+    private static final int MAX_HOST_LENGTH = 253;
+    private static final int MAX_LABEL_LENGTH = 63;
+    private static final Pattern SHA256_FINGERPRINT_PATTERN = Pattern.compile("^SHA256:[A-Za-z0-9+/=_-]{8,128}$");
+    private static final Pattern CANONICAL_IPV4 = Pattern.compile(
+            "(?:(?:25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)\\.){3}(?:25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)");
+    private static final Pattern NUMERIC_LABEL = Pattern.compile("\\d+|0[xX][0-9a-fA-F]*");
     private static final int BATCH_CHUNK_SIZE = 200;
     private static final int SQL_INVALID_COLUMN_NAME = 207;
     private static final int SQL_INVALID_OBJECT_NAME = 208;
@@ -134,14 +147,57 @@ public class TransportSftpSyncService {
         Optional<byte[]> downloadLatestFile(SftpCredentials creds, String remotePath);
     }
 
+    /** Pluggable DNS resolver boundary for SSRF egress validation and deterministic unit tests. */
+    @FunctionalInterface
+    public interface SftpDnsResolver {
+        InetAddress[] resolve(String host) throws UnknownHostException;
+    }
+
     /**
-     * Pure-JDK default {@link SftpTransferClient} performing TCP reachability &amp; SSH-2.0 banner
-     * verification (4-second timeout) with clear DBA/IT diagnostics and safe dry-run staging guidance
-     * when no external SFTP transfer client bean is attached.
+     * Pluggable SSH/SFTP transport invoked by {@link HostKeyPinnedSftpClient} ONLY AFTER SSRF egress
+     * validation and pinned {@code SHA256:} host-key verification succeed.
      */
-    public static class TcpProbeSftpClient implements SftpTransferClient {
+    public interface HostKeyVerifiedTransport {
+        String probeHostKeyFingerprint(InetAddress validatedAddress, int port, SftpCredentials creds) throws IOException;
+
+        void upload(InetAddress validatedAddress, int port, SftpCredentials creds, String remotePath, byte[] bytes)
+                throws IOException;
+
+        Optional<byte[]> downloadLatest(InetAddress validatedAddress, int port, SftpCredentials creds, String remotePath)
+                throws IOException;
+    }
+
+    /**
+     * Pure-JDK fail-closed {@link SftpTransferClient} enforcing:
+     * <ol>
+     *   <li>Mandatory {@code SHA256:} pinned SSH host-key fingerprint ({@link #requirePinnedHostKeyFingerprint});</li>
+     *   <li>DNS-resolved SSRF egress guard ({@link #validateSftpEgressHost}) rejecting loopback, link-local
+     *       ({@code 169.254.0.0/16}), RFC 1918 private ranges, CGNAT, multicast, and IPv6 ULA/link-local
+     *       before opening any socket;</li>
+     *   <li>Constant-time {@code SHA256:} host-key verification when a {@link HostKeyVerifiedTransport} is attached,
+     *       never opening unpinned raw sockets for file transfers.</li>
+     * </ol>
+     */
+    public static class HostKeyPinnedSftpClient implements SftpTransferClient {
 
         private static final int TIMEOUT_MS = 4_000;
+
+        private final HostKeyVerifiedTransport transport;
+        private final boolean allowLoopbackForTest;
+        private final SftpDnsResolver dnsResolver;
+
+        public HostKeyPinnedSftpClient() {
+            this(null, false, InetAddress::getAllByName);
+        }
+
+        public HostKeyPinnedSftpClient(
+                HostKeyVerifiedTransport transport,
+                boolean allowLoopbackForTest,
+                SftpDnsResolver dnsResolver) {
+            this.transport = transport;
+            this.allowLoopbackForTest = allowLoopbackForTest;
+            this.dnsResolver = dnsResolver != null ? dnsResolver : InetAddress::getAllByName;
+        }
 
         @Override
         public SftpConnectionCheck testConnection(SftpCredentials creds) {
@@ -155,8 +211,35 @@ public class TransportSftpSyncService {
             if (port < 1 || port > 65535) {
                 return new SftpConnectionCheck(false, "failed", "SFTP port must be between 1 and 65535.");
             }
+            String pinned;
+            List<InetAddress> validatedAddresses;
+            try {
+                pinned = requirePinnedHostKeyFingerprint(creds.hostKeyFingerprint());
+                validatedAddresses = validateSftpEgressHost(host, allowLoopbackForTest, dnsResolver);
+            } catch (IllegalArgumentException | SecurityException ex) {
+                return new SftpConnectionCheck(false, "failed", ex.getMessage());
+            }
+
+            InetAddress targetIp = validatedAddresses.getFirst();
+            if (transport != null) {
+                try {
+                    String presented = transport.probeHostKeyFingerprint(targetIp, port, creds);
+                    verifyPresentedHostKey(pinned, presented);
+                    return new SftpConnectionCheck(
+                            true, "ok",
+                            "Connected to " + host + ":" + port + " and verified pinned SSH host key fingerprint.");
+                } catch (SecurityException ex) {
+                    return new SftpConnectionCheck(false, "failed", ex.getMessage());
+                } catch (IOException ex) {
+                    return new SftpConnectionCheck(
+                            false, "failed",
+                            "Unable to reach SFTP server " + host + ":" + port + " (" + ex.getClass().getSimpleName()
+                                    + "): verify firewall egress allowlist and contractor endpoint settings.");
+                }
+            }
+
             try (Socket socket = new Socket()) {
-                socket.connect(new InetSocketAddress(host, port), TIMEOUT_MS);
+                socket.connect(new InetSocketAddress(targetIp, port), TIMEOUT_MS);
                 socket.setSoTimeout(TIMEOUT_MS);
                 BufferedReader reader = new BufferedReader(
                         new InputStreamReader(socket.getInputStream(), StandardCharsets.US_ASCII));
@@ -165,7 +248,8 @@ public class TransportSftpSyncService {
                     String safeBanner = truncate(banner.replaceAll("[\\r\\n\\u0000-\\u001F]", ""), 120);
                     return new SftpConnectionCheck(
                             true, "ok",
-                            "Connected to " + host + ":" + port + " and verified SSH banner (" + safeBanner + ").");
+                            "Connected to " + host + ":" + port + " (SSRF-verified IP, pinned SHA256 host key configured) "
+                                    + "and verified SSH banner (" + safeBanner + ").");
                 }
                 return new SftpConnectionCheck(
                         false, "failed",
@@ -180,19 +264,254 @@ public class TransportSftpSyncService {
 
         @Override
         public void uploadFile(SftpCredentials creds, String remotePath, byte[] bytes) {
-            SftpConnectionCheck probe = testConnection(creds);
-            if (!probe.ok()) {
-                throw new IllegalStateException(probe.message());
+            Objects.requireNonNull(creds, "creds");
+            String host = creds.host() == null ? "" : creds.host().trim();
+            int port = creds.port() > 0 ? creds.port() : DEFAULT_SFTP_PORT;
+            if (port < 1 || port > 65535) {
+                throw new IllegalArgumentException("SFTP port must be between 1 and 65535.");
             }
-            throw new IllegalStateException(
-                    "SSH endpoint verified, but live SFTP file transfer requires an SftpTransferClient transport bean. "
-                            + "Use Dry-Run staging mode or register a production SftpTransferClient implementation.");
+            String pinned = requirePinnedHostKeyFingerprint(creds.hostKeyFingerprint());
+            List<InetAddress> validatedAddresses = validateSftpEgressHost(host, allowLoopbackForTest, dnsResolver);
+            if (transport == null) {
+                throw new IllegalStateException(
+                        "Live SFTP upload requires a configured HostKeyVerifiedTransport implementation. "
+                                + "Use Dry-Run staging mode or register a host-key-verified SFTP transport bean.");
+            }
+            InetAddress targetIp = validatedAddresses.getFirst();
+            try {
+                String presented = transport.probeHostKeyFingerprint(targetIp, port, creds);
+                verifyPresentedHostKey(pinned, presented);
+                transport.upload(targetIp, port, creds, remotePath, bytes);
+            } catch (IOException ex) {
+                throw new IllegalStateException("SFTP upload failed for " + host + ":" + port + ": " + ex.getMessage(), ex);
+            }
         }
 
         @Override
         public Optional<byte[]> downloadLatestFile(SftpCredentials creds, String remotePath) {
-            return Optional.empty();
+            Objects.requireNonNull(creds, "creds");
+            String host = creds.host() == null ? "" : creds.host().trim();
+            int port = creds.port() > 0 ? creds.port() : DEFAULT_SFTP_PORT;
+            if (port < 1 || port > 65535) {
+                throw new IllegalArgumentException("SFTP port must be between 1 and 65535.");
+            }
+            String pinned = requirePinnedHostKeyFingerprint(creds.hostKeyFingerprint());
+            List<InetAddress> validatedAddresses = validateSftpEgressHost(host, allowLoopbackForTest, dnsResolver);
+            if (transport == null) {
+                return Optional.empty();
+            }
+            InetAddress targetIp = validatedAddresses.getFirst();
+            try {
+                String presented = transport.probeHostKeyFingerprint(targetIp, port, creds);
+                verifyPresentedHostKey(pinned, presented);
+                return transport.downloadLatest(targetIp, port, creds, remotePath);
+            } catch (IOException ex) {
+                throw new IllegalStateException("SFTP download failed for " + host + ":" + port + ": " + ex.getMessage(), ex);
+            }
         }
+    }
+
+    /** Backwards-compatible alias delegating to {@link HostKeyPinnedSftpClient}. */
+    public static class TcpProbeSftpClient extends HostKeyPinnedSftpClient {
+        public TcpProbeSftpClient() {
+            super();
+        }
+    }
+
+    /** Validates that {@code fingerprint} is a non-blank {@code SHA256:} pinned SSH host-key fingerprint. */
+    public static boolean isValidPinnedHostKeyFingerprint(String fingerprint) {
+        return fingerprint != null && SHA256_FINGERPRINT_PATTERN.matcher(fingerprint.trim()).matches();
+    }
+
+    /** Requires a non-blank {@code SHA256:} pinned SSH host-key fingerprint, throwing {@link IllegalArgumentException} otherwise. */
+    public static String requirePinnedHostKeyFingerprint(String fingerprint) {
+        if (!isValidPinnedHostKeyFingerprint(fingerprint)) {
+            throw new IllegalArgumentException(
+                    "A pinned SHA256: SSH host key fingerprint (e.g., SHA256:...) is required for SFTP connections.");
+        }
+        return fingerprint.trim();
+    }
+
+    /** Verifies a server-presented SSH host-key fingerprint against the pinned fingerprint in constant time. */
+    public static void verifyPresentedHostKey(String pinnedFingerprint, String presentedFingerprint) {
+        String expected = requirePinnedHostKeyFingerprint(pinnedFingerprint);
+        if (!isValidPinnedHostKeyFingerprint(presentedFingerprint)) {
+            throw new SecurityException("Remote SFTP server did not present a valid SHA256: SSH host key fingerprint.");
+        }
+        byte[] expBytes = expected.getBytes(StandardCharsets.UTF_8);
+        byte[] actBytes = presentedFingerprint.trim().getBytes(StandardCharsets.UTF_8);
+        if (!MessageDigest.isEqual(expBytes, actBytes)) {
+            throw new SecurityException("Remote SFTP server host key fingerprint does not match the pinned SHA256: key.");
+        }
+    }
+
+    /** DNS-resolved SSRF egress guard for SFTP hosts (fail-closed on private, loopback, link-local, multicast, or ULA IPs). */
+    public static List<InetAddress> validateSftpEgressHost(String rawHost, boolean allowLoopbackForTest) {
+        return validateSftpEgressHost(rawHost, allowLoopbackForTest, InetAddress::getAllByName);
+    }
+
+    public static List<InetAddress> validateSftpEgressHost(
+            String rawHost, boolean allowLoopbackForTest, SftpDnsResolver dnsResolver) {
+        if (rawHost == null || rawHost.isBlank()) {
+            throw new IllegalArgumentException("SFTP host is required.");
+        }
+        String host = rawHost.trim();
+        if (host.length() > MAX_HOST_LENGTH) {
+            throw new IllegalArgumentException("SFTP host exceeds maximum length.");
+        }
+        for (int i = 0; i < host.length(); i++) {
+            char c = host.charAt(i);
+            if (c <= 0x20 || c >= 0x7F || c == '@' || c == '/' || c == '?' || c == '#') {
+                throw new IllegalArgumentException("SFTP host contains disallowed characters.");
+            }
+        }
+        SftpDnsResolver resolver = dnsResolver != null ? dnsResolver : InetAddress::getAllByName;
+        List<InetAddress> addresses = resolveSftpAddresses(host, resolver);
+        for (InetAddress addr : addresses) {
+            if (isBlockedSftpAddress(addr, allowLoopbackForTest)) {
+                throw new SecurityException("SFTP egress blocked by SSRF policy: target address is not a permitted public endpoint.");
+            }
+        }
+        return List.copyOf(addresses);
+    }
+
+    private static List<InetAddress> resolveSftpAddresses(String host, SftpDnsResolver resolver) {
+        // Bracketed or bare IPv6 literal.
+        if (host.startsWith("[") || host.indexOf(':') >= 0) {
+            String inner = host;
+            if (host.startsWith("[")) {
+                if (!host.endsWith("]") || host.length() < 4) {
+                    throw new IllegalArgumentException("Invalid IPv6 SFTP host literal.");
+                }
+                inner = host.substring(1, host.length() - 1);
+            }
+            if (inner.indexOf('%') >= 0) {
+                throw new IllegalArgumentException("Zone-scoped IPv6 literals are not permitted.");
+            }
+            try {
+                return List.of(InetAddress.ofLiteral(inner));
+            } catch (IllegalArgumentException ex) {
+                throw new IllegalArgumentException("Invalid IPv6 SFTP host literal.", ex);
+            }
+        }
+
+        String[] labels = host.split("\\.", -1);
+        String lastLabel = labels[labels.length - 1];
+        if (NUMERIC_LABEL.matcher(lastLabel).matches()) {
+            if (!CANONICAL_IPV4.matcher(host).matches()) {
+                throw new IllegalArgumentException("Non-canonical numeric IP literals are rejected by SFTP SSRF policy.");
+            }
+            return List.of(InetAddress.ofLiteral(host));
+        }
+
+        String lower = host.toLowerCase(Locale.ROOT);
+        if ("localhost".equals(lower) || lower.endsWith(".localhost")) {
+            return List.of(InetAddress.ofLiteral("127.0.0.1"));
+        }
+        if (labels.length < 2) {
+            throw new IllegalArgumentException("SFTP host must be a fully-qualified hostname or canonical IP address.");
+        }
+        for (String label : labels) {
+            if (label.isEmpty() || label.length() > MAX_LABEL_LENGTH
+                    || label.charAt(0) == '-' || label.charAt(label.length() - 1) == '-') {
+                throw new IllegalArgumentException("Invalid SFTP hostname.");
+            }
+            for (int i = 0; i < label.length(); i++) {
+                char c = label.charAt(i);
+                boolean ok = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-';
+                if (!ok) {
+                    throw new IllegalArgumentException("Invalid SFTP hostname.");
+                }
+            }
+        }
+        try {
+            InetAddress[] resolved = resolver.resolve(lower);
+            if (resolved == null || resolved.length == 0) {
+                throw new SecurityException("SFTP host DNS resolution returned no addresses.");
+            }
+            List<InetAddress> out = new ArrayList<>(resolved.length);
+            for (InetAddress a : resolved) {
+                if (a == null) {
+                    throw new SecurityException("SFTP host DNS resolution returned an invalid address.");
+                }
+                out.add(a);
+            }
+            return out;
+        } catch (UnknownHostException ex) {
+            throw new SecurityException("Unable to resolve SFTP hostname: " + host, ex);
+        }
+    }
+
+    private static boolean isBlockedSftpAddress(InetAddress address, boolean allowLoopbackForTest) {
+        byte[] b = address.getAddress();
+        if (b.length == 4) {
+            return isBlockedIpv4(b, 0, allowLoopbackForTest);
+        }
+        if (b.length == 16) {
+            return isBlockedIpv6(b, allowLoopbackForTest);
+        }
+        return true;
+    }
+
+    private static boolean isBlockedIpv4(byte[] b, int offset, boolean allowLoopbackForTest) {
+        int a0 = b[offset] & 0xFF;
+        int a1 = b[offset + 1] & 0xFF;
+        int a2 = b[offset + 2] & 0xFF;
+        if (a0 == 127) {
+            return !allowLoopbackForTest; // 127.0.0.0/8 loopback
+        }
+        if (a0 == 0) return true;                                  // 0.0.0.0/8 unspecified
+        if (a0 == 10) return true;                                 // 10.0.0.0/8 RFC 1918
+        if (a0 == 100 && (a1 & 0xC0) == 64) return true;           // 100.64.0.0/10 CGNAT
+        if (a0 == 169 && a1 == 254) return true;                   // 169.254.0.0/16 link-local / cloud metadata
+        if (a0 == 172 && a1 >= 16 && a1 <= 31) return true;        // 172.16.0.0/12 RFC 1918
+        if (a0 == 192 && a1 == 168) return true;                   // 192.168.0.0/16 RFC 1918
+        if (a0 == 192 && a1 == 0 && (a2 == 0 || a2 == 2)) return true;
+        if (a0 == 198 && (a1 == 18 || a1 == 19)) return true;
+        if (a0 == 198 && a1 == 51 && a2 == 100) return true;
+        if (a0 == 203 && a1 == 0 && a2 == 113) return true;
+        if (a0 >= 224) return true;                                // 224.0.0.0/4 multicast & 240.0.0.0/4 reserved
+        return false;
+    }
+
+    private static boolean isBlockedIpv6(byte[] b, boolean allowLoopbackForTest) {
+        // ::ffff:a.b.c.d (IPv4-mapped)
+        if (allZeroBytes(b, 0, 10) && (b[10] & 0xFF) == 0xFF && (b[11] & 0xFF) == 0xFF) {
+            return isBlockedIpv4(b, 12, allowLoopbackForTest);
+        }
+        // :: and ::1
+        if (allZeroBytes(b, 0, 15)) {
+            return b[15] == 1 ? !allowLoopbackForTest : true;
+        }
+        // ::/96 IPv4-compatible
+        if (allZeroBytes(b, 0, 12)) {
+            return true;
+        }
+        // 64:ff9b::/96 NAT64
+        if (b[0] == 0x00 && b[1] == 0x64 && (b[2] & 0xFF) == 0xFF && (b[3] & 0xFF) == 0x9B && allZeroBytes(b, 4, 12)) {
+            return isBlockedIpv4(b, 12, allowLoopbackForTest);
+        }
+        // Reject everything outside global unicast 2000::/3 (blocks fc00::/7 ULA, fe80::/10 link-local, ff00::/8 multicast).
+        if ((b[0] & 0xE0) != 0x20) {
+            return true;
+        }
+        int b0 = b[0] & 0xFF;
+        int b1 = b[1] & 0xFF;
+        int b2 = b[2] & 0xFF;
+        int b3 = b[3] & 0xFF;
+        if (b0 == 0x20 && b1 == 0x01 && b2 == 0x0D && b3 == 0xB8) {
+            return true; // 2001:db8::/32 documentation
+        }
+        return false;
+    }
+
+    private static boolean allZeroBytes(byte[] b, int start, int endExclusive) {
+        for (int i = start; i < endExclusive; i++) {
+            if (b[i] != 0) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private final TransportationAccessService access;
@@ -215,7 +534,7 @@ public class TransportSftpSyncService {
                 access,
                 transportationService,
                 buildCipher(environment, customKeyRing),
-                sftpClientProvider.getIfAvailable(TcpProbeSftpClient::new),
+                sftpClientProvider.getIfAvailable(HostKeyPinnedSftpClient::new),
                 Clock.system(ZoneId.of(timeZone)),
                 ZoneId.of(timeZone));
     }
@@ -230,7 +549,7 @@ public class TransportSftpSyncService {
         this.access = Objects.requireNonNull(access, "access");
         this.transportationService = Objects.requireNonNull(transportationService, "transportationService");
         this.cipher = Objects.requireNonNull(cipher, "cipher");
-        this.sftpClient = sftpClient != null ? sftpClient : new TcpProbeSftpClient();
+        this.sftpClient = sftpClient != null ? sftpClient : new HostKeyPinnedSftpClient();
         this.clock = clock != null ? clock : Clock.systemUTC();
         this.districtZone = districtZone != null ? districtZone : ZoneId.of("America/Detroit");
     }
@@ -293,8 +612,13 @@ public class TransportSftpSyncService {
         String hostKeyFingerprint = trimToNull(req.hostKeyFingerprint(), 255);
         String scheduleCron = trimToNull(req.scheduleCron(), 64);
 
-        if (req.sftpEnabled() && host == null) {
-            throw new IllegalArgumentException("SFTP host is required when scheduled SFTP sync is enabled.");
+        if (req.sftpEnabled()) {
+            if (host == null) {
+                throw new IllegalArgumentException("SFTP host is required when scheduled SFTP sync is enabled.");
+            }
+            hostKeyFingerprint = requirePinnedHostKeyFingerprint(hostKeyFingerprint);
+        } else if (hostKeyFingerprint != null) {
+            hostKeyFingerprint = requirePinnedHostKeyFingerprint(hostKeyFingerprint);
         }
 
         String slug = resolveDistrictSlug(jdbc);
@@ -512,6 +836,54 @@ public class TransportSftpSyncService {
     // ---- 3. Webhook HMAC-SHA256 Verification & RFID Ridership Scan Ingestion ---------------------------
 
     /**
+     * Verifies a replay-protected contractor ridership webhook signature using {@code X-Hydrogen-Timestamp}
+     * (within {@code ±300s}) included in the HMAC-SHA256 input ({@code "<timestamp>." + rawBody}) and
+     * constant-time {@link MessageDigest#isEqual(byte[], byte[])}.
+     */
+    public boolean verifyWebhookSignature(
+            DataSource ds, String profileKey, String timestampHeader, byte[] rawBody, String signatureHeader) {
+        if (timestampHeader == null || timestampHeader.isBlank() || rawBody == null) {
+            return false;
+        }
+        String trimmedTs = timestampHeader.trim();
+        Optional<Instant> parsedTs = parseWebhookTimestamp(trimmedTs);
+        if (parsedTs.isEmpty()) {
+            return false;
+        }
+        long driftSeconds = Math.abs(ChronoUnit.SECONDS.between(parsedTs.get(), clock.instant()));
+        if (driftSeconds > WEBHOOK_TIMESTAMP_TOLERANCE_SECONDS) {
+            return false;
+        }
+        byte[] prefix = (trimmedTs + ".").getBytes(StandardCharsets.UTF_8);
+        byte[] signedPayload = new byte[prefix.length + rawBody.length];
+        System.arraycopy(prefix, 0, signedPayload, 0, prefix.length);
+        System.arraycopy(rawBody, 0, signedPayload, prefix.length, rawBody.length);
+        return verifyWebhookSignature(ds, profileKey, signedPayload, signatureHeader);
+    }
+
+    private static Optional<Instant> parseWebhookTimestamp(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return Optional.empty();
+        }
+        try {
+            long val = Long.parseLong(raw);
+            return Optional.of(Math.abs(val) >= 100_000_000_000L
+                    ? Instant.ofEpochMilli(val)
+                    : Instant.ofEpochSecond(val));
+        } catch (NumberFormatException ignored) {
+            try {
+                return Optional.of(Instant.parse(raw));
+            } catch (DateTimeParseException ignored2) {
+                try {
+                    return Optional.of(OffsetDateTime.parse(raw).toInstant());
+                } catch (DateTimeParseException ignored3) {
+                    return Optional.empty();
+                }
+            }
+        }
+    }
+
+    /**
      * Verifies an inbound contractor ridership webhook signature using HMAC-SHA256 and constant-time
      * {@link MessageDigest#isEqual(byte[], byte[])}. Accepts raw hex, {@code sha256=<hex>}, or Base64 digests.
      */
@@ -601,6 +973,9 @@ public class TransportSftpSyncService {
         String sourceVendor = normalizeSourceVendor(
                 req.sourceVendor(), profileOpt.map(RawProfileRow::vendorType).orElse(null));
         String externalEventId = trimToNull(req.externalEventId(), 120);
+        if (externalEventId == null) {
+            throw new IllegalArgumentException("externalEventId is required for idempotent ridership scan ingestion.");
+        }
         String busNumber = trimToNull(req.busNumber(), 32);
         String routeCode = trimToNull(req.routeCode(), 40);
         String stopDesc = trimToNull(req.stopDescription(), 200);
@@ -1009,8 +1384,11 @@ public class TransportSftpSyncService {
         return jdbc.sql("""
                         SELECT TOP (1) id, school_id, last_name, first_name
                         FROM dbo.students
-                        WHERE (? <> N'' AND sis_id = ?)
-                           OR (? <> N'' AND (state_student_id = ? OR uic = ?))
+                        WHERE status = N'active'
+                          AND (
+                              (? <> N'' AND sis_id = ?)
+                              OR (? <> N'' AND (state_student_id = ? OR uic = ?))
+                          )
                         ORDER BY id ASC
                         """)
                 .params(ext, ext, sid, sid, sid)

@@ -452,7 +452,9 @@ public class SchoolHealthController {
             @RequestParam(name = "lhdCertified", defaultValue = "false") boolean lhdCertified,
             @RequestParam(name = "lhdJurisdictionCode", required = false) String lhdJurisdictionCode,
             @RequestParam(name = "lhdCertifiedOn", required = false) String lhdCertifiedOnRaw,
+            @RequestParam(name = "lhdCertificateNumber", required = false) String lhdCertificateNumber,
             @RequestParam(name = "physicianName", required = false) String physicianName,
+            @RequestParam(name = "physicianLicense", required = false) String physicianLicense,
             @RequestParam(name = "permanent", defaultValue = "false") boolean permanent,
             @RequestParam("effectiveOn") String effectiveOnRaw,
             @RequestParam(name = "expiresOn", required = false) String expiresOnRaw,
@@ -475,7 +477,7 @@ public class SchoolHealthController {
                     physicianName, permanent,
                     parseRequiredDate(effectiveOnRaw, "Effective date"),
                     parseOptionalDate(expiresOnRaw, "Expiration date"),
-                    cohortMilestone));
+                    cohortMilestone, physicianLicense, lhdCertificateNumber));
             redirect.addAttribute("notice", "Immunization waiver recorded and MCIR status refreshed.");
         } catch (SecurityException e) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, e.getMessage(), e);

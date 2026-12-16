@@ -446,7 +446,7 @@ class HealthNoticeAndTodoTest {
                         """)
                 .params(schoolA, kinderStudent, orderId, TEST_TODAY.plusDays(180)).update();
 
-        // 1. School Nurse receives ALL 5 Health To-Dos with valid TodoEngine keys.
+        // 1. School Nurse receives ALL 6 Health To-Dos (including MCL 380.1179a stock epi readiness) with valid keys.
         HomeReach nurseReach = reachService.reachOf(ds, nurse);
         List<TodoItem> nurseTodos = todoProvider.evaluate(ds, nurseReach, TEST_TODAY);
         assertThat(nurseTodos).extracting(TodoItem::ruleId).containsExactlyInAnyOrder(
@@ -454,7 +454,8 @@ class HealthNoticeAndTodoTest {
                 HealthTodoProvider.RULE_PROVISIONAL_EXPIRING,
                 HealthTodoProvider.RULE_K_SCREENING_MISSING,
                 HealthTodoProvider.RULE_MED_DUE_OVERDUE,
-                HealthTodoProvider.RULE_MED_EXPIRING);
+                HealthTodoProvider.RULE_MED_EXPIRING,
+                HealthTodoProvider.RULE_STOCK_EPI_READINESS);
         assertThat(nurseTodos).allSatisfy(item ->
                 assertThat(TodoEngine.KEY.matcher(item.key()).matches()).isTrue());
 
@@ -462,11 +463,39 @@ class HealthNoticeAndTodoTest {
                 .filter(i -> HealthTodoProvider.RULE_MED_EXPIRING.equals(i.ruleId()))
                 .findFirst().orElseThrow();
         assertThat(medExpiring.count()).isGreaterThanOrEqualTo(2);
+        assertThat(medExpiring.href()).startsWith("/health/medications");
 
         TodoItem medDue = nurseTodos.stream()
                 .filter(i -> HealthTodoProvider.RULE_MED_DUE_OVERDUE.equals(i.ruleId()))
                 .findFirst().orElseThrow();
         assertThat(medDue.count()).isEqualTo(1);
+        assertThat(medDue.href()).startsWith("/health/medications");
+
+        TodoItem stockEpi = nurseTodos.stream()
+                .filter(i -> HealthTodoProvider.RULE_STOCK_EPI_READINESS.equals(i.ruleId()))
+                .findFirst().orElseThrow();
+        assertThat(stockEpi.count()).isEqualTo(2);
+        assertThat(stockEpi.href()).startsWith("/health/medications");
+
+        // Satisfying >=2 unexpired stock epi doses and >=2 active trained staff clears the stock-epi To-Do!
+        jdbc.sql("""
+                        INSERT INTO dbo.health_emergency_stock_inventory
+                            (school_id, agent_kind, lot_number, expires_on, location_label, quantity_on_hand, status, recorded_by_user_id)
+                        VALUES (?, N'epinephrine_adult', N'EPI-TODO-1', ?, N'Clinic Cabinet', 2, N'active', ?)
+                        """)
+                .params(schoolA, TEST_TODAY.plusMonths(6), nurse).update();
+        jdbc.sql("""
+                        INSERT INTO dbo.health_trained_staff
+                            (school_id, user_id, training_kind, certified_on, expires_on, status)
+                        VALUES (?, ?, N'epinephrine_auto_injector', ?, ?, N'active'),
+                               (?, ?, N'epinephrine_auto_injector', ?, ?, N'active')
+                        """)
+                .params(schoolA, nurse, TEST_TODAY.minusMonths(1), TEST_TODAY.plusMonths(11),
+                        schoolA, teacherA, TEST_TODAY.minusMonths(1), TEST_TODAY.plusMonths(11))
+                .update();
+        List<TodoItem> afterStockEpi = todoProvider.evaluate(ds, nurseReach, TEST_TODAY);
+        assertThat(afterStockEpi).extracting(TodoItem::ruleId)
+                .doesNotContain(HealthTodoProvider.RULE_STOCK_EPI_READINESS);
 
         // Recording a 'given' MAR row today clears the scheduled med due To-Do!
         jdbc.sql("""

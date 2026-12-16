@@ -100,11 +100,20 @@ public class CafeteriaClaimPdfService {
                 .optional()
                 .orElse("School");
 
-        BigDecimal factorPct = jdbc.sql("SELECT attendance_factor_pct FROM dbo.cafeteria_school_settings WHERE school_id = ?")
+        record SchoolEditConfig(String mealProgramMode, BigDecimal factorPct) {}
+        SchoolEditConfig schoolCfg = jdbc.sql("""
+                        SELECT meal_program_mode, attendance_factor_pct
+                        FROM dbo.cafeteria_school_settings
+                        WHERE school_id = ?
+                        """)
                 .param(schoolId)
-                .query(BigDecimal.class)
+                .query((rs, n) -> new SchoolEditConfig(
+                        rs.getString("meal_program_mode"),
+                        rs.getBigDecimal("attendance_factor_pct")))
                 .optional()
-                .orElse(new BigDecimal("93.00"));
+                .orElse(new SchoolEditConfig(ChildNutritionCompliancePack.MODE_STANDARD_NSLP, new BigDecimal("93.00")));
+        BigDecimal factorPct = schoolCfg.factorPct() != null ? schoolCfg.factorPct() : new BigDecimal("93.00");
+        boolean isCep = ChildNutritionCompliancePack.MODE_CEP.equalsIgnoreCase(schoolCfg.mealProgramMode());
 
         int enrolled = jdbc.sql("""
                         SELECT COUNT(DISTINCT e.student_id)
@@ -124,32 +133,88 @@ public class CafeteriaClaimPdfService {
                     .orElse(0);
         }
 
-        int factorCap = enrolled == 0 ? 0
-                : BigDecimal.valueOf(enrolled)
-                        .multiply(factorPct)
-                        .divide(HUNDRED, 0, RoundingMode.CEILING)
-                        .intValue();
+        // Per-category (Free / Reduced / Paid) eligible student counts for 7 CFR 210.8(a)(3)(ii).
+        int eligibleFree = jdbc.sql("""
+                        SELECT COUNT(DISTINCT ce.student_id)
+                        FROM dbo.cafeteria_student_eligibility AS ce
+                        JOIN dbo.school_years AS sy ON sy.id = ce.school_year_id AND sy.is_current = 1
+                        JOIN dbo.students AS st ON st.id = ce.student_id
+                        WHERE st.school_id = ?
+                          AND st.status = N'active'
+                          AND ce.active = 1
+                          AND ce.eligibility_status = N'free'
+                          AND (ce.is_carryover = 0 OR ce.carryover_expires_on IS NULL OR ce.carryover_expires_on >= ?)
+                        """)
+                .params(schoolId, Date.valueOf(end))
+                .query(Integer.class)
+                .optional()
+                .orElse(0);
+        int eligibleReduced = jdbc.sql("""
+                        SELECT COUNT(DISTINCT ce.student_id)
+                        FROM dbo.cafeteria_student_eligibility AS ce
+                        JOIN dbo.school_years AS sy ON sy.id = ce.school_year_id AND sy.is_current = 1
+                        JOIN dbo.students AS st ON st.id = ce.student_id
+                        WHERE st.school_id = ?
+                          AND st.status = N'active'
+                          AND ce.active = 1
+                          AND ce.eligibility_status = N'reduced'
+                          AND (ce.is_carryover = 0 OR ce.carryover_expires_on IS NULL OR ce.carryover_expires_on >= ?)
+                        """)
+                .params(schoolId, Date.valueOf(end))
+                .query(Integer.class)
+                .optional()
+                .orElse(0);
+        int eligiblePaid = Math.max(0, enrolled - eligibleFree - eligibleReduced);
 
-        record MealDay(LocalDate serviceDate, String mealPeriod, int count) {}
-        List<MealDay> mealDays = jdbc.sql("""
-                        SELECT s.service_date, s.meal_period, COUNT(DISTINCT s.id) AS reimb_cnt
+        int factorCap = attendanceFactorCap(enrolled, factorPct);
+        int freeFactorCap = attendanceFactorCap(eligibleFree, factorPct);
+        int reducedFactorCap = attendanceFactorCap(eligibleReduced, factorPct);
+        int paidFactorCap = attendanceFactorCap(eligiblePaid, factorPct);
+
+        record MealDayTier(LocalDate serviceDate, String mealPeriod, String claimingTier, int count) {}
+        List<MealDayTier> rawMealDays = jdbc.sql("""
+                        SELECT s.service_date, s.meal_period, s.claiming_tier_snapshot, COUNT(DISTINCT s.id) AS reimb_cnt
                         FROM dbo.cafeteria_ledger_transactions AS t
                         JOIN dbo.cafeteria_pos_sales AS s ON s.id = t.sale_id
                         WHERE t.entry_type = N'pos_sale'
                           AND s.school_id = ?
                           AND s.service_date BETWEEN ? AND ?
                           AND s.status = N'completed'
+                          AND s.sync_conflict = 0
                           AND s.contains_reimbursable_meal = 1
                           AND s.claiming_tier_snapshot NOT IN (N'adult', N'guest')
-                        GROUP BY s.service_date, s.meal_period
+                        GROUP BY s.service_date, s.meal_period, s.claiming_tier_snapshot
                         ORDER BY s.service_date ASC, s.meal_period ASC
                         """)
                 .params(schoolId, Date.valueOf(start), Date.valueOf(end))
-                .query((rs, n) -> new MealDay(
+                .query((rs, n) -> new MealDayTier(
                         rs.getDate("service_date").toLocalDate(),
                         rs.getString("meal_period"),
+                        rs.getString("claiming_tier_snapshot"),
                         rs.getInt("reimb_cnt")))
                 .list();
+
+        record DayPeriodKey(LocalDate serviceDate, String mealPeriod) {}
+        final class DayPeriodCounts {
+            int total;
+            int free;
+            int reduced;
+            int paid;
+        }
+        Map<DayPeriodKey, DayPeriodCounts> byDayPeriod = new LinkedHashMap<>();
+        for (MealDayTier row : rawMealDays) {
+            DayPeriodCounts counts = byDayPeriod.computeIfAbsent(
+                    new DayPeriodKey(row.serviceDate(), row.mealPeriod()), k -> new DayPeriodCounts());
+            counts.total += row.count();
+            String tier = row.claimingTier() == null ? "" : row.claimingTier().toLowerCase(Locale.ROOT);
+            if ("free".equals(tier)) {
+                counts.free += row.count();
+            } else if ("reduced".equals(tier)) {
+                counts.reduced += row.count();
+            } else if ("paid".equals(tier)) {
+                counts.paid += row.count();
+            }
+        }
 
         Map<LocalDate, Integer> presentByDate = new HashMap<>();
         jdbc.sql("""
@@ -178,30 +243,72 @@ public class CafeteriaClaimPdfService {
                 })
                 .list();
 
-        List<EditCheckDayRow> rows = new ArrayList<>(mealDays.size());
+        List<EditCheckDayRow> rows = new ArrayList<>(byDayPeriod.size());
         int warnings = 0;
-        for (MealDay md : mealDays) {
-            int present = presentByDate.getOrDefault(md.serviceDate(), 0);
+        for (Map.Entry<DayPeriodKey, DayPeriodCounts> entry : byDayPeriod.entrySet()) {
+            DayPeriodKey key = entry.getKey();
+            DayPeriodCounts counts = entry.getValue();
+            int present = presentByDate.getOrDefault(key.serviceDate(), 0);
             String status;
             String message;
             if (present == 0) {
                 status = "attendance_unrecorded";
                 message = "No present attendance recorded in V007 for this serving date.";
                 warnings++;
-            } else if (md.count() > present) {
+            } else if (counts.total > present) {
                 status = "exceeds_present";
-                message = "Reimbursable meals claimed (" + md.count() + ") exceed present students (" + present + ").";
+                message = "Reimbursable meals claimed (" + counts.total + ") exceed present students (" + present + ").";
                 warnings++;
-            } else if (factorCap > 0 && md.count() > factorCap) {
+            } else if (factorCap > 0 && counts.total > factorCap) {
                 status = "exceeds_attendance_factor";
-                message = "Reimbursable meals claimed (" + md.count() + ") exceed attendance-factor cap (" + factorCap + ").";
+                message = "Reimbursable meals claimed (" + counts.total + ") exceed attendance-factor cap (" + factorCap + ").";
                 warnings++;
             } else {
                 status = "ok";
                 message = "Within V007 present attendance and attendance-factor cap.";
             }
             rows.add(new EditCheckDayRow(
-                    md.serviceDate(), md.mealPeriod(), md.count(), present, factorCap, status, message));
+                    key.serviceDate(), key.mealPeriod(), counts.total, present, factorCap, status, message));
+
+            // 7 CFR 210.8(a)(3)(ii): per-category Free / Reduced / Paid attendance-adjusted edit checks.
+            if (!isCep) {
+                if (counts.free > freeFactorCap) {
+                    warnings++;
+                    rows.add(new EditCheckDayRow(
+                            key.serviceDate(),
+                            key.mealPeriod() + ":free",
+                            counts.free,
+                            present,
+                            freeFactorCap,
+                            "exceeds_category_factor",
+                            "Free meals claimed (" + counts.free + ") exceed Free attendance-adjusted cap ("
+                                    + freeFactorCap + " of " + eligibleFree + " eligible)."));
+                }
+                if (counts.reduced > reducedFactorCap) {
+                    warnings++;
+                    rows.add(new EditCheckDayRow(
+                            key.serviceDate(),
+                            key.mealPeriod() + ":reduced",
+                            counts.reduced,
+                            present,
+                            reducedFactorCap,
+                            "exceeds_category_factor",
+                            "Reduced meals claimed (" + counts.reduced + ") exceed Reduced attendance-adjusted cap ("
+                                    + reducedFactorCap + " of " + eligibleReduced + " eligible)."));
+                }
+                if (counts.paid > paidFactorCap) {
+                    warnings++;
+                    rows.add(new EditCheckDayRow(
+                            key.serviceDate(),
+                            key.mealPeriod() + ":paid",
+                            counts.paid,
+                            present,
+                            paidFactorCap,
+                            "exceeds_category_factor",
+                            "Paid meals claimed (" + counts.paid + ") exceed Paid attendance-adjusted cap ("
+                                    + paidFactorCap + " of " + eligiblePaid + " eligible)."));
+                }
+            }
         }
 
         return new EditCheckResult(
@@ -271,6 +378,7 @@ public class CafeteriaClaimPdfService {
                           AND s.school_id = ?
                           AND s.service_date BETWEEN ? AND ?
                           AND s.status = N'completed'
+                          AND s.sync_conflict = 0
                         GROUP BY s.meal_period, s.claiming_tier_snapshot, s.contains_reimbursable_meal, s.state_universal_subsidized
                         """)
                 .params(schoolId, Date.valueOf(start), Date.valueOf(end))
@@ -290,6 +398,7 @@ public class CafeteriaClaimPdfService {
                           AND s.school_id = ?
                           AND s.service_date BETWEEN ? AND ?
                           AND s.status = N'completed'
+                          AND s.sync_conflict = 0
                           AND s.contains_reimbursable_meal = 1
                         """)
                 .params(schoolId, Date.valueOf(start), Date.valueOf(end))
@@ -334,7 +443,13 @@ public class CafeteriaClaimPdfService {
             }
         }
 
-        BigDecimal cepFreePct = prog.cepFreePct() != null ? prog.cepFreePct() : HUNDRED;
+        // P1-31: Fail closed when a CEP school has no configured cep_free_claiming_pct (NEVER default to 100%).
+        if ((isCep || bCepTotal > 0 || lCepTotal > 0) && prog.cepFreePct() == null) {
+            throw new IllegalStateException(
+                    "CEP school " + schoolId + " has no configured cep_free_claiming_pct (ISP x 1.6); "
+                            + "configure CEP claiming percentages before building or certifying monthly claims.");
+        }
+        BigDecimal cepFreePct = prog.cepFreePct() != null ? prog.cepFreePct() : BigDecimal.ZERO;
         int bCepFree = bCepTotal == 0 ? 0
                 : BigDecimal.valueOf(bCepTotal).multiply(cepFreePct).divide(HUNDRED, 0, RoundingMode.HALF_UP).intValue();
         int bCepPaid = Math.max(0, bCepTotal - bCepFree);
@@ -498,7 +613,7 @@ public class CafeteriaClaimPdfService {
                 editCheck);
     }
 
-    /** Certifies a monthly claim snapshot, requiring a written explanation if any edit-check warning exists. */
+    /** Certifies a monthly claim snapshot, blocking open offline duplicate conflicts and requiring an explanation for edit-check warnings. */
     public MonthlyClaimReport certifyMonthlyClaim(
             DataSource ds,
             long actorUserId,
@@ -507,6 +622,37 @@ public class CafeteriaClaimPdfService {
             int claimMonth,
             String editCheckExplanation) {
         Objects.requireNonNull(ds, "ds");
+        requireClaimsAccess(ds, actorUserId, schoolId);
+        YearMonth ym = YearMonth.of(claimYear, claimMonth);
+        LocalDate start = ym.atDay(1);
+        LocalDate end = ym.atEndOfMonth();
+        JdbcClient jdbc = JdbcClient.create(ds);
+
+        // P1-30: Block monthly claim certification while any unresolved offline duplicate/sync conflict exists.
+        int openConflicts = jdbc.sql("""
+                        SELECT COUNT(*)
+                        FROM dbo.cafeteria_pos_sales AS s
+                        WHERE s.school_id = ?
+                          AND s.service_date BETWEEN ? AND ?
+                          AND s.status = N'completed'
+                          AND (
+                              s.sync_conflict = 1
+                              OR EXISTS (
+                                  SELECT 1 FROM dbo.cafeteria_sync_conflicts AS c
+                                  WHERE c.sale_id = s.id AND c.status = N'open'
+                              )
+                          )
+                        """)
+                .params(schoolId, Date.valueOf(start), Date.valueOf(end))
+                .query(Integer.class)
+                .optional()
+                .orElse(0);
+        if (openConflicts > 0) {
+            throw new IllegalStateException(
+                    "Cannot certify monthly claim while " + openConflicts
+                            + " unresolved offline duplicate/sync conflict(s) remain open for " + ym + ".");
+        }
+
         MonthlyClaimReport draft = buildMonthlyClaim(ds, actorUserId, schoolId, claimYear, claimMonth);
         String cleanNote = editCheckExplanation == null ? "" : editCheckExplanation.trim();
         if (draft.editCheckWarningCount() > 0 && cleanNote.isEmpty()) {
@@ -640,6 +786,16 @@ public class CafeteriaClaimPdfService {
         if (!desk.allowsSchool(schoolId)) {
             throw new SecurityException("School is outside your cafeteria claims reach.");
         }
+    }
+
+    private static int attendanceFactorCap(int eligibleCount, BigDecimal factorPct) {
+        if (eligibleCount <= 0) {
+            return 0;
+        }
+        return BigDecimal.valueOf(eligibleCount)
+                .multiply(factorPct)
+                .divide(HUNDRED, 0, RoundingMode.CEILING)
+                .intValue();
     }
 
     private static LocalDate computeRetentionDate(int claimYear, int claimMonth, int retentionYears) {

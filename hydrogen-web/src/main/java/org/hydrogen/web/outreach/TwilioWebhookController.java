@@ -78,6 +78,38 @@ public class TwilioWebhookController {
     }
 
     @PostMapping(
+            path = "/webhooks/twilio/voice",
+            consumes = MediaType.APPLICATION_FORM_URLENCODED_VALUE,
+            produces = MediaType.APPLICATION_XML_VALUE)
+    @NonStudentEndpoint("Stateless HMAC-SHA1 verified Twilio voice call prompt and DTMF 9 opt-out webhook")
+    public ResponseEntity<String> inboundVoice(
+            @RequestHeader(name = SIGNATURE_HEADER, required = false) String signature,
+            HttpServletRequest request,
+            HttpServletResponse response) {
+        applySecurityHeaders(response);
+        TenantDescriptor tenant = TenantContext.requireCurrent();
+        DataSource ds = pools.primaryFor(tenant);
+
+        InboundSmsOutcome outcome = webhookService.handleInboundVoice(
+                ds,
+                tenant.slug(),
+                tenant.displayName(),
+                request.getRequestURI(),
+                requestOrigin(request),
+                request.getQueryString(),
+                extractFormParams(request),
+                signature);
+        if (!outcome.signatureValid()) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                    .contentType(MediaType.TEXT_PLAIN)
+                    .body("Forbidden");
+        }
+        return ResponseEntity.ok()
+                .contentType(MediaType.APPLICATION_XML)
+                .body(outcome.twimlXml());
+    }
+
+    @PostMapping(
             path = "/webhooks/twilio/status",
             consumes = MediaType.APPLICATION_FORM_URLENCODED_VALUE)
     @NonStudentEndpoint("Stateless HMAC-SHA1 verified Twilio delivery status callback webhook")

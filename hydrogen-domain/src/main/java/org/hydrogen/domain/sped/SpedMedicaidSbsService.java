@@ -408,16 +408,47 @@ public class SpedMedicaidSbsService {
                 throw new SpedValidationException("Cannot finalize an empty Medicaid claim batch");
             }
 
-            // Re-verify each line's underlying session and active parent consent before sealing immutably.
+            // Re-verify each line's session, active consented IEP, 12-month annual notice, beneficiary ID,
+            // and individual Type-1 rendering/supervising NPI before sealing immutably (34 CFR 300.154(d)).
+            String districtNpi = settings.districtMedicaidNpi() == null ? "" : settings.districtMedicaidNpi().trim();
             BigDecimal totalUnits = ZERO;
             for (MedicaidClaimLine line : current.lines()) {
+                if (!MichiganSpecialProgramsPack.isValidNpi(line.renderingProviderNpi())
+                        || (!districtNpi.isEmpty() && districtNpi.equals(line.renderingProviderNpi().trim()))) {
+                    throw new SpedValidationException(
+                            "Session " + line.serviceDeliverySessionId()
+                                    + " requires a valid individual Type-1 rendering provider NPI (district Type-2 NPI cannot be substituted)");
+                }
                 Integer validRow = txJdbc.sql("""
                                 SELECT COUNT(*)
                                 FROM dbo.sped_service_delivery_sessions s
+                                JOIN dbo.support_plans sp
+                                  ON sp.id = s.support_plan_id
+                                 AND sp.status = N'active'
+                                 AND sp.plan_type = N'iep'
+                                 AND (
+                                     sp.parent_consent_status IN (N'consented', N'waived_annual')
+                                     OR EXISTS (
+                                         SELECT 1
+                                         FROM dbo.sped_consent_signatures cs
+                                         WHERE cs.student_id = sp.student_id
+                                           AND cs.consent_purpose = N'initial_iep_services'
+                                           AND cs.decision = N'consented'
+                                           AND (cs.support_plan_id = sp.id OR cs.support_plan_id IS NULL)
+                                     )
+                                 )
+                                JOIN dbo.plan_service_minutes psm
+                                  ON psm.id = s.plan_service_minutes_id
+                                 AND (psm.starts_on IS NULL OR s.session_date >= psm.starts_on)
+                                 AND (psm.ends_on IS NULL OR s.session_date <= psm.ends_on)
                                 JOIN dbo.sped_medicaid_consents mc
                                   ON mc.student_id = s.student_id
                                  AND mc.consent_status = N'consented'
                                  AND mc.revoked_on IS NULL
+                                 AND mc.medicaid_beneficiary_id IS NOT NULL
+                                 AND LEN(LTRIM(RTRIM(mc.medicaid_beneficiary_id))) > 0
+                                 AND mc.last_annual_notice_on IS NOT NULL
+                                 AND mc.last_annual_notice_on >= DATEADD(YEAR, -1, s.session_date)
                                 WHERE s.id = ?
                                   AND s.voided_at IS NULL
                                   AND s.session_status = N'delivered'
@@ -429,7 +460,26 @@ public class SpedMedicaidSbsService {
                 if (validRow == null || validRow == 0) {
                     throw new SpedValidationException(
                             "Session " + line.serviceDeliverySessionId()
-                                    + " is no longer eligible for Medicaid SBS finalization (check consent, co-sign, or void status)");
+                                    + " is no longer eligible for Medicaid SBS finalization "
+                                    + "(check active consented IEP, 12-month annual notice, beneficiary ID, co-sign, or void status)");
+                }
+                boolean needsSupervisorNpi = line.supervisingProviderUserId() != null;
+                if (!needsSupervisorNpi) {
+                    String cosignSt = txJdbc.sql("SELECT cosign_status FROM dbo.sped_service_delivery_sessions WHERE id = ?")
+                            .param(line.serviceDeliverySessionId())
+                            .query(String.class)
+                            .optional()
+                            .orElse("");
+                    needsSupervisorNpi = "cosigned".equalsIgnoreCase(cosignSt);
+                }
+                if (needsSupervisorNpi) {
+                    if (!MichiganSpecialProgramsPack.isValidNpi(line.supervisingProviderNpi())
+                            || (!districtNpi.isEmpty() && districtNpi.equals(line.supervisingProviderNpi().trim()))) {
+                        throw new SpedValidationException(
+                                "Supervised session " + line.serviceDeliverySessionId()
+                                        + " requires a valid individual Type-1 supervising provider NPI "
+                                        + "(district Type-2 NPI cannot be substituted)");
+                    }
                 }
                 totalUnits = totalUnits.add(line.serviceUnits());
             }
@@ -570,12 +620,34 @@ public class SpedMedicaidSbsService {
                        s.group_size
                 FROM dbo.sped_service_delivery_sessions s
                 JOIN dbo.students st ON st.id = s.student_id
-                JOIN dbo.plan_service_minutes psm ON psm.id = s.plan_service_minutes_id
+                JOIN dbo.support_plans sp
+                  ON sp.id = s.support_plan_id
+                 AND sp.status = N'active'
+                 AND sp.plan_type = N'iep'
+                 AND (
+                     sp.parent_consent_status IN (N'consented', N'waived_annual')
+                     OR EXISTS (
+                         SELECT 1
+                         FROM dbo.sped_consent_signatures cs
+                         WHERE cs.student_id = sp.student_id
+                           AND cs.consent_purpose = N'initial_iep_services'
+                           AND cs.decision = N'consented'
+                           AND (cs.support_plan_id = sp.id OR cs.support_plan_id IS NULL)
+                     )
+                 )
+                JOIN dbo.plan_service_minutes psm
+                  ON psm.id = s.plan_service_minutes_id
+                 AND (psm.starts_on IS NULL OR s.session_date >= psm.starts_on)
+                 AND (psm.ends_on IS NULL OR s.session_date <= psm.ends_on)
                 JOIN dbo.users pu ON pu.id = s.provider_user_id
                 JOIN dbo.sped_medicaid_consents mc
                   ON mc.student_id = s.student_id
                  AND mc.consent_status = N'consented'
                  AND mc.revoked_on IS NULL
+                 AND mc.medicaid_beneficiary_id IS NOT NULL
+                 AND LEN(LTRIM(RTRIM(mc.medicaid_beneficiary_id))) > 0
+                 AND mc.last_annual_notice_on IS NOT NULL
+                 AND mc.last_annual_notice_on >= DATEADD(YEAR, -1, s.session_date)
                 OUTER APPLY (
                     SELECT TOP (1) p.discipline, p.provider_npi, p.requires_cosign, p.supervisor_user_id
                     FROM dbo.plan_service_providers p
@@ -638,12 +710,6 @@ public class SpedMedicaidSbsService {
                     String supNpi = (requiresCosign || sessionCosigned)
                             ? rs.getString("supervising_provider_npi")
                             : null;
-                    if ((requiresCosign || sessionCosigned)
-                            && (supNpi == null || supNpi.isBlank())
-                            && settings.districtMedicaidNpi() != null
-                            && !settings.districtMedicaidNpi().isBlank()) {
-                        supNpi = settings.districtMedicaidNpi();
-                    }
 
                     String discipline = rs.getString("provider_discipline");
                     String renderingNpi = rs.getString("rendering_provider_npi");
@@ -666,6 +732,25 @@ public class SpedMedicaidSbsService {
                                     groupSize,
                                     renderingNpi,
                                     supNpi));
+
+                    List<String> blockingErrors = new ArrayList<>(validation.blockingErrors());
+                    String districtNpi = settings.districtMedicaidNpi() == null ? "" : settings.districtMedicaidNpi().trim();
+                    if (!districtNpi.isEmpty()) {
+                        if (renderingNpi != null && districtNpi.equals(renderingNpi.trim())) {
+                            blockingErrors.add(
+                                    "Rendering provider NPI must be an individual Type-1 clinician NPI, not the district Type-2 billing NPI.");
+                        }
+                        if ((requiresCosign || sessionCosigned)
+                                && supNpi != null
+                                && districtNpi.equals(supNpi.trim())) {
+                            blockingErrors.add(
+                                    "Supervising provider NPI must be an individual Type-1 clinician NPI, not the district Type-2 billing NPI.");
+                        }
+                    }
+                    boolean billable = validation.billable() && blockingErrors.isEmpty();
+                    BigDecimal computedUnits = billable
+                            ? validation.computedUnits().setScale(2, RoundingMode.HALF_UP)
+                            : ZERO;
 
                     return new MedicaidEligibleSession(
                             rs.getLong("session_id"),
@@ -693,9 +778,9 @@ public class SpedMedicaidSbsService {
                             groupSize,
                             true,
                             physicianReferralOnFile,
-                            validation.billable(),
-                            validation.computedUnits().setScale(2, RoundingMode.HALF_UP),
-                            validation.blockingErrors(),
+                            billable,
+                            computedUnits,
+                            List.copyOf(blockingErrors),
                             validation.warnings());
                 })
                 .list();
@@ -718,13 +803,38 @@ public class SpedMedicaidSbsService {
         if (claimed != null && claimed > 0) {
             return "Service session " + sessionId + " has already been claimed in an existing Medicaid SBS batch";
         }
-        record SessionDiag(String sessionStatus, String cosignStatus, boolean voided, String consentStatus) {}
+        record SessionDiag(
+                String sessionStatus,
+                String cosignStatus,
+                boolean voided,
+                LocalDate sessionDate,
+                String consentStatus,
+                String beneficiaryId,
+                LocalDate lastAnnualNoticeOn,
+                String planType,
+                String planStatus,
+                String planConsentStatus,
+                boolean hasIepConsentSig) {}
         Optional<SessionDiag> diag = jdbc.sql("""
                         SELECT s.session_status,
                                s.cosign_status,
                                CAST(CASE WHEN s.voided_at IS NOT NULL THEN 1 ELSE 0 END AS BIT) AS is_voided,
-                               mc.consent_status
+                               s.session_date,
+                               mc.consent_status,
+                               mc.medicaid_beneficiary_id,
+                               mc.last_annual_notice_on,
+                               sp.plan_type,
+                               sp.status AS plan_status,
+                               sp.parent_consent_status,
+                               CAST(CASE WHEN EXISTS (
+                                   SELECT 1 FROM dbo.sped_consent_signatures cs
+                                   WHERE cs.student_id = sp.student_id
+                                     AND cs.consent_purpose = N'initial_iep_services'
+                                     AND cs.decision = N'consented'
+                                     AND (cs.support_plan_id = sp.id OR cs.support_plan_id IS NULL)
+                               ) THEN 1 ELSE 0 END AS BIT) AS has_iep_consent_sig
                         FROM dbo.sped_service_delivery_sessions s
+                        LEFT JOIN dbo.support_plans sp ON sp.id = s.support_plan_id
                         LEFT JOIN dbo.sped_medicaid_consents mc ON mc.student_id = s.student_id
                         WHERE s.id = ?
                         """)
@@ -733,7 +843,14 @@ public class SpedMedicaidSbsService {
                         rs.getString("session_status"),
                         rs.getString("cosign_status"),
                         rs.getBoolean("is_voided"),
-                        rs.getString("consent_status")))
+                        localDate(rs.getDate("session_date")),
+                        rs.getString("consent_status"),
+                        rs.getString("medicaid_beneficiary_id"),
+                        localDate(rs.getDate("last_annual_notice_on")),
+                        rs.getString("plan_type"),
+                        rs.getString("plan_status"),
+                        rs.getString("parent_consent_status"),
+                        rs.getBoolean("has_iep_consent_sig")))
                 .optional();
         if (diag.isEmpty()) {
             return "Service session " + sessionId + " not found";
@@ -750,8 +867,24 @@ public class SpedMedicaidSbsService {
             return "Service session " + sessionId + " requires clinical supervisor co-sign before Medicaid claiming (cosign_status="
                     + d.cosignStatus() + ")";
         }
+        if (!"iep".equalsIgnoreCase(d.planType()) || !"active".equalsIgnoreCase(d.planStatus())) {
+            return "An active IEP is required before Medicaid SBS claiming for session " + sessionId;
+        }
+        if (!"consented".equalsIgnoreCase(d.planConsentStatus())
+                && !"waived_annual".equalsIgnoreCase(d.planConsentStatus())
+                && !d.hasIepConsentSig()) {
+            return "Parent-consented IEP authorization is required before Medicaid SBS claiming for session " + sessionId;
+        }
         if (!"consented".equalsIgnoreCase(d.consentStatus())) {
             return "Active parent Medicaid billing consent is required before claiming session " + sessionId;
+        }
+        if (d.beneficiaryId() == null || d.beneficiaryId().isBlank()) {
+            return "A non-blank Medicaid beneficiary ID is required before claiming session " + sessionId;
+        }
+        if (d.lastAnnualNoticeOn() == null
+                || (d.sessionDate() != null && d.lastAnnualNoticeOn().isBefore(d.sessionDate().minusYears(1)))) {
+            return "Annual written Medicaid notification within 12 months of session date (34 CFR 300.154(d)(2)(v)) is required for session "
+                    + sessionId;
         }
         return "Service session " + sessionId + " is outside the batch service date range or billing scope";
     }
