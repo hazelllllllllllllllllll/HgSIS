@@ -35,8 +35,8 @@
         <a class="app-button app-button--main" href="#ast-open-repair">@template.layout.icon(name = "add")New repair ticket</a>
     `,
     pivots = @`@template.assets.pivots(access = access, current = "repairs")`,
+    extraCss = "/css/assets.css",
     main = @`
-        <link rel="stylesheet" href="/css/assets.css">
         <div class="ast-page">
             <nav class="ast-subnav" aria-label="Repair queue views">
                 <a class="app-button ${"open".equals(bucket) ? "app-button--main" : "app-button--standard"}"

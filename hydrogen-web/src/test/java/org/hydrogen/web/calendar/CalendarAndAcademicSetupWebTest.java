@@ -101,6 +101,16 @@ class CalendarAndAcademicSetupWebTest {
     private static final Pattern TD_VISIBLE_INPUT = Pattern.compile(
             "<td[^>]*>(?:(?!</td).)*(<select\\b|<textarea\\b|<input\\b(?![^>]*type\\s*=\\s*\"hidden\"))",
             Pattern.CASE_INSENSITIVE | Pattern.DOTALL);
+    private static final Pattern GATED_INLINE_EDIT_ROW = Pattern.compile(
+            "<tr[^>]*class=\"[^\"]*b3c-inline-(?:subrow|panel)[^\"]*\"[^>]*>.*?</tr>",
+            Pattern.CASE_INSENSITIVE | Pattern.DOTALL);
+    private static final Pattern GATED_INLINE_FIELD = Pattern.compile(
+            "<div[^>]*\\bdata-inline-field\\b[^>]*>.*?</div>"
+                    + "|<label[^>]*\\bdata-inline-field\\b[^>]*>.*?</label>"
+                    + "|<select\\b[^>]*\\bdata-inline-field\\b[^>]*>.*?</select>"
+                    + "|<textarea\\b[^>]*\\bdata-inline-field\\b[^>]*>.*?</textarea>"
+                    + "|<input\\b[^>]*\\bdata-inline-field\\b[^>]*>",
+            Pattern.CASE_INSENSITIVE | Pattern.DOTALL);
 
     static final Map<String, String> OTP_CODES = new ConcurrentHashMap<>();
 
@@ -189,7 +199,9 @@ class CalendarAndAcademicSetupWebTest {
             assertThat(INLINE_STYLE_ATTR.matcher(src).find()).as("zero inline style= in %s", name).isFalse();
             assertThat(INLINE_EVENT_ATTR.matcher(src).find()).as("zero inline on*= in %s", name).isFalse();
             assertThat(INLINE_SCRIPT_TAG.matcher(src).find()).as("zero inline <script> in %s", name).isFalse();
-            assertThat(TD_VISIBLE_INPUT.matcher(src).find()).as("zero visible inputs in <td> in %s", name).isFalse();
+            assertThat(TD_VISIBLE_INPUT.matcher(withoutGatedInlineEditors(src)).find())
+                    .as("zero un-gated visible inputs in <td> in %s", name)
+                    .isFalse();
             assertThat(lower)
                     .as("valid buttons, zero teal, same-origin in %s", name)
                     .doesNotContain("app-button--raised")
@@ -372,7 +384,9 @@ class CalendarAndAcademicSetupWebTest {
         assertThat(INLINE_STYLE_ATTR.matcher(html).find()).as("zero inline style=").isFalse();
         assertThat(INLINE_EVENT_ATTR.matcher(html).find()).as("zero inline on*=").isFalse();
         assertThat(INLINE_SCRIPT_TAG.matcher(html).find()).as("zero inline <script>").isFalse();
-        assertThat(TD_VISIBLE_INPUT.matcher(html).find()).as("zero visible inputs in <td>").isFalse();
+        assertThat(TD_VISIBLE_INPUT.matcher(withoutGatedInlineEditors(html)).find())
+                .as("zero un-gated visible inputs in <td>")
+                .isFalse();
         assertThat(lower)
                 .doesNotContain("007278")
                 .doesNotContain("--ui-teal")
@@ -381,6 +395,11 @@ class CalendarAndAcademicSetupWebTest {
             assertThat(lower).as("rendered HTML must not contain banned word '%s'", banned)
                     .doesNotContain(banned.toLowerCase(Locale.ROOT));
         }
+    }
+
+    private static String withoutGatedInlineEditors(String markup) {
+        String withoutRows = GATED_INLINE_EDIT_ROW.matcher(markup).replaceAll("");
+        return GATED_INLINE_FIELD.matcher(withoutRows).replaceAll("");
     }
 
     private static void assertNoStoreHeaders(HttpResponse<?> resp) {

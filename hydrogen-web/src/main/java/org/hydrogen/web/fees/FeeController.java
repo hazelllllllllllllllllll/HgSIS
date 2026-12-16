@@ -34,6 +34,7 @@ import org.hydrogen.web.audit.AccessLogInterceptor;
 import org.hydrogen.web.audit.AuditsStudentAccess;
 import org.hydrogen.web.audit.NonStudentEndpoint;
 import org.hydrogen.web.security.TemplateSecurity;
+import org.hydrogen.web.students.StudentFrame;
 import org.hydrogen.web.ui.PrivacyBlurFilter;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
@@ -393,6 +394,7 @@ public class FeeController {
     @AuditsStudentAccess(action = "viewed_student_fees")
     public String studentFeesTab(
             @PathVariable("id") long studentId,
+            @RequestParam(name = "q", defaultValue = "") String q,
             @RequestParam(name = "notice", required = false) String notice,
             @RequestParam(name = "error", required = false) String error,
             HttpServletRequest request,
@@ -415,6 +417,7 @@ public class FeeController {
         List<CatalogItem> activeCatalog = stuAccess.canAssessCharges()
                 ? ledger.listCatalogItems(ds, actor, student.schoolId(), true) : List.of();
 
+        String qSuffix = StudentFrame.encodeQSuffix(q);
         model.addAttribute("districtName", tenant.displayName());
         model.addAttribute("schoolName", student.schoolName());
         model.addAttribute("privacyBlurred", PrivacyBlurFilter.isBlurred(request));
@@ -426,6 +429,9 @@ public class FeeController {
         model.addAttribute("ledgerTxns", ledgerTxns);
         model.addAttribute("household", household);
         model.addAttribute("activeCatalog", activeCatalog);
+        model.addAttribute("q", q == null ? "" : q.trim());
+        model.addAttribute("qSuffix", qSuffix);
+        model.addAttribute("neighbors", StudentFrame.resolveNeighbors(studentId, q));
         model.addAttribute("notice", notice);
         model.addAttribute("error", error);
         return "fees/student_tab";

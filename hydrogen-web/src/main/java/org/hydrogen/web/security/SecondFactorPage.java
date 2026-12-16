@@ -40,4 +40,12 @@ public record SecondFactorPage(
     public boolean recoveryMode() {
         return "recovery".equals(mode);
     }
+
+    /** Same-origin {@code data:image/svg+xml;base64,...} QR code for TOTP enrollment, or {@code null} outside enrol mode. */
+    public String qrCodeDataUri() {
+        if (!enrolMode() || otpauthUri == null || otpauthUri.isBlank()) {
+            return null;
+        }
+        return TotpQrCode.toSvgDataUri(otpauthUri);
+    }
 }

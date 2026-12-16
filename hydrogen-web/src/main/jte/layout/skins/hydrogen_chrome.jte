@@ -49,7 +49,7 @@
         @endif
         <details class="b3c-account" data-b3c-account>
             <summary class="frame-suite__item b3c-user">
-                <span class="b3c-blur-indicator" data-privacy-blur-badge hidden="${!privacyBlurred}" title="Privacy Blur is on">@template.layout.icon(name = "lock")</span>
+                <span class="b3c-blur-indicator" data-privacy-blur-badge hidden="${!privacyBlurred}" title="Privacy Mode is on (student info hidden)">@template.layout.icon(name = "lock")</span>
                 <span class="b3c-user__name">${currentUser != null ? currentUser.displayName() : "Not signed in"}</span>
                 @template.layout.icon(name = "expand_more")
             </summary>
@@ -107,9 +107,9 @@
             <nav class="app-pivots app-pivots--small b3c-pivots" aria-label="Sections of this page" data-b3c-tree>${pivots}</nav>
         @endif
         <div id="page-content" class="b3c-body">
-            @if (pivots == null)<aside class="b3c-tree" aria-label="Record sections" data-b3c-tree>@if (tree != null)${tree}@endif</aside>@endif
+            @if (pivots == null)<aside class="b3c-tree" aria-label="Record sections" data-b3c-tree hidden="${tree == null}">@if (tree != null)${tree}@endif</aside>@endif
             <div class="b3c-sheet">${main}</div>
-            <aside class="b3c-actions" aria-label="Actions" data-b3c-actions>@if (rail != null)${rail}@endif</aside>
+            <aside class="b3c-actions" aria-label="Actions" data-b3c-actions hidden="${rail == null}">@if (rail != null)${rail}@endif</aside>
         </div>
     </main>
 </div>
@@ -132,12 +132,11 @@
                     @template.layout.csrf()
                     <input type="hidden" name="blur" value="${privacyBlurred ? "off" : "on"}">
                     <input type="hidden" name="next" value="${safePath}">
-                    <button type="submit" class="frame-phone-menu__item" aria-pressed="${privacyBlurred ? "true" : "false"}" aria-label="Privacy Blur: ${privacyBlurred ? "On" : "Off"}">@template.layout.icon(name = privacyBlurred ? "lock" : "visibility")Privacy Blur <b data-privacy-blur-state>${privacyBlurred ? "On" : "Off"}</b></button>
+                    <button type="submit" class="frame-phone-menu__item" aria-pressed="${privacyBlurred ? "true" : "false"}" aria-label="Privacy Mode: ${privacyBlurred ? "On" : "Off"}">@template.layout.icon(name = privacyBlurred ? "lock" : "visibility")Privacy Mode <b data-privacy-blur-state>${privacyBlurred ? "On" : "Off"}</b></button>
                 </form>
             </li>
-            <li><a class="frame-phone-menu__item" href="/ui/appearance">@template.layout.icon(name = "tune")Appearance &amp; Skins</a></li>
             @if (currentUser != null)
-                <li><a class="frame-phone-menu__item" href="/account/security">@template.layout.icon(name = "verified")Account security</a></li>
+                <li><a class="frame-phone-menu__item" href="/account/settings">@template.layout.icon(name = "settings")Account settings</a></li>
                 <li>
                     <form method="post" action="/sign-out">
                         @template.layout.csrf()

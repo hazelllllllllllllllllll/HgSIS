@@ -3,7 +3,6 @@
 @param boolean asPageHeading = true
 @param boolean canSyncRun = false
 @param boolean canManage = false
-<link rel="stylesheet" href="/css/integrations.css">
 <section class="int-brand-banner ${service.brandClass()}" aria-labelledby="int-service-heading">
     @template.integrations.logo(key = service.logoKey(), fallbackName = service.displayName(), size = "xl", onBanner = true)
 

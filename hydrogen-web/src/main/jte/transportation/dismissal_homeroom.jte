@@ -16,9 +16,8 @@
     headerActions = @`
         <a class="app-button app-button--standard" href="/home">Back to Home</a>
     `,
+    extraCss = "/css/students.css,/css/transportation.css",
     main = @`
-        <link rel="stylesheet" href="/css/students.css">
-        <link rel="stylesheet" href="/css/transportation.css">
         <div class="trn-page trn-touch">
             @if (view.sections().size() > 1)
                 <form method="get" action="/dismissal/homeroom" class="b3c-filter">

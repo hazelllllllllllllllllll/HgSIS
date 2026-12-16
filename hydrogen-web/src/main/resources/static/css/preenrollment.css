@@ -286,126 +286,16 @@
     }
 }
 
-/* ---- Administrative Suite (orbit) module polish ------------------------------------------------------------ */
-
-/* Semantic KPI tiles and banners: rounded corners + subtle sheen (preserves semantic fills). */
-body.skin--orbit .pe-kpi {
-    border-radius: var(--orbit-radius-card, 8px);
-    background-image: linear-gradient(
-        180deg,
-        color-mix(in srgb, var(--ui-on-color) 14%, transparent) 0%,
-        transparent 52%,
-        color-mix(in srgb, var(--ui-black) 14%, transparent) 100%
-    );
-    box-shadow:
-        inset 0 1px 0 color-mix(in srgb, var(--ui-on-color) 28%, transparent),
-        var(--orbit-card-shadow, none);
-}
-
-body.skin--orbit .pe-banner {
-    border-radius: var(--orbit-radius-card, 8px);
-    background-image: linear-gradient(
-        180deg,
-        color-mix(in srgb, var(--ui-on-color) 16%, transparent) 0%,
-        transparent 55%,
-        color-mix(in srgb, var(--ui-black) 14%, transparent) 100%
-    );
-    box-shadow:
-        inset 0 1px 0 color-mix(in srgb, var(--ui-on-color) 26%, transparent),
-        var(--orbit-card-shadow, none);
-}
-
-/* Status pills & SIS record link chips. */
-body.skin--orbit .pe-badge {
-    padding: 2px 9px;
-    border-radius: var(--orbit-radius-pill, 999px);
-    box-shadow: inset 0 1px 0 color-mix(in srgb, var(--ui-on-color) 42%, transparent);
-}
-
-body.skin--orbit .pe-sis-link {
-    display: inline-block;
-    padding: 1px 8px;
-    border: 1px solid var(--orbit-card-border, var(--ui-box-border));
-    border-radius: var(--orbit-radius-pill, 999px);
-    background: var(--ui-page-alt);
-    text-decoration: none;
-    font-size: var(--type-small);
-    font-weight: var(--type-semibold);
-}
-
-body.skin--orbit .pe-sis-link:hover {
-    background: var(--accent-surface);
-}
-
-/* Brushed metallic school filter toolbar. */
-body.skin--orbit .b3c-filter:has(.pe-field) {
-    padding: 8px 12px;
-    border: 1px solid var(--orbit-metal-border, var(--ui-box-border));
-    border-radius: var(--orbit-radius-control, 5px);
-    background-color: var(--orbit-metal-mid, var(--ui-page-alt));
-    background-image: linear-gradient(
-        180deg,
-        var(--orbit-metal-top, var(--ui-box)) 0%,
-        var(--orbit-metal-mid, var(--ui-page-alt)) 52%,
-        var(--orbit-metal-bottom, var(--ui-page-alt)) 100%
-    );
-    box-shadow: inset 0 1px 0 var(--orbit-metal-sheen, transparent);
-}
-
-/* Slightly rounded form controls inside intake forms and checklist rows. */
-body.skin--orbit .pe-field input[type="text"],
-body.skin--orbit .pe-field input[type="date"],
-body.skin--orbit .pe-field input[type="email"],
-body.skin--orbit .pe-field input[type="number"],
-body.skin--orbit .pe-field select,
-body.skin--orbit .pe-field textarea,
-body.skin--orbit .pe-inline-form input[type="text"],
-body.skin--orbit .pe-inline-form select {
-    border-radius: var(--orbit-radius-control, 5px);
-    box-shadow: inset 0 1px 2px color-mix(in srgb, var(--ui-black) 6%, transparent);
-}
-
-body.skin--orbit .pe-field input:hover,
-body.skin--orbit .pe-field select:hover,
-body.skin--orbit .pe-field textarea:hover,
-body.skin--orbit .pe-inline-form input:hover,
-body.skin--orbit .pe-inline-form select:hover {
-    border-color: var(--accent-light);
-}
-
-body.skin--orbit .pe-field input:focus-visible,
-body.skin--orbit .pe-field select:focus-visible,
-body.skin--orbit .pe-field textarea:focus-visible,
-body.skin--orbit .pe-inline-form input:focus-visible,
-body.skin--orbit .pe-inline-form select:focus-visible {
-    border-color: var(--field-focus);
-    outline: 2px solid var(--field-focus);
-    outline-offset: -1px;
-}
-
-/* Registrar approval panel with brushed metallic header bar. */
-body.skin--orbit .pe-approve-panel {
-    border: 1px solid var(--orbit-card-border, var(--ui-box-border));
-    border-radius: var(--orbit-radius-card, 8px);
-    background: var(--ui-box);
-    box-shadow: var(--orbit-card-shadow, none);
-    overflow: hidden;
-}
+/* ---- Administrative Suite (orbit) module alignment --------------------------------------------------------- */
 
 body.skin--orbit .pe-approve-panel__title {
     margin: calc(-1 * var(--space-3)) calc(-1 * var(--space-3)) var(--space-3);
     padding: 7px var(--space-3);
-    border-bottom: 1px solid var(--orbit-metal-border, var(--ui-box-border));
-    background-color: var(--orbit-metal-mid, var(--ui-page-alt));
-    background-image: linear-gradient(
-        180deg,
-        var(--orbit-metal-top, var(--ui-box)) 0%,
-        var(--orbit-metal-mid, var(--ui-page-alt)) 52%,
-        var(--orbit-metal-bottom, var(--ui-page-alt)) 100%
-    );
-    box-shadow: inset 0 1px 0 var(--orbit-metal-sheen, transparent);
-    color: var(--accent-text);
-    font-size: 12.5px;
+    border-bottom: 1px solid var(--orbit-card-border, var(--ui-box-border));
+    border-inline-start: 4px solid var(--accent);
+    background: var(--orbit-card-head-bg, var(--ui-page-alt));
+    color: var(--ui-strong);
+    font-size: 12px;
     font-weight: 700;
     letter-spacing: 0.03em;
     text-transform: uppercase;
@@ -414,11 +304,9 @@ body.skin--orbit .pe-approve-panel__title {
 body.skin--orbit .pe-approve-panel__warn {
     padding: 8px 10px;
     border: 1px solid color-mix(in srgb, var(--ui-orange) 35%, transparent);
-    border-radius: var(--orbit-radius-control, 5px);
     background: var(--ui-orange-surface);
 }
 
-/* Intake summary list and guardians table. */
 body.skin--orbit .pe-dl dt,
 body.skin--orbit .pe-dl dd {
     padding-block: 4px;
@@ -430,85 +318,7 @@ body.skin--orbit .pe-dl dd:last-of-type {
     border-bottom: 0;
 }
 
-body.skin--orbit .pe-guardians-table {
-    border: 1px solid var(--orbit-card-border, var(--ui-box-border));
-    border-radius: var(--orbit-radius-control, 5px);
-}
-
-body.skin--orbit .pe-guardians-table table thead th,
-body.skin--orbit .b3c-box:has(.pe-item-desc) .b3c-table-wide thead th,
-body.skin--orbit .b3c-box:has(.pe-badge) .b3c-table-wide thead th {
-    position: sticky;
-    top: 0;
-    border-bottom: 1px solid var(--orbit-metal-border, var(--ui-box-border));
-    background-color: var(--orbit-metal-mid, var(--ui-page-alt));
-    background-image: linear-gradient(
-        180deg,
-        var(--orbit-metal-top, var(--ui-box)) 0%,
-        var(--orbit-metal-mid, var(--ui-page-alt)) 52%,
-        var(--orbit-metal-bottom, var(--ui-page-alt)) 100%
-    );
-    box-shadow: inset 0 1px 0 var(--orbit-metal-sheen, transparent);
-}
-
-/* Brushed metallic form submission action bar. */
 body.skin--orbit .pe-actions-bar {
-    border: 1px solid var(--orbit-metal-border, var(--ui-box-border));
-    border-radius: var(--orbit-radius-card, 8px);
-    background-color: var(--orbit-metal-mid, var(--ui-page-alt));
-    background-image: linear-gradient(
-        180deg,
-        var(--orbit-metal-top, var(--ui-box)) 0%,
-        var(--orbit-metal-mid, var(--ui-page-alt)) 52%,
-        var(--orbit-metal-bottom, var(--ui-page-alt)) 100%
-    );
-    box-shadow:
-        inset 0 1px 0 var(--orbit-metal-sheen, transparent),
-        var(--orbit-card-shadow, none);
-}
-
-/* High-contrast & print resets for orbit pre-enrollment rules. */
-body.skin--orbit.a11y-contrast .pe-kpi,
-body.skin--orbit.a11y-contrast .pe-banner,
-body.skin--orbit.a11y-contrast .pe-badge,
-body.skin--orbit.a11y-contrast .b3c-filter:has(.pe-field),
-body.skin--orbit.a11y-contrast .pe-approve-panel,
-body.skin--orbit.a11y-contrast .pe-approve-panel__title,
-body.skin--orbit.a11y-contrast .pe-actions-bar,
-body.skin--orbit.a11y-contrast .pe-field input,
-body.skin--orbit.a11y-contrast .pe-field select,
-body.skin--orbit.a11y-contrast .pe-field textarea,
-body.skin--orbit.a11y-contrast .pe-inline-form input,
-body.skin--orbit.a11y-contrast .pe-inline-form select {
-    background-image: none;
-    box-shadow: none;
-}
-
-body.skin--orbit.a11y-contrast .pe-guardians-table table thead th,
-body.skin--orbit.a11y-contrast .b3c-box:has(.pe-item-desc) .b3c-table-wide thead th,
-body.skin--orbit.a11y-contrast .b3c-box:has(.pe-badge) .b3c-table-wide thead th {
-    background-color: var(--a11y-contrast-bg);
-    background-image: none;
-    box-shadow: none;
-}
-
-@media print {
-    body.skin--orbit .pe-kpi,
-    body.skin--orbit .pe-banner,
-    body.skin--orbit .pe-badge,
-    body.skin--orbit .b3c-filter:has(.pe-field),
-    body.skin--orbit .pe-approve-panel,
-    body.skin--orbit .pe-approve-panel__title,
-    body.skin--orbit .pe-actions-bar,
-    body.skin--orbit .pe-guardians-table table thead th,
-    body.skin--orbit .b3c-box:has(.pe-item-desc) .b3c-table-wide thead th,
-    body.skin--orbit .b3c-box:has(.pe-badge) .b3c-table-wide thead th,
-    body.skin--orbit .pe-field input,
-    body.skin--orbit .pe-field select,
-    body.skin--orbit .pe-field textarea,
-    body.skin--orbit .pe-inline-form input,
-    body.skin--orbit .pe-inline-form select {
-        background-image: none;
-        box-shadow: none;
-    }
+    border: 1px solid var(--orbit-card-border, var(--ui-box-border));
+    background: var(--ui-box);
 }

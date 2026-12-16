@@ -32,11 +32,8 @@
             @endif
         @endfor
     @endif
-    @if (!focusMode)
-        <a class="b3c-account__item" href="/ui/appearance">@template.layout.icon(name = "view_module")<span class="b3c-account__label">Appearance &amp; Display</span></a>
-    @endif
     @if (currentUser != null)
-        <a class="b3c-account__item" href="/account/security">@template.layout.icon(name = "verified")<span class="b3c-account__label">Account security</span></a>
+        <a class="b3c-account__item" href="/account/settings">@template.layout.icon(name = "settings")<span class="b3c-account__label">Account settings</span></a>
         <form class="b3c-sign-out" method="post" action="/sign-out">
             @template.layout.csrf()
             <button type="submit" class="b3c-account__item b3c-account__item--divider">@template.layout.icon(name = "logout")<span class="b3c-account__label">Sign out</span></button>

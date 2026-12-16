@@ -210,10 +210,15 @@ class ApiV1ControllerTest {
         HttpResponse<String> badToken = get(HOST_A, "/api/v1/students", "hyd_at_invalid_token_value");
         assertThat(badToken.statusCode()).isEqualTo(401);
         assertThat(badToken.headers().firstValue("WWW-Authenticate")).hasValueSatisfying(v -> assertThat(v).contains("Bearer"));
-        // Every /api/v1 response, including the filter-chain 401, is private and varies by Authorization.
+        // Every /api/v1 response, including the filter-chain 401, is private, varies by Authorization,
+        // and carries strict CSP and HSTS when behind a TLS proxy (P1-36).
         for (HttpResponse<String> r : List.of(missingToken, badToken)) {
             assertThat(r.headers().firstValue("Cache-Control")).hasValue("private, no-store");
             assertThat(r.headers().allValues("Vary")).anyMatch(v -> v.toLowerCase().contains("authorization"));
+            assertThat(r.headers().firstValue("Content-Security-Policy"))
+                    .hasValue("default-src 'none'; frame-ancestors 'none'");
+            assertThat(r.headers().firstValue("Strict-Transport-Security"))
+                    .hasValueSatisfying(v -> assertThat(v).contains("max-age=31536000").contains("includeSubDomains"));
         }
 
         // 2) Wrong scope: sections:read token succeeds on /api/v1/sections (North High section ONLY!)
@@ -234,6 +239,10 @@ class ApiV1ControllerTest {
         assertThat(studentsOk.statusCode()).isEqualTo(200);
         assertThat(studentsOk.headers().firstValue("Cache-Control")).hasValue("private, no-store");
         assertThat(studentsOk.headers().allValues("Vary")).anyMatch(v -> v.toLowerCase().contains("authorization"));
+        assertThat(studentsOk.headers().firstValue("Content-Security-Policy"))
+                .hasValue("default-src 'none'; frame-ancestors 'none'");
+        assertThat(studentsOk.headers().firstValue("Strict-Transport-Security"))
+                .hasValueSatisfying(v -> assertThat(v).contains("max-age=31536000").contains("includeSubDomains"));
         assertThat(studentsOk.body()).contains("\"page\":{\"limit\":50,\"nextAfterId\":null}");
         assertThat(get(HOST_A, "/api/v1/students?limit=1000", studentsAndEnrollmentsTokenNorthA).body())
                 .contains("\"limit\":200");
@@ -283,6 +292,7 @@ class ApiV1ControllerTest {
     private HttpResponse<String> get(String host, String path, String bearerToken) throws Exception {
         HttpRequest.Builder req = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path))
                 .header("X-Forwarded-Host", host)
+                .header("X-Forwarded-Proto", "https")
                 .header("Accept", "application/json");
         if (bearerToken != null) {
             req.header("Authorization", "Bearer " + bearerToken);

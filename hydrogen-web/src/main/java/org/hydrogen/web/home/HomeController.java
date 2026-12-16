@@ -12,6 +12,8 @@ import org.hydrogen.core.role.HydrogenRole;
 import org.hydrogen.core.tenant.TenantContext;
 import org.hydrogen.core.tenant.TenantDescriptor;
 import org.hydrogen.db.tenancy.TenantPoolManager;
+import org.hydrogen.domain.home.HomeLiveTileModels.LiveTileBoard;
+import org.hydrogen.domain.home.HomeLiveTileService;
 import org.hydrogen.domain.home.HomeReach;
 import org.hydrogen.domain.home.HomeReachService;
 import org.hydrogen.domain.home.StaffTodayService;
@@ -56,22 +58,31 @@ public class HomeController {
     private final StaffTodayService staffToday;
     private final TodoEngine todos;
     private final PortalAccessService portalAccess;
+    private final HomeLiveTileService liveTiles;
 
     public HomeController(TenantPoolManager pools, HomeReachService reaches, TeacherNowService teacherNow,
             StaffTodayService staffToday, TodoEngine todos) {
-        this(pools, reaches, teacherNow, staffToday, todos, null);
+        this(pools, reaches, teacherNow, staffToday, todos, null, null);
+    }
+
+    public HomeController(TenantPoolManager pools, HomeReachService reaches, TeacherNowService teacherNow,
+            StaffTodayService staffToday, TodoEngine todos,
+            ObjectProvider<PortalAccessService> portalAccessProvider) {
+        this(pools, reaches, teacherNow, staffToday, todos, portalAccessProvider, null);
     }
 
     @Autowired
     public HomeController(TenantPoolManager pools, HomeReachService reaches, TeacherNowService teacherNow,
             StaffTodayService staffToday, TodoEngine todos,
-            ObjectProvider<PortalAccessService> portalAccessProvider) {
+            ObjectProvider<PortalAccessService> portalAccessProvider,
+            ObjectProvider<HomeLiveTileService> liveTilesProvider) {
         this.pools = pools;
         this.reaches = reaches;
         this.teacherNow = teacherNow;
         this.staffToday = staffToday;
         this.todos = todos;
         this.portalAccess = portalAccessProvider != null ? portalAccessProvider.getIfAvailable() : null;
+        this.liveTiles = liveTilesProvider != null ? liveTilesProvider.getIfAvailable() : null;
     }
 
     @GetMapping("/home")
@@ -101,8 +112,12 @@ public class HomeController {
                 teacherNow.forReach(ds, reach),
                 staffToday.forReach(ds, reach),
                 result, showDismissed, noticeText(notice), todos.zone(), reach.hasPermission("students.menu"));
+        LiveTileBoard tileBoard = liveTiles != null ? liveTiles.loadBoard(ds, reach) : null;
         Map<String, Object> model = new LinkedHashMap<>();
         model.put("page", page);
+        if (tileBoard != null) {
+            model.put("liveTiles", tileBoard);
+        }
         return new ModelAndView("home/index", model);
     }
 
@@ -164,6 +179,11 @@ public class HomeController {
             case "dismissed" -> "That To-Do is hidden until you restore it.";
             case "snoozed" -> "That To-Do is hidden for 24 hours.";
             case "restored" -> "That To-Do is back on your list.";
+            case "tile_added" -> "Live tile added to Home.";
+            case "tile_removed" -> "Live tile removed from Home.";
+            case "tile_moved" -> "Live tile order updated.";
+            case "tile_resized" -> "Live tile size updated.";
+            case "report_pinned" -> "Report pinned to Home.";
             default -> "";
         };
     }

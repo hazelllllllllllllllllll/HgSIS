@@ -26,9 +26,8 @@
     heading = "School Health & Clinic",
     stepper = @`<span class="b3c-list-meta">Michigan MCL 380.1177 Vision &amp; Hearing + PA 316 KOHA Dental tracking</span>`,
     pivots = @`@template.health.pivots(current = "screenings", canViewClinicOps = canViewClinicOps, canManageScreenings = canManageScreenings)`,
+    extraCss = "/css/students.css,/css/health.css",
     main = @`
-        <link rel="stylesheet" href="/css/students.css">
-        <link rel="stylesheet" href="/css/health.css">
         <div class="hlth-page">
             @if (notice != null && !notice.isBlank())
                 <div class="hlth-banner hlth-banner--ok" role="status"><p class="hlth-banner__title">${notice}</p></div>

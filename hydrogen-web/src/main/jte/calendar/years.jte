@@ -26,8 +26,8 @@
             canManageAttendanceCodes = page.pivots().canManageAttendanceCodes()
         )
     `,
+    extraCss = "/css/calendar_admin.css",
     main = @`
-        <link rel="stylesheet" href="/css/calendar_admin.css">
         <div class="cal-page">
             @if (page.banner() != null)
                 <div class="cal-banner ${page.banner().modifier()}" role="${page.banner().role()}">

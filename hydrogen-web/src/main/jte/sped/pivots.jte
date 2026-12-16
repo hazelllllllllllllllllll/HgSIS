@@ -9,6 +9,9 @@
 @param boolean canViewEl = false
 @param boolean canViewPrograms = false
 @param boolean canViewStability = false
+@param boolean canViewMyReceipts = false
+@param boolean canViewReceiptAudit = false
+@param boolean canManageSettings = false
 <%-- Special Programs module pivots (Phase 1 + Phase 2 + Phase 3). Unpermitted pivots are omitted from the DOM. --%>
 @if (canViewCaseload)
     @template.layout.pivot(label = "Caseload & Plans", href = "/sped", current = "caseload".equals(current))
@@ -39,4 +42,13 @@
 @endif
 @if (canViewStability)
     @template.layout.pivot(label = "Stability Liaison", href = "/special-programs/stability", current = "stability".equals(current))
+@endif
+@if (canViewMyReceipts)
+    @template.layout.pivot(label = "My Accommodations", href = "/sped/accommodations/my-receipts", current = "my-receipts".equals(current))
+@endif
+@if (canViewReceiptAudit)
+    @template.layout.pivot(label = "Read Receipts", href = "/sped/accommodations/audit", current = "receipts-audit".equals(current))
+@endif
+@if (canManageSettings)
+    @template.layout.pivot(label = "Settings", href = "/sped/settings", current = "settings".equals(current))
 @endif

@@ -2,33 +2,55 @@ package org.hydrogen.web.ui.shell;
 
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpSession;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import javax.sql.DataSource;
 import org.hydrogen.core.tenant.TenantDescriptor;
 import org.hydrogen.db.tenancy.TenantPoolManager;
 import org.hydrogen.domain.auth.AuthUser;
 import org.hydrogen.web.audit.AccessLogInterceptor;
 import org.hydrogen.web.security.TemplateSecurity;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.web.context.request.RequestAttributes;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
 
 /**
  * Request-scoped accessor used by {@code layout/b3c_shell.jte} and skin partials to read the resolved {@link UiShell},
- * district override policy, permission-filtered {@link ShellNavigation.NavigationView}, and user favorites without
- * requiring any of the 180+ module controllers to pass shell-specific model attributes.
+ * district override policy, permission-filtered {@link ShellNavigation.NavigationView}, user favorites, and accessible
+ * school scope without requiring any of the 180+ module controllers to pass shell-specific model attributes.
  *
  * <p>When {@link UiShellFilter} is registered, the active shell and district policy are resolved on the first byte and
- * the signed-in user's permission-filtered navigation and favorites are computed lazily once per request (after Spring
- * Security has populated the authenticated user). In minimal test apps without {@link UiShellFilter}, every accessor
- * degrades gracefully to the default {@code orbit} shell (honouring the {@code hydrogen_ui_shell} cookie) and baseline
- * module list.
+ * the signed-in user's permission-filtered navigation, favorites, and accessible schools are computed lazily once per
+ * request (after Spring Security has populated the authenticated user). In minimal test apps without
+ * {@link UiShellFilter}, every accessor degrades gracefully to the default {@code orbit} shell (honouring the
+ * {@code hydrogen_ui_shell} cookie) and baseline module list.
  */
 public final class UiShellContext {
 
+    private static final Logger log = LoggerFactory.getLogger(UiShellContext.class);
+
     static final String STATE_ATTRIBUTE = UiShellContext.class.getName() + ".STATE";
+
+    /** Session attribute storing the user's sticky selected school ID (null means "All schools"). */
+    public static final String ACTIVE_SCHOOL_SESSION_ATTR = "HYDROGEN_ACTIVE_SCHOOL_ID";
+
+    /** Ephemeral query parameters stripped when normalizing a path for pinning as a favorite. */
+    private static final Set<String> EPHEMERAL_FAVORITE_PARAMS = Set.of("date", "notice", "error", "q");
+
+    private static final int MAX_LOCAL_PATH_LENGTH = 2000;
+
+    /** One school selectable in the Deck 1 Building/Track Scope Switcher. */
+    public record ScopeSchool(long id, String name) {}
 
     private UiShellContext() {}
 
@@ -44,9 +66,11 @@ public final class UiShellContext {
         private final TenantPoolManager pools;
         private final TenantDescriptor tenant;
         private final HttpServletRequest request;
+        private final UiShellCache cache;
 
         private ShellNavigation.NavigationView cachedNavigation;
         private List<UiShellRepository.UserFavorite> cachedFavorites;
+        private List<ScopeSchool> cachedAccessibleSchools;
 
         RequestState(
                 UiShell activeShell,
@@ -59,6 +83,22 @@ public final class UiShellContext {
                 TenantPoolManager pools,
                 TenantDescriptor tenant,
                 HttpServletRequest request) {
+            this(activeShell, districtDefaultShell, allowUserOverride, branding, allShells,
+                    shellNavigation, repository, pools, tenant, request, null);
+        }
+
+        RequestState(
+                UiShell activeShell,
+                UiShell districtDefaultShell,
+                boolean allowUserOverride,
+                UiShellRepository.DistrictBranding branding,
+                List<UiShell> allShells,
+                ShellNavigation shellNavigation,
+                UiShellRepository repository,
+                TenantPoolManager pools,
+                TenantDescriptor tenant,
+                HttpServletRequest request,
+                UiShellCache cache) {
             this.activeShell = activeShell;
             this.districtDefaultShell = districtDefaultShell;
             this.allowUserOverride = allowUserOverride;
@@ -69,6 +109,7 @@ public final class UiShellContext {
             this.pools = pools;
             this.tenant = tenant;
             this.request = request;
+            this.cache = cache;
         }
 
         UiShellRepository.DistrictBranding branding() {
@@ -113,6 +154,33 @@ public final class UiShellContext {
             return cachedFavorites;
         }
 
+        List<ScopeSchool> accessibleSchools() {
+            if (cachedAccessibleSchools == null) {
+                Long userId = resolveSignedInUserId(request);
+                DataSource ds = dataSource();
+                if (ds == null || userId == null || userId <= 0) {
+                    cachedAccessibleSchools = List.of();
+                } else {
+                    ShellNavigation.NavigationView nav = navigation();
+                    boolean liaisonOnly = nav.allModules().size() == 1
+                            && "stability".equals(nav.allModules().getFirst().id());
+                    if (liaisonOnly) {
+                        cachedAccessibleSchools = List.of();
+                    } else if (cache != null && tenant != null && tenant.slug() != null && !tenant.slug().isBlank()) {
+                        cachedAccessibleSchools = cache.getOrLoadAccessibleSchools(
+                                tenant.slug(), userId, () -> loadAccessibleSchools(ds, userId));
+                    } else {
+                        cachedAccessibleSchools = loadAccessibleSchools(ds, userId);
+                    }
+                }
+            }
+            return cachedAccessibleSchools;
+        }
+
+        HttpServletRequest request() {
+            return request;
+        }
+
         private DataSource dataSource() {
             return (pools != null && tenant != null) ? pools.primaryFor(tenant) : null;
         }
@@ -150,6 +218,23 @@ public final class UiShellContext {
         return "school-color--" + org.hydrogen.domain.district.DistrictSettingsModels.normalizeAccentColor(key);
     }
 
+    /**
+     * Returns the resolved {@code school-color--<key>} body class from {@code request}'s already-bound
+     * {@link RequestState} (or thread-bound request state) without querying the database, or {@code null} when
+     * {@link UiShellFilter} did not run.
+     */
+    public static String accentBodyClassIfPresent(HttpServletRequest request) {
+        RequestState state = (request != null && request.getAttribute(STATE_ATTRIBUTE) instanceof RequestState s)
+                ? s
+                : currentState();
+        if (state == null) {
+            return null;
+        }
+        return "school-color--"
+                + org.hydrogen.domain.district.DistrictSettingsModels.normalizeAccentColor(
+                        state.branding().accentColor());
+    }
+
     /** Prefers the live editable {@code dbo.districts.name}/{@code short_name} over the cached tenant descriptor. */
     public static String resolveDistrictName(String fallback) {
         RequestState state = currentState();
@@ -181,9 +266,137 @@ public final class UiShellContext {
         return state != null ? state.navigation() : ShellNavigation.baseline();
     }
 
+    /** Permission-gated contextual reports for {@code activeModule} (falling back to top-level permitted reports). */
+    public static List<ShellNavigation.NavLink> contextualReports(String activeModule) {
+        return navigation().contextualReports(activeModule);
+    }
+
+    /** Whether the current user may launch the AI report builder ({@code /ai?newReport=1}). */
+    public static boolean canCreateAiReport() {
+        return navigation().canCreateAiReport();
+    }
+
+    /** Builds the same-origin {@code /ai?newReport=1} link carrying the active module context when applicable. */
+    public static String newReportHref(String activeModule) {
+        if (activeModule == null || activeModule.isBlank() || "Home".equalsIgnoreCase(activeModule.trim())) {
+            return "/ai?newReport=1";
+        }
+        return "/ai?newReport=1&area=" + URLEncoder.encode(activeModule.trim(), StandardCharsets.UTF_8);
+    }
+
+    /** Contextual header text for the Deck 2 Reports dropdown (e.g. {@code REPORTS · ATTENDANCE} or {@code REPORTS}). */
+    public static String reportsContextHeading(String activeModule) {
+        if (activeModule == null || activeModule.isBlank() || "Home".equalsIgnoreCase(activeModule.trim())) {
+            return "REPORTS";
+        }
+        return "REPORTS · " + activeModule.trim().toUpperCase(Locale.ROOT);
+    }
+
     public static List<UiShellRepository.UserFavorite> favorites() {
         RequestState state = currentState();
         return state != null ? state.favorites() : List.of();
+    }
+
+    /** Returns the active schools the signed-in user may switch between (empty when unauthenticated or in slice tests). */
+    public static List<ScopeSchool> accessibleSchools() {
+        RequestState state = currentState();
+        return state != null ? state.accessibleSchools() : List.of();
+    }
+
+    /**
+     * Resolves the active school scope ID from the current request's {@code schoolId} parameter or the
+     * {@link #ACTIVE_SCHOOL_SESSION_ATTR} session attribute, verified against {@link #accessibleSchools()}.
+     * Returns {@code null} for "All schools".
+     */
+    public static Long activeSchoolId() {
+        List<ScopeSchool> schools = accessibleSchools();
+        if (schools.size() <= 1) {
+            return null;
+        }
+        HttpServletRequest req = currentRequest();
+        if (req == null) {
+            return null;
+        }
+        String param = req.getParameter("schoolId");
+        if (param != null && !param.isBlank()) {
+            Long parsed = parsePositiveLong(param);
+            if (parsed != null && containsSchool(schools, parsed)) {
+                return parsed;
+            }
+        }
+        HttpSession session = req.getSession(false);
+        if (session != null && session.getAttribute(ACTIVE_SCHOOL_SESSION_ATTR) instanceof Number n) {
+            long id = n.longValue();
+            if (id > 0 && containsSchool(schools, id)) {
+                return id;
+            }
+        }
+        return null;
+    }
+
+    /** Label shown on the Deck 1 scope switcher button (selected school name, or {@code "All schools"}). */
+    public static String activeSchoolLabel() {
+        Long selectedId = activeSchoolId();
+        if (selectedId != null) {
+            for (ScopeSchool sc : accessibleSchools()) {
+                if (sc.id() == selectedId.longValue()) {
+                    return sc.name();
+                }
+            }
+        }
+        return "All schools";
+    }
+
+    static List<ScopeSchool> loadAccessibleSchools(DataSource ds, long userId) {
+        if (ds == null || userId <= 0) {
+            return List.of();
+        }
+        String sql = """
+                SELECT s.id, s.name
+                FROM dbo.schools s
+                WHERE s.active = 1
+                  AND (
+                      EXISTS (
+                          SELECT 1
+                          FROM dbo.user_role_assignments ura
+                          JOIN dbo.users u ON u.id = ura.user_id
+                          WHERE ura.user_id = ?
+                            AND ura.active = 1
+                            AND (ura.ended_at IS NULL OR ura.ended_at > SYSUTCDATETIME())
+                            AND u.status = N'active'
+                            AND ura.school_id IS NULL
+                      )
+                      OR s.id IN (
+                          SELECT ura.school_id
+                          FROM dbo.user_role_assignments ura
+                          JOIN dbo.users u ON u.id = ura.user_id
+                          WHERE ura.user_id = ?
+                            AND ura.active = 1
+                            AND (ura.ended_at IS NULL OR ura.ended_at > SYSUTCDATETIME())
+                            AND u.status = N'active'
+                            AND ura.school_id IS NOT NULL
+                      )
+                  )
+                ORDER BY s.name ASC, s.id ASC
+                """;
+        try (var conn = ds.getConnection();
+                PreparedStatement stmt = conn.prepareStatement(sql)) {
+            stmt.setLong(1, userId);
+            stmt.setLong(2, userId);
+            List<ScopeSchool> out = new ArrayList<>();
+            try (ResultSet rs = stmt.executeQuery()) {
+                while (rs.next()) {
+                    String name = rs.getString("name");
+                    if (name != null && !name.isBlank()) {
+                        out.add(new ScopeSchool(rs.getLong("id"), name.trim()));
+                    }
+                }
+            }
+            return List.copyOf(out);
+        } catch (SQLException e) {
+            log.debug("Unable to load accessible schools for user {}: {}", userId, e.getMessage());
+            return List.of();
+        }
     }
 
     public static boolean isFavorite(String currentPath) {
@@ -199,12 +412,61 @@ public final class UiShellContext {
         return false;
     }
 
-    public static String normalizePathForFavorite(String path) {
+    /**
+     * Validates a local path (preserving query parameters) for safe post-action redirects such as school scope changes.
+     */
+    public static String safeLocalPath(String path) {
         if (path == null || path.isBlank()) {
             return "/home";
         }
         String trimmed = path.trim();
-        return trimmed.startsWith("/") && !trimmed.startsWith("//") ? trimmed : "/home";
+        if (trimmed.length() > MAX_LOCAL_PATH_LENGTH || !trimmed.startsWith("/") || trimmed.startsWith("//")) {
+            return "/home";
+        }
+        for (int i = 0; i < trimmed.length(); i++) {
+            char c = trimmed.charAt(i);
+            if (c == '\\' || c < 0x20 || c == 0x7f) {
+                return "/home";
+            }
+        }
+        return trimmed;
+    }
+
+    /**
+     * Normalizes a local path for pinning as a favorite by validating same-origin safety, stripping any URL fragment,
+     * and removing ephemeral query parameters ({@code date}, {@code notice}, {@code error}, {@code q}) so pinning a
+     * dated screen does not freeze an old date or flash message.
+     */
+    public static String normalizePathForFavorite(String path) {
+        String safe = safeLocalPath(path);
+        int hashIdx = safe.indexOf('#');
+        if (hashIdx >= 0) {
+            safe = safe.substring(0, hashIdx);
+        }
+        int qIdx = safe.indexOf('?');
+        if (qIdx < 0) {
+            return safe.isEmpty() ? "/home" : safe;
+        }
+        String basePath = safe.substring(0, qIdx);
+        if (basePath.isEmpty() || !basePath.startsWith("/") || basePath.startsWith("//")) {
+            return "/home";
+        }
+        String rawQuery = safe.substring(qIdx + 1);
+        if (rawQuery.isEmpty()) {
+            return basePath;
+        }
+        List<String> kept = new ArrayList<>();
+        for (String pair : rawQuery.split("&")) {
+            if (pair.isEmpty()) {
+                continue;
+            }
+            int eq = pair.indexOf('=');
+            String key = (eq >= 0 ? pair.substring(0, eq) : pair).trim().toLowerCase(Locale.ROOT);
+            if (!key.isEmpty() && !EPHEMERAL_FAVORITE_PARAMS.contains(key)) {
+                kept.add(pair);
+            }
+        }
+        return kept.isEmpty() ? basePath : basePath + "?" + String.join("&", kept);
     }
 
     /**
@@ -244,48 +506,263 @@ public final class UiShellContext {
         }
         return switch (activeModule) {
             case "Home" -> "/home";
+            case "My Classes", "Classes" -> "/classes";
             case "Students" -> "/students";
+            case "Print Center", "Bulk Print Center" -> "/printing";
+            case "First Day Sheets" -> "/printing?tab=first-day";
+            case "Photo ID Badges" -> "/printing/badges";
+            case "Mailing Labels" -> "/printing/labels";
+            case "Mail-Merge Letters" -> "/printing/letters";
             case "Pre-Enrollment" -> "/pre-enrollment";
+            case "Registrar", "Registrar Lifecycle", "Registrar Operations", "Year-End Rollover" -> "/registrar/rollover";
+            case "Records Transfers" -> "/registrar/records-requests";
+            case "Address Requests", "Residency Requests", "Residency Change Queue" -> "/registrar/residency-requests";
+            case "Merge Duplicates", "Student Merge" -> "/registrar/merge";
+            case "Bulk Student Photos", "PSPA Bulk Photos" -> "/registrar/photos";
             case "Attendance" -> "/attendance/clerk";
+            case "Count Day", "Count Day Audit" -> "/attendance/count-day";
+            case "Certify Count Day" -> "/attendance/count-day/my-attestations";
+            case "State Reporting", "CEPI State Reporting" -> "/state-reporting/cepi";
             case "Gradebook" -> "/gradebook";
-            case "Standards" -> "/district/standards";
+            case "Standards", "Standards Catalog" -> "/district/standards";
             case "Report Cards" -> "/report-cards";
+            case "Assessments", "Longitudinal Assessments" -> "/assessments";
+            case "Academics", "Honor Roll & Rank" -> "/academics/honor-roll";
+            case "Graduation Audit" -> "/academics/graduation-audit";
+            case "CTE & Virtual" -> "/academics/cte-virtual";
+            case "Course Requests" -> "/academics/course-requests";
             case "Scheduling" -> "/scheduling";
             case "Transportation" -> "/transportation";
             case "Discipline" -> "/discipline";
             case "Special Ed" -> "/sped";
+            case "English Learners & WIDA" -> "/special-programs/el";
+            case "Gifted ALP & Title I" -> "/special-programs/programs";
             case "Stability Liaison" -> "/special-programs/stability";
             case "Health" -> "/health";
             case "Counseling" -> "/counseling";
             case "Substitutes" -> "/substitutes";
             case "Outreach" -> "/outreach";
             case "Cafeteria" -> "/cafeteria";
+            case "Kiosks", "Point Of Sale System" -> "/cafeteria/pos";
+            case "Visitor Check-In", "Visitors" -> "/visitors";
+            case "Device Barcode Scan Kiosk" -> "/assets/scan";
+            case "Daily Dismissal Board" -> "/dismissal";
+            case "Substitute Day-Pass Sign-In" -> "/sub/pass";
             case "Fees" -> "/fees";
             case "Assets" -> "/assets";
-            case "Visitors" -> "/visitors";
             case "Data" -> "/data";
             case "Integrations" -> "/integrations";
             case "Calendar" -> "/district/calendar";
             case "Staff" -> "/district/staff";
-            case "Roles" -> "/district/roles";
+            case "Roles", "Roles & Permissions", "Roles & Security" -> "/district/roles";
             case "District Settings" -> "/district/settings";
-            case "Appearance" -> "/ui/appearance";
+            case "Backups & DR Ops", "Backups & DR", "District Backups" -> "/district/operations/backups";
+            case "District Onboarding" -> "/district/onboarding";
+            case "Legacy Data Import" -> "/district/onboarding/import";
+            case "Consortium Console" -> "/consortium";
+            case "Appearance", "Appearance & Display" -> "/ui/appearance";
+            case "Account Settings" -> "/account/settings";
             default -> null;
         };
     }
 
+    /** Maps a request path prefix to its functional navigation area id when known (e.g. {@code /registrar} -> {@code enrollment}). */
+    public static String areaForPath(String currentPath) {
+        if (currentPath == null || currentPath.isBlank()) {
+            return null;
+        }
+        String path = currentPath.trim();
+        int qIdx = path.indexOf('?');
+        if (qIdx >= 0) {
+            path = path.substring(0, qIdx);
+        }
+        int hashIdx = path.indexOf('#');
+        if (hashIdx >= 0) {
+            path = path.substring(0, hashIdx);
+        }
+        // 1. Kiosks (check specific kiosk sub-paths before their parent areas)
+        if (matchesPrefix(path, "/cafeteria/pos")
+                || matchesPrefix(path, "/visitors")
+                || matchesPrefix(path, "/assets/scan")
+                || matchesPrefix(path, "/dismissal")
+                || matchesPrefix(path, "/sub/pass")) {
+            return "kiosks";
+        }
+        // 2. State & Data (check /attendance/count-day before /attendance)
+        if (matchesPrefix(path, "/attendance/count-day")
+                || matchesPrefix(path, "/state-reporting")
+                || matchesPrefix(path, "/data")
+                || matchesPrefix(path, "/reports")
+                || matchesPrefix(path, "/integrations")
+                || matchesPrefix(path, "/ai")) {
+            return "state_data";
+        }
+        // 3. Daily
+        if (matchesPrefix(path, "/home")
+                || matchesPrefix(path, "/classes")
+                || matchesPrefix(path, "/attendance")
+                || matchesPrefix(path, "/substitutes")
+                || matchesPrefix(path, "/account")) {
+            return "daily";
+        }
+        // 4. Academics (check /district/standards before /district)
+        if (matchesPrefix(path, "/gradebook")
+                || matchesPrefix(path, "/report-cards")
+                || matchesPrefix(path, "/transcripts")
+                || matchesPrefix(path, "/assessments")
+                || matchesPrefix(path, "/academics")
+                || matchesPrefix(path, "/district/standards")) {
+            return "academics";
+        }
+        // 5. Enrollment
+        if (matchesPrefix(path, "/students")
+                || matchesPrefix(path, "/pre-enrollment")
+                || matchesPrefix(path, "/registrar")
+                || matchesPrefix(path, "/printing")) {
+            return "enrollment";
+        }
+        // 6. Operations
+        if (matchesPrefix(path, "/scheduling")
+                || matchesPrefix(path, "/transportation")
+                || matchesPrefix(path, "/assets")
+                || matchesPrefix(path, "/fees")) {
+            return "operations";
+        }
+        // 7. Support (check /special-programs/stability before /special-programs)
+        if (matchesPrefix(path, "/special-programs/stability")
+                || matchesPrefix(path, "/discipline")
+                || matchesPrefix(path, "/health")
+                || matchesPrefix(path, "/counseling")
+                || matchesPrefix(path, "/outreach")) {
+            return "support";
+        }
+        // 8. Special Ed
+        if (matchesPrefix(path, "/sped")
+                || matchesPrefix(path, "/special-programs")) {
+            return "sped";
+        }
+        // 9. Cafeteria
+        if (matchesPrefix(path, "/cafeteria")) {
+            return "cafeteria";
+        }
+        // 10. District
+        if (matchesPrefix(path, "/district/operations/backups")
+                || matchesPrefix(path, "/district")
+                || matchesPrefix(path, "/portals")
+                || matchesPrefix(path, "/ui/appearance")
+                || matchesPrefix(path, "/consortium")) {
+            return "district";
+        }
+        return null;
+    }
+
+    private static boolean matchesPrefix(String path, String prefix) {
+        return path.equals(prefix) || path.startsWith(prefix + "/");
+    }
+
+    /** Maps an {@code /academics/**} or {@code /assessments/**} route path to its module display title. */
+    public static String academicsTitleForPath(String currentPath) {
+        if (currentPath == null || currentPath.isBlank()) {
+            return "Academics";
+        }
+        String path = currentPath.trim();
+        if (path.equals("/assessments") || path.startsWith("/assessments/")) {
+            return "Assessments";
+        }
+        if (path.startsWith("/academics/honor-roll")) {
+            return "Honor Roll & Rank";
+        }
+        if (path.startsWith("/academics/graduation-audit")) {
+            return "Graduation Audit";
+        }
+        if (path.startsWith("/academics/cte-virtual")) {
+            return "CTE & Virtual";
+        }
+        if (path.startsWith("/academics/course-requests")) {
+            return "Course Requests";
+        }
+        return "Academics";
+    }
+
+    /** Maps a {@code /registrar/**} route path to its module display title. */
+    public static String registrarTitleForPath(String currentPath) {
+        if (currentPath == null || currentPath.isBlank()) {
+            return "Registrar";
+        }
+        String path = currentPath.trim();
+        if (path.startsWith("/registrar/rollover")) {
+            return "Year-End Rollover";
+        }
+        if (path.startsWith("/registrar/records-requests")) {
+            return "Records Transfers";
+        }
+        if (path.startsWith("/registrar/residency-requests")) {
+            return "Address Requests";
+        }
+        if (path.startsWith("/registrar/merge")) {
+            return "Merge Duplicates";
+        }
+        if (path.startsWith("/registrar/photos")) {
+            return "Bulk Student Photos";
+        }
+        return "Registrar";
+    }
+
+    /**
+     * Resolves the best specific label for Deck 2 favorites and breadcrumbs. When {@code heading} simply repeats
+     * {@code activeModule} (e.g. {@code "District Settings"} or {@code "Report Cards"}), falls back to {@code pageTitle}
+     * so sub-pages do not collapse into duplicate favorite labels.
+     */
+    public static String effectiveTabLabel(String activeModule, String heading, String pageTitle) {
+        String mod = activeModule == null ? "" : activeModule.trim();
+        String h = heading == null ? "" : heading.trim();
+        String p = pageTitle == null ? "" : pageTitle.trim();
+        if (!h.isEmpty() && (mod.isEmpty() || !h.equalsIgnoreCase(mod))) {
+            return h;
+        }
+        if (!p.isEmpty() && (mod.isEmpty() || !p.equalsIgnoreCase(mod))) {
+            return p;
+        }
+        if (!h.isEmpty()) {
+            return h;
+        }
+        if (!p.isEmpty()) {
+            return p;
+        }
+        return !mod.isEmpty() ? mod : "Home";
+    }
+
     public static String breadcrumbHeading(String activeModule, String heading, String pageTitle) {
         String mod = activeModule == null || activeModule.isBlank() ? "ADMINISTRATIVE PORTAL" : activeModule.trim();
-        String leaf = heading != null && !heading.isBlank()
-                ? heading.trim()
-                : (pageTitle != null && !pageTitle.isBlank() ? pageTitle.trim() : "");
         if ("Home".equalsIgnoreCase(mod)) {
             return "ADMINISTRATIVE PORTAL";
         }
+        String leaf = stripModulePrefix(effectiveTabLabel(activeModule, heading, pageTitle), mod);
         if (leaf.isEmpty() || leaf.equalsIgnoreCase(mod)) {
             return mod.toUpperCase(Locale.ROOT);
         }
         return (mod + " : " + leaf).toUpperCase(Locale.ROOT);
+    }
+
+    private static String stripModulePrefix(String leaf, String mod) {
+        if (leaf == null || leaf.isBlank() || mod == null || mod.isBlank()) {
+            return leaf == null ? "" : leaf.trim();
+        }
+        String trimmedLeaf = leaf.trim();
+        String trimmedMod = mod.trim();
+        if (trimmedLeaf.length() <= trimmedMod.length()
+                || !trimmedLeaf.regionMatches(true, 0, trimmedMod, 0, trimmedMod.length())) {
+            return trimmedLeaf;
+        }
+        String rest = trimmedLeaf.substring(trimmedMod.length()).trim();
+        if (rest.isEmpty()) {
+            return "";
+        }
+        char first = rest.charAt(0);
+        if (first == '·' || first == ':' || first == '-' || first == '–' || first == '—' || first == '/' || first == '|') {
+            return rest.substring(1).trim();
+        }
+        return trimmedLeaf;
     }
 
     static String readShellCookie(HttpServletRequest request) {
@@ -311,6 +788,27 @@ public final class UiShellContext {
             return id.longValue();
         }
         return null;
+    }
+
+    private static boolean containsSchool(List<ScopeSchool> schools, long schoolId) {
+        for (ScopeSchool sc : schools) {
+            if (sc.id() == schoolId) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static Long parsePositiveLong(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        try {
+            long val = Long.parseLong(raw.trim());
+            return val > 0 ? val : null;
+        } catch (NumberFormatException ignored) {
+            return null;
+        }
     }
 
     private static RequestState currentState() {

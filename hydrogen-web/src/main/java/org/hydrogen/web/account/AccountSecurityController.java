@@ -26,6 +26,8 @@ import org.hydrogen.domain.portals.PortalAccessService;
 import org.hydrogen.web.audit.AccessLogInterceptor;
 import org.hydrogen.web.audit.NonStudentEndpoint;
 import org.hydrogen.web.dataworkspace.ConditionalOnDataWorkspaceRole;
+import org.hydrogen.web.portals.PortalChromeLoader;
+import org.hydrogen.web.portals.PortalChromeModel;
 import org.hydrogen.web.security.ClientAddress;
 import org.hydrogen.web.security.SignInRateLimiter;
 import org.hydrogen.web.security.TemplateSecurity;
@@ -71,6 +73,18 @@ public class AccountSecurityController {
     private final TrustedProxyMatcher trustedProxies;
     private final WebAuthnOriginResolver originResolver;
     private final PortalAccessService portalAccess;
+    private final PortalChromeLoader portalChromeLoader;
+
+    public AccountSecurityController(
+            TenantPoolManager pools,
+            PasskeyService passkeys,
+            TotpService totp,
+            SignInRateLimiter limiter,
+            TrustedProxyMatcher trustedProxies,
+            WebAuthnOriginResolver originResolver,
+            ObjectProvider<PortalAccessService> portalAccess) {
+        this(pools, passkeys, totp, limiter, trustedProxies, originResolver, portalAccess, null);
+    }
 
     @Autowired
     public AccountSecurityController(
@@ -80,7 +94,8 @@ public class AccountSecurityController {
             SignInRateLimiter limiter,
             TrustedProxyMatcher trustedProxies,
             WebAuthnOriginResolver originResolver,
-            ObjectProvider<PortalAccessService> portalAccess) {
+            ObjectProvider<PortalAccessService> portalAccess,
+            ObjectProvider<PortalChromeLoader> portalChromeLoader) {
         this.pools = Objects.requireNonNull(pools, "pools");
         this.passkeys = Objects.requireNonNull(passkeys, "passkeys");
         this.totp = Objects.requireNonNull(totp, "totp");
@@ -88,6 +103,7 @@ public class AccountSecurityController {
         this.trustedProxies = Objects.requireNonNull(trustedProxies, "trustedProxies");
         this.originResolver = Objects.requireNonNull(originResolver, "originResolver");
         this.portalAccess = portalAccess == null ? null : portalAccess.getIfAvailable();
+        this.portalChromeLoader = portalChromeLoader == null ? null : portalChromeLoader.getIfAvailable();
     }
 
     public record RegistrationResponsePayload(
@@ -101,6 +117,14 @@ public class AccountSecurityController {
             String rawId,
             String type,
             RegistrationResponsePayload response) {}
+
+    @GetMapping("/account/settings")
+    @NonStudentEndpoint("User account settings")
+    public String settings(HttpServletRequest request, HttpServletResponse response) {
+        noStore(response);
+        requireUserId(request);
+        return "redirect:/account/security";
+    }
 
     @GetMapping("/account/security")
     public String index(
@@ -128,7 +152,8 @@ public class AccountSecurityController {
         boolean hwRequired = passkeys.isHardwareKeyRequiredForUser(ds, userId);
         boolean allowed = passkeys.isPasskeyEnrollmentAllowedForUser(ds, userId);
 
-        String scopeLabel = resolveScopeLabel(ds, userId);
+        PortalScope portalScope = resolvePortalScope(ds, userId);
+        String scopeLabel = portalScope.label();
         String email = current != null ? current.email() : "";
         String methodLabel = authMethodLabel(current == null ? null : current.method());
         String rpId = originResolver.displayRpId(request, tenant);
@@ -161,7 +186,10 @@ public class AccountSecurityController {
                 notice.tone(),
                 TemplateSecurity.csrf(),
                 items,
-                events);
+                events,
+                portalScope.portalOnly(),
+                portalScope.studentViewer(),
+                portalScope.portalChrome());
         model.addAttribute("page", page);
         return "account/security";
     }
@@ -300,16 +328,32 @@ public class AccountSecurityController {
         }
     }
 
-    private String resolveScopeLabel(DataSource ds, long userId) {
+    private record PortalScope(
+            String label, boolean portalOnly, boolean studentViewer, PortalChromeModel portalChrome) {}
+
+    private PortalScope resolvePortalScope(DataSource ds, long userId) {
         if (portalAccess != null && passkeys.activeRoleKeys(ds, userId).isEmpty()) {
             PortalAccessService.PortalHomeView home = portalAccess.resolvePortalHome(ds, userId);
             if (home.hasAccess()) {
-                return home.primaryRole() == PortalAccessService.ViewerRole.STUDENT
-                        ? "Student Portal"
-                        : "Family Portal";
+                boolean studentViewer = home.primaryRole() == PortalAccessService.ViewerRole.STUDENT;
+                String label = studentViewer ? "Student Portal" : "Family Portal";
+                PortalChromeModel chrome = portalChromeLoader != null
+                        ? portalChromeLoader.fromHome(home, null, PortalChromeModel.TAB_HOME, true, true, true, true, 0)
+                        : new PortalChromeModel(
+                                label,
+                                studentViewer,
+                                home.linkedStudents(),
+                                null,
+                                PortalChromeModel.TAB_HOME,
+                                true,
+                                true,
+                                true,
+                                true,
+                                0);
+                return new PortalScope(label, true, studentViewer, chrome);
             }
         }
-        return "District account";
+        return new PortalScope("District account", false, false, null);
     }
 
     private static Map<String, Object> toRegistrationOptionsMap(PasskeyService.RegistrationOptions opts) {

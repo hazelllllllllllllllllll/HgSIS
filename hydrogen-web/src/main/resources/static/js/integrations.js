@@ -4,21 +4,31 @@
 (function () {
   'use strict';
 
-  var form = document.querySelector('[data-int-filter]');
-  if (!form) {
+  if (window.__hydrogenBound_integrations) {
+    if (typeof window.__hydrogenInit_integrations === 'function') {
+      window.__hydrogenInit_integrations();
+    }
     return;
   }
+  window.__hydrogenBound_integrations = true;
 
-  var qInput = form.querySelector('[data-int-filter-q]');
-  var catSelect = form.querySelector('[data-int-filter-cat]');
-  var statusSelect = form.querySelector('[data-int-filter-status]');
-  var cards = Array.prototype.slice.call(document.querySelectorAll('[data-int-card]'));
-  var emptyNote = document.querySelector('[data-int-filter-empty]');
-  var sections = Array.prototype.slice.call(document.querySelectorAll('[data-int-section]'));
+  function initIntegrationsFilter() {
+    var form = document.querySelector('[data-int-filter]');
+    if (!form || form.getAttribute('data-int-filter-bound') === '1') {
+      return;
+    }
 
-  if (cards.length === 0) {
-    return;
-  }
+    var qInput = form.querySelector('[data-int-filter-q]');
+    var catSelect = form.querySelector('[data-int-filter-cat]');
+    var statusSelect = form.querySelector('[data-int-filter-status]');
+    var cards = Array.prototype.slice.call(document.querySelectorAll('[data-int-card]'));
+    var emptyNote = document.querySelector('[data-int-filter-empty]');
+    var sections = Array.prototype.slice.call(document.querySelectorAll('[data-int-section]'));
+
+    if (cards.length === 0) {
+      return;
+    }
+    form.setAttribute('data-int-filter-bound', '1');
 
   function applyFilter() {
     var query = qInput ? qInput.value.trim().toLowerCase() : '';
@@ -60,5 +70,15 @@
   }
   if (statusSelect) {
     statusSelect.addEventListener('change', applyFilter);
+  }
+  }
+
+  window.__hydrogenInit_integrations = initIntegrationsFilter;
+  document.addEventListener('hydrogen:load', initIntegrationsFilter);
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', initIntegrationsFilter);
+  } else {
+    initIntegrationsFilter();
   }
 })();

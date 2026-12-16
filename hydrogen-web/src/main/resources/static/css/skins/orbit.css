@@ -1,51 +1,44 @@
-/* Administrative Suite (orbit) default UI shell.
-   100% token-driven from ui/tokens.css and color-mix(); zero hardcoded hex literals, zero reserved confidential hues,
-   zero external URLs, zero inline style reliance. */
+/* Administrative Suite (orbit) — Orbit Chromatic UI Shell.
+   Flat, architectural, exacting color-block system built 100% on ui/tokens.css variables and color-mix().
+   Zero hardcoded hex literals, zero reserved confidential tokens, zero external URLs, zero inline style reliance. */
 
 :root:has(> body.skin--orbit) {
-  --orbit-deck1-h: 44px;
+  --orbit-deck1-h: 40px;
   --orbit-deck2-h: 34px;
-  --frame-bar-height: 78px;
-  --orbit-radius-card: 8px;
-  --orbit-radius-control: 5px;
-  --orbit-radius-pill: 999px;
-  --orbit-canvas-bg: color-mix(in srgb, var(--ui-blue-grey) 7%, var(--ui-page-alt));
-  --orbit-metal-top: color-mix(in srgb, var(--ui-box) 92%, var(--ui-blue-grey));
-  --orbit-metal-mid: color-mix(in srgb, var(--ui-page-alt) 84%, var(--ui-blue-grey));
-  --orbit-metal-bottom: color-mix(in srgb, var(--ui-page-alt) 72%, var(--ui-blue-grey));
-  --orbit-metal-border: color-mix(in srgb, var(--ui-blue-grey) 32%, var(--ui-box-border));
-  --orbit-metal-sheen: color-mix(in srgb, var(--ui-on-color) 82%, transparent);
-  --orbit-card-border: color-mix(in srgb, var(--ui-blue-grey) 22%, var(--ui-box-border));
-  --orbit-card-shadow: 0 1px 3px color-mix(in srgb, var(--ui-black) 8%, transparent),
-    0 1px 1px color-mix(in srgb, var(--ui-black) 4%, transparent);
-  --orbit-btn-sheen-top: color-mix(in srgb, var(--ui-on-color) 60%, transparent);
-  --orbit-btn-sheen-bottom: color-mix(in srgb, var(--ui-blue-grey) 14%, transparent);
+  --frame-bar-height: 74px;
+  --orbit-ctrl-h: 32px;
+  --orbit-radius-card: 0px;
+  --orbit-radius-control: 0px;
+  --orbit-radius-pill: 0px;
+  --orbit-canvas-bg: color-mix(in srgb, var(--ui-blue-grey) 10%, var(--ui-page-alt));
+  --orbit-card-border: color-mix(in srgb, var(--ui-blue-grey) 28%, var(--ui-box-border));
+  --orbit-card-head-bg: color-mix(in srgb, var(--ui-blue-grey) 13%, var(--ui-box));
+  --orbit-thead-bg: color-mix(in srgb, var(--ui-blue-grey) 6%, var(--ui-box));
+  --orbit-zebra-bg: color-mix(in srgb, var(--ui-page-alt) 65%, var(--ui-box));
+  --orbit-card-shadow: none;
 }
 
 body.skin--orbit.dark-mode {
-  --orbit-canvas-bg: var(--ui-page);
-  --orbit-metal-top: color-mix(in srgb, var(--ui-box) 82%, var(--ui-blue-grey));
-  --orbit-metal-mid: color-mix(in srgb, var(--ui-box) 90%, var(--ui-blue-grey-dark));
-  --orbit-metal-bottom: color-mix(in srgb, var(--ui-page) 68%, var(--ui-box));
-  --orbit-metal-border: color-mix(in srgb, var(--ui-blue-grey) 38%, var(--ui-box-border));
-  --orbit-metal-sheen: color-mix(in srgb, var(--ui-on-color) 14%, transparent);
-  --orbit-card-border: color-mix(in srgb, var(--ui-blue-grey) 26%, var(--ui-box-border));
-  --orbit-card-shadow: 0 2px 6px color-mix(in srgb, var(--ui-black) 35%, transparent);
-  --orbit-btn-sheen-top: color-mix(in srgb, var(--ui-on-color) 10%, transparent);
-  --orbit-btn-sheen-bottom: color-mix(in srgb, var(--ui-black) 22%, transparent);
+  --orbit-canvas-bg: color-mix(in srgb, var(--ui-page) 92%, var(--ui-black));
+  --orbit-card-border: color-mix(in srgb, var(--ui-blue-grey) 32%, var(--ui-box-border));
+  --orbit-card-head-bg: color-mix(in srgb, var(--ui-blue-grey) 18%, var(--ui-box));
+  --orbit-thead-bg: color-mix(in srgb, var(--ui-blue-grey) 9%, var(--ui-box));
+  --orbit-zebra-bg: color-mix(in srgb, var(--ui-page) 55%, var(--ui-box));
+  --orbit-card-shadow: none;
 }
 
 :root:has(> body.skin--orbit.orbit-compressed) {
-  --orbit-deck1-h: 38px;
+  --orbit-deck1-h: 36px;
   --orbit-deck2-h: 30px;
-  --frame-bar-height: 68px;
+  --frame-bar-height: 66px;
+  --orbit-ctrl-h: 28px;
 }
 
 :root:has(> body.skin--orbit.frame--focus) {
   --frame-bar-height: 40px;
 }
 
-/* ---- Single <header> landmark housing all 3 decks and anchored popovers ------------------------------------ */
+/* ---- Single <header> landmark housing the 2 flat decks and anchored popovers ------------------------------- */
 
 body.skin--orbit .frame-bar.b3c-header.orbit-header {
   position: sticky;
@@ -60,10 +53,11 @@ body.skin--orbit .frame-bar.b3c-header.orbit-header {
   padding: 0;
   background: var(--accent);
   color: var(--ui-on-color);
-  box-shadow: 0 2px 6px color-mix(in srgb, var(--ui-black) 18%, transparent);
+  border-bottom: 1px solid color-mix(in srgb, var(--ui-black) 18%, var(--accent-dark));
+  box-shadow: none;
 }
 
-/* ---- Deck 1: Primary utility bar (44px; 38px compressed) --------------------------------------------------- */
+/* ---- Deck 1: Flat primary utility bar (40px; 36px compressed) ---------------------------------------------- */
 
 body.skin--orbit .orbit-deck1 {
   position: relative;
@@ -71,16 +65,12 @@ body.skin--orbit .orbit-deck1 {
   align-items: stretch;
   justify-content: space-between;
   gap: var(--space-2);
-  height: var(--orbit-deck1-h, 44px);
+  height: var(--orbit-deck1-h, 40px);
   padding-inline: var(--space-2);
-  background: linear-gradient(
-    180deg,
-    color-mix(in srgb, var(--accent-light) 22%, var(--accent)) 0%,
-    var(--accent) 55%,
-    color-mix(in srgb, var(--accent-dark) 40%, var(--accent)) 100%
-  );
+  background: var(--accent);
+  background-image: none;
   color: var(--ui-on-color);
-  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--ui-on-color) 28%, transparent);
+  box-shadow: none;
 }
 
 body.skin--orbit .orbit-deck1__left {
@@ -107,7 +97,7 @@ body.skin--orbit .orbit-brand:hover {
   background: var(--ui-on-color-fill);
 }
 
-/* Pure-CSS geometric emblem (zero SVG). */
+/* Pure-CSS geometric emblem (flat, zero SVG). */
 body.skin--orbit .orbit-emblem {
   position: relative;
   display: inline-flex;
@@ -118,12 +108,8 @@ body.skin--orbit .orbit-emblem {
   height: 22px;
   border: 2px solid var(--ui-on-color);
   border-radius: 50%;
-  background: linear-gradient(
-    145deg,
-    color-mix(in srgb, var(--ui-on-color) 24%, transparent),
-    color-mix(in srgb, var(--ui-on-color) 4%, transparent)
-  );
-  box-shadow: inset 0 1px 1px color-mix(in srgb, var(--ui-on-color) 42%, transparent);
+  background: transparent;
+  box-shadow: none;
 }
 
 body.skin--orbit .orbit-emblem::after {
@@ -179,31 +165,31 @@ body.skin--orbit .orbit-deck1 .b3c-quick-input {
   width: 100%;
   height: 28px;
   padding: 0 3.5rem 0 1.85rem;
-  border: 1px solid color-mix(in srgb, var(--ui-on-color) 30%, transparent);
+  border: 1px solid color-mix(in srgb, var(--ui-on-color) 34%, transparent);
   border-radius: var(--orbit-radius-control);
-  background: color-mix(in srgb, var(--ui-black) 20%, transparent);
+  background: var(--accent-dark);
   color: var(--ui-on-color);
   font-size: 12.5px;
-  box-shadow: inset 0 1px 2px color-mix(in srgb, var(--ui-black) 24%, transparent);
+  box-shadow: none;
 }
 
 body.skin--orbit .orbit-deck1 .b3c-quick-input::placeholder {
-  color: color-mix(in srgb, var(--ui-on-color) 82%, transparent);
+  color: color-mix(in srgb, var(--ui-on-color) 84%, transparent);
 }
 
 body.skin--orbit .orbit-deck1 .b3c-quick-input:focus-visible {
-  outline: 2px solid var(--focus);
+  outline: 2px solid var(--ui-on-color);
   outline-offset: -2px;
-  background: color-mix(in srgb, var(--ui-black) 28%, transparent);
+  background: color-mix(in srgb, var(--accent-dark) 88%, var(--ui-black));
 }
 
 body.skin--orbit .orbit-deck1 .b3c-quick-icon {
-  color: color-mix(in srgb, var(--ui-on-color) 86%, transparent);
+  color: color-mix(in srgb, var(--ui-on-color) 88%, transparent);
 }
 
 body.skin--orbit .orbit-deck1 .b3c-kbd {
-  border-color: color-mix(in srgb, var(--ui-on-color) 32%, transparent);
-  border-radius: 3px;
+  border-color: color-mix(in srgb, var(--ui-on-color) 34%, transparent);
+  border-radius: 0px;
   color: color-mix(in srgb, var(--ui-on-color) 88%, transparent);
 }
 
@@ -213,21 +199,154 @@ body.skin--orbit .orbit-deck1__link {
 
 body.skin--orbit .orbit-deck1 .b3c-account__panel {
   min-width: 230px;
-  border: 1px solid var(--orbit-card-border);
+  border: 1px solid var(--ui-line);
   border-radius: var(--orbit-radius-card);
   overflow: hidden;
   background: var(--ui-box);
-  box-shadow: var(--ui-callout-shadow);
+  box-shadow: none;
+}
+
+/* Deck 1 compact Building/Track scope switcher (<details data-orbit-scope-picker>) */
+body.skin--orbit [data-orbit-scope-picker] {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  height: 100%;
+  margin-inline-start: var(--space-1);
+  min-width: 0;
+  flex: 0 1 auto;
+}
+
+body.skin--orbit [data-orbit-scope-picker] > summary {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  max-width: 18rem;
+  height: 28px;
+  padding: 0 var(--space-2);
+  border: 1px solid color-mix(in srgb, var(--ui-on-color) 34%, transparent);
+  border-radius: var(--orbit-radius-control);
+  background: var(--accent-dark);
+  color: var(--ui-on-color);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  list-style: none;
+  cursor: pointer;
+}
+
+body.skin--orbit [data-orbit-scope-picker] > summary::-webkit-details-marker {
+  display: none;
+}
+
+body.skin--orbit [data-orbit-scope-picker] > summary:hover {
+  background: color-mix(in srgb, var(--accent-dark) 86%, var(--ui-bar));
+}
+
+body.skin--orbit [data-orbit-scope-picker][open] > summary {
+  border-color: var(--ui-on-color);
+  background: color-mix(in srgb, var(--accent-dark) 82%, var(--ui-bar));
+}
+
+body.skin--orbit [data-orbit-scope-picker] > summary:focus-visible {
+  outline: 2px solid var(--ui-on-color);
+  outline-offset: -2px;
+}
+
+body.skin--orbit [data-orbit-scope-picker] > :not(summary) {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  z-index: 62;
+  min-width: 240px;
+  max-width: min(320px, 92vw);
+  max-height: 70vh;
+  overflow-y: auto;
+  border: 1px solid var(--orbit-card-border);
+  border-radius: var(--orbit-radius-card);
+  background: var(--ui-box);
+  color: var(--ui-text);
+  box-shadow: none;
+}
+
+body.skin--orbit [data-orbit-scope-picker] .orbit-popover__head,
+body.skin--orbit [data-orbit-scope-picker] .orbit-scope__head {
+  margin: 0;
+  padding: 6px var(--space-2-5);
+  border-bottom: 1px solid var(--orbit-card-border);
+  border-inline-start: 4px solid var(--accent);
+  background: var(--orbit-card-head-bg);
+  color: var(--ui-strong);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+body.skin--orbit [data-orbit-scope-picker] ul {
+  margin: 0;
+  padding: var(--space-1) 0;
+  list-style: none;
+}
+
+body.skin--orbit [data-orbit-scope-picker] form {
+  margin: 0;
+}
+
+body.skin--orbit [data-orbit-scope-picker] form:has(select, input:not([type="hidden"])) {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-2-5);
+}
+
+body.skin--orbit [data-orbit-scope-picker] li :is(a, button) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  width: 100%;
+  box-sizing: border-box;
+  padding: 6px var(--space-3);
+  border: 0;
+  border-radius: 0px;
+  background: transparent;
+  color: var(--ui-strong);
+  font-family: inherit;
+  font-size: 12.5px;
+  text-align: start;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+body.skin--orbit [data-orbit-scope-picker] li :is(a, button):hover {
+  background: var(--accent-surface);
+  color: var(--ui-strong);
+}
+
+body.skin--orbit [data-orbit-scope-picker] li :is(a, button):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+body.skin--orbit [data-orbit-scope-picker] li :is(a, button):is([aria-current="true"], [aria-current="page"], [aria-pressed="true"], .is-active) {
+  border-inline-start: 3px solid var(--accent);
+  background: var(--accent-selected);
+  color: var(--ui-strong);
+  font-weight: 600;
 }
 
 /* Pin the top-bar navigation progress indicator to the bottom edge of Deck 1. */
 body.skin--orbit .orbit-header > .b3c-nav-progress {
-  top: calc(var(--orbit-deck1-h, 44px) - 2px);
+  top: calc(var(--orbit-deck1-h, 40px) - 2px);
   bottom: auto;
   background: var(--ui-on-color);
 }
 
-/* ---- Deck 2: Sub-header action bar (34px; 30px compressed) ------------------------------------------------- */
+/* ---- Deck 2: Flat sub-header action bar (34px; 30px compressed) -------------------------------------------- */
 
 body.skin--orbit .orbit-deck2 {
   display: flex;
@@ -235,14 +354,11 @@ body.skin--orbit .orbit-deck2 {
   justify-content: space-between;
   gap: var(--space-2);
   height: var(--orbit-deck2-h, 34px);
-  background: linear-gradient(
-    180deg,
-    var(--accent-dark) 0%,
-    color-mix(in srgb, var(--accent-dark) 84%, var(--ui-black)) 100%
-  );
+  background: var(--accent-dark);
+  background-image: none;
   color: var(--ui-on-color);
-  border-top: 1px solid color-mix(in srgb, var(--ui-on-color) 20%, transparent);
-  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--ui-on-color) 16%, transparent);
+  border-top: 1px solid color-mix(in srgb, var(--ui-on-color) 18%, transparent);
+  box-shadow: none;
 }
 
 body.skin--orbit .orbit-squares {
@@ -261,14 +377,10 @@ body.skin--orbit .orbit-sq {
   margin: 0;
   padding: 0;
   border: 0;
-  border-inline-end: 1px solid color-mix(in srgb, var(--ui-on-color) 24%, transparent);
-  border-radius: 0;
-  background-image: linear-gradient(
-    180deg,
-    color-mix(in srgb, var(--ui-on-color) 16%, transparent) 0%,
-    transparent 55%
-  );
-  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--ui-on-color) 24%, transparent);
+  border-inline-end: 1px solid color-mix(in srgb, var(--ui-on-color) 20%, transparent);
+  border-radius: 0px;
+  background-image: none;
+  box-shadow: none;
   color: var(--ui-on-color);
   cursor: pointer;
   transition: background-color 90ms ease-out;
@@ -291,8 +403,8 @@ body.skin--orbit .orbit-sq[data-tooltip]::after {
   left: 0;
   z-index: 65;
   padding: 4px 8px;
-  border-radius: 4px;
-  background: var(--ui-strong);
+  border-radius: 0px;
+  background: var(--ui-bar);
   color: var(--ui-on-color);
   font-size: 11.5px;
   font-weight: 500;
@@ -318,7 +430,7 @@ body.skin--orbit .orbit-sq--menu:hover {
 }
 
 body.skin--orbit .orbit-sq--menu[aria-expanded="true"] {
-  background-color: color-mix(in srgb, var(--ui-green-dark) 82%, var(--ui-strong));
+  background-color: color-mix(in srgb, var(--ui-green-dark) 82%, var(--ui-bar));
 }
 
 /* Accent-Light Favorites Square */
@@ -345,7 +457,7 @@ body.skin--orbit .orbit-sq--workspaces:hover {
 }
 
 body.skin--orbit .orbit-sq--workspaces[aria-expanded="true"] {
-  background-color: color-mix(in srgb, var(--ui-blue-grey-dark) 80%, var(--ui-strong));
+  background-color: color-mix(in srgb, var(--ui-blue-grey-dark) 80%, var(--ui-bar));
 }
 
 /* Deck 2 center identity */
@@ -462,7 +574,7 @@ body.skin--orbit .orbit-util-btn {
   padding: 0 var(--space-2);
   border: 0;
   border-inline-start: 1px solid color-mix(in srgb, var(--ui-on-color) 16%, transparent);
-  border-radius: 0;
+  border-radius: 0px;
   background: transparent;
   color: var(--ui-on-color);
   font-family: inherit;
@@ -484,7 +596,7 @@ body.skin--orbit .orbit-util-btn:hover {
 
 body.skin--orbit .orbit-util-btn[aria-pressed="true"] {
   background: color-mix(in srgb, var(--ui-on-color) 22%, transparent);
-  box-shadow: inset 0 -2px 0 0 var(--ui-on-color);
+  border-bottom: 2px solid var(--ui-on-color);
 }
 
 body.skin--orbit .orbit-util-btn:focus-visible {
@@ -492,23 +604,166 @@ body.skin--orbit .orbit-util-btn:focus-visible {
   outline-offset: -2px;
 }
 
+/* Deck 2 contextual Reports dropdown menu (<details data-orbit-reports>) */
+body.skin--orbit [data-orbit-reports] {
+  position: relative;
+  display: inline-flex;
+  align-items: stretch;
+  height: 100%;
+}
+
+body.skin--orbit [data-orbit-reports] > summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 100%;
+  margin: 0;
+  padding: 0 var(--space-2);
+  border: 0;
+  border-inline-start: 1px solid color-mix(in srgb, var(--ui-on-color) 16%, transparent);
+  border-radius: 0px;
+  background: transparent;
+  color: var(--ui-on-color);
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 400;
+  white-space: nowrap;
+  list-style: none;
+  cursor: pointer;
+}
+
+body.skin--orbit [data-orbit-reports] > summary::-webkit-details-marker {
+  display: none;
+}
+
+body.skin--orbit [data-orbit-reports] > summary .icon {
+  font-size: var(--icon-16);
+}
+
+body.skin--orbit [data-orbit-reports] > summary:hover {
+  background: var(--ui-on-color-fill);
+}
+
+body.skin--orbit [data-orbit-reports][open] > summary {
+  background: color-mix(in srgb, var(--ui-on-color) 22%, transparent);
+  border-bottom: 2px solid var(--ui-on-color);
+}
+
+body.skin--orbit [data-orbit-reports] > summary:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+body.skin--orbit [data-orbit-reports] > :not(summary),
+body.skin--orbit .orbit-reports__panel {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  z-index: 62;
+  min-width: 248px;
+  max-width: min(320px, 92vw);
+  max-height: 70vh;
+  overflow-y: auto;
+  border: 1px solid var(--ui-line);
+  border-radius: var(--orbit-radius-card);
+  background: var(--ui-box);
+  color: var(--ui-text);
+  box-shadow: none;
+}
+
+body.skin--orbit [data-orbit-reports] .orbit-popover__head,
+body.skin--orbit [data-orbit-reports] .orbit-reports__head {
+  margin: 0;
+  padding: 6px var(--space-2-5);
+  border-bottom: 1px solid var(--orbit-card-border);
+  border-inline-start: 4px solid var(--accent);
+  background: var(--orbit-card-head-bg);
+  color: var(--ui-strong);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+body.skin--orbit [data-orbit-reports] ul {
+  margin: 0;
+  padding: var(--space-1) 0;
+  list-style: none;
+}
+
+body.skin--orbit [data-orbit-reports] li a {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 6px var(--space-3);
+  color: var(--ui-strong);
+  font-size: 12.5px;
+  text-decoration: none;
+}
+
+body.skin--orbit [data-orbit-reports] li a:hover {
+  background: var(--accent-surface);
+  color: var(--ui-strong);
+}
+
+body.skin--orbit [data-orbit-reports] li a:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+body.skin--orbit [data-orbit-reports] .orbit-reports__footer {
+  padding: var(--space-2);
+  border-top: 1px solid var(--orbit-card-border);
+  background: var(--orbit-card-head-bg);
+}
+
+body.skin--orbit [data-orbit-reports] :is(.orbit-reports__new, .orbit-reports__cta, [data-orbit-new-report]) {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 32px;
+  padding: 6px var(--space-3);
+  border: 1px solid var(--accent-dark);
+  border-radius: 0px;
+  background: var(--accent);
+  color: var(--ui-on-color);
+  font-size: 12.5px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+body.skin--orbit [data-orbit-reports] :is(.orbit-reports__new, .orbit-reports__cta, [data-orbit-new-report]):hover {
+  background: var(--accent-dark);
+  color: var(--ui-on-color);
+}
+
+body.skin--orbit [data-orbit-reports] :is(.orbit-reports__new, .orbit-reports__cta, [data-orbit-new-report]):focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
 /* ---- 3-Column Permission-Filtered Mega-Menu ---------------------------------------------------------------- */
 
 body.skin--orbit .orbit-megamenu {
   position: absolute;
-  top: calc(var(--orbit-deck1-h, 44px) + var(--orbit-deck2-h, 34px));
+  top: calc(var(--orbit-deck1-h, 40px) + var(--orbit-deck2-h, 34px));
   left: 0;
   z-index: 60;
-  width: min(940px, 96vw);
+  width: auto;
+  min-width: min(680px, 96vw);
+  max-width: min(940px, 96vw);
   max-height: calc(100vh - 96px);
   display: flex;
   flex-direction: column;
-  border: 1px solid var(--orbit-metal-border);
-  border-radius: 0 0 var(--orbit-radius-card) var(--orbit-radius-card);
+  border: 1px solid var(--ui-line);
+  border-radius: 0px 0px var(--orbit-radius-card) var(--orbit-radius-card);
   overflow: hidden;
   background: var(--ui-box);
   color: var(--ui-text);
-  box-shadow: var(--ui-callout-shadow);
+  box-shadow: none;
   opacity: 0;
   transform: translateY(-4px);
   transition: opacity 90ms ease-out, transform 90ms ease-out;
@@ -527,7 +782,7 @@ body.skin--orbit .orbit-megamenu__bar {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  height: 30px;
+  height: 32px;
   padding: 0 var(--space-2) 0 var(--space-3);
   background: var(--accent-dark);
   color: var(--ui-on-color);
@@ -560,7 +815,7 @@ body.skin--orbit .orbit-megamenu__close .icon {
 
 body.skin--orbit .orbit-megamenu__grid {
   display: grid;
-  grid-template-columns: 195px minmax(0, 1fr);
+  grid-template-columns: 196px minmax(0, 1fr);
   min-height: 280px;
   max-height: calc(100vh - 128px);
   overflow: hidden;
@@ -580,12 +835,12 @@ body.skin--orbit .orbit-mm-area {
   align-items: center;
   gap: var(--space-2);
   width: 100%;
-  min-height: 34px;
+  min-height: 36px;
   margin: 0;
   padding: 0 var(--space-2) 0 var(--space-3);
   border: 0;
   border-bottom: 1px solid var(--ui-line);
-  border-radius: 0;
+  border-radius: 0px;
   background: var(--ui-box);
   color: var(--ui-strong);
   font-family: inherit;
@@ -602,13 +857,12 @@ body.skin--orbit .orbit-mm-area:hover {
 body.skin--orbit .orbit-mm-area.is-active {
   background: var(--accent-surface);
   color: var(--ui-strong);
-  box-shadow: inset 3px 0 0 0 var(--accent);
-  outline: 1px dotted var(--ui-strong);
-  outline-offset: -2px;
+  border-inline-start: 4px solid var(--accent);
+  padding-inline-start: calc(var(--space-3) - 4px);
 }
 
 body.skin--orbit .orbit-mm-area:focus-visible {
-  outline: 1px dotted var(--ui-strong);
+  outline: 2px solid var(--accent);
   outline-offset: -2px;
 }
 
@@ -635,7 +889,7 @@ body.skin--orbit .orbit-mm-panes {
 
 body.skin--orbit .orbit-mm-pane {
   display: grid;
-  grid-template-columns: 235px minmax(0, 1fr);
+  grid-template-columns: 236px minmax(0, 1fr);
   width: 100%;
   min-width: 0;
 }
@@ -650,21 +904,26 @@ body.skin--orbit .orbit-mm-pane[hidden] {
 
 /* Column 2: FEATURES & REPORTS */
 body.skin--orbit .orbit-mm-col2 {
-  padding: var(--space-2) var(--space-2);
+  padding: var(--space-2);
   background: var(--ui-page-alt);
   overflow-y: auto;
 }
 
-/* Column 3: CODES, SETTINGS, UTILITIES (dark surface) */
+/* Column 3: CODES, SETTINGS, UTILITIES (light-tinted surface) */
 body.skin--orbit .orbit-mm-col3 {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
   align-content: start;
   gap: var(--space-2);
   padding: var(--space-2) var(--space-3);
-  background: var(--ui-strong);
-  color: var(--ui-on-color);
+  border-left: 1px solid var(--ui-line);
+  background: var(--ui-page-alt);
+  color: var(--ui-text);
   overflow-y: auto;
+}
+
+body.skin--orbit .orbit-mm-section {
+  min-width: 0;
 }
 
 body.skin--orbit .orbit-mm-section + .orbit-mm-section {
@@ -686,7 +945,7 @@ body.skin--orbit .orbit-mm-heading {
 }
 
 body.skin--orbit .orbit-mm-heading--dark {
-  color: color-mix(in srgb, var(--ui-on-color) 72%, transparent);
+  color: var(--ui-quiet);
 }
 
 body.skin--orbit .orbit-mm-list {
@@ -698,6 +957,7 @@ body.skin--orbit .orbit-mm-list {
 body.skin--orbit .orbit-mm-row {
   display: flex;
   align-items: center;
+  min-width: 0;
   min-height: 28px;
 }
 
@@ -706,31 +966,35 @@ body.skin--orbit .orbit-mm-row:hover {
 }
 
 body.skin--orbit .orbit-mm-col3 .orbit-mm-row:hover {
-  background: color-mix(in srgb, var(--ui-strong) 86%, var(--ui-on-color));
+  background: var(--accent-hover);
 }
 
 body.skin--orbit .orbit-mm-link {
   flex: 1 1 auto;
-  display: flex;
-  align-items: center;
+  min-width: 0;
+  display: block;
   min-height: 28px;
+  line-height: 24px;
   padding: 2px var(--space-2);
   color: var(--ui-strong);
   font-size: 12.5px;
   text-decoration: none;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 body.skin--orbit .orbit-mm-link:focus-visible {
-  outline: 1px dotted var(--ui-strong);
+  outline: 2px solid var(--accent);
   outline-offset: -2px;
 }
 
 body.skin--orbit .orbit-mm-link--dark {
-  color: var(--ui-on-color);
+  color: var(--ui-strong);
 }
 
 body.skin--orbit .orbit-mm-link--dark:focus-visible {
-  outline: 1px dotted var(--ui-on-color);
+  outline: 2px solid var(--accent);
   outline-offset: -2px;
 }
 
@@ -756,21 +1020,21 @@ body.skin--orbit .orbit-mm-popout .icon {
 }
 
 body.skin--orbit .orbit-mm-popout--dark {
-  color: color-mix(in srgb, var(--ui-on-color) 80%, transparent);
+  color: var(--ui-quiet);
 }
 
 /* ---- Favorites & Workspaces Popovers ----------------------------------------------------------------------- */
 
 body.skin--orbit .orbit-popover {
   position: absolute;
-  top: calc(var(--orbit-deck1-h, 44px) + var(--orbit-deck2-h, 34px));
+  top: calc(var(--orbit-deck1-h, 40px) + var(--orbit-deck2-h, 34px));
   z-index: 60;
-  border: 1px solid var(--orbit-metal-border);
-  border-radius: 0 0 var(--orbit-radius-card) var(--orbit-radius-card);
+  border: 1px solid var(--ui-line);
+  border-radius: 0px 0px var(--orbit-radius-card) var(--orbit-radius-card);
   overflow: hidden;
   background: var(--ui-box);
   color: var(--ui-text);
-  box-shadow: var(--ui-callout-shadow);
+  box-shadow: none;
   opacity: 0;
   transform: translateY(-4px);
   transition: opacity 90ms ease-out, transform 90ms ease-out;
@@ -796,10 +1060,12 @@ body.skin--orbit .orbit-popover--workspaces {
 }
 
 body.skin--orbit .orbit-popover__head {
-  padding: 6px var(--space-3);
-  border-bottom: 1px solid var(--orbit-metal-border);
-  background: linear-gradient(180deg, var(--orbit-metal-top) 0%, var(--orbit-metal-mid) 54%, var(--orbit-metal-bottom) 100%);
-  box-shadow: inset 0 1px 0 var(--orbit-metal-sheen);
+  padding: 6px var(--space-2-5);
+  border-bottom: 1px solid var(--orbit-card-border);
+  border-inline-start: 4px solid var(--accent);
+  background: var(--orbit-card-head-bg);
+  background-image: none;
+  box-shadow: none;
   color: var(--ui-strong);
   font-size: 11.5px;
   font-weight: 700;
@@ -889,7 +1155,7 @@ body.skin--orbit .orbit-popover__unpin {
 }
 
 body.skin--orbit .orbit-popover__unpin:hover {
-  color: var(--ui-red-dark);
+  color: var(--ui-red-text);
 }
 
 body.skin--orbit .orbit-popover__unpin .icon {
@@ -901,7 +1167,7 @@ body.skin--orbit .orbit-popover__unpin .icon {
 body.skin--orbit .frame-body {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  min-height: calc(100vh - var(--frame-bar-height, 104px));
+  min-height: calc(100vh - var(--frame-bar-height, 74px));
 }
 
 body.skin--orbit .frame-body:has(> .frame-quick-launch) {
@@ -914,13 +1180,13 @@ body.skin--orbit .frame-quick-launch {
 
 @media (min-width: 1280px) {
   body.skin--orbit.orbit-docked:not(.frame--focus) .frame-body:has(> .frame-quick-launch) {
-    grid-template-columns: 180px minmax(0, 1fr);
+    grid-template-columns: 184px minmax(0, 1fr);
   }
 
   body.skin--orbit.orbit-docked:not(.frame--focus) .frame-quick-launch {
     display: block;
     padding: var(--space-2);
-    border-inline-end: 1px solid var(--ui-line);
+    border-inline-end: 1px solid var(--orbit-card-border);
     background: var(--ui-page-alt);
   }
 
@@ -933,28 +1199,29 @@ body.skin--orbit .frame-quick-launch {
 
 /* ---- Compact Page Header Frame ----------------------------------------------------------------------------- */
 
+body.skin--orbit,
+body.skin--orbit.frame .frame-body,
+body.skin--orbit.frame #main-content,
 body.skin--orbit .b3c-main {
   min-width: 0;
-  padding: 0;
+  padding-inline: 0;
+  padding-block: 0;
   background: var(--orbit-canvas-bg);
 }
 
 body.skin--orbit .b3c-main > .frame-page-header,
 body.skin--orbit .b3c-main > .frame-page-header:not(:has(> .frame-tile)) {
-  padding: 8px 16px;
-  background: linear-gradient(
-    180deg,
-    var(--ui-box) 0%,
-    color-mix(in srgb, var(--ui-page-alt) 55%, var(--ui-box)) 100%
-  );
-  border-bottom: 1px solid var(--orbit-metal-border);
+  padding: var(--space-2) var(--space-3);
+  background: var(--ui-box);
+  background-image: none;
+  border-bottom: 1px solid var(--orbit-card-border);
   gap: var(--space-1) var(--space-3);
   align-items: center;
 }
 
 body.skin--orbit.orbit-compressed .b3c-main > .frame-page-header,
 body.skin--orbit.orbit-compressed .b3c-main > .frame-page-header:not(:has(> .frame-tile)) {
-  padding: 5px 12px;
+  padding: 6px var(--space-2-5);
 }
 
 body.skin--orbit .frame-page-header .app-header-title {
@@ -971,28 +1238,29 @@ body.skin--orbit.orbit-compressed .frame-page-header .app-header-title {
 /* Compact recordHeader strip */
 body.skin--orbit .b3c-main > .b3c-strip {
   margin: 0;
-  padding: 8px 16px;
+  padding: var(--space-2) var(--space-3);
   border: 0;
-  border-bottom: 1px solid var(--ui-line);
-  background: var(--ui-page-alt);
+  border-bottom: 1px solid var(--orbit-card-border);
+  background: var(--ui-box);
 }
 
-/* Enterprise horizontal pivots */
+/* Enterprise horizontal pivots (single-row sentence case, 34px) */
 body.skin--orbit .b3c-main > .b3c-pivots {
   margin: 0;
-  padding: 0 16px;
+  padding: 0 var(--space-3);
   background: var(--ui-box);
-  border-bottom: 1px solid var(--ui-line);
+  border-bottom: 1px solid var(--orbit-card-border);
   gap: var(--space-3);
 }
 
 body.skin--orbit .b3c-main > .b3c-pivots .app-pivot {
   display: inline-flex;
   align-items: center;
-  height: 32px;
+  height: 34px;
   padding: 0 2px;
   font-size: 12.5px;
   font-weight: 600;
+  text-transform: none;
 }
 
 body.skin--orbit .b3c-main > .b3c-pivots .app-pivot[aria-current="page"] {
@@ -1000,20 +1268,20 @@ body.skin--orbit .b3c-main > .b3c-pivots .app-pivot[aria-current="page"] {
   color: var(--ui-strong);
 }
 
-/* ---- Dense Edge-to-Edge #page-content Module Framing (Zero Per-Module Rewrites) ---------------------------- */
+/* ---- Architectural Color-Block #page-content Framing ------------------------------------------------------- */
 
 body.skin--orbit #page-content {
-  padding: 12px;
-  gap: var(--space-3);
+  padding: var(--space-2-5);
+  gap: var(--space-2-5);
   background: var(--orbit-canvas-bg);
 }
 
 body.skin--orbit.orbit-compressed #page-content {
-  padding: 8px;
+  padding: var(--space-2);
   gap: var(--space-2);
 }
 
-/* Slightly rounded cards & containers (preserve semantic surfaces like .outreach-emergency and .int-card brand stripes) */
+/* Flat square cards & containers (preserve semantic surfaces like .outreach-emergency and .int-card brand stripes) */
 body.skin--orbit #page-content :is(
   .b3c-box:not(.ai-unavailable):not(.outreach-emergency),
   .app-flat-box,
@@ -1042,77 +1310,289 @@ body.skin--orbit #page-content :is(.int-card, .b3c-box.outreach-emergency) {
   box-shadow: var(--orbit-card-shadow);
 }
 
-/* Preserve semantic deep-orange header on .sis-todo-panel while rounding its top corners to match the card. */
-body.skin--orbit #page-content .sis-todo-panel__head {
-  border-radius: calc(var(--orbit-radius-card) - 1px) calc(var(--orbit-radius-card) - 1px) 0 0;
-  background-image: linear-gradient(
-    180deg,
-    color-mix(in srgb, var(--ui-on-color) 14%, transparent) 0%,
-    transparent 55%
-  );
-  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--ui-on-color) 26%, transparent);
+/* Standardized 12px Orbit card padding on non-flush cards so negative-margin headers bleed edge-to-edge */
+body.skin--orbit #page-content .b3c-box:not(.b3c-box--flush) {
+  padding: var(--space-2-5);
 }
 
-/* Metallic tops for card headers */
+/* Universal full-bleed matte color-keyed card headers (flush and non-flush alike; preserves .sis-todo-panel__head & .outreach-emergency) */
+body.skin--orbit #page-content .gb-box > .b3c-box__head,
 body.skin--orbit #page-content .b3c-box:not(.ai-unavailable):not(.outreach-emergency) > .b3c-box__head {
-  min-height: 30px;
-  padding: 5px 12px;
-  border: 1px solid var(--orbit-metal-border);
-  border-radius: var(--orbit-radius-control);
-  background-color: var(--orbit-metal-mid);
-  background-image: linear-gradient(180deg, var(--orbit-metal-top) 0%, var(--orbit-metal-mid) 54%, var(--orbit-metal-bottom) 100%);
-  box-shadow: inset 0 1px 0 var(--orbit-metal-sheen);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-3);
+  min-height: 34px;
+  margin: 0;
+  padding: 6px var(--space-2-5);
+  border: 0;
+  border-bottom: 1px solid var(--orbit-card-border);
+  border-inline-start: 4px solid var(--b3c-box-key, var(--accent));
+  border-radius: 0px;
+  background-color: var(--orbit-card-head-bg);
+  background-image: none;
+  box-shadow: none;
 }
 
+body.skin--orbit #page-content .gb-box:not(.gb-box--flush) > .b3c-box__head {
+  margin: -14px -18px 12px;
+}
+
+body.skin--orbit #page-content .b3c-box:not(.b3c-box--flush):not(.ai-unavailable):not(.outreach-emergency) > .b3c-box__head {
+  margin: -12px -12px 12px;
+}
+
+body.skin--orbit #page-content .gb-box--flush > .b3c-box__head,
 body.skin--orbit #page-content .b3c-box--flush:not(.ai-unavailable):not(.outreach-emergency) > .b3c-box__head {
   margin: 0;
-  border: 0;
-  border-bottom: 1px solid var(--orbit-metal-border);
-  border-radius: calc(var(--orbit-radius-card) - 1px) calc(var(--orbit-radius-card) - 1px) 0 0;
 }
 
+body.skin--orbit #page-content .gb-box > .b3c-box__head .b3c-box__title,
 body.skin--orbit #page-content .b3c-box:not(.ai-unavailable):not(.outreach-emergency) > .b3c-box__head .b3c-box__title {
-  font-size: 12.5px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
   font-weight: 700;
-  letter-spacing: 0.03em;
+  letter-spacing: 0.04em;
   text-transform: uppercase;
-  color: var(--accent-text);
+  line-height: 1.25;
+  color: var(--ui-strong);
 }
 
-/* Preserve full-color semantic KPI tile fills from b3c.css and module stylesheets (white --ui-on-color text). */
-body.skin--orbit #page-content :is(.b3c-figures > div, .pe-kpi, .sb-kpi) {
+body.skin--orbit #page-content .gb-box > .b3c-box__head .b3c-box__meta,
+body.skin--orbit #page-content .b3c-box:not(.ai-unavailable):not(.outreach-emergency) > .b3c-box__head .b3c-box__meta {
+  font-size: 12px;
+  font-weight: 400;
+  text-transform: none;
+  letter-spacing: normal;
+  color: var(--ui-quiet);
+}
+
+/* Consistent empty-state spacing inside flush and padded Orbit cards */
+body.skin--orbit #page-content .b3c-box--flush > .b3c-box__empty,
+body.skin--orbit #page-content .gb-box--flush > .b3c-box__empty {
+  padding: var(--space-3) var(--space-2-5);
+}
+
+body.skin--orbit #page-content .b3c-box:not(.b3c-box--flush) > .b3c-box__empty {
+  padding: var(--space-1) 0 0;
+}
+
+/* Semantic card-header color-key modifiers */
+body.skin--orbit #page-content .b3c-box__head--ok {
+  --b3c-box-key: var(--ui-green);
+}
+
+body.skin--orbit #page-content .b3c-box__head--warn {
+  --b3c-box-key: var(--ui-orange);
+}
+
+body.skin--orbit #page-content .b3c-box__head--action {
+  --b3c-box-key: var(--ui-deep-orange);
+}
+
+body.skin--orbit #page-content .b3c-box__head--neutral {
+  --b3c-box-key: var(--ui-blue-grey);
+}
+
+body.skin--orbit #page-content .b3c-box__head--solid-action {
+  border-inline-start-color: var(--ui-deep-orange-dark);
+  border-bottom-color: var(--ui-deep-orange-dark);
+  background-color: var(--ui-deep-orange);
+  color: var(--ui-on-color);
+}
+
+body.skin--orbit #page-content .b3c-box__head--solid-action .b3c-box__title,
+body.skin--orbit #page-content .b3c-box__head--solid-action .b3c-box__meta,
+body.skin--orbit #page-content .b3c-box__head--solid-action a {
+  color: var(--ui-on-color);
+}
+
+/* Equal-height multi-column form cards with bottom-aligned action bars */
+body.skin--orbit #page-content :is(.b3c-forms, .b3c-grid, .att-desk-grid) {
+  align-items: stretch;
+}
+
+body.skin--orbit #page-content :is(.b3c-forms, .b3c-grid, .att-desk-grid) > .b3c-box {
+  display: flex;
+  flex-direction: column;
+}
+
+body.skin--orbit #page-content :is(.b3c-forms, .b3c-grid, .att-desk-grid) > .b3c-box > :is(form, .sx-form) {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2-5);
+  flex: 1 1 auto;
+}
+
+body.skin--orbit #page-content :is(.b3c-forms, .b3c-grid, .att-desk-grid) > .b3c-box :is(.sx-actions, .app-form__actions) {
+  margin-top: auto;
+  padding-top: var(--space-1);
+}
+
+/* Shared disclosure panels match Orbit matte card framing */
+body.skin--orbit #page-content .b3c-details {
+  border-color: var(--orbit-card-border);
   border-radius: var(--orbit-radius-card);
-  padding: 10px 14px;
-  background-image: linear-gradient(
-    180deg,
-    color-mix(in srgb, var(--ui-on-color) 14%, transparent) 0%,
-    transparent 52%,
-    color-mix(in srgb, var(--ui-black) 14%, transparent) 100%
-  );
-  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--ui-on-color) 28%, transparent), var(--orbit-card-shadow);
+  box-shadow: none;
 }
 
-body.skin--orbit #page-content .b3c-figures dd,
+body.skin--orbit #page-content .b3c-details > summary {
+  min-height: 34px;
+  padding: 6px var(--space-2-5);
+  border-inline-start: 4px solid var(--ui-blue-grey);
+  background: var(--orbit-card-head-bg);
+}
+
+/* ---- Structured Signal KPI Tiles --------------------------------------------------------------------------- */
+
+/* Preserve full-color flat semantic KPI tile fills from b3c.css and module stylesheets (never reset background or background-color). */
+body.skin--orbit #page-content :is(.b3c-figures > div, .pe-kpi, .sb-kpi, .outreach-kpis > div) {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  gap: var(--space-1);
+  min-height: 84px;
+  padding: 12px 14px 10px;
+  border-radius: var(--orbit-radius-card);
+  background-image: none;
+  box-shadow: none;
+}
+
+body.skin--orbit.orbit-compressed #page-content :is(.b3c-figures > div, .pe-kpi, .sb-kpi, .outreach-kpis > div) {
+  min-height: 72px;
+  padding: 8px 12px;
+}
+
+body.skin--orbit #page-content :is(.b3c-figures dt, .outreach-kpis dt, .pe-kpi__label, .sb-kpi__label) {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  line-height: 1.25;
+  color: var(--ui-on-color);
+}
+
+body.skin--orbit #page-content :is(.b3c-figures dd:first-of-type, .outreach-kpis dd:first-of-type, .pe-kpi__value, .sb-kpi__value) {
+  margin: 0;
+  font-size: 28px;
+  font-weight: 600;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+  color: var(--ui-on-color);
+}
+
+body.skin--orbit.orbit-compressed #page-content :is(.b3c-figures dd:first-of-type, .outreach-kpis dd:first-of-type, .pe-kpi__value, .sb-kpi__value) {
+  font-size: 24px;
+}
+
+body.skin--orbit #page-content :is(.b3c-figures dd + dd, .outreach-kpis dd + dd, .pe-kpi__meta, .sb-kpi__meta) {
+  display: block;
+  margin: auto 0 0;
+  padding-top: 6px;
+  border-top: 1px solid color-mix(in srgb, var(--ui-on-color) 22%, transparent);
+  font-size: 11.5px;
+  font-weight: 400;
+  line-height: 1.25;
+  color: var(--ui-on-color);
+}
+
+body.skin--orbit #page-content :is(.b3c-figures dd small, .outreach-kpis dd small) {
+  display: block;
+  margin: 6px 0 0;
+  padding-top: 6px;
+  border-top: 1px solid color-mix(in srgb, var(--ui-on-color) 22%, transparent);
+  font-size: 11.5px;
+  font-weight: 400;
+  line-height: 1.25;
+  color: var(--ui-on-color);
+}
+
+body.skin--orbit #page-content :is(.b3c-figures a, a.pe-kpi, a.sb-kpi):hover {
+  filter: brightness(1.06);
+}
+
+body.skin--orbit #page-content :is(.b3c-figures a, a.pe-kpi, a.sb-kpi):focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
 body.skin--orbit #page-content .sis-today-stat {
   font-variant-numeric: tabular-nums;
 }
 
-body.skin--orbit #page-content :is(.b3c-toolbar, .sis-toolbar, .gb-toolbar) {
-  min-height: 36px;
-  padding: 6px 12px;
-  margin-bottom: var(--space-2);
-  border: 1px solid var(--orbit-metal-border);
+/* ---- Unified Flat Filter Toolbars -------------------------------------------------------------------------- */
+
+body.skin--orbit #page-content :is(.b3c-toolbar, .sis-toolbar, .gb-toolbar:not(.gb-toolbar--box), .b3c-filter, .gb-bar) {
+  min-height: 44px;
+  padding: 8px 12px;
+  margin-bottom: var(--space-2-5);
+  border: 1px solid var(--orbit-card-border);
+  border-inline-start: 4px solid var(--ui-blue-grey);
   border-radius: var(--orbit-radius-control);
-  background-color: var(--orbit-metal-mid);
-  background-image: linear-gradient(180deg, var(--orbit-metal-top) 0%, var(--orbit-metal-mid) 54%, var(--orbit-metal-bottom) 100%);
-  box-shadow: inset 0 1px 0 var(--orbit-metal-sheen);
+  background-color: var(--ui-box);
+  background-image: none;
+  box-shadow: none;
+}
+
+/* Roll up filter bars inside cards into one unified flat block above the table */
+body.skin--orbit #page-content :is(.b3c-box, .b3c-box--flush) > .pk-filter-pad {
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+body.skin--orbit #page-content :is(.b3c-box, .b3c-box--flush, .gb-box) > :is(.b3c-filter, .sis-toolbar, .gb-toolbar--box),
+body.skin--orbit #page-content :is(.b3c-box, .b3c-box--flush) > .pk-filter-pad > .b3c-filter {
+  min-height: 0;
+  margin: 0;
+  border: 0;
+  border-left: 0;
+  border-inline-start: 0;
+  border-bottom: 1px solid var(--ui-line);
+  background: var(--ui-box);
+  padding: 10px 12px;
+}
+
+/* Connect adjacent standalone filter bars immediately above a table card into one block */
+body.skin--orbit #page-content .b3c-filter:has(+ .b3c-box) {
+  margin-bottom: 0;
+  border-bottom: 0;
+}
+
+body.skin--orbit #page-content .b3c-filter + .b3c-box {
+  margin-top: 0;
+}
+
+body.skin--orbit #page-content :is(
+  .ai-page, .ast-page, .abt-page, .caf-page, .cal-page, .cms-page, .cns-page,
+  .disc-page, .fee-page, .gb-page, .gbs-page, .hlth-page, .int-page,
+  .outreach-page, .pk-page, .pt-page, .tier-page, .stf-page, .std-page,
+  .spo-page, .sub-page, .tx-page, .trn-page, .vis-page
+) > .b3c-filter + .b3c-box {
+  margin-top: calc(-1 * var(--space-3));
+}
+
+/* ---- Flat Data Tables, Sticky Column Headers & Single-Edge Row Selection ----------------------------------- */
+
+@media (min-width: 600px) {
+  body.skin--orbit #page-content :is(.admin-list__scroll, .b3c-box__scroll) {
+    max-height: min(72vh, calc(100vh - var(--frame-bar-height, 74px) - 8rem));
+    overflow: auto;
+  }
+
+  body.skin--orbit #page-content [data-attendance-sheet] .b3c-box__scroll {
+    max-height: none;
+    overflow: visible;
+  }
 }
 
 body.skin--orbit #page-content :is(
   .admin-list__table,
   .b3c-table-wide,
   .b3c-table,
-  .gb-table,
   .pk-table,
   .pe-guardians-table table,
   .vis-watchlist-table table
@@ -1125,70 +1605,105 @@ body.skin--orbit #page-content :is(
   .admin-list__table,
   .b3c-table-wide,
   .b3c-table,
-  .gb-table,
   .pk-table,
   .pe-guardians-table table,
   .vis-watchlist-table table
 ) thead th {
   position: sticky;
-  top: 0;
-  height: 32px;
-  padding: 4px 10px;
-  border-top: 1px solid var(--orbit-metal-border);
-  border-bottom: 1px solid var(--orbit-metal-border);
-  background-color: var(--orbit-metal-mid);
-  background-image: linear-gradient(180deg, var(--orbit-metal-top) 0%, var(--orbit-metal-mid) 52%, var(--orbit-metal-bottom) 100%);
-  box-shadow: inset 0 1px 0 var(--orbit-metal-sheen);
-  color: var(--ui-strong);
-  font-size: 12px;
+  top: var(--frame-bar-height, 74px);
+  z-index: 2;
+  height: 30px;
+  padding: 5px 12px;
+  border-top: 0;
+  border-bottom: 1px solid var(--orbit-card-border);
+  background-color: var(--orbit-thead-bg);
+  background-image: none;
+  box-shadow: none;
+  color: var(--ui-quiet);
+  font-size: 11.5px;
   font-weight: 600;
+  text-transform: none;
+  white-space: nowrap;
 }
 
-body.skin--orbit #page-content :is(.admin-list__table, .b3c-table-wide) tbody tr {
+body.skin--orbit #page-content :is(
+  .b3c-box__scroll,
+  .admin-list__scroll,
+  .sx-table-wrap,
+  .ac-table-scroll,
+  .cepi-table-scroll,
+  .cda-table-scroll,
+  .con-table-scroll,
+  .ops-table-scroll,
+  .ps-table-scroll,
+  [class*="-table-scroll"]
+) :is(
+  .admin-list__table,
+  .b3c-table-wide,
+  .b3c-table,
+  .pk-table,
+  .pe-guardians-table table,
+  .vis-watchlist-table table,
+  table
+) thead th {
+  top: 0;
+}
+
+body.skin--orbit #page-content :is(
+  .admin-list__table,
+  .b3c-table-wide,
+  .b3c-table,
+  .pk-table,
+  .pe-guardians-table table,
+  .vis-watchlist-table table
+) tbody tr {
   background: var(--ui-box);
 }
 
-body.skin--orbit #page-content :is(.admin-list__table, .b3c-table-wide) tbody tr:nth-child(even) {
-  background: var(--ui-page-alt);
+body.skin--orbit #page-content :is(
+  .admin-list__table,
+  .b3c-table-wide,
+  .b3c-table,
+  .pk-table,
+  .pe-guardians-table table,
+  .vis-watchlist-table table
+) tbody tr:nth-child(even) {
+  background: var(--orbit-zebra-bg);
 }
 
 body.skin--orbit #page-content :is(.admin-list__table, .b3c-table-wide) tbody td,
 body.skin--orbit #page-content :is(.admin-list__table, .b3c-table-wide) tbody th {
-  height: 28px;
-  padding: 3px 10px;
+  height: 30px;
+  padding: 4px 12px;
   border-bottom: 1px solid var(--ui-line);
   font-variant-numeric: tabular-nums;
 }
 
 body.skin--orbit.orbit-compressed #page-content :is(.admin-list__table, .b3c-table-wide) tbody td,
 body.skin--orbit.orbit-compressed #page-content :is(.admin-list__table, .b3c-table-wide) tbody th {
-  height: 24px;
+  height: 26px;
   padding: 2px 8px;
 }
 
 body.skin--orbit #page-content :is(.admin-list__table, .b3c-table-wide) tbody tr:hover,
 body.skin--orbit #page-content :is(.admin-list__table, .b3c-table-wide) tbody tr:hover > * {
-  background: var(--accent-surface);
+  background: var(--accent-hover);
 }
 
-body.skin--orbit #page-content :is(.admin-list__table, .b3c-table-wide) tbody tr.is-row-selected,
-body.skin--orbit #page-content :is(.admin-list__table, .b3c-table-wide) tbody tr.is-row-selected > * {
-  background: color-mix(in srgb, var(--accent-surface) 75%, var(--accent));
+body.skin--orbit #page-content :is(.admin-list__table, .b3c-table-wide, .b3c-table) tbody tr.is-row-selected,
+body.skin--orbit #page-content :is(.admin-list__table, .b3c-table-wide, .b3c-table) tbody tr.is-row-selected > * {
+  background: var(--accent-selected);
   color: var(--ui-strong);
 }
 
-body.skin--orbit #page-content :is(
-  .b3c-box > table:last-child,
-  .b3c-box--flush > :is(.b3c-box__scroll, .admin-list__scroll, .sx-table-wrap):last-child > table
-) tbody tr:last-child > :first-child {
-  border-bottom-left-radius: calc(var(--orbit-radius-card) - 1px);
+body.skin--orbit #page-content :is(.admin-list__table, .b3c-table-wide, .b3c-table) tbody tr.is-row-selected > :first-child {
+  border-inline-start: 3px solid var(--accent);
 }
 
-body.skin--orbit #page-content :is(
-  .b3c-box > table:last-child,
-  .b3c-box--flush > :is(.b3c-box__scroll, .admin-list__scroll, .sx-table-wrap):last-child > table
-) tbody tr:last-child > :last-child {
-  border-bottom-right-radius: calc(var(--orbit-radius-card) - 1px);
+body.skin--orbit #page-content :is(.admin-list__table, .b3c-table-wide, .b3c-table) tbody tr:hover a:not(.app-button),
+body.skin--orbit #page-content :is(.admin-list__table, .b3c-table-wide, .b3c-table) tbody tr.is-row-selected a:not(.app-button) {
+  color: var(--ui-strong);
+  text-decoration: underline;
 }
 
 body.skin--orbit #page-content :is(
@@ -1203,13 +1718,61 @@ body.skin--orbit #page-content :is(.admin-list__table, .b3c-table-wide) tbody tr
   outline-offset: -2px;
 }
 
-/* Slightly rounded buttons, inputs, chips & notices */
+/* Inline table editing polish: preserve zebra cadence on paired/tripled rows and highlight active edit rows */
+body.skin--orbit #page-content :is(.b3c-table-wide, .b3c-table).b3c-table--paired tbody tr.b3c-inline-row:nth-child(even) {
+  background: var(--ui-box);
+}
+
+body.skin--orbit #page-content :is(.b3c-table-wide, .b3c-table).b3c-table--paired tbody tr.b3c-inline-row:nth-child(4n + 3) {
+  background: var(--orbit-zebra-bg);
+}
+
+body.skin--orbit #page-content :is(.b3c-table-wide, .b3c-table).b3c-table--tripled tbody tr.b3c-inline-row:nth-child(even) {
+  background: var(--ui-box);
+}
+
+body.skin--orbit #page-content :is(.b3c-table-wide, .b3c-table).b3c-table--tripled tbody tr.b3c-inline-row:nth-child(6n + 4) {
+  background: var(--orbit-zebra-bg);
+}
+
+body.skin--orbit #page-content :is(.b3c-table-wide, .b3c-table) tbody tr.b3c-inline-row.is-inline-editing,
+body.skin--orbit #page-content :is(.b3c-table-wide, .b3c-table) tbody tr.b3c-inline-row.is-inline-editing > *,
+body.skin--orbit #page-content :is(.b3c-table-wide, .b3c-table) tbody tr.b3c-inline-row.is-inline-editing:hover,
+body.skin--orbit #page-content :is(.b3c-table-wide, .b3c-table) tbody tr.b3c-inline-row.is-inline-editing:hover > * {
+  background: color-mix(in srgb, var(--accent-surface) 88%, var(--ui-box));
+}
+
+body.skin--orbit #page-content :is(.b3c-table-wide, .b3c-table) tbody tr.b3c-inline-row.is-inline-editing > :is(td, th) {
+  padding-top: 6px;
+  padding-bottom: 6px;
+}
+
+body.skin--orbit #page-content :is(.b3c-table-wide, .b3c-table) tbody tr.b3c-inline-subrow,
+body.skin--orbit #page-content :is(.b3c-table-wide, .b3c-table) tbody tr.b3c-inline-subrow > td,
+body.skin--orbit #page-content :is(.b3c-table-wide, .b3c-table) tbody tr.b3c-inline-subrow:hover,
+body.skin--orbit #page-content :is(.b3c-table-wide, .b3c-table) tbody tr.b3c-inline-subrow:hover > td,
+body.skin--orbit #page-content :is(.b3c-table-wide, .b3c-table) tbody tr.b3c-inline-panel,
+body.skin--orbit #page-content :is(.b3c-table-wide, .b3c-table) tbody tr.b3c-inline-panel > td,
+body.skin--orbit #page-content :is(.b3c-table-wide, .b3c-table) tbody tr.b3c-inline-panel:hover,
+body.skin--orbit #page-content :is(.b3c-table-wide, .b3c-table) tbody tr.b3c-inline-panel:hover > td {
+  background: color-mix(in srgb, var(--accent-surface) 78%, var(--ui-page-alt));
+}
+
+body.skin--orbit #page-content .b3c-inline-panel__wrap {
+  border-color: var(--orbit-card-border);
+  border-radius: var(--orbit-radius-card);
+  box-shadow: var(--orbit-card-shadow);
+}
+
+/* ---- Unified 32px Controls (28px Compact, 44px Phone), Custom Select Chevron & Flat Buttons ---------------- */
+
 body.skin--orbit :is(
   .app-button,
   .mdc-button,
   .sx-button,
   .sx-button-quiet,
   .b3c-primary,
+  .b3c-step,
   .sis-hero-btn--primary,
   .sub-button,
   .b3c-tool,
@@ -1221,47 +1784,118 @@ body.skin--orbit :is(
   .trn-release-btn
 ) {
   border-radius: var(--orbit-radius-control);
+  background-image: none;
+  box-shadow: none;
 }
 
-/* Translucent subtle sheen on secondary buttons so hover, disabled, notice, and banner fills stay legible. */
-body.skin--orbit :where(.app-button--standard, .sx-button-quiet):not(:disabled):not(.app-notice *, .int-brand-banner *, .int-banner *) {
-  border-color: var(--orbit-metal-border);
-  background-image: linear-gradient(180deg, var(--orbit-btn-sheen-top) 0%, transparent 55%, var(--orbit-btn-sheen-bottom) 100%);
-  box-shadow: inset 0 1px 0 var(--orbit-metal-sheen);
-}
-
-body.skin--orbit :where(
+/* Low-specificity default control sizing so kiosk/touch overrides (.caf-keypad, .caf-touch-btn, .*-touch, etc.) win */
+body.skin--orbit :where(.b3c-main) :where(
+  .app-button,
+  .mdc-button,
+  .sx-button,
+  .sx-button-quiet,
   .b3c-primary,
-  .app-button--main,
-  .sx-button:not(.sx-button-quiet),
-  .sis-hero-btn--primary,
-  .mdc-button--raised,
-  .mdc-button--unelevated
-):not(:disabled) {
-  background-image: linear-gradient(
-    180deg,
-    color-mix(in srgb, var(--ui-on-color) 18%, transparent) 0%,
-    transparent 55%,
-    color-mix(in srgb, var(--ui-black) 16%, transparent) 100%
-  );
-  box-shadow:
-    inset 0 1px 0 color-mix(in srgb, var(--ui-on-color) 32%, transparent),
-    0 1px 2px color-mix(in srgb, var(--ui-black) 20%, transparent);
+  .b3c-step,
+  .b3c-tool
+):where(
+  :not(.caf-touch-btn):not(.trn-release-btn):not(.fee-full-btn):not(.sub-button):not(.caf-keypad .app-button):not(.caf-tray-actions .app-button):not([class*="-touch"] .app-button)
+) {
+  height: var(--orbit-ctrl-h);
+  min-height: var(--orbit-ctrl-h);
+  font-size: 12.5px;
 }
 
-body.skin--orbit #page-content :is(.sx-form, .app-field) :is(input:not([type="checkbox"], [type="radio"]), select) {
-  height: 28px;
-  border-color: var(--ui-control-border);
+body.skin--orbit .b3c-main :is(.app-button--main, .b3c-primary) {
+  border-color: var(--accent-dark);
+  font-weight: 600;
+}
+
+body.skin--orbit .b3c-main :is(.app-button--quiet) {
+  border-color: transparent;
+  background-color: transparent;
+  color: var(--accent-text);
+}
+
+body.skin--orbit .b3c-main :is(.app-button--quiet):hover {
+  background-color: var(--accent-hover);
+}
+
+body.skin--orbit :where(#page-content) :where(
+  .app-field__input:not(.app-field__input--multiline),
+  .app-field__select,
+  .b3c-inline-input,
+  .b3c-inline-select,
+  .ds-input,
+  .ds-select
+):where(
+  :not(.caf-scan-input):not(.trn-tag-search):not(.ast-scan-input):not([class*="-touch"] .app-field__input):not([class*="-touch"] .app-field__select)
+),
+body.skin--orbit :where(#page-content) :where(.sx-form, .sx-field, .app-field, .gb-bar, .b3c-filter, .b3c-toolbar) :where(
+  input:not([type="checkbox"], [type="radio"], [type="hidden"]),
+  select:not([multiple], [size])
+):where(
+  :not(.caf-scan-input):not(.trn-tag-search):not(.ast-scan-input):not([class*="-touch"] input):not([class*="-touch"] select)
+) {
+  height: var(--orbit-ctrl-h);
+  min-height: 0;
+  border: 1px solid var(--ui-control-border);
   border-radius: var(--orbit-radius-control);
   font-size: 12.5px;
 }
 
-body.skin--orbit #page-content :is(.sx-form, .app-field) textarea {
+/* Unified CSS-triangle dropdown chevron for all single-line selects (mirrors controls.css .app-field__select) */
+body.skin--orbit #page-content :is(
+  .app-field__select,
+  .b3c-inline-select,
+  .ds-select,
+  .sx-field select:not([multiple], [size]),
+  .sx-form select:not([multiple], [size]),
+  .gb-bar select:not([multiple], [size]),
+  .b3c-filter select:not([multiple], [size]),
+  .b3c-toolbar select:not([multiple], [size])
+) {
+  --select-arrow: var(--ui-strong);
+  appearance: none;
+  padding-inline-end: 26px;
+  background-color: var(--ui-box);
+  color: var(--ui-strong);
+  background-image:
+    linear-gradient(45deg, transparent 50%, var(--select-arrow) 50%),
+    linear-gradient(135deg, var(--select-arrow) 50%, transparent 50%);
+  background-position: right 15px center, right 10px center;
+  background-size: 5px 5px;
+  background-repeat: no-repeat;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+
+body.skin--orbit #page-content :is(
+  .app-field__select,
+  .b3c-inline-select,
+  .ds-select,
+  .sx-field select:not([multiple], [size]),
+  .sx-form select:not([multiple], [size]),
+  .gb-bar select:not([multiple], [size]),
+  .b3c-filter select:not([multiple], [size]),
+  .b3c-toolbar select:not([multiple], [size])
+):disabled {
+  --select-arrow: var(--control-disabled-text);
+  background-color: var(--control-disabled-face);
+  color: var(--control-disabled-text);
+  cursor: default;
+}
+
+body.skin--orbit #page-content :is(.sx-form, .sx-field, .app-field) textarea,
+body.skin--orbit #page-content .b3c-inline-subrow textarea,
+body.skin--orbit #page-content .b3c-inline-panel textarea {
+  border-color: var(--ui-control-border);
   border-radius: var(--orbit-radius-control);
 }
 
-body.skin--orbit #page-content :is(.sx-form, .app-field) :is(input, select, textarea):focus-visible {
-  outline: 2px solid var(--accent);
+body.skin--orbit #page-content :is(.sx-form, .sx-field, .app-field, .gb-bar, .b3c-filter, .b3c-toolbar) :is(input, select, textarea):focus-visible,
+body.skin--orbit #page-content :is(.b3c-inline-input, .b3c-inline-select, .ds-input, .ds-select):focus-visible {
+  border-color: var(--field-focus);
+  outline: 2px solid var(--field-focus);
   outline-offset: -1px;
 }
 
@@ -1275,13 +1909,13 @@ body.skin--orbit #page-content :is(
   border-radius: var(--orbit-radius-pill);
 }
 
-body.skin--orbit #page-content :is(.sx-notice, .app-notice) {
+body.skin--orbit #page-content :is(.sx-notice, .app-notice, .b3c-banner) {
   border-radius: var(--orbit-radius-card);
 }
 
 body.skin--orbit #page-content .app-field__error,
 body.skin--orbit #page-content .sx-error {
-  color: var(--ui-red-dark);
+  color: var(--ui-red-text);
 }
 
 /* ---- Focus-Mode Kiosk Layout (focusMode = true) ------------------------------------------------------------ */
@@ -1342,7 +1976,7 @@ body.skin--orbit.frame--focus .orbit-focus-sep {
 }
 
 body.skin--orbit.frame--focus #page-content {
-  padding: 8px;
+  padding: var(--space-2);
   max-width: none;
 }
 
@@ -1355,8 +1989,10 @@ body.skin--orbit .orbit-print-header {
 @media print {
   body.skin--orbit {
     --orbit-canvas-bg: var(--ui-box);
+    --orbit-card-head-bg: var(--ui-box);
+    --orbit-thead-bg: var(--ui-box);
+    --orbit-zebra-bg: var(--ui-box);
     --orbit-card-shadow: none;
-    --orbit-metal-sheen: transparent;
   }
 
   body.skin--orbit .orbit-header,
@@ -1381,16 +2017,25 @@ body.skin--orbit .orbit-print-header {
     background: var(--ui-box);
   }
 
+  body.skin--orbit #page-content :is(.admin-list__scroll, .b3c-box__scroll) {
+    max-height: none;
+    overflow: visible;
+  }
+
   body.skin--orbit #page-content :is(
     .b3c-box:not(.ai-unavailable):not(.outreach-emergency),
     .b3c-box:not(.ai-unavailable):not(.outreach-emergency) > .b3c-box__head,
+    .gb-box > .b3c-box__head,
     .sis-todo-panel__head,
     .b3c-toolbar,
     .sis-toolbar,
     .gb-toolbar,
+    .b3c-filter,
+    .gb-bar,
     .b3c-figures > div,
     .pe-kpi,
-    .sb-kpi
+    .sb-kpi,
+    .outreach-kpis > div
   ),
   body.skin--orbit #page-content :is(
     .admin-list__table,
@@ -1401,6 +2046,7 @@ body.skin--orbit .orbit-print-header {
     .pe-guardians-table table,
     .vis-watchlist-table table
   ) thead th,
+  body.skin--orbit #page-content select,
   body.skin--orbit :is(.app-button, .sx-button, .sx-button-quiet, .b3c-primary, .sis-hero-btn--primary, .mdc-button) {
     background-image: none;
     box-shadow: none;
@@ -1411,15 +2057,11 @@ body.skin--orbit .orbit-print-header {
 
 body.skin--orbit.a11y-contrast {
   --orbit-canvas-bg: var(--a11y-contrast-bg);
-  --orbit-metal-top: var(--a11y-contrast-bg);
-  --orbit-metal-mid: var(--a11y-contrast-bg);
-  --orbit-metal-bottom: var(--a11y-contrast-bg);
-  --orbit-metal-border: var(--a11y-contrast-fg);
-  --orbit-metal-sheen: transparent;
   --orbit-card-border: var(--a11y-contrast-fg);
+  --orbit-card-head-bg: var(--a11y-contrast-bg);
+  --orbit-thead-bg: var(--a11y-contrast-bg);
+  --orbit-zebra-bg: var(--a11y-contrast-bg);
   --orbit-card-shadow: none;
-  --orbit-btn-sheen-top: transparent;
-  --orbit-btn-sheen-bottom: transparent;
 }
 
 body.skin--orbit.a11y-contrast .orbit-deck1,
@@ -1430,6 +2072,8 @@ body.skin--orbit.a11y-contrast .b3c-main > .frame-page-header,
 body.skin--orbit.a11y-contrast #page-content :is(
   .b3c-box:not(.ai-unavailable):not(.outreach-emergency),
   .b3c-box:not(.ai-unavailable):not(.outreach-emergency) > .b3c-box__head,
+  .gb-box > .b3c-box__head,
+  .b3c-inline-panel__wrap,
   .sis-todo-panel,
   .sis-todo-panel__head,
   .int-card,
@@ -1438,9 +2082,12 @@ body.skin--orbit.a11y-contrast #page-content :is(
   .b3c-toolbar,
   .sis-toolbar,
   .gb-toolbar,
+  .b3c-filter,
+  .gb-bar,
   .b3c-figures > div,
   .pe-kpi,
-  .sb-kpi
+  .sb-kpi,
+  .outreach-kpis > div
 ),
 body.skin--orbit.a11y-contrast :is(.app-button, .sx-button, .sx-button-quiet, .b3c-primary, .sis-hero-btn--primary, .mdc-button) {
   background-image: none;
@@ -1459,6 +2106,48 @@ body.skin--orbit.a11y-contrast #page-content :is(
   background-color: var(--a11y-contrast-bg);
   background-image: none;
   box-shadow: none;
+  color: var(--a11y-contrast-fg);
+}
+
+body.skin--orbit.a11y-contrast #page-content :is(
+  .app-field__select,
+  .b3c-inline-select,
+  .ds-select,
+  .sx-field select:not([multiple], [size]),
+  .sx-form select:not([multiple], [size]),
+  .gb-bar select:not([multiple], [size]),
+  .b3c-filter select:not([multiple], [size]),
+  .b3c-toolbar select:not([multiple], [size])
+) {
+  --select-arrow: var(--a11y-contrast-fg);
+  border-color: var(--a11y-contrast-fg);
+  background-color: var(--a11y-contrast-bg);
+  color: var(--a11y-contrast-fg);
+}
+
+body.skin--orbit.a11y-contrast :is([data-orbit-reports], [data-orbit-scope-picker]) > :not(summary) {
+  border: 2px solid var(--a11y-contrast-fg);
+  background-color: var(--a11y-contrast-bg);
+  color: var(--a11y-contrast-fg);
+}
+
+@media (forced-colors: active) {
+  body.skin--orbit #page-content :is(
+    .app-field__select,
+    .b3c-inline-select,
+    .ds-select,
+    .sx-field select:not([multiple], [size]),
+    .sx-form select:not([multiple], [size]),
+    .gb-bar select:not([multiple], [size]),
+    .b3c-filter select:not([multiple], [size]),
+    .b3c-toolbar select:not([multiple], [size])
+  ) {
+    forced-color-adjust: none;
+    --select-arrow: FieldText;
+    border-color: FieldText;
+    background-color: Field;
+    color: FieldText;
+  }
 }
 
 /* ---- Reduced Motion (0ms transitions) ---------------------------------------------------------------------- */
@@ -1515,6 +2204,7 @@ body.skin--orbit.a11y-reduced-motion .orbit-util-btn {
     --orbit-deck1-h: 44px;
     --orbit-deck2-h: 36px;
     --frame-bar-height: 80px;
+    --orbit-ctrl-h: 44px;
   }
 
   body.skin--orbit .orbit-brand__school,
@@ -1548,7 +2238,373 @@ body.skin--orbit.a11y-reduced-motion .orbit-util-btn {
     font-size: 11.5px;
   }
 
+  body.skin--orbit [data-orbit-scope-picker] > summary {
+    max-width: 9rem;
+  }
+
   body.skin--orbit #page-content {
-    padding: 8px;
+    padding: var(--space-2);
+  }
+
+  /* Hide injected row-selection checkbox cells on mobile stacked card tables and student directory rows */
+  body.skin--orbit #page-content :is(
+    .student-result,
+    table:has(.student-result),
+    table[class*="-stack"]
+  ) :is(td, th).orbit-tick-col {
+    display: none;
+  }
+
+  /* Keep phone sticky bottom action bars above the Bottom App Bar when rows are selected */
+  body.skin--orbit.app-bar-up :is(.sped-sticky-bar, .fee-sticky-collect, .caf-tray-foot) {
+    bottom: var(--app-bar-height, 82px);
+  }
+}
+
+/* ---- 15. Row Selection Checkboxes & Bottom Selection App Bar (l24-ui command bar) ----------------------- */
+
+body.skin--orbit #page-content :is(.admin-list__table, .b3c-table-wide, .b3c-table) :is(th, td).orbit-tick-col {
+  width: 36px;
+  min-width: 36px;
+  max-width: 36px;
+  padding: 0 8px 0 12px;
+  text-align: center;
+  vertical-align: middle;
+}
+
+body.skin--orbit.orbit-compressed #page-content :is(.admin-list__table, .b3c-table-wide, .b3c-table) :is(th, td).orbit-tick-col {
+  width: 32px;
+  min-width: 32px;
+  max-width: 32px;
+  padding: 0 6px 0 8px;
+}
+
+body.skin--orbit .orbit-tick__input {
+  display: inline-block;
+  vertical-align: middle;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  border: 1.5px solid var(--ui-quiet);
+  border-radius: 0;
+  background-color: var(--ui-box);
+  transition: background-color 90ms ease, border-color 90ms ease;
+}
+
+body.skin--orbit .orbit-tick__input:hover {
+  border-color: var(--accent);
+}
+
+body.skin--orbit .orbit-tick__input:checked,
+body.skin--orbit .orbit-tick__input:indeterminate {
+  border-color: var(--accent);
+  background-color: var(--accent);
+}
+
+body.skin--orbit .orbit-tick__input:checked::after {
+  top: 1px;
+  left: 4px;
+  width: 4px;
+  height: 8px;
+  border-color: var(--ui-on-color);
+  border-width: 0 2px 2px 0;
+}
+
+body.skin--orbit .orbit-tick__input:indeterminate::after {
+  content: "";
+  position: absolute;
+  top: 5px;
+  left: 2px;
+  width: 9px;
+  height: 2px;
+  background-color: var(--ui-on-color);
+}
+
+body.skin--orbit .orbit-tick__input:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+:root:has(> body.skin--orbit) {
+  --app-bar-height: 82px;
+}
+
+body.skin--orbit.orbit-compressed {
+  --app-bar-height: 72px;
+}
+
+body.skin--orbit.app-bar-up #page-content {
+  padding-bottom: calc(var(--app-bar-height) + var(--space-5));
+}
+
+body.skin--orbit .app-bar {
+  position: fixed;
+  inset-inline: 0;
+  bottom: 0;
+  z-index: 95;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--app-bar-height);
+  padding: 10px 20px;
+  background: var(--ui-bar);
+  color: var(--ui-on-color);
+  border-top: 2px solid var(--accent);
+  transform: translateY(100%);
+  visibility: hidden;
+  pointer-events: none;
+  transition: transform 150ms cubic-bezier(0.1, 0.9, 0.2, 1), visibility 150ms linear;
+}
+
+body.skin--orbit .app-bar.is-open {
+  transform: translateY(0);
+  visibility: visible;
+  pointer-events: auto;
+}
+
+body.skin--orbit .app-bar__note {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 0;
+  max-width: 260px;
+  padding-inline-end: var(--space-3);
+  margin-inline-end: var(--space-1);
+  border-inline-end: 1px solid rgba(255, 255, 255, 0.18);
+}
+
+body.skin--orbit .app-bar__count {
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.25;
+  color: var(--ui-on-color);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+body.skin--orbit .app-bar__sub {
+  font-size: 11px;
+  line-height: 1.3;
+  color: rgba(255, 255, 255, 0.72);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+body.skin--orbit .app-bar__commands,
+body.skin--orbit .app-bar__end {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+body.skin--orbit .app-bar__end {
+  margin-inline-start: auto;
+}
+
+body.skin--orbit .app-bar__command {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-width: 68px;
+  padding: 4px 8px;
+  border: 0;
+  background: transparent;
+  color: var(--ui-on-color);
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 1.15;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+body.skin--orbit .app-bar__ring {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  border: 2px solid var(--ui-on-color);
+  border-radius: 50%;
+  background: transparent;
+  color: var(--ui-on-color);
+  transition: background-color 110ms ease, color 110ms ease, border-color 110ms ease;
+}
+
+body.skin--orbit .app-bar__ring .icon {
+  font-size: 18px;
+  color: inherit;
+}
+
+body.skin--orbit .app-bar__command:hover:not(:disabled) .app-bar__ring {
+  background: rgba(255, 255, 255, 0.16);
+}
+
+body.skin--orbit .app-bar__command:active:not(:disabled) .app-bar__ring {
+  background: var(--ui-on-color);
+  color: var(--ui-bar);
+}
+
+body.skin--orbit .app-bar__command:focus-visible {
+  outline: 2px solid var(--ui-on-color);
+  outline-offset: 2px;
+}
+
+body.skin--orbit .app-bar__command:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+body.skin--orbit .app-bar__label {
+  white-space: nowrap;
+  color: inherit;
+}
+
+@media (max-width: 699px) {
+  body.skin--orbit .app-bar {
+    padding: 8px 10px;
+    gap: 6px;
+  }
+
+  body.skin--orbit .app-bar__note {
+    display: none;
+  }
+
+  body.skin--orbit .app-bar__command {
+    min-width: 56px;
+    padding: 4px;
+    font-size: 11px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body.skin--orbit .app-bar,
+  body.skin--orbit .orbit-toast {
+    transition: none;
+  }
+}
+
+@media print {
+  body.skin--orbit .app-bar,
+  body.skin--orbit .orbit-toast-stack {
+    display: none;
+  }
+}
+
+/* ---- 16. Floating Status Toast Stack (replaces inline status confirmation strips) ----------------------- */
+
+body.skin--orbit .orbit-toast-stack {
+  position: fixed;
+  right: 18px;
+  bottom: 18px;
+  z-index: 120;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  max-width: min(26rem, calc(100vw - 36px));
+  pointer-events: none;
+}
+
+body.skin--orbit.app-bar-up .orbit-toast-stack {
+  bottom: calc(var(--app-bar-height, 82px) + 14px);
+}
+
+body.skin--orbit .orbit-toast {
+  pointer-events: auto;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  width: 100%;
+  padding: 11px 14px;
+  border: 1px solid color-mix(in srgb, var(--ui-on-color) 24%, transparent);
+  border-radius: 0;
+  background: var(--ui-green);
+  color: var(--ui-on-color);
+  font-size: 13px;
+  line-height: 1.4;
+  opacity: 1;
+  transform: translateY(0);
+  transition: opacity 160ms ease, transform 160ms ease;
+}
+
+body.skin--orbit .orbit-toast--info {
+  background: var(--ui-bar);
+  border-color: color-mix(in srgb, var(--ui-on-color) 28%, transparent);
+}
+
+body.skin--orbit .orbit-toast.is-dismissing {
+  opacity: 0;
+  transform: translateY(8px);
+}
+
+body.skin--orbit .orbit-toast__icon {
+  flex: none;
+  margin-top: 1px;
+  font-size: 16px;
+  color: var(--ui-on-color);
+}
+
+body.skin--orbit .orbit-toast__content {
+  flex: 1 1 auto;
+  min-width: 0;
+  color: var(--ui-on-color);
+}
+
+body.skin--orbit .orbit-toast__content :is(p, div, span, strong, b, a) {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ui-on-color);
+}
+
+body.skin--orbit .orbit-toast__content :is(p + p, div + p) {
+  margin-top: 2px;
+}
+
+body.skin--orbit .orbit-toast__content a {
+  text-decoration: underline;
+}
+
+body.skin--orbit .orbit-toast__close {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  margin: -2px -4px -2px 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--ui-on-color);
+  cursor: pointer;
+}
+
+body.skin--orbit .orbit-toast__close:hover {
+  background: color-mix(in srgb, var(--ui-on-color) 18%, transparent);
+}
+
+body.skin--orbit .orbit-toast__close:focus-visible {
+  outline: 2px solid var(--ui-on-color);
+  outline-offset: 1px;
+}
+
+body.skin--orbit.a11y-contrast .orbit-toast {
+  border: 2px solid var(--ui-on-color);
+}
+
+@media (max-width: 599px) {
+  body.skin--orbit .orbit-toast-stack {
+    left: 12px;
+    right: 12px;
+    bottom: 12px;
+    max-width: none;
   }
 }

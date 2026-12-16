@@ -33,6 +33,11 @@
     privacyBlurred = privacyBlurred,
     currentPath = currentPath,
     activeModule = "Students",
+    extraCss = "/css/students.css",
+    headerActions = @`
+        <a class="app-button app-button--standard" href="/students/${student.id()}/schedule/pdf">@template.layout.icon(name = "picture_as_pdf")Print Schedule</a>
+        <a class="app-button app-button--standard" href="/students/${student.id()}/first-day-sheet/pdf">@template.layout.icon(name = "description")First Day Sheet</a>
+    `,
     stepper = @`
         @if(hasSteps)
             <span class="b3c-list-meta">Student <b class="b3c-num">${neighbors.position()}</b> of <b class="b3c-num">${neighbors.total()}</b></span>
@@ -61,12 +66,17 @@
             status = student.status(),
             statusLabel = student.statusLabel(),
             preferredName = student.preferredFirstName(),
-            actions = @`@template.layout.student_actions(studentId = student.id(), qSuffix = qSuffix, canEdit = canEdit)`
+            compact = true,
+            extraFlags = @`
+                @for (var chip : org.hydrogen.web.students.StudentFrame.safetyChipsFor(student.id(), qSuffix))
+                    <a class="b3c-chip ${chip.chipClass()}" href="${chip.href()}">@template.layout.icon(name = chip.icon())${chip.label()}</a>
+                @endfor
+            `,
+            actions = @`@template.layout.student_actions(studentId = student.id(), qSuffix = qSuffix, canEdit = canEdit, showAbsence = org.hydrogen.web.students.StudentFrame.canLogAbsence())`
         )
     `,
     pivots = @`@template.layout.student_pivots(studentId = student.id(), qSuffix = qSuffix, current = "schedule")`,
     main = @`
-        <link rel="stylesheet" href="/css/students.css">
         <div class="sx-page">
             @if(notice != null)
                 <p class="sx-notice" role="status">${notice}</p>
@@ -109,7 +119,7 @@
                                         <td class="admin-list__name">${entry.courseCode()} <span class="b3c-quiet">· ${entry.courseTitle()}</span></td>
                                         <td class="b3c-num"><a href="/scheduling/sections/${entry.sectionId()}">${entry.sectionNumber()}</a></td>
                                         <td>${entry.effectiveBuildingName()}</td>
-                                        <td>@if(entry.room() != null)${entry.room()}@else Not on file@endif</td>
+                                        <td>@if(entry.room() != null)${entry.room()}@else<span class="b3c-quiet">Not on file</span>@endif</td>
                                         <td class="b3c-num">@if(entry.seatNumber() != null)${entry.seatNumber()}@else —@endif</td>
                                         <td class="b3c-num">${entry.startDate().toString()}</td>
                                         @if(canEdit)
@@ -212,7 +222,7 @@
                                         <td>${entry.effectiveBuildingName()}</td>
                                         <td class="b3c-num">${entry.startDate().toString()}</td>
                                         <td class="b3c-num">@if(entry.endDate() != null)${entry.endDate().toString()}@else —@endif</td>
-                                        <td><span class="b3c-chip">${entry.status()}</span></td>
+                                        <td><span class="b3c-chip">${entry.status() == null || entry.status().isBlank() ? "" : Character.toUpperCase(entry.status().charAt(0)) + entry.status().substring(1).replace('_', ' ')}</span></td>
                                     </tr>
                                 @endfor
                             </tbody>

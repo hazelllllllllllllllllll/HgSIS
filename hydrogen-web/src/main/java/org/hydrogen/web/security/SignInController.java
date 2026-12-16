@@ -144,6 +144,20 @@ public class SignInController {
             sessions.startPending(request, response, pending(found, tenant, AuthMethod.EMAIL_OTP, false));
             return "redirect:" + VERIFY_PATH;
         }
+        boolean hasActivePasskey = passkeys != null
+                ? passkeys.hasActivePasskey(ds, found.id())
+                : identities.hasActivePasskey(ds, found.id());
+        boolean passkeyStepUpAvailable = hasActivePasskey
+                && passkeys != null
+                && passkeys.isEnabledForDistrict(ds);
+        if (identities.isRequireMfaForPrivileged(ds) && identities.isPrivilegedUser(ds, found.id())) {
+            // P0-31: Privileged / Tier-3 roles must never complete single-factor Email OTP sign-in.
+            // Lacking both confirmed TOTP and an active passkey, force MFA enrollment (mayEnrol = true);
+            // when an active passkey is enrolled, require second-factor step-up without allowing TOTP override.
+            boolean mayEnrol = !passkeyStepUpAvailable;
+            sessions.startPending(request, response, pending(found, tenant, AuthMethod.EMAIL_OTP, mayEnrol));
+            return "redirect:" + VERIFY_PATH;
+        }
         identities.recordSignIn(ds, found.id(), AuthMethod.EMAIL_OTP, null, null, address);
         sessions.complete(request, response, new AuthUser(found.id(), tenant.slug(), found.email(), found.displayName(),
                 AuthMethod.EMAIL_OTP, false, sessions.clock().instant()));

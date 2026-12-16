@@ -19,8 +19,8 @@
     heading = "Fees settings",
     stepper = @`<span class="b3c-list-meta">District accounting basis, MPSAM defaults, and athletic caps</span>`,
     pivots = @`@template.fees.pivots(desk = desk, activePivot = activePivot)`,
+    extraCss = "/css/fees.css",
     main = @`
-        <link rel="stylesheet" href="/css/fees.css">
         <div class="fee-page">
             <nav class="fee-subnav" aria-label="Settings sections">
                 <a class="app-button app-button--main" href="/fees/settings" aria-current="page">District defaults</a>

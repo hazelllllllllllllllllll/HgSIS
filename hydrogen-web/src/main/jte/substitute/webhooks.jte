@@ -29,15 +29,14 @@
     heading = "Vendor webhook endpoints",
     stepper = @`<span class="b3c-list-meta">Signed inbound absence feeds using HMAC-SHA256 and encrypted signing secrets</span>`,
     pivots = @`
-        @if (canDesk)@template.layout.pivot(label = "today", href = "/substitutes")@endif
-        @template.layout.pivot(label = "feedback", href = "/substitutes/feedback")
-        @if (canDesk)@template.layout.pivot(label = "payroll", href = "/substitutes/payroll")@endif
-        @if (canImport)@template.layout.pivot(label = "import", href = "/substitutes/import")@endif
-        @if (canImport)@template.layout.pivot(label = "webhooks", href = "/substitutes/webhooks", current = true)@endif
+        @if (canDesk)@template.layout.pivot(label = "Today", href = "/substitutes")@endif
+        @template.layout.pivot(label = "Feedback", href = "/substitutes/feedback")
+        @if (canDesk)@template.layout.pivot(label = "Payroll", href = "/substitutes/payroll")@endif
+        @if (canImport)@template.layout.pivot(label = "Import", href = "/substitutes/import")@endif
+        @if (canImport)@template.layout.pivot(label = "Sync & Alerts", href = "/substitutes/webhooks", current = true)@endif
     `,
+    extraCss = "/css/students.css,/css/substitute.css",
     main = @`
-        <link rel="stylesheet" href="/css/students.css">
-        <link rel="stylesheet" href="/css/substitute.css">
         <div class="sub-page sub-touch">
             <nav class="sub-subnav" aria-label="Import and sync views">
                 <a class="app-button app-button--standard" href="/substitutes/import">CSV import</a>

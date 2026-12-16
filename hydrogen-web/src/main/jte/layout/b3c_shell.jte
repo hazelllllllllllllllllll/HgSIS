@@ -33,6 +33,7 @@
     <link rel="preload" href="/css/fonts/l24-icons.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="preload" href="/css/fonts/segoe-ui-symbol-icons.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="stylesheet" href="/css/b3c.css">
+    <link rel="stylesheet" href="/css/unified_search.css">
     @for (var cssHref : org.hydrogen.web.ui.shell.UiShellContext.extraStylesheets(extraCss))
         <link rel="stylesheet" href="${cssHref}">
     @endfor
@@ -40,6 +41,7 @@
 </head>
 <body class="frame frame--side${focusMode ? " frame--focus" : ""} ${accentClass} b3c-page ${shell.bodyClass()}${privacyBlurred ? " is-privacy-blurred" : ""}" data-ui-shell="${shell.id()}">
 <a class="skip-link b3c-skip" href="#main-content">Skip to main content</a>
+<div class="hn-progress" data-hn-progress aria-hidden="true"></div>
 <div class="b3c-shell ${shell.bodyClass()}${privacyBlurred ? " is-privacy-blurred" : ""}" data-b3c-shell data-ui-shell="${shell.id()}">
     @if ("hydrogen".equals(shell.id()))
         @template.layout.skins.hydrogen_chrome(
@@ -89,6 +91,8 @@
     @endif
 </div>
 <script src="/js/hydrogen_shell.js" defer nonce="${cspNonce}"></script>
+<script src="/js/hydrogen_nav.js" defer nonce="${cspNonce}"></script>
+<script src="/js/unified_search.js" defer nonce="${cspNonce}"></script>
 @if (shell.scriptPath() != null)
 <script src="${shell.scriptPath()}" defer nonce="${cspNonce}"></script>
 @endif

@@ -26,15 +26,14 @@
     heading = "Substitute classroom feedback",
     stepper = @`<span class="b3c-list-meta">End-of-day notes and non-disciplinary heads-up handoffs from covering substitutes</span>`,
     pivots = @`
-        @if (canDesk)@template.layout.pivot(label = "today", href = "/substitutes")@endif
-        @template.layout.pivot(label = "feedback", href = "/substitutes/feedback", current = true)
-        @if (canDesk)@template.layout.pivot(label = "payroll", href = "/substitutes/payroll")@endif
-        @if (canImport)@template.layout.pivot(label = "import", href = "/substitutes/import")@endif
-        @if (canImport)@template.layout.pivot(label = "webhooks", href = "/substitutes/webhooks")@endif
+        @if (canDesk)@template.layout.pivot(label = "Today", href = "/substitutes")@endif
+        @template.layout.pivot(label = "Feedback", href = "/substitutes/feedback", current = true)
+        @if (canDesk)@template.layout.pivot(label = "Payroll", href = "/substitutes/payroll")@endif
+        @if (canImport)@template.layout.pivot(label = "Import", href = "/substitutes/import")@endif
+        @if (canImport)@template.layout.pivot(label = "Sync & Alerts", href = "/substitutes/webhooks")@endif
     `,
+    extraCss = "/css/students.css,/css/substitute.css",
     main = @`
-        <link rel="stylesheet" href="/css/students.css">
-        <link rel="stylesheet" href="/css/substitute.css">
         <div class="sub-page sub-touch">
             <nav class="sub-subnav" aria-label="Feedback filter tabs">
                 <a class="app-button ${flaggedOnly ? "app-button--main" : "app-button--standard"}"

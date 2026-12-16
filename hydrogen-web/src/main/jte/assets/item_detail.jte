@@ -20,8 +20,8 @@
     stepper = @`<span class="b3c-list-meta">${asset.model().displayTitle()} · <b>${asset.currentSchoolName()}</b></span>`,
     headerActions = @`<a class="app-button app-button--standard" href="/assets/inventory">Back to inventory</a>`,
     pivots = @`@template.assets.pivots(access = access, current = "inventory")`,
+    extraCss = "/css/assets.css",
     main = @`
-        <link rel="stylesheet" href="/css/assets.css">
         <div class="ast-page">
             @if (notice != null && !notice.isBlank())
                 <div class="ast-banner ast-banner--ok" role="status"><p class="ast-banner__title">${notice}</p></div>
@@ -56,7 +56,7 @@
                     <section class="b3c-box" aria-labelledby="ast-custody-title">
                         <div class="b3c-box__head">
                             <h2 class="b3c-box__title" id="ast-custody-title">Chain of custody</h2>
-                            <span class="b3c-box__meta">Append-only ledger</span>
+                            <span class="b3c-box__meta">Activity history</span>
                         </div>
                         @if (asset.custodyEvents().isEmpty())
                             <p class="b3c-box__empty">No custody events recorded.</p>

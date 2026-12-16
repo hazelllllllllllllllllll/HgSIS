@@ -27,9 +27,8 @@
     heading = "Report cards",
     stepper = @`<span class="b3c-list-meta">${schoolName} · Packets auto-purge after <b class="b3c-num">24 h</b></span>`,
     pivots = @`@template.reportcards.pivots(current = "bulk print", schoolId = selectedSchoolId, canBulkPrint = canBulkPrint, canConfigure = canConfigure)`,
+    extraCss = "/css/students.css,/css/standards.css",
     main = @`
-        <link rel="stylesheet" href="/css/students.css">
-        <link rel="stylesheet" href="/css/standards.css">
         <div class="std-page">
             @if (error != null && !error.isBlank())
                 <div class="sbg-banner sbg-banner--danger" role="alert"><p class="sbg-banner__title">${error}</p></div>

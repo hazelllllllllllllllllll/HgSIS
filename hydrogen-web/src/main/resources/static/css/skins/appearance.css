@@ -1,4 +1,5 @@
-/* Appearance & Skins gallery and district policy screen — 100% token-driven (zero hex literals, zero reserved confidential hues). */
+/* Appearance & Skins gallery, Theme/Density preferences, and district policy screen.
+   100% token-driven from ui/tokens.css (zero hex literals, zero reserved confidential tokens, zero external URLs). */
 
 .ui-appearance {
   display: flex;
@@ -10,27 +11,31 @@
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  padding: var(--space-2) var(--space-3);
+  padding: var(--space-2-5) var(--space-3);
   border: 1px solid var(--ui-box-border);
+  border-inline-start: 4px solid var(--accent);
   background: var(--ui-box);
   color: var(--ui-strong);
   font-size: var(--type-body);
 }
 
 .ui-appearance__banner--ok {
-  border-color: var(--ui-green);
+  border-color: var(--ui-green-surface);
+  border-inline-start-color: var(--ui-green);
   background: var(--ui-green-surface);
   color: var(--ui-green-text);
 }
 
 .ui-appearance__banner--warn {
-  border-color: var(--ui-orange);
+  border-color: var(--ui-orange-surface);
+  border-inline-start-color: var(--ui-orange);
   background: var(--ui-orange-surface);
   color: var(--ui-orange-text);
 }
 
 .ui-appearance__banner--danger {
-  border-color: var(--ui-red);
+  border-color: var(--ui-red-surface);
+  border-inline-start-color: var(--ui-red);
   background: var(--ui-red-surface);
   color: var(--ui-red-text);
 }
@@ -39,7 +44,7 @@
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
   gap: var(--space-3);
-  padding: var(--space-3);
+  padding: var(--space-2) 0 0;
 }
 
 .ui-shell-card {
@@ -80,7 +85,7 @@
 .ui-shell-preview__sq {
   width: 16px;
   height: 15px;
-  border-inline-end: 1px solid color-mix(in srgb, var(--ui-on-color) 28%, transparent);
+  border-inline-end: 1px solid color-mix(in srgb, var(--ui-on-color) 24%, transparent);
 }
 
 .ui-shell-preview__sq--green {
@@ -109,7 +114,7 @@
 .ui-shell-preview__canvas {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 6px;
+  gap: 8px;
   flex: 1 1 auto;
   padding: 8px;
   background: var(--ui-page);
@@ -121,51 +126,55 @@
   background: var(--ui-page-alt);
 }
 
+/* Orbit Chromatic preview: flat Cobalt Deck 1/2, flat color squares, matte cards with Cobalt 3px left key */
 .ui-shell-card__preview--orbit .ui-shell-preview__bar {
-  background: linear-gradient(
-    180deg,
-    color-mix(in srgb, var(--accent-light) 22%, var(--accent)) 0%,
-    var(--accent) 55%,
-    color-mix(in srgb, var(--accent-dark) 40%, var(--accent)) 100%
-  );
+  background: var(--accent);
+  box-shadow: none;
 }
 
 .ui-shell-card__preview--orbit .ui-shell-preview__deck2 {
-  background: linear-gradient(
-    180deg,
-    var(--accent-dark) 0%,
-    color-mix(in srgb, var(--accent-dark) 84%, var(--ui-black)) 100%
-  );
-  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--ui-on-color) 18%, transparent);
+  background: var(--accent-dark);
+  border-top: 1px solid color-mix(in srgb, var(--ui-on-color) 18%, transparent);
+  box-shadow: none;
 }
 
 .ui-shell-card__preview--orbit .ui-shell-preview__canvas {
-  background: color-mix(in srgb, var(--ui-blue-grey) 7%, var(--ui-page-alt));
+  background: color-mix(in srgb, var(--ui-blue-grey) 10%, var(--ui-page-alt));
 }
 
 .ui-shell-card__preview--orbit .ui-shell-preview__card {
-  border-radius: 5px;
-  border-color: color-mix(in srgb, var(--ui-blue-grey) 28%, var(--ui-box-border));
-  background: linear-gradient(
-    180deg,
-    color-mix(in srgb, var(--ui-page-alt) 76%, var(--ui-blue-grey)) 0 28%,
-    var(--ui-box) 28% 100%
-  );
-  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--ui-on-color) 70%, transparent);
+  position: relative;
+  border-radius: 0px;
+  border: 1px solid color-mix(in srgb, var(--ui-blue-grey) 28%, var(--ui-box-border));
+  background: var(--ui-box);
+  box-shadow: none;
+}
+
+.ui-shell-card__preview--orbit .ui-shell-preview__card::before {
+  content: "";
+  display: block;
+  height: 14px;
+  border-bottom: 1px solid color-mix(in srgb, var(--ui-blue-grey) 28%, var(--ui-box-border));
+  border-inline-start: 3px solid var(--accent);
+  background: color-mix(in srgb, var(--ui-blue-grey) 13%, var(--ui-box));
 }
 
 body.skin--orbit .ui-shell-card,
-body.skin--orbit .ui-appearance__banner {
-  border-radius: var(--orbit-radius-card, 8px);
+body.skin--orbit .ui-appearance__banner,
+body.skin--orbit .ui-pref-card {
+  border-radius: var(--orbit-radius-card, 0px);
 }
 
-body.skin--orbit .ui-shell-card {
+body.skin--orbit .ui-shell-card,
+body.skin--orbit .ui-pref-card {
   overflow: hidden;
   border-color: var(--orbit-card-border, var(--ui-box-border));
-  box-shadow: var(--orbit-card-shadow, none);
+  box-shadow: none;
 }
 
-body.skin--orbit .ui-shell-card--active {
+body.skin--orbit .ui-shell-card--active,
+body.skin--orbit .ui-pref-option--active,
+body.skin--orbit .ui-pref-option[aria-pressed="true"] {
   border-color: var(--accent);
 }
 
@@ -222,11 +231,135 @@ body.skin--orbit .ui-shell-card--active {
   font-size: var(--type-small);
 }
 
+/* ---- Theme & Density Preference Cards (/ui/appearance) ----------------------------------------------------- */
+
+.ui-pref-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: var(--space-3);
+  padding: var(--space-2) 0 0;
+}
+
+.ui-pref-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2-5);
+  padding: var(--space-3);
+  border: 1px solid var(--ui-box-border);
+  background: var(--ui-box);
+}
+
+.ui-pref-card__head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.ui-pref-card__title {
+  margin: 0;
+  color: var(--ui-strong);
+  font-size: var(--type-subheading);
+  font-weight: var(--type-semibold);
+}
+
+.ui-pref-card__desc {
+  margin: 0;
+  color: var(--ui-quiet);
+  font-size: var(--type-small);
+  line-height: 1.4;
+}
+
+.ui-pref-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: var(--space-2);
+}
+
+.ui-pref-option {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-1);
+  width: 100%;
+  min-height: 56px;
+  margin: 0;
+  padding: var(--space-2) var(--space-2-5);
+  border: 1px solid var(--ui-control-border);
+  border-radius: 0px;
+  background: var(--ui-control-face);
+  color: var(--ui-strong);
+  font-family: inherit;
+  font-size: var(--type-body);
+  text-align: start;
+  cursor: pointer;
+}
+
+.ui-pref-option:hover {
+  border-color: var(--accent);
+  background: var(--accent-hover);
+}
+
+.ui-pref-option:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+.ui-pref-option--active,
+.ui-pref-option[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--accent-surface);
+  color: var(--ui-strong);
+  box-shadow: inset 4px 0 0 0 var(--accent);
+}
+
+.ui-pref-option__title {
+  font-weight: var(--type-semibold);
+  color: var(--ui-strong);
+}
+
+.ui-pref-option__desc {
+  font-size: var(--type-small);
+  color: var(--ui-quiet);
+  line-height: 1.3;
+}
+
+.ui-pref-option__swatch {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-bottom: 2px;
+}
+
+.ui-pref-option__chip {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  border: 1px solid var(--ui-control-border);
+}
+
+.ui-pref-option__chip--light {
+  background: var(--ui-on-color);
+}
+
+.ui-pref-option__chip--dark {
+  background: var(--ui-bar);
+}
+
+.ui-pref-option__chip--contrast {
+  background: var(--a11y-contrast-bg);
+  border-color: var(--a11y-contrast-accent);
+}
+
+.ui-pref-option__chip--accent {
+  background: var(--accent);
+  border-color: var(--accent-dark);
+}
+
 .ui-district-form {
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
-  padding: var(--space-3);
+  padding: var(--space-2) 0 0;
   max-width: 38rem;
 }
 
@@ -244,4 +377,10 @@ body.skin--orbit .ui-shell-card--active {
   display: flex;
   align-items: center;
   gap: var(--space-2);
+}
+
+@media (max-width: 599px) {
+  .ui-pref-option {
+    min-height: 44px;
+  }
 }

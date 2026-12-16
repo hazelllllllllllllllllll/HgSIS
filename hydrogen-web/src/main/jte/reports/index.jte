@@ -9,11 +9,11 @@
 @param boolean mayShareDistrict
 @param String error
 @param String notice
-<%-- Block reports: a full-width table of the reports the person may open, and the new-report form as its own flat box.
+<%-- Saved reports: a full-width table of the reports the person may open, and the new-report form as its own flat box.
      Every field name is unchanged. --%>
 @template.layout.b3c_shell(
-    pageTitle = "Block reports",
-    heading = "Block reports",
+    pageTitle = "Saved Reports",
+    heading = "Saved Reports",
     districtName = districtName,
     schoolName = "Data workspace",
     privacyBlurred = privacyBlurred,
@@ -21,14 +21,9 @@
     activeModule = "Data",
     stepper = @`<span class="b3c-list-meta"><b class="b3c-num">${reports.size()}</b> reports</span>`,
     headerActions = @`<a class="app-button app-button--main" href="#new-report">@template.layout.icon(name = "add")New report</a>`,
-    pivots = @`
-        @template.layout.pivot(label = "Data workspace", href = "/data")
-        @template.layout.pivot(label = "Ask AI", href = "/ai")
-        @template.layout.pivot(label = "Block reports", href = "/reports", current = true)
-    `,
+    pivots = @`@template.data.pivots(current = "reports")`,
+    extraCss = "/css/students.css,/css/ai.css",
     main = @`
-        <link rel="stylesheet" href="/css/students.css">
-        <link rel="stylesheet" href="/css/ai.css">
         <div class="ai-page">
             @if (error != null)
                 <p class="sx-problems" role="alert">${error}</p>
@@ -40,16 +35,17 @@
             <section class="b3c-box b3c-box--flush" aria-labelledby="reports-title">
                 <div class="b3c-box__head"><h2 class="b3c-box__title" id="reports-title">Saved reports</h2><span class="b3c-box__meta">${districtName}</span></div>
                 @if (reports.isEmpty())
-                    <p class="b3c-box__empty">No block reports have been created yet.</p>
+                    <p class="b3c-box__empty">No saved reports have been created yet.</p>
                 @else
                     <div class="b3c-box__scroll">
                         <table class="b3c-table-wide">
-                            <caption class="b3c-sr-only">Block reports visible to you</caption>
+                            <caption class="b3c-sr-only">Saved reports visible to you</caption>
                             <thead>
                                 <tr>
                                     <th scope="col">Title</th>
                                     <th scope="col" class="b3c-table-wide__num">Blocks</th>
                                     <th scope="col">Visibility</th>
+                                    <th scope="col" class="b3c-table-wide__actions"><span class="b3c-sr-only">Action</span></th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -64,6 +60,12 @@
                                                 <span class="b3c-chip">Private</span>
                                             @endif
                                         </td>
+                                        <td class="b3c-table-wide__actions">
+                                            <form method="post" action="/home/tiles/pin-report/${report.id()}" class="sx-inline">
+                                                @template.layout.csrf()
+                                                <button type="submit" class="app-button app-button--standard">@template.layout.icon(name = "push_pin")Pin to Home</button>
+                                            </form>
+                                        </td>
                                     </tr>
                                 @endfor
                             </tbody>
@@ -73,7 +75,7 @@
             </section>
 
             <section class="b3c-box" id="new-report" aria-labelledby="new-report-title">
-                <div class="b3c-box__head"><h2 class="b3c-box__title" id="new-report-title">New block report</h2><span class="b3c-box__meta">Queries run read-only over reporting views</span></div>
+                <div class="b3c-box__head"><h2 class="b3c-box__title" id="new-report-title">New saved report</h2><span class="b3c-box__meta">Queries run read-only over reporting views</span></div>
                 <form method="post" action="/reports">
                     @template.layout.csrf()
                     <div class="ai-config">

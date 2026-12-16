@@ -26,9 +26,8 @@
     heading = "School Health & Clinic",
     stepper = @`<span class="b3c-list-meta">Daily Clinic Log · <b class="b3c-num">${dashboard.visitDate().toString()}</b> · Dismissals ${directMode ? "post to attendance directly" : "go to the attendance clerk"}</span>`,
     pivots = @`@template.health.pivots(current = "clinic", canViewClinicOps = true, canManageScreenings = canManageScreenings)`,
+    extraCss = "/css/students.css,/css/health.css",
     main = @`
-        <link rel="stylesheet" href="/css/students.css">
-        <link rel="stylesheet" href="/css/health.css">
         <div class="hlth-page">
             @if (notice != null && !notice.isBlank())
                 <div class="hlth-banner hlth-banner--ok" role="status"><p class="hlth-banner__title">${notice}</p></div>
@@ -84,7 +83,7 @@
                 <form class="hlth-form-grid" method="post" action="/health/clinic/check-in">
                     @template.layout.csrf()
                     <div class="app-field">
-                        <label class="app-field__label" for="ci-sis">Student SIS ID</label>
+                        <label class="app-field__label" for="ci-sis">Student ID</label>
                         <input class="app-field__input" id="ci-sis" type="text" name="sisId" maxlength="64" required autocomplete="off">
                     </div>
                     <div class="app-field">

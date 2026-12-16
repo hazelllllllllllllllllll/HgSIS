@@ -19,6 +19,8 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
@@ -76,6 +78,12 @@ public final class PdfDocumentRenderer {
     private static final String CLASSPATH_FONTS_URI_PREFIX = "hydrogen://classpath/org/hydrogen/documents/fonts/";
     private static final String TABULAR_REPORT_CSS = "/org/hydrogen/documents/css/tabular-report.css";
     private static final String EMBEDDED_FONT_RESOURCE = "/org/apache/pdfbox/resources/ttf/LiberationSans-Regular.ttf";
+    private static final byte[] EMPTY_CSS_BYTES = new byte[0];
+    private static final String DEFAULT_LOCAL_ID_LABEL = "Student ID";
+    private static final String DEFAULT_FIRST_DAY_HEADING = "Welcome to School \u00B7 First Day Sheet";
+    private static final String DEFAULT_APP_BOX_TITLE = "Hydrogen Mobile App \u2014 Coming Soon";
+    private static final String DEFAULT_APP_BOX_MESSAGE =
+            "The dedicated iOS & Android app is coming soon. Until then, open the portal link in Safari or Chrome and tap Add to Home Screen for an app-like experience.";
     private static final byte[] EMBEDDED_FONT_BYTES = loadEmbeddedFontBytes();
     private static final CmapLookup EMBEDDED_FONT_CMAP = loadEmbeddedFontCmap(EMBEDDED_FONT_BYTES);
     private static final int MAX_RESOURCE_BYTES = 512 * 1024;
@@ -174,6 +182,16 @@ public final class PdfDocumentRenderer {
         return buildGoalProgressXhtml(document, "es".equals(lang));
     }
 
+    public String renderXhtml(StudentSchedulePacketDocument doc) {
+        Objects.requireNonNull(doc, "doc");
+        return buildStudentSchedulePacketXhtml(doc);
+    }
+
+    public String renderXhtml(FirstDaySheetDocument doc) {
+        Objects.requireNonNull(doc, "doc");
+        return buildFirstDaySheetXhtml(doc);
+    }
+
     public byte[] renderPdf(TranscriptDocument document) {
         Objects.requireNonNull(document, "document");
         DocumentKind kind = document.official()
@@ -223,6 +241,26 @@ public final class PdfDocumentRenderer {
                 buildGoalProgressXhtml(document, spanish),
                 XmlEscaper.stripIllegalXml10Chars(title),
                 cssBytes);
+    }
+
+    public byte[] renderPdf(StudentSchedulePacketDocument doc) {
+        Objects.requireNonNull(doc, "doc");
+        String title = doc.termLabel().isBlank()
+                ? "Student Schedule Packet"
+                : "Student Schedule Packet - " + doc.termLabel();
+        return renderXhtmlToPdf(
+                buildStudentSchedulePacketXhtml(doc),
+                XmlEscaper.stripIllegalXml10Chars(title),
+                EMPTY_CSS_BYTES);
+    }
+
+    public byte[] renderPdf(FirstDaySheetDocument doc) {
+        Objects.requireNonNull(doc, "doc");
+        String heading = doc.welcomeHeading().isBlank() ? DEFAULT_FIRST_DAY_HEADING : doc.welcomeHeading();
+        return renderXhtmlToPdf(
+                buildFirstDaySheetXhtml(doc),
+                XmlEscaper.stripIllegalXml10Chars(heading),
+                EMPTY_CSS_BYTES);
     }
 
     public byte[] renderTranscript(TranscriptDocument document) {
@@ -845,4 +883,654 @@ public final class PdfDocumentRenderer {
         String escaped = XmlEscaper.escape(raw.strip());
         return escaped.isEmpty() ? "-" : escaped;
     }
+
+    private record HomeroomGroup(String homeroomLabel, String schoolName, List<StudentSchedulePacketDocument.StudentScheduleCard> cards) {}
+
+    private static String buildStudentSchedulePacketXhtml(StudentSchedulePacketDocument doc) {
+        StringBuilder sb = new StringBuilder(8192);
+        String title = doc.termLabel().isBlank()
+                ? "Student Schedule Packet"
+                : "Student Schedule Packet - " + doc.termLabel();
+        openInlineStyledXhtml(sb, title, SCHEDULE_PACKET_CSS);
+
+        List<StudentSchedulePacketDocument.StudentScheduleCard> students = doc.students();
+        if (students.isEmpty()) {
+            sb.append("<div class=\"page-sheet\">\n");
+            appendSchedulePacketHeader(sb, doc.district().districtName(), doc.district().schoolName(), doc.schoolYearName(), doc.termLabel(), doc.generatedOn());
+            sb.append("<div class=\"empty-note\">No student schedules selected for this packet.</div>\n");
+            sb.append("</div>\n");
+            sb.append("</body>\n</html>\n");
+            return sb.toString();
+        }
+
+        boolean twoUp = doc.layoutMode() == StudentSchedulePacketDocument.LayoutMode.TWO_UP;
+        boolean firstPage = true;
+
+        if (doc.includeHomeroomDividers()) {
+            List<HomeroomGroup> groups = partitionByConsecutiveHomeroom(students, doc.district().schoolName());
+            for (HomeroomGroup group : groups) {
+                appendHomeroomDividerPage(sb, doc, group, firstPage);
+                firstPage = false;
+                firstPage = appendScheduleCardsPages(sb, doc, group.cards(), twoUp, firstPage);
+            }
+        } else {
+            appendScheduleCardsPages(sb, doc, students, twoUp, firstPage);
+        }
+
+        sb.append("</body>\n</html>\n");
+        return sb.toString();
+    }
+
+    private static List<HomeroomGroup> partitionByConsecutiveHomeroom(
+            List<StudentSchedulePacketDocument.StudentScheduleCard> students,
+            String fallbackSchoolName) {
+        List<HomeroomGroup> groups = new ArrayList<>();
+        String currentHomeroom = null;
+        String currentSchool = null;
+        List<StudentSchedulePacketDocument.StudentScheduleCard> bucket = null;
+
+        for (StudentSchedulePacketDocument.StudentScheduleCard card : students) {
+            String hr = card.homeroomLabel().isBlank() ? "Unassigned" : card.homeroomLabel();
+            if (currentHomeroom == null || !currentHomeroom.equals(hr)) {
+                if (bucket != null) {
+                    groups.add(new HomeroomGroup(currentHomeroom, currentSchool, bucket));
+                }
+                currentHomeroom = hr;
+                currentSchool = !card.schoolName().isBlank() ? card.schoolName() : fallbackSchoolName;
+                bucket = new ArrayList<>();
+            } else if ((currentSchool == null || currentSchool.isBlank()) && !card.schoolName().isBlank()) {
+                currentSchool = card.schoolName();
+            }
+            bucket.add(card);
+        }
+        if (bucket != null) {
+            groups.add(new HomeroomGroup(currentHomeroom, currentSchool == null ? "" : currentSchool, bucket));
+        }
+        return groups;
+    }
+
+    private static void appendHomeroomDividerPage(
+            StringBuilder sb,
+            StudentSchedulePacketDocument doc,
+            HomeroomGroup group,
+            boolean firstPage) {
+        sb.append("<div class=\"").append(firstPage ? "page-sheet" : "page-sheet page-break").append("\">\n");
+        appendSchedulePacketHeader(sb, doc.district().districtName(), group.schoolName(), doc.schoolYearName(), doc.termLabel(), doc.generatedOn());
+
+        int count = group.cards().size();
+        String countLabel = count == 1 ? "1 Schedule" : count + " Schedules";
+        String schoolDisplay = group.schoolName().isBlank() ? doc.district().districtName() : group.schoolName();
+
+        sb.append("<div class=\"divider-banner\">\n")
+                .append("  <div class=\"divider-kicker\">Homeroom Distribution Cover Sheet</div>\n")
+                .append("  <div class=\"divider-title\">HOMEROOM PACKET &#183; ")
+                .append(XmlEscaper.escape(group.homeroomLabel()))
+                .append(" &#183; ")
+                .append(XmlEscaper.escape(countLabel))
+                .append(" &#183; ")
+                .append(XmlEscaper.escape(schoolDisplay))
+                .append("</div>\n")
+                .append("  <div class=\"divider-meta\">");
+        appendYearTermMeta(sb, doc.schoolYearName(), doc.termLabel());
+        sb.append(" &#183; Generated ").append(XmlEscaper.escape(formatShortDate(doc.generatedOn())))
+                .append(" &#183; Layout: ")
+                .append(doc.layoutMode() == StudentSchedulePacketDocument.LayoutMode.TWO_UP ? "2-Up Half-Sheet" : "1 Per Page")
+                .append("</div>\n")
+                .append("</div>\n");
+
+        sb.append("<table class=\"sched\">\n")
+                .append("  <thead><tr>")
+                .append("<th class=\"center\" style=\"width:9%;\">Issued</th>")
+                .append("<th style=\"width:6%;\">#</th>")
+                .append("<th style=\"width:33%;\">Student Name</th>")
+                .append("<th style=\"width:18%;\">ID</th>")
+                .append("<th style=\"width:10%;\">Grade</th>")
+                .append("<th style=\"width:24%;\">Counselor</th>")
+                .append("</tr></thead>\n")
+                .append("  <tbody>\n");
+        for (int i = 0; i < group.cards().size(); i++) {
+            StudentSchedulePacketDocument.StudentScheduleCard card = group.cards().get(i);
+            sb.append("    <tr>")
+                    .append("<td class=\"center\"><span class=\"chk-box\">&#160;</span></td>")
+                    .append("<td>").append(i + 1).append("</td>")
+                    .append("<td><strong>").append(escOrDash(card.displayName())).append("</strong></td>")
+                    .append("<td>").append(escOrDash(card.localId())).append("</td>")
+                    .append("<td>").append(escOrDash(card.gradeLevel())).append("</td>")
+                    .append("<td>").append(escOrDash(card.counselorName())).append("</td>")
+                    .append("</tr>\n");
+        }
+        sb.append("  </tbody>\n</table>\n")
+                .append("<div class=\"note-line\">Check each student as schedules are distributed during homeroom.</div>\n")
+                .append("</div>\n");
+    }
+
+    private static boolean appendScheduleCardsPages(
+            StringBuilder sb,
+            StudentSchedulePacketDocument doc,
+            List<StudentSchedulePacketDocument.StudentScheduleCard> cards,
+            boolean twoUp,
+            boolean firstPage) {
+        if (!twoUp) {
+            for (StudentSchedulePacketDocument.StudentScheduleCard card : cards) {
+                sb.append("<div class=\"").append(firstPage ? "page-sheet" : "page-sheet page-break").append("\">\n");
+                appendStudentScheduleCard(sb, doc, card, false);
+                sb.append("</div>\n");
+                firstPage = false;
+            }
+            return firstPage;
+        }
+
+        for (int i = 0; i < cards.size(); i += 2) {
+            sb.append("<div class=\"").append(firstPage ? "page-sheet two-up" : "page-sheet two-up page-break").append("\">\n");
+            appendStudentScheduleCard(sb, doc, cards.get(i), true);
+            if (i + 1 < cards.size()) {
+                sb.append("<div class=\"cut-divider\">&#8212; Cut Here &#8212;</div>\n");
+                appendStudentScheduleCard(sb, doc, cards.get(i + 1), true);
+            }
+            sb.append("</div>\n");
+            firstPage = false;
+        }
+        return firstPage;
+    }
+
+    private static void appendStudentScheduleCard(
+            StringBuilder sb,
+            StudentSchedulePacketDocument doc,
+            StudentSchedulePacketDocument.StudentScheduleCard card,
+            boolean compact) {
+        String schoolName = !card.schoolName().isBlank() ? card.schoolName() : doc.district().schoolName();
+        String idLabel = card.localIdLabel().isBlank() ? DEFAULT_LOCAL_ID_LABEL : card.localIdLabel();
+
+        sb.append("<div class=\"card\">\n");
+        appendSchedulePacketHeader(sb, doc.district().districtName(), schoolName, doc.schoolYearName(), doc.termLabel(), doc.generatedOn());
+
+        sb.append("<table class=\"student-band\">\n  <tr>")
+                .append("<td style=\"width:32%;\"><div class=\"sb-lbl\">Student</div><div class=\"sb-name\">")
+                .append(escOrDash(card.displayName())).append("</div></td>")
+                .append("<td style=\"width:18%;\"><div class=\"sb-lbl\">").append(XmlEscaper.escape(idLabel))
+                .append("</div><div class=\"sb-val\">").append(escOrDash(card.localId())).append("</div></td>")
+                .append("<td style=\"width:10%;\"><div class=\"sb-lbl\">Grade</div><div class=\"sb-val\">")
+                .append(escOrDash(card.gradeLevel())).append("</div></td>");
+        if (!card.counselorName().isBlank()) {
+            sb.append("<td style=\"width:20%;\"><div class=\"sb-lbl\">Homeroom / Advisory</div><div class=\"sb-val\">")
+                    .append(escOrDash(card.homeroomLabel())).append("</div></td>")
+                    .append("<td style=\"width:20%;\"><div class=\"sb-lbl\">Counselor</div><div class=\"sb-val\">")
+                    .append(XmlEscaper.escape(card.counselorName())).append("</div></td>");
+        } else {
+            sb.append("<td style=\"width:40%;\"><div class=\"sb-lbl\">Homeroom / Advisory</div><div class=\"sb-val\">")
+                    .append(escOrDash(card.homeroomLabel())).append("</div></td>");
+        }
+        sb.append("</tr>\n</table>\n");
+
+        if (doc.includeBusSummary() && (!card.amBusSummary().isBlank() || !card.pmBusSummary().isBlank())) {
+            appendBusSummaryStrip(sb, card.amBusSummary(), card.pmBusSummary());
+        }
+
+        if (card.rows().isEmpty()) {
+            sb.append("<div class=\"empty-note\">Schedule not yet assigned</div>\n");
+        } else {
+            sb.append("<table class=\"sched\">\n")
+                    .append("  <thead><tr>")
+                    .append("<th style=\"width:9%;\">Period</th>")
+                    .append("<th style=\"width:16%;\">Time</th>")
+                    .append("<th style=\"width:35%;\">Course</th>")
+                    .append("<th style=\"width:20%;\">Teacher</th>")
+                    .append("<th style=\"width:10%;\">Room</th>")
+                    .append("<th style=\"width:10%;\">Days</th>")
+                    .append("</tr></thead>\n")
+                    .append("  <tbody>\n");
+            for (StudentSchedulePacketDocument.ScheduleRow row : card.rows()) {
+                sb.append("    <tr>")
+                        .append("<td><strong>").append(escOrDash(row.periodLabel())).append("</strong></td>")
+                        .append("<td>").append(escOrDash(row.timeRange())).append("</td>")
+                        .append("<td>");
+                appendCourseCell(sb, row);
+                sb.append("</td>")
+                        .append("<td>").append(escOrDash(row.teacherName())).append("</td>")
+                        .append("<td>").append(escOrDash(row.room())).append("</td>")
+                        .append("<td>").append(escOrDash(row.daysLabel())).append("</td>")
+                        .append("</tr>\n");
+            }
+            sb.append("  </tbody>\n</table>\n");
+        }
+
+        sb.append("<div class=\"card-footer\">Student Schedule &#183; Generated ")
+                .append(XmlEscaper.escape(formatShortDate(doc.generatedOn())))
+                .append(compact ? " &#183; Half-Sheet Copy" : "")
+                .append("</div>\n")
+                .append("</div>\n");
+    }
+
+    private static void appendSchedulePacketHeader(
+            StringBuilder sb,
+            String districtName,
+            String schoolName,
+            String schoolYearName,
+            String termLabel,
+            LocalDate generatedOn) {
+        sb.append("<table class=\"card-header-tbl\"><tr>\n")
+                .append("  <td style=\"width:62%;\">")
+                .append("<div class=\"hdr-district\">").append(XmlEscaper.escape(districtName)).append("</div>");
+        if (schoolName != null && !schoolName.isBlank()) {
+            sb.append("<div class=\"hdr-school\">").append(XmlEscaper.escape(schoolName)).append("</div>");
+        }
+        sb.append("</td>\n")
+                .append("  <td class=\"hdr-right\" style=\"width:38%;\">")
+                .append("<div class=\"hdr-term\">");
+        appendYearTermMeta(sb, schoolYearName, termLabel);
+        sb.append("</div>")
+                .append("<div>Student Schedule &#183; ").append(XmlEscaper.escape(formatShortDate(generatedOn))).append("</div>")
+                .append("</td>\n")
+                .append("</tr></table>\n");
+    }
+
+    private static String buildFirstDaySheetXhtml(FirstDaySheetDocument doc) {
+        StringBuilder sb = new StringBuilder(8192);
+        String heading = doc.welcomeHeading().isBlank() ? DEFAULT_FIRST_DAY_HEADING : doc.welcomeHeading();
+        openInlineStyledXhtml(sb, heading, FIRST_DAY_SHEET_CSS);
+
+        List<FirstDaySheetDocument.FirstDayStudentCard> students = doc.students();
+        if (students.isEmpty()) {
+            sb.append("<div class=\"page-sheet\">\n");
+            appendFirstDayMasthead(sb, doc, doc.district().schoolName(), heading);
+            sb.append("<div class=\"empty-note\">No students selected for First Day Sheets.</div>\n");
+            appendFirstDayFooter(sb, doc);
+            sb.append("</div>\n</body>\n</html>\n");
+            return sb.toString();
+        }
+
+        for (int i = 0; i < students.size(); i++) {
+            FirstDaySheetDocument.FirstDayStudentCard card = students.get(i);
+            sb.append("<div class=\"").append(i == 0 ? "page-sheet" : "page-sheet page-break").append("\">\n");
+
+            String schoolName = !card.schoolName().isBlank() ? card.schoolName() : doc.district().schoolName();
+            appendFirstDayMasthead(sb, doc, schoolName, heading);
+            appendFirstDayEssentialsGrid(sb, card);
+
+            if (doc.includeBusSummary() && (!card.amBusSummary().isBlank() || !card.pmBusSummary().isBlank())) {
+                appendBusSummaryStrip(sb, card.amBusSummary(), card.pmBusSummary());
+            }
+
+            if (doc.includeSchedule()) {
+                appendFirstDayScheduleSection(sb, card.rows());
+            }
+
+            if (doc.includeLoginGuide() || doc.includeAppBox()) {
+                appendFirstDayOnboardingBand(sb, doc, card);
+            }
+
+            appendFirstDayFooter(sb, doc);
+            sb.append("</div>\n");
+        }
+
+        sb.append("</body>\n</html>\n");
+        return sb.toString();
+    }
+
+    private static void appendFirstDayMasthead(
+            StringBuilder sb,
+            FirstDaySheetDocument doc,
+            String schoolName,
+            String heading) {
+        sb.append("<table class=\"card-header-tbl\"><tr>\n")
+                .append("  <td style=\"width:64%;\">")
+                .append("<div class=\"hdr-district\">").append(XmlEscaper.escape(doc.district().districtName())).append("</div>");
+        if (schoolName != null && !schoolName.isBlank()) {
+            sb.append("<div class=\"hdr-school\">").append(XmlEscaper.escape(schoolName)).append("</div>");
+        }
+        sb.append("</td>\n")
+                .append("  <td class=\"hdr-right\" style=\"width:36%;\">")
+                .append("<div class=\"hdr-term\">");
+        appendYearTermMeta(sb, doc.schoolYearName(), doc.termLabel());
+        sb.append("</div>")
+                .append("<div>Generated ").append(XmlEscaper.escape(formatShortDate(doc.generatedOn()))).append("</div>")
+                .append("</td>\n")
+                .append("</tr></table>\n");
+
+        sb.append("<div class=\"welcome-banner\">\n")
+                .append("  <div class=\"welcome-title\">").append(XmlEscaper.escape(heading)).append("</div>\n");
+        if (!doc.welcomeMessage().isBlank()) {
+            String[] lines = doc.welcomeMessage().split("\\r?\\n");
+            for (String line : lines) {
+                if (!line.isBlank()) {
+                    sb.append("  <div class=\"welcome-msg\">").append(XmlEscaper.escape(line.strip())).append("</div>\n");
+                }
+            }
+        }
+        sb.append("</div>\n");
+    }
+
+    private static void appendFirstDayEssentialsGrid(
+            StringBuilder sb,
+            FirstDaySheetDocument.FirstDayStudentCard card) {
+        String idLabel = card.localIdLabel().isBlank() ? DEFAULT_LOCAL_ID_LABEL : card.localIdLabel();
+        String homeroomDisplay = card.homeroomLabel();
+        if (homeroomDisplay.isBlank() && !card.rows().isEmpty()) {
+            StudentSchedulePacketDocument.ScheduleRow firstRow = card.rows().get(0);
+            StringBuilder fallback = new StringBuilder();
+            if (!firstRow.periodLabel().isBlank()) {
+                fallback.append("Per ").append(firstRow.periodLabel());
+            }
+            if (!firstRow.room().isBlank()) {
+                if (!fallback.isEmpty()) {
+                    fallback.append(" - ");
+                }
+                fallback.append("Rm ").append(firstRow.room());
+            }
+            homeroomDisplay = fallback.toString();
+        }
+
+        sb.append("<table class=\"essentials-grid\">\n  <tr>")
+                .append("<td style=\"width:30%;\"><div class=\"sb-lbl\">Student</div><div class=\"sb-name\">")
+                .append(escOrDash(card.displayName())).append("</div></td>")
+                .append("<td style=\"width:24%;\"><div class=\"sb-lbl\">Grade &amp; ").append(XmlEscaper.escape(idLabel))
+                .append("</div><div class=\"sb-val\">Grade ").append(escOrDash(card.gradeLevel()))
+                .append(" &#183; ").append(escOrDash(card.localId())).append("</div></td>")
+                .append("<td style=\"width:23%;\"><div class=\"sb-lbl\">Homeroom / 1st Period</div><div class=\"sb-val\">")
+                .append(escOrDash(homeroomDisplay)).append("</div></td>")
+                .append("<td style=\"width:23%;\"><div class=\"sb-lbl\">Counselor</div><div class=\"sb-val\">")
+                .append(escOrDash(card.counselorName())).append("</div></td>")
+                .append("</tr>\n</table>\n");
+    }
+
+    private static void appendFirstDayScheduleSection(
+            StringBuilder sb,
+            List<StudentSchedulePacketDocument.ScheduleRow> rows) {
+        sb.append("<div class=\"sec-bar\">Daily Class Schedule</div>\n");
+        if (rows.isEmpty()) {
+            sb.append("<div class=\"empty-note\">Schedule not yet assigned</div>\n");
+            return;
+        }
+        sb.append("<table class=\"sched\">\n")
+                .append("  <thead><tr>")
+                .append("<th style=\"width:10%;\">Period</th>")
+                .append("<th style=\"width:18%;\">Time</th>")
+                .append("<th style=\"width:36%;\">Course</th>")
+                .append("<th style=\"width:22%;\">Teacher</th>")
+                .append("<th style=\"width:14%;\">Room</th>")
+                .append("</tr></thead>\n")
+                .append("  <tbody>\n");
+        for (StudentSchedulePacketDocument.ScheduleRow row : rows) {
+            sb.append("    <tr>")
+                    .append("<td><strong>").append(escOrDash(row.periodLabel())).append("</strong></td>")
+                    .append("<td>").append(escOrDash(row.timeRange()));
+            if (!row.daysLabel().isBlank()) {
+                sb.append(" <span class=\"course-sec\">(").append(XmlEscaper.escape(row.daysLabel())).append(")</span>");
+            }
+            sb.append("</td>")
+                    .append("<td>");
+            appendCourseCell(sb, row);
+            sb.append("</td>")
+                    .append("<td>").append(escOrDash(row.teacherName())).append("</td>")
+                    .append("<td>").append(escOrDash(row.room())).append("</td>")
+                    .append("</tr>\n");
+        }
+        sb.append("  </tbody>\n</table>\n");
+    }
+
+    private static void appendFirstDayOnboardingBand(
+            StringBuilder sb,
+            FirstDaySheetDocument doc,
+            FirstDaySheetDocument.FirstDayStudentCard card) {
+        boolean left = doc.includeLoginGuide();
+        boolean right = doc.includeAppBox();
+
+        sb.append("<table class=\"onboard-grid\"><tr>\n");
+        if (left) {
+            String width = right ? "55%" : "100%";
+            sb.append("  <td class=\"onboard-col\" style=\"width:").append(width).append(";\">\n")
+                    .append("    <div class=\"onboard-box\">\n")
+                    .append("      <div class=\"onboard-hdr\">How to Log In to the Portal</div>\n")
+                    .append("      <div class=\"onboard-body\">\n")
+                    .append("        <div class=\"callout-strip\">\n")
+                    .append("          <div class=\"callout-lbl\">Portal Address</div>\n")
+                    .append("          <div class=\"callout-url\">")
+                    .append(doc.portalUrl().isBlank()
+                            ? "Ask your school front desk for your district portal address"
+                            : XmlEscaper.escape(doc.portalUrl()))
+                    .append("</div>\n")
+                    .append("        </div>\n")
+                    .append("        <div class=\"callout-strip\">\n")
+                    .append("          <div class=\"callout-lbl\">Student Sign-In Account</div>\n");
+            if (card.portalProvisioned() && !card.portalEmail().isBlank()) {
+                sb.append("          <div class=\"callout-val\"><strong>").append(XmlEscaper.escape(card.portalEmail())).append("</strong></div>\n");
+            } else {
+                sb.append("          <div class=\"callout-pending\">Your student account will be activated soon &#8212; use your school email once issued</div>\n");
+            }
+            sb.append("        </div>\n")
+                    .append("        <table class=\"steps-tbl\">\n")
+                    .append("          <tr><td class=\"step-num\">1.</td><td>Open the portal address above on any phone, Chromebook, or computer.</td></tr>\n")
+                    .append("          <tr><td class=\"step-num\">2.</td><td>Enter your school email (students) or parent/guardian email (families).</td></tr>\n")
+                    .append("          <tr><td class=\"step-num\">3.</td><td>Enter the 6-digit sign-in code emailed to you.</td></tr>\n")
+                    .append("          <tr><td class=\"step-num\">4.</td><td>Optional: Turn on a Passkey (Face ID, Touch ID, or device PIN) in Account Settings for 1-tap login.</td></tr>\n")
+                    .append("        </table>\n")
+                    .append("      </div>\n")
+                    .append("    </div>\n")
+                    .append("  </td>\n");
+        }
+        if (left && right) {
+            sb.append("  <td class=\"onboard-gap\" style=\"width:2%;\">&#160;</td>\n");
+        }
+        if (right) {
+            String width = left ? "43%" : "100%";
+            String appTitle = doc.appBoxTitle().isBlank() ? DEFAULT_APP_BOX_TITLE : doc.appBoxTitle();
+            String appMsg = doc.appBoxMessage().isBlank() ? DEFAULT_APP_BOX_MESSAGE : doc.appBoxMessage();
+            sb.append("  <td class=\"onboard-col\" style=\"width:").append(width).append(";\">\n")
+                    .append("    <div class=\"onboard-box\">\n")
+                    .append("      <div class=\"onboard-hdr\">Get the Mobile App</div>\n")
+                    .append("      <div class=\"onboard-body\">\n")
+                    .append("        <div class=\"app-title\">").append(XmlEscaper.escape(appTitle)).append("</div>\n")
+                    .append("        <div class=\"app-msg\">").append(XmlEscaper.escape(appMsg)).append("</div>\n")
+                    .append("        <div class=\"store-badge\"><span class=\"badge-name\">iOS App Store</span> &#183; <span class=\"badge-tag\">Coming Soon</span></div>\n")
+                    .append("        <div class=\"store-badge\"><span class=\"badge-name\">Google Play</span> &#183; <span class=\"badge-tag\">Coming Soon</span></div>\n");
+            if (!doc.portalUrl().isBlank()) {
+                sb.append("        <div class=\"bookmark-box\">\n")
+                        .append("          <div class=\"callout-lbl\">Portal Bookmark</div>\n")
+                        .append("          <div class=\"bookmark-url\">").append(XmlEscaper.escape(doc.portalUrl())).append("</div>\n")
+                        .append("        </div>\n");
+            }
+            sb.append("      </div>\n")
+                    .append("    </div>\n")
+                    .append("  </td>\n");
+        }
+        sb.append("</tr></table>\n");
+    }
+
+    private static void appendFirstDayFooter(StringBuilder sb, FirstDaySheetDocument doc) {
+        String phone = !doc.schoolPhone().isBlank() ? doc.schoolPhone() : doc.district().schoolPhone();
+        sb.append("<div class=\"sheet-footer\">\n")
+                .append("  <div class=\"footer-contacts\">");
+        boolean wrotePart = false;
+        if (!phone.isBlank()) {
+            sb.append("<strong>School Phone:</strong> ").append(XmlEscaper.escape(phone));
+            wrotePart = true;
+        }
+        if (!doc.attendanceLine().isBlank()) {
+            if (wrotePart) {
+                sb.append(" &#183; ");
+            }
+            sb.append("<strong>Attendance Line:</strong> ").append(XmlEscaper.escape(doc.attendanceLine()));
+            wrotePart = true;
+        }
+        if (wrotePart) {
+            sb.append(" &#183; ");
+        }
+        sb.append("<strong>Generated:</strong> ").append(XmlEscaper.escape(formatShortDate(doc.generatedOn())))
+                .append("</div>\n")
+                .append("  <div class=\"privacy-note\">No confidential medical, special program, or meal status information is printed on this sheet.</div>\n")
+                .append("</div>\n");
+    }
+
+    private static void appendBusSummaryStrip(StringBuilder sb, String amBus, String pmBus) {
+        sb.append("<div class=\"bus-strip\"><span class=\"bus-label\">Transportation:</span> ");
+        if (!amBus.isBlank()) {
+            sb.append("<strong>AM Bus:</strong> ").append(XmlEscaper.escape(amBus));
+        }
+        if (!amBus.isBlank() && !pmBus.isBlank()) {
+            sb.append(" &#183; ");
+        }
+        if (!pmBus.isBlank()) {
+            sb.append("<strong>PM Bus:</strong> ").append(XmlEscaper.escape(pmBus));
+        }
+        sb.append("</div>\n");
+    }
+
+    private static void appendCourseCell(StringBuilder sb, StudentSchedulePacketDocument.ScheduleRow row) {
+        boolean wroteCode = false;
+        if (!row.courseCode().isBlank()) {
+            sb.append("<span class=\"course-code\">").append(XmlEscaper.escape(row.courseCode())).append("</span>");
+            wroteCode = true;
+        }
+        if (!row.courseTitle().isBlank()) {
+            if (wroteCode) {
+                sb.append(" &#183; ");
+            }
+            sb.append(XmlEscaper.escape(row.courseTitle()));
+        } else if (!wroteCode) {
+            sb.append("-");
+        }
+        if (!row.sectionNumber().isBlank()) {
+            sb.append(" <span class=\"course-sec\">(Sec ").append(XmlEscaper.escape(row.sectionNumber())).append(")</span>");
+        }
+    }
+
+    private static void appendYearTermMeta(StringBuilder sb, String schoolYearName, String termLabel) {
+        boolean hasYear = schoolYearName != null && !schoolYearName.isBlank();
+        boolean hasTerm = termLabel != null && !termLabel.isBlank();
+        if (hasYear) {
+            sb.append(XmlEscaper.escape(schoolYearName));
+        }
+        if (hasYear && hasTerm) {
+            sb.append(" &#183; ");
+        }
+        if (hasTerm) {
+            sb.append(XmlEscaper.escape(termLabel));
+        }
+        if (!hasYear && !hasTerm) {
+            sb.append("Current Term");
+        }
+    }
+
+    private static void openInlineStyledXhtml(StringBuilder sb, String title, String inlineCss) {
+        sb.append("<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\">\n")
+                .append("<head>\n")
+                .append("  <meta http-equiv=\"Content-Type\" content=\"application/xhtml+xml; charset=UTF-8\" />\n")
+                .append("  <title>").append(XmlEscaper.escape(title)).append("</title>\n")
+                .append("  <style type=\"text/css\">\n")
+                .append(inlineCss)
+                .append("  </style>\n")
+                .append("</head>\n")
+                .append("<body>\n");
+    }
+
+    private static final String SCHEDULE_PACKET_CSS = """
+            @page { size: letter portrait; margin: 0.45in; }
+            body { font-family: "Hydrogen Sans", "Liberation Sans", sans-serif; font-size: 8.5pt; line-height: 1.3; color: #111827; margin: 0; padding: 0; }
+            .page-sheet { width: 100%; }
+            .page-break { page-break-before: always; }
+            .card { width: 100%; }
+            .card-header-tbl { width: 100%; border-collapse: collapse; border-bottom: 1.5pt solid #111827; margin-bottom: 6pt; }
+            .card-header-tbl td { vertical-align: bottom; padding: 0 0 4pt 0; }
+            .hdr-district { font-size: 8pt; font-weight: bold; text-transform: uppercase; color: #334155; }
+            .hdr-school { font-size: 11pt; font-weight: bold; color: #111827; }
+            .hdr-right { text-align: right; font-size: 7.8pt; color: #334155; }
+            .hdr-term { font-size: 9pt; font-weight: bold; color: #111827; }
+            .divider-banner { border: 1.5pt solid #111827; background-color: #f1f5f9; padding: 8pt 10pt; margin: 6pt 0 8pt 0; }
+            .divider-kicker { font-size: 7.2pt; font-weight: bold; text-transform: uppercase; color: #334155; margin-bottom: 2pt; }
+            .divider-title { font-size: 12.5pt; font-weight: bold; color: #111827; }
+            .divider-meta { font-size: 8pt; color: #334155; margin-top: 3pt; }
+            .chk-box { display: inline-block; width: 8pt; height: 8pt; border: 0.75pt solid #111827; }
+            .student-band { width: 100%; border-collapse: collapse; margin-bottom: 6pt; }
+            .student-band td { border: 0.6pt solid #475569; padding: 4pt 6pt; vertical-align: top; }
+            .sb-lbl { font-size: 6.6pt; font-weight: bold; text-transform: uppercase; color: #475569; }
+            .sb-val { font-size: 8.6pt; font-weight: bold; color: #111827; margin-top: 1pt; }
+            .sb-name { font-size: 10.8pt; font-weight: bold; color: #111827; margin-top: 1pt; }
+            .bus-strip { border: 0.6pt solid #475569; background-color: #f8fafc; padding: 3.5pt 6pt; margin-bottom: 6pt; font-size: 8pt; }
+            .bus-label { font-weight: bold; text-transform: uppercase; font-size: 7pt; color: #334155; }
+            table.sched { width: 100%; border-collapse: collapse; margin-bottom: 6pt; }
+            table.sched thead { display: table-header-group; }
+            table.sched tr { page-break-inside: avoid; }
+            table.sched th { background-color: #e2e8f0; color: #111827; font-weight: bold; font-size: 7.4pt; text-transform: uppercase; text-align: left; padding: 3.5pt 5pt; border: 0.6pt solid #475569; }
+            table.sched td { font-size: 8pt; padding: 3.5pt 5pt; border: 0.5pt solid #94a3b8; vertical-align: top; }
+            .course-code { font-weight: bold; color: #111827; }
+            .course-sec { font-size: 7pt; color: #475569; }
+            .empty-note { border: 0.6pt solid #64748b; background-color: #f8fafc; padding: 8pt 10pt; font-size: 8.5pt; font-style: italic; color: #334155; margin-bottom: 6pt; }
+            .card-footer { border-top: 0.5pt solid #94a3b8; padding-top: 3pt; font-size: 7pt; color: #475569; }
+            .cut-divider { border-top: 1pt dashed #475569; margin: 10pt 0 9pt 0; text-align: center; padding-top: 2pt; font-size: 6.5pt; text-transform: uppercase; color: #64748b; }
+            .note-line { font-size: 7.5pt; color: #475569; margin-top: 6pt; }
+            .center { text-align: center; }
+            .two-up .card-header-tbl { margin-bottom: 3.5pt; }
+            .two-up .card-header-tbl td { padding: 0 0 2.5pt 0; }
+            .two-up .hdr-district { font-size: 7pt; }
+            .two-up .hdr-school { font-size: 9.2pt; }
+            .two-up .hdr-term { font-size: 8pt; }
+            .two-up .hdr-right { font-size: 7pt; }
+            .two-up .student-band { margin-bottom: 3.5pt; }
+            .two-up .student-band td { padding: 2.5pt 4.5pt; }
+            .two-up .sb-lbl { font-size: 6pt; }
+            .two-up .sb-val { font-size: 7.8pt; }
+            .two-up .sb-name { font-size: 9.2pt; }
+            .two-up .bus-strip { padding: 2.5pt 4.5pt; margin-bottom: 3.5pt; font-size: 7.2pt; }
+            .two-up table.sched { margin-bottom: 3.5pt; }
+            .two-up table.sched th { font-size: 6.8pt; padding: 2pt 3.5pt; }
+            .two-up table.sched td { font-size: 7.2pt; padding: 2pt 3.5pt; }
+            .two-up .empty-note { padding: 5pt 7pt; font-size: 7.5pt; margin-bottom: 3.5pt; }
+            .two-up .card-footer { padding-top: 2pt; font-size: 6.5pt; }
+            """;
+
+    private static final String FIRST_DAY_SHEET_CSS = """
+            @page { size: letter portrait; margin: 0.45in; }
+            body { font-family: "Hydrogen Sans", "Liberation Sans", sans-serif; font-size: 8.3pt; line-height: 1.3; color: #111827; margin: 0; padding: 0; }
+            .page-sheet { width: 100%; }
+            .page-break { page-break-before: always; }
+            .card-header-tbl { width: 100%; border-collapse: collapse; margin-bottom: 5pt; }
+            .card-header-tbl td { vertical-align: bottom; padding: 0 0 3pt 0; }
+            .hdr-district { font-size: 8pt; font-weight: bold; text-transform: uppercase; color: #334155; }
+            .hdr-school { font-size: 11.5pt; font-weight: bold; color: #111827; }
+            .hdr-right { text-align: right; font-size: 7.5pt; color: #334155; }
+            .hdr-term { font-size: 9pt; font-weight: bold; color: #111827; }
+            .welcome-banner { border: 1.5pt solid #111827; background-color: #f1f5f9; padding: 6pt 9pt; margin-bottom: 6pt; }
+            .welcome-title { font-size: 12.5pt; font-weight: bold; color: #111827; }
+            .welcome-msg { font-size: 8.2pt; color: #1f2937; margin-top: 3pt; }
+            .essentials-grid { width: 100%; border-collapse: collapse; table-layout: fixed; margin-bottom: 6pt; }
+            .essentials-grid td { border: 0.6pt solid #475569; padding: 4pt 6pt; vertical-align: top; }
+            .sb-lbl { font-size: 6.5pt; font-weight: bold; text-transform: uppercase; color: #475569; }
+            .sb-val { font-size: 8.4pt; font-weight: bold; color: #111827; margin-top: 1pt; }
+            .sb-name { font-size: 10.5pt; font-weight: bold; color: #111827; margin-top: 1pt; }
+            .bus-strip { border: 0.6pt solid #475569; background-color: #f8fafc; padding: 3.5pt 6pt; margin-bottom: 6pt; font-size: 8pt; }
+            .bus-label { font-weight: bold; text-transform: uppercase; font-size: 7pt; color: #334155; }
+            .sec-bar { font-size: 8pt; font-weight: bold; text-transform: uppercase; color: #111827; border-bottom: 1pt solid #111827; padding-bottom: 2pt; margin: 4pt 0 4pt 0; }
+            table.sched { width: 100%; border-collapse: collapse; margin-bottom: 7pt; }
+            table.sched thead { display: table-header-group; }
+            table.sched tr { page-break-inside: avoid; }
+            table.sched th { background-color: #e2e8f0; color: #111827; font-weight: bold; font-size: 7.2pt; text-transform: uppercase; text-align: left; padding: 3pt 4.5pt; border: 0.6pt solid #475569; }
+            table.sched td { font-size: 7.8pt; padding: 3pt 4.5pt; border: 0.5pt solid #94a3b8; vertical-align: top; }
+            .course-code { font-weight: bold; color: #111827; }
+            .course-sec { font-size: 6.9pt; color: #475569; }
+            .empty-note { border: 0.6pt solid #64748b; background-color: #f8fafc; padding: 7pt 9pt; font-size: 8.2pt; font-style: italic; color: #334155; margin-bottom: 7pt; }
+            .onboard-grid { width: 100%; border-collapse: collapse; table-layout: fixed; margin-bottom: 7pt; }
+            .onboard-col { vertical-align: top; padding: 0; }
+            .onboard-gap { padding: 0; }
+            .onboard-box { border: 1pt solid #111827; }
+            .onboard-hdr { background-color: #111827; color: #ffffff; font-size: 7.6pt; font-weight: bold; text-transform: uppercase; padding: 3.5pt 6pt; }
+            .onboard-body { padding: 6pt 7pt; }
+            .callout-strip { border: 0.6pt solid #64748b; background-color: #f8fafc; padding: 4pt 6pt; margin-bottom: 5pt; }
+            .callout-lbl { font-size: 6.4pt; font-weight: bold; text-transform: uppercase; color: #475569; }
+            .callout-url { font-size: 8.6pt; font-weight: bold; color: #111827; margin-top: 1pt; word-wrap: break-word; }
+            .callout-val { font-size: 8.2pt; color: #111827; margin-top: 1pt; word-wrap: break-word; }
+            .callout-pending { font-size: 7.6pt; font-style: italic; color: #334155; margin-top: 1pt; }
+            table.steps-tbl { width: 100%; border-collapse: collapse; }
+            table.steps-tbl td { font-size: 7.6pt; padding: 2pt 2pt 2pt 0; vertical-align: top; color: #1f2937; }
+            table.steps-tbl td.step-num { width: 14pt; font-weight: bold; color: #111827; }
+            .app-title { font-size: 9pt; font-weight: bold; color: #111827; margin-bottom: 3pt; }
+            .app-msg { font-size: 7.6pt; color: #1f2937; margin-bottom: 6pt; }
+            .store-badge { border: 1pt solid #111827; background-color: #f8fafc; padding: 3.5pt 6pt; margin-bottom: 4pt; font-size: 7.6pt; }
+            .badge-name { font-weight: bold; color: #111827; }
+            .badge-tag { font-weight: bold; text-transform: uppercase; font-size: 6.8pt; color: #334155; }
+            .bookmark-box { border: 0.6pt dashed #475569; padding: 4pt 6pt; margin-top: 5pt; }
+            .bookmark-url { font-size: 7.8pt; font-weight: bold; color: #111827; margin-top: 1pt; word-wrap: break-word; }
+            .sheet-footer { border-top: 1pt solid #111827; padding-top: 4pt; margin-top: 4pt; }
+            .footer-contacts { font-size: 7.6pt; color: #1f2937; }
+            .privacy-note { font-size: 7pt; font-style: italic; color: #475569; margin-top: 2pt; }
+            """;
 }

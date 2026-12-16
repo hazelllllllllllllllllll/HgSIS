@@ -3,12 +3,21 @@
 (function () {
   'use strict';
 
+  if (window.__hydrogenBound_dismissalBoard) {
+    if (typeof window.__hydrogenInit_dismissalBoard === 'function') {
+      window.__hydrogenInit_dismissalBoard();
+    }
+    return;
+  }
+  window.__hydrogenBound_dismissalBoard = true;
+
   function initCarlineQuickFilter() {
     var input = document.querySelector('[data-trn-carline-filter]');
     var list = document.querySelector('[data-trn-queue-list]');
-    if (!input || !list) {
+    if (!input || !list || input.getAttribute('data-trn-filter-bound') === '1') {
       return;
     }
+    input.setAttribute('data-trn-filter-bound', '1');
     var items = Array.prototype.slice.call(list.querySelectorAll('[data-trn-search-text]'));
     input.addEventListener('input', function () {
       var q = (input.value || '').trim().toLowerCase();
@@ -22,10 +31,14 @@
   function initOverrideModeToggle() {
     var forms = document.querySelectorAll('[data-trn-override-form]');
     forms.forEach(function (form) {
+      if (form.getAttribute('data-trn-override-bound') === '1') {
+        return;
+      }
       var select = form.querySelector('[data-trn-mode-select]');
       if (!select) {
         return;
       }
+      form.setAttribute('data-trn-override-bound', '1');
       var busFields = form.querySelectorAll('[data-trn-bus-fields]');
       var pickupFields = form.querySelectorAll('[data-trn-pickup-fields]');
 
@@ -46,13 +59,17 @@
     });
   }
 
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', function () {
-      initCarlineQuickFilter();
-      initOverrideModeToggle();
-    });
-  } else {
+  function initDismissalBoard() {
     initCarlineQuickFilter();
     initOverrideModeToggle();
+  }
+
+  window.__hydrogenInit_dismissalBoard = initDismissalBoard;
+  document.addEventListener('hydrogen:load', initDismissalBoard);
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', initDismissalBoard);
+  } else {
+    initDismissalBoard();
   }
 })();

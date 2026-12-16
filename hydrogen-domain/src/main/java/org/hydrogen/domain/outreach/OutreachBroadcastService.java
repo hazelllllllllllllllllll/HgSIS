@@ -17,6 +17,8 @@ import java.util.Set;
 import javax.sql.DataSource;
 import org.hydrogen.domain.enrollment.Problem;
 import org.hydrogen.domain.enrollment.ServiceResult;
+import org.hydrogen.domain.ferpa.FerpaComplianceModels.StudentEligibility;
+import org.hydrogen.domain.ferpa.FerpaComplianceService;
 import org.hydrogen.domain.outreach.OutreachAccessService.SchoolScope;
 import org.hydrogen.domain.outreach.OutreachComplianceGuard.ComplianceDecision;
 import org.hydrogen.domain.roles.StudentScopeService.ScopeFilter;
@@ -63,12 +65,21 @@ public class OutreachBroadcastService {
 
     private final OutreachAccessService accessService;
     private final OutreachComplianceGuard complianceGuard;
+    private final FerpaComplianceService ferpaService;
 
     public OutreachBroadcastService(
             OutreachAccessService accessService,
             OutreachComplianceGuard complianceGuard) {
+        this(accessService, complianceGuard, new FerpaComplianceService());
+    }
+
+    public OutreachBroadcastService(
+            OutreachAccessService accessService,
+            OutreachComplianceGuard complianceGuard,
+            FerpaComplianceService ferpaService) {
         this.accessService = Objects.requireNonNull(accessService, "accessService");
         this.complianceGuard = Objects.requireNonNull(complianceGuard, "complianceGuard");
+        this.ferpaService = Objects.requireNonNull(ferpaService, "ferpaService");
     }
 
     public OutreachSettings settings() {
@@ -508,6 +519,16 @@ public class OutreachBroadcastService {
         }
 
         List<GuardianCandidateRow> candidateRows = loadGuardianCandidates(jdbc, matchedStudents);
+        // FERPA Age-18 / postsecondary gate (34 CFR 99.3, 99.5(a)(1)): non-emergency broadcasts must not
+        // send educational records to guardians of eligible students without an active FERPA waiver.
+        // Emergency broadcasts remain permitted under 34 CFR 99.36.
+        Map<Long, StudentEligibility> eligibilityByStudent = request.priority().isEmergency()
+                ? Map.of()
+                : ferpaService.loadStudentEligibilityBatch(ds, matchedStudents);
+        Set<String> activeWaivers = request.priority().isEmergency()
+                ? Set.of()
+                : ferpaService.loadActiveWaiverPairs(ds, matchedStudents, today);
+
         Set<String> activeOptOutKeys = complianceGuard.optOutService().loadActiveOptOutKeys(ds);
         Instant evaluationTime = request.scheduledFor() != null ? request.scheduledFor() : settings().nowInstant();
 
@@ -523,6 +544,15 @@ public class OutreachBroadcastService {
                     false, row.flagsJson(), row.educationalRights(), request.priority())) {
                 restrictedGuardianIds.add(row.guardianId());
                 continue;
+            }
+            if (!request.priority().isEmergency()) {
+                StudentEligibility elig = eligibilityByStudent.get(row.studentId());
+                if (elig != null
+                        && FerpaComplianceService.isEligibleStudent(elig.birthDate(), elig.postsecondaryEligible(), today)
+                        && !activeWaivers.contains(FerpaComplianceService.waiverKey(row.studentId(), row.guardianId()))) {
+                    restrictedGuardianIds.add(row.guardianId());
+                    continue;
+                }
             }
             eligibleRows.add(row);
             reachableGuardianIds.add(row.guardianId());

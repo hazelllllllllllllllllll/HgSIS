@@ -34,8 +34,8 @@
         @template.layout.pivot(label = "Enrolled", href = "/pre-enrollment?status=enrolled", current = "enrolled".equals(selectedStatus))
         @template.layout.pivot(label = "Denied", href = "/pre-enrollment?status=denied", current = "denied".equals(selectedStatus))
     `,
+    extraCss = "/css/preenrollment.css",
     main = @`
-        <link rel="stylesheet" href="/css/preenrollment.css">
         @if(notice != null && !notice.isBlank())
             <div class="pe-banner pe-banner--ok" role="status">${notice}</div>
         @endif

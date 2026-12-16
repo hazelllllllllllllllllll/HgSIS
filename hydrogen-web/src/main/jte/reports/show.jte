@@ -35,9 +35,8 @@
             @template.layout.pivot(label = "Scheduled emails", href = "#schedules")
         @endif
     `,
+    extraCss = "/css/students.css,/css/ai.css",
     main = @`
-        <link rel="stylesheet" href="/css/students.css">
-        <link rel="stylesheet" href="/css/ai.css">
         <div class="ai-page">
             @if (report.description() != null)
                 <p class="b3c-note">${report.description()}</p>

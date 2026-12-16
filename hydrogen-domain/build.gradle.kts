@@ -7,6 +7,7 @@ dependencies {
     // appear in this module's public signatures, so hydrogen-web needs no new dependency.
     implementation(project(":hydrogen-spi"))
     implementation(project(":hydrogen-state-mi"))
+    implementation(project(":hydrogen-cepi-mi"))
     implementation(project(":hydrogen-reporting"))
     implementation(project(":hydrogen-documents"))
     implementation(project(":hydrogen-webhooks"))

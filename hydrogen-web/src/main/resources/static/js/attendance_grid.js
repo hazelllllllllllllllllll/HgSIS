@@ -8,11 +8,101 @@
 (function () {
   'use strict';
 
-  var sheet = document.querySelector('[data-attendance-sheet]');
-  if (!sheet) {
+  if (window.__hydrogenBound_attendanceGrid) {
+    if (typeof window.__hydrogenInit_attendanceGrid === 'function') {
+      window.__hydrogenInit_attendanceGrid();
+    }
     return;
   }
-  var defaultCode = (sheet.getAttribute('data-default-code') || '').toUpperCase();
+  window.__hydrogenBound_attendanceGrid = true;
+
+  var attAppBar = null;
+  var attBarTitleEl = null;
+  var attBarSubEl = null;
+  var attBarSaveBtn = null;
+  var attBarAllPresentBtn = null;
+  var attBarDiscardBtn = null;
+  var activeSheetApi = null;
+
+  function buildAttCommand(iconName, label, onClick) {
+    var btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'app-bar__command';
+    var ring = document.createElement('span');
+    ring.className = 'app-bar__ring';
+    var ic = document.createElement('span');
+    ic.className = 'icon';
+    ic.setAttribute('data-icon', iconName);
+    ic.setAttribute('aria-hidden', 'true');
+    ring.appendChild(ic);
+    var text = document.createElement('span');
+    text.className = 'app-bar__label';
+    text.textContent = label;
+    btn.appendChild(ring);
+    btn.appendChild(text);
+    btn.addEventListener('click', onClick);
+    return btn;
+  }
+
+  function ensureAttAppBar() {
+    if (attAppBar && document.body.contains(attAppBar)) {
+      return attAppBar;
+    }
+    attAppBar = document.createElement('div');
+    attAppBar.className = 'app-bar';
+    attAppBar.setAttribute('role', 'region');
+    attAppBar.setAttribute('aria-label', 'Attendance roll call actions');
+    attAppBar.setAttribute('data-att-app-bar', '');
+    attAppBar.hidden = true;
+
+    var left = document.createElement('div');
+    left.className = 'app-bar__note';
+    attBarTitleEl = document.createElement('strong');
+    attBarTitleEl.className = 'app-bar__title';
+    attBarSubEl = document.createElement('span');
+    attBarSubEl.className = 'app-bar__sub';
+    left.appendChild(attBarTitleEl);
+    left.appendChild(attBarSubEl);
+
+    var cmds = document.createElement('div');
+    cmds.className = 'app-bar__commands';
+    attBarSaveBtn = buildAttCommand('save', 'Submit', function () {
+      if (activeSheetApi) { activeSheetApi.submit(); }
+    });
+    attBarAllPresentBtn = buildAttCommand('check', 'All present', function () {
+      if (activeSheetApi) { activeSheetApi.markAllPresent(); }
+    });
+    attBarDiscardBtn = buildAttCommand('close', 'Discard', function () {
+      if (activeSheetApi) { activeSheetApi.discard(); }
+    });
+    cmds.appendChild(attBarSaveBtn);
+    cmds.appendChild(attBarAllPresentBtn);
+    cmds.appendChild(attBarDiscardBtn);
+
+    attAppBar.appendChild(left);
+    attAppBar.appendChild(cmds);
+    document.body.appendChild(attAppBar);
+    return attAppBar;
+  }
+
+  function hideAttAppBar() {
+    if (attAppBar) {
+      attAppBar.classList.remove('is-open');
+      attAppBar.hidden = true;
+    }
+    if (document.body) {
+      document.body.classList.remove('app-bar-up');
+    }
+  }
+
+  function initAttendanceSheet(sheet) {
+    if (!sheet || sheet.getAttribute('data-attendance-bound') === '1') {
+      return;
+    }
+    sheet.setAttribute('data-attendance-bound', '1');
+    var defaultCode = (sheet.getAttribute('data-default-code') || '').toUpperCase();
+    var baselineMarks = {};
+    var formEl = sheet.tagName === 'FORM' ? sheet : sheet.closest('form');
 
   /* The codes in page order, with their label and shortcut, read from the first row that offers them. */
   var codes = [];
@@ -144,6 +234,34 @@
         ? 'Submit Attendance (' + exceptions.join(', ') + ')'
         : 'Submit Attendance';
     }
+
+    var changedCount = 0;
+    allRows().forEach(function (row, idx) {
+      var key = row.getAttribute('data-student-id') || String(idx);
+      if (baselineMarks[key] !== undefined && selectedCode(row) !== baselineMarks[key]) {
+        changedCount += 1;
+      }
+    });
+    if (sheet.isConnected && changedCount > 0) {
+      ensureAttAppBar();
+      activeSheetApi = sheetApi;
+      if (attBarTitleEl) {
+        attBarTitleEl.textContent = 'Unsaved attendance changes';
+      }
+      if (attBarSubEl) {
+        attBarSubEl.textContent = (changedCount === 1 ? '1 student updated' : changedCount + ' students updated') + ' · Esc to discard';
+      }
+      if (attBarAllPresentBtn) {
+        attBarAllPresentBtn.hidden = !defaultCode || unmarked === 0;
+      }
+      attAppBar.hidden = false;
+      attAppBar.classList.add('is-open');
+      if (document.body) {
+        document.body.classList.add('app-bar-up');
+      }
+    } else if (activeSheetApi && activeSheetApi.sheet === sheet) {
+      hideAttAppBar();
+    }
   }
 
   function focusRowAt(rows, index) {
@@ -204,23 +322,84 @@
     }
   });
 
+  function markAllUnmarkedPresent() {
+    if (!defaultCode) {
+      return;
+    }
+    unlockedRows().forEach(function (row) {
+      if (selectedCode(row) === '' && !isDeskSet(row)) {
+        stampRow(row, defaultCode);
+      }
+    });
+    updateSummary();
+  }
+
+  function discardMarks() {
+    allRows().forEach(function (row, idx) {
+      var key = row.getAttribute('data-student-id') || String(idx);
+      var orig = baselineMarks[key];
+      if (orig === undefined) { return; }
+      var radios = row.querySelectorAll('input[type="radio"]');
+      Array.prototype.forEach.call(radios, function (r) {
+        r.checked = orig !== '' && r.value.toUpperCase() === orig;
+      });
+      syncRowVisuals(row);
+    });
+    updateSummary();
+  }
+
+  var sheetApi = {
+    sheet: sheet,
+    submit: function () {
+      if (formEl && typeof formEl.requestSubmit === 'function') {
+        formEl.requestSubmit();
+      } else if (formEl) {
+        formEl.submit();
+      }
+    },
+    markAllPresent: markAllUnmarkedPresent,
+    discard: discardMarks
+  };
+
   /* ---- 1-click "Mark All Unmarked Present": never touches a row the desk locked or set ---- */
   var markAllBtn = sheet.querySelector('[data-mark-all-present]');
   if (markAllBtn) {
-    markAllBtn.addEventListener('click', function () {
-      if (!defaultCode) {
-        return;
-      }
-      unlockedRows().forEach(function (row) {
-        if (selectedCode(row) === '' && !isDeskSet(row)) {
-          stampRow(row, defaultCode);
-        }
-      });
-      updateSummary();
-    });
+    markAllBtn.addEventListener('click', markAllUnmarkedPresent);
   }
 
-  /* ---- Initial sync ---- */
-  allRows().forEach(syncRowVisuals);
+  /* ---- Initial baseline & sync ---- */
+  allRows().forEach(function (row, idx) {
+    var key = row.getAttribute('data-student-id') || String(idx);
+    baselineMarks[key] = selectedCode(row);
+    syncRowVisuals(row);
+  });
   updateSummary();
+  }
+
+  function initAllSheets() {
+    var sheets = document.querySelectorAll('[data-attendance-sheet]');
+    if (sheets.length === 0) {
+      activeSheetApi = null;
+      hideAttAppBar();
+      return;
+    }
+    Array.prototype.forEach.call(sheets, initAttendanceSheet);
+  }
+
+  document.addEventListener('keydown', function (event) {
+    if (event.key === 'Escape' && activeSheetApi && activeSheetApi.sheet && activeSheetApi.sheet.isConnected
+        && attAppBar && attAppBar.classList.contains('is-open')) {
+      event.preventDefault();
+      activeSheetApi.discard();
+    }
+  });
+
+  window.__hydrogenInit_attendanceGrid = initAllSheets;
+  document.addEventListener('hydrogen:load', initAllSheets);
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', initAllSheets);
+  } else {
+    initAllSheets();
+  }
 })();

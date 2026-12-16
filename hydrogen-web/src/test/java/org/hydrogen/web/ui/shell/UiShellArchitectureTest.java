@@ -234,7 +234,7 @@ class UiShellArchitectureTest {
         assertThat(appearance.body())
                 .contains("Administrative Suite")
                 .contains("Hydrogen Classic")
-                .contains("District default shell");
+                .contains("District default layout");
 
         String adminCsrf = extractCsrf(appearance.body());
         try {
@@ -325,7 +325,7 @@ class UiShellArchitectureTest {
         assertThat(bodyOpeningTag(html)).contains("frame--focus").contains("skin--orbit");
         assertThat(html).contains("orbit-header--focus")
                 .contains("data-privacy-blur-toggle")
-                .contains("/account/security")
+                .contains("/account/settings")
                 .contains("action=\"/sign-out\"");
         assertThat(html)
                 .doesNotContain("orbit-deck2")

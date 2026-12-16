@@ -27,7 +27,9 @@
 @param String today
 @param String notice
 @param String error
-!{Long activeYearId = activeYear != null ? activeYear.id() : null;}
+!{Long activeYearId = activeYear != null ? activeYear.id() : null;
+  String schoolAmp = schoolFilter != null ? "&schoolId=" + schoolFilter : "";
+  String schoolOnly = schoolFilter != null ? "?schoolId=" + schoolFilter : "";}
 @template.layout.b3c_shell(
     pageTitle = "Truancy & Chronic Absenteeism",
     districtName = districtName,
@@ -38,12 +40,12 @@
     heading = "Truancy & chronic absenteeism",
     stepper = @`<span class="b3c-list-meta">Year <b class="b3c-num">${activeYear != null ? activeYear.name() : "Current"}</b></span>`,
     pivots = @`
-        @template.layout.pivot(label = "Today", href = "/attendance/clerk?date=" + pivotDate, current = false)
+        @template.layout.pivot(label = "Today", href = "/attendance/clerk?date=" + pivotDate + schoolAmp, current = false)
         @if (canBulkEntry)
-            @template.layout.pivot(label = "Bulk entry", href = "/attendance/clerk/bulk?date=" + pivotDate, current = false)
+            @template.layout.pivot(label = "Bulk entry", href = "/attendance/clerk/bulk?date=" + pivotDate + schoolAmp, current = false)
         @endif
-        @template.layout.pivot(label = "Excuses", href = "/attendance/excuses", current = false)
-        @template.layout.pivot(label = "Truancy", href = "/attendance/truancy", current = true)
+        @template.layout.pivot(label = "Excuses", href = "/attendance/excuses" + schoolOnly, current = false)
+        @template.layout.pivot(label = "Truancy", href = "/attendance/truancy" + schoolOnly, current = true)
     `,
     extraCss = "/css/attendance_bulk_truancy.css",
     main = @`

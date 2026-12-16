@@ -102,7 +102,7 @@
   box-sizing: border-box;
   min-width: 5rem;
   height: var(--control-height);
-  padding: 0 calc(3 * var(--space-1)); /* 12px */
+  padding: 0 var(--space-2-5); /* 12px */
   border-width: 1px;
   border-style: solid;
   border-radius: 0;
@@ -548,11 +548,18 @@
   color: var(--ui-quiet);
 }
 
-/* Fields one after another in a form, and fields next to checkbox or switch rows. */
-.app-field:not(.app-field--compact) + .app-field:not(.app-field--compact),
-:is(.app-check, .app-toggle) + .app-field:not(.app-field--compact),
-.app-field:not(.app-field--compact) + :is(.app-check, .app-toggle) {
+/* Fields one after another in a form, and fields next to checkbox or switch rows.
+   Wrapped in :where() (zero specificity) so grid/flex form layouts reset margin-top cleanly. */
+:where(
+  .app-field:not(.app-field--compact) + .app-field:not(.app-field--compact),
+  :is(.app-check, .app-toggle) + .app-field:not(.app-field--compact),
+  .app-field:not(.app-field--compact) + :is(.app-check, .app-toggle)
+) {
   margin-top: var(--space-3);
+}
+
+:is(.cal-form-grid, .ops-form-grid, .b3c-inline-grid, .rg-form-grid, .ac-form-grid, [class*="-form-grid"]) > :is(.app-field, .app-check, .app-toggle) {
+  margin-top: 0;
 }
 
 /* Tables (mdc_data_table prints .app-table; views that write MDC's table by hand keep
@@ -1079,7 +1086,7 @@ body.a11y-reduced-motion .app-dots__label {
   color: var(--ui-quiet);
 }
 
-/* Pivots (shared/_tabs): lowercase links in light type on the page, the current one in the
+/* Pivots (shared/_tabs): sentence-case links in light type on the page, the current one in the
    strongest gray. 28px when the row fits; tabs.js adds --small (19px) when it doesn't, and
    then the row scrolls sideways with the current pivot in the middle. The row's padding keeps
    focus outlines from being cut off, and its negative margin keeps the words in line. */
@@ -1099,7 +1106,7 @@ body.a11y-reduced-motion .app-dots__label {
   }
 }
 
-/* The spec's 20px falls between the spacing tokens; 16px is the nearest below it. */
+/* The spec's 20px is now --space-3-5; 16px keeps compact rows tight. */
 .app-pivots--small {
   gap: var(--space-3);
 }
@@ -1110,7 +1117,6 @@ body.a11y-reduced-motion .app-dots__label {
   font-size: var(--type-pivot);
   font-weight: var(--type-light);
   text-decoration: none;
-  text-transform: lowercase;
   white-space: nowrap;
 }
 

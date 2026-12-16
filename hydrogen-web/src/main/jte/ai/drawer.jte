@@ -14,6 +14,8 @@
 @param boolean isDistrictAdmin
 @param String error
 @param String notice
+@param boolean newReportMode = false
+@param String newReportAreaLabel = ""
 <%-- Ask AI as a page: the conversation in the main column, and at the right the standing note on what the AI can see,
      the person's threads and the privacy posture. The question is a filled accent block, the answer a flat white box
      with deep purple AI attribution; every query the AI ran is listed under its answer. Titles, answers and SQL keep data-pii-blur. --%>
@@ -31,18 +33,9 @@
             <a class="app-button app-button--standard" href="/ai">@template.layout.icon(name = "add")New thread</a>
         @endif
     `,
-    pivots = @`
-        @template.layout.pivot(label = "Data workspace", href = "/data")
-        @template.layout.pivot(label = "Ask AI", href = "/ai", current = true)
-        @template.layout.pivot(label = "Block reports", href = "/reports")
-        @if (isDistrictAdmin)
-            @template.layout.pivot(label = "AI settings", href = "/district/ai-settings")
-            @template.layout.pivot(label = "Custom fields", href = "/district/custom-fields")
-        @endif
-    `,
+    pivots = @`@template.data.pivots(current = "ai")`,
+    extraCss = "/css/students.css,/css/ai.css",
     main = @`
-        <link rel="stylesheet" href="/css/students.css">
-        <link rel="stylesheet" href="/css/ai.css">
         <div class="ai-page">
             @if (error != null)
                 <p class="sx-problems" role="alert">${error}</p>
@@ -50,20 +43,25 @@
             @if (notice != null)
                 <p class="sx-notice" role="status">${notice}</p>
             @endif
+            @if (newReportMode)
+                <div class="sx-notice" role="status">
+                    <strong>New AI Report@if (newReportAreaLabel != null && !newReportAreaLabel.isBlank()) · ${newReportAreaLabel}@endif</strong> — Review or customize the prompt below to generate a read-only report under your active school permissions.
+                </div>
+            @endif
 
             <div class="b3c-cols">
                 <div class="ai-stack">
                     @if (!availability.available())
                         <section class="b3c-box ai-unavailable" aria-labelledby="ai-off-title">
-                            <div class="b3c-box__head"><h2 class="b3c-box__title" id="ai-off-title">Ask AI unavailable</h2><span class="b3c-box__meta">${availability.providerPresent() ? "Disabled or unverified" : "No provider JAR"}</span></div>
+                            <div class="b3c-box__head"><h2 class="b3c-box__title" id="ai-off-title">Ask AI unavailable</h2><span class="b3c-box__meta">${availability.providerPresent() ? "Disabled or unverified" : "AI provider not installed"}</span></div>
                             <p class="b3c-note" role="status" data-ai-unavailable>${availability.reason()}</p>
-                            <p class="b3c-note">Ask AI runs only when an approved provider JAR is installed and Zero Data Retention is verified.</p>
+                            <p class="b3c-note">Ask AI runs only when an approved AI provider is installed and Zero Data Retention is verified.</p>
                         </section>
                     @else
                         <section class="b3c-box" aria-labelledby="ai-thread-title">
                             <div class="b3c-box__head">
                                 <h2 class="b3c-box__title" id="ai-thread-title">@if (activeConversation != null)<span data-pii-blur>${activeConversation.title()}</span>@else New question@endif</h2>
-                                <span class="b3c-box__meta">ZDR verified (${availability.detectedProviderId()})</span>
+                                <span class="b3c-box__meta">Zero-data-retention verified (${availability.detectedProviderId()})</span>
                             </div>
 
                             @if (activeConversation != null)

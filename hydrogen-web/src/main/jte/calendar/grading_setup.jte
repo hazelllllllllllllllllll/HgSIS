@@ -22,8 +22,8 @@
             canManageAttendanceCodes = page.pivots().canManageAttendanceCodes()
         )
     `,
+    extraCss = "/css/calendar_admin.css",
     main = @`
-        <link rel="stylesheet" href="/css/calendar_admin.css">
         <div class="cal-page">
             @if (page.banner() != null)
                 <div class="cal-banner ${page.banner().modifier()}" role="${page.banner().role()}">
@@ -57,7 +57,7 @@
                     <p class="b3c-box__empty">No grading periods configured for this school year.</p>
                 @else
                     <div class="b3c-box__scroll" tabindex="0" role="region" aria-label="Grading periods list">
-                        <table class="b3c-table-wide cal-stack">
+                        <table class="b3c-table-wide cal-stack b3c-table--paired">
                             <thead>
                                 <tr>
                                     <th scope="col">Grading period</th>
@@ -71,7 +71,10 @@
                             </thead>
                             <tbody>
                                 @for (var p : page.periods())
-                                    <tr>
+                                    !{boolean canReopen = p.canManage() && !"open".equals(p.status());
+                                      boolean isUnlocking = page.unlockingPeriod() != null && page.unlockingPeriod().id() == p.id();
+                                      String rowKey = "gp-unlock-" + p.id();}
+                                    <tr id="gp-row-${p.id()}" class="b3c-inline-row${isUnlocking ? " is-inline-editing" : ""}" data-inline-row="${rowKey}">
                                         <th scope="row" data-label="Grading period" class="admin-list__name">${p.name()} <code class="app-code">${p.code()}</code></th>
                                         <td data-label="Term">${p.termOrDash()} · ${p.scopeLabel()}</td>
                                         <td data-label="Opens" class="b3c-num">${p.startsOnIso()}</td>
@@ -86,32 +89,61 @@
                                         </td>
                                         <td data-label="Action" class="b3c-table-wide__actions">
                                             @if (p.canManage())
-                                                @if ("open".equals(p.status()))
-                                                    <form method="post" action="/district/grading-setup/periods/${p.id()}/status" class="cal-inline-form">
-                                                        @template.layout.csrf()
-                                                        <input type="hidden" name="action" value="post">
-                                                        <input type="hidden" name="schoolYearId" value="${page.selectedSchoolYearId()}">
-                                                        <button type="submit" class="app-button app-button--text">Post</button>
-                                                    </form>
-                                                    <form method="post" action="/district/grading-setup/periods/${p.id()}/status" class="cal-inline-form">
-                                                        @template.layout.csrf()
-                                                        <input type="hidden" name="action" value="lock">
-                                                        <input type="hidden" name="schoolYearId" value="${page.selectedSchoolYearId()}">
-                                                        <button type="submit" class="app-button app-button--danger">Lock</button>
-                                                    </form>
-                                                @elseif ("posted".equals(p.status()))
-                                                    <form method="post" action="/district/grading-setup/periods/${p.id()}/status" class="cal-inline-form">
-                                                        @template.layout.csrf()
-                                                        <input type="hidden" name="action" value="lock">
-                                                        <input type="hidden" name="schoolYearId" value="${page.selectedSchoolYearId()}">
-                                                        <button type="submit" class="app-button app-button--danger">Lock</button>
-                                                    </form>
-                                                    <a class="app-button app-button--text" href="/district/grading-setup?schoolYearId=${page.selectedSchoolYearId()}&amp;unlockPeriodId=${p.id()}#cal-unlock-period">@template.layout.icon(name = "restore")Reopen</a>
-                                                @else
-                                                    <a class="app-button app-button--text" href="/district/grading-setup?schoolYearId=${page.selectedSchoolYearId()}&amp;unlockPeriodId=${p.id()}#cal-unlock-period">@template.layout.icon(name = "restore")Reopen</a>
-                                                @endif
+                                                <span class="b3c-inline-actions">
+                                                    @if ("open".equals(p.status()))
+                                                        <form method="post" action="/district/grading-setup/periods/${p.id()}/status" class="cal-inline-form">
+                                                            @template.layout.csrf()
+                                                            <input type="hidden" name="action" value="post">
+                                                            <input type="hidden" name="schoolYearId" value="${page.selectedSchoolYearId()}">
+                                                            <button type="submit" class="app-button app-button--text">Post</button>
+                                                        </form>
+                                                        <form method="post" action="/district/grading-setup/periods/${p.id()}/status" class="cal-inline-form">
+                                                            @template.layout.csrf()
+                                                            <input type="hidden" name="action" value="lock">
+                                                            <input type="hidden" name="schoolYearId" value="${page.selectedSchoolYearId()}">
+                                                            <button type="submit" class="app-button app-button--danger">Lock</button>
+                                                        </form>
+                                                    @elseif ("posted".equals(p.status()))
+                                                        <form method="post" action="/district/grading-setup/periods/${p.id()}/status" class="cal-inline-form">
+                                                            @template.layout.csrf()
+                                                            <input type="hidden" name="action" value="lock">
+                                                            <input type="hidden" name="schoolYearId" value="${page.selectedSchoolYearId()}">
+                                                            <button type="submit" class="app-button app-button--danger">Lock</button>
+                                                        </form>
+                                                        <a class="app-button app-button--text" href="/district/grading-setup?schoolYearId=${page.selectedSchoolYearId()}&amp;unlockPeriodId=${p.id()}#gp-row-${p.id()}" data-inline-edit-toggle="${rowKey}" aria-expanded="${isUnlocking ? "true" : "false"}" aria-controls="gp-unlock-panel-${p.id()}">@template.layout.icon(name = "restore")Reopen</a>
+                                                    @else
+                                                        <a class="app-button app-button--text" href="/district/grading-setup?schoolYearId=${page.selectedSchoolYearId()}&amp;unlockPeriodId=${p.id()}#gp-row-${p.id()}" data-inline-edit-toggle="${rowKey}" aria-expanded="${isUnlocking ? "true" : "false"}" aria-controls="gp-unlock-panel-${p.id()}">@template.layout.icon(name = "restore")Reopen</a>
+                                                    @endif
+                                                </span>
                                             @else
                                                 <span class="b3c-quiet">View only</span>
+                                            @endif
+                                        </td>
+                                    </tr>
+                                    <tr id="gp-unlock-panel-${p.id()}" class="b3c-inline-panel" data-inline-panel="${rowKey}" data-inline-owner="${rowKey}" hidden="${!isUnlocking}">
+                                        <td colspan="7">
+                                            @if (canReopen)
+                                                <div class="b3c-inline-panel__wrap">
+                                                    <div class="b3c-inline-panel__head">
+                                                        <span class="b3c-inline-panel__title">Reopen grading period · ${p.name()}</span>
+                                                        <span class="b3c-inline-panel__meta">Recorded in audit history with actor and timestamp</span>
+                                                    </div>
+                                                    <form method="post" action="/district/grading-setup/periods/${p.id()}/status" data-inline-form="${rowKey}">
+                                                        @template.layout.csrf()
+                                                        <input type="hidden" name="action" value="unlock">
+                                                        <input type="hidden" name="schoolYearId" value="${page.selectedSchoolYearId()}">
+                                                        <div class="b3c-inline-subbar">
+                                                            <div class="app-field b3c-inline-subbar__grow">
+                                                                <label class="app-field__label" for="cal-unlock-reason-${p.id()}">Unlock reason</label>
+                                                                <input class="app-field__input" id="cal-unlock-reason-${p.id()}" name="unlockReason" type="text" maxlength="500" placeholder="Principal-approved grade correction" required>
+                                                            </div>
+                                                            <div class="b3c-inline-actions">
+                                                                <button type="submit" class="app-button app-button--main b3c-inline-btn">@template.layout.icon(name = "restore")Reopen</button>
+                                                                <a class="app-button app-button--standard b3c-inline-btn" href="/district/grading-setup?schoolYearId=${page.selectedSchoolYearId()}" data-inline-edit-cancel="${rowKey}">Cancel</a>
+                                                            </div>
+                                                        </div>
+                                                    </form>
+                                                </div>
                                             @endif
                                         </td>
                                     </tr>
@@ -121,28 +153,6 @@
                     </div>
                 @endif
             </section>
-
-            @if (page.unlockingPeriod() != null)
-                <section class="b3c-box" id="cal-unlock-period" aria-labelledby="cal-unlock-title">
-                    <div class="b3c-box__head">
-                        <h2 class="b3c-box__title" id="cal-unlock-title">Reopen grading period · ${page.unlockingPeriod().name()}</h2>
-                        <span class="b3c-box__meta">Recorded in audit history with actor and timestamp</span>
-                    </div>
-                    <form method="post" action="/district/grading-setup/periods/${page.unlockingPeriod().id()}/status" class="cal-form-grid">
-                        @template.layout.csrf()
-                        <input type="hidden" name="action" value="unlock">
-                        <input type="hidden" name="schoolYearId" value="${page.selectedSchoolYearId()}">
-                        <div class="app-field cal-form-grid__full">
-                            <label class="app-field__label" for="cal-unlock-reason">Unlock reason</label>
-                            <input class="app-field__input" id="cal-unlock-reason" name="unlockReason" type="text" maxlength="500" placeholder="Principal-approved grade correction" required>
-                        </div>
-                        <div class="cal-form-actions">
-                            <a class="app-button app-button--standard" href="/district/grading-setup?schoolYearId=${page.selectedSchoolYearId()}">Cancel</a>
-                            <button type="submit" class="app-button app-button--main">Reopen grading period</button>
-                        </div>
-                    </form>
-                </section>
-            @endif
 
             <section class="b3c-box" id="cal-new-period" aria-labelledby="cal-new-period-title">
                 <div class="b3c-box__head">

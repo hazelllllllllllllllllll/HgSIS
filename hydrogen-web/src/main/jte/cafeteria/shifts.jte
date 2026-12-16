@@ -39,8 +39,8 @@
             canClaims = deskAccess.canClaimsAndGl(),
             canSettings = deskAccess.canManageSettings())
     `,
+    extraCss = "/css/cafeteria.css",
     main = @`
-        <link rel="stylesheet" href="/css/cafeteria.css">
         <div class="caf-page">
             @template.cafeteria.subnav(
                 current = "shifts",

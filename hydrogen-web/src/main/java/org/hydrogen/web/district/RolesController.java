@@ -23,6 +23,9 @@ import org.hydrogen.domain.roles.ScopeRule;
 import org.hydrogen.web.audit.AccessLogInterceptor;
 import org.hydrogen.web.audit.NonStudentEndpoint;
 import org.hydrogen.web.ui.PrivacyBlurFilter;
+import org.hydrogen.web.ui.shell.UiShellCache;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
@@ -56,10 +59,20 @@ public class RolesController {
 
     private final RoleService roles;
     private final TenantPoolManager pools;
+    private final UiShellCache shellCache;
 
     public RolesController(RoleService roles, TenantPoolManager pools) {
+        this(roles, pools, null);
+    }
+
+    @Autowired
+    public RolesController(
+            RoleService roles,
+            TenantPoolManager pools,
+            ObjectProvider<UiShellCache> shellCacheProvider) {
         this.roles = roles;
         this.pools = pools;
+        this.shellCache = shellCacheProvider != null ? shellCacheProvider.getIfAvailable() : null;
     }
 
     // ---- list and create --------------------------------------------------------------------------------
@@ -95,6 +108,7 @@ public class RolesController {
             Role role = roles.createRole(ctx.ds(), ctx.userId(), new RoleService.NewRole(
                     name, description, parseReach(reach), parseScopeRule(scopeRule), parseAssignableBy(assignableBy),
                     chosen));
+            evictDistrictNavigationCache(ctx);
             return redirect(request, "/district/roles/" + role.id() + "/edit?created");
         } catch (RoleException e) {
             response.setStatus(statusOf(e).value());
@@ -136,6 +150,7 @@ public class RolesController {
                 throw new RoleException(RoleException.Kind.INVALID, "The page's version marker is not valid. Reload it.");
             }
             roles.updateRole(ctx.ds(), ctx.userId(), id, parseReach(reach), chosen, version);
+            evictDistrictNavigationCache(ctx);
             return redirect(request, "/district/roles/" + id + "/edit?saved");
         } catch (RoleException e) {
             response.setStatus(statusOf(e).value());
@@ -163,6 +178,7 @@ public class RolesController {
                         "No one has the email address \"" + email.trim() + "\" in this district.");
             }
             roles.assignRole(ctx.ds(), ctx.userId(), user.getAsLong(), roleId, parseSchool(schoolId));
+            evictDistrictNavigationCache(ctx);
             return redirect(request, "/district/roles/" + roleId + "/edit?assigned");
         } catch (RoleException e) {
             response.setStatus(statusOf(e).value());
@@ -182,6 +198,7 @@ public class RolesController {
         Role role = roles.findRole(ctx.ds(), roleId).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
         try {
             roles.endAssignment(ctx.ds(), ctx.userId(), assignmentId);
+            evictDistrictNavigationCache(ctx);
             return redirect(request, "/district/roles/" + roleId + "/edit?ended");
         } catch (RoleException e) {
             response.setStatus(statusOf(e).value());
@@ -262,6 +279,12 @@ public class RolesController {
     // ---- who is asking ---------------------------------------------------------------------------------------------
 
     private record Context(long userId, TenantDescriptor tenant, DataSource ds, boolean mayEdit) {}
+
+    private void evictDistrictNavigationCache(Context ctx) {
+        if (shellCache != null && ctx != null && ctx.tenant() != null) {
+            shellCache.evictDistrictNavigation(ctx.tenant().slug());
+        }
+    }
 
     /**
      * The signed-in person and the district. 401 when nobody is signed in; 403 when the person cannot

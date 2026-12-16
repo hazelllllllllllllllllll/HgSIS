@@ -1,13 +1,20 @@
+@import org.hydrogen.domain.enrollment.Neighbors
 @import org.hydrogen.domain.enrollment.Student
 @import org.hydrogen.domain.health.HealthModels.StudentHealthChart
+@import org.hydrogen.web.students.StudentFrame
 @param String districtName
 @param boolean privacyBlurred
 @param String currentPath
 @param Student student
 @param StudentHealthChart chart
+@param String q = ""
+@param String qSuffix = ""
+@param Neighbors neighbors = Neighbors.none()
 @param String notice = null
 @param String error = null
-!{var acc = chart.access();}
+!{var acc = chart.access();
+  String effectiveQSuffix = (qSuffix != null && !qSuffix.isEmpty()) ? qSuffix : StudentFrame.encodeQSuffix(q);
+  boolean hasSteps = neighbors != null && neighbors.position() > 0;}
 @template.layout.b3c_shell(
     pageTitle = "Student record · Health",
     districtName = districtName,
@@ -15,7 +22,24 @@
     privacyBlurred = privacyBlurred,
     currentPath = currentPath,
     activeModule = "Students",
-    stepper = @`<a class="b3c-step" href="/students/${student.id()}/record">‹ Student Record</a>`,
+    extraCss = "/css/students.css,/css/health.css",
+    stepper = @`
+        @if (hasSteps)
+            <span class="b3c-list-meta b3c-num">Student <b>${neighbors.position()}</b> of <b>${neighbors.total()}</b></span>
+            @if (neighbors.previousId() != null)
+                <a class="b3c-step" href="/students/${neighbors.previousId()}/health${effectiveQSuffix}" rel="prev">‹ Prev</a>
+            @else
+                <span class="b3c-step" aria-disabled="true">‹ Prev</span>
+            @endif
+            @if (neighbors.nextId() != null)
+                <a class="b3c-step" href="/students/${neighbors.nextId()}/health${effectiveQSuffix}" rel="next">Next ›</a>
+            @else
+                <span class="b3c-step" aria-disabled="true">Next ›</span>
+            @endif
+        @else
+            <a class="b3c-step" href="/students/${student.id()}/record${effectiveQSuffix}">‹ Student Record</a>
+        @endif
+    `,
     recordHeader = @`
         @template.layout.student_header(
             displayName = student.displayName(),
@@ -28,6 +52,11 @@
             statusLabel = student.statusLabel(),
             preferredName = student.preferredFirstName(),
             compact = true,
+            extraFlags = @`
+                @for (var chip : StudentFrame.safetyChipsFor(student.id(), effectiveQSuffix))
+                    <a class="b3c-chip ${chip.chipClass()}" href="${chip.href()}">@template.layout.icon(name = chip.icon())${chip.label()}</a>
+                @endfor
+            `,
             actions = @`
                 @if (acc.canViewTier1())
                     <a class="app-button app-button--standard" href="/students/${student.id()}/health/action-plan.pdf" target="_blank">Action Plan PDF</a>
@@ -42,10 +71,8 @@
             `
         )
     `,
-    pivots = @`@template.layout.student_pivots(studentId = student.id(), current = "health")`,
+    pivots = @`@template.layout.student_pivots(studentId = student.id(), qSuffix = effectiveQSuffix, current = "health")`,
     main = @`
-        <link rel="stylesheet" href="/css/students.css">
-        <link rel="stylesheet" href="/css/health.css">
         <div class="hlth-page">
             @if (notice != null && !notice.isBlank())
                 <div class="hlth-banner hlth-banner--ok" role="status"><p class="hlth-banner__title">${notice}</p></div>
@@ -68,7 +95,7 @@
                             <article class="hlth-alert-tile ${"high".equals(alert.severity()) ? "hlth-alert-tile--high" : ("standard".equals(alert.severity()) ? "hlth-alert-tile--standard" : "")}">
                                 <div class="hlth-alert-tile__head">
                                     <h3 class="hlth-alert-tile__label">${alert.chipLabel()}</h3>
-                                    <span class="hlth-alert-tile__tag">${alert.severity()}</span>
+                                    <span class="hlth-alert-tile__tag">${alert.severity() == null || alert.severity().isBlank() ? "" : Character.toUpperCase(alert.severity().charAt(0)) + alert.severity().substring(1).replace('_', ' ')}</span>
                                 </div>
                                 <p class="hlth-alert-tile__body">${alert.actionSummary()}</p>
                                 <p class="hlth-alert-tile__meta">
@@ -161,7 +188,7 @@
                         <dl class="b3c-figures b3c-figures--spaced" aria-label="Student MCIR summary">
                             <div class="${"complete".equals(mcir.effectiveStatus()) ? "hlth-fig--ok" : ("waiver".equals(mcir.effectiveStatus()) ? "" : ("provisional".equals(mcir.effectiveStatus()) ? "hlth-fig--warn" : "hlth-fig--danger"))}">
                                 <dt>MCIR status</dt>
-                                <dd>${mcir.effectiveStatus()}</dd>
+                                <dd>${mcir.effectiveStatus() == null || mcir.effectiveStatus().isBlank() ? "" : Character.toUpperCase(mcir.effectiveStatus().charAt(0)) + mcir.effectiveStatus().substring(1).replace('_', ' ')}</dd>
                                 <dd class="hlth-fig__sub">Source: ${"mcir_import".equals(mcir.statusSource()) ? "MCIR import" : "Local rules"}</dd>
                             </div>
                             <div>
@@ -172,7 +199,7 @@
                             <div>
                                 <dt>Recorded doses</dt>
                                 <dd class="b3c-num">${chart.doses().size()}</dd>
-                                <dd class="hlth-fig__sub"><span class="b3c-num">${chart.waivers().size()}</span> waiver(s)</dd>
+                                <dd class="hlth-fig__sub"><span class="b3c-num">${chart.waivers().size()}</span> ${chart.waivers().size() == 1 ? "waiver" : "waivers"}</dd>
                             </div>
                             <div class="${mcir.missingVaccines().isEmpty() ? "hlth-fig--ok" : "hlth-fig--warn"}">
                                 <dt>Missing vaccines</dt>
@@ -188,6 +215,7 @@
                     @else
                         <div class="b3c-box__scroll">
                             <table class="b3c-table-wide hlth-stack">
+                                <caption class="b3c-sr-only">Immunization doses</caption>
                                 <thead>
                                     <tr>
                                         <th scope="col">Vaccine group</th>
@@ -203,7 +231,7 @@
                                             <td data-label="Vaccine group"><strong>${d.vaccineGroup()}</strong></td>
                                             <td class="b3c-num" data-label="CVX">${d.cvxCode()}</td>
                                             <td class="b3c-num" data-label="Date administered">${d.administeredOn().toString()}</td>
-                                            <td data-label="Source">${d.source()}</td>
+                                            <td data-label="Source">${d.source() == null || d.source().isBlank() ? "" : Character.toUpperCase(d.source().charAt(0)) + d.source().substring(1).replace('_', ' ')}</td>
                                             <td data-label="Provider">${d.providerName() != null ? d.providerName() : "—"}</td>
                                         </tr>
                                     @endfor
@@ -255,7 +283,7 @@
                             @for (var w : chart.waivers())
                                 <li>
                                     <span>
-                                        <strong>${w.waiverType()}</strong> (${String.join(", ", w.exemptedGroups())}) · effective <span class="b3c-num">${w.effectiveOn().toString()}</span>
+                                        <strong>${w.waiverType() == null || w.waiverType().isBlank() ? "" : Character.toUpperCase(w.waiverType().charAt(0)) + w.waiverType().substring(1).replace('_', ' ')}</strong> (${String.join(", ", w.exemptedGroups())}) · effective <span class="b3c-num">${w.effectiveOn().toString()}</span>
                                     </span>
                                     <span>
                                         @if (w.lhdCertified())
@@ -319,11 +347,11 @@
                             @for (var sc : chart.screenings())
                                 <li>
                                     <span>
-                                        <strong>${sc.screeningType()}</strong>
+                                        <strong>${sc.screeningType() == null || sc.screeningType().isBlank() ? "" : Character.toUpperCase(sc.screeningType().charAt(0)) + sc.screeningType().substring(1).replace('_', ' ')}</strong>
                                         @if (sc.screenedOn() != null) · <span class="b3c-num">${sc.screenedOn().toString()}</span>@endif
                                         @if (sc.kohaTreatmentClass() != null) · KOHA ${sc.kohaTreatmentClass()}@endif
                                     </span>
-                                    <span class="b3c-chip ${"pass".equals(sc.result()) ? "b3c-chip--ok" : ("waived".equals(sc.result()) ? "b3c-chip--info" : ("fail".equals(sc.result()) ? "b3c-chip--alert" : "b3c-chip--warn"))}">${sc.result()}</span>
+                                    <span class="b3c-chip ${"pass".equals(sc.result()) ? "b3c-chip--ok" : ("waived".equals(sc.result()) ? "b3c-chip--info" : ("fail".equals(sc.result()) ? "b3c-chip--alert" : "b3c-chip--warn"))}">${sc.result() == null || sc.result().isBlank() ? "" : Character.toUpperCase(sc.result().charAt(0)) + sc.result().substring(1).replace('_', ' ')}</span>
                                 </li>
                             @endfor
                         </ul>
@@ -352,7 +380,7 @@
                                 <article class="hlth-note-card">
                                     <div class="hlth-note-card__head">
                                         <strong data-pii-blur="true">${note.title()}</strong>
-                                        <span class="b3c-quiet">${note.noteType()} · <span data-pii-blur="true">${note.authorName()}</span> · <span class="b3c-num">${note.kekVersion()}</span></span>
+                                        <span class="b3c-quiet">${note.noteType() == null || note.noteType().isBlank() ? "" : Character.toUpperCase(note.noteType().charAt(0)) + note.noteType().substring(1).replace('_', ' ')} · <span data-pii-blur="true">${note.authorName()}</span> · <span class="b3c-num">${note.kekVersion()}</span></span>
                                     </div>
                                     <p class="hlth-note-card__body" data-pii-blur="true">${note.bodyPlaintext()}</p>
                                 </article>

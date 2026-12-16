@@ -15,8 +15,8 @@
         @template.layout.pivot(label = "Family outreach", href = "/outreach", current = false)
         @template.layout.pivot(label = "Delivery providers & health", href = "/district/communications", current = true)
     `,
+    extraCss = "/css/comms_admin.css",
     main = @`
-        <link rel="stylesheet" href="/css/comms_admin.css">
         <div class="cms-page">
             @if (page.errorBanner() != null)
                 <div class="cms-banner cms-banner--danger" role="alert">

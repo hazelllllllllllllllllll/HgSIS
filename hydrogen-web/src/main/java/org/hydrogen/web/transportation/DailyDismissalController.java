@@ -157,6 +157,10 @@ public class DailyDismissalController {
             @RequestParam(name = "date", required = false) String dateRaw,
             @RequestParam(name = "view", defaultValue = "carline") String view,
             @RequestParam(name = "q", required = false) String query,
+            @RequestParam(name = "waitingOnly", defaultValue = "false") boolean waitingOnly,
+            @RequestParam(name = "mode", required = false) String mode,
+            @RequestParam(name = "homeroomId", required = false) Long homeroomId,
+            @RequestParam(name = "changedOnly", defaultValue = "false") boolean changedOnly,
             HttpServletRequest request,
             HttpServletResponse response,
             RedirectAttributes redirect) {
@@ -174,9 +178,7 @@ public class DailyDismissalController {
         }
         redirect.addAttribute("schoolId", schoolId);
         redirect.addAttribute("view", normalizeView(view));
-        if (query != null && !query.isBlank()) {
-            redirect.addAttribute("q", query);
-        }
+        addPreservedFilters(redirect, query, waitingOnly, mode, homeroomId, changedOnly);
         return "redirect:/dismissal";
     }
 
@@ -219,6 +221,11 @@ public class DailyDismissalController {
             @RequestParam(name = "routeId", required = false) Long routeId,
             @RequestParam(name = "date", required = false) String dateRaw,
             @RequestParam(name = "view", defaultValue = "board") String view,
+            @RequestParam(name = "q", required = false) String query,
+            @RequestParam(name = "waitingOnly", defaultValue = "false") boolean waitingOnly,
+            @RequestParam(name = "mode", required = false) String mode,
+            @RequestParam(name = "homeroomId", required = false) Long homeroomId,
+            @RequestParam(name = "changedOnly", defaultValue = "false") boolean changedOnly,
             HttpServletRequest request,
             HttpServletResponse response,
             RedirectAttributes redirect) {
@@ -238,6 +245,7 @@ public class DailyDismissalController {
         if (routeId != null && routeId > 0) {
             redirect.addAttribute("routeId", routeId);
         }
+        addPreservedFilters(redirect, query, waitingOnly, mode, homeroomId, changedOnly);
         return "redirect:/dismissal";
     }
 
@@ -299,6 +307,12 @@ public class DailyDismissalController {
     public String cancelException(
             @PathVariable("id") long exceptionId,
             @RequestParam("schoolId") long schoolId,
+            @RequestParam(name = "view", defaultValue = "board") String view,
+            @RequestParam(name = "q", required = false) String query,
+            @RequestParam(name = "waitingOnly", defaultValue = "false") boolean waitingOnly,
+            @RequestParam(name = "mode", required = false) String mode,
+            @RequestParam(name = "homeroomId", required = false) Long homeroomId,
+            @RequestParam(name = "changedOnly", defaultValue = "false") boolean changedOnly,
             HttpServletRequest request,
             HttpServletResponse response,
             RedirectAttributes redirect) {
@@ -314,7 +328,8 @@ public class DailyDismissalController {
             redirect.addAttribute("error", e.getMessage());
         }
         redirect.addAttribute("schoolId", schoolId);
-        redirect.addAttribute("view", "board");
+        redirect.addAttribute("view", normalizeView(view));
+        addPreservedFilters(redirect, query, waitingOnly, mode, homeroomId, changedOnly);
         return "redirect:/dismissal";
     }
 
@@ -610,6 +625,30 @@ public class DailyDismissalController {
                     .orElseThrow(() -> new ResponseStatusException(HttpStatus.FORBIDDEN, "Building not in scope."));
         }
         return visible.getFirst();
+    }
+
+    private static void addPreservedFilters(
+            RedirectAttributes redirect,
+            String query,
+            boolean waitingOnly,
+            String mode,
+            Long homeroomId,
+            boolean changedOnly) {
+        if (query != null && !query.isBlank()) {
+            redirect.addAttribute("q", query);
+        }
+        if (waitingOnly) {
+            redirect.addAttribute("waitingOnly", "true");
+        }
+        if (mode != null && !mode.isBlank()) {
+            redirect.addAttribute("mode", mode);
+        }
+        if (homeroomId != null && homeroomId > 0) {
+            redirect.addAttribute("homeroomId", homeroomId);
+        }
+        if (changedOnly) {
+            redirect.addAttribute("changedOnly", "true");
+        }
     }
 
     private static String normalizeView(String raw) {

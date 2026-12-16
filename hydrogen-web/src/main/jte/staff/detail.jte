@@ -40,8 +40,8 @@
             canManageInvitations = page.canManageInvitations()
         )
     `,
+    extraCss = "/css/staff_admin.css",
     main = @`
-        <link rel="stylesheet" href="/css/staff_admin.css">
         <div class="stf-page">
             @if (page.error() != null)
                 <div class="stf-banner stf-banner--danger" role="alert">
@@ -171,7 +171,7 @@
                     <p class="b3c-box__empty">No MDE certificates or permits recorded for this staff member.</p>
                 @else
                     <div class="b3c-box__scroll" tabindex="0" role="region" aria-label="MDE credentials table">
-                        <table class="b3c-table-wide stf-stack">
+                        <table class="b3c-table-wide stf-stack${page.canManageStaff() ? " b3c-table--paired" : ""}">
                             <caption class="b3c-sr-only">Michigan educator credentials and permits</caption>
                             <thead>
                                 <tr>
@@ -186,32 +186,114 @@
                             </thead>
                             <tbody>
                                 @for (var c : page.credentials())
-                                    <tr>
-                                        <th scope="row" data-label="Certificate number"><code class="app-code b3c-num">${c.credentialNumber()}</code></th>
-                                        <td data-label="Certificate type">${c.credentialTypeLabel()}</td>
-                                        <td data-label="Endorsements"><code class="app-code">${c.endorsementsLabel()}</code></td>
-                                        <td class="b3c-num" data-label="Issued">${c.issuedOnText()}</td>
-                                        <td class="b3c-num" data-label="Expires">
-                                            ${c.expiresOnText()}
-                                            @if (!c.expiryChipText().isEmpty())
-                                                <span class="${c.expiryChipClass()}">@template.layout.icon(name = c.expiryChipIcon())${c.expiryChipText()}</span>
+                                    !{boolean isEditing = page.canManageStaff() && page.editingCredential() != null && page.editingCredential().id() == c.id();
+                                      String rowKey = "cred-" + c.id();
+                                      String formId = "stf-cred-edit-" + c.id();
+                                      String issuedVal = !"—".equals(c.issuedOnText()) ? c.issuedOnText() : "";
+                                      String expiresVal = !"No expiry".equals(c.expiresOnText()) ? c.expiresOnText() : "";}
+                                    <tr id="cred-row-${c.id()}" class="${page.canManageStaff() ? "b3c-inline-row" + (isEditing ? " is-inline-editing" : "") : ""}" data-inline-row="${page.canManageStaff() ? rowKey : null}">
+                                        <th scope="row" data-label="Certificate number">
+                                            <code class="app-code b3c-num" data-inline-view>${c.credentialNumber()}</code>
+                                            @if (page.canManageStaff())
+                                                <label class="b3c-sr-only" for="stf-ce-num-${c.id()}">Certificate number</label>
+                                                <input id="stf-ce-num-${c.id()}" class="b3c-inline-input app-code" name="credentialNumber" type="text" maxlength="64" value="${c.credentialNumber()}" form="${formId}" data-inline-field required>
+                                            @endif
+                                        </th>
+                                        <td data-label="Certificate type">
+                                            <span data-inline-view>${c.credentialTypeLabel()}</span>
+                                            @if (page.canManageStaff())
+                                                <label class="b3c-sr-only" for="stf-ce-type-${c.id()}">Certificate type</label>
+                                                <select id="stf-ce-type-${c.id()}" class="b3c-inline-select" name="credentialType" form="${formId}" data-inline-field required>
+                                                    <option value="standard_teaching" selected="${"standard_teaching".equals(c.credentialType())}">Standard Teaching</option>
+                                                    <option value="professional_teaching" selected="${"professional_teaching".equals(c.credentialType())}">Professional Teaching</option>
+                                                    <option value="advanced_professional" selected="${"advanced_professional".equals(c.credentialType())}">Advanced Professional</option>
+                                                    <option value="interim" selected="${"interim".equals(c.credentialType())}">Interim Teaching</option>
+                                                    <option value="daily_permit" selected="${"daily_permit".equals(c.credentialType())}">Daily Substitute Permit</option>
+                                                    <option value="full_year_permit" selected="${"full_year_permit".equals(c.credentialType())}">Full-Year Permit</option>
+                                                    <option value="expert_in_residence" selected="${"expert_in_residence".equals(c.credentialType())}">Expert in Residence</option>
+                                                    <option value="school_counselor" selected="${"school_counselor".equals(c.credentialType())}">School Counselor</option>
+                                                    <option value="administrator" selected="${"administrator".equals(c.credentialType())}">Administrator</option>
+                                                    <option value="related_service" selected="${"related_service".equals(c.credentialType())}">Related Service</option>
+                                                    <option value="other" selected="${"other".equals(c.credentialType())}">Other</option>
+                                                </select>
                                             @endif
                                         </td>
-                                        <td data-label="Status">${c.statusLabel()}</td>
+                                        <td data-label="Endorsements">
+                                            <code class="app-code" data-inline-view>${c.endorsementsLabel()}</code>
+                                            @if (page.canManageStaff())
+                                                <label class="b3c-sr-only" for="stf-ce-end-${c.id()}">Endorsement codes</label>
+                                                <input id="stf-ce-end-${c.id()}" class="b3c-inline-input app-code" name="endorsements" type="text" placeholder="EX, DX, ZG" value="${c.endorsementsCsv()}" form="${formId}" data-inline-field>
+                                            @endif
+                                        </td>
+                                        <td class="b3c-num" data-label="Issued">
+                                            <span data-inline-view>${c.issuedOnText()}</span>
+                                            @if (page.canManageStaff())
+                                                <label class="b3c-sr-only" for="stf-ce-iss-${c.id()}">Issue date</label>
+                                                <input id="stf-ce-iss-${c.id()}" class="b3c-inline-input b3c-inline-input--date b3c-num" name="issuedOn" type="date" value="${issuedVal}" form="${formId}" data-inline-field>
+                                            @endif
+                                        </td>
+                                        <td class="b3c-num" data-label="Expires">
+                                            <span data-inline-view>
+                                                ${c.expiresOnText()}
+                                                @if (!c.expiryChipText().isEmpty())
+                                                    <span class="${c.expiryChipClass()}">@template.layout.icon(name = c.expiryChipIcon())${c.expiryChipText()}</span>
+                                                @endif
+                                            </span>
+                                            @if (page.canManageStaff())
+                                                <label class="b3c-sr-only" for="stf-ce-exp-${c.id()}">Expiration date</label>
+                                                <input id="stf-ce-exp-${c.id()}" class="b3c-inline-input b3c-inline-input--date b3c-num" name="expiresOn" type="date" value="${expiresVal}" form="${formId}" data-inline-field>
+                                            @endif
+                                        </td>
+                                        <td data-label="Status">
+                                            <span data-inline-view>${c.statusLabel()}</span>
+                                            @if (page.canManageStaff())
+                                                <label class="b3c-sr-only" for="stf-ce-stat-${c.id()}">Status</label>
+                                                <select id="stf-ce-stat-${c.id()}" class="b3c-inline-select" name="status" form="${formId}" data-inline-field>
+                                                    <option value="active" selected="${"active".equals(c.status())}">Active</option>
+                                                    <option value="pending_renewal" selected="${"pending_renewal".equals(c.status())}">Pending renewal</option>
+                                                    <option value="expired" selected="${"expired".equals(c.status())}">Expired</option>
+                                                    <option value="revoked" selected="${"revoked".equals(c.status())}">Revoked</option>
+                                                    <option value="inactive" selected="${"inactive".equals(c.status())}">Inactive</option>
+                                                </select>
+                                            @endif
+                                        </td>
                                         <td class="b3c-table-wide__actions" data-label="Action">
                                             @if (page.canManageStaff())
-                                                <a class="app-button app-button--text" href="/district/staff/${page.userId()}?editCredentialId=${c.id()}#stf-cred-form">Edit</a>
-                                                @if ("active".equals(c.status()))
-                                                    <form method="post" action="/district/staff/${page.userId()}/credentials/${c.id()}/deactivate" class="stf-inline-form">
-                                                        @template.layout.csrf()
-                                                        <button type="submit" class="app-button app-button--danger">Deactivate</button>
-                                                    </form>
-                                                @endif
+                                                <form id="${formId}" method="post" action="/district/staff/${page.userId()}/credentials" class="b3c-inline-form-anchor" data-inline-form="${rowKey}">
+                                                    @template.layout.csrf()
+                                                    <input type="hidden" name="credentialId" value="${c.id()}">
+                                                </form>
+                                                <span class="b3c-inline-actions" data-inline-view>
+                                                    <a class="app-button app-button--text" href="/district/staff/${page.userId()}?editCredentialId=${c.id()}#cred-row-${c.id()}" data-inline-edit-toggle="${rowKey}" aria-expanded="${isEditing ? "true" : "false"}" aria-controls="cred-sub-${c.id()}">@template.layout.icon(name = "edit")Edit</a>
+                                                    @if ("active".equals(c.status()))
+                                                        <form method="post" action="/district/staff/${page.userId()}/credentials/${c.id()}/deactivate" class="stf-inline-form">
+                                                            @template.layout.csrf()
+                                                            <button type="submit" class="app-button app-button--danger">Deactivate</button>
+                                                        </form>
+                                                    @endif
+                                                </span>
+                                                <span class="b3c-inline-actions" data-inline-field>
+                                                    <button type="submit" form="${formId}" class="app-button app-button--main b3c-inline-btn">@template.layout.icon(name = "save")Save</button>
+                                                    <a class="app-button app-button--standard b3c-inline-btn" href="/district/staff/${page.userId()}#stf-credentials" data-inline-edit-cancel="${rowKey}">Cancel</a>
+                                                </span>
                                             @else
                                                 <span class="b3c-quiet">Read only</span>
                                             @endif
                                         </td>
                                     </tr>
+                                    @if (page.canManageStaff())
+                                        <tr id="cred-sub-${c.id()}" class="b3c-inline-subrow" data-inline-subrow="${rowKey}" hidden="${!isEditing}">
+                                            <td colspan="7">
+                                                <div class="b3c-inline-subbar">
+                                                    <div class="app-field b3c-inline-subbar__grow">
+                                                        <label class="app-field__label" for="stf-ce-notes-${c.id()}">Notes</label>
+                                                        <input id="stf-ce-notes-${c.id()}" class="app-field__input" name="notes" type="text" maxlength="500" value="${c.notes() != null ? c.notes() : ""}" form="${formId}" placeholder="Optional credential notes">
+                                                    </div>
+                                                    <span class="b3c-inline-hint">Enter to save · Esc to cancel</span>
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    @endif
                                 @endfor
                             </tbody>
                         </table>
@@ -222,70 +304,59 @@
             @if (page.canManageStaff())
                 <section class="b3c-box" id="stf-cred-form" aria-labelledby="stf-cred-form-title">
                     <div class="b3c-box__head">
-                        <h2 class="b3c-box__title" id="stf-cred-form-title">${page.editingCredential() != null ? "Update credential" : "Add MDE credential or permit"}</h2>
+                        <h2 class="b3c-box__title" id="stf-cred-form-title">Add MDE credential or permit</h2>
                         <span class="b3c-box__meta">Comma-separated MDE endorsement codes (e.g., BX, EX, ZG)</span>
                     </div>
                     <form method="post" action="/district/staff/${page.userId()}/credentials" class="stf-form-grid">
                         @template.layout.csrf()
-                        @if (page.editingCredential() != null)
-                            <input type="hidden" name="credentialId" value="${page.editingCredential().id()}">
-                        @endif
                         <div class="app-field">
                             <label class="app-field__label" for="stf-c-num">Certificate number</label>
-                            <input class="app-field__input app-code" id="stf-c-num" name="credentialNumber" type="text" required
-                                   maxlength="64" value="${page.editingCredential() != null ? page.editingCredential().credentialNumber() : ""}">
+                            <input class="app-field__input app-code" id="stf-c-num" name="credentialNumber" type="text" required maxlength="64" value="">
                         </div>
                         <div class="app-field">
                             <label class="app-field__label" for="stf-c-type">Certificate or permit type</label>
                             <select class="app-field__select" id="stf-c-type" name="credentialType" required>
-                                <option value="standard_teaching" selected="${page.editingCredential() != null && "standard_teaching".equals(page.editingCredential().credentialType())}">Standard Teaching</option>
-                                <option value="professional_teaching" selected="${page.editingCredential() != null && "professional_teaching".equals(page.editingCredential().credentialType())}">Professional Teaching</option>
-                                <option value="advanced_professional" selected="${page.editingCredential() != null && "advanced_professional".equals(page.editingCredential().credentialType())}">Advanced Professional</option>
-                                <option value="interim" selected="${page.editingCredential() != null && "interim".equals(page.editingCredential().credentialType())}">Interim Teaching</option>
-                                <option value="daily_permit" selected="${page.editingCredential() != null && "daily_permit".equals(page.editingCredential().credentialType())}">Daily Substitute Permit</option>
-                                <option value="full_year_permit" selected="${page.editingCredential() != null && "full_year_permit".equals(page.editingCredential().credentialType())}">Full-Year Permit</option>
-                                <option value="expert_in_residence" selected="${page.editingCredential() != null && "expert_in_residence".equals(page.editingCredential().credentialType())}">Expert in Residence</option>
-                                <option value="school_counselor" selected="${page.editingCredential() != null && "school_counselor".equals(page.editingCredential().credentialType())}">School Counselor</option>
-                                <option value="administrator" selected="${page.editingCredential() != null && "administrator".equals(page.editingCredential().credentialType())}">Administrator</option>
-                                <option value="related_service" selected="${page.editingCredential() != null && "related_service".equals(page.editingCredential().credentialType())}">Related Service</option>
-                                <option value="other" selected="${page.editingCredential() != null && "other".equals(page.editingCredential().credentialType())}">Other</option>
+                                <option value="standard_teaching">Standard Teaching</option>
+                                <option value="professional_teaching">Professional Teaching</option>
+                                <option value="advanced_professional">Advanced Professional</option>
+                                <option value="interim">Interim Teaching</option>
+                                <option value="daily_permit">Daily Substitute Permit</option>
+                                <option value="full_year_permit">Full-Year Permit</option>
+                                <option value="expert_in_residence">Expert in Residence</option>
+                                <option value="school_counselor">School Counselor</option>
+                                <option value="administrator">Administrator</option>
+                                <option value="related_service">Related Service</option>
+                                <option value="other">Other</option>
                             </select>
                         </div>
                         <div class="app-field">
                             <label class="app-field__label" for="stf-c-end">Endorsement codes</label>
-                            <input class="app-field__input app-code" id="stf-c-end" name="endorsements" type="text"
-                                   placeholder="EX, DX, ZG" value="${page.editingCredential() != null ? page.editingCredential().endorsementsCsv() : ""}">
+                            <input class="app-field__input app-code" id="stf-c-end" name="endorsements" type="text" placeholder="EX, DX, ZG" value="">
                         </div>
                         <div class="app-field">
                             <label class="app-field__label" for="stf-c-status">Status</label>
                             <select class="app-field__select" id="stf-c-status" name="status">
-                                <option value="active" selected="${page.editingCredential() == null || "active".equals(page.editingCredential().status())}">Active</option>
-                                <option value="pending_renewal" selected="${page.editingCredential() != null && "pending_renewal".equals(page.editingCredential().status())}">Pending renewal</option>
-                                <option value="expired" selected="${page.editingCredential() != null && "expired".equals(page.editingCredential().status())}">Expired</option>
-                                <option value="revoked" selected="${page.editingCredential() != null && "revoked".equals(page.editingCredential().status())}">Revoked</option>
-                                <option value="inactive" selected="${page.editingCredential() != null && "inactive".equals(page.editingCredential().status())}">Inactive</option>
+                                <option value="active" selected>Active</option>
+                                <option value="pending_renewal">Pending renewal</option>
+                                <option value="expired">Expired</option>
+                                <option value="revoked">Revoked</option>
+                                <option value="inactive">Inactive</option>
                             </select>
                         </div>
                         <div class="app-field">
                             <label class="app-field__label" for="stf-c-issued">Issue date</label>
-                            <input class="app-field__input" id="stf-c-issued" name="issuedOn" type="date"
-                                   value="${page.editingCredential() != null && !"—".equals(page.editingCredential().issuedOnText()) ? page.editingCredential().issuedOnText() : ""}">
+                            <input class="app-field__input" id="stf-c-issued" name="issuedOn" type="date" value="">
                         </div>
                         <div class="app-field">
                             <label class="app-field__label" for="stf-c-expires">Expiration date</label>
-                            <input class="app-field__input" id="stf-c-expires" name="expiresOn" type="date"
-                                   value="${page.editingCredential() != null && !"No expiry".equals(page.editingCredential().expiresOnText()) ? page.editingCredential().expiresOnText() : ""}">
+                            <input class="app-field__input" id="stf-c-expires" name="expiresOn" type="date" value="">
                         </div>
                         <div class="app-field stf-form-grid__full">
                             <label class="app-field__label" for="stf-c-notes">Notes</label>
-                            <input class="app-field__input" id="stf-c-notes" name="notes" type="text" maxlength="500"
-                                   value="${page.editingCredential() != null ? page.editingCredential().notes() : ""}">
+                            <input class="app-field__input" id="stf-c-notes" name="notes" type="text" maxlength="500" value="">
                         </div>
                         <div class="stf-form-actions">
-                            @if (page.editingCredential() != null)
-                                <a class="app-button app-button--standard" href="/district/staff/${page.userId()}#stf-credentials">Cancel edit</a>
-                            @endif
-                            <button type="submit" class="app-button app-button--main">@template.layout.icon(name = "add")Save credential</button>
+                            <button type="submit" class="app-button app-button--main">@template.layout.icon(name = "add")Add credential</button>
                         </div>
                     </form>
                 </section>
@@ -399,6 +470,9 @@
                 @if (page.activeSections().isEmpty())
                     <p class="b3c-box__empty">No active teaching sections assigned for the selected school year.</p>
                 @else
+                    !{var nav = org.hydrogen.web.ui.shell.UiShellContext.navigation();
+                      boolean canClassAttendance = nav.hasModule("Attendance") || nav.hasModule("Gradebook");
+                      boolean canGradebook = nav.hasModule("Gradebook");}
                     <div class="b3c-box__scroll" tabindex="0" role="region" aria-label="Active teaching sections">
                         <table class="b3c-table-wide stf-stack">
                             <caption class="b3c-sr-only">Active classroom sections taught by this staff member</caption>
@@ -408,15 +482,25 @@
                                     <th scope="col">Section</th>
                                     <th scope="col">Building</th>
                                     <th scope="col">Role</th>
+                                    <th scope="col" class="b3c-table-wide__actions">Quick links</th>
                                 </tr>
                             </thead>
                             <tbody>
                                 @for (var sec : page.activeSections())
                                     <tr>
-                                        <th scope="row" data-label="Course"><code class="app-code">${sec.courseCode()}</code> · ${sec.courseTitle()}</th>
-                                        <td class="b3c-num" data-label="Section">${sec.sectionNumber()}</td>
+                                        <th scope="row" data-label="Course"><a href="/scheduling/sections/${sec.sectionId()}"><code class="app-code">${sec.courseCode()}</code> · ${sec.courseTitle()}</a></th>
+                                        <td class="b3c-num" data-label="Section"><a href="/scheduling/sections/${sec.sectionId()}">${sec.sectionNumber()}</a></td>
                                         <td data-label="Building">${sec.schoolName()}</td>
                                         <td data-label="Role">${sec.teacherRole()}</td>
+                                        <td class="b3c-table-wide__actions" data-label="Quick links">
+                                            <a class="app-button app-button--text" href="/scheduling/sections/${sec.sectionId()}">Section</a>
+                                            @if (canClassAttendance)
+                                                <a class="app-button app-button--text" href="/attendance/sections/${sec.sectionId()}">Class attendance</a>
+                                            @endif
+                                            @if (canGradebook)
+                                                <a class="app-button app-button--text" href="/gradebook/sections/${sec.sectionId()}">Gradebook</a>
+                                            @endif
+                                        </td>
                                     </tr>
                                 @endfor
                             </tbody>

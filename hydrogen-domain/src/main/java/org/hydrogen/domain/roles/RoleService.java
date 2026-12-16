@@ -270,6 +270,24 @@ public class RoleService {
                 }
             }
             repository.endAssignment(jdbc, assignmentId);
+            // Clean up any stale legacy dbo.user_school_scopes rows when the user has no remaining
+            // active school-wide (open_enrollments / all_enrollments) role assignment covering that school.
+            jdbc.sql("""
+                            DELETE uss
+                            FROM dbo.user_school_scopes AS uss
+                            WHERE uss.user_id = ?
+                              AND NOT EXISTS (
+                                  SELECT 1
+                                  FROM dbo.user_role_assignments AS ura
+                                  JOIN dbo.roles AS r ON r.id = ura.role_id
+                                  WHERE ura.user_id = uss.user_id
+                                    AND ura.active = 1
+                                    AND (ura.ended_at IS NULL OR ura.ended_at > SYSUTCDATETIME())
+                                    AND r.reach IN (N'open_enrollments', N'all_enrollments')
+                                    AND (ura.school_id IS NULL OR ura.school_id = uss.school_id)
+                              )""")
+                    .param(assignment.userId())
+                    .update();
             return null;
         });
     }

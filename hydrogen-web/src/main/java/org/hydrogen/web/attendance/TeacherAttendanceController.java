@@ -18,8 +18,14 @@ import org.hydrogen.domain.attendance.AttendanceAccessService;
 import org.hydrogen.domain.attendance.AttendanceCode;
 import org.hydrogen.domain.attendance.AttendanceQueryService;
 import org.hydrogen.domain.attendance.TakeClassAttendanceService;
+import org.hydrogen.domain.classes.ClassWorkspaceModels;
+import org.hydrogen.domain.classes.ClassWorkspaceService;
+import org.hydrogen.domain.grading.gradebook.GradebookModels.AccessibleSection;
+import org.hydrogen.domain.grading.gradebook.GradebookService;
 import org.hydrogen.web.audit.AuditsStudentAccess;
 import org.hydrogen.web.ui.PrivacyBlurFilter;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -61,16 +67,60 @@ public class TeacherAttendanceController {
     private final AttendanceAccessService access;
     private final AttendanceQueryService queries;
     private final TakeClassAttendanceService takeClass;
+    private final GradebookService gradebook;
+    private final ClassWorkspaceService classWorkspace;
 
     public TeacherAttendanceController(
             AttendanceWeb web,
             AttendanceAccessService access,
             AttendanceQueryService queries,
             TakeClassAttendanceService takeClass) {
+        this(web, access, queries, takeClass, null, null);
+    }
+
+    public TeacherAttendanceController(
+            AttendanceWeb web,
+            AttendanceAccessService access,
+            AttendanceQueryService queries,
+            TakeClassAttendanceService takeClass,
+            ObjectProvider<GradebookService> gradebookProvider) {
+        this(web, access, queries, takeClass, gradebookProvider, null);
+    }
+
+    @Autowired
+    public TeacherAttendanceController(
+            AttendanceWeb web,
+            AttendanceAccessService access,
+            AttendanceQueryService queries,
+            TakeClassAttendanceService takeClass,
+            ObjectProvider<GradebookService> gradebookProvider,
+            ObjectProvider<ClassWorkspaceService> classWorkspaceProvider) {
         this.web = web;
         this.access = access;
         this.queries = queries;
         this.takeClass = takeClass;
+        this.gradebook = gradebookProvider != null ? gradebookProvider.getIfAvailable() : null;
+        this.classWorkspace = classWorkspaceProvider != null ? classWorkspaceProvider.getIfAvailable() : null;
+    }
+
+    @GetMapping("/switch")
+    @AuditsStudentAccess(action = "switched_class_attendance_section")
+    public ModelAndView switchSection(
+            @RequestParam(name = "sectionId", required = false) String sectionIdParam,
+            @RequestParam(name = "date", required = false) String dateParam,
+            HttpServletRequest request,
+            HttpServletResponse response) {
+        web.noStore(response);
+        AttendanceWeb.actor(request);
+        Long targetSectionId = AttendanceWeb.parseLongOrNull(sectionIdParam);
+        if (targetSectionId == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Choose a valid class.");
+        }
+        LocalDate parsedDate = AttendanceWeb.parseDateOrNull(dateParam);
+        String target = parsedDate != null
+                ? "/attendance/sections/" + targetSectionId + "?date=" + parsedDate
+                : "/attendance/sections/" + targetSectionId;
+        return web.redirect(target);
     }
 
     @GetMapping("/{sectionId}")
@@ -173,11 +223,27 @@ public class TeacherAttendanceController {
         model.put("currentPath", "/attendance/sections/" + sheet.section().sectionId() + "?date=" + sheet.attendanceDate());
         model.put("sheet", sheet);
         model.put("codeOptions", codeOptions(sheet.teacherCodes()));
+        model.put("accessibleSections", loadAccessibleSections(actor));
+        model.put("classHeader", loadClassHeader(actor, sheet.section().sectionId()));
         model.put("idsToggleOn", AttendanceWeb.showIdsOn(request, actor));
         model.put("showIds", !blurred && AttendanceWeb.showIdsOn(request, actor));
         model.put("notice", notice);
         model.put("error", error);
         return model;
+    }
+
+    private List<AccessibleSection> loadAccessibleSections(long actor) {
+        if (gradebook == null) {
+            return List.of();
+        }
+        return gradebook.listAccessibleSections(web.ds(), actor);
+    }
+
+    private ClassWorkspaceModels.ClassHeaderContext loadClassHeader(long actor, long sectionId) {
+        if (classWorkspace == null) {
+            return null;
+        }
+        return classWorkspace.loadHeaderContext(web.ds(), actor, sectionId).orElse(null);
     }
 
     /**

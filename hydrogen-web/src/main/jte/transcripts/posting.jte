@@ -29,9 +29,8 @@
     pivots = @`
         @template.layout.pivot(label = "Term marks posting", href = "/transcripts/posting", current = true)
     `,
+    extraCss = "/css/students.css,/css/transcripts.css",
     main = @`
-        <link rel="stylesheet" href="/css/students.css">
-        <link rel="stylesheet" href="/css/transcripts.css">
         <div class="tx-page">
             @if (notice != null && !notice.isBlank())
                 <div class="sx-notice" role="status">${notice}</div>

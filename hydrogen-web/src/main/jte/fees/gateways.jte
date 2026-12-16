@@ -33,8 +33,8 @@
         <a class="app-button app-button--main" href="#gateway-editor">Add payment gateway</a>
     `,
     pivots = @`@template.fees.pivots(desk = desk, activePivot = activePivot)`,
+    extraCss = "/css/fees.css",
     main = @`
-        <link rel="stylesheet" href="/css/fees.css">
         <div class="fee-page">
             <nav class="fee-subnav" aria-label="Settings sections">
                 @if (desk.canManageCatalog())
@@ -87,7 +87,7 @@
                     <p class="b3c-box__empty">No online payment gateways configured yet. Add one below to enable online portal checkout.</p>
                 @else
                     <div class="b3c-box__scroll" tabindex="0" role="region" aria-label="Configured gateways table">
-                        <table class="b3c-table-wide fee-stack">
+                        <table class="b3c-table-wide fee-stack b3c-table--paired">
                             <thead>
                             <tr>
                                 <th>Provider</th>
@@ -101,7 +101,9 @@
                             </thead>
                             <tbody>
                             @for (var gw : gateways)
-                                <tr>
+                                !{boolean isEditing = editingGateway != null && editingGateway.id() == gw.id();
+                                  String rowKey = "gw-" + gw.id();}
+                                <tr id="gw-row-${gw.id()}" class="b3c-inline-row${isEditing ? " is-inline-editing" : ""}" data-inline-row="${rowKey}">
                                     <td data-label="Provider">${gw.providerLabel()}</td>
                                     <td data-label="Display name">
                                         <b>${gw.displayName()}</b>
@@ -120,11 +122,99 @@
                                         </span>
                                     </td>
                                     <td data-label="Actions" class="b3c-table-wide__actions">
-                                        <a class="app-button app-button--text" href="/fees/settings/gateways?edit=${gw.id()}#gateway-editor">Configure</a>
-                                        <form class="fee-inline-form" method="post" action="/fees/settings/gateways/${gw.id()}/test">
-                                            @template.layout.csrf()
-                                            <button type="submit" class="app-button app-button--text">Test</button>
-                                        </form>
+                                        <span class="b3c-inline-actions">
+                                            <a class="app-button app-button--text" href="/fees/settings/gateways?edit=${gw.id()}#gw-row-${gw.id()}" data-inline-edit-toggle="${rowKey}" aria-expanded="${isEditing ? "true" : "false"}" aria-controls="gw-panel-${gw.id()}">@template.layout.icon(name = "edit")Configure</a>
+                                            <form class="fee-inline-form" method="post" action="/fees/settings/gateways/${gw.id()}/test">
+                                                @template.layout.csrf()
+                                                <button type="submit" class="app-button app-button--text">Test</button>
+                                            </form>
+                                        </span>
+                                    </td>
+                                </tr>
+                                <tr id="gw-panel-${gw.id()}" class="b3c-inline-panel" data-inline-panel="${rowKey}" data-inline-owner="${rowKey}" hidden="${!isEditing}">
+                                    <td colspan="7">
+                                        <div class="b3c-inline-panel__wrap">
+                                            <div class="b3c-inline-panel__head">
+                                                <span class="b3c-inline-panel__title">Configure gateway · ${gw.displayName()}</span>
+                                                <span class="b3c-inline-panel__meta">${gw.hasCredentials() ? "Credentials stored encrypted (AES-256-GCM) · leave blank to keep current values" : "Merchant keys are encrypted write-only and never displayed after saving"}</span>
+                                            </div>
+                                            <form method="post" action="/fees/settings/gateways" class="fee-form-grid" data-inline-form="${rowKey}">
+                                                @template.layout.csrf()
+                                                <input type="hidden" name="id" value="${gw.id()}">
+                                                <div class="app-field">
+                                                    <label class="app-field__label" for="gw-${gw.id()}-provider">Provider</label>
+                                                    <select class="app-field__select" id="gw-${gw.id()}-provider" name="providerKey" required>
+                                                        <option value="revtrak-hosted" selected="${"revtrak-hosted".equals(gw.providerKey())}">RevTrak hosted</option>
+                                                        <option value="stripe-checkout" selected="${"stripe-checkout".equals(gw.providerKey())}">Stripe Checkout</option>
+                                                        <option value="efunds-hosted" selected="${"efunds-hosted".equals(gw.providerKey())}">eFunds for Schools</option>
+                                                        <option value="payschools-hosted" selected="${"payschools-hosted".equals(gw.providerKey())}">PaySchools</option>
+                                                    </select>
+                                                </div>
+                                                <div class="app-field">
+                                                    <label class="app-field__label" for="gw-${gw.id()}-name">Display name</label>
+                                                    <input class="app-field__input" id="gw-${gw.id()}-name" name="displayName" required maxlength="100" value="${gw.displayName()}">
+                                                </div>
+                                                <div class="app-field">
+                                                    <label class="app-field__label" for="gw-${gw.id()}-scope">Fund scope</label>
+                                                    <select class="app-field__select" id="gw-${gw.id()}-scope" name="fundScope" required>
+                                                        <option value="all" selected="${"all".equals(gw.fundScope())}">All student fee funds (Fund 11 and Fund 29)</option>
+                                                        <option value="fund_11" selected="${"fund_11".equals(gw.fundScope())}">Fund 11 General fund only</option>
+                                                        <option value="fund_29" selected="${"fund_29".equals(gw.fundScope())}">Fund 29 Student activity only</option>
+                                                    </select>
+                                                </div>
+                                                <div class="app-field">
+                                                    <label class="app-field__label" for="gw-${gw.id()}-mode">Gateway mode</label>
+                                                    <select class="app-field__select" id="gw-${gw.id()}-mode" name="mode" required>
+                                                        <option value="sandbox" selected="${"sandbox".equals(gw.mode())}">Sandbox</option>
+                                                        <option value="live" selected="${"live".equals(gw.mode())}">Live</option>
+                                                    </select>
+                                                </div>
+                                                <div class="app-field">
+                                                    <label class="app-field__label" for="gw-${gw.id()}-mid">Merchant or account ID</label>
+                                                    <input class="app-field__input" id="gw-${gw.id()}-mid" name="merchantId" autocomplete="off" placeholder="Leave blank to keep">
+                                                </div>
+                                                <div class="app-field">
+                                                    <label class="app-field__label" for="gw-${gw.id()}-apikey">API or secret key</label>
+                                                    <input class="app-field__input" id="gw-${gw.id()}-apikey" name="apiKey" type="password" autocomplete="new-password" placeholder="Leave blank to keep">
+                                                </div>
+                                                <div class="app-field">
+                                                    <label class="app-field__label" for="gw-${gw.id()}-whsec">Webhook signing secret</label>
+                                                    <input class="app-field__input" id="gw-${gw.id()}-whsec" name="webhookSecret" type="password" autocomplete="new-password" placeholder="Leave blank to keep">
+                                                </div>
+                                                <div class="app-field">
+                                                    <label class="app-field__label" for="gw-${gw.id()}-url">Hosted checkout endpoint URL</label>
+                                                    <input class="app-field__input" id="gw-${gw.id()}-url" name="checkoutBaseUrl" type="url" placeholder="https://checkout.provider.example">
+                                                </div>
+                                                <div class="app-field">
+                                                    <label class="app-field__label" for="gw-${gw.id()}-paidby">Fee paid by</label>
+                                                    <select class="app-field__select" id="gw-${gw.id()}-paidby" name="feePaidBy">
+                                                        <option value="district" selected="${"district".equals(gw.feePaidBy())}">District absorbs processing fee</option>
+                                                        <option value="guardian" selected="${"guardian".equals(gw.feePaidBy())}">Guardian pays itemized convenience fee</option>
+                                                    </select>
+                                                </div>
+                                                <div class="app-field">
+                                                    <label class="app-field__label" for="gw-${gw.id()}-min">Minimum payment ($)</label>
+                                                    <input class="app-field__input b3c-num" id="gw-${gw.id()}-min" name="minPaymentAmount" inputmode="decimal" value="${gw.minPaymentAmount().toPlainString()}">
+                                                </div>
+                                                <div class="app-field">
+                                                    <label class="app-field__label" for="gw-${gw.id()}-flat">Flat convenience fee ($)</label>
+                                                    <input class="app-field__input b3c-num" id="gw-${gw.id()}-flat" name="convenienceFeeFlat" inputmode="decimal" value="${gw.convenienceFeeFlat().toPlainString()}">
+                                                </div>
+                                                <div class="app-field">
+                                                    <label class="app-field__label" for="gw-${gw.id()}-bps">Percentage (basis points · 295 = 2.95%)</label>
+                                                    <input class="app-field__input b3c-num" id="gw-${gw.id()}-bps" name="convenienceFeeBps" inputmode="numeric" value="${gw.convenienceFeeBps()}">
+                                                </div>
+                                                <label class="app-check fee-form-grid__full">
+                                                    <input class="app-check__input" type="checkbox" name="active" value="true" checked="${gw.active()}">
+                                                    <span>Active for online portal checkout</span>
+                                                </label>
+                                                <div class="b3c-inline-panel__foot fee-form-grid__full">
+                                                    <span class="b3c-inline-hint">Esc to cancel</span>
+                                                    <a class="app-button app-button--standard b3c-inline-btn" href="/fees/settings/gateways" data-inline-edit-cancel="${rowKey}">Cancel</a>
+                                                    <button type="submit" class="app-button app-button--main b3c-inline-btn">@template.layout.icon(name = "save")Save gateway</button>
+                                                </div>
+                                            </form>
+                                        </div>
                                     </td>
                                 </tr>
                             @endfor
@@ -137,52 +227,44 @@
             <div class="b3c-cols" id="gateway-editor">
                 <section class="b3c-box">
                     <div class="b3c-box__head">
-                        <h2 class="b3c-box__title">${editingGateway != null ? "Edit payment gateway" : "Add payment gateway"}</h2>
-                        @if (editingGateway != null)
-                            <a class="app-button app-button--text" href="/fees/settings/gateways">New gateway</a>
-                        @endif
+                        <h2 class="b3c-box__title">Add payment gateway</h2>
                     </div>
                     <form method="post" action="/fees/settings/gateways" class="fee-form-grid">
                         @template.layout.csrf()
-                        @if (editingGateway != null)
-                            <input type="hidden" name="id" value="${editingGateway.id()}">
-                        @endif
                         <div class="app-field">
                             <label class="app-field__label" for="gw-provider">Provider</label>
                             <select class="app-field__select" id="gw-provider" name="providerKey" required>
-                                <option value="revtrak-hosted" selected="${editingGateway != null && "revtrak-hosted".equals(editingGateway.providerKey())}">RevTrak hosted</option>
-                                <option value="stripe-checkout" selected="${editingGateway != null && "stripe-checkout".equals(editingGateway.providerKey())}">Stripe Checkout</option>
-                                <option value="efunds-hosted" selected="${editingGateway != null && "efunds-hosted".equals(editingGateway.providerKey())}">eFunds for Schools</option>
-                                <option value="payschools-hosted" selected="${editingGateway != null && "payschools-hosted".equals(editingGateway.providerKey())}">PaySchools</option>
+                                <option value="revtrak-hosted">RevTrak hosted</option>
+                                <option value="stripe-checkout">Stripe Checkout</option>
+                                <option value="efunds-hosted">eFunds for Schools</option>
+                                <option value="payschools-hosted">PaySchools</option>
                             </select>
                         </div>
                         <div class="app-field">
                             <label class="app-field__label" for="gw-name">Display name</label>
                             <input class="app-field__input" id="gw-name" name="displayName" required maxlength="100"
-                                   value="${editingGateway != null ? editingGateway.displayName() : ""}"
+                                   value=""
                                    placeholder="RevTrak District Web Store">
                         </div>
                         <div class="app-field">
                             <label class="app-field__label" for="gw-scope">Fund scope</label>
                             <select class="app-field__select" id="gw-scope" name="fundScope" required>
-                                <option value="all" selected="${editingGateway == null || "all".equals(editingGateway.fundScope())}">All student fee funds (Fund 11 and Fund 29)</option>
-                                <option value="fund_11" selected="${editingGateway != null && "fund_11".equals(editingGateway.fundScope())}">Fund 11 General fund only</option>
-                                <option value="fund_29" selected="${editingGateway != null && "fund_29".equals(editingGateway.fundScope())}">Fund 29 Student activity only</option>
+                                <option value="all" selected>All student fee funds (Fund 11 and Fund 29)</option>
+                                <option value="fund_11">Fund 11 General fund only</option>
+                                <option value="fund_29">Fund 29 Student activity only</option>
                             </select>
                         </div>
                         <div class="app-field">
                             <label class="app-field__label" for="gw-mode">Gateway mode</label>
                             <select class="app-field__select" id="gw-mode" name="mode" required>
-                                <option value="sandbox" selected="${editingGateway == null || "sandbox".equals(editingGateway.mode())}">Sandbox</option>
-                                <option value="live" selected="${editingGateway != null && "live".equals(editingGateway.mode())}">Live</option>
+                                <option value="sandbox" selected>Sandbox</option>
+                                <option value="live">Live</option>
                             </select>
                         </div>
 
                         <fieldset class="fee-fieldset fee-form-grid__full">
                             <legend>Encrypted merchant credentials</legend>
-                            <p class="b3c-quiet">${editingGateway != null && editingGateway.hasCredentials()
-                                ? "Stored encrypted with AES-256-GCM · leave fields blank to keep current values."
-                                : "Merchant keys are encrypted write-only and never displayed after saving."}</p>
+                            <p class="b3c-quiet">Merchant keys are encrypted write-only and never displayed after saving.</p>
                             <div class="fee-form-grid">
                                 <div class="app-field">
                                     <label class="app-field__label" for="gw-mid">Merchant or account ID</label>
@@ -209,35 +291,32 @@
                                 <div class="app-field">
                                     <label class="app-field__label" for="gw-paidby">Fee paid by</label>
                                     <select class="app-field__select" id="gw-paidby" name="feePaidBy">
-                                        <option value="district" selected="${editingGateway == null || "district".equals(editingGateway.feePaidBy())}">District absorbs processing fee</option>
-                                        <option value="guardian" selected="${editingGateway != null && "guardian".equals(editingGateway.feePaidBy())}">Guardian pays itemized convenience fee</option>
+                                        <option value="district" selected>District absorbs processing fee</option>
+                                        <option value="guardian">Guardian pays itemized convenience fee</option>
                                     </select>
                                 </div>
                                 <div class="app-field">
                                     <label class="app-field__label" for="gw-min">Minimum payment ($)</label>
-                                    <input class="app-field__input b3c-num" id="gw-min" name="minPaymentAmount" inputmode="decimal"
-                                           value="${editingGateway != null ? editingGateway.minPaymentAmount().toPlainString() : "1.00"}">
+                                    <input class="app-field__input b3c-num" id="gw-min" name="minPaymentAmount" inputmode="decimal" value="1.00">
                                 </div>
                                 <div class="app-field">
                                     <label class="app-field__label" for="gw-flat">Flat convenience fee ($)</label>
-                                    <input class="app-field__input b3c-num" id="gw-flat" name="convenienceFeeFlat" inputmode="decimal"
-                                           value="${editingGateway != null ? editingGateway.convenienceFeeFlat().toPlainString() : "0.00"}">
+                                    <input class="app-field__input b3c-num" id="gw-flat" name="convenienceFeeFlat" inputmode="decimal" value="0.00">
                                 </div>
                                 <div class="app-field">
                                     <label class="app-field__label" for="gw-bps">Percentage (basis points · 295 = 2.95%)</label>
-                                    <input class="app-field__input b3c-num" id="gw-bps" name="convenienceFeeBps" inputmode="numeric"
-                                           value="${editingGateway != null ? editingGateway.convenienceFeeBps() : 0}">
+                                    <input class="app-field__input b3c-num" id="gw-bps" name="convenienceFeeBps" inputmode="numeric" value="0">
                                 </div>
                             </div>
                         </fieldset>
 
                         <label class="app-check fee-form-grid__full">
-                            <input class="app-check__input" type="checkbox" name="active" value="true" checked="${editingGateway == null || editingGateway.active()}">
+                            <input class="app-check__input" type="checkbox" name="active" value="true" checked>
                             <span>Active for online portal checkout</span>
                         </label>
 
                         <div class="fee-form-actions">
-                            <button type="submit" class="app-button app-button--main">Save gateway</button>
+                            <button type="submit" class="app-button app-button--main">@template.layout.icon(name = "add")Add gateway</button>
                         </div>
                     </form>
                 </section>

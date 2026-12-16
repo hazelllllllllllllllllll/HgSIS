@@ -17,6 +17,7 @@ import org.hydrogen.core.role.HydrogenRole;
 import org.hydrogen.core.tenant.TenantContext;
 import org.hydrogen.core.tenant.TenantDescriptor;
 import org.hydrogen.db.tenancy.TenantPoolManager;
+import org.hydrogen.domain.classes.ClassWorkspaceService;
 import org.hydrogen.domain.enrollment.SchoolDirectory;
 import org.hydrogen.domain.enrollment.SchoolOption;
 import org.hydrogen.domain.standards.StandardsAccessService;
@@ -28,6 +29,8 @@ import org.hydrogen.web.audit.AuditsStudentAccess;
 import org.hydrogen.web.audit.NonStudentEndpoint;
 import org.hydrogen.web.security.TemplateSecurity;
 import org.hydrogen.web.ui.PrivacyBlurFilter;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -61,6 +64,7 @@ public class StandardsController {
     private final StandardsCatalogService catalog;
     private final StandardsGradebookService gradebook;
     private final SchoolDirectory schools;
+    private final ClassWorkspaceService classWorkspace;
 
     public StandardsController(
             TenantPoolManager pools,
@@ -68,11 +72,23 @@ public class StandardsController {
             StandardsCatalogService catalog,
             StandardsGradebookService gradebook,
             SchoolDirectory schools) {
+        this(pools, access, catalog, gradebook, schools, null);
+    }
+
+    @Autowired
+    public StandardsController(
+            TenantPoolManager pools,
+            StandardsAccessService access,
+            StandardsCatalogService catalog,
+            StandardsGradebookService gradebook,
+            SchoolDirectory schools,
+            ObjectProvider<ClassWorkspaceService> classWorkspaceProvider) {
         this.pools = Objects.requireNonNull(pools, "pools");
         this.access = Objects.requireNonNull(access, "access");
         this.catalog = Objects.requireNonNull(catalog, "catalog");
         this.gradebook = Objects.requireNonNull(gradebook, "gradebook");
         this.schools = Objects.requireNonNull(schools, "schools");
+        this.classWorkspace = classWorkspaceProvider != null ? classWorkspaceProvider.getIfAvailable() : null;
     }
 
     // ---- Catalog (district) ------------------------------------------------------------------------------
@@ -308,6 +324,9 @@ public class StandardsController {
         model.addAttribute("privacyBlurred", PrivacyBlurFilter.isBlurred(request));
         model.addAttribute("currentPath", requestPath(request));
         model.addAttribute("grid", grid);
+        model.addAttribute("classHeader", classWorkspace != null
+                ? classWorkspace.loadHeaderContext(ds, actor, sectionId).orElse(null)
+                : null);
         model.addAttribute("notice", notice);
         model.addAttribute("error", error);
         return "standards/gradebook";

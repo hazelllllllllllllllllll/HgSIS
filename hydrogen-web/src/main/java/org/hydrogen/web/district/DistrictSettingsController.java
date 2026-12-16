@@ -28,6 +28,9 @@ import org.hydrogen.domain.enrollment.ServiceResult;
 import org.hydrogen.web.audit.AccessLogInterceptor;
 import org.hydrogen.web.audit.NonStudentEndpoint;
 import org.hydrogen.web.ui.PrivacyBlurFilter;
+import org.hydrogen.web.ui.shell.UiShellCache;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
@@ -64,10 +67,20 @@ public class DistrictSettingsController {
 
     private final DistrictSettingsService settingsService;
     private final TenantPoolManager pools;
+    private final UiShellCache shellCache;
 
     public DistrictSettingsController(DistrictSettingsService settingsService, TenantPoolManager pools) {
+        this(settingsService, pools, null);
+    }
+
+    @Autowired
+    public DistrictSettingsController(
+            DistrictSettingsService settingsService,
+            TenantPoolManager pools,
+            ObjectProvider<UiShellCache> shellCacheProvider) {
         this.settingsService = settingsService;
         this.pools = pools;
+        this.shellCache = shellCacheProvider != null ? shellCacheProvider.getIfAvailable() : null;
     }
 
     // ---- Profile & Branding -----------------------------------------------------------------------------
@@ -113,6 +126,7 @@ public class DistrictSettingsController {
                     phone, websiteUrl, existing.updatedAt());
             return renderProfile(ctx, model, request, draft, result.problems(), null);
         }
+        evictDistrictShellCache(ctx);
         return seeOther("/district/settings?notice=profile_saved");
     }
 
@@ -136,6 +150,7 @@ public class DistrictSettingsController {
             DistrictProfile profile = settingsService.loadProfile(ctx.ds(), ctx.userId());
             return renderProfile(ctx, model, request, profile, result.problems(), null);
         }
+        evictDistrictShellCache(ctx);
         return seeOther("/district/settings?notice=terminology_saved");
     }
 
@@ -168,6 +183,7 @@ public class DistrictSettingsController {
             response.setStatus(HttpStatus.UNPROCESSABLE_ENTITY.value());
             return renderSchools(ctx, model, request, res.problems(), null);
         }
+        evictDistrictShellCache(ctx);
         return seeOther("/district/settings/schools?notice=school_created");
     }
 
@@ -189,6 +205,7 @@ public class DistrictSettingsController {
             response.setStatus(HttpStatus.UNPROCESSABLE_ENTITY.value());
             return renderSchools(ctx, model, request, res.problems(), null);
         }
+        evictDistrictShellCache(ctx);
         return seeOther("/district/settings/schools?notice=school_updated");
     }
 
@@ -205,6 +222,7 @@ public class DistrictSettingsController {
             response.setStatus(HttpStatus.UNPROCESSABLE_ENTITY.value());
             return renderSchools(ctx, model, request, res.problems(), null);
         }
+        evictDistrictShellCache(ctx);
         return seeOther("/district/settings/schools?notice=" + (active ? "school_reactivated" : "school_archived"));
     }
 
@@ -229,6 +247,7 @@ public class DistrictSettingsController {
             response.setStatus(HttpStatus.UNPROCESSABLE_ENTITY.value());
             return renderSchools(ctx, model, request, res.problems(), null);
         }
+        evictDistrictShellCache(ctx);
         return seeOther("/district/settings/schools?notice=campus_created");
     }
 
@@ -254,6 +273,7 @@ public class DistrictSettingsController {
             response.setStatus(HttpStatus.UNPROCESSABLE_ENTITY.value());
             return renderSchools(ctx, model, request, res.problems(), null);
         }
+        evictDistrictShellCache(ctx);
         return seeOther("/district/settings/schools?notice=campus_updated");
     }
 
@@ -282,6 +302,7 @@ public class DistrictSettingsController {
             response.setStatus(HttpStatus.UNPROCESSABLE_ENTITY.value());
             return renderModules(ctx, model, request, res.problems(), null);
         }
+        evictDistrictShellCache(ctx);
         return seeOther("/district/settings/modules?notice=" + (enabled ? "module_enabled" : "module_disabled"));
     }
 
@@ -360,6 +381,12 @@ public class DistrictSettingsController {
             return "—";
         }
         return TS_FMT.format(instant.atZone(ZoneId.of("America/Detroit")));
+    }
+
+    private void evictDistrictShellCache(Context ctx) {
+        if (shellCache != null && ctx != null && ctx.tenant() != null) {
+            shellCache.evictDistrict(ctx.tenant().slug());
+        }
     }
 
     private Context authorize(HttpServletRequest request, HttpServletResponse response) {

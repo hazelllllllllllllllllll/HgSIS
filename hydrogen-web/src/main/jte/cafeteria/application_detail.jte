@@ -23,13 +23,22 @@
         <a class="app-button app-button--standard" href="/cafeteria/eligibility/applications/${detail.summary().id()}/notice.pdf">Download determination notice (PDF)</a>
     `,
     pivots = @`
-        @template.layout.pivot(label = "eligibility", href = "/cafeteria/eligibility", current = true)
-        @if (deskAccess.canManageSettings())
-            @template.layout.pivot(label = "settings", href = "/cafeteria/settings", current = false)
-        @endif
+        @template.cafeteria.subnav(
+            current = "eligibility",
+            section = "pivots",
+            posEnabled = deskAccess.posEnabled(),
+            canOperatePos = deskAccess.canOperatePos(),
+            canAccounts = deskAccess.canViewAccounts(),
+            canVoidAdjust = deskAccess.canVoidAdjust(),
+            canMenus = deskAccess.canManageMenus(),
+            canViewTier3 = deskAccess.canViewEligibilityConfidential(),
+            canManageTier3 = deskAccess.canManageEligibility(),
+            canCep = deskAccess.canCepAudit(),
+            canClaims = deskAccess.canClaimsAndGl(),
+            canSettings = deskAccess.canManageSettings())
     `,
+    extraCss = "/css/cafeteria.css",
     main = @`
-        <link rel="stylesheet" href="/css/cafeteria.css">
         <div class="caf-page">
             @template.cafeteria.subnav(current = "applications", canViewTier3 = deskAccess.canViewEligibilityConfidential(), canManageTier3 = deskAccess.canManageEligibility(), canCep = deskAccess.canCepAudit())
 

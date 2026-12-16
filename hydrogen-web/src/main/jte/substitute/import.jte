@@ -30,15 +30,14 @@
     heading = "Absence import and vendor sync",
     stepper = @`<span class="b3c-list-meta">Dry-run preview and idempotent commit for Frontline / Aesop, Red Rover, EDUStaff, and Generic CSV</span>`,
     pivots = @`
-        @if (canDesk)@template.layout.pivot(label = "today", href = "/substitutes?schoolId=" + schoolId)@endif
-        @template.layout.pivot(label = "feedback", href = "/substitutes/feedback?schoolId=" + schoolId)
-        @if (canDesk)@template.layout.pivot(label = "payroll", href = "/substitutes/payroll?schoolId=" + schoolId)@endif
-        @if (canImport)@template.layout.pivot(label = "import", href = "/substitutes/import?schoolId=" + schoolId, current = true)@endif
-        @if (canImport)@template.layout.pivot(label = "webhooks", href = "/substitutes/webhooks?schoolId=" + schoolId)@endif
+        @if (canDesk)@template.layout.pivot(label = "Today", href = "/substitutes?schoolId=" + schoolId)@endif
+        @template.layout.pivot(label = "Feedback", href = "/substitutes/feedback?schoolId=" + schoolId)
+        @if (canDesk)@template.layout.pivot(label = "Payroll", href = "/substitutes/payroll?schoolId=" + schoolId)@endif
+        @if (canImport)@template.layout.pivot(label = "Import", href = "/substitutes/import?schoolId=" + schoolId, current = true)@endif
+        @if (canImport)@template.layout.pivot(label = "Sync & Alerts", href = "/substitutes/webhooks?schoolId=" + schoolId)@endif
     `,
+    extraCss = "/css/students.css,/css/substitute.css",
     main = @`
-        <link rel="stylesheet" href="/css/students.css">
-        <link rel="stylesheet" href="/css/substitute.css">
         <div class="sub-page sub-touch">
             <nav class="sub-subnav" aria-label="Import and sync views">
                 <a class="app-button app-button--main" href="/substitutes/import?schoolId=${schoolId}" aria-current="page">CSV import</a>

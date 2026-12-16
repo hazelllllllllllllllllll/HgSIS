@@ -64,9 +64,8 @@
             canViewStability = canViewStability
         )
     `,
+    extraCss = "/css/students.css,/css/sped.css",
     main = @`
-        <link rel="stylesheet" href="/css/students.css">
-        <link rel="stylesheet" href="/css/sped.css">
         <div class="tier-page">
             <div class="sped-banner sped-banner--teal" role="region" aria-label="Tier-3B confidentiality boundary">
                 <div>

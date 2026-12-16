@@ -1,5 +1,6 @@
 @import java.util.List
 @import org.hydrogen.domain.attendance.SeatingChartModels.SeatingChartView
+@import org.hydrogen.domain.grading.gradebook.GradebookModels.AccessibleSection
 @import org.hydrogen.web.attendance.TeacherAttendanceController.CodeOption
 @import org.hydrogen.web.security.TemplateSecurity
 @param String districtName
@@ -7,11 +8,14 @@
 @param String currentPath
 @param SeatingChartView chart
 @param List<CodeOption> codeOptions
+@param List<AccessibleSection> accessibleSections = java.util.List.of()
+@param org.hydrogen.domain.classes.ClassWorkspaceModels.ClassHeaderContext classHeader = null
 @param String notice
 @param String error
 !{var dateStr = chart.attendanceDate().toString();}
 !{var cleanSeatingUrl = "/attendance/sections/" + chart.sectionId() + "/seating?date=" + dateStr;}
 !{var deskModeUrl = cleanSeatingUrl + "&deskMode=1";}
+!{var deskModeToggleHref = chart.deskModeActive() ? cleanSeatingUrl : deskModeUrl;}
 !{var defaultCode = codeOptions.stream().filter(CodeOption::defaultPresent).map(CodeOption::code).findFirst().orElse(codeOptions.isEmpty() ? "" : codeOptions.get(0).code());}
 <%-- Visual Classroom Seating Chart & Roll Call:
      Smart-Board-Safe Default mode renders ONLY seat coordinates, display names, and attendance controls.
@@ -25,20 +29,44 @@
     currentPath = currentPath,
     activeModule = "Attendance",
     linkModuleCrumb = false,
-    heading = chart.courseTitle(),
+    heading = classHeader != null ? null : chart.courseTitle(),
+    recordHeader = @`
+        @if (classHeader != null)
+            @template.classes.class_header(
+                header = classHeader,
+                activeTab = "seating",
+                dateParam = dateStr,
+                showDeskModeToggle = true,
+                deskMode = chart.deskModeActive(),
+                privacyBlurred = privacyBlurred,
+                deskModeHref = deskModeToggleHref
+            )
+        @endif
+    `,
+    headerActions = @`
+        @if (classHeader == null)
+            <a class="app-button app-button--standard" href="/gradebook/sections/${chart.sectionId()}">@template.layout.icon(name = "grading")Gradebook</a>
+        @endif
+    `,
     stepper = @`
-        <span class="b3c-list-meta">
-            <b>${chart.courseCode()}</b> §${chart.sectionNumber()}
-            @if (chart.periodCode() != null) · Period <b class="b3c-num">${chart.periodCode()}</b>@endif
-            @if (chart.room() != null) · Room ${chart.room()}@endif
-            · <span class="b3c-num">${dateStr}</span>
-        </span>
+        @if (classHeader == null)
+            <span class="b3c-list-meta">
+                <b>${chart.courseCode()}</b> §${chart.sectionNumber()}
+                @if (chart.periodCode() != null) · Period <b class="b3c-num">${chart.periodCode()}</b>@endif
+                @if (chart.room() != null) · Room ${chart.room()}@endif
+                · <span class="b3c-num">${dateStr}</span>
+            </span>
+        @endif
     `,
     pivots = @`
-        @template.layout.pivot(label = "Roll-call list", href = "/attendance/sections/" + chart.sectionId() + "?date=" + dateStr, current = false)
-        @template.layout.pivot(label = "Seating chart", href = cleanSeatingUrl, current = true)
+        @if (classHeader != null)
+            @template.classes.class_pivots(header = classHeader, activeTab = "seating", dateParam = dateStr)
+        @else
+            @template.layout.pivot(label = "Class attendance", href = "/attendance/sections/" + chart.sectionId() + "?date=" + dateStr, current = false)
+            @template.layout.pivot(label = "Seating chart", href = cleanSeatingUrl, current = true)
+        @endif
     `,
-    extraCss = "/css/students.css,/css/gradebook_seating.css",
+    extraCss = "/css/students.css,/css/gradebook_seating.css,/css/class_workspace.css",
     main = @`
         <div class="gbs-page"
              data-seating-chart
@@ -57,6 +85,25 @@
                     </div>
                     <button type="submit" class="app-button app-button--standard">Load</button>
                 </form>
+
+                @if (classHeader == null && accessibleSections != null && accessibleSections.size() > 1)
+                    <form method="get" action="/attendance/sections/${chart.sectionId()}/seating/switch" class="gbs-inline-form" data-section-switcher>
+                        <input type="hidden" name="date" value="${dateStr}">
+                        @if (chart.deskModeActive())
+                            <input type="hidden" name="deskMode" value="1">
+                        @endif
+                        <div class="app-field">
+                            <label for="gbs-section-switch">Class</label>
+                            <select id="gbs-section-switch" name="targetSectionId" class="app-field__select">
+                                @for (var entry : accessibleSections)
+                                    !{var opt = entry.section();}
+                                    <option value="${opt.sectionId()}" selected="${opt.sectionId() == chart.sectionId()}">@if (opt.periodCode() != null)${opt.periodCode()} · @endif${opt.courseCode()} §${opt.sectionNumber()} · ${opt.courseTitle()}</option>
+                                @endfor
+                            </select>
+                        </div>
+                        <button type="submit" class="app-button app-button--standard">Switch</button>
+                    </form>
+                @endif
 
                 @if (chart.submitted())
                     <span class="b3c-chip b3c-chip--ok">@template.layout.icon(name = "check")Submitted@if (chart.submittedByName() != null) by ${chart.submittedByName()}@endif</span>
@@ -171,7 +218,12 @@
                                                     <span class="b3c-chip">Desk set</span>
                                                 @endif
                                             </div>
-                                            <span class="gbs-seat__name" data-pii-blur>${cell.displayName()}</span>
+                                            <div class="cls-seat-identity">
+                                                @if (cell.studentId() != null)
+                                                    <img class="cls-seat-photo" src="/students/${cell.studentId()}/photo" alt="" data-pii-blur data-photo-fallback>
+                                                @endif
+                                                <span class="gbs-seat__name" data-pii-blur>${cell.displayName()}</span>
+                                            </div>
                                         </div>
 
                                         @if (chart.deskModeActive() && cell.deskIndicators() != null && cell.deskIndicators().hasAny())
@@ -182,9 +234,15 @@
                                                     </span>
                                                 @endif
                                                 @if (cell.deskIndicators().hasSupportPlan())
-                                                    <span class="gbs-flag gbs-flag--plan">
-                                                        @template.layout.icon(name = "accessibility_new")${cell.deskIndicators().planTypeLabel()} · ${cell.deskIndicators().accommodationReceiptAcknowledged() ? "Accommodations" : "Review needed"}
-                                                    </span>
+                                                    @if (cell.deskIndicators().accommodationReceiptAcknowledged())
+                                                        <span class="gbs-flag gbs-flag--plan">
+                                                            @template.layout.icon(name = "accessibility_new")${cell.deskIndicators().planTypeLabel()} · Accommodations
+                                                        </span>
+                                                    @else
+                                                        <a class="gbs-flag gbs-flag--plan" href="/sped/accommodations/my-receipts?status=pending">
+                                                            @template.layout.icon(name = "accessibility_new")${cell.deskIndicators().planTypeLabel()} · Review needed
+                                                        </a>
+                                                    @endif
                                                 @endif
                                                 @if (cell.deskIndicators().hasElIndicator())
                                                     <span class="gbs-flag gbs-flag--el">
@@ -244,7 +302,10 @@
                                      data-desk-set="${stu.deskSet() ? "true" : "false"}">
                                     <div>
                                         <span class="gbs-seat__coord">Unseated</span>
-                                        <span class="gbs-seat__name" data-pii-blur>${stu.displayName()}</span>
+                                        <div class="cls-seat-identity">
+                                            <img class="cls-seat-photo" src="/students/${stu.studentId()}/photo" alt="" data-pii-blur data-photo-fallback>
+                                            <span class="gbs-seat__name" data-pii-blur>${stu.displayName()}</span>
+                                        </div>
                                     </div>
 
                                     @if (chart.deskModeActive() && stu.deskIndicators() != null && stu.deskIndicators().hasAny())
@@ -255,9 +316,15 @@
                                                 </span>
                                             @endif
                                             @if (stu.deskIndicators().hasSupportPlan())
-                                                <span class="gbs-flag gbs-flag--plan">
-                                                    @template.layout.icon(name = "accessibility_new")${stu.deskIndicators().planTypeLabel()} · ${stu.deskIndicators().accommodationReceiptAcknowledged() ? "Accommodations" : "Review needed"}
-                                                </span>
+                                                @if (stu.deskIndicators().accommodationReceiptAcknowledged())
+                                                    <span class="gbs-flag gbs-flag--plan">
+                                                        @template.layout.icon(name = "accessibility_new")${stu.deskIndicators().planTypeLabel()} · Accommodations
+                                                    </span>
+                                                @else
+                                                    <a class="gbs-flag gbs-flag--plan" href="/sped/accommodations/my-receipts?status=pending">
+                                                        @template.layout.icon(name = "accessibility_new")${stu.deskIndicators().planTypeLabel()} · Review needed
+                                                    </a>
+                                                @endif
                                             @endif
                                             @if (stu.deskIndicators().hasElIndicator())
                                                 <span class="gbs-flag gbs-flag--el">

@@ -117,6 +117,7 @@ public class SpedReceiptsController {
     public ModelAndView acknowledgeAccommodations(
             @PathVariable("supportPlanId") long supportPlanId,
             @RequestParam(name = "sectionId", required = false) String sectionId,
+            @RequestParam(name = "status", required = false) String status,
             HttpServletRequest request,
             HttpServletResponse response) {
         web.noStore(response);
@@ -124,6 +125,10 @@ public class SpedReceiptsController {
         receiptService.acknowledgePlanAccommodations(
                 web.ds(), actor, supportPlanId, SpedWeb.parseLongOrNull(sectionId));
         SpedWeb.flashNotice(request, SpedWeb.NoticePage.RECEIPTS, "Accommodation review acknowledged.");
+        String cleanStatus = status == null ? "" : status.trim().toLowerCase(Locale.ROOT);
+        if ("pending".equals(cleanStatus) || "acknowledged".equals(cleanStatus)) {
+            return web.redirect("/sped/accommodations/my-receipts?status=" + cleanStatus);
+        }
         return web.redirect("/sped/accommodations/my-receipts");
     }
 

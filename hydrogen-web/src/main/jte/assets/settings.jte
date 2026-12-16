@@ -19,8 +19,8 @@
     heading = "Asset settings",
     stepper = @`<span class="b3c-list-meta">District policy · <b>${districtName}</b></span>`,
     pivots = @`@template.assets.pivots(access = access, current = "settings")`,
+    extraCss = "/css/assets.css",
     main = @`
-        <link rel="stylesheet" href="/css/assets.css">
         <div class="ast-page">
             @if (notice != null && !notice.isBlank())
                 <div class="ast-banner ast-banner--ok" role="status"><p class="ast-banner__title">${notice}</p></div>

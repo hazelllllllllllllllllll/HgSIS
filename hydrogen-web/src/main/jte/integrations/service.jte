@@ -18,14 +18,14 @@
         )
     `,
     pivots = @`
-        @template.layout.pivot(label = "overview", href = "/integrations/" + page.banner().serviceKey(), current = "overview".equals(page.activePivot()))
-        @template.layout.pivot(label = "configuration", href = "/integrations/" + page.banner().serviceKey() + "/config", current = "config".equals(page.activePivot()))
-        @template.layout.pivot(label = "mapping & scope", href = "/integrations/" + page.banner().serviceKey() + "/mapping", current = "mapping".equals(page.activePivot()))
-        @template.layout.pivot(label = "activity & logs", href = "/integrations/" + page.banner().serviceKey() + "/logs", current = "logs".equals(page.activePivot()))
-        @template.layout.pivot(label = "security & trust", href = "/integrations/" + page.banner().serviceKey() + "/security", current = "security".equals(page.activePivot()))
+        @template.layout.pivot(label = "Overview", href = "/integrations/" + page.banner().serviceKey(), current = "overview".equals(page.activePivot()))
+        @template.layout.pivot(label = "Configuration", href = "/integrations/" + page.banner().serviceKey() + "/config", current = "config".equals(page.activePivot()))
+        @template.layout.pivot(label = "Mapping & scope", href = "/integrations/" + page.banner().serviceKey() + "/mapping", current = "mapping".equals(page.activePivot()))
+        @template.layout.pivot(label = "Activity & logs", href = "/integrations/" + page.banner().serviceKey() + "/logs", current = "logs".equals(page.activePivot()))
+        @template.layout.pivot(label = "Security & trust", href = "/integrations/" + page.banner().serviceKey() + "/security", current = "security".equals(page.activePivot()))
     `,
+    extraCss = "/css/integrations.css",
     main = @`
-        <link rel="stylesheet" href="/css/integrations.css">
         <div class="int-page">
             @if (page.error() != null)
                 <div class="int-banner int-banner--danger" role="alert">
@@ -234,7 +234,7 @@
                         <div class="app-field">
                             <label class="app-field__label" for="int-transport-mode">Transport mode</label>
                             <select class="app-field__select" id="int-transport-mode" name="transportMode" disabled="${!page.canManage()}">
-                                <option value="live" selected="${"live".equals(page.config().transportMode())}" disabled="${page.config().requiresPluginJar() && !page.config().pluginJarInstalled()}">Live production${page.config().requiresPluginJar() && !page.config().pluginJarInstalled() ? " (requires signed JAR)" : ""}</option>
+                                <option value="live" selected="${"live".equals(page.config().transportMode())}" disabled="${page.config().requiresPluginJar() && !page.config().pluginJarInstalled()}">Live production${page.config().requiresPluginJar() && !page.config().pluginJarInstalled() ? " (requires installed connector)" : ""}</option>
                                 <option value="simulator" selected="${"simulator".equals(page.config().transportMode())}">Simulator / dry-run</option>
                                 <option value="csv_manual" selected="${"csv_manual".equals(page.config().transportMode())}">Manual CSV / XML</option>
                             </select>
@@ -262,7 +262,7 @@
                                        value="${page.config().dailyTokenCap()}" disabled="${!page.canManage()}">
                             </div>
                             <div class="app-field">
-                                <label class="app-field__label" for="int-budget-cents">Monthly budget (cents)</label>
+                                <label class="app-field__label" for="int-budget-cents">Monthly budget (in cents, e.g. 5000 = $50.00)</label>
                                 <input class="app-field__input" id="int-budget-cents" name="monthlyBudgetCents" type="number"
                                        value="${page.config().monthlyBudgetCents()}" disabled="${!page.canManage()}">
                             </div>
@@ -273,7 +273,7 @@
                             </div>
                             <label class="app-check int-form-grid__full">
                                 <input class="app-check__input" type="checkbox" name="haikuWhyEnabled" value="true" checked="${page.config().haikuWhyEnabled()}" disabled="${!page.canManage()}">
-                                <span>Enable plain-language explanation summaries (ZDR enforced)</span>
+                                <span>Enable plain-language explanation summaries (zero-data-retention enforced)</span>
                             </label>
                         @endif
 
@@ -297,7 +297,7 @@
                                 <input class="app-field__input" id="int-api-secret" name="secretValue" type="password"
                                        value="" autocomplete="new-password" spellcheck="false"
                                        placeholder="${page.config().hasSecret() ? "Stored encrypted — leave blank to keep current secret" : "Paste secret token"}">
-                                <p class="int-field-hint">Encrypted with district and service AAD binding. Never shown again after saving; audit logs store SHA-256 digests only.</p>
+                                <p class="int-field-hint">Encrypted per district and service. Never shown again after saving; audit logs store SHA-256 digests only.</p>
                             @else
                                 <p class="int-field-hint">Credential entry and rotation require the <strong>integrations.credentials</strong> permission.</p>
                             @endif
@@ -480,15 +480,15 @@
 
                 <section class="b3c-box b3c-box--flush" aria-labelledby="int-logs-title">
                     <div class="b3c-box__head">
-                        <h2 class="b3c-box__title" id="int-logs-title">Activity &amp; audit ledger</h2>
-                        <span class="b3c-box__meta">Append-only ledger · records cannot be edited or deleted</span>
+                        <h2 class="b3c-box__title" id="int-logs-title">Activity history</h2>
+                        <span class="b3c-box__meta">Activity history · records cannot be edited or deleted</span>
                     </div>
                     @if (page.logs().isEmpty())
                         <p class="b3c-box__empty">No activity rows match the selected filters.</p>
                     @else
                         <div class="b3c-box__scroll" tabindex="0" role="region" aria-label="Integration activity logs table">
                             <table class="b3c-table-wide int-stack">
-                                <caption class="b3c-sr-only">Append-only activity logs for ${page.banner().displayName()}</caption>
+                                <caption class="b3c-sr-only">Activity history for ${page.banner().displayName()}</caption>
                                 <thead>
                                     <tr>
                                         <th scope="col">Time</th>
@@ -581,7 +581,7 @@
                     <section class="b3c-box int-danger-box" aria-labelledby="int-danger-title">
                         <div class="b3c-box__head">
                             <h2 class="b3c-box__title" id="int-danger-title">Credential &amp; lifecycle controls</h2>
-                            <span class="b3c-box__meta">Audited in record_changes</span>
+                            <span class="b3c-box__meta">All changes logged</span>
                         </div>
 
                         @if (page.canCredentials())
@@ -612,7 +612,7 @@
                             <div class="int-danger-row">
                                 <div class="int-danger-row__text">
                                     <h3 class="int-danger-row__title">Disconnect ${page.banner().displayName()}</h3>
-                                    <p class="int-danger-row__desc">Stops all syncs and revokes stored encrypted credentials. Append-only audit logs remain preserved.</p>
+                                    <p class="int-danger-row__desc">Stops all syncs and revokes stored encrypted credentials. Audit history remains preserved.</p>
                                     <details class="int-disclosure">
                                         <summary class="app-button app-button--standard">Disconnect service</summary>
                                         <div class="int-disclosure__panel">

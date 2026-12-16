@@ -1,5 +1,4 @@
 @param org.hydrogen.web.account.AccountSecurityPage page
-<link rel="stylesheet" href="/css/passkeys.css">
 <div class="pk-page">
     @if (page.notice() != null && !page.notice().isBlank())
         <div class="pk-banner pk-banner--${page.noticeTone()}" role="status">
@@ -9,13 +8,13 @@
     @endif
 
     <dl class="b3c-figures">
-        <div class="${page.phishingResistant() ? "pk-fig--ok" : page.secondFactorActive() ? "pk-fig--ok" : "pk-fig--warn"}">
+        <div class="${(page.phishingResistant() || page.activePasskeyCount() > 0 || page.secondFactorActive()) ? "pk-fig--ok" : "pk-fig--warn"}">
             <dt>Sign-in protection</dt>
             <dd>${page.protectionHeadline()}</dd>
         </div>
         <div>
             <dt>Active passkeys</dt>
-            <dd class="b3c-num">${page.activePasskeyCount()} <small>of ${page.maxPasskeysPerUser()}</small></dd>
+            <dd class="b3c-num">${page.activePasskeyCount()} of ${page.maxPasskeysPerUser()}</dd>
         </div>
         <div class="${page.totpConfirmed() ? "pk-fig--ok" : ""}">
             <dt>Authenticator app</dt>
@@ -112,8 +111,16 @@
                     </thead>
                     <tbody>
                         @for (var key : page.passkeys())
-                            <tr>
-                                <td class="admin-list__name" data-label="Label">${key.label()}</td>
+                            !{String rowKey = "pk-" + key.id();
+                              String formId = "pk-rename-form-" + key.id();}
+                            <tr class="${!key.revoked() ? "b3c-inline-row" : ""}" data-inline-row="${!key.revoked() ? rowKey : null}">
+                                <td class="admin-list__name" data-label="Label">
+                                    <span data-inline-view>${key.label()}</span>
+                                    @if (!key.revoked())
+                                        <label class="b3c-sr-only" for="pk-label-${key.id()}">Passkey label</label>
+                                        <input id="pk-label-${key.id()}" class="b3c-inline-input b3c-inline-input--wide" name="label" type="text" maxlength="100" value="${key.label()}" form="${formId}" data-inline-field required>
+                                    @endif
+                                </td>
                                 <td data-label="Type">${key.typeSummary()}</td>
                                 <td data-label="Verification">${key.uvCapable() ? "Biometric or PIN (UV)" : "Presence only (UP)"}</td>
                                 <td class="b3c-num" data-label="Added">${key.createdAtDisplay()}</td>
@@ -129,11 +136,22 @@
                                 </td>
                                 <td class="b3c-table-wide__actions" data-label="Action">
                                     @if (!key.revoked())
-                                        <form method="post" action="/account/security/passkeys/${key.id()}/revoke" class="pk-inline-form">
+                                        <form id="${formId}" method="post" action="/account/security/passkeys/rename" class="b3c-inline-form-anchor" data-inline-form="${rowKey}">
                                             @template.layout.csrf()
-                                            <input type="hidden" name="rowVersion" value="${key.rowVersionBase64()}">
-                                            <button type="submit" class="app-button app-button--text app-button--danger">Revoke</button>
+                                            <input type="hidden" name="passkeyId" value="${key.id()}">
                                         </form>
+                                        <span class="b3c-inline-actions" data-inline-view>
+                                            <button type="button" class="app-button app-button--text" data-inline-edit-toggle="${rowKey}" aria-expanded="false">@template.layout.icon(name = "edit")Rename</button>
+                                            <form method="post" action="/account/security/passkeys/${key.id()}/revoke" class="pk-inline-form">
+                                                @template.layout.csrf()
+                                                <input type="hidden" name="rowVersion" value="${key.rowVersionBase64()}">
+                                                <button type="submit" class="app-button app-button--text app-button--danger">Revoke</button>
+                                            </form>
+                                        </span>
+                                        <span class="b3c-inline-actions" data-inline-field>
+                                            <button type="submit" form="${formId}" class="app-button app-button--main b3c-inline-btn">@template.layout.icon(name = "save")Save</button>
+                                            <button type="button" class="app-button app-button--standard b3c-inline-btn" data-inline-edit-cancel="${rowKey}">Cancel</button>
+                                        </span>
                                     @else
                                         <span class="b3c-quiet" data-pii-blur>${key.revokedByLabel()}</span>
                                     @endif
@@ -143,29 +161,6 @@
                     </tbody>
                 </table>
             </div>
-            @if (page.activePasskeyCount() > 0)
-                <div class="pk-box-footer">
-                    <details class="pk-disclosure">
-                        <summary class="app-button app-button--standard">@template.layout.icon(name = "edit")Rename a passkey</summary>
-                        <form method="post" action="/account/security/passkeys/rename" class="pk-rename-form">
-                            @template.layout.csrf()
-                            <div class="app-field">
-                                <label class="app-field__label" for="pkRenameTarget">Passkey</label>
-                                <select class="app-field__select" id="pkRenameTarget" name="passkeyId" required>
-                                    @for (var key : page.activePasskeys())
-                                        <option value="${key.id()}">${key.label()}</option>
-                                    @endfor
-                                </select>
-                            </div>
-                            <div class="app-field">
-                                <label class="app-field__label" for="pkRenameLabel">New label</label>
-                                <input class="app-field__input" id="pkRenameLabel" name="label" type="text" maxlength="100" required>
-                            </div>
-                            <button type="submit" class="app-button app-button--main">Save label</button>
-                        </form>
-                    </details>
-                </div>
-            @endif
         @endif
     </section>
 

@@ -5,6 +5,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import javax.sql.DataSource;
@@ -66,6 +67,8 @@ public class AiDrawerController {
     @AuditsStudentAccess("ai.drawer.view")
     public String drawer(
             @RequestParam(name = "conversationId", required = false) Long conversationId,
+            @RequestParam(name = "newReport", required = false) Boolean newReport,
+            @RequestParam(name = "area", required = false) String area,
             HttpServletRequest request,
             HttpServletResponse response,
             Model model) {
@@ -80,7 +83,12 @@ public class AiDrawerController {
                 throw new ResponseStatusException(statusOf(e), e.getMessage(), e);
             }
         }
-        return renderDrawer(ctx, model, request, activeConversation, messages, "", null, notice(request));
+        boolean newReportMode = Boolean.TRUE.equals(newReport) && activeConversation == null;
+        String areaLabel = newReportMode ? formatReportAreaLabel(area) : "";
+        String draftPrompt = newReportMode ? buildReportPromptStarter(area, areaLabel) : "";
+        return renderDrawer(
+                ctx, model, request, activeConversation, messages, draftPrompt, null, notice(request),
+                newReportMode, areaLabel);
     }
 
     @PostMapping("/ai/conversations")
@@ -114,7 +122,7 @@ public class AiDrawerController {
                     active = null;
                 }
             }
-            return renderDrawer(ctx, model, request, active, messages, prompt, e.getMessage(), null);
+            return renderDrawer(ctx, model, request, active, messages, prompt, e.getMessage(), null, false, "");
         }
     }
 
@@ -267,7 +275,9 @@ public class AiDrawerController {
             List<AiMessage> messages,
             String draftPrompt,
             String error,
-            String notice) {
+            String notice,
+            boolean newReportMode,
+            String newReportAreaLabel) {
         AiAvailability availability = ai.availability(ctx.ds());
         List<AiConversation> conversations = ai.listConversations(ctx.ds(), ctx.userId());
         model.addAttribute("availability", availability);
@@ -276,6 +286,8 @@ public class AiDrawerController {
         model.addAttribute("messages", messages);
         model.addAttribute("draftPrompt", draftPrompt == null ? "" : draftPrompt);
         model.addAttribute("isDistrictAdmin", ai.isDistrictAdmin(ctx.ds(), ctx.userId()));
+        model.addAttribute("newReportMode", newReportMode);
+        model.addAttribute("newReportAreaLabel", newReportAreaLabel == null ? "" : newReportAreaLabel);
         shell(
                 model,
                 ctx,
@@ -284,6 +296,76 @@ public class AiDrawerController {
                 error,
                 notice);
         return "ai/drawer";
+    }
+
+    private static String formatReportAreaLabel(String area) {
+        if (area == null || area.isBlank()) {
+            return "";
+        }
+        String key = area.trim().toLowerCase(Locale.ROOT);
+        return switch (key) {
+            case "students", "enrollment", "student-records" -> "Students & Enrollment";
+            case "attendance" -> "Attendance";
+            case "gradebook", "grades", "academics" -> "Gradebook & Academics";
+            case "scheduling", "schedule" -> "Scheduling";
+            case "report-cards", "reportcards", "transcripts" -> "Report Cards & Transcripts";
+            case "sped", "special-ed", "special-programs" -> "Special Education";
+            case "cafeteria", "nutrition" -> "Cafeteria & Nutrition";
+            case "fees", "finance", "billing" -> "Fees & Payments";
+            case "discipline", "behavior" -> "Discipline & Behavior";
+            case "counseling", "mtss" -> "Counseling & MTSS";
+            case "health" -> "Health & Clinic";
+            case "transportation", "buses" -> "Transportation";
+            case "staff", "hr" -> "Staff & HR";
+            case "assets", "devices" -> "Devices & Assets";
+            case "data", "reports" -> "Data & Reports";
+            default -> {
+                String cleaned = key.replace('-', ' ').replace('_', ' ').trim();
+                if (cleaned.isEmpty()) {
+                    yield "";
+                }
+                StringBuilder sb = new StringBuilder(cleaned.length());
+                boolean cap = true;
+                for (int i = 0; i < cleaned.length(); i++) {
+                    char c = cleaned.charAt(i);
+                    if (Character.isWhitespace(c)) {
+                        cap = true;
+                        sb.append(' ');
+                    } else if (cap) {
+                        sb.append(Character.toUpperCase(c));
+                        cap = false;
+                    } else {
+                        sb.append(c);
+                    }
+                }
+                yield sb.toString();
+            }
+        };
+    }
+
+    private static String buildReportPromptStarter(String area, String areaLabel) {
+        String key = area == null ? "" : area.trim().toLowerCase(Locale.ROOT);
+        return switch (key) {
+            case "attendance" ->
+                    "Create an attendance summary report showing daily attendance rates and chronic absence counts by school and grade level.";
+            case "students", "enrollment", "student-records" ->
+                    "Create an enrollment summary report showing active student counts by school and grade level.";
+            case "gradebook", "grades", "academics" ->
+                    "Create a grade distribution report showing current term marks and missing-assignment counts by course.";
+            case "scheduling", "schedule" ->
+                    "Create a scheduling summary report showing section enrollment counts and class sizes by school.";
+            case "sped", "special-ed", "special-programs" ->
+                    "Create a special education summary showing active IEP and Section 504 plan counts and upcoming annual reviews.";
+            case "cafeteria", "nutrition" ->
+                    "Create a cafeteria summary report showing meal participation counts and account balance totals by school.";
+            case "fees", "finance", "billing" ->
+                    "Create a fees summary report showing billed, collected, and outstanding balances by school and category.";
+            case "discipline", "behavior" ->
+                    "Create a discipline summary report showing incident counts by category and school for the current school year.";
+            default -> areaLabel == null || areaLabel.isBlank()
+                    ? "Create a summary report showing key metrics and trends across my active schools."
+                    : "Create a " + areaLabel + " summary report showing key metrics and trends across my active schools.";
+        };
     }
 
     private String renderSettings(

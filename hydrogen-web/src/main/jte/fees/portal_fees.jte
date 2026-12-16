@@ -23,16 +23,44 @@
     studentViewer = isStudent,
     extraCss = "/css/fees.css",
     main = @`
-        <div class="pt-context">
-            <div class="pt-context__identity">
-                <h1 class="pt-title">Fees &amp; accounts</h1>
-                <p class="pt-ids">View open items, pay online, or request a confidential adjustment</p>
+        !{var navChild = (portalChrome != null && workspace.children().size() == 1) ? workspace.children().getFirst() : null;
+          boolean anyReceipts = workspace.children().stream().anyMatch(c -> !c.receipts().isEmpty());}
+        @if (navChild != null)
+            @template.portals.nav(
+                studentId = navChild.studentId(),
+                studentDisplayName = navChild.studentDisplayName(),
+                gradeLevel = navChild.gradeLevel(),
+                schoolName = navChild.schoolName(),
+                activeTab = "household",
+                portalChrome = portalChrome
+            )
+            <div class="pt-context">
+                <div class="pt-context__identity">
+                    <h2 class="pt-title">Fees &amp; accounts</h2>
+                    <p class="pt-ids">View open items, pay online, or request a confidential adjustment</p>
+                </div>
+                <div class="pt-quick-links">
+                    <a class="app-button app-button--standard" href="/portal/fees/waiver-request">Request fee adjustment</a>
+                </div>
             </div>
-            <div class="pt-quick-links">
-                <a class="app-button app-button--text" href="/portal">@template.layout.icon(name = "arrow_back")All children</a>
-                <a class="app-button app-button--standard" href="/portal/fees/waiver-request">Request fee adjustment</a>
+        @else
+            <div class="pt-context">
+                <div class="pt-context__identity">
+                    <h1 class="pt-title">Fees &amp; accounts</h1>
+                    <p class="pt-ids">View open items, pay online, or request a confidential adjustment</p>
+                </div>
+                <div class="pt-quick-links">
+                    <a class="app-button app-button--text" href="/portal">@template.layout.icon(name = "arrow_back")All children</a>
+                    <a class="app-button app-button--standard" href="/portal/fees/waiver-request">Request fee adjustment</a>
+                </div>
             </div>
-        </div>
+            @if (portalChrome != null)
+                <nav class="pt-tabs" aria-label="Portal sections">
+                    <a class="pt-tab" href="/portal">@template.layout.icon(name = "grid_view")All children</a>
+                    <a class="pt-tab" href="/portal/fees" aria-current="page">@template.layout.icon(name = "payments")Fees &amp; accounts</a>
+                </nav>
+            @endif
+        @endif
 
         <div class="fee-page fee-touch">
             @if (error != null && !error.isBlank())
@@ -80,7 +108,7 @@
                                     @for (var ob : child.openObligations())
                                         <div class="fee-ob">
                                             <b>${ob.description()}</b>
-                                            <p class="fee-ob__meta">Open <span class="b3c-num">${FeeModels.formatUsd(ob.remainingBalance())}</span> · Fund <span class="b3c-num">${ob.fundCode()}</span></p>
+                                            <p class="fee-ob__meta">Open <span class="b3c-num">${FeeModels.formatUsd(ob.remainingBalance())}</span></p>
                                         </div>
                                     @endfor
                                 @endif
@@ -111,9 +139,7 @@
                                             Online multi-child checkout
                                         @endif
                                     </h2>
-                                    <span class="b3c-box__meta">
-                                        @if ("fund_11".equals(gw.fundScope()))Fund 11 · @elseif ("fund_29".equals(gw.fundScope()))Fund 29 · @endif${gw.displayName()}
-                                    </span>
+                                    <span class="b3c-box__meta">${gw.displayName()}</span>
                                 </div>
                                 @if (workspace.hasSplitFundGateways())
                                     <p class="b3c-quiet">School activity fees settle to a separate district merchant account and check out separately.</p>
@@ -192,13 +218,14 @@
                     @else
                         <div class="b3c-box__scroll" tabindex="0" role="region" aria-label="Fee adjustment request status">
                             <table class="b3c-table-wide fee-stack">
+                                <caption class="b3c-sr-only">Fee adjustment request status</caption>
                                 <thead>
                                 <tr>
-                                    <th>Request #</th>
-                                    <th>Student</th>
-                                    <th>Submitted</th>
-                                    <th>Status</th>
-                                    <th>Reviewer note</th>
+                                    <th scope="col">Request #</th>
+                                    <th scope="col">Student</th>
+                                    <th scope="col">Submitted</th>
+                                    <th scope="col">Status</th>
+                                    <th scope="col">Reviewer note</th>
                                 </tr>
                                 </thead>
                                 <tbody>
@@ -225,36 +252,46 @@
                     <div class="b3c-box__head">
                         <h2 class="b3c-box__title">Recent receipts and account activity</h2>
                     </div>
-                    @for (var child : workspace.children())
-                        @if (!child.receipts().isEmpty())
-                            <div class="b3c-box__scroll" tabindex="0" role="region" aria-label="Receipts">
-                                <table class="b3c-table-wide fee-stack">
-                                    <thead>
-                                    <tr>
-                                        <th>Receipt #</th>
-                                        <th>Student</th>
-                                        <th>Total</th>
-                                        <th>Status</th>
-                                        <th>Actions</th>
-                                    </tr>
-                                    </thead>
-                                    <tbody>
+                    @if (!anyReceipts)
+                        <p class="b3c-box__empty">No receipts or payments have been recorded yet.</p>
+                    @else
+                        <div class="b3c-box__scroll" tabindex="0" role="region" aria-label="Recent receipts and account activity">
+                            <table class="b3c-table-wide fee-stack">
+                                <caption class="b3c-sr-only">Recent receipts and account activity</caption>
+                                <thead>
+                                <tr>
+                                    <th scope="col">Receipt #</th>
+                                    <th scope="col">Student</th>
+                                    <th scope="col" class="b3c-table-wide__num">Total</th>
+                                    <th scope="col">Status</th>
+                                    <th scope="col"><span class="b3c-sr-only">Actions</span></th>
+                                </tr>
+                                </thead>
+                                <tbody>
+                                @for (var child : workspace.children())
                                     @for (var rcpt : child.receipts())
+                                        !{var rcptStatus = rcpt.status() == null ? "" : rcpt.status();
+                                          var rcptStatusLabel = switch (rcptStatus) {
+                                              case "active" -> "Paid";
+                                              case "voided" -> "Voided";
+                                              case "nsf_reversed" -> "Returned";
+                                              default -> rcptStatus.isBlank() ? "—" : Character.toUpperCase(rcptStatus.charAt(0)) + rcptStatus.substring(1).replace('_', ' ');
+                                          };}
                                         <tr>
                                             <td data-label="Receipt #" class="b3c-num">${rcpt.receiptNumber()}</td>
                                             <td data-label="Student"><span data-pii-blur>${child.studentDisplayName()}</span></td>
                                             <td data-label="Total" class="b3c-table-wide__num b3c-num">${FeeModels.formatUsd(rcpt.totalAmount())}</td>
-                                            <td data-label="Status"><span class="b3c-chip ${"active".equals(rcpt.status()) ? "b3c-chip--ok" : "b3c-chip--warn"}">${rcpt.status()}</span></td>
+                                            <td data-label="Status"><span class="b3c-chip ${"active".equals(rcptStatus) ? "b3c-chip--ok" : "b3c-chip--warn"}">${rcptStatusLabel}</span></td>
                                             <td data-label="Actions" class="b3c-table-wide__actions">
                                                 <a class="app-button app-button--text" href="/portal/fees/receipts/${rcpt.id()}/pdf">@template.layout.icon(name = "download")Download PDF</a>
                                             </td>
                                         </tr>
                                     @endfor
-                                    </tbody>
-                                </table>
-                            </div>
-                        @endif
-                    @endfor
+                                @endfor
+                                </tbody>
+                            </table>
+                        </div>
+                    @endif
                 </section>
             @endif
         </div>

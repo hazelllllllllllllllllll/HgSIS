@@ -16,7 +16,7 @@
 !{var terms = UiShellContext.terminology();}
 
 @template.layout.b3c_shell(
-    pageTitle = "Buildings & " + terms.buildingPlural(),
+    pageTitle = terms.buildingPlural(),
     districtName = districtName,
     schoolName = "District-wide",
     privacyBlurred = privacyBlurred,
@@ -71,17 +71,16 @@
             </div>
         </dl>
 
-        <section class="b3c-box">
+        <section class="b3c-box b3c-box--flush">
             <div class="b3c-box__head">
-                <h2 class="b3c-box__title">Buildings &amp; ${terms.buildingPlural()}</h2>
+                <h2 class="b3c-box__title">${terms.buildingPlural()}</h2>
                 <span class="b3c-box__meta">${schools.size()} total</span>
             </div>
-            <div class="b3c-box__body">
-                @if (schools.isEmpty())
-                    <p class="ds-field__hint">No ${terms.buildingPlural().toLowerCase(java.util.Locale.ROOT)} are configured yet. Add your first ${terms.buildingSingular().toLowerCase(java.util.Locale.ROOT)} below.</p>
-                @else
-                    <div class="b3c-table-scroll">
-                        <table class="b3c-table">
+            @if (schools.isEmpty())
+                <p class="b3c-box__empty">No ${terms.buildingPlural().toLowerCase(java.util.Locale.ROOT)} are configured yet. Add your first ${terms.buildingSingular().toLowerCase(java.util.Locale.ROOT)} below.</p>
+            @else
+                <div class="b3c-box__scroll">
+                    <table class="b3c-table-wide">
                             <thead>
                                 <tr>
                                     <th>${terms.buildingSingular()}</th>
@@ -168,11 +167,10 @@
                                         </td>
                                     </tr>
                                 @endfor
-                            </tbody>
-                        </table>
-                    </div>
-                @endif
-            </div>
+                        </tbody>
+                    </table>
+                </div>
+            @endif
         </section>
 
         <section class="b3c-box">
@@ -217,15 +215,16 @@
             </div>
         </section>
 
-        <section class="b3c-box">
+        <section class="b3c-box b3c-box--flush">
             <div class="b3c-box__head">
                 <h2 class="b3c-box__title">Shared Campuses</h2>
                 <span class="b3c-box__meta">Optional multi-building groupings for shared passing times &amp; TSDL reporting</span>
             </div>
-            <div class="b3c-box__body ds-stack">
-                @if (!campuses.isEmpty())
-                    <div class="b3c-table-scroll">
-                        <table class="b3c-table">
+            @if (campuses.isEmpty())
+                <p class="b3c-box__empty">No shared campuses are configured yet. Add one below if multiple buildings share a campus.</p>
+            @else
+                <div class="b3c-box__scroll">
+                    <table class="b3c-table-wide">
                             <thead>
                                 <tr>
                                     <th>Campus</th>
@@ -273,11 +272,18 @@
                                         </td>
                                     </tr>
                                 @endfor
-                            </tbody>
-                        </table>
-                    </div>
-                @endif
+                        </tbody>
+                    </table>
+                </div>
+            @endif
+        </section>
 
+        <section class="b3c-box">
+            <div class="b3c-box__head">
+                <h2 class="b3c-box__title">Add a Shared Campus</h2>
+                <span class="b3c-box__meta">Group multiple buildings for shared passing times &amp; TSDL reporting</span>
+            </div>
+            <div class="b3c-box__body">
                 <form method="post" action="/district/settings/campuses" class="ds-stack">
                     @template.layout.csrf()
                     <div class="ds-form-grid--3">

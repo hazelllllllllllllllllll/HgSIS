@@ -33,8 +33,8 @@
     focusMode = true,
     stepper = @`<span class="b3c-list-meta">Front Desk · <b>${schoolName}</b></span>`,
     pivots = @`@template.fees.pivots(desk = desk, activePivot = activePivot)`,
+    extraCss = "/css/fees.css",
     main = @`
-        <link rel="stylesheet" href="/css/fees.css">
         <div class="fee-page">
             @if (notice != null && !notice.isBlank())
                 <div class="fee-banner fee-banner--ok" role="status">
@@ -103,7 +103,7 @@
                                 <li>
                                     <a href="/fees/desk?student=${s.studentId()}" data-pii-blur="true">${s.displayName()}</a>
                                     <span class="b3c-num">${FeeModels.formatUsd(s.currentBalance())}</span>
-                                    <p class="fee-list__sub b3c-quiet">ID <span class="b3c-num" data-pii-blur="true">${s.sisId()}</span> · Grade ${s.gradeLevel() != null ? s.gradeLevel() : "—"} · ${s.schoolName()}</p>
+                                    <p class="fee-list__sub b3c-quiet">Student ID <span class="b3c-num" data-pii-blur="true">${s.sisId()}</span> · Grade ${s.gradeLevel() != null ? s.gradeLevel() : "—"} · ${s.schoolName()}</p>
                                 </li>
                             @endfor
                         </ul>
@@ -135,8 +135,15 @@
                                 <li>
                                     <a class="b3c-num" href="/fees/receipts/${r.id()}">${r.receiptNumber()}</a>
                                     <span class="b3c-num">${FeeModels.formatUsd(r.totalAmount())}</span>
+                                    !{var rcptStatus = r.status() == null ? "" : r.status();
+                                      var rcptStatusLabel = switch (rcptStatus) {
+                                          case "active" -> "Active";
+                                          case "voided" -> "Voided";
+                                          case "nsf_reversed" -> "NSF reversed";
+                                          default -> rcptStatus.isBlank() ? "—" : Character.toUpperCase(rcptStatus.charAt(0)) + rcptStatus.substring(1).replace('_', ' ');
+                                      };}
                                     <p class="fee-list__sub b3c-quiet">
-                                        <span data-pii-blur="true">${r.payerName()}</span> · ${r.status()}
+                                        <span data-pii-blur="true">${r.payerName()}</span> · ${rcptStatusLabel}
                                         · <a class="app-button app-button--text" href="/fees/receipts/${r.id()}/pdf">PDF</a>
                                         · <a class="app-button app-button--text" href="/fees/receipts/${r.id()}">Detail</a>
                                     </p>
@@ -194,9 +201,9 @@
                         @endif
 
                         @if (desk.canAssessCharges() && !activeCatalog.isEmpty())
-                            <details class="fee-disclosure">
-                                <summary class="app-button app-button--text">Add a quick fee or fine</summary>
-                                <div class="fee-disclosure__panel">
+                            <details class="b3c-details fee-disclosure">
+                                <summary>Add a quick fee or fine</summary>
+                                <div class="b3c-details__body fee-disclosure__panel">
                                     <form method="post" action="/fees/desk/quick-assess" class="fee-form-grid">
                                         @template.layout.csrf()
                                         <input type="hidden" name="returnTo" value="desk">
@@ -325,49 +332,6 @@
                 </section>
             </div>
         </div>
-        <script nonce="${nonce}">
-            (function () {
-                var totalEl = document.getElementById('fee-selected-total');
-                var cashEl = document.getElementById('fee-cash-tendered');
-                var changeEl = document.getElementById('fee-change-due');
-                var btnEl = document.getElementById('fee-collect-btn');
-                function recompute() {
-                    var sum = 0;
-                    document.querySelectorAll('[data-fee-ob-check]').forEach(function (chk) {
-                        if (chk.checked) {
-                            var inp = document.getElementById('amt-' + chk.getAttribute('data-fee-ob-id'));
-                            var v = inp ? parseFloat(inp.value) : 0;
-                            if (!isNaN(v) && v > 0) sum += v;
-                        }
-                    });
-                    var txt = '$' + sum.toFixed(2);
-                    if (totalEl) totalEl.textContent = txt;
-                    if (btnEl) btnEl.textContent = 'Collect ' + txt + ' and print';
-                    if (cashEl && changeEl) {
-                        var tendered = parseFloat(cashEl.value);
-                        var chg = (!isNaN(tendered) && tendered > sum) ? (tendered - sum) : 0;
-                        changeEl.textContent = '$' + chg.toFixed(2);
-                    }
-                }
-                function syncPanels() {
-                    var sel = document.querySelector('[data-fee-method]:checked');
-                    var mode = sel ? sel.value : 'cash';
-                    document.querySelectorAll('[data-fee-panel]').forEach(function (p) {
-                        var kind = p.getAttribute('data-fee-panel');
-                        var show = (kind === mode) || (mode === 'split' && (kind === 'check' || kind === 'card_terminal' || kind === 'cash' || kind === 'split'));
-                        p.hidden = !show;
-                    });
-                }
-                document.querySelectorAll('[data-fee-ob-check], [data-fee-ob-amt]').forEach(function (el) {
-                    el.addEventListener('input', recompute);
-                    el.addEventListener('change', recompute);
-                });
-                if (cashEl) cashEl.addEventListener('input', recompute);
-                document.querySelectorAll('[data-fee-method]').forEach(function (r) {
-                    r.addEventListener('change', syncPanels);
-                });
-                syncPanels();
-            })();
-        </script>
+        <script src="/js/fees_desk.js" defer nonce="${nonce}"></script>
     `
 )

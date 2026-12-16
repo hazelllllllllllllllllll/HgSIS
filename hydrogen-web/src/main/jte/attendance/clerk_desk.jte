@@ -21,7 +21,9 @@
 @param List<ClerkStudentOption> students
 @param String notice
 @param String error
-!{long absentToday = dailyRows.stream().filter(r -> r.dailyStatus().startsWith("absent")).count();}
+!{long absentToday = dailyRows.stream().filter(r -> r.dailyStatus().startsWith("absent")).count();
+  String schoolAmp = schoolFilter != null ? "&schoolId=" + schoolFilter : "";
+  String schoolOnly = schoolFilter != null ? "?schoolId=" + schoolFilter : "";}
 <%-- The Attendance Desk. The clerk's question is "who has not taken attendance, and who is out?", so the figures and
      the list of classes that have not submitted come first, then the scan and mark forms, then the excuses and the
      rollup. One filled button on the page (Review excuses, when any are waiting); every other button is the
@@ -37,16 +39,16 @@
     stepper = @`<span class="b3c-list-meta">Date <b class="b3c-num">${date.toString()}</b></span>`,
     headerActions = @`
         @if (pendingExcuses.isEmpty())
-            <a class="app-button app-button--standard" href="/attendance/excuses">Absence excuses</a>
+            <a class="app-button app-button--standard" href="/attendance/excuses${schoolOnly}">Absence excuses</a>
         @else
-            <a class="app-button app-button--main" href="/attendance/excuses">Review excuses <span class="b3c-num">(${pendingExcuses.size()})</span></a>
+            <a class="app-button app-button--main" href="/attendance/excuses${schoolOnly}">Review excuses <span class="b3c-num">(${pendingExcuses.size()})</span></a>
         @endif
     `,
     pivots = @`
-        @template.layout.pivot(label = "Today", href = "/attendance/clerk?date=" + date.toString(), current = true)
-        @template.layout.pivot(label = "Bulk entry", href = "/attendance/clerk/bulk?date=" + date.toString())
-        @template.layout.pivot(label = "Excuses", href = "/attendance/excuses")
-        @template.layout.pivot(label = "Truancy", href = "/attendance/truancy")
+        @template.layout.pivot(label = "Today", href = "/attendance/clerk?date=" + date.toString() + schoolAmp, current = true)
+        @template.layout.pivot(label = "Bulk entry", href = "/attendance/clerk/bulk?date=" + date.toString() + schoolAmp)
+        @template.layout.pivot(label = "Excuses", href = "/attendance/excuses" + schoolOnly)
+        @template.layout.pivot(label = "Truancy", href = "/attendance/truancy" + schoolOnly)
     `,
     extraCss = "/css/students.css",
     main = @`
@@ -67,7 +69,7 @@
                         </select>
                     </div>
                 @endif
-                <button type="submit" class="app-button app-button--main">Apply</button>
+                <button type="submit" class="app-button app-button--standard">Apply</button>
                 <a class="app-button app-button--quiet" href="/attendance/clerk">Reset</a>
             </form>
 
@@ -81,7 +83,7 @@
             <dl class="b3c-figures" aria-label="Today at the desk">
                 <div><dt>Missing attendance</dt><dd class="b3c-num">${unsubmitted.size()}</dd></div>
                 <div><dt>Excuses waiting</dt><dd class="b3c-num">${pendingExcuses.size()}</dd></div>
-                <div><dt>Students in the rollup</dt><dd class="b3c-num">${dailyRows.size()}</dd></div>
+                <div><dt>Students tracked today</dt><dd class="b3c-num">${dailyRows.size()}</dd></div>
                 <div><dt>Absent</dt><dd class="b3c-num">${absentToday}</dd></div>
             </dl>
 
@@ -153,7 +155,7 @@
                                 <input id="barcode-comment" name="comment" type="text" maxlength="400" autocomplete="off">
                             </div>
                             <div class="sx-actions">
-                                <button type="submit" class="app-button app-button--main">Record check-in</button>
+                                <button type="submit" class="app-button app-button--standard">Record check-in</button>
                             </div>
                         </form>
                     </section>
@@ -191,7 +193,7 @@
                                 <input id="checkout-comment" name="comment" type="text" maxlength="400" autocomplete="off">
                             </div>
                             <div class="sx-actions">
-                                <button type="submit" class="app-button app-button--main">Record check-out</button>
+                                <button type="submit" class="app-button app-button--standard">Record check-out</button>
                             </div>
                         </form>
                     </section>
@@ -205,14 +207,14 @@
                             @if (schoolFilter != null)
                                 <input type="hidden" name="schoolId" value="${schoolFilter}">
                             @endif
-                            <div class="sx-field">
+                            <div class="sx-field" data-student-picker data-picker-placeholder="Search by student name or Local ID">
                                 <label for="cm-student">Student <span class="sx-req">(required)</span></label>
-                                <input id="cm-student" name="studentId" list="cm-student-list" type="text" required autocomplete="off" placeholder="Search by name or Student ID">
-                                <datalist id="cm-student-list">
+                                <select id="cm-student" name="studentId" required data-pii-blur="true">
+                                    <option value="">Choose a student</option>
                                     @for (var st : students)
-                                        <option value="${st.studentId()}">${st.displayName()} (${st.sisId()})</option>
+                                        <option value="${st.studentId()}" data-school-id="${st.schoolId()}">${st.displayName()} · ${st.sisId()}@if (st.gradeLevel() != null) · Gr ${st.gradeLevel()}@endif</option>
                                     @endfor
-                                </datalist>
+                                </select>
                             </div>
                             <div class="sx-field">
                                 <label for="cm-code">Attendance code <span class="sx-req">(required)</span></label>
@@ -233,7 +235,7 @@
                                 <label for="cm-lock">Lock against teacher overwrite</label>
                             </div>
                             <div class="sx-actions">
-                                <button type="submit" class="app-button app-button--main">Save mark</button>
+                                <button type="submit" class="app-button app-button--standard">Save mark</button>
                             </div>
                         </form>
                     </section>
@@ -241,7 +243,7 @@
             @endif
 
             <section class="b3c-box b3c-box--flush" id="pending-excuses" aria-labelledby="pending-title">
-                <div class="b3c-box__head b3c-box__head--warn"><h2 class="b3c-box__title" id="pending-title">Pending absence excuses</h2><span class="b3c-box__meta"><a href="/attendance/excuses">Manage and submit sibling excuses</a></span></div>
+                <div class="b3c-box__head b3c-box__head--warn"><h2 class="b3c-box__title" id="pending-title">Pending absence excuses</h2><span class="b3c-box__meta"><a href="/attendance/excuses${schoolOnly}">Manage and submit sibling excuses</a></span></div>
                 @if (pendingExcuses.isEmpty())
                     <p class="b3c-box__empty">No pending absence excuses in your school scope.</p>
                 @else
@@ -278,12 +280,20 @@
                                                 <form method="post" action="/attendance/excuses/${ex.id()}/approve" class="sx-inline">
                                                     @template.layout.csrf()
                                                     <input type="hidden" name="returnTo" value="clerk">
+                                                    <input type="hidden" name="date" value="${date.toString()}">
+                                                    @if (schoolFilter != null)
+                                                        <input type="hidden" name="schoolId" value="${schoolFilter}">
+                                                    @endif
                                                     <input type="hidden" name="applyBatch" value="${ex.batchSize() > 1 ? "true" : "false"}">
                                                     <button type="submit" class="app-button app-button--standard">${ex.batchSize() > 1 ? "Approve batch" : "Approve"}</button>
                                                 </form>
                                                 <form method="post" action="/attendance/excuses/${ex.id()}/deny" class="sx-inline">
                                                     @template.layout.csrf()
                                                     <input type="hidden" name="returnTo" value="clerk">
+                                                    <input type="hidden" name="date" value="${date.toString()}">
+                                                    @if (schoolFilter != null)
+                                                        <input type="hidden" name="schoolId" value="${schoolFilter}">
+                                                    @endif
                                                     <button type="submit" class="app-button app-button--quiet">Deny</button>
                                                 </form>
                                             @else
@@ -299,13 +309,13 @@
             </section>
 
             <section class="b3c-box b3c-box--flush" id="daily-rollup" aria-labelledby="rollup-title">
-                <div class="b3c-box__head"><h2 class="b3c-box__title" id="rollup-title">Daily instructional-minutes rollup</h2><span class="b3c-box__meta"><span class="b3c-num">${dailyRows.size()}</span> ${dailyRows.size() == 1 ? "student" : "students"} on <span class="b3c-num">${date.toString()}</span></span></div>
+                <div class="b3c-box__head"><h2 class="b3c-box__title" id="rollup-title">Daily attendance summary</h2><span class="b3c-box__meta"><span class="b3c-num">${dailyRows.size()}</span> ${dailyRows.size() == 1 ? "student" : "students"} on <span class="b3c-num">${date.toString()}</span></span></div>
                 @if (dailyRows.isEmpty())
-                    <p class="b3c-box__empty">No daily rollups computed yet for ${date.toString()}.</p>
+                    <p class="b3c-box__empty">No daily attendance summary recorded yet for ${date.toString()}.</p>
                 @else
                     <div class="b3c-box__scroll">
                         <table class="b3c-table-wide">
-                            <caption class="b3c-sr-only">Daily rollup</caption>
+                            <caption class="b3c-sr-only">Daily attendance summary</caption>
                             <thead>
                                 <tr>
                                     <th scope="col">Student</th>
@@ -349,5 +359,6 @@
                 @endif
             </section>
         </div>
+        <script src="/js/student_picker.js" defer nonce="${org.hydrogen.web.security.TemplateSecurity.cspNonce()}"></script>
     `
 )

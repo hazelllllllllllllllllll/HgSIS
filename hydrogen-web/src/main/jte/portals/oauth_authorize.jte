@@ -21,10 +21,8 @@
     activeModule = "Home",
     heading = "Authorize Application",
     stepper = @`<span class="b3c-list-meta">Sign-in verified</span>`,
+    extraCss = "/css/students.css,/css/portals.css,/css/integrations.css",
     main = @`
-        <link rel="stylesheet" href="/css/students.css">
-        <link rel="stylesheet" href="/css/portals.css">
-        <link rel="stylesheet" href="/css/integrations.css">
         <div class="pt-page">
             <section class="b3c-box b3c-box--flush pt-card int-oauth-card" aria-labelledby="authorize-title">
                 <div class="int-handshake" aria-label="Hydrogen SIS connecting to ${clientName}">

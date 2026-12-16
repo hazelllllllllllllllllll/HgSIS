@@ -51,8 +51,8 @@
             canOpenRules = canOpenRules
         )
     `,
+    extraCss = "/css/counseling.css",
     main = @`
-        <link rel="stylesheet" href="/css/counseling.css">
         <div class="cns-page cns-touch">
             @if (notice != null && !notice.isBlank())
                 <div class="cns-banner cns-banner--ok" role="status"><p class="cns-banner__title">${notice}</p></div>
@@ -232,18 +232,19 @@
                     </div>
                     <div class="b3c-box__scroll" tabindex="0" role="region" aria-label="Unassigned students">
                         <table class="b3c-table-wide cns-stack">
+                            <caption class="b3c-sr-only">Unassigned students</caption>
                             <thead>
                                 <tr>
-                                    <th>Student</th>
-                                    <th>SIS ID</th>
-                                    <th class="b3c-table-wide__num">Grade</th>
+                                    <th scope="col">Student</th>
+                                    <th scope="col">Student ID</th>
+                                    <th scope="col" class="b3c-table-wide__num">Grade</th>
                                 </tr>
                             </thead>
                             <tbody>
                                 @for (var u : preview.unassignedStudents())
                                     <tr>
                                         <td data-label="Student" data-pii-blur="true">${u.displayName()}</td>
-                                        <td class="b3c-num" data-label="SIS ID" data-pii-blur="true">${u.sisId()}</td>
+                                        <td class="b3c-num" data-label="Student ID" data-pii-blur="true">${u.sisId()}</td>
                                         <td class="b3c-table-wide__num b3c-num" data-label="Grade">${u.gradeLevel()}</td>
                                     </tr>
                                 @endfor

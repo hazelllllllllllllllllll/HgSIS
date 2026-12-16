@@ -5,6 +5,14 @@
 (function () {
   'use strict';
 
+  if (window.__hydrogenBound_dataWorkspace) {
+    if (typeof window.__hydrogenInit_dataWorkspace === 'function') {
+      window.__hydrogenInit_dataWorkspace();
+    }
+    return;
+  }
+  window.__hydrogenBound_dataWorkspace = true;
+
   var STORAGE_HIDDEN = 'hydrogen.dataWorkspace.catalogHidden';
   var STORAGE_TAB = 'hydrogen.dataWorkspace.catalogTab';
 
@@ -40,10 +48,11 @@
   }
 
   function initWorkspace(root) {
-    if (!root || root.dataset.workspaceInitialized === 'true') {
+    if (!root || root.dataset.workspaceInitialized === 'true' || root.getAttribute('data-workspace-bound') === '1') {
       return;
     }
     root.dataset.workspaceInitialized = 'true';
+    root.setAttribute('data-workspace-bound', '1');
 
     var toggleCatalogBtn = root.querySelector('[data-catalog-toggle]');
     var tabButtons = Array.prototype.slice.call(root.querySelectorAll('[data-catalog-tab]'));
@@ -243,6 +252,9 @@
   function initAll() {
     Array.prototype.forEach.call(document.querySelectorAll('[data-workspace]'), initWorkspace);
   }
+
+  window.__hydrogenInit_dataWorkspace = initAll;
+  document.addEventListener('hydrogen:load', initAll);
 
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', initAll);

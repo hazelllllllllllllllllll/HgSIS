@@ -29,8 +29,8 @@
         <a class="app-button app-button--standard" href="/fees/drawers/${drawer.id()}/deposit-slip.pdf">Download deposit slip (PDF)</a>
     `,
     pivots = @`@template.fees.pivots(desk = desk, activePivot = activePivot)`,
+    extraCss = "/css/fees.css",
     main = @`
-        <link rel="stylesheet" href="/css/fees.css">
         <div class="fee-page">
             @if (notice != null && !notice.isBlank())
                 <div class="fee-banner fee-banner--ok" role="status"><p class="fee-banner__title">${notice}</p></div>

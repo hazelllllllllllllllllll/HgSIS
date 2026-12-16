@@ -21,14 +21,14 @@
         @endif
     `,
     pivots = @`
-        @template.layout.pivot(label = "all services (" + page.totalCount() + ")", href = "/integrations?tab=all", current = "all".equals(page.activeTab()))
-        @template.layout.pivot(label = "connected (" + page.connectedCount() + ")", href = "/integrations?tab=connected", current = "connected".equals(page.activeTab()))
-        @template.layout.pivot(label = "needs attention (" + page.attentionCount() + ")", href = "/integrations?tab=attention", current = "attention".equals(page.activeTab()))
-        @template.layout.pivot(label = "available (" + page.availableCount() + ")", href = "/integrations?tab=available", current = "available".equals(page.activeTab()))
-        @template.layout.pivot(label = "webhooks & feeds", href = "/integrations?tab=webhooks", current = "webhooks".equals(page.activeTab()))
+        @template.layout.pivot(label = "All services (" + page.totalCount() + ")", href = "/integrations?tab=all", current = "all".equals(page.activeTab()))
+        @template.layout.pivot(label = "Connected (" + page.connectedCount() + ")", href = "/integrations?tab=connected", current = "connected".equals(page.activeTab()))
+        @template.layout.pivot(label = "Needs attention (" + page.attentionCount() + ")", href = "/integrations?tab=attention", current = "attention".equals(page.activeTab()))
+        @template.layout.pivot(label = "Available (" + page.availableCount() + ")", href = "/integrations?tab=available", current = "available".equals(page.activeTab()))
+        @template.layout.pivot(label = "Webhooks & feeds", href = "/integrations?tab=webhooks", current = "webhooks".equals(page.activeTab()))
     `,
+    extraCss = "/css/integrations.css",
     main = @`
-        <link rel="stylesheet" href="/css/integrations.css">
         <div class="int-page">
             @if (page.notice() != null)
                 <div class="int-banner int-banner--${page.noticeLevel()}" role="status">
@@ -92,7 +92,7 @@
                 <div class="app-field int-filter-search">
                     <label class="app-field__label" for="int-q">Search services</label>
                     <input class="app-field__input" id="int-q" name="q" type="search"
-                           value="${page.query()}" placeholder="Service, vendor, or SPI module"
+                           value="${page.query()}" placeholder="Service, vendor, or connector"
                            autocomplete="off" data-int-filter-q>
                 </div>
                 <div class="app-field int-filter-select">

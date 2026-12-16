@@ -134,6 +134,8 @@ public class TransportationAccessService {
         boolean compliance = false, confidential = false, driverRoster = false;
         boolean districtWide = false;
         Set<Long> schools = new LinkedHashSet<>();
+        boolean confidentialDistrictWide = false;
+        Set<Long> confidentialSchools = new LinkedHashSet<>();
 
         for (Row row : rows) {
             switch (row.perm()) {
@@ -146,7 +148,14 @@ public class TransportationAccessService {
                 case "transportation.dismissal_desk" -> dismissalDesk = true;
                 case "transportation.dismissal_override_cutoff" -> overrideCutoff = true;
                 case "transportation.compliance" -> compliance = true;
-                case "transportation.confidential_eligible" -> confidential = true;
+                case "transportation.confidential_eligible" -> {
+                    confidential = true;
+                    if (row.schoolId() == null) {
+                        confidentialDistrictWide = true;
+                    } else {
+                        confidentialSchools.add(row.schoolId());
+                    }
+                }
                 case "transportation.driver_roster" -> driverRoster = true;
                 default -> { /* ignore */ }
             }
@@ -157,6 +166,14 @@ public class TransportationAccessService {
                     schools.add(row.schoolId());
                 }
             }
+        }
+
+        // student_stability_liaison holds transportation.confidential_eligible with reach = 'none';
+        // preserve its confidential desk scope without widening operational reach.
+        if (confidential && !desk && !manageRoutes && !assignStudents && !sync
+                && !rosterPdf && !delayAlerts && !dismissalDesk && !compliance) {
+            districtWide = confidentialDistrictWide;
+            schools.addAll(confidentialSchools);
         }
 
         Set<Long> assignedRoutes = driverRoster ? loadAssignedRouteIds(jdbc, userId) : Set.of();
@@ -180,16 +197,52 @@ public class TransportationAccessService {
             return new StudentAccess(true, false, false, false, true);
         }
 
+        JdbcClient jdbc = JdbcClient.create(ds);
         boolean primaryInScope = studentScope.canView(ds, userId, studentId);
-        boolean teachesStudent = !primaryInScope && teachesActiveSection(JdbcClient.create(ds), userId, studentId);
+        boolean teachesStudent = !primaryInScope && teachesActiveSection(jdbc, userId, studentId);
 
         boolean canViewTier1 = (primaryInScope && (desk.canViewDesk() || desk.canAssignStudents()
                 || desk.canDismissalDesk() || desk.canViewCompliance()))
                 || teachesStudent;
         boolean canEdit = primaryInScope && desk.canAssignStudents();
-        boolean canConfidential = primaryInScope && desk.canAccessConfidential();
+        // Explicitly permit student_stability_liaison (reach = 'none') holding transportation.confidential_eligible.
+        boolean canConfidential = desk.canAccessConfidential()
+                && (primaryInScope || hasConfidentialReachForStudent(jdbc, userId, studentId));
 
         return new StudentAccess(true, canViewTier1, canEdit, canConfidential, false);
+    }
+
+    private static boolean hasConfidentialReachForStudent(JdbcClient jdbc, long userId, long studentId) {
+        Integer count = jdbc.sql("""
+                        SELECT COUNT(*)
+                        FROM dbo.user_role_assignments AS ura
+                        JOIN dbo.roles AS r ON r.id = ura.role_id
+                        JOIN dbo.users AS u
+                          ON u.id = ura.user_id
+                         AND u.status COLLATE DATABASE_DEFAULT = N'active'
+                        JOIN dbo.role_permissions AS rp
+                          ON rp.role_id = r.id
+                         AND rp.permission_key COLLATE DATABASE_DEFAULT = N'transportation.confidential_eligible'
+                        JOIN dbo.students AS st ON st.id = ?
+                        WHERE ura.user_id = ?
+                          AND ura.active = 1
+                          AND (ura.ended_at IS NULL OR ura.ended_at > SYSUTCDATETIME())
+                          AND (
+                              ura.school_id IS NULL
+                              OR ura.school_id = st.school_id
+                              OR EXISTS (
+                                  SELECT 1
+                                  FROM dbo.enrollments AS e
+                                  WHERE e.student_id = st.id
+                                    AND e.school_id = ura.school_id
+                                    AND (e.end_date IS NULL OR r.reach COLLATE DATABASE_DEFAULT IN (N'all_enrollments', N'none'))
+                              )
+                          )
+                        """)
+                .params(studentId, userId)
+                .query(Integer.class)
+                .single();
+        return count != null && count > 0;
     }
 
     private static Set<Long> loadAssignedRouteIds(JdbcClient jdbc, long userId) {

@@ -243,10 +243,25 @@
                                             ${row.actualScore() != null ? row.actualScore().toPlainString() : "—"} / ${row.pointsPossible().toPlainString()}
                                         </td>
                                         <td data-label="Status">
-                                            @if ("missing".equalsIgnoreCase(row.statusCode()))
+                                            !{var rawAssignStatus = row.statusCode() == null ? "" : row.statusCode().trim();
+                                              var assignStatusLabel = switch (rawAssignStatus.toLowerCase(java.util.Locale.ROOT)) {
+                                                  case "scored" -> "Graded";
+                                                  case "missing" -> "Missing";
+                                                  case "late" -> "Late";
+                                                  case "excused" -> "Excused";
+                                                  case "incomplete" -> "Incomplete";
+                                                  case "collected" -> "Turned in";
+                                                  case "exempt" -> "Exempt";
+                                                  default -> rawAssignStatus.isEmpty() ? "—" : Character.toUpperCase(rawAssignStatus.charAt(0)) + rawAssignStatus.substring(1).replace('_', ' ');
+                                              };}
+                                            @if ("missing".equalsIgnoreCase(rawAssignStatus))
                                                 <span class="b3c-chip b3c-chip--warn">@template.layout.icon(name = "warning")Missing</span>
+                                            @elseif ("scored".equalsIgnoreCase(rawAssignStatus) || "collected".equalsIgnoreCase(rawAssignStatus))
+                                                <span class="b3c-chip b3c-chip--ok">${assignStatusLabel}</span>
+                                            @elseif ("late".equalsIgnoreCase(rawAssignStatus) || "incomplete".equalsIgnoreCase(rawAssignStatus))
+                                                <span class="b3c-chip b3c-chip--warn">${assignStatusLabel}</span>
                                             @else
-                                                <span class="b3c-chip">${row.statusCode()}</span>
+                                                <span class="b3c-chip">${assignStatusLabel}</span>
                                             @endif
                                         </td>
                                     </tr>

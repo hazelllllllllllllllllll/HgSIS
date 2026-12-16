@@ -22,6 +22,9 @@
 @param String today
 @param String notice
 @param String error
+!{String schoolOnly = schoolFilter != null ? "?schoolId=" + schoolFilter : "";
+  String schoolAmp = schoolFilter != null ? "&schoolId=" + schoolFilter : "";
+  boolean hasStatus = statusFilter != null && !statusFilter.isEmpty();}
 @template.layout.b3c_shell(
     pageTitle = "Absence Excuses",
     districtName = districtName,
@@ -32,10 +35,10 @@
     heading = "Absence excuses",
     stepper = @`<span class="b3c-list-meta"><b class="b3c-num">${excuses.size()}</b> excuse record(s)</span>`,
     pivots = @`
-        @template.layout.pivot(label = "Today", href = "/attendance/clerk")
-        @template.layout.pivot(label = "Bulk entry", href = "/attendance/clerk/bulk")
-        @template.layout.pivot(label = "Excuses", href = "/attendance/excuses", current = true)
-        @template.layout.pivot(label = "Truancy", href = "/attendance/truancy")
+        @template.layout.pivot(label = "Today", href = "/attendance/clerk" + schoolOnly)
+        @template.layout.pivot(label = "Bulk entry", href = "/attendance/clerk/bulk" + schoolOnly)
+        @template.layout.pivot(label = "Excuses", href = "/attendance/excuses" + schoolOnly, current = true)
+        @template.layout.pivot(label = "Truancy", href = "/attendance/truancy" + schoolOnly)
     `,
     extraCss = "/css/students.css",
     main = @`
@@ -54,31 +57,23 @@
                         <span class="b3c-box__meta">Select a student to load household siblings for single-batch submission</span>
                     </div>
 
-                    <form method="get" action="/attendance/excuses" class="sx-form">
-                        <div class="sx-field">
-                            <label for="ex-load-student">Load household siblings for</label>
-                            <select id="ex-load-student" name="studentId">
-                                <option value="">Choose student</option>
-                                @for (var st : students)
-                                    <option value="${st.studentId()}" selected="${selectedStudentId != null && selectedStudentId == st.studentId()}">${st.displayName()} (${st.sisId()})</option>
-                                @endfor
-                            </select>
-                        </div>
-                        <div class="sx-actions">
-                            <button type="submit" class="sx-button sx-button-quiet">Load siblings</button>
-                        </div>
-                    </form>
-
                     <form method="post" action="/attendance/excuses" class="sx-form">
                         @template.layout.csrf()
-                        <div class="sx-field">
+                        @if (schoolFilter != null)
+                            <input type="hidden" name="schoolId" value="${schoolFilter}">
+                        @endif
+                        @if (hasStatus)
+                            <input type="hidden" name="status" value="${statusFilter}">
+                        @endif
+                        <div class="sx-field" data-student-picker data-picker-placeholder="Search by student name or Local ID" data-siblings-url="/attendance/excuses" data-selected-student-id="${selectedStudentId != null ? String.valueOf(selectedStudentId) : ""}" data-school-id="${schoolFilter != null ? String.valueOf(schoolFilter) : ""}" data-status-filter="${hasStatus ? statusFilter : ""}">
                             <label for="ex-student">Primary student <span class="sx-req">(required)</span></label>
-                            <select id="ex-student" name="studentId" required>
+                            <select id="ex-student" name="studentId" required data-pii-blur="true">
                                 <option value="">Select student</option>
                                 @for (var st : students)
-                                    <option value="${st.studentId()}" selected="${selectedStudentId != null && selectedStudentId == st.studentId()}">${st.displayName()} (${st.sisId()})</option>
+                                    <option value="${st.studentId()}" data-school-id="${st.schoolId()}" selected="${selectedStudentId != null && selectedStudentId == st.studentId()}">${st.displayName()} · ${st.sisId()}@if (st.gradeLevel() != null) · Gr ${st.gradeLevel()}@endif</option>
                                 @endfor
                             </select>
+                            <button type="submit" name="action" value="loadSiblings" formnovalidate class="sx-button sx-button-quiet">Load siblings</button>
                         </div>
                         <div class="sx-field">
                             <label for="ex-start">Start date <span class="sx-req">(required)</span></label>
@@ -125,10 +120,10 @@
             @endif
 
             <nav class="sis-queue-links b3c-filter-links" aria-label="Excuse status">
-                <a class="sis-queue-link" href="/attendance/excuses" aria-current="${statusFilter == null || statusFilter.isEmpty() ? "page" : null}">All</a>
-                <a class="sis-queue-link" href="/attendance/excuses?status=pending" aria-current="${"pending".equals(statusFilter) ? "page" : null}">Pending</a>
-                <a class="sis-queue-link" href="/attendance/excuses?status=approved" aria-current="${"approved".equals(statusFilter) ? "page" : null}">Approved</a>
-                <a class="sis-queue-link" href="/attendance/excuses?status=denied" aria-current="${"denied".equals(statusFilter) ? "page" : null}">Denied</a>
+                <a class="sis-queue-link" href="/attendance/excuses${schoolOnly}" aria-current="${statusFilter == null || statusFilter.isEmpty() ? "page" : null}">All</a>
+                <a class="sis-queue-link" href="/attendance/excuses?status=pending${schoolAmp}" aria-current="${"pending".equals(statusFilter) ? "page" : null}">Pending</a>
+                <a class="sis-queue-link" href="/attendance/excuses?status=approved${schoolAmp}" aria-current="${"approved".equals(statusFilter) ? "page" : null}">Approved</a>
+                <a class="sis-queue-link" href="/attendance/excuses?status=denied${schoolAmp}" aria-current="${"denied".equals(statusFilter) ? "page" : null}">Denied</a>
             </nav>
             <section class="b3c-box b3c-box--flush" aria-labelledby="queue-title">
                 <div class="b3c-box__head"><h2 class="b3c-box__title" id="queue-title">Excuse queue</h2><span class="b3c-box__meta"><span class="b3c-num">${excuses.size()}</span> record(s)</span></div>
@@ -156,7 +151,7 @@
                                     <td>${ex.schoolName()}</td>
                                     <td class="b3c-num">${ex.startDate().toString()}@if (!ex.startDate().equals(ex.endDate())) – ${ex.endDate().toString()}@endif</td>
                                     <td>${ex.reasonCategoryLabel()}</td>
-                                    <td>@if (ex.batchSize() > 1)<span class="b3c-chip b3c-chip--info">Sibling Batch (<span class="b3c-num">${ex.batchSize()}</span>)</span>@else Single@endif</td>
+                                    <td>@if (ex.batchSize() > 1)<span class="b3c-chip b3c-chip--info b3c-num">Sibling Batch (${ex.batchSize()})</span>@else Single@endif</td>
                                     <td>
                                         <span class="b3c-chip ${"pending".equals(ex.status()) ? "b3c-chip--warn" : "approved".equals(ex.status()) ? "b3c-chip--ok" : ""}">${ex.status()}</span>
                                         @if (ex.appliedCode() != null) (${ex.appliedCode()})@endif
@@ -166,17 +161,23 @@
                                             <form method="post" action="/attendance/excuses/${ex.id()}/approve" class="sx-inline">
                                                 @template.layout.csrf()
                                                 <input type="hidden" name="applyBatch" value="false">
+                                                @if (hasStatus)<input type="hidden" name="status" value="${statusFilter}">@endif
+                                                @if (schoolFilter != null)<input type="hidden" name="schoolId" value="${schoolFilter}">@endif
                                                 <button type="submit" class="sx-button sx-button-quiet">Approve</button>
                                             </form>
                                             @if (ex.batchSize() > 1)
                                                 <form method="post" action="/attendance/excuses/${ex.id()}/approve" class="sx-inline">
                                                     @template.layout.csrf()
                                                     <input type="hidden" name="applyBatch" value="true">
+                                                    @if (hasStatus)<input type="hidden" name="status" value="${statusFilter}">@endif
+                                                    @if (schoolFilter != null)<input type="hidden" name="schoolId" value="${schoolFilter}">@endif
                                                     <button type="submit" class="sx-button sx-button-quiet">Approve batch (${ex.batchSize()})</button>
                                                 </form>
                                             @endif
                                             <form method="post" action="/attendance/excuses/${ex.id()}/deny" class="sx-inline">
                                                 @template.layout.csrf()
+                                                @if (hasStatus)<input type="hidden" name="status" value="${statusFilter}">@endif
+                                                @if (schoolFilter != null)<input type="hidden" name="schoolId" value="${schoolFilter}">@endif
                                                 <button type="submit" class="sx-button sx-button-quiet">Deny</button>
                                             </form>
                                         @elseif (ex.reviewedByName() != null)
@@ -191,5 +192,6 @@
                 @endif
             </section>
         </div>
+        <script src="/js/student_picker.js" defer nonce="${org.hydrogen.web.security.TemplateSecurity.cspNonce()}"></script>
     `
 )

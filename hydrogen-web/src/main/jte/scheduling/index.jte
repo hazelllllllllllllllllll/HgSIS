@@ -55,8 +55,8 @@
         @template.layout.pivot(label = "Day B", href = "/scheduling?dayCode=B", current = "B".equalsIgnoreCase(selectedDayCode))
         @template.layout.pivot(label = "Schedule builder", href = "/scheduling/builder", current = false)
     `,
+    extraCss = "/css/students.css",
     main = @`
-        <link rel="stylesheet" href="/css/students.css">
         <div class="sx-page">
             @if(notice != null)
                 <p class="sx-notice" role="status">${notice}</p>

@@ -22,9 +22,8 @@
     heading = "School Health & Clinic",
     stepper = @`<span class="b3c-list-meta">Medication orders, inventory and the append-only administration record${dashboard.requireRnCosign() ? " · RN co-sign required for new orders" : ""}</span>`,
     pivots = @`@template.health.pivots(current = "medications", canViewClinicOps = true, canManageScreenings = canManageScreenings)`,
+    extraCss = "/css/students.css,/css/health.css",
     main = @`
-        <link rel="stylesheet" href="/css/students.css">
-        <link rel="stylesheet" href="/css/health.css">
         <div class="hlth-page">
             @if (notice != null && !notice.isBlank())
                 <div class="hlth-banner hlth-banner--ok" role="status"><p class="hlth-banner__title">${notice}</p></div>
@@ -184,7 +183,7 @@
                     <form class="hlth-form-grid" method="post" action="/health/medications/orders">
                         @template.layout.csrf()
                         <div class="app-field">
-                            <label class="app-field__label" for="mo-sis">Student SIS ID</label>
+                            <label class="app-field__label" for="mo-sis">Student ID</label>
                             <input class="app-field__input" id="mo-sis" type="text" name="sisId" maxlength="64" required autocomplete="off">
                         </div>
                         <div class="app-field">
@@ -440,7 +439,7 @@
                     <p class="b3c-box__empty">No medication administrations have been recorded.</p>
                 @else
                     <div class="b3c-box__scroll" tabindex="0" role="region" aria-label="Recent medication administrations">
-                        <table class="b3c-table-wide hlth-stack">
+                        <table class="b3c-table-wide hlth-stack${dashboard.canAdminister() ? " b3c-table--paired" : ""}">
                             <caption class="b3c-sr-only">Recent medication administration record</caption>
                             <thead>
                                 <tr>
@@ -455,7 +454,8 @@
                             </thead>
                             <tbody>
                                 @for (var m : dashboard.recentMar())
-                                    <tr>
+                                    !{String rowKey = "mar-amend-" + m.marId();}
+                                    <tr class="${dashboard.canAdminister() ? "b3c-inline-row" : ""}" data-inline-row="${dashboard.canAdminister() ? rowKey : null}">
                                         <td class="b3c-num" data-label="Entry">#${m.marId()}
                                             @if (m.isAmendment())
                                                 <div class="b3c-quiet">amends #${m.amendmentOfId()}</div>
@@ -480,30 +480,47 @@
                                         <td data-label="By">${m.administeredByName()}${m.witnessUserId() == null ? "" : " · witnessed"}</td>
                                         <td class="b3c-table-wide__actions" data-label="Amend">
                                             @if (dashboard.canAdminister())
-                                                <details class="hlth-row-disclosure">
-                                                    <summary class="app-button app-button--text">Amend</summary>
-                                                    <form class="hlth-row-disclosure__form" method="post" action="/health/medications/mar/${m.marId()}/amend">
-                                                        @template.layout.csrf()
-                                                        <div class="app-field">
-                                                            <label class="app-field__label" for="am-outcome-${m.marId()}">Corrected outcome</label>
-                                                            <select class="app-field__select" id="am-outcome-${m.marId()}" name="outcome" required>
-                                                                <option value="error_voided">Entered in error</option>
-                                                                <option value="given">Given</option>
-                                                                <option value="refused">Refused</option>
-                                                                <option value="absent">Absent</option>
-                                                                <option value="held">Held</option>
-                                                            </select>
-                                                        </div>
-                                                        <div class="app-field">
-                                                            <label class="app-field__label" for="am-notes-${m.marId()}">Reason for amendment</label>
-                                                            <input class="app-field__input" id="am-notes-${m.marId()}" type="text" name="notes" maxlength="500" required>
-                                                        </div>
-                                                        <button type="submit" class="app-button app-button--main">Save amendment</button>
-                                                    </form>
-                                                </details>
+                                                <span class="b3c-inline-actions">
+                                                    <button type="button" class="app-button app-button--text" data-inline-edit-toggle="${rowKey}" aria-expanded="false" aria-controls="mar-panel-${m.marId()}">@template.layout.icon(name = "edit")Amend</button>
+                                                </span>
                                             @endif
                                         </td>
                                     </tr>
+                                    @if (dashboard.canAdminister())
+                                        <tr id="mar-panel-${m.marId()}" class="b3c-inline-panel" data-inline-panel="${rowKey}" data-inline-owner="${rowKey}" hidden>
+                                            <td colspan="7">
+                                                <div class="b3c-inline-panel__wrap">
+                                                    <div class="b3c-inline-panel__head">
+                                                        <span class="b3c-inline-panel__title">Amend MAR entry #${m.marId()} · ${m.medicationName()}</span>
+                                                        <span class="b3c-inline-panel__meta">Original entry remains permanent; amendment is appended</span>
+                                                    </div>
+                                                    <form method="post" action="/health/medications/mar/${m.marId()}/amend" data-inline-form="${rowKey}">
+                                                        @template.layout.csrf()
+                                                        <div class="b3c-inline-subbar">
+                                                            <div class="app-field b3c-inline-subbar__narrow">
+                                                                <label class="app-field__label" for="am-outcome-${m.marId()}">Corrected outcome</label>
+                                                                <select class="app-field__select" id="am-outcome-${m.marId()}" name="outcome" required>
+                                                                    <option value="error_voided">Entered in error</option>
+                                                                    <option value="given">Given</option>
+                                                                    <option value="refused">Refused</option>
+                                                                    <option value="absent">Absent</option>
+                                                                    <option value="held">Held</option>
+                                                                </select>
+                                                            </div>
+                                                            <div class="app-field b3c-inline-subbar__grow">
+                                                                <label class="app-field__label" for="am-notes-${m.marId()}">Reason for amendment</label>
+                                                                <input class="app-field__input" id="am-notes-${m.marId()}" type="text" name="notes" maxlength="500" required placeholder="Document reason for MAR correction">
+                                                            </div>
+                                                            <div class="b3c-inline-actions">
+                                                                <button type="submit" class="app-button app-button--main b3c-inline-btn">@template.layout.icon(name = "save")Save amendment</button>
+                                                                <button type="button" class="app-button app-button--standard b3c-inline-btn" data-inline-edit-cancel="${rowKey}">Cancel</button>
+                                                            </div>
+                                                        </div>
+                                                    </form>
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    @endif
                                 @endfor
                             </tbody>
                         </table>

@@ -1,9 +1,12 @@
 package org.hydrogen.domain.auth;
 
 import java.sql.SQLException;
+import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import javax.sql.DataSource;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -20,6 +23,20 @@ import org.springframework.stereotype.Component;
 public class AuthIdentityRepository {
 
     private static final String USER_COLUMNS = "u.id, u.email, u.display_name";
+
+    /**
+     * Baseline privileged / Tier-3 role keys that require multi-factor authentication on Email OTP sign-in
+     * (unioned with {@code dbo.district_passkey_policies.privileged_role_keys}).
+     */
+    public static final Set<String> DEFAULT_PRIVILEGED_ROLE_KEYS = Set.of(
+            "district_admin",
+            "data_admin",
+            "school_nurse",
+            "sped_director",
+            "counselor",
+            "food_service_director",
+            "bookkeeper",
+            "student_stability_liaison");
 
     public Optional<DirectoryUser> findActiveUserById(DataSource ds, long userId) {
         return JdbcClient.create(ds)
@@ -110,6 +127,106 @@ public class AuthIdentityRepository {
             }
         }
         return false;
+    }
+
+    /**
+     * Whether district policy requires multi-factor authentication for privileged / Tier-3 roles
+     * ({@code dbo.district_passkey_policies.require_mfa_for_privileged}, defaulting to {@code true}
+     * fail-closed when the column or singleton row is absent).
+     */
+    public boolean isRequireMfaForPrivileged(DataSource ds) {
+        Objects.requireNonNull(ds, "ds");
+        JdbcClient db = JdbcClient.create(ds);
+        Integer hasCol = db.sql("""
+                        SELECT CASE WHEN COL_LENGTH(N'dbo.district_passkey_policies', N'require_mfa_for_privileged') IS NOT NULL
+                                    THEN 1 ELSE 0 END
+                        """)
+                .query(Integer.class)
+                .single();
+        if (hasCol == null || hasCol == 0) {
+            return true;
+        }
+        return db.sql("SELECT require_mfa_for_privileged FROM dbo.district_passkey_policies WHERE id = 1")
+                .query(Boolean.class)
+                .optional()
+                .orElse(Boolean.TRUE);
+    }
+
+    /**
+     * Whether {@code userId} holds any active, non-ended privileged or Tier-3 role listed in
+     * {@code dbo.district_passkey_policies.privileged_role_keys} or {@link #DEFAULT_PRIVILEGED_ROLE_KEYS}.
+     */
+    public boolean isPrivilegedUser(DataSource ds, long userId) {
+        Objects.requireNonNull(ds, "ds");
+        if (userId <= 0) {
+            return false;
+        }
+        JdbcClient db = JdbcClient.create(ds);
+        List<String> activeRoles = db.sql("""
+                        SELECT DISTINCT r.role_key
+                          FROM dbo.user_role_assignments AS a
+                          JOIN dbo.roles AS r ON r.id = a.role_id
+                         WHERE a.user_id = ?
+                           AND a.active = 1
+                           AND (a.ended_at IS NULL OR a.ended_at > SYSUTCDATETIME())
+                        """)
+                .param(userId)
+                .query(String.class)
+                .list();
+        if (activeRoles.isEmpty()) {
+            return false;
+        }
+        Set<String> privilegedKeys = new LinkedHashSet<>(DEFAULT_PRIVILEGED_ROLE_KEYS);
+        Integer hasPolicyTable = db.sql("""
+                        SELECT CASE WHEN OBJECT_ID(N'dbo.district_passkey_policies', N'U') IS NOT NULL
+                                    THEN 1 ELSE 0 END
+                        """)
+                .query(Integer.class)
+                .single();
+        if (hasPolicyTable != null && hasPolicyTable == 1) {
+            db.sql("SELECT privileged_role_keys FROM dbo.district_passkey_policies WHERE id = 1")
+                    .query(String.class)
+                    .optional()
+                    .ifPresent(csv -> {
+                        if (csv != null) {
+                            for (String token : csv.split(",")) {
+                                String cleaned = token.trim().toLowerCase(Locale.ROOT);
+                                if (!cleaned.isEmpty()) {
+                                    privilegedKeys.add(cleaned);
+                                }
+                            }
+                        }
+                    });
+        }
+        for (String role : activeRoles) {
+            if (role != null && privilegedKeys.contains(role.trim().toLowerCase(Locale.ROOT))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Whether {@code userId} has at least one active (non-revoked) WebAuthn / FIDO2 passkey. */
+    public boolean hasActivePasskey(DataSource ds, long userId) {
+        Objects.requireNonNull(ds, "ds");
+        if (userId <= 0) {
+            return false;
+        }
+        JdbcClient db = JdbcClient.create(ds);
+        Integer hasPasskeyTable = db.sql("""
+                        SELECT CASE WHEN OBJECT_ID(N'dbo.user_passkeys', N'U') IS NOT NULL
+                                    THEN 1 ELSE 0 END
+                        """)
+                .query(Integer.class)
+                .single();
+        if (hasPasskeyTable == null || hasPasskeyTable == 0) {
+            return false;
+        }
+        Integer count = db.sql("SELECT COUNT(*) FROM dbo.user_passkeys WHERE user_id = ? AND revoked_at IS NULL")
+                .param(userId)
+                .query(Integer.class)
+                .single();
+        return count != null && count > 0;
     }
 
     /**

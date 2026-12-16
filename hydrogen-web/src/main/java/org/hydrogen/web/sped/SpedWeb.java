@@ -88,7 +88,37 @@ public class SpedWeb {
             boolean canManageSettings,
             boolean canViewEl,
             boolean canViewPrograms,
-            boolean canViewStability) {
+            boolean canViewStability,
+            boolean canViewMyReceipts,
+            boolean canViewReceiptAudit) {
+
+        public PivotFlags(
+                boolean canViewCaseload,
+                boolean canViewCompliance,
+                boolean canViewReferrals,
+                boolean canViewMdr,
+                boolean canViewServices,
+                boolean canViewProgress,
+                boolean canViewMedicaid,
+                boolean canManageSettings,
+                boolean canViewEl,
+                boolean canViewPrograms,
+                boolean canViewStability) {
+            this(
+                    canViewCaseload,
+                    canViewCompliance,
+                    canViewReferrals,
+                    canViewMdr,
+                    canViewServices,
+                    canViewProgress,
+                    canViewMedicaid,
+                    canManageSettings,
+                    canViewEl,
+                    canViewPrograms,
+                    canViewStability,
+                    false,
+                    false);
+        }
 
         public PivotFlags(
                 boolean canViewCaseload,
@@ -108,6 +138,8 @@ public class SpedWeb {
                     canViewProgress,
                     canViewMedicaid,
                     canManageSettings,
+                    false,
+                    false,
                     false,
                     false,
                     false);
@@ -198,6 +230,10 @@ public class SpedWeb {
         boolean canViewPrograms = giftedEnabled && (hasProgramsPerm || hasElPerm);
         boolean canViewStability = stabilityAccess != null
                 && stabilityAccess.canViewStabilityDesk(dataSource, actorUserId);
+        boolean canViewMyReceipts = accessService.canAcknowledgeAccommodations(dataSource, actorUserId);
+        boolean canViewReceiptAudit = accessService.hasPermission(dataSource, actorUserId, SpedAccessService.PERM_VIEW_PLANS)
+                || accessService.hasPermission(dataSource, actorUserId, SpedAccessService.PERM_MANAGE_IEP)
+                || accessService.hasPermission(dataSource, actorUserId, SpedAccessService.PERM_MANAGE_504);
 
         return new PivotFlags(
                 desk,
@@ -210,7 +246,9 @@ public class SpedWeb {
                 settings,
                 canViewEl,
                 canViewPrograms,
-                canViewStability);
+                canViewStability,
+                canViewMyReceipts,
+                canViewReceiptAudit);
     }
 
     static void putPivotFlags(Map<String, Object> model, PivotFlags flags) {
@@ -226,6 +264,8 @@ public class SpedWeb {
         model.put("canViewEl", flags.canViewEl());
         model.put("canViewPrograms", flags.canViewPrograms());
         model.put("canViewStability", flags.canViewStability());
+        model.put("canViewMyReceipts", flags.canViewMyReceipts());
+        model.put("canViewReceiptAudit", flags.canViewReceiptAudit());
     }
 
     static boolean hasActiveRolePermission(DataSource ds, long userId, String permissionKey) {

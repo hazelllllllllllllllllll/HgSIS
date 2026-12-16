@@ -318,6 +318,10 @@ public class ClerkAttendanceController {
 
         Long primaryStudentId = AttendanceWeb.parseLongOrNull(form.get("studentId"));
         Long schoolFilter = AttendanceWeb.parseLongOrNull(form.get("schoolId"));
+        String statusFilter = normalizeExcuseStatus(AttendanceWeb.clean(form.get("status")));
+        if ("loadSiblings".equals(AttendanceWeb.clean(form.get("action")))) {
+            return web.redirect(excusesRedirect(schoolFilter, statusFilter, primaryStudentId));
+        }
         LocalDate startDate = AttendanceWeb.parseDateOrNull(form.get("startDate"));
         LocalDate endDate = AttendanceWeb.parseDateOrNull(form.get("endDate"));
         if (endDate == null) {
@@ -340,7 +344,7 @@ public class ClerkAttendanceController {
         if (primaryStudentId == null || startDate == null) {
             return web.refused("attendance/excuses", excusesModel(
                     request, actor, access.deskViewAccess(web.ds(), actor), schoolFilter, primaryStudentId,
-                    null, null, "Student and start date are required."));
+                    statusFilter, null, "Student and start date are required."));
         }
 
         var result = excuses.submitExcuse(
@@ -351,14 +355,14 @@ public class ClerkAttendanceController {
         if (!result.ok()) {
             return web.refused("attendance/excuses", excusesModel(
                     request, actor, access.deskViewAccess(web.ds(), actor), schoolFilter, primaryStudentId,
-                    null, null, result.error()));
+                    statusFilter, null, result.error()));
         }
 
         String msg = result.excuseIds().size() > 1
                 ? "Submitted sibling absence excuse batch for " + result.excuseIds().size() + " students."
                 : "Submitted absence excuse for review.";
         AttendanceWeb.flashNotice(request, AttendanceWeb.NoticePage.EXCUSES, msg);
-        return web.redirect("/attendance/excuses");
+        return web.redirect(excusesRedirect(schoolFilter, statusFilter, null));
     }
 
     @PostMapping("/excuses/{id}/approve")
@@ -376,20 +380,28 @@ public class ClerkAttendanceController {
         String code = AttendanceWeb.clean(form.get("attendanceCode"));
         String reviewNote = AttendanceWeb.clean(form.get("reviewNote"));
         boolean applyBatch = AttendanceWeb.ticked(form.get("applyBatch"));
+        Long schoolFilter = AttendanceWeb.parseLongOrNull(form.get("schoolId"));
+        String statusFilter = normalizeExcuseStatus(AttendanceWeb.clean(form.get("status")));
+        LocalDate date = AttendanceWeb.parseDateOrNull(form.get("date"));
 
         var result = applyBatch
                 ? excuses.approveExcuseBatch(web.ds(), actor, excuseId, code, reviewNote)
                 : excuses.approveExcuse(web.ds(), actor, excuseId, code, reviewNote);
         if (!result.ok()) {
             return web.refused("attendance/excuses", excusesModel(
-                    request, actor, access.deskViewAccess(web.ds(), actor), null, null, null, null, result.error()));
+                    request, actor, access.deskViewAccess(web.ds(), actor), schoolFilter, null, statusFilter, null, result.error()));
         }
 
         boolean toDesk = "clerk".equals(AttendanceWeb.clean(form.get("returnTo")));
         AttendanceWeb.flashNotice(request, toDesk ? AttendanceWeb.NoticePage.DESK : AttendanceWeb.NoticePage.EXCUSES,
                 "Approved " + result.reviewedCount() + " excuse(s) and recorded " + result.updatedPeriodRecordsCount()
                         + " period mark(s) up to today; later days are applied each morning.");
-        return web.redirect(toDesk ? "/attendance/clerk" : "/attendance/excuses");
+        if (toDesk) {
+            return web.redirect(date != null || schoolFilter != null
+                    ? deskRedirect(date != null ? date : access.today(), schoolFilter)
+                    : "/attendance/clerk");
+        }
+        return web.redirect(excusesRedirect(schoolFilter, statusFilter, null));
     }
 
     @PostMapping("/excuses/{id}/deny")
@@ -405,15 +417,23 @@ public class ClerkAttendanceController {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN);
         }
         String reviewNote = AttendanceWeb.clean(form.get("reviewNote"));
+        Long schoolFilter = AttendanceWeb.parseLongOrNull(form.get("schoolId"));
+        String statusFilter = normalizeExcuseStatus(AttendanceWeb.clean(form.get("status")));
+        LocalDate date = AttendanceWeb.parseDateOrNull(form.get("date"));
         var result = excuses.denyExcuse(web.ds(), actor, excuseId, reviewNote);
         if (!result.ok()) {
             return web.refused("attendance/excuses", excusesModel(
-                    request, actor, access.deskViewAccess(web.ds(), actor), null, null, null, null, result.error()));
+                    request, actor, access.deskViewAccess(web.ds(), actor), schoolFilter, null, statusFilter, null, result.error()));
         }
         boolean toDesk = "clerk".equals(AttendanceWeb.clean(form.get("returnTo")));
         AttendanceWeb.flashNotice(request, toDesk ? AttendanceWeb.NoticePage.DESK : AttendanceWeb.NoticePage.EXCUSES,
                 "Denied absence excuse.");
-        return web.redirect(toDesk ? "/attendance/clerk" : "/attendance/excuses");
+        if (toDesk) {
+            return web.redirect(date != null || schoolFilter != null
+                    ? deskRedirect(date != null ? date : access.today(), schoolFilter)
+                    : "/attendance/clerk");
+        }
+        return web.redirect(excusesRedirect(schoolFilter, statusFilter, null));
     }
 
     // ---- models -------------------------------------------------------------------------------------
@@ -435,7 +455,7 @@ public class ClerkAttendanceController {
         model.put("districtName", web.tenant().displayName());
         model.put("schoolScopeName", scopeLabel);
         model.put("privacyBlurred", PrivacyBlurFilter.isBlurred(request));
-        model.put("currentPath", "/attendance/clerk?date=" + date);
+        model.put("currentPath", deskRedirect(date, schoolFilter));
         model.put("date", date);
         model.put("schoolFilter", schoolFilter);
         model.put("schools", schools);
@@ -464,10 +484,11 @@ public class ClerkAttendanceController {
         model.put("districtName", web.tenant().displayName());
         model.put("schoolScopeName", schools.size() == 1 ? schools.get(0).name() : "Attendance Desk");
         model.put("privacyBlurred", PrivacyBlurFilter.isBlurred(request));
-        model.put("currentPath", "/attendance/excuses");
+        String cleanStatus = normalizeExcuseStatus(AttendanceWeb.clean(statusFilter));
+        model.put("currentPath", excusesRedirect(schoolFilter, cleanStatus, selectedStudentId));
         model.put("schools", schools);
         model.put("schoolFilter", schoolFilter);
-        model.put("statusFilter", AttendanceWeb.clean(statusFilter));
+        model.put("statusFilter", cleanStatus);
         model.put("canWrite", access.canRecordClerkMarksAnySchool(web.ds(), actor));
         model.put("allCodes", codes.listActive(web.ds()));
         model.put("excuses", queries.listExcuses(web.ds(), deskAccess, schoolFilter, statusFilter));
@@ -505,6 +526,34 @@ public class ClerkAttendanceController {
         StringBuilder sb = new StringBuilder("/attendance/clerk?date=").append(date);
         if (schoolId != null) {
             sb.append("&schoolId=").append(schoolId);
+        }
+        return sb.toString();
+    }
+
+    private static String normalizeExcuseStatus(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        return switch (raw.trim().toLowerCase(java.util.Locale.ROOT)) {
+            case "pending", "approved", "denied" -> raw.trim().toLowerCase(java.util.Locale.ROOT);
+            default -> null;
+        };
+    }
+
+    private static String excusesRedirect(Long schoolId, String status, Long studentId) {
+        StringBuilder sb = new StringBuilder("/attendance/excuses");
+        char sep = '?';
+        String cleanStatus = normalizeExcuseStatus(status);
+        if (cleanStatus != null) {
+            sb.append(sep).append("status=").append(cleanStatus);
+            sep = '&';
+        }
+        if (schoolId != null) {
+            sb.append(sep).append("schoolId=").append(schoolId);
+            sep = '&';
+        }
+        if (studentId != null) {
+            sb.append(sep).append("studentId=").append(studentId);
         }
         return sb.toString();
     }

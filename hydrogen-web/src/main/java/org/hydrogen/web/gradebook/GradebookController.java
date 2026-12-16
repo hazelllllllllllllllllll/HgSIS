@@ -16,6 +16,8 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.hydrogen.core.role.ConditionalOnHydrogenRole;
 import org.hydrogen.core.role.HydrogenRole;
+import org.hydrogen.domain.classes.ClassWorkspaceModels;
+import org.hydrogen.domain.classes.ClassWorkspaceService;
 import org.hydrogen.domain.grading.gradebook.GradebookAccessService;
 import org.hydrogen.domain.grading.gradebook.GradebookCalculator;
 import org.hydrogen.domain.grading.gradebook.GradebookModels.AccessibleSection;
@@ -35,6 +37,8 @@ import org.hydrogen.domain.grading.gradebook.GradebookService;
 import org.hydrogen.domain.grading.gradebook.TermMarkSyncService;
 import org.hydrogen.web.audit.AuditsStudentAccess;
 import org.hydrogen.web.ui.PrivacyBlurFilter;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -85,16 +89,28 @@ public class GradebookController {
     private final GradebookAccessService access;
     private final GradebookService gradebook;
     private final TermMarkSyncService termMarkSync;
+    private final ClassWorkspaceService classWorkspace;
 
     public GradebookController(
             GradebookWeb web,
             GradebookAccessService access,
             GradebookService gradebook,
             TermMarkSyncService termMarkSync) {
+        this(web, access, gradebook, termMarkSync, null);
+    }
+
+    @Autowired
+    public GradebookController(
+            GradebookWeb web,
+            GradebookAccessService access,
+            GradebookService gradebook,
+            TermMarkSyncService termMarkSync,
+            ObjectProvider<ClassWorkspaceService> classWorkspaceProvider) {
         this.web = web;
         this.access = access;
         this.gradebook = gradebook;
         this.termMarkSync = termMarkSync;
+        this.classWorkspace = classWorkspaceProvider != null ? classWorkspaceProvider.getIfAvailable() : null;
     }
 
     @GetMapping("")
@@ -109,6 +125,23 @@ public class GradebookController {
         model.put("currentPath", "/gradebook");
         model.put("sections", sections);
         return web.page("gradebook/index", model);
+    }
+
+    @GetMapping("/sections/switch")
+    @AuditsStudentAccess(action = "switched_gradebook_section")
+    public ModelAndView switchSection(
+            @RequestParam(name = "sectionId", required = false) String sectionIdParam,
+            @RequestParam(name = "tab", required = false) String tabParam,
+            HttpServletRequest request,
+            HttpServletResponse response) {
+        web.noStore(response);
+        GradebookWeb.actor(request);
+        Long targetSectionId = GradebookWeb.parsePositiveLongOrNull(sectionIdParam);
+        if (targetSectionId == null) {
+            return web.redirect("/gradebook");
+        }
+        String tab = GradebookWeb.normalizeTab(tabParam);
+        return web.redirect(GradebookWeb.sectionUrl(targetSectionId, null, tab));
     }
 
     @GetMapping("/sections/{sectionId}")
@@ -130,7 +163,7 @@ public class GradebookController {
         SectionGradebookView view = gradebook.loadSectionGradebook(web.ds(), actor, sectionId, requestedPeriodId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
         String tab = GradebookWeb.normalizeTab(tabParam);
-        return web.page("gradebook/section", pageModel(request, view, tab, GradebookWeb.takeNotice(request), null));
+        return web.page("gradebook/section", pageModel(request, actor, view, tab, GradebookWeb.takeNotice(request), null));
     }
 
     @PostMapping("/sections/{sectionId}/categories")
@@ -462,11 +495,12 @@ public class GradebookController {
             HttpStatus status) {
         SectionGradebookView view = gradebook.loadSectionGradebook(web.ds(), actor, sectionId, periodId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
-        return web.page("gradebook/section", pageModel(request, view, tab, null, error), status);
+        return web.page("gradebook/section", pageModel(request, actor, view, tab, null, error), status);
     }
 
     private Map<String, Object> pageModel(
             HttpServletRequest request,
+            long actor,
             SectionGradebookView view,
             String tab,
             String notice,
@@ -478,10 +512,19 @@ public class GradebookController {
         model.put("privacyBlurred", blurred);
         model.put("currentPath", GradebookWeb.sectionUrl(view.section().sectionId(), periodId, tab));
         model.put("view", view);
+        model.put("accessibleSections", gradebook.listAccessibleSections(web.ds(), actor));
+        model.put("classHeader", loadClassHeader(actor, view.section().sectionId()));
         model.put("tab", tab);
         model.put("notice", notice);
         model.put("error", error);
         return model;
+    }
+
+    private ClassWorkspaceModels.ClassHeaderContext loadClassHeader(long actor, long sectionId) {
+        if (classWorkspace == null) {
+            return null;
+        }
+        return classWorkspace.loadHeaderContext(web.ds(), actor, sectionId).orElse(null);
     }
 
     private static BigDecimal parseRequiredOrZeroWeight(String raw) {

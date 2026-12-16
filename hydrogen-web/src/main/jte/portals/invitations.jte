@@ -22,8 +22,8 @@
             canManageInvitations = page.canManageInvitations()
         )
     `,
+    extraCss = "/css/staff_admin.css",
     main = @`
-        <link rel="stylesheet" href="/css/staff_admin.css">
         <div class="stf-page">
             @if (page.error() != null)
                 <div class="stf-banner stf-banner--danger" role="alert">
@@ -63,7 +63,7 @@
                 <div class="app-field">
                     <label class="app-field__label" for="inv-q">Search guardian or student</label>
                     <input class="app-field__input" id="inv-q" name="q" type="search"
-                           value="${page.query()}" placeholder="Name, email, or SIS ID" autocomplete="off">
+                           value="${page.query()}" placeholder="Name, email, or Student ID" autocomplete="off">
                 </div>
                 <div class="app-field">
                     <label class="app-field__label" for="inv-school">School</label>
@@ -126,7 +126,7 @@
                                placeholder="Leave blank for all grades" maxlength="10" autocomplete="off">
                     </div>
                     <div class="app-field">
-                        <label class="app-field__label" for="inv-b-sis">Single student SIS ID (optional)</label>
+                        <label class="app-field__label" for="inv-b-sis">Single Student ID (optional)</label>
                         <input class="app-field__input app-code" id="inv-b-sis" name="studentSisId" type="text"
                                placeholder="Optional single-student filter" maxlength="32" autocomplete="off">
                     </div>

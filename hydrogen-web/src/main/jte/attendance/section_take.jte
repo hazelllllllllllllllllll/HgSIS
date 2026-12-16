@@ -1,5 +1,6 @@
 @import java.util.List
 @import org.hydrogen.domain.attendance.AttendanceQueryService.SectionAttendanceSheet
+@import org.hydrogen.domain.grading.gradebook.GradebookModels.AccessibleSection
 @import org.hydrogen.web.attendance.TeacherAttendanceController.CodeOption
 @import org.hydrogen.web.security.TemplateSecurity
 @param String districtName
@@ -7,6 +8,8 @@
 @param String currentPath
 @param SectionAttendanceSheet sheet
 @param List<CodeOption> codeOptions
+@param List<AccessibleSection> accessibleSections = java.util.List.of()
+@param org.hydrogen.domain.classes.ClassWorkspaceModels.ClassHeaderContext classHeader = null
 @param boolean idsToggleOn
 @param boolean showIds
 @param String notice
@@ -28,18 +31,34 @@
     activeModule = "Attendance",
     linkModuleCrumb = false,
     stepper = @`
-        <span class="b3c-list-meta">
-            <b>${sec.courseCode()}</b> §${sec.sectionNumber()}
-            @if (sec.periodCode() != null) · Period <b class="b3c-num">${sec.periodCode()}</b>@endif
-            · <span class="b3c-num">${sheet.attendanceDate().toString()}</span>
-        </span>
+        @if (classHeader == null)
+            <span class="b3c-list-meta">
+                <b>${sec.courseCode()}</b> §${sec.sectionNumber()}
+                @if (sec.periodCode() != null) · Period <b class="b3c-num">${sec.periodCode()}</b>@endif
+                · <span class="b3c-num">${sheet.attendanceDate().toString()}</span>
+            </span>
+        @endif
     `,
-    heading = sec.courseTitle(),
+    heading = classHeader != null ? null : sec.courseTitle(),
+    recordHeader = @`
+        @if (classHeader != null)
+            @template.classes.class_header(header = classHeader, activeTab = "attendance", dateParam = sheet.attendanceDate().toString())
+        @endif
+    `,
+    headerActions = @`
+        @if (classHeader == null)
+            <a class="app-button app-button--standard" href="/gradebook/sections/${sec.sectionId()}">@template.layout.icon(name = "grading")Gradebook</a>
+        @endif
+    `,
     pivots = @`
-        @template.layout.pivot(label = "Class attendance", href = "/attendance/sections/" + sec.sectionId() + "?date=" + sheet.attendanceDate().toString(), current = true)
-        @template.layout.pivot(label = "Seating chart", href = "/attendance/sections/" + sec.sectionId() + "/seating?date=" + sheet.attendanceDate().toString(), current = false)
+        @if (classHeader != null)
+            @template.classes.class_pivots(header = classHeader, activeTab = "attendance", dateParam = sheet.attendanceDate().toString())
+        @else
+            @template.layout.pivot(label = "Class attendance", href = "/attendance/sections/" + sec.sectionId() + "?date=" + sheet.attendanceDate().toString(), current = true)
+            @template.layout.pivot(label = "Seating chart", href = "/attendance/sections/" + sec.sectionId() + "/seating?date=" + sheet.attendanceDate().toString(), current = false)
+        @endif
     `,
-    extraCss = "/css/students.css",
+    extraCss = "/css/students.css,/css/class_workspace.css",
     main = @`
         <div class="sx-page" data-attendance-sheet data-default-code="${defaultCode}">
             <p class="b3c-ids b3c-ids--sheet">
@@ -49,18 +68,31 @@
                 @if (sec.periodCode() != null)<span>Period <span class="b3c-num">${sec.periodCode()}</span> (<span class="b3c-num">${sec.instructionalMinutes()}</span> min)</span>@endif
             </p>
 
-            <form method="get" action="/attendance/sections/${sec.sectionId()}" class="b3c-filter">
-                <div class="sx-field">
+            <div class="b3c-filter">
+                <form method="get" action="/attendance/sections/${sec.sectionId()}" class="sx-actions">
                     <label for="att-date">Date</label>
-                    <input id="att-date" type="date" name="date" value="${sheet.attendanceDate().toString()}">
-                </div>
-                <button type="submit" class="sx-button sx-button-quiet">Load date</button>
+                    <input id="att-date" type="date" name="date" class="app-field__input" value="${sheet.attendanceDate().toString()}">
+                    <button type="submit" class="sx-button sx-button-quiet">Load date</button>
+                </form>
+                @if (classHeader == null && accessibleSections != null && accessibleSections.size() > 1)
+                    <form method="get" action="/attendance/sections/switch" class="sx-actions" data-section-switcher>
+                        <input type="hidden" name="date" value="${sheet.attendanceDate().toString()}">
+                        <label for="att-section-switch">Class</label>
+                        <select id="att-section-switch" name="sectionId" class="app-field__select">
+                            @for (var entry : accessibleSections)
+                                !{var opt = entry.section();}
+                                <option value="${opt.sectionId()}" selected="${opt.sectionId() == sec.sectionId()}">@if (opt.periodCode() != null)${opt.periodCode()} · @endif${opt.courseCode()} §${opt.sectionNumber()} · ${opt.courseTitle()}</option>
+                            @endfor
+                        </select>
+                        <button type="submit" class="sx-button sx-button-quiet">Switch</button>
+                    </form>
+                @endif
                 @if (sec.submitted())
                     <span class="b3c-chip b3c-chip--ok">Submitted@if (sec.submittedByName() != null) by ${sec.submittedByName()}@endif</span>
                 @else
                     <span class="b3c-chip b3c-chip--warn">Not yet submitted</span>
                 @endif
-            </form>
+            </div>
 
             @if (notice != null)
                 <p class="sx-notice" role="status">${notice}</p>
@@ -108,10 +140,13 @@
                         <p class="b3c-note">No students are actively scheduled in this section on ${sheet.attendanceDate().toString()}.</p>
                     @else
                         <div class="b3c-box__scroll">
-                        <table class="b3c-table" aria-describedby="att-keys">
+                        <table class="b3c-table-wide" data-no-row-select aria-describedby="att-keys">
                             <caption class="b3c-sr-only">Roster for ${sec.courseCode()} §${sec.sectionNumber()} on ${sheet.attendanceDate().toString()}</caption>
                             <thead>
-                                <tr><th scope="col">Student and mark</th></tr>
+                                <tr>
+                                    <th scope="col">Student</th>
+                                    <th scope="col" class="b3c-table-wide__actions">Mark</th>
+                                </tr>
                             </thead>
                             <tbody>
                                 @for (var row : sheet.roster())
@@ -121,33 +156,37 @@
                                         data-desk-set="${row.deskSet() ? "true" : "false"}"
                                         tabindex="${row.clerkLocked() ? "-1" : "0"}"
                                         aria-label="${row.displayName()}">
-                                        <td>
+                                        <th scope="row">
                                             <span data-pii-blur>${row.displayName()}</span>
                                             @if (showIds || row.gradeLevel() != null || row.seatNumber() != null)
                                                 <span class="b3c-sec-meta">@if (showIds) ID <span class="b3c-num" data-pii-blur>${row.sisId()}</span>@endif@if (row.gradeLevel() != null) · Grade <span class="b3c-num">${row.gradeLevel()}</span>@endif@if (row.seatNumber() != null) · Seat <span class="b3c-num">${row.seatNumber()}</span>@endif</span>
                                             @endif
-                                            <br>
+                                        </th>
+                                        <td class="b3c-table-wide__actions">
                                             @if (row.clerkLocked())
                                                 <span class="b3c-flag b3c-flag-warn" data-locked-badge><span class="b3c-dot" aria-hidden="true"></span>Locked by Attendance Desk</span>
                                                 <span class="b3c-sr-only">The Attendance Desk's mark stands and cannot be changed here.</span>
                                             @else
-                                                @if (row.deskSet())
-                                                    <span class="b3c-flag" data-desk-set-badge><span class="b3c-dot" aria-hidden="true"></span>Set by Attendance Desk</span>
-                                                    <span class="b3c-sr-only">Leave it, or choose a mark below to change it.</span>
-                                                @endif
-                                                <span class="sx-actions" role="radiogroup" aria-label="Mark for ${row.displayName()}">
-                                                @for (var o : codeOptions)
-                                                    !{var isChecked = !row.deskSet() && o.code().equalsIgnoreCase(row.currentCode());}
-                                                    <label class="sx-button@if (!isChecked) sx-button-quiet@endif" data-code-option="${o.code()}" data-code-label="${o.label()}" data-shortcut="${o.shortcut()}">
-                                                        <input type="radio"
-                                                               data-attendance-radio
-                                                               name="marks[${row.studentId()}]"
-                                                               value="${o.code()}"
-                                                               checked="${isChecked}">
-                                                        ${o.code()}<span class="b3c-sr-only"> ${o.label()}</span>
-                                                    </label>
-                                                @endfor
-                                                </span>
+                                                <div class="b3c-inline-actions">
+                                                    @if (row.deskSet())
+                                                        <span class="b3c-flag" data-desk-set-badge><span class="b3c-dot" aria-hidden="true"></span>Set by Attendance Desk</span>
+                                                        <span class="b3c-sr-only">Leave it, or choose a mark beside it to change it.</span>
+                                                    @endif
+                                                    <span class="b3c-inline-actions" role="radiogroup" aria-label="Mark for ${row.displayName()}">
+                                                    @for (var o : codeOptions)
+                                                        !{var isChecked = !row.deskSet() && o.code().equalsIgnoreCase(row.currentCode());}
+                                                        <label class="sx-button@if (!isChecked) sx-button-quiet@endif" data-code-option="${o.code()}" data-code-label="${o.label()}" data-shortcut="${o.shortcut()}">
+                                                            <input type="radio"
+                                                                   class="visually-hidden b3c-sr-only"
+                                                                   data-attendance-radio
+                                                                   name="marks[${row.studentId()}]"
+                                                                   value="${o.code()}"
+                                                                   checked="${isChecked}">
+                                                            ${o.code()}<span class="b3c-sr-only"> ${o.label()}</span>
+                                                        </label>
+                                                    @endfor
+                                                    </span>
+                                                </div>
                                             @endif
                                         </td>
                                     </tr>

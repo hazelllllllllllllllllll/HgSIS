@@ -1,5 +1,16 @@
 package org.hydrogen;
 
+import java.awt.BasicStroke;
+import java.awt.Color;
+import java.awt.Font;
+import java.awt.FontMetrics;
+import java.awt.GradientPaint;
+import java.awt.Graphics2D;
+import java.awt.RenderingHints;
+import java.awt.geom.Ellipse2D;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
@@ -24,6 +35,7 @@ import java.util.Objects;
 import javax.crypto.Cipher;
 import javax.crypto.spec.GCMParameterSpec;
 import javax.crypto.spec.SecretKeySpec;
+import javax.imageio.ImageIO;
 import javax.sql.DataSource;
 import org.hydrogen.domain.reportcards.ReportCardAccessService;
 import org.hydrogen.domain.reportcards.ReportCardModels.PublishRequest;
@@ -83,6 +95,12 @@ final class RichModuleDemoSeeder {
         seedSpecialProgramsSuitePhase2And3(db, today, now);
         seedPilotWave1Foundation(db, today, now);
         seedWave2ProductivityDemo(db, today, now);
+        seedConsortiumConsole(db, now);
+        seedDemoStudentPhotos(db, now);
+        seedCepiAndCountDayDemo(db, today, now);
+        seedRegistrarWaveBDemo(ds, db);
+        seedWaveCAcademicsAndAssessmentsDemo(ds, db);
+        seedWaveDBackupDrDemo(ds, db);
 
         log.info("Rich demo data pack ready for District A");
     }
@@ -3973,6 +3991,533 @@ final class RichModuleDemoSeeder {
                 .params(userId, studentId).update();
     }
 
+    // ---- 15. Regional Consortium Multi-District Console (V050) --------------------------------------
+
+    private static void seedConsortiumConsole(JdbcClient db, Instant now) {
+        Integer tableCheck = db.sql("SELECT CASE WHEN OBJECT_ID(N'dbo.consortium_settings', N'U') IS NOT NULL THEN 1 ELSE 0 END")
+                .query(Integer.class).single();
+        if (tableCheck == null || tableCheck == 0) {
+            return;
+        }
+        Long adminId = db.sql("SELECT TOP 1 id FROM dbo.users WHERE email = N'admin@a.test'")
+                .query(Long.class).optional().orElse(null);
+        if (adminId == null) {
+            adminId = db.sql("SELECT TOP 1 id FROM dbo.users ORDER BY id ASC")
+                    .query(Long.class).optional().orElse(null);
+        }
+        if (adminId == null) {
+            return;
+        }
+        LocalDateTime nowUtc = LocalDateTime.ofInstant(now, ZoneOffset.UTC);
+
+        // 1. Singleton consortium settings (idempotent: only populates when still on default unconfigured row)
+        db.sql("""
+                        IF NOT EXISTS (SELECT 1 FROM dbo.consortium_settings WHERE id = 1)
+                            INSERT INTO dbo.consortium_settings (id) VALUES (1);
+                        UPDATE dbo.consortium_settings
+                           SET consortium_name = N'Wayne County Regional Education Consortium',
+                               isd_code = N'82000',
+                               county_hub_url = N'https://hub.consortium.local',
+                               base_domain = N'sis.consortium.local',
+                               sql_server_host = N'127.0.0.1:1433',
+                               db_name_prefix = N'hydrogen_lea_',
+                               default_sso_provider = N'oidc_entra',
+                               default_sso_issuer_url = N'https://login.microsoftonline.com/wayne-isd-demo/v2.0',
+                               default_midatahub_enabled = 1,
+                               updated_by_user_id = COALESCE(updated_by_user_id, ?),
+                               updated_at = ?
+                         WHERE id = 1 AND isd_code IS NULL
+                        """)
+                .params(adminId, nowUtc)
+                .update();
+
+        // 2. Three starter regional blueprints
+        seedConsortiumBlueprint(
+                db,
+                "k12-lea",
+                "K-12 Comprehensive District",
+                "Standard Michigan public K-12 LEA template with County Hub, MiDataHub, and quarterly grading labels.",
+                "lea",
+                "{\"buildingSingular\":\"School\",\"buildingPlural\":\"Schools\",\"markingPeriodSingular\":\"Quarter\",\"markingPeriodPlural\":\"Quarters\",\"localIdLabel\":\"Local ID\",\"stateIdLabel\":\"UIC\",\"guardianLabel\":\"Parent / Guardian\",\"homeroomLabel\":\"Homeroom\"}",
+                "{\"special_ed\":true,\"outreach\":true,\"data_workspace\":true,\"county_hub\":true}",
+                "[{\"profileName\":\"Wayne Regional Standard Student CSV\",\"importKind\":\"csv_students\",\"columnMap\":{\"sis_id\":\"StudentNumber\",\"first_name\":\"FirstName\",\"last_name\":\"LastName\",\"grade_level\":\"Grade\"}}]",
+                "oidc_entra",
+                true,
+                adminId);
+        seedConsortiumBlueprint(
+                db,
+                "public-school-academy",
+                "Public School Academy (PSA)",
+                "Charter academy configuration with trimester terminology, academy building labels, and streamlined modules.",
+                "psa",
+                "{\"buildingSingular\":\"Academy\",\"buildingPlural\":\"Academies\",\"markingPeriodSingular\":\"Trimester\",\"markingPeriodPlural\":\"Trimesters\",\"localIdLabel\":\"Academy ID\",\"stateIdLabel\":\"UIC\",\"guardianLabel\":\"Family Contact\",\"homeroomLabel\":\"Advisory\"}",
+                "{\"special_ed\":true,\"outreach\":true,\"data_workspace\":true,\"county_hub\":false}",
+                "[{\"profileName\":\"PSA Roster CSV Default\",\"importKind\":\"csv_students\",\"columnMap\":{\"sis_id\":\"AcademyStudentId\",\"first_name\":\"First\",\"last_name\":\"Last\",\"grade_level\":\"GradeLevel\"}}]",
+                "oidc_google",
+                true,
+                adminId);
+        seedConsortiumBlueprint(
+                db,
+                "center-based-isd",
+                "Center-Based Special Programs",
+                "Shared regional CTE and center-based special education template with County Hub roster federation enabled.",
+                "isd_center",
+                "{\"buildingSingular\":\"Center\",\"buildingPlural\":\"Centers\",\"markingPeriodSingular\":\"Session\",\"markingPeriodPlural\":\"Sessions\",\"localIdLabel\":\"Center ID\",\"stateIdLabel\":\"UIC\",\"guardianLabel\":\"Guardian\",\"homeroomLabel\":\"Program Cohort\"}",
+                "{\"special_ed\":true,\"outreach\":true,\"data_workspace\":true,\"county_hub\":true}",
+                "[]",
+                "oidc_entra",
+                true,
+                adminId);
+
+        // 3. Four realistic Michigan consortium districts
+        String currentDb = db.sql("SELECT DB_NAME()").query(String.class).optional().orElse("hydrogen_lea_district_a");
+        String districtADb = (currentDb == null || currentDb.isBlank()) ? "hydrogen_lea_district_a" : currentDb;
+
+        seedConsortiumDistrict(
+                db,
+                "district-a",
+                "District A Public Schools",
+                "82010",
+                "lea",
+                "district-a.sis.consortium.local",
+                districtADb,
+                "jdbc:sqlserver://127.0.0.1:1433;databaseName=" + districtADb + ";encrypt=true;trustServerCertificate=true",
+                "live",
+                "k12-lea",
+                "admin@a.test",
+                "District A Admin",
+                true,
+                true,
+                true,
+                "V050",
+                150,
+                38,
+                100,
+                "healthy",
+                "Connected; schema V050 verified; County Hub, SSO, and MiDataHub online.",
+                LocalDateTime.ofInstant(now.minus(18, ChronoUnit.DAYS), ZoneOffset.UTC),
+                LocalDateTime.ofInstant(now.minus(12, ChronoUnit.MINUTES), ZoneOffset.UTC),
+                adminId);
+
+        seedConsortiumDistrict(
+                db,
+                "lakeside-schools",
+                "Lakeside Community Schools",
+                "82055",
+                "lea",
+                "lakeside-schools.sis.consortium.local",
+                "hydrogen_lea_lakeside_schools",
+                "jdbc:sqlserver://127.0.0.1:1433;databaseName=hydrogen_lea_lakeside_schools;encrypt=true;trustServerCertificate=true",
+                "onboarding",
+                "k12-lea",
+                "techlead@lakeside.mi.test",
+                "Claire Dawson",
+                false,
+                true,
+                true,
+                "V050",
+                420,
+                54,
+                71,
+                "healthy",
+                "Connected; schema V050 verified; 5 of 7 onboarding stages complete.",
+                LocalDateTime.ofInstant(now.minus(9, ChronoUnit.DAYS), ZoneOffset.UTC),
+                LocalDateTime.ofInstant(now.minus(25, ChronoUnit.MINUTES), ZoneOffset.UTC),
+                adminId);
+
+        seedConsortiumDistrict(
+                db,
+                "riverview-academy",
+                "Riverview Charter Academy",
+                "82914",
+                "psa",
+                "riverview-academy.sis.consortium.local",
+                "hydrogen_lea_riverview_academy",
+                "jdbc:sqlserver://127.0.0.1:1433;databaseName=hydrogen_lea_riverview_academy;encrypt=true;trustServerCertificate=true",
+                "onboarding",
+                "public-school-academy",
+                "director@riverviewpsa.mi.test",
+                "Marcus Ellis",
+                false,
+                true,
+                false,
+                "V049",
+                210,
+                24,
+                43,
+                "degraded",
+                "Schema V049 is 1 migration behind fleet target V050; schedule rolling upgrade.",
+                LocalDateTime.ofInstant(now.minus(5, ChronoUnit.DAYS), ZoneOffset.UTC),
+                LocalDateTime.ofInstant(now.minus(40, ChronoUnit.MINUTES), ZoneOffset.UTC),
+                adminId);
+
+        seedConsortiumDistrict(
+                db,
+                "westland-career-tech",
+                "Westland Regional Career & Tech Center",
+                "82000",
+                "cte_consortium",
+                "westland-career-tech.sis.consortium.local",
+                "hydrogen_lea_westland_career_tech",
+                "jdbc:sqlserver://127.0.0.1:1433;databaseName=hydrogen_lea_westland_career_tech;encrypt=true;trustServerCertificate=true",
+                "live",
+                "center-based-isd",
+                "cte.director@westland-isd.mi.test",
+                "Nadia Kowalczyk",
+                true,
+                true,
+                true,
+                "V050",
+                680,
+                42,
+                100,
+                "healthy",
+                "Connected; schema V050 verified; shared regional CTE and center rosters synced.",
+                LocalDateTime.ofInstant(now.minus(30, ChronoUnit.DAYS), ZoneOffset.UTC),
+                LocalDateTime.ofInstant(now.minus(8, ChronoUnit.MINUTES), ZoneOffset.UTC),
+                adminId);
+
+        // 4. Two shared regional program links
+        seedConsortiumProgramLink(
+                db,
+                "district-a",
+                "westland-career-tech",
+                "cte",
+                "Regional Advanced Manufacturing & Health Sciences CTE",
+                "82901",
+                "Shared AM/PM career-tech sessions with automated attendance sync to sending high schools.",
+                adminId);
+        seedConsortiumProgramLink(
+                db,
+                "lakeside-schools",
+                "westland-career-tech",
+                "center_based_sped",
+                "Wayne Regional Center-Based Moderate Cognitive Impairment Program",
+                "82904",
+                "Center-based special education placement coordinated through regional ISD IEP team.",
+                adminId);
+
+        // 5. Two recent provisioning run records (idempotent: only when table is empty)
+        long runCount = db.sql("SELECT COUNT(*) FROM dbo.consortium_provisioning_runs")
+                .query(Long.class).single();
+        if (runCount == 0L) {
+            db.sql("""
+                            INSERT INTO dbo.consortium_provisioning_runs (
+                                consortium_district_id, run_kind, status, started_at, finished_at,
+                                schema_version_after, summary_text, detail_log, executed_by_user_id
+                            )
+                            SELECT d.id, N'migrate_flyway', N'succeeded', ?, ?,
+                                   N'V050',
+                                   N'Verified schema V050 and regional County Hub connection for District A Public Schools.',
+                                   N'Flyway schema history verified at V050; County Hub, SSO, and MiDataHub checks passed.',
+                                   ?
+                            FROM dbo.consortium_districts AS d
+                            WHERE d.slug = N'district-a'
+                            """)
+                    .params(
+                            LocalDateTime.ofInstant(now.minus(3, ChronoUnit.HOURS), ZoneOffset.UTC),
+                            LocalDateTime.ofInstant(now.minus(179, ChronoUnit.MINUTES), ZoneOffset.UTC),
+                            adminId)
+                    .update();
+
+            db.sql("""
+                            INSERT INTO dbo.consortium_provisioning_runs (
+                                consortium_district_id, run_kind, status, started_at, finished_at,
+                                schema_version_after, summary_text, detail_log, executed_by_user_id
+                            )
+                            SELECT d.id, N'push_blueprint', N'succeeded', ?, ?,
+                                   N'V050',
+                                   N'Applied K-12 Comprehensive District blueprint and standard CSV import mapping profiles.',
+                                   N'Blueprint k12-lea pushed to Lakeside Community Schools (terminology, modules, and student CSV mapping profile).',
+                                   ?
+                            FROM dbo.consortium_districts AS d
+                            WHERE d.slug = N'lakeside-schools'
+                            """)
+                    .params(
+                            LocalDateTime.ofInstant(now.minus(90, ChronoUnit.MINUTES), ZoneOffset.UTC),
+                            LocalDateTime.ofInstant(now.minus(89, ChronoUnit.MINUTES), ZoneOffset.UTC),
+                            adminId)
+                    .update();
+        }
+    }
+
+    private static void seedConsortiumBlueprint(
+            JdbcClient db,
+            String key,
+            String displayName,
+            String description,
+            String entityKind,
+            String terminologyJson,
+            String modulesJson,
+            String mappingProfilesJson,
+            String ssoProvider,
+            boolean midatahubEnabled,
+            Long createdByUserId) {
+        db.sql("""
+                        IF NOT EXISTS (SELECT 1 FROM dbo.consortium_blueprints WHERE blueprint_key = ?)
+                            INSERT INTO dbo.consortium_blueprints (
+                                blueprint_key, display_name, description, entity_kind,
+                                terminology_json, modules_json, mapping_profiles_json,
+                                sso_provider, midatahub_enabled, active, created_by_user_id
+                            )
+                            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)
+                        """)
+                .params(
+                        key, key, displayName, description, entityKind,
+                        terminologyJson, modulesJson, mappingProfilesJson,
+                        ssoProvider, midatahubEnabled, createdByUserId)
+                .update();
+    }
+
+    private static void seedConsortiumDistrict(
+            JdbcClient db,
+            String slug,
+            String displayName,
+            String stateDistrictCode,
+            String entityKind,
+            String hostname,
+            String databaseName,
+            String jdbcUrl,
+            String status,
+            String blueprintKey,
+            String initialAdminEmail,
+            String initialAdminName,
+            boolean countyHubConnected,
+            boolean ssoConfigured,
+            boolean midatahubConfigured,
+            String schemaVersion,
+            int studentCount,
+            int staffCount,
+            int onboardingPct,
+            String healthStatus,
+            String healthDetail,
+            LocalDateTime provisionedAtUtc,
+            LocalDateTime lastHealthCheckUtc,
+            Long createdByUserId) {
+        db.sql("""
+                        IF NOT EXISTS (SELECT 1 FROM dbo.consortium_districts WHERE slug = ?)
+                            INSERT INTO dbo.consortium_districts (
+                                slug, display_name, state_district_code, entity_kind,
+                                hostname, database_name, jdbc_url, status, blueprint_id,
+                                initial_admin_email, initial_admin_name,
+                                county_hub_connected, sso_configured, midatahub_configured,
+                                schema_version, student_count_snapshot, staff_count_snapshot,
+                                onboarding_pct, last_health_check_at, last_health_status,
+                                last_health_detail, provisioned_at, created_by_user_id
+                            )
+                            SELECT ?, ?, ?, ?,
+                                   ?, ?, ?, ?, b.id,
+                                   ?, ?,
+                                   ?, ?, ?,
+                                   ?, ?, ?,
+                                   ?, ?, ?,
+                                   ?, ?, ?
+                            FROM (SELECT TOP 1 id FROM dbo.consortium_blueprints WHERE blueprint_key = ?) AS b
+                        """)
+                .params(
+                        slug,
+                        slug, displayName, stateDistrictCode, entityKind,
+                        hostname, databaseName, jdbcUrl, status,
+                        initialAdminEmail, initialAdminName,
+                        countyHubConnected, ssoConfigured, midatahubConfigured,
+                        schemaVersion, studentCount, staffCount,
+                        onboardingPct, lastHealthCheckUtc, healthStatus,
+                        healthDetail, provisionedAtUtc, createdByUserId,
+                        blueprintKey)
+                .update();
+    }
+
+    private static void seedConsortiumProgramLink(
+            JdbcClient db,
+            String sendingSlug,
+            String hostSlug,
+            String programKind,
+            String programName,
+            String hostBuildingCode,
+            String notes,
+            Long createdByUserId) {
+        db.sql("""
+                        IF NOT EXISTS (
+                            SELECT 1
+                            FROM dbo.consortium_program_links AS l
+                            JOIN dbo.consortium_districts AS s ON s.id = l.sending_district_id
+                            JOIN dbo.consortium_districts AS h ON h.id = l.host_district_id
+                            WHERE s.slug = ? AND h.slug = ? AND l.program_name = ?
+                        )
+                            INSERT INTO dbo.consortium_program_links (
+                                sending_district_id, host_district_id, program_kind,
+                                program_name, host_building_code, active, notes, created_by_user_id
+                            )
+                            SELECT s.id, h.id, ?, ?, ?, 1, ?, ?
+                            FROM dbo.consortium_districts AS s
+                            CROSS JOIN dbo.consortium_districts AS h
+                            WHERE s.slug = ? AND h.slug = ?
+                        """)
+                .params(
+                        sendingSlug, hostSlug, programName,
+                        programKind, programName, hostBuildingCode, notes, createdByUserId,
+                        sendingSlug, hostSlug)
+                .update();
+    }
+
+    // ---- Demo Student Portrait Photos (V051) ------------------------------------------------------------
+
+    private static final int[][] DEMO_PORTRAIT_PALETTE = {
+        {0x3B5BDB, 0x1E3A8A}, // Slate Indigo
+        {0x0F766E, 0x115E59}, // Forest Teal
+        {0xC2410C, 0x9A3412}, // Warm Terracotta
+        {0x6D28D9, 0x4C1D95}, // Deep Plum
+        {0x0369A1, 0x0C4A6E}, // Harbor Blue
+        {0x15803D, 0x166534}  // Cedar Emerald
+    };
+
+    private static void seedDemoStudentPhotos(JdbcClient db, Instant now) {
+        Integer tablePresent = db.sql(
+                        "SELECT CASE WHEN OBJECT_ID(N'dbo.student_photos', N'U') IS NOT NULL THEN 1 ELSE 0 END")
+                .query(Integer.class)
+                .single();
+        if (tablePresent == null || tablePresent == 0) {
+            return;
+        }
+
+        Long adminId = db.sql("SELECT TOP (1) id FROM dbo.users WHERE email = N'admin@a.test'")
+                .query(Long.class)
+                .optional()
+                .orElse(null);
+
+        record DemoStudentRow(long id, String firstName, String lastName, String preferredFirstName) {}
+
+        List<DemoStudentRow> students = db.sql("""
+                        SELECT TOP (30) s.id, s.first_name, s.last_name, s.preferred_first_name
+                        FROM dbo.students AS s
+                        WHERE s.status = N'active'
+                        ORDER BY s.id ASC
+                        """)
+                .query((rs, n) -> new DemoStudentRow(
+                        rs.getLong("id"),
+                        rs.getString("first_name"),
+                        rs.getString("last_name"),
+                        rs.getString("preferred_first_name")))
+                .list();
+
+        if (students.isEmpty()) {
+            return;
+        }
+
+        LocalDateTime uploadedAtUtc = LocalDateTime.ofInstant(now, ZoneOffset.UTC);
+        for (DemoStudentRow student : students) {
+            Integer alreadyHasPhoto = db.sql("""
+                            SELECT CASE WHEN EXISTS (
+                                SELECT 1 FROM dbo.student_photos
+                                WHERE student_id = ? AND is_current = 1
+                            ) THEN 1 ELSE 0 END
+                            """)
+                    .param(student.id())
+                    .query(Integer.class)
+                    .single();
+            if (alreadyHasPhoto != null && alreadyHasPhoto == 1) {
+                continue;
+            }
+
+            String initials = demoInitials(student.firstName(), student.lastName(), student.preferredFirstName());
+            byte[] pngBytes = renderDemoStudentPortraitPng(student.id(), initials);
+            String sha256 = sha256Hex(pngBytes);
+
+            db.sql("""
+                            IF OBJECT_ID(N'dbo.student_photos', N'U') IS NOT NULL
+                               AND NOT EXISTS (
+                                   SELECT 1 FROM dbo.student_photos
+                                   WHERE student_id = ? AND is_current = 1
+                               )
+                                INSERT INTO dbo.student_photos (
+                                    student_id, content_type, photo_bytes, byte_size, sha256_hex,
+                                    source_kind, is_current, uploaded_by_user_id, uploaded_at
+                                )
+                                VALUES (?, N'image/png', ?, ?, ?, N'demo_avatar', 1, NULLIF(?, 0), ?)
+                            """)
+                    .params(
+                            student.id(),
+                            student.id(),
+                            pngBytes,
+                            pngBytes.length,
+                            sha256,
+                            adminId == null ? 0L : adminId,
+                            uploadedAtUtc)
+                    .update();
+        }
+    }
+
+    private static String demoInitials(String firstName, String lastName, String preferredFirstName) {
+        String first = (preferredFirstName != null && !preferredFirstName.isBlank()) ? preferredFirstName : firstName;
+        StringBuilder sb = new StringBuilder(2);
+        if (first != null && !first.isBlank()) {
+            sb.append(Character.toUpperCase(first.trim().charAt(0)));
+        }
+        if (lastName != null && !lastName.isBlank()) {
+            sb.append(Character.toUpperCase(lastName.trim().charAt(0)));
+        }
+        return sb.isEmpty() ? "ST" : sb.toString();
+    }
+
+    private static byte[] renderDemoStudentPortraitPng(long studentId, String initials) {
+        if (System.getProperty("java.awt.headless") == null) {
+            System.setProperty("java.awt.headless", "true");
+        }
+        int size = 160;
+        int toneIndex = Math.floorMod(studentId, DEMO_PORTRAIT_PALETTE.length);
+        Color topColor = new Color(DEMO_PORTRAIT_PALETTE[toneIndex][0]);
+        Color bottomColor = new Color(DEMO_PORTRAIT_PALETTE[toneIndex][1]);
+
+        BufferedImage image = new BufferedImage(size, size, BufferedImage.TYPE_INT_RGB);
+        Graphics2D g = image.createGraphics();
+        try {
+            g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+            g.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_QUALITY);
+            g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+
+            // Soft diagonal school-palette backdrop
+            g.setPaint(new GradientPaint(0, 0, topColor, size, size, bottomColor));
+            g.fillRect(0, 0, size, size);
+
+            // Subtle luminous halo
+            g.setColor(new Color(255, 255, 255, 24));
+            g.fill(new Ellipse2D.Double(18, 12, 124, 124));
+
+            // Stylized portrait silhouette (shoulders + head)
+            g.setColor(new Color(255, 255, 255, 62));
+            g.fill(new Ellipse2D.Double(22, 108, 116, 86));
+            g.fill(new Ellipse2D.Double(52, 34, 56, 56));
+
+            // Crisp centered initials badge
+            g.setColor(new Color(255, 255, 255, 232));
+            g.fill(new Ellipse2D.Double(46, 46, 68, 68));
+            g.setColor(new Color(255, 255, 255, 160));
+            g.setStroke(new BasicStroke(2.5f));
+            g.draw(new Ellipse2D.Double(43, 43, 74, 74));
+
+            try {
+                Font font = new Font(Font.SANS_SERIF, Font.BOLD, 30);
+                g.setFont(font);
+                g.setColor(bottomColor);
+                FontMetrics fm = g.getFontMetrics();
+                int textX = (size - fm.stringWidth(initials)) / 2;
+                int textY = (size - fm.getHeight()) / 2 + fm.getAscent();
+                g.drawString(initials, textX, textY);
+            } catch (Throwable ignored) {
+                // Headless font fallback: silhouette + badge remain crisp valid PNG
+            }
+        } finally {
+            g.dispose();
+        }
+
+        try (ByteArrayOutputStream baos = new ByteArrayOutputStream(4096)) {
+            ImageIO.write(image, "png", baos);
+            return baos.toByteArray();
+        } catch (IOException ex) {
+            throw new IllegalStateException("Failed to encode demo student portrait PNG", ex);
+        }
+    }
+
     private static String sha256Hex(byte[] bytes) {
         try {
             byte[] digest = MessageDigest.getInstance("SHA-256").digest(bytes);
@@ -3983,6 +4528,1143 @@ final class RichModuleDemoSeeder {
             return sb.toString();
         } catch (Exception e) {
             throw new IllegalStateException("SHA-256 unavailable", e);
+        }
+    }
+
+    // ---- Michigan CEPI State Reporting (V053) & Count Day Audit Workbench (V054) ------------------------
+
+    private static void seedCepiAndCountDayDemo(JdbcClient db, LocalDate today, Instant now) {
+        Long schoolYearId = db.sql("SELECT TOP (1) id FROM dbo.school_years WHERE is_current = 1 ORDER BY id DESC")
+                .query(Long.class)
+                .optional()
+                .orElse(null);
+        if (schoolYearId == null) {
+            return;
+        }
+        Long adminId = db.sql("SELECT TOP (1) id FROM dbo.users WHERE email = N'admin@a.test'")
+                .query(Long.class)
+                .optional()
+                .orElse(null);
+        LocalDateTime nowUtc = LocalDateTime.ofInstant(now, ZoneOffset.UTC);
+
+        // 1. CEPI State Reporting Demo (V053)
+        Integer cepiPresent = db.sql(
+                        "SELECT CASE WHEN OBJECT_ID(N'dbo.cepi_collection_runs', N'U') IS NOT NULL THEN 1 ELSE 0 END")
+                .query(Integer.class)
+                .single();
+        if (cepiPresent != null && cepiPresent == 1) {
+            Long highSchoolId = db.sql("SELECT TOP (1) id FROM dbo.schools WHERE name = ?")
+                    .param(HIGH_SCHOOL)
+                    .query(Long.class)
+                    .optional()
+                    .orElse(null);
+            Long elemSchoolId = db.sql("SELECT TOP (1) id FROM dbo.schools WHERE name = ?")
+                    .param(ELEM_SCHOOL)
+                    .query(Long.class)
+                    .optional()
+                    .orElse(null);
+
+            seedCepiEemEntity(db, "82000", "Wayne County Regional ISD", "isd", null, null, "K-12", adminId, nowUtc);
+            seedCepiEemEntity(db, "82010", "District A", "lea_district", "82000", null, "K-12", adminId, nowUtc);
+            seedCepiEemEntity(db, "04512", HIGH_SCHOOL, "school_building", "82010", highSchoolId, "09-12", adminId, nowUtc);
+            seedCepiEemEntity(db, "04513", ELEM_SCHOOL, "school_building", "82010", elemSchoolId, "K-05", adminId, nowUtc);
+
+            Integer existingRuns = db.sql("SELECT COUNT(*) FROM dbo.cepi_collection_runs")
+                    .query(Integer.class)
+                    .single();
+            if (existingRuns != null && existingRuns == 0) {
+                Integer activeStudents = db.sql("SELECT COUNT(*) FROM dbo.students WHERE status = N'active'")
+                        .query(Integer.class)
+                        .single();
+                int recordCount = activeStudents != null && activeStudents > 0 ? activeStudents : 3;
+                String sampleXml = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>"
+                        + "<StudentRecordCollection CollectionName=\"Fall General Collection\" DistrictCode=\"82010\" />";
+                String xmlHash = sha256Hex(sampleXml.getBytes(StandardCharsets.UTF_8));
+
+                db.sql("""
+                                INSERT INTO dbo.cepi_collection_runs (
+                                    school_year_id, collection_type, status, district_eem_code,
+                                    record_count, error_count, warning_count,
+                                    xml_payload, xml_sha256_hex, xml_verified,
+                                    generated_by_user_id, generated_at, notes
+                                )
+                                VALUES (?, N'fall_general', N'validated', N'82010', ?, 0, 2, ?, ?, 1, NULLIF(?, 0), ?, ?)
+                                """)
+                        .params(
+                                schoolYearId,
+                                recordCount,
+                                sampleXml,
+                                xmlHash,
+                                adminId == null ? 0L : adminId,
+                                LocalDateTime.ofInstant(now.minus(2, ChronoUnit.HOURS), ZoneOffset.UTC),
+                                "Fall General MSDS validation snapshot ready for final warning review.")
+                        .update();
+
+                Long runId = db.sql("SELECT TOP (1) id FROM dbo.cepi_collection_runs ORDER BY id DESC")
+                        .query(Long.class)
+                        .optional()
+                        .orElse(null);
+
+                if (runId != null) {
+                    Long noorId = db.sql("SELECT TOP (1) id FROM dbo.students WHERE sis_id = N'A-1002'")
+                            .query(Long.class)
+                            .optional()
+                            .orElse(null);
+                    String studentFixHref = noorId != null ? "/students/" + noorId + "/record" : "/students";
+
+                    db.sql("""
+                                    INSERT INTO dbo.cepi_validation_issues (
+                                        run_id, severity, rule_code, entity_kind, entity_id,
+                                        entity_label, message, fix_href, resolved
+                                    )
+                                    VALUES (
+                                        ?, N'warning', N'MSDS-UIC-PENDING', N'student', NULLIF(?, 0),
+                                        N'Noor Plainwell (A-1002)',
+                                        N'Student does not yet have a 10-digit Michigan UIC on file; export a UIC request batch before certifying.',
+                                        ?, 0
+                                    )
+                                    """)
+                            .params(runId, noorId == null ? 0L : noorId, studentFixHref)
+                            .update();
+
+                    db.sql("""
+                                    INSERT INTO dbo.cepi_validation_issues (
+                                        run_id, severity, rule_code, entity_kind, entity_id,
+                                        entity_label, message, fix_href, resolved
+                                    )
+                                    VALUES (
+                                        ?, N'warning', N'MSDS-EEM-BUILDING', N'district', NULL,
+                                        N'Lakeview Career Center',
+                                        N'Shared career center building is not yet mapped to a 5-digit Michigan EEM building code.',
+                                        N'/state-reporting/cepi/eem', 0
+                                    )
+                                    """)
+                            .param(runId)
+                            .update();
+                }
+            }
+
+            Integer existing25e = db.sql("SELECT COUNT(*) FROM dbo.cepi_section_25e_claims")
+                    .query(Integer.class)
+                    .single();
+            if (existing25e != null && existing25e == 0) {
+                Long studentId = db.sql("SELECT TOP (1) id FROM dbo.students WHERE sis_id = N'A-1002' ORDER BY id ASC")
+                        .query(Long.class)
+                        .optional()
+                        .orElse(null);
+                if (studentId != null) {
+                    LocalDate transferDate = LocalDate.of(2026, 10, 19);
+                    db.sql("""
+                                    INSERT INTO dbo.cepi_section_25e_claims (
+                                        school_year_id, student_id, prior_district_code, prior_district_name,
+                                        enrollment_date, claimed_fte, status, notes,
+                                        created_by_user_id, created_at, updated_at
+                                    )
+                                    VALUES (?, ?, N'82040', N'Huron Valley Public Schools', ?, ?, N'submitted', ?, NULLIF(?, 0), ?, ?)
+                                    """)
+                            .params(
+                                    schoolYearId,
+                                    studentId,
+                                    transferDate,
+                                    new BigDecimal("1.00"),
+                                    "Mid-year transfer enrolled after October Fall Count Day; residency verified.",
+                                    adminId == null ? 0L : adminId,
+                                    nowUtc,
+                                    nowUtc)
+                            .update();
+                }
+            }
+
+            Integer existingUicQueue = db.sql("SELECT COUNT(*) FROM dbo.cepi_uic_resolution_queue")
+                    .query(Integer.class)
+                    .single();
+            if (existingUicQueue != null && existingUicQueue == 0) {
+                Long noorId = db.sql("SELECT TOP (1) id FROM dbo.students WHERE sis_id = N'A-1002'")
+                        .query(Long.class)
+                        .optional()
+                        .orElse(null);
+                if (noorId != null) {
+                    db.sql("""
+                                    INSERT INTO dbo.cepi_uic_resolution_queue (
+                                        student_id, request_batch_key, status, notes, created_at
+                                    )
+                                    VALUES (?, N'UIC-2026-FALL-01', N'pending_request', ?, ?)
+                                    """)
+                            .params(
+                                    noorId,
+                                    "New District A student pending CEPI 10-digit UIC assignment.",
+                                    nowUtc)
+                            .update();
+                }
+            }
+        }
+
+        // 2. Michigan Count Day Audit & Electronic Teacher Attestation Demo (V054)
+        Integer countDayPresent = db.sql(
+                        "SELECT CASE WHEN OBJECT_ID(N'dbo.count_day_audits', N'U') IS NOT NULL THEN 1 ELSE 0 END")
+                .query(Integer.class)
+                .single();
+        if (countDayPresent == null || countDayPresent == 0) {
+            return;
+        }
+        Integer existingAudits = db.sql("SELECT COUNT(*) FROM dbo.count_day_audits")
+                .query(Integer.class)
+                .single();
+        if (existingAudits != null && existingAudits > 0) {
+            return;
+        }
+
+        LocalDate countDate = LocalDate.of(2026, 10, 7);
+        db.sql("""
+                        INSERT INTO dbo.count_day_audits (
+                            school_year_id, cycle_kind, count_date, status,
+                            total_students, present_count, returned_count, pending_return_count, ineligible_count,
+                            total_claimed_fte, created_by_user_id, created_at, refreshed_at
+                        )
+                        VALUES (?, N'fall_october', ?, N'open', 0, 0, 0, 0, 0, 0.00, NULLIF(?, 0), ?, ?)
+                        """)
+                .params(schoolYearId, countDate, adminId == null ? 0L : adminId, nowUtc, nowUtc)
+                .update();
+
+        Long auditId = db.sql("""
+                        SELECT TOP (1) id
+                        FROM dbo.count_day_audits
+                        WHERE school_year_id = ? AND cycle_kind = N'fall_october'
+                        ORDER BY id DESC
+                        """)
+                .param(schoolYearId)
+                .query(Long.class)
+                .optional()
+                .orElse(null);
+        if (auditId == null) {
+            return;
+        }
+
+        record SeedCountStudent(long id, long schoolId, String gradeLevel) {}
+        List<SeedCountStudent> students = db.sql("""
+                        SELECT id, school_id, grade_level
+                        FROM dbo.students
+                        WHERE status = N'active'
+                        ORDER BY id ASC
+                        """)
+                .query((rs, n) -> new SeedCountStudent(
+                        rs.getLong("id"),
+                        rs.getLong("school_id"),
+                        rs.getString("grade_level")))
+                .list();
+
+        int presentCount = 0;
+        int returnedCount = 0;
+        int pendingCount = 0;
+        int ineligibleCount = 0;
+        BigDecimal totalFte = BigDecimal.ZERO;
+
+        for (int i = 0; i < students.size(); i++) {
+            SeedCountStudent stu = students.get(i);
+            String auditStatus;
+            String countCode;
+            BigDecimal fte;
+            LocalDate returnDate = null;
+            LocalDate deadlineDate = null;
+            Integer daysRemaining = null;
+            String notes = null;
+            String evidenceRef = null;
+
+            if (students.size() >= 5) {
+                if (i == 1) {
+                    auditStatus = "unexcused_10_day_returned";
+                    countCode = "A";
+                    fte = new BigDecimal("1.00");
+                    returnDate = countDate.plusDays(5);
+                    deadlineDate = countDate.plusDays(14);
+                    daysRemaining = 0;
+                    notes = "Absent unexcused on count day; returned within 10 consecutive school days.";
+                    evidenceRef = "ATT-RETURN-10D-001";
+                    returnedCount++;
+                } else if (i == 2) {
+                    auditStatus = "pending_10_day_return";
+                    countCode = "A";
+                    fte = new BigDecimal("0.00");
+                    deadlineDate = countDate.plusDays(14);
+                    daysRemaining = 5;
+                    notes = "Awaiting verified classroom return within 10-day unexcused return period.";
+                    pendingCount++;
+                } else if (i == 3) {
+                    auditStatus = "pending_30_day_return";
+                    countCode = "E";
+                    fte = new BigDecimal("0.00");
+                    deadlineDate = countDate.plusDays(30);
+                    daysRemaining = 17;
+                    notes = "Excused medical absence on count day; tracking 30-calendar-day return.";
+                    evidenceRef = "MED-EXC-2026-04";
+                    pendingCount++;
+                } else if (i == 4) {
+                    auditStatus = "pending_10_day_return";
+                    countCode = "A";
+                    fte = new BigDecimal("0.00");
+                    deadlineDate = countDate.plusDays(14);
+                    daysRemaining = 3;
+                    notes = "Outreach follow-up scheduled before 10-day deadline.";
+                    pendingCount++;
+                } else {
+                    auditStatus = "present_on_count_day";
+                    countCode = "P";
+                    fte = new BigDecimal("1.00");
+                    presentCount++;
+                }
+            } else {
+                if (i == 1) {
+                    auditStatus = "pending_10_day_return";
+                    countCode = "A";
+                    fte = new BigDecimal("0.00");
+                    deadlineDate = countDate.plusDays(14);
+                    daysRemaining = 5;
+                    notes = "Awaiting verified return within 10-day unexcused return period.";
+                    pendingCount++;
+                } else if (i == 2) {
+                    auditStatus = "excused_30_day_returned";
+                    countCode = "E";
+                    fte = new BigDecimal("1.00");
+                    returnDate = countDate.plusDays(6);
+                    deadlineDate = countDate.plusDays(30);
+                    daysRemaining = 0;
+                    notes = "Excused absence on count day; verified return within 30 calendar days.";
+                    evidenceRef = "MED-EXC-2026-01";
+                    returnedCount++;
+                } else {
+                    auditStatus = "present_on_count_day";
+                    countCode = "P";
+                    fte = new BigDecimal("1.00");
+                    presentCount++;
+                }
+            }
+
+            totalFte = totalFte.add(fte);
+            db.sql("""
+                            INSERT INTO dbo.count_day_student_determinations (
+                                audit_id, student_id, school_id, grade_level, claimed_fte,
+                                audit_status, count_day_code, return_date, deadline_date, days_remaining,
+                                auditor_notes, evidence_ref, updated_by_user_id, updated_at
+                            )
+                            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULLIF(?, 0), ?)
+                            """)
+                    .params(
+                            auditId,
+                            stu.id(),
+                            stu.schoolId(),
+                            stu.gradeLevel(),
+                            fte,
+                            auditStatus,
+                            countCode,
+                            returnDate,
+                            deadlineDate,
+                            daysRemaining,
+                            notes,
+                            evidenceRef,
+                            adminId == null ? 0L : adminId,
+                            nowUtc)
+                    .update();
+        }
+
+        db.sql("""
+                        UPDATE dbo.count_day_audits
+                           SET total_students = ?,
+                               present_count = ?,
+                               returned_count = ?,
+                               pending_return_count = ?,
+                               ineligible_count = ?,
+                               total_claimed_fte = ?,
+                               refreshed_at = ?
+                         WHERE id = ?
+                        """)
+                .params(
+                        students.size(),
+                        presentCount,
+                        returnedCount,
+                        pendingCount,
+                        ineligibleCount,
+                        totalFte,
+                        nowUtc,
+                        auditId)
+                .update();
+
+        // Seed 2 signed teacher attestations (1 principal co-signed + 1 awaiting co-sign), leaving ENG11-02 pending
+        // so both the Coordinator Chase List and Teacher Electronic Attestation Desk show rich live states.
+        Long principalId = db.sql("SELECT TOP (1) id FROM dbo.users WHERE email = N'schooladmin.a@a.test'")
+                .query(Long.class)
+                .optional()
+                .orElse(adminId);
+
+        seedCountDayAttestation(
+                db, auditId, "ALG2", "01", "teacher.a@a.test", 2, 0, 0,
+                principalId, LocalDateTime.ofInstant(now.minus(90, ChronoUnit.MINUTES), ZoneOffset.UTC),
+                LocalDateTime.ofInstant(now.minus(45, ChronoUnit.MINUTES), ZoneOffset.UTC));
+        seedCountDayAttestation(
+                db, auditId, "ROBOT1", "01", "host.teacher@a.test", 1, 0, 0,
+                null, LocalDateTime.ofInstant(now.minus(60, ChronoUnit.MINUTES), ZoneOffset.UTC),
+                null);
+    }
+
+    private static void seedCepiEemEntity(
+            JdbcClient db,
+            String entityCode,
+            String entityName,
+            String entityType,
+            String parentDistrictCode,
+            Long schoolId,
+            String gradeRange,
+            Long updatedByUserId,
+            LocalDateTime updatedAtUtc) {
+        db.sql("""
+                        IF NOT EXISTS (SELECT 1 FROM dbo.cepi_eem_entities WHERE entity_code = ?)
+                            INSERT INTO dbo.cepi_eem_entities (
+                                entity_code, entity_name, entity_type, parent_district_code,
+                                school_id, grade_range, active, updated_by_user_id, updated_at
+                            )
+                            VALUES (?, ?, ?, ?, NULLIF(?, 0), ?, 1, NULLIF(?, 0), ?)
+                        """)
+                .params(
+                        entityCode,
+                        entityCode,
+                        entityName,
+                        entityType,
+                        parentDistrictCode,
+                        schoolId == null ? 0L : schoolId,
+                        gradeRange,
+                        updatedByUserId == null ? 0L : updatedByUserId,
+                        updatedAtUtc)
+                .update();
+    }
+
+    private static void seedCountDayAttestation(
+            JdbcClient db,
+            long auditId,
+            String courseCode,
+            String sectionNumber,
+            String teacherEmail,
+            int presentCount,
+            int absentCount,
+            int tardyCount,
+            Long cosignerUserId,
+            LocalDateTime attestedAtUtc,
+            LocalDateTime cosignedAtUtc) {
+        record SectionTeacherInfo(long sectionId, long schoolId, long teacherUserId) {}
+        SectionTeacherInfo info = db.sql("""
+                        SELECT TOP (1) sec.id AS section_id, sec.school_id, u.id AS teacher_user_id
+                        FROM dbo.sections AS sec
+                        JOIN dbo.courses AS c ON c.id = sec.course_id
+                        JOIN dbo.school_years AS sy ON sy.id = sec.school_year_id AND sy.is_current = 1
+                        JOIN dbo.section_teachers AS st ON st.section_id = sec.id AND st.active = 1
+                        JOIN dbo.users AS u ON u.id = st.user_id
+                        WHERE c.course_code = ? AND sec.section_number = ? AND u.email = ?
+                        """)
+                .params(courseCode, sectionNumber, teacherEmail)
+                .query((rs, n) -> new SectionTeacherInfo(
+                        rs.getLong("section_id"),
+                        rs.getLong("school_id"),
+                        rs.getLong("teacher_user_id")))
+                .optional()
+                .orElse(null);
+        if (info == null) {
+            return;
+        }
+        String ipHash = sha256Hex(("127.0.0.1|" + teacherEmail).getBytes(StandardCharsets.UTF_8));
+        String uaHash = sha256Hex(("HydrogenSIS-DemoBrowser/1.0|" + courseCode).getBytes(StandardCharsets.UTF_8));
+        String snapHash = sha256Hex(
+                (auditId + "|" + info.sectionId() + "|" + presentCount + "|" + absentCount + "|" + tardyCount)
+                        .getBytes(StandardCharsets.UTF_8));
+
+        db.sql("""
+                        IF NOT EXISTS (
+                            SELECT 1 FROM dbo.count_day_teacher_attestations
+                            WHERE audit_id = ? AND section_id = ? AND teacher_user_id = ?
+                        )
+                            INSERT INTO dbo.count_day_teacher_attestations (
+                                audit_id, section_id, school_id, teacher_user_id,
+                                attested_at, actor_ip_hash, user_agent_hash, attendance_snapshot_sha256,
+                                present_count, absent_count, tardy_count,
+                                principal_cosigned_by_user_id, principal_cosigned_at
+                            )
+                            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULLIF(?, 0), ?)
+                        """)
+                .params(
+                        auditId, info.sectionId(), info.teacherUserId(),
+                        auditId, info.sectionId(), info.schoolId(), info.teacherUserId(),
+                        attestedAtUtc, ipHash, uaHash, snapHash,
+                        presentCount, absentCount, tardyCount,
+                        cosignerUserId == null ? 0L : cosignerUserId,
+                        cosignedAtUtc)
+                .update();
+    }
+
+    // ---- 18. Wave B Registrar Lifecycle & Data Ops Demo (V055 + V056 + V009 residency queue) --------
+
+    private static void seedRegistrarWaveBDemo(DataSource ds, JdbcClient jdbc) {
+        Objects.requireNonNull(ds, "ds");
+        Objects.requireNonNull(jdbc, "jdbc");
+        LocalDate today = LocalDate.now(DISTRICT_ZONE);
+
+        Long adminUserId = jdbc.sql("""
+                        SELECT TOP (1) id
+                        FROM dbo.users
+                        WHERE email IN (N'registrar.a@a.test', N'admin@a.test')
+                        ORDER BY CASE WHEN email = N'registrar.a@a.test' THEN 0 ELSE 1 END, id ASC
+                        """)
+                .query(Long.class)
+                .optional()
+                .orElse(null);
+
+        // 1. Seed 2 school feeder rules using actual seeded school IDs (defensive against missing table/schools).
+        Integer feederTablePresent = jdbc.sql(
+                        "SELECT CASE WHEN OBJECT_ID(N'dbo.school_feeder_rules', N'U') IS NOT NULL THEN 1 ELSE 0 END")
+                .query(Integer.class)
+                .single();
+        if (feederTablePresent != null && feederTablePresent == 1) {
+            Long elemId = jdbc.sql("SELECT TOP (1) id FROM dbo.schools WHERE name = ? AND active = 1 ORDER BY id ASC")
+                    .param(ELEM_SCHOOL)
+                    .query(Long.class)
+                    .optional()
+                    .orElse(null);
+            Long middleId = jdbc.sql("SELECT TOP (1) id FROM dbo.schools WHERE name LIKE N'%Middle%' AND active = 1 ORDER BY id ASC")
+                    .query(Long.class)
+                    .optional()
+                    .orElse(null);
+            Long highId = jdbc.sql("SELECT TOP (1) id FROM dbo.schools WHERE name = ? AND active = 1 ORDER BY id ASC")
+                    .param(HIGH_SCHOOL)
+                    .query(Long.class)
+                    .optional()
+                    .orElse(null);
+            Long careerId = jdbc.sql("SELECT TOP (1) id FROM dbo.schools WHERE name = N'Lakeview Career Center' AND active = 1 ORDER BY id ASC")
+                    .query(Long.class)
+                    .optional()
+                    .orElse(null);
+
+            if (elemId != null && middleId != null && highId != null) {
+                seedFeederRule(jdbc, elemId, "05", middleId, "06");
+                seedFeederRule(jdbc, middleId, "08", highId, "09");
+            } else if (elemId != null && highId != null) {
+                seedFeederRule(jdbc, elemId, "05", highId, "06");
+                if (careerId != null) {
+                    seedFeederRule(jdbc, highId, "10", careerId, "11");
+                } else {
+                    seedFeederRule(jdbc, highId, "09", highId, "10");
+                }
+            }
+        }
+
+        // 2. Seed 2 MCL 380.1135 records transfer requests (1 open inbound due in 6 days, 1 outbound recently sent).
+        Integer recordsTablePresent = jdbc.sql(
+                        "SELECT CASE WHEN OBJECT_ID(N'dbo.records_transfer_requests', N'U') IS NOT NULL THEN 1 ELSE 0 END")
+                .query(Integer.class)
+                .single();
+        if (recordsTablePresent != null && recordsTablePresent == 1) {
+            jdbc.sql("""
+                            IF NOT EXISTS (
+                                SELECT 1
+                                FROM dbo.records_transfer_requests r
+                                WHERE r.direction = N'inbound'
+                                  AND r.partner_district_name = N'Lakeshore Community Schools'
+                            )
+                                INSERT INTO dbo.records_transfer_requests (
+                                    student_id, school_id, direction, partner_district_name, partner_district_code,
+                                    partner_contact_email, requested_date, due_date, completed_date, status,
+                                    tracking_note, created_by_user_id
+                                )
+                                SELECT TOP (1) st.id, st.school_id, N'inbound', N'Lakeshore Community Schools', N'82045',
+                                       N'records@lakeshore-schools.test', ?, ?, NULL, N'requested',
+                                       N'MCL 380.1135 inbound CA-60 request; awaiting prior district transcript and immunization history.',
+                                       NULLIF(?, 0)
+                                FROM dbo.students st
+                                WHERE st.sis_id = N'A-1002' AND st.status = N'active'
+                                ORDER BY st.id ASC
+                            """)
+                    .params(today.minusDays(8), today.plusDays(6), adminUserId == null ? 0L : adminUserId)
+                    .update();
+
+            jdbc.sql("""
+                            IF NOT EXISTS (
+                                SELECT 1
+                                FROM dbo.records_transfer_requests r
+                                WHERE r.direction = N'outbound'
+                                  AND r.partner_district_name = N'Huron Valley Public Schools'
+                            )
+                                INSERT INTO dbo.records_transfer_requests (
+                                    student_id, school_id, direction, partner_district_name, partner_district_code,
+                                    partner_contact_email, requested_date, due_date, completed_date, status,
+                                    tracking_note, created_by_user_id
+                                )
+                                SELECT TOP (1) st.id, st.school_id, N'outbound', N'Huron Valley Public Schools', N'63220',
+                                       N'registrar@huronvalley.test', ?, ?, ?, N'sent',
+                                       N'Official CA-60 cumulative folder PDF and verified transcript transmitted within statutory 14-day period.',
+                                       NULLIF(?, 0)
+                                FROM dbo.students st
+                                WHERE st.sis_id = N'A-1001' AND st.status = N'active'
+                                ORDER BY st.id ASC
+                            """)
+                    .params(
+                            today.minusDays(5),
+                            today.plusDays(9),
+                            today.minusDays(2),
+                            adminUserId == null ? 0L : adminUserId)
+                    .update();
+        }
+
+        // 3. Seed 1 pending dbo.residency_change_requests row for District A student A-1001 (Maya Hernandez).
+        Integer residencyTablePresent = jdbc.sql(
+                        "SELECT CASE WHEN OBJECT_ID(N'dbo.residency_change_requests', N'U') IS NOT NULL THEN 1 ELSE 0 END")
+                .query(Integer.class)
+                .single();
+        if (residencyTablePresent != null && residencyTablePresent == 1) {
+            jdbc.sql("""
+                            IF NOT EXISTS (
+                                SELECT 1
+                                FROM dbo.residency_change_requests r
+                                JOIN dbo.students st ON st.id = r.student_id
+                                WHERE st.sis_id = N'A-1001'
+                            )
+                                INSERT INTO dbo.residency_change_requests (
+                                    student_id, school_id, submitted_by_user_id,
+                                    current_address_json, proposed_address_json,
+                                    effective_date, status, review_note
+                                )
+                                SELECT TOP (1) st.id, st.school_id, u.id,
+                                       N'{"streetLine1":"1040 Oak Hollow Rd","streetLine2":null,"city":"Ann Arbor","stateCode":"MI","postalCode":"48104"}',
+                                       N'{"streetLine1":"1480 Cedar Ridge Ln","streetLine2":"Unit 4","city":"Ann Arbor","stateCode":"MI","postalCode":"48105"}',
+                                       ?, N'pending',
+                                       N'Family relocating within district boundary; requesting household address update and bus stop review.'
+                                FROM dbo.students st
+                                JOIN dbo.users u ON u.email = N'parent.a@a.test'
+                                WHERE st.sis_id = N'A-1001' AND st.status = N'active'
+                                ORDER BY st.id ASC
+                            """)
+                    .param(today.plusDays(7))
+                    .update();
+        }
+    }
+
+    private static void seedFeederRule(
+            JdbcClient jdbc, long fromSchoolId, String fromGrade, long toSchoolId, String toGrade) {
+        jdbc.sql("""
+                        IF NOT EXISTS (
+                            SELECT 1
+                            FROM dbo.school_feeder_rules
+                            WHERE from_school_id = ? AND from_grade = ?
+                        )
+                            INSERT INTO dbo.school_feeder_rules (
+                                from_school_id, from_grade, to_school_id, to_grade, is_active
+                            )
+                            VALUES (?, ?, ?, ?, 1)
+                        """)
+                .params(fromSchoolId, fromGrade, fromSchoolId, fromGrade, toSchoolId, toGrade)
+                .update();
+    }
+
+    // ---- 19. Wave C Academics Core & Longitudinal Assessments Demo (V057 + V058) -------------------
+
+    private static void seedWaveCAcademicsAndAssessmentsDemo(DataSource ds, JdbcClient jdbc) {
+        Objects.requireNonNull(ds, "ds");
+        Objects.requireNonNull(jdbc, "jdbc");
+        LocalDate today = LocalDate.now(DISTRICT_ZONE);
+
+        Long adminUserId = jdbc.sql("""
+                        SELECT TOP (1) id
+                        FROM dbo.users
+                        WHERE email IN (N'counselor@a.test', N'admin@a.test')
+                        ORDER BY CASE WHEN email = N'counselor@a.test' THEN 0 ELSE 1 END, id ASC
+                        """)
+                .query(Long.class)
+                .optional()
+                .orElse(null);
+        Long currentYearId = jdbc.sql("""
+                        SELECT TOP (1) id
+                        FROM dbo.school_years
+                        WHERE is_current = 1
+                        ORDER BY id DESC
+                        """)
+                .query(Long.class)
+                .optional()
+                .orElse(null);
+        Long highSchoolId = jdbc.sql("SELECT TOP (1) id FROM dbo.schools WHERE name = ? AND active = 1 ORDER BY id ASC")
+                .param(HIGH_SCHOOL)
+                .query(Long.class)
+                .optional()
+                .orElse(null);
+        Long elemSchoolId = jdbc.sql("SELECT TOP (1) id FROM dbo.schools WHERE name = ? AND active = 1 ORDER BY id ASC")
+                .param(ELEM_SCHOOL)
+                .query(Long.class)
+                .optional()
+                .orElse(null);
+
+        // 1. Seed 2 dbo.honor_roll_rules (Principal's Honor Roll >= 3.75, Honor Roll >= 3.25) if empty.
+        Integer honorRollTablePresent = jdbc.sql(
+                        "SELECT CASE WHEN OBJECT_ID(N'dbo.honor_roll_rules', N'U') IS NOT NULL THEN 1 ELSE 0 END")
+                .query(Integer.class)
+                .single();
+        if (honorRollTablePresent != null && honorRollTablePresent == 1) {
+            Integer existingRules = jdbc.sql("SELECT COUNT(*) FROM dbo.honor_roll_rules")
+                    .query(Integer.class)
+                    .single();
+            if (existingRules == null || existingRules == 0) {
+                jdbc.sql("""
+                                INSERT INTO dbo.honor_roll_rules (
+                                    school_id, tier_name, rank_priority, gpa_basis, min_gpa,
+                                    min_credits_attempted, disqualifying_grades_json, active
+                                )
+                                VALUES
+                                    (NULL, N'Principal''s Honor Roll', 1, N'unweighted', 3.750, 0.00, N'["D","D-","E","F"]', 1),
+                                    (NULL, N'Honor Roll', 2, N'unweighted', 3.250, 0.00, N'["E","F"]', 1)
+                                """)
+                        .update();
+            }
+        }
+
+        // 2. Seed 1 open dbo.course_request_windows row for Alder Ridge High School (today through +30 days, portal_enabled = 1).
+        Integer requestWindowTablePresent = jdbc.sql(
+                        "SELECT CASE WHEN OBJECT_ID(N'dbo.course_request_windows', N'U') IS NOT NULL THEN 1 ELSE 0 END")
+                .query(Integer.class)
+                .single();
+        if (requestWindowTablePresent != null && requestWindowTablePresent == 1
+                && highSchoolId != null && currentYearId != null) {
+            jdbc.sql("""
+                            IF NOT EXISTS (
+                                SELECT 1
+                                FROM dbo.course_request_windows
+                                WHERE school_id = ? AND target_school_year_id = ?
+                            )
+                                INSERT INTO dbo.course_request_windows (
+                                    school_id, target_school_year_id, opens_on, closes_on,
+                                    min_requests, max_requests, portal_enabled, instructions, updated_by_user_id
+                                )
+                                VALUES (
+                                    ?, ?, ?, ?,
+                                    6, 8, 1,
+                                    N'Choose 6 to 8 primary and alternate courses for the upcoming school year. Counselors review all selections before finalizing schedules.',
+                                    NULLIF(?, 0)
+                                )
+                            """)
+                    .params(
+                            highSchoolId, currentYearId,
+                            highSchoolId, currentYearId, today, today.plusDays(30),
+                            adminUserId == null ? 0L : adminUserId)
+                    .update();
+        }
+
+        // 3. Tag 3 courses with CTE CIP/PSN, Dual Enrollment, and Section 21f Virtual delivery modes + seed 3 student_cte_dual_enrollments.
+        Integer deliveryModeColPresent = jdbc.sql(
+                        "SELECT CASE WHEN COL_LENGTH(N'dbo.courses', N'delivery_mode') IS NOT NULL THEN 1 ELSE 0 END")
+                .query(Integer.class)
+                .single();
+        if (deliveryModeColPresent != null && deliveryModeColPresent == 1) {
+            // Course 1: ROBOT1 tagged with CTE CIP/PSN
+            jdbc.sql("""
+                            UPDATE dbo.courses
+                               SET cte_cip_code = N'15.0405',
+                                   cte_psn = N'PSN-82010-1504',
+                                   delivery_mode = N'in_person',
+                                   provider_name = N'Lakeview Career Center'
+                             WHERE course_code = N'ROBOT1'
+                               AND cte_cip_code IS NULL
+                            """)
+                    .update();
+
+            // Course 2: Dual Enrollment course
+            jdbc.sql("""
+                            IF NOT EXISTS (SELECT 1 FROM dbo.courses WHERE course_code = N'DE-WRT101' AND school_id IS NULL)
+                                INSERT INTO dbo.courses (
+                                    district_id, school_id, course_code, title, department, credits,
+                                    gpa_weight_tier, mmc_requirement_area, high_school_credit, active,
+                                    delivery_mode, provider_name
+                                )
+                                SELECT id, NULL, N'DE-WRT101', N'College Composition I (Dual Enrollment)', N'English', 1.00,
+                                       N'dual_enrollment', N'english', 1, 1,
+                                       N'dual_enrollment', N'Washtenaw Community College'
+                                FROM dbo.districts
+                                WHERE slug = N'district-a'
+                            """)
+                    .update();
+
+            // Course 3: Section 21f Virtual course
+            jdbc.sql("""
+                            IF NOT EXISTS (SELECT 1 FROM dbo.courses WHERE course_code = N'V21F-CSP' AND school_id IS NULL)
+                                INSERT INTO dbo.courses (
+                                    district_id, school_id, course_code, title, department, credits,
+                                    gpa_weight_tier, mmc_requirement_area, high_school_credit, active,
+                                    delivery_mode, provider_name
+                                )
+                                SELECT id, NULL, N'V21F-CSP', N'AP Computer Science Principles (Section 21f Virtual)', N'Computer Science', 1.00,
+                                       N'advanced_placement', N'electives', 1, 1,
+                                       N'section_21f_virtual', N'Michigan Virtual'
+                                FROM dbo.districts
+                                WHERE slug = N'district-a'
+                            """)
+                    .update();
+        }
+
+        Integer cteTablePresent = jdbc.sql(
+                        "SELECT CASE WHEN OBJECT_ID(N'dbo.student_cte_dual_enrollments', N'U') IS NOT NULL THEN 1 ELSE 0 END")
+                .query(Integer.class)
+                .single();
+        if (cteTablePresent != null && cteTablePresent == 1 && currentYearId != null) {
+            seedStudentCteDualEnrollment(
+                    jdbc, "A-1001", currentYearId, "ROBOT1", "cte",
+                    "15.0405", "PSN-82010-1504", "concentrator",
+                    "Lakeview Career Center", null, "Alex HostTeacher",
+                    "Mechatronics & Robotics pathway concentrator", adminUserId);
+            seedStudentCteDualEnrollment(
+                    jdbc, "A-1001", currentYearId, "DE-WRT101", "dual_enrollment",
+                    null, null, null,
+                    "Washtenaw Community College", new BigDecimal("3.00"), "Jordan Ellis",
+                    "Fall semester dual enrollment college English credit", adminUserId);
+            seedStudentCteDualEnrollment(
+                    jdbc, "A-1002", currentYearId, "V21F-CSP", "section_21f_virtual",
+                    null, null, null,
+                    "Michigan Virtual", null, "Morgan Teacher",
+                    "Section 21f virtual elective with biweekly mentor check-ins", adminUserId);
+        }
+
+        // 4. Seed realistic longitudinal dbo.student_assessments across M-STEP, PSAT/SAT, NWEA MAP, WIDA ACCESS, and DIBELS,
+        // including 2 Grade-2/3 Cedar Creek Elementary reading assessments with rbg3_flagged = 1.
+        Integer assessmentsTablePresent = jdbc.sql(
+                        "SELECT CASE WHEN OBJECT_ID(N'dbo.student_assessments', N'U') IS NOT NULL THEN 1 ELSE 0 END")
+                .query(Integer.class)
+                .single();
+        if (assessmentsTablePresent != null && assessmentsTablePresent == 1) {
+            // High school longitudinal scores (M-STEP, PSAT/SAT, NWEA MAP, WIDA ACCESS)
+            seedStudentAssessment(
+                    jdbc, "A-1001", null, currentYearId,
+                    "psat_sat", "Evidence-Based Reading & Writing", "fall", LocalDate.of(2026, 10, 14),
+                    "11", new BigDecimal("640.00"), 88, "advanced", 74, 1260, false,
+                    "PSAT/NMSQT fall administration", adminUserId);
+            seedStudentAssessment(
+                    jdbc, "A-1001", null, currentYearId,
+                    "psat_sat", "Mathematics", "fall", LocalDate.of(2026, 10, 14),
+                    "11", new BigDecimal("620.00"), 84, "proficient", 68, null, false,
+                    "PSAT/NMSQT fall math benchmark", adminUserId);
+            seedStudentAssessment(
+                    jdbc, "A-1001", null, currentYearId,
+                    "m_step", "Science", "summative", LocalDate.of(2026, 5, 6),
+                    "11", new BigDecimal("2142.00"), 81, "proficient", 62, null, false,
+                    "Spring state summative science assessment", adminUserId);
+            seedStudentAssessment(
+                    jdbc, "A-1002", null, currentYearId,
+                    "nwea_map", "Reading", "fall", LocalDate.of(2026, 9, 22),
+                    "10", new BigDecimal("226.00"), 68, "proficient", 61, 1085, false,
+                    "Fall MAP Growth reading RIT score", adminUserId);
+            seedStudentAssessment(
+                    jdbc, "A-1002", null, currentYearId,
+                    "wida_access", "Composite Literacy", "spring", LocalDate.of(2026, 3, 18),
+                    "09", new BigDecimal("392.00"), 72, "proficient", 66, null, false,
+                    "Annual WIDA ACCESS English proficiency assessment", adminUserId);
+            seedStudentAssessment(
+                    jdbc, "A-1003", elemSchoolId, currentYearId,
+                    "m_step", "Mathematics", "summative", LocalDate.of(2026, 5, 12),
+                    "05", new BigDecimal("1518.00"), 74, "proficient", 64, null, false,
+                    "Spring M-STEP mathematics summative", adminUserId);
+            seedStudentAssessment(
+                    jdbc, "A-1003", elemSchoolId, currentYearId,
+                    "nwea_map", "Mathematics", "fall", LocalDate.of(2026, 9, 18),
+                    "05", new BigDecimal("214.00"), 71, "proficient", 59, null, false,
+                    "Fall MAP Growth mathematics benchmark", adminUserId);
+
+            // Two Grade-2/3 Cedar Creek Elementary reading assessments with rbg3_flagged = 1 so the RBG3 Action Queue
+            // has live actionable items immediately. Prefer elementary Grade 2/3 students without an active IRIP when present;
+            // fall back cleanly to seeded District A students (A-1002 without IRIP + A-1003) so conformance student counts stay unchanged.
+            List<Long> rbg3StudentIds = elemSchoolId == null ? List.of() : jdbc.sql("""
+                            SELECT TOP (2) s.id
+                            FROM dbo.students s
+                            WHERE s.school_id = ?
+                              AND s.status = N'active'
+                              AND s.grade_level IN (N'02', N'03', N'2', N'3')
+                              AND NOT EXISTS (
+                                  SELECT 1 FROM dbo.mtss_intervention_plans mp
+                                  WHERE mp.student_id = s.id
+                                    AND mp.domain = N'reading_irip'
+                                    AND mp.status IN (N'draft', N'active')
+                              )
+                            ORDER BY s.id ASC
+                            """)
+                    .param(elemSchoolId)
+                    .query(Long.class)
+                    .list();
+
+            if (rbg3StudentIds.size() >= 2 && elemSchoolId != null) {
+                seedStudentAssessmentById(
+                        jdbc, rbg3StudentIds.get(0), elemSchoolId, currentYearId,
+                        "dibels", "Reading", "fall", LocalDate.of(2026, 9, 15),
+                        "02", new BigDecimal("318.00"), 18, "not_proficient", 32, 340, true,
+                        "Cedar Creek Grade 2 DIBELS oral reading fluency below 25th percentile — RBG3 IRIP required",
+                        adminUserId);
+                seedStudentAssessmentById(
+                        jdbc, rbg3StudentIds.get(1), elemSchoolId, currentYearId,
+                        "m_step", "ELA Reading", "summative", LocalDate.of(2026, 5, 8),
+                        "03", new BigDecimal("1248.00"), 21, "not_proficient", 38, 410, true,
+                        "Cedar Creek Grade 3 M-STEP ELA reading below proficiency cutoff — RBG3 IRIP required",
+                        adminUserId);
+            } else {
+                // Base District A fallback: A-1002 has no active IRIP (actionable Create IRIP Plan button),
+                // and A-1003 is Cedar Creek Elementary's student with longitudinal Grade 2/3 reading history.
+                seedStudentAssessment(
+                        jdbc, "A-1002", elemSchoolId, currentYearId,
+                        "dibels", "Reading", "fall", LocalDate.of(2026, 9, 15),
+                        "02", new BigDecimal("318.00"), 18, "not_proficient", 32, 340, true,
+                        "Cedar Creek Grade 2 DIBELS reading screener below 25th percentile — RBG3 IRIP action needed",
+                        adminUserId);
+                seedStudentAssessment(
+                        jdbc, "A-1003", elemSchoolId, currentYearId,
+                        "m_step", "ELA Reading", "summative", LocalDate.of(2026, 5, 8),
+                        "03", new BigDecimal("1248.00"), 21, "not_proficient", 38, 410, true,
+                        "Cedar Creek Grade 3 M-STEP ELA reading below proficiency cutoff — RBG3 flagged",
+                        adminUserId);
+            }
+        }
+    }
+
+    private static void seedStudentCteDualEnrollment(
+            JdbcClient jdbc,
+            String sisId,
+            long schoolYearId,
+            String courseCode,
+            String programType,
+            String cteCipCode,
+            String ctePsn,
+            String cteStatus,
+            String providerOrCollegeName,
+            BigDecimal collegeCredits,
+            String mentorName,
+            String notes,
+            Long createdByUserId) {
+        jdbc.sql("""
+                        IF NOT EXISTS (
+                            SELECT 1
+                            FROM dbo.student_cte_dual_enrollments scde
+                            JOIN dbo.students st ON st.id = scde.student_id
+                            WHERE st.sis_id = ?
+                              AND scde.school_year_id = ?
+                              AND scde.program_type = ?
+                        )
+                            INSERT INTO dbo.student_cte_dual_enrollments (
+                                student_id, school_id, school_year_id, course_id,
+                                program_type, cte_cip_code, cte_psn, cte_status,
+                                provider_or_college_name, college_credits, mentor_name, notes, created_by_user_id
+                            )
+                            SELECT TOP (1)
+                                   st.id, st.school_id, ?, c.id,
+                                   ?, ?, ?, ?,
+                                   ?, ?, ?, ?, NULLIF(?, 0)
+                            FROM dbo.students st
+                            LEFT JOIN dbo.courses c ON c.course_code = ? AND c.school_id IS NULL
+                            WHERE st.sis_id = ?
+                            ORDER BY st.id ASC
+                        """)
+                .params(
+                        sisId, schoolYearId, programType,
+                        schoolYearId,
+                        programType, cteCipCode, ctePsn, cteStatus,
+                        providerOrCollegeName, collegeCredits, mentorName, notes,
+                        createdByUserId == null ? 0L : createdByUserId,
+                        courseCode, sisId)
+                .update();
+    }
+
+    private static void seedStudentAssessment(
+            JdbcClient jdbc,
+            String sisId,
+            Long overrideSchoolId,
+            Long schoolYearId,
+            String family,
+            String subjectArea,
+            String administrationWindow,
+            LocalDate administeredOn,
+            String gradeTested,
+            BigDecimal scaleScore,
+            Integer percentile,
+            String proficiencyLevel,
+            Integer growthPercentile,
+            Integer lexileScore,
+            boolean rbg3Flagged,
+            String notes,
+            Long createdByUserId) {
+        record StudentRef(long id, long schoolId) {}
+        StudentRef ref = jdbc.sql("SELECT TOP (1) id, school_id FROM dbo.students WHERE sis_id = ? ORDER BY id ASC")
+                .param(sisId)
+                .query((rs, n) -> new StudentRef(rs.getLong("id"), rs.getLong("school_id")))
+                .optional()
+                .orElse(null);
+        if (ref == null) {
+            return;
+        }
+        long targetSchoolId = overrideSchoolId != null ? overrideSchoolId : ref.schoolId();
+        seedStudentAssessmentById(
+                jdbc, ref.id(), targetSchoolId, schoolYearId,
+                family, subjectArea, administrationWindow, administeredOn,
+                gradeTested, scaleScore, percentile, proficiencyLevel,
+                growthPercentile, lexileScore, rbg3Flagged, notes, createdByUserId);
+    }
+
+    private static void seedStudentAssessmentById(
+            JdbcClient jdbc,
+            long studentId,
+            long schoolId,
+            Long schoolYearId,
+            String family,
+            String subjectArea,
+            String administrationWindow,
+            LocalDate administeredOn,
+            String gradeTested,
+            BigDecimal scaleScore,
+            Integer percentile,
+            String proficiencyLevel,
+            Integer growthPercentile,
+            Integer lexileScore,
+            boolean rbg3Flagged,
+            String notes,
+            Long createdByUserId) {
+        jdbc.sql("""
+                        IF NOT EXISTS (
+                            SELECT 1
+                            FROM dbo.student_assessments
+                            WHERE student_id = ?
+                              AND assessment_family = ?
+                              AND subject_area = ?
+                              AND administration_window = ?
+                              AND administered_on = ?
+                        )
+                            INSERT INTO dbo.student_assessments (
+                                student_id, school_id, school_year_id,
+                                assessment_family, subject_area, administration_window, administered_on,
+                                grade_tested, scale_score, percentile, proficiency_level,
+                                growth_percentile, lexile_score, rbg3_flagged, notes, created_by_user_id
+                            )
+                            VALUES (
+                                ?, ?, NULLIF(?, 0),
+                                ?, ?, ?, ?,
+                                ?, ?, ?, ?,
+                                ?, ?, ?, ?, NULLIF(?, 0)
+                            )
+                        """)
+                .params(
+                        studentId, family, subjectArea, administrationWindow, administeredOn,
+                        studentId, schoolId, schoolYearId == null ? 0L : schoolYearId,
+                        family, subjectArea, administrationWindow, administeredOn,
+                        gradeTested, scaleScore, percentile, proficiencyLevel,
+                        growthPercentile, lexileScore, rbg3Flagged ? 1 : 0, notes,
+                        createdByUserId == null ? 0L : createdByUserId)
+                .update();
+    }
+
+    // ---- Wave D Track D4: Self-Hosted Backup & DR Rehearsal Demo Seed (V059) ------------------------
+
+    private static void seedWaveDBackupDrDemo(DataSource ds, JdbcClient jdbc) {
+        if (ds == null || jdbc == null) {
+            return;
+        }
+        Integer runsTablePresent = jdbc.sql(
+                        "SELECT CASE WHEN OBJECT_ID(N'dbo.district_backup_runs', N'U') IS NOT NULL THEN 1 ELSE 0 END")
+                .query(Integer.class)
+                .single();
+        if (runsTablePresent == null || runsTablePresent != 1) {
+            return;
+        }
+        Integer existingRuns = jdbc.sql("SELECT COUNT(*) FROM dbo.district_backup_runs")
+                .query(Integer.class)
+                .single();
+        if (existingRuns != null && existingRuns > 0) {
+            return;
+        }
+
+        Instant now = Instant.now().truncatedTo(ChronoUnit.MILLIS);
+        Instant backupStarted = now.minus(6, ChronoUnit.HOURS);
+        Instant backupFinished = backupStarted.plusMillis(4280L);
+        Instant rehearsalStarted = now.minus(2, ChronoUnit.DAYS);
+        Instant rehearsalFinished = rehearsalStarted.plusMillis(6140L);
+
+        String dbName = jdbc.sql("SELECT DB_NAME()").query(String.class).optional().orElse("hydrogen_district_a");
+        if (dbName == null || dbName.isBlank()) {
+            dbName = "hydrogen_district_a";
+        }
+        Long adminUserId = jdbc.sql("SELECT TOP (1) id FROM dbo.users WHERE email = N'admin@a.test' ORDER BY id ASC")
+                .query(Long.class)
+                .optional()
+                .orElse(null);
+
+        int studentCount = jdbc.sql("SELECT COUNT(*) FROM dbo.students").query(Integer.class).single();
+        int enrollmentCount = jdbc.sql("SELECT COUNT(*) FROM dbo.enrollments").query(Integer.class).single();
+        int userCount = jdbc.sql("SELECT COUNT(*) FROM dbo.users").query(Integer.class).single();
+        int schoolCount = jdbc.sql("SELECT COUNT(*) FROM dbo.schools").query(Integer.class).single();
+
+        String backupPath = "C:\\ProgramData\\HydrogenSIS\\backups\\" + dbName + "_nightly_verified.bak";
+        String backupSha256 = sha256Hex("wave-d-demo-backup|" + dbName + "|28416000|V059");
+        String rehearsalRowCountsJson = "{\"students\":" + studentCount
+                + ",\"enrollments\":" + enrollmentCount
+                + ",\"users\":" + userCount
+                + ",\"schools\":" + schoolCount
+                + ",\"schemaVersion\":\"V059\"}";
+
+        // 1. Recent nightly verified full_backup run.
+        jdbc.sql("""
+                        INSERT INTO dbo.district_backup_runs (
+                            run_kind, trigger_source, status, database_name, backup_path,
+                            file_size_bytes, sha256_hex, duration_ms, rehearsal_row_counts_json,
+                            summary_message, triggered_by_user_id, started_at, finished_at
+                        )
+                        VALUES (
+                            N'full_backup', N'scheduled', N'succeeded', ?, ?,
+                            28416000, ?, 4280, NULL,
+                            N'Nightly verified full backup completed with checksum verification.',
+                            NULL, ?, ?
+                        )
+                        """)
+                .params(dbName, backupPath, backupSha256, utc(backupStarted), utc(backupFinished))
+                .update();
+
+        // 2. Recent completed dr_rehearsal run.
+        jdbc.sql("""
+                        INSERT INTO dbo.district_backup_runs (
+                            run_kind, trigger_source, status, database_name, backup_path,
+                            file_size_bytes, sha256_hex, duration_ms, rehearsal_row_counts_json,
+                            summary_message, triggered_by_user_id, started_at, finished_at
+                        )
+                        VALUES (
+                            N'dr_rehearsal', N'manual', N'succeeded', ?, ?,
+                            28416000, ?, 6140, ?,
+                            N'DR rehearsal passed: V059 schema verified, envelope cipher round-trip OK',
+                            NULLIF(?, 0), ?, ?
+                        )
+                        """)
+                .params(
+                        dbName,
+                        backupPath,
+                        backupSha256,
+                        rehearsalRowCountsJson,
+                        adminUserId == null ? 0L : adminUserId,
+                        utc(rehearsalStarted),
+                        utc(rehearsalFinished))
+                .update();
+
+        // 3. Update singleton dbo.district_backup_policies status timestamps.
+        Integer policyTablePresent = jdbc.sql(
+                        "SELECT CASE WHEN OBJECT_ID(N'dbo.district_backup_policies', N'U') IS NOT NULL THEN 1 ELSE 0 END")
+                .query(Integer.class)
+                .single();
+        if (policyTablePresent != null && policyTablePresent == 1) {
+            jdbc.sql("""
+                            IF NOT EXISTS (SELECT 1 FROM dbo.district_backup_policies WHERE id = 1)
+                                INSERT INTO dbo.district_backup_policies (id) VALUES (1);
+                            UPDATE dbo.district_backup_policies
+                               SET last_backup_at = ?,
+                                   last_backup_status = N'succeeded',
+                                   last_rehearsal_at = ?,
+                                   last_rehearsal_status = N'passed',
+                                   updated_by_user_id = COALESCE(updated_by_user_id, NULLIF(?, 0)),
+                                   updated_at = ?
+                             WHERE id = 1
+                            """)
+                    .params(
+                            utc(backupFinished),
+                            utc(rehearsalFinished),
+                            adminUserId == null ? 0L : adminUserId,
+                            utc(now))
+                    .update();
         }
     }
 }

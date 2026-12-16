@@ -120,7 +120,8 @@ public class HydrogenSecurityConfig {
                             "/api/webhooks/fees/**",
                             "/webhooks/substitutes/imports/*",
                             "/webhooks/twilio/sms-inbound",
-                            "/webhooks/twilio/status");
+                            "/webhooks/twilio/status",
+                            "/webhooks/transport/scans/*");
                     if (setupEnabled) {
                         // First-run setup runs before any district or session database exists and is gated by
                         // SetupTokenService's 256-bit POST body token.
@@ -142,7 +143,8 @@ public class HydrogenSecurityConfig {
                                     "/api/webhooks/fees/**",
                                     "/webhooks/substitutes/imports/*",
                                     "/webhooks/twilio/sms-inbound",
-                                    "/webhooks/twilio/status")
+                                    "/webhooks/twilio/status",
+                                    "/webhooks/transport/scans/*")
                             .permitAll();
                     if (setupEnabled) {
                         a.requestMatchers("/setup", "/setup/**").permitAll();

@@ -224,102 +224,21 @@
   }
 }
 
-/* ---- Administrative Suite (body.skin--orbit) polish ----------------------------------------------------------- */
-
-body.skin--orbit .tx-page .b3c-filter {
-  border: 1px solid var(--orbit-card-border, var(--ui-box-border));
-  border-radius: var(--orbit-radius-card, 8px);
-  background: var(--ui-box);
-  box-shadow: var(--orbit-card-shadow, none);
-}
-
-body.skin--orbit .tx-page .b3c-filter .sx-field select {
-  height: 28px;
-  border-color: var(--ui-control-border);
-  border-radius: var(--orbit-radius-control, 5px);
-  font-size: 12.5px;
-}
-
-body.skin--orbit .tx-page .b3c-filter .sx-field select:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: -1px;
-}
-
-body.skin--orbit .tx-page .sx-problems {
-  border-radius: var(--orbit-radius-card, 8px);
-}
-
-/* Preserve full-color semantic KPI fills while layering subtle metallic sheen via background-image only. */
-body.skin--orbit .tx-figures :is(.tx-fig--ok, .tx-fig--warn) {
-  border-radius: var(--orbit-radius-card, 8px);
-  background-image: linear-gradient(
-    180deg,
-    color-mix(in srgb, var(--ui-on-color) 14%, transparent) 0%,
-    transparent 52%,
-    color-mix(in srgb, var(--ui-black) 14%, transparent) 100%
-  );
-  box-shadow:
-    inset 0 1px 0 color-mix(in srgb, var(--ui-on-color) 28%, transparent),
-    var(--orbit-card-shadow, none);
-}
-
-body.skin--orbit .tx-figures .b3c-chip {
-  border-color: color-mix(in srgb, var(--ui-on-color) 55%, transparent);
-  border-radius: var(--orbit-radius-pill, 999px);
-  background: color-mix(in srgb, var(--ui-on-color) 16%, transparent);
-}
-
-body.skin--orbit .tx-warn {
-  margin-top: var(--space-2);
-  border-radius: var(--orbit-radius-control, 5px);
-}
-
-body.skin--orbit .tx-mmc {
-  padding: var(--space-2) 18px 16px;
-}
-
-body.skin--orbit .tx-mmc li {
-  padding-inline: var(--space-2);
-  margin-inline: calc(-1 * var(--space-2));
-  border-radius: var(--orbit-radius-control, 5px);
-  transition: background-color 90ms ease-out;
-}
+/* ---- Administrative Suite (body.skin--orbit) alignment -------------------------------------------------------- */
 
 body.skin--orbit .tx-mmc li:hover {
   background: var(--accent-surface);
 }
 
-body.skin--orbit .tx-bar {
-  height: 6px;
-  border-radius: var(--orbit-radius-pill, 999px);
-  overflow: hidden;
-  background: color-mix(in srgb, var(--ui-blue-grey) 18%, var(--ui-line));
-}
-
-body.skin--orbit .tx-bar::-webkit-progress-bar {
-  border-radius: var(--orbit-radius-pill, 999px);
-  background: color-mix(in srgb, var(--ui-blue-grey) 18%, var(--ui-line));
-}
-
-body.skin--orbit .tx-bar::-webkit-progress-value {
-  border-radius: var(--orbit-radius-pill, 999px);
-}
-
-body.skin--orbit .tx-bar::-moz-progress-bar {
-  border-radius: var(--orbit-radius-pill, 999px);
-}
-
-/* Amendments audit timeline: rounded nodes and subtle framed entries. */
 body.skin--orbit .tx-timeline {
   margin-top: var(--space-2);
-  border-left: 2px solid var(--orbit-metal-border, var(--ui-box-border));
+  border-left: 2px solid var(--orbit-card-border, var(--ui-box-border));
 }
 
 body.skin--orbit .tx-timeline li {
   margin-bottom: var(--space-2);
   padding: var(--space-2) var(--space-3);
   border: 1px solid var(--orbit-card-border, var(--ui-line));
-  border-radius: var(--orbit-radius-control, 5px);
   background: var(--ui-page-alt);
 }
 
@@ -331,69 +250,13 @@ body.skin--orbit .tx-timeline li:last-child {
 body.skin--orbit .tx-timeline li::before {
   top: 12px;
   left: calc(-1 * var(--space-4) - 5px);
-  width: 9px;
-  height: 9px;
-  border-radius: var(--orbit-radius-pill, 999px);
+  width: 8px;
+  height: 8px;
   background: var(--accent);
-  box-shadow: 0 0 0 2px var(--ui-box);
-}
-
-body.skin--orbit .tx-amend > summary {
-  padding: 2px var(--space-2);
-  border: 1px solid var(--orbit-metal-border, var(--ui-box-border));
-  border-radius: var(--orbit-radius-control, 5px);
-  background-color: var(--ui-control-face);
-  background-image: linear-gradient(
-    180deg,
-    var(--orbit-btn-sheen-top, transparent) 0%,
-    transparent 55%,
-    var(--orbit-btn-sheen-bottom, transparent) 100%
-  );
-  box-shadow: inset 0 1px 0 var(--orbit-metal-sheen, transparent);
-  list-style: none;
-}
-
-body.skin--orbit .tx-amend > summary::-webkit-details-marker {
-  display: none;
-}
-
-body.skin--orbit .tx-amend > summary:hover,
-body.skin--orbit .tx-amend[open] > summary {
-  border-color: var(--accent-light);
-  background-color: var(--accent-surface);
 }
 
 body.skin--orbit .tx-amend .sx-form {
   padding: var(--space-2) var(--space-3);
   border: 1px solid var(--orbit-card-border, var(--ui-box-border));
-  border-radius: var(--orbit-radius-card, 8px);
   background: var(--ui-box);
-  box-shadow: var(--orbit-card-shadow, none);
-}
-
-@media (max-width: 599px) {
-  body.skin--orbit .tx-page .b3c-filter .sx-field select {
-    height: auto;
-    min-height: 44px;
-  }
-}
-
-body.skin--orbit.a11y-contrast .tx-page .b3c-filter,
-body.skin--orbit.a11y-contrast .tx-figures :is(.tx-fig--ok, .tx-fig--warn),
-body.skin--orbit.a11y-contrast .tx-timeline li::before,
-body.skin--orbit.a11y-contrast .tx-amend > summary,
-body.skin--orbit.a11y-contrast .tx-amend .sx-form {
-  background-image: none;
-  box-shadow: none;
-}
-
-@media print {
-  body.skin--orbit .tx-page .b3c-filter,
-  body.skin--orbit .tx-figures :is(.tx-fig--ok, .tx-fig--warn),
-  body.skin--orbit .tx-timeline li::before,
-  body.skin--orbit .tx-amend > summary,
-  body.skin--orbit .tx-amend .sx-form {
-    background-image: none;
-    box-shadow: none;
-  }
 }

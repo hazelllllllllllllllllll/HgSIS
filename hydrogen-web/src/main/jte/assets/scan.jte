@@ -34,8 +34,8 @@
         @endif
     `,
     pivots = @`@template.assets.pivots(access = access, current = "scan")`,
+    extraCss = "/css/assets.css",
     main = @`
-        <link rel="stylesheet" href="/css/assets.css">
         <div class="ast-page" data-ast-kiosk="true" data-ast-mode="${mode}">
             <nav class="ast-subnav" aria-label="Kiosk mode">
                 <a class="app-button ${"checkout".equals(mode) ? "app-button--main" : "app-button--standard"}"
@@ -97,7 +97,7 @@
                                 <label class="app-field__label" for="ast-student-barcode">1 · Scan student ID</label>
                                 <input class="app-field__input ast-scan-input" id="ast-student-barcode" name="studentBarcode"
                                        type="text" autocomplete="off" autofocus data-pii-blur="true"
-                                       placeholder="Scan student barcode or type student number">
+                                       placeholder="Scan student barcode or type Student ID">
                                 <div class="ast-borrower-match" data-ast-borrower-match="true" hidden></div>
                             </div>
 

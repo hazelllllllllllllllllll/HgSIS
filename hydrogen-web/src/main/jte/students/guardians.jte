@@ -5,6 +5,10 @@
 @import org.hydrogen.domain.enrollment.GuardianSummary
 @import org.hydrogen.domain.enrollment.Household
 @import org.hydrogen.domain.enrollment.LinkedStudent
+@import org.hydrogen.domain.ferpa.FerpaComplianceModels.DirectoryInfoUse
+@import org.hydrogen.domain.ferpa.FerpaComplianceModels.FerpaDisclosureLogRow
+@import org.hydrogen.domain.ferpa.FerpaComplianceModels.StudentDirectoryOptOutState
+@import org.hydrogen.domain.ferpa.FerpaComplianceService
 @import org.hydrogen.web.students.FormState
 @import org.hydrogen.web.students.StudentFrame
 @param StudentFrame frame
@@ -16,6 +20,13 @@
 @param String activeForm
 @param String find
 @param List<GuardianSummary> found
+@param boolean canManageCustodyFlags = false
+@param boolean canManageDirectoryOptOuts = false
+@param boolean canManageDisclosures = false
+@param List<DirectoryInfoUse> directoryUses = List.of()
+@param StudentDirectoryOptOutState directoryOptOuts = null
+@param List<FerpaDisclosureLogRow> disclosures = List.of()
+@param Map<String, String> disclosureExceptionCodes = Map.of()
 @template.students.frame(
     frame = frame,
     main = @`
@@ -24,46 +35,6 @@
         @endif
         @if(!activeForm.isEmpty())
             @template.students.problems(form = form)
-        @endif
-
-        @if(activeForm.equals("editGuardian"))
-            <section class="b3c-box" aria-labelledby="edit-guardian-title">
-            <div class="b3c-box__head"><h2 class="b3c-box__title" id="edit-guardian-title">Edit Guardian</h2><span class="b3c-box__meta">Changes show in the History of every linked student</span></div>
-            <form method="post" action="/students/${frame.student().id()}/guardians/${form.v("linkId")}" class="sx-form" autocomplete="off">
-                @template.layout.csrf()
-                <input type="hidden" name="q" value="${frame.q()}">
-                <input type="hidden" name="linkId" value="${form.v("linkId")}">
-                @template.students.field(form = form, name = "firstName", label = "First name", pii = true, prefix = "g-")
-                @template.students.field(form = form, name = "lastName", label = "Last name", required = true, pii = true, prefix = "g-")
-                @template.students.field(form = form, name = "email", label = "Email", type = "email", pii = true, prefix = "g-")
-                @template.students.field(form = form, name = "phoneMobile", label = "Mobile phone", pii = true, prefix = "g-")
-                @template.students.field(form = form, name = "phoneHome", label = "Home phone", pii = true, prefix = "g-")
-                @template.students.field(form = form, name = "phoneWork", label = "Work phone", pii = true, prefix = "g-")
-                <div class="sx-field">
-                    <label for="g-kind">Preferred phone</label>
-                    <select id="g-kind" name="preferredPhoneKind">
-                        <option value="mobile" selected="${form.is("preferredPhoneKind", "mobile") || form.v("preferredPhoneKind").isEmpty()}">Mobile</option>
-                        <option value="home" selected="${form.is("preferredPhoneKind", "home")}">Home</option>
-                        <option value="work" selected="${form.is("preferredPhoneKind", "work")}">Work</option>
-                    </select>
-                </div>
-                @template.students.field(form = form, name = "relationship", label = "Relationship", required = true, prefix = "g-")
-                <div class="sx-field">
-                    <label for="g-rights">Educational rights</label>
-                    <select id="g-rights" name="educationalRights">
-                        <option value="" selected="${form.v("educationalRights").isEmpty()}">Not known</option>
-                        <option value="yes" selected="${form.is("educationalRights", "yes")}">Yes</option>
-                        <option value="no" selected="${form.is("educationalRights", "no")}">No</option>
-                    </select>
-                </div>
-                @template.students.field(form = form, name = "emergencyPriority", label = "Emergency priority", type = "number", hint = "1 to 20, or blank", prefix = "g-")
-                <div class="sx-field"><label for="g-lives"><input id="g-lives" type="checkbox" name="livesWith" value="on" checked="${form.on("livesWith")}"> Lives with the student</label></div>
-                <div class="sx-actions">
-                    <button type="submit" class="sx-button" disabled="${!frame.canEdit()}">Save guardian</button>
-                    <a class="sx-button sx-button-quiet" href="${frame.href("guardians")}">Cancel</a>
-                </div>
-            </form>
-            </section>
         @endif
 
         <section class="b3c-box" aria-labelledby="guardians-list-title">
@@ -78,36 +49,198 @@
             <p class="b3c-note">No guardians on file yet. Add one below.</p>
         @else
             <div class="sx-table-wrap">
-            <table class="b3c-table">
+            <table class="b3c-table b3c-table--tripled">
                 <caption class="b3c-sr-only">Guardians</caption>
                 <thead><tr><th scope="col">Name</th><th scope="col">Relationship</th><th scope="col">Phone</th><th scope="col">Email</th><th scope="col">Rights</th><th scope="col">Lives with</th><th scope="col">Emergency</th><th scope="col">Actions</th></tr></thead>
                 <tbody>
                     @for (var link : links)
                         @if(link.active())
-                            <tr>
+                            !{boolean isEditing = activeForm.equals("editGuardian") && form.is("linkId", Long.toString(link.id()));
+                              boolean isEditingCustody = activeForm.equals("custodyFlags") && form.is("custodyGuardianId", Long.toString(link.guardianId()));
+                              String ownerKey = "g-" + link.id();
+                              String editKey = "g-edit-" + link.id();
+                              String custodyKey = "g-custody-" + link.id();
+                              String endKey = "g-end-" + link.id();
+                              String gFirst = isEditing ? form.v("firstName") : (link.firstName() != null ? link.firstName() : "");
+                              String gLast = isEditing ? form.v("lastName") : (link.lastName() != null ? link.lastName() : "");
+                              String gEmail = isEditing ? form.v("email") : (link.email() != null ? link.email() : "");
+                              String gMobile = isEditing ? form.v("phoneMobile") : (link.phoneMobile() != null ? link.phoneMobile() : "");
+                              String gHome = isEditing ? form.v("phoneHome") : (link.phoneHome() != null ? link.phoneHome() : "");
+                              String gWork = isEditing ? form.v("phoneWork") : (link.phoneWork() != null ? link.phoneWork() : "");
+                              String gPref = isEditing ? form.v("preferredPhoneKind") : (link.preferredPhoneKind() != null ? link.preferredPhoneKind() : "mobile");
+                              String gRel = isEditing ? form.v("relationship") : (link.relationship() != null ? link.relationship() : "");
+                              String gRights = isEditing ? form.v("educationalRights") : (link.educationalRights() == null ? "" : (link.educationalRights() ? "yes" : "no"));
+                              String gPrio = isEditing ? form.v("emergencyPriority") : (link.emergencyPriority() != null ? link.emergencyPriority().toString() : "");
+                              boolean gLives = isEditing ? form.on("livesWith") : link.livesWith();
+                              boolean cNoContact = isEditingCustody ? form.on("flag_no_contact") : link.hasFlag("no_contact");
+                              boolean cDoNotRelease = isEditingCustody ? form.on("flag_do_not_release") : link.hasFlag("do_not_release");
+                              boolean cCustodyRestricted = isEditingCustody ? form.on("flag_custody_restricted") : link.hasFlag("custody_restricted");
+                              boolean cCustodyOrder = isEditingCustody ? form.on("flag_custody_order") : link.hasFlag("custody_order");
+                              boolean cPickupAllowed = isEditingCustody ? form.on("flag_pickup_allowed") : link.hasFlag("pickup_allowed");
+                              String cCourtRef = isEditingCustody ? form.v("courtOrderReference") : (link.courtOrderReference() != null ? link.courtOrderReference() : "");
+                              String cCourtExp = isEditingCustody ? form.v("courtOrderExpiresOn") : (link.courtOrderExpiresOn() != null ? link.courtOrderExpiresOn().toString() : "");}
+                            <tr id="guardian-row-${link.id()}" class="b3c-inline-row${isEditing || isEditingCustody ? " is-inline-editing" : ""}" data-inline-row="${ownerKey}">
                                 <td><span data-pii-blur>${link.displayName()}</span>
+                                    @if(link.hasAnyCustodyRestriction())
+                                        <div class="sx-warn" role="status">Custody / release restriction active@if(link.courtOrderReference() != null) · ${link.courtOrderReference()}@endif@if(link.courtOrderExpiresOn() != null) (expires ${link.courtOrderExpiresOn().toString()})@endif</div>
+                                    @endif
                                     @if(!alsoLinked.getOrDefault(link.id(), List.of()).isEmpty())
-                                        <div class="sx-hint">Also linked to @for(var sibling : alsoLinked.get(link.id()))<span data-pii-blur>${sibling.firstName()}</span> @endfor</div>
+                                        <div class="sx-hint">Also linked to @for(var sibling : alsoLinked.get(link.id()))<a href="/students/${sibling.studentId()}/guardians" data-pii-blur>${sibling.firstName()}</a> @endfor</div>
                                     @endif
                                 </td>
-                                <td>@if(link.relationship() != null)${link.relationship()}@else Not on file@endif</td>
-                                <td class="b3c-num">@if(link.preferredPhone() != null)<span data-pii-blur>${link.preferredPhone()}</span>@else Not on file@endif</td>
-                                <td>@if(link.email() != null)<span data-pii-blur>${link.email()}</span>@else Not on file@endif</td>
+                                <td>@if(link.relationship() != null)${link.relationship()}@else<span class="b3c-quiet">Not on file</span>@endif</td>
+                                <td class="b3c-num">@if(link.preferredPhone() != null)<a href="tel:${link.preferredPhone()}" data-pii-blur>${link.preferredPhone()}</a>@else<span class="b3c-quiet">Not on file</span>@endif</td>
+                                <td>@if(link.email() != null)<a href="mailto:${link.email()}" data-pii-blur>${link.email()}</a>@else<span class="b3c-quiet">Not on file</span>@endif</td>
                                 <td>@if(link.educationalRights() == null)Not known@elseif(link.educationalRights())Yes@else No@endif</td>
                                 <td>@if(link.livesWith())Yes@else No@endif</td>
                                 <td class="b3c-num">@if(link.emergencyPriority() != null)${link.emergencyPriority()}@else None@endif</td>
-                                <td>
-                                    <a href="${frame.href("guardians")}${frame.q().isEmpty() ? "?" : "&"}edit=${link.id()}">Edit</a>
-                                    <details class="sx-details">
-                                        <summary>End link</summary>
-                                        <form method="post" action="/students/${frame.student().id()}/guardians/${link.id()}/end" class="sx-search">
+                                <td class="b3c-table-wide__actions">
+                                    <span class="b3c-inline-actions">
+                                        <a class="app-button app-button--text" href="${frame.href("guardians")}${frame.q().isEmpty() ? "?" : "&"}edit=${link.id()}#guardian-row-${link.id()}" data-inline-edit-toggle="${editKey}" aria-expanded="${isEditing ? "true" : "false"}" aria-controls="guardian-edit-panel-${link.id()}">@template.layout.icon(name = "edit")Edit</a>
+                                        <button type="button" class="app-button app-button--text" data-inline-edit-toggle="${custodyKey}" aria-expanded="${isEditingCustody ? "true" : "false"}" aria-controls="guardian-custody-panel-${link.id()}">@template.layout.icon(name = "lock")Custody</button>
+                                        <button type="button" class="app-button app-button--text" data-inline-edit-toggle="${endKey}" aria-expanded="false" aria-controls="guardian-end-panel-${link.id()}">End link</button>
+                                    </span>
+                                </td>
+                            </tr>
+                            <tr id="guardian-edit-panel-${link.id()}" class="b3c-inline-panel" data-inline-panel="${editKey}" data-inline-owner="${ownerKey}" hidden="${!isEditing}">
+                                <td colspan="8">
+                                    <div class="b3c-inline-panel__wrap">
+                                        <div class="b3c-inline-panel__head">
+                                            <span class="b3c-inline-panel__title">Edit Guardian · <span data-pii-blur>${link.displayName()}</span></span>
+                                            <span class="b3c-inline-panel__meta">Changes show in the History of every linked student</span>
+                                        </div>
+                                        <form method="post" action="/students/${frame.student().id()}/guardians/${link.id()}" class="sx-form" autocomplete="off" data-inline-form="${editKey}">
                                             @template.layout.csrf()
                                             <input type="hidden" name="q" value="${frame.q()}">
-                                            <label class="b3c-sr-only" for="end-${link.id()}">Why is this link ending?</label>
-                                            <input id="end-${link.id()}" name="reason" placeholder="Why is this link ending?" maxlength="200" required>
-                                            <button type="submit" class="sx-button" disabled="${!frame.canEdit()}">End link</button>
+                                            <input type="hidden" name="linkId" value="${link.id()}">
+                                            <div class="b3c-inline-grid">
+                                                <div class="sx-field">
+                                                    <label for="g-${link.id()}-firstName">First name</label>
+                                                    <input id="g-${link.id()}-firstName" name="firstName" value="${gFirst}" data-pii-blur>
+                                                </div>
+                                                <div class="sx-field">
+                                                    <label for="g-${link.id()}-lastName">Last name <span class="sx-req">(required)</span></label>
+                                                    <input id="g-${link.id()}-lastName" name="lastName" value="${gLast}" required data-pii-blur>
+                                                </div>
+                                                <div class="sx-field">
+                                                    <label for="g-${link.id()}-relationship">Relationship <span class="sx-req">(required)</span></label>
+                                                    <input id="g-${link.id()}-relationship" name="relationship" value="${gRel}" required>
+                                                </div>
+                                                <div class="sx-field">
+                                                    <label for="g-${link.id()}-email">Email</label>
+                                                    <input id="g-${link.id()}-email" name="email" type="email" value="${gEmail}" data-pii-blur>
+                                                </div>
+                                                <div class="sx-field">
+                                                    <label for="g-${link.id()}-phoneMobile">Mobile phone</label>
+                                                    <input id="g-${link.id()}-phoneMobile" name="phoneMobile" value="${gMobile}" data-pii-blur>
+                                                </div>
+                                                <div class="sx-field">
+                                                    <label for="g-${link.id()}-phoneHome">Home phone</label>
+                                                    <input id="g-${link.id()}-phoneHome" name="phoneHome" value="${gHome}" data-pii-blur>
+                                                </div>
+                                                <div class="sx-field">
+                                                    <label for="g-${link.id()}-phoneWork">Work phone</label>
+                                                    <input id="g-${link.id()}-phoneWork" name="phoneWork" value="${gWork}" data-pii-blur>
+                                                </div>
+                                                <div class="sx-field">
+                                                    <label for="g-${link.id()}-kind">Preferred phone</label>
+                                                    <select id="g-${link.id()}-kind" name="preferredPhoneKind">
+                                                        <option value="mobile" selected="${"mobile".equals(gPref) || gPref.isEmpty()}">Mobile</option>
+                                                        <option value="home" selected="${"home".equals(gPref)}">Home</option>
+                                                        <option value="work" selected="${"work".equals(gPref)}">Work</option>
+                                                    </select>
+                                                </div>
+                                                <div class="sx-field">
+                                                    <label for="g-${link.id()}-rights">Educational rights</label>
+                                                    <select id="g-${link.id()}-rights" name="educationalRights">
+                                                        <option value="" selected="${gRights.isEmpty()}">Not known</option>
+                                                        <option value="yes" selected="${"yes".equals(gRights)}">Yes</option>
+                                                        <option value="no" selected="${"no".equals(gRights)}">No</option>
+                                                    </select>
+                                                </div>
+                                                <div class="sx-field">
+                                                    <label for="g-${link.id()}-emergencyPriority">Emergency priority</label>
+                                                    <input id="g-${link.id()}-emergencyPriority" name="emergencyPriority" type="number" value="${gPrio}" placeholder="1 to 20, or blank">
+                                                </div>
+                                                <div class="sx-field b3c-inline-grid__full">
+                                                    <label for="g-${link.id()}-lives"><input id="g-${link.id()}-lives" type="checkbox" name="livesWith" value="on" checked="${gLives}"> Lives with the student</label>
+                                                </div>
+                                            </div>
+                                            <div class="b3c-inline-panel__foot">
+                                                <span class="b3c-inline-hint">Esc to cancel</span>
+                                                <a class="sx-button sx-button-quiet" href="${frame.href("guardians")}" data-inline-edit-cancel="${editKey}">Cancel</a>
+                                                <button type="submit" class="sx-button" disabled="${!frame.canEdit()}">Save guardian</button>
+                                            </div>
                                         </form>
-                                    </details>
+                                    </div>
+                                </td>
+                            </tr>
+                            <tr id="guardian-custody-panel-${link.id()}" class="b3c-inline-panel" data-inline-panel="${custodyKey}" data-inline-owner="${ownerKey}" hidden="${!isEditingCustody}">
+                                <td colspan="8">
+                                    <div class="b3c-inline-panel__wrap">
+                                        <div class="b3c-inline-panel__head">
+                                            <span class="b3c-inline-panel__title">Custody, PPO &amp; Release Flags · <span data-pii-blur>${link.displayName()}</span></span>
+                                            <span class="b3c-inline-panel__meta">Enforced across Portals, Outreach, Print Studio, and Front Desk sign-out</span>
+                                        </div>
+                                        <form method="post" action="/students/${frame.student().id()}/guardians/${link.guardianId()}/custody-flags" class="sx-form" autocomplete="off" data-inline-form="${custodyKey}">
+                                            @template.layout.csrf()
+                                            <input type="hidden" name="q" value="${frame.q()}">
+                                            <div class="b3c-inline-grid">
+                                                <div class="sx-field">
+                                                    <label for="gc-${link.id()}-no-contact"><input id="gc-${link.id()}-no-contact" type="checkbox" name="flag_no_contact" value="on" checked="${cNoContact}"> No contact (blocks portal, mailings, outreach, and release)</label>
+                                                </div>
+                                                <div class="sx-field">
+                                                    <label for="gc-${link.id()}-do-not-release"><input id="gc-${link.id()}-do-not-release" type="checkbox" name="flag_do_not_release" value="on" checked="${cDoNotRelease}"> Do not release (hard-blocks student sign-out)</label>
+                                                </div>
+                                                <div class="sx-field">
+                                                    <label for="gc-${link.id()}-custody-restricted"><input id="gc-${link.id()}-custody-restricted" type="checkbox" name="flag_custody_restricted" value="on" checked="${cCustodyRestricted}"> Custody restricted</label>
+                                                </div>
+                                                <div class="sx-field">
+                                                    <label for="gc-${link.id()}-custody-order"><input id="gc-${link.id()}-custody-order" type="checkbox" name="flag_custody_order" value="on" checked="${cCustodyOrder}"> Active court or protection order (PPO)</label>
+                                                </div>
+                                                <div class="sx-field">
+                                                    <label for="gc-${link.id()}-pickup-allowed"><input id="gc-${link.id()}-pickup-allowed" type="checkbox" name="flag_pickup_allowed" value="on" checked="${cPickupAllowed}"> Authorized for pickup (cleared if any restriction is set)</label>
+                                                </div>
+                                                <div class="sx-field">
+                                                    <label for="gc-${link.id()}-court-ref">Court order / docket reference</label>
+                                                    <input id="gc-${link.id()}-court-ref" name="courtOrderReference" value="${cCourtRef}" maxlength="160" placeholder="e.g. Case #2026-DM-1234">
+                                                </div>
+                                                <div class="sx-field">
+                                                    <label for="gc-${link.id()}-court-exp">Court order expiration date</label>
+                                                    <input id="gc-${link.id()}-court-exp" name="courtOrderExpiresOn" type="date" value="${cCourtExp}">
+                                                </div>
+                                            </div>
+                                            <div class="b3c-inline-panel__foot">
+                                                <span class="b3c-inline-hint">Requires Custody &amp; Release Flags permission · audited to record history</span>
+                                                <button type="button" class="sx-button sx-button-quiet" data-inline-edit-cancel="${custodyKey}">Cancel</button>
+                                                <button type="submit" class="sx-button" disabled="${!canManageCustodyFlags}">Save custody flags</button>
+                                            </div>
+                                        </form>
+                                    </div>
+                                </td>
+                            </tr>
+                            <tr id="guardian-end-panel-${link.id()}" class="b3c-inline-panel" data-inline-panel="${endKey}" data-inline-owner="${ownerKey}" hidden>
+                                <td colspan="8">
+                                    <div class="b3c-inline-panel__wrap">
+                                        <div class="b3c-inline-panel__head">
+                                            <span class="b3c-inline-panel__title">End guardian link · <span data-pii-blur>${link.displayName()}</span></span>
+                                            <span class="b3c-inline-panel__meta">Ended links stay on record under Past Contacts</span>
+                                        </div>
+                                        <form method="post" action="/students/${frame.student().id()}/guardians/${link.id()}/end" data-inline-form="${endKey}">
+                                            @template.layout.csrf()
+                                            <input type="hidden" name="q" value="${frame.q()}">
+                                            <div class="b3c-inline-subbar">
+                                                <div class="app-field b3c-inline-subbar__grow">
+                                                    <label class="app-field__label" for="end-${link.id()}">Reason for ending this link</label>
+                                                    <input id="end-${link.id()}" class="app-field__input" name="reason" placeholder="Why is this link ending?" maxlength="200" required>
+                                                </div>
+                                                <div class="b3c-inline-actions">
+                                                    <button type="submit" class="sx-button" disabled="${!frame.canEdit()}">End link</button>
+                                                    <button type="button" class="sx-button sx-button-quiet" data-inline-edit-cancel="${endKey}">Cancel</button>
+                                                </div>
+                                            </div>
+                                        </form>
+                                    </div>
                                 </td>
                             </tr>
                         @endif
@@ -197,8 +330,8 @@
                         <tr>
                             <td class="b3c-num">${contact.priority()}</td>
                             <td><span data-pii-blur>${contact.displayName()}</span></td>
-                            <td>@if(contact.relationship() != null)${contact.relationship()}@else Not on file@endif</td>
-                            <td class="b3c-num"><span data-pii-blur>${contact.phonePrimary()}</span>@if(contact.phoneAlternate() != null), <span data-pii-blur>${contact.phoneAlternate()}</span>@endif</td>
+                            <td>@if(contact.relationship() != null)${contact.relationship()}@else<span class="b3c-quiet">Not on file</span>@endif</td>
+                            <td class="b3c-num"><a href="tel:${contact.phonePrimary()}" data-pii-blur>${contact.phonePrimary()}</a>@if(contact.phoneAlternate() != null), <a href="tel:${contact.phoneAlternate()}" data-pii-blur>${contact.phoneAlternate()}</a>@endif</td>
                             <td>@if(contact.canPickUp())Yes@else No@endif</td>
                             <td>
                                 <form method="post" action="/students/${frame.student().id()}/emergency-contacts/${contact.id()}/remove" class="sx-inline">
@@ -233,12 +366,13 @@
             <p class="b3c-note">No household on file for this student.</p>
         @endif
         @for (var home : households)
+            <p class="b3c-note"><strong>Household #<span class="b3c-num">${home.id()}</span></strong></p>
             <table class="b3c-table">
-                <caption class="b3c-sr-only">Household ${home.id()}</caption>
+                <caption class="b3c-sr-only">Household #${home.id()}</caption>
                 <tbody>
-                    <tr><th scope="row">Address</th><td>@if(home.addressLine() != null)<span data-pii-blur>${home.addressLine()}</span>@else Not on file@endif</td></tr>
+                    <tr><th scope="row">Address</th><td>@if(home.addressLine() != null)<span data-pii-blur>${home.addressLine()}</span>@else<span class="b3c-quiet">Not on file</span>@endif</td></tr>
                     <tr><th scope="row">Residency</th><td>@if(home.residencyVerifiedOn() != null)Verified <span class="b3c-num">${home.residencyVerifiedOn().toString()}</span>@else Needs verifying@endif</td></tr>
-                    <tr><th scope="row">Lives here</th><td>@for(var member : home.members())<span data-pii-blur>${member.displayName()}</span>@if(!member.isStudent()) (guardian)@endif; @endfor</td></tr>
+                    <tr><th scope="row">Lives here</th><td>@for(var member : home.members())@if(member.isStudent())<a href="/students/${member.studentId()}/guardians" data-pii-blur>${member.displayName()}</a>@else<span data-pii-blur>${member.displayName()}</span> (guardian)@endif; @endfor</td></tr>
                 </tbody>
             </table>
             !{boolean editingThisHome = activeForm.equals("household") && form.is("householdId", Long.toString(home.id()));}
@@ -272,6 +406,125 @@
                 <div class="sx-actions"><button type="submit" class="sx-button" disabled="${!frame.canEdit()}">Save household</button></div>
             </form>
         </details>
+        </section>
+
+        <section class="b3c-box" aria-labelledby="ferpa-directory-title">
+            <div class="b3c-box__head">
+                <h2 class="b3c-box__title" id="ferpa-directory-title">@template.layout.icon(name = "policy")Directory Information Opt-Outs</h2>
+                <span class="b3c-box__meta">34 CFR § 99.37 &amp; MCL 380.1136(6) per-use elections</span>
+            </div>
+            !{boolean allDirOut = directoryOptOuts != null && directoryOptOuts.allDirectoryOptedOut();}
+            <form method="post" action="/students/${frame.student().id()}/ferpa/directory-opt-outs" class="sx-form" autocomplete="off">
+                @template.layout.csrf()
+                <input type="hidden" name="q" value="${frame.q()}">
+                <div class="sx-field sx-span">
+                    <label for="ferpa-all-directory">
+                        <input id="ferpa-all-directory" type="checkbox" name="allDirectory" value="on" checked="${allDirOut}">
+                        <strong>Opt out of ALL directory information releases</strong> (withholds student directory data across every category below)
+                    </label>
+                </div>
+                @for(var use : directoryUses)
+                    !{boolean checkedUse = directoryOptOuts != null && directoryOptOuts.optedOutKeys().contains(use.useKey());}
+                    <div class="sx-field">
+                        <label for="ferpa-use-${use.useKey()}">
+                            <input id="ferpa-use-${use.useKey()}" type="checkbox" name="useKeys" value="${use.useKey()}" checked="${checkedUse}">
+                            ${use.label()}
+                        </label>
+                        <div class="sx-hint">${use.description()}</div>
+                    </div>
+                @endfor
+                <div class="sx-field sx-span">
+                    <label for="ferpa-directory-notes">Notes (optional)</label>
+                    <input id="ferpa-directory-notes" name="directoryNotes" maxlength="500" placeholder="Signed opt-out form date or parent request reference">
+                </div>
+                <div class="sx-actions">
+                    <button type="submit" class="sx-button" disabled="${!canManageDirectoryOptOuts}">Save directory opt-outs</button>
+                </div>
+            </form>
+        </section>
+
+        <section class="b3c-box" aria-labelledby="ferpa-disclosures-title">
+            <div class="b3c-box__head">
+                <h2 class="b3c-box__title" id="ferpa-disclosures-title">@template.layout.icon(name = "history")FERPA Record of Disclosures</h2>
+                <span class="b3c-box__meta">Immutable 34 CFR § 99.32 disclosure log (append-only)</span>
+            </div>
+            @if(disclosures.isEmpty())
+                <p class="b3c-note">No third-party disclosures recorded for this student.</p>
+            @else
+                <div class="sx-table-wrap">
+                    <table class="b3c-table">
+                        <caption class="b3c-sr-only">FERPA record of disclosures</caption>
+                        <thead>
+                            <tr>
+                                <th scope="col">Date</th>
+                                <th scope="col">Recipient</th>
+                                <th scope="col">FERPA Basis</th>
+                                <th scope="col">Categories</th>
+                                <th scope="col">Legitimate Interest</th>
+                                <th scope="col">Recorded By</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @for(var d : disclosures)
+                                <tr>
+                                    <td class="b3c-num">${d.disclosedAt().atZone(FerpaComplianceService.DISTRICT_ZONE).toLocalDate().toString()}</td>
+                                    <td>${d.recipientParty()}@if(d.recipientOrganization() != null) · <span class="b3c-quiet">${d.recipientOrganization()}</span>@endif</td>
+                                    <td>${d.exceptionLabel()}</td>
+                                    <td>${String.join(", ", d.recordCategories())}</td>
+                                    <td>${d.legitimateInterestBasis()}@if(d.articulableThreatNotes() != null)<div class="sx-hint">Threat basis: ${d.articulableThreatNotes()}</div>@endif</td>
+                                    <td>@if(d.disclosedByName() != null)${d.disclosedByName()}@else<span class="b3c-quiet">System</span>@endif</td>
+                                </tr>
+                            @endfor
+                        </tbody>
+                    </table>
+                </div>
+            @endif
+            @if(canManageDisclosures)
+                <details class="sx-details" open="${activeForm.equals("ferpaDisclosure")}">
+                    <summary>Record a third-party disclosure</summary>
+                    <form method="post" action="/students/${frame.student().id()}/ferpa/disclosures" class="sx-form" autocomplete="off">
+                        @template.layout.csrf()
+                        <input type="hidden" name="q" value="${frame.q()}">
+                        <div class="sx-field">
+                            <label for="fd-recipient">Recipient party <span class="sx-req">(required)</span></label>
+                            <input id="fd-recipient" name="recipientParty" value="${activeForm.equals("ferpaDisclosure") ? form.v("recipientParty") : ""}" maxlength="240" required>
+                        </div>
+                        <div class="sx-field">
+                            <label for="fd-org">Recipient organization</label>
+                            <input id="fd-org" name="recipientOrganization" value="${activeForm.equals("ferpaDisclosure") ? form.v("recipientOrganization") : ""}" maxlength="240">
+                        </div>
+                        <div class="sx-field">
+                            <label for="fd-exception">FERPA legal basis <span class="sx-req">(required)</span></label>
+                            <select id="fd-exception" name="ferpaExceptionCode" required>
+                                @for(var entry : disclosureExceptionCodes.entrySet())
+                                    <option value="${entry.getKey()}" selected="${activeForm.equals("ferpaDisclosure") && form.is("ferpaExceptionCode", entry.getKey())}">${entry.getValue()}</option>
+                                @endfor
+                            </select>
+                        </div>
+                        <div class="sx-field">
+                            <label for="fd-categories">Record categories (comma-separated) <span class="sx-req">(required)</span></label>
+                            <input id="fd-categories" name="recordCategories" value="${activeForm.equals("ferpaDisclosure") ? form.v("recordCategories") : ""}" placeholder="e.g. transcript, attendance, immunization" required>
+                        </div>
+                        <div class="sx-field sx-span">
+                            <label for="fd-basis">Legitimate interest / purpose <span class="sx-req">(required)</span></label>
+                            <input id="fd-basis" name="legitimateInterestBasis" value="${activeForm.equals("ferpaDisclosure") ? form.v("legitimateInterestBasis") : ""}" maxlength="500" required>
+                        </div>
+                        <div class="sx-field sx-span">
+                            <label for="fd-threat">Articulable &amp; significant threat notes (required for Health/Safety Emergency under § 99.36)</label>
+                            <input id="fd-threat" name="articulableThreatNotes" value="${activeForm.equals("ferpaDisclosure") ? form.v("articulableThreatNotes") : ""}" maxlength="1000">
+                        </div>
+                        <div class="sx-field sx-span">
+                            <label for="fd-redisclosure">
+                                <input id="fd-redisclosure" type="checkbox" name="redisclosureNoticeIncluded" value="on" checked="${!activeForm.equals("ferpaDisclosure") || form.on("redisclosureNoticeIncluded")}">
+                                34 CFR § 99.33 redisclosure prohibition notice included
+                            </label>
+                        </div>
+                        <div class="sx-actions">
+                            <button type="submit" class="sx-button">Record disclosure</button>
+                        </div>
+                    </form>
+                </details>
+            @endif
         </section>
     `
 )

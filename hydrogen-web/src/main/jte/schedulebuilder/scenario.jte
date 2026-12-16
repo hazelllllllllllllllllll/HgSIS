@@ -40,8 +40,8 @@
         @template.layout.pivot(label = "Course requests", href = "/scheduling/builder/requests", current = false)
         @template.layout.pivot(label = "Live sections", href = "/scheduling", current = false)
     `,
+    extraCss = "/css/schedulebuilder.css",
     main = @`
-        <link rel="stylesheet" href="/css/schedulebuilder.css">
         @if(notice != null && !notice.isBlank())
             <div class="sb-banner sb-banner--ok" role="status">${notice}</div>
         @endif

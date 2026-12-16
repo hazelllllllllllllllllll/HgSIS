@@ -476,7 +476,7 @@ class SchedulingControllerTest {
         // Uses reusable student_header.jte (.b3c-strip) + B3-C shell + Schedule active tree item
         assertThat(html)
                 .contains("data-b3c-shell")
-                .contains("class=\"b3c-strip\"")
+                .contains("class=\"b3c-strip")
                 .contains("Quillfeather, Maya")
                 .contains("9940281701")
                 .contains("ALG-2")

@@ -1,9 +1,11 @@
 @import java.util.List
+@import org.hydrogen.domain.enrollment.Neighbors
 @import org.hydrogen.domain.enrollment.Student
 @import org.hydrogen.domain.grading.transcript.TranscriptAmendmentRecord
 @import org.hydrogen.domain.grading.transcript.TranscriptEntryRecord
 @import org.hydrogen.domain.grading.transcript.TranscriptSummary
 @import org.hydrogen.spi.grading.GraduationAudit
+@import org.hydrogen.web.students.StudentFrame
 @param String districtName
 @param boolean privacyBlurred
 @param String currentPath
@@ -12,9 +14,14 @@
 @param boolean canAmend
 @param boolean canDownloadOfficial
 @param boolean canViewPosting
+@param String q = ""
+@param String qSuffix = ""
+@param Neighbors neighbors = Neighbors.none()
 @param String notice = null
 @param String error = null
 @param Long failedAmendEntryId = null
+!{String effectiveQSuffix = (qSuffix != null && !qSuffix.isEmpty()) ? qSuffix : StudentFrame.encodeQSuffix(q);
+  boolean hasSteps = neighbors != null && neighbors.position() > 0;}
 <%-- A student's transcript, the transcript page of the record: the compact student header, four figures, the eight MMC
      areas with a flat bar, the course history as a full-width table, and the amendments as a timeline in the side
      column. The three PDF links, the amend forms and every field name are unchanged. --%>
@@ -25,7 +32,29 @@
     privacyBlurred = privacyBlurred,
     currentPath = currentPath,
     activeModule = "Students",
-    stepper = @`<a class="b3c-step" href="/students/${student.id()}/record">‹ Student Record</a>`,
+    extraCss = "/css/students.css,/css/transcripts.css",
+    stepper = @`
+        @if (hasSteps)
+            <span class="b3c-list-meta b3c-num">Student <b>${neighbors.position()}</b> of <b>${neighbors.total()}</b></span>
+            @if (neighbors.previousId() != null)
+                <a class="b3c-step" href="/students/${neighbors.previousId()}/transcript${effectiveQSuffix}" rel="prev">‹ Prev</a>
+            @else
+                <span class="b3c-step" aria-disabled="true">‹ Prev</span>
+            @endif
+            @if (neighbors.nextId() != null)
+                <a class="b3c-step" href="/students/${neighbors.nextId()}/transcript${effectiveQSuffix}" rel="next">Next ›</a>
+            @else
+                <span class="b3c-step" aria-disabled="true">Next ›</span>
+            @endif
+        @else
+            <a class="b3c-step" href="/students/${student.id()}/record${effectiveQSuffix}">‹ Student Record</a>
+        @endif
+    `,
+    headerActions = @`
+        @if (canViewPosting)
+            <a class="app-button app-button--standard" href="/transcripts/posting">Term marks posting</a>
+        @endif
+    `,
     recordHeader = @`
         @template.layout.student_header(
             displayName = student.displayName(),
@@ -38,6 +67,11 @@
             statusLabel = student.statusLabel(),
             preferredName = student.preferredFirstName(),
             compact = true,
+            extraFlags = @`
+                @for (var chip : StudentFrame.safetyChipsFor(student.id(), effectiveQSuffix))
+                    <a class="b3c-chip ${chip.chipClass()}" href="${chip.href()}">@template.layout.icon(name = chip.icon())${chip.label()}</a>
+                @endfor
+            `,
             actions = @`
                 @if (canDownloadOfficial)
                     <a class="app-button app-button--standard" href="/students/${student.id()}/transcript/pdf?official=true">@template.layout.icon(name = "download")Official Transcript PDF</a>
@@ -48,14 +82,9 @@
         )
     `,
     pivots = @`
-        @template.layout.student_pivots(studentId = student.id(), current = "transcript")
-        @if (canViewPosting)
-            @template.layout.pivot(label = "Term marks posting", href = "/transcripts/posting")
-        @endif
+        @template.layout.student_pivots(studentId = student.id(), qSuffix = effectiveQSuffix, current = "transcript")
     `,
     main = @`
-        <link rel="stylesheet" href="/css/students.css">
-        <link rel="stylesheet" href="/css/transcripts.css">
         <div class="tx-page">
             @if (notice != null && !notice.isBlank())
                 <div class="sx-notice" role="status">${notice}</div>
@@ -79,9 +108,9 @@
             </dl>
 
             <section class="b3c-box b3c-box--flush" aria-labelledby="mmc-title">
-                <div class="b3c-box__head"><h2 class="b3c-box__title" id="mmc-title">Michigan Merit Curriculum</h2><span class="b3c-box__meta b3c-num">${summary.mmcAudit().totalEarned().toPlainString()} of ${summary.mmcAudit().totalRequired().toPlainString()} credits earned · ${summary.gpa().entryCount()} recorded HS course(s)</span></div>
+                <div class="b3c-box__head"><h2 class="b3c-box__title" id="mmc-title">Michigan Merit Curriculum</h2><span class="b3c-box__meta b3c-num">${summary.mmcAudit().totalEarned().toPlainString()} of ${summary.mmcAudit().totalRequired().toPlainString()} credits earned · ${summary.gpa().entryCount()} recorded HS ${summary.gpa().entryCount() == 1 ? "course" : "courses"}</span></div>
                 @if (!summary.mmcAudit().failedCourses().isEmpty())
-                    <p class="sx-warn tx-warn" role="status">Unrecovered failures: <span class="b3c-num">${summary.mmcAudit().failedCourses().size()}</span> course(s) need credit recovery.</p>
+                    <p class="sx-warn tx-warn" role="status">Unrecovered failures: <span class="b3c-num">${summary.mmcAudit().failedCourses().size()}</span> ${summary.mmcAudit().failedCourses().size() == 1 ? "course needs" : "courses need"} credit recovery.</p>
                 @endif
                 <ul class="tx-mmc">
                     @for (var area : summary.mmcAudit().areas())
@@ -101,12 +130,12 @@
 
             <div class="b3c-cols">
                 <section class="b3c-box b3c-box--flush" aria-labelledby="history-title">
-                    <div class="b3c-box__head"><h2 class="b3c-box__title" id="history-title">Course history</h2><span class="b3c-box__meta b3c-num">${summary.entries().size()} chronological entry(ies)</span></div>
+                    <div class="b3c-box__head"><h2 class="b3c-box__title" id="history-title">Course history</h2><span class="b3c-box__meta b3c-num">${summary.entries().size()} chronological ${summary.entries().size() == 1 ? "entry" : "entries"}</span></div>
                     @if (summary.entries().isEmpty())
                         <p class="b3c-box__empty">No transcript entries have been posted for this student yet.</p>
                     @else
                         <div class="b3c-box__scroll">
-                            <table class="b3c-table-wide">
+                            <table class="b3c-table-wide${canAmend ? " b3c-table--paired" : ""}">
                                 <caption class="b3c-sr-only">Academic transcript entries</caption>
                                 <thead>
                                     <tr>
@@ -118,13 +147,15 @@
                                         <th scope="col" class="b3c-table-wide__num">Credits (Att / Earn)</th>
                                         <th scope="col">Status</th>
                                         @if (canAmend)
-                                            <th scope="col">Amend</th>
+                                            <th scope="col" class="b3c-table-wide__actions">Amend</th>
                                         @endif
                                     </tr>
                                 </thead>
                                 <tbody>
                                     @for (var entry : summary.entries())
-                                        <tr>
+                                        !{boolean isAmending = canAmend && failedAmendEntryId != null && failedAmendEntryId.longValue() == entry.id();
+                                          String rowKey = "tx-amend-" + entry.id();}
+                                        <tr id="tx-row-${entry.id()}" class="${canAmend ? "b3c-inline-row" + (isAmending ? " is-inline-editing" : "") : ""}" data-inline-row="${canAmend ? rowKey : null}">
                                             <td class="b3c-num">${entry.schoolYearName()} · ${entry.termLabel()}</td>
                                             <td class="admin-list__name">
                                                 ${entry.courseCode()} <span class="b3c-quiet">· ${entry.courseTitle()}</span>
@@ -142,7 +173,7 @@
                                             <td class="b3c-table-wide__num b3c-num">${entry.gpaPoints().toPlainString()} / ${entry.weightedGpaPoints().toPlainString()}</td>
                                             <td class="b3c-table-wide__num b3c-num">${entry.creditsAttempted().toPlainString()} / ${entry.creditsEarned().toPlainString()}</td>
                                             <td>
-                                                <span class="b3c-chip${entry.amended() ? " b3c-chip--warn" : ""}">${entry.status()}</span>
+                                                <span class="b3c-chip${entry.amended() ? " b3c-chip--warn" : ""}">${entry.status() == null || entry.status().isBlank() ? "" : Character.toUpperCase(entry.status().charAt(0)) + entry.status().substring(1).replace('_', ' ')}</span>
                                                 @if (entry.amended())
                                                     <span class="b3c-chip b3c-chip--warn">Amended</span>
                                                 @endif
@@ -154,46 +185,63 @@
                                                 @endif
                                             </td>
                                             @if (canAmend)
-                                                <td>
-                                                    <details class="sx-details tx-amend" open="${failedAmendEntryId != null && failedAmendEntryId.longValue() == entry.id()}">
-                                                        <summary>@template.layout.icon(name = "edit")Amend</summary>
-                                                        <form class="sx-form" method="post" action="/students/${student.id()}/transcript/entries/${entry.id()}/amend">
-                                                            @template.layout.csrf()
-                                                            <div class="sx-field">
-                                                                <label for="amend-grade-${entry.id()}">Letter Grade</label>
-                                                                <input id="amend-grade-${entry.id()}" type="text" name="letterGrade" value="${entry.letterGrade()}" maxlength="10" required>
-                                                            </div>
-                                                            <div class="sx-field">
-                                                                <label for="amend-pct-${entry.id()}">Percentage</label>
-                                                                <input id="amend-pct-${entry.id()}" type="text" name="percentage" value="${entry.percentage() != null ? entry.percentage().toPlainString() : ""}">
-                                                            </div>
-                                                            <div class="sx-field">
-                                                                <label for="amend-att-${entry.id()}">Credits Attempted</label>
-                                                                <input id="amend-att-${entry.id()}" type="text" name="creditsAttempted" value="${entry.creditsAttempted().toPlainString()}">
-                                                            </div>
-                                                            <div class="sx-field">
-                                                                <label for="amend-lvl-${entry.id()}">Course Level</label>
-                                                                <select id="amend-lvl-${entry.id()}" name="courseLevel">
-                                                                    <option value="regular" selected="${"regular".equals(entry.courseLevel())}">Standard</option>
-                                                                    <option value="honors" selected="${"honors".equals(entry.courseLevel())}">Honors</option>
-                                                                    <option value="ap" selected="${"ap".equals(entry.courseLevel())}">AP</option>
-                                                                    <option value="ib" selected="${"ib".equals(entry.courseLevel())}">IB</option>
-                                                                    <option value="dual_enrollment" selected="${"dual_enrollment".equals(entry.courseLevel())}">Dual Enrollment</option>
-                                                                    <option value="credit_recovery" selected="${"credit_recovery".equals(entry.courseLevel())}">Credit Recovery</option>
-                                                                </select>
-                                                            </div>
-                                                            <div class="sx-field sx-span">
-                                                                <label for="amend-reason-${entry.id()}">Amendment Reason <span class="sx-req">(required)</span></label>
-                                                                <input id="amend-reason-${entry.id()}" type="text" name="reason" maxlength="1000" required placeholder="Document why this official record is being amended">
-                                                            </div>
-                                                            <div class="sx-actions">
-                                                                <button type="submit" class="sx-button">@template.layout.icon(name = "save")Record Amendment</button>
-                                                            </div>
-                                                        </form>
-                                                    </details>
+                                                <td class="b3c-table-wide__actions">
+                                                    <span class="b3c-inline-actions">
+                                                        <button type="button" class="app-button app-button--text" data-inline-edit-toggle="${rowKey}" aria-expanded="${isAmending ? "true" : "false"}" aria-controls="tx-panel-${entry.id()}">@template.layout.icon(name = "edit")Amend</button>
+                                                    </span>
                                                 </td>
                                             @endif
                                         </tr>
+                                        @if (canAmend)
+                                            <tr id="tx-panel-${entry.id()}" class="b3c-inline-panel" data-inline-panel="${rowKey}" data-inline-owner="${rowKey}" hidden="${!isAmending}">
+                                                <td colspan="8">
+                                                    <div class="b3c-inline-panel__wrap">
+                                                        <div class="b3c-inline-panel__head">
+                                                            <span class="b3c-inline-panel__title">Amend transcript entry · ${entry.courseCode()} (${entry.schoolYearName()} · ${entry.termLabel()})</span>
+                                                            <span class="b3c-inline-panel__meta">Recorded as an immutable entry in the Amendments timeline</span>
+                                                        </div>
+                                                        <form class="sx-form" method="post" action="/students/${student.id()}/transcript/entries/${entry.id()}/amend" data-inline-form="${rowKey}">
+                                                            @template.layout.csrf()
+                                                            @if (q != null && !q.isEmpty())<input type="hidden" name="q" value="${q}">@endif
+                                                            <div class="b3c-inline-grid">
+                                                                <div class="sx-field">
+                                                                    <label for="amend-grade-${entry.id()}">Letter Grade</label>
+                                                                    <input id="amend-grade-${entry.id()}" type="text" name="letterGrade" value="${entry.letterGrade()}" maxlength="10" required>
+                                                                </div>
+                                                                <div class="sx-field">
+                                                                    <label for="amend-pct-${entry.id()}">Percentage</label>
+                                                                    <input id="amend-pct-${entry.id()}" type="text" name="percentage" value="${entry.percentage() != null ? entry.percentage().toPlainString() : ""}">
+                                                                </div>
+                                                                <div class="sx-field">
+                                                                    <label for="amend-att-${entry.id()}">Credits Attempted</label>
+                                                                    <input id="amend-att-${entry.id()}" type="text" name="creditsAttempted" value="${entry.creditsAttempted().toPlainString()}">
+                                                                </div>
+                                                                <div class="sx-field">
+                                                                    <label for="amend-lvl-${entry.id()}">Course Level</label>
+                                                                    <select id="amend-lvl-${entry.id()}" name="courseLevel">
+                                                                        <option value="regular" selected="${"regular".equals(entry.courseLevel())}">Standard</option>
+                                                                        <option value="honors" selected="${"honors".equals(entry.courseLevel())}">Honors</option>
+                                                                        <option value="ap" selected="${"ap".equals(entry.courseLevel())}">AP</option>
+                                                                        <option value="ib" selected="${"ib".equals(entry.courseLevel())}">IB</option>
+                                                                        <option value="dual_enrollment" selected="${"dual_enrollment".equals(entry.courseLevel())}">Dual Enrollment</option>
+                                                                        <option value="credit_recovery" selected="${"credit_recovery".equals(entry.courseLevel())}">Credit Recovery</option>
+                                                                    </select>
+                                                                </div>
+                                                                <div class="sx-field b3c-inline-grid__full">
+                                                                    <label for="amend-reason-${entry.id()}">Amendment Reason <span class="sx-req">(required)</span></label>
+                                                                    <input id="amend-reason-${entry.id()}" type="text" name="reason" maxlength="1000" required placeholder="Document why this official record is being amended">
+                                                                </div>
+                                                            </div>
+                                                            <div class="b3c-inline-panel__foot">
+                                                                <span class="b3c-inline-hint">Esc to cancel</span>
+                                                                <button type="button" class="sx-button sx-button-quiet" data-inline-edit-cancel="${rowKey}">Cancel</button>
+                                                                <button type="submit" class="sx-button">@template.layout.icon(name = "save")Record Amendment</button>
+                                                            </div>
+                                                        </form>
+                                                    </div>
+                                                </td>
+                                            </tr>
+                                        @endif
                                     @endfor
                                 </tbody>
                             </table>
@@ -202,7 +250,7 @@
                 </section>
 
                 <section class="b3c-box" aria-labelledby="amendments-title">
-                    <div class="b3c-box__head"><h2 class="b3c-box__title" id="amendments-title">Amendments</h2><span class="b3c-box__meta b3c-num">${summary.amendments().size()} immutable entry(ies)</span></div>
+                    <div class="b3c-box__head"><h2 class="b3c-box__title" id="amendments-title">Amendments</h2><span class="b3c-box__meta b3c-num">${summary.amendments().size()} immutable ${summary.amendments().size() == 1 ? "entry" : "entries"}</span></div>
                     @if (summary.amendments().isEmpty())
                         <p class="tx-hint">No transcript amendments recorded for this student.</p>
                     @else

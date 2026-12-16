@@ -13,7 +13,10 @@ import java.sql.DriverManager;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.time.Instant;
+import java.util.ArrayDeque;
 import java.util.Base64;
+import java.util.Deque;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -30,7 +33,9 @@ import org.hydrogen.db.tenancy.TenantPoolManager;
 import org.hydrogen.db.tenancy.TenantRegistry;
 import org.hydrogen.db.test.SharedSqlServer;
 import org.hydrogen.domain.audit.AccessLogRepository;
+import org.hydrogen.domain.auth.Base32;
 import org.hydrogen.domain.auth.OtpDelivery;
+import org.hydrogen.domain.auth.TotpCodes;
 import org.hydrogen.domain.enrollment.EnrollmentDomainConfig;
 import org.hydrogen.domain.roles.RoleRepository;
 import org.hydrogen.domain.roles.RoleService;
@@ -87,7 +92,11 @@ class M1AuthCsrfScopeIntegrationTest {
     private static final String MASTER_KEY = Base64.getEncoder().encodeToString(
             "fedcba9876543210fedcba9876543210".getBytes(StandardCharsets.US_ASCII));
 
+    private static final Pattern TOTP_SECRET = Pattern.compile("data-totp-secret=\"([A-Z2-7]+)\"");
+    private static final Pattern RECOVERY_CODE = Pattern.compile("data-recovery-code>([a-z2-7]{4}-[a-z2-7]{4}-[a-z2-7]{4})<");
+
     static final Map<String, String> OTP_CODES = new ConcurrentHashMap<>();
+    static final Map<String, Deque<String>> RECOVERY_CODES = new ConcurrentHashMap<>();
 
     @Value("${local.server.port}")
     int port;
@@ -391,13 +400,42 @@ class M1AuthCsrfScopeIntegrationTest {
             String csrf = extractCsrf(page.body());
             HttpResponse<String> requested = post("/sign-in/email", Map.of("_csrf", csrf, "email", email));
             assertThat(requested.statusCode()).isEqualTo(200);
-            String code = OTP_CODES.get(email.toLowerCase());
+            String key = email.toLowerCase();
+            String code = OTP_CODES.get(key);
             assertThat(code).as("OTP code delivered for " + email).isNotBlank();
             HttpResponse<String> verified = post("/sign-in/email/verify", Map.of(
                     "_csrf", extractCsrf(requested.body()),
                     "email", email,
                     "code", code));
             assertThat(verified.statusCode()).isEqualTo(302);
+            String loc = verified.headers().firstValue("Location").orElse("");
+            if (loc.endsWith("/sign-in/verify-2fa")) {
+                HttpResponse<String> mfaPage = get("/sign-in/verify-2fa");
+                assertThat(mfaPage.statusCode()).isEqualTo(200);
+                String mfaCsrf = extractCsrf(mfaPage.body());
+                Matcher secretMatcher = TOTP_SECRET.matcher(mfaPage.body());
+                if (secretMatcher.find()) {
+                    byte[] secret = Base32.decode(secretMatcher.group(1));
+                    HttpResponse<String> enrolled = post("/sign-in/verify-2fa/enrol", Map.of(
+                            "_csrf", mfaCsrf,
+                            "code", TotpCodes.at(secret, Instant.now())));
+                    assertThat(enrolled.statusCode()).isEqualTo(200);
+                    Deque<String> codes = new ArrayDeque<>();
+                    Matcher recMatcher = RECOVERY_CODE.matcher(enrolled.body());
+                    while (recMatcher.find()) {
+                        codes.addLast(recMatcher.group(1));
+                    }
+                    assertThat(codes).isNotEmpty();
+                    RECOVERY_CODES.put(key, codes);
+                } else {
+                    Deque<String> codes = RECOVERY_CODES.get(key);
+                    assertThat(codes).as("Recovery codes for " + email).isNotNull().isNotEmpty();
+                    HttpResponse<String> step2 = post("/sign-in/verify-2fa", Map.of(
+                            "_csrf", mfaCsrf,
+                            "code", codes.removeFirst()));
+                    assertThat(step2.statusCode()).isEqualTo(302);
+                }
+            }
         }
 
         HttpResponse<String> get(String path) throws Exception {

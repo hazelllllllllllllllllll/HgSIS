@@ -268,7 +268,7 @@ class SpecialProgramsPhase1ServiceTest {
         // Fri Oct 9 (1), Wed Oct 14 (2), Thu 15 (3), Fri 16 (4), Mon 19 (5), Tue 20 (6),
         // Wed 21 (7), Thu 22 (8), Fri 23 (9), Mon 26 (10) => 2026-10-26!
         SpedReferral referral = referralEvaluationService.ingestCounselingReferral(
-                ds, caseManagerId, counselingRefId, caseManagerId, LocalDate.of(2026, 10, 8));
+                ds, directorId, counselingRefId, caseManagerId, LocalDate.of(2026, 10, 8));
 
         assertThat(referral.counselingReferralId()).isEqualTo(counselingRefId);
         assertThat(referral.referralTrack()).isEqualTo("idea_initial");
@@ -284,7 +284,7 @@ class SpecialProgramsPhase1ServiceTest {
 
         // Duplicate ingest attempt is blocked.
         assertThatThrownBy(() -> referralEvaluationService.ingestCounselingReferral(
-                        ds, caseManagerId, counselingRefId, caseManagerId, LocalDate.of(2026, 10, 8)))
+                        ds, directorId, counselingRefId, caseManagerId, LocalDate.of(2026, 10, 8)))
                 .isInstanceOf(SpedValidationException.class);
     }
 
@@ -292,7 +292,7 @@ class SpecialProgramsPhase1ServiceTest {
     void evaluationConsentStartsMarse30SchoolDayClockAndSealedMetRejectsCrossStudentAadTamper() {
         JdbcClient jdbc = JdbcClient.create(ds);
 
-        SpedEvaluation eval = referralEvaluationService.createEvaluation(ds, caseManagerId, new CreateEvaluationCommand(
+        SpedEvaluation eval = referralEvaluationService.createEvaluation(ds, directorId, new CreateEvaluationCommand(
                 minorStudentId, schoolA, yearId, null, null, "initial_iep", true,
                 "{\"reviewers\":[\"case_manager\",\"psych\"]}", LocalDate.of(2026, 10, 15),
                 "mi_30_school_days", caseManagerId));
@@ -348,6 +348,10 @@ class SpecialProgramsPhase1ServiceTest {
                 new AddEvaluationAssessmentCommand(
                         "cognitive_psych", "WISC-V", directorId, "Dr. Psych",
                         LocalDate.of(2026, 10, 22), "completed", true, "Peer summary", "PEER_ORIGINAL"));
+        // P0-09: case_manager NOT assigned to peerStudentId is DENIED Tier-3A decryption of peer's sealed MET report!
+        assertThatThrownBy(() -> referralEvaluationService.decryptEvaluationAssessment(
+                        ds, DISTRICT_SLUG, caseManagerId, peerEval.id(), peerAssess.id()))
+                .isInstanceOf(SpedAccessDeniedException.class);
         jdbc.sql("""
                 UPDATE dbo.sped_evaluation_assessments
                 SET report_ciphertext = ?, kek_version = ?

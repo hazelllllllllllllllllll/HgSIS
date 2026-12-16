@@ -45,7 +45,7 @@
                 <tr><th scope="row">School</th><td>${student.schoolName()}</td></tr>
                 <tr><th scope="row">Grade</th><td class="b3c-num">@if (student.gradeLevel() != null)${student.gradeLevel()}@else Not on file@endif</td></tr>
                 <tr><th scope="row">Status</th><td>${student.statusLabel()}</td></tr>
-                <tr><th scope="row">SIS ID</th><td class="b3c-num"><span data-pii-blur>${student.sisId()}</span></td></tr>
+                <tr><th scope="row">Student ID</th><td class="b3c-num"><span data-pii-blur>${student.sisId()}</span></td></tr>
                 <tr><th scope="row">UIC</th><td class="b3c-num">@if (student.uic() != null)<span data-pii-blur>${student.uic()}</span>@else Not on file@endif</td></tr>
                 <tr><th scope="row">Preferred first name</th><td>@if (student.preferredFirstName() != null)<span data-pii-blur>${student.preferredFirstName()}</span>@else Not on file@endif</td></tr>
                 <tr><th scope="row">Guardian phone</th><td class="b3c-num"><span data-pii-blur>Not on file</span></td></tr>

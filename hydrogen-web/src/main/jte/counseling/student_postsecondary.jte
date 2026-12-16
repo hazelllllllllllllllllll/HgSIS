@@ -21,6 +21,7 @@
     privacyBlurred = privacyBlurred,
     currentPath = currentPath,
     activeModule = "Students",
+    extraCss = "/css/students.css,/css/counseling.css",
     stepper = @`<a class="b3c-step" href="/students/${student.id()}/counseling">‹ Student counseling</a>`,
     recordHeader = @`
         @template.layout.student_header(
@@ -43,8 +44,6 @@
     `,
     pivots = @`@template.layout.student_pivots(studentId = student.id(), current = "counseling")`,
     main = @`
-        <link rel="stylesheet" href="/css/students.css">
-        <link rel="stylesheet" href="/css/counseling.css">
         <div class="cns-page cns-touch">
             @template.counseling.student_subnav(
                 studentId = student.id(),
@@ -69,21 +68,24 @@
                 @else
                     <div class="b3c-box__scroll" tabindex="0" role="region" aria-label="Postsecondary milestones">
                         <table class="b3c-table-wide cns-stack">
+                            <caption class="b3c-sr-only">Postsecondary, FAFSA and scholarship milestones</caption>
                             <thead>
                                 <tr>
-                                    <th>Type</th>
-                                    <th>Institution or program</th>
-                                    <th>Status</th>
-                                    <th>Target date</th>
-                                    <th class="b3c-table-wide__num">Award (USD)</th>
+                                    <th scope="col">Type</th>
+                                    <th scope="col">Institution or program</th>
+                                    <th scope="col">Status</th>
+                                    <th scope="col">Target date</th>
+                                    <th scope="col" class="b3c-table-wide__num">Award (USD)</th>
                                 </tr>
                             </thead>
                             <tbody>
                                 @for (var m : milestones)
+                                    !{String msType = "fafsa".equalsIgnoreCase(m.milestoneType()) ? "FAFSA" : (m.milestoneType() == null || m.milestoneType().isBlank() ? "" : Character.toUpperCase(m.milestoneType().charAt(0)) + m.milestoneType().substring(1).replace('_', ' '));
+                                      String msStatus = m.status() == null || m.status().isBlank() ? "" : Character.toUpperCase(m.status().charAt(0)) + m.status().substring(1).replace('_', ' ');}
                                     <tr>
-                                        <td data-label="Type">${m.milestoneType()}</td>
+                                        <td data-label="Type">${msType}</td>
                                         <td data-label="Institution or program">${m.institutionOrProgram()}</td>
-                                        <td data-label="Status"><span class="b3c-chip">${m.status()}</span></td>
+                                        <td data-label="Status"><span class="b3c-chip">${msStatus}</span></td>
                                         <td class="b3c-num" data-label="Target date">${m.targetDate() != null ? m.targetDate().toString() : "—"}</td>
                                         <td class="b3c-table-wide__num b3c-num" data-label="Award (USD)">${m.awardAmountUsd() != null ? "$" + m.awardAmountUsd() : "—"}</td>
                                     </tr>

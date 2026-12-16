@@ -471,6 +471,31 @@ class SpedAccessAndSupportPlanTest {
         assertThat(accessService.visibleFullPlanIdsForStudent(ds, spedDirectorId, bulkStudent)).hasSize(bulkPlans);
     }
 
+    @Test
+    void caseManagerIsDeniedComplianceAndTier3ClinicalAccessForUnassignedSchoolmate() {
+        JdbcClient jdbc = JdbcClient.create(ds);
+        long unassignedStudentId = newEnrolledStudent(jdbc, "P009");
+
+        // Case manager IS allowed for studentId (on their active IEP caseload).
+        assertThat(accessService.hasStudentComplianceAccess(
+                ds, caseManagerId, studentId, homeSchoolId, SpedAccessService.PERM_EVALUATIONS_MANAGE)).isTrue();
+        assertThat(accessService.hasTier3ClinicalAccessForStudent(
+                ds, caseManagerId, studentId, homeSchoolId)).isTrue();
+
+        // Same case manager at the same school is DENIED for an unassigned student (P0-09).
+        assertThat(accessService.hasStudentComplianceAccess(
+                ds, caseManagerId, unassignedStudentId, homeSchoolId, SpedAccessService.PERM_EVALUATIONS_MANAGE)).isFalse();
+        assertThat(accessService.hasTier3ClinicalAccessForStudent(
+                ds, caseManagerId, unassignedStudentId, homeSchoolId)).isFalse();
+        assertThatThrownBy(() -> accessService.requireTier3ClinicalAccessForStudent(
+                ds, caseManagerId, unassignedStudentId, homeSchoolId))
+                .isInstanceOf(SpedAccessDeniedException.class);
+
+        // Former case manager (only assigned to an exited plan) is also DENIED Tier-3A clinical access.
+        assertThat(accessService.hasTier3ClinicalAccessForStudent(
+                ds, formerCaseManagerId, studentId, homeSchoolId)).isFalse();
+    }
+
     private static long createUserWithRole(
             JdbcClient jdbc, String email, String displayName, String roleKey, Long schoolId) {
         long userId = insert(jdbc, "INSERT INTO dbo.users (email, display_name, status) VALUES (N'"

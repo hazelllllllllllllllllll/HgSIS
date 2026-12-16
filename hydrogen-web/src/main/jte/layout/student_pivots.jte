@@ -6,6 +6,17 @@
      so the active page is always highlighted with aria-current="page". All 15 permitted tabs remain in the DOM. --%>
 !{
     String c = current == null ? "" : current;
+    var nav = org.hydrogen.web.ui.shell.UiShellContext.navigation();
+    boolean canDiscipline = "discipline".equals(c) || nav == null || nav.hasModule("Discipline");
+    boolean canHealth = "health".equals(c) || nav == null || nav.hasModule("Health")
+            || org.hydrogen.web.students.StudentFrame.canViewStudentHealth(studentId);
+    boolean canCounseling = "counseling".equals(c) || nav == null || nav.hasModule("Counseling");
+    boolean canTransportation = "transportation".equals(c) || nav == null || nav.hasModule("Transportation");
+    boolean canCafeteria = "cafeteria".equals(c) || nav == null || nav.hasModule("Cafeteria");
+    boolean canFees = "fees".equals(c) || nav == null || nav.hasModule("Fees");
+    boolean canAssets = "assets".equals(c) || nav == null || nav.hasModule("Assets");
+    boolean canPortalAccess = "portal-access".equals(c) || nav == null
+            || org.hydrogen.web.students.StudentFrame.canViewStudentPortalAccess(studentId);
     String activeSecondaryLabel = null;
     String activeSecondaryPath = null;
     if ("enrollments".equals(c)) {
@@ -53,14 +64,14 @@
     <summary class="app-pivot">More ▾</summary>
     <div class="b3c-pivots__menu">
         @if (!"enrollments".equals(c))<a href="/students/${studentId}/enrollments${qSuffix}">Enrollment</a>@endif
-        @if (!"discipline".equals(c))<a href="/students/${studentId}/discipline${qSuffix}">Discipline</a>@endif
-        @if (!"health".equals(c))<a href="/students/${studentId}/health${qSuffix}">Health</a>@endif
-        @if (!"counseling".equals(c))<a href="/students/${studentId}/counseling${qSuffix}">Counseling</a>@endif
-        @if (!"transportation".equals(c))<a href="/students/${studentId}/transportation${qSuffix}">Transportation</a>@endif
-        @if (!"cafeteria".equals(c))<a href="/students/${studentId}/cafeteria${qSuffix}">Cafeteria</a>@endif
-        @if (!"fees".equals(c))<a href="/students/${studentId}/fees${qSuffix}">Fees</a>@endif
-        @if (!"assets".equals(c))<a href="/students/${studentId}/assets${qSuffix}">Devices</a>@endif
-        @if (!"portal-access".equals(c))<a href="/students/${studentId}/portal-access${qSuffix}">Portal access</a>@endif
+        @if (!"discipline".equals(c) && canDiscipline)<a href="/students/${studentId}/discipline${qSuffix}">Discipline</a>@endif
+        @if (!"health".equals(c) && canHealth)<a href="/students/${studentId}/health${qSuffix}">Health</a>@endif
+        @if (!"counseling".equals(c) && canCounseling)<a href="/students/${studentId}/counseling${qSuffix}">Counseling</a>@endif
+        @if (!"transportation".equals(c) && canTransportation)<a href="/students/${studentId}/transportation${qSuffix}">Transportation</a>@endif
+        @if (!"cafeteria".equals(c) && canCafeteria)<a href="/students/${studentId}/cafeteria${qSuffix}">Cafeteria</a>@endif
+        @if (!"fees".equals(c) && canFees)<a href="/students/${studentId}/fees${qSuffix}">Fees</a>@endif
+        @if (!"assets".equals(c) && canAssets)<a href="/students/${studentId}/assets${qSuffix}">Devices</a>@endif
+        @if (!"portal-access".equals(c) && canPortalAccess)<a href="/students/${studentId}/portal-access${qSuffix}">Portal access</a>@endif
         @if (!"history".equals(c))<a href="/students/${studentId}/history${qSuffix}">History</a>@endif
     </div>
 </details>

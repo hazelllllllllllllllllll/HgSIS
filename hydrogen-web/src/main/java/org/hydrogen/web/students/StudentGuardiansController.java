@@ -2,10 +2,13 @@ package org.hydrogen.web.students;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.hydrogen.core.role.ConditionalOnHydrogenRole;
 import org.hydrogen.core.role.HydrogenRole;
 import org.hydrogen.domain.enrollment.AddressInput;
@@ -22,8 +25,13 @@ import org.hydrogen.domain.enrollment.LinkedStudent;
 import org.hydrogen.domain.enrollment.Problem;
 import org.hydrogen.domain.enrollment.ServiceResult;
 import org.hydrogen.domain.enrollment.Student;
+import org.hydrogen.domain.ferpa.FerpaComplianceModels;
+import org.hydrogen.domain.ferpa.FerpaComplianceModels.RecordDisclosureRequest;
+import org.hydrogen.domain.ferpa.FerpaComplianceService;
 import org.hydrogen.domain.roles.StudentScopeService.ScopeFilter;
 import org.hydrogen.web.audit.AuditsStudentAccess;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -48,11 +56,33 @@ public class StudentGuardiansController {
     private final StudentWeb web;
     private final GuardianService guardians;
     private final HouseholdService households;
+    private final FerpaComplianceService ferpa;
+
+    @Autowired
+    public StudentGuardiansController(
+            StudentWeb web,
+            GuardianService guardians,
+            HouseholdService households,
+            ObjectProvider<FerpaComplianceService> ferpaProvider) {
+        this(web, guardians, households,
+                ferpaProvider != null && ferpaProvider.getIfAvailable() != null
+                        ? ferpaProvider.getIfAvailable()
+                        : new FerpaComplianceService());
+    }
 
     public StudentGuardiansController(StudentWeb web, GuardianService guardians, HouseholdService households) {
+        this(web, guardians, households, new FerpaComplianceService());
+    }
+
+    public StudentGuardiansController(
+            StudentWeb web,
+            GuardianService guardians,
+            HouseholdService households,
+            FerpaComplianceService ferpa) {
         this.web = web;
         this.guardians = guardians;
         this.households = households;
+        this.ferpa = ferpa != null ? ferpa : new FerpaComplianceService();
     }
 
     @GetMapping("/guardians")
@@ -147,6 +177,144 @@ public class StudentGuardiansController {
         values.put("endLinkId", Long.toString(linkId));
         return web.refused("students/guardians",
                 model(request, actor, student, q, null, FormState.of(values, result.problems()), "endLink", null));
+    }
+
+    @PostMapping("/guardians/{guardianId}/custody-flags")
+    @AuditsStudentAccess(action = "updated_guardian_custody_flags")
+    public ModelAndView updateCustodyFlags(
+            @PathVariable("id") long id,
+            @PathVariable("guardianId") long guardianId,
+            @RequestParam Map<String, String> form,
+            HttpServletRequest request,
+            HttpServletResponse response) {
+        web.noStore(response);
+        long actor = StudentWeb.actor(request);
+        Student student = web.requireViewableStudent(actor, id);
+        if (!ferpa.hasPermission(web.ds(), actor, FerpaComplianceModels.PERM_CUSTODY_FLAGS_MANAGE)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        }
+        boolean hasActiveLink = guardians.links(web.ds(), id).stream()
+                .anyMatch(l -> l.active() && l.guardianId() == guardianId);
+        if (!hasActiveLink) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        }
+
+        String q = StudentWeb.field(form, "q");
+        List<Problem> problems = new ArrayList<>();
+        Set<String> flags = new LinkedHashSet<>();
+        if (StudentWeb.ticked(form, "flag_no_contact")) {
+            flags.add("no_contact");
+        }
+        if (StudentWeb.ticked(form, "flag_do_not_release")) {
+            flags.add("do_not_release");
+        }
+        if (StudentWeb.ticked(form, "flag_custody_restricted")) {
+            flags.add("custody_restricted");
+        }
+        if (StudentWeb.ticked(form, "flag_custody_order")) {
+            flags.add("custody_order");
+        }
+        if (StudentWeb.ticked(form, "flag_pickup_allowed")) {
+            flags.add("pickup_allowed");
+        }
+        String courtOrderRef = StudentWeb.fieldOrNull(form, "courtOrderReference");
+        LocalDate courtOrderExpiresOn = StudentWeb.date(form, "courtOrderExpiresOn", problems);
+
+        ServiceResult<Void> result = problems.isEmpty()
+                ? guardians.updateCustodyFlags(
+                        web.ds(), actor, id, guardianId, flags, courtOrderRef, courtOrderExpiresOn)
+                : ServiceResult.failed(problems);
+        if (result.ok()) {
+            return web.redirect("/students/" + id + "/guardians?notice=custody_saved" + StudentsController.qSuffix(q));
+        }
+        Map<String, String> values = new LinkedHashMap<>(form);
+        values.put("custodyGuardianId", Long.toString(guardianId));
+        return web.refused("students/guardians",
+                model(request, actor, student, q, null, FormState.of(values, result.problems()), "custodyFlags", null));
+    }
+
+    // ---- FERPA directory opt-outs and immutable record of disclosures ----------------------------------
+
+    @PostMapping("/ferpa/directory-opt-outs")
+    @AuditsStudentAccess(action = "updated_directory_opt_outs")
+    public ModelAndView saveDirectoryOptOuts(
+            @PathVariable("id") long id,
+            @RequestParam Map<String, String> form,
+            HttpServletRequest request,
+            HttpServletResponse response) {
+        web.noStore(response);
+        long actor = StudentWeb.actor(request);
+        Student student = web.requireViewableStudent(actor, id);
+        if (!ferpa.hasPermission(web.ds(), actor, FerpaComplianceModels.PERM_DIRECTORY_OPTOUT_MANAGE)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        }
+        String q = StudentWeb.field(form, "q");
+        Set<String> selected = new LinkedHashSet<>();
+        if (StudentWeb.ticked(form, "allDirectory")) {
+            selected.add(FerpaComplianceModels.USE_KEY_ALL_DIRECTORY);
+        }
+        String[] checkedUses = request.getParameterValues("useKeys");
+        if (checkedUses != null) {
+            for (String useKey : checkedUses) {
+                if (useKey != null && !useKey.isBlank()) {
+                    selected.add(useKey.trim());
+                }
+            }
+        }
+        String notes = StudentWeb.fieldOrNull(form, "directoryNotes");
+        try {
+            ferpa.saveStudentDirectoryOptOuts(web.ds(), actor, id, "staff", selected, notes);
+            return web.redirect("/students/" + id + "/guardians?notice=directory_optouts_saved"
+                    + StudentsController.qSuffix(q));
+        } catch (IllegalArgumentException ex) {
+            return web.refused("students/guardians",
+                    model(request, actor, student, q, null,
+                            FormState.of(form, List.of(Problem.of("useKeys", ex.getMessage()))),
+                            "directoryOptOuts", null));
+        }
+    }
+
+    @PostMapping("/ferpa/disclosures")
+    @AuditsStudentAccess(action = "recorded_ferpa_disclosure")
+    public ModelAndView recordFerpaDisclosure(
+            @PathVariable("id") long id,
+            @RequestParam Map<String, String> form,
+            HttpServletRequest request,
+            HttpServletResponse response) {
+        web.noStore(response);
+        long actor = StudentWeb.actor(request);
+        Student student = web.requireViewableStudent(actor, id);
+        if (!ferpa.hasPermission(web.ds(), actor, FerpaComplianceModels.PERM_DISCLOSURES_MANAGE)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        }
+        String q = StudentWeb.field(form, "q");
+        String rawCategories = StudentWeb.field(form, "recordCategories");
+        List<String> categories = new ArrayList<>();
+        for (String part : rawCategories.split(",")) {
+            String trimmed = part.trim();
+            if (!trimmed.isEmpty()) {
+                categories.add(trimmed);
+            }
+        }
+        try {
+            ferpa.recordDisclosure(web.ds(), actor, new RecordDisclosureRequest(
+                    id,
+                    StudentWeb.field(form, "recipientParty"),
+                    StudentWeb.fieldOrNull(form, "recipientOrganization"),
+                    StudentWeb.field(form, "ferpaExceptionCode"),
+                    StudentWeb.field(form, "legitimateInterestBasis"),
+                    categories,
+                    StudentWeb.ticked(form, "redisclosureNoticeIncluded"),
+                    StudentWeb.fieldOrNull(form, "articulableThreatNotes"),
+                    "manual_staff_entry"));
+            return web.redirect("/students/" + id + "/guardians?notice=disclosure_recorded"
+                    + StudentsController.qSuffix(q));
+        } catch (IllegalArgumentException ex) {
+            return web.refused("students/guardians",
+                    model(request, actor, student, q, null,
+                            FormState.of(form, List.of(Problem.of("disclosure", ex.getMessage()))),
+                            "ferpaDisclosure", null));
+        }
     }
 
     // ---- emergency contacts ---------------------------------------------------------------------------
@@ -288,6 +456,16 @@ public class StudentGuardiansController {
         model.put("activeForm", activeForm);
         model.put("find", find == null ? "" : find.trim());
         model.put("found", found);
+        model.put("canManageCustodyFlags",
+                ferpa.hasPermission(web.ds(), actor, FerpaComplianceModels.PERM_CUSTODY_FLAGS_MANAGE));
+        model.put("canManageDirectoryOptOuts",
+                ferpa.hasPermission(web.ds(), actor, FerpaComplianceModels.PERM_DIRECTORY_OPTOUT_MANAGE));
+        model.put("canManageDisclosures",
+                ferpa.hasPermission(web.ds(), actor, FerpaComplianceModels.PERM_DISCLOSURES_MANAGE));
+        model.put("directoryUses", ferpa.listDirectoryUses(web.ds()));
+        model.put("directoryOptOuts", ferpa.loadStudentDirectoryOptOuts(web.ds(), student.id()));
+        model.put("disclosures", ferpa.listDisclosuresForStudent(web.ds(), student.id()));
+        model.put("disclosureExceptionCodes", FerpaComplianceModels.EXCEPTION_CODES);
         return model;
     }
 

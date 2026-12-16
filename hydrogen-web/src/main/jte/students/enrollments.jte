@@ -26,6 +26,16 @@
         @if(!activeForm.isEmpty())
             @template.students.problems(form = form)
         @endif
+        <section class="b3c-box" aria-label="Registrar lifecycle actions">
+            <div class="b3c-box__head">
+                <h2 class="b3c-box__title">Registrar Actions &amp; Cumulative Record</h2>
+                <span class="b3c-box__meta">Guided withdrawal clearance and state cumulative folder export</span>
+            </div>
+            <div class="b3c-actions-row">
+                <a class="app-button app-button--standard" href="/students/${frame.student().id()}/withdraw-wizard">@template.layout.icon(name = "assignment_return")Transfer-Out &amp; Clearance Wizard</a>
+                <a class="app-button app-button--standard" href="/students/${frame.student().id()}/ca60.pdf" data-no-boost>@template.layout.icon(name = "picture_as_pdf")Michigan CA-60 Folder PDF</a>
+            </div>
+        </section>
         <section class="b3c-box" aria-labelledby="enr-list-title">
         <div class="b3c-box__head"><h2 class="b3c-box__title" id="enr-list-title">Enrollments</h2><span class="b3c-box__meta">An enrollment is closed with an exit code, never deleted</span></div>
         @if(enrollments.isEmpty())
@@ -39,15 +49,17 @@
                 </thead>
                 <tbody>
                     @for (var enrollment : enrollments)
+                        !{String enrRole = enrollment.role() == null || enrollment.role().isBlank() ? "" : Character.toUpperCase(enrollment.role().charAt(0)) + enrollment.role().substring(1).replace('_', ' ');
+                          String enrStatus = enrollment.status() == null || enrollment.status().isBlank() ? "" : Character.toUpperCase(enrollment.status().charAt(0)) + enrollment.status().substring(1).replace('_', ' ');}
                         <tr>
                             <td>${enrollment.schoolName()}</td>
-                            <td class="b3c-num">@if(enrollment.schoolYearName() != null)${enrollment.schoolYearName()}@else Not on file@endif</td>
+                            <td class="b3c-num">@if(enrollment.schoolYearName() != null)${enrollment.schoolYearName()}@else<span class="b3c-quiet">Not on file</span>@endif</td>
                             <td class="b3c-num">${enrollment.gradeLevel()}</td>
                             <td class="b3c-num">${enrollment.startDate().toString()}</td>
                             <td class="b3c-num">@if(enrollment.endDate() != null)${enrollment.endDate().toString()}@if(enrollment.exitCode() != null) (exit ${enrollment.exitCode()})@endif@else Open@endif</td>
                             <td class="b3c-num">${enrollment.fte().toPlainString()}</td>
-                            <td>${enrollment.role().replace('_', ' ')}@if(enrollment.primary() && enrollment.open()), primary@endif</td>
-                            <td>${enrollment.status()}</td>
+                            <td>${enrRole}@if(enrollment.primary() && enrollment.open()), primary@endif</td>
+                            <td>${enrStatus}</td>
                         </tr>
                     @endfor
                 </tbody>

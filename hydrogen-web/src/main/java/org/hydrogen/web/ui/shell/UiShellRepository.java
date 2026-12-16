@@ -15,6 +15,8 @@ import org.hydrogen.db.audit.ActorContextConnection;
 import org.hydrogen.web.dataworkspace.ConditionalOnDataWorkspaceRole;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Repository;
 
 /**
@@ -35,6 +37,21 @@ public class UiShellRepository {
     private static final int MAX_LABEL_LENGTH = 120;
     private static final int MAX_HREF_LENGTH = 500;
     private static final int MAX_AREA_LENGTH = 80;
+
+    private final UiShellCache cache;
+
+    public UiShellRepository() {
+        this((UiShellCache) null);
+    }
+
+    @Autowired
+    public UiShellRepository(ObjectProvider<UiShellCache> cacheProvider) {
+        this(cacheProvider != null ? cacheProvider.getIfAvailable() : null);
+    }
+
+    UiShellRepository(UiShellCache cache) {
+        this.cache = cache;
+    }
 
     /** Singleton district UI shell settings row ({@code dbo.district_ui_settings}). */
     public record DistrictUiSettings(
@@ -75,6 +92,14 @@ public class UiShellRepository {
         if (ds == null) {
             return DistrictUiSettings.DEFAULT;
         }
+        String tenantSlug = UiShellCache.currentTenantKey();
+        if (cache != null && tenantSlug != null) {
+            return cache.getOrLoadDistrictSettings(tenantSlug, () -> queryDistrictSettings(ds));
+        }
+        return queryDistrictSettings(ds);
+    }
+
+    private DistrictUiSettings queryDistrictSettings(DataSource ds) {
         String sql = "SELECT shell_id, allow_user_override, updated_by_user_id, updated_at "
                 + "FROM dbo.district_ui_settings WHERE id = 1";
         try (var conn = ds.getConnection();
@@ -108,6 +133,14 @@ public class UiShellRepository {
         if (ds == null) {
             return DistrictBranding.DEFAULT;
         }
+        String tenantSlug = UiShellCache.currentTenantKey();
+        if (cache != null && tenantSlug != null) {
+            return cache.getOrLoadDistrictBranding(tenantSlug, () -> queryDistrictBranding(ds));
+        }
+        return queryDistrictBranding(ds);
+    }
+
+    private DistrictBranding queryDistrictBranding(DataSource ds) {
         String sql = "SELECT TOP (1) name, short_name, accent_color, terminology_json FROM dbo.districts ORDER BY id ASC";
         try (var conn = ds.getConnection();
                 var stmt = conn.prepareStatement(sql);
@@ -192,6 +225,9 @@ public class UiShellRepository {
                     }
                 }
             });
+            if (cache != null) {
+                cache.evictDistrict(UiShellCache.currentTenantKey());
+            }
             return new DistrictUiSettings(normalizedShell, allowUserOverride, actorUserId, nowUtc);
         } catch (SQLException e) {
             throw new IllegalStateException("Failed to save district UI shell settings", e);
@@ -202,6 +238,14 @@ public class UiShellRepository {
         if (ds == null || userId <= 0) {
             return List.of();
         }
+        String tenantSlug = UiShellCache.currentTenantKey();
+        if (cache != null && tenantSlug != null) {
+            return cache.getOrLoadFavorites(tenantSlug, userId, () -> queryFavorites(ds, userId));
+        }
+        return queryFavorites(ds, userId);
+    }
+
+    private List<UserFavorite> queryFavorites(DataSource ds, long userId) {
         String sql = "SELECT id, user_id, label, href, area, created_at "
                 + "FROM dbo.user_favorites WHERE user_id = ? ORDER BY created_at ASC, id ASC";
         try (var conn = ds.getConnection();
@@ -242,7 +286,7 @@ public class UiShellRepository {
         String cleanArea = area == null || area.isBlank() ? null : truncate(area.trim(), MAX_AREA_LENGTH);
         Timestamp nowTs = Timestamp.valueOf(LocalDateTime.now(ZoneOffset.UTC));
         try {
-            return new ActorContextConnection(ds).callAs(userId, conn -> {
+            boolean pinned = new ActorContextConnection(ds).callAs(userId, conn -> {
                 int deleted;
                 try (PreparedStatement delete = conn.prepareStatement(
                         "DELETE FROM dbo.user_favorites WHERE user_id = ? AND href = ?")) {
@@ -270,6 +314,10 @@ public class UiShellRepository {
                 }
                 return true;
             });
+            if (cache != null) {
+                cache.evictUserFavorites(UiShellCache.currentTenantKey(), userId);
+            }
+            return pinned;
         } catch (SQLException e) {
             throw new IllegalStateException("Failed to toggle user favorite for " + cleanHref, e);
         }

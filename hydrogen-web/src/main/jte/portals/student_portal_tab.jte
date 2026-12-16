@@ -162,11 +162,16 @@
                         <li>Every enable, email notice, and revocation is written to the immutable change audit trail.</li>
                         <li>Revoking ends active student portal sessions right away without affecting guardian portal access.</li>
                     </ul>
-                    @if (page.canOpenBulkConsole())
-                        <a class="app-button app-button--standard" href="/portals/invitations/students">
-                            @template.layout.icon(name = "group_add")Bulk student provisioning
+                    <div class="spo-action-strip">
+                        <a class="app-button app-button--standard" href="/students/${page.frame().student().id()}/first-day-sheet/pdf">
+                            @template.layout.icon(name = "description")Print First Day Sheet
                         </a>
-                    @endif
+                        @if (page.canOpenBulkConsole())
+                            <a class="app-button app-button--standard" href="/portals/invitations/students">
+                                @template.layout.icon(name = "group_add")Bulk student provisioning
+                            </a>
+                        @endif
+                    </div>
                 </aside>
             </div>
         </div>

@@ -20,8 +20,8 @@
     heading = "Cash drawers",
     stepper = @`<span class="b3c-list-meta">Blind count · <b>${openDrawer.terminalLabel()}</b></span>`,
     pivots = @`@template.fees.pivots(desk = desk, activePivot = activePivot)`,
+    extraCss = "/css/fees.css",
     main = @`
-        <link rel="stylesheet" href="/css/fees.css">
         <div class="fee-page fee-touch">
             @if (error != null && !error.isBlank())
                 <div class="fee-banner fee-banner--danger" role="alert"><p class="fee-banner__title">${error}</p></div>

@@ -74,7 +74,10 @@ public final class RecordHistoryService {
             Map.entry("student_id", "Student"),
             Map.entry("guardian_id", "Guardian"),
             Map.entry("ended_at", "Ended at"),
-            Map.entry("ended_reason", "Ended because"));
+            Map.entry("ended_reason", "Ended because"),
+            Map.entry("flags_json", "Custody & contact flags"),
+            Map.entry("court_order_reference", "Court order reference"),
+            Map.entry("court_order_expires_on", "Court order expires"));
 
     private static final String HISTORY = """
             WITH rel AS (

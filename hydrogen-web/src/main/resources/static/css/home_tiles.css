@@ -1,0 +1,664 @@
+/* Home Full-Height To-Do Layout & Modular Live Tile Dashboard (V048).
+   Strict flat 0px geometry, zero shadows, and semantic status tokens only. */
+
+/* ---- 1. Full-height sticky To-Do rail & content-sized Hero column ---- */
+
+.frame .sis-home.ht-home .sis-home-grid.ht-home-grid {
+  align-items: start;
+}
+
+.frame .sis-home.ht-home .ht-home-primary {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.frame .sis-home.ht-home .ht-home-primary > .sis-hero {
+  height: auto;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.frame .sis-home.ht-home .ht-home-primary > .sis-hero .sis-hero__actions {
+  margin-top: var(--space-1);
+  padding-top: var(--space-1);
+}
+
+@media (min-width: 960px) {
+  .frame .sis-home.ht-home .sis-home-grid.ht-home-grid {
+    grid-template-columns: minmax(0, 1.35fr) minmax(20rem, 0.9fr);
+    align-items: start;
+  }
+
+  .frame .sis-home.ht-home .sis-todo-panel.ht-todo-panel {
+    position: sticky;
+    top: calc(var(--frame-bar-height, 74px) + 12px);
+    height: calc(100vh - var(--frame-bar-height, 74px) - 52px);
+    max-height: calc(100vh - var(--frame-bar-height, 74px) - 52px);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  .frame .sis-home.ht-home .ht-todo-panel > .sis-todo-panel__head {
+    flex: none;
+  }
+
+  .frame .sis-home.ht-home .ht-todo-panel > .sis-todo-panel__body {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+  }
+}
+
+@media (max-width: 959px) {
+  .frame .sis-home.ht-home .sis-home-grid.ht-home-grid {
+    grid-template-columns: minmax(0, 1fr);
+    align-items: start;
+  }
+
+  .frame .sis-home.ht-home .sis-todo-panel.ht-todo-panel {
+    position: static;
+    height: auto;
+    max-height: none;
+    overflow: visible;
+  }
+}
+
+/* ---- 2. Live Tiles section header & Add Tile picker ---- */
+
+.frame .ht-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.frame .ht-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding-bottom: var(--space-1-5);
+  border-bottom: 1px solid var(--ui-line);
+}
+
+.frame .ht-head__title-group {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.frame .ht-heading {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  margin: 0;
+  color: var(--ui-strong);
+  font-size: var(--type-small);
+  font-weight: var(--type-semibold);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.frame .ht-heading__icon {
+  font-size: 1rem;
+  color: var(--accent-text);
+}
+
+.frame .ht-head__count {
+  color: var(--ui-quiet);
+  font-size: var(--type-small);
+}
+
+.frame .ht-head__actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.frame .ht-ai-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: 1.875rem;
+  padding: 0 var(--space-2);
+  border: 1px solid var(--ui-box-border);
+  border-radius: 0;
+  background: var(--ui-box);
+  color: var(--accent-text);
+  font-size: var(--type-small);
+  font-weight: var(--type-semibold);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.frame .ht-ai-btn .icon {
+  font-size: 0.95rem;
+}
+
+.frame .ht-ai-btn:hover {
+  border-color: var(--accent);
+  background: var(--accent-hover);
+}
+
+.frame .ht-ai-btn:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* Native <details> Add Tile picker (CSP-safe, zero inline JS) */
+
+.frame .ht-picker {
+  position: relative;
+}
+
+.frame .ht-picker__trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: 1.875rem;
+  padding: 0 var(--space-2-5);
+  border: 1px solid var(--accent);
+  border-radius: 0;
+  background: var(--accent);
+  color: var(--ui-on-color);
+  font-size: var(--type-small);
+  font-weight: var(--type-semibold);
+  cursor: pointer;
+  list-style: none;
+  white-space: nowrap;
+}
+
+.frame .ht-picker__trigger::-webkit-details-marker {
+  display: none;
+}
+
+.frame .ht-picker__trigger .icon {
+  font-size: 0.95rem;
+}
+
+.frame .ht-picker__trigger:hover {
+  border-color: var(--accent-dark);
+  background: var(--accent-dark);
+}
+
+.frame .ht-picker__trigger:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.frame .ht-picker__menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 40;
+  box-sizing: border-box;
+  width: min(25rem, calc(100vw - 2rem));
+  max-height: 26rem;
+  overflow-y: auto;
+  border: 1px solid var(--ui-box-border);
+  border-radius: 0;
+  background: var(--ui-box);
+  box-shadow: none;
+}
+
+.frame .ht-picker__group {
+  padding: var(--space-2);
+  border-bottom: 1px solid var(--ui-line);
+}
+
+.frame .ht-picker__group:last-of-type {
+  border-bottom: 0;
+}
+
+.frame .ht-picker__group-label {
+  margin: 0 0 var(--space-1-5);
+  color: var(--ui-quiet);
+  font-size: var(--type-caps);
+  font-weight: var(--type-semibold);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.frame .ht-picker__list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.frame .ht-picker__item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-1-5) var(--space-2);
+  border: 1px solid var(--ui-line);
+  border-radius: 0;
+  background: var(--ui-page);
+}
+
+.frame .ht-picker__item-main {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.frame .ht-picker__item-icon {
+  margin-top: 2px;
+  font-size: 1rem;
+  color: var(--ui-quiet);
+}
+
+.frame .ht-picker__item-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.frame .ht-picker__item-title {
+  color: var(--ui-strong);
+  font-size: var(--type-small);
+  font-weight: var(--type-semibold);
+}
+
+.frame .ht-picker__item-desc {
+  color: var(--ui-quiet);
+  font-size: var(--type-caps);
+  line-height: 1.3;
+}
+
+.frame .ht-picker__pinned {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  flex: none;
+  padding: 2px var(--space-1-5);
+  border: 1px solid var(--ui-line);
+  border-radius: 0;
+  background: var(--ui-box);
+  color: var(--ui-quiet);
+  font-size: var(--type-caps);
+  font-weight: var(--type-semibold);
+  white-space: nowrap;
+}
+
+.frame .ht-picker__pinned .icon {
+  font-size: 0.8rem;
+}
+
+.frame .ht-picker__add-btn {
+  flex: none;
+  min-height: 1.75rem;
+  padding: 0 var(--space-2);
+  border: 1px solid var(--accent);
+  border-radius: 0;
+  background: var(--ui-box);
+  color: var(--accent-text);
+  font-family: inherit;
+  font-size: var(--type-small);
+  font-weight: var(--type-semibold);
+  cursor: pointer;
+}
+
+.frame .ht-picker__add-btn:hover {
+  background: var(--accent);
+  color: var(--ui-on-color);
+}
+
+.frame .ht-picker__add-btn:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.frame .ht-picker__footer {
+  padding: var(--space-2);
+  border-top: 1px solid var(--ui-box-border);
+  background: var(--ui-page-alt);
+}
+
+.frame .ht-picker__ai-link {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  color: var(--accent-text);
+  font-size: var(--type-small);
+  font-weight: var(--type-semibold);
+  text-decoration: none;
+}
+
+.frame .ht-picker__ai-link:hover {
+  text-decoration: underline;
+}
+
+.frame .ht-inline-form {
+  display: inline-flex;
+  margin: 0;
+}
+
+/* ---- 3. Responsive 2-column / 3-column flat Live Tile Grid ---- */
+
+.frame .ht-empty {
+  padding: var(--space-3);
+  border: 1px solid var(--ui-box-border);
+  border-radius: 0;
+  background: var(--ui-box);
+}
+
+.frame .ht-empty__text {
+  margin: 0;
+  color: var(--ui-quiet);
+  font-size: var(--type-body);
+}
+
+.frame .ht-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2-5);
+  min-width: 0;
+}
+
+@media (min-width: 600px) {
+  .frame .ht-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .frame .ht-tile--wide {
+    grid-column: span 2;
+  }
+}
+
+@media (min-width: 1380px) {
+  .frame .ht-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.frame .ht-tile {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border: 1px solid var(--ui-box-border);
+  border-top: 3px solid var(--ui-blue-grey);
+  border-radius: 0;
+  background: var(--ui-box);
+  box-shadow: none;
+}
+
+.frame .ht-tile--tone-ok {
+  border-top-color: var(--ui-green);
+}
+
+.frame .ht-tile--tone-warn {
+  border-top-color: var(--ui-orange);
+}
+
+.frame .ht-tile--tone-alert {
+  border-top-color: var(--ui-red);
+}
+
+.frame .ht-tile--tone-neutral {
+  border-top-color: var(--ui-blue-grey);
+}
+
+.frame .ht-tile:hover {
+  border-color: var(--accent);
+}
+
+.frame .ht-tile__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-2-5) 0;
+}
+
+.frame .ht-tile__kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--ui-quiet);
+  font-size: var(--type-caps);
+  font-weight: var(--type-semibold);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.frame .ht-tile__icon {
+  font-size: 0.95rem;
+}
+
+.frame .ht-tile__badge {
+  flex: none;
+  padding: 1px var(--space-1-5);
+  border: 1px solid transparent;
+  border-radius: 0;
+  font-size: var(--type-caps);
+  font-weight: var(--type-semibold);
+  line-height: 1.35;
+}
+
+.frame .ht-tile__badge--ok {
+  border-color: var(--ui-green);
+  background: var(--ui-green-surface);
+  color: var(--ui-green-text);
+}
+
+.frame .ht-tile__badge--warn {
+  border-color: var(--ui-orange);
+  background: var(--ui-orange-surface);
+  color: var(--ui-orange-text);
+}
+
+.frame .ht-tile__badge--alert {
+  border-color: var(--ui-red);
+  background: var(--ui-red-surface);
+  color: var(--ui-red-text);
+}
+
+.frame .ht-tile__badge--neutral {
+  border-color: var(--ui-blue-grey);
+  background: var(--ui-blue-grey-surface);
+  color: var(--ui-blue-grey-text);
+}
+
+.frame .ht-tile__body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  flex: 1 1 auto;
+  padding: var(--space-2) var(--space-2-5) var(--space-2-5);
+  color: inherit;
+  text-decoration: none;
+}
+
+.frame .ht-tile__body:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+.frame .ht-tile__title {
+  margin: 0;
+  color: var(--ui-strong);
+  font-size: var(--type-subheading);
+  font-weight: var(--type-semibold);
+  line-height: 1.25;
+}
+
+.frame .ht-tile__value {
+  margin: var(--space-1) 0 0;
+  color: var(--ui-strong);
+  font-size: var(--type-hub);
+  font-weight: var(--type-semibold);
+  line-height: 1.1;
+}
+
+.frame .ht-tile--tone-alert .ht-tile__value {
+  color: var(--ui-red-text);
+}
+
+.frame .ht-tile--tone-warn .ht-tile__value {
+  color: var(--ui-orange-text);
+}
+
+.frame .ht-tile__detail {
+  margin: 0;
+  color: var(--ui-quiet);
+  font-size: var(--type-small);
+  line-height: 1.35;
+}
+
+.frame .ht-tile__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-1-5) var(--space-2-5);
+  border-top: 1px solid var(--ui-line);
+  background: var(--ui-page);
+}
+
+.frame .ht-tile__open {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  color: var(--accent-link);
+  font-size: var(--type-small);
+  font-weight: var(--type-semibold);
+  text-decoration: none;
+}
+
+.frame .ht-tile__open .icon {
+  font-size: 0.9rem;
+}
+
+.frame .ht-tile__open:hover {
+  text-decoration: underline;
+}
+
+.frame .ht-tile__open:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.frame .ht-tile__controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  opacity: 0.72;
+}
+
+.frame .ht-tile:hover .ht-tile__controls,
+.frame .ht-tile:focus-within .ht-tile__controls {
+  opacity: 1;
+}
+
+.frame .ht-ctrl-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.625rem;
+  height: 1.625rem;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 0;
+  background: transparent;
+  color: var(--ui-quiet);
+  cursor: pointer;
+}
+
+.frame .ht-ctrl-btn .icon {
+  font-size: 0.875rem;
+}
+
+.frame .ht-ctrl-btn:hover {
+  border-color: var(--ui-box-border);
+  background: var(--accent-hover);
+  color: var(--ui-strong);
+}
+
+.frame .ht-ctrl-btn--remove:hover {
+  border-color: var(--ui-red);
+  background: var(--ui-red-surface);
+  color: var(--ui-red-text);
+}
+
+.frame .ht-ctrl-btn:focus-visible,
+.frame .ht-ctrl-pin:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+
+.frame .ht-ctrl-pin {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: 1.625rem;
+  padding: 0 var(--space-1-5);
+  border: 1px solid var(--ui-box-border);
+  border-radius: 0;
+  background: var(--ui-box);
+  color: var(--ui-text);
+  font-family: inherit;
+  font-size: var(--type-caps);
+  font-weight: var(--type-semibold);
+  cursor: pointer;
+}
+
+.frame .ht-ctrl-pin .icon {
+  font-size: 0.8rem;
+}
+
+.frame .ht-ctrl-pin:hover {
+  border-color: var(--accent);
+  background: var(--accent-hover);
+  color: var(--ui-strong);
+}
+
+/* ---- 4. Teacher Quick Links in "My classes today" ---- */
+
+.frame .ht-slot-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-1-5);
+}
+
+.frame .ht-slot-action {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px var(--space-1-5);
+  border: 1px solid var(--ui-box-border);
+  border-radius: 0;
+  background: var(--ui-box);
+  color: var(--ui-text);
+  font-size: var(--type-small);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.frame .ht-slot-action:hover {
+  border-color: var(--accent);
+  background: var(--accent-hover);
+  color: var(--ui-strong);
+}
+
+.frame .ht-slot-action--primary {
+  border-color: var(--accent);
+  color: var(--accent-text);
+  font-weight: var(--type-semibold);
+}
+
+.frame .ht-slot-action:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}

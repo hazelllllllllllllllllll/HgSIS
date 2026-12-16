@@ -44,9 +44,8 @@
         @template.layout.pivot(label = "Absence calls", href = "#attendance-callouts")
         @template.layout.pivot(label = "Opt-outs", href = "#opt-out-ledger")
     `,
+    extraCss = "/css/students.css,/css/outreach.css",
     main = @`
-        <link rel="stylesheet" href="/css/students.css">
-        <link rel="stylesheet" href="/css/outreach.css">
         <div class="outreach-page">
             @if(notice != null)
                 <p class="sx-notice" role="status">${notice}</p>

@@ -28,6 +28,7 @@
     privacyBlurred = privacyBlurred,
     currentPath = currentPath,
     activeModule = "Students",
+    extraCss = "/css/students.css,/css/counseling.css",
     stepper = @`<a class="b3c-step" href="/students/${student.id()}/counseling">‹ Student counseling</a>`,
     recordHeader = @`
         @template.layout.student_header(
@@ -50,8 +51,6 @@
     `,
     pivots = @`@template.layout.student_pivots(studentId = student.id(), current = "counseling")`,
     main = @`
-        <link rel="stylesheet" href="/css/students.css">
-        <link rel="stylesheet" href="/css/counseling.css">
         <div class="cns-page cns-touch">
             @template.counseling.student_subnav(
                 studentId = student.id(),
@@ -98,19 +97,21 @@
                     @else
                         <div class="b3c-box__scroll" tabindex="0" role="region" aria-label="Locked confidential note metadata">
                             <table class="b3c-table-wide cns-stack">
+                                <caption class="b3c-sr-only">Locked confidential note metadata</caption>
                                 <thead>
                                     <tr>
-                                        <th>Date</th>
-                                        <th>Type</th>
-                                        <th>Title</th>
-                                        <th>Author</th>
+                                        <th scope="col">Date</th>
+                                        <th scope="col">Type</th>
+                                        <th scope="col">Title</th>
+                                        <th scope="col">Author</th>
                                     </tr>
                                 </thead>
                                 <tbody>
                                     @for (var n : lockedNotes)
+                                        !{String noteTypeLabel = n.noteType() == null || n.noteType().isBlank() ? "" : Character.toUpperCase(n.noteType().charAt(0)) + n.noteType().substring(1).replace('_', ' ');}
                                         <tr>
                                             <td class="b3c-num" data-label="Date">${n.createdAt().toString().substring(0, 10)}</td>
-                                            <td data-label="Type">${n.noteType()}</td>
+                                            <td data-label="Type">${noteTypeLabel}</td>
                                             <td data-label="Title" data-pii-blur="true">${n.title()}</td>
                                             <td data-label="Author" data-pii-blur="true">${n.authorName() != null ? n.authorName() : "—"}</td>
                                         </tr>
@@ -125,12 +126,13 @@
                     @else
                         <div class="cns-note-list">
                             @for (var n : decryptedNotes)
+                                !{String decTypeLabel = n.noteType() == null || n.noteType().isBlank() ? "" : Character.toUpperCase(n.noteType().charAt(0)) + n.noteType().substring(1).replace('_', ' ');}
                                 <article class="cns-note">
                                     <div class="cns-note__head">
                                         <h3 class="cns-note__title" data-pii-blur="true">${n.title()}</h3>
                                         <span class="b3c-quiet">
                                             <span class="b3c-num">${n.createdAt().toString().substring(0, 10)}</span>
-                                            · ${n.noteType()}
+                                            · ${decTypeLabel}
                                             · <span data-pii-blur="true">${n.authorName() != null ? n.authorName() : "Unknown"}</span>
                                         </span>
                                     </div>
@@ -185,20 +187,22 @@
                 @else
                     <div class="b3c-box__scroll" tabindex="0" role="region" aria-label="Active access grants">
                         <table class="b3c-table-wide cns-stack">
+                            <caption class="b3c-sr-only">Active per-student access grants</caption>
                             <thead>
                                 <tr>
-                                    <th>Staff member</th>
-                                    <th>Level</th>
-                                    <th>Expires</th>
-                                    <th>Reason</th>
-                                    <th>Actions</th>
+                                    <th scope="col">Staff member</th>
+                                    <th scope="col">Level</th>
+                                    <th scope="col">Expires</th>
+                                    <th scope="col">Reason</th>
+                                    <th scope="col">Actions</th>
                                 </tr>
                             </thead>
                             <tbody>
                                 @for (var g : accessGrants)
+                                    !{String grantLevelLabel = g.grantLevel() == null || g.grantLevel().isBlank() ? "" : Character.toUpperCase(g.grantLevel().charAt(0)) + g.grantLevel().substring(1).replace('_', ' ');}
                                     <tr>
                                         <td data-label="Staff member" data-pii-blur="true">${g.userName()}</td>
-                                        <td data-label="Level">${g.grantLevel()}</td>
+                                        <td data-label="Level">${grantLevelLabel}</td>
                                         <td class="b3c-num" data-label="Expires">${g.expiresAt() != null ? g.expiresAt().toString().substring(0, 10) : "No expiry"}</td>
                                         <td data-label="Reason">${g.reason()}</td>
                                         <td class="b3c-table-wide__actions" data-label="Actions">

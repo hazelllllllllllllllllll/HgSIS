@@ -17,11 +17,11 @@
             canManage = false
         )
     `,
+    extraCss = "/css/integrations.css",
     main = @`
-        <link rel="stylesheet" href="/css/integrations.css">
         <div class="int-page">
             <ol class="int-steps" aria-label="Onboarding steps">
-                <li class="int-steps__item" aria-current="step">1 · Verify credentials &amp; SPI readiness</li>
+                <li class="int-steps__item" aria-current="step">1 · Verify credentials &amp; connector readiness</li>
                 <li class="int-steps__item">2 · Choose schools &amp; scope</li>
                 <li class="int-steps__item">3 · Dry-run preview &amp; enable</li>
             </ol>
@@ -29,8 +29,8 @@
             @if (page.requiresPluginJar() && !page.pluginJarInstalled())
                 <div class="int-banner int-banner--warn" role="status">
                     <div>
-                        <p class="int-banner__title">Plugin JAR not installed</p>
-                        <p class="int-banner__text">Place the signed connector JAR (${page.pluginJarFileName()}) in the deployment plugin folder to enable live mode. Simulator dry-run remains available.</p>
+                        <p class="int-banner__title">Connector not installed</p>
+                        <p class="int-banner__text">Install the signed connector (${page.pluginJarFileName()}) in the deployment plugin folder to enable live mode. Simulator dry-run remains available.</p>
                     </div>
                 </div>
             @endif
@@ -64,7 +64,7 @@
                                 <label class="app-field__label" for="int-setup-mode">Transport mode</label>
                                 <select class="app-field__select" id="int-setup-mode" name="transportMode">
                                     <option value="simulator" selected>Simulator / dry-run (recommended first)</option>
-                                    <option value="live" disabled="${page.requiresPluginJar() && !page.pluginJarInstalled()}">Live production${page.requiresPluginJar() && !page.pluginJarInstalled() ? " (requires signed JAR)" : ""}</option>
+                                    <option value="live" disabled="${page.requiresPluginJar() && !page.pluginJarInstalled()}">Live production${page.requiresPluginJar() && !page.pluginJarInstalled() ? " (requires installed connector)" : ""}</option>
                                     <option value="csv_manual">Manual CSV / XML</option>
                                 </select>
                             </div>
@@ -78,7 +78,7 @@
                                     <input class="app-field__input" id="int-setup-secret" name="secretValue" type="password"
                                            value="" autocomplete="new-password" spellcheck="false"
                                            placeholder="Optional for simulator; required before switching to live">
-                                    <p class="int-field-hint">Encrypted with AES-256-GCM using district and service AAD binding.</p>
+                                    <p class="int-field-hint">Encrypted per district and service with AES-256-GCM.</p>
                                 @else
                                     <p class="int-field-hint">Credential entry requires the <strong>integrations.credentials</strong> permission.</p>
                                 @endif
@@ -112,18 +112,18 @@
                     </div>
                     <dl class="sis-kv">
                         <div>
-                            <dt>SPI module</dt>
+                            <dt>Connector</dt>
                             <dd><code class="int-spi-tag">${page.spiModuleName()}</code></dd>
                         </div>
                         <div>
-                            <dt>Plugin readiness</dt>
+                            <dt>Connector readiness</dt>
                             <dd>
                                 @if (!page.requiresPluginJar())
-                                    <span class="b3c-chip b3c-chip--ok"><span class="b3c-dot" aria-hidden="true"></span>Built-in module</span>
+                                    <span class="b3c-chip b3c-chip--ok"><span class="b3c-dot" aria-hidden="true"></span>Built-in connector</span>
                                 @elseif (page.pluginJarInstalled())
-                                    <span class="b3c-chip b3c-chip--ok"><span class="b3c-dot" aria-hidden="true"></span>Signed JAR verified</span>
+                                    <span class="b3c-chip b3c-chip--ok"><span class="b3c-dot" aria-hidden="true"></span>Signed connector verified</span>
                                 @else
-                                    <span class="b3c-chip b3c-chip--alert"><span class="b3c-dot" aria-hidden="true"></span>Plugin JAR not installed</span>
+                                    <span class="b3c-chip b3c-chip--alert"><span class="b3c-dot" aria-hidden="true"></span>Connector not installed</span>
                                 @endif
                             </dd>
                         </div>

@@ -7,13 +7,10 @@
     currentPath = "/district/security/passkeys",
     activeModule = "Roles",
     heading = "District passkeys",
-    stepper = @`<span class="b3c-list-meta"><b class="b3c-num">${page.activePasskeys()}</b> active passkey(s) across <b class="b3c-num">${page.usersProtected()}</b> user(s)</span>`,
-    pivots = @`
-        @template.layout.pivot(label = "my security", href = "/account/security", current = false)
-        @template.layout.pivot(label = "district passkeys", href = "/district/security/passkeys", current = true)
-    `,
+    stepper = @`<span class="b3c-list-meta"><b class="b3c-num">${page.activePasskeys()}</b> ${page.activePasskeys() == 1 ? "active passkey" : "active passkeys"} across <b class="b3c-num">${page.usersProtected()}</b> ${page.usersProtected() == 1 ? "user" : "users"}</span>`,
+    pivots = @`@template.district.roles_pivots(current = "passkeys")`,
+    extraCss = "/css/passkeys.css",
     main = @`
-        <link rel="stylesheet" href="/css/passkeys.css">
         <div class="pk-page">
             @if (page.notice() != null && !page.notice().isBlank())
                 <div class="pk-banner pk-banner--${page.noticeTone()}" role="status">
@@ -44,7 +41,7 @@
             <section class="b3c-box" aria-labelledby="pk-policy-title">
                 <div class="b3c-box__head">
                     <h2 class="b3c-box__title" id="pk-policy-title">District passkey policy</h2>
-                    <span class="b3c-box__meta">Applies immediately to new ceremonies</span>
+                    <span class="b3c-box__meta">Applies to new sign-ins</span>
                 </div>
                 <form method="post" action="/district/security/passkeys/policy" class="pk-policy-form">
                     @template.layout.csrf()

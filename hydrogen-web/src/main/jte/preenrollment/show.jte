@@ -24,8 +24,8 @@
             <a class="app-button app-button--main" href="/students/${packet.promotedStudentId()}/record">Open student record</a>
         @endif
     `,
+    extraCss = "/css/preenrollment.css",
     main = @`
-        <link rel="stylesheet" href="/css/preenrollment.css">
         @if(notice != null && !notice.isBlank())
             <div class="pe-banner pe-banner--ok" role="status">${notice}</div>
         @endif
@@ -36,7 +36,7 @@
         @if(packet.promotedStudentId() != null)
             <div class="pe-banner pe-banner--ok" role="status">
                 <strong>Enrolled in Hydrogen SIS.</strong>
-                Student record created with SIS ID <strong class="b3c-num" data-pii-blur>${packet.promotedSisId()}</strong>.
+                Student record created with Student ID <strong class="b3c-num" data-pii-blur>${packet.promotedSisId()}</strong>.
                 <a href="/students/${packet.promotedStudentId()}/record">View student profile</a>.
             </div>
         @endif

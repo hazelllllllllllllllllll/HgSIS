@@ -17,8 +17,10 @@ import org.springframework.jdbc.core.simple.JdbcClient;
  * Executes read-only reporting queries on behalf of Ask AI under the strict layered boundary, all through
  * {@link ScopedReportingQuery}:
  * <ol>
- *   <li>the T-SQL allowlist validator under {@link ValidationPolicy#DEFAULT}: no {@code restricted.*} view,
- *       raw {@code dbo.*} table, DDL/DML, {@code EXEC}, system function or variable ever reaches SQL Server;</li>
+ *   <li>the T-SQL allowlist validator under {@link ValidationPolicy#AI_ASSISTANT}: strictly
+ *       {@code reporting.*} views only — no {@code reporting_health.*}, {@code reporting_plans.*},
+ *       {@code reporting_counseling.*}, {@code restricted.*} view, raw {@code dbo.*} table, DDL/DML,
+ *       {@code EXEC}, system function or variable ever reaches SQL Server;</li>
  *   <li>SQL Server's own description of the query ({@code sys.dm_exec_describe_first_result_set}), run as
  *       {@code sis_query} on the same session the query then uses;</li>
  *   <li>a dedicated, never-pooled connection with {@code sis_user_id} AND {@code sis_ai_mode = 1} set
@@ -45,8 +47,9 @@ final class AiQueryRunner {
         String sqlText = rawSql == null ? "" : rawSql;
 
         try {
+            // Always enforce AI_ASSISTANT schema allowlist (reporting.* only) AND sis_ai_mode = 1 (aiMode = true).
             ScopedReportingQuery.Result result =
-                    scoped.run(tenant, userId, true, ValidationPolicy.DEFAULT, sqlText, timeout, ROW_CAP);
+                    scoped.run(tenant, userId, true, ValidationPolicy.AI_ASSISTANT, sqlText, timeout, ROW_CAP);
             recordQueryLog(
                     auditDs,
                     userId,

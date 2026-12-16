@@ -20,6 +20,7 @@
     privacyBlurred = privacyBlurred,
     currentPath = currentPath,
     activeModule = "Students",
+    extraCss = "/css/students.css,/css/counseling.css",
     stepper = @`<a class="b3c-step" href="/students/${student.id()}/record">‹ Student record</a>`,
     recordHeader = @`
         @template.layout.student_header(
@@ -53,8 +54,6 @@
     `,
     pivots = @`@template.layout.student_pivots(studentId = student.id(), current = "counseling")`,
     main = @`
-        <link rel="stylesheet" href="/css/students.css">
-        <link rel="stylesheet" href="/css/counseling.css">
         <div class="cns-page cns-touch">
             @template.counseling.student_subnav(
                 studentId = student.id(),
@@ -96,7 +95,8 @@
                     </div>
                     <div>
                         <dt>Assignment source</dt>
-                        <dd>${summary.assignedCounselor() != null ? summary.assignedCounselor().assignmentSource() + " · " + summary.assignedCounselor().ruleOrReason() : "None"}</dd>
+                        !{String assignSrc = summary.assignedCounselor() != null && summary.assignedCounselor().assignmentSource() != null && !summary.assignedCounselor().assignmentSource().isBlank() ? Character.toUpperCase(summary.assignedCounselor().assignmentSource().charAt(0)) + summary.assignedCounselor().assignmentSource().substring(1).replace('_', ' ') : "";}
+                        <dd>${summary.assignedCounselor() != null ? assignSrc + " · " + summary.assignedCounselor().ruleOrReason() : "None"}</dd>
                     </div>
                     <div>
                         <dt>Primary career pathway</dt>
@@ -121,20 +121,23 @@
                         @else
                             <div class="b3c-box__scroll" tabindex="0" role="region" aria-label="Recent conferences">
                                 <table class="b3c-table-wide cns-stack">
+                                    <caption class="b3c-sr-only">Recent counseling conferences</caption>
                                     <thead>
                                         <tr>
-                                            <th>Date</th>
-                                            <th>Method</th>
-                                            <th>Topic</th>
-                                            <th>Summary</th>
+                                            <th scope="col">Date</th>
+                                            <th scope="col">Method</th>
+                                            <th scope="col">Topic</th>
+                                            <th scope="col">Summary</th>
                                         </tr>
                                     </thead>
                                     <tbody>
                                         @for (var c : summary.recentConferences())
+                                            !{String methodLabel = c.contactMethod() == null || c.contactMethod().isBlank() ? "" : Character.toUpperCase(c.contactMethod().charAt(0)) + c.contactMethod().substring(1).replace('_', ' ');
+                                              String topicLabel = c.topicCategory() == null || c.topicCategory().isBlank() ? "" : Character.toUpperCase(c.topicCategory().charAt(0)) + c.topicCategory().substring(1).replace('_', ' ');}
                                             <tr>
                                                 <td class="b3c-num" data-label="Date">${c.occurredOn() != null ? c.occurredOn().toString() : "—"}</td>
-                                                <td data-label="Method">${c.contactMethod()}</td>
-                                                <td data-label="Topic">${c.topicCategory()}</td>
+                                                <td data-label="Method">${methodLabel}</td>
+                                                <td data-label="Topic">${topicLabel}</td>
                                                 <td data-label="Summary" data-pii-blur="true">${c.summary()}</td>
                                             </tr>
                                         @endfor

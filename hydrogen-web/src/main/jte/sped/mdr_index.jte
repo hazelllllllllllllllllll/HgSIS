@@ -17,6 +17,12 @@
 @param boolean canViewServices = false
 @param boolean canViewProgress = false
 @param boolean canViewMedicaid = false
+@param boolean canViewEl = false
+@param boolean canViewPrograms = false
+@param boolean canViewStability = false
+@param boolean canViewMyReceipts = false
+@param boolean canViewReceiptAudit = false
+@param boolean canManageSettings = false
 <%-- IDEA Manifestation Determination Review (MDR) queue and V014 10-day removal threshold monitor. --%>
 @template.layout.b3c_shell(
     pageTitle = "Special Ed · MDR & Behavior",
@@ -37,12 +43,17 @@
             canViewMdr = canViewMdr,
             canViewServices = canViewServices,
             canViewProgress = canViewProgress,
-            canViewMedicaid = canViewMedicaid
+            canViewMedicaid = canViewMedicaid,
+            canViewEl = canViewEl,
+            canViewPrograms = canViewPrograms,
+            canViewStability = canViewStability,
+            canViewMyReceipts = canViewMyReceipts,
+            canViewReceiptAudit = canViewReceiptAudit,
+            canManageSettings = canManageSettings
         )
     `,
+    extraCss = "/css/students.css,/css/sped.css",
     main = @`
-        <link rel="stylesheet" href="/css/students.css">
-        <link rel="stylesheet" href="/css/sped.css">
         <div class="tier-page">
             @if (notice != null && !notice.isBlank())
                 <p class="sx-notice" role="status">${notice}</p>

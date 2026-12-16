@@ -30,7 +30,22 @@ public record GuardianPortalFlags(
     public static final String FLAG_NO_GRADES = "no_grades";
     public static final String FLAG_NO_ATTENDANCE = "no_attendance";
     public static final String FLAG_CUSTODY_RESTRICTED = "custody_restricted";
+    public static final String FLAG_CUSTODY_ORDER = "custody_order";
     public static final String FLAG_NO_CONTACT = "no_contact";
+    public static final String FLAG_DO_NOT_RELEASE = "do_not_release";
+
+    private static final Set<String> CUSTODY_OR_RELEASE_TOKENS = Set.of(
+            FLAG_NO_CONTACT,
+            FLAG_DO_NOT_RELEASE,
+            FLAG_CUSTODY_RESTRICTED,
+            FLAG_CUSTODY_ORDER,
+            "custody_restriction",
+            "custody_restrictions",
+            "custody_no_contact",
+            "court_order_no_contact",
+            "restricted_custody",
+            "restricted_contact",
+            "do_not_contact");
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final TypeReference<List<Object>> LIST_TYPE = new TypeReference<>() {};
@@ -42,6 +57,53 @@ public record GuardianPortalFlags(
 
     public static GuardianPortalFlags denied() {
         return new GuardianPortalFlags(false, false, false, false);
+    }
+
+    /** Parses {@code flags_json} standalone using fail-closed rules (assuming educational rights are not false). */
+    public static GuardianPortalFlags parse(String flagsJson) {
+        return fromLink(null, flagsJson);
+    }
+
+    /**
+     * Fail-closed custody / no-contact / do-not-release check shared across Front Desk, Print Studio,
+     * and family outreach. Returns {@code true} for any custody/release block token in JSON array or object
+     * shape, and fails closed ({@code true}) whenever {@code flagsJson} is non-blank and malformed.
+     */
+    public static boolean hasCustodyOrReleaseBlock(String flagsJson) {
+        if (flagsJson == null || flagsJson.isBlank()) {
+            return false;
+        }
+        String trimmed = flagsJson.trim();
+        try {
+            if (trimmed.startsWith("[")) {
+                for (Object item : JSON.readValue(trimmed, LIST_TYPE)) {
+                    if (item != null) {
+                        String token = item.toString().trim().toLowerCase(Locale.ROOT);
+                        if (CUSTODY_OR_RELEASE_TOKENS.contains(token)
+                                || token.startsWith("custody_restriction:")) {
+                            return true;
+                        }
+                    }
+                }
+                return false;
+            }
+            if (trimmed.startsWith("{")) {
+                Map<String, Object> map = JSON.readValue(trimmed, MAP_TYPE);
+                return isTrue(map,
+                        "no_contact", "noContact",
+                        "do_not_release", "doNotRelease",
+                        "custody_restricted", "custodyRestricted",
+                        "custody_order", "custodyOrder",
+                        "custody_restriction", "custodyRestriction",
+                        "custody_restrictions", "custodyRestrictions",
+                        "do_not_contact", "doNotContact",
+                        "court_order_no_contact");
+            }
+            // Non-array, non-object scalar -> fail closed.
+            return true;
+        } catch (RuntimeException malformed) {
+            return true;
+        }
     }
 
     /** Resolves effective portal flags from {@code student_guardians.educational_rights} and {@code flags_json}. */
@@ -62,10 +124,8 @@ public record GuardianPortalFlags(
                             tokens.add(item.toString().trim().toLowerCase(Locale.ROOT));
                         }
                     }
-                    if (tokens.contains(FLAG_NO_CONTACT)
-                            || tokens.contains("custody_order")
-                            || tokens.contains(FLAG_CUSTODY_RESTRICTED)
-                            || tokens.contains("restricted_contact")
+                    if (tokens.stream().anyMatch(t -> CUSTODY_OR_RELEASE_TOKENS.contains(t)
+                            || t.startsWith("custody_restriction:"))
                             || tokens.contains("confidential_address")) {
                         custody = true;
                     }
@@ -91,8 +151,17 @@ public record GuardianPortalFlags(
                     if (isFalse(map, "can_view_attendance", "canViewAttendance")) {
                         attendance = false;
                     }
-                    if (isTrue(map, "custody_restrictions", "custodyRestrictions", "no_contact")) {
+                    if (isTrue(map,
+                            "custody_restrictions", "custodyRestrictions",
+                            "custody_restricted", "custodyRestricted",
+                            "custody_order", "custodyOrder",
+                            "no_contact", "noContact",
+                            "do_not_release", "doNotRelease",
+                            "do_not_contact", "doNotContact")) {
                         custody = true;
+                    }
+                    if (isTrue(map, "no_contact", "noContact")) {
+                        portal = false;
                     }
                 } else {
                     // A scalar, quoted string, or other non-object/non-array shape is not a recognized flag set:

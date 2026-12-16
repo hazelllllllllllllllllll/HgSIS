@@ -41,8 +41,8 @@
             canClaims = deskAccess.canClaimsAndGl(),
             canSettings = deskAccess.canManageSettings())
     `,
+    extraCss = "/css/cafeteria.css",
     main = @`
-        <link rel="stylesheet" href="/css/cafeteria.css">
         <div class="caf-page caf-touch">
             @if (notice != null && !notice.isBlank())
                 <div class="caf-banner caf-banner--ok" role="status"><p class="caf-banner__title">${notice}</p></div>

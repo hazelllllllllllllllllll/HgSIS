@@ -24,14 +24,9 @@
     activeModule = "Roles",
     stepper = @`<span class="b3c-list-meta"><b class="b3c-num">${definitions.size()}</b> fields</span>`,
     headerActions = @`<a class="app-button app-button--main" href="#new-custom-field">@template.layout.icon(name = "add")New custom field</a>`,
-    pivots = @`
-        @template.layout.pivot(label = "Roles and permissions", href = "/district/roles")
-        @template.layout.pivot(label = "AI settings", href = "/district/ai-settings")
-        @template.layout.pivot(label = "Custom fields", href = "/district/custom-fields", current = true)
-    `,
+    pivots = @`@template.district.roles_pivots(current = "custom-fields")`,
+    extraCss = "/css/students.css,/css/ai.css",
     main = @`
-        <link rel="stylesheet" href="/css/students.css">
-        <link rel="stylesheet" href="/css/ai.css">
         <div class="ai-page">
             @if (error != null)
                 <p class="sx-problems" role="alert">${error}</p>
@@ -41,7 +36,7 @@
             @endif
 
             <section class="b3c-box b3c-box--flush" aria-labelledby="fields-title">
-                <div class="b3c-box__head"><h2 class="b3c-box__title" id="fields-title">Defined custom fields</h2><span class="b3c-box__meta">${districtName} · zero runtime DDL</span></div>
+                <div class="b3c-box__head"><h2 class="b3c-box__title" id="fields-title">Defined custom fields</h2><span class="b3c-box__meta">${districtName} · Ready immediately — no downtime</span></div>
                 @if (definitions.isEmpty())
                     <p class="b3c-box__empty">No custom fields are defined yet.</p>
                 @else
@@ -93,7 +88,7 @@
             </section>
 
             <section class="b3c-box" id="new-custom-field" aria-labelledby="new-field-title">
-                <div class="b3c-box__head"><h2 class="b3c-box__title" id="new-field-title">New custom field</h2><span class="b3c-box__meta">Stored in custom_fields_json and exposed via JSON_VALUE</span></div>
+                <div class="b3c-box__head"><h2 class="b3c-box__title" id="new-field-title">New custom field</h2><span class="b3c-box__meta">Available immediately on student records and reporting views</span></div>
                 <form method="post" action="/district/custom-fields">
                     @template.layout.csrf()
                     <div class="ai-config">
@@ -131,8 +126,8 @@
             </section>
 
             <section class="b3c-box" aria-labelledby="ddl-title">
-                <div class="b3c-box__head"><h2 class="b3c-box__title" id="ddl-title">Zero runtime DDL</h2></div>
-                <p class="ai-see">Active student custom fields appear immediately in reporting.student_custom_fields_v without altering tables; deactivating a field hides it immediately.</p>
+                <div class="b3c-box__head"><h2 class="b3c-box__title" id="ddl-title">Instant activation</h2></div>
+                <p class="ai-see">Active student custom fields are ready immediately across records and reports with no downtime; deactivating a field hides it right away.</p>
             </section>
         </div>
     `

@@ -1,0 +1,568 @@
+/* Unified Search dropdown, Universal Rich Student Picker, and Student 360 portrait styles.
+   Flat 0px square geometry using ui/tokens.css custom properties exclusively. */
+
+/* ---- Shared unified search popover -------------------------------------------------------------- */
+
+.us-popover {
+  --accent-link: var(--accent);
+  --focus: var(--ui-strong);
+  position: absolute;
+  top: calc(100% + 2px);
+  right: 0;
+  z-index: 80;
+  width: min(34rem, calc(100vw - 1rem));
+  max-height: min(72vh, 34rem);
+  overflow-y: auto;
+  border: 1px solid var(--ui-control-border);
+  border-radius: 0;
+  background: var(--ui-box);
+  color: var(--ui-text);
+  text-align: left;
+}
+
+.us-popover[hidden] {
+  display: none;
+}
+
+.us-group-label {
+  padding: var(--space-1) var(--space-2-5);
+  border-top: 1px solid var(--ui-line);
+  border-bottom: 1px solid var(--ui-line);
+  background: var(--ui-page-alt);
+  color: var(--ui-quiet);
+  font-size: var(--type-caps);
+  font-weight: var(--type-semibold);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.us-group-label:first-child {
+  border-top: 0;
+}
+
+.us-item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2-5);
+  width: 100%;
+  padding: var(--space-2) var(--space-2-5);
+  border: 0;
+  border-left: 3px solid transparent;
+  border-bottom: 1px solid var(--ui-line);
+  border-radius: 0;
+  background: var(--ui-box);
+  color: var(--ui-text);
+  font-family: inherit;
+  font-size: var(--type-body);
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.us-item:hover,
+.us-item.is-active,
+.us-item:focus-visible {
+  border-left-color: var(--accent);
+  background: var(--accent-hover);
+  color: var(--ui-strong);
+  outline: none;
+}
+
+.us-item:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+.us-item__main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.us-item__title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1-5);
+  min-width: 0;
+}
+
+.us-item__name {
+  color: var(--ui-strong);
+  font-weight: var(--type-semibold);
+  overflow-wrap: anywhere;
+}
+
+.us-item__alias {
+  color: var(--ui-quiet);
+  font-size: var(--type-small);
+}
+
+.us-item__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0;
+  color: var(--ui-quiet);
+  font-size: var(--type-small);
+}
+
+.us-item__meta-part + .us-item__meta-part::before {
+  content: "\00B7";
+  margin: 0 var(--space-1-5);
+  color: var(--ui-quiet);
+}
+
+.us-item__pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 var(--space-1-5);
+  border: 1px solid var(--ui-box-border);
+  border-radius: 0;
+  background: var(--ui-page-alt);
+  color: var(--ui-text);
+  font-size: var(--type-caps);
+  font-weight: var(--type-semibold);
+  line-height: 1.45;
+  white-space: nowrap;
+}
+
+.us-item__pill--warn {
+  border-color: var(--ui-orange-light);
+  background: var(--ui-orange-surface);
+  color: var(--ui-orange-text);
+}
+
+.us-empty {
+  padding: var(--space-3);
+  color: var(--ui-quiet);
+  font-size: var(--type-body);
+}
+
+.us-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-1-5) var(--space-2-5);
+  border-top: 1px solid var(--ui-line);
+  background: var(--ui-page-alt);
+  font-size: var(--type-small);
+}
+
+.us-footer__hint {
+  color: var(--ui-quiet);
+}
+
+.us-footer__all {
+  color: var(--accent-link);
+  font-weight: var(--type-semibold);
+  text-decoration: none;
+}
+
+.us-footer__all:hover,
+.us-footer__all:focus-visible {
+  text-decoration: underline;
+}
+
+/* ---- Square 36x36 student avatars & deterministic palette tones --------------------------------- */
+
+.us-avatar {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 2.25rem;
+  width: 2.25rem;
+  height: 2.25rem;
+  overflow: hidden;
+  border: 1px solid var(--ui-box-border);
+  border-radius: 0;
+  background: var(--ui-page-alt);
+  color: var(--ui-strong);
+}
+
+.us-avatar__img {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 0;
+  display: block;
+}
+
+.us-avatar__img.is-missing {
+  display: none;
+}
+
+.us-avatar__initials {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  font-size: var(--type-small);
+  font-weight: var(--type-semibold);
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+
+.us-tone-0 {
+  border-color: var(--ui-blue-light);
+  background: var(--ui-blue-surface);
+  color: var(--ui-blue-text);
+}
+
+.us-tone-1 {
+  border-color: var(--ui-indigo-light);
+  background: var(--ui-indigo-surface);
+  color: var(--ui-indigo-text);
+}
+
+.us-tone-2 {
+  border-color: var(--ui-green-light);
+  background: var(--ui-green-surface);
+  color: var(--ui-green-text);
+}
+
+.us-tone-3 {
+  border-color: var(--ui-purple-light);
+  background: var(--ui-purple-surface);
+  color: var(--ui-purple-text);
+}
+
+.us-tone-4 {
+  border-color: var(--ui-deep-orange-light);
+  background: var(--ui-deep-orange-surface);
+  color: var(--ui-deep-orange-text);
+}
+
+.us-tone-5 {
+  border-color: var(--ui-brown-light);
+  background: var(--ui-brown-surface);
+  color: var(--ui-brown-text);
+}
+
+/* ---- Universal Rich Student Picker ([data-student-picker]) -------------------------------------- */
+
+.us-picker-wrap {
+  position: relative;
+  width: 100%;
+}
+
+.us-picker-input {
+  width: 100%;
+  min-height: var(--control-height);
+  padding: 0 var(--space-2);
+  border: 1px solid var(--ui-control-border);
+  border-radius: 0;
+  background: var(--ui-control-face);
+  color: var(--ui-strong);
+  font-family: inherit;
+  font-size: var(--type-body);
+}
+
+.us-picker-input:focus-visible {
+  border-color: var(--field-focus);
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+.us-picker-popover {
+  left: 0;
+  right: 0;
+  width: 100%;
+  min-width: min(22rem, calc(100vw - 2rem));
+}
+
+.us-selected-card {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: var(--space-1-5);
+  padding: var(--space-1-5) var(--space-2);
+  border: 1px solid var(--ui-box-border);
+  border-left: 3px solid var(--accent);
+  border-radius: 0;
+  background: var(--ui-page-alt);
+  color: var(--ui-text);
+}
+
+.us-selected-card[hidden] {
+  display: none;
+}
+
+.us-selected-card__info {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.us-selected-card__name {
+  color: var(--ui-strong);
+  font-size: var(--type-body);
+  font-weight: var(--type-semibold);
+  overflow-wrap: anywhere;
+}
+
+.us-selected-card__meta {
+  display: flex;
+  flex-wrap: wrap;
+  color: var(--ui-quiet);
+  font-size: var(--type-small);
+}
+
+.us-selected-clear {
+  flex: 0 0 auto;
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--ui-control-border);
+  border-radius: 0;
+  background: var(--ui-control-face);
+  color: var(--ui-text);
+  font-family: inherit;
+  font-size: var(--type-small);
+  cursor: pointer;
+}
+
+.us-selected-clear:hover,
+.us-selected-clear:focus-visible {
+  border-color: var(--accent);
+  background: var(--accent-hover);
+  color: var(--ui-strong);
+}
+
+/* ---- Student 360 Portrait Image & Inline Photo Uploader ----------------------------------------- */
+
+.b3c-photo {
+  position: relative;
+  overflow: visible;
+}
+
+.b3c-photo__frame {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border-radius: 0;
+}
+
+.b3c-photo__img {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 0;
+  display: block;
+}
+
+.b3c-photo__img.is-missing {
+  display: none;
+}
+
+.b3c-photo-edit {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  z-index: 3;
+}
+
+.b3c-photo-edit__trigger {
+  list-style: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-width: 1.5rem;
+  min-height: 1.5rem;
+  padding: 2px var(--space-1);
+  border-top: 1px solid var(--ui-control-border);
+  border-left: 1px solid var(--ui-control-border);
+  border-radius: 0;
+  background: var(--ui-box);
+  color: var(--ui-strong);
+  font-size: var(--type-caps);
+  font-weight: var(--type-semibold);
+  cursor: pointer;
+}
+
+.b3c-photo-edit__trigger::-webkit-details-marker {
+  display: none;
+}
+
+.b3c-photo-edit__trigger:hover,
+.b3c-photo-edit__trigger:focus-visible {
+  background: var(--accent-hover);
+  color: var(--accent-text);
+}
+
+.b3c-photo-edit__trigger .icon {
+  font-size: var(--icon-16);
+}
+
+.b3c-photo-edit__panel {
+  position: absolute;
+  top: calc(100% + 2px);
+  left: 0;
+  z-index: 75;
+  width: 17rem;
+  padding: var(--space-2-5);
+  border: 1px solid var(--ui-control-border);
+  border-radius: 0;
+  background: var(--ui-box);
+  color: var(--ui-text);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.b3c-photo-edit__heading {
+  margin: 0;
+  color: var(--ui-strong);
+  font-size: var(--type-body);
+  font-weight: var(--type-semibold);
+}
+
+.b3c-photo-edit__form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+  margin: 0;
+}
+
+.b3c-photo-edit__label {
+  color: var(--ui-quiet);
+  font-size: var(--type-small);
+}
+
+.b3c-photo-edit__file {
+  width: 100%;
+  font-family: inherit;
+  font-size: var(--type-small);
+  color: var(--ui-text);
+}
+
+.b3c-photo-edit__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1-5);
+}
+
+.b3c-photo-edit__btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+  min-height: 1.75rem;
+  padding: 0 var(--space-2);
+  border: 1px solid var(--ui-control-border);
+  border-radius: 0;
+  background: var(--ui-control-face);
+  color: var(--ui-strong);
+  font-family: inherit;
+  font-size: var(--type-small);
+  font-weight: var(--type-semibold);
+  cursor: pointer;
+}
+
+.b3c-photo-edit__btn--primary {
+  border-color: var(--accent-dark);
+  background: var(--accent);
+  color: var(--ui-on-color);
+}
+
+.b3c-photo-edit__btn--primary:hover,
+.b3c-photo-edit__btn--primary:focus-visible {
+  background: var(--accent-dark);
+}
+
+.b3c-photo-edit__btn--danger {
+  border-color: var(--ui-red-light);
+  background: var(--ui-red-surface);
+  color: var(--ui-red-text);
+}
+
+.b3c-photo-edit__btn--danger:hover,
+.b3c-photo-edit__btn--danger:focus-visible {
+  border-color: var(--ui-red);
+}
+
+.b3c-strip--compact .b3c-photo-edit__trigger-label {
+  display: none;
+}
+
+/* ---- Privacy Blur, Dark Mode & High Contrast overrides ------------------------------------------ */
+
+body.is-privacy-blurred [data-pii-blur] {
+  filter: blur(6px);
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+body.dark-mode .us-popover,
+body.dark-mode .b3c-photo-edit__panel {
+  --accent-link: var(--accent-light);
+  --focus: var(--ui-strong);
+  border-color: var(--ui-control-border);
+  background: var(--ui-box);
+  color: var(--ui-text);
+}
+
+body.dark-mode .us-item {
+  background: var(--ui-box);
+  border-bottom-color: var(--ui-line);
+}
+
+body.dark-mode .us-item:hover,
+body.dark-mode .us-item.is-active {
+  background: var(--accent-hover);
+  color: var(--ui-strong);
+}
+
+body.dark-mode .us-selected-card {
+  background: var(--ui-box);
+  border-color: var(--ui-box-border);
+}
+
+body.a11y-contrast .us-popover,
+body.a11y-contrast .us-item,
+body.a11y-contrast .us-group-label,
+body.a11y-contrast .us-footer,
+body.a11y-contrast .us-selected-card,
+body.a11y-contrast .us-avatar,
+body.a11y-contrast .b3c-photo-edit__trigger,
+body.a11y-contrast .b3c-photo-edit__panel {
+  border-color: var(--a11y-contrast-fg);
+  background: var(--a11y-contrast-bg);
+  color: var(--a11y-contrast-fg);
+}
+
+body.a11y-contrast .us-item:hover,
+body.a11y-contrast .us-item.is-active,
+body.a11y-contrast .us-item:focus-visible {
+  border-left-color: var(--a11y-contrast-accent);
+  outline: 2px solid var(--a11y-contrast-accent);
+  outline-offset: -2px;
+}
+
+body.a11y-contrast .us-footer__all,
+body.a11y-contrast .us-selected-clear {
+  color: var(--a11y-contrast-accent);
+  border-color: var(--a11y-contrast-accent);
+}
+
+@media (max-width: 599px) {
+  .us-popover--global {
+    left: 0;
+    right: 0;
+    width: 100%;
+  }
+}

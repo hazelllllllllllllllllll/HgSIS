@@ -31,9 +31,8 @@
     activeModule = "Gradebook",
     heading = "Standards Catalog and Course Mapping",
     stepper = @`<span class="b3c-list-meta">K-5 frameworks, translations and course-to-domain mapping</span>`,
+    extraCss = "/css/students.css,/css/standards.css",
     main = @`
-        <link rel="stylesheet" href="/css/students.css">
-        <link rel="stylesheet" href="/css/standards.css">
         <div class="std-page">
             @if (notice != null && !notice.isBlank())
                 <div class="std-banner std-banner--ok" role="status"><p class="std-banner__title">${notice}</p></div>
@@ -121,7 +120,7 @@
                         <p class="b3c-box__empty">No domains are configured in this framework yet.</p>
                     @else
                     <div class="b3c-box__scroll" tabindex="0" role="region" aria-label="Domains and translations table">
-                        <table class="b3c-table-wide">
+                        <table class="b3c-table-wide b3c-table--paired">
                             <thead>
                                 <tr>
                                     <th scope="col">Domain</th>
@@ -131,33 +130,50 @@
                             </thead>
                             <tbody>
                                 @for (DomainRow d : domains)
-                                    <tr>
+                                    !{String rowKey = "dom-tr-" + d.id();}
+                                    <tr class="b3c-inline-row" data-inline-row="${rowKey}">
                                         <td><a href="/district/standards?frameworkId=${selectedFrameworkId}&amp;domainId=${d.id()}">${d.code()}</a> ${d.nameEn()} <span class="b3c-quiet b3c-num">(${d.standardCount()})</span></td>
                                         <td>${d.domainKind()}</td>
                                         <td class="b3c-table-wide__actions">
-                                            <details class="std-row-disclosure">
-                                                <summary class="app-button app-button--text">Edit translations</summary>
-                                                <form class="std-row-disclosure__form" method="post" action="/district/standards/translations">
+                                            <span class="b3c-inline-actions">
+                                                <button type="button" class="app-button app-button--text" data-inline-edit-toggle="${rowKey}" aria-expanded="false" aria-controls="dom-tr-panel-${d.id()}">@template.layout.icon(name = "edit")Edit translations</button>
+                                            </span>
+                                        </td>
+                                    </tr>
+                                    <tr id="dom-tr-panel-${d.id()}" class="b3c-inline-panel" data-inline-panel="${rowKey}" data-inline-owner="${rowKey}" hidden>
+                                        <td colspan="3">
+                                            <div class="b3c-inline-panel__wrap">
+                                                <div class="b3c-inline-panel__head">
+                                                    <span class="b3c-inline-panel__title">Domain translations · ${d.code()} ${d.nameEn()}</span>
+                                                    <span class="b3c-inline-panel__meta">Spanish, Arabic, and Bengali family-facing labels</span>
+                                                </div>
+                                                <form method="post" action="/district/standards/translations" data-inline-form="${rowKey}">
                                                     @template.layout.csrf()
                                                     <input type="hidden" name="entityType" value="domain">
                                                     <input type="hidden" name="entityId" value="${d.id()}">
                                                     <input type="hidden" name="frameworkId" value="${selectedFrameworkId}">
                                                     <input type="hidden" name="domainId" value="${d.id()}">
-                                                    <div class="app-field">
-                                                        <label class="app-field__label" for="dom-es-${d.id()}">Spanish (es)</label>
-                                                        <input class="app-field__input" id="dom-es-${d.id()}" type="text" name="es" lang="es" value="${d.translations().getOrDefault("es", "")}">
+                                                    <div class="b3c-inline-grid">
+                                                        <div class="app-field">
+                                                            <label class="app-field__label" for="dom-es-${d.id()}">Spanish (es)</label>
+                                                            <input class="app-field__input" id="dom-es-${d.id()}" type="text" name="es" lang="es" value="${d.translations().getOrDefault("es", "")}">
+                                                        </div>
+                                                        <div class="app-field">
+                                                            <label class="app-field__label" for="dom-ar-${d.id()}">Arabic (ar)</label>
+                                                            <input class="app-field__input" id="dom-ar-${d.id()}" type="text" name="ar" lang="ar" dir="rtl" value="${d.translations().getOrDefault("ar", "")}">
+                                                        </div>
+                                                        <div class="app-field">
+                                                            <label class="app-field__label" for="dom-bn-${d.id()}">Bengali (bn)</label>
+                                                            <input class="app-field__input" id="dom-bn-${d.id()}" type="text" name="bn" lang="bn" value="${d.translations().getOrDefault("bn", "")}">
+                                                        </div>
                                                     </div>
-                                                    <div class="app-field">
-                                                        <label class="app-field__label" for="dom-ar-${d.id()}">Arabic (ar)</label>
-                                                        <input class="app-field__input" id="dom-ar-${d.id()}" type="text" name="ar" lang="ar" dir="rtl" value="${d.translations().getOrDefault("ar", "")}">
+                                                    <div class="b3c-inline-panel__foot">
+                                                        <span class="b3c-inline-hint">Enter to save · Esc to cancel</span>
+                                                        <button type="button" class="app-button app-button--standard b3c-inline-btn" data-inline-edit-cancel="${rowKey}">Cancel</button>
+                                                        <button type="submit" class="app-button app-button--main b3c-inline-btn">@template.layout.icon(name = "save")Save</button>
                                                     </div>
-                                                    <div class="app-field">
-                                                        <label class="app-field__label" for="dom-bn-${d.id()}">Bengali (bn)</label>
-                                                        <input class="app-field__input" id="dom-bn-${d.id()}" type="text" name="bn" lang="bn" value="${d.translations().getOrDefault("bn", "")}">
-                                                    </div>
-                                                    <button type="submit" class="app-button app-button--main">Save</button>
                                                 </form>
-                                            </details>
+                                            </div>
                                         </td>
                                     </tr>
                                 @endfor
@@ -174,7 +190,7 @@
                             <p class="b3c-box__empty">No reporting standards are configured in this domain yet.</p>
                         @else
                         <div class="b3c-box__scroll" tabindex="0" role="region" aria-label="Reporting standards table">
-                            <table class="b3c-table-wide">
+                            <table class="b3c-table-wide b3c-table--paired">
                                 <thead>
                                     <tr>
                                         <th scope="col">Code</th>
@@ -185,34 +201,51 @@
                                 </thead>
                                 <tbody>
                                     @for (StandardRow s : standards)
-                                        <tr>
+                                        !{String rowKey = "std-tr-" + s.id();}
+                                        <tr class="b3c-inline-row" data-inline-row="${rowKey}">
                                             <td class="b3c-num">${s.code()}</td>
                                             <td class="b3c-num">${s.stateRefCode() == null ? "—" : s.stateRefCode()}</td>
                                             <td>${s.labelEn()}</td>
                                             <td class="b3c-table-wide__actions">
-                                                <details class="std-row-disclosure">
-                                                    <summary class="app-button app-button--text">Edit translations</summary>
-                                                    <form class="std-row-disclosure__form" method="post" action="/district/standards/translations">
+                                                <span class="b3c-inline-actions">
+                                                    <button type="button" class="app-button app-button--text" data-inline-edit-toggle="${rowKey}" aria-expanded="false" aria-controls="std-tr-panel-${s.id()}">@template.layout.icon(name = "edit")Edit translations</button>
+                                                </span>
+                                            </td>
+                                        </tr>
+                                        <tr id="std-tr-panel-${s.id()}" class="b3c-inline-panel" data-inline-panel="${rowKey}" data-inline-owner="${rowKey}" hidden>
+                                            <td colspan="4">
+                                                <div class="b3c-inline-panel__wrap">
+                                                    <div class="b3c-inline-panel__head">
+                                                        <span class="b3c-inline-panel__title">Standard translations · ${s.code()}</span>
+                                                        <span class="b3c-inline-panel__meta">${s.labelEn()}</span>
+                                                    </div>
+                                                    <form method="post" action="/district/standards/translations" data-inline-form="${rowKey}">
                                                         @template.layout.csrf()
                                                         <input type="hidden" name="entityType" value="standard">
                                                         <input type="hidden" name="entityId" value="${s.id()}">
                                                         <input type="hidden" name="frameworkId" value="${selectedFrameworkId}">
                                                         <input type="hidden" name="domainId" value="${selectedDomainId}">
-                                                        <div class="app-field">
-                                                            <label class="app-field__label" for="std-es-${s.id()}">Spanish (es)</label>
-                                                            <input class="app-field__input" id="std-es-${s.id()}" type="text" name="es" lang="es" value="${s.translations().getOrDefault("es", "")}">
+                                                        <div class="b3c-inline-grid">
+                                                            <div class="app-field">
+                                                                <label class="app-field__label" for="std-es-${s.id()}">Spanish (es)</label>
+                                                                <input class="app-field__input" id="std-es-${s.id()}" type="text" name="es" lang="es" value="${s.translations().getOrDefault("es", "")}">
+                                                            </div>
+                                                            <div class="app-field">
+                                                                <label class="app-field__label" for="std-ar-${s.id()}">Arabic (ar)</label>
+                                                                <input class="app-field__input" id="std-ar-${s.id()}" type="text" name="ar" lang="ar" dir="rtl" value="${s.translations().getOrDefault("ar", "")}">
+                                                            </div>
+                                                            <div class="app-field">
+                                                                <label class="app-field__label" for="std-bn-${s.id()}">Bengali (bn)</label>
+                                                                <input class="app-field__input" id="std-bn-${s.id()}" type="text" name="bn" lang="bn" value="${s.translations().getOrDefault("bn", "")}">
+                                                            </div>
                                                         </div>
-                                                        <div class="app-field">
-                                                            <label class="app-field__label" for="std-ar-${s.id()}">Arabic (ar)</label>
-                                                            <input class="app-field__input" id="std-ar-${s.id()}" type="text" name="ar" lang="ar" dir="rtl" value="${s.translations().getOrDefault("ar", "")}">
+                                                        <div class="b3c-inline-panel__foot">
+                                                            <span class="b3c-inline-hint">Enter to save · Esc to cancel</span>
+                                                            <button type="button" class="app-button app-button--standard b3c-inline-btn" data-inline-edit-cancel="${rowKey}">Cancel</button>
+                                                            <button type="submit" class="app-button app-button--main b3c-inline-btn">@template.layout.icon(name = "save")Save</button>
                                                         </div>
-                                                        <div class="app-field">
-                                                            <label class="app-field__label" for="std-bn-${s.id()}">Bengali (bn)</label>
-                                                            <input class="app-field__input" id="std-bn-${s.id()}" type="text" name="bn" lang="bn" value="${s.translations().getOrDefault("bn", "")}">
-                                                        </div>
-                                                        <button type="submit" class="app-button app-button--main">Save</button>
                                                     </form>
-                                                </details>
+                                                </div>
                                             </td>
                                         </tr>
                                     @endfor

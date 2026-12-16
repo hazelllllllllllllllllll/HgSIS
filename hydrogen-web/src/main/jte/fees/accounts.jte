@@ -29,8 +29,8 @@
     heading = "Student accounts",
     stepper = @`<span class="b3c-list-meta"><b>${schoolName}</b></span>`,
     pivots = @`@template.fees.pivots(desk = desk, activePivot = activePivot)`,
+    extraCss = "/css/fees.css",
     main = @`
-        <link rel="stylesheet" href="/css/fees.css">
         <div class="fee-page">
             <nav class="fee-subnav" aria-label="Account sections">
                 <a class="app-button app-button--main" href="/fees/accounts" aria-current="page">Student accounts</a>
@@ -92,16 +92,17 @@
                 @else
                     <div class="b3c-box__scroll" tabindex="0" role="region" aria-label="Student accounts table">
                         <table class="b3c-table-wide fee-stack">
+                            <caption class="b3c-sr-only">Student fee accounts</caption>
                             <thead>
                             <tr>
-                                <th>Student</th>
-                                <th>Grade</th>
-                                <th>School</th>
-                                <th>Balance</th>
-                                <th>Charged</th>
-                                <th>Paid</th>
-                                <th>Adjustments</th>
-                                <th>Actions</th>
+                                <th scope="col">Student</th>
+                                <th scope="col">Grade</th>
+                                <th scope="col">School</th>
+                                <th scope="col" class="b3c-table-wide__num">Balance</th>
+                                <th scope="col" class="b3c-table-wide__num">Charged</th>
+                                <th scope="col" class="b3c-table-wide__num">Paid</th>
+                                <th scope="col" class="b3c-table-wide__num">Adjustments</th>
+                                <th scope="col">Actions</th>
                             </tr>
                             </thead>
                             <tbody>

@@ -12,7 +12,8 @@
     privacyBlurred = privacyBlurred,
     currentPath = currentPath,
     activeModule = "Students",
-    stepper = @`<span class="b3c-list-meta">Student record · Cafeteria</span>`,
+    extraCss = "/css/cafeteria.css",
+    stepper = @`<a class="b3c-step" href="/students/${student.id()}/record">‹ Student record</a>`,
     recordHeader = @`
         @template.layout.student_header(
             displayName = student.displayName(),
@@ -23,14 +24,14 @@
             schoolName = student.schoolName(),
             status = student.status(),
             statusLabel = student.statusLabel(),
-            preferredName = student.preferredFirstName()
+            preferredName = student.preferredFirstName(),
+            compact = true
         )
     `,
     pivots = @`
         @template.layout.student_pivots(studentId = student.id(), current = "cafeteria")
     `,
     main = @`
-        <link rel="stylesheet" href="/css/cafeteria.css">
         <div class="caf-page">
             @if (profile.canViewOperational())
                 <section class="b3c-box" aria-labelledby="stu-caf-ops-title">
@@ -67,10 +68,12 @@
                     @if (profile.confidentialEligibility() == null)
                         <p class="b3c-box__empty">No eligibility determination recorded for the current school year.</p>
                     @else
-                        !{var elig = profile.confidentialEligibility();}
+                        !{var elig = profile.confidentialEligibility();
+                          String eligStatusDisplay = elig.eligibilityStatus() == null || elig.eligibilityStatus().isBlank() ? "" : Character.toUpperCase(elig.eligibilityStatus().charAt(0)) + elig.eligibilityStatus().substring(1).replace('_', ' ');
+                          String verifStatusDisplay = elig.verificationStatus() == null || elig.verificationStatus().isBlank() ? "" : Character.toUpperCase(elig.verificationStatus().charAt(0)) + elig.verificationStatus().substring(1).replace('_', ' ');}
                         <dl class="caf-dl">
                             <dt>Determination</dt>
-                            <dd><span class="b3c-chip">${elig.eligibilityStatus()}</span></dd>
+                            <dd><span class="b3c-chip">${eligStatusDisplay}</span></dd>
                             <dt>Source</dt>
                             <dd>${elig.basisCode()}</dd>
                             <dt>Effective dates</dt>
@@ -84,7 +87,7 @@
                                 @endif
                             </dd>
                             <dt>Verification status</dt>
-                            <dd>${elig.verificationStatus()}</dd>
+                            <dd>${verifStatusDisplay}</dd>
                         </dl>
                     @endif
                 </section>

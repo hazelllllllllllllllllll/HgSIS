@@ -48,7 +48,7 @@ public final class PasskeyService {
     public static final int MAX_LABEL_LENGTH = 100;
 
     private static final String DEFAULT_PRIVILEGED_ROLES =
-            "district_admin,data_admin,school_nurse,sped_director,bookkeeper,counselor,food_service_director";
+            "district_admin,data_admin,school_nurse,sped_director,bookkeeper,counselor,food_service_director,student_stability_liaison";
     private static final String CEREMONY_REGISTRATION = "registration";
     private static final String CEREMONY_AUTHENTICATION = "authentication";
     private static final String CEREMONY_STEP_UP = "step_up";
@@ -235,7 +235,7 @@ public final class PasskeyService {
                         rs.getBytes("row_version")))
                 .optional()
                 .orElseGet(() -> new DistrictPasskeyPolicy(
-                        true, true, false, false, true, 10, DEFAULT_PRIVILEGED_ROLES, new byte[0]));
+                        true, true, false, true, true, 10, DEFAULT_PRIVILEGED_ROLES, new byte[0]));
     }
 
     public boolean isEnabledForDistrict(DataSource ds) {

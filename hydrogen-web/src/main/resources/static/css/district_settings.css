@@ -31,14 +31,14 @@
 }
 
 .ds-field__label {
-  font-size: var(--type-13);
+  font-size: var(--type-body);
   font-weight: var(--type-semibold);
   color: var(--ui-strong);
 }
 
 .ds-field__hint {
   margin: 0;
-  font-size: var(--type-12);
+  font-size: var(--type-small);
   color: var(--ui-quiet);
 }
 
@@ -47,11 +47,11 @@
   width: 100%;
   min-height: var(--control-height);
   padding: 0 var(--space-2);
-  border: 1px solid var(--ui-line);
+  border: 1px solid var(--ui-control-border);
   background: var(--ui-box);
   color: var(--ui-strong);
   font-family: inherit;
-  font-size: var(--type-14);
+  font-size: var(--type-subheading);
 }
 
 .ds-input:focus,
@@ -67,7 +67,7 @@
   align-items: center;
   gap: var(--space-2);
   padding-top: var(--space-2);
-  border-top: 1px solid var(--ui-line-soft);
+  border-top: 1px solid var(--ui-line);
 }
 
 /* Accent Color Swatch Picker — strictly non-teal tokens from tokens.css */
@@ -80,7 +80,7 @@
 .ds-swatch-legend {
   padding: 0;
   margin-bottom: var(--space-1-5);
-  font-size: var(--type-13);
+  font-size: var(--type-body);
   font-weight: var(--type-semibold);
   color: var(--ui-strong);
 }
@@ -101,7 +101,7 @@
   background: var(--ui-box);
   cursor: pointer;
   color: var(--ui-strong);
-  font-size: var(--type-13);
+  font-size: var(--type-body);
   font-weight: var(--type-semibold);
 }
 
@@ -111,7 +111,7 @@
 
 .ds-swatch-option:has(input:checked) {
   border-color: var(--accent);
-  background: var(--accent-tint);
+  background: var(--accent-surface);
 }
 
 .ds-swatch-option:has(input:focus-visible) {
@@ -149,7 +149,7 @@
 .ds-swatch-check {
   margin-left: auto;
   color: var(--accent);
-  font-size: var(--type-13);
+  font-size: var(--type-body);
 }
 
 /* Status pills — flat semantic contrast */
@@ -158,7 +158,7 @@
   align-items: center;
   gap: var(--space-1);
   padding: 2px var(--space-2);
-  font-size: var(--type-12);
+  font-size: var(--type-small);
   font-weight: var(--type-semibold);
   white-space: nowrap;
 }
@@ -216,7 +216,7 @@
 /* Banners */
 .ds-banner {
   padding: var(--space-2-5) var(--space-3);
-  font-size: var(--type-14);
+  font-size: var(--type-subheading);
   font-weight: var(--type-semibold);
   display: flex;
   align-items: center;
@@ -240,7 +240,7 @@
 }
 
 .ds-meta-line {
-  font-size: var(--type-12);
+  font-size: var(--type-small);
   color: var(--ui-quiet);
   margin: var(--space-1) 0 0;
 }
@@ -252,7 +252,7 @@
 
 .ds-code {
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: var(--type-12);
+  font-size: var(--type-small);
 }
 
 @media (max-width: 720px) {

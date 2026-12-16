@@ -21,6 +21,7 @@
     privacyBlurred = privacyBlurred,
     currentPath = currentPath,
     activeModule = "Students",
+    extraCss = "/css/students.css,/css/counseling.css",
     stepper = @`<a class="b3c-step" href="/students/${student.id()}/record">‹ Student record</a>`,
     recordHeader = @`
         @template.layout.student_header(
@@ -45,8 +46,6 @@
     `,
     pivots = @`@template.layout.student_pivots(studentId = student.id(), current = "counseling")`,
     main = @`
-        <link rel="stylesheet" href="/css/students.css">
-        <link rel="stylesheet" href="/css/counseling.css">
         <div class="cns-page cns-touch">
             @template.counseling.student_subnav(
                 studentId = student.id(),
@@ -72,14 +71,15 @@
                 @else
                     <div class="b3c-box__scroll" tabindex="0" role="region" aria-label="Student MTSS plans">
                         <table class="b3c-table-wide cns-stack">
+                            <caption class="b3c-sr-only">Active and historical MTSS and IRIP plans</caption>
                             <thead>
                                 <tr>
-                                    <th>Tier and domain</th>
-                                    <th>Status</th>
-                                    <th>Goal and classroom supports</th>
-                                    <th>Latest probe</th>
-                                    <th class="b3c-table-wide__num">Fidelity</th>
-                                    <th>Actions</th>
+                                    <th scope="col">Tier and domain</th>
+                                    <th scope="col">Status</th>
+                                    <th scope="col">Goal and classroom supports</th>
+                                    <th scope="col">Latest probe</th>
+                                    <th scope="col" class="b3c-table-wide__num">Fidelity</th>
+                                    <th scope="col">Actions</th>
                                 </tr>
                             </thead>
                             <tbody>

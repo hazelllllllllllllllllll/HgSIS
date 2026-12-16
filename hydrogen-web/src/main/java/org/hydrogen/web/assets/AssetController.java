@@ -102,11 +102,8 @@ public class AssetController {
         DataSource ds = ds();
         long actor = requireActor(request);
         DeskAccess desk = requireDesk(ds, actor);
-        if (desk.canKioskScan() && (desk.reachNoneOnly() || !desk.canWithdrawalClearance())) {
-            return "redirect:/assets/scan";
-        }
-        if (desk.canWithdrawalClearance() && !desk.canManageCatalog()) {
-            return "redirect:/assets/withdrawals";
+        if (desk.canManageCatalog() || desk.canDesk()) {
+            return "redirect:/assets/inventory";
         }
         if (desk.canKioskScan()) {
             return "redirect:/assets/scan";

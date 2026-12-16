@@ -16,6 +16,12 @@
 @param boolean canViewServices = false
 @param boolean canViewProgress = false
 @param boolean canViewMedicaid = false
+@param boolean canViewEl = false
+@param boolean canViewPrograms = false
+@param boolean canViewStability = false
+@param boolean canViewMyReceipts = false
+@param boolean canViewReceiptAudit = false
+@param boolean canManageSettings = true
 <%-- Singleton Special Programs district compliance settings and MARSE code reference. --%>
 @template.layout.b3c_shell(
     pageTitle = "Special Ed · Settings",
@@ -36,12 +42,17 @@
             canViewMdr = canViewMdr,
             canViewServices = canViewServices,
             canViewProgress = canViewProgress,
-            canViewMedicaid = canViewMedicaid
+            canViewMedicaid = canViewMedicaid,
+            canViewEl = canViewEl,
+            canViewPrograms = canViewPrograms,
+            canViewStability = canViewStability,
+            canViewMyReceipts = canViewMyReceipts,
+            canViewReceiptAudit = canViewReceiptAudit,
+            canManageSettings = canManageSettings
         )
     `,
+    extraCss = "/css/students.css,/css/sped.css",
     main = @`
-        <link rel="stylesheet" href="/css/students.css">
-        <link rel="stylesheet" href="/css/sped.css">
         <div class="tier-page">
             @if (notice != null && !notice.isBlank())
                 <p class="sx-notice" role="status">${notice}</p>
@@ -50,7 +61,7 @@
             <section class="b3c-box" aria-labelledby="sped-settings-form-title">
                 <div class="b3c-box__head">
                     <h2 class="b3c-box__title" id="sped-settings-form-title">Statutory clocks, MDR thresholds, portal e-signature &amp; program toggles</h2>
-                    <span class="b3c-box__meta">Audited in dbo.record_changes</span>
+                    <span class="b3c-box__meta">All changes are logged</span>
                 </div>
                 <form method="post" action="/sped/settings" class="sped-form-grid">
                     @template.layout.csrf()

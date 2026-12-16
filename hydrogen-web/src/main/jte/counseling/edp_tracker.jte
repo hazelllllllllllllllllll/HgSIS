@@ -38,8 +38,8 @@
             canOpenRules = canOpenRules
         )
     `,
+    extraCss = "/css/counseling.css",
     main = @`
-        <link rel="stylesheet" href="/css/counseling.css">
         <div class="cns-page cns-touch">
             @if (notice != null && !notice.isBlank())
                 <div class="cns-banner cns-banner--ok" role="status"><p class="cns-banner__title">${notice}</p></div>

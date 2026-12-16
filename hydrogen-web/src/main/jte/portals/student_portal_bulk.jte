@@ -10,6 +10,9 @@
     currentPath = page.currentPath(),
     activeModule = "Staff",
     heading = "Student portal logins",
+    headerActions = @`
+        <a class="app-button app-button--standard" href="/printing?tab=first-day">@template.layout.icon(name = "description")Print First Day Sheets</a>
+    `,
     stepper = @`<span class="b3c-list-meta"><b class="b3c-num">${page.enabledAccountsCount()}</b> enabled · <b class="b3c-num">${page.unprovisionedStudentsCount()}</b> unlinked</span>`,
     pivots = @`
         @template.staff.pivots(

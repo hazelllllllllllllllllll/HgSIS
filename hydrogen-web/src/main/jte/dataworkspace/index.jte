@@ -15,10 +15,9 @@
         </span>
     `,
     headerActions = @`
-        <a class="app-button app-button--standard" href="/reports">Block reports</a>
-        <a class="app-button app-button--standard sis-ai-link" href="/ai">@template.layout.icon(name = "auto_awesome")Ask AI</a>
         <a class="app-button app-button--standard" href="/data">@template.layout.icon(name = "add")New blank query</a>
     `,
+    pivots = @`@template.data.pivots(current = "data")`,
     main = @`
         @if(page.notice() != null && !page.notice().isBlank())
             <div class="app-notice app-notice--success" role="status">
@@ -276,7 +275,7 @@
                     </div>
 
                     <span class="app-chip sis-scope-badge"
-                          title="Every query runs under your active SIS role scope via sis_query.">
+                          title="Every query runs under your active school permissions.">
                         ${page.scopeLabel()}
                     </span>
                 </div>

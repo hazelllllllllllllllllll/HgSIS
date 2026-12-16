@@ -19,8 +19,8 @@
     headerActions = @`
         <a class="app-button app-button--standard" href="/pre-enrollment">Back to queue</a>
     `,
+    extraCss = "/css/preenrollment.css",
     main = @`
-        <link rel="stylesheet" href="/css/preenrollment.css">
         @if(error != null && !error.isBlank())
             <div class="pe-banner pe-banner--danger" role="alert">${error}</div>
         @endif

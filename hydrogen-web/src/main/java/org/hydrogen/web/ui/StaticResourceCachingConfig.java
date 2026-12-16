@@ -8,7 +8,7 @@ import org.springframework.web.servlet.config.annotation.ResourceHandlerRegistry
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
 /**
- * Enables browser caching and conditional revalidation ({@code Last-Modified} / {@code 304}) for immutable
+ * Enables browser caching and conditional revalidation ({@code Last-Modified} / {@code 304}) for
  * static stylesheets, scripts, fonts, and icons under {@code /css/**}, {@code /js/**}, and {@code /img/**}.
  *
  * <p>HTML pages and JSON APIs remain strictly {@code private, no-store} (never cached) to preserve FERPA
@@ -20,17 +20,17 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 @ConditionalOnDataWorkspaceRole
 public class StaticResourceCachingConfig implements WebMvcConfigurer {
 
-    private static final CacheControl IMMUTABLE_ASSET_CACHE = CacheControl.maxAge(Duration.ofHours(24))
+    private static final CacheControl IMMUTABLE_ASSET_CACHE = CacheControl.maxAge(Duration.ofDays(7))
             .cachePublic()
-            .staleWhileRevalidate(Duration.ofDays(7));
+            .staleWhileRevalidate(Duration.ofDays(30));
 
     /**
-     * Stylesheets and scripts always revalidate via {@code Last-Modified} / {@code 304 Not Modified} so
-     * browsers and reverse proxies never serve stale CSS/JS after an upgrade while keeping repeat loads instant.
+     * Stylesheets and scripts are cached in the browser for 10 minutes with 24-hour stale-while-revalidate and
+     * {@code Last-Modified} support so active sessions serve assets directly from cache with zero round-trips.
      */
-    private static final CacheControl REVALIDATE_CACHE = CacheControl.noCache()
+    private static final CacheControl REVALIDATE_CACHE = CacheControl.maxAge(Duration.ofMinutes(10))
             .cachePublic()
-            .mustRevalidate();
+            .staleWhileRevalidate(Duration.ofHours(24));
 
     @Override
     public void addResourceHandlers(ResourceHandlerRegistry registry) {

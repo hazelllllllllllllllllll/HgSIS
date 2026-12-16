@@ -3,10 +3,7 @@
 @param boolean canBulkPrint = false
 @param boolean canConfigure = false
 !{String suffix = schoolId > 0 ? "?schoolId=" + schoolId : "";}
-@template.layout.pivot(label = "publish", href = "/report-cards" + suffix, current = "publish".equals(current))
+@template.layout.pivot(label = "Publish", href = "/report-cards" + suffix, current = "publish".equalsIgnoreCase(current))
 @if (canBulkPrint)
-    @template.layout.pivot(label = "bulk print", href = "/report-cards/bulk-print" + suffix, current = "bulk print".equals(current))
-@endif
-@if (canConfigure)
-    @template.layout.pivot(label = "settings", href = "/report-cards/settings" + suffix, current = "settings".equals(current))
+    @template.layout.pivot(label = "Bulk print", href = "/report-cards/bulk-print" + suffix, current = "bulk print".equalsIgnoreCase(current))
 @endif

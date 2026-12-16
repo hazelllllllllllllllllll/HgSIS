@@ -11,12 +11,14 @@ import org.hydrogen.domain.attendance.ReviewAbsenceExcuseService;
 import org.hydrogen.domain.enrollment.Student;
 import org.hydrogen.domain.enrollment.StudentService;
 import org.hydrogen.web.audit.AuditsStudentAccess;
+import org.hydrogen.web.students.StudentFrame;
 import org.hydrogen.web.ui.PrivacyBlurFilter;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.ModelAndView;
 
@@ -55,6 +57,7 @@ public class StudentAttendanceController {
     @AuditsStudentAccess(action = "viewed_student_attendance")
     public ModelAndView show(
             @PathVariable("id") long id,
+            @RequestParam(name = "q", defaultValue = "") String q,
             HttpServletRequest request,
             HttpServletResponse response) {
         web.noStore(response);
@@ -66,11 +69,15 @@ public class StudentAttendanceController {
         Student student = students.find(web.ds(), id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
 
+        String qSuffix = StudentFrame.encodeQSuffix(q);
         Map<String, Object> model = AttendanceWeb.model();
         model.put("districtName", web.tenant().displayName());
         model.put("privacyBlurred", PrivacyBlurFilter.isBlurred(request));
-        model.put("currentPath", "/students/" + id + "/attendance");
+        model.put("currentPath", "/students/" + id + "/attendance" + qSuffix);
         model.put("student", student);
+        model.put("q", q == null ? "" : q.trim());
+        model.put("qSuffix", qSuffix);
+        model.put("neighbors", StudentFrame.resolveNeighbors(id, q));
         model.put("dailyRollups", queries.studentDailyRollups(web.ds(), id, HISTORY_LIMIT));
         model.put("periodMarks", queries.studentPeriodMarks(web.ds(), id, HISTORY_LIMIT));
         model.put("excuses", queries.studentExcuses(web.ds(), id));

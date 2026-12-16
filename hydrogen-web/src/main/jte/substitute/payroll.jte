@@ -27,15 +27,14 @@
         <a class="app-button app-button--main" href="/substitutes/payroll.csv?from=${summary.fromDate().toString()}&to=${summary.toDate().toString()}@if (selectedSchoolId != null)&schoolId=${selectedSchoolId}@endif@if (vendorFilter != null && !vendorFilter.isBlank())&vendor=${vendorFilter}@endif">Download payroll CSV</a>
     `,
     pivots = @`
-        @if (canDesk)@template.layout.pivot(label = "today", href = "/substitutes")@endif
-        @template.layout.pivot(label = "feedback", href = "/substitutes/feedback")
-        @if (canDesk)@template.layout.pivot(label = "payroll", href = "/substitutes/payroll", current = true)@endif
-        @if (canImport)@template.layout.pivot(label = "import", href = "/substitutes/import")@endif
-        @if (canImport)@template.layout.pivot(label = "webhooks", href = "/substitutes/webhooks")@endif
+        @if (canDesk)@template.layout.pivot(label = "Today", href = "/substitutes")@endif
+        @template.layout.pivot(label = "Feedback", href = "/substitutes/feedback")
+        @if (canDesk)@template.layout.pivot(label = "Payroll", href = "/substitutes/payroll", current = true)@endif
+        @if (canImport)@template.layout.pivot(label = "Import", href = "/substitutes/import")@endif
+        @if (canImport)@template.layout.pivot(label = "Sync & Alerts", href = "/substitutes/webhooks")@endif
     `,
+    extraCss = "/css/students.css,/css/substitute.css",
     main = @`
-        <link rel="stylesheet" href="/css/students.css">
-        <link rel="stylesheet" href="/css/substitute.css">
         <div class="sub-page sub-touch">
             @if (error != null && !error.isBlank())
                 <div class="sx-problems" role="alert">${error}</div>

@@ -21,7 +21,10 @@ final class Notices {
             Map.entry("enrolled", "Enrollment added."),
             Map.entry("enrollment_saved", "Enrollment changed. This does not change class schedules."),
             Map.entry("transferred", "Transferred. The old enrollment is closed and a new one is open."),
-            Map.entry("withdrawn", "Withdrawn. The student's record, attendance and grades are kept."));
+            Map.entry("withdrawn", "Withdrawn. The student's record, attendance and grades are kept."),
+            Map.entry("custody_saved", "Guardian custody and release flags saved."),
+            Map.entry("directory_optouts_saved", "Directory information opt-outs saved."),
+            Map.entry("disclosure_recorded", "FERPA disclosure recorded in the immutable log."));
 
     private Notices() {}
 

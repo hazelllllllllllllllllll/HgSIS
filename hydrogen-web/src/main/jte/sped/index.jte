@@ -7,6 +7,8 @@
 @param List<SupportPlanSummary> plans
 @param String statusFilter
 @param String planTypeFilter
+@param String q = ""
+@param boolean mine = false
 @param String notice
 @param ComplianceDashboardSummary complianceSummary = null
 @param boolean canViewCaseload = true
@@ -17,6 +19,11 @@
 @param boolean canViewProgress = false
 @param boolean canViewMedicaid = false
 @param boolean canManageSettings = false
+@param boolean canViewEl = false
+@param boolean canViewPrograms = false
+@param boolean canViewStability = false
+@param boolean canViewMyReceipts = false
+@param boolean canViewReceiptAudit = false
 !{long iepCount = plans.stream().filter(p -> "iep".equalsIgnoreCase(p.planType())).count();
   long plan504Count = plans.stream().filter(p -> "plan_504".equalsIgnoreCase(p.planType())).count();}
 <%-- Special Education caseload desk with flat Compliance Deadlines KPI summary, filter form, and module pivots. --%>
@@ -27,8 +34,9 @@
     privacyBlurred = privacyBlurred,
     currentPath = currentPath,
     activeModule = "Special Ed",
+    extraCss = "/css/students.css,/css/sped.css",
     heading = "Caseload and plans",
-    stepper = @`<span class="b3c-list-meta"><b class="b3c-num">${plans.size()}</b> permitted plan(s)</span>`,
+    stepper = @`<span class="b3c-list-meta"><b class="b3c-num">${plans.size()}</b> permitted ${plans.size() == 1 ? "plan" : "plans"}</span>`,
     headerActions = @`
         @if (canManageSettings)
             <a class="app-button app-button--standard" href="/sped/settings">@template.layout.icon(name = "settings")Settings</a>
@@ -48,12 +56,16 @@
             canViewMdr = canViewMdr,
             canViewServices = canViewServices,
             canViewProgress = canViewProgress,
-            canViewMedicaid = canViewMedicaid
+            canViewMedicaid = canViewMedicaid,
+            canViewEl = canViewEl,
+            canViewPrograms = canViewPrograms,
+            canViewStability = canViewStability,
+            canViewMyReceipts = canViewMyReceipts,
+            canViewReceiptAudit = canViewReceiptAudit,
+            canManageSettings = canManageSettings
         )
     `,
     main = @`
-        <link rel="stylesheet" href="/css/students.css">
-        <link rel="stylesheet" href="/css/sped.css">
         <div class="tier-page">
             @if (notice != null && !notice.isBlank())
                 <p class="sx-notice" role="status">${notice}</p>
@@ -64,8 +76,8 @@
                     <div>
                         <p class="sped-banner__title">Statutory deadlines require immediate action</p>
                         <p class="sped-banner__text">
-                            <span class="b3c-num">${complianceSummary.overdueCount()}</span> overdue clock(s) and
-                            <span class="b3c-num">${complianceSummary.openMdrCount()}</span> active MDR clock(s).
+                            <span class="b3c-num">${complianceSummary.overdueCount()}</span> overdue ${complianceSummary.overdueCount() == 1 ? "clock" : "clocks"} and
+                            <span class="b3c-num">${complianceSummary.openMdrCount()}</span> active MDR ${complianceSummary.openMdrCount() == 1 ? "clock" : "clocks"}.
                         </p>
                     </div>
                     <a class="app-button app-button--standard" href="/sped/deadlines?urgency=overdue">@template.layout.icon(name = "timer")Open compliance deadlines</a>
@@ -97,6 +109,10 @@
 
             <form method="get" action="/sped" class="b3c-filter" role="search" aria-label="Filter plans">
                 <div class="sx-field">
+                    <label for="sped-q-filter">Search</label>
+                    <input id="sped-q-filter" type="search" name="q" value="${q}" placeholder="Student name, ID, or case manager" autocomplete="off">
+                </div>
+                <div class="sx-field">
                     <label for="sped-status-filter">Status</label>
                     <select id="sped-status-filter" name="status">
                         <option value="active" selected="${"active".equalsIgnoreCase(statusFilter)}">Active</option>
@@ -115,6 +131,10 @@
                         <option value="plan_504" selected="${"plan_504".equalsIgnoreCase(planTypeFilter)}">Section 504</option>
                     </select>
                 </div>
+                <label class="app-check">
+                    <input class="app-check__input" type="checkbox" name="mine" value="true" checked="${mine}">
+                    <span>My caseload only</span>
+                </label>
                 <button type="submit" class="app-button app-button--standard">Apply</button>
                 <a class="app-button app-button--text" href="/sped">Reset</a>
             </form>
@@ -133,7 +153,7 @@
                             <thead>
                                 <tr>
                                     <th scope="col">Student</th>
-                                    <th scope="col">Student no.</th>
+                                    <th scope="col">Student ID</th>
                                     <th scope="col">Home school</th>
                                     <th scope="col">Plan</th>
                                     <th scope="col">Status</th>
@@ -149,7 +169,7 @@
                                         <td class="admin-list__name" data-label="Student">
                                             <a href="/students/${plan.studentId()}/sped?planId=${plan.id()}"><span data-pii-blur>${plan.studentDisplayName()}</span></a>
                                         </td>
-                                        <td class="b3c-num" data-label="Student no."><span data-pii-blur>${plan.studentSisId()}</span></td>
+                                        <td class="b3c-num" data-label="Student ID"><span data-pii-blur>${plan.studentSisId()}</span></td>
                                         <td data-label="Home school">${plan.schoolName()}</td>
                                         <td data-label="Plan"><span class="b3c-chip b3c-chip--plan">${plan.planTypeLabel()}</span></td>
                                         <td data-label="Status">

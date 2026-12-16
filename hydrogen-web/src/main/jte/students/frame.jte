@@ -4,9 +4,10 @@
 @param Content main
 @param boolean editing = false
 @param Content rail = null
+@param String extraCss = "/css/students.css"
 !{String qSuffix = frame.q().isEmpty() ? "" : "?q=" + java.net.URLEncoder.encode(frame.q(), java.nio.charset.StandardCharsets.UTF_8);}
 <%-- Every page of one student's record: the page header with the Working List stepper, then the student header
-     (one block, the same on every page), then the record's sections as lower-case pivots, then the page. The old
+     (one block, the same on every page), then the record's sections as sentence-case pivots, then the page. The old
      record tree and action rail are gone: the pivots are the sections, and the header holds the actions. --%>
 @template.layout.b3c_shell(
     pageTitle = "Student record · " + frame.tabTitle(),
@@ -15,6 +16,7 @@
     privacyBlurred = frame.privacyBlurred(),
     currentPath = frame.currentPath(),
     activeModule = "Students",
+    extraCss = extraCss,
     stepper = @`
         @if(frame.steps())
             <span class="b3c-list-meta b3c-num">Student <b>${frame.neighbors().position()}</b> of <b>${frame.neighbors().total()}</b></span>
@@ -43,14 +45,21 @@
             status = frame.student().status(),
             statusLabel = frame.student().statusLabel(),
             preferredName = frame.student().preferredFirstName(),
-            compact = frame.tab().equals("history"),
-            actions = @`@template.layout.student_actions(studentId = frame.student().id(), qSuffix = qSuffix, canEdit = frame.canEdit(), editing = editing)`
+            compact = !frame.tab().equals("record"),
+            extraFlags = @`
+                @for (var chip : frame.safetyChips())
+                    <a class="b3c-chip ${chip.chipClass()}" href="${chip.href()}">@template.layout.icon(name = chip.icon())${chip.label()}</a>
+                @endfor
+            `,
+            actions = @`@template.layout.student_actions(studentId = frame.student().id(), qSuffix = qSuffix, canEdit = frame.canEdit(), editing = editing, showAbsence = StudentFrame.canLogAbsence())`
         )
     `,
-    pivots = @`@template.layout.student_pivots(studentId = frame.student().id(), qSuffix = qSuffix, current = frame.tab())`,
+    pivots = @`
+        @template.layout.student_pivots(studentId = frame.student().id(), qSuffix = qSuffix, current = frame.tab())
+        @template.layout.pivot(label = "Assessments", href = "/students/" + frame.student().id() + "/assessments" + qSuffix, current = "assessments".equals(frame.tab()))
+    `,
     rail = rail,
     main = @`
-        <link rel="stylesheet" href="/css/students.css">
         <div class="sx-page">
         @if(frame.notice() != null)
             <p class="sx-notice" role="status">${frame.notice()}</p>

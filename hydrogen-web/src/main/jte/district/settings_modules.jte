@@ -70,14 +70,13 @@
             </div>
         </dl>
 
-        <section class="b3c-box">
+        <section class="b3c-box b3c-box--flush">
             <div class="b3c-box__head">
                 <h2 class="b3c-box__title">Enabled District Features</h2>
                 <span class="b3c-box__meta">Disabling a feature hides it from staff navigation without deleting historical data</span>
             </div>
-            <div class="b3c-box__body">
-                <div class="b3c-table-scroll">
-                    <table class="b3c-table">
+            <div class="b3c-box__scroll">
+                <table class="b3c-table-wide">
                         <thead>
                             <tr>
                                 <th>Module</th>
@@ -121,9 +120,8 @@
                                     </td>
                                 </tr>
                             @endfor
-                        </tbody>
-                    </table>
-                </div>
+                    </tbody>
+                </table>
             </div>
         </section>
     </div>

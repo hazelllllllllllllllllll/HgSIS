@@ -21,6 +21,7 @@
     privacyBlurred = privacyBlurred,
     currentPath = currentPath,
     activeModule = "Students",
+    extraCss = "/css/students.css,/css/counseling.css",
     stepper = @`<a class="b3c-step" href="/students/${student.id()}/counseling">‹ Student counseling</a>`,
     recordHeader = @`
         @template.layout.student_header(
@@ -43,8 +44,6 @@
     `,
     pivots = @`@template.layout.student_pivots(studentId = student.id(), current = "counseling")`,
     main = @`
-        <link rel="stylesheet" href="/css/students.css">
-        <link rel="stylesheet" href="/css/counseling.css">
         <div class="cns-page cns-touch">
             @template.counseling.student_subnav(
                 studentId = student.id(),
@@ -69,21 +68,23 @@
                 @else
                     <div class="b3c-box__scroll" tabindex="0" role="region" aria-label="Student support referrals">
                         <table class="b3c-table-wide cns-stack">
+                            <caption class="b3c-sr-only">504 and IEP evaluation referrals</caption>
                             <thead>
                                 <tr>
-                                    <th>Submitted</th>
-                                    <th>Type</th>
-                                    <th>Status</th>
-                                    <th>Concern summary</th>
-                                    <th>Decision note</th>
+                                    <th scope="col">Submitted</th>
+                                    <th scope="col">Type</th>
+                                    <th scope="col">Status</th>
+                                    <th scope="col">Concern summary</th>
+                                    <th scope="col">Decision note</th>
                                 </tr>
                             </thead>
                             <tbody>
                                 @for (var ref : referrals)
+                                    !{String refStatus = ref.status() == null || ref.status().isBlank() ? "" : Character.toUpperCase(ref.status().charAt(0)) + ref.status().substring(1).replace('_', ' ');}
                                     <tr>
                                         <td class="b3c-num" data-label="Submitted">${ref.submittedAt().toString().substring(0, 10)}</td>
                                         <td data-label="Type">${"plan_504".equals(ref.referralType()) ? "Section 504" : "IEP evaluation"}</td>
-                                        <td data-label="Status"><span class="b3c-chip">${ref.status()}</span></td>
+                                        <td data-label="Status"><span class="b3c-chip">${refStatus}</span></td>
                                         <td data-label="Concern summary" data-pii-blur="true">${ref.concernSummary()}</td>
                                         <td data-label="Decision note" data-pii-blur="true">${ref.decisionNote() != null ? ref.decisionNote() : "—"}</td>
                                     </tr>

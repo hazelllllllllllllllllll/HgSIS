@@ -29,10 +29,16 @@
 !{boolean atModuleRoot = moduleHref != null && currentPath != null && (currentPath.equals(moduleHref) || currentPath.startsWith(moduleHref + "?"));}
 !{boolean moduleCrumb = activeModule != null && !activeModule.isEmpty() && !activeModule.equals(heading) && !atModuleRoot;}
 !{var activeAreaId = nav.activeAreaId(activeModule);}
+!{var activeWorkspaceId = nav.activeWorkspaceId(currentPath, activeModule);}
 !{var deck2Breadcrumb = UiShellContext.breadcrumbHeading(activeModule, heading, pageTitle);}
 !{var safePath = UiShellContext.normalizePathForFavorite(currentPath);}
+!{var scopeNextPath = UiShellContext.safeLocalPath(currentPath);}
 !{boolean pinned = UiShellContext.isFavorite(safePath);}
-!{var tabLabel = (heading != null && !heading.isBlank()) ? heading : (pageTitle != null && !pageTitle.isBlank() ? pageTitle : (activeModule != null ? activeModule : "Home"));}
+!{var tabLabel = UiShellContext.effectiveTabLabel(activeModule, heading, pageTitle);}
+!{var scopeSchools = UiShellContext.accessibleSchools();}
+!{var activeScopeSchoolId = UiShellContext.activeSchoolId();}
+!{var activeScopeLabel = UiShellContext.activeSchoolLabel();}
+!{var contextReports = nav.contextualReports(activeModule);}
 
 @if (focusMode)
     <header class="frame-bar b3c-header orbit-header orbit-header--focus">
@@ -48,7 +54,7 @@
         <div class="frame-suite b3c-tools">
             <details class="b3c-account" data-b3c-account>
                 <summary class="frame-suite__item b3c-user">
-                    <span class="b3c-blur-indicator" data-privacy-blur-badge hidden="${!privacyBlurred}" title="Privacy Blur is on">@template.layout.icon(name = "lock")</span>
+                    <span class="b3c-blur-indicator" data-privacy-blur-badge hidden="${!privacyBlurred}" title="Privacy Mode is on (student info hidden)">@template.layout.icon(name = "lock")</span>
                     <span class="b3c-user__name">${currentUser != null ? currentUser.displayName() : "Not signed in"}</span>
                     @template.layout.icon(name = "expand_more")
                 </summary>
@@ -79,6 +85,43 @@
                         @endif
                     </span>
                 </a>
+                @if (scopeSchools.size() > 1)
+                    <details class="orbit-scope-picker" data-orbit-scope-picker>
+                        <summary class="orbit-scope-picker__trigger" title="Switch active school scope">
+                            @template.layout.icon(name = "school", extraClass = "orbit-scope-picker__icon")
+                            <span class="orbit-scope-picker__label">${activeScopeLabel}</span>
+                            @template.layout.icon(name = "expand_more", extraClass = "orbit-scope-picker__caret")
+                        </summary>
+                        <div class="orbit-scope-picker__panel" role="menu" aria-label="Active school scope">
+                            <div class="orbit-scope__head">School Scope</div>
+                            <ul class="orbit-scope__list">
+                                <li>
+                                    <form method="post" action="/ui/scope-school" class="orbit-scope-picker__form">
+                                        @template.layout.csrf()
+                                        <input type="hidden" name="schoolId" value="">
+                                        <input type="hidden" name="next" value="${scopeNextPath}">
+                                        <button type="submit" class="orbit-scope-picker__item${activeScopeSchoolId == null ? " is-active" : ""}" role="menuitemradio" aria-checked="${activeScopeSchoolId == null ? "true" : "false"}">
+                                            <span>All schools</span>
+                                        </button>
+                                    </form>
+                                </li>
+                                @for (var sc : scopeSchools)
+                                    !{boolean isSelectedSchool = activeScopeSchoolId != null && activeScopeSchoolId.longValue() == sc.id();}
+                                    <li>
+                                        <form method="post" action="/ui/scope-school" class="orbit-scope-picker__form">
+                                            @template.layout.csrf()
+                                            <input type="hidden" name="schoolId" value="${sc.id()}">
+                                            <input type="hidden" name="next" value="${scopeNextPath}">
+                                            <button type="submit" class="orbit-scope-picker__item${isSelectedSchool ? " is-active" : ""}" role="menuitemradio" aria-checked="${isSelectedSchool ? "true" : "false"}">
+                                                <span>${sc.name()}</span>
+                                            </button>
+                                        </form>
+                                    </li>
+                                @endfor
+                            </ul>
+                        </div>
+                    </details>
+                @endif
             </div>
             <div class="frame-suite b3c-tools">
                 <div class="b3c-quick" role="search">
@@ -152,7 +195,7 @@
                     ${deck2Breadcrumb}
                 </button>
                 @if (currentUser != null)
-                    <form method="post" action="/ui/favorites/toggle" class="orbit-fav-toggle">
+                    <form method="post" action="/ui/favorites/toggle" class="orbit-fav-toggle" data-orbit-fav-form>
                         @template.layout.csrf()
                         <input type="hidden" name="href" value="${safePath}">
                         <input type="hidden" name="label" value="${tabLabel}">
@@ -169,11 +212,40 @@
             </div>
 
             <div class="orbit-deck2__utils">
-                @if (nav.canViewReports())
-                    <a class="orbit-util-btn" href="/reports" title="Reports">
-                        @template.layout.icon(name = "analytics")
-                        <span class="orbit-util-btn__label">Reports</span>
-                    </a>
+                @if (nav.canViewReports() || nav.canCreateAiReport())
+                    <details class="orbit-reports" data-orbit-reports>
+                        <summary class="orbit-util-btn" title="Reports">
+                            @template.layout.icon(name = "analytics")
+                            <span class="orbit-util-btn__label">Reports</span>
+                            @template.layout.icon(name = "expand_more", extraClass = "orbit-reports__caret")
+                        </summary>
+                        <div class="orbit-reports__panel" role="menu" aria-label="Contextual reports">
+                            <div class="orbit-reports__head">${UiShellContext.reportsContextHeading(activeModule)}</div>
+                            <ul class="orbit-reports__list">
+                                @for (var rpt : contextReports)
+                                    <li class="orbit-reports__item">
+                                        <a class="orbit-reports__link" href="${rpt.href()}" role="menuitem">${rpt.label()}</a>
+                                    </li>
+                                @endfor
+                                @if (nav.canViewReports())
+                                    <li class="orbit-reports__item orbit-reports__divider">
+                                        <a class="orbit-reports__link orbit-reports__all" href="/reports" role="menuitem">
+                                            @template.layout.icon(name = "analytics")
+                                            <span>All Reports</span>
+                                        </a>
+                                    </li>
+                                @endif
+                            </ul>
+                            @if (nav.canCreateAiReport())
+                                <div class="orbit-reports__footer">
+                                    <a class="orbit-reports__new" data-orbit-new-report href="${UiShellContext.newReportHref(activeModule)}" role="menuitem">
+                                        @template.layout.icon(name = "auto_awesome")
+                                        <span>+ New Report</span>
+                                    </a>
+                                </div>
+                            @endif
+                        </div>
+                    </details>
                 @endif
                 <button type="button" class="orbit-util-btn" data-orbit-print title="Print Screen">
                     @template.layout.icon(name = "article")
@@ -223,6 +295,7 @@
                         !{boolean selected = area.id().equals(activeAreaId);}
                         !{var areaFeatures = area.features();}
                         !{var areaReports = area.reports();}
+                        !{var areaKiosks = area.collectKiosks();}
                         !{var areaCodes = area.codes();}
                         !{var areaSettings = area.settings();}
                         !{var areaUtilities = area.utilities();}
@@ -252,6 +325,18 @@
                                         <p class="orbit-mm-heading">REPORTS</p>
                                         <ul class="orbit-mm-list">
                                             @for (var link : areaReports)
+                                                <li class="orbit-mm-row">
+                                                    <a class="orbit-mm-link" href="${link.href()}">${link.label()}</a>
+                                                </li>
+                                            @endfor
+                                        </ul>
+                                    </div>
+                                @endif
+                                @if (!areaKiosks.isEmpty())
+                                    <div class="orbit-mm-section">
+                                        <p class="orbit-mm-heading">KIOSKS</p>
+                                        <ul class="orbit-mm-list">
+                                            @for (var link : areaKiosks)
                                                 <li class="orbit-mm-row">
                                                     <a class="orbit-mm-link" href="${link.href()}">${link.label()}</a>
                                                 </li>
@@ -320,7 +405,7 @@
                                     <span class="orbit-popover__meta">${fav.area()}</span>
                                 @endif
                             </a>
-                            <form method="post" action="/ui/favorites/toggle" class="orbit-popover__unpin-form">
+                            <form method="post" action="/ui/favorites/toggle" class="orbit-popover__unpin-form" data-orbit-fav-unpin-form>
                                 @template.layout.csrf()
                                 <input type="hidden" name="href" value="${fav.href()}">
                                 <input type="hidden" name="label" value="${fav.label()}">
@@ -338,11 +423,19 @@
             <div class="orbit-popover__head">Switch Portal</div>
             <ul class="orbit-popover__list">
                 @for (var ws : nav.workspaces())
+                    !{boolean isCurrentWs = ws.id().equals(activeWorkspaceId);}
                     <li class="orbit-popover__item">
-                        <a class="orbit-popover__ws-link" href="${ws.href()}">
-                            @template.layout.icon(name = ws.icon())
-                            <span>${ws.label()}</span>
-                        </a>
+                        @if (isCurrentWs)
+                            <a class="orbit-popover__ws-link is-current" href="${ws.href()}" aria-current="page">
+                                @template.layout.icon(name = ws.icon())
+                                <span>${ws.label()}</span>
+                            </a>
+                        @else
+                            <a class="orbit-popover__ws-link" href="${ws.href()}">
+                                @template.layout.icon(name = ws.icon())
+                                <span>${ws.label()}</span>
+                            </a>
+                        @endif
                     </li>
                 @endfor
             </ul>
@@ -407,6 +500,30 @@
 
 @if (!focusMode)
     <nav id="frame-phone-menu" class="frame-phone-menu" aria-label="Modules on a phone" data-frame-menu="phone" hidden>
+        @if (!favorites.isEmpty())
+            <div class="frame-phone-menu__section" data-phone-favorites>
+                <p class="b3c-nav-group__label">Pinned Favorites</p>
+                <ul class="frame-group">
+                    @for (var fav : favorites)
+                        <li><a class="frame-menu-item" href="${fav.href()}">${fav.label()}</a></li>
+                    @endfor
+                </ul>
+            </div>
+        @endif
+        @if (nav.workspaces().size() > 1)
+            <div class="frame-phone-menu__section" data-phone-workspaces>
+                <p class="b3c-nav-group__label">Switch Portal</p>
+                <ul class="frame-group">
+                    @for (var ws : nav.workspaces())
+                        @if (ws.id().equals(activeWorkspaceId))
+                            <li><a class="frame-menu-item is-active" href="${ws.href()}" aria-current="page">${ws.label()}</a></li>
+                        @else
+                            <li><a class="frame-menu-item" href="${ws.href()}">${ws.label()}</a></li>
+                        @endif
+                    @endfor
+                </ul>
+            </div>
+        @endif
         @for (var area : nav.areas())
             <p class="b3c-nav-group__label">${area.label()}</p>
             <ul class="frame-group">
@@ -427,9 +544,8 @@
                     <button type="submit" class="frame-phone-menu__item" aria-pressed="${privacyBlurred ? "true" : "false"}" aria-label="Privacy Mode: ${privacyBlurred ? "On" : "Off"}">@template.layout.icon(name = privacyBlurred ? "lock" : "visibility")Privacy Mode <b data-privacy-blur-state>${privacyBlurred ? "On" : "Off"}</b></button>
                 </form>
             </li>
-            <li><a class="frame-phone-menu__item" href="/ui/appearance">@template.layout.icon(name = "tune")Appearance &amp; Display</a></li>
             @if (currentUser != null)
-                <li><a class="frame-phone-menu__item" href="/account/security">@template.layout.icon(name = "verified")Account security</a></li>
+                <li><a class="frame-phone-menu__item" href="/account/settings">@template.layout.icon(name = "settings")Account settings</a></li>
                 <li>
                     <form method="post" action="/sign-out">
                         @template.layout.csrf()

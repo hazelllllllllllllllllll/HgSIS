@@ -1,8 +1,10 @@
 @import java.util.List
+@import org.hydrogen.domain.enrollment.Neighbors
 @import org.hydrogen.domain.enrollment.Student
 @import org.hydrogen.domain.fees.FeeAccessService.StudentFeeAccess
 @import org.hydrogen.domain.fees.FeeModels
 @import org.hydrogen.domain.fees.FeeModels.*
+@import org.hydrogen.web.students.StudentFrame
 @param String districtName
 @param String schoolName
 @param boolean privacyBlurred
@@ -14,8 +16,13 @@
 @param List<LedgerTransaction> ledgerTxns
 @param List<HouseholdMemberBalance> household
 @param List<CatalogItem> activeCatalog
+@param String q = ""
+@param String qSuffix = ""
+@param Neighbors neighbors = Neighbors.none()
 @param String notice
 @param String error
+!{String effectiveQSuffix = (qSuffix != null && !qSuffix.isEmpty()) ? qSuffix : StudentFrame.encodeQSuffix(q);
+  boolean hasSteps = neighbors != null && neighbors.position() > 0;}
 @template.layout.b3c_shell(
     pageTitle = "Fees · Student",
     districtName = districtName,
@@ -23,11 +30,22 @@
     privacyBlurred = privacyBlurred,
     currentPath = currentPath,
     activeModule = "Students",
-    stepper = @`<span class="b3c-list-meta">Student fees · <b>${schoolName}</b></span>`,
-    headerActions = @`
-        <a class="app-button app-button--standard" href="/students/${student.id()}/fees/statement.pdf">Download statement (PDF)</a>
-        @if (stuAccess.canCollectDesk())
-            <a class="app-button app-button--main" href="/fees/desk?student=${student.id()}">Collect at desk</a>
+    extraCss = "/css/fees.css",
+    stepper = @`
+        @if (hasSteps)
+            <span class="b3c-list-meta b3c-num">Student <b>${neighbors.position()}</b> of <b>${neighbors.total()}</b></span>
+            @if (neighbors.previousId() != null)
+                <a class="b3c-step" href="/students/${neighbors.previousId()}/fees${effectiveQSuffix}" rel="prev">‹ Prev</a>
+            @else
+                <span class="b3c-step" aria-disabled="true">‹ Prev</span>
+            @endif
+            @if (neighbors.nextId() != null)
+                <a class="b3c-step" href="/students/${neighbors.nextId()}/fees${effectiveQSuffix}" rel="next">Next ›</a>
+            @else
+                <span class="b3c-step" aria-disabled="true">Next ›</span>
+            @endif
+        @else
+            <a class="b3c-step" href="/students/${student.id()}/record${effectiveQSuffix}">‹ Student record</a>
         @endif
     `,
     recordHeader = @`@template.layout.student_header(
@@ -40,11 +58,22 @@
         schoolName = student.schoolName(),
         status = student.status(),
         statusLabel = student.statusLabel(),
-        extraFlags = @`@if (summary.currentBalance().signum() > 0)<span class="b3c-chip b3c-chip--warn">Balance due <span class="b3c-num">${FeeModels.formatUsd(summary.currentBalance())}</span></span>@endif`
+        compact = true,
+        extraFlags = @`
+            @for (var chip : StudentFrame.safetyChipsFor(student.id(), effectiveQSuffix))
+                <a class="b3c-chip ${chip.chipClass()}" href="${chip.href()}">@template.layout.icon(name = chip.icon())${chip.label()}</a>
+            @endfor
+            @if (summary.currentBalance().signum() > 0)<span class="b3c-chip b3c-chip--warn">Balance due <span class="b3c-num">${FeeModels.formatUsd(summary.currentBalance())}</span></span>@endif
+        `,
+        actions = @`
+            <a class="app-button app-button--standard" href="/students/${student.id()}/fees/statement.pdf">Download statement (PDF)</a>
+            @if (stuAccess.canCollectDesk())
+                <a class="app-button app-button--main" href="/fees/desk?student=${student.id()}">Collect at desk</a>
+            @endif
+        `
     )`,
-    pivots = @`@template.layout.student_pivots(studentId = student.id(), current = "fees")`,
+    pivots = @`@template.layout.student_pivots(studentId = student.id(), qSuffix = effectiveQSuffix, current = "fees")`,
     main = @`
-        <link rel="stylesheet" href="/css/fees.css">
         <div class="fee-page">
             @if (notice != null && !notice.isBlank())
                 <div class="fee-banner fee-banner--ok" role="status"><p class="fee-banner__title">${notice}</p></div>
@@ -84,19 +113,21 @@
                         @else
                             <div class="b3c-box__scroll" tabindex="0" role="region" aria-label="Student obligations">
                                 <table class="b3c-table-wide fee-stack">
+                                    <caption class="b3c-sr-only">Student fee obligations</caption>
                                     <thead>
                                     <tr>
-                                        <th>Item</th>
-                                        <th>Due</th>
-                                        <th>Charged</th>
-                                        <th>Paid / adjusted</th>
-                                        <th>Open</th>
-                                        <th>Status</th>
-                                        <th>Actions</th>
+                                        <th scope="col">Item</th>
+                                        <th scope="col">Due</th>
+                                        <th scope="col">Charged</th>
+                                        <th scope="col">Paid / adjusted</th>
+                                        <th scope="col">Open</th>
+                                        <th scope="col">Status</th>
+                                        <th scope="col">Actions</th>
                                     </tr>
                                     </thead>
                                     <tbody>
                                     @for (var ob : obligations)
+                                        !{String obStatus = ob.status() == null || ob.status().isBlank() ? "" : Character.toUpperCase(ob.status().charAt(0)) + ob.status().substring(1).replace('_', ' ');}
                                         <tr>
                                             <td data-label="Item">
                                                 ${ob.description()}
@@ -112,7 +143,7 @@
                                             <td data-label="Charged" class="b3c-table-wide__num b3c-num">${FeeModels.formatUsd(ob.assessedAmount())}</td>
                                             <td data-label="Paid / adjusted" class="b3c-table-wide__num b3c-num">${FeeModels.formatUsd(ob.paidAndAdjusted())}</td>
                                             <td data-label="Open" class="b3c-table-wide__num b3c-num">${FeeModels.formatUsd(ob.remainingBalance())}</td>
-                                            <td data-label="Status"><span class="b3c-chip">${ob.status()}</span></td>
+                                            <td data-label="Status"><span class="b3c-chip">${obStatus}</span></td>
                                             <td data-label="Actions" class="b3c-table-wide__actions">
                                                 @if (ob.isOpen() && stuAccess.canCollectDesk())
                                                     <a class="app-button app-button--text" href="/fees/desk?student=${student.id()}">Collect at desk</a>
@@ -135,26 +166,28 @@
                     <section class="b3c-box b3c-box--flush">
                         <div class="b3c-box__head">
                             <h2 class="b3c-box__title">Ledger</h2>
-                            <span class="b3c-box__meta">Append-only financial history</span>
+                            <span class="b3c-box__meta">Financial history</span>
                         </div>
                         @if (ledgerTxns.isEmpty())
                             <p class="b3c-box__empty">No ledger transactions recorded yet.</p>
                         @else
                             <div class="b3c-box__scroll" tabindex="0" role="region" aria-label="Student ledger">
                                 <table class="b3c-table-wide fee-stack">
+                                    <caption class="b3c-sr-only">Student financial ledger</caption>
                                     <thead>
                                     <tr>
-                                        <th>Type</th>
-                                        <th>Description</th>
-                                        <th>Amount</th>
-                                        <th>Balance</th>
-                                        <th>Receipt</th>
+                                        <th scope="col">Type</th>
+                                        <th scope="col">Description</th>
+                                        <th scope="col">Amount</th>
+                                        <th scope="col">Balance</th>
+                                        <th scope="col">Receipt</th>
                                     </tr>
                                     </thead>
                                     <tbody>
                                     @for (var t : ledgerTxns)
+                                        !{String txnTypeLabel = t.txnType() == null || t.txnType().isBlank() ? "" : Character.toUpperCase(t.txnType().charAt(0)) + t.txnType().substring(1).replace('_', ' ');}
                                         <tr>
-                                            <td data-label="Type"><span class="b3c-chip">${t.txnType()}</span></td>
+                                            <td data-label="Type"><span class="b3c-chip">${txnTypeLabel}</span></td>
                                             <td data-label="Description">${t.memo()}</td>
                                             <td data-label="Amount" class="b3c-table-wide__num b3c-num">${FeeModels.formatUsd(t.signedAmount())}</td>
                                             <td data-label="Balance" class="b3c-table-wide__num b3c-num">${FeeModels.formatUsd(t.balanceAfter())}</td>

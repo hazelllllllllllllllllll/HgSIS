@@ -80,6 +80,7 @@ class TransportationControllerTest {
     private static TenantDescriptor tenant;
     private static long schoolA;
     private static long coordinator;
+    private static long liaison;
     private static long schoolAdmin;
     private static long driver1;
     private static long driver2;
@@ -113,6 +114,7 @@ class TransportationControllerTest {
                 + "VALUES (N'2026-27', '2026-08-25', '2027-06-11', 1)", "school_years");
 
         coordinator = userWithRole(jdbc, "coord@w.test", "transportation_coordinator", null);
+        liaison = userWithRole(jdbc, "liaison@w.test", "student_stability_liaison", null);
         schoolAdmin = userWithRole(jdbc, "sadmin@w.test", "school_admin", schoolA);
         driver1 = userWithRole(jdbc, "driver1@w.test", "bus_driver", null);
         driver2 = userWithRole(jdbc, "driver2@w.test", "bus_driver", null);
@@ -163,9 +165,13 @@ class TransportationControllerTest {
                 "legType=am&routeId=" + r08Id + "&daysMask=31&effectiveFrom=2026-08-25")
                 .statusCode()).isEqualTo(302);
 
-        // Coordinator creates Tier-3 confidential McKinney-Vento arrangement on studentA.
+        // student_stability_liaison creates Tier-3 confidential McKinney-Vento arrangement on studentA;
+        // transportation_coordinator is DENIED (403) since V062 revoked confidential_eligible from coordinator.
         String secretText = "Confidential shelter pickup at 900 Harbor Ln.";
         assertThat(post(coordinator, "/students/" + studentA + "/transportation/confidential",
+                "programType=mckinney_vento&schoolOfOriginId=" + schoolA + "&arrangementType=rideshare_cab&notes=" + enc(secretText))
+                .statusCode()).isEqualTo(403);
+        assertThat(post(liaison, "/students/" + studentA + "/transportation/confidential",
                 "programType=mckinney_vento&schoolOfOriginId=" + schoolA + "&arrangementType=rideshare_cab&notes=" + enc(secretText))
                 .statusCode()).isEqualTo(302);
 
@@ -194,11 +200,17 @@ class TransportationControllerTest {
         assertThat(adminTab.body()).doesNotContain("Harbor Ln").doesNotContain("Confidential McKinney-Vento");
         assertNoTitlePiiAndNoBannedWords(adminTab.body(), "Maya", "Patel");
 
-        // Coordinator views student tab (sees Tier 3) and desk tabs (routes, compliance).
+        // Coordinator views operational student tab (NEVER sees Tier-3 shelter notes) and desk tabs (routes, compliance).
         HttpResponse<String> coordTab = get(coordinator, "/students/" + studentA + "/transportation");
         assertThat(coordTab.statusCode()).isEqualTo(200);
-        assertThat(coordTab.body()).contains("Harbor Ln");
+        assertThat(coordTab.body()).doesNotContain("Harbor Ln");
         assertNoTitlePiiAndNoBannedWords(coordTab.body(), "Maya", "Patel");
+
+        // student_stability_liaison (reach = 'none') views Tier-3 confidential notes on student tab!
+        HttpResponse<String> liaisonTab = get(liaison, "/students/" + studentA + "/transportation");
+        assertThat(liaisonTab.statusCode()).isEqualTo(200);
+        assertThat(liaisonTab.body()).contains("Harbor Ln");
+        assertNoTitlePiiAndNoBannedWords(liaisonTab.body(), "Maya", "Patel");
 
         HttpResponse<String> deskPage = get(coordinator, "/transportation?tab=routes");
         assertThat(deskPage.statusCode()).isEqualTo(200);
@@ -223,10 +235,10 @@ class TransportationControllerTest {
         assertThat(post(coordinator, "/transportation/routes/" + r14Id + "/delay-alert",
                 "presetCode=delay&delayMinutes=15").statusCode()).isEqualTo(302);
 
-        // Traversa CSV export succeeds and NEVER leaks McKinney-Vento / shelter text!
+        // Traversa CSV export succeeds and NEVER leaks McKinney-Vento / shelter text or ELIG_SPEC!
         HttpResponse<String> csvResp = get(coordinator, "/transportation/sync/export?profile=traversa-v1");
         assertThat(csvResp.statusCode()).isEqualTo(200);
-        assertThat(csvResp.body()).contains("TW-1").contains("ELIG_SPEC");
+        assertThat(csvResp.body()).contains("TW-1").doesNotContain("ELIG_SPEC");
         assertThat(csvResp.body().toLowerCase(Locale.ROOT))
                 .doesNotContain("mckinney").doesNotContain("homeless").doesNotContain("harbor ln");
 

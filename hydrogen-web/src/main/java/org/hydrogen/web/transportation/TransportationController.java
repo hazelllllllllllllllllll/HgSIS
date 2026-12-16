@@ -4,12 +4,15 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.math.BigDecimal;
+import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.format.DateTimeParseException;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import javax.sql.DataSource;
 import org.hydrogen.core.role.ConditionalOnHydrogenRole;
@@ -21,6 +24,7 @@ import org.hydrogen.domain.enrollment.SchoolDirectory;
 import org.hydrogen.domain.enrollment.SchoolOption;
 import org.hydrogen.domain.enrollment.Student;
 import org.hydrogen.domain.enrollment.StudentService;
+import org.hydrogen.domain.transportation.TransportSftpSyncService;
 import org.hydrogen.domain.transportation.TransportationAccessService;
 import org.hydrogen.domain.transportation.TransportationConfidentialService;
 import org.hydrogen.domain.transportation.TransportationModels;
@@ -30,6 +34,8 @@ import org.hydrogen.web.audit.AccessLogInterceptor;
 import org.hydrogen.web.audit.AuditsStudentAccess;
 import org.hydrogen.web.security.TemplateSecurity;
 import org.hydrogen.web.ui.PrivacyBlurFilter;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -44,6 +50,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
+import org.springframework.web.servlet.view.RedirectView;
 
 /**
  * Web controller for Transportation &amp; Daily Dismissal Phase 1 ({@code /transportation/**} and
@@ -66,6 +73,7 @@ public class TransportationController {
     private final TransportationConfidentialService confidential;
     private final StudentService students;
     private final SchoolDirectory schools;
+    private final TransportSftpSyncService sftpService;
 
     public TransportationController(
             TenantPoolManager pools,
@@ -74,12 +82,25 @@ public class TransportationController {
             TransportationConfidentialService confidential,
             StudentService students,
             SchoolDirectory schools) {
+        this(pools, access, transport, confidential, students, schools, null);
+    }
+
+    @Autowired
+    public TransportationController(
+            TenantPoolManager pools,
+            TransportationAccessService access,
+            TransportationService transport,
+            TransportationConfidentialService confidential,
+            StudentService students,
+            SchoolDirectory schools,
+            ObjectProvider<TransportSftpSyncService> sftpServiceProvider) {
         this.pools = Objects.requireNonNull(pools, "pools");
         this.access = Objects.requireNonNull(access, "access");
         this.transport = Objects.requireNonNull(transport, "transport");
         this.confidential = Objects.requireNonNull(confidential, "confidential");
         this.students = Objects.requireNonNull(students, "students");
         this.schools = Objects.requireNonNull(schools, "schools");
+        this.sftpService = sftpServiceProvider != null ? sftpServiceProvider.getIfAvailable() : null;
     }
 
     // ---- Operations Desk (/transportation) -------------------------------------------------------------
@@ -112,13 +133,19 @@ public class TransportationController {
         }
 
         List<SchoolOption> visibleSchools = visibleSchools(ds, deskAccess);
+        String activeTab = normalizeTab(tab);
+        List<ContractorSftpConfigView> contractorProfiles = List.of();
+        if ("sync".equals(activeTab) && dashboard.canSync() && sftpService != null) {
+            contractorProfiles = sftpService.listContractorProfiles(ds, actor);
+        }
         model.addAttribute("districtName", tenant.displayName());
         model.addAttribute("schoolName", schoolHeaderName(visibleSchools, schoolId, deskAccess.districtWide()));
         model.addAttribute("privacyBlurred", PrivacyBlurFilter.isBlurred(request));
         model.addAttribute("currentPath", requestPath(request));
         model.addAttribute("dashboard", dashboard);
+        model.addAttribute("contractorProfiles", contractorProfiles);
         model.addAttribute("schools", visibleSchools);
-        model.addAttribute("activeTab", normalizeTab(tab));
+        model.addAttribute("activeTab", activeTab);
         model.addAttribute("selectedSchoolId", schoolId);
         model.addAttribute("selectedLegType", legType == null ? "" : legType);
         model.addAttribute("selectedVehicleCategory", vehicleCategory == null ? "" : vehicleCategory);
@@ -317,6 +344,110 @@ public class TransportationController {
         return "redirect:/transportation?tab=sync";
     }
 
+    @PostMapping("/transportation/sync/profiles/{profileId}/sftp")
+    @AuditsStudentAccess(action = "transportation_contractor_sync")
+    public RedirectView saveContractorSftp(
+            @PathVariable("profileId") long profileId,
+            @RequestParam(name = "contractorBrand", required = false) String contractorBrand,
+            @RequestParam(name = "sftpEnabled", defaultValue = "false") boolean sftpEnabled,
+            @RequestParam(name = "scheduleCron", required = false) String scheduleCron,
+            @RequestParam(name = "autoCommitScheduledImport", defaultValue = "false") boolean autoCommitScheduledImport,
+            @RequestParam(name = "host", required = false) String host,
+            @RequestParam(name = "port", required = false) String portRaw,
+            @RequestParam(name = "username", required = false) String username,
+            @RequestParam(name = "password", required = false) String password,
+            @RequestParam(name = "privateKeyPem", required = false) String privateKeyPem,
+            @RequestParam(name = "outboundPath", required = false) String outboundPath,
+            @RequestParam(name = "inboundPath", required = false) String inboundPath,
+            @RequestParam(name = "hostKeyFingerprint", required = false) String hostKeyFingerprint,
+            @RequestParam(name = "webhookSecret", required = false) String webhookSecret,
+            HttpServletRequest request,
+            HttpServletResponse response) {
+        noStore(response);
+        TenantDescriptor tenant = TenantContext.requireCurrent();
+        DataSource ds = pools.primaryFor(tenant);
+        long actor = requireActor(request);
+        requireSyncAccess(ds, actor);
+        if (sftpService == null) {
+            return seeOther("/transportation", "sync", null, "Contractor SFTP sync service is not configured.");
+        }
+        try {
+            int port = parsePortOrDefault(portRaw, 22);
+            ContractorSftpConfigView saved = sftpService.saveContractorSftpConfig(
+                    ds, actor, profileId,
+                    new SaveContractorSftpRequest(
+                            contractorBrand, sftpEnabled, scheduleCron, autoCommitScheduledImport,
+                            host, port, username, password, privateKeyPem,
+                            outboundPath, inboundPath, hostKeyFingerprint, webhookSecret));
+            return seeOther("/transportation", "sync",
+                    "Contractor SFTP settings saved for " + saved.displayName() + ".", null);
+        } catch (SecurityException e) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, e.getMessage(), e);
+        } catch (IllegalArgumentException | IllegalStateException e) {
+            return seeOther("/transportation", "sync", null, e.getMessage());
+        }
+    }
+
+    @PostMapping("/transportation/sync/profiles/{profileId}/test")
+    @AuditsStudentAccess(action = "transportation_contractor_sync")
+    public RedirectView testContractorSftp(
+            @PathVariable("profileId") long profileId,
+            HttpServletRequest request,
+            HttpServletResponse response) {
+        noStore(response);
+        TenantDescriptor tenant = TenantContext.requireCurrent();
+        DataSource ds = pools.primaryFor(tenant);
+        long actor = requireActor(request);
+        requireSyncAccess(ds, actor);
+        if (sftpService == null) {
+            return seeOther("/transportation", "sync", null, "Contractor SFTP sync service is not configured.");
+        }
+        try {
+            SftpSyncRunResult res = sftpService.testSftpConnection(ds, actor, profileId);
+            String msg = (res.summaryMessage() != null && !res.summaryMessage().isBlank())
+                    ? res.summaryMessage()
+                    : "SFTP connection check completed (" + res.status() + ").";
+            return isFailureStatus(res.status())
+                    ? seeOther("/transportation", "sync", null, msg)
+                    : seeOther("/transportation", "sync", msg, null);
+        } catch (SecurityException e) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, e.getMessage(), e);
+        } catch (IllegalArgumentException | IllegalStateException e) {
+            return seeOther("/transportation", "sync", null, e.getMessage());
+        }
+    }
+
+    @PostMapping("/transportation/sync/profiles/{profileId}/run")
+    @AuditsStudentAccess(action = "transportation_contractor_sync")
+    public RedirectView runContractorSftp(
+            @PathVariable("profileId") long profileId,
+            @RequestParam(name = "dryRun", defaultValue = "true") boolean dryRun,
+            HttpServletRequest request,
+            HttpServletResponse response) {
+        noStore(response);
+        TenantDescriptor tenant = TenantContext.requireCurrent();
+        DataSource ds = pools.primaryFor(tenant);
+        long actor = requireActor(request);
+        requireSyncAccess(ds, actor);
+        if (sftpService == null) {
+            return seeOther("/transportation", "sync", null, "Contractor SFTP sync service is not configured.");
+        }
+        try {
+            SftpSyncRunResult res = sftpService.runSftpSyncNow(ds, actor, profileId, dryRun);
+            String msg = (res.summaryMessage() != null && !res.summaryMessage().isBlank())
+                    ? res.summaryMessage()
+                    : ((dryRun ? "Dry-run SFTP sync " : "Live SFTP sync ") + res.status() + ": "
+                            + res.exportedRows() + " exported, " + res.importedRows() + " imported.");
+            return isFailureStatus(res.status())
+                    ? seeOther("/transportation", "sync", null, msg)
+                    : seeOther("/transportation", "sync", msg, null);
+        } catch (SecurityException e) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, e.getMessage(), e);
+        } catch (IllegalArgumentException | IllegalStateException e) {
+            return seeOther("/transportation", "sync", null, e.getMessage());
+        }
+    }
+
     // ---- Michigan Compliance (/transportation/compliance/se4159) ---------------------------------------
 
     @PostMapping("/transportation/compliance/se4159")
@@ -383,16 +514,66 @@ public class TransportationController {
         }
         Student student = students.find(ds, studentId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Student not found"));
+        AlternateAddressView alternateAddress = transport.loadAlternateAddress(ds, studentId);
+        RidershipScanRecord latestScan = null;
+        if (sftpService != null) {
+            Map<Long, RidershipScanRecord> scans = sftpService.latestScansTodayByStudent(ds, List.of(studentId));
+            latestScan = scans != null ? scans.get(studentId) : null;
+        }
 
         model.addAttribute("districtName", tenant.displayName());
         model.addAttribute("privacyBlurred", PrivacyBlurFilter.isBlurred(request));
         model.addAttribute("currentPath", requestPath(request));
         model.addAttribute("student", student);
         model.addAttribute("view", view);
+        model.addAttribute("alternateAddress", alternateAddress);
+        model.addAttribute("latestScan", latestScan);
         model.addAttribute("schools", schools.active(ds));
         model.addAttribute("notice", notice);
         model.addAttribute("error", error);
         return "transportation/student_tab";
+    }
+
+    @PostMapping("/students/{id}/transportation/alternate-address")
+    @AuditsStudentAccess(action = "edited_student_transportation")
+    public RedirectView saveAlternateAddress(
+            @PathVariable("id") long studentId,
+            @RequestParam(name = "altAmAddressLine1", required = false) String altAmAddressLine1,
+            @RequestParam(name = "altAmCity", required = false) String altAmCity,
+            @RequestParam(name = "altAmPostalCode", required = false) String altAmPostalCode,
+            @RequestParam(name = "altAmDays", required = false) List<Integer> altAmDays,
+            @RequestParam(name = "altAmDaysMask", required = false) Integer altAmDaysMaskParam,
+            @RequestParam(name = "altPmAddressLine1", required = false) String altPmAddressLine1,
+            @RequestParam(name = "altPmCity", required = false) String altPmCity,
+            @RequestParam(name = "altPmPostalCode", required = false) String altPmPostalCode,
+            @RequestParam(name = "altPmDays", required = false) List<Integer> altPmDays,
+            @RequestParam(name = "altPmDaysMask", required = false) Integer altPmDaysMaskParam,
+            @RequestParam(name = "altCaregiverName", required = false) String altCaregiverName,
+            @RequestParam(name = "altCaregiverPhone", required = false) String altCaregiverPhone,
+            HttpServletRequest request,
+            HttpServletResponse response) {
+        noStore(response);
+        TenantDescriptor tenant = TenantContext.requireCurrent();
+        DataSource ds = pools.primaryFor(tenant);
+        long actor = requireActor(request);
+        TransportationAccessService.StudentAccess studentAccess = access.studentAccessFor(ds, actor, studentId);
+        if (!studentAccess.moduleEnabled() || !studentAccess.canEditAssignments()) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Not authorized to edit student alternate addresses.");
+        }
+        try {
+            int amMask = resolveDaysMask(altAmDays, altAmDaysMaskParam);
+            int pmMask = resolveDaysMask(altPmDays, altPmDaysMaskParam);
+            transport.saveAlternateAddress(ds, actor, studentId, new UpdateAlternateAddressRequest(
+                    altAmAddressLine1, altAmCity, altAmPostalCode, amMask,
+                    altPmAddressLine1, altPmCity, altPmPostalCode, pmMask,
+                    altCaregiverName, altCaregiverPhone));
+            return seeOther("/students/" + studentId + "/transportation", null,
+                    "Alternate daycare and split-custody address saved.", null);
+        } catch (SecurityException e) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, e.getMessage(), e);
+        } catch (IllegalArgumentException | IllegalStateException e) {
+            return seeOther("/students/" + studentId + "/transportation", null, null, e.getMessage());
+        }
     }
 
     @PostMapping("/students/{id}/transportation/profile")
@@ -574,6 +755,74 @@ public class TransportationController {
         } catch (DateTimeParseException e) {
             throw new IllegalArgumentException("Scheduled time must be HH:MM.");
         }
+    }
+
+    private void requireSyncAccess(DataSource ds, long actor) {
+        TransportationAccessService.DeskAccess deskAccess = access.deskAccessFor(ds, actor);
+        if (!deskAccess.moduleEnabled() || !deskAccess.canSync()) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Not authorized to manage contractor transportation sync.");
+        }
+    }
+
+    private static int parsePortOrDefault(String raw, int fallback) {
+        if (raw == null || raw.isBlank()) {
+            return fallback;
+        }
+        try {
+            int port = Integer.parseInt(raw.trim());
+            if (port < 1 || port > 65535) {
+                throw new IllegalArgumentException("SFTP port must be between 1 and 65535.");
+            }
+            return port;
+        } catch (NumberFormatException e) {
+            throw new IllegalArgumentException("SFTP port must be a valid integer between 1 and 65535.");
+        }
+    }
+
+    private static int resolveDaysMask(List<Integer> dayBits, Integer explicitMask) {
+        if (dayBits != null && !dayBits.isEmpty()) {
+            int mask = 0;
+            for (Integer bit : dayBits) {
+                if (bit != null) {
+                    mask |= (bit & TransportationModels.DAYS_ALL);
+                }
+            }
+            return mask;
+        }
+        if (explicitMask != null) {
+            if (explicitMask < 0 || explicitMask > TransportationModels.DAYS_ALL) {
+                throw new IllegalArgumentException("Days mask must be between 0 and 31.");
+            }
+            return explicitMask;
+        }
+        return 0;
+    }
+
+    private static boolean isFailureStatus(String status) {
+        if (status == null) {
+            return false;
+        }
+        String lower = status.trim().toLowerCase(Locale.ROOT);
+        return "failed".equals(lower) || "error".equals(lower);
+    }
+
+    private static RedirectView seeOther(String path, String tab, String notice, String error) {
+        StringBuilder url = new StringBuilder(path);
+        String sep = path.contains("?") ? "&" : "?";
+        if (tab != null && !tab.isBlank()) {
+            url.append(sep).append("tab=").append(URLEncoder.encode(tab, StandardCharsets.UTF_8));
+            sep = "&";
+        }
+        if (notice != null && !notice.isBlank()) {
+            url.append(sep).append("notice=").append(URLEncoder.encode(notice, StandardCharsets.UTF_8));
+            sep = "&";
+        }
+        if (error != null && !error.isBlank()) {
+            url.append(sep).append("error=").append(URLEncoder.encode(error, StandardCharsets.UTF_8));
+        }
+        RedirectView view = new RedirectView(url.toString(), true, false, false);
+        view.setStatusCode(HttpStatus.SEE_OTHER);
+        return view;
     }
 
     private static BigDecimal parseOptionalDecimal(String raw, String label) {

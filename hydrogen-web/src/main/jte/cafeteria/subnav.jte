@@ -12,22 +12,22 @@
 @param boolean posEnabled = true
 @if ("pivots".equals(section))
     @if (posEnabled && canOperatePos)
-        @template.layout.pivot(label = "pos", href = "/cafeteria/pos", current = "pos".equals(current))
+        @template.layout.pivot(label = "POS", href = "/cafeteria/pos", current = "pos".equals(current))
     @endif
     @if (posEnabled && (canAccounts || canOperatePos || canVoidAdjust))
-        @template.layout.pivot(label = "accounts", href = "/cafeteria/accounts", current = "accounts".equals(current))
+        @template.layout.pivot(label = "Accounts", href = "/cafeteria/accounts", current = "accounts".equals(current))
     @endif
     @if (posEnabled && (canMenus || canOperatePos))
-        @template.layout.pivot(label = "classroom counts", href = "/cafeteria/classroom-counts", current = "classroom-counts".equals(current))
+        @template.layout.pivot(label = "Classroom counts", href = "/cafeteria/classroom-counts", current = "classroom-counts".equals(current))
     @endif
     @if (canViewTier3 || canManageTier3 || canCep)
-        @template.layout.pivot(label = "eligibility", href = "/cafeteria/eligibility", current = "eligibility".equals(current))
+        @template.layout.pivot(label = "Eligibility", href = "/cafeteria/eligibility", current = "eligibility".equals(current))
     @endif
     @if (posEnabled && canClaims)
-        @template.layout.pivot(label = "claims", href = "/cafeteria/claims", current = "claims".equals(current))
+        @template.layout.pivot(label = "Claims", href = "/cafeteria/claims", current = "claims".equals(current))
     @endif
     @if (canSettings)
-        @template.layout.pivot(label = "settings", href = "/cafeteria/settings", current = "settings".equals(current))
+        @template.layout.pivot(label = "Settings", href = "/cafeteria/settings", current = "settings".equals(current))
     @endif
 @elseif ("accounts".equals(section))
     <nav class="caf-subnav" aria-label="Meal accounts and shifts sections">

@@ -36,7 +36,7 @@
     stepper = @``,
     pivots = @`@template.district.settings_pivots(activeTab = "profile")`,
     headerActions = @`
-        <a class="app-button app-button--standard" href="/ui/appearance">@template.layout.icon(name = "tune")Appearance &amp; Skins</a>
+        <a class="app-button app-button--standard" href="/ui/appearance">@template.layout.icon(name = "tune")Appearance &amp; Display</a>
         <a class="app-button app-button--standard" href="/district/roles">@template.layout.icon(name = "admin_panel_settings")Roles &amp; Permissions</a>
     `,
     main = @`

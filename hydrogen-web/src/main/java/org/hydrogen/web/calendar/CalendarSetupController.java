@@ -215,7 +215,7 @@ public class CalendarSetupController {
             String note = rec == null ? null
                     : (rec.forgivenReason() != null ? rec.forgivenReason() : rec.label());
             boolean snowDay = "forgiven_weather".equals(dayType) || "forgiven_waiver".equals(dayType);
-            boolean allowToggle = canToggleCells && !outside && !weekend;
+            boolean allowToggle = canToggleCells && !outside;
             String editHref = calendarUrl(selectedYearId, selectedSchoolId, selectedMonth)
                     + "&editDate=" + d + "#cal-snow-day";
 
@@ -619,8 +619,9 @@ public class CalendarSetupController {
     public String markSnowDay(
             @RequestParam(name = "schoolYearId") long schoolYearId,
             @RequestParam(name = "schoolId", required = false) String schoolIdParam,
-            @RequestParam(name = "startDate") String startDateParam,
+            @RequestParam(name = "startDate", required = false) String startDateParam,
             @RequestParam(name = "endDate", required = false) String endDateParam,
+            @RequestParam(name = "selectedDates", required = false) String selectedDatesParam,
             @RequestParam(name = "dayType", defaultValue = "forgiven_weather") String dayType,
             @RequestParam(name = "instructionalMinutes", required = false) String minutesParam,
             @RequestParam(name = "waiverApprovedOn", required = false) String waiverApprovedParam,
@@ -632,49 +633,111 @@ public class CalendarSetupController {
         long actor = web.requireActor(request);
         try {
             Long schoolId = CalendarWebSupport.parseOptionalLong(schoolIdParam);
-            LocalDate start = CalendarWebSupport.parseRequiredDate(startDateParam, "Start date");
-            LocalDate end = CalendarWebSupport.parseOptionalDate(endDateParam, "End date");
-            if (end == null) {
-                end = start;
-            }
-            if (end.isBefore(start)) {
-                throw new CalendarValidationException("End date must be on or after start date.");
-            }
             Integer minutes = CalendarWebSupport.parseOptionalInt(minutesParam, "Instructional minutes");
             LocalDate waiverDate = CalendarWebSupport.parseOptionalDate(waiverApprovedParam, "MDE waiver approval date");
 
-            List<LocalDate> dates = new ArrayList<>();
-            for (LocalDate d = start; !d.isAfter(end); d = d.plusDays(1)) {
-                if (start.equals(end) || (d.getDayOfWeek() != DayOfWeek.SATURDAY && d.getDayOfWeek() != DayOfWeek.SUNDAY)) {
-                    dates.add(d);
+            List<LocalDate> dates = parseSelectedDates(selectedDatesParam);
+            if (dates.isEmpty()) {
+                LocalDate start = CalendarWebSupport.parseRequiredDate(startDateParam, "Start date");
+                LocalDate end = CalendarWebSupport.parseOptionalDate(endDateParam, "End date");
+                if (end == null) {
+                    end = start;
+                }
+                if (end.isBefore(start)) {
+                    throw new CalendarValidationException("End date must be on or after start date.");
+                }
+                for (LocalDate d = start; !d.isAfter(end); d = d.plusDays(1)) {
+                    if (start.equals(end) || (d.getDayOfWeek() != DayOfWeek.SATURDAY && d.getDayOfWeek() != DayOfWeek.SUNDAY)) {
+                        dates.add(d);
+                    }
                 }
             }
             if (dates.isEmpty()) {
-                throw new CalendarValidationException("Selected date range contains no weekdays.");
+                throw new CalendarValidationException("Select at least one calendar day.");
             }
-
-            if ("forgiven_weather".equalsIgnoreCase(dayType.trim())
-                    || "forgiven_waiver".equalsIgnoreCase(dayType.trim())) {
-                List<CalendarDayRecord> updated = calendarService.markForgivenWeatherDays(
-                        web.ds(), actor,
-                        new MarkSnowDaysCommand(schoolYearId, schoolId, dates, dayType, forgivenReason, waiverDate, minutes));
-                web.flashSuccess(request, PageKey.CALENDAR, "Forgiven day recorded",
-                        updated.size() + " day(s) marked and instructional time totals recomputed.");
-            } else {
-                for (LocalDate d : dates) {
-                    calendarService.upsertCalendarDay(
-                            web.ds(), actor,
-                            new UpsertCalendarDayCommand(
-                                    schoolYearId, schoolId, d, dayType, null, forgivenReason, minutes,
-                                    forgivenReason, waiverDate, null));
-                }
-                web.flashSuccess(request, PageKey.CALENDAR, "Calendar updated",
-                        dates.size() + " day(s) updated to " + describeDayType(dayType.trim().toLowerCase(Locale.ROOT), false, false).chipLabel() + ".");
-            }
+            applyDayUpdates(actor, schoolYearId, schoolId, dates, dayType, minutes, waiverDate, forgivenReason, request);
         } catch (CalendarValidationException | CalendarConflictException ex) {
             web.flashError(request, PageKey.CALENDAR, "Unable to apply day change", ex.getMessage());
         }
         return web.seeOther(request, buildReturnUrl(String.valueOf(schoolYearId), schoolIdParam, monthParam));
+    }
+
+    @PostMapping("/district/calendar/days/bulk")
+    public String bulkUpdateDays(
+            @RequestParam(name = "schoolYearId") long schoolYearId,
+            @RequestParam(name = "schoolId", required = false) String schoolIdParam,
+            @RequestParam(name = "dates", defaultValue = "") String datesParam,
+            @RequestParam(name = "dayType") String dayType,
+            @RequestParam(name = "instructionalMinutes", required = false) String minutesParam,
+            @RequestParam(name = "waiverApprovedOn", required = false) String waiverApprovedParam,
+            @RequestParam(name = "forgivenReason", required = false) String forgivenReason,
+            @RequestParam(name = "month", required = false) String monthParam,
+            HttpServletRequest request,
+            HttpServletResponse response) {
+        web.noStore(response);
+        long actor = web.requireActor(request);
+        try {
+            Long schoolId = CalendarWebSupport.parseOptionalLong(schoolIdParam);
+            List<LocalDate> dates = parseSelectedDates(datesParam);
+            if (dates.isEmpty()) {
+                throw new CalendarValidationException("Select at least one calendar day.");
+            }
+            Integer minutes = CalendarWebSupport.parseOptionalInt(minutesParam, "Instructional minutes");
+            LocalDate waiverDate = CalendarWebSupport.parseOptionalDate(waiverApprovedParam, "MDE waiver approval date");
+            applyDayUpdates(actor, schoolYearId, schoolId, dates, dayType, minutes, waiverDate, forgivenReason, request);
+        } catch (CalendarValidationException | CalendarConflictException ex) {
+            web.flashError(request, PageKey.CALENDAR, "Unable to update selected days", ex.getMessage());
+        }
+        return web.seeOther(request, buildReturnUrl(String.valueOf(schoolYearId), schoolIdParam, monthParam));
+    }
+
+    private void applyDayUpdates(
+            long actor,
+            long schoolYearId,
+            Long schoolId,
+            List<LocalDate> dates,
+            String dayType,
+            Integer minutes,
+            LocalDate waiverDate,
+            String forgivenReason,
+            HttpServletRequest request) {
+        String normalizedType = dayType == null ? "" : dayType.trim().toLowerCase(Locale.ROOT);
+        if ("forgiven_weather".equals(normalizedType) || "forgiven_waiver".equals(normalizedType)) {
+            List<CalendarDayRecord> updated = calendarService.markForgivenWeatherDays(
+                    web.ds(), actor,
+                    new MarkSnowDaysCommand(schoolYearId, schoolId, dates, normalizedType, forgivenReason, waiverDate, minutes));
+            web.flashSuccess(request, PageKey.CALENDAR, "Forgiven day recorded",
+                    updated.size() + " day(s) marked and instructional time totals recomputed.");
+            return;
+        }
+        Integer effectiveMinutes = minutes;
+        if (effectiveMinutes == null && ("no_school".equals(normalizedType) || "staff_only".equals(normalizedType))) {
+            effectiveMinutes = 0;
+        }
+        for (LocalDate d : dates) {
+            calendarService.upsertCalendarDay(
+                    web.ds(), actor,
+                    new UpsertCalendarDayCommand(
+                            schoolYearId, schoolId, d, normalizedType, null, forgivenReason, effectiveMinutes,
+                            forgivenReason, waiverDate, null));
+        }
+        String label = describeDayType(normalizedType, false, false).chipLabel();
+        web.flashSuccess(request, PageKey.CALENDAR, "Calendar updated",
+                dates.size() + " day(s) updated to " + label + ".");
+    }
+
+    private static List<LocalDate> parseSelectedDates(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return new ArrayList<>();
+        }
+        java.util.Set<LocalDate> unique = new java.util.TreeSet<>();
+        for (String token : raw.split("[,\\s]+")) {
+            String trimmed = token.trim();
+            if (!trimmed.isEmpty()) {
+                unique.add(CalendarWebSupport.parseRequiredDate(trimmed, "Calendar date"));
+            }
+        }
+        return new ArrayList<>(unique);
     }
 
     // ---- Helpers --------------------------------------------------------------------------------------------

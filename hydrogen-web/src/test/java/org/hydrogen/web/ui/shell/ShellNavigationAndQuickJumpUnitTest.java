@@ -1,0 +1,348 @@
+package org.hydrogen.web.ui.shell;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import org.hydrogen.domain.enrollment.QuickJumpResult;
+import org.hydrogen.domain.enrollment.QuickJumpService;
+import org.hydrogen.domain.enrollment.ScreenMatch;
+import org.hydrogen.domain.enrollment.StudentSearchService;
+import org.hydrogen.domain.home.HomeReach;
+import org.hydrogen.domain.home.HomeReach.PermissionScope;
+import org.hydrogen.domain.roles.StudentScopeService.ScopeFilter;
+import org.hydrogen.web.students.QuickJumpController;
+import org.junit.jupiter.api.Test;
+
+/**
+ * Pure unit tests for Track 1 shell chrome navigation, Cafeteria &amp; Kiosks areas, mega-menu deduplication,
+ * portal workspace gating, contextual reports, sticky school scope URL helpers, favorite normalization,
+ * and permission-filtered Quick Jump screen matching.
+ */
+class ShellNavigationAndQuickJumpUnitTest {
+
+    @Test
+    void cafeteriaAndKiosksArePromotedToDedicatedPermissionGatedAreas() {
+        ShellNavigation.NavigationView baseline = ShellNavigation.baseline();
+        assertThat(baseline.areas()).extracting(ShellNavigation.NavArea::id)
+                .containsExactly(
+                        "daily",
+                        "academics",
+                        "enrollment",
+                        "operations",
+                        "support",
+                        "sped",
+                        "cafeteria",
+                        "state_data",
+                        "district",
+                        "kiosks");
+
+        ShellNavigation.NavArea cafeteria = findArea(baseline, "cafeteria");
+        assertThat(cafeteria.label()).isEqualTo("Cafeteria");
+        assertThat(cafeteria.features()).extracting(ShellNavigation.NavLink::href)
+                .containsExactly(
+                        "/cafeteria",
+                        "/cafeteria/accounts",
+                        "/cafeteria/shifts",
+                        "/cafeteria/classroom-counts",
+                        "/cafeteria/eligibility");
+        assertThat(cafeteria.reports()).extracting(ShellNavigation.NavLink::href)
+                .containsExactly(
+                        "/cafeteria/claims",
+                        "/cafeteria/eligibility/verification",
+                        "/cafeteria/eligibility/carryover",
+                        "/cafeteria/eligibility/cep");
+        assertThat(cafeteria.collectKiosks()).extracting(ShellNavigation.NavLink::label)
+                .containsExactly("Point Of Sale System");
+        assertThat(cafeteria.collectKiosks()).extracting(ShellNavigation.NavLink::href)
+                .containsExactly("/cafeteria/pos");
+        assertThat(cafeteria.settings()).extracting(ShellNavigation.NavLink::href)
+                .containsExactly("/cafeteria/settings");
+
+        ShellNavigation.NavArea kiosks = findArea(baseline, "kiosks");
+        assertThat(kiosks.label()).isEqualTo("Kiosks");
+        assertThat(kiosks.collectKiosks()).extracting(ShellNavigation.NavLink::href)
+                .containsExactly(
+                        "/cafeteria/pos",
+                        "/visitors",
+                        "/assets/scan",
+                        "/dismissal",
+                        "/sub/pass");
+
+        // Standalone kiosk clutter removed from District, Enrollment & Operations utilities.
+        ShellNavigation.NavArea district = findArea(baseline, "district");
+        assertThat(district.modules()).extracting(ShellNavigation.NavModule::id)
+                .doesNotContain("cafeteria", "visitors");
+        ShellNavigation.NavArea enrollment = findArea(baseline, "enrollment");
+        assertThat(enrollment.utilities()).extracting(ShellNavigation.NavLink::href)
+                .doesNotContain("/assets/scan");
+        ShellNavigation.NavArea operations = findArea(baseline, "operations");
+        assertThat(operations.utilities()).extracting(ShellNavigation.NavLink::href)
+                .doesNotContain("/assets/scan");
+
+        // Teacher without cafeteria/kiosk permissions sees neither Cafeteria nor Kiosks.
+        ShellNavigation nav = new ShellNavigation();
+        ShellNavigation.NavigationView teacherView = nav.forReach(teacherReach(), false);
+        assertThat(teacherView.areas()).extracting(ShellNavigation.NavArea::id)
+                .doesNotContain("cafeteria", "kiosks");
+    }
+
+    @Test
+    void megaMenuLinksAreDeduplicatedAndWrongTargetsAreFixed() {
+        ShellNavigation.NavigationView baseline = ShellNavigation.baseline();
+
+        for (ShellNavigation.NavArea area : baseline.areas()) {
+            assertThat(area.features().size())
+                    .as("Decluttered area '%s' must keep at most 10 features", area.id())
+                    .isLessThanOrEqualTo(10);
+            assertNoDuplicateHrefs(area.id() + ".features", area.features());
+            assertNoDuplicateHrefs(area.id() + ".reports", area.reports());
+            assertNoDuplicateHrefs(area.id() + ".codes", area.codes());
+            assertNoDuplicateHrefs(area.id() + ".settings", area.settings());
+            assertNoDuplicateHrefs(area.id() + ".utilities", area.utilities());
+            assertNoDuplicateHrefs(area.id() + ".kiosks", area.collectKiosks());
+        }
+
+        ShellNavigation.NavArea daily = findArea(baseline, "daily");
+        assertThat(daily.reports()).extracting(ShellNavigation.NavLink::href)
+                .contains("/reports?area=attendance", "/substitutes/payroll");
+        assertThat(daily.utilities()).extracting(ShellNavigation.NavLink::href)
+                .contains("/substitutes/import");
+        assertThat(daily.settings()).extracting(ShellNavigation.NavLink::href)
+                .doesNotContain("/account/settings");
+
+        ShellNavigation.NavArea academics = findArea(baseline, "academics");
+        assertThat(academics.reports()).extracting(ShellNavigation.NavLink::href)
+                .contains("/report-cards/bulk-print");
+
+        ShellNavigation.NavArea enrollment = findArea(baseline, "enrollment");
+        assertThat(enrollment.reports()).extracting(ShellNavigation.NavLink::href)
+                .containsExactly("/reports?area=enrollment", "/printing")
+                .doesNotContain("/printing?tab=first-day", "/printing/badges", "/printing/labels", "/printing/letters");
+        assertThat(enrollment.reports()).extracting(ShellNavigation.NavLink::label)
+                .contains("Print Center")
+                .doesNotContain("Bulk Print Center", "First Day Sheets", "Photo ID Badges", "Mailing Labels", "Mail-Merge Letters");
+        assertThat(enrollment.codes()).extracting(ShellNavigation.NavLink::href)
+                .containsOnlyOnce("/district/custom-fields");
+
+        ShellNavigation.NavArea operations = findArea(baseline, "operations");
+        assertThat(operations.codes()).extracting(ShellNavigation.NavLink::href)
+                .contains("/scheduling/builder/requests");
+        assertThat(operations.reports()).extracting(ShellNavigation.NavLink::href)
+                .contains("/transportation?tab=compliance");
+
+        ShellNavigation.NavArea support = findArea(baseline, "support");
+        assertThat(support.settings()).extracting(ShellNavigation.NavLink::label)
+                .contains("Email & Text Delivery")
+                .doesNotContain("SMTP & SMS Providers");
+
+        ShellNavigation.NavArea sped = findArea(baseline, "sped");
+        assertThat(sped.reports()).extracting(ShellNavigation.NavLink::href)
+                .contains("/sped/accommodations/audit", "/sped/accommodations/my-receipts");
+
+        ShellNavigation.NavArea stateData = findArea(baseline, "state_data");
+        assertThat(stateData.features()).extracting(ShellNavigation.NavLink::href)
+                .contains("/data", "/state-reporting/cepi", "/attendance/count-day", "/attendance/count-day/my-attestations", "/integrations");
+        assertThat(stateData.reports()).extracting(ShellNavigation.NavLink::href)
+                .doesNotContain("/state-reporting/cepi", "/reports");
+
+        ShellNavigation.NavArea district = findArea(baseline, "district");
+        assertThat(district.features()).extracting(ShellNavigation.NavLink::label)
+                .contains("Calendar & Instructional Days")
+                .doesNotContain("School Calendar & Instructional Days");
+        assertThat(district.codes()).isEmpty();
+        assertThat(district.settings()).extracting(ShellNavigation.NavLink::label)
+                .contains("Backups & DR Ops", "Appearance & Display")
+                .doesNotContain("Appearance & Skins");
+        assertThat(district.settings()).extracting(ShellNavigation.NavLink::href)
+                .contains("/district/operations/backups")
+                .doesNotContain("/district/roles", "/district/grading-setup", "/district/attendance-codes", "/district/custom-fields");
+
+        // Standalone Backups & DR Ops fallback when user holds district.backups_manage without district.settings.
+        ShellNavigation nav = new ShellNavigation();
+        PermissionScope allScope = new PermissionScope(true, Set.of());
+        HomeReach backupOpsOnly = new HomeReach(
+                42L, false, Set.of(), false, Set.of(), ScopeFilter.NONE,
+                Map.of("district.backups_manage", allScope),
+                Map.of(),
+                Map.of("district.backups_manage", allScope));
+        ShellNavigation.NavigationView backupView = nav.forReach(backupOpsOnly, false);
+        assertThat(findArea(backupView, "district").settings()).extracting(ShellNavigation.NavLink::href)
+                .contains("/district/operations/backups");
+
+        // Path-to-area routing across all 10 decluttered areas.
+        assertThat(UiShellContext.areaForPath("/home")).isEqualTo("daily");
+        assertThat(UiShellContext.areaForPath("/gradebook")).isEqualTo("academics");
+        assertThat(UiShellContext.areaForPath("/assessments")).isEqualTo("academics");
+        assertThat(UiShellContext.areaForPath("/printing/badges")).isEqualTo("enrollment");
+        assertThat(UiShellContext.areaForPath("/scheduling")).isEqualTo("operations");
+        assertThat(UiShellContext.areaForPath("/fees")).isEqualTo("operations");
+        assertThat(UiShellContext.areaForPath("/counseling")).isEqualTo("support");
+        assertThat(UiShellContext.areaForPath("/sped/deadlines")).isEqualTo("sped");
+        assertThat(UiShellContext.areaForPath("/cafeteria")).isEqualTo("cafeteria");
+        assertThat(UiShellContext.areaForPath("/attendance/count-day")).isEqualTo("state_data");
+        assertThat(UiShellContext.areaForPath("/state-reporting/cepi")).isEqualTo("state_data");
+        assertThat(UiShellContext.areaForPath("/district/operations/backups")).isEqualTo("district");
+        assertThat(UiShellContext.areaForPath("/cafeteria/pos")).isEqualTo("kiosks");
+    }
+
+    @Test
+    void switchPortalOmitsParentStudentPortalWithoutPortalAccessAndMarksActiveWorkspace() {
+        ShellNavigation nav = new ShellNavigation();
+
+        ShellNavigation.NavigationView staffWithoutPortal = nav.forReach(adminReach(), false);
+        assertThat(staffWithoutPortal.workspaces()).extracting(ShellNavigation.WorkspaceItem::href)
+                .contains("/home", "/data")
+                .doesNotContain("/portal");
+
+        ShellNavigation.NavigationView staffWithPortal = nav.forReach(adminReach(), true);
+        assertThat(staffWithPortal.workspaces()).extracting(ShellNavigation.WorkspaceItem::href)
+                .contains("/home", "/data", "/portal");
+
+        assertThat(staffWithPortal.activeWorkspaceId("/home", "Home")).isEqualTo("admin");
+        assertThat(staffWithPortal.activeWorkspaceId("/gradebook/sections/1", "Gradebook")).isEqualTo("gradebook");
+        assertThat(staffWithPortal.activeWorkspaceId("/reports", "Data")).isEqualTo("data");
+        assertThat(staffWithPortal.activeWorkspaceId("/portal", "Portal")).isEqualTo("portal");
+    }
+
+    @Test
+    void contextualReportsAndAiReportLinkRespectModuleAndPermissions() {
+        ShellNavigation nav = new ShellNavigation();
+        ShellNavigation.NavigationView admin = nav.forReach(adminReach(), false);
+        ShellNavigation.NavigationView teacher = nav.forReach(teacherReach(), false);
+
+        assertThat(admin.canCreateAiReport()).isTrue();
+        assertThat(teacher.canCreateAiReport()).isFalse();
+
+        assertThat(admin.contextualReports("Cafeteria")).extracting(ShellNavigation.NavLink::href)
+                .contains("/cafeteria/claims", "/cafeteria/eligibility/verification", "/cafeteria/eligibility/cep");
+        assertThat(admin.contextualReports("Home")).extracting(ShellNavigation.NavLink::href)
+                .contains("/reports?area=attendance", "/reports?area=enrollment", "/cafeteria/claims");
+        assertThat(teacher.contextualReports("Home")).isEmpty();
+
+        assertThat(UiShellContext.newReportHref("Cafeteria")).isEqualTo("/ai?newReport=1&area=Cafeteria");
+        assertThat(UiShellContext.newReportHref("Home")).isEqualTo("/ai?newReport=1");
+        assertThat(UiShellContext.reportsContextHeading("Attendance")).isEqualTo("REPORTS · ATTENDANCE");
+        assertThat(UiShellContext.reportsContextHeading("Home")).isEqualTo("REPORTS");
+    }
+
+    @Test
+    void breadcrumbTabLabelFavoriteNormalizationAndScopeUrlHelpersWorkCleanly() {
+        assertThat(UiShellContext.effectiveTabLabel("District Settings", "District Settings", "Buildings & Schools"))
+                .isEqualTo("Buildings & Schools");
+        assertThat(UiShellContext.breadcrumbHeading("District Settings", "District Settings", "Buildings & Schools"))
+                .isEqualTo("DISTRICT SETTINGS : BUILDINGS & SCHOOLS");
+        assertThat(UiShellContext.effectiveTabLabel("Report Cards", "Report Cards", "Bulk Print Packets"))
+                .isEqualTo("Bulk Print Packets");
+        assertThat(UiShellContext.breadcrumbHeading("Students", "Students", "Students"))
+                .isEqualTo("STUDENTS");
+        assertThat(UiShellContext.breadcrumbHeading("Gradebook", "Gradebook", "Gradebook · ALG1 §01"))
+                .isEqualTo("GRADEBOOK : ALG1 §01");
+        assertThat(UiShellContext.breadcrumbHeading("Gradebook", "Gradebook · ALG1 §01", "Gradebook · ALG1 §01"))
+                .isEqualTo("GRADEBOOK : ALG1 §01");
+
+        assertThat(UiShellContext.normalizePathForFavorite("/attendance/clerk?date=2026-12-15&schoolId=2&notice=saved"))
+                .isEqualTo("/attendance/clerk?schoolId=2");
+        assertThat(UiShellContext.normalizePathForFavorite("/students?q=garcia&error=bad"))
+                .isEqualTo("/students");
+        assertThat(UiShellContext.normalizePathForFavorite("/transportation?tab=compliance"))
+                .isEqualTo("/transportation?tab=compliance");
+        assertThat(UiShellContext.normalizePathForFavorite("https://evil.example/x"))
+                .isEqualTo("/home");
+
+        assertThat(UiShellController.updateSchoolIdParam("/attendance/clerk?date=2026-12-15", 7L))
+                .isEqualTo("/attendance/clerk?date=2026-12-15&schoolId=7");
+        assertThat(UiShellController.updateSchoolIdParam("/attendance/clerk?schoolId=3&date=2026-12-15", 9L))
+                .isEqualTo("/attendance/clerk?date=2026-12-15&schoolId=9");
+        assertThat(UiShellController.updateSchoolIdParam("/students?schoolId=3", null))
+                .isEqualTo("/students");
+    }
+
+    @Test
+    void quickJumpMatchesAllPermittedScreensAndDeniesUnauthorizedScreens() {
+        ShellNavigation nav = new ShellNavigation();
+        QuickJumpService quickJump = new QuickJumpService(new StudentSearchService());
+
+        List<ScreenMatch> adminScreens = QuickJumpController.permittedScreensFrom(nav.forReach(adminReach(), false));
+        assertThat(quickJump.jump(null, "Attendance", ScopeFilter.NONE, adminScreens).target())
+                .isEqualTo("/attendance/clerk");
+        assertThat(quickJump.jump(null, "Gradebook", ScopeFilter.NONE, adminScreens).target())
+                .isEqualTo("/gradebook");
+        assertThat(quickJump.jump(null, "Special Ed", ScopeFilter.NONE, adminScreens).target())
+                .isEqualTo("/sped");
+        assertThat(quickJump.jump(null, "Cafeteria", ScopeFilter.NONE, adminScreens).target())
+                .isEqualTo("/cafeteria");
+        assertThat(quickJump.jump(null, "District Settings", ScopeFilter.NONE, adminScreens).target())
+                .isEqualTo("/district/settings");
+        assertThat(quickJump.jump(null, "Calendar", ScopeFilter.NONE, adminScreens).target())
+                .isEqualTo("/district/calendar");
+        assertThat(quickJump.jump(null, "Staff", ScopeFilter.NONE, adminScreens).target())
+                .isEqualTo("/district/staff");
+        assertThat(quickJump.jump(null, "Reports", ScopeFilter.NONE, adminScreens).target())
+                .isEqualTo("/reports");
+        assertThat(quickJump.jump(null, "Point Of Sale System", ScopeFilter.NONE, adminScreens).target())
+                .isEqualTo("/cafeteria/pos");
+        assertThat(quickJump.jump(null, "gradesheet", ScopeFilter.NONE, adminScreens).target())
+                .isEqualTo("/gradebook");
+
+        List<ScreenMatch> teacherScreens = QuickJumpController.permittedScreensFrom(nav.forReach(teacherReach(), false));
+        assertThat(quickJump.jump(null, "Gradebook", ScopeFilter.NONE, teacherScreens).target())
+                .isEqualTo("/gradebook");
+        QuickJumpResult deniedCafeteria = quickJump.jump(null, "Cafeteria", ScopeFilter.NONE, teacherScreens);
+        assertThat(deniedCafeteria.target()).isNull();
+        QuickJumpResult deniedSped = quickJump.jump(null, "Special Ed", ScopeFilter.NONE, teacherScreens);
+        assertThat(deniedSped.target()).isNull();
+        QuickJumpResult deniedDistrict = quickJump.jump(null, "District Settings", ScopeFilter.NONE, teacherScreens);
+        assertThat(deniedDistrict.target()).isNull();
+    }
+
+    private static ShellNavigation.NavArea findArea(ShellNavigation.NavigationView view, String id) {
+        return view.areas().stream()
+                .filter(a -> id.equals(a.id()))
+                .findFirst()
+                .orElseThrow(() -> new AssertionError("Missing area: " + id));
+    }
+
+    private static void assertNoDuplicateHrefs(String label, List<ShellNavigation.NavLink> links) {
+        List<String> hrefs = links.stream().map(ShellNavigation.NavLink::href).toList();
+        assertThat(hrefs).as(label).doesNotHaveDuplicates();
+    }
+
+    private static HomeReach teacherReach() {
+        return new HomeReach(
+                2L,
+                false,
+                Set.of(),
+                false,
+                Set.of(10L),
+                ScopeFilter.NONE,
+                Map.of(),
+                Map.of(),
+                Map.of());
+    }
+
+    private static HomeReach adminReach() {
+        PermissionScope all = new PermissionScope(true, Set.of());
+        Map<String, PermissionScope> perms = new LinkedHashMap<>();
+        for (String key : List.of(
+                "students.menu", "students.edit_details",
+                "attendance.desk", "attendance.desk_school_wide", "attendance.count_day_year_round",
+                "gradebook.cover", "sections.view_any",
+                "report_cards.desk", "report_cards.bulk_print",
+                "substitutes.desk", "substitutes.import", "substitutes.settings",
+                "scheduling.view", "scheduling.manage_courses",
+                "transportation.desk", "transportation.dismissal_desk", "transportation.compliance",
+                "assets.desk", "assets.kiosk_scan",
+                "sped.desk", "sped.view_plans", "sped.manage_iep",
+                "cafeteria.desk", "cafeteria.pos_operate", "cafeteria.accounts_view",
+                "cafeteria.claims_and_gl", "cafeteria.eligibility_view_confidential",
+                "cafeteria.eligibility_manage", "cafeteria.cep_audit", "cafeteria.settings_manage",
+                "data.query", "calendar.view", "staff.directory_view",
+                "district.settings", "roles.edit", "comms.view")) {
+            perms.put(key, all);
+        }
+        return new HomeReach(1L, true, Set.of(), true, Set.of(), ScopeFilter.UNRESTRICTED, perms, Map.of(), perms);
+    }
+}

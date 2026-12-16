@@ -32,9 +32,8 @@
     `,
     stepper = @`<span class="b3c-list-meta">${dashboard.schoolYearName()} · Michigan MCIR Nov 1 (90%) &amp; Feb 1 (95%) readiness</span>`,
     pivots = @`@template.health.pivots(current = "mcir", canViewClinicOps = canViewClinicOps, canManageScreenings = canManageScreenings)`,
+    extraCss = "/css/students.css,/css/health.css",
     main = @`
-        <link rel="stylesheet" href="/css/students.css">
-        <link rel="stylesheet" href="/css/health.css">
         <div class="hlth-page">
             @if (notice != null && !notice.isBlank())
                 <div class="hlth-banner hlth-banner--ok" role="status">
@@ -192,7 +191,7 @@
                             <thead>
                                 <tr>
                                     <th scope="col">Student</th>
-                                    <th scope="col">SIS ID</th>
+                                    <th scope="col">Student ID</th>
                                     <th scope="col">Grade and building</th>
                                     <th scope="col">Cohort</th>
                                     <th scope="col">MCIR status</th>
@@ -205,7 +204,7 @@
                                         <td class="admin-list__name" data-label="Student">
                                             <a href="/students/${row.studentId()}/health" data-pii-blur="true">${row.studentDisplayName()}</a>
                                         </td>
-                                        <td class="b3c-num" data-label="SIS ID" data-pii-blur="true">${row.sisId()}</td>
+                                        <td class="b3c-num" data-label="Student ID" data-pii-blur="true">${row.sisId()}</td>
                                         <td data-label="Grade and building">${row.gradeLevel()} · <span class="b3c-quiet">${row.schoolName()}</span></td>
                                         <td data-label="Cohort"><span class="b3c-chip">${row.reportableCohort()}</span></td>
                                         <td data-label="MCIR status">

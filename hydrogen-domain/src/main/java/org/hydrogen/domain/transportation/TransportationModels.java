@@ -281,16 +281,166 @@ public final class TransportationModels {
             String eligibilityStatus,
             boolean iepSpecializedTransport,
             boolean curbToCurb,
-            boolean hasConfidentialArrangement,
             List<String> accommodationFlags,
-            List<String> transportHealthAlertCategories) {
+            List<String> transportHealthAlertCategories,
+            String guardian1Email,
+            String guardian2Email,
+            String altAmAddressLine1,
+            String altAmCity,
+            String altAmPostalCode,
+            int altAmDaysMask,
+            String altPmAddressLine1,
+            String altPmCity,
+            String altPmPostalCode,
+            int altPmDaysMask,
+            String altCaregiverName,
+            String altCaregiverPhone) {
 
         public VendorExportRow {
             accommodationFlags = accommodationFlags == null ? List.of() : List.copyOf(accommodationFlags);
             transportHealthAlertCategories = transportHealthAlertCategories == null
                     ? List.of() : List.copyOf(transportHealthAlertCategories);
         }
+
+        /** Backward-compatible 23-argument constructor preserving pre-V052 callers (no confidential flags). */
+        public VendorExportRow(
+                long studentId,
+                String sisId,
+                String stateStudentId,
+                String lastName,
+                String firstName,
+                String middleName,
+                String schoolCode,
+                String gradeLevel,
+                LocalDate birthDate,
+                String streetLine1,
+                String streetLine2,
+                String city,
+                String stateCode,
+                String postalCode,
+                String guardian1Name,
+                String guardian1Phone,
+                String guardian2Name,
+                String guardian2Phone,
+                String eligibilityStatus,
+                boolean iepSpecializedTransport,
+                boolean curbToCurb,
+                List<String> accommodationFlags,
+                List<String> transportHealthAlertCategories) {
+            this(
+                    studentId, sisId, stateStudentId, lastName, firstName, middleName,
+                    schoolCode, gradeLevel, birthDate,
+                    streetLine1, streetLine2, city, stateCode, postalCode,
+                    guardian1Name, guardian1Phone, guardian2Name, guardian2Phone,
+                    eligibilityStatus, iepSpecializedTransport, curbToCurb,
+                    accommodationFlags, transportHealthAlertCategories,
+                    "", "", "", "", "", 0, "", "", "", 0, "", "");
+        }
     }
+
+    public record AlternateAddressView(
+            String altAmAddressLine1,
+            String altAmCity,
+            String altAmPostalCode,
+            int altAmDaysMask,
+            String altPmAddressLine1,
+            String altPmCity,
+            String altPmPostalCode,
+            int altPmDaysMask,
+            String altCaregiverName,
+            String altCaregiverPhone) {
+
+        public static AlternateAddressView empty() {
+            return new AlternateAddressView("", "", "", 0, "", "", "", 0, "", "");
+        }
+    }
+
+    public record UpdateAlternateAddressRequest(
+            String altAmAddressLine1,
+            String altAmCity,
+            String altAmPostalCode,
+            int altAmDaysMask,
+            String altPmAddressLine1,
+            String altPmCity,
+            String altPmPostalCode,
+            int altPmDaysMask,
+            String altCaregiverName,
+            String altCaregiverPhone) {}
+
+    public record ContractorSftpConfigView(
+            long profileId,
+            String profileKey,
+            String displayName,
+            String vendorType,
+            String contractorBrand,
+            boolean sftpEnabled,
+            String scheduleCron,
+            boolean autoCommitScheduledImport,
+            String host,
+            int port,
+            String username,
+            String outboundPath,
+            String inboundPath,
+            String hostKeyFingerprint,
+            boolean hasPassword,
+            boolean hasPrivateKey,
+            boolean hasWebhookSecret,
+            Instant lastSftpSyncAt,
+            String lastSftpStatus,
+            String lastSftpMessage) {}
+
+    public record SaveContractorSftpRequest(
+            String contractorBrand,
+            boolean sftpEnabled,
+            String scheduleCron,
+            boolean autoCommitScheduledImport,
+            String host,
+            int port,
+            String username,
+            String password,
+            String privateKeyPem,
+            String outboundPath,
+            String inboundPath,
+            String hostKeyFingerprint,
+            String webhookSecret) {}
+
+    public record SftpSyncRunResult(
+            long profileId,
+            String profileKey,
+            String status,
+            int exportedRows,
+            int importedRows,
+            String summaryMessage,
+            Instant ranAt) {}
+
+    public record RidershipScanRecord(
+            long id,
+            Long profileId,
+            long studentId,
+            String studentName,
+            Long schoolId,
+            Long routeId,
+            String eventType,
+            String legType,
+            String busNumber,
+            String routeCode,
+            String stopDescription,
+            String sourceVendor,
+            String externalEventId,
+            Instant scannedAt,
+            Instant receivedAt) {}
+
+    public record IngestRidershipScanRequest(
+            String studentLocalId,
+            String studentStateId,
+            String eventType,
+            String legType,
+            String busNumber,
+            String routeCode,
+            String stopDescription,
+            String sourceVendor,
+            String externalEventId,
+            Instant scannedAt) {}
 
     public record VendorExportResult(
             long batchId,

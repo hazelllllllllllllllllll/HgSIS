@@ -1668,7 +1668,7 @@
 .frame .sis-today-stat {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: var(--space-1);
   min-width: 0;
   padding: var(--space-2) var(--space-3);
   /* The accent's dark shade behind white words is 7:1; the old 16% white fill on the accent was 3.8:1. */
@@ -1688,14 +1688,16 @@
 
 .frame .sis-today-stat__value {
   font-size: var(--type-hub);
-  font-weight: var(--type-light);
+  font-weight: var(--type-semibold);
   font-variant-numeric: tabular-nums;
   line-height: 1.1;
 }
 
 .frame .sis-today-stat__label {
-  font-size: var(--type-small);
+  font-size: var(--type-caps);
   font-weight: var(--type-semibold);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
 }
 
 .frame .sis-today-stat__detail {
@@ -3731,7 +3733,7 @@
   margin: var(--space-2) 0 0;
   padding: var(--space-2);
   border: 1px solid var(--ui-box-border);
-  background: var(--ui-surface);
+  background: var(--ui-box);
   overflow-wrap: anywhere;
   font-size: var(--type-small);
 }

@@ -147,53 +147,12 @@
     }
 }
 
-/* ---- Administrative Suite (body.skin--orbit) polish ----------------------------------------------------------- */
-
-/* Preserve full-color semantic KPI tiles and banners; layer sheen via background-image only. */
-body.skin--orbit .b3c-figures > :is(.sb-fig--ok, .sb-fig--warn, .sb-fig--danger),
-body.skin--orbit .sb-kpi,
-body.skin--orbit .sb-banner {
-    border-radius: var(--orbit-radius-card, 8px);
-    background-image: linear-gradient(
-        180deg,
-        color-mix(in srgb, var(--ui-on-color) 14%, transparent) 0%,
-        transparent 52%,
-        color-mix(in srgb, var(--ui-black) 14%, transparent) 100%
-    );
-    box-shadow:
-        inset 0 1px 0 color-mix(in srgb, var(--ui-on-color) 28%, transparent),
-        var(--orbit-card-shadow, none);
-}
-
-body.skin--orbit .sb-badge {
-    padding: 2px 9px;
-    border-radius: var(--orbit-radius-pill, 999px);
-}
-
-body.skin--orbit .sb-badge:not(.sb-badge--draft):not(.sb-badge--published):not(.sb-badge--multi):not(.sb-badge--singleton):not(.sb-badge--doubleton):not(.sb-badge--unscheduled) {
-    border-color: var(--orbit-card-border, var(--ui-box-border));
-}
-
-body.skin--orbit .sb-field label {
-    font-size: 12px;
-    font-weight: 600;
-}
-
-body.skin--orbit .sb-field input[type="text"],
-body.skin--orbit .sb-field input[type="number"],
-body.skin--orbit .sb-field input[type="date"],
-body.skin--orbit .sb-field select {
-    height: 28px;
-    border-color: var(--ui-control-border);
-    border-radius: var(--orbit-radius-control, 5px);
-    font-size: 12.5px;
-    transition: border-color 90ms ease-out;
-}
+/* ---- Administrative Suite (body.skin--orbit) alignment -------------------------------------------------------- */
 
 body.skin--orbit .sb-field :is(input[type="text"], input[type="number"], input[type="date"], select):focus-visible {
-    outline: 2px solid var(--accent);
+    outline: 2px solid var(--field-focus);
     outline-offset: -1px;
-    border-color: var(--accent);
+    border-color: var(--field-focus);
 }
 
 body.skin--orbit .b3c-box__body > :is(.sb-form-grid, .sb-actions) {
@@ -203,31 +162,4 @@ body.skin--orbit .b3c-box__body > :is(.sb-form-grid, .sb-actions) {
 body.skin--orbit .sb-grid-2 > .b3c-box {
     display: flex;
     flex-direction: column;
-}
-
-@media (max-width: 599px) {
-    body.skin--orbit .sb-field input[type="text"],
-    body.skin--orbit .sb-field input[type="number"],
-    body.skin--orbit .sb-field input[type="date"],
-    body.skin--orbit .sb-field select {
-        height: auto;
-        min-height: 44px;
-        font-size: var(--type-subheading);
-    }
-}
-
-body.skin--orbit.a11y-contrast .b3c-figures > :is(.sb-fig--ok, .sb-fig--warn, .sb-fig--danger),
-body.skin--orbit.a11y-contrast .sb-kpi,
-body.skin--orbit.a11y-contrast .sb-banner {
-    background-image: none;
-    box-shadow: none;
-}
-
-@media print {
-    body.skin--orbit .b3c-figures > :is(.sb-fig--ok, .sb-fig--warn, .sb-fig--danger),
-    body.skin--orbit .sb-kpi,
-    body.skin--orbit .sb-banner {
-        background-image: none;
-        box-shadow: none;
-    }
 }

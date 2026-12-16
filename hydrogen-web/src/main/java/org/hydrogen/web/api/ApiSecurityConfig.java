@@ -18,6 +18,9 @@ import org.hydrogen.db.tenancy.TenantPoolManager;
 import org.hydrogen.domain.api.OAuthPkceService;
 import org.hydrogen.domain.api.OAuthPkceService.VerifiedAccessToken;
 import org.hydrogen.web.audit.AccessLogInterceptor;
+import org.hydrogen.web.security.PublicOriginFilter;
+import org.hydrogen.web.tenancy.TrustedProxyMatcher;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.annotation.Order;
@@ -36,6 +39,7 @@ import org.springframework.security.web.authentication.AnonymousAuthenticationFi
 import org.springframework.security.web.context.NullSecurityContextRepository;
 import org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter;
 import org.springframework.security.web.savedrequest.NullRequestCache;
+import org.springframework.security.web.session.DisableEncodeUrlFilter;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 /**
@@ -57,13 +61,18 @@ import org.springframework.web.filter.OncePerRequestFilter;
 public class ApiSecurityConfig {
 
     public static final String VERIFIED_TOKEN_ATTRIBUTE = ApiSecurityConfig.class.getName() + ".VERIFIED_TOKEN";
+    private static final long HSTS_MAX_AGE_SECONDS = 31_536_000L;
+    private static final String API_CSP_DIRECTIVES = "default-src 'none'; frame-ancestors 'none'";
 
     @Bean
     @Order(1)
     public SecurityFilterChain apiAndOAuthTokenSecurityFilterChain(
             HttpSecurity http,
             TenantPoolManager pools,
-            OAuthPkceService oauthPkceService) throws Exception {
+            OAuthPkceService oauthPkceService,
+            ObjectProvider<TrustedProxyMatcher> trustedProxiesProvider) throws Exception {
+        TrustedProxyMatcher trustedProxies = trustedProxiesProvider.getIfAvailable(
+                () -> new TrustedProxyMatcher(List.of("127.0.0.1/32", "::1/128")));
         http
                 .securityMatcher("/oauth/token", "/oauth/revoke", "/api/v1/**")
                 .securityContext(c -> c.securityContextRepository(new NullSecurityContextRepository()))
@@ -75,7 +84,11 @@ public class ApiSecurityConfig {
                 .logout(l -> l.disable())
                 .headers(h -> h
                         .frameOptions(f -> f.deny())
-                        .referrerPolicy(r -> r.policy(ReferrerPolicyHeaderWriter.ReferrerPolicy.NO_REFERRER)))
+                        .referrerPolicy(r -> r.policy(ReferrerPolicyHeaderWriter.ReferrerPolicy.NO_REFERRER))
+                        .httpStrictTransportSecurity(hsts -> hsts
+                                .maxAgeInSeconds(HSTS_MAX_AGE_SECONDS)
+                                .includeSubDomains(true))
+                        .contentSecurityPolicy(csp -> csp.policyDirectives(API_CSP_DIRECTIVES)))
                 .exceptionHandling(e -> e.authenticationEntryPoint(bearerEntryPoint()))
                 .authorizeHttpRequests(a -> a
                         // The token endpoints authenticate the OAuth client themselves (secret / PKCE verifier).
@@ -84,6 +97,7 @@ public class ApiSecurityConfig {
                         // the controller still enforces per-route scope.
                         .requestMatchers("/api/v1/**").authenticated()
                         .anyRequest().denyAll())
+                .addFilterBefore(new PublicOriginFilter(trustedProxies), DisableEncodeUrlFilter.class)
                 .addFilterBefore(new BearerTokenAuthenticationFilter(pools, oauthPkceService),
                         AnonymousAuthenticationFilter.class);
         return http.build();

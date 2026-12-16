@@ -53,12 +53,15 @@ public class OutreachComplianceGuard {
 
     private static final Set<String> CUSTODY_BLOCK_FLAGS = Set.of(
             "no_contact",
+            "do_not_release",
+            "custody_order",
             "custody_restriction",
             "custody_restrictions",
             "custody_restricted",
             "custody_no_contact",
             "court_order_no_contact",
             "restricted_custody",
+            "restricted_contact",
             "do_not_contact");
 
     private static final Set<String> NOTIFICATION_OFF_FLAGS = Set.of(
@@ -181,6 +184,8 @@ public class OutreachComplianceGuard {
         if (trimmed.startsWith("{")) {
             Map<String, Object> map = OutreachDb.parseObject(trimmed);
             if (isTruthy(map.get("no_contact"))
+                    || isTruthy(map.get("do_not_release"))
+                    || isTruthy(map.get("custody_order"))
                     || isTruthy(map.get("custody_restricted"))
                     || isTruthyRestrictionValue(map.get("custody_restrictions"))
                     || isTruthyRestrictionValue(map.get("custodyRestrictions"))) {

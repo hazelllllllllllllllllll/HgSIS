@@ -31,9 +31,8 @@
     heading = "Report cards",
     stepper = @`<span class="b3c-list-meta">Publish and snapshot K-12 report cards, release them to the family portal, and re-issue amended versions</span>`,
     pivots = @`@template.reportcards.pivots(current = "publish", schoolId = selectedSchoolId, canBulkPrint = canBulkPrint, canConfigure = canConfigure)`,
+    extraCss = "/css/students.css,/css/standards.css",
     main = @`
-        <link rel="stylesheet" href="/css/students.css">
-        <link rel="stylesheet" href="/css/standards.css">
         <div class="std-page">
             @if (error != null && !error.isBlank())
                 <div class="sbg-banner sbg-banner--danger" role="alert"><p class="sbg-banner__title">${error}</p></div>

@@ -23,13 +23,22 @@
     heading = "Cafeteria settings",
     stepper = @`<span class="b3c-list-meta">Fund <b class="b3c-num">${settings.fund25Code()}</b> · ${"eligibility_only".equals(settings.deploymentMode()) ? "Eligibility-only mode" : "Full POS mode"}</span>`,
     pivots = @`
-        @if (deskAccess.canOpenEligibilityWorkspace())
-            @template.layout.pivot(label = "eligibility", href = "/cafeteria/eligibility", current = false)
-        @endif
-        @template.layout.pivot(label = "settings", href = "/cafeteria/settings", current = true)
+        @template.cafeteria.subnav(
+            current = "settings",
+            section = "pivots",
+            posEnabled = deskAccess.posEnabled(),
+            canOperatePos = deskAccess.canOperatePos(),
+            canAccounts = deskAccess.canViewAccounts(),
+            canVoidAdjust = deskAccess.canVoidAdjust(),
+            canMenus = deskAccess.canManageMenus(),
+            canViewTier3 = deskAccess.canViewEligibilityConfidential(),
+            canManageTier3 = deskAccess.canManageEligibility(),
+            canCep = deskAccess.canCepAudit(),
+            canClaims = deskAccess.canClaimsAndGl(),
+            canSettings = deskAccess.canManageSettings())
     `,
+    extraCss = "/css/cafeteria.css",
     main = @`
-        <link rel="stylesheet" href="/css/cafeteria.css">
         <div class="caf-page">
             @if (notice != null && !notice.isBlank())
                 <div class="caf-banner caf-banner--ok" role="status"><p class="caf-banner__title">${notice}</p></div>

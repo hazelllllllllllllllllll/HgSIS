@@ -55,8 +55,8 @@
             canOpenRules = canOpenRules
         )
     `,
+    extraCss = "/css/counseling.css",
     main = @`
-        <link rel="stylesheet" href="/css/counseling.css">
         <div class="cns-page cns-touch">
             @if (canManageEws)
                 <nav class="cns-subnav" aria-label="Early warning views">
@@ -222,7 +222,7 @@
                     </div>
                     <div class="app-field">
                         <label class="app-field__label" for="ews-q">Search name or ID</label>
-                        <input class="app-field__input" id="ews-q" name="q" type="search" value="${searchQuery}" placeholder="Last name or SIS ID">
+                        <input class="app-field__input" id="ews-q" name="q" type="search" value="${searchQuery}" placeholder="Last name or Student ID">
                     </div>
                     <button type="submit" class="app-button app-button--standard">Apply</button>
                 </form>

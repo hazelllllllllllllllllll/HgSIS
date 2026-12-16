@@ -3,6 +3,7 @@
 @import org.hydrogen.domain.enrollment.SchoolOption
 @import org.hydrogen.domain.substitute.SubstituteModels.DeskBoard
 @import org.hydrogen.domain.substitute.SubstituteModels.DeskFormData
+@import org.hydrogen.web.security.TemplateSecurity
 @param String districtName
 @param String schoolName
 @param boolean privacyBlurred
@@ -11,6 +12,7 @@
 @param long schoolId
 @param String todayIso
 @param DeskBoard board
+@param Map<Long, Long> spotCheckSectionIds = java.util.Map.of()
 @param DeskFormData form
 @param Map<String, String> tiers
 @param Map<String, String> spans
@@ -31,15 +33,14 @@
     heading = "Coverage Desk",
     stepper = @`<span class="b3c-list-meta">Today's coverage, substitute Day Passes and roll-call review</span>`,
     pivots = @`
-        @template.layout.pivot(label = "today", href = "/substitutes?schoolId=" + schoolId, current = true)
-        @template.layout.pivot(label = "feedback", href = "/substitutes/feedback?schoolId=" + schoolId)
-        @template.layout.pivot(label = "payroll", href = "/substitutes/payroll?schoolId=" + schoolId)
-        @if (canImport)@template.layout.pivot(label = "import", href = "/substitutes/import?schoolId=" + schoolId)@endif
-        @if (canImport)@template.layout.pivot(label = "webhooks", href = "/substitutes/webhooks?schoolId=" + schoolId)@endif
+        @template.layout.pivot(label = "Today", href = "/substitutes?schoolId=" + schoolId, current = true)
+        @template.layout.pivot(label = "Feedback", href = "/substitutes/feedback?schoolId=" + schoolId)
+        @template.layout.pivot(label = "Payroll", href = "/substitutes/payroll?schoolId=" + schoolId)
+        @if (canImport)@template.layout.pivot(label = "Import", href = "/substitutes/import?schoolId=" + schoolId)@endif
+        @if (canImport)@template.layout.pivot(label = "Sync & Alerts", href = "/substitutes/webhooks?schoolId=" + schoolId)@endif
     `,
+    extraCss = "/css/students.css,/css/substitute.css",
     main = @`
-        <link rel="stylesheet" href="/css/students.css">
-        <link rel="stylesheet" href="/css/substitute.css">
         <div class="sub-page">
             @if (notice != null && !notice.isBlank())
                 <div class="sx-notice" role="status">${notice}</div>
@@ -133,19 +134,26 @@
                                         <td class="b3c-table-wide__actions">
                                             <div class="sub-row-actions">
                                                 @if (canAssign && r.spotCheckSubmissionId() != null)
+                                                    !{var reviewSectionId = spotCheckSectionIds != null ? spotCheckSectionIds.get(r.spotCheckSubmissionId()) : null;}
+                                                    @if (reviewSectionId != null)
+                                                        <a class="app-button app-button--standard" href="/attendance/sections/${reviewSectionId}?date=${todayIso}">Review roll</a>
+                                                    @endif
                                                     <form method="post" action="/substitutes/submissions/${r.spotCheckSubmissionId()}/confirm" class="sub-inline-form">
                                                         @template.layout.csrf()
+                                                        <input type="hidden" name="schoolId" value="${schoolId}">
                                                         <button type="submit" class="app-button app-button--main">Confirm Sub Sheet</button>
                                                     </form>
                                                 @endif
                                                 @if (canIssuePass && r.passId() != null)
                                                     <form method="post" action="/substitutes/assignments/${r.assignmentId()}/reissue" class="sub-inline-form">
                                                         @template.layout.csrf()
+                                                        <input type="hidden" name="schoolId" value="${schoolId}">
                                                         <button type="submit" class="app-button app-button--standard">Re-issue Pass</button>
                                                     </form>
                                                     @if (r.hasActivePass())
                                                         <form method="post" action="/substitutes/passes/${r.passId()}/revoke" class="sub-inline-form">
                                                             @template.layout.csrf()
+                                                            <input type="hidden" name="schoolId" value="${schoolId}">
                                                             <button type="submit" class="app-button app-button--danger app-button--text">Revoke</button>
                                                         </form>
                                                     @endif
@@ -153,6 +161,7 @@
                                                 @if (canAssign)
                                                     <form method="post" action="/substitutes/assignments/${r.assignmentId()}/cancel" class="sub-inline-form">
                                                         @template.layout.csrf()
+                                                        <input type="hidden" name="schoolId" value="${schoolId}">
                                                         <button type="submit" class="app-button app-button--danger app-button--text">Cancel coverage</button>
                                                     </form>
                                                 @endif
@@ -210,15 +219,15 @@
                                     @endfor
                                 </select>
                             </div>
-                            <div class="app-field">
+                            <div class="app-field" data-sub-tier-group="day_pass">
                                 <label class="app-field__label" for="sub-first">Walk-in or agency substitute: first name</label>
                                 <input class="app-field__input" id="sub-first" type="text" name="substituteFirstName" maxlength="100" autocomplete="off">
                             </div>
-                            <div class="app-field">
+                            <div class="app-field" data-sub-tier-group="day_pass">
                                 <label class="app-field__label" for="sub-last">Last name</label>
                                 <input class="app-field__input" id="sub-last" type="text" name="substituteLastName" maxlength="100" autocomplete="off">
                             </div>
-                            <div class="app-field">
+                            <div class="app-field" data-sub-tier-group="day_pass">
                                 <label class="app-field__label" for="sub-vendor">Agency</label>
                                 <select class="app-field__select" id="sub-vendor" name="externalVendor">
                                     <option value="">None</option>
@@ -227,11 +236,11 @@
                                     @endfor
                                 </select>
                             </div>
-                            <div class="app-field">
+                            <div class="app-field" data-sub-tier-group="day_pass">
                                 <label class="app-field__label" for="sub-job">Agency job number</label>
                                 <input class="app-field__input" id="sub-job" type="text" name="externalJobId" maxlength="80" autocomplete="off">
                             </div>
-                            <div class="app-field">
+                            <div class="app-field" data-sub-tier-group="sub_account">
                                 <label class="app-field__label" for="sub-account">Rostered substitute account</label>
                                 <select class="app-field__select" id="sub-account" name="substituteUserId">
                                     <option value="">None</option>
@@ -240,7 +249,7 @@
                                     @endfor
                                 </select>
                             </div>
-                            <div class="app-field">
+                            <div class="app-field" data-sub-tier-group="internal_prep">
                                 <label class="app-field__label" for="sub-internal">Teacher covering on prep</label>
                                 <select class="app-field__select" id="sub-internal" name="internalTeacherUserId">
                                     <option value="">None</option>
@@ -250,7 +259,7 @@
                                 </select>
                             </div>
                             @if (canGrantGradebook)
-                                <div class="sub-form-grid__full sub-check-group">
+                                <div class="sub-form-grid__full sub-check-group" data-sub-tier-group="sub_account internal_prep">
                                     <label class="app-check" for="sub-allow-gb">
                                         <input class="app-check__input" id="sub-allow-gb" type="checkbox" name="allowGradebook" value="true">
                                         <span>Allow gradebook access (rostered substitute or internal coverage only)</span>
@@ -269,7 +278,7 @@
                             @else
                                 <div class="sub-section-list">
                                     @for (var s : form.sections())
-                                        <label class="app-check">
+                                        <label class="app-check" data-teacher-id="${s.teacherUserId()}">
                                             <input class="app-check__input" type="checkbox" name="sectionIds" value="${s.sectionId()}">
                                             <span><span data-pii-blur="true">${s.teacherName()}</span> · ${s.label()}</span>
                                         </label>
@@ -284,5 +293,6 @@
                 </section>
             @endif
         </div>
+        <script src="/js/substitute_desk.js" defer nonce="${TemplateSecurity.cspNonce()}"></script>
     `
 )

@@ -47,8 +47,8 @@
             canOpenRules = canOpenRules
         )
     `,
+    extraCss = "/css/counseling.css",
     main = @`
-        <link rel="stylesheet" href="/css/counseling.css">
         <div class="cns-page cns-touch">
             @if (notice != null && !notice.isBlank())
                 <div class="cns-banner cns-banner--ok" role="status"><p class="cns-banner__title">${notice}</p></div>
@@ -94,7 +94,7 @@
                 @endif
                 <div class="app-field">
                     <label class="app-field__label" for="cns-q">Search name or ID</label>
-                    <input class="app-field__input" id="cns-q" name="q" type="search" value="${searchQuery}" placeholder="Last name or SIS ID">
+                    <input class="app-field__input" id="cns-q" name="q" type="search" value="${searchQuery}" placeholder="Last name or Student ID">
                 </div>
                 <div class="app-field">
                     <label class="app-field__label" for="cns-focus">Focus</label>

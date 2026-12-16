@@ -32,8 +32,8 @@
     heading = "GL and reports",
     stepper = @`<span class="b3c-list-meta">Michigan MPSAM (Bulletin 1022) · Fund 11 and Fund 29 · <b>${schoolName}</b></span>`,
     pivots = @`@template.fees.pivots(desk = desk, activePivot = activePivot)`,
+    extraCss = "/css/fees.css",
     main = @`
-        <link rel="stylesheet" href="/css/fees.css">
         <div class="fee-page">
             @if (notice != null && !notice.isBlank())
                 <div class="fee-banner fee-banner--ok" role="status"><p class="fee-banner__title">${notice}</p></div>

@@ -28,8 +28,8 @@
     heading = "Balance reminders",
     stepper = @`<span class="b3c-list-meta"><b>${schoolName}</b> · Multilingual outreach gated by FERPA age 18 and contact preferences</span>`,
     pivots = @`@template.fees.pivots(desk = desk, activePivot = activePivot)`,
+    extraCss = "/css/fees.css",
     main = @`
-        <link rel="stylesheet" href="/css/fees.css">
         <div class="fee-page">
             <nav class="fee-subnav" aria-label="Account sections">
                 @if (desk.canViewAccounts())

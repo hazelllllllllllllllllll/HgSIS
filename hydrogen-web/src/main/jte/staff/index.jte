@@ -21,8 +21,8 @@
             canManageInvitations = page.canManageInvitations()
         )
     `,
+    extraCss = "/css/staff_admin.css",
     main = @`
-        <link rel="stylesheet" href="/css/staff_admin.css">
         <div class="stf-page">
             @if (page.error() != null)
                 <div class="stf-banner stf-banner--danger" role="alert">

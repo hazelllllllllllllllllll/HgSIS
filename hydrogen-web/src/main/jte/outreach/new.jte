@@ -33,9 +33,8 @@
         @template.layout.pivot(label = "Broadcasts", href = "/outreach")
         @template.layout.pivot(label = "Compose", href = "/outreach/new", current = true)
     `,
+    extraCss = "/css/students.css,/css/outreach.css",
     main = @`
-        <link rel="stylesheet" href="/css/students.css">
-        <link rel="stylesheet" href="/css/outreach.css">
         <div class="outreach-page">
             @template.students.problems(form = form)
 

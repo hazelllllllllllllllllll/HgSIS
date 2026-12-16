@@ -6,10 +6,14 @@ import java.time.LocalDate;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import javax.sql.DataSource;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.hydrogen.core.role.ConditionalOnHydrogenRole;
 import org.hydrogen.core.role.HydrogenRole;
 import org.hydrogen.core.tenant.TenantContext;
@@ -110,6 +114,7 @@ public class SubstituteDeskController {
         LocalDate today = SchedulingClock.today();
         DeskBoard board = coverage.board(ds, actor, selected.id(), today);
         DeskFormData form = coverage.formData(ds, actor, selected.id());
+        Map<Long, Long> spotCheckSectionIds = loadSpotCheckSectionIds(ds, board);
 
         model.addAttribute("districtName", tenant.displayName());
         model.addAttribute("schoolName", selected.name());
@@ -119,6 +124,7 @@ public class SubstituteDeskController {
         model.addAttribute("schoolId", selected.id());
         model.addAttribute("todayIso", today.toString());
         model.addAttribute("board", board);
+        model.addAttribute("spotCheckSectionIds", spotCheckSectionIds);
         model.addAttribute("form", form);
         model.addAttribute("tiers", SubstituteModels.TIERS);
         model.addAttribute("spans", SubstituteModels.SPANS);
@@ -186,6 +192,7 @@ public class SubstituteDeskController {
     @AuditsStudentAccess(action = "reissued_sub_day_pass")
     public String reissue(
             @PathVariable("id") long assignmentId,
+            @RequestParam(name = "schoolId", required = false) Long schoolId,
             HttpServletRequest request,
             HttpServletResponse response,
             RedirectAttributes redirect,
@@ -200,6 +207,7 @@ public class SubstituteDeskController {
         } catch (SecurityException e) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, e.getMessage(), e);
         } catch (IllegalArgumentException e) {
+            preserveSchoolId(redirect, schoolId);
             redirect.addAttribute("error", e.getMessage());
             return "redirect:/substitutes";
         }
@@ -209,6 +217,7 @@ public class SubstituteDeskController {
     @AuditsStudentAccess(action = "cancelled_sub_coverage")
     public String cancel(
             @PathVariable("id") long assignmentId,
+            @RequestParam(name = "schoolId", required = false) Long schoolId,
             HttpServletRequest request,
             HttpServletResponse response,
             RedirectAttributes redirect) {
@@ -217,10 +226,12 @@ public class SubstituteDeskController {
         long actor = requireActor(request);
         try {
             coverage.cancelAssignment(ds, actor, assignmentId);
+            preserveSchoolId(redirect, schoolId);
             redirect.addAttribute("notice", "Coverage cancelled.");
         } catch (SecurityException e) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, e.getMessage(), e);
         } catch (IllegalArgumentException e) {
+            preserveSchoolId(redirect, schoolId);
             redirect.addAttribute("error", e.getMessage());
         }
         return "redirect:/substitutes";
@@ -230,6 +241,7 @@ public class SubstituteDeskController {
     @AuditsStudentAccess(action = "revoked_sub_day_pass")
     public String revoke(
             @PathVariable("id") long passId,
+            @RequestParam(name = "schoolId", required = false) Long schoolId,
             HttpServletRequest request,
             HttpServletResponse response,
             RedirectAttributes redirect) {
@@ -238,10 +250,12 @@ public class SubstituteDeskController {
         long actor = requireActor(request);
         try {
             boolean revoked = passes.revoke(ds, actor, passId, "manual");
+            preserveSchoolId(redirect, schoolId);
             redirect.addAttribute("notice", revoked ? "Day Pass revoked." : "That Day Pass was already revoked.");
         } catch (SecurityException e) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, e.getMessage(), e);
         } catch (IllegalArgumentException e) {
+            preserveSchoolId(redirect, schoolId);
             redirect.addAttribute("error", e.getMessage());
         }
         return "redirect:/substitutes";
@@ -251,6 +265,7 @@ public class SubstituteDeskController {
     @AuditsStudentAccess(action = "confirmed_sub_sheet")
     public String confirmSheet(
             @PathVariable("id") long submissionId,
+            @RequestParam(name = "schoolId", required = false) Long schoolId,
             HttpServletRequest request,
             HttpServletResponse response,
             RedirectAttributes redirect) {
@@ -259,10 +274,12 @@ public class SubstituteDeskController {
         long actor = requireActor(request);
         try {
             boolean confirmed = coverage.confirmSubSheet(ds, actor, submissionId);
+            preserveSchoolId(redirect, schoolId);
             redirect.addAttribute("notice", confirmed ? "Substitute sheet confirmed." : "That sheet was already confirmed.");
         } catch (SecurityException e) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, e.getMessage(), e);
         } catch (IllegalArgumentException e) {
+            preserveSchoolId(redirect, schoolId);
             redirect.addAttribute("error", e.getMessage());
         }
         return "redirect:/substitutes";
@@ -300,6 +317,34 @@ public class SubstituteDeskController {
     private static String requestPath(HttpServletRequest request) {
         String q = request.getQueryString();
         return q == null || q.isEmpty() ? request.getRequestURI() : request.getRequestURI() + "?" + q;
+    }
+
+    private static Map<Long, Long> loadSpotCheckSectionIds(DataSource ds, DeskBoard board) {
+        List<Long> submissionIds = board.rows().stream()
+                .map(SubstituteModels.BoardRow::spotCheckSubmissionId)
+                .filter(Objects::nonNull)
+                .distinct()
+                .toList();
+        if (submissionIds.isEmpty()) {
+            return Map.of();
+        }
+        String placeholders = String.join(",", Collections.nCopies(submissionIds.size(), "?"));
+        Map<Long, Long> result = new LinkedHashMap<>();
+        JdbcClient.create(ds)
+                .sql("SELECT id, section_id FROM dbo.attendance_submissions WHERE id IN (" + placeholders + ")")
+                .params(submissionIds.toArray())
+                .query((rs, n) -> {
+                    result.put(rs.getLong("id"), rs.getLong("section_id"));
+                    return null;
+                })
+                .list();
+        return result;
+    }
+
+    private static void preserveSchoolId(RedirectAttributes redirect, Long schoolId) {
+        if (schoolId != null && schoolId > 0) {
+            redirect.addAttribute("schoolId", schoolId);
+        }
     }
 
     private static boolean blank(String s) {

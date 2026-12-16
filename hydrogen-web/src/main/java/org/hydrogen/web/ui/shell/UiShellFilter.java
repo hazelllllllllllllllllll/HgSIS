@@ -13,6 +13,7 @@ import org.hydrogen.core.tenant.TenantDescriptor;
 import org.hydrogen.db.tenancy.TenantPoolManager;
 import org.hydrogen.web.dataworkspace.ConditionalOnDataWorkspaceRole;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
@@ -36,16 +37,28 @@ public class UiShellFilter extends OncePerRequestFilter {
     private final UiShellRepository repository;
     private final ShellNavigation navigation;
     private final TenantPoolManager pools;
+    private final UiShellCache cache;
+
+    @Autowired
+    public UiShellFilter(
+            UiShellRegistry registry,
+            UiShellRepository repository,
+            ShellNavigation navigation,
+            ObjectProvider<TenantPoolManager> poolsProvider,
+            ObjectProvider<UiShellCache> cacheProvider) {
+        this.registry = Objects.requireNonNull(registry, "registry");
+        this.repository = Objects.requireNonNull(repository, "repository");
+        this.navigation = Objects.requireNonNull(navigation, "navigation");
+        this.pools = poolsProvider != null ? poolsProvider.getIfAvailable() : null;
+        this.cache = cacheProvider != null ? cacheProvider.getIfAvailable() : null;
+    }
 
     public UiShellFilter(
             UiShellRegistry registry,
             UiShellRepository repository,
             ShellNavigation navigation,
             ObjectProvider<TenantPoolManager> poolsProvider) {
-        this.registry = Objects.requireNonNull(registry, "registry");
-        this.repository = Objects.requireNonNull(repository, "repository");
-        this.navigation = Objects.requireNonNull(navigation, "navigation");
-        this.pools = poolsProvider != null ? poolsProvider.getIfAvailable() : null;
+        this(registry, repository, navigation, poolsProvider, null);
     }
 
     @Override
@@ -99,7 +112,8 @@ public class UiShellFilter extends OncePerRequestFilter {
                 repository,
                 pools,
                 tenant,
-                request);
+                request,
+                cache);
         request.setAttribute(UiShellContext.STATE_ATTRIBUTE, state);
         chain.doFilter(request, response);
     }

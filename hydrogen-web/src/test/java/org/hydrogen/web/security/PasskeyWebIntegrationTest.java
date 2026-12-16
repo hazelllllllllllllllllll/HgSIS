@@ -24,9 +24,11 @@ import java.sql.SQLException;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Base64;
+import java.util.Deque;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -125,7 +127,10 @@ class PasskeyWebIntegrationTest {
             "Power" + "School", "MIS" + "TAR", "Sky" + "ward", "Infinite " + "Campus", "Syn" + "ergy",
             "Aer" + "ies", "Met" + "ro", "Share" + "Point", "Off" + "ice", "Win" + "dows");
     private static final Pattern INLINE_STYLE = Pattern.compile("\\sstyle\\s*=", Pattern.CASE_INSENSITIVE);
+    private static final Pattern TOTP_SECRET = Pattern.compile("data-totp-secret=\"([A-Z2-7]+)\"");
+    private static final Pattern RECOVERY_CODE = Pattern.compile("data-recovery-code>([a-z2-7]{4}-[a-z2-7]{4}-[a-z2-7]{4})<");
     private static final Map<String, String> OTP_CODES = new ConcurrentHashMap<>();
+    private static final Map<String, Deque<String>> RECOVERY_CODES = new ConcurrentHashMap<>();
 
     private static String dbA;
     private static String dbB;
@@ -603,7 +608,38 @@ class PasskeyWebIntegrationTest {
         void emailOtpSignIn(String email) throws Exception {
             HttpResponse<String> verify = emailOtpSignInRaw(email);
             assertThat(verify.statusCode()).isEqualTo(302);
-            assertThat(verify.headers().firstValue("Location")).hasValueSatisfying(l -> assertThat(l).endsWith("/"));
+            String loc = verify.headers().firstValue("Location").orElse("");
+            if (loc.endsWith("/sign-in/verify-2fa")) {
+                HttpResponse<String> mfaPage = get("/sign-in/verify-2fa");
+                assertThat(mfaPage.statusCode()).isEqualTo(200);
+                String mfaCsrf = extractCsrf(mfaPage.body());
+                String key = email.toLowerCase(Locale.ROOT);
+                Matcher secretMatcher = TOTP_SECRET.matcher(mfaPage.body());
+                if (secretMatcher.find()) {
+                    byte[] secret = org.hydrogen.domain.auth.Base32.decode(secretMatcher.group(1));
+                    HttpResponse<String> enrolled = postForm("/sign-in/verify-2fa/enrol", Map.of(
+                            "_csrf", mfaCsrf,
+                            "code", TotpCodes.at(secret, Instant.now())));
+                    assertThat(enrolled.statusCode()).isEqualTo(200);
+                    Deque<String> codes = new ArrayDeque<>();
+                    Matcher recMatcher = RECOVERY_CODE.matcher(enrolled.body());
+                    while (recMatcher.find()) {
+                        codes.addLast(recMatcher.group(1));
+                    }
+                    assertThat(codes).isNotEmpty();
+                    RECOVERY_CODES.put(key, codes);
+                } else {
+                    Deque<String> codes = RECOVERY_CODES.get(key);
+                    assertThat(codes).as("Recovery codes for %s", email).isNotNull().isNotEmpty();
+                    HttpResponse<String> step2 = postForm("/sign-in/verify-2fa", Map.of(
+                            "_csrf", mfaCsrf,
+                            "code", codes.removeFirst()));
+                    assertThat(step2.statusCode()).isEqualTo(302);
+                    assertThat(step2.headers().firstValue("Location")).hasValueSatisfying(l -> assertThat(l).endsWith("/"));
+                }
+            } else {
+                assertThat(loc).endsWith("/");
+            }
         }
 
         HttpResponse<String> emailOtpSignInRaw(String email) throws Exception {

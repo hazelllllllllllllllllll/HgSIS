@@ -16,6 +16,8 @@ import javax.sql.DataSource;
 import org.hydrogen.db.lock.AppLockService;
 import org.hydrogen.domain.enrollment.Problem;
 import org.hydrogen.domain.enrollment.ServiceResult;
+import org.hydrogen.domain.ferpa.FerpaComplianceModels.StudentEligibility;
+import org.hydrogen.domain.ferpa.FerpaComplianceService;
 import org.hydrogen.domain.outreach.OutreachAccessService.SchoolScope;
 import org.hydrogen.domain.outreach.OutreachBroadcastService.PlannedDelivery;
 import org.hydrogen.domain.outreach.OutreachComplianceGuard.ComplianceDecision;
@@ -55,12 +57,21 @@ public class AttendanceCalloutService {
     private final AppLockService locks = new AppLockService();
     private final OutreachAccessService accessService;
     private final OutreachComplianceGuard complianceGuard;
+    private final FerpaComplianceService ferpaService;
 
     public AttendanceCalloutService(
             OutreachAccessService accessService,
             OutreachComplianceGuard complianceGuard) {
+        this(accessService, complianceGuard, new FerpaComplianceService());
+    }
+
+    public AttendanceCalloutService(
+            OutreachAccessService accessService,
+            OutreachComplianceGuard complianceGuard,
+            FerpaComplianceService ferpaService) {
         this.accessService = Objects.requireNonNull(accessService, "accessService");
         this.complianceGuard = Objects.requireNonNull(complianceGuard, "complianceGuard");
+        this.ferpaService = Objects.requireNonNull(ferpaService, "ferpaService");
     }
 
     /** Triggers an unexcused attendance callout run for {@code (schoolId, attendanceDate)}. */
@@ -93,6 +104,14 @@ public class AttendanceCalloutService {
                 ? List.of()
                 : loadGuardianLinks(jdbc, absentStudents);
 
+        LocalDate today = complianceGuard.settings().today();
+        Map<Long, StudentEligibility> eligibilityByStudent = absentStudents.isEmpty()
+                ? Map.of()
+                : ferpaService.loadStudentEligibilityBatch(ds, absentStudents);
+        Set<String> activeWaivers = absentStudents.isEmpty()
+                ? Set.of()
+                : ferpaService.loadActiveWaiverPairs(ds, absentStudents, today);
+
         Set<Long> reachableGuardians = new LinkedHashSet<>();
         Set<Long> restrictedGuardians = new LinkedHashSet<>();
         List<AbsentGuardianRow> eligibleLinks = new ArrayList<>();
@@ -103,6 +122,13 @@ public class AttendanceCalloutService {
             }
             if (!complianceGuard.isGuardianLinkContactable(
                     false, link.flagsJson(), link.educationalRights(), OutreachPriority.ATTENDANCE)) {
+                restrictedGuardians.add(link.guardianId());
+                continue;
+            }
+            StudentEligibility elig = eligibilityByStudent.get(link.studentId());
+            if (elig != null
+                    && FerpaComplianceService.isEligibleStudent(elig.birthDate(), elig.postsecondaryEligible(), today)
+                    && !activeWaivers.contains(FerpaComplianceService.waiverKey(link.studentId(), link.guardianId()))) {
                 restrictedGuardians.add(link.guardianId());
                 continue;
             }

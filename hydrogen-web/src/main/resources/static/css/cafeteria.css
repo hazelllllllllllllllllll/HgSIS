@@ -1,6 +1,6 @@
 /* cafeteria.css: flat l24-ui for Cafeteria & Child Nutrition.
    0px corners, no shadows, no gradients, no side strips, no inline styles.
-   Teal (#007278) is reserved strictly for Tier-3 confidential meal eligibility views (USDA 7 CFR 245.6). */
+   Teal (var(--ui-teal)) is reserved strictly for Tier-3 confidential meal eligibility views (USDA 7 CFR 245.6). */
 
 .caf-page {
   display: flex;
@@ -15,11 +15,11 @@
   margin-bottom: 0;
 }
 
-/* KPI tiles reuse .b3c-figures (grid, 300-weight figures). Specificity 0,2,0 beats .b3c-figures div. */
+/* KPI tiles reuse .b3c-figures. Specificity 0,2,0 beats .b3c-figures div. */
 .b3c-figures > .caf-fig--ok     { background: var(--ui-green); }
 .b3c-figures > .caf-fig--warn   { background: var(--ui-deep-orange); }
 .b3c-figures > .caf-fig--danger { background: var(--ui-red); }
-.b3c-figures > .caf-fig--teal   { background: #007278; }
+.b3c-figures > .caf-fig--teal   { background: var(--ui-blue-grey); }
 
 /* One full-color flat banner per page, at most. */
 .caf-banner {
@@ -37,7 +37,7 @@
 .caf-banner--ok     { background: var(--ui-green); }
 .caf-banner--warn   { background: var(--ui-deep-orange); }
 .caf-banner--danger { background: var(--ui-red); }
-.caf-banner--teal   { background: #007278; }
+.caf-banner--teal   { background: var(--ui-teal); }
 .caf-banner__title  { margin: 0; font-weight: var(--type-semibold); color: var(--ui-on-color); }
 .caf-banner__text   { margin: 2px 0 0; font-size: var(--type-small); color: var(--ui-on-color); }
 .caf-banner a       { color: var(--ui-on-color); }
@@ -362,131 +362,17 @@
   .caf-claim-preview { border: 0; padding: 0; }
 }
 
-/* ---- Administrative Suite (orbit) polish ------------------------------------------------------------------- */
-
-body.skin--orbit .caf-banner {
-  border-radius: var(--orbit-radius-card, 8px);
-  background-image: linear-gradient(
-    180deg,
-    color-mix(in srgb, var(--ui-on-color) 14%, transparent) 0%,
-    transparent 52%,
-    color-mix(in srgb, var(--ui-black) 14%, transparent) 100%
-  );
-  box-shadow:
-    inset 0 1px 0 color-mix(in srgb, var(--ui-on-color) 28%, transparent),
-    var(--orbit-card-shadow, 0 1px 3px color-mix(in srgb, var(--ui-black) 8%, transparent));
-}
-
-body.skin--orbit .caf-page .b3c-filter {
-  padding: 8px 12px;
-  border: 1px solid var(--orbit-metal-border, var(--ui-box-border));
-  border-radius: var(--orbit-radius-card, 8px);
-  background-color: var(--orbit-metal-mid, var(--ui-page-alt));
-  background-image: linear-gradient(
-    180deg,
-    var(--orbit-metal-top, var(--ui-box)) 0%,
-    var(--orbit-metal-mid, var(--ui-page-alt)) 52%,
-    var(--orbit-metal-bottom, var(--ui-page-alt)) 100%
-  );
-  box-shadow:
-    inset 0 1px 0 var(--orbit-metal-sheen, transparent),
-    var(--orbit-card-shadow, 0 1px 3px color-mix(in srgb, var(--ui-black) 8%, transparent));
-}
-
-body.skin--orbit .caf-subnav {
-  padding: 6px 8px;
-  border: 1px solid var(--orbit-metal-border, var(--ui-box-border));
-  border-radius: var(--orbit-radius-control, 5px);
-  background-color: var(--orbit-metal-mid, var(--ui-page-alt));
-  background-image: linear-gradient(
-    180deg,
-    var(--orbit-metal-top, var(--ui-box)) 0%,
-    var(--orbit-metal-mid, var(--ui-page-alt)) 52%,
-    var(--orbit-metal-bottom, var(--ui-page-alt)) 100%
-  );
-  box-shadow: inset 0 1px 0 var(--orbit-metal-sheen, transparent);
-}
-
-body.skin--orbit .caf-page .b3c-table-wide thead th {
-  border-top: 1px solid var(--orbit-metal-border, var(--ui-box-border));
-  border-bottom: 1px solid var(--orbit-metal-border, var(--ui-box-border));
-  background-color: var(--orbit-metal-mid, var(--ui-page-alt));
-  background-image: linear-gradient(
-    180deg,
-    var(--orbit-metal-top, var(--ui-box)) 0%,
-    var(--orbit-metal-mid, var(--ui-page-alt)) 52%,
-    var(--orbit-metal-bottom, var(--ui-page-alt)) 100%
-  );
-  box-shadow: inset 0 1px 0 var(--orbit-metal-sheen, transparent);
-}
+/* ---- Administrative Suite (orbit) alignment ---------------------------------------------------------------- */
 
 body.skin--orbit #page-content .app-field .caf-scan-input {
   height: auto;
   min-height: 3.5rem;
   font-size: var(--type-heading);
-  border-color: var(--orbit-card-border, var(--ui-control-border));
-  border-radius: var(--orbit-radius-control, 5px);
-  box-shadow: inset 0 1px 2px color-mix(in srgb, var(--ui-black) 10%, transparent);
-}
-
-body.skin--orbit .caf-touch-btn,
-body.skin--orbit .caf-keypad .app-button,
-body.skin--orbit .caf-tray-actions .app-button {
-  border-radius: var(--orbit-radius-control, 5px);
-}
-
-body.skin--orbit :is(.caf-touch-btn, .caf-keypad .app-button, .caf-tray-actions .app-button).app-button--standard:not(:disabled) {
-  border-color: var(--orbit-metal-border, var(--ui-control-border));
-  background-image: linear-gradient(
-    180deg,
-    var(--orbit-btn-sheen-top, transparent) 0%,
-    transparent 55%,
-    var(--orbit-btn-sheen-bottom, transparent) 100%
-  );
-  box-shadow:
-    inset 0 1px 0 var(--orbit-metal-sheen, transparent),
-    0 1px 2px color-mix(in srgb, var(--ui-black) 8%, transparent);
-}
-
-body.skin--orbit :is(.caf-touch-btn, .caf-keypad .app-button, .caf-tray-actions .app-button).app-button--main:not(:disabled) {
-  background-image: linear-gradient(
-    180deg,
-    color-mix(in srgb, var(--ui-on-color) 18%, transparent) 0%,
-    transparent 55%,
-    color-mix(in srgb, var(--ui-black) 16%, transparent) 100%
-  );
-  box-shadow:
-    inset 0 1px 0 color-mix(in srgb, var(--ui-on-color) 32%, transparent),
-    0 1px 2px color-mix(in srgb, var(--ui-black) 20%, transparent);
-}
-
-body.skin--orbit :is(.caf-touch-btn, .caf-keypad .app-button, .caf-tray-actions .app-button):not(:disabled):active {
-  box-shadow: inset 0 1px 3px color-mix(in srgb, var(--ui-black) 20%, transparent);
-}
-
-body.skin--orbit .caf-item-btn {
-  border: 1px solid var(--orbit-card-border, var(--ui-control-border));
-  border-radius: var(--orbit-radius-card, 8px);
-  background-color: var(--ui-box);
-  background-image: linear-gradient(
-    180deg,
-    var(--orbit-btn-sheen-top, transparent) 0%,
-    transparent 55%,
-    var(--orbit-btn-sheen-bottom, transparent) 100%
-  );
-  box-shadow:
-    inset 0 1px 0 var(--orbit-metal-sheen, transparent),
-    var(--orbit-card-shadow, 0 1px 3px color-mix(in srgb, var(--ui-black) 8%, transparent));
-  transition: border-color 110ms ease-out, background-color 110ms ease-out, box-shadow 110ms ease-out;
 }
 
 body.skin--orbit .caf-item-btn:not([aria-disabled="true"]):hover {
   background-color: var(--accent-surface);
   border-color: var(--accent);
-}
-
-body.skin--orbit .caf-item-btn:not([aria-disabled="true"]):active {
-  box-shadow: inset 0 1px 3px color-mix(in srgb, var(--ui-black) 18%, transparent);
 }
 
 body.skin--orbit .caf-item-btn--allergen {
@@ -495,31 +381,7 @@ body.skin--orbit .caf-item-btn--allergen {
 
 body.skin--orbit .caf-item-btn--allergen[aria-disabled="true"] {
   background-color: var(--ui-red-surface);
-  background-image: none;
   color: var(--ui-red-text);
-  box-shadow: none;
-}
-
-body.skin--orbit .caf-allergen-tag {
-  border-radius: var(--orbit-radius-pill, 999px);
-  padding: 2px 8px;
-  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--ui-on-color) 28%, transparent);
-}
-
-body.skin--orbit .caf-roster-tile {
-  border: 1px solid var(--orbit-card-border, var(--ui-box-border));
-  border-radius: var(--orbit-radius-card, 8px);
-  background-color: var(--ui-box);
-  background-image: linear-gradient(
-    180deg,
-    var(--orbit-btn-sheen-top, transparent) 0%,
-    transparent 58%,
-    var(--orbit-btn-sheen-bottom, transparent) 100%
-  );
-  box-shadow:
-    inset 0 1px 0 var(--orbit-metal-sheen, transparent),
-    var(--orbit-card-shadow, 0 1px 3px color-mix(in srgb, var(--ui-black) 8%, transparent));
-  transition: border-color 110ms ease-out, background-color 110ms ease-out;
 }
 
 body.skin--orbit .caf-roster-tile:hover {
@@ -527,201 +389,23 @@ body.skin--orbit .caf-roster-tile:hover {
   border-color: var(--accent);
 }
 
-body.skin--orbit .caf-monogram {
-  border-radius: var(--orbit-radius-control, 5px);
-  background-image: linear-gradient(
-    180deg,
-    color-mix(in srgb, var(--ui-on-color) 18%, transparent) 0%,
-    transparent 55%,
-    color-mix(in srgb, var(--ui-black) 16%, transparent) 100%
-  );
-  box-shadow:
-    inset 0 1px 0 color-mix(in srgb, var(--ui-on-color) 30%, transparent),
-    0 1px 2px color-mix(in srgb, var(--ui-black) 18%, transparent);
-}
-
 body.skin--orbit .caf-student-head {
   padding: var(--space-3);
-  border: 1px solid var(--orbit-metal-border, var(--ui-box-border));
-  border-radius: var(--orbit-radius-card, 8px);
-  background-color: var(--orbit-metal-mid, var(--ui-page-alt));
-  background-image: linear-gradient(
-    180deg,
-    var(--orbit-metal-top, var(--ui-box)) 0%,
-    var(--orbit-metal-mid, var(--ui-page-alt)) 52%,
-    var(--orbit-metal-bottom, var(--ui-page-alt)) 100%
-  );
-  box-shadow: inset 0 1px 0 var(--orbit-metal-sheen, transparent);
-}
-
-body.skin--orbit .caf-note-strip {
-  border: 1px solid var(--orbit-card-border, var(--ui-line));
-  border-radius: var(--orbit-radius-control, 5px);
-  box-shadow: inset 0 1px 0 var(--orbit-metal-sheen, transparent);
-}
-
-body.skin--orbit .caf-lunch-choice span {
-  border-color: var(--orbit-metal-border, var(--ui-control-border));
-  border-radius: var(--orbit-radius-control, 5px);
-  background-image: linear-gradient(
-    180deg,
-    var(--orbit-btn-sheen-top, transparent) 0%,
-    transparent 55%,
-    var(--orbit-btn-sheen-bottom, transparent) 100%
-  );
-  box-shadow: inset 0 1px 0 var(--orbit-metal-sheen, transparent);
-}
-
-body.skin--orbit .caf-lunch-choice input:not(:disabled):not(:checked) + span:hover {
-  background-color: var(--accent-surface);
-  border-color: var(--accent);
-}
-
-body.skin--orbit .caf-lunch-choice input:checked + span {
-  background-image: linear-gradient(
-    180deg,
-    color-mix(in srgb, var(--ui-on-color) 18%, transparent) 0%,
-    transparent 55%,
-    color-mix(in srgb, var(--ui-black) 16%, transparent) 100%
-  );
-  box-shadow:
-    inset 0 1px 0 color-mix(in srgb, var(--ui-on-color) 32%, transparent),
-    0 1px 2px color-mix(in srgb, var(--ui-black) 18%, transparent);
-}
-
-body.skin--orbit .caf-lunch-choice input:disabled + span {
-  background-image: none;
-  box-shadow: none;
-}
-
-body.skin--orbit .caf-deposit-item {
-  margin-bottom: var(--space-2);
-  padding: 0;
-  border: 1px solid var(--orbit-card-border, var(--ui-line));
-  border-radius: var(--orbit-radius-card, 8px);
-  background-color: var(--ui-box);
-  overflow: hidden;
-  box-shadow: var(--orbit-card-shadow, 0 1px 3px color-mix(in srgb, var(--ui-black) 8%, transparent));
-}
-
-body.skin--orbit .caf-deposit-item summary {
-  padding: 8px var(--space-3);
-  background-color: var(--orbit-metal-mid, var(--ui-page-alt));
-  background-image: linear-gradient(
-    180deg,
-    var(--orbit-metal-top, var(--ui-box)) 0%,
-    var(--orbit-metal-mid, var(--ui-page-alt)) 52%,
-    var(--orbit-metal-bottom, var(--ui-page-alt)) 100%
-  );
-  box-shadow: inset 0 1px 0 var(--orbit-metal-sheen, transparent);
-}
-
-body.skin--orbit .caf-deposit-item[open] summary {
-  border-bottom: 1px solid var(--orbit-metal-border, var(--ui-line));
-}
-
-body.skin--orbit .caf-deposit-item > :not(summary) {
-  padding: var(--space-3);
-}
-
-body.skin--orbit .caf-claim-preview {
   border: 1px solid var(--orbit-card-border, var(--ui-box-border));
-  border-radius: var(--orbit-radius-card, 8px);
-  overflow: hidden;
-  box-shadow: var(--orbit-card-shadow, 0 1px 3px color-mix(in srgb, var(--ui-black) 8%, transparent));
+  background: var(--orbit-card-head-bg, var(--ui-page-alt));
 }
 
 body.skin--orbit .caf-claim-preview__head {
   margin: calc(var(--space-4) * -1) calc(var(--space-4) * -1) var(--space-3);
   padding: var(--space-3) var(--space-4);
-  border-bottom: 1px solid var(--orbit-metal-border, var(--ui-box-border));
-  border-radius: calc(var(--orbit-radius-card, 8px) - 1px) calc(var(--orbit-radius-card, 8px) - 1px) 0 0;
-  background-color: var(--orbit-metal-mid, var(--ui-page-alt));
-  background-image: linear-gradient(
-    180deg,
-    var(--orbit-metal-top, var(--ui-box)) 0%,
-    var(--orbit-metal-mid, var(--ui-page-alt)) 52%,
-    var(--orbit-metal-bottom, var(--ui-page-alt)) 100%
-  );
-  box-shadow: inset 0 1px 0 var(--orbit-metal-sheen, transparent);
-}
-
-body.skin--orbit .caf-checkout-summary {
-  border: 1px solid var(--orbit-card-border, var(--ui-line));
-  border-radius: var(--orbit-radius-card, 8px);
-  box-shadow:
-    inset 0 1px 0 var(--orbit-metal-sheen, transparent),
-    var(--orbit-card-shadow, 0 1px 3px color-mix(in srgb, var(--ui-black) 8%, transparent));
-}
-
-body.skin--orbit.a11y-contrast .caf-banner,
-body.skin--orbit.a11y-contrast .caf-page .b3c-filter,
-body.skin--orbit.a11y-contrast .caf-subnav,
-body.skin--orbit.a11y-contrast .caf-touch-btn,
-body.skin--orbit.a11y-contrast .caf-keypad .app-button,
-body.skin--orbit.a11y-contrast .caf-tray-actions .app-button,
-body.skin--orbit.a11y-contrast .caf-item-btn,
-body.skin--orbit.a11y-contrast .caf-allergen-tag,
-body.skin--orbit.a11y-contrast .caf-roster-tile,
-body.skin--orbit.a11y-contrast .caf-monogram,
-body.skin--orbit.a11y-contrast .caf-student-head,
-body.skin--orbit.a11y-contrast .caf-note-strip,
-body.skin--orbit.a11y-contrast .caf-lunch-choice span,
-body.skin--orbit.a11y-contrast .caf-deposit-item,
-body.skin--orbit.a11y-contrast .caf-deposit-item summary,
-body.skin--orbit.a11y-contrast .caf-claim-preview,
-body.skin--orbit.a11y-contrast .caf-claim-preview__head,
-body.skin--orbit.a11y-contrast .caf-checkout-summary {
-  background-image: none;
-  box-shadow: none;
-}
-
-body.skin--orbit.a11y-contrast .caf-page .b3c-table-wide thead th {
-  background-color: var(--a11y-contrast-bg);
-  background-image: none;
-  box-shadow: none;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  body.skin--orbit .caf-item-btn,
-  body.skin--orbit .caf-roster-tile {
-    transition: none;
-  }
-}
-
-body.skin--orbit.a11y-reduced-motion .caf-item-btn,
-body.skin--orbit.a11y-reduced-motion .caf-roster-tile {
-  transition: none;
+  border-bottom: 1px solid var(--orbit-card-border, var(--ui-box-border));
+  background: var(--orbit-card-head-bg, var(--ui-page-alt));
 }
 
 @media print {
-  body.skin--orbit .caf-banner,
-  body.skin--orbit .caf-page .b3c-filter,
-  body.skin--orbit .caf-subnav,
-  body.skin--orbit .caf-page .b3c-table-wide thead th,
-  body.skin--orbit .caf-touch-btn,
-  body.skin--orbit .caf-keypad .app-button,
-  body.skin--orbit .caf-tray-actions .app-button,
-  body.skin--orbit .caf-item-btn,
-  body.skin--orbit .caf-allergen-tag,
-  body.skin--orbit .caf-roster-tile,
-  body.skin--orbit .caf-monogram,
-  body.skin--orbit .caf-student-head,
-  body.skin--orbit .caf-note-strip,
-  body.skin--orbit .caf-lunch-choice span,
-  body.skin--orbit .caf-deposit-item,
-  body.skin--orbit .caf-deposit-item summary,
-  body.skin--orbit .caf-claim-preview,
-  body.skin--orbit .caf-claim-preview__head,
-  body.skin--orbit .caf-checkout-summary {
-    background-image: none;
-    box-shadow: none;
-  }
-
   body.skin--orbit .caf-claim-preview__head {
     margin: 0 0 var(--space-3);
     padding: 0 0 var(--space-3);
-    border-radius: 0;
     background-color: transparent;
   }
 }

@@ -51,9 +51,8 @@
             canViewStability = canViewStability
         )
     `,
+    extraCss = "/css/students.css,/css/sped.css",
     main = @`
-        <link rel="stylesheet" href="/css/students.css">
-        <link rel="stylesheet" href="/css/sped.css">
         <div class="tier-page">
             @if (notice != null && !notice.isBlank())
                 <p class="sx-notice" role="status">${notice}</p>

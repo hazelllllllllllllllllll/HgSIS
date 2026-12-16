@@ -1,6 +1,6 @@
 /* School Health & Clinic: flat l24-ui on calm grey canvas (--ui-page-alt), crisp white .b3c-box panels,
    full-color flat .b3c-figures KPI tiles and banners. Zero side strips, zero rounded corners, zero shadows,
-   zero inline styles. Teal (#007278) is reserved strictly for Tier-3 encrypted nurse clinical notes. */
+   zero inline styles. Teal (var(--ui-teal)) is reserved strictly for Tier-3 encrypted nurse clinical notes. */
 
 .hlth-page {
   display: flex;
@@ -46,7 +46,7 @@
 .hlth-banner--ok     { background: var(--ui-green); }
 .hlth-banner--warn   { background: var(--ui-deep-orange); }
 .hlth-banner--danger { background: var(--ui-red); }
-.hlth-banner--teal   { background: #007278; color: #ffffff; } /* Tier-3 encrypted nurse notes ONLY */
+.hlth-banner--teal   { background: var(--ui-teal); color: var(--ui-on-color); } /* Tier-3 encrypted nurse notes ONLY */
 .hlth-banner--spaced { margin-bottom: var(--space-3); }
 .hlth-banner__title {
   margin: 0;
@@ -412,113 +412,27 @@
 }
 
 /* =================================================================================================================
-   Administrative Suite (orbit) polish for School Health & Clinic.
-   Scoped strictly to body.skin--orbit so Hydrogen Classic stays unchanged.
+   Administrative Suite (orbit) alignment for School Health & Clinic.
    ================================================================================================================= */
-
-/* Preserve all semantic banner & life-safety alert fills; layer subtle sheen only. */
-body.skin--orbit .hlth-banner,
-body.skin--orbit .hlth-alert-tile {
-  border-radius: var(--orbit-radius-card, 8px);
-  background-image: linear-gradient(
-    180deg,
-    color-mix(in srgb, var(--ui-on-color) 14%, transparent) 0%,
-    transparent 52%,
-    color-mix(in srgb, var(--ui-black) 14%, transparent) 100%
-  );
-  box-shadow:
-    inset 0 1px 0 color-mix(in srgb, var(--ui-on-color) 28%, transparent),
-    var(--orbit-card-shadow, none);
-}
-
-body.skin--orbit .hlth-alert-tile__tag {
-  padding: 2px 10px;
-  border-radius: var(--orbit-radius-pill, 999px);
-  background: color-mix(in srgb, var(--ui-black) 16%, transparent);
-}
-
-body.skin--orbit .hlth-page > .b3c-filter {
-  border: 1px solid var(--orbit-metal-border, var(--ui-box-border));
-  border-radius: var(--orbit-radius-card, 8px);
-  background-color: var(--orbit-metal-mid, var(--ui-page-alt));
-  background-image: linear-gradient(
-    180deg,
-    var(--orbit-metal-top, var(--ui-box)) 0%,
-    var(--orbit-metal-mid, var(--ui-page-alt)) 52%,
-    var(--orbit-metal-bottom, var(--ui-page-alt)) 100%
-  );
-  box-shadow:
-    inset 0 1px 0 var(--orbit-metal-sheen, transparent),
-    var(--orbit-card-shadow, none);
-}
-
-body.skin--orbit .hlth-disclosure__panel {
-  margin-top: var(--space-2);
-  padding: var(--space-3);
-  border: 1px solid var(--orbit-card-border, var(--ui-line));
-  border-radius: var(--orbit-radius-card, 8px);
-  background: color-mix(in srgb, var(--ui-page-alt) 55%, var(--ui-box));
-}
-
-body.skin--orbit .hlth-row-disclosure__form {
-  border: 1px solid var(--orbit-card-border, var(--ui-box-border));
-  border-radius: var(--orbit-radius-card, 8px);
-  box-shadow: var(--orbit-card-shadow, none);
-}
 
 body.skin--orbit .hlth-card-list {
   padding: var(--space-3);
   gap: var(--space-3);
 }
 
-body.skin--orbit .hlth-card,
-body.skin--orbit .hlth-card:first-child {
-  border: 1px solid var(--orbit-card-border, var(--ui-box-border));
-  border-radius: var(--orbit-radius-card, 8px);
-  box-shadow: var(--orbit-card-shadow, none);
-  overflow: hidden;
-}
-
 body.skin--orbit .hlth-card__head {
   margin: calc(-1 * var(--space-3)) -18px 0;
   padding: 10px 18px;
-  border-bottom: 1px solid var(--orbit-metal-border, var(--ui-line));
-  background-color: var(--orbit-metal-mid, var(--ui-page-alt));
-  background-image: linear-gradient(
-    180deg,
-    var(--orbit-metal-top, var(--ui-box)) 0%,
-    var(--orbit-metal-mid, var(--ui-page-alt)) 52%,
-    var(--orbit-metal-bottom, var(--ui-page-alt)) 100%
-  );
-  box-shadow: inset 0 1px 0 var(--orbit-metal-sheen, transparent);
-}
-
-body.skin--orbit .hlth-note-card {
-  border: 1px solid var(--orbit-card-border, var(--ui-box-border));
-  border-radius: var(--orbit-radius-card, 8px);
-  box-shadow: var(--orbit-card-shadow, none);
-  overflow: hidden;
+  border-bottom: 1px solid var(--orbit-card-border, var(--ui-line));
+  background: var(--orbit-card-head-bg, var(--ui-page-alt));
 }
 
 body.skin--orbit .hlth-note-card__head {
   margin: calc(-1 * var(--space-3)) calc(-1 * var(--space-3)) var(--space-2);
   padding: var(--space-2) var(--space-3);
-  border-bottom: 1px solid var(--orbit-metal-border, var(--ui-line));
-  background-color: var(--orbit-metal-mid, var(--ui-page-alt));
-  background-image: linear-gradient(
-    180deg,
-    var(--orbit-metal-top, var(--ui-box)) 0%,
-    var(--orbit-metal-mid, var(--ui-page-alt)) 52%,
-    var(--orbit-metal-bottom, var(--ui-page-alt)) 100%
-  );
-  box-shadow: inset 0 1px 0 var(--orbit-metal-sheen, transparent);
-}
-
-body.skin--orbit .hlth-flat-list {
-  border: 1px solid var(--orbit-card-border, var(--ui-line));
-  border-radius: var(--orbit-radius-control, 5px);
-  background: var(--ui-box);
-  overflow: hidden;
+  border-bottom: 1px solid var(--orbit-card-border, var(--ui-line));
+  border-inline-start: 4px solid var(--ui-teal);
+  background: var(--orbit-card-head-bg, var(--ui-page-alt));
 }
 
 body.skin--orbit .hlth-flat-list > li {
@@ -526,61 +440,5 @@ body.skin--orbit .hlth-flat-list > li {
 }
 
 body.skin--orbit .hlth-flat-list > li:nth-child(even) {
-  background: color-mix(in srgb, var(--ui-page-alt) 45%, var(--ui-box));
-}
-
-body.skin--orbit .hlth-page .b3c-box:not(.b3c-box--flush) > .b3c-box__scroll {
-  border: 1px solid var(--orbit-card-border, var(--ui-line));
-  border-radius: var(--orbit-radius-control, 5px);
-}
-
-body.skin--orbit .hlth-page .b3c-table-wide thead th {
-  background-color: var(--orbit-metal-mid, var(--ui-page-alt));
-  background-image: linear-gradient(
-    180deg,
-    var(--orbit-metal-top, var(--ui-box)) 0%,
-    var(--orbit-metal-mid, var(--ui-page-alt)) 52%,
-    var(--orbit-metal-bottom, var(--ui-page-alt)) 100%
-  );
-  box-shadow: inset 0 1px 0 var(--orbit-metal-sheen, transparent);
-}
-
-/* High-contrast & print resets for Orbit Health surfaces */
-body.skin--orbit.a11y-contrast :is(
-  .hlth-banner,
-  .hlth-alert-tile,
-  .hlth-page > .b3c-filter,
-  .hlth-disclosure__panel,
-  .hlth-row-disclosure__form,
-  .hlth-card,
-  .hlth-card__head,
-  .hlth-note-card,
-  .hlth-note-card__head
-) {
-  background-image: none;
-  box-shadow: none;
-}
-
-body.skin--orbit.a11y-contrast .hlth-page .b3c-table-wide thead th {
-  background-color: var(--a11y-contrast-bg);
-  background-image: none;
-  box-shadow: none;
-}
-
-@media print {
-  body.skin--orbit :is(
-    .hlth-banner,
-    .hlth-alert-tile,
-    .hlth-page > .b3c-filter,
-    .hlth-disclosure__panel,
-    .hlth-row-disclosure__form,
-    .hlth-card,
-    .hlth-card__head,
-    .hlth-note-card,
-    .hlth-note-card__head,
-    .hlth-page .b3c-table-wide thead th
-  ) {
-    background-image: none;
-    box-shadow: none;
-  }
+  background: var(--orbit-zebra-bg, var(--ui-page-alt));
 }

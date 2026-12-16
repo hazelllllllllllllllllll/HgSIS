@@ -1,4 +1,9 @@
+@import java.time.ZoneId
+@import java.time.format.DateTimeFormatter
+@import java.util.Locale
+@import java.util.Map
 @import org.hydrogen.domain.transportation.DailyDismissalModels.PortalDismissalView
+@import org.hydrogen.domain.transportation.TransportationModels.RidershipScanRecord
 @import org.hydrogen.web.portals.PortalChromeModel
 @param String districtName
 @param boolean privacyBlurred
@@ -7,6 +12,9 @@
 @param String notice = null
 @param String error = null
 @param PortalChromeModel portalChrome = null
+@param Map<Long, RidershipScanRecord> latestScans = Map.of()
+!{DateTimeFormatter scanTimeFmt = DateTimeFormatter.ofPattern("h:mm a", Locale.US).withZone(ZoneId.of("America/Detroit"));
+  RidershipScanRecord latestScan = latestScans != null ? latestScans.get(view.studentId()) : null;}
 @template.layout.portal_shell(
     pageTitle = "Family Portal · Daily dismissal",
     districtName = districtName,
@@ -88,6 +96,14 @@
                         <span class="b3c-chip b3c-chip--ok" data-pii-blur>Approved · Bus pass ${view.todayPlan().busPassCode()}</span>
                     @elseif (view.todayPlan().changedToday())
                         <span class="b3c-chip b3c-chip--ok">Approved change active</span>
+                    @endif
+                    @if (latestScan != null)
+                        !{String ptScanEv = latestScan.eventType() != null ? latestScan.eventType().trim().toLowerCase(Locale.ROOT) : "";
+                          boolean ptScanExited = "exit".equals(ptScanEv) || "exited".equals(ptScanEv) || "off".equals(ptScanEv) || "dropoff".equals(ptScanEv) || "alight".equals(ptScanEv);
+                          String ptScanAction = ptScanExited ? "Exited" : "Boarded";
+                          String ptScanBus = latestScan.busNumber() != null && !latestScan.busNumber().isBlank() ? "Bus #" + latestScan.busNumber() : (latestScan.routeCode() != null && !latestScan.routeCode().isBlank() ? "Route " + latestScan.routeCode() : "Bus");
+                          String ptScanTime = latestScan.scannedAt() != null ? scanTimeFmt.format(latestScan.scannedAt()) : null;}
+                        <span class="b3c-chip ${ptScanExited ? "b3c-chip--info" : "b3c-chip--ok"}" data-pii-blur="true">@template.layout.icon(name = "qr_code_scanner")${ptScanAction} ${ptScanBus}@if (ptScanTime != null) · <span class="b3c-num">${ptScanTime}</span>@endif</span>
                     @endif
                 </p>
 

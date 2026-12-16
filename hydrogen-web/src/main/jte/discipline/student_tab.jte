@@ -13,6 +13,7 @@
     privacyBlurred = privacyBlurred,
     currentPath = currentPath,
     activeModule = "Students",
+    extraCss = "/css/students.css,/css/discipline.css",
     stepper = @`<a class="b3c-step" href="/students/${student.id()}/record">‹ Student Record</a>`,
     recordHeader = @`
         @template.layout.student_header(
@@ -35,8 +36,6 @@
     `,
     pivots = @`@template.layout.student_pivots(studentId = student.id(), current = "discipline")`,
     main = @`
-        <link rel="stylesheet" href="/css/students.css">
-        <link rel="stylesheet" href="/css/discipline.css">
         <div class="disc-page">
             @if (summary.ideaMdrThresholdReached())
                 <div class="disc-alert" role="alert">
@@ -81,13 +80,14 @@
             <section class="b3c-box b3c-box--flush" aria-labelledby="stu-disc-title">
                 <div class="b3c-box__head">
                     <h2 class="b3c-box__title" id="stu-disc-title">Discipline history</h2>
-                    <span class="b3c-box__meta b3c-num">${summary.incidents().size()} incident(s)</span>
+                    <span class="b3c-box__meta b3c-num">${summary.incidents().size()} ${summary.incidents().size() == 1 ? "incident" : "incidents"}</span>
                 </div>
                 @if (summary.incidents().isEmpty())
                     <p class="b3c-box__empty">No discipline incidents recorded for this student.</p>
                 @else
                     <div class="b3c-box__scroll" tabindex="0" role="region" aria-label="Student discipline history">
                         <table class="b3c-table-wide">
+                            <caption class="b3c-sr-only">Student discipline history</caption>
                             <thead>
                                 <tr>
                                     <th scope="col">Incident</th>

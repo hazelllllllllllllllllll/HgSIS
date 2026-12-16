@@ -78,161 +78,27 @@
     .disc-inline-form { display: flex; width: 100%; }
 }
 
-/* ---- Administrative Suite (orbit) module polish ------------------------------------------------------------ */
+/* ---- Administrative Suite (orbit) module alignment --------------------------------------------------------- */
 
-/* Semantic KPI tiles and chips: rounded corners + subtle sheen (preserves semantic fills). */
-body.skin--orbit .b3c-figures > .disc-fig--ok,
-body.skin--orbit .b3c-figures > .disc-fig--warn,
-body.skin--orbit .b3c-figures > .disc-fig--danger {
-    border-radius: var(--orbit-radius-card, 8px);
-    background-image: linear-gradient(
-        180deg,
-        color-mix(in srgb, var(--ui-on-color) 14%, transparent) 0%,
-        transparent 52%,
-        color-mix(in srgb, var(--ui-black) 14%, transparent) 100%
-    );
-    box-shadow:
-        inset 0 1px 0 color-mix(in srgb, var(--ui-on-color) 28%, transparent),
-        var(--orbit-card-shadow, none);
-}
-
-body.skin--orbit .disc-page .b3c-figures .b3c-chip {
-    border-radius: var(--orbit-radius-pill, 999px);
-    background: color-mix(in srgb, var(--ui-on-color) 14%, transparent);
-}
-
-body.skin--orbit .disc-page .b3c-chip {
-    border-radius: var(--orbit-radius-pill, 999px);
-}
-
-/* Brushed metallic status filter toolbar. */
 body.skin--orbit .disc-filters {
-    border: 1px solid var(--orbit-metal-border, var(--ui-box-border));
-    border-radius: var(--orbit-radius-card, 8px);
-    background-color: var(--orbit-metal-mid, var(--ui-page-alt));
-    background-image: linear-gradient(
-        180deg,
-        var(--orbit-metal-top, var(--ui-box)) 0%,
-        var(--orbit-metal-mid, var(--ui-page-alt)) 52%,
-        var(--orbit-metal-bottom, var(--ui-page-alt)) 100%
-    );
-    box-shadow:
-        inset 0 1px 0 var(--orbit-metal-sheen, transparent),
-        var(--orbit-card-shadow, none);
-}
-
-body.skin--orbit .disc-filters .app-button {
-    border-radius: var(--orbit-radius-control, 5px);
-}
-
-/* IDEA/MDR danger and warning alert cards (preserves full semantic background fills). */
-body.skin--orbit .disc-alert {
-    border-radius: var(--orbit-radius-card, 8px);
-    background-image: linear-gradient(
-        180deg,
-        color-mix(in srgb, var(--ui-on-color) 16%, transparent) 0%,
-        transparent 55%,
-        color-mix(in srgb, var(--ui-black) 14%, transparent) 100%
-    );
-    box-shadow:
-        inset 0 1px 0 color-mix(in srgb, var(--ui-on-color) 26%, transparent),
-        var(--orbit-card-shadow, none);
-}
-
-/* Incident metadata strip and narrative summary box. */
-body.skin--orbit .disc-meta {
-    margin: 0 0 var(--space-3);
-    padding: 8px 12px;
-    border: 1px solid var(--orbit-card-border, var(--ui-line));
-    border-radius: var(--orbit-radius-control, 5px);
-    background: var(--ui-page-alt);
-}
-
-body.skin--orbit .disc-summary-text {
-    padding: 10px 12px;
-    border: 1px solid var(--ui-line);
-    border-radius: var(--orbit-radius-control, 5px);
+    border: 1px solid var(--orbit-card-border, var(--ui-box-border));
+    border-inline-start: 4px solid var(--ui-blue-grey);
     background: var(--ui-box);
-}
-
-/* Form controls, inline status/notification controls, and PA 394 checkboxes. */
-body.skin--orbit .disc-form-grid input:not([type="checkbox"]):not([type="radio"]),
-body.skin--orbit .disc-form-grid select,
-body.skin--orbit .disc-form-grid textarea,
-body.skin--orbit .disc-inline-form input:not([type="checkbox"]):not([type="radio"]),
-body.skin--orbit .disc-inline-form select {
-    border: 1px solid var(--ui-control-border);
-    border-radius: var(--orbit-radius-control, 5px);
-    background: var(--ui-box);
-    color: var(--ui-strong);
-    font-family: inherit;
-    font-size: var(--type-body);
-    box-shadow: inset 0 1px 2px color-mix(in srgb, var(--ui-black) 6%, transparent);
 }
 
 body.skin--orbit .disc-inline-form select,
 body.skin--orbit .disc-inline-form input:not([type="checkbox"]):not([type="radio"]) {
     min-height: var(--control-height);
     padding: 0 var(--space-2);
-}
-
-body.skin--orbit .disc-inline-form select:hover,
-body.skin--orbit .disc-inline-form input:hover {
-    border-color: var(--accent-light);
-}
-
-body.skin--orbit .disc-inline-form select:focus-visible,
-body.skin--orbit .disc-inline-form input:focus-visible {
-    border-color: var(--field-focus);
-    outline: 2px solid var(--field-focus);
-    outline-offset: -1px;
-}
-
-body.skin--orbit .disc-checks label {
-    padding: 4px 10px;
-    border: 1px solid var(--orbit-card-border, var(--ui-line));
-    border-radius: var(--orbit-radius-control, 5px);
-    background: var(--ui-page-alt);
-    cursor: pointer;
-}
-
-body.skin--orbit .disc-checks label:hover {
-    background: var(--accent-surface);
-}
-
-/* IDEA 10-day cumulative removal pill meter (preserves accent, warn, and alert fills). */
-body.skin--orbit .disc-meter {
-    height: 12px;
-    border: 1px solid var(--orbit-metal-border, var(--ui-line));
-    border-radius: var(--orbit-radius-pill, 999px);
-    overflow: hidden;
-    box-shadow: inset 0 1px 2px color-mix(in srgb, var(--ui-black) 14%, transparent);
-}
-
-body.skin--orbit .disc-meter::-webkit-progress-bar {
-    border-radius: var(--orbit-radius-pill, 999px);
-    background: var(--ui-page-alt);
-}
-
-body.skin--orbit .disc-meter::-webkit-progress-value {
-    border-radius: var(--orbit-radius-pill, 999px);
-    background-image: linear-gradient(
-        180deg,
-        color-mix(in srgb, var(--ui-on-color) 24%, transparent) 0%,
-        transparent 55%,
-        color-mix(in srgb, var(--ui-black) 14%, transparent) 100%
-    );
+    border: 1px solid var(--ui-control-border);
+    background: var(--ui-box);
+    color: var(--ui-strong);
+    font-family: inherit;
+    font-size: var(--type-body);
 }
 
 body.skin--orbit .disc-meter::-moz-progress-bar {
-    border-radius: var(--orbit-radius-pill, 999px);
     background-color: var(--accent);
-    background-image: linear-gradient(
-        180deg,
-        color-mix(in srgb, var(--ui-on-color) 24%, transparent) 0%,
-        transparent 55%,
-        color-mix(in srgb, var(--ui-black) 14%, transparent) 100%
-    );
 }
 
 body.skin--orbit .disc-meter--warn::-moz-progress-bar {
@@ -241,74 +107,4 @@ body.skin--orbit .disc-meter--warn::-moz-progress-bar {
 
 body.skin--orbit .disc-meter--alert::-moz-progress-bar {
     background-color: var(--ui-red);
-}
-
-/* Brushed metallic sticky table headers & dark-mode-safe row hover. */
-body.skin--orbit .disc-page .b3c-table-wide thead th {
-    position: sticky;
-    top: 0;
-    border-bottom: 1px solid var(--orbit-metal-border, var(--ui-box-border));
-    background-color: var(--orbit-metal-mid, var(--ui-page-alt));
-    background-image: linear-gradient(
-        180deg,
-        var(--orbit-metal-top, var(--ui-box)) 0%,
-        var(--orbit-metal-mid, var(--ui-page-alt)) 52%,
-        var(--orbit-metal-bottom, var(--ui-page-alt)) 100%
-    );
-    box-shadow: inset 0 1px 0 var(--orbit-metal-sheen, transparent);
-}
-
-body.skin--orbit .disc-page .b3c-table-wide tbody tr:hover,
-body.skin--orbit .disc-page .b3c-table-wide tbody tr:hover > * {
-    background: var(--accent-surface);
-}
-
-/* High-contrast & print resets for orbit discipline rules. */
-body.skin--orbit.a11y-contrast .b3c-figures > .disc-fig--ok,
-body.skin--orbit.a11y-contrast .b3c-figures > .disc-fig--warn,
-body.skin--orbit.a11y-contrast .b3c-figures > .disc-fig--danger,
-body.skin--orbit.a11y-contrast .disc-filters,
-body.skin--orbit.a11y-contrast .disc-alert,
-body.skin--orbit.a11y-contrast .disc-meter,
-body.skin--orbit.a11y-contrast .disc-form-grid input,
-body.skin--orbit.a11y-contrast .disc-form-grid select,
-body.skin--orbit.a11y-contrast .disc-form-grid textarea,
-body.skin--orbit.a11y-contrast .disc-inline-form input,
-body.skin--orbit.a11y-contrast .disc-inline-form select {
-    background-image: none;
-    box-shadow: none;
-}
-
-body.skin--orbit.a11y-contrast .disc-meter::-webkit-progress-value,
-body.skin--orbit.a11y-contrast .disc-meter::-moz-progress-bar {
-    background-image: none;
-}
-
-body.skin--orbit.a11y-contrast .disc-page .b3c-table-wide thead th {
-    background-color: var(--a11y-contrast-bg);
-    background-image: none;
-    box-shadow: none;
-}
-
-@media print {
-    body.skin--orbit .b3c-figures > .disc-fig--ok,
-    body.skin--orbit .b3c-figures > .disc-fig--warn,
-    body.skin--orbit .b3c-figures > .disc-fig--danger,
-    body.skin--orbit .disc-filters,
-    body.skin--orbit .disc-alert,
-    body.skin--orbit .disc-meter,
-    body.skin--orbit .disc-page .b3c-table-wide thead th,
-    body.skin--orbit .disc-form-grid input,
-    body.skin--orbit .disc-form-grid select,
-    body.skin--orbit .disc-form-grid textarea,
-    body.skin--orbit .disc-inline-form input,
-    body.skin--orbit .disc-inline-form select {
-        background-image: none;
-        box-shadow: none;
-    }
-
-    body.skin--orbit .disc-meter::-webkit-progress-value,
-    body.skin--orbit .disc-meter::-moz-progress-bar {
-        background-image: none;
-    }
 }

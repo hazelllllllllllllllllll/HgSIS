@@ -29,20 +29,19 @@
     `,
     pivots = @`
         @if (canTransportDesk)
-            @template.layout.pivot(label = "routes", href = "/transportation?tab=routes")
-            @template.layout.pivot(label = "changes", href = "/transportation?tab=changes")
+            @template.layout.pivot(label = "Routes", href = "/transportation?tab=routes&schoolId=" + form.schoolId())
+            @template.layout.pivot(label = "Changes", href = "/transportation?tab=changes&schoolId=" + form.schoolId())
         @endif
         @if (canSync)
-            @template.layout.pivot(label = "sync", href = "/transportation?tab=sync")
+            @template.layout.pivot(label = "Sync", href = "/transportation?tab=sync&schoolId=" + form.schoolId())
         @endif
         @if (canCompliance)
-            @template.layout.pivot(label = "compliance", href = "/transportation?tab=compliance")
+            @template.layout.pivot(label = "Compliance", href = "/transportation?tab=compliance&schoolId=" + form.schoolId())
         @endif
-        @template.layout.pivot(label = "dismissal", href = "/dismissal?schoolId=" + form.schoolId(), current = true)
+        @template.layout.pivot(label = "Dismissal", href = "/dismissal?schoolId=" + form.schoolId(), current = true)
     `,
+    extraCss = "/css/students.css,/css/transportation.css",
     main = @`
-        <link rel="stylesheet" href="/css/students.css">
-        <link rel="stylesheet" href="/css/transportation.css">
         <div class="trn-page trn-touch">
             @if (issuedPassCode != null && !issuedPassCode.isBlank())
                 <div class="trn-banner trn-banner--ok" role="status">
@@ -85,12 +84,12 @@
                         <input type="hidden" name="schoolId" value="${form.schoolId()}">
                         <input type="hidden" name="exceptionDate" value="${form.dismissalDate().toString()}">
 
-                        <div class="app-field">
+                        <div class="app-field" data-student-picker data-picker-placeholder="Search by student name or Local ID">
                             <label class="app-field__label" for="ovr-student">Student</label>
                             <select class="app-field__select" id="ovr-student" name="studentId" required data-pii-blur="true">
                                 <option value="">Choose a student</option>
                                 @for (var st : form.students())
-                                    <option value="${st.studentId()}">${st.displayName()} (${st.sisId()}) · Gr ${st.gradeLevel() != null ? st.gradeLevel() : "—"}</option>
+                                    <option value="${st.studentId()}">${st.displayName()} · ${st.sisId()} · Gr ${st.gradeLevel() != null ? st.gradeLevel() : "—"}</option>
                                 @endfor
                             </select>
                         </div>
@@ -147,6 +146,7 @@
                 @endif
             </section>
         </div>
+        <script src="/js/student_picker.js" defer nonce="${org.hydrogen.web.security.TemplateSecurity.cspNonce()}"></script>
         <script src="/js/dismissal_board.js" defer nonce="${org.hydrogen.web.security.TemplateSecurity.cspNonce()}"></script>
     `
 )

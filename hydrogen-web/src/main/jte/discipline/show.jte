@@ -22,9 +22,8 @@
     activeModule = "Discipline",
     heading = "Incident " + inc.incidentNumber(),
     stepper = @`<a class="b3c-step" href="/discipline">‹ Discipline Console</a>`,
+    extraCss = "/css/students.css,/css/discipline.css",
     main = @`
-        <link rel="stylesheet" href="/css/students.css">
-        <link rel="stylesheet" href="/css/discipline.css">
         <div class="disc-page">
             @if (notice != null && !notice.isBlank())
                 <div class="sx-notice" role="status">${notice}</div>

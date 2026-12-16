@@ -26,9 +26,8 @@
         @endif
     `,
     stepper = @`<span class="b3c-list-meta">Michigan MSDS behavior &amp; IDEA 10-day removal tracking</span>`,
+    extraCss = "/css/students.css,/css/discipline.css",
     main = @`
-        <link rel="stylesheet" href="/css/students.css">
-        <link rel="stylesheet" href="/css/discipline.css">
         <div class="disc-page">
             @if (notice != null && !notice.isBlank())
                 <div class="sx-notice" role="status">${notice}</div>

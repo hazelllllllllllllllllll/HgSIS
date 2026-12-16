@@ -70,6 +70,7 @@ class TransportationPhase1ServiceTest {
     private static long yearCurrent;
 
     private static long coordinator;
+    private static long liaison;
     private static long schoolAdmin;
     private static long registrar;
     private static long teacher;
@@ -114,6 +115,7 @@ class TransportationPhase1ServiceTest {
                 + "VALUES (N'2026-27', '2026-08-25', '2027-06-12', 1)", "school_years");
 
         coordinator = userWithRole("coord@trn.test", "transportation_coordinator", null);
+        liaison = userWithRole("liaison@trn.test", "student_stability_liaison", null);
         schoolAdmin = userWithRole("sadmin@trn.test", "school_admin", schoolA);
         registrar = userWithRole("reg@trn.test", "registrar", schoolA);
         teacher = userWithRole("teacher@trn.test", "teacher", schoolA);
@@ -126,10 +128,14 @@ class TransportationPhase1ServiceTest {
         studentNoIepSpec = studentAt(schoolA, yearCurrent, "T-1004", "9950100004", "Zoe", "Taylor", "K", LocalDate.of(2020, 8, 10));
         studentAdult = studentAt(schoolA, yearCurrent, "T-1005", "9950100005", "Alex", "Jordan", "12", LocalDate.of(2005, 1, 15));
 
-        // Seed residential household with Michigan address for Polyplot/Traversa export testing.
+        // Seed residential household with Michigan address on standard student for Polyplot/Traversa export testing.
         long hh = insert("INSERT INTO dbo.households (street_line_1, city, state_code, postal_code) "
                 + "VALUES (N'12345 North Telegraph Road Apt 2B', N'Dearborn', N'MI', N'48124')", "households");
-        jdbc.sql("INSERT INTO dbo.household_members (household_id, student_id) VALUES (?, ?)").params(hh, studentSplit).update();
+        jdbc.sql("INSERT INTO dbo.household_members (household_id, student_id) VALUES (?, ?)").params(hh, studentIepMissing).update();
+        // Raw shelter address on studentSplit (who holds an active confidential arrangement — must be suppressed in CSV!).
+        long hhShelter = insert("INSERT INTO dbo.households (street_line_1, city, state_code, postal_code) "
+                + "VALUES (N'777 Safe Haven Court', N'Dearborn', N'MI', N'48124')", "households");
+        jdbc.sql("INSERT INTO dbo.household_members (household_id, student_id) VALUES (?, ?)").params(hhShelter, studentSplit).update();
         // Formula-injection test address on studentLocked.
         long hh2 = insert("INSERT INTO dbo.households (street_line_1, city, state_code, postal_code) "
                 + "VALUES (N'=CMD|calc', N'Detroit', N'MI', N'48201')", "households");
@@ -266,7 +272,7 @@ class TransportationPhase1ServiceTest {
 
         // 4. Tier-3 McKinney-Vento encryption, SHA-256-only audit trigger, AAD tamper & AI firewall!
         String secretShelterNote = "Temporary shelter pickup at 777 Safe Haven Ct, Room 12 — call liaison.";
-        long confId = confidential.createArrangement(ds, "trn-a", coordinator,
+        long confId = confidential.createArrangement(ds, "trn-a", liaison,
                 new CreateConfidentialArrangementRequest(
                         studentSplit, "mckinney_vento", schoolA, "82010", "rideshare_cab",
                         new BigDecimal("420.00"), new BigDecimal("50.00"), eff, null, secretShelterNote));
@@ -284,7 +290,9 @@ class TransportationPhase1ServiceTest {
         assertThat(auditCols).contains("notes_ciphertext_sha256");
         assertThat(auditVals).allSatisfy(v -> assertThat(v).doesNotContain("Safe Haven").doesNotContain("shelter"));
 
-        // Non-confidential roles are denied Tier-3 decryption!
+        // Non-liaison roles (including transportation_coordinator!) are denied Tier-3 decryption!
+        assertThatThrownBy(() -> confidential.listDecryptedForStudent(ds, "trn-a", coordinator, studentSplit))
+                .isInstanceOf(SecurityException.class);
         assertThatThrownBy(() -> confidential.listDecryptedForStudent(ds, "trn-a", driver1, studentSplit))
                 .isInstanceOf(SecurityException.class);
         assertThatThrownBy(() -> confidential.listDecryptedForStudent(ds, "trn-a", schoolAdmin, studentSplit))
@@ -292,13 +300,13 @@ class TransportationPhase1ServiceTest {
         assertThatThrownBy(() -> confidential.listDecryptedForStudent(ds, "trn-a", registrar, studentSplit))
                 .isInstanceOf(SecurityException.class);
 
-        // Coordinator decrypts cleanly.
-        assertThat(confidential.listDecryptedForStudent(ds, "trn-a", coordinator, studentSplit))
+        // student_stability_liaison (reach = 'none') decrypts cleanly.
+        assertThat(confidential.listDecryptedForStudent(ds, "trn-a", liaison, studentSplit))
                 .anyMatch(a -> secretShelterNote.equals(a.notesPlaintext()));
 
         // Direct sis_query SELECT on base table fails with SQL Server permission denied.
         SisQueryRunner runner = new SisQueryRunner();
-        assertThatThrownBy(() -> runner.queryAsUser(tenant, coordinator,
+        assertThatThrownBy(() -> runner.queryAsUser(tenant, liaison,
                 "SELECT id FROM dbo.transport_confidential_arrangements", Duration.ofSeconds(5)))
                 .hasRootCauseInstanceOf(SQLException.class)
                 .hasMessageContaining("permission was denied");
@@ -310,17 +318,20 @@ class TransportationPhase1ServiceTest {
         assertThat(driver1ViewRows).isNotEmpty();
         assertThat(driver1ViewRows).allSatisfy(row -> assertThat(row.get("route_code")).isEqualTo("R-14"));
 
-        // restricted.transport_confidential_v: visible to coordinator, 0 rows to schoolAdmin/driver1, and 0 rows under sis_ai_mode=1!
-        assertThat(runner.queryAsUser(tenant, coordinator,
+        // restricted.transport_confidential_v: visible to student_stability_liaison, 0 rows to coordinator/schoolAdmin/driver1, and 0 rows under sis_ai_mode=1!
+        assertThat(runner.queryAsUser(tenant, liaison,
                 "SELECT arrangement_id FROM restricted.transport_confidential_v", Duration.ofSeconds(5)).rows())
                 .hasSize(1);
+        assertThat(runner.queryAsUser(tenant, coordinator,
+                "SELECT arrangement_id FROM restricted.transport_confidential_v", Duration.ofSeconds(5)).rows())
+                .isEmpty();
         assertThat(runner.queryAsUser(tenant, schoolAdmin,
                 "SELECT arrangement_id FROM restricted.transport_confidential_v", Duration.ofSeconds(5)).rows())
                 .isEmpty();
         assertThat(runner.queryAsUser(tenant, driver1,
                 "SELECT arrangement_id FROM restricted.transport_confidential_v", Duration.ofSeconds(5)).rows())
                 .isEmpty();
-        assertThat(countRowsAsSisQuery(coordinator, true,
+        assertThat(countRowsAsSisQuery(liaison, true,
                 "SELECT COUNT(*) FROM restricted.transport_confidential_v")).isZero();
 
         // AAD tamper test: transplanting notes_ciphertext to another student throws EnvelopeCryptoException!
@@ -330,7 +341,7 @@ class TransportationPhase1ServiceTest {
                 + "FROM dbo.transport_confidential_arrangements WHERE id = " + confId,
                 "transport_confidential_arrangements");
         try {
-            assertThatThrownBy(() -> confidential.listDecryptedForStudent(ds, "trn-a", coordinator, studentLocked))
+            assertThatThrownBy(() -> confidential.listDecryptedForStudent(ds, "trn-a", liaison, studentLocked))
                     .isInstanceOf(EnvelopeCryptoException.class);
         } finally {
             jdbc.sql("DELETE FROM dbo.transport_confidential_arrangements WHERE id = ?").param(clonedConf).update();
@@ -339,7 +350,7 @@ class TransportationPhase1ServiceTest {
         // 5. Traversa & Polyplot CSV export + manual_lock import guard!
         VendorExportResult traversa = transport.exportVendorFeed(ds, coordinator, "traversa-v1", null);
         String traversaCsv = new String(traversa.content(), StandardCharsets.UTF_8);
-        assertThat(traversaCsv).contains("T-1001").contains("ALLERGY_EPIPEN").contains("ELIG_SPEC");
+        assertThat(traversaCsv).contains("T-1001").contains("ALLERGY_EPIPEN").doesNotContain("ELIG_SPEC");
         assertThat(traversaCsv).contains("'=CMD|CALC"); // CSV formula injection neutralized!
         assertThat(traversaCsv.toLowerCase())
                 .doesNotContain("mckinney")
@@ -350,7 +361,12 @@ class TransportationPhase1ServiceTest {
         VendorExportResult polyplot = transport.exportVendorFeed(ds, coordinator, "polyplot-wayne-v1", null);
         String polyplotCsv = new String(polyplot.content(), StandardCharsets.UTF_8);
         assertThat(polyplotCsv).contains(",12345,N TELEGRAPH RD,APT 2B,Dearborn,MI,48124,");
-        assertThat(polyplotCsv.toLowerCase()).doesNotContain("mckinney").doesNotContain("homeless").doesNotContain("foster");
+        assertThat(polyplotCsv).doesNotContain("ELIG_SPEC");
+        assertThat(polyplotCsv.toLowerCase())
+                .doesNotContain("mckinney")
+                .doesNotContain("homeless")
+                .doesNotContain("foster")
+                .doesNotContain("safe haven");
 
         // Import Traversa CSV attempting to overwrite studentLocked (manual_lock = 1) and add studentIepMissing.
         String importCsv = "StudentID,AMRoute,AMBus,AMStopCode,AMStopDesc,AMTime,DaysMask\r\n"
@@ -433,7 +449,7 @@ class TransportationPhase1ServiceTest {
             assertThat(access.deskAccessFor(ds, coordinator).moduleEnabled()).isFalse();
             assertThat(runner.queryAsUser(tenant, coordinator,
                     "SELECT route_id FROM reporting_transportation.routes_v", Duration.ofSeconds(5)).rows()).isEmpty();
-            assertThat(runner.queryAsUser(tenant, coordinator,
+            assertThat(runner.queryAsUser(tenant, liaison,
                     "SELECT arrangement_id FROM restricted.transport_confidential_v", Duration.ofSeconds(5)).rows()).isEmpty();
         } finally {
             jdbc.sql("UPDATE dbo.district_modules SET enabled = 1 WHERE module_key = N'transportation'").update();

@@ -439,6 +439,69 @@ class AuthAndSessionSecurityTest {
     }
 
     @Test
+    void privilegedEmailOtpForcesMfaEnrolmentUnlessDisabledByDistrictPolicy() throws Exception {
+        execute(DB_B, """
+                UPDATE dbo.district_oidc_configs SET enabled = 0;
+                INSERT INTO dbo.users (email, display_name) VALUES
+                    (N'liaison@b.test', N'Lin Liaison'),
+                    (N'nurse@b.test', N'Nora Nurse');
+                INSERT INTO dbo.user_role_assignments (user_id, role_id, school_id, active)
+                    SELECT u.id, r.id, NULL, 1
+                    FROM dbo.users u, dbo.roles r
+                    WHERE u.email = N'liaison@b.test' AND r.role_key = N'student_stability_liaison';
+                INSERT INTO dbo.user_role_assignments (user_id, role_id, school_id, active)
+                    SELECT u.id, r.id, 1, 1
+                    FROM dbo.users u, dbo.roles r
+                    WHERE u.email = N'nurse@b.test' AND r.role_key = N'school_nurse';
+                """);
+        try {
+            // 1. Default policy (require_mfa_for_privileged = 1): Email OTP MUST NOT complete 1FA sign-in;
+            //    it must redirect to /sign-in/verify-2fa in enrolment mode.
+            Browser liaison = new Browser("district-b.test", "198.51.100.77");
+            liaison.get("/sign-in");
+            assertThat(liaison.post("/sign-in/email", Map.of("email", "liaison@b.test")).statusCode()).isEqualTo(200);
+            String otp1 = MAIL.lastCodeFor("liaison@b.test");
+            assertThat(otp1).matches("\\d{6}");
+            HttpResponse<String> verified1 = liaison.post("/sign-in/email/verify",
+                    Map.of("email", "liaison@b.test", "code", otp1));
+            assertThat(verified1.statusCode()).isEqualTo(302);
+            assertThat(verified1.headers().firstValue("Location"))
+                    .hasValueSatisfying(l -> assertThat(l).endsWith("/sign-in/verify-2fa"));
+            assertThat(liaison.get("/students/1").statusCode())
+                    .as("privileged user cannot access app before completing MFA enrolment")
+                    .isEqualTo(302);
+
+            HttpResponse<String> enrolPage = liaison.get("/sign-in/verify-2fa");
+            assertThat(enrolPage.statusCode()).isEqualTo(200);
+            Matcher secretMatch = Pattern.compile("data-totp-secret=\"([A-Z2-7]+)\"").matcher(enrolPage.body());
+            assertThat(secretMatch.find()).as("MFA enrolment secret presented").isTrue();
+            byte[] secret = Base32.decode(secretMatch.group(1));
+            HttpResponse<String> enrolled = liaison.post("/sign-in/verify-2fa/enrol",
+                    Map.of("code", TotpCodes.at(secret, Instant.now())));
+            assertThat(enrolled.statusCode()).isEqualTo(200);
+            assertThat(liaison.get("/students/1").statusCode()).isEqualTo(200);
+
+            // 2. When explicitly disabled by district policy (require_mfa_for_privileged = 0), Email OTP completes.
+            execute(DB_B, "UPDATE dbo.district_passkey_policies SET require_mfa_for_privileged = 0 WHERE id = 1");
+            Browser nurse = new Browser("district-b.test", "198.51.100.78");
+            nurse.get("/sign-in");
+            assertThat(nurse.post("/sign-in/email", Map.of("email", "nurse@b.test")).statusCode()).isEqualTo(200);
+            String otp2 = MAIL.lastCodeFor("nurse@b.test");
+            HttpResponse<String> verified2 = nurse.post("/sign-in/email/verify",
+                    Map.of("email", "nurse@b.test", "code", otp2));
+            assertThat(verified2.statusCode()).isEqualTo(302);
+            assertThat(verified2.headers().firstValue("Location"))
+                    .hasValueSatisfying(l -> assertThat(l).endsWith("/"));
+            assertThat(nurse.get("/students/1").statusCode()).isEqualTo(200);
+        } finally {
+            execute(DB_B, """
+                    UPDATE dbo.district_passkey_policies SET require_mfa_for_privileged = 1 WHERE id = 1;
+                    UPDATE dbo.district_oidc_configs SET enabled = 1;
+                    """);
+        }
+    }
+
+    @Test
     void oidcPolicyRejectsFalseEmailVerifiedAndSingleFactorAmr() {
         var config = new org.hydrogen.domain.auth.DistrictOidcConfig(
                 1L, "entra", "Entra", "https://idp.test", "cid", null, List.of("openid", "email"), true, List.of("a.test"));

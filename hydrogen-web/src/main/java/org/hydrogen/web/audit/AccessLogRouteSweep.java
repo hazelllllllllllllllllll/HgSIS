@@ -42,7 +42,25 @@ public final class AccessLogRouteSweep {
             "/fees",
             "/counseling",
             "/assets",
-            "/integrations");
+            "/integrations",
+            "/classes",
+            "/search",
+            "/state-reporting",
+            "/registrar",
+            "/academics",
+            "/assessments",
+            "/portal",
+            "/health",
+            "/discipline",
+            "/data",
+            "/ai",
+            "/reports",
+            "/outreach",
+            "/visitors",
+            "/pre-enrollment",
+            "/printing",
+            "/scheduling",
+            "/transcripts");
 
     private AccessLogRouteSweep() {}
 

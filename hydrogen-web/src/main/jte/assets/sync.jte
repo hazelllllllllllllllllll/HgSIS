@@ -39,8 +39,8 @@
     stepper = @`<span class="b3c-list-meta">Directory sync &amp; webhook audit · <b>${schoolName}</b></span>`,
     headerActions = @`<a class="app-button app-button--standard" href="/assets/sync/export.csv">@template.layout.icon(name = "download")Download GAM CSV</a>`,
     pivots = @`@template.assets.pivots(access = access, current = "sync")`,
+    extraCss = "/css/assets.css",
     main = @`
-        <link rel="stylesheet" href="/css/assets.css">
         <div class="ast-page">
             <nav class="ast-subnav" aria-label="MDM sync sections">
                 <a class="app-button ${"profiles".equals(tab) ? "app-button--main" : "app-button--standard"}"

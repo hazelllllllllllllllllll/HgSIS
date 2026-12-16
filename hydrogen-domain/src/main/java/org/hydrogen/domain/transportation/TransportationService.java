@@ -37,6 +37,8 @@ import org.hydrogen.domain.outreach.OutreachChannel;
 import org.hydrogen.domain.outreach.OutreachComplianceGuard;
 import org.hydrogen.domain.outreach.OutreachDestinationNormalizer;
 import org.hydrogen.domain.portals.PortalAccessService;
+import org.hydrogen.domain.privacy.HouseholdAddressPolicy;
+import org.hydrogen.domain.privacy.HouseholdAddressPolicy.SafeAddress;
 import org.hydrogen.domain.transportation.TransportationAccessService.DeskAccess;
 import org.hydrogen.domain.transportation.TransportationAccessService.StudentAccess;
 import org.hydrogen.domain.transportation.TransportationModels.*;
@@ -487,6 +489,150 @@ public class TransportationService {
                 assignments, contacts, healthAlerts, availableRoutes, confidentialList));
     }
 
+    /**
+     * Loads structured alternate AM/PM daycare &amp; split-custody addresses from
+     * {@code dbo.student_transport_profiles} ({@code V052}). Degrades cleanly to
+     * {@link AlternateAddressView#empty()} on pre-V052 schemas or when no profile exists yet.
+     */
+    public AlternateAddressView loadAlternateAddress(DataSource ds, long studentId) {
+        Objects.requireNonNull(ds, "ds");
+        if (studentId <= 0) {
+            return AlternateAddressView.empty();
+        }
+        JdbcClient jdbc = JdbcClient.create(ds);
+        if (!hasAltAddressColumns(jdbc)) {
+            return AlternateAddressView.empty();
+        }
+        SchoolYearInfo year = currentSchoolYear(jdbc);
+        return jdbc.sql("""
+                        SELECT alt_am_address_line1, alt_am_city, alt_am_postal_code,
+                               ISNULL(alt_am_days_mask, 0) AS alt_am_days_mask,
+                               alt_pm_address_line1, alt_pm_city, alt_pm_postal_code,
+                               ISNULL(alt_pm_days_mask, 0) AS alt_pm_days_mask,
+                               alt_caregiver_name, alt_caregiver_phone
+                        FROM dbo.student_transport_profiles
+                        WHERE student_id = ? AND school_year_id = ?
+                        """)
+                .params(studentId, year.id())
+                .query((rs, n) -> new AlternateAddressView(
+                        safeStr(rs.getString("alt_am_address_line1")),
+                        safeStr(rs.getString("alt_am_city")),
+                        safeStr(rs.getString("alt_am_postal_code")),
+                        rs.getInt("alt_am_days_mask"),
+                        safeStr(rs.getString("alt_pm_address_line1")),
+                        safeStr(rs.getString("alt_pm_city")),
+                        safeStr(rs.getString("alt_pm_postal_code")),
+                        rs.getInt("alt_pm_days_mask"),
+                        safeStr(rs.getString("alt_caregiver_name")),
+                        safeStr(rs.getString("alt_caregiver_phone"))))
+                .optional()
+                .orElseGet(AlternateAddressView::empty);
+    }
+
+    /**
+     * Saves structured alternate AM/PM daycare &amp; split-custody addresses ({@code V052}).
+     * Requires {@code transportation.assign_students} and writes through {@link ActorContextConnection}.
+     */
+    public AlternateAddressView saveAlternateAddress(
+            DataSource ds, long actorUserId, long studentId, UpdateAlternateAddressRequest req) {
+        Objects.requireNonNull(ds, "ds");
+        Objects.requireNonNull(req, "req");
+        StudentAccess stuAccess = access.studentAccessFor(ds, actorUserId, studentId);
+        if (!stuAccess.canEditAssignments()) {
+            throw new SecurityException("Not authorized to edit alternate transportation addresses for student " + studentId);
+        }
+        if (req.altAmDaysMask() < 0 || req.altAmDaysMask() > 31) {
+            throw new IllegalArgumentException("Alternate AM days mask must be between 0 and 31.");
+        }
+        if (req.altPmDaysMask() < 0 || req.altPmDaysMask() > 31) {
+            throw new IllegalArgumentException("Alternate PM days mask must be between 0 and 31.");
+        }
+
+        JdbcClient jdbc = JdbcClient.create(ds);
+        if (!hasAltAddressColumns(jdbc)) {
+            throw new IllegalStateException("Alternate transportation address columns require migration V052.");
+        }
+        SchoolYearInfo year = currentSchoolYear(jdbc);
+        Optional<Long> existingId = jdbc.sql("""
+                        SELECT id FROM dbo.student_transport_profiles
+                        WHERE student_id = ? AND school_year_id = ?
+                        """)
+                .params(studentId, year.id())
+                .query(Long.class)
+                .optional();
+
+        String amLine1 = trimToNull(req.altAmAddressLine1(), 200);
+        String amCity = trimToNull(req.altAmCity(), 80);
+        String amZip = trimToNull(req.altAmPostalCode(), 20);
+        int amDays = amLine1 == null ? 0 : req.altAmDaysMask();
+        String pmLine1 = trimToNull(req.altPmAddressLine1(), 200);
+        String pmCity = trimToNull(req.altPmCity(), 80);
+        String pmZip = trimToNull(req.altPmPostalCode(), 20);
+        int pmDays = pmLine1 == null ? 0 : req.altPmDaysMask();
+        String caregiverName = trimToNull(req.altCaregiverName(), 120);
+        String caregiverPhone = trimToNull(req.altCaregiverPhone(), 32);
+
+        try {
+            new ActorContextConnection(ds).callAs(actorUserId, conn -> {
+                if (existingId.isPresent()) {
+                    try (PreparedStatement ps = conn.prepareStatement("""
+                            UPDATE dbo.student_transport_profiles
+                            SET alt_am_address_line1 = ?, alt_am_city = ?, alt_am_postal_code = ?,
+                                alt_am_days_mask = ?, alt_pm_address_line1 = ?, alt_pm_city = ?,
+                                alt_pm_postal_code = ?, alt_pm_days_mask = ?,
+                                alt_caregiver_name = ?, alt_caregiver_phone = ?,
+                                updated_at = SYSUTCDATETIME()
+                            WHERE id = ?
+                            """)) {
+                        setNullableString(ps, 1, amLine1);
+                        setNullableString(ps, 2, amCity);
+                        setNullableString(ps, 3, amZip);
+                        ps.setInt(4, amDays);
+                        setNullableString(ps, 5, pmLine1);
+                        setNullableString(ps, 6, pmCity);
+                        setNullableString(ps, 7, pmZip);
+                        ps.setInt(8, pmDays);
+                        setNullableString(ps, 9, caregiverName);
+                        setNullableString(ps, 10, caregiverPhone);
+                        ps.setLong(11, existingId.get());
+                        ps.executeUpdate();
+                    }
+                } else {
+                    try (PreparedStatement ps = conn.prepareStatement("""
+                            INSERT INTO dbo.student_transport_profiles (
+                                student_id, school_year_id, eligibility_status, default_am_mode, default_pm_mode,
+                                hand_to_hand_required, accommodation_flags_json, manual_lock,
+                                alt_am_address_line1, alt_am_city, alt_am_postal_code, alt_am_days_mask,
+                                alt_pm_address_line1, alt_pm_city, alt_pm_postal_code, alt_pm_days_mask,
+                                alt_caregiver_name, alt_caregiver_phone
+                            )
+                            VALUES (?, ?, N'eligible', N'bus', N'bus', 0, N'[]', 0,
+                                    ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                            """)) {
+                        ps.setLong(1, studentId);
+                        ps.setLong(2, year.id());
+                        setNullableString(ps, 3, amLine1);
+                        setNullableString(ps, 4, amCity);
+                        setNullableString(ps, 5, amZip);
+                        ps.setInt(6, amDays);
+                        setNullableString(ps, 7, pmLine1);
+                        setNullableString(ps, 8, pmCity);
+                        setNullableString(ps, 9, pmZip);
+                        ps.setInt(10, pmDays);
+                        setNullableString(ps, 11, caregiverName);
+                        setNullableString(ps, 12, caregiverPhone);
+                        ps.executeUpdate();
+                    }
+                }
+                return null;
+            });
+        } catch (SQLException e) {
+            throw new IllegalStateException("Failed to save alternate transportation addresses", e);
+        }
+
+        return loadAlternateAddress(ds, studentId);
+    }
+
     // ---- 4. Change Request Queue -----------------------------------------------------------------------
 
     public long createChangeRequest(DataSource ds, long actorUserId, CreateChangeRequestInput req) {
@@ -616,6 +762,75 @@ public class TransportationService {
     }
 
     /**
+     * System-scoped vendor feed export for scheduled nightly SFTP worker runs (no interactive user session).
+     */
+    VendorExportResult exportVendorFeedForSystem(DataSource ds, String profileKey) {
+        Objects.requireNonNull(ds, "ds");
+        if (!access.isModuleEnabled(ds)) {
+            throw new SecurityException("Transportation module is disabled.");
+        }
+        JdbcClient jdbc = JdbcClient.create(ds);
+        SyncProfileRow profile = loadSyncProfileByKey(jdbc, profileKey)
+                .orElseThrow(() -> new IllegalArgumentException("Unknown sync profile: " + profileKey));
+        SchoolYearInfo year = currentSchoolYear(jdbc);
+        boolean healthEnabled = access.isHealthModuleEnabled(ds);
+        DeskAccess systemDesk = new DeskAccess(
+                true, true, true, true, true, false, false, false, false, false, false, false,
+                false, true, Set.of(), Set.of());
+
+        List<VendorExportRow> exportRows = loadVendorExportRows(jdbc, systemDesk, year.id(), null, healthEnabled);
+        EncodedExport encoded = vendorCodec.exportCsv(profile.vendorType(), exportRows, false);
+        String sha = sha256Hex(encoded.content());
+        String summaryJson = JSON.writeValueAsString(Map.of(
+                "vendorType", profile.vendorType(),
+                "warningCount", encoded.warnings().size(),
+                "scheduled", true));
+
+        long batchId;
+        try (Connection conn = ds.getConnection();
+                PreparedStatement ps = conn.prepareStatement("""
+                        INSERT INTO dbo.transport_sync_batches (
+                            sync_profile_id, direction, status, file_name, sha256_hex,
+                            row_count, summary_json, initiated_by_user_id, committed_at
+                        )
+                        VALUES (?, N'export', N'committed', ?, ?, ?, ?, NULL, SYSUTCDATETIME());
+                        SELECT CAST(SCOPE_IDENTITY() AS BIGINT);
+                        """)) {
+            ps.setLong(1, profile.id());
+            ps.setString(2, encoded.fileName());
+            ps.setString(3, sha);
+            ps.setInt(4, exportRows.size());
+            ps.setString(5, summaryJson);
+            batchId = readInsertedId(ps);
+        } catch (SQLException e) {
+            throw new IllegalStateException("Failed to record scheduled vendor export batch", e);
+        }
+
+        return new VendorExportResult(
+                batchId, profile.profileKey(), profile.vendorType(),
+                encoded.fileName(), "text/csv; charset=UTF-8", sha,
+                exportRows.size(), encoded.content(), encoded.warnings());
+    }
+
+    /**
+     * System-scoped vendor feed import for scheduled nightly SFTP worker runs (respects {@code manual_lock = 1}).
+     */
+    VendorImportResult importVendorFeedForSystem(
+            DataSource ds, String profileKey, String fileName, byte[] csvBytes, boolean commit) {
+        Objects.requireNonNull(ds, "ds");
+        if (!access.isModuleEnabled(ds)) {
+            throw new SecurityException("Transportation module is disabled.");
+        }
+        if (csvBytes == null || csvBytes.length == 0) {
+            throw new IllegalArgumentException("Import CSV file is empty.");
+        }
+        DeskAccess systemDesk = new DeskAccess(
+                true, true, true, true, true, false, false, false, false, false, false, false,
+                false, true, Set.of(), Set.of());
+        return executeImportVendorFeed(ds, null, systemDesk, profileKey, fileName, csvBytes, commit);
+    }
+
+    /**
      * Parses a vendor assignment CSV and either performs a non-mutating dry-run preview ({@code commit = false})
      * or atomically commits unlocked assignment updates ({@code commit = true}). Respects {@code manual_lock = 1}
      * on both student profiles and existing active assignments!
@@ -635,7 +850,17 @@ public class TransportationService {
         if (csvBytes == null || csvBytes.length == 0) {
             throw new IllegalArgumentException("Import CSV file is empty.");
         }
+        return executeImportVendorFeed(ds, actorUserId, desk, profileKey, fileName, csvBytes, commit);
+    }
 
+    private VendorImportResult executeImportVendorFeed(
+            DataSource ds,
+            Long actorUserId,
+            DeskAccess desk,
+            String profileKey,
+            String fileName,
+            byte[] csvBytes,
+            boolean commit) {
         JdbcClient jdbc = JdbcClient.create(ds);
         SyncProfileRow profile = loadSyncProfileByKey(jdbc, profileKey)
                 .orElseThrow(() -> new IllegalArgumentException("Unknown sync profile: " + profileKey));
@@ -649,150 +874,15 @@ public class TransportationService {
         int inserted = 0, updated = 0, unchanged = 0, skippedLocked = 0, unmatched = 0;
 
         try {
-            long batchId = new ActorContextConnection(ds).callAs(actorUserId, conn -> {
-                boolean prevAuto = conn.getAutoCommit();
-                conn.setAutoCommit(false);
-                try {
-                    long bId;
-                    try (PreparedStatement ps = conn.prepareStatement("""
-                            INSERT INTO dbo.transport_sync_batches (
-                                sync_profile_id, direction, status, file_name, sha256_hex,
-                                row_count, initiated_by_user_id
-                            )
-                            VALUES (?, N'import', ?, ?, ?, ?, ?);
-                            SELECT CAST(SCOPE_IDENTITY() AS BIGINT);
-                            """)) {
-                        ps.setLong(1, profile.id());
-                        ps.setString(2, commit ? "committed" : "preview");
-                        ps.setString(3, safeFileName);
-                        ps.setString(4, sha);
-                        ps.setInt(5, parsed.size());
-                        ps.setLong(6, actorUserId);
-                        bId = readInsertedId(ps);
-                    }
-
-                    int ins = 0, upd = 0, unch = 0, skLock = 0, unm = 0;
-
-                    for (ParsedVendorAssignment item : parsed) {
-                        StudentImportLookup match = findStudentForImport(conn, year.id(), item.externalStudentId(), item.stateStudentId());
-                        if (match == null || !desk.allowsSchool(match.schoolId())) {
-                            unm++;
-                            VendorImportRowDiff d = new VendorImportRowDiff(
-                                    item.rowNumber(), null, item.externalStudentId(), item.legType(),
-                                    item.routeCode(), item.stopCode(), "unmatched",
-                                    "No in-scope student matched ID '" + item.externalStudentId() + "'.");
-                            diffs.add(d);
-                            insertSyncBatchRow(conn, bId, d);
-                            continue;
-                        }
-
-                        ExistingImportAssign current = findActiveLegAssignment(conn, match.studentId(), year.id(), item.legType());
-                        if (match.profileLocked() || (current != null && current.manualLock())) {
-                            skLock++;
-                            VendorImportRowDiff d = new VendorImportRowDiff(
-                                    item.rowNumber(), match.studentId(), item.externalStudentId(), item.legType(),
-                                    item.routeCode(), item.stopCode(), "skipped_locked",
-                                    "Manual lock prevented vendor overwrite.");
-                            diffs.add(d);
-                            insertSyncBatchRow(conn, bId, d);
-                            continue;
-                        }
-
-                        if (current != null
-                                && item.routeCode().equalsIgnoreCase(current.routeCode())
-                                && current.daysMask() == item.daysMask()
-                                && (item.stopCode().isEmpty()
-                                        || item.stopCode().equalsIgnoreCase(current.stopCode() == null ? "" : current.stopCode()))) {
-                            unch++;
-                            VendorImportRowDiff d = new VendorImportRowDiff(
-                                    item.rowNumber(), match.studentId(), item.externalStudentId(), item.legType(),
-                                    item.routeCode(), item.stopCode(), "unchanged", "Assignment already matches.");
-                            diffs.add(d);
-                            insertSyncBatchRow(conn, bId, d);
-                            continue;
-                        }
-
-                        String action = current == null ? "insert" : "update";
-                        if (commit) {
-                            long routeId = findOrCreateRouteForImport(
-                                    conn, year.id(), match.schoolId(), item);
-                            Long stopId = findOrCreateStopForImport(conn, routeId, item);
-                            if (current != null) {
-                                try (PreparedStatement ps = conn.prepareStatement("""
-                                        UPDATE dbo.student_transport_assignments
-                                        SET route_id = ?, stop_id = ?, days_mask = ?, source = N'vendor_sync',
-                                            last_sync_batch_id = ?, updated_at = SYSUTCDATETIME()
-                                        WHERE id = ?
-                                        """)) {
-                                    ps.setLong(1, routeId);
-                                    setNullableLong(ps, 2, stopId);
-                                    ps.setInt(3, item.daysMask());
-                                    ps.setLong(4, bId);
-                                    ps.setLong(5, current.id());
-                                    ps.executeUpdate();
-                                }
-                                upd++;
-                            } else {
-                                try (PreparedStatement ps = conn.prepareStatement("""
-                                        INSERT INTO dbo.student_transport_assignments (
-                                            student_id, school_year_id, leg_type, route_id, stop_id,
-                                            days_mask, effective_from, source, manual_lock, active, last_sync_batch_id
-                                        )
-                                        VALUES (?, ?, ?, ?, ?, ?, ?, N'vendor_sync', 0, 1, ?)
-                                        """)) {
-                                    ps.setLong(1, match.studentId());
-                                    ps.setLong(2, year.id());
-                                    ps.setString(3, item.legType());
-                                    ps.setLong(4, routeId);
-                                    setNullableLong(ps, 5, stopId);
-                                    ps.setInt(6, item.daysMask());
-                                    ps.setDate(7, Date.valueOf(effFrom));
-                                    ps.setLong(8, bId);
-                                    ps.executeUpdate();
-                                }
-                                ins++;
-                            }
-                        } else {
-                            if (current == null) ins++;
-                            else upd++;
-                        }
-
-                        VendorImportRowDiff d = new VendorImportRowDiff(
-                                item.rowNumber(), match.studentId(), item.externalStudentId(), item.legType(),
-                                item.routeCode(), item.stopCode(), action,
-                                commit ? "Applied route " + item.routeCode() : "Dry-run preview: would " + action + " route " + item.routeCode());
-                        diffs.add(d);
-                        insertSyncBatchRow(conn, bId, d);
-                    }
-
-                    try (PreparedStatement ps = conn.prepareStatement("""
-                            UPDATE dbo.transport_sync_batches
-                            SET inserted_count = ?, updated_count = ?, skipped_locked_count = ?,
-                                unmatched_count = ?, committed_at = CASE WHEN ? = 1 THEN SYSUTCDATETIME() ELSE NULL END
-                            WHERE id = ?
-                            """)) {
-                        ps.setInt(1, ins);
-                        ps.setInt(2, upd);
-                        ps.setInt(3, skLock);
-                        ps.setInt(4, unm);
-                        ps.setInt(5, commit ? 1 : 0);
-                        ps.setLong(6, bId);
-                        ps.executeUpdate();
-                    }
-
-                    conn.commit();
-                    return bId;
-                } catch (SQLException | RuntimeException ex) {
-                    try {
-                        conn.rollback();
-                    } catch (SQLException suppressed) {
-                        ex.addSuppressed(suppressed);
-                    }
-                    throw ex;
-                } finally {
-                    conn.setAutoCommit(prevAuto);
+            long batchId;
+            if (actorUserId != null && actorUserId > 0) {
+                batchId = new ActorContextConnection(ds).callAs(actorUserId, conn ->
+                        runImportTransaction(conn, actorUserId, desk, profile, year, parsed, sha, safeFileName, effFrom, commit, diffs));
+            } else {
+                try (Connection conn = ds.getConnection()) {
+                    batchId = runImportTransaction(conn, null, desk, profile, year, parsed, sha, safeFileName, effFrom, commit, diffs);
                 }
-            });
+            }
 
             for (VendorImportRowDiff d : diffs) {
                 switch (d.action()) {
@@ -810,6 +900,162 @@ public class TransportationService {
                     parsed.size(), inserted, updated, unchanged, skippedLocked, unmatched, diffs);
         } catch (SQLException e) {
             throw new IllegalStateException("Failed to process vendor CSV import", e);
+        }
+    }
+
+    private long runImportTransaction(
+            Connection conn,
+            Long actorUserId,
+            DeskAccess desk,
+            SyncProfileRow profile,
+            SchoolYearInfo year,
+            List<ParsedVendorAssignment> parsed,
+            String sha,
+            String safeFileName,
+            LocalDate effFrom,
+            boolean commit,
+            List<VendorImportRowDiff> diffs) throws SQLException {
+        boolean prevAuto = conn.getAutoCommit();
+        conn.setAutoCommit(false);
+        try {
+            long bId;
+            try (PreparedStatement ps = conn.prepareStatement("""
+                    INSERT INTO dbo.transport_sync_batches (
+                        sync_profile_id, direction, status, file_name, sha256_hex,
+                        row_count, initiated_by_user_id
+                    )
+                    VALUES (?, N'import', ?, ?, ?, ?, ?);
+                    SELECT CAST(SCOPE_IDENTITY() AS BIGINT);
+                    """)) {
+                ps.setLong(1, profile.id());
+                ps.setString(2, commit ? "committed" : "preview");
+                ps.setString(3, safeFileName);
+                ps.setString(4, sha);
+                ps.setInt(5, parsed.size());
+                setNullableLong(ps, 6, actorUserId);
+                bId = readInsertedId(ps);
+            }
+
+            int ins = 0, upd = 0, unch = 0, skLock = 0, unm = 0;
+
+            for (ParsedVendorAssignment item : parsed) {
+                StudentImportLookup match = findStudentForImport(conn, year.id(), item.externalStudentId(), item.stateStudentId());
+                if (match == null || !desk.allowsSchool(match.schoolId())) {
+                    unm++;
+                    VendorImportRowDiff d = new VendorImportRowDiff(
+                            item.rowNumber(), null, item.externalStudentId(), item.legType(),
+                            item.routeCode(), item.stopCode(), "unmatched",
+                            "No in-scope student matched ID '" + item.externalStudentId() + "'.");
+                    diffs.add(d);
+                    insertSyncBatchRow(conn, bId, d);
+                    continue;
+                }
+
+                ExistingImportAssign current = findActiveLegAssignment(conn, match.studentId(), year.id(), item.legType());
+                if (match.profileLocked() || (current != null && current.manualLock())) {
+                    skLock++;
+                    VendorImportRowDiff d = new VendorImportRowDiff(
+                            item.rowNumber(), match.studentId(), item.externalStudentId(), item.legType(),
+                            item.routeCode(), item.stopCode(), "skipped_locked",
+                            "Manual lock prevented vendor overwrite.");
+                    diffs.add(d);
+                    insertSyncBatchRow(conn, bId, d);
+                    continue;
+                }
+
+                if (current != null
+                        && item.routeCode().equalsIgnoreCase(current.routeCode())
+                        && current.daysMask() == item.daysMask()
+                        && (item.stopCode().isEmpty()
+                                || item.stopCode().equalsIgnoreCase(current.stopCode() == null ? "" : current.stopCode()))) {
+                    unch++;
+                    VendorImportRowDiff d = new VendorImportRowDiff(
+                            item.rowNumber(), match.studentId(), item.externalStudentId(), item.legType(),
+                            item.routeCode(), item.stopCode(), "unchanged", "Assignment already matches.");
+                    diffs.add(d);
+                    insertSyncBatchRow(conn, bId, d);
+                    continue;
+                }
+
+                String action = current == null ? "insert" : "update";
+                if (commit) {
+                    long routeId = findOrCreateRouteForImport(
+                            conn, year.id(), match.schoolId(), item);
+                    Long stopId = findOrCreateStopForImport(conn, routeId, item);
+                    if (current != null) {
+                        try (PreparedStatement ps = conn.prepareStatement("""
+                                UPDATE dbo.student_transport_assignments
+                                SET route_id = ?, stop_id = ?, days_mask = ?, source = N'vendor_sync',
+                                    last_sync_batch_id = ?, updated_at = SYSUTCDATETIME()
+                                WHERE id = ?
+                                """)) {
+                            ps.setLong(1, routeId);
+                            setNullableLong(ps, 2, stopId);
+                            ps.setInt(3, item.daysMask());
+                            ps.setLong(4, bId);
+                            ps.setLong(5, current.id());
+                            ps.executeUpdate();
+                        }
+                        upd++;
+                    } else {
+                        try (PreparedStatement ps = conn.prepareStatement("""
+                                INSERT INTO dbo.student_transport_assignments (
+                                    student_id, school_year_id, leg_type, route_id, stop_id,
+                                    days_mask, effective_from, source, manual_lock, active, last_sync_batch_id
+                                )
+                                VALUES (?, ?, ?, ?, ?, ?, ?, N'vendor_sync', 0, 1, ?)
+                                """)) {
+                            ps.setLong(1, match.studentId());
+                            ps.setLong(2, year.id());
+                            ps.setString(3, item.legType());
+                            ps.setLong(4, routeId);
+                            setNullableLong(ps, 5, stopId);
+                            ps.setInt(6, item.daysMask());
+                            ps.setDate(7, Date.valueOf(effFrom));
+                            ps.setLong(8, bId);
+                            ps.executeUpdate();
+                        }
+                        ins++;
+                    }
+                } else {
+                    if (current == null) ins++;
+                    else upd++;
+                }
+
+                VendorImportRowDiff d = new VendorImportRowDiff(
+                        item.rowNumber(), match.studentId(), item.externalStudentId(), item.legType(),
+                        item.routeCode(), item.stopCode(), action,
+                        commit ? "Applied route " + item.routeCode() : "Dry-run preview: would " + action + " route " + item.routeCode());
+                diffs.add(d);
+                insertSyncBatchRow(conn, bId, d);
+            }
+
+            try (PreparedStatement ps = conn.prepareStatement("""
+                    UPDATE dbo.transport_sync_batches
+                    SET inserted_count = ?, updated_count = ?, skipped_locked_count = ?,
+                        unmatched_count = ?, committed_at = CASE WHEN ? = 1 THEN SYSUTCDATETIME() ELSE NULL END
+                    WHERE id = ?
+                    """)) {
+                ps.setInt(1, ins);
+                ps.setInt(2, upd);
+                ps.setInt(3, skLock);
+                ps.setInt(4, unm);
+                ps.setInt(5, commit ? 1 : 0);
+                ps.setLong(6, bId);
+                ps.executeUpdate();
+            }
+
+            conn.commit();
+            return bId;
+        } catch (SQLException | RuntimeException ex) {
+            try {
+                conn.rollback();
+            } catch (SQLException suppressed) {
+                ex.addSuppressed(suppressed);
+            }
+            throw ex;
+        } finally {
+            conn.setAutoCommit(prevAuto);
         }
     }
 
@@ -1712,13 +1958,58 @@ public class TransportationService {
                 long id, String sisId, String stateStudentId, String lastName, String firstName,
                 String middleName, long schoolId, String schoolCode, String gradeLevel, LocalDate birthDate,
                 String street1, String street2, String city, String stateCode, String postalCode,
-                String eligibility, String accommJson, boolean iepSpec) {}
+                String addressConfidentialityMode,
+                String eligibility, String accommJson, boolean iepSpec,
+                String altAmLine1, String altAmCity, String altAmZip, int altAmDaysMask,
+                String altPmLine1, String altPmCity, String altPmZip, int altPmDaysMask,
+                String altCaregiverName, String altCaregiverPhone) {}
 
-        List<BaseStudent> students = jdbc.sql("""
+        boolean hasAltCols = hasAltAddressColumns(jdbc);
+        boolean hasConfModeCol = hasHouseholdConfidentialityColumn(jdbc);
+        String hhConfSelect = hasConfModeCol
+                ? "h.address_confidentiality_mode"
+                : "CAST(N'standard' AS NVARCHAR(24)) AS address_confidentiality_mode";
+        String sql = hasAltCols
+                ? """
                         SELECT st.id, st.sis_id, COALESCE(st.state_student_id, st.uic) AS state_id,
                                st.last_name, st.first_name, st.middle_name, e.school_id,
                                sc.state_school_code, st.grade_level, st.birth_date,
                                hh.street_line_1, hh.street_line_2, hh.city, hh.state_code, hh.postal_code,
+                               hh.address_confidentiality_mode,
+                               ISNULL(stp.eligibility_status, N'eligible') AS eligibility_status,
+                               ISNULL(stp.accommodation_flags_json, N'[]') AS accommodation_flags_json,
+                               CASE WHEN EXISTS (
+                                   SELECT 1 FROM dbo.support_plans sp
+                                   WHERE sp.student_id = st.id AND sp.plan_type = N'iep'
+                                     AND sp.status = N'active' AND sp.specialized_transportation_required = 1
+                               ) THEN 1 ELSE 0 END AS iep_spec,
+                               stp.alt_am_address_line1, stp.alt_am_city, stp.alt_am_postal_code,
+                               ISNULL(stp.alt_am_days_mask, 0) AS alt_am_days_mask,
+                               stp.alt_pm_address_line1, stp.alt_pm_city, stp.alt_pm_postal_code,
+                               ISNULL(stp.alt_pm_days_mask, 0) AS alt_pm_days_mask,
+                               stp.alt_caregiver_name, stp.alt_caregiver_phone
+                        FROM dbo.students AS st
+                        JOIN dbo.enrollments AS e ON e.student_id = st.id AND e.is_primary = 1 AND e.end_date IS NULL
+                        JOIN dbo.schools AS sc ON sc.id = e.school_id
+                        LEFT JOIN dbo.student_transport_profiles AS stp
+                            ON stp.student_id = st.id AND stp.school_year_id = ?
+                        OUTER APPLY (
+                            SELECT TOP (1) h.street_line_1, h.street_line_2, h.city, h.state_code, h.postal_code,
+                                   %s
+                            FROM dbo.household_members AS hm
+                            JOIN dbo.households AS h ON h.id = hm.household_id
+                            WHERE hm.student_id = st.id
+                            ORDER BY hm.id ASC
+                        ) AS hh
+                        WHERE e.school_year_id = ?
+                        ORDER BY st.last_name, st.first_name, st.id
+                        """.formatted(hhConfSelect)
+                : """
+                        SELECT st.id, st.sis_id, COALESCE(st.state_student_id, st.uic) AS state_id,
+                               st.last_name, st.first_name, st.middle_name, e.school_id,
+                               sc.state_school_code, st.grade_level, st.birth_date,
+                               hh.street_line_1, hh.street_line_2, hh.city, hh.state_code, hh.postal_code,
+                               hh.address_confidentiality_mode,
                                ISNULL(stp.eligibility_status, N'eligible') AS eligibility_status,
                                ISNULL(stp.accommodation_flags_json, N'[]') AS accommodation_flags_json,
                                CASE WHEN EXISTS (
@@ -1732,7 +2023,8 @@ public class TransportationService {
                         LEFT JOIN dbo.student_transport_profiles AS stp
                             ON stp.student_id = st.id AND stp.school_year_id = ?
                         OUTER APPLY (
-                            SELECT TOP (1) h.street_line_1, h.street_line_2, h.city, h.state_code, h.postal_code
+                            SELECT TOP (1) h.street_line_1, h.street_line_2, h.city, h.state_code, h.postal_code,
+                                   %s
                             FROM dbo.household_members AS hm
                             JOIN dbo.households AS h ON h.id = hm.household_id
                             WHERE hm.student_id = st.id
@@ -1740,7 +2032,9 @@ public class TransportationService {
                         ) AS hh
                         WHERE e.school_year_id = ?
                         ORDER BY st.last_name, st.first_name, st.id
-                        """)
+                        """.formatted(hhConfSelect);
+
+        List<BaseStudent> students = jdbc.sql(sql)
                 .params(schoolYearId, schoolYearId)
                 .query((rs, n) -> {
                     Date dob = rs.getDate("birth_date");
@@ -1751,8 +2045,19 @@ public class TransportationService {
                             rs.getString("grade_level"), dob != null ? dob.toLocalDate() : null,
                             rs.getString("street_line_1"), rs.getString("street_line_2"),
                             rs.getString("city"), rs.getString("state_code"), rs.getString("postal_code"),
+                            rs.getString("address_confidentiality_mode"),
                             rs.getString("eligibility_status"), rs.getString("accommodation_flags_json"),
-                            rs.getInt("iep_spec") == 1);
+                            rs.getInt("iep_spec") == 1,
+                            hasAltCols ? safeStr(rs.getString("alt_am_address_line1")) : "",
+                            hasAltCols ? safeStr(rs.getString("alt_am_city")) : "",
+                            hasAltCols ? safeStr(rs.getString("alt_am_postal_code")) : "",
+                            hasAltCols ? rs.getInt("alt_am_days_mask") : 0,
+                            hasAltCols ? safeStr(rs.getString("alt_pm_address_line1")) : "",
+                            hasAltCols ? safeStr(rs.getString("alt_pm_city")) : "",
+                            hasAltCols ? safeStr(rs.getString("alt_pm_postal_code")) : "",
+                            hasAltCols ? rs.getInt("alt_pm_days_mask") : 0,
+                            hasAltCols ? safeStr(rs.getString("alt_caregiver_name")) : "",
+                            hasAltCols ? safeStr(rs.getString("alt_caregiver_phone")) : "");
                 })
                 .list();
 
@@ -1767,12 +2072,19 @@ public class TransportationService {
                     .toList();
             String g1Name = safeGuardians.size() >= 1 ? formatName(safeGuardians.get(0).firstName(), safeGuardians.get(0).lastName()) : "";
             String g1Phone = safeGuardians.size() >= 1 ? safeStr(safeGuardians.get(0).preferredPhone()) : "";
+            String g1Email = safeGuardians.size() >= 1 ? safeStr(safeGuardians.get(0).email()) : "";
             String g2Name = safeGuardians.size() >= 2 ? formatName(safeGuardians.get(1).firstName(), safeGuardians.get(1).lastName()) : "";
             String g2Phone = safeGuardians.size() >= 2 ? safeStr(safeGuardians.get(1).preferredPhone()) : "";
+            String g2Email = safeGuardians.size() >= 2 ? safeStr(safeGuardians.get(1).email()) : "";
 
             List<String> flags = parseStringList(s.accommJson());
             boolean curbToCurb = flags.stream().anyMatch(f -> "curb_to_curb".equalsIgnoreCase(f));
             boolean hasConf = confidential.hasActiveConfidentialArrangement(jdbc, s.id(), schoolYearId);
+            SafeAddress safeAddr = HouseholdAddressPolicy.resolveHouseholdAddress(
+                    s.addressConfidentialityMode(),
+                    s.street1(), s.street2(), s.city(), s.stateCode(), s.postalCode(),
+                    hasConf);
+            String effectiveEligibility = hasConf ? "eligible" : s.eligibility();
             List<String> healthCats = healthEnabled
                     ? loadTransportHealthAlerts(jdbc, s.id()).stream().map(TransportHealthAlertChip::category).toList()
                     : List.of();
@@ -1780,11 +2092,41 @@ public class TransportationService {
             out.add(new VendorExportRow(
                     s.id(), s.sisId(), s.stateStudentId(), s.lastName(), s.firstName(), s.middleName(),
                     s.schoolCode(), s.gradeLevel(), s.birthDate(),
-                    s.street1(), s.street2(), s.city(), s.stateCode(), s.postalCode(),
+                    safeAddr.streetLine1(), safeAddr.streetLine2(), safeAddr.city(), safeAddr.stateCode(), safeAddr.postalCode(),
                     g1Name, g1Phone, g2Name, g2Phone,
-                    s.eligibility(), s.iepSpec(), curbToCurb, hasConf, flags, healthCats));
+                    effectiveEligibility, s.iepSpec(), curbToCurb, flags, healthCats,
+                    g1Email, g2Email,
+                    s.altAmLine1(), s.altAmCity(), s.altAmZip(), s.altAmDaysMask(),
+                    s.altPmLine1(), s.altPmCity(), s.altPmZip(), s.altPmDaysMask(),
+                    s.altCaregiverName(), s.altCaregiverPhone()));
         }
         return out;
+    }
+
+    private static boolean hasHouseholdConfidentialityColumn(JdbcClient jdbc) {
+        Integer present = jdbc.sql("""
+                        SELECT CASE
+                            WHEN COL_LENGTH(N'dbo.households', N'address_confidentiality_mode') IS NOT NULL
+                            THEN 1 ELSE 0
+                        END
+                        """)
+                .query(Integer.class)
+                .optional()
+                .orElse(0);
+        return present != null && present == 1;
+    }
+
+    private static boolean hasAltAddressColumns(JdbcClient jdbc) {
+        Integer present = jdbc.sql("""
+                        SELECT CASE
+                            WHEN COL_LENGTH(N'dbo.student_transport_profiles', N'alt_am_address_line1') IS NOT NULL
+                            THEN 1 ELSE 0
+                        END
+                        """)
+                .query(Integer.class)
+                .optional()
+                .orElse(0);
+        return present != null && present == 1;
     }
 
     private Set<Long> loadExcludedPmStudentIds(JdbcClient jdbc, LocalDate today) {
@@ -1936,13 +2278,14 @@ public class TransportationService {
 
     private static Optional<SyncProfileRow> loadSyncProfileByKey(JdbcClient jdbc, String key) {
         if (key == null || key.isBlank()) return Optional.empty();
+        String trimmed = key.trim();
         return jdbc.sql("""
                         SELECT id, profile_key, display_name, vendor_type, direction
                         FROM dbo.transport_sync_profiles
                         WHERE profile_key = ? OR vendor_type = ?
-                        ORDER BY id ASC
+                        ORDER BY CASE WHEN profile_key = ? THEN 0 ELSE 1 END, id ASC
                         """)
-                .params(key.trim(), TransportationVendorCodec.normalizeVendorType(key))
+                .params(trimmed, TransportationVendorCodec.normalizeVendorType(trimmed), trimmed)
                 .query((rs, n) -> new SyncProfileRow(
                         rs.getLong("id"), rs.getString("profile_key"), rs.getString("display_name"),
                         rs.getString("vendor_type"), rs.getString("direction")))

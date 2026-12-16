@@ -33,6 +33,7 @@
             <a class="app-button app-button--main" href="#new-role">@template.layout.icon(name = "add")New role</a>
         @endif
     `,
+    pivots = @`@template.district.roles_pivots(current = "roles")`,
     extraCss = "/css/students.css",
     main = @`
         <p class="b3c-note b3c-note--lead">Student Access controls which students a role can see within its assigned buildings or tracks. A user can only assign permissions they already hold.</p>
@@ -114,7 +115,11 @@
                             <fieldset>
                                 <legend>${area.getKey()}</legend>
                                 @for (PermissionDef permission : area.getValue())
-                                    <label><input type="checkbox" name="permissions" value="${permission.key()}" checked="${form.permissions().contains(permission.key())}"> ${permission.label()}@if (permission.sensitive()) <span class="b3c-chip b3c-chip--warn">Sensitive</span>@endif</label>
+                                    !{String permId = "perm-" + permission.key().replace('.', '-').replace('_', '-');}
+                                    <div class="app-check">
+                                        <input type="checkbox" id="${permId}" class="app-check__input" name="permissions" value="${permission.key()}" checked="${form.permissions().contains(permission.key())}">
+                                        <label for="${permId}"><span>${permission.label()}</span>@if (permission.sensitive()) <span class="b3c-chip b3c-chip--warn">Sensitive</span>@endif</label>
+                                    </div>
                                 @endfor
                             </fieldset>
                         @endfor

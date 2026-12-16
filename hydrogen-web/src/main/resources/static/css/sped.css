@@ -999,56 +999,13 @@
 }
 
 /* =================================================================================================================
-   Administrative Suite (orbit) polish for Special Education & Special Programs.
-   Scoped strictly to body.skin--orbit so Hydrogen Classic stays unchanged.
+   Administrative Suite (orbit) alignment for Special Education & Special Programs.
    ================================================================================================================= */
-
-body.skin--orbit .tier-planbar,
-body.skin--orbit .tier-page > .b3c-filter,
-body.skin--orbit .sped-sticky-bar {
-  border: 1px solid var(--orbit-metal-border, var(--ui-box-border));
-  border-radius: var(--orbit-radius-card, 8px);
-  background-color: var(--orbit-metal-mid, var(--ui-page-alt));
-  background-image: linear-gradient(
-    180deg,
-    var(--orbit-metal-top, var(--ui-box)) 0%,
-    var(--orbit-metal-mid, var(--ui-page-alt)) 52%,
-    var(--orbit-metal-bottom, var(--ui-page-alt)) 100%
-  );
-  box-shadow:
-    inset 0 1px 0 var(--orbit-metal-sheen, transparent),
-    var(--orbit-card-shadow, none);
-}
 
 body.skin--orbit .tier-planbar {
   padding: 8px 14px;
-}
-
-body.skin--orbit .sped-subnav {
-  padding: 6px 8px;
   border: 1px solid var(--orbit-card-border, var(--ui-box-border));
-  border-radius: var(--orbit-radius-card, 8px);
   background: var(--ui-box);
-  box-shadow: var(--orbit-card-shadow, none);
-}
-
-body.skin--orbit .tier-plans a,
-body.skin--orbit .tier-open {
-  border-color: var(--orbit-metal-border, var(--ui-control-border));
-  border-radius: var(--orbit-radius-control, 5px);
-  background-image: linear-gradient(
-    180deg,
-    var(--orbit-btn-sheen-top, transparent) 0%,
-    transparent 55%,
-    var(--orbit-btn-sheen-bottom, transparent) 100%
-  );
-  box-shadow: inset 0 1px 0 var(--orbit-metal-sheen, transparent);
-}
-
-body.skin--orbit .tier-plans a:hover,
-body.skin--orbit .tier-open:hover {
-  border-color: var(--accent-light);
-  background-color: var(--accent-surface);
 }
 
 body.skin--orbit .tier-plans a[aria-current="page"] {
@@ -1057,223 +1014,27 @@ body.skin--orbit .tier-plans a[aria-current="page"] {
   background-color: var(--ui-deep-purple-surface);
 }
 
-body.skin--orbit .tier {
-  border-radius: var(--orbit-radius-card, 8px);
-  box-shadow: var(--orbit-card-shadow, none);
-  overflow: hidden;
-}
-
-body.skin--orbit .tier:not(.tier--3) {
-  border-color: var(--orbit-card-border, var(--ui-box-border));
-}
-
 body.skin--orbit .tier:not(.tier--3) > .tier__head {
-  border-bottom: 1px solid var(--orbit-metal-border, var(--ui-line));
-  background-color: var(--orbit-metal-mid, var(--ui-page-alt));
-  background-image: linear-gradient(
-    180deg,
-    var(--orbit-metal-top, var(--ui-box)) 0%,
-    var(--orbit-metal-mid, var(--ui-page-alt)) 52%,
-    var(--orbit-metal-bottom, var(--ui-page-alt)) 100%
-  );
-  box-shadow: inset 0 1px 0 var(--orbit-metal-sheen, transparent);
-}
-
-/* Preserve restricted Tier-3 semantic fill; layer subtle sheen only. */
-body.skin--orbit .tier--3 > .tier__head {
-  background-image: linear-gradient(
-    180deg,
-    color-mix(in srgb, var(--ui-on-color) 16%, transparent) 0%,
-    transparent 55%,
-    color-mix(in srgb, var(--ui-black) 14%, transparent) 100%
-  );
-  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--ui-on-color) 28%, transparent);
-}
-
-body.skin--orbit .tier:not(.tier--3) > .tier__foot {
-  border-top: 1px solid var(--orbit-card-border, var(--ui-line));
-  background: color-mix(in srgb, var(--ui-page-alt) 55%, var(--ui-box));
-}
-
-body.skin--orbit .tier-sealed {
-  border: 1px solid var(--orbit-card-border, var(--ui-box-border));
-  border-radius: var(--orbit-radius-card, 8px);
-  box-shadow: var(--orbit-card-shadow, none);
-}
-
-body.skin--orbit .tier-sealed__lines i {
-  border-radius: var(--orbit-radius-pill, 999px);
-}
-
-body.skin--orbit .tier-manage .sx-form-block {
-  border: 1px solid var(--orbit-card-border, var(--ui-box-border));
-  border-radius: var(--orbit-radius-card, 8px);
-  box-shadow: var(--orbit-card-shadow, none);
-  overflow: hidden;
+  border-bottom: 1px solid var(--orbit-card-border, var(--ui-line));
+  background: var(--orbit-card-head-bg, var(--ui-page-alt));
 }
 
 body.skin--orbit .tier-manage .sx-form-block h3 {
   margin: -14px -18px var(--space-2);
   padding: 8px 18px;
-  border-bottom: 1px solid var(--orbit-metal-border, var(--ui-line));
-  background-color: var(--orbit-metal-mid, var(--ui-page-alt));
-  background-image: linear-gradient(
-    180deg,
-    var(--orbit-metal-top, var(--ui-box)) 0%,
-    var(--orbit-metal-mid, var(--ui-page-alt)) 52%,
-    var(--orbit-metal-bottom, var(--ui-page-alt)) 100%
-  );
-  box-shadow: inset 0 1px 0 var(--orbit-metal-sheen, transparent);
-  color: var(--accent-text);
-  font-size: 12.5px;
+  border-bottom: 1px solid var(--orbit-card-border, var(--ui-line));
+  border-inline-start: 4px solid var(--accent);
+  background: var(--orbit-card-head-bg, var(--ui-page-alt));
+  color: var(--ui-strong);
+  font-size: 12px;
   font-weight: 700;
   letter-spacing: 0.03em;
   text-transform: uppercase;
 }
 
-body.skin--orbit .tier-manage .sx-form-block :is(input:not([type="checkbox"]), select, textarea) {
-  border-radius: var(--orbit-radius-control, 5px);
-}
-
-body.skin--orbit .tier-manage .sx-form-block :is(input:not([type="checkbox"]), select, textarea):focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: -1px;
-}
-
-/* Preserve all semantic banner fills; layer subtle sheen only. */
-body.skin--orbit .sped-banner {
-  border-radius: var(--orbit-radius-card, 8px);
-  background-image: linear-gradient(
-    180deg,
-    color-mix(in srgb, var(--ui-on-color) 14%, transparent) 0%,
-    transparent 52%,
-    color-mix(in srgb, var(--ui-black) 14%, transparent) 100%
-  );
-  box-shadow:
-    inset 0 1px 0 color-mix(in srgb, var(--ui-on-color) 28%, transparent),
-    var(--orbit-card-shadow, none);
-}
-
-body.skin--orbit .sped-step {
-  border-radius: var(--orbit-radius-card, 8px);
-  box-shadow: var(--orbit-card-shadow, none);
-}
-
-body.skin--orbit .sped-step:not(.sped-step--done):not(.sped-step--current):not(.sped-step--overdue) {
-  border-color: var(--orbit-card-border, var(--ui-box-border));
-}
-
-body.skin--orbit .sped-progress {
-  border-radius: var(--orbit-radius-pill, 999px);
-  overflow: hidden;
-}
-
-body.skin--orbit .sped-progress::-webkit-progress-bar,
-body.skin--orbit .sped-progress::-webkit-progress-value,
-body.skin--orbit .sped-progress::-moz-progress-bar {
-  border-radius: var(--orbit-radius-pill, 999px);
-}
-
-body.skin--orbit .sped-chart {
-  padding: var(--space-3);
-  border: 1px solid var(--orbit-card-border, var(--ui-line));
-  border-radius: var(--orbit-radius-card, 8px);
-  background: var(--ui-box);
-}
-
-body.skin--orbit .sped-prong {
-  border: 1px solid var(--orbit-card-border, var(--ui-line));
-  border-radius: var(--orbit-radius-card, 8px);
-  box-shadow: var(--orbit-card-shadow, none);
-}
-
-body.skin--orbit .sped-session-card {
-  border: 1px solid var(--orbit-card-border, var(--ui-box-border));
-  border-radius: var(--orbit-radius-card, 8px);
-  box-shadow: var(--orbit-card-shadow, none);
-  overflow: hidden;
-}
-
 body.skin--orbit .sped-session-card__head {
   margin: calc(-1 * var(--space-3)) calc(-1 * var(--space-3)) var(--space-3);
   padding: var(--space-2) var(--space-3);
-  border-bottom: 1px solid var(--orbit-metal-border, var(--ui-line));
-  background-color: var(--orbit-metal-mid, var(--ui-page-alt));
-  background-image: linear-gradient(
-    180deg,
-    var(--orbit-metal-top, var(--ui-box)) 0%,
-    var(--orbit-metal-mid, var(--ui-page-alt)) 52%,
-    var(--orbit-metal-bottom, var(--ui-page-alt)) 100%
-  );
-  box-shadow: inset 0 1px 0 var(--orbit-metal-sheen, transparent);
-}
-
-body.skin--orbit .tier-page .b3c-box:not(.b3c-box--flush) > .b3c-box__scroll {
-  border: 1px solid var(--orbit-card-border, var(--ui-line));
-  border-radius: var(--orbit-radius-control, 5px);
-}
-
-body.skin--orbit .tier-page .b3c-table-wide thead th {
-  background-color: var(--orbit-metal-mid, var(--ui-page-alt));
-  background-image: linear-gradient(
-    180deg,
-    var(--orbit-metal-top, var(--ui-box)) 0%,
-    var(--orbit-metal-mid, var(--ui-page-alt)) 52%,
-    var(--orbit-metal-bottom, var(--ui-page-alt)) 100%
-  );
-  box-shadow: inset 0 1px 0 var(--orbit-metal-sheen, transparent);
-}
-
-/* High-contrast & print resets for Orbit SPED surfaces */
-body.skin--orbit.a11y-contrast :is(
-  .tier-planbar,
-  .tier-page > .b3c-filter,
-  .sped-subnav,
-  .tier-plans a,
-  .tier-open,
-  .tier,
-  .tier__head,
-  .tier-sealed,
-  .tier-manage .sx-form-block,
-  .tier-manage .sx-form-block h3,
-  .sped-banner,
-  .sped-step,
-  .sped-prong,
-  .sped-session-card,
-  .sped-session-card__head,
-  .sped-sticky-bar
-) {
-  background-image: none;
-  box-shadow: none;
-}
-
-body.skin--orbit.a11y-contrast .tier-page .b3c-table-wide thead th {
-  background-color: var(--a11y-contrast-bg);
-  background-image: none;
-  box-shadow: none;
-}
-
-@media print {
-  body.skin--orbit :is(
-    .tier-planbar,
-    .tier-page > .b3c-filter,
-    .sped-subnav,
-    .tier-plans a,
-    .tier-open,
-    .tier,
-    .tier__head,
-    .tier-sealed,
-    .tier-manage .sx-form-block,
-    .tier-manage .sx-form-block h3,
-    .sped-banner,
-    .sped-step,
-    .sped-prong,
-    .sped-session-card,
-    .sped-session-card__head,
-    .sped-sticky-bar,
-    .tier-page .b3c-table-wide thead th
-  ) {
-    background-image: none;
-    box-shadow: none;
-  }
+  border-bottom: 1px solid var(--orbit-card-border, var(--ui-line));
+  background: var(--orbit-card-head-bg, var(--ui-page-alt));
 }

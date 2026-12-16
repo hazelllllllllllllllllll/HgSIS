@@ -1,16 +1,23 @@
 package org.hydrogen.domain.enrollment;
 
+import java.sql.SQLException;
+import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import javax.sql.DataSource;
 import org.hydrogen.domain.roles.StudentScopeService.ScopeFilter;
+import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Guardians, their links to students, and emergency contacts: add, edit, end. A link is ended with a
@@ -18,37 +25,83 @@ import org.springframework.transaction.support.TransactionTemplate;
  * on file) can be removed, and what it held stays in the History.
  *
  * <p>Each call is one transaction, and every write runs in {@link org.hydrogen.db.audit.ActorContextConnection}
- * so the History names the person. {@code student_guardians} and {@code emergency_contacts} have no audit
- * trigger, so their changes are written to {@code record_changes} by {@link ManualAudit} in the same
- * transaction.
+ * so the History names the person. {@code dbo.student_guardians} is audited by its set-based database trigger
+ * ({@code V061}); {@code emergency_contacts} has no audit trigger yet, so its changes are written to
+ * {@code record_changes} by {@link ManualAudit} in the same transaction.
  */
 public final class GuardianService {
 
     private static final Set<String> PHONE_KINDS = Set.of("mobile", "home", "work");
+    private static final Set<String> MANAGED_CUSTODY_FLAGS = Set.of(
+            "no_contact",
+            "do_not_release",
+            "custody_restricted",
+            "custody_order",
+            "pickup_allowed");
+    private static final Set<String> RESTRICTIVE_CUSTODY_FLAGS = Set.of(
+            "no_contact",
+            "do_not_release",
+            "custody_restricted",
+            "custody_order");
+    private static final int SQL_INVALID_COLUMN_NAME = 207;
+    private static final JsonMapper JSON = JsonMapper.builder().build();
+    private static final TypeReference<List<Object>> LIST_TYPE = new TypeReference<>() {};
 
     // ---- reading --------------------------------------------------------------------------------------
 
     /** The student's guardians: current links first (emergency priority, then oldest), then ended ones. */
     public List<GuardianLink> links(DataSource ds, long studentId) {
-        return JdbcClient.create(ds).sql("""
-                SELECT l.id, l.student_id, l.guardian_id, g.first_name, g.last_name, g.email, g.phone_mobile, g.phone_home,
-                       g.phone_work, g.preferred_phone_kind, l.relationship, l.educational_rights, l.lives_with,
-                       l.emergency_priority, l.ended_at, l.ended_reason
-                FROM dbo.student_guardians l
-                JOIN dbo.guardians g ON g.id = l.guardian_id
-                WHERE l.student_id = ?
-                ORDER BY CASE WHEN l.ended_at IS NULL THEN 0 ELSE 1 END,
-                         CASE WHEN l.emergency_priority IS NULL THEN 1 ELSE 0 END, l.emergency_priority, l.id
-                """).param(studentId).query(GuardianService::link).list();
+        JdbcClient jdbc = JdbcClient.create(ds);
+        try {
+            return jdbc.sql("""
+                    SELECT l.id, l.student_id, l.guardian_id, g.first_name, g.last_name, g.email, g.phone_mobile, g.phone_home,
+                           g.phone_work, g.preferred_phone_kind, l.relationship, l.educational_rights, l.lives_with,
+                           l.emergency_priority, l.ended_at, l.ended_reason,
+                           l.flags_json, l.court_order_reference, l.court_order_expires_on
+                    FROM dbo.student_guardians l
+                    JOIN dbo.guardians g ON g.id = l.guardian_id
+                    WHERE l.student_id = ?
+                    ORDER BY CASE WHEN l.ended_at IS NULL THEN 0 ELSE 1 END,
+                             CASE WHEN l.emergency_priority IS NULL THEN 1 ELSE 0 END, l.emergency_priority, l.id
+                    """).param(studentId).query(GuardianService::link).list();
+        } catch (DataAccessException ex) {
+            if (isMissingColumn(ex)) {
+                return jdbc.sql("""
+                        SELECT l.id, l.student_id, l.guardian_id, g.first_name, g.last_name, g.email, g.phone_mobile, g.phone_home,
+                               g.phone_work, g.preferred_phone_kind, l.relationship, l.educational_rights, l.lives_with,
+                               l.emergency_priority, l.ended_at, l.ended_reason, l.flags_json
+                        FROM dbo.student_guardians l
+                        JOIN dbo.guardians g ON g.id = l.guardian_id
+                        WHERE l.student_id = ?
+                        ORDER BY CASE WHEN l.ended_at IS NULL THEN 0 ELSE 1 END,
+                                 CASE WHEN l.emergency_priority IS NULL THEN 1 ELSE 0 END, l.emergency_priority, l.id
+                        """).param(studentId).query(GuardianService::linkLegacy).list();
+            }
+            throw ex;
+        }
     }
 
     public Optional<GuardianLink> findLink(DataSource ds, long linkId) {
-        return JdbcClient.create(ds).sql("""
-                SELECT l.id, l.student_id, l.guardian_id, g.first_name, g.last_name, g.email, g.phone_mobile, g.phone_home,
-                       g.phone_work, g.preferred_phone_kind, l.relationship, l.educational_rights, l.lives_with,
-                       l.emergency_priority, l.ended_at, l.ended_reason
-                FROM dbo.student_guardians l JOIN dbo.guardians g ON g.id = l.guardian_id WHERE l.id = ?
-                """).param(linkId).query(GuardianService::link).optional();
+        JdbcClient jdbc = JdbcClient.create(ds);
+        try {
+            return jdbc.sql("""
+                    SELECT l.id, l.student_id, l.guardian_id, g.first_name, g.last_name, g.email, g.phone_mobile, g.phone_home,
+                           g.phone_work, g.preferred_phone_kind, l.relationship, l.educational_rights, l.lives_with,
+                           l.emergency_priority, l.ended_at, l.ended_reason,
+                           l.flags_json, l.court_order_reference, l.court_order_expires_on
+                    FROM dbo.student_guardians l JOIN dbo.guardians g ON g.id = l.guardian_id WHERE l.id = ?
+                    """).param(linkId).query(GuardianService::link).optional();
+        } catch (DataAccessException ex) {
+            if (isMissingColumn(ex)) {
+                return jdbc.sql("""
+                        SELECT l.id, l.student_id, l.guardian_id, g.first_name, g.last_name, g.email, g.phone_mobile, g.phone_home,
+                               g.phone_work, g.preferred_phone_kind, l.relationship, l.educational_rights, l.lives_with,
+                               l.emergency_priority, l.ended_at, l.ended_reason, l.flags_json
+                        FROM dbo.student_guardians l JOIN dbo.guardians g ON g.id = l.guardian_id WHERE l.id = ?
+                        """).param(linkId).query(GuardianService::linkLegacy).optional();
+            }
+            throw ex;
+        }
     }
 
     public Optional<Guardian> find(DataSource ds, long guardianId) {
@@ -215,14 +268,19 @@ public final class GuardianService {
         List<Problem> problems = new ArrayList<>(guardianProblems(guardian));
         problems.addAll(linkProblems(link));
         return write(ds, problems, jdbc -> {
-            Map<String, Object> before = ManualAudit.snapshot(jdbc, "student_guardians", linkId);
-            if (before.isEmpty()) {
+            record LinkHead(long guardianId, boolean ended) {}
+            Optional<LinkHead> headOpt = jdbc.sql(
+                            "SELECT guardian_id, ended_at FROM dbo.student_guardians WHERE id = ?")
+                    .param(linkId)
+                    .query((rs, n) -> new LinkHead(rs.getLong("guardian_id"), rs.getTimestamp("ended_at") != null))
+                    .optional();
+            if (headOpt.isEmpty()) {
                 return ServiceResult.<Void>failed("linkId", "That link was not found.");
             }
-            if (before.get("ended_at") != null) {
+            if (headOpt.get().ended()) {
                 return ServiceResult.<Void>failed("linkId", "This link has ended and can't be changed.");
             }
-            long guardianId = ((Number) before.get("guardian_id")).longValue();
+            long guardianId = headOpt.get().guardianId();
             Db.audited(ds, actor, () -> {
                 jdbc.sql("""
                         UPDATE dbo.guardians SET first_name = ?, last_name = ?, email = ?, phone_mobile = ?, phone_home = ?,
@@ -239,7 +297,6 @@ public final class GuardianService {
                         .params(Db.clean(link.relationship()), Db.bool(link.educationalRights()), link.livesWith(),
                                 Db.integer(link.emergencyPriority()), linkId)
                         .update();
-                ManualAudit.changed(jdbc, "student_guardians", linkId, before, actor);
                 return null;
             });
             return ServiceResult.ok(null);
@@ -250,11 +307,14 @@ public final class GuardianService {
     public ServiceResult<Void> updateLink(DataSource ds, long actor, long linkId, LinkInput link) {
         Objects.requireNonNull(link, "link");
         return write(ds, new ArrayList<>(linkProblems(link)), jdbc -> {
-            Map<String, Object> before = ManualAudit.snapshot(jdbc, "student_guardians", linkId);
-            if (before.isEmpty()) {
+            Optional<Boolean> endedOpt = jdbc.sql("SELECT ended_at FROM dbo.student_guardians WHERE id = ?")
+                    .param(linkId)
+                    .query((rs, n) -> rs.getTimestamp("ended_at") != null)
+                    .optional();
+            if (endedOpt.isEmpty()) {
                 return ServiceResult.<Void>failed("linkId", "That link was not found.");
             }
-            if (before.get("ended_at") != null) {
+            if (endedOpt.get()) {
                 return ServiceResult.<Void>failed("linkId", "This link has ended and can't be changed.");
             }
             Db.audited(ds, actor, () -> {
@@ -263,7 +323,76 @@ public final class GuardianService {
                         .params(Db.clean(link.relationship()), Db.bool(link.educationalRights()), link.livesWith(),
                                 Db.integer(link.emergencyPriority()), linkId)
                         .update();
-                ManualAudit.changed(jdbc, "student_guardians", linkId, before, actor);
+                return null;
+            });
+            return ServiceResult.ok(null);
+        });
+    }
+
+    /**
+     * Updates a guardian's custody, no-contact, do-not-release, and pickup flags plus court-order metadata on
+     * their active {@code dbo.student_guardians} link inside {@link org.hydrogen.db.audit.ActorContextConnection}.
+     * Unrelated portal/notification flags already present in {@code flags_json} are preserved.
+     */
+    public ServiceResult<Void> updateCustodyFlags(
+            DataSource ds,
+            long actor,
+            long studentId,
+            long guardianId,
+            Set<String> custodyFlags,
+            String courtOrderReference,
+            LocalDate courtOrderExpiresOn) {
+        List<Problem> problems = new ArrayList<>();
+        String cleanRef = Db.clean(courtOrderReference);
+        tooLong(problems, "courtOrderReference", cleanRef, 160);
+
+        Set<String> normalized = new LinkedHashSet<>();
+        if (custodyFlags != null) {
+            for (String raw : custodyFlags) {
+                if (raw == null || raw.isBlank()) {
+                    continue;
+                }
+                String key = raw.trim().toLowerCase(Locale.ROOT);
+                if (!MANAGED_CUSTODY_FLAGS.contains(key)) {
+                    problems.add(Problem.of("flags", "Unsupported custody flag: " + raw));
+                } else {
+                    normalized.add(key);
+                }
+            }
+        }
+        // Fail-safe: a guardian with any custody/no-contact/do-not-release block cannot simultaneously hold pickup_allowed.
+        boolean hasRestriction = normalized.stream().anyMatch(RESTRICTIVE_CUSTODY_FLAGS::contains);
+        if (hasRestriction) {
+            normalized.remove("pickup_allowed");
+        }
+
+        return write(ds, problems, jdbc -> {
+            record ExistingLink(long id, String flagsJson) {}
+            Optional<ExistingLink> linkOpt = jdbc.sql("""
+                            SELECT id, flags_json
+                            FROM dbo.student_guardians
+                            WHERE student_id = ?
+                              AND guardian_id = ?
+                              AND ended_at IS NULL
+                            """)
+                    .params(studentId, guardianId)
+                    .query((rs, n) -> new ExistingLink(rs.getLong("id"), rs.getString("flags_json")))
+                    .optional();
+            if (linkOpt.isEmpty()) {
+                return ServiceResult.<Void>failed("guardianId", "No active guardian link was found for this student.");
+            }
+            String mergedFlagsJson = mergeCustodyFlagsJson(linkOpt.get().flagsJson(), normalized);
+            Db.audited(ds, actor, () -> {
+                jdbc.sql("""
+                        UPDATE dbo.student_guardians
+                        SET flags_json = ?,
+                            court_order_reference = ?,
+                            court_order_expires_on = ?,
+                            updated_at = SYSUTCDATETIME()
+                        WHERE id = ?
+                        """)
+                        .params(mergedFlagsJson, Db.text(cleanRef), Db.date(courtOrderExpiresOn), linkOpt.get().id())
+                        .update();
                 return null;
             });
             return ServiceResult.ok(null);
@@ -280,11 +409,14 @@ public final class GuardianService {
             problems.add(Problem.of("reason", "The reason can be at most 200 characters."));
         }
         return write(ds, problems, jdbc -> {
-            Map<String, Object> before = ManualAudit.snapshot(jdbc, "student_guardians", linkId);
-            if (before.isEmpty()) {
+            Optional<Boolean> endedOpt = jdbc.sql("SELECT ended_at FROM dbo.student_guardians WHERE id = ?")
+                    .param(linkId)
+                    .query((rs, n) -> rs.getTimestamp("ended_at") != null)
+                    .optional();
+            if (endedOpt.isEmpty()) {
                 return ServiceResult.<Void>failed("linkId", "That link was not found.");
             }
-            if (before.get("ended_at") != null) {
+            if (endedOpt.get()) {
                 return ServiceResult.<Void>failed("linkId", "This link has already ended.");
             }
             Db.audited(ds, actor, () -> {
@@ -292,7 +424,6 @@ public final class GuardianService {
                                 + "updated_at = SYSUTCDATETIME() WHERE id = ?")
                         .params(why, linkId)
                         .update();
-                ManualAudit.changed(jdbc, "student_guardians", linkId, before, actor);
                 return null;
             });
             return ServiceResult.ok(null);
@@ -395,14 +526,44 @@ public final class GuardianService {
     }
 
     private static long insertLink(JdbcClient jdbc, long actor, long studentId, long guardianId, LinkInput link) {
-        long id = Db.insertId(jdbc, """
+        return Db.insertId(jdbc, """
                 INSERT INTO dbo.student_guardians (student_id, guardian_id, relationship, educational_rights, lives_with,
                     emergency_priority, updated_at)
                 VALUES (?, ?, ?, ?, ?, ?, SYSUTCDATETIME())
                 """, studentId, guardianId, Db.clean(link.relationship()), Db.bool(link.educationalRights()),
                 link.livesWith(), Db.integer(link.emergencyPriority()));
-        ManualAudit.inserted(jdbc, "student_guardians", id, actor);
-        return id;
+    }
+
+    private static String mergeCustodyFlagsJson(String existingFlagsJson, Set<String> newCustodyFlags) {
+        Set<String> kept = new LinkedHashSet<>();
+        if (existingFlagsJson != null && existingFlagsJson.trim().startsWith("[")) {
+            try {
+                for (Object item : JSON.readValue(existingFlagsJson.trim(), LIST_TYPE)) {
+                    if (item != null) {
+                        String token = item.toString().trim();
+                        String lower = token.toLowerCase(Locale.ROOT);
+                        if (!MANAGED_CUSTODY_FLAGS.contains(lower)) {
+                            kept.add(token);
+                        }
+                    }
+                }
+            } catch (RuntimeException ignored) {
+                // Replace malformed flags with a canonical array below.
+            }
+        }
+        kept.addAll(newCustodyFlags);
+        return JSON.writeValueAsString(new ArrayList<>(kept));
+    }
+
+    private static boolean isMissingColumn(Throwable t) {
+        Throwable cur = t;
+        while (cur != null) {
+            if (cur instanceof SQLException sqlEx && sqlEx.getErrorCode() == SQL_INVALID_COLUMN_NAME) {
+                return true;
+            }
+            cur = cur.getCause();
+        }
+        return false;
     }
 
     private static List<Problem> guardianProblems(GuardianInput g) {
@@ -481,6 +642,7 @@ public final class GuardianService {
         boolean rights = row.getBoolean("educational_rights");
         Integer priority = row.getObject("emergency_priority", Integer.class);
         java.sql.Timestamp ended = row.getTimestamp("ended_at");
+        java.sql.Date expires = row.getDate("court_order_expires_on");
         return new GuardianLink(
                 row.getLong("id"),
                 row.getLong("student_id"),
@@ -497,7 +659,37 @@ public final class GuardianService {
                 row.getBoolean("lives_with"),
                 priority,
                 ended == null ? null : ended.toLocalDateTime(),
-                row.getString("ended_reason"));
+                row.getString("ended_reason"),
+                row.getString("flags_json"),
+                row.getString("court_order_reference"),
+                expires == null ? null : expires.toLocalDate());
+    }
+
+    private static GuardianLink linkLegacy(java.sql.ResultSet row, int n) throws java.sql.SQLException {
+        boolean rightsKnown = row.getObject("educational_rights") != null;
+        boolean rights = row.getBoolean("educational_rights");
+        Integer priority = row.getObject("emergency_priority", Integer.class);
+        java.sql.Timestamp ended = row.getTimestamp("ended_at");
+        return new GuardianLink(
+                row.getLong("id"),
+                row.getLong("student_id"),
+                row.getLong("guardian_id"),
+                row.getString("first_name"),
+                row.getString("last_name"),
+                row.getString("email"),
+                row.getString("phone_mobile"),
+                row.getString("phone_home"),
+                row.getString("phone_work"),
+                row.getString("preferred_phone_kind"),
+                row.getString("relationship"),
+                rightsKnown ? rights : null,
+                row.getBoolean("lives_with"),
+                priority,
+                ended == null ? null : ended.toLocalDateTime(),
+                row.getString("ended_reason"),
+                row.getString("flags_json"),
+                null,
+                null);
     }
 
     private static EmergencyContact contact(java.sql.ResultSet row, int n) throws java.sql.SQLException {

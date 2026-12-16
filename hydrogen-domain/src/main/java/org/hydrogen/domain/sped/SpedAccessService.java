@@ -521,8 +521,8 @@ public class SpedAccessService {
                 return true;
             }
             if (role.isCaseloadReach()
-                    && (hasOpenPrimaryEnrollmentAt(jdbc, studentId, schoolId)
-                            || isActiveCaseManagerForStudent(jdbc, userId, studentId))) {
+                    && (isActiveCaseManagerForStudent(jdbc, userId, studentId)
+                            || isAssignedToStudentEvaluationOrReferral(jdbc, userId, studentId))) {
                 return true;
             }
         }
@@ -568,7 +568,7 @@ public class SpedAccessService {
             }
             if (role.isCaseloadReach()
                     && (isActiveCaseManagerForStudent(jdbc, userId, studentId)
-                            || hasOpenPrimaryEnrollmentAt(jdbc, studentId, schoolId))) {
+                            || isActiveLeadEvaluatorForStudent(jdbc, userId, studentId))) {
                 return true;
             }
         }
@@ -1331,6 +1331,37 @@ public class SpedAccessService {
                 .query(Integer.class)
                 .single();
         return count != null && count > 0;
+    }
+
+    private boolean isActiveLeadEvaluatorForStudent(JdbcClient jdbc, long userId, long studentId) {
+        Integer count = jdbc.sql("""
+                        SELECT COUNT(*)
+                        FROM dbo.sped_evaluations ev
+                        WHERE ev.student_id = ?
+                          AND ev.lead_evaluator_user_id = ?
+                          AND ev.status COLLATE DATABASE_DEFAULT <> N'cancelled'
+                        """)
+                .params(studentId, userId)
+                .query(Integer.class)
+                .single();
+        return count != null && count > 0;
+    }
+
+    private boolean isAssignedToStudentEvaluationOrReferral(JdbcClient jdbc, long userId, long studentId) {
+        if (isActiveLeadEvaluatorForStudent(jdbc, userId, studentId)) {
+            return true;
+        }
+        Integer refCount = jdbc.sql("""
+                        SELECT COUNT(*)
+                        FROM dbo.sped_referrals ref
+                        WHERE ref.student_id = ?
+                          AND ref.assigned_user_id = ?
+                          AND ref.status COLLATE DATABASE_DEFAULT NOT IN (N'withdrawn', N'declined_pwn_issued')
+                        """)
+                .params(studentId, userId)
+                .query(Integer.class)
+                .single();
+        return refCount != null && refCount > 0;
     }
 
     private boolean hasActiveFullPlanGrantForStudent(JdbcClient jdbc, long userId, long studentId) {

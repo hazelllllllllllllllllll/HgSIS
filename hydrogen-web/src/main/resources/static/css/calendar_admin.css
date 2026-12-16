@@ -183,9 +183,86 @@
 
 .cal-cell__head {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
   gap: var(--space-1);
+}
+
+.cal-cell__day-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.cal-cell--selectable {
+  cursor: pointer;
+}
+
+.cal-cell--selectable:hover {
+  background: var(--accent-surface);
+}
+
+.cal-cell.is-cal-selected {
+  background: var(--accent-surface);
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.cal-cell__tick {
+  flex: none;
+  cursor: pointer;
+}
+
+.cal-legend__hint {
+  margin-inline-start: auto;
+  color: var(--ui-quiet);
+  font-size: var(--type-small);
+}
+
+.cal-appbar-holiday {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-inline-start: 10px;
+  border-inline-start: 1px solid color-mix(in srgb, var(--ui-on-color) 24%, transparent);
+}
+
+.cal-appbar-holiday[hidden] {
+  display: none;
+}
+
+.cal-appbar-holiday__input {
+  width: 12.5rem;
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid color-mix(in srgb, var(--ui-on-color) 55%, transparent);
+  border-radius: 0;
+  background: var(--ui-box);
+  color: var(--ui-strong);
+  font-family: inherit;
+  font-size: var(--type-small);
+}
+
+.cal-appbar-holiday__input:focus-visible {
+  outline: 2px solid var(--ui-on-color);
+  outline-offset: 1px;
+}
+
+.cal-appbar-holiday__save {
+  height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--ui-on-color);
+  border-radius: 0;
+  background: var(--accent);
+  color: var(--ui-on-color);
+  font-family: inherit;
+  font-size: var(--type-small);
+  font-weight: var(--type-semibold);
+  cursor: pointer;
+}
+
+.cal-appbar-holiday__save:hover {
+  background: var(--accent-hover);
 }
 
 .cal-cell__day {
@@ -477,154 +554,22 @@ body.a11y-contrast .cal-banner .app-button--standard {
   }
 }
 
-/* ---- Administrative Suite (orbit) polish ------------------------------------------------------------------- */
+/* ---- Administrative Suite (orbit) alignment ---------------------------------------------------------------- */
 
-body.skin--orbit .cal-page .b3c-filter {
-  border: 1px solid var(--orbit-card-border, var(--ui-box-border));
-  border-radius: var(--orbit-radius-card, 8px);
-  box-shadow: var(--orbit-card-shadow, none);
-}
-
-/* Preserve full-color semantic KPI tiles while layering subtle sheen */
-body.skin--orbit .cal-page .b3c-figures > div {
-  border-radius: var(--orbit-radius-card, 8px);
-  background-image: linear-gradient(
-    180deg,
-    color-mix(in srgb, var(--ui-on-color) 14%, transparent) 0%,
-    transparent 52%,
-    color-mix(in srgb, var(--ui-black) 14%, transparent) 100%
-  );
-  box-shadow:
-    inset 0 1px 0 color-mix(in srgb, var(--ui-on-color) 28%, transparent),
-    var(--orbit-card-shadow, none);
-}
-
-/* Status banner: rounded card with layered sheen; preserve semantic background-color */
-body.skin--orbit .cal-banner {
-  border-radius: var(--orbit-radius-card, 8px);
-  background-image: linear-gradient(
-    180deg,
-    color-mix(in srgb, var(--ui-on-color) 14%, transparent) 0%,
-    transparent 55%,
-    color-mix(in srgb, var(--ui-black) 14%, transparent) 100%
-  );
-  box-shadow:
-    inset 0 1px 0 color-mix(in srgb, var(--ui-on-color) 28%, transparent),
-    var(--orbit-card-shadow, none);
-}
-
-/* Keep banner action buttons crisp and legible in both light and dark modes */
-body.skin--orbit .cal-banner .app-button.app-button--standard {
-  border-radius: var(--orbit-radius-control, 5px);
-  border-color: color-mix(in srgb, var(--ui-on-color) 88%, var(--ui-black));
-  background-color: var(--ui-on-color);
-  background-image: linear-gradient(
-    180deg,
-    var(--ui-on-color) 0%,
-    color-mix(in srgb, var(--ui-on-color) 92%, var(--ui-blue-grey)) 100%
-  );
-  color: var(--ui-ink);
-  box-shadow:
-    inset 0 1px 0 var(--ui-on-color),
-    0 1px 2px color-mix(in srgb, var(--ui-black) 18%, transparent);
-}
-
-body.skin--orbit .cal-banner .app-button.app-button--standard:hover,
-body.skin--orbit .cal-banner .app-button.app-button--standard:active {
-  border-color: var(--ui-on-color);
-  background-color: color-mix(in srgb, var(--ui-on-color) 88%, var(--ui-blue-grey));
-  background-image: none;
-  color: var(--ui-ink);
-}
-
-body.skin--orbit .cal-banner .app-button.app-button--standard:focus-visible {
-  outline: 2px solid var(--ui-on-color);
-  outline-offset: 2px;
-}
-
-/* Month header bar, section headers & sticky table headers: brushed metallic finish */
-body.skin--orbit .cal-page .b3c-box {
-  border: 1px solid var(--orbit-card-border, var(--ui-box-border));
-  border-radius: var(--orbit-radius-card, 8px);
-  box-shadow: var(--orbit-card-shadow, none);
-}
-
-body.skin--orbit .cal-page .b3c-box:has(> .cal-grid) {
-  overflow: hidden;
-}
-
-body.skin--orbit .cal-page .b3c-box > .b3c-box__head {
-  align-items: center;
-  border: 1px solid var(--orbit-metal-border, var(--ui-box-border));
-  border-radius: var(--orbit-radius-control, 5px);
-  background-color: var(--orbit-metal-mid, var(--ui-page-alt));
-  background-image: linear-gradient(
-    180deg,
-    var(--orbit-metal-top, var(--ui-box)) 0%,
-    var(--orbit-metal-mid, var(--ui-page-alt)) 52%,
-    var(--orbit-metal-bottom, var(--ui-page-alt)) 100%
-  );
-  box-shadow: inset 0 1px 0 var(--orbit-metal-sheen, transparent);
-}
-
-body.skin--orbit .cal-page .b3c-box--flush > .b3c-box__head {
-  margin: 0;
-  border: 0;
-  border-bottom: 1px solid var(--orbit-metal-border, var(--ui-box-border));
-  border-radius: calc(var(--orbit-radius-card, 8px) - 1px) calc(var(--orbit-radius-card, 8px) - 1px) 0 0;
-}
-
-body.skin--orbit .cal-page .b3c-table-wide thead th {
-  position: sticky;
-  top: 0;
-  border-top: 1px solid var(--orbit-metal-border, var(--ui-box-border));
-  border-bottom: 1px solid var(--orbit-metal-border, var(--ui-box-border));
-  background-color: var(--orbit-metal-mid, var(--ui-page-alt));
-  background-image: linear-gradient(
-    180deg,
-    var(--orbit-metal-top, var(--ui-box)) 0%,
-    var(--orbit-metal-mid, var(--ui-page-alt)) 52%,
-    var(--orbit-metal-bottom, var(--ui-page-alt)) 100%
-  );
-  box-shadow: inset 0 1px 0 var(--orbit-metal-sheen, transparent);
-  color: var(--ui-strong);
-}
-
-/* Legend strip & pill chips */
-body.skin--orbit .cal-legend {
-  border-top: 0;
-  border-bottom: 1px solid var(--orbit-metal-border, var(--ui-line));
-  background: color-mix(in srgb, var(--ui-page-alt) 82%, var(--ui-box));
-}
-
-body.skin--orbit .cal-legend .b3c-chip,
-body.skin--orbit .cal-cell__chips .b3c-chip {
-  border-radius: var(--orbit-radius-pill, 999px);
-}
-
-/* Brushed metallic weekday header bar */
 body.skin--orbit .cal-weekdays {
-  border-bottom: 1px solid var(--orbit-metal-border, var(--ui-box-border));
-  background-color: var(--orbit-metal-mid, var(--ui-page-alt));
-  background-image: linear-gradient(
-    180deg,
-    var(--orbit-metal-top, var(--ui-box)) 0%,
-    var(--orbit-metal-mid, var(--ui-page-alt)) 52%,
-    var(--orbit-metal-bottom, var(--ui-page-alt)) 100%
-  );
-  box-shadow: inset 0 1px 0 var(--orbit-metal-sheen, transparent);
+  border-bottom: 1px solid var(--orbit-card-border, var(--ui-box-border));
+  background: var(--orbit-thead-bg, var(--ui-page-alt));
 }
 
 body.skin--orbit .cal-weekdays > div {
-  border-right-color: var(--orbit-metal-border, var(--ui-line));
-  color: var(--ui-strong);
+  border-right-color: var(--orbit-card-border, var(--ui-line));
+  color: var(--ui-quiet);
   font-size: 11.5px;
-  font-weight: 700;
+  font-weight: 600;
   letter-spacing: 0.04em;
   text-transform: uppercase;
 }
 
-/* Slightly rounded calendar grid & day cells (preserve semantic day-type backgrounds) */
 body.skin--orbit .cal-grid {
   gap: var(--space-1);
   padding: var(--space-2);
@@ -633,9 +578,6 @@ body.skin--orbit .cal-grid {
 
 body.skin--orbit .cal-cell {
   border: 1px solid var(--orbit-card-border, var(--ui-line));
-  border-radius: var(--orbit-radius-control, 5px);
-  box-shadow: 0 1px 1px color-mix(in srgb, var(--ui-black) 4%, transparent);
-  transition: border-color 110ms ease-out, box-shadow 110ms ease-out;
 }
 
 body.skin--orbit .cal-cell:nth-child(7n) {
@@ -643,87 +585,17 @@ body.skin--orbit .cal-cell:nth-child(7n) {
 }
 
 body.skin--orbit .cal-cell:not(.cal-cell--outside):hover {
-  border-color: color-mix(in srgb, var(--accent) 45%, var(--orbit-card-border, var(--ui-box-border)));
-  box-shadow: 0 1px 4px color-mix(in srgb, var(--ui-black) 10%, transparent);
+  border-color: var(--accent);
 }
 
 body.skin--orbit .cal-cell--today {
   border-color: var(--accent);
-  outline: 0;
-  box-shadow:
-    inset 0 0 0 1px var(--accent),
-    0 0 0 1px color-mix(in srgb, var(--accent) 22%, transparent);
-}
-
-body.skin--orbit .cal-cell__btn {
-  padding: 2px 6px;
-  border-radius: var(--orbit-radius-control, 5px);
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
 }
 
 body.skin--orbit .cal-cell__btn:hover {
   background: var(--accent-surface);
-}
-
-/* 180-day / 1,098-hour statutory compliance meters */
-body.skin--orbit .cal-progress {
-  height: 8px;
-  border-radius: var(--orbit-radius-pill, 999px);
-  overflow: hidden;
-  box-shadow: inset 0 1px 2px color-mix(in srgb, var(--ui-black) 14%, transparent);
-}
-
-body.skin--orbit .cal-progress::-webkit-progress-bar {
-  border-radius: var(--orbit-radius-pill, 999px);
-  background-color: var(--progress-track);
-}
-
-body.skin--orbit .cal-progress::-webkit-progress-value {
-  border-radius: var(--orbit-radius-pill, 999px);
-  background-color: var(--progress-fill);
-  background-image: linear-gradient(
-    180deg,
-    color-mix(in srgb, var(--ui-on-color) 26%, transparent) 0%,
-    transparent 100%
-  );
-}
-
-body.skin--orbit .cal-progress::-moz-progress-bar {
-  border-radius: var(--orbit-radius-pill, 999px);
-  background-color: var(--progress-fill);
-  background-image: linear-gradient(
-    180deg,
-    color-mix(in srgb, var(--ui-on-color) 26%, transparent) 0%,
-    transparent 100%
-  );
-}
-
-/* Policy fieldsets, grading scale band rows & form wrappers */
-body.skin--orbit .cal-fieldset {
-  border: 1px solid var(--orbit-card-border, var(--ui-line));
-  border-radius: var(--orbit-radius-card, 8px);
-  background: color-mix(in srgb, var(--ui-page-alt) 78%, var(--ui-box));
-}
-
-body.skin--orbit .cal-band-row {
-  border: 1px solid var(--orbit-card-border, var(--ui-line));
-  border-radius: var(--orbit-radius-control, 5px);
-  background: color-mix(in srgb, var(--ui-page-alt) 72%, var(--ui-box));
-  box-shadow: inset 0 1px 0 var(--orbit-metal-sheen, transparent);
-}
-
-body.skin--orbit .cal-band-row:hover {
-  border-color: color-mix(in srgb, var(--accent) 36%, var(--orbit-card-border, var(--ui-line)));
-}
-
-body.skin--orbit .cal-policy-form-wrap {
-  border-top-color: var(--orbit-metal-border, var(--ui-line));
-}
-
-body.skin--orbit .cal-page code.app-code {
-  padding: 1px 6px;
-  border: 1px solid var(--orbit-card-border, var(--ui-line));
-  border-radius: var(--orbit-radius-control, 5px);
-  background: color-mix(in srgb, var(--ui-page-alt) 80%, var(--ui-box));
 }
 
 @media (max-width: 599px) {
@@ -736,57 +608,7 @@ body.skin--orbit .cal-page code.app-code {
   }
 }
 
-/* High-contrast & print resets for Orbit polish */
-body.skin--orbit.a11y-contrast .cal-banner,
-body.skin--orbit.a11y-contrast .cal-page .b3c-figures > div,
-body.skin--orbit.a11y-contrast .cal-page .b3c-filter,
-body.skin--orbit.a11y-contrast .cal-page .b3c-box,
-body.skin--orbit.a11y-contrast .cal-page .b3c-box > .b3c-box__head,
-body.skin--orbit.a11y-contrast .cal-weekdays,
-body.skin--orbit.a11y-contrast .cal-cell,
-body.skin--orbit.a11y-contrast .cal-progress,
-body.skin--orbit.a11y-contrast .cal-band-row,
-body.skin--orbit.a11y-contrast .cal-banner .app-button.app-button--standard {
-  background-image: none;
-  box-shadow: none;
-}
-
-body.skin--orbit.a11y-contrast .cal-page .b3c-table-wide thead th,
-body.skin--orbit.a11y-contrast .cal-weekdays,
-body.skin--orbit.a11y-contrast .cal-page .b3c-box > .b3c-box__head {
-  background-color: var(--a11y-contrast-bg);
-  background-image: none;
-  box-shadow: none;
-  color: var(--a11y-contrast-fg);
-}
-
-body.skin--orbit.a11y-contrast .cal-banner {
-  border: 2px solid var(--a11y-contrast-fg);
+body.skin--orbit.a11y-contrast .cal-weekdays {
   background-color: var(--a11y-contrast-bg);
   color: var(--a11y-contrast-fg);
-}
-
-body.skin--orbit.a11y-contrast .cal-banner .app-button.app-button--standard,
-body.skin--orbit.a11y-contrast .cal-banner .app-button.app-button--standard:hover,
-body.skin--orbit.a11y-contrast .cal-banner .app-button.app-button--standard:active {
-  border: 2px solid var(--a11y-contrast-accent);
-  background-color: var(--a11y-contrast-bg);
-  color: var(--a11y-contrast-accent);
-}
-
-@media print {
-  body.skin--orbit .cal-banner,
-  body.skin--orbit .cal-page .b3c-figures > div,
-  body.skin--orbit .cal-page .b3c-filter,
-  body.skin--orbit .cal-page .b3c-box,
-  body.skin--orbit .cal-page .b3c-box > .b3c-box__head,
-  body.skin--orbit .cal-page .b3c-table-wide thead th,
-  body.skin--orbit .cal-weekdays,
-  body.skin--orbit .cal-cell,
-  body.skin--orbit .cal-progress,
-  body.skin--orbit .cal-band-row,
-  body.skin--orbit .cal-banner .app-button.app-button--standard {
-    background-image: none;
-    box-shadow: none;
-  }
 }

@@ -14,10 +14,9 @@
     currentPath = currentPath,
     activeModule = "Gradebook",
     heading = "Gradebook",
-    stepper = @`<span class="b3c-list-meta"><b class="b3c-num">${sections.size()}</b> classes</span>`,
+    stepper = @`<span class="b3c-list-meta"><b class="b3c-num">${sections.size()}</b> ${sections.size() == 1 ? "class" : "classes"}</span>`,
+    extraCss = "/css/students.css,/css/gradebook.css",
     main = @`
-        <link rel="stylesheet" href="/css/students.css">
-        <link rel="stylesheet" href="/css/gradebook.css">
         <div class="gb-page" data-gradebook-index>
             <section class="b3c-box b3c-box--flush" aria-labelledby="gb-classes-title">
                 <div class="b3c-box__head"><h2 class="b3c-box__title" id="gb-classes-title">Your classes</h2><span class="b3c-box__meta">Open a class to enter scores, manage categories and sync term marks</span></div>
@@ -34,6 +33,7 @@
                                     <th scope="col">Period</th>
                                     <th scope="col">Building</th>
                                     <th scope="col">Access</th>
+                                    <th scope="col" class="b3c-table-wide__actions">Actions</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -50,6 +50,10 @@
                                             @else
                                                 <span class="b3c-chip">Read-only</span>
                                             @endif
+                                        </td>
+                                        <td class="b3c-table-wide__actions">
+                                            <a class="app-button app-button--standard" href="/attendance/sections/${sec.sectionId()}">Attendance</a>
+                                            <a class="app-button app-button--standard" href="/attendance/sections/${sec.sectionId()}/seating">Seating</a>
                                         </td>
                                     </tr>
                                 @endfor

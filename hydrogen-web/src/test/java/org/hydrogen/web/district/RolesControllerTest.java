@@ -158,7 +158,7 @@ class RolesControllerTest {
                 "Attendance clerk", "Case manager", "SpEd director", "Teacher", "Pupil accountant")) {
             assertThat(html).as(name).contains(name);
         }
-        assertThat(html).contains("Built in").contains("Own classes").contains("IEP caseload");
+        assertThat(html).contains("System").contains("Own classes").contains("IEP caseload");
         assertThat(html).containsPattern("<form[^>]*method=\"post\"[^>]*action=\"/district/roles\"");
         assertThat(bannedWordsIn(html)).isEmpty();
     }

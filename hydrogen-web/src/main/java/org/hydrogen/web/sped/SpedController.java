@@ -3,9 +3,12 @@ package org.hydrogen.web.sped;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.math.BigDecimal;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import javax.sql.DataSource;
@@ -13,6 +16,7 @@ import org.hydrogen.core.role.ConditionalOnHydrogenRole;
 import org.hydrogen.core.role.HydrogenRole;
 import org.hydrogen.domain.enrollment.Student;
 import org.hydrogen.domain.enrollment.StudentService;
+import org.hydrogen.domain.roles.StudentScopeService;
 import org.hydrogen.domain.sped.ClinicalNote;
 import org.hydrogen.domain.sped.ClinicalNoteService;
 import org.hydrogen.domain.sped.PlanGoal;
@@ -83,6 +87,7 @@ public class SpedController {
     private final SpedComplianceDocumentService complianceDocumentService;
     private final SpedBehaviorMdrService behaviorMdrService;
     private final SpedDistrictSettingsService settingsService;
+    private final StudentScopeService studentScopeService;
 
     @Autowired
     public SpedController(
@@ -95,7 +100,8 @@ public class SpedController {
             ObjectProvider<SpedReferralEvaluationService> referralEvaluationService,
             ObjectProvider<SpedComplianceDocumentService> complianceDocumentService,
             ObjectProvider<SpedBehaviorMdrService> behaviorMdrService,
-            ObjectProvider<SpedDistrictSettingsService> settingsService) {
+            ObjectProvider<SpedDistrictSettingsService> settingsService,
+            ObjectProvider<StudentScopeService> studentScopeService) {
         this.web = Objects.requireNonNull(web, "web");
         this.students = Objects.requireNonNull(students, "students");
         this.accessService = Objects.requireNonNull(accessService, "accessService");
@@ -108,6 +114,32 @@ public class SpedController {
                 complianceDocumentService != null ? complianceDocumentService.getIfAvailable() : null;
         this.behaviorMdrService = behaviorMdrService != null ? behaviorMdrService.getIfAvailable() : null;
         this.settingsService = settingsService != null ? settingsService.getIfAvailable() : null;
+        this.studentScopeService = studentScopeService != null ? studentScopeService.getIfAvailable() : null;
+    }
+
+    public SpedController(
+            SpedWeb web,
+            StudentService students,
+            SpedAccessService accessService,
+            SupportPlanService planService,
+            ClinicalNoteService clinicalNoteService,
+            SupportPlanPdfService pdfService,
+            ObjectProvider<SpedReferralEvaluationService> referralEvaluationService,
+            ObjectProvider<SpedComplianceDocumentService> complianceDocumentService,
+            ObjectProvider<SpedBehaviorMdrService> behaviorMdrService,
+            ObjectProvider<SpedDistrictSettingsService> settingsService) {
+        this(
+                web,
+                students,
+                accessService,
+                planService,
+                clinicalNoteService,
+                pdfService,
+                referralEvaluationService,
+                complianceDocumentService,
+                behaviorMdrService,
+                settingsService,
+                null);
     }
 
     public SpedController(
@@ -117,7 +149,7 @@ public class SpedController {
             SupportPlanService planService,
             ClinicalNoteService clinicalNoteService,
             SupportPlanPdfService pdfService) {
-        this(web, students, accessService, planService, clinicalNoteService, pdfService, null, null, null, null);
+        this(web, students, accessService, planService, clinicalNoteService, pdfService, null, null, null, null, null);
     }
 
     @ExceptionHandler(SpedAccessDeniedException.class)
@@ -145,12 +177,27 @@ public class SpedController {
     public ModelAndView index(
             @RequestParam(name = "status", required = false, defaultValue = "active") String status,
             @RequestParam(name = "planType", required = false, defaultValue = "all") String planType,
+            @RequestParam(name = "q", required = false, defaultValue = "") String q,
+            @RequestParam(name = "mine", required = false, defaultValue = "false") boolean mine,
             HttpServletRequest request,
             HttpServletResponse response) {
         web.noStore(response);
         long actor = SpedWeb.actor(request);
         DataSource ds = web.ds();
         List<SupportPlanSummary> plans = planService.listVisiblePlans(ds, actor, status, planType);
+
+        String cleanQ = q == null ? "" : q.trim();
+        if (mine) {
+            plans = plans.stream()
+                    .filter(p -> p.caseManagerUserId() != null && p.caseManagerUserId().longValue() == actor)
+                    .toList();
+        }
+        if (!cleanQ.isEmpty()) {
+            String needle = cleanQ.toLowerCase(Locale.ROOT);
+            plans = plans.stream()
+                    .filter(p -> matchesPlanQuery(p, needle))
+                    .toList();
+        }
 
         ComplianceDashboardSummary complianceSummary = null;
         if (referralEvaluationService != null) {
@@ -168,10 +215,31 @@ public class SpedController {
         model.put("plans", plans);
         model.put("statusFilter", status == null ? "active" : status);
         model.put("planTypeFilter", planType == null ? "all" : planType);
+        model.put("q", cleanQ);
+        model.put("mine", mine);
         model.put("complianceSummary", complianceSummary);
         SpedWeb.putPivotFlags(model, web.pivotFlags(accessService, actor));
         model.put("notice", SpedWeb.takeNotice(request, SpedWeb.NoticePage.INDEX));
         return web.page("sped/index", model);
+    }
+
+    private static boolean matchesPlanQuery(SupportPlanSummary plan, String needle) {
+        if (plan.studentDisplayName() != null
+                && plan.studentDisplayName().toLowerCase(Locale.ROOT).contains(needle)) {
+            return true;
+        }
+        String firstLast = ((plan.studentFirstName() == null ? "" : plan.studentFirstName())
+                + " "
+                + (plan.studentLastName() == null ? "" : plan.studentLastName())).trim();
+        if (!firstLast.isEmpty() && firstLast.toLowerCase(Locale.ROOT).contains(needle)) {
+            return true;
+        }
+        if (plan.studentSisId() != null
+                && plan.studentSisId().toLowerCase(Locale.ROOT).contains(needle)) {
+            return true;
+        }
+        return plan.caseManagerName() != null
+                && plan.caseManagerName().toLowerCase(Locale.ROOT).contains(needle);
     }
 
     // ---- Student SpEd Workspace (Tiered Rendering) ---------------------------------------------------
@@ -181,6 +249,7 @@ public class SpedController {
     public ModelAndView studentWorkspace(
             @PathVariable("studentId") long studentId,
             @RequestParam(name = "planId", required = false) Long planId,
+            @RequestParam(name = "q", required = false, defaultValue = "") String q,
             HttpServletRequest request,
             HttpServletResponse response) {
         web.noStore(response);
@@ -192,14 +261,22 @@ public class SpedController {
         Student student = students.find(ds, studentId)
                 .orElseThrow(() -> new SpedNotFoundException("Student " + studentId + " not found"));
 
+        String cleanQ = q == null ? "" : q.trim();
+        String qSuffix = cleanQ.isEmpty() ? "" : "?q=" + URLEncoder.encode(cleanQ, StandardCharsets.UTF_8);
+        boolean canViewStudentRecord = workspace.access().tier().canViewFullPlan()
+                || (studentScopeService != null && studentScopeService.canView(ds, actor, studentId));
+
         Map<String, Object> model = SpedWeb.model();
         model.put("districtName", web.tenant().displayName());
         model.put("privacyBlurred", PrivacyBlurFilter.isBlurred(request));
         model.put("currentPath", planId == null
-                ? "/students/" + studentId + "/sped"
-                : "/students/" + studentId + "/sped?planId=" + planId);
+                ? "/students/" + studentId + "/sped" + qSuffix
+                : "/students/" + studentId + "/sped?planId=" + planId
+                        + (cleanQ.isEmpty() ? "" : "&q=" + URLEncoder.encode(cleanQ, StandardCharsets.UTF_8)));
         model.put("student", student);
         model.put("workspace", workspace);
+        model.put("canViewStudentRecord", canViewStudentRecord);
+        model.put("qSuffix", qSuffix);
         model.put("notice", SpedWeb.takeNotice(request, SpedWeb.NoticePage.STUDENT));
 
         // Strict 3-tier boundary: Tier 1 (ACCOMMODATIONS_ONLY) receives ZERO Tier 2/3 Phase 1 records.
@@ -514,6 +591,7 @@ public class SpedController {
     public ModelAndView addGoalBenchmark(
             @PathVariable("studentId") long studentId,
             @PathVariable("goalId") long goalId,
+            @RequestParam(name = "goalId", required = false) Long selectedGoalId,
             @RequestParam(name = "supportPlanId") long supportPlanId,
             @RequestParam(name = "sequenceNumber", required = false, defaultValue = "1") String sequenceNumber,
             @RequestParam(name = "benchmarkText") String benchmarkText,
@@ -524,12 +602,13 @@ public class SpedController {
             HttpServletResponse response) {
         web.noStore(response);
         long actor = SpedWeb.actor(request);
+        long effectiveGoalId = selectedGoalId != null && selectedGoalId > 0 ? selectedGoalId : goalId;
         planService.addGoalBenchmark(
                 web.ds(),
                 actor,
                 studentId,
                 supportPlanId,
-                goalId,
+                effectiveGoalId,
                 new AddPlanGoalBenchmarkCommand(
                         SpedWeb.parseIntOrDefault(sequenceNumber, 1),
                         benchmarkText,

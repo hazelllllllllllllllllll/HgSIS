@@ -32,6 +32,8 @@
   boolean hasPreview = preview != null && preview.ok();
   String startDateVal = form.startDate() != null ? form.startDate().toString() : pivotDate;
   String endDateVal = form.endDate() != null ? form.endDate().toString() : pivotDate;
+  String schoolAmp = activeSchoolId > 0 ? "&schoolId=" + activeSchoolId : "";
+  String schoolOnly = activeSchoolId > 0 ? "?schoolId=" + activeSchoolId : "";
   var terms = UiShellContext.terminology();}
 @template.layout.b3c_shell(
     pageTitle = "Bulk Attendance Entry",
@@ -43,11 +45,11 @@
     heading = "Bulk attendance entry",
     stepper = @`<span class="b3c-list-meta">Scope <b class="b3c-num">${schoolScopeName}</b></span>`,
     pivots = @`
-        @template.layout.pivot(label = "Today", href = "/attendance/clerk?date=" + pivotDate, current = false)
+        @template.layout.pivot(label = "Today", href = "/attendance/clerk?date=" + pivotDate + schoolAmp, current = false)
         @template.layout.pivot(label = "Bulk entry", href = "/attendance/clerk/bulk?schoolId=" + activeSchoolId + "&date=" + pivotDate, current = true)
-        @template.layout.pivot(label = "Excuses", href = "/attendance/excuses", current = false)
+        @template.layout.pivot(label = "Excuses", href = "/attendance/excuses" + schoolOnly, current = false)
         @if (canManageTruancy)
-            @template.layout.pivot(label = "Truancy", href = "/attendance/truancy", current = false)
+            @template.layout.pivot(label = "Truancy", href = "/attendance/truancy" + schoolOnly, current = false)
         @endif
     `,
     extraCss = "/css/attendance_bulk_truancy.css",

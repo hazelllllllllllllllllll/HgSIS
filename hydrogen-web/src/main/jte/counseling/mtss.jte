@@ -51,8 +51,8 @@
             canOpenRules = canOpenRules
         )
     `,
+    extraCss = "/css/counseling.css",
     main = @`
-        <link rel="stylesheet" href="/css/counseling.css">
         <div class="cns-page cns-touch">
             @if (error != null && !error.isBlank())
                 <div class="cns-banner cns-banner--danger" role="alert"><p class="cns-banner__title">${error}</p></div>
@@ -130,7 +130,7 @@
                 </div>
                 <div class="app-field">
                     <label class="app-field__label" for="mtss-q">Search student</label>
-                    <input class="app-field__input" id="mtss-q" name="q" type="search" value="${searchQuery}" placeholder="Last name or SIS ID">
+                    <input class="app-field__input" id="mtss-q" name="q" type="search" value="${searchQuery}" placeholder="Last name or Student ID">
                 </div>
                 <label class="app-check">
                     <input class="app-check__input" type="checkbox" name="mine" value="true" checked="${myAssignedOnly}">

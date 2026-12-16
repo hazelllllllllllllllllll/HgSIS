@@ -5,11 +5,15 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.net.URI;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import javax.sql.DataSource;
 import org.hydrogen.core.role.ConditionalOnHydrogenRole;
@@ -17,6 +21,11 @@ import org.hydrogen.core.role.HydrogenRole;
 import org.hydrogen.core.tenant.TenantContext;
 import org.hydrogen.core.tenant.TenantDescriptor;
 import org.hydrogen.db.tenancy.TenantPoolManager;
+import org.hydrogen.domain.academics.AcademicsAccessDeniedException;
+import org.hydrogen.domain.academics.AcademicsModels.PortalCourseRequestView;
+import org.hydrogen.domain.academics.AcademicsService;
+import org.hydrogen.domain.assessments.AssessmentModels.StudentAssessmentProfile;
+import org.hydrogen.domain.assessments.AssessmentRepositoryService;
 import org.hydrogen.domain.assets.AssetInventoryService;
 import org.hydrogen.domain.assets.AssetModels.ParentPortalDevicesSummary;
 import org.hydrogen.domain.cafeteria.CafeteriaAccessService;
@@ -41,6 +50,10 @@ import org.hydrogen.domain.portals.PortalAccessService.ViewerRole;
 import org.hydrogen.domain.portals.WhatIfCalculator;
 import org.hydrogen.domain.portals.WhatIfCalculator.AssignmentEntry;
 import org.hydrogen.domain.portals.WhatIfCalculator.AssignmentProjection;
+import org.hydrogen.domain.registrar.RegistrarDataOpsAccessDeniedException;
+import org.hydrogen.domain.registrar.RegistrarDataOpsModels.ResidencyChangeRequestRow;
+import org.hydrogen.domain.registrar.RegistrarDataOpsModels.SubmitResidencyRequestCommand;
+import org.hydrogen.domain.registrar.ResidencyChangeService;
 import org.hydrogen.domain.sped.SpecialProgramsModels.PortalSpecialProgramsSummary;
 import org.hydrogen.domain.sped.SpedAccessDeniedException;
 import org.hydrogen.domain.sped.SpedPortalService;
@@ -124,6 +137,9 @@ public class PortalController {
     private final DailyDismissalService dailyDismissalService;
     private final CafeteriaAccessService cafeteriaAccessService;
     private final PortalChromeLoader portalChromeLoader;
+    private final ResidencyChangeService residencyChangeService;
+    private final AssessmentRepositoryService assessmentRepositoryService;
+    private final AcademicsService academicsService;
 
     @Autowired
     public PortalController(
@@ -139,7 +155,10 @@ public class PortalController {
             ObjectProvider<SpedPortalService> spedPortalService,
             ObjectProvider<DailyDismissalService> dailyDismissalService,
             ObjectProvider<CafeteriaAccessService> cafeteriaAccessService,
-            ObjectProvider<PortalChromeLoader> portalChromeLoader) {
+            ObjectProvider<PortalChromeLoader> portalChromeLoader,
+            ObjectProvider<ResidencyChangeService> residencyChangeService,
+            ObjectProvider<AssessmentRepositoryService> assessmentRepositoryService,
+            ObjectProvider<AcademicsService> academicsService) {
         this.pools = pools;
         this.portalService = portalService;
         this.healthNoticeService = healthNoticeService != null ? healthNoticeService.getIfAvailable() : null;
@@ -157,6 +176,51 @@ public class PortalController {
         this.cafeteriaAccessService = cafeteriaAccessService != null ? cafeteriaAccessService.getIfAvailable() : null;
         PortalChromeLoader resolvedChrome = portalChromeLoader != null ? portalChromeLoader.getIfAvailable() : null;
         this.portalChromeLoader = resolvedChrome != null ? resolvedChrome : new PortalChromeLoader(portalService);
+        this.residencyChangeService =
+                residencyChangeService != null ? residencyChangeService.getIfAvailable() : null;
+        this.assessmentRepositoryService =
+                assessmentRepositoryService != null ? assessmentRepositoryService.getIfAvailable() : null;
+        this.academicsService = academicsService != null ? academicsService.getIfAvailable() : null;
+    }
+
+    public PortalController(
+            TenantPoolManager pools,
+            PortalAccessService portalService,
+            ObjectProvider<HealthNoticeService> healthNoticeService,
+            ObjectProvider<CafeteriaEligibilityService> cafeteriaEligibilityService,
+            ObjectProvider<FeeLedgerService> feeLedgerService,
+            ObjectProvider<CounselingEdpService> counselingEdpService,
+            ObjectProvider<AssetInventoryService> assetInventoryService,
+            ObjectProvider<PortalStandardsAndReportCardService> portalStandardsService,
+            ObjectProvider<MtssInterventionService> mtssInterventionService,
+            ObjectProvider<SpedPortalService> spedPortalService,
+            ObjectProvider<DailyDismissalService> dailyDismissalService,
+            ObjectProvider<CafeteriaAccessService> cafeteriaAccessService,
+            ObjectProvider<PortalChromeLoader> portalChromeLoader,
+            ObjectProvider<ResidencyChangeService> residencyChangeService) {
+        this(pools, portalService, healthNoticeService, cafeteriaEligibilityService, feeLedgerService,
+                counselingEdpService, assetInventoryService, portalStandardsService, mtssInterventionService,
+                spedPortalService, dailyDismissalService, cafeteriaAccessService, portalChromeLoader,
+                residencyChangeService, null, null);
+    }
+
+    public PortalController(
+            TenantPoolManager pools,
+            PortalAccessService portalService,
+            ObjectProvider<HealthNoticeService> healthNoticeService,
+            ObjectProvider<CafeteriaEligibilityService> cafeteriaEligibilityService,
+            ObjectProvider<FeeLedgerService> feeLedgerService,
+            ObjectProvider<CounselingEdpService> counselingEdpService,
+            ObjectProvider<AssetInventoryService> assetInventoryService,
+            ObjectProvider<PortalStandardsAndReportCardService> portalStandardsService,
+            ObjectProvider<MtssInterventionService> mtssInterventionService,
+            ObjectProvider<SpedPortalService> spedPortalService,
+            ObjectProvider<DailyDismissalService> dailyDismissalService,
+            ObjectProvider<CafeteriaAccessService> cafeteriaAccessService,
+            ObjectProvider<PortalChromeLoader> portalChromeLoader) {
+        this(pools, portalService, healthNoticeService, cafeteriaEligibilityService, feeLedgerService,
+                counselingEdpService, assetInventoryService, portalStandardsService, mtssInterventionService,
+                spedPortalService, dailyDismissalService, cafeteriaAccessService, portalChromeLoader, null);
     }
 
     public PortalController(
@@ -275,6 +339,8 @@ public class PortalController {
             @PathVariable("studentId") long studentId,
             @RequestParam(name = "sectionId", required = false) Long sectionId,
             @RequestParam(name = "sub", required = false, defaultValue = "classes") String sub,
+            @RequestParam(name = "notice", required = false) String notice,
+            @RequestParam(name = "error", required = false) String error,
             HttpServletRequest request,
             HttpServletResponse response) {
         noStore(response);
@@ -290,7 +356,107 @@ public class PortalController {
         String normalizedSub = "edp".equalsIgnoreCase(sub) ? "edp" : "classes";
         return renderAcademicsView(
                 request, tenant, dataSource, actor, studentId, sectionId, normalizedSub,
-                Map.of(), null, HttpStatus.OK);
+                Map.of(), null, sanitizePortalMessage(notice), sanitizePortalMessage(error), HttpStatus.OK);
+    }
+
+    @PostMapping("/students/{studentId}/course-requests")
+    @AuditsStudentAccess(action = "submitted_portal_course_request")
+    public ModelAndView submitPortalCourseRequest(
+            @PathVariable("studentId") long studentId,
+            @RequestParam(name = "courseId") long courseId,
+            @RequestParam(name = "priority", defaultValue = "primary") String priority,
+            @RequestParam(name = "notes", required = false) String notes,
+            HttpServletRequest request,
+            HttpServletResponse response) {
+        noStore(response);
+        long actor = requireActor(request);
+        TenantDescriptor tenant = TenantContext.requireCurrent();
+        DataSource dataSource = ds(tenant);
+
+        AccessDecision decision = portalService.authorizeStudentAccess(dataSource, actor, studentId);
+        if (!decision.allowed()) {
+            return handleDeniedStudentAccess(request, tenant, studentId, decision);
+        }
+        if (academicsService == null) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Course request service unavailable.");
+        }
+
+        try {
+            academicsService.submitPortalCourseRequest(
+                    dataSource,
+                    actor,
+                    studentId,
+                    courseId,
+                    priority,
+                    notes == null || notes.isBlank() ? null : notes.trim());
+        } catch (AcademicsAccessDeniedException denied) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, denied.getMessage(), denied);
+        } catch (IllegalArgumentException | IllegalStateException ex) {
+            String msg = ex.getMessage() == null || ex.getMessage().isBlank()
+                    ? "Unable to save course request."
+                    : ex.getMessage().trim();
+            if (msg.length() > 200) {
+                msg = msg.substring(0, 200);
+            }
+            RedirectView errRedirect = new RedirectView(
+                    "/portal/students/" + studentId + "/academics?error="
+                            + URLEncoder.encode(msg, StandardCharsets.UTF_8),
+                    true, false, false);
+            errRedirect.setStatusCode(HttpStatus.SEE_OTHER);
+            return new ModelAndView(errRedirect);
+        }
+
+        RedirectView redirect = new RedirectView(
+                "/portal/students/" + studentId + "/academics?notice=Course+request+saved.",
+                true, false, false);
+        redirect.setStatusCode(HttpStatus.SEE_OTHER);
+        return new ModelAndView(redirect);
+    }
+
+    @PostMapping("/students/{studentId}/course-requests/{requestId}/withdraw")
+    @AuditsStudentAccess(action = "withdrew_portal_course_request")
+    public ModelAndView withdrawPortalCourseRequest(
+            @PathVariable("studentId") long studentId,
+            @PathVariable("requestId") long requestId,
+            HttpServletRequest request,
+            HttpServletResponse response) {
+        noStore(response);
+        long actor = requireActor(request);
+        TenantDescriptor tenant = TenantContext.requireCurrent();
+        DataSource dataSource = ds(tenant);
+
+        AccessDecision decision = portalService.authorizeStudentAccess(dataSource, actor, studentId);
+        if (!decision.allowed()) {
+            return handleDeniedStudentAccess(request, tenant, studentId, decision);
+        }
+        if (academicsService == null) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Course request service unavailable.");
+        }
+
+        try {
+            academicsService.withdrawPortalCourseRequest(dataSource, actor, studentId, requestId);
+        } catch (AcademicsAccessDeniedException denied) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, denied.getMessage(), denied);
+        } catch (IllegalArgumentException | IllegalStateException ex) {
+            String msg = ex.getMessage() == null || ex.getMessage().isBlank()
+                    ? "Unable to remove course request."
+                    : ex.getMessage().trim();
+            if (msg.length() > 200) {
+                msg = msg.substring(0, 200);
+            }
+            RedirectView errRedirect = new RedirectView(
+                    "/portal/students/" + studentId + "/academics?error="
+                            + URLEncoder.encode(msg, StandardCharsets.UTF_8),
+                    true, false, false);
+            errRedirect.setStatusCode(HttpStatus.SEE_OTHER);
+            return new ModelAndView(errRedirect);
+        }
+
+        RedirectView redirect = new RedirectView(
+                "/portal/students/" + studentId + "/academics?notice=Course+request+removed.",
+                true, false, false);
+        redirect.setStatusCode(HttpStatus.SEE_OTHER);
+        return new ModelAndView(redirect);
     }
 
     @GetMapping("/students/{studentId}/attendance")
@@ -326,6 +492,8 @@ public class PortalController {
     @AuditsStudentAccess(action = "viewed_portal_household")
     public ModelAndView showHousehold(
             @PathVariable("studentId") long studentId,
+            @RequestParam(name = "notice", required = false) String notice,
+            @RequestParam(name = "error", required = false) String error,
             HttpServletRequest request,
             HttpServletResponse response) {
         noStore(response);
@@ -352,6 +520,14 @@ public class PortalController {
                 cafeteriaPosEnabled = false;
             }
         }
+        List<ResidencyChangeRequestRow> residencyRequests = List.of();
+        if (residencyChangeService != null) {
+            try {
+                residencyRequests = residencyChangeService.listForStudent(dataSource, studentId);
+            } catch (RuntimeException ignored) {
+                residencyRequests = List.of();
+            }
+        }
 
         Map<String, Object> model = studentModel(
                 request, tenant, view, "/portal/students/" + studentId + "/household", Map.of(), null);
@@ -359,9 +535,93 @@ public class PortalController {
         model.put("feeStudentSummary", cards.feeStudentSummary());
         model.put("portalAssetsSummary", cards.portalAssetsSummary());
         model.put("cafeteriaPosEnabled", cafeteriaPosEnabled);
+        model.put("residencyRequests", residencyRequests);
+        model.put("residencyEnabled", residencyChangeService != null);
+        model.put("notice", sanitizePortalMessage(notice));
+        model.put("error", sanitizePortalMessage(error));
         model.put("portalChrome", buildChrome(
                 dataSource, actor, view, cards, PortalChromeModel.TAB_HOUSEHOLD, countSupportPending(view, cards)));
         return new ModelAndView("portals/household", model);
+    }
+
+    @PostMapping("/students/{studentId}/residency-request")
+    @AuditsStudentAccess(action = "submitted_portal_residency_request")
+    public ModelAndView submitResidencyRequest(
+            @PathVariable("studentId") long studentId,
+            @RequestParam(name = "streetLine1", defaultValue = "") String streetLine1,
+            @RequestParam(name = "streetLine2", required = false) String streetLine2,
+            @RequestParam(name = "city", defaultValue = "") String city,
+            @RequestParam(name = "stateCode", defaultValue = "MI") String stateCode,
+            @RequestParam(name = "postalCode", defaultValue = "") String postalCode,
+            @RequestParam(name = "effectiveDate", required = false) String effectiveDateRaw,
+            @RequestParam(name = "note", required = false) String note,
+            HttpServletRequest request,
+            HttpServletResponse response) {
+        noStore(response);
+        long actor = requireActor(request);
+        TenantDescriptor tenant = TenantContext.requireCurrent();
+        DataSource dataSource = ds(tenant);
+
+        AccessDecision decision = portalService.authorizeStudentAccess(dataSource, actor, studentId);
+        if (!decision.allowed()) {
+            return handleDeniedStudentAccess(request, tenant, studentId, decision);
+        }
+        if (decision.viewerRole() == ViewerRole.STUDENT && !decision.adultStudent()) {
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN,
+                    "A parent or guardian must submit home address updates for minor students.");
+        }
+        if (residencyChangeService == null) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Residency update service unavailable.");
+        }
+
+        LocalDate effectiveDate = null;
+        if (effectiveDateRaw != null && !effectiveDateRaw.isBlank()) {
+            try {
+                effectiveDate = LocalDate.parse(effectiveDateRaw.trim());
+            } catch (DateTimeParseException badDate) {
+                RedirectView errRedirect = new RedirectView(
+                        "/portal/students/" + studentId
+                                + "/household?error=Enter+a+valid+effective+date+in+YYYY-MM-DD+format.",
+                        true, false, false);
+                errRedirect.setStatusCode(HttpStatus.SEE_OTHER);
+                return new ModelAndView(errRedirect);
+            }
+        }
+
+        try {
+            SubmitResidencyRequestCommand cmd = new SubmitResidencyRequestCommand(
+                    streetLine1 == null ? "" : streetLine1.trim(),
+                    streetLine2 == null || streetLine2.isBlank() ? null : streetLine2.trim(),
+                    city == null ? "" : city.trim(),
+                    stateCode == null || stateCode.isBlank() ? "MI" : stateCode.trim().toUpperCase(Locale.ROOT),
+                    postalCode == null ? "" : postalCode.trim(),
+                    effectiveDate,
+                    note == null || note.isBlank() ? null : note.trim());
+            residencyChangeService.submitRequest(dataSource, actor, studentId, cmd);
+        } catch (RegistrarDataOpsAccessDeniedException denied) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, denied.getMessage(), denied);
+        } catch (IllegalArgumentException | IllegalStateException ex) {
+            String msg = ex.getMessage() == null || ex.getMessage().isBlank()
+                    ? "Please complete all required home address fields."
+                    : ex.getMessage().trim();
+            if (msg.length() > 200) {
+                msg = msg.substring(0, 200);
+            }
+            RedirectView errRedirect = new RedirectView(
+                    "/portal/students/" + studentId + "/household?error="
+                            + URLEncoder.encode(msg, StandardCharsets.UTF_8),
+                    true, false, false);
+            errRedirect.setStatusCode(HttpStatus.SEE_OTHER);
+            return new ModelAndView(errRedirect);
+        }
+
+        RedirectView redirect = new RedirectView(
+                "/portal/students/" + studentId
+                        + "/household?notice=Address+change+request+submitted+for+registrar+review.",
+                true, false, false);
+        redirect.setStatusCode(HttpStatus.SEE_OTHER);
+        return new ModelAndView(redirect);
     }
 
     @GetMapping("/students/{studentId}/support")
@@ -552,11 +812,29 @@ public class PortalController {
             Map<String, String> hypotheticalInputs,
             String errorMessage,
             HttpStatus status) {
+        return renderAcademicsView(
+                request, tenant, dataSource, actor, studentId, sectionId, subTab,
+                hypotheticalInputs, errorMessage, null, null, status);
+    }
+
+    private ModelAndView renderAcademicsView(
+            HttpServletRequest request,
+            TenantDescriptor tenant,
+            DataSource dataSource,
+            long actor,
+            long studentId,
+            Long sectionId,
+            String subTab,
+            Map<String, String> hypotheticalInputs,
+            String errorMessage,
+            String notice,
+            String error,
+            HttpStatus status) {
         StudentPortalView view = portalService
                 .loadStudentPortalView(dataSource, actor, studentId, sectionId, Map.of())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.FORBIDDEN));
         return buildAcademicsModelAndView(
-                request, tenant, dataSource, actor, view, subTab, hypotheticalInputs, errorMessage, status);
+                request, tenant, dataSource, actor, view, subTab, hypotheticalInputs, errorMessage, notice, error, status);
     }
 
     private ModelAndView buildAcademicsModelAndView(
@@ -569,13 +847,49 @@ public class PortalController {
             Map<String, String> hypotheticalInputs,
             String errorMessage,
             HttpStatus status) {
+        return buildAcademicsModelAndView(
+                request, tenant, dataSource, actor, view, subTab, hypotheticalInputs, errorMessage, null, null, status);
+    }
+
+    private ModelAndView buildAcademicsModelAndView(
+            HttpServletRequest request,
+            TenantDescriptor tenant,
+            DataSource dataSource,
+            long actor,
+            StudentPortalView view,
+            String subTab,
+            Map<String, String> hypotheticalInputs,
+            String errorMessage,
+            String notice,
+            String error,
+            HttpStatus status) {
         PortalCards cards = loadPortalCards(dataSource, actor, view.studentId());
+        StudentAssessmentProfile assessmentProfile = null;
+        if (assessmentRepositoryService != null) {
+            try {
+                assessmentProfile = assessmentRepositoryService.loadPortalAssessmentProfile(dataSource, view.studentId());
+            } catch (RuntimeException ignored) {
+                assessmentProfile = null;
+            }
+        }
+        PortalCourseRequestView courseRequestView = null;
+        if (academicsService != null) {
+            try {
+                courseRequestView = academicsService.loadPortalCourseRequests(dataSource, view.studentId());
+            } catch (RuntimeException ignored) {
+                courseRequestView = null;
+            }
+        }
         String path = "/portal/students/" + view.studentId() + "/academics";
         Map<String, Object> model = studentModel(request, tenant, view, path, hypotheticalInputs, errorMessage);
         model.put("subTab", subTab);
         model.put("edpSummary", cards.edpSummary());
         model.put("portalReportCards", cards.portalReportCards());
         model.put("portalStandardsProgress", cards.portalStandardsProgress());
+        model.put("assessmentProfile", assessmentProfile);
+        model.put("courseRequestView", courseRequestView);
+        model.put("notice", notice);
+        model.put("error", error);
         model.put("portalChrome", buildChrome(
                 dataSource, actor, view, cards, PortalChromeModel.TAB_ACADEMICS, countSupportPending(view, cards)));
         return new ModelAndView("portals/academics", model, status);
@@ -700,6 +1014,7 @@ public class PortalController {
                 || feeLedgerService != null
                 || assetInventoryService != null;
         boolean showHousehold = !anyHouseholdServiceWired
+                || residencyChangeService != null
                 || (cards.mealBenefitsCard() != null && cards.mealBenefitsCard().moduleEnabled())
                 || (cards.feeStudentSummary() != null && cards.feeStudentSummary().moduleEnabled() && cards.feeStudentSummary().allowed())
                 || (cards.portalAssetsSummary() != null && cards.portalAssetsSummary().moduleEnabled() && cards.portalAssetsSummary().allowed());
@@ -931,6 +1246,14 @@ public class PortalController {
             return id.longValue();
         }
         throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Sign in to continue.");
+    }
+
+    private static String sanitizePortalMessage(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        String trimmed = raw.trim();
+        return trimmed.length() > 240 ? trimmed.substring(0, 240) : trimmed;
     }
 
     private static Long parseOptionalLong(String value) {

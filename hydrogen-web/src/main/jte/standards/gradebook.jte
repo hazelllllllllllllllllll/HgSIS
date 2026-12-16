@@ -12,6 +12,7 @@
 @param boolean privacyBlurred
 @param String currentPath
 @param SectionGrid grid
+@param org.hydrogen.domain.classes.ClassWorkspaceModels.ClassHeaderContext classHeader = null
 @param String notice = null
 @param String error = null
 !{long filled = grid.cells().values().stream().filter(c -> c.code() != null && !c.code().isBlank()).count();}
@@ -23,14 +24,29 @@
     privacyBlurred = privacyBlurred,
     currentPath = currentPath,
     activeModule = "Gradebook",
-    heading = "Standards Gradebook",
-    headerActions = @`
-        <a class="app-button app-button--standard" href="/gradebook">Percentage gradebook</a>
+    heading = classHeader != null ? null : "Standards Gradebook",
+    recordHeader = @`
+        @if (classHeader != null)
+            @template.classes.class_header(header = classHeader, activeTab = "standards")
+        @endif
     `,
-    stepper = @`<span class="b3c-list-meta">${grid.section().courseCode()} - ${grid.section().courseTitle()} - Section <span class="b3c-num">${grid.section().sectionNumber()}</span></span>`,
+    headerActions = @`
+        @if (classHeader == null)
+            <a class="app-button app-button--standard" href="/gradebook">Percentage gradebook</a>
+        @endif
+    `,
+    stepper = @`
+        @if (classHeader == null)
+            <span class="b3c-list-meta">${grid.section().courseCode()} - ${grid.section().courseTitle()} - Section <span class="b3c-num">${grid.section().sectionNumber()}</span></span>
+        @endif
+    `,
+    pivots = @`
+        @if (classHeader != null)
+            @template.classes.class_pivots(header = classHeader, activeTab = "standards")
+        @endif
+    `,
+    extraCss = "/css/students.css,/css/standards.css,/css/class_workspace.css",
     main = @`
-        <link rel="stylesheet" href="/css/students.css">
-        <link rel="stylesheet" href="/css/standards.css">
         <div class="std-page">
             @if (notice != null && !notice.isBlank())
                 <div class="std-banner std-banner--ok" role="status"><p class="std-banner__title">${notice}</p></div>

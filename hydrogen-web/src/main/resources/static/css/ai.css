@@ -432,92 +432,16 @@
 }
 
 /* ============================================================================
-   Administrative Suite (body.skin--orbit) polish
+   Administrative Suite (body.skin--orbit) alignment
    ============================================================================ */
 
-/* User & AI message bubbles: rounded corners + subtle Living Prism wash on AI responses. */
-body.skin--orbit .ai-msg--user .ai-msg__text {
-  border-radius: var(--orbit-radius-card, 8px) var(--orbit-radius-card, 8px) 2px var(--orbit-radius-card, 8px);
-  background-color: var(--accent-dark);
-  background-image: linear-gradient(
-    180deg,
-    color-mix(in srgb, var(--ui-on-color) 14%, transparent) 0%,
-    transparent 55%,
-    color-mix(in srgb, var(--ui-black) 14%, transparent) 100%
-  );
-  box-shadow:
-    inset 0 1px 0 color-mix(in srgb, var(--ui-on-color) 24%, transparent),
-    var(--orbit-card-shadow, none);
-}
-
-body.skin--orbit .ai-msg--ai .ai-answer {
-  border-color: var(--ai-prism-msg-border, var(--orbit-card-border, var(--ui-box-border)));
-  border-radius: var(--orbit-radius-card, 8px) var(--orbit-radius-card, 8px) var(--orbit-radius-card, 8px) 2px;
-  background-color: var(--ui-box);
-  background-image: linear-gradient(
-    135deg,
-    var(--ai-prism-msg-1, transparent) 0%,
-    var(--ai-prism-msg-2, transparent) 55%,
-    var(--ai-prism-msg-3, transparent) 100%
-  );
-  box-shadow:
-    inset 0 1px 0 var(--orbit-metal-sheen, transparent),
-    var(--orbit-card-shadow, none);
-  overflow: hidden;
-}
-
-body.skin--orbit .ai-prov {
-  border-top-color: var(--orbit-metal-border, var(--ui-line));
-  background: color-mix(in srgb, var(--ui-page-alt) 72%, var(--ui-box));
-}
-
-body.skin--orbit .ai-prov code {
-  border: 1px solid var(--ui-line);
-  border-radius: var(--orbit-radius-control, 5px);
-}
-
-/* Composer & thread navigation */
-body.skin--orbit .ai-compose textarea {
-  border-color: var(--orbit-metal-border, var(--ui-control-border));
-  border-radius: var(--orbit-radius-control, 5px);
-  box-shadow: inset 0 1px 2px color-mix(in srgb, var(--ui-black) 6%, transparent);
-}
-
-body.skin--orbit .ai-compose textarea:focus {
-  border-color: var(--field-focus);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--ai-prism-purple, var(--accent)) 28%, transparent);
-}
-
-body.skin--orbit .ai-threads a {
-  margin: 2px 0;
-  border-radius: var(--orbit-radius-control, 5px);
-  transition: background-color 90ms ease-out;
-}
-
-body.skin--orbit .ai-threads a:hover {
-  background: var(--accent-surface);
+body.skin--orbit .ai-page .b3c-box:not(.ai-unavailable) > .b3c-box__head {
+  border-inline-start-color: var(--ui-deep-purple);
 }
 
 body.skin--orbit .ai-threads a[aria-current="page"] {
   background: var(--ui-deep-purple-surface);
   box-shadow: inset 3px 0 0 0 var(--ui-deep-purple);
-}
-
-/* Unavailable notice: preserve full-color red surface and white text with subtle rounding & sheen. */
-body.skin--orbit .ai-unavailable {
-  border-color: color-mix(in srgb, var(--ui-black) 18%, var(--ui-red));
-  border-radius: var(--orbit-radius-card, 8px);
-  background-color: var(--ui-red);
-  background-image: linear-gradient(
-    180deg,
-    color-mix(in srgb, var(--ui-on-color) 12%, transparent) 0%,
-    transparent 54%,
-    color-mix(in srgb, var(--ui-black) 14%, transparent) 100%
-  );
-  color: var(--ui-on-color);
-  box-shadow:
-    inset 0 1px 0 color-mix(in srgb, var(--ui-on-color) 26%, transparent),
-    var(--orbit-card-shadow, none);
 }
 
 body.skin--orbit .ai-unavailable > .b3c-box__head {
@@ -534,42 +458,10 @@ body.skin--orbit .ai-unavailable .b3c-box__title {
   text-transform: uppercase;
 }
 
-/* AI settings, Block Reports & Custom Fields cards, controls & tables */
 body.skin--orbit .ai-facts {
   padding: var(--space-2) var(--space-3);
   border: 1px solid var(--ui-line);
-  border-radius: var(--orbit-radius-control, 5px);
   background: color-mix(in srgb, var(--ui-page-alt) 68%, var(--ui-box));
-}
-
-body.skin--orbit .ai-config :is(input[type="text"], input[type="number"], select, textarea) {
-  border-radius: var(--orbit-radius-control, 5px);
-}
-
-body.skin--orbit .ai-check {
-  border-color: var(--orbit-metal-border, var(--ui-control-border));
-  border-radius: var(--orbit-radius-control, 5px);
-  background-image: linear-gradient(
-    180deg,
-    var(--orbit-btn-sheen-top, transparent) 0%,
-    transparent 55%,
-    var(--orbit-btn-sheen-bottom, transparent) 100%
-  );
-  box-shadow: inset 0 1px 0 var(--orbit-metal-sheen, transparent);
-  cursor: pointer;
-  transition: border-color 100ms ease-out, background-color 100ms ease-out;
-}
-
-body.skin--orbit .ai-check:hover {
-  border-color: var(--accent);
-  background-color: var(--accent-surface);
-}
-
-body.skin--orbit .ai-check:has(input:checked) {
-  border-color: var(--accent);
-  background-color: var(--accent-surface);
-  background-image: none;
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent);
 }
 
 body.skin--orbit .ai-metric {
@@ -579,78 +471,11 @@ body.skin--orbit .ai-metric {
 body.skin--orbit .ai-page > .b3c-note {
   padding: 12px 16px;
   border: 1px solid var(--orbit-card-border, var(--ui-box-border));
-  border-radius: var(--orbit-radius-card, 8px);
   background: var(--ui-box);
-  box-shadow: var(--orbit-card-shadow, none);
-}
-
-body.skin--orbit .ai-page .sx-problems {
-  border-radius: var(--orbit-radius-card, 8px);
-}
-
-/* Brushed metallic table headers for Block Reports, schedules & Custom Fields */
-body.skin--orbit .ai-page .b3c-table-wide thead th {
-  border-top: 1px solid var(--orbit-metal-border, var(--ui-box-border));
-  border-bottom: 1px solid var(--orbit-metal-border, var(--ui-box-border));
-  background-color: var(--orbit-metal-mid, var(--ui-page-alt));
-  background-image: linear-gradient(
-    180deg,
-    var(--orbit-metal-top, var(--ui-box)) 0%,
-    var(--orbit-metal-mid, var(--ui-page-alt)) 52%,
-    var(--orbit-metal-bottom, var(--ui-page-alt)) 100%
-  );
-  box-shadow: inset 0 1px 0 var(--orbit-metal-sheen, transparent);
-  color: var(--ui-strong);
-}
-
-body.skin--orbit .ai-page .b3c-table-wide tbody tr:hover > * {
-  background: var(--accent-surface);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  body.skin--orbit .ai-threads a,
-  body.skin--orbit .ai-check {
-    transition: none;
-  }
-}
-
-body.skin--orbit.a11y-reduced-motion .ai-threads a,
-body.skin--orbit.a11y-reduced-motion .ai-check {
-  transition: none;
-}
-
-/* High-contrast & print resets for orbit AI polish */
-body.skin--orbit.a11y-contrast .ai-msg--user .ai-msg__text,
-body.skin--orbit.a11y-contrast .ai-msg--ai .ai-answer,
-body.skin--orbit.a11y-contrast .ai-compose textarea,
-body.skin--orbit.a11y-contrast .ai-unavailable,
-body.skin--orbit.a11y-contrast .ai-check,
-body.skin--orbit.a11y-contrast .ai-page > .b3c-note {
-  background-image: none;
-  box-shadow: none;
 }
 
 body.skin--orbit.a11y-contrast .ai-unavailable,
 body.skin--orbit.a11y-contrast .ai-msg--user .ai-msg__text,
 body.skin--orbit.a11y-contrast .ai-msg--ai .ai-answer {
   border: 2px solid var(--a11y-contrast-fg);
-}
-
-body.skin--orbit.a11y-contrast .ai-page .b3c-table-wide thead th {
-  background-color: var(--a11y-contrast-bg);
-  background-image: none;
-  box-shadow: none;
-}
-
-@media print {
-  body.skin--orbit .ai-msg--user .ai-msg__text,
-  body.skin--orbit .ai-msg--ai .ai-answer,
-  body.skin--orbit .ai-compose textarea,
-  body.skin--orbit .ai-unavailable,
-  body.skin--orbit .ai-check,
-  body.skin--orbit .ai-page > .b3c-note,
-  body.skin--orbit .ai-page .b3c-table-wide thead th {
-    background-image: none;
-    box-shadow: none;
-  }
 }

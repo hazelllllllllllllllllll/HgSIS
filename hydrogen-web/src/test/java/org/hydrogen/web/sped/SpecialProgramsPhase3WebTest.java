@@ -125,6 +125,16 @@ class SpecialProgramsPhase3WebTest {
     private static final Pattern TD_VISIBLE_INPUT = Pattern.compile(
             "<td[^>]*>(?:(?!</td).)*(<select\\b|<textarea\\b|<input\\b(?![^>]*type\\s*=\\s*\"hidden\"))",
             Pattern.CASE_INSENSITIVE | Pattern.DOTALL);
+    private static final Pattern GATED_INLINE_EDIT_ROW = Pattern.compile(
+            "<tr[^>]*class=\"[^\"]*b3c-inline-(?:subrow|panel)[^\"]*\"[^>]*>.*?</tr>",
+            Pattern.CASE_INSENSITIVE | Pattern.DOTALL);
+    private static final Pattern GATED_INLINE_FIELD = Pattern.compile(
+            "<div[^>]*\\bdata-inline-field\\b[^>]*>.*?</div>"
+                    + "|<label[^>]*\\bdata-inline-field\\b[^>]*>.*?</label>"
+                    + "|<select\\b[^>]*\\bdata-inline-field\\b[^>]*>.*?</select>"
+                    + "|<textarea\\b[^>]*\\bdata-inline-field\\b[^>]*>.*?</textarea>"
+                    + "|<input\\b[^>]*\\bdata-inline-field\\b[^>]*>",
+            Pattern.CASE_INSENSITIVE | Pattern.DOTALL);
 
     static final Map<String, String> OTP_CODES = new ConcurrentHashMap<>();
 
@@ -627,7 +637,9 @@ class SpecialProgramsPhase3WebTest {
         assertThat(INLINE_SCRIPT_TAG.matcher(src).find()).as("zero inline <script> in %s", file).isFalse();
         assertThat(lower).as("zero <svg in %s", file).doesNotContain("<svg");
         assertThat(RAW_HEX_COLOR.matcher(src).find()).as("zero raw hex colors in %s", file).isFalse();
-        assertThat(TD_VISIBLE_INPUT.matcher(src).find()).as("zero visible inputs in <td> in %s", file).isFalse();
+        assertThat(TD_VISIBLE_INPUT.matcher(withoutGatedInlineEditors(src)).find())
+                .as("zero un-gated visible inputs in <td> in %s", file)
+                .isFalse();
         assertThat(lower)
                 .as("valid buttons and same-origin in %s", file)
                 .doesNotContain("app-button--raised")
@@ -645,7 +657,9 @@ class SpecialProgramsPhase3WebTest {
         assertThat(INLINE_STYLE_ATTR.matcher(html).find()).as("zero inline style=").isFalse();
         assertThat(INLINE_EVENT_ATTR.matcher(html).find()).as("zero inline on*=").isFalse();
         assertThat(INLINE_SCRIPT_TAG.matcher(html).find()).as("zero inline <script>").isFalse();
-        assertThat(TD_VISIBLE_INPUT.matcher(html).find()).as("zero visible inputs in <td>").isFalse();
+        assertThat(TD_VISIBLE_INPUT.matcher(withoutGatedInlineEditors(html)).find())
+                .as("zero un-gated visible inputs in <td>")
+                .isFalse();
         for (String banned : BANNED_WORDS) {
             assertThat(lower).as("rendered HTML must not contain banned word '%s'", banned)
                     .doesNotContain(banned.toLowerCase(Locale.ROOT));
@@ -673,6 +687,11 @@ class SpecialProgramsPhase3WebTest {
             mod.utilities().forEach(l -> hrefs.add(l.href()));
         }
         return hrefs;
+    }
+
+    private static String withoutGatedInlineEditors(String markup) {
+        String withoutRows = GATED_INLINE_EDIT_ROW.matcher(markup).replaceAll("");
+        return GATED_INLINE_FIELD.matcher(withoutRows).replaceAll("");
     }
 
     private static void assertNoStoreHeaders(HttpResponse<?> resp) {

@@ -1,5 +1,5 @@
 /* fees.css: flat l24-ui. 0px corners, no shadows, no gradients, no side strips, no inline styles.
-   Teal (#007278) is reserved strictly for Tier-3 confidential waiver views. */
+   Teal (var(--ui-teal)) is reserved strictly for Tier-3 confidential waiver views. */
 
 .fee-page {
   display: flex;
@@ -14,11 +14,11 @@
   margin-bottom: 0;
 }
 
-/* KPI tiles reuse .b3c-figures (grid, 300-weight figures). Specificity 0,2,0 beats .b3c-figures div. */
+/* KPI tiles reuse .b3c-figures. Specificity 0,2,0 beats .b3c-figures div. */
 .b3c-figures > .fee-fig--ok     { background: var(--ui-green); }
 .b3c-figures > .fee-fig--warn   { background: var(--ui-deep-orange); }
 .b3c-figures > .fee-fig--danger { background: var(--ui-red); }
-.b3c-figures > .fee-fig--teal   { background: #007278; }
+.b3c-figures > .fee-fig--teal   { background: var(--ui-blue-grey); }
 
 /* One full-color flat banner per page, at most. */
 .fee-banner {
@@ -36,7 +36,7 @@
 .fee-banner--ok     { background: var(--ui-green); }
 .fee-banner--warn   { background: var(--ui-deep-orange); }
 .fee-banner--danger { background: var(--ui-red); }
-.fee-banner--teal   { background: #007278; }
+.fee-banner--teal   { background: var(--ui-teal); }
 .fee-banner__title  { margin: 0; font-weight: var(--type-semibold); color: var(--ui-on-color); }
 .fee-banner__text   { margin: 2px 0 0; font-size: var(--type-small); color: var(--ui-on-color); }
 .fee-banner a       { color: var(--ui-on-color); }
@@ -324,82 +324,18 @@
   .fee-touch .app-button--main { width: 100%; min-height: 3rem; }
 }
 
-/* ---- Administrative Suite (orbit) polish ------------------------------------------------------------------- */
-
-body.skin--orbit .fee-banner {
-  border-radius: var(--orbit-radius-card, 8px);
-  background-image: linear-gradient(
-    180deg,
-    color-mix(in srgb, var(--ui-on-color) 14%, transparent) 0%,
-    transparent 52%,
-    color-mix(in srgb, var(--ui-black) 14%, transparent) 100%
-  );
-  box-shadow:
-    inset 0 1px 0 color-mix(in srgb, var(--ui-on-color) 28%, transparent),
-    var(--orbit-card-shadow, 0 1px 3px color-mix(in srgb, var(--ui-black) 8%, transparent));
-}
-
-body.skin--orbit .fee-page .b3c-filter {
-  padding: 8px 12px;
-  border: 1px solid var(--orbit-metal-border, var(--ui-box-border));
-  border-radius: var(--orbit-radius-card, 8px);
-  background-color: var(--orbit-metal-mid, var(--ui-page-alt));
-  background-image: linear-gradient(
-    180deg,
-    var(--orbit-metal-top, var(--ui-box)) 0%,
-    var(--orbit-metal-mid, var(--ui-page-alt)) 52%,
-    var(--orbit-metal-bottom, var(--ui-page-alt)) 100%
-  );
-  box-shadow:
-    inset 0 1px 0 var(--orbit-metal-sheen, transparent),
-    var(--orbit-card-shadow, 0 1px 3px color-mix(in srgb, var(--ui-black) 8%, transparent));
-}
-
-body.skin--orbit .fee-subnav {
-  padding: 6px 8px;
-  border: 1px solid var(--orbit-metal-border, var(--ui-box-border));
-  border-radius: var(--orbit-radius-control, 5px);
-  background-color: var(--orbit-metal-mid, var(--ui-page-alt));
-  background-image: linear-gradient(
-    180deg,
-    var(--orbit-metal-top, var(--ui-box)) 0%,
-    var(--orbit-metal-mid, var(--ui-page-alt)) 52%,
-    var(--orbit-metal-bottom, var(--ui-page-alt)) 100%
-  );
-  box-shadow: inset 0 1px 0 var(--orbit-metal-sheen, transparent);
-}
-
-body.skin--orbit .fee-page .b3c-table-wide thead th {
-  border-top: 1px solid var(--orbit-metal-border, var(--ui-box-border));
-  border-bottom: 1px solid var(--orbit-metal-border, var(--ui-box-border));
-  background-color: var(--orbit-metal-mid, var(--ui-page-alt));
-  background-image: linear-gradient(
-    180deg,
-    var(--orbit-metal-top, var(--ui-box)) 0%,
-    var(--orbit-metal-mid, var(--ui-page-alt)) 52%,
-    var(--orbit-metal-bottom, var(--ui-page-alt)) 100%
-  );
-  box-shadow: inset 0 1px 0 var(--orbit-metal-sheen, transparent);
-}
+/* ---- Administrative Suite (orbit) alignment ---------------------------------------------------------------- */
 
 body.skin--orbit .fee-ob {
   padding: var(--space-2) var(--space-3);
   margin-bottom: var(--space-2);
   border: 1px solid var(--orbit-card-border, var(--ui-line));
-  border-radius: var(--orbit-radius-control, 5px);
   background-color: var(--ui-box);
-  box-shadow: var(--orbit-card-shadow, 0 1px 3px color-mix(in srgb, var(--ui-black) 8%, transparent));
 }
 
 body.skin--orbit .fee-ob:last-of-type {
   margin-bottom: 0;
   border-bottom: 1px solid var(--orbit-card-border, var(--ui-line));
-}
-
-body.skin--orbit .fee-list li:not(.fee-list__total) {
-  padding-inline: var(--space-2);
-  border-radius: var(--orbit-radius-control, 5px);
-  transition: background-color 110ms ease-out;
 }
 
 body.skin--orbit .fee-list li:not(.fee-list__total):hover {
@@ -408,129 +344,6 @@ body.skin--orbit .fee-list li:not(.fee-list__total):hover {
 
 body.skin--orbit .fee-total-row {
   padding: var(--space-2) var(--space-3);
-  border: 1px solid var(--orbit-metal-border, var(--ui-box-border));
-  border-radius: var(--orbit-radius-control, 5px);
-  background-color: var(--orbit-metal-mid, var(--ui-page-alt));
-  background-image: linear-gradient(
-    180deg,
-    var(--orbit-metal-top, var(--ui-box)) 0%,
-    var(--orbit-metal-mid, var(--ui-page-alt)) 52%,
-    var(--orbit-metal-bottom, var(--ui-page-alt)) 100%
-  );
-  box-shadow: inset 0 1px 0 var(--orbit-metal-sheen, transparent);
-}
-
-body.skin--orbit .fee-full-btn {
-  border-radius: var(--orbit-radius-control, 5px);
-}
-
-body.skin--orbit .fee-full-btn.app-button--main:not(:disabled) {
-  background-image: linear-gradient(
-    180deg,
-    color-mix(in srgb, var(--ui-on-color) 18%, transparent) 0%,
-    transparent 55%,
-    color-mix(in srgb, var(--ui-black) 16%, transparent) 100%
-  );
-  box-shadow:
-    inset 0 1px 0 color-mix(in srgb, var(--ui-on-color) 32%, transparent),
-    0 1px 2px color-mix(in srgb, var(--ui-black) 20%, transparent);
-}
-
-body.skin--orbit .fee-full-btn:not(:disabled):active {
-  box-shadow: inset 0 1px 3px color-mix(in srgb, var(--ui-black) 20%, transparent);
-}
-
-body.skin--orbit .fee-disclosure > summary {
-  border-radius: var(--orbit-radius-control, 5px);
-}
-
-body.skin--orbit .fee-disclosure__panel {
-  margin-top: var(--space-2);
-  padding: var(--space-3);
-  border: 1px solid var(--orbit-card-border, var(--ui-line));
-  border-radius: var(--orbit-radius-card, 8px);
-  background-color: var(--ui-page-alt);
-  box-shadow: inset 0 1px 0 var(--orbit-metal-sheen, transparent);
-}
-
-body.skin--orbit .fee-note-box {
-  border: 1px solid var(--orbit-card-border, var(--ui-line));
-  border-radius: var(--orbit-radius-control, 5px);
-  background-color: var(--ui-page-alt);
-  box-shadow: inset 0 1px 0 var(--orbit-metal-sheen, transparent);
-}
-
-body.skin--orbit .fee-checkout-summary {
-  border: 1px solid var(--orbit-card-border, var(--ui-line));
-  border-radius: var(--orbit-radius-card, 8px);
-  box-shadow:
-    inset 0 1px 0 var(--orbit-metal-sheen, transparent),
-    var(--orbit-card-shadow, 0 1px 3px color-mix(in srgb, var(--ui-black) 8%, transparent));
-}
-
-body.skin--orbit .fee-webhook-url {
-  border: 1px solid var(--orbit-card-border, var(--ui-line));
-  border-radius: var(--orbit-radius-control, 5px);
-  box-shadow: inset 0 1px 0 var(--orbit-metal-sheen, transparent);
-}
-
-body.skin--orbit #page-content .fee-preview-card,
-body.skin--orbit .fee-preview-card {
   border: 1px solid var(--orbit-card-border, var(--ui-box-border));
-  border-radius: var(--orbit-radius-card, 8px);
-  background-color: var(--ui-page-alt);
-  box-shadow:
-    inset 0 1px 0 var(--orbit-metal-sheen, transparent),
-    var(--orbit-card-shadow, 0 1px 3px color-mix(in srgb, var(--ui-black) 8%, transparent));
-}
-
-body.skin--orbit.a11y-contrast .fee-banner,
-body.skin--orbit.a11y-contrast .fee-page .b3c-filter,
-body.skin--orbit.a11y-contrast .fee-subnav,
-body.skin--orbit.a11y-contrast .fee-ob,
-body.skin--orbit.a11y-contrast .fee-total-row,
-body.skin--orbit.a11y-contrast .fee-full-btn,
-body.skin--orbit.a11y-contrast .fee-disclosure__panel,
-body.skin--orbit.a11y-contrast .fee-note-box,
-body.skin--orbit.a11y-contrast .fee-checkout-summary,
-body.skin--orbit.a11y-contrast .fee-webhook-url,
-body.skin--orbit.a11y-contrast #page-content .fee-preview-card,
-body.skin--orbit.a11y-contrast .fee-preview-card {
-  background-image: none;
-  box-shadow: none;
-}
-
-body.skin--orbit.a11y-contrast .fee-page .b3c-table-wide thead th {
-  background-color: var(--a11y-contrast-bg);
-  background-image: none;
-  box-shadow: none;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  body.skin--orbit .fee-list li:not(.fee-list__total) {
-    transition: none;
-  }
-}
-
-body.skin--orbit.a11y-reduced-motion .fee-list li:not(.fee-list__total) {
-  transition: none;
-}
-
-@media print {
-  body.skin--orbit .fee-banner,
-  body.skin--orbit .fee-page .b3c-filter,
-  body.skin--orbit .fee-subnav,
-  body.skin--orbit .fee-page .b3c-table-wide thead th,
-  body.skin--orbit .fee-ob,
-  body.skin--orbit .fee-total-row,
-  body.skin--orbit .fee-full-btn,
-  body.skin--orbit .fee-disclosure__panel,
-  body.skin--orbit .fee-note-box,
-  body.skin--orbit .fee-checkout-summary,
-  body.skin--orbit .fee-webhook-url,
-  body.skin--orbit #page-content .fee-preview-card,
-  body.skin--orbit .fee-preview-card {
-    background-image: none;
-    box-shadow: none;
-  }
+  background: var(--orbit-card-head-bg, var(--ui-page-alt));
 }

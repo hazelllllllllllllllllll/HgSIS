@@ -30,6 +30,7 @@ final class AllowlistWalker extends TsqlSelectParserBaseVisitor<Void> {
             "reporting_counseling",
             "reporting_assets",
             "reporting_integrations");
+    static final Set<String> AI_ALLOWED_SCHEMAS = Set.of("reporting");
     static final String RESTRICTED_SCHEMA = "restricted";
 
     /** Read-only isolation hints. Locking hints (TABLOCKX, UPDLOCK, HOLDLOCK ...) could block writers. */
@@ -129,10 +130,15 @@ final class AllowlistWalker extends TsqlSelectParserBaseVisitor<Void> {
             String schema = Identifiers.normalize(parts.get(0));
             String object = Identifiers.normalize(parts.get(1));
             if (schema.equals(RESTRICTED_SCHEMA)) {
-                if (!policy.allowRestricted()) {
+                if (!policy.allowRestricted() || policy.reportingSchemaOnly()) {
                     throw reject(ErrorCode.RESTRICTED_SCHEMA_DENIED, ctx,
                             "Restricted special education records are available only to case managers and the "
                                     + "special education director.");
+                }
+            } else if (policy.reportingSchemaOnly()) {
+                if (!AI_ALLOWED_SCHEMAS.contains(schema)) {
+                    throw reject(ErrorCode.SCHEMA_NOT_ALLOWED, ctx, "'" + written
+                            + "' is not available to the AI assistant. AI queries may read only reporting.* views.");
                 }
             } else if (!ALLOWED_SCHEMAS.contains(schema)) {
                 throw reject(ErrorCode.SCHEMA_NOT_ALLOWED, ctx, "'" + written

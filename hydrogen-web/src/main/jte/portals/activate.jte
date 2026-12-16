@@ -78,7 +78,7 @@
                         <span class="h-auth-arrow h-auth-arrow--forward" aria-hidden="true"></span>
                     </a>
                 @else
-                    <h1 class="h-auth-title">activate portal</h1>
+                    <h1 class="h-auth-title">Activate portal</h1>
                     @if (page.error() != null)
                         <p class="h-auth-error" role="alert">
                             <span class="h-auth-error__icon" aria-hidden="true"></span>
@@ -122,6 +122,11 @@
                     <p class="h-auth-secondary"><a class="h-auth-link" href="/sign-in">Return to sign in</a></p>
                 @endif
             </div>
+
+            <footer class="h-auth-footer" data-auth-footer hidden>
+                <button type="button" class="h-auth-util" data-auth-toggle="dark" aria-pressed="false">Dark mode</button>
+                <button type="button" class="h-auth-util" data-auth-toggle="contrast" aria-pressed="false">High contrast</button>
+            </footer>
         </div>
     </main>
 </div>

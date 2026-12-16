@@ -24,6 +24,7 @@
     stepper = @`<span class="b3c-list-meta"><b class="b3c-num">${results.total()}</b> students</span>`,
     heading = "Students",
     headerActions = @`
+        <a class="app-button app-button--standard" href="/printing">@template.layout.icon(name = "article")Bulk Print Center</a>
         @if(canEdit)
             <a class="app-button app-button--main" href="/students/new">@template.layout.icon(name = "person_add")New student</a>
         @else
@@ -50,11 +51,11 @@
             <summary>Query syntax</summary>
             <ul>
                 <li><a href="/students?q=grade%3D10">grade=10</a>, <a href="/students?q=grade%3A9-12">grade:9-12</a>, gr:9,10: the grade</li>
-                <li><a href="/students?q=school%3Acanton">school:canton</a>: part of a school's name</li>
+                <li><a href="/students?q=school%3Alincoln">school:lincoln</a>: part of a school's name</li>
                 <li><a href="/students?q=role%3Dcenter_program">role=center_program</a>: the kind of enrollment (home, operating_shared_time, nonpublic_shared_time, center_program)</li>
                 <li><a href="/students?q=status%3Dwithdrawn">status=withdrawn</a> or status=all: students who have left</li>
-                <li>id=1001 or uic=99402: the start of a Student ID or state ID</li>
-                <li>Separate filters with a space or a semicolon: grade=10;school=canton garcia</li>
+                <li>id=1001 or uic=99402: the start of a ${terms.localIdLabel()} or ${terms.stateIdLabel()}</li>
+                <li>Separate filters with a space or a semicolon: grade=10;school=lincoln garcia</li>
             </ul>
         </details>
         @if(!query.ignored().isEmpty())

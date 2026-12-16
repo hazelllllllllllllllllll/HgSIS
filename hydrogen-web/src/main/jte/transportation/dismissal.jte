@@ -1,6 +1,11 @@
+@import java.time.ZoneId
+@import java.time.format.DateTimeFormatter
 @import java.util.List
+@import java.util.Locale
+@import java.util.Map
 @import org.hydrogen.domain.enrollment.SchoolOption
 @import org.hydrogen.domain.transportation.DailyDismissalModels.LiveDismissalBoardView
+@import org.hydrogen.domain.transportation.TransportationModels.RidershipScanRecord
 @param String districtName
 @param String schoolName
 @param boolean privacyBlurred
@@ -15,6 +20,8 @@
 @param boolean waitingOnly = false
 @param String notice = null
 @param String error = null
+@param Map<Long, RidershipScanRecord> latestScans = Map.of()
+!{DateTimeFormatter scanTimeFmt = DateTimeFormatter.ofPattern("h:mm a", Locale.US).withZone(ZoneId.of("America/Detroit"));}
 @template.layout.b3c_shell(
     pageTitle = "Daily dismissal",
     districtName = districtName,
@@ -31,20 +38,19 @@
     `,
     pivots = @`
         @if (board.canTransportDesk())
-            @template.layout.pivot(label = "routes", href = "/transportation?tab=routes")
-            @template.layout.pivot(label = "changes", href = "/transportation?tab=changes")
+            @template.layout.pivot(label = "Routes", href = "/transportation?tab=routes&schoolId=" + board.schoolId())
+            @template.layout.pivot(label = "Changes", href = "/transportation?tab=changes&schoolId=" + board.schoolId())
         @endif
         @if (board.canSync())
-            @template.layout.pivot(label = "sync", href = "/transportation?tab=sync")
+            @template.layout.pivot(label = "Sync", href = "/transportation?tab=sync&schoolId=" + board.schoolId())
         @endif
         @if (board.canCompliance())
-            @template.layout.pivot(label = "compliance", href = "/transportation?tab=compliance")
+            @template.layout.pivot(label = "Compliance", href = "/transportation?tab=compliance&schoolId=" + board.schoolId())
         @endif
-        @template.layout.pivot(label = "dismissal", href = "/dismissal?schoolId=" + board.schoolId(), current = true)
+        @template.layout.pivot(label = "Dismissal", href = "/dismissal?schoolId=" + board.schoolId(), current = true)
     `,
+    extraCss = "/css/students.css,/css/transportation.css",
     main = @`
-        <link rel="stylesheet" href="/css/students.css">
-        <link rel="stylesheet" href="/css/transportation.css">
         <div class="trn-page trn-dismissal trn-touch" data-trn-dismissal-board>
             @if (notice != null && !notice.isBlank())
                 <div class="trn-banner trn-banner--ok" role="status">
@@ -179,7 +185,7 @@
                                                 ${group.hasHangtag() ? "#" + group.hangtagCode() : "CAR"}
                                             </div>
                                             <div class="trn-queue-card__info">
-                                                <p class="trn-queue-card__name" data-pii-blur="true">${s.studentDisplayName()}</p>
+                                                <p class="trn-queue-card__name"><a href="/students/${s.studentId()}/record" data-pii-blur="true">${s.studentDisplayName()}</a></p>
                                                 <div class="b3c-quiet">
                                                     Grade ${s.gradeLevel() != null ? s.gradeLevel() : "—"} · ${s.homeroomLabel()}
                                                     @if (s.pickupPersonName() != null)
@@ -194,7 +200,16 @@
                                                         <span class="b3c-chip b3c-chip--info">Hand-to-hand ID check</span>
                                                     @endif
                                                     @if (s.hasDoNotReleaseContact())
-                                                        <span class="b3c-chip b3c-chip--alert">Do not release contact on file · verify ID</span>
+                                                        <a class="b3c-chip b3c-chip--alert" href="/students/${s.studentId()}/guardians">Do not release contact on file · verify ID</a>
+                                                    @endif
+                                                    !{RidershipScanRecord carScan = latestScans != null ? latestScans.get(s.studentId()) : null;}
+                                                    @if (carScan != null)
+                                                        !{String carScanEv = carScan.eventType() != null ? carScan.eventType().trim().toLowerCase(Locale.ROOT) : "";
+                                                          boolean carScanExited = "exit".equals(carScanEv) || "exited".equals(carScanEv) || "off".equals(carScanEv) || "dropoff".equals(carScanEv) || "alight".equals(carScanEv);
+                                                          String carScanAction = carScanExited ? "Exited" : "Boarded";
+                                                          String carScanBus = carScan.busNumber() != null && !carScan.busNumber().isBlank() ? "Bus #" + carScan.busNumber() : (carScan.routeCode() != null && !carScan.routeCode().isBlank() ? "Route " + carScan.routeCode() : "Bus");
+                                                          String carScanTime = carScan.scannedAt() != null ? scanTimeFmt.format(carScan.scannedAt()) : null;}
+                                                        <span class="b3c-chip ${carScanExited ? "b3c-chip--info" : "b3c-chip--ok"}" data-pii-blur="true">@template.layout.icon(name = "qr_code_scanner")${carScanAction} ${carScanBus}@if (carScanTime != null) · <span class="b3c-num">${carScanTime}</span>@endif</span>
                                                     @endif
                                                 </div>
                                             </div>
@@ -207,6 +222,8 @@
                                                     <input type="hidden" name="schoolId" value="${board.schoolId()}">
                                                     <input type="hidden" name="studentId" value="${s.studentId()}">
                                                     <input type="hidden" name="view" value="carline">
+                                                    @if (!searchQuery.isEmpty())<input type="hidden" name="q" value="${searchQuery}">@endif
+                                                    @if (waitingOnly)<input type="hidden" name="waitingOnly" value="true">@endif
                                                     <button type="submit" class="app-button app-button--text">@template.layout.icon(name = "undo")Undo</button>
                                                 </form>
                                             @else
@@ -215,6 +232,8 @@
                                                     <input type="hidden" name="schoolId" value="${board.schoolId()}">
                                                     <input type="hidden" name="studentId" value="${s.studentId()}">
                                                     <input type="hidden" name="view" value="carline">
+                                                    @if (!searchQuery.isEmpty())<input type="hidden" name="q" value="${searchQuery}">@endif
+                                                    @if (waitingOnly)<input type="hidden" name="waitingOnly" value="true">@endif
                                                     @if (s.pickupGuardianId() != null)
                                                         <input type="hidden" name="pickupGuardianId" value="${s.pickupGuardianId()}">
                                                     @endif
@@ -267,7 +286,7 @@
                                         <ul class="trn-flat-list">
                                             @for (var rem : bq.removedToday())
                                                 <li>
-                                                    <strong data-pii-blur="true">${rem.studentDisplayName()}</strong>
+                                                    <a href="/students/${rem.studentId()}/record" data-pii-blur="true"><strong>${rem.studentDisplayName()}</strong></a>
                                                     <span class="b3c-chip b3c-chip--warn">${rem.resolvedModeLabel()}</span>
                                                 </li>
                                             @endfor
@@ -284,7 +303,7 @@
                                         <li class="trn-queue-card${rider.isCompleted() ? " trn-queue-card--done" : ""}">
                                             <div class="trn-queue-card__left">
                                                 <div class="trn-queue-card__info">
-                                                    <p class="trn-queue-card__name" data-pii-blur="true">${rider.studentDisplayName()}</p>
+                                                    <p class="trn-queue-card__name"><a href="/students/${rider.studentId()}/record" data-pii-blur="true">${rider.studentDisplayName()}</a></p>
                                                     <div class="b3c-quiet">
                                                         Grade ${rider.gradeLevel() != null ? rider.gradeLevel() : "—"} · ${rider.homeroomLabel()}
                                                         @if (rider.stopDescription() != null) · ${rider.stopDescription()}@endif
@@ -297,6 +316,15 @@
                                                         @for (var f : rider.accommodationFlags())
                                                             <span class="b3c-chip">${f}</span>
                                                         @endfor
+                                                        !{RidershipScanRecord bpScan = latestScans != null ? latestScans.get(rider.studentId()) : null;}
+                                                        @if (bpScan != null)
+                                                            !{String bpScanEv = bpScan.eventType() != null ? bpScan.eventType().trim().toLowerCase(Locale.ROOT) : "";
+                                                              boolean bpScanExited = "exit".equals(bpScanEv) || "exited".equals(bpScanEv) || "off".equals(bpScanEv) || "dropoff".equals(bpScanEv) || "alight".equals(bpScanEv);
+                                                              String bpScanAction = bpScanExited ? "Exited" : "Boarded";
+                                                              String bpScanBus = bpScan.busNumber() != null && !bpScan.busNumber().isBlank() ? "Bus #" + bpScan.busNumber() : (bpScan.routeCode() != null && !bpScan.routeCode().isBlank() ? "Route " + bpScan.routeCode() : "Bus");
+                                                              String bpScanTime = bpScan.scannedAt() != null ? scanTimeFmt.format(bpScan.scannedAt()) : null;}
+                                                            <span class="b3c-chip ${bpScanExited ? "b3c-chip--info" : "b3c-chip--ok"}" data-pii-blur="true">@template.layout.icon(name = "qr_code_scanner")${bpScanAction} ${bpScanBus}@if (bpScanTime != null) · <span class="b3c-num">${bpScanTime}</span>@endif</span>
+                                                        @endif
                                                     </div>
                                                 </div>
                                             </div>
@@ -329,7 +357,7 @@
                                         <li class="trn-queue-card${rider.isCompleted() ? " trn-queue-card--done" : ""}">
                                             <div class="trn-queue-card__left">
                                                 <div class="trn-queue-card__info">
-                                                    <p class="trn-queue-card__name" data-pii-blur="true">${rider.studentDisplayName()}</p>
+                                                    <p class="trn-queue-card__name"><a href="/students/${rider.studentId()}/record" data-pii-blur="true">${rider.studentDisplayName()}</a></p>
                                                     <div class="b3c-quiet">
                                                         Grade ${rider.gradeLevel() != null ? rider.gradeLevel() : "—"} · ${rider.homeroomLabel()}
                                                         @if (rider.stopDescription() != null) · ${rider.stopDescription()}@endif
@@ -341,6 +369,15 @@
                                                         @for (var f : rider.accommodationFlags())
                                                             <span class="b3c-chip">${f}</span>
                                                         @endfor
+                                                        !{RidershipScanRecord schedScan = latestScans != null ? latestScans.get(rider.studentId()) : null;}
+                                                        @if (schedScan != null)
+                                                            !{String schedScanEv = schedScan.eventType() != null ? schedScan.eventType().trim().toLowerCase(Locale.ROOT) : "";
+                                                              boolean schedScanExited = "exit".equals(schedScanEv) || "exited".equals(schedScanEv) || "off".equals(schedScanEv) || "dropoff".equals(schedScanEv) || "alight".equals(schedScanEv);
+                                                              String schedScanAction = schedScanExited ? "Exited" : "Boarded";
+                                                              String schedScanBus = schedScan.busNumber() != null && !schedScan.busNumber().isBlank() ? "Bus #" + schedScan.busNumber() : (schedScan.routeCode() != null && !schedScan.routeCode().isBlank() ? "Route " + schedScan.routeCode() : "Bus");
+                                                              String schedScanTime = schedScan.scannedAt() != null ? scanTimeFmt.format(schedScan.scannedAt()) : null;}
+                                                            <span class="b3c-chip ${schedScanExited ? "b3c-chip--info" : "b3c-chip--ok"}" data-pii-blur="true">@template.layout.icon(name = "qr_code_scanner")${schedScanAction} ${schedScanBus}@if (schedScanTime != null) · <span class="b3c-num">${schedScanTime}</span>@endif</span>
+                                                        @endif
                                                     </div>
                                                 </div>
                                             </div>
@@ -400,7 +437,7 @@
                                         <tr>
                                             <td data-label="Submitted" class="b3c-num">${ex.submittedTimeLabel()}</td>
                                             <td data-label="Student">
-                                                <strong data-pii-blur="true">${ex.studentDisplayName()}</strong>
+                                                <a href="/students/${ex.studentId()}/record" data-pii-blur="true"><strong>${ex.studentDisplayName()}</strong></a>
                                                 <span class="b3c-quiet"> · Grade ${ex.gradeLevel() != null ? ex.gradeLevel() : "—"}</span>
                                             </td>
                                             <td data-label="Requested mode">
@@ -466,7 +503,7 @@
                                     @for (var pass : board.busPassesToday())
                                         <tr>
                                             <td data-label="Pass code" class="b3c-num" data-pii-blur="true">${pass.busPassCode()}</td>
-                                            <td data-label="Student"><strong data-pii-blur="true">${pass.studentDisplayName()}</strong></td>
+                                            <td data-label="Student"><a href="/students/${pass.studentId()}/record" data-pii-blur="true"><strong>${pass.studentDisplayName()}</strong></a></td>
                                             <td data-label="Route">
                                                 ${pass.routeCode() != null ? pass.routeCode() : "Bus"}
                                                 @if (pass.stopDescription() != null) · ${pass.stopDescription()}@endif
@@ -590,7 +627,7 @@
                                     @for (var p : board.allPlans())
                                         <tr>
                                             <td data-label="Student">
-                                                <strong data-pii-blur="true">${p.studentDisplayName()}</strong>
+                                                <a href="/students/${p.studentId()}/record" data-pii-blur="true"><strong>${p.studentDisplayName()}</strong></a>
                                                 <span class="b3c-quiet"> · Grade ${p.gradeLevel() != null ? p.gradeLevel() : "—"}</span>
                                                 @if (p.changedToday() || p.departedEarlyOrAbsent())
                                                     <div class="b3c-quiet">Was: ${p.baselinePlanLabel()}</div>
@@ -624,6 +661,15 @@
                                                 @if (p.isCompleted())
                                                     <span class="b3c-chip b3c-chip--ok">${"boarded".equals(p.liveState()) ? "Boarded" : "Released"} <span class="b3c-num">${p.liveStateTimeLabel() != null ? p.liveStateTimeLabel() : ""}</span></span>
                                                 @endif
+                                                !{RidershipScanRecord boardScan = latestScans != null ? latestScans.get(p.studentId()) : null;}
+                                                @if (boardScan != null)
+                                                    !{String boardScanEv = boardScan.eventType() != null ? boardScan.eventType().trim().toLowerCase(Locale.ROOT) : "";
+                                                      boolean boardScanExited = "exit".equals(boardScanEv) || "exited".equals(boardScanEv) || "off".equals(boardScanEv) || "dropoff".equals(boardScanEv) || "alight".equals(boardScanEv);
+                                                      String boardScanAction = boardScanExited ? "Exited" : "Boarded";
+                                                      String boardScanBus = boardScan.busNumber() != null && !boardScan.busNumber().isBlank() ? "Bus #" + boardScan.busNumber() : (boardScan.routeCode() != null && !boardScan.routeCode().isBlank() ? "Route " + boardScan.routeCode() : "Bus");
+                                                      String boardScanTime = boardScan.scannedAt() != null ? scanTimeFmt.format(boardScan.scannedAt()) : null;}
+                                                    <span class="b3c-chip ${boardScanExited ? "b3c-chip--info" : "b3c-chip--ok"}" data-pii-blur="true">@template.layout.icon(name = "qr_code_scanner")${boardScanAction} ${boardScanBus}@if (boardScanTime != null) · <span class="b3c-num">${boardScanTime}</span>@endif</span>
+                                                @endif
                                             </td>
                                             <td data-label="Actions" class="b3c-table-wide__actions">
                                                 <div class="trn-inline-form">
@@ -634,6 +680,10 @@
                                                         <form method="post" action="/dismissal/exceptions/${p.exceptionId()}/cancel" class="trn-inline-form">
                                                             @template.layout.csrf()
                                                             <input type="hidden" name="schoolId" value="${board.schoolId()}">
+                                                            <input type="hidden" name="view" value="board">
+                                                            @if (!modeFilter.isEmpty())<input type="hidden" name="mode" value="${modeFilter}">@endif
+                                                            @if (homeroomId != null)<input type="hidden" name="homeroomId" value="${homeroomId}">@endif
+                                                            @if (changedOnly)<input type="hidden" name="changedOnly" value="true">@endif
                                                             <button type="submit" class="app-button app-button--text">Revert</button>
                                                         </form>
                                                     @endif

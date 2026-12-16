@@ -21,10 +21,14 @@ import java.util.Optional;
 import java.util.stream.Collectors;
 import javax.sql.DataSource;
 import org.hydrogen.db.audit.ActorContextConnection;
+import org.hydrogen.domain.outreach.OutreachComplianceGuard;
+import org.hydrogen.domain.portals.GuardianPortalFlags;
 import org.hydrogen.domain.scheduling.SchedulingClock;
 import org.hydrogen.domain.visitors.VisitorAccessService.DeskAccess;
 import org.hydrogen.domain.visitors.VisitorModels.*;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Front Desk domain service: live-screened visitor check-in, one-click check-out, the "who is in the building"
@@ -36,11 +40,10 @@ import org.springframework.jdbc.core.simple.JdbcClient;
  */
 public class VisitorService {
 
-    private static final String FLAG_BLOCK_SQL =
-            "EXISTS (SELECT 1 FROM OPENJSON(sg.flags_json) AS f WHERE f.value IN (N'no_contact', N'do_not_release'))";
-    private static final String FLAG_PICKUP_SQL =
-            "EXISTS (SELECT 1 FROM OPENJSON(sg.flags_json) AS f WHERE f.value = N'pickup_allowed')";
     private static final DateTimeFormatter BADGE_DATE = DateTimeFormatter.ofPattern("yyyyMMdd");
+    private static final JsonMapper JSON = JsonMapper.builder().build();
+    private static final TypeReference<List<Object>> LIST_TYPE = new TypeReference<>() {};
+    private static final TypeReference<Map<String, Object>> MAP_TYPE = new TypeReference<>() {};
 
     private final VisitorAccessService access;
 
@@ -281,6 +284,8 @@ public class VisitorService {
         String pickupName = optionalText(req.pickupPersonName(), 200, "Pickup person name");
         Long guardianId = null;
 
+        LocalDate logDate = SchedulingClock.today();
+
         if (early) {
             List<GuardianLink> links = guardianLinks(ds, req.studentId());
             GuardianLink matched = null;
@@ -290,12 +295,36 @@ public class VisitorService {
                 if (byId || byName) {
                     if (link.blocked()) {
                         throw new SecurityException(
-                                "Release blocked: this person is flagged no-contact / do-not-release for this student.");
+                                "Release blocked: this person is flagged no-contact / do-not-release / custody-restricted "
+                                        + "for this student. Clerk override is prohibited.");
                     }
                     if (matched == null) {
                         matched = link;
                     }
                 }
+            }
+            if (matched != null) {
+                guardianId = matched.guardianId();
+                if (pickupName == null) {
+                    pickupName = (matched.firstName() + " " + matched.lastName()).trim();
+                }
+            }
+            // Hard-block against active school/district safety watchlist entries BEFORE checking any
+            // clerk overrideNote: zero clerk override is permitted for watchlist matches.
+            List<String> candidatePhones = matched == null
+                    ? List.of()
+                    : List.of(
+                            matched.phoneMobile() == null ? "" : matched.phoneMobile(),
+                            matched.phoneHome() == null ? "" : matched.phoneHome(),
+                            matched.phoneWork() == null ? "" : matched.phoneWork());
+            Optional<WatchlistHit> watchlistHit = findActiveWatchlistMatch(
+                    ds, req.schoolId(), pickupName, candidatePhones, logDate);
+            if (watchlistHit.isPresent()) {
+                String label = VisitorModels.ALERT_CATEGORIES.getOrDefault(
+                        watchlistHit.get().category(), watchlistHit.get().category());
+                throw new SecurityException(
+                        "Release blocked: pickup person matches an active safety watchlist entry ("
+                                + label + "). Clerk override is prohibited.");
             }
             boolean authorized = matched != null;
             if (!authorized && pickupName != null) {
@@ -305,12 +334,6 @@ public class VisitorService {
                 throw new IllegalArgumentException("The pickup person is not a guardian or authorized emergency "
                         + "contact on file. Enter an override note to release the student.");
             }
-            if (matched != null) {
-                guardianId = matched.guardianId();
-                if (pickupName == null) {
-                    pickupName = (matched.firstName() + " " + matched.lastName()).trim();
-                }
-            }
             if (pickupName == null) {
                 throw new IllegalArgumentException("Pickup person name is required for an early dismissal.");
             }
@@ -319,7 +342,6 @@ public class VisitorService {
             overrideNote = null;
         }
 
-        LocalDate logDate = SchedulingClock.today();
         LocalTime when = req.effectiveTime() != null
                 ? req.effectiveTime()
                 : LocalTime.now(SchedulingClock.districtZone());
@@ -623,20 +645,16 @@ public class VisitorService {
                     "Watchlist alert (" + label + "). Do not admit. Notify an administrator before proceeding.");
         }
         if (studentId != null) {
-            Integer custody = jdbc.sql("SELECT COUNT(*) FROM dbo.student_guardians AS sg "
-                            + "JOIN dbo.guardians AS g ON g.id = sg.guardian_id "
-                            + "WHERE sg.student_id = ? AND sg.ended_at IS NULL "
-                            + "AND g.first_name = ? AND g.last_name = ? AND " + FLAG_BLOCK_SQL)
-                    .params(studentId, first, last)
-                    .query(Integer.class)
-                    .single();
-            if (custody != null && custody > 0) {
+            String fullName = (first + " " + last).trim();
+            boolean custodyBlocked = guardianLinks(ds, studentId).stream()
+                    .anyMatch(link -> link.blocked() && nameMatches(fullName, link.firstName(), link.lastName()));
+            if (custodyBlocked) {
                 return new Screening(
                         true,
                         "flagged_custody",
                         null,
-                        "Custody alert: this person is flagged no-contact / do-not-release for the selected student. "
-                                + "Do not admit. Notify an administrator.");
+                        "Custody alert: this person is flagged no-contact / do-not-release / custody-restricted "
+                                + "for the selected student. Do not admit. Notify an administrator.");
             }
         }
         return new Screening(false, "cleared", null, null);
@@ -793,22 +811,156 @@ public class VisitorService {
                 .list();
     }
 
-    private record GuardianLink(long guardianId, String firstName, String lastName, boolean blocked, boolean pickupAllowed) {}
+    private record WatchlistHit(long id, String category) {}
+
+    private record WatchlistCandidate(long id, String firstName, String lastName, String category, String notes) {}
+
+    private record GuardianLink(
+            long guardianId,
+            String firstName,
+            String lastName,
+            String phoneMobile,
+            String phoneHome,
+            String phoneWork,
+            boolean blocked,
+            boolean pickupAllowed) {}
+
+    /**
+     * Shared fail-closed custody / no-contact / do-not-release evaluation using {@link GuardianPortalFlags}
+     * and {@link OutreachComplianceGuard}. Fails closed on JSON objects, arrays, and malformed JSON.
+     */
+    static boolean isCustodyOrReleaseBlocked(String flagsJson) {
+        return GuardianPortalFlags.hasCustodyOrReleaseBlock(flagsJson)
+                || OutreachComplianceGuard.hasCustodyRestriction(flagsJson);
+    }
+
+    private static boolean isPickupAllowedFlag(String flagsJson) {
+        if (flagsJson == null || flagsJson.isBlank() || isCustodyOrReleaseBlocked(flagsJson)) {
+            return false;
+        }
+        String trimmed = flagsJson.trim();
+        try {
+            if (trimmed.startsWith("[")) {
+                for (Object item : JSON.readValue(trimmed, LIST_TYPE)) {
+                    if (item != null && "pickup_allowed".equalsIgnoreCase(item.toString().trim())) {
+                        return true;
+                    }
+                }
+                return false;
+            }
+            if (trimmed.startsWith("{")) {
+                Map<String, Object> map = JSON.readValue(trimmed, MAP_TYPE);
+                Object v = map.get("pickup_allowed");
+                return Boolean.TRUE.equals(v)
+                        || (v instanceof String s && "true".equalsIgnoreCase(s.trim()));
+            }
+        } catch (RuntimeException ignored) {
+            return false;
+        }
+        return false;
+    }
+
+    private Optional<WatchlistHit> findActiveWatchlistMatch(
+            DataSource ds,
+            long schoolId,
+            String pickupName,
+            List<String> candidatePhones,
+            LocalDate today) {
+        if ((pickupName == null || pickupName.isBlank()) && (candidatePhones == null || candidatePhones.isEmpty())) {
+            return Optional.empty();
+        }
+        List<WatchlistCandidate> activeEntries = JdbcClient.create(ds)
+                .sql("""
+                        SELECT id, first_name, last_name, alert_category, notes
+                        FROM dbo.visitor_watchlist_entries
+                        WHERE active = 1
+                          AND (school_id = ? OR school_id IS NULL)
+                          AND effective_on <= ?
+                          AND (expires_on IS NULL OR expires_on >= ?)
+                        ORDER BY CASE alert_category
+                                     WHEN N'protective_order' THEN 0
+                                     WHEN N'no_trespass' THEN 1
+                                     WHEN N'custody_restriction' THEN 2
+                                     ELSE 3
+                                 END, id
+                        """)
+                .params(schoolId, Date.valueOf(today), Date.valueOf(today))
+                .query((rs, n) -> new WatchlistCandidate(
+                        rs.getLong("id"),
+                        rs.getString("first_name"),
+                        rs.getString("last_name"),
+                        rs.getString("alert_category"),
+                        rs.getString("notes")))
+                .list();
+
+        List<String> normalizedPhones = new ArrayList<>();
+        if (candidatePhones != null) {
+            for (String p : candidatePhones) {
+                String digits = digitsOnly(p);
+                if (digits.length() >= 10) {
+                    normalizedPhones.add(digits.substring(digits.length() - 10));
+                }
+            }
+        }
+        String pickupDigits = digitsOnly(pickupName);
+        if (pickupDigits.length() >= 10) {
+            normalizedPhones.add(pickupDigits.substring(pickupDigits.length() - 10));
+        }
+
+        for (WatchlistCandidate entry : activeEntries) {
+            if (pickupName != null && nameMatches(pickupName, entry.firstName(), entry.lastName())) {
+                return Optional.of(new WatchlistHit(entry.id(), entry.category()));
+            }
+            if (!normalizedPhones.isEmpty() && entry.notes() != null && !entry.notes().isBlank()) {
+                String noteDigits = digitsOnly(entry.notes());
+                for (String phone10 : normalizedPhones) {
+                    if (noteDigits.contains(phone10)) {
+                        return Optional.of(new WatchlistHit(entry.id(), entry.category()));
+                    }
+                }
+            }
+        }
+        return Optional.empty();
+    }
+
+    private static String digitsOnly(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return "";
+        }
+        StringBuilder sb = new StringBuilder(raw.length());
+        for (int i = 0; i < raw.length(); i++) {
+            char ch = raw.charAt(i);
+            if (ch >= '0' && ch <= '9') {
+                sb.append(ch);
+            }
+        }
+        return sb.toString();
+    }
 
     private List<GuardianLink> guardianLinks(DataSource ds, long studentId) {
         return JdbcClient.create(ds)
-                .sql("SELECT sg.guardian_id, g.first_name, g.last_name, "
-                        + "CASE WHEN " + FLAG_BLOCK_SQL + " THEN 1 ELSE 0 END AS blocked, "
-                        + "CASE WHEN " + FLAG_PICKUP_SQL + " THEN 1 ELSE 0 END AS pickup_allowed "
-                        + "FROM dbo.student_guardians AS sg JOIN dbo.guardians AS g ON g.id = sg.guardian_id "
-                        + "WHERE sg.student_id = ? AND sg.ended_at IS NULL")
+                .sql("""
+                        SELECT sg.guardian_id, g.first_name, g.last_name,
+                               g.phone_mobile, g.phone_home, g.phone_work,
+                               sg.flags_json
+                        FROM dbo.student_guardians AS sg
+                        JOIN dbo.guardians AS g ON g.id = sg.guardian_id
+                        WHERE sg.student_id = ? AND sg.ended_at IS NULL
+                        """)
                 .param(studentId)
-                .query((rs, n) -> new GuardianLink(
-                        rs.getLong("guardian_id"),
-                        rs.getString("first_name") == null ? "" : rs.getString("first_name"),
-                        rs.getString("last_name") == null ? "" : rs.getString("last_name"),
-                        rs.getInt("blocked") == 1,
-                        rs.getInt("pickup_allowed") == 1))
+                .query((rs, n) -> {
+                    String flagsJson = rs.getString("flags_json");
+                    boolean blocked = isCustodyOrReleaseBlocked(flagsJson);
+                    return new GuardianLink(
+                            rs.getLong("guardian_id"),
+                            rs.getString("first_name") == null ? "" : rs.getString("first_name"),
+                            rs.getString("last_name") == null ? "" : rs.getString("last_name"),
+                            rs.getString("phone_mobile"),
+                            rs.getString("phone_home"),
+                            rs.getString("phone_work"),
+                            blocked,
+                            !blocked && isPickupAllowedFlag(flagsJson));
+                })
                 .list();
     }
 

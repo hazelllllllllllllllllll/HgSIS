@@ -34,14 +34,8 @@
     privacyBlurred = privacyBlurred,
     currentPath = currentPath,
     activeModule = "Counseling",
-    heading = "Counseling",
+    extraCss = "/css/students.css,/css/counseling.css",
     stepper = @`<a class="b3c-step" href="/counseling/mtss">‹ MTSS interventions</a>`,
-    headerActions = @`
-        <a class="app-button app-button--standard" href="/counseling/mtss/${plan.planId()}/irip.pdf">@template.layout.icon(name = "download")Download packet (PDF)</a>
-        @if (plan.isIrip())
-            <a class="app-button app-button--main" href="/counseling/mtss/${plan.planId()}/irip-print">@template.layout.icon(name = "description")Family IRIP notice</a>
-        @endif
-    `,
     recordHeader = @`
         @template.layout.student_header(
             displayName = student.displayName(),
@@ -66,6 +60,12 @@
                 @if (plan.isIrip())
                     <span class="b3c-chip b3c-chip--info">IRIP active</span>
                 @endif
+            `,
+            actions = @`
+                <a class="app-button app-button--standard" href="/counseling/mtss/${plan.planId()}/irip.pdf">@template.layout.icon(name = "download")Download packet (PDF)</a>
+                @if (plan.isIrip())
+                    <a class="app-button app-button--main" href="/counseling/mtss/${plan.planId()}/irip-print">@template.layout.icon(name = "description")Family IRIP notice</a>
+                @endif
             `
         )
     `,
@@ -81,8 +81,6 @@
         )
     `,
     main = @`
-        <link rel="stylesheet" href="/css/students.css">
-        <link rel="stylesheet" href="/css/counseling.css">
         <div class="cns-page cns-touch">
             @if (error != null && !error.isBlank())
                 <div class="cns-banner cns-banner--danger" role="alert"><p class="cns-banner__title">${error}</p></div>
@@ -278,7 +276,7 @@
                     <section class="b3c-box" aria-labelledby="mtss-probes-title">
                         <div class="b3c-box__head">
                             <h2 class="b3c-box__title" id="mtss-probes-title">Progress-monitoring probes and trend</h2>
-                            <span class="b3c-box__meta b3c-num">${detail.probes().size()} probe(s)</span>
+                            <span class="b3c-box__meta b3c-num">${detail.probes().size()} ${detail.probes().size() == 1 ? "probe" : "probes"}</span>
                         </div>
 
                         @if (canManageMtss)
@@ -341,15 +339,16 @@
                         @else
                             <div class="b3c-box__scroll" tabindex="0" role="region" aria-label="Progress monitoring probe data table">
                                 <table class="b3c-table-wide cns-stack">
+                                    <caption class="b3c-sr-only">Progress monitoring probe data</caption>
                                     <thead>
                                         <tr>
-                                            <th>Date</th>
-                                            <th class="b3c-table-wide__num">Score</th>
-                                            <th class="b3c-table-wide__num">Aimline</th>
-                                            <th>Trend</th>
-                                            <th>Observation</th>
+                                            <th scope="col">Date</th>
+                                            <th scope="col" class="b3c-table-wide__num">Score</th>
+                                            <th scope="col" class="b3c-table-wide__num">Aimline</th>
+                                            <th scope="col">Trend</th>
+                                            <th scope="col">Observation</th>
                                             @if (canManageMtss)
-                                                <th>Actions</th>
+                                                <th scope="col">Actions</th>
                                             @endif
                                         </tr>
                                     </thead>
@@ -438,15 +437,16 @@
                         @else
                             <div class="b3c-box__scroll" tabindex="0" role="region" aria-label="Delivery fidelity sessions">
                                 <table class="b3c-table-wide cns-stack">
+                                    <caption class="b3c-sr-only">Delivery fidelity sessions</caption>
                                     <thead>
                                         <tr>
-                                            <th>Date</th>
-                                            <th class="b3c-table-wide__num">Planned</th>
-                                            <th class="b3c-table-wide__num">Delivered</th>
-                                            <th>Attendance</th>
-                                            <th>Fidelity</th>
-                                            <th>Provider</th>
-                                            <th>Notes</th>
+                                            <th scope="col">Date</th>
+                                            <th scope="col" class="b3c-table-wide__num">Planned</th>
+                                            <th scope="col" class="b3c-table-wide__num">Delivered</th>
+                                            <th scope="col">Attendance</th>
+                                            <th scope="col">Fidelity</th>
+                                            <th scope="col">Provider</th>
+                                            <th scope="col">Notes</th>
                                         </tr>
                                     </thead>
                                     <tbody>

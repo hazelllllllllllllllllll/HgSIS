@@ -31,6 +31,7 @@ import org.hydrogen.domain.grading.transcript.TranscriptValidationException;
 import org.hydrogen.domain.roles.SchoolRef;
 import org.hydrogen.web.audit.AuditsStudentAccess;
 import org.hydrogen.web.security.TemplateSecurity;
+import org.hydrogen.web.students.StudentFrame;
 import org.hydrogen.web.ui.PrivacyBlurFilter;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -91,6 +92,7 @@ public class StudentTranscriptsController {
     @AuditsStudentAccess(action = "viewed_student_transcript")
     public ModelAndView showStudentTranscript(
             @PathVariable("studentId") long studentId,
+            @RequestParam(name = "q", defaultValue = "") String q,
             HttpServletRequest request,
             HttpServletResponse response) {
         web.noStore(response);
@@ -103,7 +105,7 @@ public class StudentTranscriptsController {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
 
         String notice = TranscriptWeb.takeNotice(request, TranscriptWeb.NoticePage.STUDENT);
-        return web.page("transcripts/student_tab", buildStudentModel(ds, actor, student, request, notice, null, null));
+        return web.page("transcripts/student_tab", buildStudentModel(ds, actor, student, q, request, notice, null, null));
     }
 
     // ---- Append-Only Amendment POST -----------------------------------------------------------------
@@ -113,6 +115,7 @@ public class StudentTranscriptsController {
     public ModelAndView amendEntry(
             @PathVariable("studentId") long studentId,
             @PathVariable("entryId") long entryId,
+            @RequestParam(name = "q", defaultValue = "") String q,
             @RequestParam(name = "letterGrade", required = false) String letterGrade,
             @RequestParam(name = "percentage", required = false) String percentage,
             @RequestParam(name = "creditsAttempted", required = false) String creditsAttempted,
@@ -155,7 +158,7 @@ public class StudentTranscriptsController {
                     TranscriptWeb.NoticePage.STUDENT,
                     "Amended " + outcome.courseCode() + " (" + outcome.previousLetterGrade()
                             + " -> " + outcome.newLetterGrade() + ").");
-            return web.redirect("/students/" + studentId + "/transcript");
+            return web.redirect("/students/" + studentId + "/transcript" + StudentFrame.encodeQSuffix(q));
         } catch (TranscriptNotFoundException e) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, e.getMessage());
         } catch (TranscriptAccessDeniedException e) {
@@ -165,7 +168,7 @@ public class StudentTranscriptsController {
         } catch (TranscriptValidationException | IllegalArgumentException e) {
             return web.refused(
                     "transcripts/student_tab",
-                    buildStudentModel(ds, actor, student, request, null, e.getMessage(), entryId));
+                    buildStudentModel(ds, actor, student, q, request, null, e.getMessage(), entryId));
         }
     }
 
@@ -358,6 +361,7 @@ public class StudentTranscriptsController {
             DataSource ds,
             long actor,
             Student student,
+            String q,
             HttpServletRequest request,
             String notice,
             String error,
@@ -366,16 +370,20 @@ public class StudentTranscriptsController {
         boolean canAmend = access.canAmendStudentTranscript(ds, actor, student.id());
         boolean canDownloadOfficial = access.canDownloadOfficialTranscript(ds, actor, student.id());
         boolean canViewPosting = access.canViewPostingDesk(ds, actor);
+        String qSuffix = StudentFrame.encodeQSuffix(q);
 
         Map<String, Object> model = TranscriptWeb.model();
         model.put("districtName", web.tenant().displayName());
         model.put("privacyBlurred", PrivacyBlurFilter.isBlurred(request));
-        model.put("currentPath", "/students/" + student.id() + "/transcript");
+        model.put("currentPath", "/students/" + student.id() + "/transcript" + qSuffix);
         model.put("student", student);
         model.put("summary", summary);
         model.put("canAmend", canAmend);
         model.put("canDownloadOfficial", canDownloadOfficial);
         model.put("canViewPosting", canViewPosting);
+        model.put("q", q == null ? "" : q.trim());
+        model.put("qSuffix", qSuffix);
+        model.put("neighbors", StudentFrame.resolveNeighbors(student.id(), q));
         model.put("notice", notice);
         model.put("error", error);
         model.put("failedAmendEntryId", failedAmendEntryId);

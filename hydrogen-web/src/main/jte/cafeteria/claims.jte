@@ -41,15 +41,15 @@
             canClaims = deskAccess.canClaimsAndGl(),
             canSettings = deskAccess.canManageSettings())
     `,
+    extraCss = "/css/cafeteria.css",
     main = @`
-        <link rel="stylesheet" href="/css/cafeteria.css">
         <div class="caf-page">
             @if (notice != null && !notice.isBlank())
                 <div class="caf-banner caf-banner--ok" role="status"><p class="caf-banner__title">${notice}</p></div>
             @elseif (error != null && !error.isBlank())
                 <div class="caf-banner caf-banner--danger" role="alert"><p class="caf-banner__title">${error}</p></div>
             @elseif (report.editCheckWarningCount() > 0)
-                <div class="caf-banner caf-banner--warn" role="status">
+                <div class="caf-banner caf-banner--warn" role="status" data-no-toast>
                     <div>
                         <p class="caf-banner__title"><span class="b3c-num">${report.editCheckWarningCount()}</span> serving day(s) require an edit-check explanation before certification</p>
                         <p class="caf-banner__text">Compare claimed meals against daily attendance below</p>
@@ -57,7 +57,7 @@
                     <a class="app-button app-button--standard" href="#edit-checks">Review edit checks</a>
                 </div>
             @else
-                <div class="caf-banner caf-banner--ok" role="status">
+                <div class="caf-banner caf-banner--ok" role="status" data-no-toast>
                     <div>
                         <p class="caf-banner__title">All serving days passed attendance edit checks</p>
                         <p class="caf-banner__text">Building aggregates verified against daily attendance and attendance-factor cap</p>

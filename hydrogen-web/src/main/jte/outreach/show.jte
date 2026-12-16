@@ -35,9 +35,8 @@
         @template.layout.pivot(label = "Message", href = "#message-content")
         @template.layout.pivot(label = "Recipient audit", href = "#recipient-audit")
     `,
+    extraCss = "/css/students.css,/css/outreach.css",
     main = @`
-        <link rel="stylesheet" href="/css/students.css">
-        <link rel="stylesheet" href="/css/outreach.css">
         <div class="outreach-page">
             @if(notice != null)
                 <p class="sx-notice" role="status">${notice}</p>

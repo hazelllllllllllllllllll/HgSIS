@@ -1,9 +1,15 @@
 @import java.util.Map
+@import org.hydrogen.domain.academics.AcademicsModels.PortalCourseCatalogItem
+@import org.hydrogen.domain.academics.AcademicsModels.PortalCourseRequestView
+@import org.hydrogen.domain.academics.AcademicsModels.StudentCourseRequestRow
+@import org.hydrogen.domain.assessments.AssessmentModels.AssessmentScoreRow
+@import org.hydrogen.domain.assessments.AssessmentModels.StudentAssessmentProfile
 @import org.hydrogen.domain.counseling.CounselingModels.PortalEdpSummary
 @import org.hydrogen.domain.portals.PortalAccessService.StudentPortalView
 @import org.hydrogen.domain.portals.PortalAccessService.ViewerRole
 @import org.hydrogen.domain.standards.StandardsPhase2Models.PortalReportCardsWorkspace
 @import org.hydrogen.domain.standards.StandardsPhase2Models.PortalStandardsProgressView
+@import org.hydrogen.web.assessments.AssessmentsController
 @import org.hydrogen.web.portals.PortalChromeModel
 @param String districtName
 @param boolean privacyBlurred
@@ -16,6 +22,10 @@
 @param PortalEdpSummary edpSummary = null
 @param PortalReportCardsWorkspace portalReportCards = null
 @param PortalStandardsProgressView portalStandardsProgress = null
+@param StudentAssessmentProfile assessmentProfile = null
+@param PortalCourseRequestView courseRequestView = null
+@param String notice = null
+@param String error = null
 @template.layout.portal_shell(
     pageTitle = (view.access().viewerRole() == ViewerRole.STUDENT ? "Student Portal" : "Family Portal") + " · Academics",
     districtName = districtName,
@@ -63,6 +73,20 @@
                 </a>
             @endif
         </nav>
+
+        @if (notice != null && !notice.isBlank())
+            <div class="b3c-banner b3c-banner--ok" role="status" data-toast>
+                @template.layout.icon(name = "check_circle")
+                <span>${notice}</span>
+            </div>
+        @endif
+
+        @if (error != null && !error.isBlank())
+            <div class="b3c-banner b3c-banner--danger" role="alert">
+                @template.layout.icon(name = "error")
+                <span>${error}</span>
+            </div>
+        @endif
 
         @if (errorMessage != null && !errorMessage.isBlank())
             <div class="sx-problems" role="alert">${errorMessage}</div>
@@ -253,6 +277,129 @@
         @else
             <section class="b3c-box">
                 <p class="b3c-note">Grade visibility is not enabled on this portal link.</p>
+            </section>
+        @endif
+
+        @if (!showingEdp && assessmentProfile != null && assessmentProfile.scores() != null && !assessmentProfile.scores().isEmpty())
+            <section class="b3c-box b3c-box--flush" aria-labelledby="pt-assessments-title">
+                <div class="b3c-box__head">
+                    <h2 class="b3c-box__title" id="pt-assessments-title">@template.layout.icon(name = "insights")State &amp; Benchmark Assessments</h2>
+                    <span class="b3c-box__meta b3c-num">${assessmentProfile.scores().size()} longitudinal ${assessmentProfile.scores().size() == 1 ? "result" : "results"}</span>
+                </div>
+                <div class="b3c-box__scroll">
+                    <table class="b3c-table-wide pt-stack" data-no-row-select data-pii-blur>
+                        <caption class="b3c-sr-only">State and district benchmark assessment results</caption>
+                        <thead>
+                            <tr>
+                                <th scope="col">Date</th>
+                                <th scope="col">Assessment</th>
+                                <th scope="col">Subject</th>
+                                <th scope="col">Session</th>
+                                <th scope="col" class="b3c-table-wide__num">Grade</th>
+                                <th scope="col" class="b3c-table-wide__num">Score</th>
+                                <th scope="col" class="b3c-table-wide__num">Percentile</th>
+                                <th scope="col">Proficiency</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @for (AssessmentScoreRow score : assessmentProfile.scores())
+                                <tr>
+                                    <th scope="row" class="b3c-num" data-label="Date">${score.administeredOn() != null ? score.administeredOn().toString() : "—"}</th>
+                                    <td data-label="Assessment">${score.familyLabel()}</td>
+                                    <td data-label="Subject">${score.subjectArea()}</td>
+                                    <td data-label="Session">${AssessmentsController.windowLabel(score.administrationWindow())}</td>
+                                    <td class="b3c-table-wide__num b3c-num" data-label="Grade">${score.gradeTested()}</td>
+                                    <td class="b3c-table-wide__num b3c-num" data-label="Score">${AssessmentsController.formatScore(score.scaleScore())}</td>
+                                    <td class="b3c-table-wide__num b3c-num" data-label="Percentile">${score.percentile() != null ? score.percentile() + "%" : "—"}</td>
+                                    <td data-label="Proficiency">
+                                        <span class="b3c-chip ${AssessmentsController.proficiencyChipClass(score.proficiencyLevel())}">${score.proficiencyLabel()}</span>
+                                    </td>
+                                </tr>
+                            @endfor
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+        @endif
+
+        @if (!showingEdp && courseRequestView != null && courseRequestView.windowOpen() && courseRequestView.activeWindow() != null)
+            !{var reqPeriod = courseRequestView.activeWindow();
+              int activeReqCount = courseRequestView.studentRequests() != null ? courseRequestView.studentRequests().size() : 0;}
+            <section class="b3c-box" aria-labelledby="pt-course-requests-title">
+                <div class="b3c-box__head">
+                    <h2 class="b3c-box__title" id="pt-course-requests-title">@template.layout.icon(name = "library_add")Next-Year Course Requests</h2>
+                    <span class="b3c-box__meta b3c-num">${reqPeriod.targetSchoolYearName()} · Open through ${reqPeriod.closesOn().toString()} · ${activeReqCount} of ${reqPeriod.minRequests()}–${reqPeriod.maxRequests()} requested</span>
+                </div>
+
+                @if (reqPeriod.instructions() != null && !reqPeriod.instructions().isBlank())
+                    <p class="b3c-note">${reqPeriod.instructions()}</p>
+                @else
+                    <p class="b3c-note">Select preferred primary and alternate courses for ${reqPeriod.targetSchoolYearName()}. Counselors review all submitted requests before finalizing schedules.</p>
+                @endif
+
+                @if (courseRequestView.availableCourses() != null && !courseRequestView.availableCourses().isEmpty())
+                    <form method="post" action="/portal/students/${view.studentId()}/course-requests" class="b3c-inline-grid">
+                        @template.layout.csrf()
+                        <div class="app-field">
+                            <label class="app-field__label" for="pt-cr-course">Course</label>
+                            <select id="pt-cr-course" class="app-field__select" name="courseId" required>
+                                <option value="">Choose a course to request</option>
+                                @for (PortalCourseCatalogItem item : courseRequestView.availableCourses())
+                                    @if (!item.alreadyRequested())
+                                        <option value="${item.courseId()}">${item.courseCode()} · ${item.title()}@if (item.credits() != null) (${item.credits().toPlainString()} cr)@endif</option>
+                                    @endif
+                                @endfor
+                            </select>
+                        </div>
+                        <div class="app-field">
+                            <label class="app-field__label" for="pt-cr-priority">Priority</label>
+                            <select id="pt-cr-priority" class="app-field__select" name="priority">
+                                <option value="primary">Primary Choice</option>
+                                <option value="alternate">Alternate Choice</option>
+                            </select>
+                        </div>
+                        <div class="app-field b3c-inline-grid__full">
+                            <label class="app-field__label" for="pt-cr-notes">Notes for counselor (optional)</label>
+                            <input id="pt-cr-notes" class="app-field__input" type="text" name="notes" maxlength="400" placeholder="e.g., Interested in AP or dual enrollment track">
+                        </div>
+                        <div class="b3c-inline-grid__full pt-card-actions">
+                            <button type="submit" class="app-button app-button--main">@template.layout.icon(name = "add")Add Course Request</button>
+                        </div>
+                    </form>
+                @endif
+
+                @if (courseRequestView.studentRequests() != null && !courseRequestView.studentRequests().isEmpty())
+                    <div class="b3c-box__scroll">
+                        <table class="b3c-table-wide pt-stack" data-no-row-select>
+                            <caption class="b3c-sr-only">Submitted next-year course requests</caption>
+                            <thead>
+                                <tr>
+                                    <th scope="col">Course</th>
+                                    <th scope="col">Priority</th>
+                                    <th scope="col">Notes</th>
+                                    <th scope="col" class="b3c-table-wide__actions">Action</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @for (StudentCourseRequestRow req : courseRequestView.studentRequests())
+                                    <tr>
+                                        <th scope="row" data-label="Course">${req.courseCode()} · ${req.courseTitle()}</th>
+                                        <td data-label="Priority">
+                                            <span class="b3c-chip ${"alternate".equalsIgnoreCase(req.priority()) ? "b3c-chip--warn" : "b3c-chip--info"}">${"alternate".equalsIgnoreCase(req.priority()) ? "Alternate" : "Primary"}</span>
+                                        </td>
+                                        <td data-label="Notes">${req.notes() != null && !req.notes().isBlank() ? req.notes() : "—"}</td>
+                                        <td class="b3c-table-wide__actions" data-label="Action">
+                                            <form method="post" action="/portal/students/${view.studentId()}/course-requests/${req.id()}/withdraw">
+                                                @template.layout.csrf()
+                                                <button type="submit" class="app-button app-button--standard">@template.layout.icon(name = "delete")Remove</button>
+                                            </form>
+                                        </td>
+                                    </tr>
+                                @endfor
+                            </tbody>
+                        </table>
+                    </div>
+                @endif
             </section>
         @endif
     `

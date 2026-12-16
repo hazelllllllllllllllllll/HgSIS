@@ -25,16 +25,8 @@
     privacyBlurred = privacyBlurred,
     currentPath = currentPath,
     activeModule = "Students",
+    extraCss = "/css/students.css,/css/counseling.css",
     stepper = @`<a class="b3c-step" href="/students/${student.id()}/counseling">‹ Student counseling</a>`,
-    headerActions = @`
-        <a class="app-button app-button--standard" href="/students/${student.id()}/counseling/edp/pdf" target="_blank">Download EDP (PDF)</a>
-        @if (access.canManageEdp())
-            <form class="cns-inline-form" method="post" action="/students/${student.id()}/counseling/edp/review">
-                @template.layout.csrf()
-                <button type="submit" class="app-button app-button--main">Record annual review</button>
-            </form>
-        @endif
-    `,
     recordHeader = @`
         @template.layout.student_header(
             displayName = student.displayName(),
@@ -60,13 +52,20 @@
                 @else
                     <span class="b3c-chip b3c-chip--warn">EDP needed</span>
                 @endif
+            `,
+            actions = @`
+                <a class="app-button app-button--standard" href="/students/${student.id()}/counseling/edp/pdf" target="_blank">Download EDP (PDF)</a>
+                @if (access.canManageEdp())
+                    <form class="cns-inline-form" method="post" action="/students/${student.id()}/counseling/edp/review">
+                        @template.layout.csrf()
+                        <button type="submit" class="app-button app-button--main">Record annual review</button>
+                    </form>
+                @endif
             `
         )
     `,
     pivots = @`@template.layout.student_pivots(studentId = student.id(), current = "counseling")`,
     main = @`
-        <link rel="stylesheet" href="/css/students.css">
-        <link rel="stylesheet" href="/css/counseling.css">
         <div class="cns-page cns-touch">
             @template.counseling.student_subnav(
                 studentId = student.id(),
@@ -189,10 +188,21 @@
                             @else
                                 <ul class="cns-course-list">
                                     @for (var c : gradeCourses)
+                                        !{String mmcAreaLabel = switch (c.mmcRequirementArea() != null ? c.mmcRequirementArea() : "") {
+                                            case "ela" -> "ELA";
+                                            case "math" -> "Math";
+                                            case "science" -> "Science";
+                                            case "social_studies" -> "Social Studies";
+                                            case "world_language" -> "World Language";
+                                            case "vp_arts" -> "VP Arts";
+                                            case "pe_health" -> "PE / Health";
+                                            case "elective" -> "Elective";
+                                            default -> c.mmcRequirementArea() != null ? c.mmcRequirementArea().replace('_', ' ') : "";
+                                        };}
                                         <li class="cns-course-item">
                                             <div>
                                                 <strong>${c.courseCode() != null && !c.courseCode().isBlank() ? c.courseCode() + " · " : ""}${c.courseTitle()}</strong>
-                                                <span class="cns-subline"><span class="b3c-num">${c.plannedCredits()} cr</span> · ${c.mmcRequirementArea()}</span>
+                                                <span class="cns-subline"><span class="b3c-num">${c.plannedCredits()} cr</span> · ${mmcAreaLabel}</span>
                                             </div>
                                             @if (access.canManageEdp())
                                                 <form class="cns-inline-form" method="post" action="/students/${student.id()}/counseling/edp/courses/${c.id()}/remove">
@@ -253,13 +263,14 @@
                 </div>
                 <div class="b3c-box__scroll" tabindex="0" role="region" aria-label="Michigan Merit Curriculum table">
                     <table class="b3c-table-wide cns-stack">
+                        <caption class="b3c-sr-only">Michigan Merit Curriculum credit progress</caption>
                         <thead>
                             <tr>
-                                <th>Area</th>
-                                <th class="b3c-table-wide__num">Required</th>
-                                <th class="b3c-table-wide__num">Earned</th>
-                                <th class="b3c-table-wide__num">Projected</th>
-                                <th>Status</th>
+                                <th scope="col">Area</th>
+                                <th scope="col" class="b3c-table-wide__num">Required</th>
+                                <th scope="col" class="b3c-table-wide__num">Earned</th>
+                                <th scope="col" class="b3c-table-wide__num">Projected</th>
+                                <th scope="col">Status</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -311,15 +322,16 @@
                     @else
                         <div class="b3c-box__scroll" tabindex="0" role="region" aria-label="Personal Curriculum overrides">
                             <table class="b3c-table-wide cns-stack">
+                                <caption class="b3c-sr-only">Personal Curriculum overrides</caption>
                                 <thead>
                                     <tr>
-                                        <th>Area</th>
-                                        <th class="b3c-table-wide__num">Required cr</th>
-                                        <th>Basis</th>
-                                        <th>Approved on</th>
-                                        <th>Review due</th>
+                                        <th scope="col">Area</th>
+                                        <th scope="col" class="b3c-table-wide__num">Required cr</th>
+                                        <th scope="col">Basis</th>
+                                        <th scope="col">Approved on</th>
+                                        <th scope="col">Review due</th>
                                         @if (access.canManagePersonalCurriculum())
-                                            <th>Actions</th>
+                                            <th scope="col">Actions</th>
                                         @endif
                                     </tr>
                                 </thead>

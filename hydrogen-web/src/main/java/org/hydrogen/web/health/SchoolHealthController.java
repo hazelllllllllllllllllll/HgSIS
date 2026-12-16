@@ -27,6 +27,7 @@ import org.hydrogen.spi.health.ImmunizationCompliancePack.ExportedFeed;
 import org.hydrogen.web.audit.AccessLogInterceptor;
 import org.hydrogen.web.audit.AuditsStudentAccess;
 import org.hydrogen.web.security.TemplateSecurity;
+import org.hydrogen.web.students.StudentFrame;
 import org.hydrogen.web.ui.PrivacyBlurFilter;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
@@ -323,6 +324,7 @@ public class SchoolHealthController {
     @AuditsStudentAccess(action = "viewed_student_health")
     public String studentChart(
             @PathVariable("studentId") long studentId,
+            @RequestParam(name = "q", defaultValue = "") String q,
             @RequestParam(name = "notice", required = false) String notice,
             @RequestParam(name = "error", required = false) String error,
             HttpServletRequest request,
@@ -342,11 +344,15 @@ public class SchoolHealthController {
         Student student = students.find(ds, studentId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Student not found"));
 
+        String qSuffix = StudentFrame.encodeQSuffix(q);
         model.addAttribute("districtName", tenant.displayName());
         model.addAttribute("privacyBlurred", PrivacyBlurFilter.isBlurred(request));
         model.addAttribute("currentPath", requestPath(request));
         model.addAttribute("student", student);
         model.addAttribute("chart", chart);
+        model.addAttribute("q", q == null ? "" : q.trim());
+        model.addAttribute("qSuffix", qSuffix);
+        model.addAttribute("neighbors", StudentFrame.resolveNeighbors(studentId, q));
         model.addAttribute("notice", notice);
         model.addAttribute("error", error);
         return "health/student_tab";

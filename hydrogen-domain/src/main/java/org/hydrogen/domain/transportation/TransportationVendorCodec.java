@@ -16,16 +16,17 @@ import java.util.regex.Pattern;
 import org.hydrogen.domain.transportation.TransportationModels.VendorExportRow;
 
 /**
- * Pure CSV export/import codec and USPS address normalizer for routing vendor integrations:
- * {@code traversa}, {@code polyplot}, {@code transfinder}, {@code versatrans}, and {@code generic_csv}.
+ * Pure CSV export/import codec and USPS address normalizer for routing vendor and contractor integrations:
+ * {@code traversa}, {@code polyplot}, {@code transfinder}, {@code versatrans}, {@code edulog},
+ * {@code firstview}, {@code zonar}, and {@code generic_csv}.
  *
  * <p>Privacy &amp; safety guarantees:
  * <ul>
  *   <li>Neutralizes CSV formula injection ({@code =}, {@code +}, {@code -}, {@code @}, tab, CR) on all exported cells;</li>
  *   <li>Strips embedded CR/LF inside single-line fields and strips {@code #} in Traversa address cells;</li>
  *   <li>Maps all 8 {@code V017} {@code health_alerts.alert_category} values to discreet transport codes;</li>
- *   <li>NEVER exports McKinney-Vento, Homeless, Foster Care, or clinical diagnosis strings (emits only a neutral
- *       {@code ELIG_SPEC} flag on Traversa when a student holds an active confidential arrangement).</li>
+ *   <li>NEVER exports McKinney-Vento, Homeless, Foster Care, inferable confidential-arrangement flags,
+ *       or clinical diagnosis strings (emits only neutral physical transport equipment/accommodation codes).</li>
  * </ul>
  */
 public class TransportationVendorCodec {
@@ -163,6 +164,10 @@ public class TransportationVendorCodec {
             String medicalCodes = formatMedicalCodes(r.transportHealthAlertCategories());
             String specialCodes = formatSpecialNeedsCodes(r);
             String eligibleFlag = isOperationalEligible(r) ? "Y" : "N";
+            String altAmAddr = formatAltAddress(r.altAmAddressLine1(), r.altAmCity(), r.altAmPostalCode());
+            String altAmDays = formatAltDays(r.altAmAddressLine1(), r.altAmDaysMask());
+            String altPmAddr = formatAltAddress(r.altPmAddressLine1(), r.altPmCity(), r.altPmPostalCode());
+            String altPmDays = formatAltDays(r.altPmAddressLine1(), r.altPmDaysMask());
 
             List<String> cells = switch (vendor) {
                 case "traversa" -> List.of(
@@ -185,7 +190,10 @@ public class TransportationVendorCodec {
                         safe(r.guardian2Phone()),
                         eligibleFlag,
                         specialCodes,
-                        medicalCodes);
+                        medicalCodes,
+                        safe(r.guardian1Email()),
+                        stripHash(altAmAddr),
+                        stripHash(altPmAddr));
                 case "polyplot" -> List.of(
                         safe(r.sisId()),
                         safe(r.stateStudentId()),
@@ -217,7 +225,10 @@ public class TransportationVendorCodec {
                         safe(r.guardian1Phone()),
                         safe(r.guardian2Name()),
                         specialCodes,
-                        medicalCodes);
+                        medicalCodes,
+                        safe(r.guardian1Email()),
+                        altAmAddr,
+                        altPmAddr);
                 case "versatrans" -> List.of(
                         safe(r.sisId()),
                         safe(r.stateStudentId()),
@@ -233,6 +244,70 @@ public class TransportationVendorCodec {
                         safe(r.guardian1Phone()),
                         eligibleFlag,
                         specialCodes);
+                case "edulog" -> List.of(
+                        safe(r.sisId()),
+                        safe(r.stateStudentId()),
+                        safe(r.lastName()),
+                        safe(r.firstName()),
+                        r.birthDate() == null ? "" : ISO_DATE.format(r.birthDate()),
+                        safe(r.schoolCode()),
+                        safe(r.gradeLevel()),
+                        split.houseNumber(),
+                        split.streetName(),
+                        split.unitApt(),
+                        safe(r.city()),
+                        safe(r.stateCode()),
+                        safe(r.postalCode()),
+                        safe(r.guardian1Name()),
+                        safe(r.guardian1Phone()),
+                        safe(r.guardian1Email()),
+                        altAmAddr,
+                        altAmDays,
+                        altPmAddr,
+                        altPmDays,
+                        eligibleFlag,
+                        specialCodes,
+                        medicalCodes);
+                case "firstview" -> List.of(
+                        safe(r.sisId()),
+                        safe(r.stateStudentId()),
+                        safe(r.lastName()),
+                        safe(r.firstName()),
+                        safe(r.schoolCode()),
+                        safe(r.gradeLevel()),
+                        r.birthDate() == null ? "" : ISO_DATE.format(r.birthDate()),
+                        stripHash(normalizedStreet.trim()),
+                        safe(r.city()),
+                        safe(r.stateCode()),
+                        safe(r.postalCode()),
+                        safe(r.guardian1Name()),
+                        safe(r.guardian1Phone()),
+                        safe(r.guardian1Email()),
+                        safe(r.guardian2Name()),
+                        safe(r.guardian2Phone()),
+                        safe(r.guardian2Email()),
+                        stripHash(altAmAddr),
+                        altAmDays,
+                        stripHash(altPmAddr),
+                        altPmDays,
+                        eligibleFlag,
+                        specialCodes,
+                        medicalCodes);
+                case "zonar" -> List.of(
+                        safe(r.sisId()),
+                        safe(r.stateStudentId()),
+                        safe(r.lastName()),
+                        safe(r.firstName()),
+                        safe(r.schoolCode()),
+                        safe(r.gradeLevel()),
+                        normalizedStreet.trim(),
+                        safe(r.city()),
+                        safe(r.stateCode()),
+                        safe(r.postalCode()),
+                        safe(r.guardian1Phone()),
+                        safe(r.guardian1Email()),
+                        eligibleFlag,
+                        medicalCodes);
                 default -> List.of(
                         safe(r.sisId()),
                         safe(r.stateStudentId()),
@@ -256,9 +331,17 @@ public class TransportationVendorCodec {
             case "polyplot" -> "polyplot-wayne-students-export.csv";
             case "transfinder" -> "transfinder-students-export.csv";
             case "versatrans" -> "versatrans-students-export.csv";
+            case "edulog" -> "edulog-students-export.csv";
+            case "firstview" -> "firstview-students-export.csv";
+            case "zonar" -> "zonar-students-export.csv";
             default -> "transportation-students-export.csv";
         };
         return new EncodedExport(fileName, sb.toString().getBytes(StandardCharsets.UTF_8), warnings);
+    }
+
+    /** Alias for {@link #parseImportCsv(String, byte[])} supporting contractor return-feed callers. */
+    public List<ParsedVendorAssignment> parseAssignmentsCsv(String vendorType, byte[] csvBytes) {
+        return parseImportCsv(vendorType, csvBytes);
     }
 
     public List<ParsedVendorAssignment> parseImportCsv(String vendorType, byte[] csvBytes) {
@@ -290,44 +373,71 @@ public class TransportationVendorCodec {
                 continue;
             }
             int rowNum = r + 1;
-            String extId = firstCell(cols, headerIndex, "studentid", "localstudentid", "studentlocalid", "sisid");
+            String extId = firstCell(cols, headerIndex,
+                    "studentid", "localstudentid", "studentlocalid", "sisid", "pupilid", "riderid");
             String stateId = firstCell(cols, headerIndex, "uic", "stateid", "statestudentid");
-            String daysRaw = firstCell(cols, headerIndex, "daysmask", "daysofweek", "days");
+            String daysRaw = firstCell(cols, headerIndex, "daysmask", "daysofweek", "days", "rundays", "servicedays");
             int daysMask = TransportationModels.parseDaysMask(daysRaw);
             String vehicleCategory = normalizeVehicleCategory(
                     firstCell(cols, headerIndex, "vehiclecategory", "category"));
 
-            String amRoute = firstCell(cols, headerIndex, "amroute", "amroutenum", "amtrip", "amrun");
+            boolean emittedWide = false;
+
+            String amRoute = firstCell(cols, headerIndex, "amroute", "amroutenum", "amtrip", "amrun", "amrouteid", "amrunid");
             if (!amRoute.isEmpty()) {
+                emittedWide = true;
                 out.add(new ParsedVendorAssignment(
                         rowNum, extId, stateId, "am", amRoute,
-                        firstCell(cols, headerIndex, "ambus", "ambusnum"),
-                        firstCell(cols, headerIndex, "amstopcode"),
-                        firstCell(cols, headerIndex, "amstopdesc", "amstoplocation", "amstop"),
-                        parseFlexibleTime(firstCell(cols, headerIndex, "amtime")),
+                        firstCell(cols, headerIndex, "ambus", "ambusnum", "ambusno", "amvehicleid"),
+                        firstCell(cols, headerIndex, "amstopcode", "amstopid"),
+                        firstCell(cols, headerIndex, "amstopdesc", "amstoplocation", "amstopname", "amstop"),
+                        parseFlexibleTime(firstCell(cols, headerIndex, "amtime", "amstoptime")),
                         daysMask, vehicleCategory));
             }
 
-            String pmRoute = firstCell(cols, headerIndex, "pmroute", "pmroutenum", "pmtrip", "pmrun");
+            String pmRoute = firstCell(cols, headerIndex, "pmroute", "pmroutenum", "pmtrip", "pmrun", "pmrouteid", "pmrunid");
             if (!pmRoute.isEmpty()) {
+                emittedWide = true;
                 out.add(new ParsedVendorAssignment(
                         rowNum, extId, stateId, "pm", pmRoute,
-                        firstCell(cols, headerIndex, "pmbus", "pmbusnum"),
-                        firstCell(cols, headerIndex, "pmstopcode"),
-                        firstCell(cols, headerIndex, "pmstopdesc", "pmstoplocation", "pmstop"),
-                        parseFlexibleTime(firstCell(cols, headerIndex, "pmtime")),
+                        firstCell(cols, headerIndex, "pmbus", "pmbusnum", "pmbusno", "pmvehicleid"),
+                        firstCell(cols, headerIndex, "pmstopcode", "pmstopid"),
+                        firstCell(cols, headerIndex, "pmstopdesc", "pmstoplocation", "pmstopname", "pmstop"),
+                        parseFlexibleTime(firstCell(cols, headerIndex, "pmtime", "pmstoptime")),
                         daysMask, vehicleCategory));
             }
 
             String middayRoute = firstCell(cols, headerIndex, "middayroute", "shuttleroute");
             if (!middayRoute.isEmpty()) {
+                emittedWide = true;
                 out.add(new ParsedVendorAssignment(
                         rowNum, extId, stateId, "midday_shuttle", middayRoute,
                         firstCell(cols, headerIndex, "middaybus", "shuttlebus"),
-                        firstCell(cols, headerIndex, "middaystopcode"),
-                        firstCell(cols, headerIndex, "middaystopdesc", "shuttlestop"),
+                        firstCell(cols, headerIndex, "middaystopcode", "middaystopid"),
+                        firstCell(cols, headerIndex, "middaystopdesc", "shuttlestop", "middaystopname"),
                         parseFlexibleTime(firstCell(cols, headerIndex, "middaytime", "shuttletime")),
                         daysMask, vehicleCategory));
+            }
+
+            // Single-leg (tall) contractor return format used by EduLog, FirstView, and Zonar feeds.
+            if (!emittedWide) {
+                String singleRoute = firstCell(cols, headerIndex,
+                        "routeid", "runid", "routecode", "routenum", "route", "run", "tripid");
+                if (!singleRoute.isEmpty()) {
+                    String rawDir = firstCell(cols, headerIndex,
+                            "direction", "ampm", "leg", "legtype", "runtype", "triptype");
+                    String legType = normalizeDirectionToLeg(rawDir);
+                    String busNo = firstCell(cols, headerIndex,
+                            "busno", "busnumber", "busnum", "bus", "vehicleid", "vehicleno", "vehiclenum");
+                    String stopCode = firstCell(cols, headerIndex, "stopid", "stopcode", "stopnum");
+                    String stopDesc = firstCell(cols, headerIndex,
+                            "stopname", "stopdesc", "stopdescription", "stoplocation", "stopaddress", "stop");
+                    LocalTime stopTime = parseFlexibleTime(firstCell(cols, headerIndex,
+                            "stoptime", "scheduledtime", "pickuptime", "dropofftime", "time"));
+                    out.add(new ParsedVendorAssignment(
+                            rowNum, extId, stateId, legType, singleRoute,
+                            busNo, stopCode, stopDesc, stopTime, daysMask, vehicleCategory));
+                }
             }
         }
         return out;
@@ -338,13 +448,29 @@ public class TransportationVendorCodec {
             return "generic_csv";
         }
         String clean = vendorType.trim().toLowerCase(Locale.ROOT);
-        return switch (clean) {
-            case "traversa", "traversa-v1" -> "traversa";
-            case "polyplot", "polyplot-wayne-v1" -> "polyplot";
-            case "transfinder", "transfinder-v1" -> "transfinder";
-            case "versatrans", "versatrans-v1" -> "versatrans";
-            default -> "generic_csv";
-        };
+        if (clean.equals("traversa") || clean.equals("traversa-v1")) {
+            return "traversa";
+        }
+        if (clean.equals("polyplot") || clean.equals("polyplot-wayne-v1")) {
+            return "polyplot";
+        }
+        if (clean.equals("transfinder") || clean.equals("transfinder-v1")) {
+            return "transfinder";
+        }
+        if (clean.equals("versatrans") || clean.equals("versatrans-v1")) {
+            return "versatrans";
+        }
+        if (clean.equals("edulog") || clean.startsWith("edulog-") || clean.contains("edulog") || clean.equals("durham")) {
+            return "edulog";
+        }
+        if (clean.equals("firstview") || clean.startsWith("firstview-") || clean.contains("firstview")
+                || clean.equals("first_student") || clean.startsWith("first-student")) {
+            return "firstview";
+        }
+        if (clean.equals("zonar") || clean.startsWith("zonar-") || clean.contains("zonar") || clean.equals("zpass")) {
+            return "zonar";
+        }
+        return "generic_csv";
     }
 
     public static String neutralizeCsvCell(String raw) {
@@ -363,14 +489,16 @@ public class TransportationVendorCodec {
         return "\"" + single.replace("\"", "\"\"") + "\"";
     }
 
-    private static List<String> headersFor(String vendor) {
+    public static List<String> headersFor(String vendorType) {
+        String vendor = normalizeVendorType(vendorType);
         return switch (vendor) {
             case "traversa" -> List.of(
                     "StudentID", "StateID", "LastName", "FirstName", "MiddleName",
                     "SchoolCode", "Grade", "DOB", "Address1", "Address2",
                     "City", "State", "Zip", "Guardian1Name", "Guardian1Phone",
                     "Guardian2Name", "Guardian2Phone", "TransportEligible",
-                    "SpecialNeedsCodes", "MedicalAlertCodes");
+                    "SpecialNeedsCodes", "MedicalAlertCodes",
+                    "Guardian1Email", "AltAMAddress", "AltPMAddress");
             case "polyplot" -> List.of(
                     "LocalStudentID", "UIC", "LastName", "FirstName", "SchoolCode",
                     "Grade", "HouseNumber", "StreetName", "UnitApt", "City",
@@ -379,11 +507,29 @@ public class TransportationVendorCodec {
             case "transfinder" -> List.of(
                     "StudentLocalID", "StateID", "LastName", "FirstName", "School",
                     "Grade", "DOB", "GeoStreet", "GeoCity", "GeoZip",
-                    "Phone", "EmergencyContact", "DisabilityTransportFlags", "MedicalAlerts");
+                    "Phone", "EmergencyContact", "DisabilityTransportFlags", "MedicalAlerts",
+                    "Guardian1Email", "AltAMAddress", "AltPMAddress");
             case "versatrans" -> List.of(
                     "StudentID", "StateID", "LastName", "FirstName", "SchoolCode",
                     "Grade", "DOB", "Address1", "City", "State",
                     "Zip", "Phone", "TransportEligible", "SpecialNeedsCodes");
+            case "edulog" -> List.of(
+                    "StudentID", "StateID", "LastName", "FirstName", "BirthDate",
+                    "SchoolCode", "Grade", "StreetNumber", "StreetName", "AptUnit",
+                    "City", "State", "Zip", "Guardian1Name", "Guardian1Phone",
+                    "Guardian1Email", "AltAMAddress", "AltAMDays", "AltPMAddress",
+                    "AltPMDays", "Eligible", "SpecialCodes", "MedicalCodes");
+            case "firstview" -> List.of(
+                    "StudentID", "StateID", "LastName", "FirstName", "SchoolCode",
+                    "Grade", "DOB", "StreetAddress", "City", "State",
+                    "Zip", "Guardian1Name", "Guardian1Phone", "Guardian1Email",
+                    "Guardian2Name", "Guardian2Phone", "Guardian2Email",
+                    "AltAMAddress", "AltAMDays", "AltPMAddress", "AltPMDays",
+                    "Eligible", "SpecialNeeds", "MedicalAlerts");
+            case "zonar" -> List.of(
+                    "StudentID", "StateID", "LastName", "FirstName", "SchoolCode",
+                    "Grade", "Address", "City", "State", "Zip",
+                    "Guardian1Phone", "Guardian1Email", "Eligible", "MedicalAlerts");
             default -> List.of(
                     "StudentID", "StateID", "LastName", "FirstName", "SchoolCode",
                     "Grade", "Address1", "City", "State", "Zip",
@@ -391,8 +537,70 @@ public class TransportationVendorCodec {
         };
     }
 
+    private static String formatAltAddress(String line1, String city, String postalCode) {
+        String cleanLine = safe(line1);
+        if (cleanLine.isEmpty()) {
+            return "";
+        }
+        SplitStreet split = splitAndNormalizeAddress(cleanLine, null);
+        String street = (split.houseNumber().isEmpty() ? "" : split.houseNumber() + " ") + split.streetName();
+        if (!split.unitApt().isEmpty()) {
+            street = (street + " " + split.unitApt()).trim();
+        }
+        List<String> parts = new ArrayList<>(3);
+        if (!street.isBlank()) {
+            parts.add(street.trim());
+        }
+        String c = safe(city);
+        if (!c.isEmpty()) {
+            parts.add(c);
+        }
+        String z = safe(postalCode);
+        if (!z.isEmpty()) {
+            parts.add(z);
+        }
+        return String.join(", ", parts);
+    }
+
+    private static String formatAltDays(String line1, int mask) {
+        if (line1 == null || line1.isBlank() || mask <= 0) {
+            return "";
+        }
+        int clamped = mask & TransportationModels.DAYS_ALL;
+        if (clamped == 0) {
+            return "";
+        }
+        StringBuilder sb = new StringBuilder(5);
+        if ((clamped & TransportationModels.DAYS_MON) != 0) sb.append('M');
+        if ((clamped & TransportationModels.DAYS_TUE) != 0) sb.append('T');
+        if ((clamped & TransportationModels.DAYS_WED) != 0) sb.append('W');
+        if ((clamped & TransportationModels.DAYS_THU) != 0) sb.append('R');
+        if ((clamped & TransportationModels.DAYS_FRI) != 0) sb.append('F');
+        return sb.toString();
+    }
+
+    private static String normalizeDirectionToLeg(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return "am";
+        }
+        String clean = raw.trim().toLowerCase(Locale.ROOT).replaceAll("[\\s_\\-]+", "");
+        if (clean.contains("midday") || clean.contains("shuttle") || clean.contains("noon") || clean.contains("cte")) {
+            return "midday_shuttle";
+        }
+        if (clean.contains("late") || clean.contains("activity")) {
+            return "late_bus";
+        }
+        if (clean.equals("pm") || clean.equals("p") || clean.contains("afternoon")
+                || clean.contains("dropoff") || clean.contains("dismissal")
+                || clean.contains("fromschool") || clean.equals("out") || clean.equals("outbound")
+                || clean.equals("home")) {
+            return "pm";
+        }
+        return "am";
+    }
+
     private static boolean isOperationalEligible(VendorExportRow r) {
-        if (r.hasConfidentialArrangement() || r.iepSpecializedTransport()) {
+        if (r.iepSpecializedTransport()) {
             return true;
         }
         String elig = r.eligibilityStatus() == null ? "eligible" : r.eligibilityStatus().trim().toLowerCase(Locale.ROOT);
@@ -406,10 +614,6 @@ public class TransportationVendorCodec {
         Set<String> codes = new LinkedHashSet<>();
         if (r.iepSpecializedTransport()) {
             codes.add("IEP_SPEC");
-        }
-        if (r.hasConfidentialArrangement()) {
-            // Strictly neutral code — NEVER emit McKinney-Vento, Homeless, or Foster Care labels!
-            codes.add("ELIG_SPEC");
         }
         if (r.curbToCurb()) {
             codes.add("CURB_TO_CURB");

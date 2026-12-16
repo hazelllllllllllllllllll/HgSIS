@@ -3,7 +3,22 @@
 (function () {
   'use strict';
 
+  if (window.__hydrogenBound_passkeys) {
+    if (typeof window.__hydrogenInit_passkeys === 'function') {
+      window.__hydrogenInit_passkeys();
+    }
+    return;
+  }
+  window.__hydrogenBound_passkeys = true;
+
   var conditionalAbort = null;
+
+  function abortConditionalMediation() {
+    if (conditionalAbort) {
+      conditionalAbort.abort();
+      conditionalAbort = null;
+    }
+  }
 
   function b64urlToBytes(str) {
     var base64 = String(str || '').replace(/-/g, '+').replace(/_/g, '/');
@@ -100,11 +115,17 @@
   function initSignInBox() {
     var box = document.querySelector('[data-passkey-box]');
     if (!box) {
+      abortConditionalMediation();
       return;
     }
+    if (box.getAttribute('data-passkey-bound') === '1') {
+      return;
+    }
+    abortConditionalMediation();
     if (typeof window.PublicKeyCredential !== 'function' || !navigator.credentials || typeof navigator.credentials.get !== 'function') {
       return;
     }
+    box.setAttribute('data-passkey-bound', '1');
 
     var optionsUrl = box.dataset.passkeyOptionsUrl;
     var verifyUrl = box.dataset.passkeyVerifyUrl;
@@ -163,9 +184,10 @@
 
     if (mode !== 'step-up' && typeof window.PublicKeyCredential.isConditionalMediationAvailable === 'function') {
       window.PublicKeyCredential.isConditionalMediationAvailable().then(function (available) {
-        if (!available) {
+        if (!available || !box.isConnected) {
           return;
         }
+        abortConditionalMediation();
         conditionalAbort = new AbortController();
         return postJson(optionsUrl, csrfHeader, csrfToken, {}).then(function (res) {
           if (!res.ok || !res.data.challenge) {
@@ -231,9 +253,10 @@
   function initRegisterBox() {
     var box = document.querySelector('[data-pk-register-box]');
     var unsupported = document.querySelector('[data-pk-unsupported]');
-    if (!box) {
+    if (!box || box.getAttribute('data-pk-register-bound') === '1') {
       return;
     }
+    box.setAttribute('data-pk-register-bound', '1');
     var supported = typeof window.PublicKeyCredential === 'function'
       && Boolean(navigator.credentials)
       && typeof navigator.credentials.create === 'function';
@@ -357,6 +380,17 @@
     });
   }
 
-  initSignInBox();
-  initRegisterBox();
+  function initPasskeys() {
+    initSignInBox();
+    initRegisterBox();
+  }
+
+  window.__hydrogenInit_passkeys = initPasskeys;
+  document.addEventListener('hydrogen:load', initPasskeys);
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', initPasskeys);
+  } else {
+    initPasskeys();
+  }
 })();

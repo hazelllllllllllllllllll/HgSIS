@@ -126,6 +126,16 @@ class StaffAndPortalInvitationWebTest {
     private static final Pattern TD_VISIBLE_INPUT = Pattern.compile(
             "<td[^>]*>(?:(?!</td).)*(<select\\b|<textarea\\b|<input\\b(?![^>]*type\\s*=\\s*\"hidden\"))",
             Pattern.CASE_INSENSITIVE | Pattern.DOTALL);
+    private static final Pattern GATED_INLINE_EDIT_ROW = Pattern.compile(
+            "<tr[^>]*class=\"[^\"]*b3c-inline-(?:subrow|panel)[^\"]*\"[^>]*>.*?</tr>",
+            Pattern.CASE_INSENSITIVE | Pattern.DOTALL);
+    private static final Pattern GATED_INLINE_FIELD = Pattern.compile(
+            "<div[^>]*\\bdata-inline-field\\b[^>]*>.*?</div>"
+                    + "|<label[^>]*\\bdata-inline-field\\b[^>]*>.*?</label>"
+                    + "|<select\\b[^>]*\\bdata-inline-field\\b[^>]*>.*?</select>"
+                    + "|<textarea\\b[^>]*\\bdata-inline-field\\b[^>]*>.*?</textarea>"
+                    + "|<input\\b[^>]*\\bdata-inline-field\\b[^>]*>",
+            Pattern.CASE_INSENSITIVE | Pattern.DOTALL);
     private static final Pattern CSRF_INPUT = Pattern.compile(
             "name=\"_csrf\"\\s+value=\"([^\"]+)\"|value=\"([^\"]+)\"\\s+name=\"_csrf\"");
 
@@ -423,7 +433,14 @@ class StaffAndPortalInvitationWebTest {
         assertThat(INLINE_STYLE_ATTR.matcher(html).find()).as("zero inline style on " + path).isFalse();
         assertThat(INLINE_EVENT_ATTR.matcher(html).find()).as("zero inline events on " + path).isFalse();
         assertThat(INLINE_SCRIPT_TAG.matcher(html).find()).as("zero inline script on " + path).isFalse();
-        assertThat(TD_VISIBLE_INPUT.matcher(html).find()).as("zero visible inputs in <td> on " + path).isFalse();
+        assertThat(TD_VISIBLE_INPUT.matcher(withoutGatedInlineEditors(html)).find())
+                .as("zero un-gated visible inputs in <td> on " + path)
+                .isFalse();
+    }
+
+    private static String withoutGatedInlineEditors(String markup) {
+        String withoutRows = GATED_INLINE_EDIT_ROW.matcher(markup).replaceAll("");
+        return GATED_INLINE_FIELD.matcher(withoutRows).replaceAll("");
     }
 
     private static void assertNoBannedWords(String where, String content) {

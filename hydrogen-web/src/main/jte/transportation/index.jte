@@ -1,5 +1,9 @@
+@import java.time.ZoneId
+@import java.time.format.DateTimeFormatter
 @import java.util.List
+@import java.util.Locale
 @import org.hydrogen.domain.enrollment.SchoolOption
+@import org.hydrogen.domain.transportation.TransportationModels.ContractorSftpConfigView
 @import org.hydrogen.domain.transportation.TransportationModels.DeskDashboardView
 @param String districtName
 @param String schoolName
@@ -14,9 +18,12 @@
 @param boolean canDismissalDesk = false
 @param String notice = null
 @param String error = null
-!{int totalRiders = dashboard.routes().stream().mapToInt(r -> r.assignedRiderCount()).sum();}
-!{long pendingChanges = dashboard.changeRequests().stream().filter(c -> "pending".equals(c.status()) || "in_routing".equals(c.status())).count();}
-!{int se4094Issues = dashboard.se4094Reconciliation() == null ? 0 : dashboard.se4094Reconciliation().diagnostics().size();}
+@param List<ContractorSftpConfigView> contractorProfiles = List.of()
+!{int totalRiders = dashboard.routes().stream().mapToInt(r -> r.assignedRiderCount()).sum();
+  long pendingChanges = dashboard.changeRequests().stream().filter(c -> "pending".equals(c.status()) || "in_routing".equals(c.status())).count();
+  int se4094Issues = dashboard.se4094Reconciliation() == null ? 0 : dashboard.se4094Reconciliation().diagnostics().size();
+  String schoolAmp = selectedSchoolId != null ? "&schoolId=" + selectedSchoolId : "";
+  String schoolOnly = selectedSchoolId != null ? "?schoolId=" + selectedSchoolId : "";}
 @template.layout.b3c_shell(
     pageTitle = "Transportation & Daily Dismissal",
     districtName = districtName,
@@ -33,21 +40,20 @@
     `,
     stepper = @`<span class="b3c-list-meta">${dashboard.schoolYearName()} · Routes, vendor sync &amp; Michigan SE-4159 / SE-4094</span>`,
     pivots = @`
-        @template.layout.pivot(label = "routes", href = "/transportation?tab=routes", current = "routes".equals(activeTab))
-        @template.layout.pivot(label = "changes", href = "/transportation?tab=changes", current = "changes".equals(activeTab))
+        @template.layout.pivot(label = "Routes", href = "/transportation?tab=routes" + schoolAmp, current = "routes".equals(activeTab))
+        @template.layout.pivot(label = "Changes", href = "/transportation?tab=changes" + schoolAmp, current = "changes".equals(activeTab))
         @if (dashboard.canSync())
-            @template.layout.pivot(label = "sync", href = "/transportation?tab=sync", current = "sync".equals(activeTab))
+            @template.layout.pivot(label = "Sync", href = "/transportation?tab=sync" + schoolAmp, current = "sync".equals(activeTab))
         @endif
         @if (dashboard.canViewCompliance() || dashboard.canAccessConfidential())
-            @template.layout.pivot(label = "compliance", href = "/transportation?tab=compliance", current = "compliance".equals(activeTab))
+            @template.layout.pivot(label = "Compliance", href = "/transportation?tab=compliance" + schoolAmp, current = "compliance".equals(activeTab))
         @endif
         @if (canDismissalDesk)
-            @template.layout.pivot(label = "dismissal", href = "/dismissal")
+            @template.layout.pivot(label = "Dismissal", href = "/dismissal" + schoolOnly)
         @endif
     `,
+    extraCss = "/css/students.css,/css/transportation.css",
     main = @`
-        <link rel="stylesheet" href="/css/students.css">
-        <link rel="stylesheet" href="/css/transportation.css">
         <div class="trn-page">
             @if (notice != null && !notice.isBlank())
                 <div class="trn-banner trn-banner--ok" role="status">
@@ -324,10 +330,229 @@
             @endif
 
             @if ("sync".equals(activeTab) && dashboard.canSync())
+                !{DateTimeFormatter syncTimeFmt = DateTimeFormatter.ofPattern("MMM d, yyyy h:mm a", Locale.US).withZone(ZoneId.of("America/Detroit"));
+                  boolean hasEdulogProfile = dashboard.syncProfiles().stream().anyMatch(p ->
+                          "edulog".equalsIgnoreCase(p.vendorType())
+                                  || (p.profileKey() != null && p.profileKey().toLowerCase(Locale.ROOT).contains("edulog")));
+                  boolean hasFirstViewProfile = dashboard.syncProfiles().stream().anyMatch(p ->
+                          "firstview".equalsIgnoreCase(p.vendorType())
+                                  || (p.profileKey() != null && p.profileKey().toLowerCase(Locale.ROOT).contains("firstview")));
+                  boolean hasZonarProfile = dashboard.syncProfiles().stream().anyMatch(p ->
+                          "zonar".equalsIgnoreCase(p.vendorType())
+                                  || (p.profileKey() != null && p.profileKey().toLowerCase(Locale.ROOT).contains("zonar")));}
+
+                <section class="b3c-box" aria-labelledby="trn-contractor-sync-title">
+                    <div class="b3c-box__head">
+                        <h2 class="b3c-box__title" id="trn-contractor-sync-title">Turnkey contractor compatibility &amp; nightly SFTP sync</h2>
+                        <span class="b3c-box__meta">Durham School Services · First Student · Trinity Transportation</span>
+                    </div>
+                    <p class="b3c-note">Configure encrypted SFTP credentials and HMAC-SHA256 RFID ridership webhooks for district bus contractors. Passwords, SSH private keys, and webhook secrets are write-only and encrypted at rest; leave secret fields blank to keep saved credentials unchanged.</p>
+
+                    @if (contractorProfiles == null || contractorProfiles.isEmpty())
+                        <p class="b3c-box__empty">No contractor SFTP profiles are active yet. Turnkey presets support Durham School Services (EduLog / Zonar), First Student (FirstView / Traversa), and Trinity Transportation (Wayne County).</p>
+                    @else
+                        <div class="trn-page">
+                            @for (var cp : contractorProfiles)
+                                !{String rawBrand = cp.contractorBrand() != null ? cp.contractorBrand().trim().toLowerCase(Locale.ROOT) : "";
+                                  String rawKey = cp.profileKey() != null ? cp.profileKey().trim().toLowerCase(Locale.ROOT) : "";
+                                  String brandLabel = switch (rawBrand) {
+                                      case "durham", "durham_school_services" -> "Durham School Services (EduLog / Zonar)";
+                                      case "first_student", "firststudent" -> "First Student (FirstView / Traversa)";
+                                      case "trinity", "trinity_transportation" -> "Trinity Transportation (Wayne County)";
+                                      case "district_fleet", "district" -> "District-operated fleet";
+                                      default -> {
+                                          if (rawKey.contains("durham") || rawKey.contains("edulog") || rawKey.contains("zonar")) {
+                                              yield "Durham School Services (EduLog / Zonar)";
+                                          } else if (rawKey.contains("first") || rawKey.contains("traversa")) {
+                                              yield "First Student (FirstView / Traversa)";
+                                          } else if (rawKey.contains("trinity") || rawKey.contains("polyplot")) {
+                                              yield "Trinity Transportation (Wayne County)";
+                                          } else {
+                                              yield cp.contractorBrand() != null && !cp.contractorBrand().isBlank()
+                                                      ? cp.contractorBrand() : "Routing vendor profile";
+                                          }
+                                      }
+                                  };
+                                  boolean lastFailed = cp.lastSftpStatus() != null
+                                          && ("failed".equalsIgnoreCase(cp.lastSftpStatus()) || "error".equalsIgnoreCase(cp.lastSftpStatus()));
+                                  String lastSyncLabel = cp.lastSftpSyncAt() != null ? syncTimeFmt.format(cp.lastSftpSyncAt()) : null;
+                                  boolean sftpConfigured = cp.sftpEnabled() || (cp.host() != null && !cp.host().isBlank());}
+                                <article class="trn-driver-card">
+                                    <div class="trn-driver-card__head">
+                                        <div>
+                                            <strong>${cp.displayName()}</strong>
+                                            <span class="b3c-quiet"> · ${brandLabel} · <span class="b3c-num">${cp.profileKey()}</span></span>
+                                        </div>
+                                        <div class="trn-driver-chips">
+                                            <span class="b3c-chip ${cp.sftpEnabled() ? "b3c-chip--ok" : ""}">${cp.sftpEnabled() ? "Enabled" : "Manual"}</span>
+                                            <span class="b3c-chip b3c-chip--info">${cp.vendorType()}</span>
+                                            @if (cp.lastSftpStatus() != null && !cp.lastSftpStatus().isBlank())
+                                                <span class="b3c-chip ${lastFailed ? "b3c-chip--alert" : "b3c-chip--ok"}">Last run: ${cp.lastSftpStatus()}</span>
+                                            @endif
+                                            @if (cp.hasPassword())
+                                                <span class="b3c-chip">SFTP password saved</span>
+                                            @endif
+                                            @if (cp.hasPrivateKey())
+                                                <span class="b3c-chip">SSH key saved</span>
+                                            @endif
+                                            @if (cp.hasWebhookSecret())
+                                                <span class="b3c-chip">RFID webhook secret saved</span>
+                                            @endif
+                                        </div>
+                                    </div>
+
+                                    <div class="b3c-quiet">
+                                        @if (cp.host() != null && !cp.host().isBlank())
+                                            Host: <span class="b3c-num">${cp.host()}:${cp.port() > 0 ? cp.port() : 22}</span>
+                                        @else
+                                            Host: Not configured
+                                        @endif
+                                        @if (cp.scheduleCron() != null && !cp.scheduleCron().isBlank())
+                                            · Schedule: <span class="b3c-num">${cp.scheduleCron()}</span>
+                                        @endif
+                                        · ${cp.autoCommitScheduledImport() ? "Auto-commit scheduled imports" : "Stage scheduled imports for review"}
+                                        · RFID webhook: <span class="b3c-num">/webhooks/transport/scans/${cp.profileKey()}</span>
+                                    </div>
+
+                                    @if (lastSyncLabel != null || (cp.lastSftpMessage() != null && !cp.lastSftpMessage().isBlank()))
+                                        <div class="b3c-quiet">
+                                            Last sync@if (lastSyncLabel != null) (<span class="b3c-num">${lastSyncLabel}</span>)@endif:
+                                            ${cp.lastSftpMessage() != null && !cp.lastSftpMessage().isBlank() ? cp.lastSftpMessage() : "Recorded"}
+                                        </div>
+                                    @endif
+
+                                    @if (sftpConfigured)
+                                        <div class="trn-export-row">
+                                            <form method="post" action="/transportation/sync/profiles/${cp.profileId()}/test" class="trn-inline-form">
+                                                @template.layout.csrf()
+                                                <button type="submit" class="app-button app-button--standard">@template.layout.icon(name = "sync")Test SFTP Connection</button>
+                                            </form>
+                                            <form method="post" action="/transportation/sync/profiles/${cp.profileId()}/run" class="trn-inline-form">
+                                                @template.layout.csrf()
+                                                <input type="hidden" name="dryRun" value="true">
+                                                <button type="submit" class="app-button app-button--standard">@template.layout.icon(name = "fact_check")Dry-Run Sync</button>
+                                            </form>
+                                            <form method="post" action="/transportation/sync/profiles/${cp.profileId()}/run" class="trn-inline-form">
+                                                @template.layout.csrf()
+                                                <input type="hidden" name="dryRun" value="false">
+                                                <button type="submit" class="app-button app-button--main">@template.layout.icon(name = "play_arrow")Run Live Sync Now</button>
+                                            </form>
+                                        </div>
+                                    @else
+                                        <div hidden>
+                                            <div class="trn-export-row">
+                                                <form method="post" action="/transportation/sync/profiles/${cp.profileId()}/test" class="trn-inline-form">
+                                                    @template.layout.csrf()
+                                                    <button type="submit" class="app-button app-button--standard" disabled>@template.layout.icon(name = "sync")Test SFTP Connection</button>
+                                                </form>
+                                                <form method="post" action="/transportation/sync/profiles/${cp.profileId()}/run" class="trn-inline-form">
+                                                    @template.layout.csrf()
+                                                    <input type="hidden" name="dryRun" value="true">
+                                                    <button type="submit" class="app-button app-button--standard" disabled>@template.layout.icon(name = "fact_check")Dry-Run Sync</button>
+                                                </form>
+                                                <form method="post" action="/transportation/sync/profiles/${cp.profileId()}/run" class="trn-inline-form">
+                                                    @template.layout.csrf()
+                                                    <input type="hidden" name="dryRun" value="false">
+                                                    <button type="submit" class="app-button app-button--standard" disabled>@template.layout.icon(name = "play_arrow")Run Live Sync Now</button>
+                                                </form>
+                                            </div>
+                                        </div>
+                                    @endif
+
+                                    <details class="trn-disclosure">
+                                        <summary class="app-button ${sftpConfigured ? "app-button--standard" : "app-button--main"}">@template.layout.icon(name = "settings")Configure SFTP &amp; RFID webhook</summary>
+                                        <div class="trn-disclosure__panel">
+                                            <form class="trn-form-grid" method="post" action="/transportation/sync/profiles/${cp.profileId()}/sftp">
+                                                @template.layout.csrf()
+                                                <div class="app-field">
+                                                    <label class="app-field__label" for="sftp-brand-${cp.profileId()}">Contractor brand</label>
+                                                    <select class="app-field__select" id="sftp-brand-${cp.profileId()}" name="contractorBrand">
+                                                        <option value="" selected="${rawBrand.isEmpty()}">Standard routing vendor</option>
+                                                        <option value="durham" selected="${"durham".equals(rawBrand) || "durham_school_services".equals(rawBrand)}">Durham School Services (EduLog / Zonar)</option>
+                                                        <option value="first_student" selected="${"first_student".equals(rawBrand) || "firststudent".equals(rawBrand)}">First Student (FirstView / Traversa)</option>
+                                                        <option value="trinity" selected="${"trinity".equals(rawBrand) || "trinity_transportation".equals(rawBrand)}">Trinity Transportation (Wayne County)</option>
+                                                        <option value="district_fleet" selected="${"district_fleet".equals(rawBrand) || "district".equals(rawBrand)}">District-operated fleet</option>
+                                                    </select>
+                                                </div>
+                                                <div class="app-field">
+                                                    <label class="app-field__label" for="sftp-cron-${cp.profileId()}">Nightly cron schedule</label>
+                                                    <input class="app-field__input b3c-num" id="sftp-cron-${cp.profileId()}" type="text" name="scheduleCron"
+                                                           value="${cp.scheduleCron() != null ? cp.scheduleCron() : ""}" maxlength="64" placeholder="0 0 2 * * *">
+                                                </div>
+                                                <div class="app-field">
+                                                    <label class="app-field__label" for="sftp-host-${cp.profileId()}">SFTP host</label>
+                                                    <input class="app-field__input" id="sftp-host-${cp.profileId()}" type="text" name="host"
+                                                           value="${cp.host() != null ? cp.host() : ""}" maxlength="255" placeholder="sftp.contractor.example">
+                                                </div>
+                                                <div class="app-field">
+                                                    <label class="app-field__label" for="sftp-port-${cp.profileId()}">SFTP port</label>
+                                                    <input class="app-field__input b3c-num" id="sftp-port-${cp.profileId()}" type="number" name="port"
+                                                           value="${cp.port() > 0 ? cp.port() : 22}" min="1" max="65535">
+                                                </div>
+                                                <div class="app-field">
+                                                    <label class="app-field__label" for="sftp-user-${cp.profileId()}">SFTP username</label>
+                                                    <input class="app-field__input" id="sftp-user-${cp.profileId()}" type="text" name="username"
+                                                           value="${cp.username() != null ? cp.username() : ""}" maxlength="120" autocomplete="off">
+                                                </div>
+                                                <div class="app-field">
+                                                    <label class="app-field__label" for="sftp-fp-${cp.profileId()}">SSH host key fingerprint (pinned)</label>
+                                                    <input class="app-field__input b3c-num" id="sftp-fp-${cp.profileId()}" type="text" name="hostKeyFingerprint"
+                                                           value="${cp.hostKeyFingerprint() != null ? cp.hostKeyFingerprint() : ""}" maxlength="128" placeholder="SHA256:...">
+                                                </div>
+                                                <div class="app-field">
+                                                    <label class="app-field__label" for="sftp-out-${cp.profileId()}">Outbound directory path</label>
+                                                    <input class="app-field__input" id="sftp-out-${cp.profileId()}" type="text" name="outboundPath"
+                                                           value="${cp.outboundPath() != null ? cp.outboundPath() : ""}" maxlength="255" placeholder="/outbound/students">
+                                                </div>
+                                                <div class="app-field">
+                                                    <label class="app-field__label" for="sftp-in-${cp.profileId()}">Inbound directory path</label>
+                                                    <input class="app-field__input" id="sftp-in-${cp.profileId()}" type="text" name="inboundPath"
+                                                           value="${cp.inboundPath() != null ? cp.inboundPath() : ""}" maxlength="255" placeholder="/inbound/assignments">
+                                                </div>
+                                                <div class="app-field">
+                                                    <label class="app-field__label" for="sftp-pass-${cp.profileId()}">SFTP password (write-only)</label>
+                                                    <input class="app-field__input" id="sftp-pass-${cp.profileId()}" type="password" name="password"
+                                                           value="" autocomplete="new-password"
+                                                           placeholder="${cp.hasPassword() ? "Saved — leave blank to keep" : "Enter SFTP password"}">
+                                                </div>
+                                                <div class="app-field">
+                                                    <label class="app-field__label" for="sftp-wh-${cp.profileId()}">RFID webhook HMAC secret (write-only)</label>
+                                                    <input class="app-field__input" id="sftp-wh-${cp.profileId()}" type="password" name="webhookSecret"
+                                                           value="" autocomplete="new-password"
+                                                           placeholder="${cp.hasWebhookSecret() ? "Saved — leave blank to keep" : "Enter HMAC-SHA256 signing secret"}">
+                                                </div>
+                                                <div class="app-field trn-form-grid__full">
+                                                    <label class="app-field__label" for="sftp-key-${cp.profileId()}">SSH private key PEM (write-only, optional)</label>
+                                                    <textarea class="app-field__input app-field__input--multiline" id="sftp-key-${cp.profileId()}"
+                                                              name="privateKeyPem" rows="3" autocomplete="off"
+                                                              placeholder="${cp.hasPrivateKey() ? "SSH private key saved — leave blank to keep" : "Paste optional PEM SSH private key"}"></textarea>
+                                                </div>
+                                                <div class="trn-form-grid__full trn-check-group">
+                                                    <label class="app-check" for="sftp-en-${cp.profileId()}">
+                                                        <input class="app-check__input" id="sftp-en-${cp.profileId()}" type="checkbox" name="sftpEnabled" value="true" checked="${cp.sftpEnabled()}">
+                                                        <span>Enable nightly scheduled SFTP sync</span>
+                                                    </label>
+                                                    <label class="app-check" for="sftp-auto-${cp.profileId()}">
+                                                        <input class="app-check__input" id="sftp-auto-${cp.profileId()}" type="checkbox" name="autoCommitScheduledImport" value="true" checked="${cp.autoCommitScheduledImport()}">
+                                                        <span>Auto-commit scheduled inbound assignments (honors manual locks)</span>
+                                                    </label>
+                                                </div>
+                                                <div class="trn-form-actions">
+                                                    <button type="submit" class="app-button app-button--main">Save contractor SFTP settings</button>
+                                                </div>
+                                            </form>
+                                        </div>
+                                    </details>
+                                </article>
+                            @endfor
+                        </div>
+                    @endif
+                </section>
+
                 <section class="b3c-box" aria-labelledby="trn-sync-title">
                     <div class="b3c-box__head">
                         <h2 class="b3c-box__title" id="trn-sync-title">Routing vendor CSV sync</h2>
-                        <span class="b3c-box__meta">Tier 2 · Traversa, Polyplot, Transfinder, Versatrans &amp; Generic CSV</span>
+                        <span class="b3c-box__meta">Tier 2 · Traversa, Polyplot, EduLog, FirstView, Zonar, Transfinder, Versatrans &amp; Generic CSV</span>
                     </div>
                     <p class="b3c-note">Exports automatically strip confidential program status, neutralize CSV formula characters, and normalize Michigan street lines. Imports honor student and assignment manual locks.</p>
                     <div class="trn-export-row">
@@ -335,6 +560,29 @@
                             <a class="app-button app-button--standard" href="/transportation/sync/export?profile=${sp.profileKey()}">Export ${sp.displayName()}</a>
                         @endfor
                     </div>
+
+                    <form class="trn-form-grid" method="get" action="/transportation/sync/export">
+                        <div class="app-field">
+                            <label class="app-field__label" for="sync-export-profile">Manual CSV export vendor</label>
+                            <select class="app-field__select" id="sync-export-profile" name="profile">
+                                @for (var sp : dashboard.syncProfiles())
+                                    <option value="${sp.profileKey()}">${sp.displayName()}</option>
+                                @endfor
+                                @if (!hasEdulogProfile)
+                                    <option value="edulog">EduLog (Durham School Services)</option>
+                                @endif
+                                @if (!hasFirstViewProfile)
+                                    <option value="firstview">FirstView (First Student)</option>
+                                @endif
+                                @if (!hasZonarProfile)
+                                    <option value="zonar">Zonar (RFID / Bus Telematics)</option>
+                                @endif
+                            </select>
+                        </div>
+                        <div class="trn-form-actions">
+                            <button type="submit" class="app-button app-button--standard">@template.layout.icon(name = "download")Download vendor CSV</button>
+                        </div>
+                    </form>
 
                     <form class="trn-form-grid" method="post" action="/transportation/sync/import" enctype="multipart/form-data">
                         @template.layout.csrf()
@@ -344,6 +592,15 @@
                                 @for (var sp : dashboard.syncProfiles())
                                     <option value="${sp.profileKey()}">${sp.displayName()}</option>
                                 @endfor
+                                @if (!hasEdulogProfile)
+                                    <option value="edulog">EduLog (Durham School Services)</option>
+                                @endif
+                                @if (!hasFirstViewProfile)
+                                    <option value="firstview">FirstView (First Student)</option>
+                                @endif
+                                @if (!hasZonarProfile)
+                                    <option value="zonar">Zonar (RFID / Bus Telematics)</option>
+                                @endif
                             </select>
                         </div>
                         <div class="app-field">

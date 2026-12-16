@@ -31,8 +31,8 @@
         <a class="b3c-step" href="/scheduling">‹ Master schedule</a>
         <span class="b3c-list-meta"><b class="b3c-num">${section.activeEnrollmentCount()}</b>@if(section.maxEnrollment() != null) / <b class="b3c-num">${section.maxEnrollment()}</b>@endif seats</span>
     `,
+    extraCss = "/css/students.css",
     main = @`
-        <link rel="stylesheet" href="/css/students.css">
         <div class="sx-page">
             @if(notice != null)
                 <p class="sx-notice" role="status">${notice}</p>
@@ -84,7 +84,7 @@
                             <thead>
                                 <tr>
                                     <th scope="col">Student</th>
-                                    <th scope="col">Student no.</th>
+                                    <th scope="col">Student ID</th>
                                     <th scope="col">Grade</th>
                                     <th scope="col">Home school</th>
                                     <th scope="col">Seat</th>
@@ -155,7 +155,7 @@
                     <form method="get" action="/scheduling/sections/${section.id()}#enroll-student" class="sx-search" role="search" aria-label="Find a student to enroll">
                         <label for="er-q">Find student</label>
                         <input id="er-q" type="search" name="studentQ" value="${studentQ}" autocomplete="off"
-                               placeholder="Last name, first name or student number"
+                               placeholder="Last name, first name, or Student ID"
                                data-student-search="/scheduling/sections/${section.id()}/students">
                         <button type="submit" class="sx-button sx-button-quiet">Search</button>
                     </form>

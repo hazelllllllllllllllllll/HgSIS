@@ -13,6 +13,7 @@
     privacyBlurred = privacyBlurred,
     currentPath = currentPath,
     activeModule = "Students",
+    extraCss = "/css/students.css,/css/assets.css",
     stepper = @`<a class="b3c-step" href="/students/${student.id()}/record">‹ Student record</a>`,
     recordHeader = @`
         @template.layout.student_header(
@@ -35,8 +36,6 @@
     `,
     pivots = @`@template.layout.student_pivots(studentId = student.id(), current = "assets")`,
     main = @`
-        <link rel="stylesheet" href="/css/students.css">
-        <link rel="stylesheet" href="/css/assets.css">
         <div class="ast-page">
             @if (!tab.assignedNow().isEmpty())
                 <dl class="b3c-figures" aria-label="Student equipment summary">
@@ -69,6 +68,7 @@
                 @else
                     <div class="b3c-box__scroll" tabindex="0" role="region" aria-label="Assigned equipment">
                         <table class="b3c-table-wide ast-stack">
+                            <caption class="b3c-sr-only">Assigned district devices and equipment</caption>
                             <thead>
                                 <tr>
                                     <th scope="col">Asset tag</th>
@@ -110,6 +110,7 @@
                 @else
                     <div class="b3c-box__scroll" tabindex="0" role="region" aria-label="Repairs and assessments">
                         <table class="b3c-table-wide ast-stack">
+                            <caption class="b3c-sr-only">Repairs and damage assessments</caption>
                             <thead>
                                 <tr>
                                     <th scope="col">Asset tag</th>
@@ -138,7 +139,7 @@
                                         <td data-label="Reason">${AssetModels.damageCodeLabel(r.damageCode())} (${r.ticketNumber()})</td>
                                         <td data-label="Coverage">${r.swapLoanerTag() != null ? "Loaner " + r.swapLoanerTag() : "Repair ticket"}</td>
                                         <td data-label="Billable" class="b3c-table-wide__num b3c-num">-</td>
-                                        <td data-label="Status"><span class="b3c-chip">${r.status().replace('_', ' ')}</span></td>
+                                        <td data-label="Status"><span class="b3c-chip">${r.status() == null || r.status().isBlank() ? "" : Character.toUpperCase(r.status().charAt(0)) + r.status().substring(1).replace('_', ' ')}</span></td>
                                     </tr>
                                 @endfor
                             </tbody>
@@ -148,8 +149,9 @@
             </section>
 
             <section class="b3c-box" aria-label="Custody history">
-                <details>
-                    <summary>Custody history (<span class="b3c-num">${tab.custodyHistory().size()}</span> event(s))</summary>
+                <details class="b3c-details">
+                    <summary>Custody history (<span class="b3c-num">${tab.custodyHistory().size()}</span> ${tab.custodyHistory().size() == 1 ? "event" : "events"})</summary>
+                    <div class="b3c-details__body">
                     @if (tab.custodyHistory().isEmpty())
                         <p class="b3c-box__empty">No custody events recorded for this student.</p>
                     @else
@@ -158,7 +160,7 @@
                                 <li>
                                     <div class="ast-timeline__head">
                                         <strong class="b3c-num">${ev.assetTag()}</strong>
-                                        <span>${ev.eventType().replace('_', ' ')}</span>
+                                        <span>${ev.eventType() == null || ev.eventType().isBlank() ? "" : Character.toUpperCase(ev.eventType().charAt(0)) + ev.eventType().substring(1).replace('_', ' ')}</span>
                                         <span class="b3c-num b3c-quiet">${ev.occurredAt() != null ? ev.occurredAt().toString().substring(0, 10) : ""}</span>
                                     </div>
                                     <p class="ast-timeline__detail">${ev.summary() != null ? ev.summary() : ""}</p>
@@ -166,6 +168,7 @@
                             @endfor
                         </ol>
                     @endif
+                    </div>
                 </details>
             </section>
         </div>

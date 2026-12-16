@@ -21,7 +21,8 @@
     schoolName = student.schoolName(),
     privacyBlurred = privacyBlurred,
     currentPath = currentPath,
-    activeModule = "Counseling",
+    activeModule = "Students",
+    extraCss = "/css/students.css,/css/counseling.css",
     stepper = @`<a class="b3c-step" href="/counseling/ews">‹ Early warning queue</a>`,
     recordHeader = @`
         @template.layout.student_header(
@@ -46,8 +47,6 @@
     `,
     pivots = @`@template.layout.student_pivots(studentId = student.id(), current = "counseling")`,
     main = @`
-        <link rel="stylesheet" href="/css/students.css">
-        <link rel="stylesheet" href="/css/counseling.css">
         <div class="cns-page cns-touch">
             @template.counseling.student_subnav(
                 studentId = student.id(),
@@ -102,18 +101,20 @@
                         @else
                             <div class="b3c-box__scroll" tabindex="0" role="region" aria-label="Recent attendance events">
                                 <table class="b3c-table-wide cns-stack">
+                                    <caption class="b3c-sr-only">Recent attendance events</caption>
                                     <thead>
                                         <tr>
-                                            <th>Date</th>
-                                            <th>Daily status</th>
-                                            <th class="b3c-table-wide__num">Ratio</th>
+                                            <th scope="col">Date</th>
+                                            <th scope="col">Daily status</th>
+                                            <th scope="col" class="b3c-table-wide__num">Ratio</th>
                                         </tr>
                                     </thead>
                                     <tbody>
                                         @for (var ab : evidence.recentAbsences())
+                                            !{String abStatus = ab.dailyStatus() == null || ab.dailyStatus().isBlank() ? "" : Character.toUpperCase(ab.dailyStatus().charAt(0)) + ab.dailyStatus().substring(1).replace('_', ' ');}
                                             <tr>
                                                 <td class="b3c-num" data-label="Date">${ab.attendanceDate().toString()}</td>
-                                                <td data-label="Daily status">${ab.dailyStatus()}</td>
+                                                <td data-label="Daily status">${abStatus}</td>
                                                 <td class="b3c-table-wide__num b3c-num" data-label="Ratio">${ab.attendanceRatio() != null ? ab.attendanceRatio().toPlainString() : "—"}</td>
                                             </tr>
                                         @endfor
@@ -159,22 +160,24 @@
                         @else
                             <div class="b3c-box__scroll" tabindex="0" role="region" aria-label="Behavior incidents">
                                 <table class="b3c-table-wide cns-stack">
+                                    <caption class="b3c-sr-only">Behavior incidents</caption>
                                     <thead>
                                         <tr>
-                                            <th>Date</th>
-                                            <th>Incident</th>
-                                            <th>Behavior</th>
-                                            <th>Severity</th>
-                                            <th class="b3c-table-wide__num">Removal days</th>
+                                            <th scope="col">Date</th>
+                                            <th scope="col">Incident</th>
+                                            <th scope="col">Behavior</th>
+                                            <th scope="col">Severity</th>
+                                            <th scope="col" class="b3c-table-wide__num">Removal days</th>
                                         </tr>
                                     </thead>
                                     <tbody>
                                         @for (var bi : evidence.behaviorIncidents())
+                                            !{String sevLabel = bi.severity() == null || bi.severity().isBlank() ? "" : Character.toUpperCase(bi.severity().charAt(0)) + bi.severity().substring(1).replace('_', ' ');}
                                             <tr>
                                                 <td class="b3c-num" data-label="Date">${bi.occurredOn().toString()}</td>
                                                 <td class="b3c-num" data-label="Incident">${bi.incidentNumber()}</td>
                                                 <td data-label="Behavior">${bi.behaviorCode()}</td>
-                                                <td data-label="Severity">${bi.severity()}</td>
+                                                <td data-label="Severity">${sevLabel}</td>
                                                 <td class="b3c-table-wide__num b3c-num" data-label="Removal days">${bi.removalDays().toPlainString()}</td>
                                             </tr>
                                         @endfor
@@ -208,7 +211,8 @@
                             </div>
                             <div>
                                 <dt>MMC graduation pace</dt>
-                                <dd>${risk.mmcStatus() != null ? risk.mmcStatus() : "N/A"}<small>Earned credits: <span class="b3c-num">${evidence.earnedCredits().toPlainString()}</span></small></dd>
+                                !{String mmcLabel = risk.mmcStatus() == null || risk.mmcStatus().isBlank() ? "N/A" : Character.toUpperCase(risk.mmcStatus().charAt(0)) + risk.mmcStatus().substring(1).replace('_', ' ');}
+                                <dd>${mmcLabel}<small>Earned credits: <span class="b3c-num">${evidence.earnedCredits().toPlainString()}</span></small></dd>
                             </div>
                         </dl>
                         @if (evidence.failingCourses().isEmpty())
@@ -216,12 +220,13 @@
                         @else
                             <div class="b3c-box__scroll" tabindex="0" role="region" aria-label="Current failing courses">
                                 <table class="b3c-table-wide cns-stack">
+                                    <caption class="b3c-sr-only">Current failing courses</caption>
                                     <thead>
                                         <tr>
-                                            <th>Course</th>
-                                            <th>Teacher</th>
-                                            <th class="b3c-table-wide__num">Current %</th>
-                                            <th>Mark</th>
+                                            <th scope="col">Course</th>
+                                            <th scope="col">Teacher</th>
+                                            <th scope="col" class="b3c-table-wide__num">Current %</th>
+                                            <th scope="col">Mark</th>
                                         </tr>
                                     </thead>
                                     <tbody>

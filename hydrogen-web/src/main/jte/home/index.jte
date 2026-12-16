@@ -1,13 +1,12 @@
+@import org.hydrogen.domain.home.HomeLiveTileModels.LiveTileBoard
 @import org.hydrogen.web.home.HomeLabels
 @import org.hydrogen.web.home.HomePage
 @param HomePage page
+@param LiveTileBoard liveTiles = null
 !{var teacher = page.teacher();}
 !{var staff = page.staff();}
 !{var focus = teacher == null ? null : teacher.focus();}
-!{var dateFormat = java.time.format.DateTimeFormatter.ofPattern("EEEE, MMMM d", java.util.Locale.US);}
-!{String dateLine = teacher != null ? dateFormat.format(teacher.date()) + (teacher.dayLabel().isEmpty() ? "" : " · " + teacher.dayLabel()) : staff != null ? dateFormat.format(staff.date()) : null;}
-!{String scopeLine = staff == null ? "My classes" : staff.districtWide() ? "All schools" : String.join(", ", staff.schoolNames());}
-<%-- Smart Home on the design system's Home rules (ui/sis.css): a greeting line, then the one filled card beside the
+<%-- Smart Home on the design system's Home rules (ui/sis.css): the one filled card + live tiles beside the
      burnt-orange To do panel. Teachers get the Happening now card (the class, its room and roster, and the
      take-attendance button), staff get the Today card (a sentence, four linked figures, two actions). The page prints
      counts and class names only, never a student's name: Home can be on a classroom screen. --%>
@@ -19,13 +18,10 @@
     currentPath = page.showDismissed() ? "/home?showDismissed=true" : "/home",
     activeModule = "Home",
     stepper = @`<span class="b3c-list-meta"><b class="b3c-num">${page.todos().openCount()}</b> to do</span>`,
+    extraCss = "/css/students.css,/css/home_tiles.css",
     main = @`
-        <link rel="stylesheet" href="/css/students.css">
-        <div class="sis-home">
-        <div class="sis-home-banner">
-            <h1 class="sis-home-banner__greeting">${page.greeting()}</h1>
-            @if(dateLine != null)<p class="sis-home-banner__date">${dateLine} · ${scopeLine}</p>@endif
-        </div>
+        <div class="sis-home ht-home">
+        <h1 class="b3c-sr-only">Home</h1>
         @if(!page.notice().isEmpty())
             <p class="sx-notice" role="status">${page.notice()}</p>
         @endif
@@ -36,21 +32,24 @@
             </section>
         @endif
 
-        <div class="sis-home-grid ${teacher != null ? "sis-home-grid--teacher" : "sis-home-grid--staff"}">
+        <div class="sis-home-grid ht-home-grid ${teacher != null ? "sis-home-grid--teacher" : "sis-home-grid--staff"}">
+            <div class="ht-home-primary">
             @if(teacher != null)
                 @if(focus != null)
                     <section class="sis-hero sis-hero--now sis-hero--accent" aria-label="Right now">
                         <p class="sis-hero__kicker">${focus.state().name().equals("NOW") ? "Happening now" : "Up next"}@if(focus.periodName() != null) · ${focus.periodName()}@elseif(focus.periodCode() != null) · ${focus.periodCode()}@endif</p>
                         <h2 class="sis-hero__title">${focus.courseTitle()}</h2>
-                        <p class="sis-hero__meta">@if(focus.room() != null)Room ${focus.room()} · @endif<span class="b3c-num">${HomeLabels.times(focus)}</span> · <span class="b3c-num">${focus.rosterCount()}</span> students</p>
+                        <p class="sis-hero__meta">@if(focus.room() != null)Room ${focus.room()} · @endif<span class="b3c-num">${HomeLabels.times(focus)}</span> · <span class="b3c-num">${focus.rosterCount()}</span> ${focus.rosterCount() == 1 ? "student" : "students"}</p>
                         @if(focus.takesAttendance())
                             <p class="sis-hero__status">${focus.attendanceSubmitted() ? "Attendance submitted" : "Attendance not taken"}</p>
                         @endif
-                        @if(focus.attendanceHref() != null)
-                            <div class="sis-hero__actions">
+                        <div class="sis-hero__actions">
+                            @if(focus.attendanceHref() != null)
                                 <a class="sis-hero-btn sis-hero-btn--primary" href="${focus.attendanceHref()}">${focus.attendanceSubmitted() ? "Review attendance" : "Take attendance"}</a>
-                            </div>
-                        @endif
+                            @endif
+                            <a class="sis-hero-btn sis-hero-btn--ghost" href="/attendance/sections/${focus.sectionId()}/seating">Seating</a>
+                            <a class="sis-hero-btn sis-hero-btn--ghost" href="/gradebook/sections/${focus.sectionId()}">Gradebook</a>
+                        </div>
                     </section>
                 @else
                     <section class="sis-hero sis-hero--calm" aria-label="Right now">
@@ -83,8 +82,12 @@
                     <h2 class="sis-hero__title">Welcome to Hydrogen</h2>
                 </section>
             @endif
+            @if(liveTiles != null)
+                @template.home.live_tiles(board = liveTiles)
+            @endif
+            </div>
 
-            <section id="todos" class="sis-todo-panel" aria-labelledby="todos-title">
+            <section id="todos" class="sis-todo-panel ht-todo-panel" aria-labelledby="todos-title">
                 <div class="sis-todo-panel__head">
                     <h2 class="sis-todo-panel__heading" id="todos-title">To do</h2>
                     <div class="sis-todo-panel__meta"><span class="sis-todo-panel__count b3c-num">${page.todos().openCount()} open</span>@if(page.todos().dismissedCount() > 0 && !page.showDismissed())<a class="sis-todo-panel__toggle b3c-num" href="/home?showDismissed=true">Show ${page.todos().dismissedCount()} hidden</a>@endif@if(page.showDismissed())<a class="sis-todo-panel__toggle" href="/home">Hide dismissed</a>@endif</div>
@@ -132,7 +135,8 @@
                         </ul>
                     @endif
                     @if(!page.todos().skippedRules().isEmpty())
-                        <p class="sx-warn" role="status">${page.todos().skippedRules().size()} installed check(s) could not run and were skipped.</p>
+                        !{int skippedCount = page.todos().skippedRules().size();}
+                        <p class="sx-warn" role="status">${skippedCount} installed ${skippedCount == 1 ? "check" : "checks"} could not run and ${skippedCount == 1 ? "was" : "were"} skipped.</p>
                     @endif
                 </div>
             </section>
@@ -141,22 +145,8 @@
         @if(teacher != null && staff != null)
             <section id="staff-today" class="sis-hero sis-hero--calm" aria-label="Today summary">
                 <p class="sis-hero__kicker">Today at school</p>
-                <h2 class="sis-hero__title">@if(staff.unsubmittedTotal() == 0)Every class has submitted attendance@else${staff.unsubmittedTotal()} classes still owe attendance@endif</h2>
+                <h2 class="sis-hero__title">@if(staff.unsubmittedTotal() == 0)Every class has submitted attendance@elseif(staff.unsubmittedTotal() == 1)1 class still owes attendance@else${staff.unsubmittedTotal()} classes still owe attendance@endif</h2>
                 <div class="sis-hero__actions"><a class="sis-hero-btn sis-hero-btn--calm-primary" href="/attendance/clerk">Open the attendance desk</a></div>
-            </section>
-        @endif
-
-        @if(teacher != null && !teacher.isEmpty())
-            <section class="sis-day-strip-block" aria-label="Today's schedule">
-                <div class="sis-day-strip">
-                    @for (var slot : teacher.slots())
-                        @if(slot.attendanceHref() != null)
-                            <a class="sis-day-slot${slot.state().name().equals("NOW") ? " sis-day-slot--now" : slot.state().name().equals("DONE") ? " sis-day-slot--done" : ""}" href="${slot.attendanceHref()}" aria-current="${slot.state().name().equals("NOW") ? "true" : null}"><span class="sis-day-slot__head"><strong class="sis-day-slot__code">@if(slot.periodCode() != null)${slot.periodCode()}@else All day@endif</strong></span><span class="sis-day-slot__detail">${slot.courseTitle()}@if(slot.room() != null) · ${slot.room()}@endif</span></a>
-                        @else
-                            <div class="sis-day-slot"><span class="sis-day-slot__head"><strong class="sis-day-slot__code">@if(slot.periodCode() != null)${slot.periodCode()}@else All day@endif</strong></span><span class="sis-day-slot__detail">${slot.courseTitle()}@if(slot.room() != null) · ${slot.room()}@endif</span></div>
-                        @endif
-                    @endfor
-                </div>
             </section>
         @endif
 
@@ -181,7 +171,11 @@
                                     <td><strong>${HomeLabels.slotState(slot.state())}</strong></td>
                                     <td class="b3c-table-wide__num b3c-num">${slot.rosterCount()}</td>
                                     <td>${HomeLabels.attendance(slot)}</td>
-                                    <td class="b3c-table-wide__actions">@if(slot.attendanceHref() != null)<a href="${slot.attendanceHref()}">@if(slot.attendanceSubmitted())Review attendance@else Take attendance@endif</a>@endif</td>
+                                    <td class="b3c-table-wide__actions ht-slot-actions">
+                                        @if(slot.attendanceHref() != null)<a class="ht-slot-action ht-slot-action--primary" href="${slot.attendanceHref()}">@if(slot.attendanceSubmitted())Review attendance@else Take attendance@endif</a>@endif
+                                        <a class="ht-slot-action" href="/attendance/sections/${slot.sectionId()}/seating">Seating</a>
+                                        <a class="ht-slot-action" href="/gradebook/sections/${slot.sectionId()}">Gradebook</a>
+                                    </td>
                                 </tr>
                             @endfor
                         </tbody>

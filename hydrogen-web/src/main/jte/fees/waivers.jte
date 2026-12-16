@@ -25,8 +25,8 @@
     heading = "Confidential fee waivers",
     stepper = @`<span class="b3c-list-meta">Tier-3 confidential compartment · <b>${schoolName}</b></span>`,
     pivots = @`@template.fees.pivots(desk = desk, activePivot = activePivot)`,
+    extraCss = "/css/fees.css",
     main = @`
-        <link rel="stylesheet" href="/css/fees.css">
         <div class="fee-page">
             <nav class="fee-subnav" aria-label="Waiver sections">
                 @if (desk.canReviewWaivers())

@@ -24,9 +24,8 @@
     activeModule = "Discipline",
     heading = "Log discipline incident",
     stepper = @`<a class="b3c-step" href="/discipline">‹ Discipline Console</a>`,
+    extraCss = "/css/students.css,/css/discipline.css",
     main = @`
-        <link rel="stylesheet" href="/css/students.css">
-        <link rel="stylesheet" href="/css/discipline.css">
         <div class="disc-page">
             @if (error != null && !error.isBlank())
                 <div class="sx-problems" role="alert">${error}</div>

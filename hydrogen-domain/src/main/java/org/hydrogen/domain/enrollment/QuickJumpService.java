@@ -34,17 +34,18 @@ public final class QuickJumpService {
     private record Screen(String key, String title, String path, boolean available) {}
 
     // Only the screens this build has can be jumped to. The rest are known so that an older name for one of
-    // them is not mistaken for a student's name, but they are never offered.
+    // them is not mistaken for a student's name; when a caller supplies the signed-in user's permitted screens,
+    // any core screen whose path or title is permitted becomes available automatically.
     private static final Map<String, Screen> SCREENS = new LinkedHashMap<>();
 
     static {
         for (Screen screen : List.of(
                 new Screen("students", "Students", "/students", true),
                 new Screen("new_student", "New student", "/students/new", true),
-                new Screen("attendance", "Attendance", "/attendance", false),
+                new Screen("attendance", "Attendance", "/attendance/clerk", false),
                 new Screen("gradebook", "Gradebook", "/gradebook", false),
                 new Screen("scheduling", "Scheduling", "/scheduling", false),
-                new Screen("special_ed", "Special Ed", "/special-ed", false),
+                new Screen("special_ed", "Special Ed", "/sped", false),
                 new Screen("outreach", "Outreach", "/outreach", false),
                 new Screen("data", "Data", "/data", false))) {
             SCREENS.put(screen.key(), screen);
@@ -68,7 +69,27 @@ public final class QuickJumpService {
             Map.entry("data mining", "data"),
             Map.entry("mass email", "outreach"),
             Map.entry("seefs", "special_ed"),
+            Map.entry("sped", "special_ed"),
             Map.entry("pad tree", "scheduling"));
+
+    /** Short operational aliases matched strictly against the caller's permitted screen paths. */
+    private static final Map<String, String> PERMITTED_PATH_ALIASES = Map.ofEntries(
+            Map.entry("pos", "/cafeteria/pos"),
+            Map.entry("cafeteria pos", "/cafeteria/pos"),
+            Map.entry("point of sale", "/cafeteria/pos"),
+            Map.entry("lunch", "/cafeteria"),
+            Map.entry("iep", "/sped"),
+            Map.entry("504", "/sped"),
+            Map.entry("subs", "/substitutes"),
+            Map.entry("sub coverage", "/substitutes"),
+            Map.entry("dismissal", "/dismissal"),
+            Map.entry("visitors", "/visitors"),
+            Map.entry("kiosk", "/assets/scan"),
+            Map.entry("ai", "/ai"),
+            Map.entry("ask ai", "/ai"),
+            Map.entry("settings", "/district/settings"),
+            Map.entry("roles", "/district/roles"),
+            Map.entry("permissions", "/district/roles"));
 
     private final StudentSearchService search;
 
@@ -87,10 +108,19 @@ public final class QuickJumpService {
     }
 
     public QuickJumpResult jump(DataSource ds, String typed) {
-        return jump(ds, typed, ScopeFilter.UNRESTRICTED);
+        return jump(ds, typed, ScopeFilter.UNRESTRICTED, null);
     }
 
     public QuickJumpResult jump(DataSource ds, String typed, ScopeFilter scope) {
+        return jump(ds, typed, scope, null);
+    }
+
+    /**
+     * Resolves {@code typed} against the signed-in user's permission-filtered {@code permittedScreens}
+     * (when non-null) before falling back to student ID and student-name lookup.
+     */
+    public QuickJumpResult jump(
+            DataSource ds, String typed, ScopeFilter scope, List<ScreenMatch> permittedScreens) {
         Objects.requireNonNull(scope, "scope");
         String text = typed == null ? "" : typed.trim().replaceAll("\\s+", " ");
         if (text.isEmpty()) {
@@ -99,15 +129,17 @@ public final class QuickJumpService {
         String listPath = "/students?q=" + URLEncoder.encode(text, StandardCharsets.UTF_8);
         String lower = text.toLowerCase(Locale.ROOT);
 
-        // 1. A screen named exactly, by its title or an older name.
-        Screen exact = screenNamed(lower);
-        if (exact != null && exact.available()) {
-            return new QuickJumpResult(exact.path(), List.of(new ScreenMatch(exact.title(), exact.path())), List.of(), listPath);
+        // 1. A screen named exactly, by its title or an older name (filtered by permittedScreens when provided).
+        ScreenMatch exact = exactScreenMatch(lower, permittedScreens);
+        if (exact != null) {
+            return new QuickJumpResult(exact.path(), List.of(exact), List.of(), listPath);
         }
+
+        List<ScreenMatch> partials = partialScreens(lower, permittedScreens);
 
         // 2. A student number or state student ID typed whole.
         if (!exactlyOneWord(text) || scope.isNone()) {
-            return named(ds, text, listPath, partialScreens(lower), scope);
+            return named(ds, text, listPath, partials, scope, permittedScreens != null);
         }
         StringBuilder sql = new StringBuilder(
                 "SELECT TOP (2) s.id, s.sis_id, s.state_student_id, s.first_name, s.last_name, s.preferred_first_name, "
@@ -130,17 +162,59 @@ public final class QuickJumpService {
         if (byNumber.size() == 1) {
             return new QuickJumpResult(recordPath(byNumber.get(0).id()), List.of(), byNumber, listPath);
         }
-        return named(ds, text, listPath, partialScreens(lower), scope);
+        return named(ds, text, listPath, partials, scope, permittedScreens != null);
     }
 
     private QuickJumpResult named(
-            DataSource ds, String text, String listPath, List<ScreenMatch> screens, ScopeFilter scope) {
+            DataSource ds,
+            String text,
+            String listPath,
+            List<ScreenMatch> screens,
+            ScopeFilter scope,
+            boolean hasPermittedCatalog) {
         SearchPage page = search.search(ds, SearchQuery.parse(text), MAX_STUDENTS, 0, scope);
         String target = page.total() == 1 ? recordPath(page.rows().get(0).id()) : null;
+        if (target == null
+                && hasPermittedCatalog
+                && page.total() == 0
+                && screens.size() == 1
+                && text.length() >= 3
+                && text.indexOf('=') < 0
+                && text.indexOf(':') < 0) {
+            target = screens.get(0).path();
+        }
         return new QuickJumpResult(target, screens, page.rows(), listPath);
     }
 
-    /** The screen {@code lower} names exactly, by title or by an older name. */
+    /** The screen {@code lower} names exactly, by title or by an older name, honoring {@code permittedScreens}. */
+    private static ScreenMatch exactScreenMatch(String lower, List<ScreenMatch> permittedScreens) {
+        if (permittedScreens == null) {
+            Screen exact = screenNamed(lower);
+            return exact != null && exact.available() ? new ScreenMatch(exact.title(), exact.path()) : null;
+        }
+        // 1a. Exact match on any permitted screen title.
+        for (ScreenMatch candidate : permittedScreens) {
+            if (isSafeCandidate(candidate) && candidate.title().trim().toLowerCase(Locale.ROOT).equals(lower)) {
+                return candidate;
+            }
+        }
+        // 1b. Core screen alias or title resolved strictly against permittedScreens.
+        Screen core = screenNamed(lower);
+        if (core != null) {
+            ScreenMatch permitted = findPermittedByPathOrTitle(permittedScreens, core.path(), core.title());
+            if (permitted != null) {
+                return permitted;
+            }
+        }
+        // 1c. Operational alias resolved strictly against permittedScreens.
+        String aliasPath = PERMITTED_PATH_ALIASES.get(lower);
+        if (aliasPath != null) {
+            return findPermittedByPathOrTitle(permittedScreens, aliasPath, null);
+        }
+        return null;
+    }
+
+    /** The core screen {@code lower} names exactly, by title or by an older name. */
     private static Screen screenNamed(String lower) {
         for (Screen screen : SCREENS.values()) {
             if (screen.title().toLowerCase(Locale.ROOT).equals(lower)) {
@@ -151,17 +225,69 @@ public final class QuickJumpService {
         return key == null ? null : SCREENS.get(key);
     }
 
+    private static ScreenMatch findPermittedByPathOrTitle(
+            List<ScreenMatch> permittedScreens, String path, String title) {
+        if (path != null) {
+            for (ScreenMatch candidate : permittedScreens) {
+                if (isSafeCandidate(candidate) && candidate.path().equalsIgnoreCase(path)) {
+                    return candidate;
+                }
+            }
+        }
+        if (title != null) {
+            String lowerTitle = title.toLowerCase(Locale.ROOT);
+            for (ScreenMatch candidate : permittedScreens) {
+                if (isSafeCandidate(candidate) && candidate.title().trim().toLowerCase(Locale.ROOT).equals(lowerTitle)) {
+                    return candidate;
+                }
+            }
+        }
+        return null;
+    }
+
     /** Screens whose title starts with what was typed, for the list when nothing matched whole. */
-    private static List<ScreenMatch> partialScreens(String lower) {
+    private static List<ScreenMatch> partialScreens(String lower, List<ScreenMatch> permittedScreens) {
         List<ScreenMatch> matches = new ArrayList<>();
-        if (lower.length() >= 2) {
+        if (lower.length() < 2) {
+            return matches;
+        }
+        if (permittedScreens == null) {
             for (Screen screen : SCREENS.values()) {
                 if (screen.available() && screen.title().toLowerCase(Locale.ROOT).startsWith(lower)) {
                     matches.add(new ScreenMatch(screen.title(), screen.path()));
                 }
             }
+            return matches;
         }
+        Map<String, ScreenMatch> byPath = new LinkedHashMap<>();
+        for (ScreenMatch candidate : permittedScreens) {
+            if (!isSafeCandidate(candidate)) {
+                continue;
+            }
+            String titleLower = candidate.title().trim().toLowerCase(Locale.ROOT);
+            if (titleLower.startsWith(lower)) {
+                byPath.putIfAbsent(candidate.path(), candidate);
+            }
+        }
+        matches.addAll(byPath.values());
         return matches;
+    }
+
+    private static boolean isSafeCandidate(ScreenMatch candidate) {
+        if (candidate == null || candidate.title() == null || candidate.title().isBlank()) {
+            return false;
+        }
+        String path = candidate.path();
+        if (path == null || !path.startsWith("/") || path.startsWith("//")) {
+            return false;
+        }
+        for (int i = 0; i < path.length(); i++) {
+            char c = path.charAt(i);
+            if (c == '\\' || c < 0x20 || c == 0x7f) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private static boolean exactlyOneWord(String text) {

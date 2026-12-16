@@ -37,9 +37,8 @@
     activeModule = "Visitors",
     heading = "Visitors",
     stepper = @`<span class="b3c-list-meta">Front Desk · visitor check-in, building roster, and student sign-in / sign-out</span>`,
+    extraCss = "/css/students.css,/css/visitors.css",
     main = @`
-        <link rel="stylesheet" href="/css/students.css">
-        <link rel="stylesheet" href="/css/visitors.css">
         <div class="vis-page">
             @if (notice != null && !notice.isBlank())
                 <div class="sx-notice" role="status">${notice}</div>
@@ -147,7 +146,11 @@
                                         </td>
                                         <td>
                                             @if (v.studentName() != null)
-                                                <span data-pii-blur="true">${v.studentName()}</span>
+                                                @if (v.studentId() != null)
+                                                    <a href="/students/${v.studentId()}/record" data-pii-blur="true">${v.studentName()}</a>
+                                                @else
+                                                    <span data-pii-blur="true">${v.studentName()}</span>
+                                                @endif
                                             @else
                                                 —
                                             @endif
@@ -212,12 +215,12 @@
                             <label for="vis-host">Host staff member</label>
                             <input id="vis-host" type="text" name="hostStaffName" maxlength="200">
                         </div>
-                        <div class="sx-field">
+                        <div class="sx-field" data-student-picker data-school-filter="#vis-school" data-picker-placeholder="Search by student name or Local ID">
                             <label for="vis-student">Visiting student (optional)</label>
                             <select id="vis-student" name="studentId" data-pii-blur="true">
                                 <option value="">None</option>
                                 @for (var st : students)
-                                    <option value="${st.id()}">${st.displayName()} (${st.sisId()})</option>
+                                    <option value="${st.id()}" data-school-id="${st.schoolId()}">${st.displayName()} · ${st.sisId()}@if (st.gradeLevel() != null) · Gr ${st.gradeLevel()}@endif</option>
                                 @endfor
                             </select>
                         </div>
@@ -246,11 +249,12 @@
                                 @endfor
                             </select>
                         </div>
-                        <div class="sx-field">
+                        <div class="sx-field" data-student-picker data-school-filter="#vis-log-school" data-picker-placeholder="Search by student name or Local ID">
                             <label for="vis-log-student">Student</label>
                             <select id="vis-log-student" name="studentId" required data-pii-blur="true">
+                                <option value="">Choose a student</option>
                                 @for (var st : students)
-                                    <option value="${st.id()}">${st.displayName()} (${st.sisId()})</option>
+                                    <option value="${st.id()}" data-school-id="${st.schoolId()}">${st.displayName()} · ${st.sisId()}@if (st.gradeLevel() != null) · Gr ${st.gradeLevel()}@endif</option>
                                 @endfor
                             </select>
                         </div>
@@ -320,7 +324,7 @@
                                 @for (var l : studentLogs)
                                     <tr>
                                         <td class="b3c-num">${l.recordedClock()}</td>
-                                        <td><span data-pii-blur="true">${l.studentName()}</span></td>
+                                        <td><a href="/students/${l.studentId()}/record" data-pii-blur="true">${l.studentName()}</a></td>
                                         <td><span class="b3c-chip">${l.directionLabel()}</span></td>
                                         <td>${l.reasonLabel()}</td>
                                         <td>
@@ -443,5 +447,6 @@
                 </section>
             @endif
         </div>
+        <script src="/js/student_picker.js" defer nonce="${org.hydrogen.web.security.TemplateSecurity.cspNonce()}"></script>
     `
 )

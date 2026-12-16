@@ -24,8 +24,8 @@
             canManageAttendanceCodes = page.pivots().canManageAttendanceCodes()
         )
     `,
+    extraCss = "/css/calendar_admin.css",
     main = @`
-        <link rel="stylesheet" href="/css/calendar_admin.css">
         <div class="cal-page">
             @if (page.banner() != null)
                 <div class="cal-banner ${page.banner().modifier()}" role="${page.banner().role()}">
@@ -106,6 +106,9 @@
                     <span class="b3c-chip">@template.layout.icon(name = "school")PD day</span>
                     <span class="b3c-chip b3c-chip--warn">@template.layout.icon(name = "timer")Delayed start</span>
                     <span class="b3c-chip b3c-chip--warn">@template.layout.icon(name = "schedule")Early release</span>
+                    @if (page.canManageSelectedScope())
+                        <span class="cal-legend__hint">Check any day(s) to edit or add holidays from the bottom bar</span>
+                    @endif
                 </div>
                 <div class="cal-weekdays" aria-hidden="true">
                     <div>Mon</div>
@@ -116,11 +119,27 @@
                     <div>Sat</div>
                     <div>Sun</div>
                 </div>
-                <div class="cal-grid">
+                <div class="cal-grid" data-cal-grid data-cal-manageable="${page.canManageSelectedScope()}">
                     @for (var cell : page.cells())
-                        <div class="cal-cell ${cell.cellModifierClass()}" aria-current="${cell.today() ? "date" : null}">
+                        <div class="cal-cell ${cell.cellModifierClass()}${cell.canToggleSnow() ? " cal-cell--selectable" : ""}"
+                             aria-current="${cell.today() ? "date" : null}"
+                             data-cal-cell
+                             data-cal-date="${cell.isoDate()}"
+                             data-cal-day-type="${cell.dayType() != null ? cell.dayType() : "instructional"}"
+                             data-cal-mins="${cell.minutesLabel() != null ? cell.minutesLabel().replace(" min", "") : ""}"
+                             data-cal-note="${cell.note() != null ? cell.note() : ""}"
+                             data-cal-selectable="${cell.canToggleSnow()}">
                             <div class="cal-cell__head">
-                                <span class="cal-cell__day b3c-num"><span class="cal-cell__dow">${cell.shortDowLabel()}</span>${cell.dayNumber()}</span>
+                                <span class="cal-cell__day-wrap">
+                                    @if (cell.canToggleSnow())
+                                        <input type="checkbox"
+                                               class="orbit-tick__input cal-cell__tick"
+                                               value="${cell.isoDate()}"
+                                               aria-label="Select ${cell.isoDate()}"
+                                               data-cal-day-tick>
+                                    @endif
+                                    <span class="cal-cell__day b3c-num"><span class="cal-cell__dow">${cell.shortDowLabel()}</span>${cell.dayNumber()}</span>
+                                </span>
                                 @if (cell.minutesLabel() != null)
                                     <span class="cal-cell__mins b3c-num">${cell.minutesLabel()}</span>
                                 @endif
@@ -139,48 +158,33 @@
                             @if (cell.note() != null)
                                 <p class="cal-cell__note">${cell.note()}</p>
                             @endif
-                            @if (cell.canToggleSnow())
-                                <div class="cal-cell__actions">
-                                    @if (cell.snowDay())
-                                        <form method="post" action="/district/calendar/days" class="cal-inline-form">
-                                            @template.layout.csrf()
-                                            <input type="hidden" name="schoolYearId" value="${page.selectedSchoolYearId()}">
-                                            <input type="hidden" name="schoolId" value="${page.selectedSchoolIdText()}">
-                                            <input type="hidden" name="month" value="${page.selectedMonthIso()}">
-                                            <input type="hidden" name="calendarDate" value="${cell.isoDate()}">
-                                            <input type="hidden" name="dayType" value="instructional">
-                                            <button type="submit" class="app-button app-button--text cal-cell__btn">Restore instructional</button>
-                                        </form>
-                                    @else
-                                        <form method="post" action="/district/calendar/days/snow-day" class="cal-inline-form">
-                                            @template.layout.csrf()
-                                            <input type="hidden" name="schoolYearId" value="${page.selectedSchoolYearId()}">
-                                            <input type="hidden" name="schoolId" value="${page.selectedSchoolIdText()}">
-                                            <input type="hidden" name="month" value="${page.selectedMonthIso()}">
-                                            <input type="hidden" name="startDate" value="${cell.isoDate()}">
-                                            <input type="hidden" name="dayType" value="forgiven_weather">
-                                            <input type="hidden" name="forgivenReason" value="Snow day">
-                                            <button type="submit" class="app-button app-button--text cal-cell__btn">Mark snow day</button>
-                                        </form>
-                                    @endif
-                                    <a class="app-button app-button--text cal-cell__btn" href="${cell.editHref()}">Edit</a>
-                                </div>
-                            @endif
                         </div>
                     @endfor
                 </div>
+                @if (page.canManageSelectedScope())
+                    <form method="post" action="/district/calendar/days/bulk" id="cal-bulk-form" hidden>
+                        @template.layout.csrf()
+                        <input type="hidden" name="schoolYearId" value="${page.selectedSchoolYearId()}">
+                        <input type="hidden" name="schoolId" value="${page.selectedSchoolIdText()}">
+                        <input type="hidden" name="month" value="${page.selectedMonthIso()}">
+                        <input type="hidden" name="dates" value="" data-cal-bulk-dates>
+                        <input type="hidden" name="dayType" value="" data-cal-bulk-type>
+                        <input type="hidden" name="forgivenReason" value="" data-cal-bulk-reason>
+                    </form>
+                @endif
             </section>
 
             @if (page.canManageSelectedScope())
                 <section class="b3c-box" id="cal-snow-day" aria-labelledby="cal-snow-day-title">
                     <div class="b3c-box__head">
-                        <h2 class="b3c-box__title" id="cal-snow-day-title">Mark snow or forgiven day</h2>
-                        <span class="b3c-box__meta">Updates attendance rollup and 180-day tracker immediately</span>
+                        <h2 class="b3c-box__title" id="cal-snow-day-title">Edit day, add holiday, or mark closure</h2>
+                        <span class="b3c-box__meta" data-cal-edit-summary>Updates attendance summary and 180-day tracker immediately</span>
                     </div>
-                    <form method="post" action="/district/calendar/days/snow-day" class="cal-form-grid">
+                    <form method="post" action="/district/calendar/days/snow-day" class="cal-form-grid" id="cal-edit-form">
                         @template.layout.csrf()
                         <input type="hidden" name="schoolYearId" value="${page.selectedSchoolYearId()}">
                         <input type="hidden" name="month" value="${page.selectedMonthIso()}">
+                        <input type="hidden" name="selectedDates" value="" id="cal-sd-selected-dates">
 
                         <div class="app-field">
                             <label class="app-field__label" for="cal-sd-scope">Scope</label>
@@ -387,6 +391,9 @@
                     </div>
                 @endif
             </section>
+            @if (page.canManageSelectedScope())
+                <script src="/js/calendar_appbar.js" defer nonce="${org.hydrogen.web.security.TemplateSecurity.cspNonce()}"></script>
+            @endif
         </div>
     `
 )

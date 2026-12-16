@@ -3,6 +3,14 @@
 (function () {
   'use strict';
 
+  if (window.__hydrogenBound_commsAdmin) {
+    if (typeof window.__hydrogenInit_commsAdmin === 'function') {
+      window.__hydrogenInit_commsAdmin();
+    }
+    return;
+  }
+  window.__hydrogenBound_commsAdmin = true;
+
   function announce(targetId, text) {
     var status = document.querySelector('[data-copy-status="' + targetId + '"]');
     if (status) {
@@ -11,7 +19,7 @@
   }
 
   document.addEventListener('click', function (event) {
-    var button = event.target.closest('[data-copy-target]');
+    var button = event.target && event.target.closest ? event.target.closest('[data-copy-target]') : null;
     if (!button) {
       return;
     }
@@ -40,4 +48,11 @@
     input.select();
     announce(targetId, 'Webhook URL selected. Copy using your browser shortcut.');
   });
+
+  function initCommsAdmin() {
+    // Delegated click handler on document handles newly swapped webhook copy controls automatically.
+  }
+
+  window.__hydrogenInit_commsAdmin = initCommsAdmin;
+  document.addEventListener('hydrogen:load', initCommsAdmin);
 })();
