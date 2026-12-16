@@ -196,6 +196,17 @@ class DailyAttendanceRollupTaskTest {
                         assertThat(summary.get().dailyStatus()).isEqualTo("present");
                     });
 
+                    // P1-12: Rollup automatically populates dbo.calendar_days.attendance_pct_snapshot for 75% rule.
+                    BigDecimal calendarAttPct = JdbcClient.create(districtDs).sql("""
+                                    SELECT attendance_pct_snapshot
+                                    FROM dbo.calendar_days
+                                    WHERE school_id = ? AND calendar_date = ?
+                                    """)
+                            .params(homeSchoolId, java.sql.Date.valueOf(TARGET_DATE))
+                            .query(BigDecimal.class)
+                            .single();
+                    assertThat(calendarAttPct).isEqualByComparingTo(new BigDecimal("100.00"));
+
                     // 3. The nightly sweep's body reconciles every active district for the date.
                     int swept = context.getBean(DailyAttendanceRollupTask.class)
                             .reconcileAllActiveDistricts(context.getBean(DistrictTaskRunner.class), TARGET_DATE);

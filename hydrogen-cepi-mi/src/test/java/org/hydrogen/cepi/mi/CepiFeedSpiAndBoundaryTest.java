@@ -16,6 +16,8 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import java.util.ServiceLoader;
+import org.hydrogen.cepi.mi.cteis.CteisRecord;
+import org.hydrogen.cepi.mi.cteis.CteisSubmission;
 import org.hydrogen.cepi.mi.eem.EemEntity;
 import org.hydrogen.cepi.mi.eem.EemEntityStatus;
 import org.hydrogen.cepi.mi.eem.EemEntityType;
@@ -96,12 +98,12 @@ class CepiFeedSpiAndBoundaryTest {
                 new EemEntity("82110", "01234", "Thurston HS", EemEntityType.BUILDING, EemEntityStatus.ACTIVE, "09", "12")));
 
         MsdsSubmission msds = new MsdsSubmission(
-                MsdsCollectionType.GENERAL_COLLECTION, "Fall", "2026-2027", "82110", "D",
-                LocalDate.of(2026, 10, 7),
+                MsdsCollectionType.FALL_GENERAL, "Fall", "2025-2026", "82110", "D",
+                LocalDate.of(2025, 10, 1),
                 List.of(new MsdsStudentRecord(
                         "1234567890", "S-1", "Avery", null, "Patel", null,
                         LocalDate.of(2011, 3, 12), "F", "82110", "01234", "10",
-                        LocalDate.of(2026, 9, 1), "01", null, null, "06",
+                        LocalDate.of(2025, 9, 1), "01", null, null, "14",
                         new BigDecimal("1.00"), false, null, null, null,
                         false, null, null, false, "N", false, null)));
 
@@ -111,14 +113,14 @@ class CepiFeedSpiAndBoundaryTest {
                 MichiganCepiFeedProvider.PARAM_EEM_ENTITIES, eemJson));
 
         assertThat(msdsFeed.mediaType()).isEqualTo("application/xml");
-        assertThat(msdsFeed.fileName()).isEqualTo("mi-cepi-msds-82110-2026-2027.xml");
+        assertThat(msdsFeed.fileName()).isEqualTo("mi-cepi-msds-82110-2025-2026.xml");
         assertThat(CepiXmlVerifier.parseSecurely(msdsFeed.content()).getDocumentElement().getTagName())
-                .isEqualTo("GeneralCollection");
+                .isEqualTo("FallGeneralCollectionGroup");
 
         TsdlSubmission tsdl = new TsdlSubmission(
-                "2026-2027", "EOY", "82110", LocalDate.of(2027, 6, 15),
+                "2025-2026", "EOY", "82110", LocalDate.of(2026, 6, 15),
                 List.of(new TsdlCourseRecord(
-                        "1234567890", "7654321", "82110", "01234", "02052", "02",
+                        "1234567890", "765432", "82110", "01234", "02052", "02",
                         "MATH-101", "Algebra I", "CP", BigDecimal.ONE, BigDecimal.ONE, "A",
                         false, false, false, "FY")));
         ExportedFeed tsdlFeed = provider.export(Map.of(
@@ -126,12 +128,12 @@ class CepiFeedSpiAndBoundaryTest {
                 MichiganCepiFeedProvider.PARAM_PAYLOAD, JSON.writeValueAsString(tsdl),
                 MichiganCepiFeedProvider.PARAM_EEM_ENTITIES, eemJson));
         assertThat(tsdlFeed.mediaType()).isEqualTo("application/xml");
-        assertThat(new String(tsdlFeed.content(), StandardCharsets.UTF_8)).contains("<TSDLCollection");
+        assertThat(new String(tsdlFeed.content(), StandardCharsets.UTF_8)).contains("<TSDLGroup");
 
         RepSubmission rep = new RepSubmission(
-                "2026-2027", "Fall", "82110", LocalDate.of(2026, 12, 1),
+                "2025-2026", "Fall", "82110", LocalDate.of(2025, 12, 1),
                 List.of(new RepStaffRecord(
-                        "7654321", "Morgan", null, "Chen", null, LocalDate.of(1988, 7, 19),
+                        "765432", "Morgan", null, "Chen", null, LocalDate.of(1988, 7, 19),
                         "82110", "01234", "00010", new BigDecimal("1.00"), "CERTIFIED", "MI-8812")));
         ExportedFeed repFeed = provider.export(Map.of(
                 MichiganCepiFeedProvider.PARAM_COLLECTION, "rep",
@@ -141,6 +143,18 @@ class CepiFeedSpiAndBoundaryTest {
         assertThat(repFeed.mediaType()).isEqualTo("application/xml");
         assertThat(repFeed.fileName()).isEqualTo("custom-rep.xml");
         assertThat(new String(repFeed.content(), StandardCharsets.UTF_8)).contains("<REPCollection");
+
+        CteisSubmission cteis = new CteisSubmission(
+                "2025-2026", "82110", LocalDate.of(2026, 6, 15),
+                List.of(new CteisRecord(
+                        "1234567890", "765432", "82110", "01234", "11.0201", "54321",
+                        "participant", "CTE-101", "Intro CS", "10152", "CP", BigDecimal.ONE, "A", "FY")));
+        ExportedFeed cteisFeed = provider.export(Map.of(
+                MichiganCepiFeedProvider.PARAM_COLLECTION, "cteis",
+                MichiganCepiFeedProvider.PARAM_PAYLOAD, JSON.writeValueAsString(cteis),
+                MichiganCepiFeedProvider.PARAM_EEM_ENTITIES, eemJson));
+        assertThat(cteisFeed.mediaType()).isEqualTo("application/xml");
+        assertThat(new String(cteisFeed.content(), StandardCharsets.UTF_8)).contains("<CTEISCollection");
     }
 
     @Test

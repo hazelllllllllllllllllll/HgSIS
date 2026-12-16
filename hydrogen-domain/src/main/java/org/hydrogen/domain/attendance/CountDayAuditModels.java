@@ -7,7 +7,7 @@ import java.util.List;
 
 /**
  * Domain models and permission keys for the Michigan Pupil Accounting Count Day Audit Workbench
- * and Electronic Teacher Attestation ({@code V054}).
+ * and Electronic Teacher Attestation ({@code V054}/{@code V065}).
  */
 public final class CountDayAuditModels {
 
@@ -42,7 +42,56 @@ public final class CountDayAuditModels {
             int cosignedSections,
             Instant refreshedAt,
             String lockedByName,
-            Instant lockedAt) {}
+            Instant lockedAt,
+            LocalDate fortyFiveDayDeadline,
+            boolean statutoryDateVerified,
+            String alternateDateReason) {
+
+        public CountDayAuditSummary(
+                long id,
+                long schoolYearId,
+                String schoolYearName,
+                String cycleKind,
+                String cycleLabel,
+                LocalDate countDate,
+                String status,
+                int totalStudents,
+                int presentCount,
+                int returnedCount,
+                int pendingReturnCount,
+                int ineligibleCount,
+                BigDecimal totalClaimedFte,
+                int totalSections,
+                int attestedSections,
+                int cosignedSections,
+                Instant refreshedAt,
+                String lockedByName,
+                Instant lockedAt) {
+            this(
+                    id,
+                    schoolYearId,
+                    schoolYearName,
+                    cycleKind,
+                    cycleLabel,
+                    countDate,
+                    status,
+                    totalStudents,
+                    presentCount,
+                    returnedCount,
+                    pendingReturnCount,
+                    ineligibleCount,
+                    totalClaimedFte,
+                    totalSections,
+                    attestedSections,
+                    cosignedSections,
+                    refreshedAt,
+                    lockedByName,
+                    lockedAt,
+                    countDate == null ? null : countDate.plusDays(45),
+                    true,
+                    null);
+        }
+    }
 
     public record StudentDeterminationView(
             long id,
@@ -62,7 +111,66 @@ public final class CountDayAuditModels {
             Integer daysRemaining,
             String auditorNotes,
             String evidenceRef,
-            Instant updatedAt) {}
+            Instant updatedAt,
+            boolean priorAttendanceVerified,
+            Integer proratedSectionsEligible,
+            Integer proratedSectionsTotal) {
+
+        public StudentDeterminationView(
+                long id,
+                long auditId,
+                long studentId,
+                String studentName,
+                String localId,
+                String uic,
+                long schoolId,
+                String schoolName,
+                String gradeLevel,
+                BigDecimal claimedFte,
+                String auditStatus,
+                String countDayCode,
+                LocalDate returnDate,
+                LocalDate deadlineDate,
+                Integer daysRemaining,
+                String auditorNotes,
+                String evidenceRef,
+                Instant updatedAt) {
+            this(
+                    id,
+                    auditId,
+                    studentId,
+                    studentName,
+                    localId,
+                    uic,
+                    schoolId,
+                    schoolName,
+                    gradeLevel,
+                    claimedFte,
+                    auditStatus,
+                    countDayCode,
+                    returnDate,
+                    deadlineDate,
+                    daysRemaining,
+                    auditorNotes,
+                    evidenceRef,
+                    updatedAt,
+                    false,
+                    null,
+                    null);
+        }
+    }
+
+    public record StudentSectionDeterminationView(
+            long id,
+            long auditId,
+            long studentId,
+            long sectionId,
+            String courseCode,
+            String sectionNumber,
+            BigDecimal sectionFte,
+            boolean eligible,
+            String reasonCode,
+            int twiWeeksCompleted) {}
 
     public record UpdateDeterminationRequest(
             BigDecimal claimedFte,
@@ -91,7 +199,54 @@ public final class CountDayAuditModels {
             int tardyCount,
             boolean principalCosigned,
             String cosignedByName,
-            Instant cosignedAt) {}
+            Instant cosignedAt,
+            String teacherPic) {
+
+        public TeacherAttestationView(
+                Long attestationId,
+                long auditId,
+                long sectionId,
+                long schoolId,
+                String schoolName,
+                String courseCode,
+                String courseTitle,
+                String sectionNumber,
+                String periodLabel,
+                long teacherUserId,
+                String teacherName,
+                boolean attested,
+                Instant attestedAt,
+                String snapshotSha256,
+                int presentCount,
+                int absentCount,
+                int tardyCount,
+                boolean principalCosigned,
+                String cosignedByName,
+                Instant cosignedAt) {
+            this(
+                    attestationId,
+                    auditId,
+                    sectionId,
+                    schoolId,
+                    schoolName,
+                    courseCode,
+                    courseTitle,
+                    sectionNumber,
+                    periodLabel,
+                    teacherUserId,
+                    teacherName,
+                    attested,
+                    attestedAt,
+                    snapshotSha256,
+                    presentCount,
+                    absentCount,
+                    tardyCount,
+                    principalCosigned,
+                    cosignedByName,
+                    cosignedAt,
+                    null);
+        }
+    }
 
     public record TeacherPendingAttestation(
             long auditId,

@@ -75,6 +75,7 @@ public final class MichiganCountDayAudit implements CountDayAuditor {
         private final Map<LocalDate, CountDayInput.CalendarDay> districtDays = new HashMap<>();
         private final Map<Long, Map<LocalDate, CountDayInput.CalendarDay>> schoolDays = new HashMap<>();
         private LocalDate thirtyDayDeadline;
+        private LocalDate fortyFiveDayDeadline;
         private final Map<Long, LocalDate> tenDayDeadlines = new HashMap<>();
         private final Map<Long, Boolean> instructionalOnCountDay = new HashMap<>();
         private final Map<Long, ScheduleContext> scheduleContexts = new HashMap<>();
@@ -161,6 +162,7 @@ public final class MichiganCountDayAudit implements CountDayAuditor {
             });
             indexCalendar();
             thirtyDayDeadline = countDay.plusDays(30);
+            fortyFiveDayDeadline = countDay.plusDays(45);
             for (long schoolId : activeSchoolIds) {
                 tenDayDeadlines.put(schoolId, computeTenDayDeadline(schoolId));
                 instructionalOnCountDay.put(schoolId, isInstructional(countDay, calendarDayFor(schoolId, countDay)));
@@ -343,7 +345,15 @@ public final class MichiganCountDayAudit implements CountDayAuditor {
         }
 
         private static boolean isPresentStatus(String status) {
-            return "present".equals(status) || "half_day".equals(status);
+            return "present".equals(status) || "half_day".equals(status) || "half_day_present".equals(status);
+        }
+
+        private static boolean isExcusedCategory(String category) {
+            return "excused_absent".equals(category) || "absent_excused".equals(category);
+        }
+
+        private static boolean isSuspendedCategory(String category) {
+            return "suspended".equals(category) || "suspended_oss".equals(category) || "expelled".equals(category);
         }
 
         private static <K> void earliest(Map<K, LocalDate> map, K key, LocalDate date) {
@@ -390,25 +400,29 @@ public final class MichiganCountDayAudit implements CountDayAuditor {
             boolean unmarked;
             boolean present;
             boolean excused;
+            boolean suspended;
             String code;
             if (mark != null) {
                 unmarked = false;
                 present = mark.countsAsPresent();
-                excused = "excused_absent".equals(mark.category());
+                suspended = !present && isSuspendedCategory(mark.category());
+                excused = !present && !suspended && isExcusedCategory(mark.category());
                 code = mark.code();
             } else if (daily != null && !"unmarked".equals(daily.status())) {
                 unmarked = false;
                 present = isPresentStatus(daily.status());
-                excused = !present && daily.excused();
-                code = present ? "P" : excused ? "E" : "A";
+                suspended = !present && isSuspendedCategory(daily.status());
+                excused = !present && !suspended && (daily.excused() || "absent_excused".equals(daily.status()));
+                code = present ? "P" : suspended ? "OSS" : excused ? "E" : "A";
             } else {
                 unmarked = true;
                 present = false;
                 excused = false;
+                suspended = false;
                 code = null;
             }
 
-            Outcome outcome = classOutcome(null, null, unmarked, present, excused, code, prior, earliestReturn, tenDay);
+            Outcome outcome = classOutcome(null, null, unmarked, present, excused, suspended, code, prior, earliestReturn, tenDay);
             return new ClassResult(1, outcome.counted() ? 1 : 0,
                     outcome.missed() == null ? List.of() : List.of(outcome.missed()));
         }
@@ -427,8 +441,11 @@ public final class MichiganCountDayAudit implements CountDayAuditor {
                 Mark mark = findClassMark(marks, entry.sectionId(), entry.periodId(), entry.periodCode());
                 boolean prior = classPriorAttended(enrollment.studentId(), school.id(), entry.sectionId(), entry.periodCode());
                 LocalDate earliestReturn = classEarliestReturn(enrollment.studentId(), school.id(), entry.sectionId(), entry.periodCode());
+                boolean present = mark != null && mark.countsAsPresent();
+                boolean suspended = mark != null && !present && isSuspendedCategory(mark.category());
+                boolean excused = mark != null && !present && !suspended && isExcusedCategory(mark.category());
                 Outcome outcome = classOutcome(entry.sectionId(), entry.periodCode(), mark == null,
-                        mark != null && mark.countsAsPresent(), mark != null && "excused_absent".equals(mark.category()),
+                        present, excused, suspended,
                         mark == null ? null : mark.code(), prior, earliestReturn, tenDay);
                 if (outcome.counted()) {
                     counted++;
@@ -584,7 +601,7 @@ public final class MichiganCountDayAudit implements CountDayAuditor {
         }
 
         private Outcome classOutcome(Long sectionId, String periodCode, boolean unmarked, boolean present, boolean excused,
-                                     String code, boolean priorAttended, LocalDate earliestReturn, LocalDate tenDay) {
+                                     boolean suspended, String code, boolean priorAttended, LocalDate earliestReturn, LocalDate tenDay) {
             if (unmarked) {
                 return new Outcome(false, new MissedClass(sectionId, periodCode, null, false, priorAttended,
                         MissedStatus.UNMARKED, null, null));
@@ -592,7 +609,7 @@ public final class MichiganCountDayAudit implements CountDayAuditor {
             if (present) {
                 return new Outcome(true, null);
             }
-            LocalDate deadline = excused ? thirtyDayDeadline : tenDay;
+            LocalDate deadline = suspended ? fortyFiveDayDeadline : (excused ? thirtyDayDeadline : tenDay);
 
             if (!excused && !priorAttended) {
                 return new Outcome(false, new MissedClass(sectionId, periodCode, code, false, false,

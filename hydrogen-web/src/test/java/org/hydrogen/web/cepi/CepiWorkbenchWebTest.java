@@ -450,29 +450,22 @@ class CepiWorkbenchWebTest {
                 .contains("SHA-256")
                 .contains("/state-reporting/cepi/runs/" + initialFallRunId + "/xml");
 
-        // Resolve an issue on the run if any unresolved issue exists
+        // P1-09: Verify ERROR-severity findings CANNOT be manually resolved via POST .../resolve
         CepiDashboardSnapshot initialSnap = cepiService.loadDashboard(districtDs, adminUserId, initialFallRunId);
         CollectionRunDetail initialDetail = initialSnap.selectedRun();
         assertThat(initialDetail).isNotNull();
-        Optional<ValidationIssueView> resolvable = initialDetail.issues().stream()
-                .filter(i -> !i.resolved())
-                .sorted((a, b) -> {
-                    boolean aWarn = !"error".equalsIgnoreCase(a.severity());
-                    boolean bWarn = !"error".equalsIgnoreCase(b.severity());
-                    return Boolean.compare(bWarn, aWarn);
-                })
+        Optional<ValidationIssueView> errorIssue = initialDetail.issues().stream()
+                .filter(i -> !i.resolved() && "error".equalsIgnoreCase(i.severity()))
                 .findFirst();
-        if (resolvable.isPresent()) {
-            long issueId = resolvable.get().id();
-            HttpResponse<String> resolveResp = admin.post(
-                    "/state-reporting/cepi/runs/" + initialFallRunId + "/issues/" + issueId + "/resolve",
-                    Map.of(
-                            "_csrf", extractCsrf(fallInitialView.body()),
-                            "reason", "Verified in district SIS record"));
-            assertThat(resolveResp.statusCode()).isEqualTo(303);
-            assertThat(resolveResp.headers().firstValue("Location").orElse(""))
-                    .startsWith("/state-reporting/cepi?runId=" + initialFallRunId);
-        }
+        assertThat(errorIssue).isPresent();
+        HttpResponse<String> resolveErrorResp = admin.post(
+                "/state-reporting/cepi/runs/" + initialFallRunId + "/issues/" + errorIssue.get().id() + "/resolve",
+                Map.of(
+                        "_csrf", extractCsrf(fallInitialView.body()),
+                        "reason", "Attempted manual error override"));
+        assertThat(resolveErrorResp.statusCode()).isEqualTo(303);
+        assertThat(resolveErrorResp.headers().firstValue("Location").orElse(""))
+                .startsWith("/state-reporting/cepi?runId=" + initialFallRunId + "&error=");
 
         // 3. UIC scan -> export CSV -> import matched UIC for Student 2
         HttpResponse<String> uicPage = admin.get("/state-reporting/cepi/uic");
@@ -546,6 +539,13 @@ class CepiWorkbenchWebTest {
             assertThat(xmlResp.headers().firstValue("Content-Disposition").orElse("")).contains("attachment");
             assertThat(xmlResp.headers().firstValue("X-Content-SHA256").orElse("")).isNotBlank();
             assertThat(xmlResp.body()).contains("<");
+            if (runId == cleanFallRunId) {
+                assertThat(xmlResp.body())
+                        .contains("<FallGeneralCollectionGroup")
+                        .contains("<StudentResidency>14</StudentResidency>");
+            } else if (runId == tsdlRunId) {
+                assertThat(xmlResp.body()).contains("<TSDLGroup");
+            }
 
             HttpResponse<String> registrarXml = registrar.get("/state-reporting/cepi/runs/" + runId + "/xml");
             assertThat(registrarXml.statusCode()).isEqualTo(403);

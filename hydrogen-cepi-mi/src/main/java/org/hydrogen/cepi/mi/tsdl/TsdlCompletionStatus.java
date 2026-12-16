@@ -1,16 +1,23 @@
 package org.hydrogen.cepi.mi.tsdl;
 
+import java.util.Locale;
 import java.util.Set;
 
-/** Valid Michigan CEPI TSDL course completion status codes. */
+/**
+ * Official 2025-2026 Michigan CEPI TSDL course completion status codes.
+ */
 public enum TsdlCompletionStatus {
+    AU("Audited"),
+    CF("Completed/Failed"),
     CP("Completed/Passed"),
-    FA("Failed"),
-    IN("Incomplete"),
-    WD("Withdrawn"),
-    TR("Transferred");
+    CS("Continuing/In Progress"),
+    I("Incomplete"),
+    TO("Test Out"),
+    WE("Withdrawn/Exited"),
+    WP("Withdrawn/Passing"),
+    WF("Withdrawn/Failing");
 
-    private static final Set<String> VALID_CODES = Set.of("CP", "FA", "IN", "WD", "TR");
+    public static final Set<String> VALID_CODES = Set.of("AU", "CF", "CP", "CS", "I", "TO", "WE", "WP", "WF");
 
     private final String description;
 
@@ -23,6 +30,24 @@ public enum TsdlCompletionStatus {
     }
 
     public static boolean isValidCode(String code) {
-        return code != null && VALID_CODES.contains(code);
+        return code != null && VALID_CODES.contains(code.strip());
+    }
+
+    /**
+     * Maps legacy or local completion status tokens to official 2025-2026 CEPI TSDL codes:
+     * {@code FA -> CF}, {@code IN -> I}, {@code WD -> WE}, {@code TR -> TO}.
+     */
+    public static String fromLegacyToken(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        String upper = raw.strip().toUpperCase(Locale.ROOT);
+        return switch (upper) {
+            case "FA", "FAIL", "FAILED" -> "CF";
+            case "IN", "INC", "INCOMPLETE" -> "I";
+            case "WD", "WITHDRAWN" -> "WE";
+            case "TR", "TRANSFERRED" -> "TO";
+            default -> upper;
+        };
     }
 }

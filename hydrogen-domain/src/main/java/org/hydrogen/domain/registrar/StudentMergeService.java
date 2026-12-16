@@ -14,9 +14,13 @@ import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
+import java.util.regex.Pattern;
 import javax.sql.DataSource;
 import org.hydrogen.db.audit.ActorContextConnection;
 import org.hydrogen.db.lock.AppLockService;
@@ -46,9 +50,17 @@ public class StudentMergeService {
     private static final int LOCK_TIMEOUT_SECONDS = 15;
     private static final int MAX_REASON_LENGTH = 500;
     private static final int SQL_INVALID_OBJECT_NAME = 208;
+    private static final Pattern SAFE_IDENTIFIER = Pattern.compile("^[A-Za-z_][A-Za-z0-9_]*$");
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
-    private static final List<String> CHILD_TABLES = List.of(
+    /**
+     * Core child tables always displayed in {@link StudentMergePreview#childCountsToMove()} and
+     * {@link StudentMergeResult#movedByTable()} even when zero rows exist. All other mutable tables
+     * referencing {@code dbo.students(id)} are discovered dynamically via SQL Server catalog
+     * introspection ({@code sys.foreign_keys} / {@code sys.foreign_key_columns}) and repointed
+     * exhaustively during every merge.
+     */
+    private static final List<String> CORE_CHILD_TABLES = List.of(
             "enrollments",
             "student_schedules",
             "attendance_records",
@@ -63,6 +75,45 @@ public class StudentMergeService {
             "support_plans",
             "residency_change_requests",
             "student_portal_accounts");
+
+    /**
+     * Tables referencing {@code dbo.students(id)} that are intentionally excluded from generic
+     * {@code UPDATE student_id} repointing because they are either self-referencing pointers,
+     * historical merge ledgers, or strictly immutable/append-only compliance ledgers protected by
+     * SQL Server {@code AFTER UPDATE, DELETE} immutability triggers:
+     * <ul>
+     *   <li>{@code students}: self-referencing {@code merged_into_student_id} pointer set directly.</li>
+     *   <li>{@code student_merge_log} / {@code student_merge_events}: merge audit ledger preserving
+     *       {@code (survivor_student_id, retired_student_id)} provenance.</li>
+     *   <li>{@code ferpa_disclosure_logs}: immutable 34 CFR 99.32 disclosure ledger (trigger THROW 51030).</li>
+     *   <li>{@code transcript_amendments}: append-only transcript audit ledger (trigger THROW 51020).</li>
+     *   <li>{@code health_mar_administrations}: append-only clinical MAR ledger (trigger THROW 51020).</li>
+     *   <li>{@code report_card_snapshots}: immutable published report-card snapshots (trigger THROW 51020).</li>
+     *   <li>{@code fee_ledger_transactions}: append-only financial double-entry ledger (trigger THROW 51020).</li>
+     *   <li>{@code asset_custody_events}: append-only equipment custody ledger (trigger THROW 51020).</li>
+     *   <li>{@code sped_consent_signatures}: append-only IDEA/504 signature ledger (trigger THROW 51022).</li>
+     *   <li>{@code transport_ridership_scans}: append-only bus ridership scan ledger (trigger THROW 51026).</li>
+     * </ul>
+     */
+    public static final Set<String> IMMUTABLE_OR_LEDGER_STUDENT_TABLES = Set.of(
+            "students",
+            "student_merge_log",
+            "student_merge_events",
+            "ferpa_disclosure_logs",
+            "transcript_amendments",
+            "health_mar_administrations",
+            "report_card_snapshots",
+            "fee_ledger_transactions",
+            "asset_custody_events",
+            "sped_consent_signatures",
+            "transport_ridership_scans");
+
+    /** Discovered foreign key column on a {@code dbo.*} table referencing {@code dbo.students(id)}. */
+    record StudentForeignKeyRef(String tableName, String columnName, boolean hasUpdatedAt) {
+        String key() {
+            return tableName.toLowerCase(Locale.ROOT) + "." + columnName.toLowerCase(Locale.ROOT);
+        }
+    }
 
     private final StudentScopeService studentScopeService;
     private final AppLockService appLockService;
@@ -270,8 +321,17 @@ public class StudentMergeService {
         StudentSnapshot retired = loadStudentSnapshot(jdbc, retiredStudentId);
 
         Map<String, Integer> childCounts = new LinkedHashMap<>();
-        for (String table : CHILD_TABLES) {
-            childCounts.put(table, countChildRows(jdbc, table, retiredStudentId));
+        for (String table : CORE_CHILD_TABLES) {
+            childCounts.put(table, 0);
+        }
+        for (StudentForeignKeyRef ref : discoverStudentForeignKeys(jdbc)) {
+            if (isImmutableOrLedgerTable(ref.tableName())) {
+                continue;
+            }
+            int count = countChildRows(jdbc, ref.tableName(), ref.columnName(), retiredStudentId);
+            if (count > 0 || childCounts.containsKey(ref.tableName())) {
+                childCounts.merge(ref.tableName(), count, Integer::sum);
+            }
         }
 
         List<String> warnings = new ArrayList<>();
@@ -290,7 +350,7 @@ public class StudentMergeService {
         String retiredStateId = effectiveStateId(retired);
         if (survivorStateId != null && retiredStateId != null && !survivorStateId.equalsIgnoreCase(retiredStateId)) {
             warnings.add("Both students have different state IDs / UICs (" + survivorStateId + " vs. "
-                    + retiredStateId + "); survivor state ID will be retained.");
+                    + retiredStateId + "); survivor state ID will be retained and a CEPI UIC resolution queue entry will be created.");
         }
         if (survivor.birthDate() != null && retired.birthDate() != null
                 && !survivor.birthDate().equals(retired.birthDate())) {
@@ -412,25 +472,104 @@ public class StudentMergeService {
         }
 
         Map<String, Integer> movedByTable = new LinkedHashMap<>();
+        for (String core : CORE_CHILD_TABLES) {
+            movedByTable.put(core, 0);
+        }
 
-        movedByTable.put("enrollments", mergeEnrollments(conn, survivorStudentId, retiredStudentId));
-        movedByTable.put("student_schedules", mergeStudentSchedules(conn, survivorStudentId, retiredStudentId));
-        movedByTable.put("attendance_records", mergeAttendanceRecords(conn, survivorStudentId, retiredStudentId));
-        movedByTable.put("gradebook_scores", mergeGradebookScores(conn, survivorStudentId, retiredStudentId));
-        movedByTable.put("transcript_entries", simpleRepointWithUpdatedAt(conn, "transcript_entries", survivorStudentId, retiredStudentId));
-        movedByTable.put("student_guardians", mergeStudentGuardians(conn, survivorStudentId, retiredStudentId));
-        movedByTable.put("household_members", mergeHouseholdMembersForStudent(conn, survivorStudentId, retiredStudentId));
-        movedByTable.put("emergency_contacts", simpleRepointWithUpdatedAt(conn, "emergency_contacts", survivorStudentId, retiredStudentId));
-        movedByTable.put("student_photos", mergeStudentPhotos(conn, survivorStudentId, retiredStudentId));
-        movedByTable.put("asset_assignments", simpleRepointWithUpdatedAt(conn, "asset_assignments", survivorStudentId, retiredStudentId));
-        movedByTable.put("fee_student_obligations", mergeFeeObligations(conn, survivorStudentId, retiredStudentId));
-        movedByTable.put("support_plans", simpleRepointWithUpdatedAt(conn, "support_plans", survivorStudentId, retiredStudentId));
-        movedByTable.put("residency_change_requests", simpleRepointWithUpdatedAt(conn, "residency_change_requests", survivorStudentId, retiredStudentId));
-        movedByTable.put("student_portal_accounts", mergeStudentPortalAccounts(conn, actorUserId, survivorStudentId, retiredStudentId));
+        List<StudentForeignKeyRef> allRefs = discoverStudentForeignKeys(conn);
+        Map<String, StudentForeignKeyRef> refsByKey = new LinkedHashMap<>();
+        for (StudentForeignKeyRef ref : allRefs) {
+            refsByKey.put(ref.key(), ref);
+        }
 
-        // Copy missing UIC / state_student_id and demographics after clearing retired unique identifiers first.
-        boolean copyUic = trimToNull(survivor.uic()) == null && trimToNull(retired.uic()) != null;
-        boolean copyStateId = trimToNull(survivor.stateStudentId()) == null && trimToNull(retired.stateStudentId()) != null;
+        Set<String> handledKeys = new LinkedHashSet<>();
+
+        // 1. Domain-specialized handlers for tables with multi-table dependencies or semantic merge rules.
+        if (refsByKey.containsKey("enrollments.student_id")) {
+            recordMoved(movedByTable, "enrollments", mergeEnrollments(conn, survivorStudentId, retiredStudentId));
+            handledKeys.add("enrollments.student_id");
+        }
+        if (refsByKey.containsKey("student_schedules.student_id")) {
+            recordMoved(movedByTable, "student_schedules", mergeStudentSchedules(conn, survivorStudentId, retiredStudentId));
+            handledKeys.add("student_schedules.student_id");
+        }
+        if (refsByKey.containsKey("student_guardians.student_id")) {
+            recordMoved(movedByTable, "student_guardians", mergeStudentGuardians(conn, survivorStudentId, retiredStudentId));
+            handledKeys.add("student_guardians.student_id");
+        }
+        if (refsByKey.containsKey("household_members.student_id")) {
+            recordMoved(movedByTable, "household_members", mergeHouseholdMembersForStudent(conn, survivorStudentId, retiredStudentId));
+            handledKeys.add("household_members.student_id");
+        }
+        if (refsByKey.containsKey("student_photos.student_id")) {
+            recordMoved(movedByTable, "student_photos", mergeStudentPhotos(conn, survivorStudentId, retiredStudentId));
+            handledKeys.add("student_photos.student_id");
+        }
+        if (refsByKey.containsKey("student_directory_opt_outs.student_id")) {
+            recordMoved(movedByTable, "student_directory_opt_outs",
+                    mergeStudentDirectoryOptOuts(conn, survivorStudentId, retiredStudentId));
+            handledKeys.add("student_directory_opt_outs.student_id");
+        }
+        if (refsByKey.containsKey("student_missing_child_flags.student_id")) {
+            recordMoved(movedByTable, "student_missing_child_flags",
+                    mergeStudentMissingChildFlags(conn, survivorStudentId, retiredStudentId));
+            handledKeys.add("student_missing_child_flags.student_id");
+        }
+        if (refsByKey.containsKey("student_identity_verifications.student_id")) {
+            recordMoved(movedByTable, "student_identity_verifications",
+                    mergeStudentIdentityVerifications(conn, survivorStudentId, retiredStudentId));
+            handledKeys.add("student_identity_verifications.student_id");
+        }
+        if (refsByKey.containsKey("student_edps.student_id")) {
+            recordMoved(movedByTable, "student_edps", mergeStudentEdps(conn, survivorStudentId, retiredStudentId));
+            handledKeys.add("student_edps.student_id");
+        }
+        if (refsByKey.containsKey("fee_student_obligations.student_id")
+                || refsByKey.containsKey("fee_student_accounts.student_id")) {
+            mergeFeeAccountsAndObligations(conn, movedByTable, survivorStudentId, retiredStudentId);
+            handledKeys.add("fee_student_obligations.student_id");
+            handledKeys.add("fee_student_accounts.student_id");
+        }
+        if (refsByKey.containsKey("cafeteria_accounts.student_id")) {
+            recordMoved(movedByTable, "cafeteria_accounts", mergeCafeteriaAccounts(conn, survivorStudentId, retiredStudentId));
+            handledKeys.add("cafeteria_accounts.student_id");
+        }
+        if (refsByKey.containsKey("student_portal_accounts.student_id")) {
+            recordMoved(movedByTable, "student_portal_accounts",
+                    mergeStudentPortalAccounts(conn, actorUserId, survivorStudentId, retiredStudentId));
+            handledKeys.add("student_portal_accounts.student_id");
+        }
+        if (refsByKey.containsKey("pre_enrollment_packets.promoted_student_id")) {
+            recordMoved(movedByTable, "pre_enrollment_packets",
+                    mergePreEnrollmentPackets(conn, survivorStudentId, retiredStudentId));
+            handledKeys.add("pre_enrollment_packets.promoted_student_id");
+        }
+        if (refsByKey.containsKey("sped_medicaid_claim_lines.student_id")) {
+            recordMoved(movedByTable, "sped_medicaid_claim_lines",
+                    mergeSpedMedicaidClaimLines(conn, survivorStudentId, retiredStudentId));
+            handledKeys.add("sped_medicaid_claim_lines.student_id");
+        }
+
+        // 2. Exhaustive schema-introspected repointing for EVERY remaining mutable FK referencing dbo.students(id).
+        for (StudentForeignKeyRef ref : allRefs) {
+            if (isImmutableOrLedgerTable(ref.tableName()) || handledKeys.contains(ref.key())) {
+                continue;
+            }
+            int moved = repointGenericForeignKey(conn, ref, survivorStudentId, retiredStudentId);
+            recordMoved(movedByTable, ref.tableName(), moved);
+            handledKeys.add(ref.key());
+        }
+
+        // 3. Dual-UIC synchronization & automatic CEPI UIC resolution queue enrollment on distinct UIC collision.
+        String effectiveSurvivorUic = effectiveStateId(survivor);
+        String effectiveRetiredUic = effectiveStateId(retired);
+        boolean dualUicCollision = effectiveSurvivorUic != null
+                && effectiveRetiredUic != null
+                && !effectiveSurvivorUic.equalsIgnoreCase(effectiveRetiredUic);
+        String targetSurvivorUic = effectiveSurvivorUic != null ? effectiveSurvivorUic : effectiveRetiredUic;
+        boolean clearRetiredIdentifiers = effectiveRetiredUic != null
+                && (effectiveSurvivorUic == null || effectiveSurvivorUic.equalsIgnoreCase(effectiveRetiredUic));
+        boolean copiedUicFromRetired = effectiveSurvivorUic == null && effectiveRetiredUic != null;
 
         try (PreparedStatement retire = conn.prepareStatement("""
                 UPDATE dbo.students
@@ -442,16 +581,16 @@ public class StudentMergeService {
                 WHERE id = ?
                 """)) {
             retire.setLong(1, survivorStudentId);
-            retire.setInt(2, copyUic ? 1 : 0);
-            retire.setInt(3, copyStateId ? 1 : 0);
+            retire.setInt(2, clearRetiredIdentifiers ? 1 : 0);
+            retire.setInt(3, clearRetiredIdentifiers ? 1 : 0);
             retire.setLong(4, retiredStudentId);
             retire.executeUpdate();
         }
 
         try (PreparedStatement backfill = conn.prepareStatement("""
                 UPDATE dbo.students
-                SET uic = COALESCE(uic, ?),
-                    state_student_id = COALESCE(state_student_id, ?),
+                SET uic = COALESCE(?, uic),
+                    state_student_id = COALESCE(?, state_student_id),
                     middle_name = COALESCE(middle_name, ?),
                     preferred_first_name = COALESCE(preferred_first_name, ?),
                     birth_date = COALESCE(birth_date, ?),
@@ -461,8 +600,8 @@ public class StudentMergeService {
                     updated_at = SYSUTCDATETIME()
                 WHERE id = ?
                 """)) {
-            setNullableString(backfill, 1, copyUic ? trimToNull(retired.uic()) : null);
-            setNullableString(backfill, 2, copyStateId ? trimToNull(retired.stateStudentId()) : null);
+            setNullableString(backfill, 1, targetSurvivorUic);
+            setNullableString(backfill, 2, targetSurvivorUic);
             setNullableString(backfill, 3, trimToNull(retired.middleName()));
             setNullableString(backfill, 4, trimToNull(retired.preferredFirstName()));
             if (retired.birthDate() != null) {
@@ -481,6 +620,12 @@ public class StudentMergeService {
             backfill.executeUpdate();
         }
 
+        Long cepiUicQueueId = null;
+        if (dualUicCollision) {
+            cepiUicQueueId = enqueueDualUicCollision(
+                    conn, survivorStudentId, retiredStudentId, effectiveSurvivorUic, effectiveRetiredUic);
+        }
+
         int totalMoved = 0;
         for (int count : movedByTable.values()) {
             totalMoved += count;
@@ -492,8 +637,14 @@ public class StudentMergeService {
         summaryPayload.put("retiredSisId", retired.sisId());
         summaryPayload.put("totalRowsMoved", totalMoved);
         summaryPayload.put("movedByTable", movedByTable);
-        summaryPayload.put("copiedUic", copyUic);
-        summaryPayload.put("copiedStateStudentId", copyStateId);
+        summaryPayload.put("copiedUic", copiedUicFromRetired);
+        summaryPayload.put("copiedStateStudentId", copiedUicFromRetired);
+        summaryPayload.put("dualUicCollision", dualUicCollision);
+        if (cepiUicQueueId != null) {
+            summaryPayload.put("cepiUicResolutionQueueId", cepiUicQueueId);
+            summaryPayload.put("survivorUic", effectiveSurvivorUic);
+            summaryPayload.put("retiredUic", effectiveRetiredUic);
+        }
         if (reason != null) {
             summaryPayload.put("reason", reason);
         }
@@ -602,54 +753,11 @@ public class StudentMergeService {
         }
     }
 
-    private int mergeAttendanceRecords(Connection conn, long survivorId, long retiredId) throws SQLException {
-        try (PreparedStatement move = conn.prepareStatement("""
-                UPDATE r
-                SET r.student_id = ?, r.updated_at = SYSUTCDATETIME()
-                FROM dbo.attendance_records AS r
-                WHERE r.student_id = ?
-                  AND NOT EXISTS (
-                      SELECT 1
-                      FROM dbo.attendance_records AS s
-                      WHERE s.student_id = ?
-                        AND s.section_id = r.section_id
-                        AND s.attendance_date = r.attendance_date
-                  )
-                """)) {
-            move.setLong(1, survivorId);
-            move.setLong(2, retiredId);
-            move.setLong(3, survivorId);
-            return move.executeUpdate();
-        }
-    }
-
-    private int mergeGradebookScores(Connection conn, long survivorId, long retiredId) throws SQLException {
-        try (PreparedStatement move = conn.prepareStatement("""
-                UPDATE g
-                SET g.student_id = ?, g.updated_at = SYSUTCDATETIME()
-                FROM dbo.gradebook_scores AS g
-                WHERE g.student_id = ?
-                  AND NOT EXISTS (
-                      SELECT 1
-                      FROM dbo.gradebook_scores AS s
-                      WHERE s.student_id = ?
-                        AND s.assignment_id = g.assignment_id
-                  )
-                """)) {
-            move.setLong(1, survivorId);
-            move.setLong(2, retiredId);
-            move.setLong(3, survivorId);
-            return move.executeUpdate();
-        }
-    }
-
     private int mergeStudentGuardians(Connection conn, long survivorId, long retiredId) throws SQLException {
-        // End duplicate open guardian links on retired where survivor already has an open link to the same guardian.
-        try (PreparedStatement endDup = conn.prepareStatement("""
-                UPDATE sg
-                SET sg.ended_at = SYSUTCDATETIME(),
-                    sg.ended_reason = N'Duplicate link closed during student merge',
-                    sg.updated_at = SYSUTCDATETIME()
+        // Remove duplicate open guardian links on retired where survivor already holds an open link to the same guardian
+        // (trg_student_guardians_record_changes audits every DELETE into dbo.record_changes).
+        try (PreparedStatement deleteDup = conn.prepareStatement("""
+                DELETE sg
                 FROM dbo.student_guardians AS sg
                 WHERE sg.student_id = ?
                   AND sg.ended_at IS NULL
@@ -661,19 +769,16 @@ public class StudentMergeService {
                         AND s.ended_at IS NULL
                   )
                 """)) {
-            endDup.setLong(1, retiredId);
-            endDup.setLong(2, survivorId);
-            endDup.executeUpdate();
+            deleteDup.setLong(1, retiredId);
+            deleteDup.setLong(2, survivorId);
+            deleteDup.executeUpdate();
         }
 
-        // Move remaining open and non-duplicate historical links to survivor.
+        // Move all remaining open and historical links to survivor (zero orphaned rows on retired).
         try (PreparedStatement move = conn.prepareStatement("""
                 UPDATE dbo.student_guardians
                 SET student_id = ?, updated_at = SYSUTCDATETIME()
                 WHERE student_id = ?
-                  AND (ended_at IS NULL
-                       OR ended_reason IS NULL
-                       OR ended_reason COLLATE DATABASE_DEFAULT <> N'Duplicate link closed during student merge')
                 """)) {
             move.setLong(1, survivorId);
             move.setLong(2, retiredId);
@@ -682,21 +787,30 @@ public class StudentMergeService {
     }
 
     private int mergeHouseholdMembersForStudent(Connection conn, long survivorId, long retiredId) throws SQLException {
-        try (PreparedStatement move = conn.prepareStatement("""
-                UPDATE hm
-                SET hm.student_id = ?
+        // Delete colliding household memberships where survivor is already linked to the same household.
+        try (PreparedStatement deleteDup = conn.prepareStatement("""
+                DELETE hm
                 FROM dbo.household_members AS hm
                 WHERE hm.student_id = ?
-                  AND NOT EXISTS (
+                  AND EXISTS (
                       SELECT 1
                       FROM dbo.household_members AS s
                       WHERE s.student_id = ?
                         AND s.household_id = hm.household_id
                   )
                 """)) {
+            deleteDup.setLong(1, retiredId);
+            deleteDup.setLong(2, survivorId);
+            deleteDup.executeUpdate();
+        }
+
+        try (PreparedStatement move = conn.prepareStatement("""
+                UPDATE dbo.household_members
+                SET student_id = ?
+                WHERE student_id = ?
+                """)) {
             move.setLong(1, survivorId);
             move.setLong(2, retiredId);
-            move.setLong(3, survivorId);
             return move.executeUpdate();
         }
     }
@@ -727,7 +841,202 @@ public class StudentMergeService {
         }
     }
 
-    private int mergeFeeObligations(Connection conn, long survivorId, long retiredId) throws SQLException {
+    private int mergeStudentDirectoryOptOuts(Connection conn, long survivorId, long retiredId) throws SQLException {
+        // Keep the union of opt-outs: if retired opted out on a use_key that survivor already has, set opted_out = 1.
+        try (PreparedStatement unionOptOut = conn.prepareStatement("""
+                UPDATE s
+                SET s.opted_out = 1
+                FROM dbo.student_directory_opt_outs AS s
+                JOIN dbo.student_directory_opt_outs AS r
+                  ON r.student_id = ?
+                 AND r.use_key COLLATE DATABASE_DEFAULT = s.use_key COLLATE DATABASE_DEFAULT
+                WHERE s.student_id = ?
+                  AND r.opted_out = 1
+                  AND s.opted_out = 0
+                """)) {
+            unionOptOut.setLong(1, retiredId);
+            unionOptOut.setLong(2, survivorId);
+            unionOptOut.executeUpdate();
+        }
+
+        // Remove colliding use_key rows on retired, then repoint all remaining opt-outs to survivor.
+        try (PreparedStatement deleteDup = conn.prepareStatement("""
+                DELETE r
+                FROM dbo.student_directory_opt_outs AS r
+                WHERE r.student_id = ?
+                  AND EXISTS (
+                      SELECT 1
+                      FROM dbo.student_directory_opt_outs AS s
+                      WHERE s.student_id = ?
+                        AND s.use_key COLLATE DATABASE_DEFAULT = r.use_key COLLATE DATABASE_DEFAULT
+                  )
+                """)) {
+            deleteDup.setLong(1, retiredId);
+            deleteDup.setLong(2, survivorId);
+            deleteDup.executeUpdate();
+        }
+
+        try (PreparedStatement move = conn.prepareStatement(
+                "UPDATE dbo.student_directory_opt_outs SET student_id = ? WHERE student_id = ?")) {
+            move.setLong(1, survivorId);
+            move.setLong(2, retiredId);
+            return move.executeUpdate();
+        }
+    }
+
+    private int mergeStudentMissingChildFlags(Connection conn, long survivorId, long retiredId) throws SQLException {
+        // Preserve survivor's active hold if both have active holds; otherwise survivor inherits retired's active hold.
+        boolean survivorHasActive;
+        try (PreparedStatement check = conn.prepareStatement("""
+                SELECT COUNT(*)
+                FROM dbo.student_missing_child_flags
+                WHERE student_id = ?
+                  AND status COLLATE DATABASE_DEFAULT = N'active'
+                """)) {
+            check.setLong(1, survivorId);
+            try (ResultSet rs = check.executeQuery()) {
+                survivorHasActive = rs.next() && rs.getInt(1) > 0;
+            }
+        }
+
+        if (survivorHasActive) {
+            try (PreparedStatement closeRetiredActive = conn.prepareStatement("""
+                    UPDATE dbo.student_missing_child_flags
+                    SET status = N'removed',
+                        removed_on = COALESCE(removed_on, CAST(SYSUTCDATETIME() AS DATE)),
+                        updated_at = SYSUTCDATETIME()
+                    WHERE student_id = ?
+                      AND status COLLATE DATABASE_DEFAULT = N'active'
+                    """)) {
+                closeRetiredActive.setLong(1, retiredId);
+                closeRetiredActive.executeUpdate();
+            }
+        }
+
+        try (PreparedStatement move = conn.prepareStatement("""
+                UPDATE dbo.student_missing_child_flags
+                SET student_id = ?, updated_at = SYSUTCDATETIME()
+                WHERE student_id = ?
+                """)) {
+            move.setLong(1, survivorId);
+            move.setLong(2, retiredId);
+            return move.executeUpdate();
+        }
+    }
+
+    private int mergeStudentIdentityVerifications(Connection conn, long survivorId, long retiredId) throws SQLException {
+        String retiredProof = null;
+        try (PreparedStatement ps = conn.prepareStatement(
+                "SELECT proof_kind FROM dbo.student_identity_verifications WHERE student_id = ?")) {
+            ps.setLong(1, retiredId);
+            try (ResultSet rs = ps.executeQuery()) {
+                if (rs.next()) {
+                    retiredProof = rs.getString("proof_kind");
+                }
+            }
+        }
+        if (retiredProof == null) {
+            return 0;
+        }
+
+        String survivorProof = null;
+        try (PreparedStatement ps = conn.prepareStatement(
+                "SELECT proof_kind FROM dbo.student_identity_verifications WHERE student_id = ?")) {
+            ps.setLong(1, survivorId);
+            try (ResultSet rs = ps.executeQuery()) {
+                if (rs.next()) {
+                    survivorProof = rs.getString("proof_kind");
+                }
+            }
+        }
+
+        if (survivorProof != null) {
+            boolean survivorPending = "pending".equalsIgnoreCase(survivorProof);
+            boolean retiredVerified = !"pending".equalsIgnoreCase(retiredProof);
+            if (survivorPending && retiredVerified) {
+                // Retired holds verified proof while survivor is still pending -> promote retired's verified row.
+                try (PreparedStatement delSurv = conn.prepareStatement(
+                        "DELETE FROM dbo.student_identity_verifications WHERE student_id = ?")) {
+                    delSurv.setLong(1, survivorId);
+                    delSurv.executeUpdate();
+                }
+            } else {
+                // Keep survivor's row and delete retired's duplicate row.
+                try (PreparedStatement delRet = conn.prepareStatement(
+                        "DELETE FROM dbo.student_identity_verifications WHERE student_id = ?")) {
+                    delRet.setLong(1, retiredId);
+                    delRet.executeUpdate();
+                }
+                return 0;
+            }
+        }
+
+        try (PreparedStatement move = conn.prepareStatement("""
+                UPDATE dbo.student_identity_verifications
+                SET student_id = ?, updated_at = SYSUTCDATETIME()
+                WHERE student_id = ?
+                """)) {
+            move.setLong(1, survivorId);
+            move.setLong(2, retiredId);
+            return move.executeUpdate();
+        }
+    }
+
+    private int mergeStudentEdps(Connection conn, long survivorId, long retiredId) throws SQLException {
+        // Repoint child planned courses & transition plans before deleting any colliding same-year EDP.
+        try (PreparedStatement repointCourses = conn.prepareStatement("""
+                UPDATE pc
+                SET pc.edp_id = s.id
+                FROM dbo.student_edp_planned_courses AS pc
+                JOIN dbo.student_edps AS r ON r.id = pc.edp_id AND r.student_id = ?
+                JOIN dbo.student_edps AS s ON s.student_id = ? AND s.school_year_id = r.school_year_id
+                """)) {
+            repointCourses.setLong(1, retiredId);
+            repointCourses.setLong(2, survivorId);
+            repointCourses.executeUpdate();
+        }
+        try (PreparedStatement repointTransitions = conn.prepareStatement("""
+                UPDATE tp
+                SET tp.linked_edp_id = s.id
+                FROM dbo.plan_transition_plans AS tp
+                JOIN dbo.student_edps AS r ON r.id = tp.linked_edp_id AND r.student_id = ?
+                JOIN dbo.student_edps AS s ON s.student_id = ? AND s.school_year_id = r.school_year_id
+                """)) {
+            repointTransitions.setLong(1, retiredId);
+            repointTransitions.setLong(2, survivorId);
+            repointTransitions.executeUpdate();
+        }
+        try (PreparedStatement deleteDup = conn.prepareStatement("""
+                DELETE r
+                FROM dbo.student_edps AS r
+                WHERE r.student_id = ?
+                  AND EXISTS (
+                      SELECT 1
+                      FROM dbo.student_edps AS s
+                      WHERE s.student_id = ?
+                        AND s.school_year_id = r.school_year_id
+                  )
+                """)) {
+            deleteDup.setLong(1, retiredId);
+            deleteDup.setLong(2, survivorId);
+            deleteDup.executeUpdate();
+        }
+        try (PreparedStatement move = conn.prepareStatement("""
+                UPDATE dbo.student_edps
+                SET student_id = ?, updated_at = SYSUTCDATETIME()
+                WHERE student_id = ?
+                """)) {
+            move.setLong(1, survivorId);
+            move.setLong(2, retiredId);
+            return move.executeUpdate();
+        }
+    }
+
+    private void mergeFeeAccountsAndObligations(
+            Connection conn, Map<String, Integer> movedByTable, long survivorId, long retiredId) throws SQLException {
+        Long survivorAcctId = findFeeStudentAccountId(conn, survivorId);
+        Long retiredAcctId = findFeeStudentAccountId(conn, retiredId);
+
         int retiredObligations;
         try (PreparedStatement count = conn.prepareStatement(
                 "SELECT COUNT(*) FROM dbo.fee_student_obligations WHERE student_id = ?")) {
@@ -736,37 +1045,439 @@ public class StudentMergeService {
                 retiredObligations = rs.next() ? rs.getInt(1) : 0;
             }
         }
-        if (retiredObligations == 0) {
-            return 0;
+
+        if (retiredAcctId == null && retiredObligations == 0) {
+            return;
         }
 
-        long survivorAccountId = ensureFeeStudentAccount(conn, survivorId);
-        int moved;
-        try (PreparedStatement move = conn.prepareStatement("""
-                UPDATE dbo.fee_student_obligations
-                SET student_id = ?, account_id = ?, updated_at = SYSUTCDATETIME()
-                WHERE student_id = ?
-                """)) {
-            move.setLong(1, survivorId);
-            move.setLong(2, survivorAccountId);
-            move.setLong(3, retiredId);
-            moved = move.executeUpdate();
+        if (survivorAcctId == null && retiredAcctId != null) {
+            // Survivor has no fee account yet -> transfer retired's fee account directly to survivor.
+            try (PreparedStatement moveAcct = conn.prepareStatement("""
+                    UPDATE dbo.fee_student_accounts
+                    SET student_id = ?, updated_at = SYSUTCDATETIME()
+                    WHERE id = ?
+                    """)) {
+                moveAcct.setLong(1, survivorId);
+                moveAcct.setLong(2, retiredAcctId);
+                recordMoved(movedByTable, "fee_student_accounts", moveAcct.executeUpdate());
+            }
+            if (retiredObligations > 0) {
+                try (PreparedStatement moveOb = conn.prepareStatement("""
+                        UPDATE dbo.fee_student_obligations
+                        SET student_id = ?, account_id = ?, updated_at = SYSUTCDATETIME()
+                        WHERE student_id = ?
+                        """)) {
+                    moveOb.setLong(1, survivorId);
+                    moveOb.setLong(2, retiredAcctId);
+                    moveOb.setLong(3, retiredId);
+                    recordMoved(movedByTable, "fee_student_obligations", moveOb.executeUpdate());
+                }
+            }
+            recalculateFeeAccountBalance(conn, survivorId);
+            return;
+        }
+
+        long targetAcctId = survivorAcctId != null ? survivorAcctId : ensureFeeStudentAccount(conn, survivorId);
+        if (retiredObligations > 0) {
+            try (PreparedStatement moveOb = conn.prepareStatement("""
+                    UPDATE dbo.fee_student_obligations
+                    SET student_id = ?, account_id = ?, updated_at = SYSUTCDATETIME()
+                    WHERE student_id = ?
+                    """)) {
+                moveOb.setLong(1, survivorId);
+                moveOb.setLong(2, targetAcctId);
+                moveOb.setLong(3, retiredId);
+                recordMoved(movedByTable, "fee_student_obligations", moveOb.executeUpdate());
+            }
         }
 
         recalculateFeeAccountBalance(conn, survivorId);
         recalculateFeeAccountBalance(conn, retiredId);
-        return moved;
+
+        if (retiredAcctId != null) {
+            int ledgerRefs;
+            try (PreparedStatement checkLedger = conn.prepareStatement(
+                    "SELECT COUNT(*) FROM dbo.fee_ledger_transactions WHERE account_id = ?")) {
+                checkLedger.setLong(1, retiredAcctId);
+                try (ResultSet rs = checkLedger.executeQuery()) {
+                    ledgerRefs = rs.next() ? rs.getInt(1) : 0;
+                }
+            }
+            if (ledgerRefs == 0) {
+                try (PreparedStatement delAcct = conn.prepareStatement(
+                        "DELETE FROM dbo.fee_student_accounts WHERE id = ?")) {
+                    delAcct.setLong(1, retiredAcctId);
+                    delAcct.executeUpdate();
+                }
+            }
+        }
     }
 
-    private long ensureFeeStudentAccount(Connection conn, long studentId) throws SQLException {
+    private Long findFeeStudentAccountId(Connection conn, long studentId) throws SQLException {
         try (PreparedStatement find = conn.prepareStatement(
                 "SELECT id FROM dbo.fee_student_accounts WHERE student_id = ?")) {
             find.setLong(1, studentId);
             try (ResultSet rs = find.executeQuery()) {
-                if (rs.next()) {
-                    return rs.getLong(1);
+                return rs.next() ? rs.getLong(1) : null;
+            }
+        }
+    }
+
+    private int mergeCafeteriaAccounts(Connection conn, long survivorId, long retiredId) throws SQLException {
+        Long retiredAcctId = findCafeteriaAccountId(conn, retiredId);
+        if (retiredAcctId == null) {
+            return 0;
+        }
+        Long survivorAcctId = findCafeteriaAccountId(conn, survivorId);
+        if (survivorAcctId == null) {
+            try (PreparedStatement move = conn.prepareStatement("""
+                    UPDATE dbo.cafeteria_accounts
+                    SET student_id = ?, updated_at = SYSUTCDATETIME()
+                    WHERE id = ?
+                    """)) {
+                move.setLong(1, survivorId);
+                move.setLong(2, retiredAcctId);
+                return move.executeUpdate();
+            }
+        }
+
+        // Both students have cafeteria accounts: repoint mutable POS sales & sync conflicts to survivor's account.
+        try (PreparedStatement moveSales = conn.prepareStatement(
+                "UPDATE dbo.cafeteria_pos_sales SET account_id = ? WHERE account_id = ?")) {
+            moveSales.setLong(1, survivorAcctId);
+            moveSales.setLong(2, retiredAcctId);
+            moveSales.executeUpdate();
+        }
+        try (PreparedStatement moveConf = conn.prepareStatement(
+                "UPDATE dbo.cafeteria_sync_conflicts SET account_id = ? WHERE account_id = ?")) {
+            moveConf.setLong(1, survivorAcctId);
+            moveConf.setLong(2, retiredAcctId);
+            moveConf.executeUpdate();
+        }
+
+        int immutableLedgerRefs;
+        try (PreparedStatement checkLedger = conn.prepareStatement(
+                "SELECT COUNT(*) FROM dbo.cafeteria_ledger_transactions WHERE account_id = ?")) {
+            checkLedger.setLong(1, retiredAcctId);
+            try (ResultSet rs = checkLedger.executeQuery()) {
+                immutableLedgerRefs = rs.next() ? rs.getInt(1) : 0;
+            }
+        }
+
+        if (immutableLedgerRefs == 0) {
+            try (PreparedStatement delAcct = conn.prepareStatement(
+                    "DELETE FROM dbo.cafeteria_accounts WHERE id = ?")) {
+                delAcct.setLong(1, retiredAcctId);
+                delAcct.executeUpdate();
+            }
+        } else {
+            try (PreparedStatement closeAcct = conn.prepareStatement("""
+                    UPDATE dbo.cafeteria_accounts
+                    SET status = N'closed', updated_at = SYSUTCDATETIME()
+                    WHERE id = ?
+                    """)) {
+                closeAcct.setLong(1, retiredAcctId);
+                closeAcct.executeUpdate();
+            }
+        }
+        return 0;
+    }
+
+    private Long findCafeteriaAccountId(Connection conn, long studentId) throws SQLException {
+        try (PreparedStatement find = conn.prepareStatement(
+                "SELECT id FROM dbo.cafeteria_accounts WHERE student_id = ?")) {
+            find.setLong(1, studentId);
+            try (ResultSet rs = find.executeQuery()) {
+                return rs.next() ? rs.getLong(1) : null;
+            }
+        }
+    }
+
+    private int mergePreEnrollmentPackets(Connection conn, long survivorId, long retiredId) throws SQLException {
+        boolean survivorHasPacket;
+        try (PreparedStatement check = conn.prepareStatement(
+                "SELECT COUNT(*) FROM dbo.pre_enrollment_packets WHERE promoted_student_id = ?")) {
+            check.setLong(1, survivorId);
+            try (ResultSet rs = check.executeQuery()) {
+                survivorHasPacket = rs.next() && rs.getInt(1) > 0;
+            }
+        }
+        if (survivorHasPacket) {
+            try (PreparedStatement clearDup = conn.prepareStatement("""
+                    UPDATE dbo.pre_enrollment_packets
+                    SET status = N'withdrawn',
+                        promoted_student_id = NULL,
+                        promoted_enrollment_id = NULL,
+                        updated_at = SYSUTCDATETIME()
+                    WHERE promoted_student_id = ?
+                    """)) {
+                clearDup.setLong(1, retiredId);
+                clearDup.executeUpdate();
+            }
+            return 0;
+        }
+        try (PreparedStatement move = conn.prepareStatement("""
+                UPDATE dbo.pre_enrollment_packets
+                SET promoted_student_id = ?, updated_at = SYSUTCDATETIME()
+                WHERE promoted_student_id = ?
+                """)) {
+            move.setLong(1, survivorId);
+            move.setLong(2, retiredId);
+            return move.executeUpdate();
+        }
+    }
+
+    private int mergeSpedMedicaidClaimLines(Connection conn, long survivorId, long retiredId) throws SQLException {
+        // Finalized Medicaid SBS claim lines are immutable (trigger THROW 51022); repoint non-finalized lines only.
+        try (PreparedStatement move = conn.prepareStatement("""
+                UPDATE dbo.sped_medicaid_claim_lines
+                SET student_id = ?
+                WHERE student_id = ?
+                  AND finalized = 0
+                """)) {
+            move.setLong(1, survivorId);
+            move.setLong(2, retiredId);
+            return move.executeUpdate();
+        }
+    }
+
+    private int mergeStudentPortalAccounts(
+            Connection conn, long actorUserId, long survivorId, long retiredId) throws SQLException {
+        boolean survivorHasPortal;
+        try (PreparedStatement check = conn.prepareStatement(
+                "SELECT COUNT(*) FROM dbo.student_portal_accounts WHERE student_id = ?")) {
+            check.setLong(1, survivorId);
+            try (ResultSet rs = check.executeQuery()) {
+                survivorHasPortal = rs.next() && rs.getInt(1) > 0;
+            }
+        }
+
+        if (!survivorHasPortal) {
+            try (PreparedStatement move = conn.prepareStatement("""
+                    UPDATE dbo.student_portal_accounts
+                    SET student_id = ?, updated_at = SYSUTCDATETIME()
+                    WHERE student_id = ?
+                    """)) {
+                move.setLong(1, survivorId);
+                move.setLong(2, retiredId);
+                return move.executeUpdate();
+            }
+        }
+
+        // Survivor already owns a portal account; disable and remove duplicate portal account row cleanly.
+        try (PreparedStatement revoke = conn.prepareStatement("""
+                UPDATE dbo.student_portal_accounts
+                SET enabled = 0,
+                    revoked_at = SYSUTCDATETIME(),
+                    revoked_by_user_id = ?,
+                    updated_at = SYSUTCDATETIME()
+                WHERE student_id = ?
+                  AND enabled = 1
+                """)) {
+            revoke.setLong(1, actorUserId);
+            revoke.setLong(2, retiredId);
+            revoke.executeUpdate();
+        }
+        try (PreparedStatement delDup = conn.prepareStatement(
+                "DELETE FROM dbo.student_portal_accounts WHERE student_id = ?")) {
+            delDup.setLong(1, retiredId);
+            delDup.executeUpdate();
+        }
+        return 0;
+    }
+
+    /**
+     * Generic schema-introspected repoint helper for any mutable {@code dbo.*} table referencing
+     * {@code dbo.students(id)}: inspects {@code sys.indexes} / {@code sys.index_columns} for every
+     * unique index involving {@code ref.columnName()}, removes colliding duplicate-student rows so
+     * unique constraints are never violated, and repoints all remaining rows to {@code survivorId}.
+     */
+    private int repointGenericForeignKey(
+            Connection conn,
+            StudentForeignKeyRef ref,
+            long survivorId,
+            long retiredId) throws SQLException {
+        String table = requireSafeIdentifier(ref.tableName());
+        String col = requireSafeIdentifier(ref.columnName());
+
+        int retiredCount;
+        try (PreparedStatement countPs = conn.prepareStatement(
+                "SELECT COUNT(*) FROM dbo.[" + table + "] WHERE [" + col + "] = ?")) {
+            countPs.setLong(1, retiredId);
+            try (ResultSet rs = countPs.executeQuery()) {
+                retiredCount = rs.next() ? rs.getInt(1) : 0;
+            }
+        }
+        if (retiredCount == 0) {
+            return 0;
+        }
+
+        // Discover all unique indexes (excluding PK) on dbo.[table] that include [col].
+        Map<Integer, List<String>> uniqueIndexes = new LinkedHashMap<>();
+        try (PreparedStatement idxPs = conn.prepareStatement("""
+                SELECT i.index_id, c.name AS col_name
+                FROM sys.indexes AS i
+                JOIN sys.index_columns AS ic
+                  ON ic.object_id = i.object_id
+                 AND ic.index_id = i.index_id
+                 AND ic.is_included_column = 0
+                JOIN sys.columns AS c
+                  ON c.object_id = ic.object_id
+                 AND c.column_id = ic.column_id
+                WHERE i.object_id = OBJECT_ID(N'dbo.' + ?)
+                  AND i.is_unique = 1
+                  AND i.is_primary_key = 0
+                ORDER BY i.index_id, ic.key_ordinal
+                """)) {
+            idxPs.setString(1, table);
+            try (ResultSet rs = idxPs.executeQuery()) {
+                while (rs.next()) {
+                    uniqueIndexes.computeIfAbsent(rs.getInt("index_id"), k -> new ArrayList<>())
+                            .add(rs.getString("col_name"));
                 }
             }
+        }
+
+        for (List<String> keyCols : uniqueIndexes.values()) {
+            boolean includesFkCol = keyCols.stream().anyMatch(k -> k.equalsIgnoreCase(col));
+            if (!includesFkCol) {
+                continue;
+            }
+            List<String> otherCols = new ArrayList<>();
+            for (String keyCol : keyCols) {
+                if (!keyCol.equalsIgnoreCase(col)) {
+                    otherCols.add(requireSafeIdentifier(keyCol));
+                }
+            }
+
+            StringBuilder dedupeSql = new StringBuilder();
+            dedupeSql.append("DELETE r FROM dbo.[").append(table).append("] AS r WHERE r.[").append(col).append("] = ? ")
+                    .append("AND EXISTS (SELECT 1 FROM dbo.[").append(table).append("] AS s WHERE s.[").append(col).append("] = ?");
+            for (String other : otherCols) {
+                dedupeSql.append(" AND ((s.[").append(other).append("] = r.[").append(other).append("]) ")
+                        .append("OR (s.[").append(other).append("] IS NULL AND r.[").append(other).append("] IS NULL))");
+            }
+            dedupeSql.append(")");
+
+            try (PreparedStatement dedupe = conn.prepareStatement(dedupeSql.toString())) {
+                dedupe.setLong(1, retiredId);
+                dedupe.setLong(2, survivorId);
+                dedupe.executeUpdate();
+            }
+        }
+
+        String updateSql = ref.hasUpdatedAt()
+                ? "UPDATE dbo.[" + table + "] SET [" + col + "] = ?, updated_at = SYSUTCDATETIME() WHERE [" + col + "] = ?"
+                : "UPDATE dbo.[" + table + "] SET [" + col + "] = ? WHERE [" + col + "] = ?";
+        try (PreparedStatement move = conn.prepareStatement(updateSql)) {
+            move.setLong(1, survivorId);
+            move.setLong(2, retiredId);
+            return move.executeUpdate();
+        }
+    }
+
+    private Long enqueueDualUicCollision(
+            Connection conn,
+            long survivorStudentId,
+            long retiredStudentId,
+            String survivorUic,
+            String retiredUic) throws SQLException {
+        String batchKey = truncate("merge-dual-uic-" + survivorStudentId + "-" + retiredStudentId, 60);
+        String notes = truncate(
+                "Dual-UIC collision during student merge: survivor #" + survivorStudentId
+                        + " retained UIC " + survivorUic
+                        + "; retired duplicate #" + retiredStudentId
+                        + " held distinct UIC " + retiredUic
+                        + ". Submit CEPI UIC resolution request.",
+                400);
+        try (PreparedStatement ps = conn.prepareStatement("""
+                INSERT INTO dbo.cepi_uic_resolution_queue
+                    (student_id, request_batch_key, status, matched_uic, notes)
+                VALUES (?, ?, N'pending_request', NULL, ?)
+                """, Statement.RETURN_GENERATED_KEYS)) {
+            ps.setLong(1, survivorStudentId);
+            ps.setString(2, batchKey);
+            ps.setString(3, notes);
+            ps.executeUpdate();
+            try (ResultSet keys = ps.getGeneratedKeys()) {
+                return keys.next() ? keys.getLong(1) : null;
+            }
+        }
+    }
+
+    private static final String DISCOVER_STUDENT_FKS_SQL = """
+            SELECT
+                t.name AS table_name,
+                c.name AS column_name,
+                CASE WHEN EXISTS (
+                    SELECT 1
+                    FROM sys.columns AS uc
+                    WHERE uc.object_id = t.object_id
+                      AND uc.name = N'updated_at'
+                ) THEN 1 ELSE 0 END AS has_updated_at
+            FROM sys.foreign_keys AS fk
+            JOIN sys.foreign_key_columns AS fkc ON fkc.constraint_object_id = fk.object_id
+            JOIN sys.tables AS t ON t.object_id = fk.parent_object_id
+            JOIN sys.schemas AS s ON s.schema_id = t.schema_id
+            JOIN sys.columns AS c
+              ON c.object_id = fkc.parent_object_id
+             AND c.column_id = fkc.parent_column_id
+            JOIN sys.tables AS rt ON rt.object_id = fk.referenced_object_id
+            JOIN sys.schemas AS rs ON rs.schema_id = rt.schema_id
+            JOIN sys.columns AS rc
+              ON rc.object_id = fkc.referenced_object_id
+             AND rc.column_id = fkc.referenced_column_id
+            WHERE rs.name = N'dbo'
+              AND rt.name = N'students'
+              AND rc.name = N'id'
+              AND s.name = N'dbo'
+            ORDER BY t.name, c.name
+            """;
+
+    private List<StudentForeignKeyRef> discoverStudentForeignKeys(Connection conn) throws SQLException {
+        List<StudentForeignKeyRef> refs = new ArrayList<>();
+        try (PreparedStatement ps = conn.prepareStatement(DISCOVER_STUDENT_FKS_SQL);
+                ResultSet rs = ps.executeQuery()) {
+            while (rs.next()) {
+                refs.add(new StudentForeignKeyRef(
+                        requireSafeIdentifier(rs.getString("table_name")),
+                        requireSafeIdentifier(rs.getString("column_name")),
+                        rs.getInt("has_updated_at") == 1));
+            }
+        }
+        return refs;
+    }
+
+    private List<StudentForeignKeyRef> discoverStudentForeignKeys(JdbcClient jdbc) {
+        return jdbc.sql(DISCOVER_STUDENT_FKS_SQL)
+                .query((rs, rowNum) -> new StudentForeignKeyRef(
+                        requireSafeIdentifier(rs.getString("table_name")),
+                        requireSafeIdentifier(rs.getString("column_name")),
+                        rs.getInt("has_updated_at") == 1))
+                .list();
+    }
+
+    private static boolean isImmutableOrLedgerTable(String tableName) {
+        return tableName != null && IMMUTABLE_OR_LEDGER_STUDENT_TABLES.contains(tableName.toLowerCase(Locale.ROOT));
+    }
+
+    private static void recordMoved(Map<String, Integer> movedByTable, String tableName, int moved) {
+        if (moved > 0 || movedByTable.containsKey(tableName)) {
+            movedByTable.merge(tableName, moved, Integer::sum);
+        }
+    }
+
+    private static String requireSafeIdentifier(String identifier) {
+        if (identifier == null || !SAFE_IDENTIFIER.matcher(identifier).matches()) {
+            throw new IllegalStateException("Unsafe SQL identifier encountered during student merge: " + identifier);
+        }
+        return identifier;
+    }
+
+    private long ensureFeeStudentAccount(Connection conn, long studentId) throws SQLException {
+        Long existing = findFeeStudentAccountId(conn, studentId);
+        if (existing != null) {
+            return existing;
         }
         try (PreparedStatement insert = conn.prepareStatement("""
                 INSERT INTO dbo.fee_student_accounts (student_id, current_balance, last_activity_at)
@@ -799,56 +1510,6 @@ public class StudentMergeService {
                 """)) {
             recalc.setLong(1, studentId);
             recalc.executeUpdate();
-        }
-    }
-
-    private int mergeStudentPortalAccounts(
-            Connection conn, long actorUserId, long survivorId, long retiredId) throws SQLException {
-        boolean survivorHasPortal;
-        try (PreparedStatement check = conn.prepareStatement(
-                "SELECT COUNT(*) FROM dbo.student_portal_accounts WHERE student_id = ?")) {
-            check.setLong(1, survivorId);
-            try (ResultSet rs = check.executeQuery()) {
-                survivorHasPortal = rs.next() && rs.getInt(1) > 0;
-            }
-        }
-
-        if (!survivorHasPortal) {
-            try (PreparedStatement move = conn.prepareStatement("""
-                    UPDATE dbo.student_portal_accounts
-                    SET student_id = ?, updated_at = SYSUTCDATETIME()
-                    WHERE student_id = ?
-                    """)) {
-                move.setLong(1, survivorId);
-                move.setLong(2, retiredId);
-                return move.executeUpdate();
-            }
-        }
-
-        // Survivor already owns a portal account; disable any active portal account on retired.
-        try (PreparedStatement revoke = conn.prepareStatement("""
-                UPDATE dbo.student_portal_accounts
-                SET enabled = 0,
-                    revoked_at = SYSUTCDATETIME(),
-                    revoked_by_user_id = ?,
-                    updated_at = SYSUTCDATETIME()
-                WHERE student_id = ?
-                  AND enabled = 1
-                """)) {
-            revoke.setLong(1, actorUserId);
-            revoke.setLong(2, retiredId);
-            revoke.executeUpdate();
-        }
-        return 0;
-    }
-
-    private int simpleRepointWithUpdatedAt(
-            Connection conn, String tableName, long survivorId, long retiredId) throws SQLException {
-        try (PreparedStatement move = conn.prepareStatement(
-                "UPDATE dbo." + tableName + " SET student_id = ?, updated_at = SYSUTCDATETIME() WHERE student_id = ?")) {
-            move.setLong(1, survivorId);
-            move.setLong(2, retiredId);
-            return move.executeUpdate();
         }
     }
 
@@ -1032,9 +1693,11 @@ public class StudentMergeService {
                 trimToEmpty(rs.getString("school_name")));
     }
 
-    private static int countChildRows(JdbcClient jdbc, String tableName, long studentId) {
+    private static int countChildRows(JdbcClient jdbc, String tableName, String columnName, long studentId) {
         try {
-            Integer count = jdbc.sql("SELECT COUNT(*) FROM dbo." + tableName + " WHERE student_id = ?")
+            String safeTable = requireSafeIdentifier(tableName);
+            String safeCol = requireSafeIdentifier(columnName);
+            Integer count = jdbc.sql("SELECT COUNT(*) FROM dbo.[" + safeTable + "] WHERE [" + safeCol + "] = ?")
                     .param(studentId)
                     .query(Integer.class)
                     .single();

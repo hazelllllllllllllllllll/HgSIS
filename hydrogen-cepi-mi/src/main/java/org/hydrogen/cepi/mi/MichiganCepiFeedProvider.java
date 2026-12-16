@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.regex.Pattern;
+import org.hydrogen.cepi.mi.cteis.CteisSubmission;
 import org.hydrogen.cepi.mi.eem.EemEntity;
 import org.hydrogen.cepi.mi.eem.EemValidator;
 import org.hydrogen.cepi.mi.msds.MsdsSubmission;
@@ -18,18 +19,9 @@ import tools.jackson.databind.json.JsonMapper;
 
 /**
  * {@link FeedExportProvider} SPI implementation for Michigan CEPI XML collections
- * ({@code msds}, {@code tsdl}, {@code rep}).
+ * ({@code msds}, {@code tsdl}, {@code rep}, {@code cteis}).
  *
- * <p>Parameters:
- * <ul>
- *   <li>{@code collection} (required): {@code msds}, {@code tsdl}, or {@code rep}</li>
- *   <li>{@code payload} (required): JSON serialization of {@link MsdsSubmission}, {@link TsdlSubmission},
- *       or {@link RepSubmission}</li>
- *   <li>{@code eemEntities} (optional): JSON array of {@link EemEntity} entries for EEM active-entity cross-checks</li>
- *   <li>{@code fileName} (optional): safe output filename override (basename only, no path separators)</li>
- * </ul>
- *
- * <p>Fails closed on any validation, EEM, JSON parsing, or XXE/XML verification error.
+ * <p>Fails closed on any validation, EEM, JSON parsing, XSD, or XXE/XML verification error.
  */
 public final class MichiganCepiFeedProvider implements FeedExportProvider {
 
@@ -89,6 +81,14 @@ public final class MichiganCepiFeedProvider implements FeedExportProvider {
                 String name = overrideFileName != null
                         ? overrideFileName
                         : defaultFileName("rep", submission.submittingEntityCode(), submission.schoolYear());
+                yield new ExportedFeed(name, MEDIA_TYPE, xmlBytes);
+            }
+            case CTEIS -> {
+                CteisSubmission submission = readJson(payload, CteisSubmission.class, "CTEIS payload");
+                byte[] xmlBytes = validator.validateAndGenerateCteis(submission, eemValidator);
+                String name = overrideFileName != null
+                        ? overrideFileName
+                        : defaultFileName("cteis", submission.submittingEntityCode(), submission.schoolYear());
                 yield new ExportedFeed(name, MEDIA_TYPE, xmlBytes);
             }
         };

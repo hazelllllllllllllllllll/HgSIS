@@ -60,6 +60,16 @@ public class CalendarSetupService {
     private static final BigDecimal MAX_REQUIRED_HOURS = new BigDecimal("5000.00");
     private static final BigDecimal SIXTY = BigDecimal.valueOf(60);
 
+    /** Michigan MCL 380.1284 / MCL 388.1701(3),(4),(10) statutory floors and caps. */
+    public static final int STATUTORY_MIN_INSTRUCTIONAL_DAYS = 180;
+    public static final BigDecimal STATUTORY_MIN_INSTRUCTIONAL_HOURS = new BigDecimal("1098.00");
+    public static final BigDecimal STATUTORY_MIN_DAILY_ATTENDANCE_PCT = new BigDecimal("75.00");
+    public static final int STATUTORY_MAX_FORGIVEN_DAYS = 6;
+    public static final int STATUTORY_MAX_WAIVER_DAYS = 3;
+    public static final int MAX_COUNTED_PD_MINUTES = 2280; // 38 hours per MCL 388.1701(10)
+    public static final int MIN_FULL_PD_DAY_MINUTES = 300; // 5 hours minimum for a full PD day
+    public static final BigDecimal MIN_PD_TEACHER_ATTENDANCE_PCT = new BigDecimal("75.00");
+
     private final CalendarAccessService accessService;
     private final AppLockService appLock;
     private final ZoneId districtZone;
@@ -386,28 +396,60 @@ public class CalendarSetupService {
     }
 
     public DistrictCalendarPolicy updatePolicy(DataSource ds, long actorUserId, UpdateCalendarPolicyCommand cmd) {
+        return updatePolicy(ds, actorUserId, cmd, null);
+    }
+
+    /**
+     * Updates district calendar compliance policy, enforcing Michigan MCL 380.1284 / MCL 388.1701 statutory
+     * floors ({@code >= 180} days, {@code >= 1,098.00} hours, {@code >= 75.00%} daily attendance, {@code <= 6}
+     * forgiven weather days, {@code <= 3} MDE waiver days) unless a non-blank {@code mdeWaiverReference} is supplied.
+     */
+    public DistrictCalendarPolicy updatePolicy(
+            DataSource ds, long actorUserId, UpdateCalendarPolicyCommand cmd, String mdeWaiverReference) {
         Objects.requireNonNull(ds, "ds");
         Objects.requireNonNull(cmd, "cmd");
         accessService.requireDistrictCalendarManage(ds, actorUserId);
 
+        boolean hasMdeWaiver = mdeWaiverReference != null && !mdeWaiverReference.isBlank();
+
         if (cmd.requiredInstructionalDays() < 1 || cmd.requiredInstructionalDays() > 365) {
             throw new CalendarValidationException("Required instructional days must be between 1 and 365.");
+        }
+        if (!hasMdeWaiver && cmd.requiredInstructionalDays() < STATUTORY_MIN_INSTRUCTIONAL_DAYS) {
+            throw new CalendarValidationException(
+                    "Michigan MCL 380.1284 requires at least 180 instructional days unless an MDE waiver reference is documented.");
         }
         BigDecimal reqHours = CalendarSetupModels.requireNotNull(cmd.requiredInstructionalHours(), "Required hours")
                 .setScale(2, RoundingMode.HALF_UP);
         if (reqHours.signum() < 0 || reqHours.compareTo(MAX_REQUIRED_HOURS) > 0) {
             throw new CalendarValidationException("Required instructional hours must be between 0.00 and 5000.00.");
         }
+        if (!hasMdeWaiver && reqHours.compareTo(STATUTORY_MIN_INSTRUCTIONAL_HOURS) < 0) {
+            throw new CalendarValidationException(
+                    "Michigan MCL 388.1701 requires at least 1,098.00 instructional hours unless an MDE waiver reference is documented.");
+        }
         if (cmd.maxForgivenDays() < 0 || cmd.maxForgivenDays() > 30) {
             throw new CalendarValidationException("Maximum forgiven weather days must be between 0 and 30.");
         }
+        if (!hasMdeWaiver && cmd.maxForgivenDays() > STATUTORY_MAX_FORGIVEN_DAYS) {
+            throw new CalendarValidationException(
+                    "Michigan MCL 388.1701(4) caps automatic forgiven weather days at 6 unless an MDE waiver reference is documented.");
+        }
         if (cmd.maxWaiverDays() < 0 || cmd.maxWaiverDays() > 30) {
             throw new CalendarValidationException("Maximum MDE waiver days must be between 0 and 30.");
+        }
+        if (!hasMdeWaiver && cmd.maxWaiverDays() > STATUTORY_MAX_WAIVER_DAYS) {
+            throw new CalendarValidationException(
+                    "Michigan MCL 388.1701(4) caps additional MDE waiver days at 3 unless an MDE waiver reference is documented.");
         }
         BigDecimal minAtt = CalendarSetupModels.requireNotNull(cmd.minDailyAttendancePct(), "Minimum attendance %")
                 .setScale(2, RoundingMode.HALF_UP);
         if (minAtt.signum() < 0 || minAtt.compareTo(HUNDRED) > 0) {
             throw new CalendarValidationException("Minimum daily attendance percentage must be between 0.00 and 100.00.");
+        }
+        if (!hasMdeWaiver && minAtt.compareTo(STATUTORY_MIN_DAILY_ATTENDANCE_PCT) < 0) {
+            throw new CalendarValidationException(
+                    "Michigan MCL 388.1701(3) requires at least 75.00% daily attendance unless an MDE waiver reference is documented.");
         }
         if (cmd.defaultFullDayMinutes() < 60 || cmd.defaultFullDayMinutes() > 1440) {
             throw new CalendarValidationException("Default full-day minutes must be between 60 and 1440.");
@@ -752,6 +794,136 @@ public class CalendarSetupService {
         });
     }
 
+    /**
+     * System-level rollup hook (invoked automatically by {@code DailyAttendanceRollupTask}) that populates
+     * {@code dbo.calendar_days.attendance_pct_snapshot} for every building with rolled-up daily attendance on
+     * {@code date}, enabling automatic enforcement of Michigan's 75% daily attendance rule ({@code MCL 388.1701(3)}).
+     *
+     * @return number of building calendar rows updated or inserted
+     */
+    public int refreshDistrictAttendanceSnapshots(DataSource ds, LocalDate date) {
+        return refreshDistrictAttendanceSnapshotsForDate(ds, date);
+    }
+
+    /**
+     * Static worker entry point for updating {@code dbo.calendar_days.attendance_pct_snapshot} per school on
+     * {@code date} from {@code dbo.daily_attendances}.
+     */
+    public static int refreshDistrictAttendanceSnapshotsForDate(DataSource ds, LocalDate date) {
+        Objects.requireNonNull(ds, "ds");
+        Objects.requireNonNull(date, "date");
+
+        JdbcClient jdbc = JdbcClient.create(ds);
+        Date sqlDate = Date.valueOf(date);
+
+        Optional<Long> schoolYearIdOpt = jdbc.sql("""
+                        SELECT TOP (1) id
+                        FROM dbo.school_years
+                        WHERE starts_on <= ? AND ends_on >= ?
+                        ORDER BY is_current DESC, id DESC
+                        """)
+                .params(sqlDate, sqlDate)
+                .query(Long.class)
+                .optional();
+        if (schoolYearIdOpt.isEmpty()) {
+            schoolYearIdOpt = jdbc.sql("""
+                            SELECT TOP (1) id
+                            FROM dbo.school_years
+                            WHERE is_current = 1
+                            ORDER BY id DESC
+                            """)
+                    .query(Long.class)
+                    .optional();
+        }
+        if (schoolYearIdOpt.isEmpty()) {
+            return 0;
+        }
+        long schoolYearId = schoolYearIdOpt.get();
+
+        record SchoolCounts(long schoolId, long total, long attended) {}
+        List<SchoolCounts> schoolCounts = jdbc.sql("""
+                        SELECT home_school_id,
+                               COUNT(*) AS total_rows,
+                               SUM(CASE WHEN daily_status COLLATE DATABASE_DEFAULT IN (N'present', N'half_day_present', N'tardy')
+                                        THEN 1 ELSE 0 END) AS attended_rows
+                        FROM dbo.daily_attendances
+                        WHERE attendance_date = ?
+                          AND daily_status COLLATE DATABASE_DEFAULT <> N'not_in_session'
+                        GROUP BY home_school_id
+                        """)
+                .param(sqlDate)
+                .query((rs, n) -> new SchoolCounts(
+                        rs.getLong("home_school_id"),
+                        rs.getLong("total_rows"),
+                        rs.getLong("attended_rows")))
+                .list();
+        if (schoolCounts.isEmpty()) {
+            return 0;
+        }
+
+        record DistrictDayDefaults(String dayType, Integer minutes) {}
+        Optional<DistrictDayDefaults> districtDefault = jdbc.sql("""
+                        SELECT TOP (1) day_type, instructional_minutes
+                        FROM dbo.calendar_days
+                        WHERE school_year_id = ?
+                          AND school_id IS NULL
+                          AND calendar_date = ?
+                        """)
+                .params(schoolYearId, sqlDate)
+                .query((rs, n) -> {
+                    int mins = rs.getInt("instructional_minutes");
+                    return new DistrictDayDefaults(rs.getString("day_type"), rs.wasNull() ? null : mins);
+                })
+                .optional();
+
+        int defaultFullMinutes = jdbc.sql("SELECT default_full_day_minutes FROM dbo.district_calendar_policies WHERE id = 1")
+                .query(Integer.class)
+                .optional()
+                .orElse(375);
+
+        int updated = 0;
+        for (SchoolCounts sc : schoolCounts) {
+            if (sc.total() <= 0) {
+                continue;
+            }
+            BigDecimal pct = BigDecimal.valueOf(sc.attended())
+                    .multiply(HUNDRED)
+                    .divide(BigDecimal.valueOf(sc.total()), 2, RoundingMode.HALF_UP);
+
+            Optional<Long> existingId = jdbc.sql("""
+                            SELECT TOP (1) id
+                            FROM dbo.calendar_days
+                            WHERE school_year_id = ?
+                              AND school_id = ?
+                              AND calendar_date = ?
+                            """)
+                    .params(schoolYearId, sc.schoolId(), sqlDate)
+                    .query(Long.class)
+                    .optional();
+            if (existingId.isPresent()) {
+                jdbc.sql("""
+                                UPDATE dbo.calendar_days
+                                SET attendance_pct_snapshot = ?, updated_at = SYSUTCDATETIME()
+                                WHERE id = ?
+                                """)
+                        .params(pct, existingId.get())
+                        .update();
+            } else {
+                String dayType = districtDefault.map(DistrictDayDefaults::dayType).orElse("instructional");
+                int minutes = districtDefault.map(DistrictDayDefaults::minutes).orElse(defaultFullMinutes);
+                jdbc.sql("""
+                                INSERT INTO dbo.calendar_days
+                                    (school_year_id, school_id, calendar_date, day_type, instructional_minutes, attendance_pct_snapshot)
+                                VALUES (?, ?, ?, ?, ?, ?)
+                                """)
+                        .params(schoolYearId, sc.schoolId(), sqlDate, dayType, minutes, pct)
+                        .update();
+            }
+            updated++;
+        }
+        return updated;
+    }
+
     // ---- Michigan 180-Day / 1,098-Hour / 6+3 Forgiven-Day / 75% Compliance Calculator -----------------------
 
     public BuildingInstructionalCompliance computeBuildingCompliance(
@@ -851,6 +1023,7 @@ public class CalendarSetupService {
         int forgivenWaiverCounted = 0;
         int forgivenWaiverDaysExcess = 0;
         int pdCountedDays = 0;
+        long pdCountedMinutesUsed = 0L;
         int daysBelowAttendanceThreshold = 0;
         int projectedTotalDays = 0;
         long totalCountableMinutes = 0L;
@@ -880,9 +1053,20 @@ public class CalendarSetupService {
                 }
                 case "pd_counted" -> {
                     pdCountedDays++;
-                    totalCountableMinutes += resolvedMinutes;
-                    if (resolvedMinutes > 0) {
-                        projectedTotalDays++;
+                    // MCL 388.1701(10): counted PD is capped at 38 hours (2,280 minutes), requires >= 75%
+                    // teacher attendance when recorded, and only counts as a full day when >= 5 hours (300 min).
+                    boolean belowTeacherAttendance = day.attendancePctSnapshot() != null
+                            && day.attendancePctSnapshot().compareTo(MIN_PD_TEACHER_ATTENDANCE_PCT) < 0;
+                    if (belowTeacherAttendance) {
+                        daysBelowAttendanceThreshold++;
+                    } else if (resolvedMinutes > 0) {
+                        long remainingPdCap = Math.max(0L, MAX_COUNTED_PD_MINUTES - pdCountedMinutesUsed);
+                        long creditableMinutes = Math.min(resolvedMinutes, remainingPdCap);
+                        pdCountedMinutesUsed += creditableMinutes;
+                        totalCountableMinutes += creditableMinutes;
+                        if (resolvedMinutes >= MIN_FULL_PD_DAY_MINUTES && creditableMinutes >= MIN_FULL_PD_DAY_MINUTES) {
+                            projectedTotalDays++;
+                        }
                     }
                 }
                 case "forgiven_weather" -> {

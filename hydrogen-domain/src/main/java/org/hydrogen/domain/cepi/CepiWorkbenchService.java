@@ -17,6 +17,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -31,17 +32,24 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import javax.sql.DataSource;
 import org.hydrogen.cepi.mi.CepiCollectionFamily;
+import org.hydrogen.cepi.mi.CepiGradeCodes;
+import org.hydrogen.cepi.mi.cteis.CteisExporter;
+import org.hydrogen.cepi.mi.cteis.CteisRecord;
+import org.hydrogen.cepi.mi.cteis.CteisSubmission;
 import org.hydrogen.cepi.mi.eem.EemEntity;
 import org.hydrogen.cepi.mi.eem.EemEntityStatus;
 import org.hydrogen.cepi.mi.eem.EemEntityType;
 import org.hydrogen.cepi.mi.eem.EemValidator;
 import org.hydrogen.cepi.mi.msds.MsdsCollectionType;
+import org.hydrogen.cepi.mi.msds.MsdsDisciplineIncident;
 import org.hydrogen.cepi.mi.msds.MsdsStudentRecord;
 import org.hydrogen.cepi.mi.msds.MsdsSubmission;
 import org.hydrogen.cepi.mi.msds.MsdsXmlGenerator;
 import org.hydrogen.cepi.mi.rep.RepStaffRecord;
 import org.hydrogen.cepi.mi.rep.RepSubmission;
+import org.hydrogen.cepi.mi.rep.RepTabFileExporter;
 import org.hydrogen.cepi.mi.rep.RepXmlGenerator;
+import org.hydrogen.cepi.mi.tsdl.TsdlCompletionStatus;
 import org.hydrogen.cepi.mi.tsdl.TsdlCourseRecord;
 import org.hydrogen.cepi.mi.tsdl.TsdlSubmission;
 import org.hydrogen.cepi.mi.tsdl.TsdlXmlGenerator;
@@ -81,19 +89,24 @@ import tools.jackson.databind.json.JsonMapper;
 public class CepiWorkbenchService {
 
     private static final Pattern TEN_DIGITS = Pattern.compile("^\\d{10}$");
+    private static final Pattern SIX_DIGITS = Pattern.compile("^\\d{6}$");
     private static final Pattern FIVE_DIGITS = Pattern.compile("^\\d{5}$");
     private static final Pattern INDEXED_PATH = Pattern.compile("^(students|records|staff)\\[(\\d+)\\]$");
     private static final DateTimeFormatter BATCH_KEY_FMT =
             DateTimeFormatter.ofPattern("yyyyMMddHHmmss").withZone(ZoneOffset.UTC);
 
     private static final Set<String> VALID_COLLECTION_TYPES = Set.of(
-            "fall_general", "spring_general", "eoy_general", "srm", "tsdl", "early_childhood", "rep");
+            "fall_general", "spring_general", "eoy_general", "srm", "tsdl",
+            "early_childhood", "rep", "rep_fall", "rep_eoy", "cteis");
     private static final Set<String> VALID_EEM_TYPES = Set.of(
             "isd", "lea_district", "psa_district", "school_building", "program");
     private static final Set<String> VALID_25E_STATUSES = Set.of(
             "draft", "submitted", "approved", "denied", "withdrawn");
     private static final Set<String> FAILING_GRADES = Set.of("F", "E", "NC", "U", "WF", "FAIL");
     private static final Set<String> INCOMPLETE_GRADES = Set.of("I", "IN", "INC");
+    private static final Set<String> AUDIT_GRADES = Set.of("AU", "AUDIT");
+    private static final Set<String> VIRTUAL_DELIVERY_MODES = Set.of(
+            "section_21f_virtual", "section_21f", "virtual", "hybrid", "blended");
     private static final BigDecimal ONE_FTE = new BigDecimal("1.00");
     private static final BigDecimal ZERO_DEC = new BigDecimal("0.00");
     private static final BigDecimal HUNDRED = new BigDecimal("100.00");
@@ -102,6 +115,8 @@ public class CepiWorkbenchService {
     private final MsdsXmlGenerator msdsXmlGenerator = new MsdsXmlGenerator();
     private final TsdlXmlGenerator tsdlXmlGenerator = new TsdlXmlGenerator();
     private final RepXmlGenerator repXmlGenerator = new RepXmlGenerator();
+    private final RepTabFileExporter repTabFileExporter = new RepTabFileExporter();
+    private final CteisExporter cteisExporter = new CteisExporter();
     private final CepiSubmissionValidator validator = new CepiSubmissionValidator();
     private final JsonMapper jsonMapper = JsonMapper.builder().build();
 
@@ -260,8 +275,10 @@ public class CepiWorkbenchService {
                             assembleMsds(conn, year, districtEem, eemValidator, normalizedType, cepiSchoolYear, submissionDate);
                     case "tsdl" ->
                             assembleTsdl(conn, year, districtEem, eemValidator, cepiSchoolYear, submissionDate);
-                    case "rep" ->
-                            assembleRep(conn, year, districtEem, eemValidator, cepiSchoolYear, submissionDate);
+                    case "rep", "rep_fall", "rep_eoy" ->
+                            assembleRep(conn, year, districtEem, eemValidator, normalizedType, cepiSchoolYear, submissionDate);
+                    case "cteis" ->
+                            assembleCteis(conn, year, districtEem, eemValidator, cepiSchoolYear, submissionDate);
                     default -> throw new IllegalArgumentException("Unsupported CEPI collection type: " + collectionType);
                 };
 
@@ -320,6 +337,24 @@ public class CepiWorkbenchService {
                     throw new IllegalStateException("Certified CEPI runs are immutable; issues cannot be modified.");
                 }
 
+                // P1-09: Block manual resolution of ERROR-severity findings (WARNING only).
+                String issueSeverity;
+                try (PreparedStatement ps = conn.prepareStatement(
+                        "SELECT severity FROM dbo.cepi_validation_issues WHERE id = ? AND run_id = ?")) {
+                    ps.setLong(1, issueId);
+                    ps.setLong(2, runId);
+                    try (ResultSet rs = ps.executeQuery()) {
+                        if (!rs.next()) {
+                            throw new IllegalArgumentException("Validation issue " + issueId + " not found on run " + runId);
+                        }
+                        issueSeverity = rs.getString("severity");
+                    }
+                }
+                if ("error".equalsIgnoreCase(issueSeverity)) {
+                    throw new IllegalArgumentException(
+                            "Error-severity findings must be fixed in source records and re-validated.");
+                }
+
                 boolean prevAuto = conn.getAutoCommit();
                 conn.setAutoCommit(false);
                 try {
@@ -331,6 +366,7 @@ public class CepiWorkbenchService {
                                 resolved_by_user_id = ?,
                                 resolved_at = SYSUTCDATETIME()
                             WHERE id = ? AND run_id = ?
+                              AND severity COLLATE DATABASE_DEFAULT <> N'error'
                             """)) {
                         if (cleanReason == null) {
                             ps.setNull(1, Types.NVARCHAR);
@@ -383,8 +419,9 @@ public class CepiWorkbenchService {
             new ActorContextConnection(ds).runAs(actorUserId, conn -> {
                 String currentStatus;
                 boolean xmlVerified;
+                String xmlPayload;
                 try (PreparedStatement ps = conn.prepareStatement(
-                        "SELECT status, xml_verified FROM dbo.cepi_collection_runs WHERE id = ?")) {
+                        "SELECT status, xml_verified, xml_payload FROM dbo.cepi_collection_runs WHERE id = ?")) {
                     ps.setLong(1, runId);
                     try (ResultSet rs = ps.executeQuery()) {
                         if (!rs.next()) {
@@ -392,6 +429,7 @@ public class CepiWorkbenchService {
                         }
                         currentStatus = rs.getString("status");
                         xmlVerified = rs.getBoolean("xml_verified");
+                        xmlPayload = rs.getString("xml_payload");
                     }
                 }
                 int openErrors = countOpenErrors(conn, runId);
@@ -399,9 +437,9 @@ public class CepiWorkbenchService {
                     throw new IllegalStateException(
                             "Cannot certify CEPI run " + runId + ": " + openErrors + " open error(s) remain.");
                 }
-                if (!xmlVerified) {
+                if (!xmlVerified || xmlPayload == null || xmlPayload.isBlank()) {
                     throw new IllegalStateException(
-                            "Cannot certify CEPI run " + runId + ": XML payload has not passed structural verification.");
+                            "Cannot certify CEPI run " + runId + ": XML payload has not passed structural and XSD verification.");
                 }
                 if (!"certified".equalsIgnoreCase(currentStatus)) {
                     try (PreparedStatement ps = conn.prepareStatement("""
@@ -485,6 +523,63 @@ public class CepiWorkbenchService {
             return download;
         } catch (SQLException e) {
             throw new IllegalStateException("Failed to download CEPI run XML.", e);
+        }
+    }
+
+    /**
+     * Exports Michigan CEPI REP Fall or EOY assignments in official tab-delimited flat-file format
+     * (6-digit PIC and 5-digit assignment code).
+     */
+    public byte[] exportRepTabFile(DataSource ds, long actorUserId, String collectionType) {
+        Objects.requireNonNull(ds, "ds");
+        requireXmlExportAccess(ds, actorUserId);
+
+        String normalized = normalizeCollectionType(collectionType == null ? "rep_fall" : collectionType);
+        if (!"rep".equals(normalized) && !"rep_fall".equals(normalized) && !"rep_eoy".equals(normalized)) {
+            throw new IllegalArgumentException("REP tab export requires rep, rep_fall, or rep_eoy.");
+        }
+        try (Connection conn = ds.getConnection()) {
+            SchoolYearInfo year = loadCurrentSchoolYear(conn);
+            if (year == null) {
+                throw new IllegalStateException("No school year is configured for this district.");
+            }
+            DistrictEemInfo districtEem = resolveDistrictEemInfo(conn);
+            RepLoadedData loaded = loadRepRecords(conn, year, districtEem);
+            String period = "rep_eoy".equals(normalized) ? "EOY" : "Fall";
+            RepSubmission submission = new RepSubmission(
+                    formatCepiSchoolYear(year),
+                    period,
+                    districtEem.code(),
+                    LocalDate.now(ZoneOffset.UTC),
+                    loaded.records());
+            return repTabFileExporter.exportTabDelimitedBytes(submission);
+        } catch (SQLException e) {
+            throw new IllegalStateException("Failed to export REP tab-delimited file.", e);
+        }
+    }
+
+    /**
+     * Exports MDE OCTE CTEIS CTE student course records as RFC 4180 CSV.
+     */
+    public byte[] exportCteisCsv(DataSource ds, long actorUserId) {
+        Objects.requireNonNull(ds, "ds");
+        requireXmlExportAccess(ds, actorUserId);
+
+        try (Connection conn = ds.getConnection()) {
+            SchoolYearInfo year = loadCurrentSchoolYear(conn);
+            if (year == null) {
+                throw new IllegalStateException("No school year is configured for this district.");
+            }
+            DistrictEemInfo districtEem = resolveDistrictEemInfo(conn);
+            CteisLoadedData loaded = loadCteisRecords(conn, year, districtEem);
+            CteisSubmission submission = new CteisSubmission(
+                    formatCepiSchoolYear(year),
+                    districtEem.code(),
+                    LocalDate.now(ZoneOffset.UTC),
+                    loaded.records());
+            return cteisExporter.generateCsvBytes(submission);
+        } catch (SQLException e) {
+            throw new IllegalStateException("Failed to export CTEIS CSV.", e);
         }
     }
 
@@ -653,6 +748,7 @@ public class CepiWorkbenchService {
                 FROM dbo.cepi_uic_resolution_queue AS q
                 JOIN dbo.students AS s ON s.id = q.student_id
                 JOIN dbo.schools AS sch ON sch.id = s.school_id
+                WHERE s.merged_into_student_id IS NULL
                 ORDER BY CASE q.status
                              WHEN N'pending_request' THEN 1
                              WHEN N'exported' THEN 2
@@ -697,6 +793,7 @@ public class CepiWorkbenchService {
                 SELECT s.id, N'pending_request', N'Missing or invalid 10-digit Michigan UIC'
                 FROM dbo.students AS s
                 WHERE s.status COLLATE DATABASE_DEFAULT = N'active'
+                  AND s.merged_into_student_id IS NULL
                   AND (
                       COALESCE(
                           NULLIF(LTRIM(RTRIM(s.state_student_id)) COLLATE DATABASE_DEFAULT, N''),
@@ -748,6 +845,7 @@ public class CepiWorkbenchService {
                         JOIN dbo.students AS s ON s.id = q.student_id
                         JOIN dbo.schools AS sch ON sch.id = s.school_id
                         WHERE q.status COLLATE DATABASE_DEFAULT IN (N'pending_request', N'exported')
+                          AND s.merged_into_student_id IS NULL
                         ORDER BY s.last_name ASC, s.first_name ASC, s.id ASC
                         """);
                         ResultSet rs = ps.executeQuery()) {
@@ -949,7 +1047,8 @@ public class CepiWorkbenchService {
                            NULLIF(LTRIM(RTRIM(s.uic)) COLLATE DATABASE_DEFAULT, N'')
                        ) AS resolved_uic,
                        c.prior_district_code, c.prior_district_name, c.enrollment_date,
-                       c.claimed_fte, c.status, c.notes, c.updated_at
+                       c.first_day_in_attendance, c.claimed_fte, c.fall_claimed_fte,
+                       c.submitted_within_30_days, c.status, c.notes, c.updated_at
                 FROM dbo.cepi_section_25e_claims AS c
                 JOIN dbo.students AS s ON s.id = c.student_id
                 ORDER BY c.updated_at DESC, c.id DESC
@@ -987,10 +1086,27 @@ public class CepiWorkbenchService {
         if (req.enrollmentDate() == null) {
             throw new IllegalArgumentException("Enrollment date is required for a Section 25e claim.");
         }
+        LocalDate firstDayInAttendance = req.firstDayInAttendance() != null
+                ? req.firstDayInAttendance()
+                : req.enrollmentDate();
+        if (firstDayInAttendance.isBefore(req.enrollmentDate())) {
+            throw new IllegalArgumentException(
+                    "First day in attendance (" + firstDayInAttendance + ") cannot precede enrollment date ("
+                            + req.enrollmentDate() + ").");
+        }
         BigDecimal fte = req.claimedFte() == null ? ONE_FTE : req.claimedFte().setScale(2, RoundingMode.HALF_UP);
         if (fte.compareTo(ZERO_DEC) <= 0 || fte.compareTo(ONE_FTE) > 0) {
             throw new IllegalArgumentException("Claimed FTE must be greater than 0.00 and at most 1.00.");
         }
+        BigDecimal explicitFallFte = req.fallClaimedFte() == null
+                ? null
+                : req.fallClaimedFte().setScale(4, RoundingMode.HALF_UP);
+        if (explicitFallFte != null
+                && (explicitFallFte.compareTo(ZERO_DEC) < 0 || explicitFallFte.compareTo(ONE_FTE) > 0)) {
+            throw new IllegalArgumentException("Fall claimed FTE must be between 0.0000 and 1.0000.");
+        }
+        long daysSinceFirstAttendance = ChronoUnit.DAYS.between(firstDayInAttendance, LocalDate.now(ZoneOffset.UTC));
+        boolean submittedWithin30Days = daysSinceFirstAttendance <= 30L;
         String cleanNotes = truncate(trimToNull(req.notes()), 500);
 
         try {
@@ -999,24 +1115,40 @@ public class CepiWorkbenchService {
                 if (year == null) {
                     throw new IllegalStateException("No school year is configured for this district.");
                 }
+                BigDecimal effectiveFallFte = explicitFallFte != null
+                        ? explicitFallFte
+                        : lookupFallClaimedFte(conn, year.id(), req.studentId());
+                if (effectiveFallFte != null && fte.compareTo(effectiveFallFte) > 0) {
+                    throw new IllegalArgumentException(
+                            "Section 25e claimed FTE (" + fte.toPlainString()
+                                    + ") cannot exceed Fall claimed FTE (" + effectiveFallFte.toPlainString() + ").");
+                }
                 try (PreparedStatement ps = conn.prepareStatement("""
                         INSERT INTO dbo.cepi_section_25e_claims
                             (school_year_id, student_id, prior_district_code, prior_district_name,
-                             enrollment_date, claimed_fte, status, notes, created_by_user_id)
-                        VALUES (?, ?, ?, ?, ?, ?, N'draft', ?, ?)
+                             enrollment_date, first_day_in_attendance, claimed_fte, fall_claimed_fte,
+                             submitted_within_30_days, status, notes, created_by_user_id)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, N'draft', ?, ?)
                         """, Statement.RETURN_GENERATED_KEYS)) {
                     ps.setLong(1, year.id());
                     ps.setLong(2, req.studentId());
                     ps.setString(3, priorCode);
                     ps.setString(4, priorName);
                     ps.setDate(5, Date.valueOf(req.enrollmentDate()));
-                    ps.setBigDecimal(6, fte);
-                    if (cleanNotes == null) {
-                        ps.setNull(7, Types.NVARCHAR);
+                    ps.setDate(6, Date.valueOf(firstDayInAttendance));
+                    ps.setBigDecimal(7, fte);
+                    if (effectiveFallFte == null) {
+                        ps.setNull(8, Types.DECIMAL);
                     } else {
-                        ps.setString(7, cleanNotes);
+                        ps.setBigDecimal(8, effectiveFallFte);
                     }
-                    ps.setLong(8, actorUserId);
+                    ps.setBoolean(9, submittedWithin30Days);
+                    if (cleanNotes == null) {
+                        ps.setNull(10, Types.NVARCHAR);
+                    } else {
+                        ps.setString(10, cleanNotes);
+                    }
+                    ps.setLong(11, actorUserId);
                     ps.executeUpdate();
                     try (ResultSet keys = ps.getGeneratedKeys()) {
                         if (!keys.next()) {
@@ -1086,8 +1218,22 @@ public class CepiWorkbenchService {
             String cepiSchoolYear,
             LocalDate submissionDate) throws SQLException {
 
-        // Privacy-strict query: ONLY boolean eligibility indicators from cafeteria_student_eligibility
-        // and student_stability_cases. Zero income, basis codes, narratives, or Tier-3 ciphertext.
+        // For Fall/Spring General Collections, join verified Count Day determinations when present.
+        Map<Long, CountDayDetermination> countDayByStudent = Map.of();
+        if ("fall_general".equals(collectionType) || "spring_general".equals(collectionType)) {
+            String cycleKind = "fall_general".equals(collectionType) ? "fall_october" : "spring_february";
+            countDayByStudent = loadCountDayDeterminations(conn, year.id(), cycleKind);
+        }
+
+        Map<Long, PrimaryContactInfo> contactsByStudent = loadPrimaryContacts(conn);
+        Map<Long, List<MsdsDisciplineIncident>> disciplineByStudent =
+                loadReportableDisciplineIncidents(conn, year.id());
+        Map<Long, Section25eSrmInfo> section25ByStudent = "srm".equals(collectionType)
+                ? loadActiveSection25eByStudent(conn, year.id())
+                : Map.of();
+
+        // Privacy-strict query: ONLY structured CEPI indicators; ZERO household income,
+        // nutrition basis codes, confidential narratives, or Tier-3 ciphertext.
         String sql = """
                 SELECT
                     s.id AS student_id,
@@ -1110,6 +1256,8 @@ public class CepiWorkbenchService {
                     e.end_date AS exit_date,
                     e.entry_code,
                     e.exit_code,
+                    e.residency_code,
+                    e.resident_lea_number,
                     e.fte AS enrollment_fte,
                     e.enrollment_role,
                     e.state_fields_json AS enrollment_state_json,
@@ -1117,15 +1265,35 @@ public class CepiWorkbenchService {
                         NULLIF(LTRIM(RTRIM(eem.entity_code)) COLLATE DATABASE_DEFAULT, N''),
                         NULLIF(LTRIM(RTRIM(sch.state_school_code)) COLLATE DATABASE_DEFAULT, N'')
                     ) AS building_code,
+                    sped.status AS sped_status,
                     sped.primary_disability_code,
+                    sped.primary_program_service_code,
                     sped.lre_code,
-                    CASE WHEN sped.id IS NOT NULL THEN 1 ELSE 0 END AS sped_flag,
-                    CASE WHEN el.id IS NOT NULL THEN 1 ELSE 0 END AS el_flag,
+                    sped.exited_on AS sped_exited_on,
+                    sped.exit_reason_code AS sped_exit_reason_code,
+                    CASE WHEN sped.id IS NOT NULL AND sped.status COLLATE DATABASE_DEFAULT = N'active' THEN 1 ELSE 0 END AS sped_flag,
+                    el.el_status,
+                    el.home_language_code,
+                    el.primary_language_code,
+                    el.entry_date AS el_entry_date,
+                    el.exit_date AS el_exit_date,
+                    el.flep_monitoring_year,
+                    el.title_iii_program_code,
+                    CASE WHEN el.el_status COLLATE DATABASE_DEFAULT = N'active_el' THEN 1 ELSE 0 END AS el_flag,
                     CASE WHEN caf.econ_code IN (N'F', N'R') THEN 1 ELSE 0 END AS econ_disadv,
                     caf.econ_code,
                     CASE WHEN stab.has_homeless = 1 THEN 1 ELSE 0 END AS homeless_flag,
+                    stab.nighttime_residence_code,
+                    COALESCE(stab.unaccompanied_youth, 0) AS unaccompanied_youth,
                     att.days_attended,
-                    att.days_possible
+                    att.days_possible,
+                    CASE WHEN irip.id IS NOT NULL THEN 1 ELSE 0 END AS irip_active,
+                    irip.irip_identified_on,
+                    irip.irip_focus_area,
+                    COALESCE(irip.irip_read_at_home_provided, 0) AS irip_read_at_home_provided,
+                    CASE WHEN edp.id IS NOT NULL OR pco.id IS NOT NULL THEN 1 ELSE 0 END AS pc_active,
+                    pco.modification_basis AS pc_basis,
+                    pco.approved_on AS pc_approved_on
                 FROM dbo.students AS s
                 LEFT JOIN dbo.enrollments AS e
                   ON e.student_id = s.id
@@ -1139,18 +1307,30 @@ public class CepiWorkbenchService {
                     ORDER BY ee.id ASC
                 ) AS eem
                 OUTER APPLY (
-                    SELECT TOP (1) sp.id, sp.primary_disability_code, sp.lre_code
+                    SELECT TOP (1)
+                        sp.id, sp.status, sp.primary_disability_code,
+                        sp.primary_program_service_code, sp.lre_code,
+                        sp.exited_on, sp.exit_reason_code
                     FROM dbo.support_plans AS sp
                     WHERE sp.student_id = s.id
                       AND sp.plan_type COLLATE DATABASE_DEFAULT = N'iep'
-                      AND sp.status COLLATE DATABASE_DEFAULT = N'active'
-                    ORDER BY sp.updated_at DESC, sp.id DESC
+                      AND (
+                          sp.status COLLATE DATABASE_DEFAULT = N'active'
+                          OR (sp.status COLLATE DATABASE_DEFAULT = N'exited' AND sp.exited_on BETWEEN ? AND ?)
+                      )
+                    ORDER BY CASE sp.status COLLATE DATABASE_DEFAULT WHEN N'active' THEN 1 ELSE 2 END,
+                             sp.updated_at DESC, sp.id DESC
                 ) AS sped
                 OUTER APPLY (
-                    SELECT TOP (1) elp.id
+                    SELECT TOP (1)
+                        elp.id, elp.el_status, elp.home_language_code, elp.primary_language_code,
+                        elp.entry_date, elp.exit_date, elp.flep_monitoring_year, elp.title_iii_program_code
                     FROM dbo.student_el_profiles AS elp
                     WHERE elp.student_id = s.id
-                      AND elp.el_status COLLATE DATABASE_DEFAULT = N'active_el'
+                      AND (
+                          elp.el_status COLLATE DATABASE_DEFAULT IN (N'active_el', N'flep_monitoring')
+                          OR (elp.el_status COLLATE DATABASE_DEFAULT = N'exited_monitored' AND elp.exit_date BETWEEN ? AND ?)
+                      )
                     ORDER BY elp.id DESC
                 ) AS el
                 OUTER APPLY (
@@ -1167,12 +1347,16 @@ public class CepiWorkbenchService {
                     ORDER BY ce.effective_from DESC, ce.id DESC
                 ) AS caf
                 OUTER APPLY (
-                    SELECT TOP (1) 1 AS has_homeless
+                    SELECT TOP (1)
+                        1 AS has_homeless,
+                        sc.nighttime_residence_code,
+                        sc.unaccompanied_youth
                     FROM dbo.student_stability_cases AS sc
                     WHERE sc.student_id = s.id
                       AND sc.school_year_id = ?
                       AND sc.program_type COLLATE DATABASE_DEFAULT = N'mckinney_vento'
                       AND sc.status COLLATE DATABASE_DEFAULT = N'active'
+                    ORDER BY sc.identified_on DESC, sc.id DESC
                 ) AS stab
                 OUTER APPLY (
                     SELECT
@@ -1188,21 +1372,55 @@ public class CepiWorkbenchService {
                       AND da.attendance_date BETWEEN ? AND ?
                       AND da.daily_status COLLATE DATABASE_DEFAULT <> N'not_in_session'
                 ) AS att
-                WHERE e.id IS NOT NULL
-                   OR s.status COLLATE DATABASE_DEFAULT = N'active'
+                OUTER APPLY (
+                    SELECT TOP (1) mip.id, mip.irip_identified_on, mip.irip_focus_area, mip.irip_read_at_home_provided
+                    FROM dbo.mtss_intervention_plans AS mip
+                    WHERE mip.student_id = s.id
+                      AND mip.school_year_id = ?
+                      AND mip.domain COLLATE DATABASE_DEFAULT = N'reading_irip'
+                      AND mip.status COLLATE DATABASE_DEFAULT = N'active'
+                    ORDER BY mip.starts_on DESC, mip.id DESC
+                ) AS irip
+                OUTER APPLY (
+                    SELECT TOP (1) edp.id
+                    FROM dbo.student_edps AS edp
+                    WHERE edp.student_id = s.id
+                      AND edp.school_year_id = ?
+                      AND edp.personal_curriculum_active = 1
+                    ORDER BY edp.id DESC
+                ) AS edp
+                OUTER APPLY (
+                    SELECT TOP (1) pco.id, pco.modification_basis, pco.approved_on
+                    FROM dbo.student_personal_curriculum_overrides AS pco
+                    WHERE pco.student_id = s.id
+                      AND pco.active = 1
+                    ORDER BY pco.approved_on DESC, pco.id DESC
+                ) AS pco
+                WHERE s.merged_into_student_id IS NULL
+                  AND (
+                      e.id IS NOT NULL
+                      OR s.status COLLATE DATABASE_DEFAULT = N'active'
+                  )
                 ORDER BY s.last_name ASC, s.first_name ASC, s.id ASC, e.is_primary DESC, e.id ASC
                 """;
 
         List<MsdsStudentRecord> records = new ArrayList<>();
         List<IndexedTarget> targets = new ArrayList<>();
+        List<IssueRow> extraIssues = new ArrayList<>();
         Map<Long, SnapshotRow> snapshotsByStudent = new LinkedHashMap<>();
 
         try (PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setLong(1, year.id());
-            ps.setLong(2, year.id());
-            ps.setLong(3, year.id());
+            ps.setDate(2, Date.valueOf(year.startsOn()));
+            ps.setDate(3, Date.valueOf(year.endsOn()));
             ps.setDate(4, Date.valueOf(year.startsOn()));
             ps.setDate(5, Date.valueOf(year.endsOn()));
+            ps.setLong(6, year.id());
+            ps.setLong(7, year.id());
+            ps.setDate(8, Date.valueOf(year.startsOn()));
+            ps.setDate(9, Date.valueOf(year.endsOn()));
+            ps.setLong(10, year.id());
+            ps.setLong(11, year.id());
 
             try (ResultSet rs = ps.executeQuery()) {
                 while (rs.next()) {
@@ -1217,7 +1435,13 @@ public class CepiWorkbenchService {
                     String gender = normalizeGender(rs.getString("gender"));
                     String gradeCode = normalizeGradeCode(rs.getString("grade_level"));
 
-                    if ("early_childhood".equals(collectionType) && !"PK".equals(gradeCode)) {
+                    if ("early_childhood".equals(collectionType) && !"30".equals(gradeCode)) {
+                        continue;
+                    }
+
+                    // Exclude students determined ineligible on the latest Count Day audit for Fall/Spring General.
+                    CountDayDetermination countDet = countDayByStudent.get(studentId);
+                    if (countDet != null && "ineligible".equalsIgnoreCase(countDet.auditStatus())) {
                         continue;
                     }
 
@@ -1240,15 +1464,26 @@ public class CepiWorkbenchService {
                             jsonText(enrollState, "exit_code"),
                             exitDate != null ? "19" : null);
                     String residencyCode = firstNonBlank(
+                            trimToNull(rs.getString("residency_code")),
                             jsonText(enrollState, "residency_code"),
                             jsonText(studentState, "residency_code"),
-                            "01");
+                            MsdsStudentRecord.DEFAULT_RESIDENT_CODE);
+                    String residentLeaNumber = firstNonBlank(
+                            trimToNull(rs.getString("resident_lea_number")),
+                            jsonText(enrollState, "resident_lea_number"),
+                            districtEem.code());
 
-                    BigDecimal fte = rs.getBigDecimal("enrollment_fte");
-                    if (fte == null) {
-                        fte = ONE_FTE;
+                    BigDecimal fte;
+                    if (countDet != null && countDet.claimedFte() != null
+                            && countDet.claimedFte().compareTo(ZERO_DEC) > 0) {
+                        fte = countDet.claimedFte().setScale(2, RoundingMode.HALF_UP);
                     } else {
-                        fte = fte.setScale(2, RoundingMode.HALF_UP);
+                        fte = rs.getBigDecimal("enrollment_fte");
+                        if (fte == null) {
+                            fte = ONE_FTE;
+                        } else {
+                            fte = fte.setScale(2, RoundingMode.HALF_UP);
+                        }
                     }
                     boolean nonpublicSharedTime = "nonpublic_shared_time".equalsIgnoreCase(rs.getString("enrollment_role"));
 
@@ -1271,11 +1506,58 @@ public class CepiWorkbenchService {
 
                     boolean sped = rs.getInt("sped_flag") == 1;
                     String primaryDisability = trimToNull(rs.getString("primary_disability_code"));
-                    String spedProgram = trimToNull(rs.getString("lre_code"));
+                    String spedProgramServiceCode = trimToNull(rs.getString("primary_program_service_code"));
+                    String spedSettingCode = trimToNull(rs.getString("lre_code"));
+                    LocalDate spedExitDate = toLocalDate(rs.getDate("sped_exited_on"));
+                    String spedExitReason = trimToNull(rs.getString("sped_exit_reason_code"));
+
                     boolean el = rs.getInt("el_flag") == 1;
+                    String homeLang = trimToNull(rs.getString("home_language_code"));
+                    String primaryLang = trimToNull(rs.getString("primary_language_code"));
+                    LocalDate elEntryDate = toLocalDate(rs.getDate("el_entry_date"));
+                    LocalDate elExitDate = toLocalDate(rs.getDate("el_exit_date"));
+                    Integer flepYear = getNullableInt(rs, "flep_monitoring_year");
+                    String elProgramCode = trimToNull(rs.getString("title_iii_program_code"));
+
                     boolean econDisadv = rs.getInt("econ_disadv") == 1;
                     String frlCode = trimToNull(rs.getString("econ_code"));
                     boolean homeless = rs.getInt("homeless_flag") == 1;
+                    String nighttimeResidence = mapNighttimeResidenceCode(rs.getString("nighttime_residence_code"));
+                    boolean unaccompaniedYouth = rs.getInt("unaccompanied_youth") == 1;
+
+                    String ethnicCode = firstNonBlank(
+                            jsonText(studentState, "ethnic_code"),
+                            jsonText(studentState, "race_ethnicity_code"),
+                            MsdsStudentRecord.DEFAULT_ETHNIC_CODE);
+                    boolean hispanicOrLatino = jsonBool(studentState, "hispanic_latino")
+                            || jsonBool(studentState, "hispanic_or_latino");
+
+                    PrimaryContactInfo contact = contactsByStudent.get(studentId);
+                    List<MsdsDisciplineIncident> incidents =
+                            disciplineByStudent.getOrDefault(studentId, List.of());
+
+                    boolean iripActive = rs.getInt("irip_active") == 1;
+                    LocalDate iripIdentifiedDate = toLocalDate(rs.getDate("irip_identified_on"));
+                    String iripFocusArea = trimToNull(rs.getString("irip_focus_area"));
+                    boolean iripReadAtHome = rs.getInt("irip_read_at_home_provided") == 1;
+
+                    boolean pcActive = rs.getInt("pc_active") == 1;
+                    String pcBasis = trimToNull(rs.getString("pc_basis"));
+                    LocalDate pcApprovedOn = toLocalDate(rs.getDate("pc_approved_on"));
+
+                    Section25eSrmInfo sec25 = section25ByStudent.get(studentId);
+                    String label = formatName(firstName, lastName) + " (" + localId + ")";
+                    if (sec25 != null && !sec25.submittedWithin30Days()) {
+                        extraIssues.add(new IssueRow(
+                                "warning",
+                                "SECTION_25E_PAST_30_DAYS",
+                                "student",
+                                studentId,
+                                truncate(label, 160),
+                                "Section 25e claim was recorded more than 30 calendar days after first day in attendance ("
+                                        + sec25.firstDayInAttendance() + ").",
+                                "/state-reporting/cepi/section-25e"));
+                    }
 
                     MsdsStudentRecord rec = new MsdsStudentRecord(
                             uic,
@@ -1301,14 +1583,46 @@ public class CepiWorkbenchService {
                             attendancePct,
                             sped,
                             primaryDisability,
-                            spedProgram,
+                            spedProgramServiceCode,
                             el,
                             frlCode,
                             homeless,
-                            null);
+                            nighttimeResidence,
+                            residentLeaNumber,
+                            ethnicCode,
+                            hispanicOrLatino,
+                            contact == null ? null : contact.contactName(),
+                            contact == null ? null : contact.addressStreet(),
+                            contact == null ? null : contact.addressCity(),
+                            contact == null ? null : contact.addressState(),
+                            contact == null ? null : contact.addressZip(),
+                            contact == null ? null : contact.primaryPhone(),
+                            contact == null ? null : contact.contactEmail(),
+                            spedSettingCode,
+                            spedExitDate,
+                            spedExitReason,
+                            primaryLang,
+                            homeLang,
+                            elEntryDate,
+                            elExitDate,
+                            flepYear,
+                            elProgramCode,
+                            unaccompaniedYouth,
+                            incidents,
+                            iripActive,
+                            iripIdentifiedDate,
+                            iripFocusArea,
+                            iripReadAtHome,
+                            pcActive,
+                            pcBasis,
+                            pcApprovedOn,
+                            sec25 == null ? null : sec25.priorDistrictCode(),
+                            sec25 == null ? null : sec25.firstDayInAttendance(),
+                            sec25 == null ? null : sec25.enrollmentDate(),
+                            sec25 == null ? null : sec25.claimedFte(),
+                            sec25 != null && sec25.submittedWithin30Days());
                     records.add(rec);
 
-                    String label = formatName(firstName, lastName) + " (" + localId + ")";
                     targets.add(new IndexedTarget("student", studentId, label, "/students/" + studentId));
 
                     // Aggregate snapshot cleanly per unique student_id (only non-sensitive CEPI indicators).
@@ -1353,9 +1667,12 @@ public class CepiWorkbenchService {
         }
 
         MsdsCollectionType msdsType = switch (collectionType) {
-            case "srm" -> MsdsCollectionType.STUDENT_RECORD_MAINTENANCE;
-            case "eoy_general" -> MsdsCollectionType.END_OF_YEAR;
-            default -> MsdsCollectionType.GENERAL_COLLECTION;
+            case "fall_general" -> MsdsCollectionType.FALL_GENERAL;
+            case "spring_general" -> MsdsCollectionType.SPRING_GENERAL;
+            case "eoy_general" -> MsdsCollectionType.EOY_GENERAL;
+            case "srm" -> MsdsCollectionType.SRM;
+            case "early_childhood" -> MsdsCollectionType.EARLY_CHILDHOOD;
+            default -> MsdsCollectionType.FALL_GENERAL;
         };
         String period = switch (collectionType) {
             case "fall_general" -> "Fall";
@@ -1383,6 +1700,7 @@ public class CepiWorkbenchService {
         boolean xmlVerified = xmlIssues.stream().noneMatch(i -> i.severity() == CepiSeverity.ERROR);
 
         List<IssueRow> issueRows = mapValidationIssues(report, xmlIssues, targets, districtEem.label());
+        issueRows.addAll(extraIssues);
         return new AssemblyResult(
                 records.size(),
                 xml,
@@ -1420,6 +1738,12 @@ public class CepiWorkbenchService {
                     c.credits AS course_credits,
                     c.gpa_weight_tier,
                     c.department,
+                    c.delivery_mode,
+                    c.cte_cip_code AS course_cte_cip_code,
+                    c.cte_psn AS course_cte_psn,
+                    scde.program_type AS scde_program_type,
+                    scde.cte_cip_code AS scde_cte_cip_code,
+                    scde.cte_psn AS scde_cte_psn,
                     COALESCE(
                         NULLIF(LTRIM(RTRIM(t.code)) COLLATE DATABASE_DEFAULT, N''),
                         NULLIF(LTRIM(RTRIM(t.name)) COLLATE DATABASE_DEFAULT, N'')
@@ -1472,6 +1796,15 @@ public class CepiWorkbenchService {
                     ORDER BY CASE m.status WHEN N'approved' THEN 1 WHEN N'posted' THEN 2 ELSE 3 END,
                              m.updated_at DESC, m.id DESC
                 ) AS tm
+                OUTER APPLY (
+                    SELECT TOP (1) e2.program_type, e2.cte_cip_code, e2.cte_psn
+                    FROM dbo.student_cte_dual_enrollments AS e2
+                    WHERE e2.student_id = ss.student_id
+                      AND e2.school_year_id = ?
+                      AND e2.course_id = c.id
+                    ORDER BY e2.updated_at DESC, e2.id DESC
+                ) AS scde
+                WHERE s.merged_into_student_id IS NULL
                 ORDER BY s.last_name ASC, s.first_name ASC, c.course_code ASC, sec.id ASC
                 """;
 
@@ -1480,6 +1813,7 @@ public class CepiWorkbenchService {
 
         try (PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setLong(1, year.id());
+            ps.setLong(2, year.id());
             try (ResultSet rs = ps.executeQuery()) {
                 while (rs.next()) {
                     long studentId = rs.getLong("student_id");
@@ -1514,9 +1848,27 @@ public class CepiWorkbenchService {
                         earned = attempted;
                     }
 
-                    boolean dualEnrollment = "dual_enrollment".equalsIgnoreCase(rs.getString("gpa_weight_tier"));
-                    boolean cte = rs.getString("department") != null
-                            && rs.getString("department").toUpperCase(Locale.ROOT).contains("CTE");
+                    String deliveryMode = trimToNull(rs.getString("delivery_mode"));
+                    String scdeProgramType = trimToNull(rs.getString("scde_program_type"));
+                    boolean dualEnrollment = "dual_enrollment".equalsIgnoreCase(rs.getString("gpa_weight_tier"))
+                            || "dual_enrollment".equalsIgnoreCase(deliveryMode)
+                            || "early_middle_college".equalsIgnoreCase(deliveryMode)
+                            || "dual_enrollment".equalsIgnoreCase(scdeProgramType)
+                            || "early_middle_college".equalsIgnoreCase(scdeProgramType);
+                    boolean virtualDelivery = (deliveryMode != null
+                            && VIRTUAL_DELIVERY_MODES.contains(deliveryMode.toLowerCase(Locale.ROOT)))
+                            || "section_21f_virtual".equalsIgnoreCase(scdeProgramType);
+                    String cteCipCode = firstNonBlank(
+                            trimToNull(rs.getString("course_cte_cip_code")),
+                            trimToNull(rs.getString("scde_cte_cip_code")));
+                    String ctePsn = firstNonBlank(
+                            trimToNull(rs.getString("course_cte_psn")),
+                            trimToNull(rs.getString("scde_cte_psn")));
+                    boolean cte = cteCipCode != null
+                            || ctePsn != null
+                            || "cte".equalsIgnoreCase(scdeProgramType)
+                            || (rs.getString("department") != null
+                                    && rs.getString("department").toUpperCase(Locale.ROOT).contains("CTE"));
                     String termCode = trimToNull(rs.getString("term_code"));
 
                     records.add(new TsdlCourseRecord(
@@ -1533,9 +1885,11 @@ public class CepiWorkbenchService {
                             earned,
                             gradeMark,
                             dualEnrollment,
-                            false,
+                            virtualDelivery,
                             cte,
-                            termCode));
+                            termCode,
+                            cteCipCode,
+                            ctePsn));
 
                     String studentLabel = formatName(rs.getString("first_name"), rs.getString("last_name"))
                             + " / " + localCourseId;
@@ -1564,16 +1918,43 @@ public class CepiWorkbenchService {
         return new AssemblyResult(records.size(), xml, sha256, xmlVerified, List.of(), issueRows);
     }
 
-    // ---- REP Live Assembler -----------------------------------------------------------------------------
+    // ---- REP Live Assembler (rep, rep_fall, rep_eoy) ----------------------------------------------------
 
     private AssemblyResult assembleRep(
             Connection conn,
             SchoolYearInfo year,
             DistrictEemInfo districtEem,
             EemValidator eemValidator,
+            String collectionType,
             String cepiSchoolYear,
             LocalDate submissionDate) throws SQLException {
 
+        RepLoadedData loaded = loadRepRecords(conn, year, districtEem);
+        String period = "rep_eoy".equals(collectionType) ? "EOY" : "Fall";
+
+        RepSubmission submission = new RepSubmission(
+                cepiSchoolYear,
+                period,
+                districtEem.code(),
+                submissionDate,
+                loaded.records());
+
+        CepiValidationReport report = validator.validateRep(submission, eemValidator);
+        String xml = repXmlGenerator.generateXml(submission);
+        byte[] xmlBytes = xml.getBytes(StandardCharsets.UTF_8);
+        String sha256 = sha256Hex(xmlBytes);
+        List<CepiValidationIssue> xmlIssues = CepiXmlVerifier.verifyStructure(xmlBytes, CepiCollectionFamily.REP);
+        boolean xmlVerified = xmlIssues.stream().noneMatch(i -> i.severity() == CepiSeverity.ERROR);
+
+        List<IssueRow> issueRows = mapValidationIssues(report, xmlIssues, loaded.targets(), districtEem.label());
+        issueRows.addAll(loaded.extraIssues());
+        return new AssemblyResult(loaded.records().size(), xml, sha256, xmlVerified, List.of(), issueRows);
+    }
+
+    private RepLoadedData loadRepRecords(
+            Connection conn,
+            SchoolYearInfo year,
+            DistrictEemInfo districtEem) throws SQLException {
         String sql = """
                 SELECT
                     ra.id AS assignment_id,
@@ -1589,13 +1970,16 @@ public class CepiWorkbenchService {
                     sp.legal_name_suffix,
                     sp.birth_date,
                     ra.rep_assignment_code,
+                    ra.rep_field_code,
+                    ra.grade_span,
                     ra.fte,
                     COALESCE(
                         NULLIF(LTRIM(RTRIM(eem.entity_code)) COLLATE DATABASE_DEFAULT, N''),
                         NULLIF(LTRIM(RTRIM(sch.state_school_code)) COLLATE DATABASE_DEFAULT, N'')
                     ) AS building_code,
                     cred.status AS credential_status,
-                    cred.credential_number
+                    cred.credential_number,
+                    cred.endorsements_json
                 FROM dbo.staff_rep_assignments AS ra
                 JOIN dbo.users AS u ON u.id = ra.user_id
                 LEFT JOIN dbo.staff_profiles AS sp ON sp.user_id = u.id
@@ -1607,7 +1991,7 @@ public class CepiWorkbenchService {
                     ORDER BY ee.id ASC
                 ) AS eem
                 OUTER APPLY (
-                    SELECT TOP (1) sc.status, sc.credential_number
+                    SELECT TOP (1) sc.status, sc.credential_number, sc.endorsements_json
                     FROM dbo.staff_credentials AS sc
                     WHERE sc.user_id = u.id
                     ORDER BY CASE sc.status COLLATE DATABASE_DEFAULT
@@ -1627,6 +2011,7 @@ public class CepiWorkbenchService {
 
         List<RepStaffRecord> records = new ArrayList<>();
         List<IndexedTarget> targets = new ArrayList<>();
+        List<IssueRow> extraIssues = new ArrayList<>();
 
         try (PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setLong(1, year.id());
@@ -1649,11 +2034,14 @@ public class CepiWorkbenchService {
                     String pic = trimToNull(rs.getString("staff_pic"));
                     String buildingCode = trimToNull(rs.getString("building_code"));
                     String assignmentCode = trimToNull(rs.getString("rep_assignment_code"));
+                    String fieldCode = trimToNull(rs.getString("rep_field_code"));
+                    String gradeSpan = trimToNull(rs.getString("grade_span"));
                     BigDecimal fte = rs.getBigDecimal("fte");
                     fte = fte == null ? ONE_FTE : fte.setScale(2, RoundingMode.HALF_UP);
 
                     String credStatus = mapRepCredentialStatus(rs.getString("credential_status"));
                     String certNumber = trimToNull(rs.getString("credential_number"));
+                    String endorsementsJson = rs.getString("endorsements_json");
 
                     records.add(new RepStaffRecord(
                             pic,
@@ -1667,31 +2055,219 @@ public class CepiWorkbenchService {
                             assignmentCode,
                             fte,
                             credStatus,
-                            certNumber));
+                            certNumber,
+                            fieldCode,
+                            gradeSpan,
+                            null,
+                            null));
 
                     String label = formatName(firstName, lastName)
                             + (pic != null ? " (PIC " + pic + ")" : " (No PIC)");
                     targets.add(new IndexedTarget("staff", userId, label, "/staff/" + userId));
+
+                    // P1-08: Validate strict 6-digit Michigan PIC format for REP.
+                    if (pic != null && !SIX_DIGITS.matcher(pic).matches()) {
+                        extraIssues.add(new IssueRow(
+                                "error",
+                                "REP_INVALID_PIC_LENGTH",
+                                "staff",
+                                userId,
+                                truncate(label, 160),
+                                "Michigan REP PIC must be exactly 6 numeric digits (found length " + pic.length() + ").",
+                                "/staff/" + userId));
+                    }
+
+                    // P1-08: Endorsement matching where staff_credentials exist.
+                    if (fieldCode != null && endorsementsJson != null && !endorsementsJson.isBlank()) {
+                        if (!hasMatchingEndorsement(endorsementsJson, fieldCode)) {
+                            extraIssues.add(new IssueRow(
+                                    "warning",
+                                    "REP_ENDORSEMENT_MISMATCH",
+                                    "staff",
+                                    userId,
+                                    truncate(label, 160),
+                                    "Assigned REP field code '" + fieldCode
+                                            + "' does not match educator endorsements on file in staff_credentials.",
+                                    "/staff/" + userId));
+                        }
+                    }
                 }
             }
         }
+        return new RepLoadedData(records, targets, extraIssues);
+    }
 
-        RepSubmission submission = new RepSubmission(
+    // ---- CTEIS Live Assembler (P0-12: MDE OCTE CTEIS) ---------------------------------------------------
+
+    private AssemblyResult assembleCteis(
+            Connection conn,
+            SchoolYearInfo year,
+            DistrictEemInfo districtEem,
+            EemValidator eemValidator,
+            String cepiSchoolYear,
+            LocalDate submissionDate) throws SQLException {
+
+        CteisLoadedData loaded = loadCteisRecords(conn, year, districtEem);
+        CteisSubmission submission = new CteisSubmission(
                 cepiSchoolYear,
-                "Fall",
                 districtEem.code(),
                 submissionDate,
-                records);
+                loaded.records());
 
-        CepiValidationReport report = validator.validateRep(submission, eemValidator);
-        String xml = repXmlGenerator.generateXml(submission);
+        CepiValidationReport report = validator.validateCteis(submission, eemValidator);
+        String xml = cteisExporter.generateXml(submission);
         byte[] xmlBytes = xml.getBytes(StandardCharsets.UTF_8);
         String sha256 = sha256Hex(xmlBytes);
-        List<CepiValidationIssue> xmlIssues = CepiXmlVerifier.verifyStructure(xmlBytes, CepiCollectionFamily.REP);
+        List<CepiValidationIssue> xmlIssues = CepiXmlVerifier.verifyStructure(xmlBytes, CepiCollectionFamily.CTEIS);
         boolean xmlVerified = xmlIssues.stream().noneMatch(i -> i.severity() == CepiSeverity.ERROR);
 
-        List<IssueRow> issueRows = mapValidationIssues(report, xmlIssues, targets, districtEem.label());
-        return new AssemblyResult(records.size(), xml, sha256, xmlVerified, List.of(), issueRows);
+        List<IssueRow> issueRows = mapValidationIssues(report, xmlIssues, loaded.targets(), districtEem.label());
+        return new AssemblyResult(loaded.records().size(), xml, sha256, xmlVerified, List.of(), issueRows);
+    }
+
+    private CteisLoadedData loadCteisRecords(
+            Connection conn,
+            SchoolYearInfo year,
+            DistrictEemInfo districtEem) throws SQLException {
+        String sql = """
+                SELECT
+                    ss.student_id,
+                    s.first_name,
+                    s.last_name,
+                    COALESCE(
+                        NULLIF(LTRIM(RTRIM(s.state_student_id)) COLLATE DATABASE_DEFAULT, N''),
+                        NULLIF(LTRIM(RTRIM(s.uic)) COLLATE DATABASE_DEFAULT, N'')
+                    ) AS student_uic,
+                    sec.id AS section_id,
+                    c.course_code,
+                    c.title AS course_title,
+                    c.sced_code,
+                    c.credits AS course_credits,
+                    COALESCE(
+                        NULLIF(LTRIM(RTRIM(c.cte_cip_code)) COLLATE DATABASE_DEFAULT, N''),
+                        NULLIF(LTRIM(RTRIM(scde.cte_cip_code)) COLLATE DATABASE_DEFAULT, N'')
+                    ) AS resolved_cip_code,
+                    COALESCE(
+                        NULLIF(LTRIM(RTRIM(c.cte_psn)) COLLATE DATABASE_DEFAULT, N''),
+                        NULLIF(LTRIM(RTRIM(scde.cte_psn)) COLLATE DATABASE_DEFAULT, N'')
+                    ) AS resolved_psn,
+                    scde.cte_status,
+                    COALESCE(
+                        NULLIF(LTRIM(RTRIM(t.code)) COLLATE DATABASE_DEFAULT, N''),
+                        NULLIF(LTRIM(RTRIM(t.name)) COLLATE DATABASE_DEFAULT, N'')
+                    ) AS term_code,
+                    COALESCE(
+                        NULLIF(LTRIM(RTRIM(eem.entity_code)) COLLATE DATABASE_DEFAULT, N''),
+                        NULLIF(LTRIM(RTRIM(sch.state_school_code)) COLLATE DATABASE_DEFAULT, N'')
+                    ) AS building_code,
+                    ss.status AS schedule_status,
+                    tch.user_id AS teacher_user_id,
+                    tch.display_name AS teacher_name,
+                    tch.teacher_pic,
+                    tm.letter_grade,
+                    tm.credits_earned
+                FROM dbo.student_schedules AS ss
+                JOIN dbo.sections AS sec
+                  ON sec.id = ss.section_id
+                 AND sec.school_year_id = ?
+                JOIN dbo.courses AS c ON c.id = sec.course_id
+                JOIN dbo.students AS s ON s.id = ss.student_id
+                JOIN dbo.schools AS sch ON sch.id = COALESCE(sec.host_school_id, sec.school_id)
+                LEFT JOIN dbo.terms AS t ON t.id = sec.term_id
+                OUTER APPLY (
+                    SELECT TOP (1) ee.entity_code
+                    FROM dbo.cepi_eem_entities AS ee
+                    WHERE ee.school_id = sch.id AND ee.active = 1
+                    ORDER BY ee.id ASC
+                ) AS eem
+                OUTER APPLY (
+                    SELECT TOP (1)
+                        u.id AS user_id,
+                        u.display_name,
+                        COALESCE(
+                            NULLIF(LTRIM(RTRIM(sp.pic)) COLLATE DATABASE_DEFAULT, N''),
+                            NULLIF(LTRIM(RTRIM(u.state_staff_id)) COLLATE DATABASE_DEFAULT, N'')
+                        ) AS teacher_pic
+                    FROM dbo.section_teachers AS st
+                    JOIN dbo.users AS u ON u.id = st.user_id
+                    LEFT JOIN dbo.staff_profiles AS sp ON sp.user_id = u.id
+                    WHERE st.section_id = sec.id
+                      AND st.active = 1
+                    ORDER BY CASE st.teacher_role WHEN N'primary' THEN 1 WHEN N'co_teacher' THEN 2 ELSE 3 END, st.id ASC
+                ) AS tch
+                OUTER APPLY (
+                    SELECT TOP (1) m.letter_grade, m.credits_earned
+                    FROM dbo.term_marks AS m
+                    WHERE m.student_id = ss.student_id
+                      AND m.section_id = sec.id
+                    ORDER BY CASE m.status WHEN N'approved' THEN 1 WHEN N'posted' THEN 2 ELSE 3 END,
+                             m.updated_at DESC, m.id DESC
+                ) AS tm
+                OUTER APPLY (
+                    SELECT TOP (1) e2.cte_cip_code, e2.cte_psn, e2.cte_status
+                    FROM dbo.student_cte_dual_enrollments AS e2
+                    WHERE e2.student_id = ss.student_id
+                      AND e2.school_year_id = ?
+                      AND e2.course_id = c.id
+                      AND e2.program_type COLLATE DATABASE_DEFAULT = N'cte'
+                    ORDER BY e2.updated_at DESC, e2.id DESC
+                ) AS scde
+                WHERE s.merged_into_student_id IS NULL
+                  AND (
+                      NULLIF(LTRIM(RTRIM(c.cte_cip_code)) COLLATE DATABASE_DEFAULT, N'') IS NOT NULL
+                      OR NULLIF(LTRIM(RTRIM(c.cte_psn)) COLLATE DATABASE_DEFAULT, N'') IS NOT NULL
+                      OR NULLIF(LTRIM(RTRIM(scde.cte_cip_code)) COLLATE DATABASE_DEFAULT, N'') IS NOT NULL
+                      OR NULLIF(LTRIM(RTRIM(scde.cte_psn)) COLLATE DATABASE_DEFAULT, N'') IS NOT NULL
+                  )
+                ORDER BY s.last_name ASC, s.first_name ASC, c.course_code ASC, sec.id ASC
+                """;
+
+        List<CteisRecord> records = new ArrayList<>();
+        List<IndexedTarget> targets = new ArrayList<>();
+
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setLong(1, year.id());
+            ps.setLong(2, year.id());
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    long studentId = rs.getLong("student_id");
+                    long sectionId = rs.getLong("section_id");
+                    Long teacherUserId = getNullableLong(rs, "teacher_user_id");
+                    String localCourseId = rs.getString("course_code");
+                    String gradeMark = trimToNull(rs.getString("letter_grade"));
+                    String completionStatus = resolveTsdlCompletionStatus(rs.getString("schedule_status"), gradeMark);
+                    BigDecimal earned = rs.getBigDecimal("credits_earned");
+                    if (earned == null) {
+                        BigDecimal courseCredits = rs.getBigDecimal("course_credits");
+                        earned = "CP".equals(completionStatus) && courseCredits != null ? courseCredits : ZERO_DEC;
+                    }
+                    earned = earned.setScale(2, RoundingMode.HALF_UP);
+
+                    records.add(new CteisRecord(
+                            trimToNull(rs.getString("student_uic")),
+                            trimToNull(rs.getString("teacher_pic")),
+                            districtEem.code(),
+                            trimToNull(rs.getString("building_code")),
+                            trimToNull(rs.getString("resolved_cip_code")),
+                            trimToNull(rs.getString("resolved_psn")),
+                            trimToNull(rs.getString("cte_status")),
+                            localCourseId,
+                            rs.getString("course_title"),
+                            trimToNull(rs.getString("sced_code")),
+                            completionStatus,
+                            earned,
+                            gradeMark,
+                            trimToNull(rs.getString("term_code"))));
+
+                    String label = formatName(rs.getString("first_name"), rs.getString("last_name"))
+                            + " / " + localCourseId;
+                    targets.add(new IndexedTarget(
+                            "section", sectionId, label, "/scheduling/sections/" + sectionId,
+                            studentId, teacherUserId, trimToNull(rs.getString("teacher_name"))));
+                }
+            }
+        }
+        return new CteisLoadedData(records, targets);
     }
 
     // ---- Validation Issue Mapping & Fix Deep Links ------------------------------------------------------
@@ -2292,6 +2868,7 @@ public class CepiWorkbenchService {
                 SELECT COUNT(*)
                 FROM dbo.students AS s
                 WHERE s.status COLLATE DATABASE_DEFAULT = N'active'
+                  AND s.merged_into_student_id IS NULL
                   AND (
                       COALESCE(
                           NULLIF(LTRIM(RTRIM(s.state_student_id)) COLLATE DATABASE_DEFAULT, N''),
@@ -2350,7 +2927,8 @@ public class CepiWorkbenchService {
         if (!rawStudentId.isEmpty()) {
             try {
                 long parsedId = Long.parseLong(rawStudentId);
-                try (PreparedStatement ps = conn.prepareStatement("SELECT id FROM dbo.students WHERE id = ?")) {
+                try (PreparedStatement ps = conn.prepareStatement(
+                        "SELECT id FROM dbo.students WHERE id = ? AND merged_into_student_id IS NULL")) {
                     ps.setLong(1, parsedId);
                     try (ResultSet rs = ps.executeQuery()) {
                         if (rs.next()) {
@@ -2364,7 +2942,7 @@ public class CepiWorkbenchService {
         }
         if (!rawLocalId.isEmpty()) {
             try (PreparedStatement ps = conn.prepareStatement(
-                    "SELECT id FROM dbo.students WHERE sis_id COLLATE DATABASE_DEFAULT = ?")) {
+                    "SELECT id FROM dbo.students WHERE sis_id COLLATE DATABASE_DEFAULT = ? AND merged_into_student_id IS NULL")) {
                 ps.setString(1, rawLocalId);
                 try (ResultSet rs = ps.executeQuery()) {
                     if (rs.next()) {
@@ -2380,8 +2958,11 @@ public class CepiWorkbenchService {
         try (PreparedStatement ps = conn.prepareStatement("""
                 SELECT TOP (1) id
                 FROM dbo.students
-                WHERE state_student_id COLLATE DATABASE_DEFAULT = ?
-                   OR uic COLLATE DATABASE_DEFAULT = ?
+                WHERE merged_into_student_id IS NULL
+                  AND (
+                      state_student_id COLLATE DATABASE_DEFAULT = ?
+                      OR uic COLLATE DATABASE_DEFAULT = ?
+                  )
                 """)) {
             ps.setString(1, uic);
             ps.setString(2, uic);
@@ -2413,7 +2994,8 @@ public class CepiWorkbenchService {
                            NULLIF(LTRIM(RTRIM(s.uic)) COLLATE DATABASE_DEFAULT, N'')
                        ) AS resolved_uic,
                        c.prior_district_code, c.prior_district_name, c.enrollment_date,
-                       c.claimed_fte, c.status, c.notes, c.updated_at
+                       c.first_day_in_attendance, c.claimed_fte, c.fall_claimed_fte,
+                       c.submitted_within_30_days, c.status, c.notes, c.updated_at
                 FROM dbo.cepi_section_25e_claims AS c
                 JOIN dbo.students AS s ON s.id = c.student_id
                 WHERE c.id = ?
@@ -2428,6 +3010,210 @@ public class CepiWorkbenchService {
                 return mapSection25eClaim(rs);
             }
         }
+    }
+
+    private BigDecimal lookupFallClaimedFte(Connection conn, long schoolYearId, long studentId) throws SQLException {
+        String sql = """
+                SELECT TOP (1) d.claimed_fte
+                FROM dbo.count_day_student_determinations AS d
+                JOIN dbo.count_day_audits AS a ON a.id = d.audit_id
+                WHERE a.school_year_id = ?
+                  AND a.cycle_kind COLLATE DATABASE_DEFAULT = N'fall_october'
+                  AND d.student_id = ?
+                  AND d.audit_status COLLATE DATABASE_DEFAULT <> N'ineligible'
+                  AND d.claimed_fte > 0.00
+                ORDER BY a.count_date DESC, a.id DESC
+                """;
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setLong(1, schoolYearId);
+            ps.setLong(2, studentId);
+            try (ResultSet rs = ps.executeQuery()) {
+                if (!rs.next()) {
+                    return null;
+                }
+                BigDecimal val = rs.getBigDecimal("claimed_fte");
+                return val == null ? null : val.setScale(4, RoundingMode.HALF_UP);
+            }
+        }
+    }
+
+    private Map<Long, CountDayDetermination> loadCountDayDeterminations(
+            Connection conn, long schoolYearId, String cycleKind) throws SQLException {
+        Long auditId = null;
+        try (PreparedStatement ps = conn.prepareStatement("""
+                SELECT TOP (1) id
+                FROM dbo.count_day_audits
+                WHERE school_year_id = ?
+                  AND cycle_kind COLLATE DATABASE_DEFAULT = ?
+                ORDER BY count_date DESC, id DESC
+                """)) {
+            ps.setLong(1, schoolYearId);
+            ps.setString(2, cycleKind);
+            try (ResultSet rs = ps.executeQuery()) {
+                if (rs.next()) {
+                    auditId = rs.getLong("id");
+                }
+            }
+        }
+        if (auditId == null) {
+            return Map.of();
+        }
+        Map<Long, CountDayDetermination> map = new HashMap<>();
+        try (PreparedStatement ps = conn.prepareStatement("""
+                SELECT student_id, claimed_fte, audit_status
+                FROM dbo.count_day_student_determinations
+                WHERE audit_id = ?
+                """)) {
+            ps.setLong(1, auditId);
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    map.put(rs.getLong("student_id"), new CountDayDetermination(
+                            rs.getBigDecimal("claimed_fte"),
+                            trimToNull(rs.getString("audit_status"))));
+                }
+            }
+        }
+        return map;
+    }
+
+    private Map<Long, PrimaryContactInfo> loadPrimaryContacts(Connection conn) throws SQLException {
+        Map<Long, GuardianBrief> guardianByStudent = new HashMap<>();
+        try (PreparedStatement ps = conn.prepareStatement("""
+                SELECT sg.student_id, g.first_name, g.last_name,
+                       COALESCE(
+                           NULLIF(LTRIM(RTRIM(g.phone_mobile)), N''),
+                           NULLIF(LTRIM(RTRIM(g.phone_home)), N''),
+                           NULLIF(LTRIM(RTRIM(g.phone_work)), N'')
+                       ) AS primary_phone,
+                       g.email
+                FROM dbo.student_guardians AS sg
+                JOIN dbo.guardians AS g ON g.id = sg.guardian_id
+                WHERE sg.ended_at IS NULL
+                ORDER BY sg.student_id ASC, sg.lives_with DESC, COALESCE(sg.emergency_priority, 99) ASC, sg.id ASC
+                """);
+                ResultSet rs = ps.executeQuery()) {
+            while (rs.next()) {
+                long studentId = rs.getLong("student_id");
+                guardianByStudent.putIfAbsent(studentId, new GuardianBrief(
+                        formatName(rs.getString("first_name"), rs.getString("last_name")),
+                        trimToNull(rs.getString("primary_phone")),
+                        trimToNull(rs.getString("email"))));
+            }
+        }
+
+        // Honor P0-08 ACP & shelter confidentiality: NEVER select actual_address_ciphertext, and
+        // suppress raw address columns whenever address_confidentiality_mode = 'shelter_suppressed'.
+        Map<Long, AddressBrief> addressByStudent = new HashMap<>();
+        try (PreparedStatement ps = conn.prepareStatement("""
+                SELECT hm.student_id, h.address_confidentiality_mode,
+                       h.street_line_1, h.city, h.state_code, h.postal_code
+                FROM dbo.household_members AS hm
+                JOIN dbo.households AS h ON h.id = hm.household_id
+                WHERE hm.student_id IS NOT NULL
+                ORDER BY hm.student_id ASC, hm.id ASC
+                """);
+                ResultSet rs = ps.executeQuery()) {
+            while (rs.next()) {
+                long studentId = rs.getLong("student_id");
+                String mode = trimToNull(rs.getString("address_confidentiality_mode"));
+                if ("shelter_suppressed".equalsIgnoreCase(mode)) {
+                    addressByStudent.putIfAbsent(studentId, new AddressBrief(null, null, null, null));
+                } else {
+                    addressByStudent.putIfAbsent(studentId, new AddressBrief(
+                            trimToNull(rs.getString("street_line_1")),
+                            trimToNull(rs.getString("city")),
+                            trimToNull(rs.getString("state_code")),
+                            trimToNull(rs.getString("postal_code"))));
+                }
+            }
+        }
+
+        Set<Long> allIds = new HashSet<>(guardianByStudent.keySet());
+        allIds.addAll(addressByStudent.keySet());
+        Map<Long, PrimaryContactInfo> result = new HashMap<>();
+        for (Long studentId : allIds) {
+            GuardianBrief g = guardianByStudent.get(studentId);
+            AddressBrief a = addressByStudent.get(studentId);
+            result.put(studentId, new PrimaryContactInfo(
+                    g == null ? null : g.name(),
+                    a == null ? null : a.street(),
+                    a == null ? null : a.city(),
+                    a == null ? null : a.state(),
+                    a == null ? null : a.zip(),
+                    g == null ? null : g.phone(),
+                    g == null ? null : g.email()));
+        }
+        return result;
+    }
+
+    private Map<Long, List<MsdsDisciplineIncident>> loadReportableDisciplineIncidents(
+            Connection conn, long schoolYearId) throws SQLException {
+        Map<Long, List<MsdsDisciplineIncident>> map = new HashMap<>();
+        try (PreparedStatement ps = conn.prepareStatement("""
+                SELECT da.student_id, di.occurred_on, di.behavior_code, da.action_type,
+                       da.removal_days, di.seclusion_used, di.restraint_used
+                FROM dbo.discipline_actions AS da
+                JOIN dbo.discipline_incidents AS di ON di.id = da.incident_id
+                WHERE di.school_year_id = ?
+                  AND (
+                      da.removal_days > 0.00
+                      OR di.seclusion_used = 1
+                      OR di.restraint_used = 1
+                      OR da.action_type COLLATE DATABASE_DEFAULT IN (
+                          N'in_school_suspension', N'out_of_school_suspension', N'expulsion_hearing'
+                      )
+                  )
+                ORDER BY da.student_id ASC, di.occurred_on ASC, da.id ASC
+                """)) {
+            ps.setLong(1, schoolYearId);
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    long studentId = rs.getLong("student_id");
+                    LocalDate occurredOn = toLocalDate(rs.getDate("occurred_on"));
+                    String behaviorCode = trimToNull(rs.getString("behavior_code"));
+                    if (occurredOn == null || behaviorCode == null) {
+                        continue;
+                    }
+                    map.computeIfAbsent(studentId, k -> new ArrayList<>()).add(new MsdsDisciplineIncident(
+                            occurredOn,
+                            behaviorCode,
+                            trimToNull(rs.getString("action_type")),
+                            rs.getBigDecimal("removal_days"),
+                            rs.getBoolean("seclusion_used"),
+                            rs.getBoolean("restraint_used")));
+                }
+            }
+        }
+        return map;
+    }
+
+    private Map<Long, Section25eSrmInfo> loadActiveSection25eByStudent(
+            Connection conn, long schoolYearId) throws SQLException {
+        Map<Long, Section25eSrmInfo> map = new HashMap<>();
+        try (PreparedStatement ps = conn.prepareStatement("""
+                SELECT c.student_id, c.prior_district_code, c.first_day_in_attendance,
+                       c.enrollment_date, c.claimed_fte, c.submitted_within_30_days
+                FROM dbo.cepi_section_25e_claims AS c
+                WHERE c.school_year_id = ?
+                  AND c.status COLLATE DATABASE_DEFAULT IN (N'draft', N'submitted', N'approved')
+                ORDER BY c.updated_at DESC, c.id DESC
+                """)) {
+            ps.setLong(1, schoolYearId);
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    long studentId = rs.getLong("student_id");
+                    LocalDate enrollDate = toLocalDate(rs.getDate("enrollment_date"));
+                    LocalDate firstDay = toLocalDate(rs.getDate("first_day_in_attendance"));
+                    map.putIfAbsent(studentId, new Section25eSrmInfo(
+                            trimToNull(rs.getString("prior_district_code")),
+                            firstDay != null ? firstDay : enrollDate,
+                            enrollDate,
+                            rs.getBigDecimal("claimed_fte"),
+                            rs.getBoolean("submitted_within_30_days")));
+                }
+            }
+        }
+        return map;
     }
 
     // ---- Row Mappers ------------------------------------------------------------------------------------
@@ -2471,6 +3257,8 @@ public class CepiWorkbenchService {
     }
 
     private static Section25eClaimView mapSection25eClaim(ResultSet rs) throws SQLException {
+        LocalDate enrollDate = toLocalDate(rs.getDate("enrollment_date"));
+        LocalDate firstDay = toLocalDate(rs.getDate("first_day_in_attendance"));
         return new Section25eClaimView(
                 rs.getLong("id"),
                 rs.getLong("school_year_id"),
@@ -2480,11 +3268,14 @@ public class CepiWorkbenchService {
                 trimToNull(rs.getString("resolved_uic")),
                 rs.getString("prior_district_code"),
                 rs.getString("prior_district_name"),
-                toLocalDate(rs.getDate("enrollment_date")),
+                enrollDate,
                 rs.getBigDecimal("claimed_fte"),
                 rs.getString("status"),
                 rs.getString("notes"),
-                toInstant(rs.getTimestamp("updated_at")));
+                toInstant(rs.getTimestamp("updated_at")),
+                firstDay != null ? firstDay : enrollDate,
+                rs.getBigDecimal("fall_claimed_fte"),
+                rs.getBoolean("submitted_within_30_days"));
     }
 
     // ---- Formatting & Normalization Helpers -------------------------------------------------------------
@@ -2513,6 +3304,9 @@ public class CepiWorkbenchService {
             case "early_childhood" -> "Early Childhood Collection (MSDS)";
             case "tsdl" -> "Teacher-Student Data Link (TSDL)";
             case "rep" -> "Registry of Educational Personnel (REP)";
+            case "rep_fall" -> "Registry of Educational Personnel — Fall (REP)";
+            case "rep_eoy" -> "Registry of Educational Personnel — EOY (REP)";
+            case "cteis" -> "Career & Technical Education Information System (CTEIS)";
             default -> collectionType;
         };
     }
@@ -2525,25 +3319,7 @@ public class CepiWorkbenchService {
     }
 
     private static String normalizeGradeCode(String raw) {
-        String g = trimToNull(raw);
-        if (g == null) {
-            return null;
-        }
-        String upper = g.toUpperCase(Locale.ROOT);
-        return switch (upper) {
-            case "K", "KG", "KINDERGARTEN" -> "KG";
-            case "PK", "PREK", "PRE-K", "GSRP", "EC", "ECSE" -> "PK";
-            case "1", "01" -> "01";
-            case "2", "02" -> "02";
-            case "3", "03" -> "03";
-            case "4", "04" -> "04";
-            case "5", "05" -> "05";
-            case "6", "06" -> "06";
-            case "7", "07" -> "07";
-            case "8", "08" -> "08";
-            case "9", "09" -> "09";
-            default -> upper;
-        };
+        return CepiGradeCodes.normalize(raw);
     }
 
     private static String normalizeGender(String raw) {
@@ -2560,19 +3336,69 @@ public class CepiWorkbenchService {
     }
 
     private static String resolveTsdlCompletionStatus(String scheduleStatus, String letterGrade) {
+        String upperGrade = letterGrade == null ? null : letterGrade.trim().toUpperCase(Locale.ROOT);
         if ("dropped".equalsIgnoreCase(scheduleStatus)) {
-            return "WD";
-        }
-        if (letterGrade != null) {
-            String upper = letterGrade.trim().toUpperCase(Locale.ROOT);
-            if (FAILING_GRADES.contains(upper)) {
-                return "FA";
+            if (upperGrade != null && FAILING_GRADES.contains(upperGrade)) {
+                return "WF";
             }
-            if (INCOMPLETE_GRADES.contains(upper)) {
-                return "IN";
+            if (upperGrade != null && !upperGrade.isBlank() && !INCOMPLETE_GRADES.contains(upperGrade)) {
+                return "WP";
+            }
+            return "WE";
+        }
+        if (upperGrade != null) {
+            if (FAILING_GRADES.contains(upperGrade)) {
+                return "CF";
+            }
+            if (INCOMPLETE_GRADES.contains(upperGrade)) {
+                return "I";
+            }
+            if (AUDIT_GRADES.contains(upperGrade)) {
+                return "AU";
+            }
+            if ("TO".equals(upperGrade)) {
+                return "TO";
+            }
+            String mapped = TsdlCompletionStatus.fromLegacyToken(upperGrade);
+            if (TsdlCompletionStatus.isValidCode(mapped)) {
+                return mapped;
             }
         }
         return "CP";
+    }
+
+    private static String mapNighttimeResidenceCode(String raw) {
+        String clean = trimToNull(raw);
+        if (clean == null) {
+            return null;
+        }
+        return switch (clean.toLowerCase(Locale.ROOT)) {
+            case "shelter_transitional" -> "10";
+            case "doubled_up" -> "11";
+            case "hotel_motel" -> "12";
+            case "unsheltered" -> "13";
+            default -> clean;
+        };
+    }
+
+    private boolean hasMatchingEndorsement(String endorsementsJson, String fieldCode) {
+        JsonNode node = parseJsonSafe(endorsementsJson);
+        if (node == null || !node.isArray() || node.isEmpty()) {
+            return true;
+        }
+        String target = fieldCode.trim().toUpperCase(Locale.ROOT);
+        for (JsonNode item : node) {
+            String token = null;
+            if (item.isString()) {
+                token = trimToNull(item.asString());
+            } else if (item.isObject()) {
+                token = firstNonBlank(jsonText(item, "code"), jsonText(item, "endorsement_code"));
+            }
+            if (token != null && token.toUpperCase(Locale.ROOT).equals(target)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static String mapRepCredentialStatus(String dbStatus) {
@@ -2658,6 +3484,23 @@ public class CepiWorkbenchService {
             return null;
         }
         return trimToNull(val.asString());
+    }
+
+    private static boolean jsonBool(JsonNode node, String field) {
+        if (node == null) {
+            return false;
+        }
+        JsonNode val = node.get(field);
+        if (val == null || val.isNull()) {
+            return false;
+        }
+        if (val.isBoolean()) {
+            return val.asBoolean();
+        }
+        if (val.isString()) {
+            return "true".equalsIgnoreCase(val.asString().trim()) || "1".equals(val.asString().trim());
+        }
+        return false;
     }
 
     private static BigDecimal clampFte(BigDecimal fte) {
@@ -2833,6 +3676,11 @@ public class CepiWorkbenchService {
         return rs.wasNull() ? null : val;
     }
 
+    private static Integer getNullableInt(ResultSet rs, String col) throws SQLException {
+        int val = rs.getInt(col);
+        return rs.wasNull() ? null : val;
+    }
+
     private static LocalDate toLocalDate(Date d) {
         return d == null ? null : d.toLocalDate();
     }
@@ -2902,4 +3750,35 @@ public class CepiWorkbenchService {
             boolean xmlVerified,
             List<SnapshotRow> studentSnapshots,
             List<IssueRow> issues) {}
+
+    private record CountDayDetermination(BigDecimal claimedFte, String auditStatus) {}
+
+    private record GuardianBrief(String name, String phone, String email) {}
+
+    private record AddressBrief(String street, String city, String state, String zip) {}
+
+    private record PrimaryContactInfo(
+            String contactName,
+            String addressStreet,
+            String addressCity,
+            String addressState,
+            String addressZip,
+            String primaryPhone,
+            String contactEmail) {}
+
+    private record Section25eSrmInfo(
+            String priorDistrictCode,
+            LocalDate firstDayInAttendance,
+            LocalDate enrollmentDate,
+            BigDecimal claimedFte,
+            boolean submittedWithin30Days) {}
+
+    private record RepLoadedData(
+            List<RepStaffRecord> records,
+            List<IndexedTarget> targets,
+            List<IssueRow> extraIssues) {}
+
+    private record CteisLoadedData(
+            List<CteisRecord> records,
+            List<IndexedTarget> targets) {}
 }

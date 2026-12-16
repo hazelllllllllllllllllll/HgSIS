@@ -184,6 +184,9 @@ class CountDayAuditWebTest {
                 SharedSqlServer.jdbcUrl(dbName), SharedSqlServer.username(), SharedSqlServer.password());
         JdbcClient db = JdbcClient.create(ds);
 
+        // Allow email-OTP sign-in for privileged test users in this web integration test (V063 defaults to 1).
+        db.sql("UPDATE dbo.district_passkey_policies SET require_mfa_for_privileged = 0 WHERE id = 1").update();
+
         long districtId = insert(db,
                 "INSERT INTO dbo.districts (slug, name, state_district_code) VALUES (N'countday-a', N'Alder Ridge Public Schools', N'82010')");
         schoolId = insert(db,
@@ -236,6 +239,16 @@ class CountDayAuditWebTest {
                             VALUES (?, ?, ?, ?, ?, N'teacher', ?)
                             """)
                     .params(studentOneId, sectionId, schoolId, COUNT_DATE, presentCodeId, teacherUserId)
+                    .update();
+            // Prior attendance for studentTwo before Count Day so the 10-day return rule applies.
+            db.sql("""
+                            INSERT INTO dbo.attendance_records (
+                                student_id, section_id, school_id, attendance_date, attendance_code_id,
+                                source, recorded_by_user_id
+                            )
+                            VALUES (?, ?, ?, ?, ?, N'teacher', ?)
+                            """)
+                    .params(studentTwoId, sectionId, schoolId, COUNT_DATE.minusDays(7), presentCodeId, teacherUserId)
                     .update();
         }
         if (absentCodeId != null) {
@@ -487,6 +500,14 @@ class CountDayAuditWebTest {
         String snapHash = db.sql("SELECT attendance_snapshot_sha256 FROM dbo.count_day_teacher_attestations WHERE id = ?")
                 .param(attestId).query(String.class).single();
         assertThat(snapHash).hasSize(64);
+        Integer unlockedMarks = db.sql("""
+                        SELECT COUNT(*)
+                        FROM dbo.attendance_records
+                        WHERE section_id = ? AND attendance_date = ? AND clerk_locked = 0
+                        """)
+                .params(sectionId, COUNT_DATE)
+                .query(Integer.class).single();
+        assertThat(unlockedMarks).isZero();
 
         // 4. Principal views chase list & co-signs teacher attestation
         Browser principal = signedIn("principal@cda.test");

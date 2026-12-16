@@ -144,8 +144,8 @@ class CepiWorkbenchServiceTest {
                 """.formatted(studentCleanId, schoolHighId, schoolYearId));
         jdbc.sql("""
                 INSERT INTO dbo.support_plans
-                    (student_id, school_id, plan_type, status, primary_disability_code, lre_code)
-                VALUES (?, ?, N'iep', N'active', N'10', N'110')
+                    (student_id, school_id, plan_type, status, primary_disability_code, primary_program_service_code, lre_code)
+                VALUES (?, ?, N'iep', N'active', N'10', N'194', N'110')
                 """).params(studentCleanId, schoolHighId).update();
         jdbc.sql("""
                 INSERT INTO dbo.student_el_profiles
@@ -159,9 +159,9 @@ class CepiWorkbenchServiceTest {
                 """).params(studentCleanId, schoolYearId).update();
         jdbc.sql("""
                 INSERT INTO dbo.student_stability_cases
-                    (student_id, school_year_id, program_type, status, identified_on,
+                    (student_id, school_year_id, program_type, status, identified_on, nighttime_residence_code,
                      school_of_origin_id, liaison_user_id, notes_ciphertext, kek_version)
-                VALUES (?, ?, N'mckinney_vento', N'active', '2026-09-01', ?, ?, ?, N'v1-test-kek')
+                VALUES (?, ?, N'mckinney_vento', N'active', '2026-09-01', N'doubled_up', ?, ?, ?, N'v1-test-kek')
                 """).params(studentCleanId, schoolYearId, schoolHighId, adminId, SENTINEL_CIPHERTEXT).update();
 
         // Student 2: Missing UIC (triggers MSDS_INVALID_UIC error and UIC resolution queue flow)
@@ -176,10 +176,11 @@ class CepiWorkbenchServiceTest {
                 VALUES (%d, %d, %d, '2026-08-25', N'11', 1, N'home', 1.00, N'10')
                 """.formatted(studentMissingUicId, schoolHighId, schoolYearId));
 
-        // Course, section, teacher, schedule, and posted term mark for TSDL
+        // Course, section, teacher, schedule, and posted term mark for TSDL & CTEIS (virtual + CTE CIP/PSN)
         long courseId = insert(jdbc, """
-                INSERT INTO dbo.courses (district_id, course_code, title, sced_code, credits, gpa_weight_tier)
-                VALUES (%d, N'ALG2', N'Algebra II', N'02056', 1.00, N'standard')
+                INSERT INTO dbo.courses
+                    (district_id, course_code, title, sced_code, credits, gpa_weight_tier, delivery_mode, cte_cip_code, cte_psn)
+                VALUES (%d, N'ALG2', N'Algebra II CTE', N'02056', 1.00, N'standard', N'section_21f_virtual', N'11.0201', N'54321')
                 """.formatted(districtId));
         long sectionId = insert(jdbc, """
                 INSERT INTO dbo.sections (school_year_id, term_id, school_id, course_id, section_number)
@@ -267,7 +268,7 @@ class CepiWorkbenchServiceTest {
         assertThat(run.run().status()).isEqualTo("draft");
         assertThat(run.run().openErrorCount()).isGreaterThanOrEqualTo(1);
         assertThat(run.run().xmlSha256Hex()).matches("^[0-9a-f]{64}$");
-        assertThat(run.run().xmlVerified()).isTrue();
+        assertThat(run.run().xmlVerified()).isFalse();
 
         // Missing UIC surfaced with student deep link
         ValidationIssueView uicIssue = run.issues().stream()
@@ -278,6 +279,12 @@ class CepiWorkbenchServiceTest {
         assertThat(uicIssue.entityKind()).isEqualTo("student");
         assertThat(uicIssue.entityId()).isEqualTo(studentMissingUicId);
         assertThat(uicIssue.fixHref()).isEqualTo("/students/" + studentMissingUicId);
+
+        // P1-09: ERROR-severity findings MUST NOT be manually resolved.
+        assertThatThrownBy(() -> service.resolveIssue(
+                ds, registrarId, initialFallRunId, uicIssue.id(), "Attempted manual override"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("Error-severity findings must be fixed in source records and re-validated.");
 
         // Certification gate blocks while open errors remain (and registrar lacks certify perm)
         assertThatThrownBy(() -> service.certifyRun(ds, registrarId, initialFallRunId))
@@ -292,14 +299,28 @@ class CepiWorkbenchServiceTest {
         assertThatThrownBy(() -> service.downloadRunXml(ds, spedDirectorId, initialFallRunId))
                 .isInstanceOf(CepiAccessDeniedException.class);
 
-        // Privacy invariant: sealed McKinney-Vento ciphertext NEVER appears in XML or student snapshots
+        // Privacy & 2025-2026 CEPI XML invariant: official tags, Resident "14", zero sealed ciphertext
         CepiXmlDownload draftXml = service.downloadRunXml(ds, adminId, initialFallRunId);
         assertThat(draftXml.xmlContent())
-                .contains("<GeneralCollection")
-                .contains("<FreeReducedLunch>F</FreeReducedLunch>")
+                .contains("<FallGeneralCollectionGroup")
+                .contains("SchemaVersionMajor=\"2025\"")
+                .contains("SchemaVersionMinor=\"2026\"")
+                .contains("<FallGeneralCollection>")
+                .contains("<PersonalDemographics>")
+                .contains("<Contacts>")
+                .contains("<StudentResidency>14</StudentResidency>")
+                .contains("<ResidentLEANumber>28010</ResidentLEANumber>")
+                .contains("<GeneralEducationFTE>1.00</GeneralEducationFTE>")
+                .contains("<SNE>")
+                .contains("<EligibilityCode>F</EligibilityCode>")
+                .contains("<HomelessDemographics>")
                 .contains("<Homeless>true</Homeless>")
+                .contains("<PrimaryNighttimeResidence>11</PrimaryNighttimeResidence>")
+                .contains("<LEP>")
                 .contains("<EnglishLearner>true</EnglishLearner>")
                 .contains("<SpecialEducation>")
+                .contains("<ProgramServiceCode>194</ProgramServiceCode>")
+                .contains("<EducationalSetting>110</EducationalSetting>")
                 .doesNotContain(SENTINEL_CIPHERTEXT)
                 .doesNotContain("direct_cert_snap");
 
@@ -404,7 +425,7 @@ class CepiWorkbenchServiceTest {
 
     @Test
     @Order(6)
-    void tsdlAndRepGenerateVerifiedXmlThroughHydrogenCepiMi() {
+    void tsdlRepFallEoyAndCteisGenerateVerifiedOutputsThroughHydrogenCepiMi() {
         CollectionRunDetail tsdlRun = service.generateAndValidateRun(ds, pupilAccountantId, "tsdl", "Annual TSDL");
         assertThat(tsdlRun.run().status()).isEqualTo("validated");
         assertThat(tsdlRun.run().recordCount()).isEqualTo(1);
@@ -413,42 +434,93 @@ class CepiWorkbenchServiceTest {
 
         CepiXmlDownload tsdlXml = service.downloadRunXml(ds, adminId, tsdlRun.run().id());
         assertThat(tsdlXml.xmlContent())
-                .contains("<TSDLCollection")
-                .contains("<StudentCourseRecord>")
+                .contains("<TSDLGroup")
+                .contains("<TSDL>")
                 .contains("<UIC>1029384756</UIC>")
                 .contains("<PIC>482910</PIC>")
                 .contains("<SCEDCourseCode>02056</SCEDCourseCode>")
-                .contains("<CompletionStatus>CP</CompletionStatus>");
+                .contains("<CompletionStatus>CP</CompletionStatus>")
+                .contains("<VirtualDelivery>true</VirtualDelivery>")
+                .contains("<CTE>true</CTE>")
+                .contains("<CTECipCode>11.0201</CTECipCode>")
+                .contains("<CTEPSN>54321</CTEPSN>");
 
-        CollectionRunDetail repRun = service.generateAndValidateRun(ds, pupilAccountantId, "rep", "Fall REP");
-        assertThat(repRun.run().status()).isEqualTo("validated");
-        assertThat(repRun.run().recordCount()).isEqualTo(1);
-        assertThat(repRun.run().openErrorCount()).isZero();
-        assertThat(repRun.run().xmlVerified()).isTrue();
+        CollectionRunDetail repFallRun = service.generateAndValidateRun(ds, pupilAccountantId, "rep_fall", "Fall REP");
+        assertThat(repFallRun.run().status()).isEqualTo("validated");
+        assertThat(repFallRun.run().recordCount()).isEqualTo(1);
+        assertThat(repFallRun.run().openErrorCount()).isZero();
+        assertThat(repFallRun.run().xmlVerified()).isTrue();
 
-        CepiXmlDownload repXml = service.downloadRunXml(ds, adminId, repRun.run().id());
+        CepiXmlDownload repXml = service.downloadRunXml(ds, adminId, repFallRun.run().id());
         assertThat(repXml.xmlContent())
                 .contains("<REPCollection")
                 .contains("<PersonnelRecord>")
                 .contains("<PIC>482910</PIC>")
                 .contains("<AssignmentCode>00001</AssignmentCode>")
                 .contains("<CertificationStatus>VALID</CertificationStatus>");
+
+        CollectionRunDetail repEoyRun = service.generateAndValidateRun(ds, pupilAccountantId, "rep_eoy", "EOY REP");
+        assertThat(repEoyRun.run().status()).isEqualTo("validated");
+        assertThat(repEoyRun.run().xmlVerified()).isTrue();
+
+        String repTab = new String(service.exportRepTabFile(ds, adminId, "rep_fall"), StandardCharsets.UTF_8);
+        assertThat(repTab).contains("482910\tEducator\tCasey").contains("\t00001\t1.00");
+
+        CollectionRunDetail cteisRun = service.generateAndValidateRun(ds, pupilAccountantId, "cteis", "Annual CTEIS");
+        assertThat(cteisRun.run().status()).isEqualTo("validated");
+        assertThat(cteisRun.run().recordCount()).isEqualTo(1);
+        assertThat(cteisRun.run().openErrorCount()).isZero();
+        assertThat(cteisRun.run().xmlVerified()).isTrue();
+
+        CepiXmlDownload cteisXml = service.downloadRunXml(ds, adminId, cteisRun.run().id());
+        assertThat(cteisXml.xmlContent())
+                .contains("<CTEISCollection")
+                .contains("<CTECipCode>11.0201</CTECipCode>")
+                .contains("<CTEPSN>54321</CTEPSN>");
+
+        String cteisCsv = new String(service.exportCteisCsv(ds, adminId), StandardCharsets.UTF_8);
+        assertThat(cteisCsv).contains("1029384756,482910,11.0201,54321");
     }
 
     @Test
     @Order(7)
-    void section25eClaimsLifecycleAndDashboardSnapshotReflectLiveState() {
+    void section25eClaimsValidateFallFteCapFlag30DayWindowAndEmitInSrmXml() {
+        // Reject claimed FTE exceeding Fall claimed FTE cap (P1-10)
+        assertThatThrownBy(() -> service.createSection25eClaim(ds, registrarId, new CreateSection25eClaimRequest(
+                studentMissingUicId, "82015", "Prior Transfer District",
+                LocalDate.of(2026, 11, 12), new BigDecimal("0.90"), "Over cap",
+                LocalDate.of(2026, 11, 13), new BigDecimal("0.7500"))))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("cannot exceed Fall claimed FTE");
+
+        LocalDate recentDate = LocalDate.now().minusDays(5);
         Section25eClaimView created = service.createSection25eClaim(ds, registrarId, new CreateSection25eClaimRequest(
                 studentMissingUicId, "82015", "Prior Transfer District",
-                LocalDate.of(2026, 11, 12), new BigDecimal("0.75"), "Mid-year transfer"));
+                recentDate, new BigDecimal("0.75"), "Mid-year transfer",
+                recentDate, new BigDecimal("0.8500")));
         assertThat(created.status()).isEqualTo("draft");
         assertThat(created.claimedFte()).isEqualByComparingTo("0.75");
+        assertThat(created.fallClaimedFte()).isEqualByComparingTo("0.8500");
+        assertThat(created.firstDayInAttendance()).isEqualTo(recentDate);
+        assertThat(created.submittedWithin30Days()).isTrue();
         assertThat(created.uic()).isEqualTo("2039485761");
 
         Section25eClaimView approved = service.updateSection25eStatus(
                 ds, pupilAccountantId, created.id(), "approved", "Approved by ISD auditor");
         assertThat(approved.status()).isEqualTo("approved");
         assertThat(approved.notes()).isEqualTo("Approved by ISD auditor");
+
+        // SRM run emits <StudentRecordMaintenanceGroup> and <Section25> and passes XSD
+        CollectionRunDetail srmRun = service.generateAndValidateRun(ds, pupilAccountantId, "srm", "Mid-year SRM");
+        assertThat(srmRun.run().xmlVerified()).isTrue();
+        assertThat(srmRun.run().openErrorCount()).isZero();
+        CepiXmlDownload srmXml = service.downloadRunXml(ds, adminId, srmRun.run().id());
+        assertThat(srmXml.xmlContent())
+                .contains("<StudentRecordMaintenanceGroup")
+                .contains("<Section25>")
+                .contains("<PriorDistrictNumber>82015</PriorDistrictNumber>")
+                .contains("<Section25ClaimedFTE>0.75</Section25ClaimedFTE>")
+                .contains("<SubmittedWithin30Days>true</SubmittedWithin30Days>");
 
         List<Section25eClaimView> claims = service.listSection25eClaims(ds, spedDirectorId);
         assertThat(claims).hasSize(1);
@@ -458,11 +530,54 @@ class CepiWorkbenchServiceTest {
         assertThat(dashboard.districtEemCode()).isEqualTo("28010");
         assertThat(dashboard.canManage()).isTrue();
         assertThat(dashboard.canCertify()).isTrue();
-        assertThat(dashboard.totalRuns()).isEqualTo(4);
+        assertThat(dashboard.totalRuns()).isEqualTo(7);
         assertThat(dashboard.certifiedRuns()).isEqualTo(1);
         assertThat(dashboard.missingUicCount()).isZero();
         assertThat(dashboard.activeSection25eCount()).isEqualTo(1);
         assertThat(dashboard.selectedRun()).isNotNull();
+    }
+
+    @Test
+    @Order(8)
+    void fallGeneralUsesVerifiedCountDayFteExcludesIneligibleAndExcludesMergedStudents() {
+        JdbcClient jdbc = JdbcClient.create(ds);
+
+        // Seed a merged duplicate student (must NEVER appear in MSDS)
+        long mergedDupId = insert(jdbc, """
+                INSERT INTO dbo.students
+                    (school_id, sis_id, first_name, last_name, birth_date, gender, grade_level, status, merged_into_student_id)
+                VALUES (%d, N'STU-MERGED', N'Duplicate', N'Ghost', '2011-04-12', N'F', N'10', N'inactive', %d)
+                """.formatted(schoolHighId, studentCleanId));
+        insert(jdbc, """
+                INSERT INTO dbo.enrollments
+                    (student_id, school_id, school_year_id, start_date, grade_level, is_primary, enrollment_role, fte, entry_code)
+                VALUES (%d, %d, %d, '2026-08-25', N'10', 1, N'home', 1.00, N'10')
+                """.formatted(mergedDupId, schoolHighId, schoolYearId));
+
+        // Seed a Fall Count Day audit: studentCleanId verified at 0.50 FTE, studentMissingUicId ineligible
+        long auditId = insert(jdbc, """
+                INSERT INTO dbo.count_day_audits (school_year_id, cycle_kind, count_date, status, created_by_user_id)
+                VALUES (%d, N'fall_october', '2026-10-07', N'locked', %d)
+                """.formatted(schoolYearId, pupilAccountantId));
+        jdbc.sql("""
+                INSERT INTO dbo.count_day_student_determinations
+                    (audit_id, student_id, school_id, grade_level, claimed_fte, audit_status)
+                VALUES (?, ?, ?, N'10', 0.50, N'present_on_count_day'),
+                       (?, ?, ?, N'11', 0.00, N'ineligible')
+                """).params(auditId, studentCleanId, schoolHighId, auditId, studentMissingUicId, schoolHighId).update();
+
+        CollectionRunDetail auditedRun = service.generateAndValidateRun(
+                ds, pupilAccountantId, "fall_general", "Post Count Day Fall General");
+        assertThat(auditedRun.run().recordCount()).isEqualTo(1);
+        assertThat(auditedRun.run().xmlVerified()).isTrue();
+        assertThat(auditedRun.run().openErrorCount()).isZero();
+
+        CepiXmlDownload xml = service.downloadRunXml(ds, adminId, auditedRun.run().id());
+        assertThat(xml.xmlContent())
+                .contains("<UIC>1029384756</UIC>")
+                .contains("<GeneralEducationFTE>0.50</GeneralEducationFTE>")
+                .doesNotContain("2039485761")
+                .doesNotContain("STU-MERGED");
     }
 
     private static long createUserWithRole(

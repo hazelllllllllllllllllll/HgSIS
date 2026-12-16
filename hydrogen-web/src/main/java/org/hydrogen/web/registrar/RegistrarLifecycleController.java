@@ -28,8 +28,16 @@ import org.hydrogen.core.tenant.TenantDescriptor;
 import org.hydrogen.db.tenancy.TenantPoolManager;
 import org.hydrogen.domain.registrar.RegistrarAccessDeniedException;
 import org.hydrogen.domain.registrar.RegistrarLifecycleModels.CreateRecordsRequestCommand;
+import org.hydrogen.domain.registrar.RegistrarLifecycleModels.FlagMissingChildCommand;
 import org.hydrogen.domain.registrar.RegistrarLifecycleModels.HolisticWithdrawCommand;
 import org.hydrogen.domain.registrar.RegistrarLifecycleModels.HolisticWithdrawResult;
+import org.hydrogen.domain.registrar.RegistrarLifecycleModels.IdentityProofKind;
+import org.hydrogen.domain.registrar.RegistrarLifecycleModels.IdentityVerificationRow;
+import org.hydrogen.domain.registrar.RegistrarLifecycleModels.MissingChildAlertRow;
+import org.hydrogen.domain.registrar.RegistrarLifecycleModels.MissingChildFlagRow;
+import org.hydrogen.domain.registrar.RegistrarLifecycleModels.MissingChildFlagStatus;
+import org.hydrogen.domain.registrar.RegistrarLifecycleModels.MissingChildTransferBlockedException;
+import org.hydrogen.domain.registrar.RegistrarLifecycleModels.RecordIdentityVerificationCommand;
 import org.hydrogen.domain.registrar.RegistrarLifecycleModels.RecordsDirection;
 import org.hydrogen.domain.registrar.RegistrarLifecycleModels.RecordsRequestStatus;
 import org.hydrogen.domain.registrar.RegistrarLifecycleModels.RecordsTransferDashboard;
@@ -115,6 +123,21 @@ public class RegistrarLifecycleController {
                 .header(HttpHeaders.VARY, "Cookie")
                 .header("X-Content-Type-Options", "nosniff")
                 .build();
+    }
+
+    @ExceptionHandler(MissingChildTransferBlockedException.class)
+    public ResponseEntity<String> handleMissingChildBlocked(
+            MissingChildTransferBlockedException ex, HttpServletResponse response) {
+        noStore(response);
+        String body = ex.getMessage() != null && !ex.getMessage().isBlank()
+                ? ex.getMessage()
+                : "Records transfer blocked under MCL 380.1134 / 380.1135(5): active missing-child hold.";
+        return ResponseEntity.status(HttpStatus.CONFLICT)
+                .header(HttpHeaders.CACHE_CONTROL, "private, no-store")
+                .header(HttpHeaders.VARY, "Cookie")
+                .header("X-Content-Type-Options", "nosniff")
+                .contentType(new MediaType("text", "plain", StandardCharsets.UTF_8))
+                .body(body);
     }
 
     // ---- 1. Year-End Rollover --------------------------------------------------------------------------
@@ -294,6 +317,19 @@ public class RegistrarLifecycleController {
         RecordsTransferDashboard dashboard = lifecycleService.loadRecordsDashboard(
                 ctx.ds(), ctx.actor(), directionFilter, statusFilter, schoolId);
         List<StudentPickerOption> studentOptions = loadStudentsForPicker(ctx.ds(), ctx.actor());
+        boolean canManageMissingChild = lifecycleService.canManageMissingChild(ctx.ds(), ctx.actor());
+        List<MissingChildFlagRow> missingChildFlags = canManageMissingChild
+                ? lifecycleService.listMissingChildFlags(ctx.ds(), ctx.actor())
+                : List.of();
+        List<MissingChildAlertRow> missingChildAlerts = canManageMissingChild
+                ? lifecycleService.listMissingChildAlerts(ctx.ds(), ctx.actor())
+                : List.of();
+        List<IdentityVerificationRow> identityVerifications =
+                lifecycleService.listIdentityVerifications(ctx.ds(), ctx.actor());
+        long overdueIdentityCount = identityVerifications.stream()
+                .filter(v -> v.overdueThirtyDay()
+                        || (v.suspiciousAffidavitFlagged() && v.lawEnforcementReferralOn() == null))
+                .count();
 
         model.addAttribute("districtName", ctx.tenant().displayName());
         model.addAttribute("schoolName", "Registrar Operations");
@@ -302,6 +338,12 @@ public class RegistrarLifecycleController {
         model.addAttribute("extraCss", EXTRA_CSS);
         model.addAttribute("dashboard", dashboard);
         model.addAttribute("studentOptions", studentOptions);
+        model.addAttribute("canManageMissingChild", canManageMissingChild);
+        model.addAttribute("missingChildFlags", missingChildFlags);
+        model.addAttribute("missingChildAlerts", missingChildAlerts);
+        model.addAttribute("identityVerifications", identityVerifications);
+        model.addAttribute("overdueIdentityCount", overdueIdentityCount);
+        model.addAttribute("proofKinds", IdentityProofKind.values());
         model.addAttribute("directionFilter", directionFilter == null ? "" : directionFilter);
         model.addAttribute("statusFilter", statusFilter == null ? "" : statusFilter);
         model.addAttribute("schoolIdFilter", schoolId);
@@ -352,8 +394,8 @@ public class RegistrarLifecycleController {
                     clean(trackingNote));
             lifecycleService.createRecordsRequest(ctx.ds(), ctx.actor(), command);
             return seeOther("/registrar/records-requests?notice=records_request_created");
-        } catch (RegistrarAccessDeniedException denied) {
-            throw denied;
+        } catch (RegistrarAccessDeniedException | MissingChildTransferBlockedException blocked) {
+            throw blocked;
         } catch (IllegalArgumentException | IllegalStateException ex) {
             return seeOther("/registrar/records-requests?error=" + urlEncode(ex.getMessage()));
         }
@@ -376,6 +418,115 @@ public class RegistrarLifecycleController {
             lifecycleService.updateRecordsRequestStatus(
                     ctx.ds(), ctx.actor(), requestId, status, completedDate, clean(trackingNote));
             return seeOther("/registrar/records-requests?notice=records_request_updated");
+        } catch (RegistrarAccessDeniedException | MissingChildTransferBlockedException blocked) {
+            throw blocked;
+        } catch (IllegalArgumentException | IllegalStateException ex) {
+            return seeOther("/registrar/records-requests?error=" + urlEncode(ex.getMessage()));
+        }
+    }
+
+    @PostMapping("/registrar/missing-child/flag")
+    public View flagMissingChild(
+            @RequestParam(name = "studentId", defaultValue = "") String studentIdRaw,
+            @RequestParam(name = "lawEnforcementAgency", defaultValue = "") String agencyRaw,
+            @RequestParam(name = "agencyPhone", defaultValue = "") String phoneRaw,
+            @RequestParam(name = "caseReference", defaultValue = "") String caseRefRaw,
+            @RequestParam(name = "flaggedOn", required = false) String flaggedOnRaw,
+            HttpServletRequest request,
+            HttpServletResponse response) {
+        Context ctx = resolveContext(request, response);
+        try {
+            long studentId = parseRequiredId(studentIdRaw, "Student");
+            String agency = requireText(agencyRaw, "Law enforcement agency");
+            String phone = requireText(phoneRaw, "Agency phone");
+            String caseRef = requireText(caseRefRaw, "Case reference");
+            LocalDate flaggedOn = clean(flaggedOnRaw) == null
+                    ? LocalDate.now(DISTRICT_ZONE)
+                    : parseRequiredDate(flaggedOnRaw, "Flagged date");
+            lifecycleService.flagMissingChild(
+                    ctx.ds(),
+                    ctx.actor(),
+                    new FlagMissingChildCommand(studentId, agency, phone, caseRef, flaggedOn));
+            return seeOther("/registrar/records-requests?notice=missing_child_flagged");
+        } catch (RegistrarAccessDeniedException denied) {
+            throw denied;
+        } catch (IllegalArgumentException | IllegalStateException ex) {
+            return seeOther("/registrar/records-requests?error=" + urlEncode(ex.getMessage()));
+        }
+    }
+
+    @PostMapping("/registrar/missing-child/{flagId}/cancel")
+    public View cancelMissingChildFlag(
+            @PathVariable("flagId") long flagId,
+            @RequestParam(name = "cancellationReceivedOn", required = false) String cancellationDateRaw,
+            @RequestParam(name = "completeRemoval", defaultValue = "false") boolean completeRemoval,
+            HttpServletRequest request,
+            HttpServletResponse response) {
+        Context ctx = resolveContext(request, response);
+        try {
+            LocalDate effectiveDate = clean(cancellationDateRaw) == null
+                    ? LocalDate.now(DISTRICT_ZONE)
+                    : parseRequiredDate(cancellationDateRaw, "Effective date");
+            if (completeRemoval) {
+                lifecycleService.completeMissingChildRemoval(ctx.ds(), ctx.actor(), flagId, effectiveDate);
+                return seeOther("/registrar/records-requests?notice=missing_child_removed");
+            }
+            lifecycleService.cancelMissingChildFlag(ctx.ds(), ctx.actor(), flagId, effectiveDate);
+            return seeOther("/registrar/records-requests?notice=missing_child_cancelled");
+        } catch (RegistrarAccessDeniedException denied) {
+            throw denied;
+        } catch (IllegalArgumentException | IllegalStateException ex) {
+            return seeOther("/registrar/records-requests?error=" + urlEncode(ex.getMessage()));
+        }
+    }
+
+    @PostMapping("/registrar/identity-verifications")
+    public View recordIdentityVerification(
+            @RequestParam(name = "studentId", defaultValue = "") String studentIdRaw,
+            @RequestParam(name = "enrollmentDate", required = false) String enrollmentDateRaw,
+            @RequestParam(name = "proofKind", defaultValue = "pending") String proofKindRaw,
+            @RequestParam(name = "verifiedOn", required = false) String verifiedOnRaw,
+            @RequestParam(name = "firstNoticeSentOn", required = false) String firstNoticeSentOnRaw,
+            @RequestParam(name = "secondNoticeSentOn", required = false) String secondNoticeSentOnRaw,
+            @RequestParam(name = "lawEnforcementReferralOn", required = false) String referralOnRaw,
+            @RequestParam(name = "suspiciousAffidavitFlagged", defaultValue = "false") boolean suspiciousAffidavit,
+            @RequestParam(name = "notes", required = false) String notes,
+            HttpServletRequest request,
+            HttpServletResponse response) {
+        Context ctx = resolveContext(request, response);
+        try {
+            long studentId = parseRequiredId(studentIdRaw, "Student");
+            LocalDate enrollmentDate = clean(enrollmentDateRaw) == null
+                    ? null
+                    : parseRequiredDate(enrollmentDateRaw, "Enrollment date");
+            String proofKind = requireText(proofKindRaw, "Identity proof kind");
+            LocalDate verifiedOn = clean(verifiedOnRaw) == null
+                    ? null
+                    : parseRequiredDate(verifiedOnRaw, "Verified date");
+            LocalDate firstNoticeSentOn = clean(firstNoticeSentOnRaw) == null
+                    ? null
+                    : parseRequiredDate(firstNoticeSentOnRaw, "First notice date");
+            LocalDate secondNoticeSentOn = clean(secondNoticeSentOnRaw) == null
+                    ? null
+                    : parseRequiredDate(secondNoticeSentOnRaw, "Second notice date");
+            LocalDate referralOn = clean(referralOnRaw) == null
+                    ? null
+                    : parseRequiredDate(referralOnRaw, "Law enforcement referral date");
+
+            lifecycleService.recordIdentityVerification(
+                    ctx.ds(),
+                    ctx.actor(),
+                    new RecordIdentityVerificationCommand(
+                            studentId,
+                            enrollmentDate,
+                            proofKind,
+                            verifiedOn,
+                            firstNoticeSentOn,
+                            secondNoticeSentOn,
+                            referralOn,
+                            suspiciousAffidavit,
+                            clean(notes)));
+            return seeOther("/registrar/records-requests?notice=identity_verification_saved");
         } catch (RegistrarAccessDeniedException denied) {
             throw denied;
         } catch (IllegalArgumentException | IllegalStateException ex) {
@@ -477,8 +628,8 @@ public class RegistrarLifecycleController {
                 target.append("&summary=").append(urlEncode(result.summary()));
             }
             return seeOther(target.toString());
-        } catch (RegistrarAccessDeniedException denied) {
-            throw denied;
+        } catch (RegistrarAccessDeniedException | MissingChildTransferBlockedException blocked) {
+            throw blocked;
         } catch (IllegalArgumentException | IllegalStateException ex) {
             return seeOther("/students/" + studentId + "/withdraw-wizard?error=" + urlEncode(ex.getMessage()));
         }
@@ -506,8 +657,8 @@ public class RegistrarLifecycleController {
                     .contentType(MediaType.APPLICATION_PDF)
                     .contentLength(safeBytes.length)
                     .body(safeBytes);
-        } catch (RegistrarAccessDeniedException denied) {
-            throw denied;
+        } catch (RegistrarAccessDeniedException | MissingChildTransferBlockedException blocked) {
+            throw blocked;
         } catch (IllegalArgumentException missing) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Student CA-60 record not found.", missing);
         }
@@ -678,6 +829,81 @@ public class RegistrarLifecycleController {
             case "transferred" -> "Transferred";
             default -> status.trim();
         };
+    }
+
+    public static String missingChildStatusLabel(String status) {
+        if (status == null || status.isBlank()) {
+            return "Unknown";
+        }
+        try {
+            return MissingChildFlagStatus.fromDbValue(status).displayLabel();
+        } catch (IllegalArgumentException ignored) {
+            return status.trim().replace('_', ' ');
+        }
+    }
+
+    public static String missingChildStatusChipClass(String status, boolean removalOverdue) {
+        if (removalOverdue) {
+            return "b3c-chip--alert";
+        }
+        if (status == null || status.isBlank()) {
+            return "";
+        }
+        return switch (status.trim().toLowerCase(Locale.ROOT)) {
+            case "active" -> "b3c-chip--alert";
+            case "cancelled_pending_removal" -> "b3c-chip--warn";
+            case "removed" -> "b3c-chip--ok";
+            default -> "";
+        };
+    }
+
+    public static String identityProofLabel(String proofKind) {
+        if (proofKind == null || proofKind.isBlank()) {
+            return "Pending Proof";
+        }
+        try {
+            return IdentityProofKind.fromDbValue(proofKind).displayLabel();
+        } catch (IllegalArgumentException ignored) {
+            return proofKind.trim().replace('_', ' ');
+        }
+    }
+
+    public static String identityStatusLabel(IdentityVerificationRow row) {
+        if (row == null) {
+            return "Unknown";
+        }
+        if (row.suspiciousAffidavitFlagged() && row.lawEnforcementReferralOn() == null) {
+            return "Suspicious Affidavit — Refer";
+        }
+        if (row.lawEnforcementReferralOn() != null) {
+            return "Referred to Law Enforcement";
+        }
+        if (!IdentityProofKind.PENDING.dbValue().equalsIgnoreCase(row.proofKind())) {
+            return "Verified";
+        }
+        if (row.overdueSixtyDay()) {
+            return "Past Day 60 — Refer";
+        }
+        if (row.overdueThirtyDay()) {
+            return "Past Day 30 — Notice Due";
+        }
+        return "Within 30-Day Window";
+    }
+
+    public static String identityStatusChipClass(IdentityVerificationRow row) {
+        if (row == null) {
+            return "";
+        }
+        if (row.suspiciousAffidavitFlagged() || row.overdueSixtyDay()) {
+            return "b3c-chip--alert";
+        }
+        if (row.lawEnforcementReferralOn() != null) {
+            return "b3c-chip--info";
+        }
+        if (!IdentityProofKind.PENDING.dbValue().equalsIgnoreCase(row.proofKind())) {
+            return "b3c-chip--ok";
+        }
+        return row.overdueThirtyDay() ? "b3c-chip--warn" : "b3c-chip--info";
     }
 
     // ---- Internal Helpers ------------------------------------------------------------------------------
@@ -952,6 +1178,10 @@ public class RegistrarLifecycleController {
             case "rollover_rolled_back" -> "Year-end rollover run rolled back cleanly.";
             case "records_request_created" -> "MCL 380.1135 14-day records transfer request created.";
             case "records_request_updated" -> "Records transfer request status updated.";
+            case "missing_child_flagged" -> "MCL 380.1134 missing-child hold placed. Outbound transfers and CA-60 PDF exports are blocked.";
+            case "missing_child_cancelled" -> "Law enforcement cancellation logged. Complete tag removal within 7 calendar days per MCL 380.1134(4).";
+            case "missing_child_removed" -> "Missing-child record tag removal completed and audited.";
+            case "identity_verification_saved" -> "MCL 380.1135 student identity verification status saved.";
             case "withdraw_completed" -> "Holistic withdrawal completed. Download the CA-60 PDF or monitor the records request below.";
             default -> null;
         };

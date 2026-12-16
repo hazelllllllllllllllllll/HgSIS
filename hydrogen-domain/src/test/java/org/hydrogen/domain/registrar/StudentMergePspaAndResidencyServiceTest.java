@@ -449,6 +449,256 @@ class StudentMergePspaAndResidencyServiceTest {
         }
     }
 
+    @Test
+    void exhaustiveSchemaIntrospectionMergeRepointsEveryMutableFkAndEnqueuesDualUicCollision() {
+        String dbName = SharedSqlServer.createDatabase("reg_merge_exhaustive_test");
+        try {
+            DataSource ds = migrateFreshDistrict(dbName, "reg-exh", "Exhaustive Merge Test District");
+            JdbcClient db = JdbcClient.create(ds);
+
+            long districtId = db.sql("SELECT TOP (1) id FROM dbo.districts").query(Long.class).single();
+            long schoolId = createSchool(db, districtId, "Cedar Creek High");
+            long schoolYearId = createCurrentSchoolYear(db, "2026-27");
+            long registrarId = createUser(db, "reg@exhaustive.test", "Jordan Registrar");
+            assignRole(db, registrarId, "registrar", null);
+
+            // Distinct non-blank UICs on survivor vs duplicate -> must auto-enqueue cepi_uic_resolution_queue!
+            long survivorId = createStudent(
+                    db, schoolId, "EXH-1001", "5550001111", "Sora", "Tanaka",
+                    LocalDate.of(2011, 5, 14), "09", "active");
+            long duplicateId = createStudent(
+                    db, schoolId, "EXH-1002", "5550002222", "Sora", "Tanaka",
+                    LocalDate.of(2011, 5, 14), "09", "active");
+            enrollStudent(db, survivorId, schoolId, schoolYearId, LocalDate.of(2026, 8, 25));
+            enrollStudent(db, duplicateId, schoolId, schoolYearId, LocalDate.of(2026, 8, 26));
+
+            // 1. FERPA waiver on duplicate student (P0-06 / P0-17)
+            long guardianId = createGuardian(db, "Kenji", "Tanaka", "kenji@family.test", "555-0155");
+            linkGuardian(db, survivorId, guardianId, "Father");
+            linkGuardian(db, duplicateId, guardianId, "Father");
+            db.sql("""
+                    INSERT INTO dbo.student_ferpa_waivers
+                        (student_id, guardian_id, waiver_type, effective_on, recorded_by_user_id)
+                    VALUES (?, ?, N'student_consent', '2026-09-01', ?)
+                    """).params(duplicateId, guardianId, registrarId).update();
+
+            // 2. Directory info opt-outs (union semantics: survivor has yearbook=0, duplicate has yearbook=1 + military=1)
+            db.sql("""
+                    INSERT INTO dbo.student_directory_opt_outs (student_id, use_key, opted_out, recorded_by_user_id)
+                    VALUES (?, N'yearbook', 0, ?),
+                           (?, N'yearbook', 1, ?),
+                           (?, N'military_recruiters', 1, ?)
+                    """).params(survivorId, registrarId, duplicateId, registrarId, duplicateId, registrarId).update();
+
+            // 3. Longitudinal assessment on duplicate
+            db.sql("""
+                    INSERT INTO dbo.student_assessments
+                        (student_id, school_id, school_year_id, assessment_family, subject_area,
+                         administration_window, administered_on, grade_tested, scale_score, proficiency_level)
+                    VALUES (?, ?, ?, N'm_step', N'ela', N'spring', '2026-05-12', N'08', 1842.00, N'proficient')
+                    """).params(duplicateId, schoolId, schoolYearId).update();
+
+            // 4. Health immunization dose on duplicate
+            db.sql("""
+                    INSERT INTO dbo.health_immunization_doses
+                        (student_id, cvx_code, vaccine_group, administered_on, dose_number)
+                    VALUES (?, N'115', N'DTAP_TDAP', '2024-08-20', 1)
+                    """).param(duplicateId).update();
+
+            // 5. Support plan on duplicate
+            db.sql("""
+                    INSERT INTO dbo.support_plans (student_id, school_id, plan_type, status)
+                    VALUES (?, ?, N'iep', N'active')
+                    """).params(duplicateId, schoolId).update();
+
+            // 6. Discipline incident + participant + action on duplicate
+            KeyHolder incidentKey = new GeneratedKeyHolder();
+            db.sql("""
+                    INSERT INTO dbo.discipline_incidents
+                        (school_id, school_year_id, incident_number, occurred_on, location_code,
+                         behavior_code, severity, summary, reported_by_user_id)
+                    VALUES (?, ?, N'INC-EXH-001', '2026-09-18', N'hallway',
+                            N'disruption', N'minor', N'Hallway disruption', ?)
+                    """).params(schoolId, schoolYearId, registrarId).update(incidentKey);
+            long incidentId = incidentKey.getKey().longValue();
+            db.sql("""
+                    INSERT INTO dbo.discipline_participants (incident_id, student_id, role)
+                    VALUES (?, ?, N'offender')
+                    """).params(incidentId, duplicateId).update();
+            db.sql("""
+                    INSERT INTO dbo.discipline_actions
+                        (incident_id, student_id, action_type, removal_days, decided_by_user_id)
+                    VALUES (?, ?, N'restorative_conference', 0.00, ?)
+                    """).params(incidentId, duplicateId, registrarId).update();
+
+            // 7. Cafeteria account, dietary note, and colliding cafeteria_student_eligibility
+            db.sql("""
+                    INSERT INTO dbo.cafeteria_accounts (account_type, student_id, school_id, balance_cents)
+                    VALUES (N'student', ?, ?, 1500)
+                    """).params(duplicateId, schoolId).update();
+            db.sql("""
+                    INSERT INTO dbo.cafeteria_dietary_notes (student_id, note_type, cashier_banner_text)
+                    VALUES (?, N'medical_diet_order', N'Peanut allergy')
+                    """).param(duplicateId).update();
+            db.sql("""
+                    INSERT INTO dbo.cafeteria_student_eligibility
+                        (student_id, school_year_id, eligibility_status, basis_code, effective_from, active)
+                    VALUES (?, ?, N'free', N'direct_cert_snap', '2026-08-25', 1),
+                           (?, ?, N'reduced', N'app_income', '2026-08-26', 1)
+                    """).params(survivorId, schoolYearId, duplicateId, schoolYearId).update();
+
+            // 8. Records transfer request on duplicate
+            db.sql("""
+                    INSERT INTO dbo.records_transfer_requests
+                        (student_id, school_id, direction, partner_district_name, requested_date, due_date, status, created_by_user_id)
+                    VALUES (?, ?, N'inbound', N'Prior Valley Schools', '2026-08-27', '2026-09-10', N'requested', ?)
+                    """).params(duplicateId, schoolId, registrarId).update();
+
+            // 9. Colliding unique-keyed profiles: EL profile & transport profile
+            db.sql("""
+                    INSERT INTO dbo.student_el_profiles (student_id, school_id, home_language_code, primary_language_code)
+                    VALUES (?, ?, N'jpn', N'eng'),
+                           (?, ?, N'jpn', N'jpn')
+                    """).params(survivorId, schoolId, duplicateId, schoolId).update();
+            db.sql("""
+                    INSERT INTO dbo.student_transport_profiles (student_id, school_year_id, eligibility_status)
+                    VALUES (?, ?, N'eligible'),
+                           (?, ?, N'pending_review')
+                    """).params(survivorId, schoolYearId, duplicateId, schoolYearId).update();
+
+            // 10. V067 tables: missing-child flag + alert on duplicate, and pending/verified identity verifications
+            KeyHolder mcFlagKey = new GeneratedKeyHolder();
+            db.sql("""
+                    INSERT INTO dbo.student_missing_child_flags
+                        (student_id, law_enforcement_agency, agency_phone, case_reference, flagged_on, status, recorded_by_user_id)
+                    VALUES (?, N'Michigan State Police', N'517-555-0199', N'MSP-MERGE-1', '2026-09-10', N'active', ?)
+                    """).params(duplicateId, registrarId).update(mcFlagKey);
+            long mcFlagId = mcFlagKey.getKey().longValue();
+            db.sql("""
+                    INSERT INTO dbo.missing_child_request_alerts
+                        (flag_id, student_id, requester_name, notes)
+                    VALUES (?, ?, N'External Requester', N'Alert prior to merge')
+                    """).params(mcFlagId, duplicateId).update();
+
+            db.sql("""
+                    INSERT INTO dbo.student_identity_verifications
+                        (student_id, enrollment_date, proof_kind, verified_on, thirty_day_due_on)
+                    VALUES (?, '2026-08-25', N'pending', NULL, '2026-09-24'),
+                           (?, '2026-08-26', N'birth_certificate', '2026-09-02', '2026-09-25')
+                    """).params(survivorId, duplicateId).update();
+
+            // Preview warns about dual-UIC collision and surfaces non-core compliance tables.
+            StudentMergePreview preview = mergeService.previewMerge(ds, registrarId, survivorId, duplicateId);
+            assertThat(preview.canExecute()).isTrue();
+            assertThat(preview.warnings()).anyMatch(w -> w.contains("CEPI UIC resolution queue"));
+            assertThat(preview.childCountsToMove().get("student_ferpa_waivers")).isEqualTo(1);
+            assertThat(preview.childCountsToMove().get("student_assessments")).isEqualTo(1);
+            assertThat(preview.childCountsToMove().get("health_immunization_doses")).isEqualTo(1);
+            assertThat(preview.childCountsToMove().get("records_transfer_requests")).isEqualTo(1);
+
+            // Execute exhaustive merge.
+            StudentMergeResult result = mergeService.executeMerge(
+                    ds, registrarId, survivorId, duplicateId, "Exhaustive compliance merge test");
+            assertThat(result.mergeLogId()).isPositive();
+
+            // Schema-introspection assertion across ALL 67 migrations: ZERO orphaned rows on duplicateId
+            // in EVERY mutable FK referencing dbo.students(id)!
+            record FkColumn(String tableName, String columnName) {}
+            List<FkColumn> allStudentFks = db.sql("""
+                    SELECT t.name AS table_name, c.name AS column_name
+                    FROM sys.foreign_keys AS fk
+                    JOIN sys.foreign_key_columns AS fkc ON fkc.constraint_object_id = fk.object_id
+                    JOIN sys.tables AS t ON t.object_id = fk.parent_object_id
+                    JOIN sys.schemas AS s ON s.schema_id = t.schema_id
+                    JOIN sys.columns AS c ON c.object_id = fkc.parent_object_id AND c.column_id = fkc.parent_column_id
+                    JOIN sys.tables AS rt ON rt.object_id = fk.referenced_object_id
+                    JOIN sys.schemas AS rs ON rs.schema_id = rt.schema_id
+                    JOIN sys.columns AS rc ON rc.object_id = fkc.referenced_object_id AND rc.column_id = fkc.referenced_column_id
+                    WHERE s.name = N'dbo'
+                      AND rs.name = N'dbo'
+                      AND rt.name = N'students'
+                      AND rc.name = N'id'
+                    ORDER BY t.name, c.name
+                    """)
+                    .query((rs, n) -> new FkColumn(rs.getString("table_name"), rs.getString("column_name")))
+                    .list();
+
+            List<FkColumn> mutableFks = allStudentFks.stream()
+                    .filter(fk -> !StudentMergeService.IMMUTABLE_OR_LEDGER_STUDENT_TABLES.contains(
+                            fk.tableName().toLowerCase(java.util.Locale.ROOT)))
+                    .toList();
+            assertThat(mutableFks.size()).isGreaterThanOrEqualTo(50);
+
+            for (FkColumn fk : mutableFks) {
+                Integer remaining = db.sql(
+                        "SELECT COUNT(*) FROM dbo.[" + fk.tableName() + "] WHERE [" + fk.columnName() + "] = ?")
+                        .param(duplicateId)
+                        .query(Integer.class)
+                        .single();
+                assertThat(remaining)
+                        .as("Zero orphaned rows expected on duplicate student in dbo.%s.%s",
+                                fk.tableName(), fk.columnName())
+                        .isZero();
+            }
+
+            // Verify critical compliance records landed on survivorId cleanly.
+            assertThat(countByStudent(db, "student_ferpa_waivers", survivorId)).isEqualTo(1);
+            assertThat(countByStudent(db, "student_assessments", survivorId)).isEqualTo(1);
+            assertThat(countByStudent(db, "health_immunization_doses", survivorId)).isEqualTo(1);
+            assertThat(countByStudent(db, "support_plans", survivorId)).isEqualTo(1);
+            assertThat(countByStudent(db, "discipline_participants", survivorId)).isEqualTo(1);
+            assertThat(countByStudent(db, "discipline_actions", survivorId)).isEqualTo(1);
+            assertThat(countByStudent(db, "cafeteria_accounts", survivorId)).isEqualTo(1);
+            assertThat(countByStudent(db, "cafeteria_dietary_notes", survivorId)).isEqualTo(1);
+            assertThat(countByStudent(db, "records_transfer_requests", survivorId)).isEqualTo(1);
+            assertThat(countByStudent(db, "student_missing_child_flags", survivorId)).isEqualTo(1);
+            assertThat(countByStudent(db, "missing_child_request_alerts", survivorId)).isEqualTo(1);
+
+            // Directory opt-outs preserved union (yearbook upgraded to opted_out=1 AND military_recruiters moved).
+            Boolean yearbookOptedOut = db.sql("""
+                    SELECT opted_out
+                    FROM dbo.student_directory_opt_outs
+                    WHERE student_id = ? AND use_key = N'yearbook'
+                    """).param(survivorId).query(Boolean.class).single();
+            assertThat(yearbookOptedOut).isTrue();
+            assertThat(countByStudent(db, "student_directory_opt_outs", survivorId)).isEqualTo(2);
+
+            // Identity verification promoted retired's verified birth_certificate over survivor's pending row.
+            String verifiedProof = db.sql(
+                    "SELECT proof_kind FROM dbo.student_identity_verifications WHERE student_id = ?")
+                    .param(survivorId).query(String.class).single();
+            assertThat(verifiedProof).isEqualTo("birth_certificate");
+
+            // Dual-UIC sync & auto-enqueue into dbo.cepi_uic_resolution_queue.
+            Map<String, Object> survivorIds = db.sql(
+                    "SELECT uic, state_student_id FROM dbo.students WHERE id = ?")
+                    .param(survivorId).query().singleRow();
+            assertThat(survivorIds.get("uic")).isEqualTo("5550001111");
+            assertThat(survivorIds.get("state_student_id")).isEqualTo("5550001111");
+
+            Map<String, Object> queueRow = db.sql("""
+                    SELECT student_id, status, request_batch_key, notes
+                    FROM dbo.cepi_uic_resolution_queue
+                    WHERE student_id = ?
+                    """).param(survivorId).query().singleRow();
+            assertThat(((Number) queueRow.get("student_id")).longValue()).isEqualTo(survivorId);
+            assertThat(queueRow.get("status")).isEqualTo("pending_request");
+            assertThat((String) queueRow.get("notes"))
+                    .contains("5550001111")
+                    .contains("5550002222");
+        } finally {
+            SharedSqlServer.dropDatabaseQuietly(dbName);
+        }
+    }
+
+    private static int countByStudent(JdbcClient db, String tableName, long studentId) {
+        Integer cnt = db.sql("SELECT COUNT(*) FROM dbo.[" + tableName + "] WHERE student_id = ?")
+                .param(studentId)
+                .query(Integer.class)
+                .single();
+        return cnt == null ? 0 : cnt;
+    }
+
     // ---- Test Seeding & ZIP Helpers ----------------------------------------------------------------------
 
     private static DataSource migrateFreshDistrict(String dbName, String slug, String name) {

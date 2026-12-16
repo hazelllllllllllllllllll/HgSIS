@@ -324,6 +324,100 @@ class CalendarComplianceAndSetupTest {
                 .isInstanceOf(CalendarAccessDeniedException.class);
     }
 
+    @Test
+    void pdThirtyEightHourCapFiveHourFullDayTeacherAttendanceAndStatutoryPolicyFloors() {
+        // 1. Statutory policy floors (MCL 380.1284 / MCL 388.1701) enforced unless MDE waiver reference is documented.
+        DistrictCalendarPolicy currentPolicy = calendarService.getPolicy(ds);
+        String ver = currentPolicy.rowVersionHex();
+
+        assertThatThrownBy(() -> calendarService.updatePolicy(ds, districtAdminId,
+                new UpdateCalendarPolicyCommand(175, new BigDecimal("1098.00"), 6, 3,
+                        new BigDecimal("75.00"), 375, 185, ver)))
+                .isInstanceOf(CalendarValidationException.class)
+                .hasMessageContaining("180");
+
+        assertThatThrownBy(() -> calendarService.updatePolicy(ds, districtAdminId,
+                new UpdateCalendarPolicyCommand(180, new BigDecimal("1050.00"), 6, 3,
+                        new BigDecimal("75.00"), 375, 185, ver)))
+                .isInstanceOf(CalendarValidationException.class)
+                .hasMessageContaining("1,098");
+
+        assertThatThrownBy(() -> calendarService.updatePolicy(ds, districtAdminId,
+                new UpdateCalendarPolicyCommand(180, new BigDecimal("1098.00"), 6, 3,
+                        new BigDecimal("70.00"), 375, 185, ver)))
+                .isInstanceOf(CalendarValidationException.class)
+                .hasMessageContaining("75.00%");
+
+        assertThatThrownBy(() -> calendarService.updatePolicy(ds, districtAdminId,
+                new UpdateCalendarPolicyCommand(180, new BigDecimal("1098.00"), 9, 3,
+                        new BigDecimal("75.00"), 375, 185, ver)))
+                .isInstanceOf(CalendarValidationException.class)
+                .hasMessageContaining("6");
+
+        // Documented MDE waiver permits sub-statutory policy update, then restore statutory baseline.
+        DistrictCalendarPolicy waived = calendarService.updatePolicy(ds, districtAdminId,
+                new UpdateCalendarPolicyCommand(178, new BigDecimal("1080.00"), 6, 3,
+                        new BigDecimal("75.00"), 375, 185, ver),
+                "MDE-WAIVER-2026-042");
+        assertThat(waived.requiredInstructionalDays()).isEqualTo(178);
+        calendarService.updatePolicy(ds, districtAdminId,
+                new UpdateCalendarPolicyCommand(180, new BigDecimal("1098.00"), 6, 3,
+                        new BigDecimal("75.00"), 375, 185, waived.rowVersionHex()));
+
+        // 2. MCL 388.1701(10) PD cap: 38 hours (2,280 minutes), >= 300 min for full day, >= 75% teacher attendance.
+        SchoolYearRecord pdSy = calendarService.createSchoolYear(ds, districtAdminId,
+                new CreateSchoolYearCommand("2033-34", LocalDate.of(2033, 7, 1), LocalDate.of(2034, 6, 30), false));
+        List<LocalDate> days = collectWeekdays(LocalDate.of(2033, 9, 5), 186);
+
+        // Seed 174 regular instructional days @ 375 min = 65,250 min (1,087.50 hours).
+        calendarService.generateWeekdayCalendarDays(ds, districtAdminId,
+                new GenerateCalendarCommand(pdSy.id(), null, days.get(0), days.get(173), 375, false));
+
+        // Add 10 pd_counted days @ 375 min (3,750 raw min) -> strictly capped at 2,280 min (38.00 hours) and 6 full days!
+        for (int i = 174; i < 184; i++) {
+            calendarService.upsertCalendarDay(ds, districtAdminId,
+                    new UpsertCalendarDayCommand(pdSy.id(), null, days.get(i), "pd_counted",
+                            null, "District PD " + (i - 173), 375, null, null, new BigDecimal("92.00")));
+        }
+
+        // Add 1 short PD day (240 min < 300 min) and 1 low-teacher-attendance PD day (70% < 75%).
+        calendarService.upsertCalendarDay(ds, districtAdminId,
+                new UpsertCalendarDayCommand(pdSy.id(), null, days.get(184), "pd_counted",
+                        null, "Short 4h PD", 240, null, null, new BigDecimal("95.00")));
+        calendarService.upsertCalendarDay(ds, districtAdminId,
+                new UpsertCalendarDayCommand(pdSy.id(), null, days.get(185), "pd_counted",
+                        null, "Low Attendance PD", 375, null, null, new BigDecimal("70.00")));
+
+        BuildingInstructionalCompliance pdComp =
+                calendarService.computeBuildingCompliance(ds, pdSy.id(), schoolAId, days.get(185));
+        assertThat(pdComp.pdCountedDays()).isEqualTo(12);
+        // 174 instructional days + 6 full PD days (7th PD day only had 30 remaining cap min < 300) = 180 days!
+        assertThat(pdComp.projectedTotalDays()).isEqualTo(180);
+        // 65,250 instructional min + 2,280 capped PD min = 67,530 min = 1,125.50 hours (NOT 1,150.00+ hours!).
+        assertThat(pdComp.projectedTotalHours()).isEqualByComparingTo("1125.50");
+        assertThat(pdComp.daysBelowAttendanceThreshold()).isEqualTo(1);
+
+        // 3. System rollup snapshot helper populates dbo.calendar_days.attendance_pct_snapshot automatically.
+        LocalDate autoDate = days.get(2);
+        JdbcClient jdbc = JdbcClient.create(ds);
+        insertDailyAtt(jdbc, studentA1Id, schoolAId, autoDate, "present");
+        insertDailyAtt(jdbc, studentA2Id, schoolAId, autoDate, "present");
+        insertDailyAtt(jdbc, studentA3Id, schoolAId, autoDate, "absent_unexcused");
+        insertDailyAtt(jdbc, studentA4Id, schoolAId, autoDate, "absent_unexcused");
+
+        int refreshedSchools = CalendarSetupService.refreshDistrictAttendanceSnapshotsForDate(ds, autoDate);
+        assertThat(refreshedSchools).isEqualTo(1);
+        BigDecimal savedPct = jdbc.sql("""
+                        SELECT attendance_pct_snapshot
+                        FROM dbo.calendar_days
+                        WHERE school_year_id = ? AND school_id = ? AND calendar_date = ?
+                        """)
+                .params(pdSy.id(), schoolAId, Date.valueOf(autoDate))
+                .query(BigDecimal.class)
+                .single();
+        assertThat(savedPct).isEqualByComparingTo("50.00");
+    }
+
     private static List<LocalDate> collectWeekdays(LocalDate start, int count) {
         List<LocalDate> dates = new ArrayList<>(count);
         LocalDate cur = start;

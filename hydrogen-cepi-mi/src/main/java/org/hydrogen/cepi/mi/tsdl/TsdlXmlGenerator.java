@@ -6,17 +6,30 @@ import java.util.Objects;
 import org.hydrogen.cepi.mi.xml.CepiXmlWriter;
 
 /**
- * Deterministic UTF-8 XML generator for Michigan CEPI Teacher-Student Data Link ({@code <TSDLCollection>}).
+ * Deterministic UTF-8 XML generator for official 2025-2026 Michigan CEPI Teacher-Student Data Link
+ * ({@code <TSDLGroup>} / {@code <TSDL>}).
  */
 public final class TsdlXmlGenerator {
+
+    public static final String XSI_NAMESPACE = "http://www.w3.org/2001/XMLSchema-instance";
+    public static final String SCHEMA_VERSION_MAJOR = "2025";
+    public static final String SCHEMA_VERSION_MINOR = "2026";
+    public static final String COLLECTION_ID = "271";
+    public static final String SUBMITTING_SYSTEM_NAME = "HydrogenSIS";
+    public static final String SUBMITTING_SYSTEM_VERSION = "1.0";
 
     public String generateXml(TsdlSubmission submission) {
         Objects.requireNonNull(submission, "submission");
         CepiXmlWriter xml = new CepiXmlWriter();
 
         xml.openTag(
-                "TSDLCollection",
-                "SchemaVersion", submission.schoolYear(),
+                "TSDLGroup",
+                "xmlns:xsi", XSI_NAMESPACE,
+                "SchemaVersionMajor", SCHEMA_VERSION_MAJOR,
+                "SchemaVersionMinor", SCHEMA_VERSION_MINOR,
+                "CollectionId", COLLECTION_ID,
+                "SubmittingSystemName", SUBMITTING_SYSTEM_NAME,
+                "SubmittingSystemVersion", SUBMITTING_SYSTEM_VERSION,
                 "CollectionPeriod", submission.collectionPeriod(),
                 "SchoolYear", submission.schoolYear(),
                 "SubmissionDate", submission.submissionDate() == null
@@ -31,7 +44,7 @@ public final class TsdlXmlGenerator {
             writeCourseRecord(xml, record);
         }
 
-        xml.closeTag("TSDLCollection");
+        xml.closeTag("TSDLGroup");
         return xml.toXml();
     }
 
@@ -40,7 +53,7 @@ public final class TsdlXmlGenerator {
     }
 
     private static void writeCourseRecord(CepiXmlWriter xml, TsdlCourseRecord r) {
-        xml.openTag("StudentCourseRecord");
+        xml.openTag("TSDL");
         xml.element("UIC", r.uic());
         xml.element("PIC", r.pic());
         xml.element("OperatingDistrictNumber", r.operatingDistrictCode());
@@ -61,7 +74,9 @@ public final class TsdlXmlGenerator {
         xml.booleanElement("DualEnrollment", r.dualEnrollment());
         xml.booleanElement("VirtualDelivery", r.virtualDelivery());
         xml.booleanElement("CTE", r.cte());
+        xml.optionalElement("CTECipCode", r.cteCipCode());
+        xml.optionalElement("CTEPSN", r.ctePsn());
         xml.optionalElement("TermCode", r.termCode());
-        xml.closeTag("StudentCourseRecord");
+        xml.closeTag("TSDL");
     }
 }

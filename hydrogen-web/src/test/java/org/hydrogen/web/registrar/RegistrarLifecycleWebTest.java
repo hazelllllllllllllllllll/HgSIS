@@ -35,6 +35,8 @@ import org.hydrogen.domain.auth.OtpDelivery;
 import org.hydrogen.domain.enrollment.EnrollmentDomainConfig;
 import org.hydrogen.domain.home.HomeReachService;
 import org.hydrogen.domain.registrar.RegistrarLifecycleModels.FeederRuleRow;
+import org.hydrogen.domain.registrar.RegistrarLifecycleModels.MissingChildAlertRow;
+import org.hydrogen.domain.registrar.RegistrarLifecycleModels.MissingChildFlagRow;
 import org.hydrogen.domain.registrar.RegistrarLifecycleModels.RecordsTransferDashboard;
 import org.hydrogen.domain.registrar.RegistrarLifecycleModels.RecordsTransferRow;
 import org.hydrogen.domain.registrar.RegistrarLifecycleModels.RolloverDashboard;
@@ -189,6 +191,9 @@ class RegistrarLifecycleWebTest {
         ds = new DriverManagerDataSource(
                 SharedSqlServer.jdbcUrl(dbName), SharedSqlServer.username(), SharedSqlServer.password());
         JdbcClient db = JdbcClient.create(ds);
+
+        // Allow email OTP sign-in for privileged test fixtures (V063 defaults require_mfa_for_privileged = 1).
+        db.sql("UPDATE dbo.district_passkey_policies SET require_mfa_for_privileged = 0 WHERE id = 1").update();
 
         long districtId = insert(db,
                 "INSERT INTO dbo.districts (slug, name, state_district_code) VALUES (N'registrar-a', N'Maple Grove Public Schools', N'82010')");
@@ -601,6 +606,117 @@ class RegistrarLifecycleWebTest {
         WithdrawWizardSnapshot postSnap = lifecycleService.loadWithdrawWizard(ds, adminUserId, studentTwoId);
         assertThat(postSnap.activeSectionCount()).isZero();
         assertThat(postSnap.status()).isEqualToIgnoringCase("withdrawn");
+    }
+
+    @Test
+    @Order(6)
+    void missingChildHoldBlocksCa60AndOutboundTransferWith409AndTracksIdentityVerification() throws Exception {
+        Browser teacher = signedIn("teacher@reg.test");
+        Browser admin = signedIn("admin@reg.test");
+
+        HttpResponse<String> recordsPage = admin.get("/registrar/records-requests");
+        assertThat(recordsPage.statusCode()).isEqualTo(200);
+        assertNoStoreHeaders(recordsPage);
+        assertRenderedHtmlHygiene(recordsPage.body());
+        String adminCsrf = extractCsrf(recordsPage.body());
+
+        // 1. CSRF & RBAC guards on new endpoints
+        assertThat(admin.post("/registrar/missing-child/flag", Map.of(
+                "studentId", Long.toString(studentOneId),
+                "lawEnforcementAgency", "Michigan State Police",
+                "agencyPhone", "517-555-0199",
+                "caseReference", "MSP-NO-CSRF")).statusCode()).isEqualTo(403);
+        assertThat(admin.post("/registrar/identity-verifications", Map.of(
+                "studentId", Long.toString(studentTwoId),
+                "proofKind", "birth_certificate")).statusCode()).isEqualTo(403);
+
+        HttpResponse<String> teacherWithdraw = teacher.get("/students/" + studentOneId + "/withdraw-wizard");
+        assertThat(teacher.post("/registrar/missing-child/flag", Map.of(
+                "_csrf", extractCsrf(teacherWithdraw.body()),
+                "studentId", Long.toString(studentOneId),
+                "lawEnforcementAgency", "Michigan State Police",
+                "agencyPhone", "517-555-0199",
+                "caseReference", "MSP-TEACHER-BLOCK")).statusCode()).isEqualTo(403);
+
+        // 2. Place missing-child hold on studentOneId
+        HttpResponse<String> flagged = admin.post("/registrar/missing-child/flag", Map.of(
+                "_csrf", adminCsrf,
+                "studentId", Long.toString(studentOneId),
+                "lawEnforcementAgency", "Michigan State Police",
+                "agencyPhone", "517-555-0199",
+                "caseReference", "MSP-WEB-2026",
+                "flaggedOn", LocalDate.now().toString()));
+        assertThat(flagged.statusCode()).isEqualTo(303);
+        assertThat(flagged.headers().firstValue("Location"))
+                .hasValue("/registrar/records-requests?notice=missing_child_flagged");
+
+        HttpResponse<String> afterFlagPage = admin.get("/registrar/records-requests?notice=missing_child_flagged");
+        assertThat(afterFlagPage.statusCode()).isEqualTo(200);
+        assertNoStoreHeaders(afterFlagPage);
+        assertRenderedHtmlHygiene(afterFlagPage.body());
+        assertThat(afterFlagPage.body())
+                .contains("MCL 380.1134 Missing-Child Record Hold Active")
+                .contains("Michigan State Police")
+                .contains("MSP-WEB-2026");
+
+        // 3. CA-60 PDF export returns HTTP 409 Conflict (never exports PDF!)
+        HttpResponse<byte[]> blockedPdf = admin.getBytes("/students/" + studentOneId + "/ca60.pdf");
+        assertThat(blockedPdf.statusCode()).isEqualTo(409);
+        assertNoStoreHeaders(blockedPdf);
+        String blockedPdfText = new String(blockedPdf.body(), StandardCharsets.UTF_8);
+        assertThat(blockedPdfText).contains("MCL 380.1134").contains("MSP-WEB-2026");
+
+        // 4. Outbound records request returns HTTP 409 Conflict and logs alert
+        HttpResponse<String> blockedOutbound = admin.post("/registrar/records-requests", Map.of(
+                "_csrf", extractCsrf(afterFlagPage.body()),
+                "direction", "outbound",
+                "schoolId", Long.toString(elemSchoolId),
+                "studentId", Long.toString(studentOneId),
+                "partnerDistrictName", "Blocked Transfer District",
+                "partnerContactEmail", "records@blocked.test",
+                "requestedDate", LocalDate.now().toString()));
+        assertThat(blockedOutbound.statusCode()).isEqualTo(409);
+        assertNoStoreHeaders(blockedOutbound);
+
+        List<MissingChildAlertRow> alerts = lifecycleService.listMissingChildAlerts(ds, adminUserId);
+        assertThat(alerts).hasSizeGreaterThanOrEqualTo(2);
+
+        // 5. Log cancellation -> 303 See Other, and CA-60 PDF is unblocked
+        List<MissingChildFlagRow> activeFlags = lifecycleService.listActiveMissingChildFlags(ds, adminUserId);
+        MissingChildFlagRow flagRow = activeFlags.stream()
+                .filter(f -> f.studentId() == studentOneId)
+                .findFirst()
+                .orElseThrow();
+        HttpResponse<String> cancelled = admin.post(
+                "/registrar/missing-child/" + flagRow.id() + "/cancel",
+                Map.of(
+                        "_csrf", extractCsrf(afterFlagPage.body()),
+                        "cancellationReceivedOn", LocalDate.now().toString()));
+        assertThat(cancelled.statusCode()).isEqualTo(303);
+        assertThat(cancelled.headers().firstValue("Location"))
+                .hasValue("/registrar/records-requests?notice=missing_child_cancelled");
+
+        HttpResponse<byte[]> unblockedPdf = admin.getBytes("/students/" + studentOneId + "/ca60.pdf");
+        assertThat(unblockedPdf.statusCode()).isEqualTo(200);
+        assertThat(new String(unblockedPdf.body(), 0, 5, StandardCharsets.ISO_8859_1)).isEqualTo("%PDF-");
+
+        // 6. Record MCL 380.1135 identity verification and verify rendered page hygiene
+        HttpResponse<String> verifiedResp = admin.post("/registrar/identity-verifications", Map.of(
+                "_csrf", extractCsrf(afterFlagPage.body()),
+                "studentId", Long.toString(studentTwoId),
+                "enrollmentDate", LocalDate.now().minusDays(10).toString(),
+                "proofKind", "birth_certificate",
+                "verifiedOn", LocalDate.now().toString(),
+                "notes", "Certified birth certificate verified by registrar"));
+        assertThat(verifiedResp.statusCode()).isEqualTo(303);
+        assertThat(verifiedResp.headers().firstValue("Location"))
+                .hasValue("/registrar/records-requests?notice=identity_verification_saved");
+
+        HttpResponse<String> finalPage = admin.get("/registrar/records-requests?notice=identity_verification_saved");
+        assertThat(finalPage.statusCode()).isEqualTo(200);
+        assertNoStoreHeaders(finalPage);
+        assertRenderedHtmlHygiene(finalPage.body());
+        assertThat(finalPage.body()).contains("Certified Birth Certificate");
     }
 
     // ---- helpers ----------------------------------------------------------------------------------------

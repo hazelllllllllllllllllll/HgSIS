@@ -11,13 +11,23 @@ import org.hydrogen.cepi.mi.xml.CepiXmlWriter;
  */
 public final class RepXmlGenerator {
 
+    public static final String XSI_NAMESPACE = "http://www.w3.org/2001/XMLSchema-instance";
+    public static final String SCHEMA_VERSION_MAJOR = "2025";
+    public static final String SCHEMA_VERSION_MINOR = "2026";
+    public static final String SUBMITTING_SYSTEM_NAME = "HydrogenSIS";
+    public static final String SUBMITTING_SYSTEM_VERSION = "1.0";
+
     public String generateXml(RepSubmission submission) {
         Objects.requireNonNull(submission, "submission");
         CepiXmlWriter xml = new CepiXmlWriter();
 
         xml.openTag(
                 "REPCollection",
-                "SchemaVersion", submission.schoolYear(),
+                "xmlns:xsi", XSI_NAMESPACE,
+                "SchemaVersionMajor", SCHEMA_VERSION_MAJOR,
+                "SchemaVersionMinor", SCHEMA_VERSION_MINOR,
+                "SubmittingSystemName", SUBMITTING_SYSTEM_NAME,
+                "SubmittingSystemVersion", SUBMITTING_SYSTEM_VERSION,
                 "CollectionPeriod", submission.collectionPeriod(),
                 "SchoolYear", submission.schoolYear(),
                 "SubmissionDate", submission.submissionDate() == null
@@ -56,7 +66,11 @@ public final class RepXmlGenerator {
         xml.element("OperatingDistrictNumber", s.operatingDistrictCode());
         xml.element("SchoolFacilityNumber", s.buildingCode());
         xml.element("AssignmentCode", s.assignmentCode());
+        xml.optionalElement("FieldCode", s.fieldCode());
+        xml.optionalElement("GradeSpan", s.gradeSpan());
         xml.decimalElement("FTE", s.fte(), 2);
+        xml.optionalElement("EffectivenessRating", s.effectivenessRating());
+        xml.optionalElement("FundingSourceCode", s.fundingSourceCode());
         xml.closeTag("Assignment");
 
         xml.openTag("Credential");

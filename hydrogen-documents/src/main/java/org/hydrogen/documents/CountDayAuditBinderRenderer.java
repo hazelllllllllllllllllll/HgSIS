@@ -46,11 +46,12 @@ import org.xml.sax.SAXParseException;
 /**
  * Pure-JVM, fail-closed OpenHTMLtoPDF renderer for the Michigan ISD Pupil Accounting Count Day Audit Binder.
  *
- * <p>Produces a sharp, B&amp;W-friendly 3-section audit binder PDF:
+ * <p>Produces a sharp, B&amp;W-friendly 4-section audit binder PDF:
  * <ol>
- *   <li><b>Executive Count Summary &amp; Building Alpha List</b></li>
- *   <li><b>10-Day Unexcused / 30-Day Excused Absence Return Verification Log</b></li>
+ *   <li><b>Executive Count Summary &amp; Building Alpha List</b> (with prorated section counts)</li>
+ *   <li><b>10-Day Unexcused / 30-Day Excused / 45-Day Suspended Absence Return Verification Log</b></li>
  *   <li><b>Signed Electronic Teacher Attendance Attestation Ledger</b></li>
+ *   <li><b>Master Teacher List &amp; PIC Certification Roster</b></li>
  * </ol>
  *
  * <p>Security invariants match {@link PdfDocumentRenderer}: DOCTYPE/XXE disabled, zero external URI resolution
@@ -113,21 +114,27 @@ public final class CountDayAuditBinderRenderer {
 
         // Section 1: Executive Count Summary & Building Alpha List
         sb.append("<div class=\"section-sheet\">\n");
-        appendMasthead(sb, doc, "Section 1 of 3");
+        appendMasthead(sb, doc, "Section 1 of 4");
         appendExecutiveSummary(sb, doc);
         appendAlphaListSection(sb, doc.alphaList());
         sb.append("</div>\n");
 
-        // Section 2: 10-Day Unexcused / 30-Day Excused Absence Return Verification Log
+        // Section 2: 10-Day Unexcused / 30-Day Excused / 45-Day Suspended Absence Return Verification Log
         sb.append("<div class=\"section-sheet page-break\">\n");
-        appendMasthead(sb, doc, "Section 2 of 3");
-        appendAbsenceReturnSection(sb, doc.absenceReturnLog());
+        appendMasthead(sb, doc, "Section 2 of 4");
+        appendAbsenceReturnSection(sb, doc.absenceReturnLog(), doc.fortyFiveDayDeadline());
         sb.append("</div>\n");
 
         // Section 3: Signed Electronic Teacher Attendance Attestation Ledger
         sb.append("<div class=\"section-sheet page-break\">\n");
-        appendMasthead(sb, doc, "Section 3 of 3");
+        appendMasthead(sb, doc, "Section 3 of 4");
         appendAttestationLedgerSection(sb, doc.teacherAttestations());
+        sb.append("</div>\n");
+
+        // Section 4: Master Teacher List & PIC Certification Roster
+        sb.append("<div class=\"section-sheet page-break\">\n");
+        appendMasthead(sb, doc, "Section 4 of 4");
+        appendMasterTeacherListSection(sb, doc.masterTeacherList());
         appendCertificationFooter(sb, doc);
         sb.append("</div>\n");
 
@@ -180,6 +187,7 @@ public final class CountDayAuditBinderRenderer {
                 .append(escOrDash(doc.cycleLabel().isBlank() ? "Pupil Membership Count" : doc.cycleLabel()))
                 .append("</div>\n")
                 .append("    <div>Count Date: <strong>").append(XmlEscaper.escape(formatShortDate(doc.countDate()))).append("</strong></div>\n")
+                .append("    <div>45-Day Suspended Deadline: <strong>").append(XmlEscaper.escape(formatShortDate(doc.fortyFiveDayDeadline()))).append("</strong></div>\n")
                 .append("    <div>Audit Status: <strong>").append(XmlEscaper.escape(formatAuditStatusLabel(doc.auditStatus()))).append("</strong></div>\n")
                 .append("    <div>Generated: ").append(XmlEscaper.escape(formatShortDate(doc.generatedOn()))).append("</div>\n")
                 .append("  </td>\n")
@@ -191,7 +199,7 @@ public final class CountDayAuditBinderRenderer {
         sb.append("<table class=\"kpi-grid\"><tr>\n")
                 .append("  <td><div class=\"kpi-lbl\">Total Enrolled</div><div class=\"kpi-val\">").append(doc.totalStudents()).append("</div></td>\n")
                 .append("  <td><div class=\"kpi-lbl\">Present on Count Day</div><div class=\"kpi-val\">").append(doc.presentCount()).append("</div></td>\n")
-                .append("  <td><div class=\"kpi-lbl\">10/30-Day Returned</div><div class=\"kpi-val\">").append(doc.returnedCount()).append("</div></td>\n")
+                .append("  <td><div class=\"kpi-lbl\">10/30/45-Day Returned</div><div class=\"kpi-val\">").append(doc.returnedCount()).append("</div></td>\n")
                 .append("  <td><div class=\"kpi-lbl\">Pending Return</div><div class=\"kpi-val\">").append(doc.pendingCount()).append("</div></td>\n")
                 .append("  <td><div class=\"kpi-lbl\">Ineligible</div><div class=\"kpi-val\">").append(doc.ineligibleCount()).append("</div></td>\n")
                 .append("  <td class=\"kpi-accent\"><div class=\"kpi-lbl\">Total Claimed FTE</div><div class=\"kpi-val\">")
@@ -207,14 +215,15 @@ public final class CountDayAuditBinderRenderer {
         }
         sb.append("<table class=\"data-tbl\">\n")
                 .append("  <thead><tr>\n")
-                .append("    <th style=\"width:20%;\">Building</th>\n")
-                .append("    <th style=\"width:23%;\">Student Name</th>\n")
-                .append("    <th style=\"width:11%;\">Local ID</th>\n")
-                .append("    <th style=\"width:11%;\">UIC</th>\n")
-                .append("    <th style=\"width:6%;\" class=\"center\">Gr</th>\n")
-                .append("    <th style=\"width:7%;\" class=\"center\">Code</th>\n")
+                .append("    <th style=\"width:17%;\">Building</th>\n")
+                .append("    <th style=\"width:21%;\">Student Name</th>\n")
+                .append("    <th style=\"width:10%;\">Local ID</th>\n")
+                .append("    <th style=\"width:10%;\">UIC</th>\n")
+                .append("    <th style=\"width:5%;\" class=\"center\">Gr</th>\n")
+                .append("    <th style=\"width:6%;\" class=\"center\">Code</th>\n")
+                .append("    <th style=\"width:8%;\" class=\"center\">Sec</th>\n")
                 .append("    <th style=\"width:15%;\">Determination</th>\n")
-                .append("    <th style=\"width:7%;\" class=\"num\">FTE</th>\n")
+                .append("    <th style=\"width:8%;\" class=\"num\">FTE</th>\n")
                 .append("  </tr></thead>\n")
                 .append("  <tbody>\n");
         for (CountDayAuditBinderDocument.AlphaRow row : rows) {
@@ -225,18 +234,24 @@ public final class CountDayAuditBinderRenderer {
                     .append("<td class=\"mono\">").append(escOrDash(row.uic())).append("</td>")
                     .append("<td class=\"center\">").append(escOrDash(row.gradeLevel())).append("</td>")
                     .append("<td class=\"center mono\">").append(escOrDash(row.countDayCode())).append("</td>")
-                    .append("<td>").append(XmlEscaper.escape(formatDeterminationStatus(row.auditStatus()))).append("</td>")
+                    .append("<td class=\"center mono\">").append(XmlEscaper.escape(formatSectionProration(row.proratedSectionsEligible(), row.proratedSectionsTotal()))).append("</td>")
+                    .append("<td>").append(renderStatusCellHtml(row.auditStatus())).append("</td>")
                     .append("<td class=\"num mono\">").append(XmlEscaper.escape(formatFte(row.claimedFte()))).append("</td>")
                     .append("</tr>\n");
         }
         sb.append("  </tbody>\n</table>\n");
     }
 
-    private static void appendAbsenceReturnSection(StringBuilder sb, List<CountDayAuditBinderDocument.AbsenceReturnRow> rows) {
+    private static void appendAbsenceReturnSection(
+            StringBuilder sb,
+            List<CountDayAuditBinderDocument.AbsenceReturnRow> rows,
+            LocalDate fortyFiveDayDeadline) {
         sb.append("<div class=\"sec-heading\">2. 10-Day Unexcused / 30-Day Excused Absence Return Verification Log</div>\n")
                 .append("<div class=\"rule-note\">Michigan Pupil Accounting Manual (MCL 388.1606(8)): ")
-                .append("Students absent unexcused on Count Day must return within 10 consecutive instructional days; ")
-                .append("students with documented excused absences must return within 30 calendar days.</div>\n");
+                .append("Students absent unexcused on Count Day (with verified prior attendance) must return within 10 consecutive instructional days; ")
+                .append("students with documented excused absences must return within 30 calendar days; ")
+                .append("students suspended or expelled on Count Day (with verified prior attendance) must return within 45 calendar days (through ")
+                .append(XmlEscaper.escape(formatShortDate(fortyFiveDayDeadline))).append(").</div>\n");
 
         if (rows.isEmpty()) {
             sb.append("<div class=\"empty-box\">No Count Day absence return exceptions recorded. All enrolled students were present on Count Day.</div>\n");
@@ -245,16 +260,17 @@ public final class CountDayAuditBinderRenderer {
 
         sb.append("<table class=\"data-tbl\">\n")
                 .append("  <thead><tr>\n")
-                .append("    <th style=\"width:14%;\">Building</th>\n")
-                .append("    <th style=\"width:16%;\">Student</th>\n")
-                .append("    <th style=\"width:11%;\">ID / UIC</th>\n")
-                .append("    <th style=\"width:5%;\" class=\"center\">Gr</th>\n")
+                .append("    <th style=\"width:13%;\">Building</th>\n")
+                .append("    <th style=\"width:15%;\">Student</th>\n")
+                .append("    <th style=\"width:10%;\">ID / UIC</th>\n")
+                .append("    <th style=\"width:4%;\" class=\"center\">Gr</th>\n")
                 .append("    <th style=\"width:5%;\" class=\"center\">Code</th>\n")
+                .append("    <th style=\"width:6%;\" class=\"center\">Sec</th>\n")
                 .append("    <th style=\"width:13%;\">Status</th>\n")
                 .append("    <th style=\"width:8%;\">Return</th>\n")
                 .append("    <th style=\"width:8%;\">Deadline</th>\n")
-                .append("    <th style=\"width:5%;\" class=\"center\">Rem</th>\n")
-                .append("    <th style=\"width:15%;\">Notes &amp; Evidence</th>\n")
+                .append("    <th style=\"width:4%;\" class=\"center\">Rem</th>\n")
+                .append("    <th style=\"width:14%;\">Notes &amp; Evidence</th>\n")
                 .append("  </tr></thead>\n")
                 .append("  <tbody>\n");
         for (CountDayAuditBinderDocument.AbsenceReturnRow row : rows) {
@@ -266,7 +282,8 @@ public final class CountDayAuditBinderRenderer {
                     .append("<td class=\"mono\">").append(XmlEscaper.escape(idCell)).append("</td>")
                     .append("<td class=\"center\">").append(escOrDash(row.gradeLevel())).append("</td>")
                     .append("<td class=\"center mono\">").append(escOrDash(row.countDayCode())).append("</td>")
-                    .append("<td>").append(XmlEscaper.escape(formatDeterminationStatus(row.auditStatus()))).append("</td>")
+                    .append("<td class=\"center mono\">").append(XmlEscaper.escape(formatSectionProration(row.proratedSectionsEligible(), row.proratedSectionsTotal()))).append("</td>")
+                    .append("<td>").append(renderStatusCellHtml(row.auditStatus())).append("</td>")
                     .append("<td class=\"mono\">").append(XmlEscaper.escape(formatShortDate(row.returnDate()))).append("</td>")
                     .append("<td class=\"mono\">").append(XmlEscaper.escape(formatShortDate(row.deadlineDate()))).append("</td>")
                     .append("<td class=\"center mono\">").append(row.daysRemaining() == null ? "-" : row.daysRemaining()).append("</td>")
@@ -323,11 +340,54 @@ public final class CountDayAuditBinderRenderer {
         sb.append("  </tbody>\n</table>\n");
     }
 
+    private static void appendMasterTeacherListSection(
+            StringBuilder sb, List<CountDayAuditBinderDocument.MasterTeacherRow> rows) {
+        sb.append("<div class=\"sec-heading\">4. Master Teacher List &amp; PIC Certification Roster</div>\n")
+                .append("<div class=\"rule-note\">Michigan Pupil Accounting Audit Manual Master Teacher List: ")
+                .append("lists every assigned attendance-taking classroom teacher, Michigan Personal Identification Code (PIC), ")
+                .append("course/section assignment, electronic attestation timestamp (UTC), and building administrator co-signature.</div>\n");
+
+        if (rows.isEmpty()) {
+            sb.append("<div class=\"empty-box\">No teacher section assignments recorded for this Count Day audit cycle.</div>\n");
+            return;
+        }
+
+        sb.append("<table class=\"data-tbl\">\n")
+                .append("  <thead><tr>\n")
+                .append("    <th style=\"width:15%;\">Building</th>\n")
+                .append("    <th style=\"width:16%;\">Teacher Name</th>\n")
+                .append("    <th style=\"width:10%;\">PIC</th>\n")
+                .append("    <th style=\"width:21%;\">Course / Section</th>\n")
+                .append("    <th style=\"width:8%;\">Period</th>\n")
+                .append("    <th style=\"width:15%;\">Attestation (UTC)</th>\n")
+                .append("    <th style=\"width:15%;\">Co-Signer</th>\n")
+                .append("  </tr></thead>\n")
+                .append("  <tbody>\n");
+        for (CountDayAuditBinderDocument.MasterTeacherRow row : rows) {
+            String courseLabel = buildCourseSectionLabel(row.courseCode(), row.courseTitle(), row.sectionNumber());
+            String attText = row.attested() ? "Signed (" + formatUtc(row.attestedAt()) + ")" : "Pending";
+            String cosignText = row.principalCosigned()
+                    ? (row.cosignedByName().isBlank() ? "Co-signed" : row.cosignedByName())
+                      + (row.cosignedAt() == null ? "" : " (" + formatUtc(row.cosignedAt()) + ")")
+                    : (row.attested() ? "Pending Co-Sign" : "-");
+            sb.append("    <tr>")
+                    .append("<td>").append(escOrDash(row.schoolName())).append("</td>")
+                    .append("<td><strong>").append(escOrDash(row.teacherName())).append("</strong></td>")
+                    .append("<td class=\"mono\">").append(escOrDash(row.pic())).append("</td>")
+                    .append("<td>").append(escOrDash(courseLabel)).append("</td>")
+                    .append("<td>").append(escOrDash(row.periodLabel())).append("</td>")
+                    .append("<td class=\"mono\">").append(XmlEscaper.escape(attText)).append("</td>")
+                    .append("<td>").append(XmlEscaper.escape(cosignText)).append("</td>")
+                    .append("</tr>\n");
+        }
+        sb.append("  </tbody>\n</table>\n");
+    }
+
     private static void appendCertificationFooter(StringBuilder sb, CountDayAuditBinderDocument doc) {
         sb.append("<div class=\"cert-box\">\n")
                 .append("  <div class=\"cert-title\">District Pupil Accounting Certification</div>\n")
-                .append("  <div class=\"cert-body\">I certify that the student membership counts, 10/30-day absence return records, ")
-                .append("and electronic teacher attendance attestations compiled in this ISD Audit Binder accurately reflect ")
+                .append("  <div class=\"cert-body\">I certify that the student membership counts, 10/30/45-day absence return records, ")
+                .append("Master Teacher List, and electronic teacher attendance attestations compiled in this ISD Audit Binder accurately reflect ")
                 .append("enrolled pupils for ").append(XmlEscaper.escape(doc.district().districtName()))
                 .append(" on Count Date ").append(XmlEscaper.escape(formatShortDate(doc.countDate()))).append(".</div>\n")
                 .append("  <table class=\"sig-grid\"><tr>\n")
@@ -541,7 +601,25 @@ public final class CountDayAuditBinderRenderer {
 
     private static String formatFte(BigDecimal fte) {
         BigDecimal safe = fte == null ? BigDecimal.ZERO : fte;
-        return safe.setScale(2, RoundingMode.HALF_UP).toPlainString();
+        int strippedScale = safe.stripTrailingZeros().scale();
+        int targetScale = strippedScale > 2 ? 4 : 2;
+        return safe.setScale(targetScale, RoundingMode.HALF_UP).toPlainString();
+    }
+
+    private static String formatSectionProration(Integer eligible, Integer total) {
+        if (eligible == null || total == null || total <= 0) {
+            return "-";
+        }
+        return eligible + " / " + total;
+    }
+
+    private static String renderStatusCellHtml(String status) {
+        String label = formatDeterminationStatus(status);
+        String norm = status == null ? "" : status.strip().toLowerCase(Locale.ROOT);
+        if ("suspended_45_day_returned".equals(norm) || "pending_45_day_return".equals(norm)) {
+            return "<span class=\"badge-45d\">45-DAY</span> " + XmlEscaper.escape(label);
+        }
+        return XmlEscaper.escape(label);
     }
 
     private static String shaPrefix(String sha256) {
@@ -572,8 +650,10 @@ public final class CountDayAuditBinderRenderer {
             case "present_on_count_day" -> "Present on Count Day";
             case "excused_30_day_returned" -> "Excused (30-Day Returned)";
             case "unexcused_10_day_returned" -> "Unexcused (10-Day Returned)";
+            case "suspended_45_day_returned" -> "Suspended (45-Day Returned)";
             case "pending_10_day_return" -> "Pending 10-Day Return";
             case "pending_30_day_return" -> "Pending 30-Day Return";
+            case "pending_45_day_return" -> "Pending 45-Day Return";
             case "ineligible" -> "Ineligible";
             case "fte_split_review" -> "FTE Split Review";
             default -> status.strip();
@@ -675,5 +755,6 @@ public final class CountDayAuditBinderRenderer {
             .sig-line { border-bottom: 0.8pt solid #111827; height: 14pt; }
             .sig-lbl { font-size: 6.8pt; color: #334155; margin-top: 2pt; }
             .privacy-footer { border-top: 0.6pt solid #475569; margin-top: 8pt; padding-top: 3pt; font-size: 6.8pt; font-style: italic; color: #334155; }
+            .badge-45d { display: inline-block; border: 0.6pt solid #111827; background-color: #f1f5f9; font-size: 6.2pt; font-weight: bold; padding: 0.5pt 3pt; margin-right: 2pt; }
             """;
 }

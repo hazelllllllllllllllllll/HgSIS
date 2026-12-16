@@ -2,11 +2,12 @@ package org.hydrogen.cepi.mi;
 
 import java.util.Locale;
 
-/** Supported Michigan CEPI XML collection families. */
+/** Supported Michigan CEPI / MDE collection families. */
 public enum CepiCollectionFamily {
     MSDS("msds"),
     TSDL("tsdl"),
-    REP("rep");
+    REP("rep"),
+    CTEIS("cteis");
 
     private final String wireName;
 
@@ -20,14 +21,15 @@ public enum CepiCollectionFamily {
 
     public static CepiCollectionFamily fromWireName(String raw) {
         if (raw == null || raw.isBlank()) {
-            throw new IllegalArgumentException("CEPI collection parameter is required (msds, tsdl, or rep).");
+            throw new IllegalArgumentException("CEPI collection parameter is required (msds, tsdl, rep, or cteis).");
         }
         return switch (raw.strip().toLowerCase(Locale.ROOT)) {
             case "msds" -> MSDS;
             case "tsdl" -> TSDL;
             case "rep" -> REP;
+            case "cteis" -> CTEIS;
             default -> throw new IllegalArgumentException(
-                    "Unsupported CEPI collection '" + raw + "'. Expected one of: msds, tsdl, rep.");
+                    "Unsupported CEPI collection '" + raw + "'. Expected one of: msds, tsdl, rep, cteis.");
         };
     }
 }

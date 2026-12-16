@@ -22,8 +22,14 @@ import org.hydrogen.documents.MichiganCa60PacketDocument;
 import org.hydrogen.documents.MichiganCa60PacketRenderer;
 import org.hydrogen.domain.registrar.RegistrarLifecycleModels.CreateRecordsRequestCommand;
 import org.hydrogen.domain.registrar.RegistrarLifecycleModels.FeederRuleRow;
+import org.hydrogen.domain.registrar.RegistrarLifecycleModels.FlagMissingChildCommand;
 import org.hydrogen.domain.registrar.RegistrarLifecycleModels.HolisticWithdrawCommand;
 import org.hydrogen.domain.registrar.RegistrarLifecycleModels.HolisticWithdrawResult;
+import org.hydrogen.domain.registrar.RegistrarLifecycleModels.IdentityVerificationRow;
+import org.hydrogen.domain.registrar.RegistrarLifecycleModels.MissingChildAlertRow;
+import org.hydrogen.domain.registrar.RegistrarLifecycleModels.MissingChildFlagRow;
+import org.hydrogen.domain.registrar.RegistrarLifecycleModels.MissingChildTransferBlockedException;
+import org.hydrogen.domain.registrar.RegistrarLifecycleModels.RecordIdentityVerificationCommand;
 import org.hydrogen.domain.registrar.RegistrarLifecycleModels.RecordsTransferDashboard;
 import org.hydrogen.domain.registrar.RegistrarLifecycleModels.RecordsTransferRow;
 import org.hydrogen.domain.registrar.RegistrarLifecycleModels.RolloverDashboard;
@@ -396,6 +402,200 @@ class RegistrarLifecycleServiceTest {
             assertThat(r.partnerDistrictName()).isEqualTo("East Lansing Public Schools");
             assertThat(r.dueDate()).isEqualTo(BASE_DATE.plusDays(14));
         });
+    }
+
+    @Test
+    @Order(7)
+    void missingChildFlagHardBlocksCa60AndOutboundTransfersAndLogsLawEnforcementAlerts() {
+        assertThat(service.canManageMissingChild(ds, districtAdminUser)).isTrue();
+        assertThat(service.canManageMissingChild(ds, registrarUser)).isTrue();
+        assertThat(service.canManageMissingChild(ds, teacherUser)).isFalse();
+
+        assertThatThrownBy(() -> service.flagMissingChild(
+                ds, teacherUser, studentFifthId, "Michigan State Police", "517-555-0100", "MSP-DENIED", BASE_DATE))
+                .isInstanceOf(RegistrarAccessDeniedException.class);
+
+        // Place active MCL 380.1134 hold on studentFifthId.
+        MissingChildFlagRow flag = service.flagMissingChild(
+                ds,
+                registrarUser,
+                new FlagMissingChildCommand(
+                        studentFifthId,
+                        "Michigan State Police",
+                        "517-555-0199",
+                        "MSP-2026-4410",
+                        BASE_DATE));
+        assertThat(flag.id()).isPositive();
+        assertThat(flag.status()).isEqualTo("active");
+        assertThat(service.hasActiveMissingChildFlag(ds, studentFifthId)).isTrue();
+        assertThat(service.listActiveMissingChildFlags(ds, registrarUser))
+                .extracting(MissingChildFlagRow::id)
+                .contains(flag.id());
+
+        // 1. CA-60 PDF export is hard-blocked AND commits a missing_child_request_alerts row.
+        assertThatThrownBy(() -> service.renderCa60Pdf(ds, registrarUser, studentFifthId, "Maple Valley Public Schools"))
+                .isInstanceOf(MissingChildTransferBlockedException.class)
+                .hasMessageContaining("MSP-2026-4410");
+
+        // 2. Outbound records transfer request is hard-blocked AND commits a second alert row (no transfer created).
+        assertThatThrownBy(() -> service.createRecordsRequest(ds, registrarUser, new CreateRecordsRequestCommand(
+                studentFifthId,
+                elemSchoolId,
+                "outbound",
+                "Bayview Public Schools",
+                "82077",
+                "records@bayview.test",
+                BASE_DATE,
+                "Outbound CA-60 request")))
+                .isInstanceOf(MissingChildTransferBlockedException.class);
+
+        Integer blockedOutboundRows = jdbc.sql("""
+                SELECT COUNT(*)
+                FROM dbo.records_transfer_requests
+                WHERE student_id = ?
+                  AND partner_district_name = N'Bayview Public Schools'
+                """)
+                .param(studentFifthId)
+                .query(Integer.class)
+                .single();
+        assertThat(blockedOutboundRows).isZero();
+
+        // 3. Advancing an existing outbound request to 'sent' for a newly flagged student is hard-blocked.
+        RecordsTransferRow preFlagOutbound = service.createRecordsRequest(ds, registrarUser, new CreateRecordsRequestCommand(
+                studentEleventhId,
+                highSchoolId,
+                "outbound",
+                "Pinehurst Public Schools",
+                "82088",
+                "records@pinehurst.test",
+                BASE_DATE,
+                "Pending outbound transfer"));
+        MissingChildFlagRow eleventhFlag = service.flagMissingChild(
+                ds, registrarUser, studentEleventhId, "County Sheriff Department", "313-555-0188", "CSD-2026-7712", BASE_DATE);
+
+        assertThatThrownBy(() -> service.advanceRecordsRequest(
+                ds, registrarUser, preFlagOutbound.id(), "sent", "Attempted send"))
+                .isInstanceOf(MissingChildTransferBlockedException.class);
+
+        String unchangedStatus = jdbc.sql("SELECT status FROM dbo.records_transfer_requests WHERE id = ?")
+                .param(preFlagOutbound.id())
+                .query(String.class)
+                .single();
+        assertThat(unchangedStatus).isEqualTo("requested");
+
+        // All 3 blocked attempts persisted in dbo.missing_child_request_alerts.
+        List<MissingChildAlertRow> alerts = service.listMissingChildAlerts(ds, registrarUser);
+        assertThat(alerts).hasSizeGreaterThanOrEqualTo(3);
+        assertThat(alerts).anySatisfy(a -> {
+            assertThat(a.studentId()).isEqualTo(studentFifthId);
+            assertThat(a.requesterName()).isEqualTo("Bayview Public Schools");
+            assertThat(a.requesterContact()).isEqualTo("records@bayview.test");
+        });
+
+        // 4. Cancel hold (MCL 380.1134(4) 7-day removal clock), confirm CA-60 unblocked, then complete removal.
+        MissingChildFlagRow cancelled = service.cancelMissingChildFlag(ds, registrarUser, flag.id(), BASE_DATE);
+        assertThat(cancelled.status()).isEqualTo("cancelled_pending_removal");
+        assertThat(cancelled.cancellationReceivedOn()).isEqualTo(BASE_DATE);
+        assertThat(cancelled.removalDueOn()).isEqualTo(BASE_DATE.plusDays(7));
+        assertThat(service.hasActiveMissingChildFlag(ds, studentFifthId)).isFalse();
+
+        byte[] unblockedPdf = service.renderCa60Pdf(ds, registrarUser, studentFifthId, "Maple Valley Public Schools");
+        assertThat(new String(unblockedPdf, 0, 5, StandardCharsets.US_ASCII)).isEqualTo("%PDF-");
+
+        MissingChildFlagRow removed = service.completeMissingChildRemoval(ds, registrarUser, flag.id(), BASE_DATE.plusDays(2));
+        assertThat(removed.status()).isEqualTo("removed");
+        assertThat(removed.removedOn()).isEqualTo(BASE_DATE.plusDays(2));
+
+        // Clean up eleventh student's hold for any later tests.
+        service.cancelMissingChildFlag(ds, registrarUser, eleventhFlag.id(), BASE_DATE);
+        service.completeMissingChildRemoval(ds, registrarUser, eleventhFlag.id(), BASE_DATE);
+    }
+
+    @Test
+    @Order(8)
+    void ca60AppliesHouseholdAddressPolicyForAcpSubstituteAndShelterSuppression() {
+        long acpStudentId = createStudentWithEnrollment(
+                highSchoolId, "MV-ACP-1", "Claire", "Foster", "10", sourceYearId, "1000009001");
+        long acpHouseholdId = insert("""
+                INSERT INTO dbo.households
+                    (street_line_1, city, state_code, postal_code, address_confidentiality_mode, acp_participant_id)
+                VALUES (N'PO Box 30001', N'Lansing', N'MI', N'48909', N'acp_substitute', N'ACP-MI-8812')
+                """);
+        insert("INSERT INTO dbo.household_members (household_id, student_id) VALUES (" + acpHouseholdId + ", " + acpStudentId + ")");
+
+        MichiganCa60PacketDocument acpDoc = service.buildCa60Document(
+                ds, registrarUser, acpStudentId, "Maple Valley Public Schools");
+        assertThat(acpDoc.homeAddress())
+                .contains("PO Box 30001")
+                .contains("Lansing");
+
+        long shelterStudentId = createStudentWithEnrollment(
+                highSchoolId, "MV-SHL-1", "Owen", "Grant", "10", sourceYearId, "1000009002");
+        long shelterHouseholdId = insert("""
+                INSERT INTO dbo.households
+                    (street_line_1, city, state_code, postal_code, address_confidentiality_mode)
+                VALUES (N'999 Confidential Shelter Ln', N'Detroit', N'MI', N'48201', N'standard')
+                """);
+        insert("INSERT INTO dbo.household_members (household_id, student_id) VALUES (" + shelterHouseholdId + ", " + shelterStudentId + ")");
+        insert("""
+                INSERT INTO dbo.student_stability_cases
+                    (student_id, school_year_id, program_type, status, identified_on, school_of_origin_id, liaison_user_id)
+                VALUES (%d, %d, N'mckinney_vento', N'active', '2026-09-01', %d, %d)
+                """.formatted(shelterStudentId, sourceYearId, highSchoolId, districtAdminUser));
+
+        MichiganCa60PacketDocument shelterDoc = service.buildCa60Document(
+                ds, registrarUser, shelterStudentId, "Maple Valley Public Schools");
+        assertThat(shelterDoc.homeAddress()).isEmpty();
+        String shelterXhtml = new MichiganCa60PacketRenderer().renderXhtml(shelterDoc);
+        assertThat(shelterXhtml).doesNotContain("999 Confidential Shelter Ln");
+    }
+
+    @Test
+    @Order(9)
+    void identityVerificationTracks30DayAnd60DayClocksAndOverdueReferrals() {
+        LocalDate enrollDate = BASE_DATE.minusDays(45);
+        IdentityVerificationRow overdue = service.recordIdentityVerification(
+                ds,
+                registrarUser,
+                new RecordIdentityVerificationCommand(
+                        studentHoldId,
+                        enrollDate,
+                        "pending",
+                        null,
+                        enrollDate.plusDays(30),
+                        null,
+                        null,
+                        true,
+                        "Affidavit discrepancy pending review"));
+
+        assertThat(overdue.thirtyDayDueOn()).isEqualTo(enrollDate.plusDays(30));
+        assertThat(overdue.secondNoticeDueOn()).isEqualTo(enrollDate.plusDays(60));
+        assertThat(overdue.overdueThirtyDay()).isTrue();
+        assertThat(overdue.suspiciousAffidavitFlagged()).isTrue();
+
+        List<IdentityVerificationRow> overdueList = service.listOverdueIdentityVerifications(ds, registrarUser);
+        assertThat(overdueList).extracting(IdentityVerificationRow::studentId).contains(studentHoldId);
+
+        IdentityVerificationRow verified = service.recordIdentityVerification(
+                ds,
+                registrarUser,
+                new RecordIdentityVerificationCommand(
+                        studentHoldId,
+                        enrollDate,
+                        "birth_certificate",
+                        BASE_DATE,
+                        enrollDate.plusDays(30),
+                        null,
+                        null,
+                        false,
+                        "Certified birth certificate inspected"));
+
+        assertThat(verified.proofKind()).isEqualTo("birth_certificate");
+        assertThat(verified.verifiedOn()).isEqualTo(BASE_DATE);
+        assertThat(verified.overdueThirtyDay()).isFalse();
+        assertThat(service.listOverdueIdentityVerifications(ds, registrarUser))
+                .extracting(IdentityVerificationRow::studentId)
+                .doesNotContain(studentHoldId);
     }
 
     // ---- Test Seeding & Helpers -------------------------------------------------------------------------

@@ -147,6 +147,9 @@ class CalendarAndAcademicSetupWebTest {
                 SharedSqlServer.jdbcUrl(dbName), SharedSqlServer.username(), SharedSqlServer.password());
         JdbcClient jdbc = JdbcClient.create(ds);
 
+        // Allow email-OTP sign-in for privileged test users in this web integration test (V063 defaults to 1).
+        jdbc.sql("UPDATE dbo.district_passkey_policies SET require_mfa_for_privileged = 0 WHERE id = 1").update();
+
         long districtId = insert(jdbc, "INSERT INTO dbo.districts (slug, name) VALUES (N'cal-web', N'Grand River Schools')");
         schoolId = insert(jdbc, "INSERT INTO dbo.schools (district_id, name, state_school_code) VALUES ("
                 + districtId + ", N'Grand River High', N'05501')");

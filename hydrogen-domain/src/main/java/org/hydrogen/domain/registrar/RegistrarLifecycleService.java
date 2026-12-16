@@ -39,10 +39,20 @@ import org.hydrogen.documents.StudentHeader;
 import org.hydrogen.domain.assets.AssetModels.GuardAssetItem;
 import org.hydrogen.domain.assets.AssetModels.WithdrawalGuardSummary;
 import org.hydrogen.domain.assets.AssetWithdrawalGuardService;
+import org.hydrogen.domain.privacy.HouseholdAddressPolicy;
+import org.hydrogen.domain.privacy.HouseholdAddressPolicy.SafeAddress;
 import org.hydrogen.domain.registrar.RegistrarLifecycleModels.CreateRecordsRequestCommand;
 import org.hydrogen.domain.registrar.RegistrarLifecycleModels.FeederRuleRow;
+import org.hydrogen.domain.registrar.RegistrarLifecycleModels.FlagMissingChildCommand;
 import org.hydrogen.domain.registrar.RegistrarLifecycleModels.HolisticWithdrawCommand;
 import org.hydrogen.domain.registrar.RegistrarLifecycleModels.HolisticWithdrawResult;
+import org.hydrogen.domain.registrar.RegistrarLifecycleModels.IdentityProofKind;
+import org.hydrogen.domain.registrar.RegistrarLifecycleModels.IdentityVerificationRow;
+import org.hydrogen.domain.registrar.RegistrarLifecycleModels.MissingChildAlertRow;
+import org.hydrogen.domain.registrar.RegistrarLifecycleModels.MissingChildFlagRow;
+import org.hydrogen.domain.registrar.RegistrarLifecycleModels.MissingChildFlagStatus;
+import org.hydrogen.domain.registrar.RegistrarLifecycleModels.MissingChildTransferBlockedException;
+import org.hydrogen.domain.registrar.RegistrarLifecycleModels.RecordIdentityVerificationCommand;
 import org.hydrogen.domain.registrar.RegistrarLifecycleModels.RecordsDirection;
 import org.hydrogen.domain.registrar.RegistrarLifecycleModels.RecordsRequestStatus;
 import org.hydrogen.domain.registrar.RegistrarLifecycleModels.RecordsTransferDashboard;
@@ -88,6 +98,8 @@ public class RegistrarLifecycleService {
     private static final int ROLLOVER_LOCK_SECONDS = 30;
     private static final int WITHDRAW_LOCK_SECONDS = 15;
     private static final int STATUTORY_RECORDS_DAYS = 14;
+    private static final int MISSING_CHILD_REMOVAL_DAYS = 7;
+    private static final int IDENTITY_VERIFICATION_DAYS = 30;
     private static final BigDecimal ZERO_CREDITS = new BigDecimal("0.00");
     private static final BigDecimal ZERO_GPA = new BigDecimal("0.000");
 
@@ -149,6 +161,11 @@ public class RegistrarLifecycleService {
     public boolean canExportCa60(DataSource ds, long actorUserId) {
         Objects.requireNonNull(ds, "ds");
         return !resolvePermissionScope(ds, actorUserId, RegistrarLifecycleModels.PERM_CA60_EXPORT).isNone();
+    }
+
+    public boolean canManageMissingChild(DataSource ds, long actorUserId) {
+        Objects.requireNonNull(ds, "ds");
+        return !resolvePermissionScope(ds, actorUserId, RegistrarLifecycleModels.PERM_MISSING_CHILD_MANAGE).isNone();
     }
 
     // ---- Year-End Rollover Dashboard & Feeder Rules -----------------------------------------------------
@@ -908,6 +925,19 @@ public class RegistrarLifecycleService {
         LocalDate requestedDate = command.requestedDate() != null ? command.requestedDate() : LocalDate.now(clock);
         LocalDate dueDate = requestedDate.plusDays(STATUTORY_RECORDS_DAYS);
 
+        // MCL 380.1134 / 380.1135(5): hard-block outbound transfer requests for missing-child-flagged students
+        // and persist an immediate law enforcement alert BEFORE throwing.
+        if (direction == RecordsDirection.OUTBOUND && command.studentId() != null) {
+            enforceNotMissingChildOrAlert(
+                    ds,
+                    actorUserId,
+                    command.studentId(),
+                    partnerName,
+                    partnerName,
+                    trimToNull(command.partnerContactEmail(), 240),
+                    "Blocked outbound MCL 380.1135 records transfer request from " + partnerName + ".");
+        }
+
         return runAuditedTransaction(ds, actorUserId, jdbc -> {
             ensureSchoolExists(jdbc, command.schoolId(), "School not found.");
             long requestId = jdbc.sql("""
@@ -934,6 +964,15 @@ public class RegistrarLifecycleService {
         });
     }
 
+    public RecordsTransferRow advanceRecordsRequest(
+            DataSource ds,
+            long actorUserId,
+            long requestId,
+            String newStatus,
+            String trackingNote) {
+        return updateRecordsRequestStatus(ds, actorUserId, requestId, newStatus, null, trackingNote);
+    }
+
     public RecordsTransferRow updateRecordsRequestStatus(
             DataSource ds,
             long actorUserId,
@@ -956,15 +995,50 @@ public class RegistrarLifecycleService {
         RecordsRequestStatus targetStatus = RecordsRequestStatus.fromDbValue(newStatus);
         LocalDate today = LocalDate.now(clock);
 
-        return runAuditedTransaction(ds, actorUserId, jdbc -> {
-            Long schoolId = jdbc.sql("SELECT school_id FROM dbo.records_transfer_requests WHERE id = ?")
-                    .param(requestId)
-                    .query(Long.class)
-                    .optional()
-                    .orElseThrow(() -> new IllegalArgumentException("Records transfer request not found."));
-            if (!scope.allowsSchool(schoolId)) {
-                throw new RegistrarAccessDeniedException("You are not authorized to update records requests for that school.");
+        record RequestTarget(Long studentId, long schoolId, String direction, String partnerName, String partnerEmail) {}
+        RequestTarget existingReq = JdbcClient.create(ds).sql("""
+                SELECT student_id, school_id, direction, partner_district_name, partner_contact_email
+                FROM dbo.records_transfer_requests
+                WHERE id = ?
+                """)
+                .param(requestId)
+                .query((rs, n) -> {
+                    long sid = rs.getLong("student_id");
+                    boolean sidNull = rs.wasNull();
+                    return new RequestTarget(
+                            sidNull ? null : sid,
+                            rs.getLong("school_id"),
+                            rs.getString("direction"),
+                            rs.getString("partner_district_name"),
+                            rs.getString("partner_contact_email"));
+                })
+                .optional()
+                .orElseThrow(() -> new IllegalArgumentException("Records transfer request not found."));
+        if (!scope.allowsSchool(existingReq.schoolId())) {
+            throw new RegistrarAccessDeniedException("You are not authorized to update records requests for that school.");
+        }
+
+        // MCL 380.1134 / 380.1135(5): hard-block transmitting ('sent') or completing an outbound transfer
+        // when the student has an active missing-child hold. Alert is committed before throwing.
+        boolean transmitsRecords = targetStatus == RecordsRequestStatus.SENT
+                || (RecordsDirection.OUTBOUND.dbValue().equalsIgnoreCase(existingReq.direction())
+                        && targetStatus == RecordsRequestStatus.COMPLETE);
+        if (transmitsRecords && existingReq.studentId() != null) {
+            String requesterName = trimToNull(existingReq.partnerName(), 240);
+            if (requesterName == null) {
+                requesterName = "External Records Requester";
             }
+            enforceNotMissingChildOrAlert(
+                    ds,
+                    actorUserId,
+                    existingReq.studentId(),
+                    requesterName,
+                    requesterName,
+                    trimToNull(existingReq.partnerEmail(), 240),
+                    "Blocked advancing records transfer request #" + requestId + " to '" + targetStatus.dbValue() + "'.");
+        }
+
+        return runAuditedTransaction(ds, actorUserId, jdbc -> {
 
             LocalDate effectiveCompleted = completedDateOverride != null
                     ? completedDateOverride
@@ -1226,6 +1300,17 @@ public class RegistrarLifecycleService {
             throw new IllegalArgumentException("Destination district name is required to create an outbound records request.");
         }
 
+        if (command.createOutboundRecordsRequest()) {
+            enforceNotMissingChildOrAlert(
+                    ds,
+                    actorUserId,
+                    studentId,
+                    destinationDistrictName,
+                    destinationDistrictName,
+                    trimToNull(command.destinationContactEmail(), 240),
+                    "Blocked outbound transfer request during withdrawal for " + destinationDistrictName + ".");
+        }
+
         record TxOutcome(int droppedSections, Long recordsRequestId, boolean fallbackAssetsFlagged) {}
         TxOutcome outcome = runLockedAuditedTransaction(
                 ds, actorUserId, "enrollment:student:" + studentId, WITHDRAW_LOCK_SECONDS, jdbc -> {
@@ -1363,6 +1448,501 @@ public class RegistrarLifecycleService {
                 summary.toString());
     }
 
+    // ---- MCL 380.1134 Missing-Child Tagging, Cancellation & Law Enforcement Alerts ----------------------
+
+    public MissingChildFlagRow flagMissingChild(
+            DataSource ds,
+            long actorUserId,
+            long studentId,
+            String lawEnforcementAgency,
+            String agencyPhone,
+            String caseReference,
+            LocalDate flaggedOn) {
+        return flagMissingChild(
+                ds,
+                actorUserId,
+                new FlagMissingChildCommand(studentId, lawEnforcementAgency, agencyPhone, caseReference, flaggedOn));
+    }
+
+    public MissingChildFlagRow flagMissingChild(
+            DataSource ds,
+            long actorUserId,
+            FlagMissingChildCommand command) {
+        Objects.requireNonNull(ds, "ds");
+        Objects.requireNonNull(command, "command");
+        PermissionScope scope = requireScope(ds, actorUserId, RegistrarLifecycleModels.PERM_MISSING_CHILD_MANAGE,
+                "You are not authorized to manage missing-child record holds.");
+        if (!studentScopeService.canView(ds, actorUserId, command.studentId())) {
+            throw new RegistrarAccessDeniedException("You are not authorized to access that student.");
+        }
+
+        String agency = trimToNull(command.lawEnforcementAgency(), 200);
+        String phone = trimToNull(command.agencyPhone(), 40);
+        String caseRef = trimToNull(command.caseReference(), 120);
+        if (agency == null) {
+            throw new IllegalArgumentException("Law enforcement agency is required.");
+        }
+        if (phone == null) {
+            throw new IllegalArgumentException("Agency phone number is required.");
+        }
+        if (caseRef == null) {
+            throw new IllegalArgumentException("Law enforcement case reference is required.");
+        }
+        LocalDate flaggedOn = command.flaggedOn() != null ? command.flaggedOn() : LocalDate.now(clock);
+        LocalDate today = LocalDate.now(clock);
+
+        return runAuditedTransaction(ds, actorUserId, jdbc -> {
+            Long schoolId = jdbc.sql("SELECT school_id FROM dbo.students WHERE id = ?")
+                    .param(command.studentId())
+                    .query(Long.class)
+                    .optional()
+                    .orElseThrow(() -> new IllegalArgumentException("Student not found."));
+            if (!scope.allowsSchool(schoolId)) {
+                throw new RegistrarAccessDeniedException("You are not authorized to flag students at that school.");
+            }
+            int activeCount = jdbc.sql("""
+                    SELECT COUNT(*)
+                    FROM dbo.student_missing_child_flags
+                    WHERE student_id = ?
+                      AND status COLLATE DATABASE_DEFAULT = N'active'
+                    """)
+                    .param(command.studentId())
+                    .query(Integer.class)
+                    .single();
+            if (activeCount > 0) {
+                throw new IllegalStateException("An active MCL 380.1134 missing-child hold already exists for this student.");
+            }
+
+            long flagId = jdbc.sql("""
+                    INSERT INTO dbo.student_missing_child_flags
+                        (student_id, law_enforcement_agency, agency_phone, case_reference,
+                         flagged_on, status, recorded_by_user_id)
+                    VALUES (?, ?, ?, ?, ?, N'active', ?);
+                    SELECT CAST(SCOPE_IDENTITY() AS BIGINT)
+                    """)
+                    .params(command.studentId(), agency, phone, caseRef, Date.valueOf(flaggedOn), actorUserId)
+                    .query(Long.class)
+                    .single();
+            return loadMissingChildFlagById(jdbc, flagId, today);
+        });
+    }
+
+    public MissingChildFlagRow cancelMissingChildFlag(
+            DataSource ds,
+            long actorUserId,
+            long flagId,
+            LocalDate cancellationReceivedOn) {
+        Objects.requireNonNull(ds, "ds");
+        PermissionScope scope = requireScope(ds, actorUserId, RegistrarLifecycleModels.PERM_MISSING_CHILD_MANAGE,
+                "You are not authorized to cancel missing-child record holds.");
+        LocalDate today = LocalDate.now(clock);
+        LocalDate cancelDate = cancellationReceivedOn != null ? cancellationReceivedOn : today;
+        LocalDate removalDueOn = cancelDate.plusDays(MISSING_CHILD_REMOVAL_DAYS);
+
+        return runAuditedTransaction(ds, actorUserId, jdbc -> {
+            record FlagMeta(long schoolId, String status) {}
+            FlagMeta meta = jdbc.sql("""
+                    SELECT s.school_id, f.status
+                    FROM dbo.student_missing_child_flags AS f
+                    JOIN dbo.students AS s ON s.id = f.student_id
+                    WHERE f.id = ?
+                    """)
+                    .param(flagId)
+                    .query((rs, n) -> new FlagMeta(rs.getLong("school_id"), rs.getString("status")))
+                    .optional()
+                    .orElseThrow(() -> new IllegalArgumentException("Missing-child hold not found."));
+            if (!scope.allowsSchool(meta.schoolId())) {
+                throw new RegistrarAccessDeniedException("You are not authorized to cancel holds for that school.");
+            }
+            if (!MissingChildFlagStatus.ACTIVE.dbValue().equalsIgnoreCase(meta.status())) {
+                throw new IllegalStateException("Only an active missing-child hold can be cancelled.");
+            }
+
+            jdbc.sql("""
+                    UPDATE dbo.student_missing_child_flags
+                    SET status = N'cancelled_pending_removal',
+                        cancellation_received_on = ?,
+                        removal_due_on = ?,
+                        updated_at = SYSUTCDATETIME()
+                    WHERE id = ?
+                    """)
+                    .params(Date.valueOf(cancelDate), Date.valueOf(removalDueOn), flagId)
+                    .update();
+            return loadMissingChildFlagById(jdbc, flagId, today);
+        });
+    }
+
+    public MissingChildFlagRow completeMissingChildRemoval(
+            DataSource ds,
+            long actorUserId,
+            long flagId,
+            LocalDate removedOn) {
+        Objects.requireNonNull(ds, "ds");
+        PermissionScope scope = requireScope(ds, actorUserId, RegistrarLifecycleModels.PERM_MISSING_CHILD_MANAGE,
+                "You are not authorized to complete missing-child tag removal.");
+        LocalDate today = LocalDate.now(clock);
+        LocalDate effectiveRemovedOn = removedOn != null ? removedOn : today;
+
+        return runAuditedTransaction(ds, actorUserId, jdbc -> {
+            record FlagMeta(long schoolId, String status) {}
+            FlagMeta meta = jdbc.sql("""
+                    SELECT s.school_id, f.status
+                    FROM dbo.student_missing_child_flags AS f
+                    JOIN dbo.students AS s ON s.id = f.student_id
+                    WHERE f.id = ?
+                    """)
+                    .param(flagId)
+                    .query((rs, n) -> new FlagMeta(rs.getLong("school_id"), rs.getString("status")))
+                    .optional()
+                    .orElseThrow(() -> new IllegalArgumentException("Missing-child hold not found."));
+            if (!scope.allowsSchool(meta.schoolId())) {
+                throw new RegistrarAccessDeniedException("You are not authorized to remove holds for that school.");
+            }
+            if (!MissingChildFlagStatus.CANCELLED_PENDING_REMOVAL.dbValue().equalsIgnoreCase(meta.status())) {
+                throw new IllegalStateException(
+                        "A missing-child hold must receive law enforcement cancellation before tag removal can be completed.");
+            }
+
+            jdbc.sql("""
+                    UPDATE dbo.student_missing_child_flags
+                    SET status = N'removed',
+                        removed_on = ?,
+                        updated_at = SYSUTCDATETIME()
+                    WHERE id = ?
+                    """)
+                    .params(Date.valueOf(effectiveRemovedOn), flagId)
+                    .update();
+            return loadMissingChildFlagById(jdbc, flagId, today);
+        });
+    }
+
+    public boolean hasActiveMissingChildFlag(DataSource ds, long studentId) {
+        Objects.requireNonNull(ds, "ds");
+        if (studentId <= 0) {
+            return false;
+        }
+        Integer count = JdbcClient.create(ds).sql("""
+                SELECT COUNT(*)
+                FROM dbo.student_missing_child_flags
+                WHERE student_id = ?
+                  AND status COLLATE DATABASE_DEFAULT = N'active'
+                """)
+                .param(studentId)
+                .query(Integer.class)
+                .single();
+        return count != null && count > 0;
+    }
+
+    public List<MissingChildFlagRow> listActiveMissingChildFlags(DataSource ds, long actorUserId) {
+        return listMissingChildFlagsByStatuses(ds, actorUserId, List.of(MissingChildFlagStatus.ACTIVE.dbValue()));
+    }
+
+    public List<MissingChildFlagRow> listMissingChildFlags(DataSource ds, long actorUserId) {
+        return listMissingChildFlagsByStatuses(
+                ds,
+                actorUserId,
+                List.of(MissingChildFlagStatus.ACTIVE.dbValue(), MissingChildFlagStatus.CANCELLED_PENDING_REMOVAL.dbValue()));
+    }
+
+    private List<MissingChildFlagRow> listMissingChildFlagsByStatuses(
+            DataSource ds, long actorUserId, List<String> statuses) {
+        Objects.requireNonNull(ds, "ds");
+        PermissionScope scope = requireScope(ds, actorUserId, RegistrarLifecycleModels.PERM_MISSING_CHILD_MANAGE,
+                "You are not authorized to view missing-child record holds.");
+        LocalDate today = LocalDate.now(clock);
+
+        StringBuilder sql = new StringBuilder("""
+                SELECT f.id,
+                       f.student_id,
+                       s.first_name,
+                       s.last_name,
+                       s.sis_id,
+                       s.school_id,
+                       sc.name AS school_name,
+                       f.law_enforcement_agency,
+                       f.agency_phone,
+                       f.case_reference,
+                       f.flagged_on,
+                       f.status,
+                       f.cancellation_received_on,
+                       f.removal_due_on,
+                       f.removed_on
+                FROM dbo.student_missing_child_flags AS f
+                JOIN dbo.students AS s ON s.id = f.student_id
+                JOIN dbo.schools AS sc ON sc.id = s.school_id
+                WHERE f.status COLLATE DATABASE_DEFAULT IN (
+                """);
+        List<Object> params = new ArrayList<>();
+        for (int i = 0; i < statuses.size(); i++) {
+            if (i > 0) {
+                sql.append(", ");
+            }
+            sql.append("?");
+            params.add(statuses.get(i));
+        }
+        sql.append(")");
+        if (!scope.districtWide()) {
+            appendInClause(sql, " AND s.school_id", scope.schoolIds(), params);
+        }
+        sql.append(" ORDER BY CASE WHEN f.status COLLATE DATABASE_DEFAULT = N'active' THEN 0 ELSE 1 END, f.flagged_on DESC, f.id DESC");
+
+        return JdbcClient.create(ds).sql(sql.toString())
+                .params(params)
+                .query((rs, n) -> mapMissingChildFlagRow(rs, today))
+                .list();
+    }
+
+    public List<MissingChildAlertRow> listMissingChildAlerts(DataSource ds, long actorUserId) {
+        Objects.requireNonNull(ds, "ds");
+        PermissionScope scope = requireScope(ds, actorUserId, RegistrarLifecycleModels.PERM_MISSING_CHILD_MANAGE,
+                "You are not authorized to view missing-child transfer alerts.");
+
+        StringBuilder sql = new StringBuilder("""
+                SELECT a.id,
+                       a.flag_id,
+                       a.student_id,
+                       s.first_name,
+                       s.last_name,
+                       s.sis_id,
+                       f.law_enforcement_agency,
+                       f.agency_phone,
+                       f.case_reference,
+                       a.requester_name,
+                       a.requester_school,
+                       a.requester_contact,
+                       a.requested_at,
+                       a.law_enforcement_notified_at,
+                       a.notes
+                FROM dbo.missing_child_request_alerts AS a
+                JOIN dbo.student_missing_child_flags AS f ON f.id = a.flag_id
+                JOIN dbo.students AS s ON s.id = a.student_id
+                WHERE 1 = 1
+                """);
+        List<Object> params = new ArrayList<>();
+        if (!scope.districtWide()) {
+            appendInClause(sql, " AND s.school_id", scope.schoolIds(), params);
+        }
+        sql.append(" ORDER BY a.requested_at DESC, a.id DESC");
+
+        return JdbcClient.create(ds).sql(sql.toString())
+                .params(params)
+                .query((rs, n) -> {
+                    Timestamp reqTs = rs.getTimestamp("requested_at");
+                    Timestamp notifTs = rs.getTimestamp("law_enforcement_notified_at");
+                    String studentName = ((rs.getString("first_name") == null ? "" : rs.getString("first_name"))
+                            + " " + (rs.getString("last_name") == null ? "" : rs.getString("last_name"))).strip();
+                    return new MissingChildAlertRow(
+                            rs.getLong("id"),
+                            rs.getLong("flag_id"),
+                            rs.getLong("student_id"),
+                            studentName,
+                            rs.getString("sis_id"),
+                            rs.getString("law_enforcement_agency"),
+                            rs.getString("agency_phone"),
+                            rs.getString("case_reference"),
+                            rs.getString("requester_name"),
+                            rs.getString("requester_school"),
+                            rs.getString("requester_contact"),
+                            reqTs == null ? null : reqTs.toInstant(),
+                            notifTs == null ? null : notifTs.toInstant(),
+                            rs.getString("notes"));
+                })
+                .list();
+    }
+
+    // ---- MCL 380.1135(1)-(4) 30/60-Day Student Identity Verification ------------------------------------
+
+    public IdentityVerificationRow recordIdentityVerification(
+            DataSource ds,
+            long actorUserId,
+            RecordIdentityVerificationCommand command) {
+        Objects.requireNonNull(ds, "ds");
+        Objects.requireNonNull(command, "command");
+        PermissionScope scope = requireAnyScope(
+                ds,
+                actorUserId,
+                "You are not authorized to record MCL 380.1135 student identity verifications.",
+                RegistrarLifecycleModels.PERM_RECORDS_TRANSFER,
+                RegistrarLifecycleModels.PERM_MISSING_CHILD_MANAGE);
+        if (!studentScopeService.canView(ds, actorUserId, command.studentId())) {
+            throw new RegistrarAccessDeniedException("You are not authorized to access that student.");
+        }
+
+        IdentityProofKind proofKind = IdentityProofKind.fromDbValue(command.proofKind());
+        LocalDate today = LocalDate.now(clock);
+
+        return runAuditedTransaction(ds, actorUserId, jdbc -> {
+            Long schoolId = jdbc.sql("SELECT school_id FROM dbo.students WHERE id = ?")
+                    .param(command.studentId())
+                    .query(Long.class)
+                    .optional()
+                    .orElseThrow(() -> new IllegalArgumentException("Student not found."));
+            if (!scope.allowsSchool(schoolId)) {
+                throw new RegistrarAccessDeniedException("You are not authorized to record identity verification for that school.");
+            }
+
+            LocalDate enrollmentDate = command.enrollmentDate();
+            if (enrollmentDate == null) {
+                enrollmentDate = jdbc.sql("""
+                        SELECT TOP (1) start_date
+                        FROM dbo.enrollments
+                        WHERE student_id = ?
+                        ORDER BY start_date ASC, id ASC
+                        """)
+                        .param(command.studentId())
+                        .query((rs, n) -> rs.getDate("start_date").toLocalDate())
+                        .optional()
+                        .orElse(today);
+            }
+
+            LocalDate thirtyDayDueOn = enrollmentDate.plusDays(IDENTITY_VERIFICATION_DAYS);
+            LocalDate verifiedOn = proofKind == IdentityProofKind.PENDING
+                    ? null
+                    : (command.verifiedOn() != null ? command.verifiedOn() : today);
+            Long verifiedBy = proofKind == IdentityProofKind.PENDING ? null : actorUserId;
+
+            LocalDate firstNotice = command.firstNoticeSentOn();
+            LocalDate secondNoticeDue = firstNotice != null
+                    ? firstNotice.plusDays(IDENTITY_VERIFICATION_DAYS)
+                    : thirtyDayDueOn.plusDays(IDENTITY_VERIFICATION_DAYS);
+            LocalDate secondNoticeSent = command.secondNoticeSentOn();
+            LocalDate referralOn = command.lawEnforcementReferralOn();
+            String cleanNotes = trimToNull(command.notes(), 500);
+
+            Long existingId = jdbc.sql("SELECT id FROM dbo.student_identity_verifications WHERE student_id = ?")
+                    .param(command.studentId())
+                    .query(Long.class)
+                    .optional()
+                    .orElse(null);
+
+            long rowId;
+            if (existingId != null) {
+                jdbc.sql("""
+                        UPDATE dbo.student_identity_verifications
+                        SET enrollment_date = ?,
+                            proof_kind = ?,
+                            verified_on = ?,
+                            thirty_day_due_on = ?,
+                            first_notice_sent_on = ?,
+                            second_notice_due_on = ?,
+                            second_notice_sent_on = ?,
+                            law_enforcement_referral_on = ?,
+                            suspicious_affidavit_flagged = ?,
+                            verified_by_user_id = ?,
+                            notes = ?,
+                            updated_at = SYSUTCDATETIME()
+                        WHERE id = ?
+                        """)
+                        .params(
+                                Date.valueOf(enrollmentDate),
+                                proofKind.dbValue(),
+                                nullableDate(verifiedOn == null ? null : Date.valueOf(verifiedOn)),
+                                Date.valueOf(thirtyDayDueOn),
+                                nullableDate(firstNotice == null ? null : Date.valueOf(firstNotice)),
+                                Date.valueOf(secondNoticeDue),
+                                nullableDate(secondNoticeSent == null ? null : Date.valueOf(secondNoticeSent)),
+                                nullableDate(referralOn == null ? null : Date.valueOf(referralOn)),
+                                command.suspiciousAffidavitFlagged() ? 1 : 0,
+                                nullableBigint(verifiedBy),
+                                nullableText(cleanNotes),
+                                existingId)
+                        .update();
+                rowId = existingId;
+            } else {
+                rowId = jdbc.sql("""
+                        INSERT INTO dbo.student_identity_verifications
+                            (student_id, enrollment_date, proof_kind, verified_on, thirty_day_due_on,
+                             first_notice_sent_on, second_notice_due_on, second_notice_sent_on,
+                             law_enforcement_referral_on, suspicious_affidavit_flagged, verified_by_user_id, notes)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+                        SELECT CAST(SCOPE_IDENTITY() AS BIGINT)
+                        """)
+                        .params(
+                                command.studentId(),
+                                Date.valueOf(enrollmentDate),
+                                proofKind.dbValue(),
+                                nullableDate(verifiedOn == null ? null : Date.valueOf(verifiedOn)),
+                                Date.valueOf(thirtyDayDueOn),
+                                nullableDate(firstNotice == null ? null : Date.valueOf(firstNotice)),
+                                Date.valueOf(secondNoticeDue),
+                                nullableDate(secondNoticeSent == null ? null : Date.valueOf(secondNoticeSent)),
+                                nullableDate(referralOn == null ? null : Date.valueOf(referralOn)),
+                                command.suspiciousAffidavitFlagged() ? 1 : 0,
+                                nullableBigint(verifiedBy),
+                                nullableText(cleanNotes))
+                        .query(Long.class)
+                        .single();
+            }
+            return loadIdentityVerificationById(jdbc, rowId, today);
+        });
+    }
+
+    public List<IdentityVerificationRow> listIdentityVerifications(DataSource ds, long actorUserId) {
+        return queryIdentityVerifications(ds, actorUserId, false);
+    }
+
+    public List<IdentityVerificationRow> listOverdueIdentityVerifications(DataSource ds, long actorUserId) {
+        return queryIdentityVerifications(ds, actorUserId, true);
+    }
+
+    private List<IdentityVerificationRow> queryIdentityVerifications(
+            DataSource ds, long actorUserId, boolean overdueOnly) {
+        Objects.requireNonNull(ds, "ds");
+        PermissionScope scope = requireAnyScope(
+                ds,
+                actorUserId,
+                "You are not authorized to view MCL 380.1135 student identity verifications.",
+                RegistrarLifecycleModels.PERM_RECORDS_TRANSFER,
+                RegistrarLifecycleModels.PERM_MISSING_CHILD_MANAGE);
+        LocalDate today = LocalDate.now(clock);
+
+        StringBuilder sql = new StringBuilder("""
+                SELECT v.id,
+                       v.student_id,
+                       s.first_name,
+                       s.last_name,
+                       s.sis_id,
+                       s.school_id,
+                       sc.name AS school_name,
+                       v.enrollment_date,
+                       v.proof_kind,
+                       v.verified_on,
+                       v.thirty_day_due_on,
+                       v.first_notice_sent_on,
+                       v.second_notice_due_on,
+                       v.second_notice_sent_on,
+                       v.law_enforcement_referral_on,
+                       v.suspicious_affidavit_flagged,
+                       v.notes
+                FROM dbo.student_identity_verifications AS v
+                JOIN dbo.students AS s ON s.id = v.student_id
+                JOIN dbo.schools AS sc ON sc.id = s.school_id
+                WHERE s.status COLLATE DATABASE_DEFAULT <> N'merged'
+                """);
+        List<Object> params = new ArrayList<>();
+        if (overdueOnly) {
+            sql.append("""
+                     AND (
+                         (v.proof_kind COLLATE DATABASE_DEFAULT = N'pending' AND v.thirty_day_due_on < ?)
+                         OR (v.suspicious_affidavit_flagged = 1 AND v.law_enforcement_referral_on IS NULL)
+                     )
+                    """);
+            params.add(Date.valueOf(today));
+        }
+        if (!scope.districtWide()) {
+            appendInClause(sql, " AND s.school_id", scope.schoolIds(), params);
+        }
+        sql.append("""
+                 ORDER BY CASE WHEN v.proof_kind COLLATE DATABASE_DEFAULT = N'pending' THEN 0 ELSE 1 END,
+                          v.thirty_day_due_on ASC, v.id DESC
+                """);
+
+        return JdbcClient.create(ds).sql(sql.toString())
+                .params(params)
+                .query((rs, n) -> mapIdentityVerificationRow(rs, today))
+                .list();
+    }
+
     // ---- Official Michigan CA-60 Cumulative Folder PDF --------------------------------------------------
 
     public byte[] renderCa60Pdf(DataSource ds, long actorUserId, long studentId, String districtName) {
@@ -1374,6 +1954,29 @@ public class RegistrarLifecycleService {
         Objects.requireNonNull(ds, "ds");
         if (!canExportCa60(ds, actorUserId) || !studentScopeService.canView(ds, actorUserId, studentId)) {
             throw new RegistrarAccessDeniedException("You are not authorized to export the CA-60 packet for this student.");
+        }
+
+        // MCL 380.1134 / 380.1135(5): hard-block CA-60 export and log immediate law enforcement alert.
+        if (hasActiveMissingChildFlag(ds, studentId)) {
+            record ActorInfo(String displayName, String email) {}
+            ActorInfo actor = JdbcClient.create(ds)
+                    .sql("SELECT display_name, email FROM dbo.users WHERE id = ?")
+                    .param(actorUserId)
+                    .query((rs, n) -> new ActorInfo(rs.getString("display_name"), rs.getString("email")))
+                    .optional()
+                    .orElse(new ActorInfo("Staff User #" + actorUserId, null));
+            String reqName = trimToNull(actor.displayName(), 240);
+            if (reqName == null) {
+                reqName = "Staff User #" + actorUserId;
+            }
+            enforceNotMissingChildOrAlert(
+                    ds,
+                    actorUserId,
+                    studentId,
+                    reqName,
+                    trimToNull(districtName, 240),
+                    trimToNull(actor.email(), 240),
+                    "Blocked CA-60 cumulative record PDF export attempt.");
         }
 
         JdbcClient jdbc = JdbcClient.create(ds);
@@ -1446,20 +2049,40 @@ public class RegistrarLifecycleService {
                 ? districtName.strip()
                 : (stu.dbDistrictName() != null && !stu.dbDistrictName().isBlank() ? stu.dbDistrictName() : "School District");
 
+        boolean isConfidentialShelterCase = hasActiveConfidentialShelterStatus(jdbc, studentId, today);
         String homeAddress = jdbc.sql("""
-                SELECT TOP (1) h.street_line_1, h.street_line_2, h.city, h.state_code, h.postal_code
+                SELECT TOP (1)
+                       h.address_confidentiality_mode,
+                       h.street_line_1,
+                       h.street_line_2,
+                       h.city,
+                       h.state_code,
+                       h.postal_code
                 FROM dbo.household_members AS hm
                 JOIN dbo.households AS h ON h.id = hm.household_id
                 WHERE hm.student_id = ?
                 ORDER BY hm.id ASC
                 """)
                 .param(studentId)
-                .query((rs, n) -> formatAddress(
-                        rs.getString("street_line_1"),
-                        rs.getString("street_line_2"),
-                        rs.getString("city"),
-                        rs.getString("state_code"),
-                        rs.getString("postal_code")))
+                .query((rs, n) -> {
+                    SafeAddress safe = HouseholdAddressPolicy.resolveHouseholdAddress(
+                            rs.getString("address_confidentiality_mode"),
+                            rs.getString("street_line_1"),
+                            rs.getString("street_line_2"),
+                            rs.getString("city"),
+                            rs.getString("state_code"),
+                            rs.getString("postal_code"),
+                            isConfidentialShelterCase);
+                    if (safe.suppressed()) {
+                        return "";
+                    }
+                    return formatAddress(
+                            safe.streetLine1(),
+                            safe.streetLine2(),
+                            safe.city(),
+                            safe.stateCode(),
+                            safe.postalCode());
+                })
                 .optional()
                 .orElse("");
 
@@ -2181,6 +2804,247 @@ public class RegistrarLifecycleService {
             }
         }
         return new PermissionScope(districtWide, Set.copyOf(schools));
+    }
+
+    private void enforceNotMissingChildOrAlert(
+            DataSource ds,
+            long actorUserId,
+            long studentId,
+            String requesterName,
+            String requesterSchool,
+            String requesterContact,
+            String notes) {
+        record ActiveFlag(long id, String agency, String phone, String caseRef) {}
+        ActiveFlag activeFlag = JdbcClient.create(ds).sql("""
+                SELECT TOP (1) id, law_enforcement_agency, agency_phone, case_reference
+                FROM dbo.student_missing_child_flags
+                WHERE student_id = ?
+                  AND status COLLATE DATABASE_DEFAULT = N'active'
+                ORDER BY id DESC
+                """)
+                .param(studentId)
+                .query((rs, n) -> new ActiveFlag(
+                        rs.getLong("id"),
+                        rs.getString("law_enforcement_agency"),
+                        rs.getString("agency_phone"),
+                        rs.getString("case_reference")))
+                .optional()
+                .orElse(null);
+
+        if (activeFlag == null) {
+            return;
+        }
+
+        String safeRequester = trimToNull(requesterName, 240);
+        if (safeRequester == null) {
+            safeRequester = "Unknown Requester";
+        }
+        String safeSchool = trimToNull(requesterSchool, 240);
+        String safeContact = trimToNull(requesterContact, 240);
+        String safeNotes = trimToNull(notes, 500);
+
+        // Commit the alert in its own audited transaction BEFORE throwing so the alert cannot roll back.
+        final String finalRequester = safeRequester;
+        long alertId = runAuditedTransaction(ds, actorUserId, jdbc -> jdbc.sql("""
+                INSERT INTO dbo.missing_child_request_alerts
+                    (flag_id, student_id, requester_name, requester_school, requester_contact, notes)
+                VALUES (?, ?, ?, ?, ?, ?);
+                SELECT CAST(SCOPE_IDENTITY() AS BIGINT)
+                """)
+                .params(
+                        activeFlag.id(),
+                        studentId,
+                        finalRequester,
+                        nullableText(safeSchool),
+                        nullableText(safeContact),
+                        nullableText(safeNotes))
+                .query(Long.class)
+                .single());
+
+        throw new MissingChildTransferBlockedException(
+                studentId,
+                activeFlag.id(),
+                alertId,
+                activeFlag.agency(),
+                activeFlag.phone(),
+                activeFlag.caseRef(),
+                "Records transfer blocked under MCL 380.1134 / 380.1135(5): active missing-child hold (Case "
+                        + activeFlag.caseRef() + "). Contact " + activeFlag.agency() + " at " + activeFlag.phone()
+                        + " immediately without notifying the requester.");
+    }
+
+    private boolean hasActiveConfidentialShelterStatus(JdbcClient jdbc, long studentId, LocalDate today) {
+        Integer stabilityCount = jdbc.sql("""
+                SELECT COUNT(*)
+                FROM dbo.student_stability_cases
+                WHERE student_id = ?
+                  AND status COLLATE DATABASE_DEFAULT = N'active'
+                """)
+                .param(studentId)
+                .query(Integer.class)
+                .single();
+        if (stabilityCount != null && stabilityCount > 0) {
+            return true;
+        }
+        Integer transportConfCount = jdbc.sql("""
+                SELECT COUNT(*)
+                FROM dbo.transport_confidential_arrangements
+                WHERE student_id = ?
+                  AND status COLLATE DATABASE_DEFAULT = N'active'
+                  AND (effective_to IS NULL OR effective_to >= ?)
+                """)
+                .params(studentId, Date.valueOf(today))
+                .query(Integer.class)
+                .single();
+        return transportConfCount != null && transportConfCount > 0;
+    }
+
+    private MissingChildFlagRow loadMissingChildFlagById(JdbcClient jdbc, long flagId, LocalDate today) {
+        return jdbc.sql("""
+                SELECT f.id,
+                       f.student_id,
+                       s.first_name,
+                       s.last_name,
+                       s.sis_id,
+                       s.school_id,
+                       sc.name AS school_name,
+                       f.law_enforcement_agency,
+                       f.agency_phone,
+                       f.case_reference,
+                       f.flagged_on,
+                       f.status,
+                       f.cancellation_received_on,
+                       f.removal_due_on,
+                       f.removed_on
+                FROM dbo.student_missing_child_flags AS f
+                JOIN dbo.students AS s ON s.id = f.student_id
+                JOIN dbo.schools AS sc ON sc.id = s.school_id
+                WHERE f.id = ?
+                """)
+                .param(flagId)
+                .query((rs, n) -> mapMissingChildFlagRow(rs, today))
+                .single();
+    }
+
+    private static MissingChildFlagRow mapMissingChildFlagRow(java.sql.ResultSet rs, LocalDate today) throws SQLException {
+        String first = rs.getString("first_name");
+        String last = rs.getString("last_name");
+        String studentName = ((first == null ? "" : first) + " " + (last == null ? "" : last)).strip();
+        Date flaggedSql = rs.getDate("flagged_on");
+        Date cancelSql = rs.getDate("cancellation_received_on");
+        Date removalDueSql = rs.getDate("removal_due_on");
+        Date removedSql = rs.getDate("removed_on");
+        LocalDate removalDue = removalDueSql == null ? null : removalDueSql.toLocalDate();
+        String status = rs.getString("status");
+        boolean removalOverdue = MissingChildFlagStatus.CANCELLED_PENDING_REMOVAL.dbValue().equalsIgnoreCase(status)
+                && removalDue != null
+                && removalDue.isBefore(today);
+
+        return new MissingChildFlagRow(
+                rs.getLong("id"),
+                rs.getLong("student_id"),
+                studentName,
+                rs.getString("sis_id"),
+                rs.getLong("school_id"),
+                rs.getString("school_name"),
+                rs.getString("law_enforcement_agency"),
+                rs.getString("agency_phone"),
+                rs.getString("case_reference"),
+                flaggedSql == null ? null : flaggedSql.toLocalDate(),
+                status,
+                cancelSql == null ? null : cancelSql.toLocalDate(),
+                removalDue,
+                removedSql == null ? null : removedSql.toLocalDate(),
+                removalOverdue);
+    }
+
+    private IdentityVerificationRow loadIdentityVerificationById(JdbcClient jdbc, long id, LocalDate today) {
+        return jdbc.sql("""
+                SELECT v.id,
+                       v.student_id,
+                       s.first_name,
+                       s.last_name,
+                       s.sis_id,
+                       s.school_id,
+                       sc.name AS school_name,
+                       v.enrollment_date,
+                       v.proof_kind,
+                       v.verified_on,
+                       v.thirty_day_due_on,
+                       v.first_notice_sent_on,
+                       v.second_notice_due_on,
+                       v.second_notice_sent_on,
+                       v.law_enforcement_referral_on,
+                       v.suspicious_affidavit_flagged,
+                       v.notes
+                FROM dbo.student_identity_verifications AS v
+                JOIN dbo.students AS s ON s.id = v.student_id
+                JOIN dbo.schools AS sc ON sc.id = s.school_id
+                WHERE v.id = ?
+                """)
+                .param(id)
+                .query((rs, n) -> mapIdentityVerificationRow(rs, today))
+                .single();
+    }
+
+    private static IdentityVerificationRow mapIdentityVerificationRow(
+            java.sql.ResultSet rs, LocalDate today) throws SQLException {
+        String first = rs.getString("first_name");
+        String last = rs.getString("last_name");
+        String studentName = ((first == null ? "" : first) + " " + (last == null ? "" : last)).strip();
+        LocalDate enrollmentDate = rs.getDate("enrollment_date").toLocalDate();
+        String proofKind = rs.getString("proof_kind");
+        Date verifiedSql = rs.getDate("verified_on");
+        LocalDate thirtyDue = rs.getDate("thirty_day_due_on").toLocalDate();
+        Date firstNoticeSql = rs.getDate("first_notice_sent_on");
+        Date secondDueSql = rs.getDate("second_notice_due_on");
+        Date secondSentSql = rs.getDate("second_notice_sent_on");
+        Date referralSql = rs.getDate("law_enforcement_referral_on");
+
+        LocalDate secondDue = secondDueSql == null ? thirtyDue.plusDays(IDENTITY_VERIFICATION_DAYS) : secondDueSql.toLocalDate();
+        boolean isPending = IdentityProofKind.PENDING.dbValue().equalsIgnoreCase(proofKind);
+        boolean overdueThirty = isPending && thirtyDue.isBefore(today);
+        boolean overdueSixty = isPending && secondDue.isBefore(today);
+        long daysUntilThirty = isPending ? ChronoUnit.DAYS.between(today, thirtyDue) : 0L;
+
+        return new IdentityVerificationRow(
+                rs.getLong("id"),
+                rs.getLong("student_id"),
+                studentName,
+                rs.getString("sis_id"),
+                rs.getLong("school_id"),
+                rs.getString("school_name"),
+                enrollmentDate,
+                proofKind,
+                verifiedSql == null ? null : verifiedSql.toLocalDate(),
+                thirtyDue,
+                firstNoticeSql == null ? null : firstNoticeSql.toLocalDate(),
+                secondDue,
+                secondSentSql == null ? null : secondSentSql.toLocalDate(),
+                referralSql == null ? null : referralSql.toLocalDate(),
+                rs.getBoolean("suspicious_affidavit_flagged"),
+                rs.getString("notes"),
+                overdueThirty,
+                overdueSixty,
+                daysUntilThirty);
+    }
+
+    private PermissionScope requireAnyScope(
+            DataSource ds, long actorUserId, String message, String... permissionKeys) {
+        boolean districtWide = false;
+        Set<Long> schools = new LinkedHashSet<>();
+        for (String key : permissionKeys) {
+            PermissionScope sc = resolvePermissionScope(ds, actorUserId, key);
+            if (sc.districtWide()) {
+                districtWide = true;
+            }
+            schools.addAll(sc.schoolIds());
+        }
+        PermissionScope combined = new PermissionScope(districtWide, Set.copyOf(schools));
+        if (combined.isNone()) {
+            throw new RegistrarAccessDeniedException(message);
+        }
+        return combined;
     }
 
     private PermissionScope requireScope(DataSource ds, long actorUserId, String permissionKey, String message) {

@@ -6,7 +6,7 @@ import java.time.LocalDate;
 import java.util.List;
 
 /**
- * Immutable view and command models for the Michigan CEPI State Reporting Workbench ({@code V053}).
+ * Immutable view and command models for the Michigan CEPI State Reporting Workbench ({@code V053}/{@code V064}).
  */
 public final class CepiWorkbenchModels {
 
@@ -115,7 +115,45 @@ public final class CepiWorkbenchModels {
             BigDecimal claimedFte,
             String status,
             String notes,
-            Instant updatedAt) {}
+            Instant updatedAt,
+            LocalDate firstDayInAttendance,
+            BigDecimal fallClaimedFte,
+            boolean submittedWithin30Days) {
+
+        /** Backwards-compatible 13-argument constructor. */
+        public Section25eClaimView(
+                long id,
+                long schoolYearId,
+                long studentId,
+                String studentName,
+                String localId,
+                String uic,
+                String priorDistrictCode,
+                String priorDistrictName,
+                LocalDate enrollmentDate,
+                BigDecimal claimedFte,
+                String status,
+                String notes,
+                Instant updatedAt) {
+            this(
+                    id,
+                    schoolYearId,
+                    studentId,
+                    studentName,
+                    localId,
+                    uic,
+                    priorDistrictCode,
+                    priorDistrictName,
+                    enrollmentDate,
+                    claimedFte,
+                    status,
+                    notes,
+                    updatedAt,
+                    enrollmentDate,
+                    null,
+                    true);
+        }
+    }
 
     public record CreateSection25eClaimRequest(
             long studentId,
@@ -123,7 +161,21 @@ public final class CepiWorkbenchModels {
             String priorDistrictName,
             LocalDate enrollmentDate,
             BigDecimal claimedFte,
-            String notes) {}
+            String notes,
+            LocalDate firstDayInAttendance,
+            BigDecimal fallClaimedFte) {
+
+        /** Backwards-compatible 6-argument constructor. */
+        public CreateSection25eClaimRequest(
+                long studentId,
+                String priorDistrictCode,
+                String priorDistrictName,
+                LocalDate enrollmentDate,
+                BigDecimal claimedFte,
+                String notes) {
+            this(studentId, priorDistrictCode, priorDistrictName, enrollmentDate, claimedFte, notes, null, null);
+        }
+    }
 
     public record UicQueueItemView(
             long id,

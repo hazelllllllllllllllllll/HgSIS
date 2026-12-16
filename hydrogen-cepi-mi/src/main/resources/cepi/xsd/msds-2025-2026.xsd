@@ -1,0 +1,330 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema" elementFormDefault="qualified">
+
+  <!-- Michigan CEPI 2025-2026 MSDS Collection Group Root Elements -->
+
+  <xs:element name="FallGeneralCollectionGroup">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element name="SubmittingEntity" type="SubmittingEntityType"/>
+        <xs:element name="FallGeneralCollection" type="MsdsStudentRecordType" minOccurs="0" maxOccurs="unbounded"/>
+      </xs:sequence>
+      <xs:attributeGroup ref="MsdsGroupAttributes"/>
+    </xs:complexType>
+  </xs:element>
+
+  <xs:element name="SpringGeneralCollectionGroup">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element name="SubmittingEntity" type="SubmittingEntityType"/>
+        <xs:element name="SpringGeneralCollection" type="MsdsStudentRecordType" minOccurs="0" maxOccurs="unbounded"/>
+      </xs:sequence>
+      <xs:attributeGroup ref="MsdsGroupAttributes"/>
+    </xs:complexType>
+  </xs:element>
+
+  <xs:element name="EOYGeneralCollectionGroup">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element name="SubmittingEntity" type="SubmittingEntityType"/>
+        <xs:element name="EOYGeneralCollection" type="MsdsStudentRecordType" minOccurs="0" maxOccurs="unbounded"/>
+      </xs:sequence>
+      <xs:attributeGroup ref="MsdsGroupAttributes"/>
+    </xs:complexType>
+  </xs:element>
+
+  <xs:element name="StudentRecordMaintenanceGroup">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element name="SubmittingEntity" type="SubmittingEntityType"/>
+        <xs:element name="StudentRecordMaintenance" type="MsdsStudentRecordType" minOccurs="0" maxOccurs="unbounded"/>
+      </xs:sequence>
+      <xs:attributeGroup ref="MsdsGroupAttributes"/>
+    </xs:complexType>
+  </xs:element>
+
+  <xs:element name="EarlyChildhoodGroup">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element name="SubmittingEntity" type="SubmittingEntityType"/>
+        <xs:element name="EarlyChildhood" type="MsdsStudentRecordType" minOccurs="0" maxOccurs="unbounded"/>
+      </xs:sequence>
+      <xs:attributeGroup ref="MsdsGroupAttributes"/>
+    </xs:complexType>
+  </xs:element>
+
+  <xs:attributeGroup name="MsdsGroupAttributes">
+    <xs:attribute name="SchemaVersionMajor" type="FourDigitType" use="required"/>
+    <xs:attribute name="SchemaVersionMinor" type="FourDigitType" use="required"/>
+    <xs:attribute name="CollectionId" type="CollectionIdType" use="required"/>
+    <xs:attribute name="SubmittingSystemName" type="NonEmptyStringType" use="required"/>
+    <xs:attribute name="SubmittingSystemVersion" type="NonEmptyStringType" use="required"/>
+    <xs:attribute name="SchoolYear" type="xs:string" use="optional"/>
+    <xs:attribute name="SubmissionDate" type="xs:date" use="optional"/>
+  </xs:attributeGroup>
+
+  <!-- Simple Types -->
+
+  <xs:simpleType name="NonEmptyStringType">
+    <xs:restriction base="xs:string">
+      <xs:minLength value="1"/>
+    </xs:restriction>
+  </xs:simpleType>
+
+  <xs:simpleType name="TwoDigitType">
+    <xs:restriction base="xs:string">
+      <xs:pattern value="[0-9]{2}"/>
+    </xs:restriction>
+  </xs:simpleType>
+
+  <xs:simpleType name="FourDigitType">
+    <xs:restriction base="xs:string">
+      <xs:pattern value="[0-9]{4}"/>
+    </xs:restriction>
+  </xs:simpleType>
+
+  <xs:simpleType name="FiveDigitType">
+    <xs:restriction base="xs:string">
+      <xs:pattern value="[0-9]{5}"/>
+    </xs:restriction>
+  </xs:simpleType>
+
+  <xs:simpleType name="TenDigitUicType">
+    <xs:restriction base="xs:string">
+      <xs:pattern value="[0-9]{10}"/>
+    </xs:restriction>
+  </xs:simpleType>
+
+  <xs:simpleType name="CollectionIdType">
+    <xs:restriction base="xs:string">
+      <xs:pattern value="[0-9]{1,5}"/>
+    </xs:restriction>
+  </xs:simpleType>
+
+  <xs:simpleType name="EthnicCodeType">
+    <xs:restriction base="xs:string">
+      <xs:pattern value="[01]{6}"/>
+    </xs:restriction>
+  </xs:simpleType>
+
+  <xs:simpleType name="GenderCodeType">
+    <xs:restriction base="xs:string">
+      <xs:enumeration value="M"/>
+      <xs:enumeration value="F"/>
+      <xs:enumeration value="X"/>
+    </xs:restriction>
+  </xs:simpleType>
+
+  <xs:simpleType name="GradeOrSettingType">
+    <xs:restriction base="xs:string">
+      <xs:enumeration value="00"/>
+      <xs:enumeration value="01"/>
+      <xs:enumeration value="02"/>
+      <xs:enumeration value="03"/>
+      <xs:enumeration value="04"/>
+      <xs:enumeration value="05"/>
+      <xs:enumeration value="06"/>
+      <xs:enumeration value="07"/>
+      <xs:enumeration value="08"/>
+      <xs:enumeration value="09"/>
+      <xs:enumeration value="10"/>
+      <xs:enumeration value="11"/>
+      <xs:enumeration value="12"/>
+      <xs:enumeration value="14"/>
+      <xs:enumeration value="20"/>
+      <xs:enumeration value="30"/>
+    </xs:restriction>
+  </xs:simpleType>
+
+  <xs:simpleType name="FteType">
+    <xs:restriction base="xs:decimal">
+      <xs:minInclusive value="0.00"/>
+      <xs:maxInclusive value="1.00"/>
+    </xs:restriction>
+  </xs:simpleType>
+
+  <xs:simpleType name="SneEligibilityCodeType">
+    <xs:restriction base="xs:string">
+      <xs:enumeration value="F"/>
+      <xs:enumeration value="R"/>
+      <xs:enumeration value="N"/>
+    </xs:restriction>
+  </xs:simpleType>
+
+  <!-- Complex Types -->
+
+  <xs:complexType name="SubmittingEntityType">
+    <xs:sequence>
+      <xs:element name="SubmittingEntityTypeCode" type="NonEmptyStringType"/>
+      <xs:element name="SubmittingEntityCode" type="FiveDigitType"/>
+    </xs:sequence>
+  </xs:complexType>
+
+  <xs:complexType name="MsdsStudentRecordType">
+    <xs:sequence>
+      <xs:element name="PersonalCore" type="PersonalCoreType"/>
+      <xs:element name="PersonalDemographics" type="PersonalDemographicsType"/>
+      <xs:element name="Contacts" type="ContactsType"/>
+      <xs:element name="SchoolDemographics" type="SchoolDemographicsType"/>
+      <xs:element name="Enrollment" type="EnrollmentType"/>
+      <xs:element name="Membership" type="MembershipType"/>
+      <xs:element name="Attendance" type="AttendanceType" minOccurs="0"/>
+      <xs:element name="SNE" type="SneType" minOccurs="0"/>
+      <xs:element name="LEP" type="LepType" minOccurs="0"/>
+      <xs:element name="HomelessDemographics" type="HomelessDemographicsType" minOccurs="0"/>
+      <xs:element name="SpecialEducation" type="SpecialEducationType" minOccurs="0"/>
+      <xs:element name="Discipline" type="DisciplineType" minOccurs="0"/>
+      <xs:element name="EarlyReadingDeficiency" type="EarlyReadingDeficiencyType" minOccurs="0"/>
+      <xs:element name="PersonalCurriculum" type="PersonalCurriculumType" minOccurs="0"/>
+      <xs:element name="Section25" type="Section25Type" minOccurs="0"/>
+    </xs:sequence>
+  </xs:complexType>
+
+  <xs:complexType name="PersonalCoreType">
+    <xs:sequence>
+      <xs:element name="UIC" type="TenDigitUicType"/>
+      <xs:element name="LocalStudentId" type="xs:string" minOccurs="0"/>
+      <xs:element name="LastName" type="NonEmptyStringType"/>
+      <xs:element name="FirstName" type="NonEmptyStringType"/>
+      <xs:element name="MiddleName" type="xs:string" minOccurs="0"/>
+      <xs:element name="Suffix" type="xs:string" minOccurs="0"/>
+      <xs:element name="DateOfBirth" type="xs:date"/>
+      <xs:element name="Gender" type="GenderCodeType"/>
+    </xs:sequence>
+  </xs:complexType>
+
+  <xs:complexType name="PersonalDemographicsType">
+    <xs:sequence>
+      <xs:element name="EthnicCode" type="EthnicCodeType"/>
+      <xs:element name="HispanicOrLatino" type="xs:boolean"/>
+    </xs:sequence>
+  </xs:complexType>
+
+  <xs:complexType name="ContactsType">
+    <xs:sequence>
+      <xs:element name="ContactName" type="xs:string" minOccurs="0"/>
+      <xs:element name="AddressStreet" type="xs:string" minOccurs="0"/>
+      <xs:element name="AddressCity" type="xs:string" minOccurs="0"/>
+      <xs:element name="AddressState" type="xs:string" minOccurs="0"/>
+      <xs:element name="AddressZip" type="xs:string" minOccurs="0"/>
+      <xs:element name="PrimaryPhone" type="xs:string" minOccurs="0"/>
+      <xs:element name="ContactEmail" type="xs:string" minOccurs="0"/>
+    </xs:sequence>
+  </xs:complexType>
+
+  <xs:complexType name="SchoolDemographicsType">
+    <xs:sequence>
+      <xs:element name="OperatingDistrictNumber" type="FiveDigitType"/>
+      <xs:element name="SchoolFacilityNumber" type="FiveDigitType"/>
+      <xs:element name="GradeOrSetting" type="GradeOrSettingType"/>
+    </xs:sequence>
+  </xs:complexType>
+
+  <xs:complexType name="EnrollmentType">
+    <xs:sequence>
+      <xs:element name="EnrollmentDate" type="xs:date"/>
+      <xs:element name="EntryCode" type="NonEmptyStringType"/>
+      <xs:element name="ExitDate" type="xs:date" minOccurs="0"/>
+      <xs:element name="ExitStatus" type="xs:string" minOccurs="0"/>
+      <xs:element name="StudentResidency" type="TwoDigitType"/>
+      <xs:element name="ResidentLEANumber" type="FiveDigitType"/>
+    </xs:sequence>
+  </xs:complexType>
+
+  <xs:complexType name="MembershipType">
+    <xs:sequence>
+      <xs:element name="GeneralEducationFTE" type="FteType"/>
+      <xs:element name="NonpublicSharedTime" type="xs:boolean"/>
+    </xs:sequence>
+  </xs:complexType>
+
+  <xs:complexType name="AttendanceType">
+    <xs:sequence>
+      <xs:element name="DaysAttended" type="xs:decimal" minOccurs="0"/>
+      <xs:element name="DaysPossible" type="xs:decimal" minOccurs="0"/>
+      <xs:element name="AttendancePercent" type="xs:decimal" minOccurs="0"/>
+    </xs:sequence>
+  </xs:complexType>
+
+  <xs:complexType name="SneType">
+    <xs:sequence>
+      <xs:element name="EligibilityCode" type="SneEligibilityCodeType"/>
+    </xs:sequence>
+  </xs:complexType>
+
+  <xs:complexType name="LepType">
+    <xs:sequence>
+      <xs:element name="EnglishLearner" type="xs:boolean"/>
+      <xs:element name="PrimaryLanguage" type="xs:string" minOccurs="0"/>
+      <xs:element name="HomeLanguage" type="xs:string" minOccurs="0"/>
+      <xs:element name="LEPEntryDate" type="xs:date" minOccurs="0"/>
+      <xs:element name="LEPExitDate" type="xs:date" minOccurs="0"/>
+      <xs:element name="FLEPMonitoringYear" type="xs:integer" minOccurs="0"/>
+      <xs:element name="LEPInstructionalProgram" type="xs:string" minOccurs="0"/>
+    </xs:sequence>
+  </xs:complexType>
+
+  <xs:complexType name="HomelessDemographicsType">
+    <xs:sequence>
+      <xs:element name="Homeless" type="xs:boolean"/>
+      <xs:element name="PrimaryNighttimeResidence" type="xs:string" minOccurs="0"/>
+      <xs:element name="UnaccompaniedYouth" type="xs:boolean"/>
+    </xs:sequence>
+  </xs:complexType>
+
+  <xs:complexType name="SpecialEducationType">
+    <xs:sequence>
+      <xs:element name="Eligible" type="xs:boolean"/>
+      <xs:element name="PrimaryDisability" type="xs:string" minOccurs="0"/>
+      <xs:element name="ProgramServiceCode" type="xs:string" minOccurs="0"/>
+      <xs:element name="EducationalSetting" type="xs:string" minOccurs="0"/>
+      <xs:element name="SpecialEdExitDate" type="xs:date" minOccurs="0"/>
+      <xs:element name="SpecialEdExitReason" type="xs:string" minOccurs="0"/>
+    </xs:sequence>
+  </xs:complexType>
+
+  <xs:complexType name="DisciplineType">
+    <xs:sequence>
+      <xs:element name="DisciplineIncident" type="DisciplineIncidentType" maxOccurs="unbounded"/>
+    </xs:sequence>
+  </xs:complexType>
+
+  <xs:complexType name="DisciplineIncidentType">
+    <xs:sequence>
+      <xs:element name="IncidentDate" type="xs:date"/>
+      <xs:element name="BehaviorCode" type="NonEmptyStringType"/>
+      <xs:element name="ConsequenceType" type="xs:string" minOccurs="0"/>
+      <xs:element name="RemovalDays" type="xs:decimal" minOccurs="0"/>
+      <xs:element name="SeclusionUsed" type="xs:boolean"/>
+      <xs:element name="RestraintUsed" type="xs:boolean"/>
+    </xs:sequence>
+  </xs:complexType>
+
+  <xs:complexType name="EarlyReadingDeficiencyType">
+    <xs:sequence>
+      <xs:element name="IRIPStatus" type="xs:boolean"/>
+      <xs:element name="IRIPIdentifiedDate" type="xs:date" minOccurs="0"/>
+      <xs:element name="IRIPFocusArea" type="xs:string" minOccurs="0"/>
+      <xs:element name="ReadAtHomeProvided" type="xs:boolean"/>
+    </xs:sequence>
+  </xs:complexType>
+
+  <xs:complexType name="PersonalCurriculumType">
+    <xs:sequence>
+      <xs:element name="PersonalCurriculumActive" type="xs:boolean"/>
+      <xs:element name="ModificationBasis" type="xs:string" minOccurs="0"/>
+      <xs:element name="ApprovedDate" type="xs:date" minOccurs="0"/>
+    </xs:sequence>
+  </xs:complexType>
+
+  <xs:complexType name="Section25Type">
+    <xs:sequence>
+      <xs:element name="PriorDistrictNumber" type="FiveDigitType"/>
+      <xs:element name="FirstDayInAttendance" type="xs:date"/>
+      <xs:element name="Section25EnrollmentDate" type="xs:date"/>
+      <xs:element name="Section25ClaimedFTE" type="FteType"/>
+      <xs:element name="SubmittedWithin30Days" type="xs:boolean"/>
+    </xs:sequence>
+  </xs:complexType>
+
+</xs:schema>

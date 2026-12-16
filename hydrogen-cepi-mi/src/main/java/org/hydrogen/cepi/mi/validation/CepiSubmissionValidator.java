@@ -14,6 +14,9 @@ import java.util.Set;
 import java.util.regex.Pattern;
 import org.hydrogen.cepi.mi.CepiCollectionFamily;
 import org.hydrogen.cepi.mi.CepiGradeCodes;
+import org.hydrogen.cepi.mi.cteis.CteisExporter;
+import org.hydrogen.cepi.mi.cteis.CteisRecord;
+import org.hydrogen.cepi.mi.cteis.CteisSubmission;
 import org.hydrogen.cepi.mi.eem.EemValidator;
 import org.hydrogen.cepi.mi.msds.MsdsStudentRecord;
 import org.hydrogen.cepi.mi.msds.MsdsSubmission;
@@ -29,17 +32,18 @@ import org.hydrogen.cepi.mi.xml.CepiXmlVerifier;
 import org.hydrogen.state.mi.MichiganStudentFieldValidator;
 
 /**
- * Pre-upload structural and business-rule validator for Michigan CEPI MSDS, TSDL, and REP submissions.
+ * Pre-upload structural and business-rule validator for Michigan CEPI MSDS, TSDL, REP, and CTEIS submissions.
  *
  * <p>Reuses {@link MichiganStudentFieldValidator} from {@code hydrogen-state-mi} for 10-digit UIC checks,
  * cross-checks district/building codes against {@link EemValidator} when supplied, and performs XXE-locked
- * round-trip XML verification via {@link CepiXmlVerifier}.
+ * round-trip XML + 2025-2026 XSD verification via {@link CepiXmlVerifier}.
  */
 public final class CepiSubmissionValidator {
 
     private static final Pattern FIVE_DIGITS = Pattern.compile("\\d{5}");
     private static final Pattern TWO_DIGITS = Pattern.compile("\\d{2}");
     private static final Pattern PIC_PATTERN = Pattern.compile("\\d{6,10}");
+    private static final Pattern CIP_PATTERN = Pattern.compile("\\d{2}\\.?\\d{4}");
     private static final Set<String> VALID_GENDERS = Set.of("M", "F", "X");
     private static final Set<String> VALID_FRL_CODES = Set.of("F", "R", "N");
     private static final Set<String> UNCREDENTIALED_STATUSES = Set.of("EXPIRED", "NONE");
@@ -57,6 +61,7 @@ public final class CepiSubmissionValidator {
     private final MsdsXmlGenerator msdsXmlGenerator = new MsdsXmlGenerator();
     private final TsdlXmlGenerator tsdlXmlGenerator = new TsdlXmlGenerator();
     private final RepXmlGenerator repXmlGenerator = new RepXmlGenerator();
+    private final CteisExporter cteisExporter = new CteisExporter();
 
     // ---- MSDS ------------------------------------------------------------------------------------------
 
@@ -124,8 +129,8 @@ public final class CepiSubmissionValidator {
             if (!CepiGradeCodes.isValid(s.gradeCode())) {
                 issues.add(CepiValidationIssue.error(
                         "MSDS_INVALID_GRADE", path, "gradeCode",
-                        "Invalid Michigan CEPI grade code '" + s.gradeCode()
-                                + "'. Allowed: PK, KG, 01-12, 14, 20."));
+                        "Invalid Michigan CEPI 2025-2026 grade code '" + s.gradeCode()
+                                + "'. Allowed: 00-12, 14, 20, 30."));
             }
 
             if (eemValidator != null && validDistrict && validBuilding) {
@@ -162,11 +167,19 @@ public final class CepiSubmissionValidator {
                         "Residency code must be exactly 2 digits."));
             }
 
+            if (s.residentLeaNumber() != null && !s.residentLeaNumber().isBlank()
+                    && !FIVE_DIGITS.matcher(s.residentLeaNumber().strip()).matches()) {
+                issues.add(CepiValidationIssue.error(
+                        "MSDS_INVALID_RESIDENT_LEA", path, "residentLeaNumber",
+                        "Resident LEA number must be exactly 5 digits."));
+            }
+
             // FTE rules: bounded decimal, > 0.00, <= 1.00, nonpublic shared-time <= 0.75
             boolean validFte = false;
             if (!isBoundedDecimal(s.fte())) {
                 issues.add(CepiValidationIssue.error(
-                        "MSDS_FTE_OUT_OF_BOUNDS", path, "fte", "FTE is required and must be a bounded decimal > 0.00 and <= 1.00."));
+                        "MSDS_FTE_OUT_OF_BOUNDS", path, "fte",
+                        "FTE is required and must be a bounded decimal > 0.00 and <= 1.00."));
             } else {
                 if (s.fte().compareTo(ZERO) <= 0 || s.fte().compareTo(MAX_FTE) > 0) {
                     issues.add(CepiValidationIssue.error(
@@ -234,7 +247,6 @@ public final class CepiSubmissionValidator {
                             "MSDS_NONPUBLIC_FTE_EXCEEDS_CAP", "students[" + indices.getLast() + "]", "fte",
                             "Total nonpublic shared-time FTE across enrollments for the same student exceeds 0.75."));
                 }
-                // Surface multi-building split enrollment as a warning when not already a same-building duplicate
                 Set<String> distinctBuildings = new HashSet<>();
                 for (int idx : indices) {
                     String b = submission.students().get(idx).buildingCode();
@@ -323,7 +335,8 @@ public final class CepiSubmissionValidator {
             if (!TsdlCompletionStatus.isValidCode(r.completionStatus())) {
                 issues.add(CepiValidationIssue.error(
                         "TSDL_INVALID_COMPLETION_STATUS", path, "completionStatus",
-                        "Completion status must be CP, FA, IN, WD, or TR, got '" + r.completionStatus() + "'."));
+                        "Completion status must be AU, CF, CP, CS, I, TO, WE, WP, or WF, got '"
+                                + r.completionStatus() + "'."));
             }
 
             boolean attemptedOk = isBoundedDecimal(r.creditsAttempted())
@@ -467,10 +480,69 @@ public final class CepiSubmissionValidator {
         return CepiValidationReport.of(issues);
     }
 
+    // ---- CTEIS -----------------------------------------------------------------------------------------
+
+    public CepiValidationReport validateCteis(CteisSubmission submission) {
+        return validateCteis(submission, null);
+    }
+
+    public CepiValidationReport validateCteis(CteisSubmission submission, EemValidator eemValidator) {
+        Objects.requireNonNull(submission, "submission");
+        List<CepiValidationIssue> issues = new ArrayList<>();
+
+        validateSubmissionHeader(
+                submission.submittingEntityCode(),
+                submission.schoolYear(),
+                eemValidator,
+                issues);
+
+        if (submission.records().isEmpty()) {
+            issues.add(CepiValidationIssue.warning(
+                    "CTEIS_EMPTY_SUBMISSION", "submission", "records",
+                    "CTEIS submission contains zero CTE course records."));
+            return CepiValidationReport.of(issues);
+        }
+
+        for (int i = 0; i < submission.records().size(); i++) {
+            CteisRecord r = submission.records().get(i);
+            String path = "records[" + i + "]";
+            if (r == null) {
+                issues.add(CepiValidationIssue.error(
+                        "CTEIS_NULL_RECORD", path, "record", "CTEIS record must not be null."));
+                continue;
+            }
+            validateUic(r.uic(), path, "CTEIS_INVALID_UIC", issues);
+            validatePic(r.pic(), path, "CTEIS_INVALID_PIC", issues);
+
+            boolean validDistrict = validateFiveDigitCode(
+                    r.operatingDistrictCode(), path, "operatingDistrictCode", "CTEIS_INVALID_DISTRICT_CODE", issues);
+            boolean validBuilding = validateFiveDigitCode(
+                    r.buildingCode(), path, "buildingCode", "CTEIS_INVALID_BUILDING_CODE", issues);
+            if (eemValidator != null && validDistrict && validBuilding) {
+                issues.addAll(eemValidator.validateBuilding(
+                        r.operatingDistrictCode(), r.buildingCode(), null, path));
+            }
+            if (r.cteCipCode() == null || !CIP_PATTERN.matcher(r.cteCipCode().strip()).matches()) {
+                issues.add(CepiValidationIssue.error(
+                        "CTEIS_INVALID_CIP_CODE", path, "cteCipCode",
+                        "CTE CIP code must match XX.XXXX or XXXXXX format."));
+            }
+            requireNonBlank(r.ctePsn(), path, "ctePsn", "CTEIS_REQUIRED_PSN", issues);
+            requireNonBlank(r.localCourseId(), path, "localCourseId", "CTEIS_REQUIRED_FIELD", issues);
+            if (!TsdlCompletionStatus.isValidCode(r.completionStatus())) {
+                issues.add(CepiValidationIssue.error(
+                        "CTEIS_INVALID_COMPLETION_STATUS", path, "completionStatus",
+                        "CTEIS completion status must be AU, CF, CP, CS, I, TO, WE, WP, or WF."));
+            }
+        }
+
+        return CepiValidationReport.of(issues);
+    }
+
     // ---- XML Round-Trip & Validated Generation ---------------------------------------------------------
 
     /**
-     * Performs XXE-locked XML round-trip well-formedness and CEPI structure verification.
+     * Performs XXE-locked XML round-trip well-formedness, CEPI structure, and 2025-2026 XSD verification.
      */
     public CepiValidationReport verifyXml(byte[] xmlBytes, CepiCollectionFamily family) {
         return CepiValidationReport.of(CepiXmlVerifier.verifyStructure(xmlBytes, family));
@@ -478,7 +550,7 @@ public final class CepiSubmissionValidator {
 
     /**
      * Validates an MSDS submission (and EEM if provided), generates deterministic UTF-8 XML,
-     * verifies the XML with the XXE-locked parser, and throws {@link CepiValidationException} fail-closed on errors.
+     * verifies the XML with the XXE-locked parser + 2025-2026 XSD, and throws {@link CepiValidationException} fail-closed on errors.
      */
     public byte[] validateAndGenerateMsds(MsdsSubmission submission, EemValidator eemValidator) {
         CepiValidationReport report = validateMsds(submission, eemValidator);
@@ -495,7 +567,7 @@ public final class CepiSubmissionValidator {
 
     /**
      * Validates a TSDL submission (and EEM if provided), generates deterministic UTF-8 XML,
-     * verifies the XML with the XXE-locked parser, and throws {@link CepiValidationException} fail-closed on errors.
+     * verifies the XML with the XXE-locked parser + 2025-2026 XSD, and throws {@link CepiValidationException} fail-closed on errors.
      */
     public byte[] validateAndGenerateTsdl(TsdlSubmission submission, EemValidator eemValidator) {
         CepiValidationReport report = validateTsdl(submission, eemValidator);
@@ -521,6 +593,23 @@ public final class CepiSubmissionValidator {
         }
         byte[] bytes = repXmlGenerator.generateBytes(submission);
         CepiValidationReport xmlReport = verifyXml(bytes, CepiCollectionFamily.REP);
+        if (!xmlReport.valid()) {
+            throw new CepiValidationException(xmlReport);
+        }
+        return bytes;
+    }
+
+    /**
+     * Validates a CTEIS submission (and EEM if provided), generates deterministic UTF-8 XML,
+     * verifies the XML with the XXE-locked parser, and throws {@link CepiValidationException} fail-closed on errors.
+     */
+    public byte[] validateAndGenerateCteis(CteisSubmission submission, EemValidator eemValidator) {
+        CepiValidationReport report = validateCteis(submission, eemValidator);
+        if (!report.valid()) {
+            throw new CepiValidationException(report);
+        }
+        byte[] bytes = cteisExporter.generateXmlBytes(submission);
+        CepiValidationReport xmlReport = verifyXml(bytes, CepiCollectionFamily.CTEIS);
         if (!xmlReport.valid()) {
             throw new CepiValidationException(xmlReport);
         }

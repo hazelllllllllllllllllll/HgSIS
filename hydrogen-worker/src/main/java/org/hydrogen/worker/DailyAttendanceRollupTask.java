@@ -22,6 +22,8 @@ import org.hydrogen.db.tenancy.TenantRegistry;
 import org.hydrogen.domain.attendance.AttendanceSettings;
 import org.hydrogen.domain.attendance.DailyAttendanceRollupService;
 import org.hydrogen.domain.attendance.ReviewAbsenceExcuseService;
+import org.hydrogen.domain.calendar.CalendarSetupService;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -86,18 +88,31 @@ public class DailyAttendanceRollupTask {
     private final TenantRegistry registry;
     private final DailyAttendanceRollupService rollupService;
     private final ReviewAbsenceExcuseService excuseService;
+    private final CalendarSetupService calendarSetupService;
     private final AttendanceSettings settings;
+
+    public DailyAttendanceRollupTask(
+            TenantPoolManager pools,
+            TenantRegistry registry,
+            DailyAttendanceRollupService rollupService,
+            ReviewAbsenceExcuseService excuseService) {
+        this(pools, registry, rollupService, excuseService, null);
+    }
 
     @Autowired
     public DailyAttendanceRollupTask(
             TenantPoolManager pools,
             TenantRegistry registry,
             DailyAttendanceRollupService rollupService,
-            ReviewAbsenceExcuseService excuseService) {
+            ReviewAbsenceExcuseService excuseService,
+            ObjectProvider<CalendarSetupService> calendarSetupServiceProvider) {
         this.pools = Objects.requireNonNull(pools, "pools");
         this.registry = Objects.requireNonNull(registry, "registry");
         this.rollupService = Objects.requireNonNull(rollupService, "rollupService");
         this.excuseService = Objects.requireNonNull(excuseService, "excuseService");
+        this.calendarSetupService = calendarSetupServiceProvider != null
+                ? calendarSetupServiceProvider.getIfAvailable()
+                : null;
         this.settings = rollupService.settings();
     }
 
@@ -133,7 +148,13 @@ public class DailyAttendanceRollupTask {
         TenantDescriptor tenant = TenantContext.requireCurrent();
         LocalDate targetDate = resolveDate(payload.dataJson());
         DataSource ds = pools.primaryFor(tenant);
-        return rollupService.recomputeDistrictForDate(ds, null, targetDate);
+        int written = rollupService.recomputeDistrictForDate(ds, null, targetDate);
+        if (calendarSetupService != null) {
+            calendarSetupService.refreshDistrictAttendanceSnapshots(ds, targetDate);
+        } else {
+            CalendarSetupService.refreshDistrictAttendanceSnapshotsForDate(ds, targetDate);
+        }
+        return written;
     }
 
     /**

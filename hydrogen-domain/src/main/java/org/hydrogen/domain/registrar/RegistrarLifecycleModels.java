@@ -17,6 +17,67 @@ public final class RegistrarLifecycleModels {
     public static final String PERM_ROLLOVER = "registrar.rollover";
     public static final String PERM_RECORDS_TRANSFER = "registrar.records_transfer";
     public static final String PERM_CA60_EXPORT = "registrar.ca60_export";
+    public static final String PERM_MISSING_CHILD_MANAGE = "registrar.missing_child_manage";
+
+    // ---- Statutory Hard-Block Exception (MCL 380.1134 / 380.1135) ---------------------------------------
+
+    /**
+     * Thrown when an outbound records transfer or CA-60 cumulative record export is hard-blocked
+     * because the student has an active Michigan MCL 380.1134 missing-child hold. A corresponding
+     * {@code dbo.missing_child_request_alerts} row is committed before this exception is raised.
+     */
+    public static final class MissingChildTransferBlockedException extends RuntimeException {
+
+        private static final long serialVersionUID = 1L;
+
+        private final long studentId;
+        private final long flagId;
+        private final long alertId;
+        private final String lawEnforcementAgency;
+        private final String agencyPhone;
+        private final String caseReference;
+
+        public MissingChildTransferBlockedException(
+                long studentId,
+                long flagId,
+                long alertId,
+                String lawEnforcementAgency,
+                String agencyPhone,
+                String caseReference,
+                String message) {
+            super(message);
+            this.studentId = studentId;
+            this.flagId = flagId;
+            this.alertId = alertId;
+            this.lawEnforcementAgency = lawEnforcementAgency;
+            this.agencyPhone = agencyPhone;
+            this.caseReference = caseReference;
+        }
+
+        public long studentId() {
+            return studentId;
+        }
+
+        public long flagId() {
+            return flagId;
+        }
+
+        public long alertId() {
+            return alertId;
+        }
+
+        public String lawEnforcementAgency() {
+            return lawEnforcementAgency;
+        }
+
+        public String agencyPhone() {
+            return agencyPhone;
+        }
+
+        public String caseReference() {
+            return caseReference;
+        }
+    }
 
     // ---- Enums ------------------------------------------------------------------------------------------
 
@@ -160,6 +221,78 @@ public final class RegistrarLifecycleModels {
                 }
             }
             throw new IllegalArgumentException("Unsupported records transfer status: " + raw);
+        }
+    }
+
+    public enum MissingChildFlagStatus {
+        ACTIVE("active", "Active Hold"),
+        CANCELLED_PENDING_REMOVAL("cancelled_pending_removal", "Cancelled (7-Day Removal Pending)"),
+        REMOVED("removed", "Removed");
+
+        private final String dbValue;
+        private final String displayLabel;
+
+        MissingChildFlagStatus(String dbValue, String displayLabel) {
+            this.dbValue = dbValue;
+            this.displayLabel = displayLabel;
+        }
+
+        public String dbValue() {
+            return dbValue;
+        }
+
+        public String displayLabel() {
+            return displayLabel;
+        }
+
+        public static MissingChildFlagStatus fromDbValue(String raw) {
+            if (raw == null || raw.isBlank()) {
+                throw new IllegalArgumentException("Missing-child flag status is required.");
+            }
+            String norm = raw.strip().toLowerCase(Locale.ROOT);
+            for (MissingChildFlagStatus value : values()) {
+                if (value.dbValue.equals(norm)) {
+                    return value;
+                }
+            }
+            throw new IllegalArgumentException("Unsupported missing-child flag status: " + raw);
+        }
+    }
+
+    public enum IdentityProofKind {
+        PENDING("pending", "Pending Proof"),
+        BIRTH_CERTIFICATE("birth_certificate", "Certified Birth Certificate"),
+        AFFIDAVIT_WITH_ID("affidavit_with_id", "Affidavit with Reliable Proof"),
+        PASSPORT_OR_VISA("passport_or_visa", "Passport or Visa"),
+        COURT_ORDER("court_order", "Court Order");
+
+        private final String dbValue;
+        private final String displayLabel;
+
+        IdentityProofKind(String dbValue, String displayLabel) {
+            this.dbValue = dbValue;
+            this.displayLabel = displayLabel;
+        }
+
+        public String dbValue() {
+            return dbValue;
+        }
+
+        public String displayLabel() {
+            return displayLabel;
+        }
+
+        public static IdentityProofKind fromDbValue(String raw) {
+            if (raw == null || raw.isBlank()) {
+                throw new IllegalArgumentException("Identity proof kind is required.");
+            }
+            String norm = raw.strip().toLowerCase(Locale.ROOT);
+            for (IdentityProofKind value : values()) {
+                if (value.dbValue.equals(norm)) {
+                    return value;
+                }
+            }
+            throw new IllegalArgumentException("Unsupported identity proof kind: " + raw);
         }
     }
 
@@ -339,4 +472,80 @@ public final class RegistrarLifecycleModels {
             boolean assetsFlagged,
             Long recordsRequestId,
             String summary) {}
+
+    // ---- MCL 380.1134 Missing-Child Hold & Request Alert Records ----------------------------------------
+
+    public record FlagMissingChildCommand(
+            long studentId,
+            String lawEnforcementAgency,
+            String agencyPhone,
+            String caseReference,
+            LocalDate flaggedOn) {}
+
+    public record MissingChildFlagRow(
+            long id,
+            long studentId,
+            String studentName,
+            String localId,
+            long schoolId,
+            String schoolName,
+            String lawEnforcementAgency,
+            String agencyPhone,
+            String caseReference,
+            LocalDate flaggedOn,
+            String status,
+            LocalDate cancellationReceivedOn,
+            LocalDate removalDueOn,
+            LocalDate removedOn,
+            boolean removalOverdue) {}
+
+    public record MissingChildAlertRow(
+            long id,
+            long flagId,
+            long studentId,
+            String studentName,
+            String localId,
+            String lawEnforcementAgency,
+            String agencyPhone,
+            String caseReference,
+            String requesterName,
+            String requesterSchool,
+            String requesterContact,
+            Instant requestedAt,
+            Instant lawEnforcementNotifiedAt,
+            String notes) {}
+
+    // ---- MCL 380.1135(1)-(4) 30/60-Day Identity Verification Records ------------------------------------
+
+    public record RecordIdentityVerificationCommand(
+            long studentId,
+            LocalDate enrollmentDate,
+            String proofKind,
+            LocalDate verifiedOn,
+            LocalDate firstNoticeSentOn,
+            LocalDate secondNoticeSentOn,
+            LocalDate lawEnforcementReferralOn,
+            boolean suspiciousAffidavitFlagged,
+            String notes) {}
+
+    public record IdentityVerificationRow(
+            long id,
+            long studentId,
+            String studentName,
+            String localId,
+            long schoolId,
+            String schoolName,
+            LocalDate enrollmentDate,
+            String proofKind,
+            LocalDate verifiedOn,
+            LocalDate thirtyDayDueOn,
+            LocalDate firstNoticeSentOn,
+            LocalDate secondNoticeDueOn,
+            LocalDate secondNoticeSentOn,
+            LocalDate lawEnforcementReferralOn,
+            boolean suspiciousAffidavitFlagged,
+            String notes,
+            boolean overdueThirtyDay,
+            boolean overdueSixtyDay,
+            long daysUntilThirtyDayDue) {}
 }
