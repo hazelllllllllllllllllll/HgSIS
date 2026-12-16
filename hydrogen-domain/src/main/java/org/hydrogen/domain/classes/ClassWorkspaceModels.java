@@ -41,10 +41,52 @@ public final class ClassWorkspaceModels {
             int missingAssignmentCount,
             boolean standardsEnabled,
             int iepCount,
-            List<SwitchableClass> accessibleClasses) {
+            List<SwitchableClass> accessibleClasses,
+            String lmsCourseworkUrl) {
 
         public ClassHeaderContext {
             accessibleClasses = accessibleClasses == null ? List.of() : List.copyOf(accessibleClasses);
+        }
+
+        public ClassHeaderContext(
+                long sectionId,
+                String courseCode,
+                String courseTitle,
+                String sectionNumber,
+                long schoolId,
+                String schoolName,
+                String room,
+                String periodLabel,
+                Integer minutesPerDay,
+                int enrolledCount,
+                boolean attendanceSubmittedToday,
+                int presentToday,
+                int tardyToday,
+                int absentToday,
+                int missingAssignmentCount,
+                boolean standardsEnabled,
+                int iepCount,
+                List<SwitchableClass> accessibleClasses) {
+            this(
+                    sectionId,
+                    courseCode,
+                    courseTitle,
+                    sectionNumber,
+                    schoolId,
+                    schoolName,
+                    room,
+                    periodLabel,
+                    minutesPerDay,
+                    enrolledCount,
+                    attendanceSubmittedToday,
+                    presentToday,
+                    tardyToday,
+                    absentToday,
+                    missingAssignmentCount,
+                    standardsEnabled,
+                    iepCount,
+                    accessibleClasses,
+                    null);
         }
     }
 

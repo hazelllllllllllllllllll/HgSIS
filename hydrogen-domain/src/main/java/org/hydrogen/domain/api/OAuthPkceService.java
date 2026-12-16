@@ -57,8 +57,28 @@ public final class OAuthPkceService {
     public static final String SCOPE_STUDENTS_READ = "students:read";
     public static final String SCOPE_SECTIONS_READ = "sections:read";
     public static final String SCOPE_ENROLLMENTS_READ = "enrollments:read";
+    public static final String SCOPE_ME_READ = "me:read";
+    public static final String SCOPE_SCHEDULE_READ = "schedule:read";
+    public static final String SCOPE_GRADES_READ = "grades:read";
+    public static final String SCOPE_ATTENDANCE_READ = "attendance:read";
+    public static final String SCOPE_ATTENDANCE_WRITE = "attendance:write";
+    public static final String SCOPE_MESSAGES_READ = "messages:read";
+    public static final String SCOPE_MESSAGES_WRITE = "messages:write";
+    public static final String SCOPE_ANNOUNCEMENTS_READ = "announcements:read";
+    public static final String SCOPE_STUDENT_SERVICES_READ = "student_services:read";
     public static final Set<String> SUPPORTED_API_SCOPES = Set.of(
-            SCOPE_STUDENTS_READ, SCOPE_SECTIONS_READ, SCOPE_ENROLLMENTS_READ);
+            SCOPE_STUDENTS_READ,
+            SCOPE_SECTIONS_READ,
+            SCOPE_ENROLLMENTS_READ,
+            SCOPE_ME_READ,
+            SCOPE_SCHEDULE_READ,
+            SCOPE_GRADES_READ,
+            SCOPE_ATTENDANCE_READ,
+            SCOPE_ATTENDANCE_WRITE,
+            SCOPE_MESSAGES_READ,
+            SCOPE_MESSAGES_WRITE,
+            SCOPE_ANNOUNCEMENTS_READ,
+            SCOPE_STUDENT_SERVICES_READ);
 
     private static final String REASON_CODE_REPLAY = "authorization_code_replay";
     private static final String REASON_REFRESH_REUSE = "refresh_token_reuse";

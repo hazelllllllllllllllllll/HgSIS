@@ -33,6 +33,9 @@
         @endfor
     @endif
     @if (currentUser != null)
+        @if (org.hydrogen.web.security.TemplateSecurity.canImpersonate())
+            <a class="b3c-account__item" href="/district/impersonate">@template.layout.icon(name = "visibility")<span class="b3c-account__label">View as user</span></a>
+        @endif
         <a class="b3c-account__item" href="/account/settings">@template.layout.icon(name = "settings")<span class="b3c-account__label">Account settings</span></a>
         <form class="b3c-sign-out" method="post" action="/sign-out">
             @template.layout.csrf()

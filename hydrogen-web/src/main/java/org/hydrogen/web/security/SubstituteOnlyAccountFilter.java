@@ -64,6 +64,10 @@ public final class SubstituteOnlyAccountFilter extends OncePerRequestFilter {
             return;
         }
         String path = pathOf(request);
+        if (hydrogen.impersonation().isPresent() && "/district/impersonate/stop".equals(path)) {
+            chain.doFilter(request, response);
+            return;
+        }
         if ("GET".equals(request.getMethod()) && (path.equals("/") || path.equals("/home"))) {
             response.setHeader("Cache-Control", "private, no-store");
             response.sendRedirect(request.getContextPath() + "/sub/console");

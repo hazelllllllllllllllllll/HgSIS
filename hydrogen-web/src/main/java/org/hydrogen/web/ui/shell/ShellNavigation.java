@@ -447,7 +447,7 @@ public class ShellNavigation {
                 "cafeteria.desk", "cafeteria.pos_operate", "cafeteria.accounts_view", "cafeteria.claims_and_gl",
                 "cafeteria.eligibility_view_confidential", "cafeteria.eligibility_manage", "cafeteria.cep_audit",
                 "cafeteria.settings_manage", "cafeteria.menus_manage", "cafeteria.pos_void_adjust",
-                "fees.desk", "integrations.hub", "roles.edit", "district.settings", "staff.manage",
+                "fees.desk", "integrations.hub", "integrations.lms_federation_manage", "roles.edit", "district.settings", "staff.manage",
                 "calendar.view", "calendar.manage", "academics.grading_setup", "academics.attendance_codes",
                 "staff.directory_view", "staff.credentials_manage", "portals.invitations_manage",
                 "portals.student_accounts_manage", "attendance.bulk_entry", "attendance.truancy_manage",
@@ -935,6 +935,9 @@ public class ShellNavigation {
             if (a.any("district.backups_manage", "district.settings")) {
                 settings.add(new NavLink("Backups & DR Ops", "/district/operations/backups"));
             }
+            if (a.any("integrations.lms_federation_manage")) {
+                settings.add(new NavLink("LMS Federation", "/district/settings/lms-federation"));
+            }
             settings.add(new NavLink("Appearance & Display", "/ui/appearance"));
             settings.add(new NavLink("District Onboarding", "/district/onboarding"));
             settings.add(new NavLink("Consortium Console", "/consortium"));
@@ -947,6 +950,9 @@ public class ShellNavigation {
             List<NavLink> settings = new ArrayList<>();
             if (a.any("district.backups_manage")) {
                 settings.add(new NavLink("Backups & DR Ops", "/district/operations/backups"));
+            }
+            if (a.any("integrations.lms_federation_manage")) {
+                settings.add(new NavLink("LMS Federation", "/district/settings/lms-federation"));
             }
             settings.add(new NavLink("District Onboarding", "/district/onboarding"));
             if (a.any("consortium.manage")) {
@@ -964,6 +970,9 @@ public class ShellNavigation {
             if (a.any("district.backups_manage")) {
                 settings.add(new NavLink("Backups & DR Ops", "/district/operations/backups"));
             }
+            if (a.any("integrations.lms_federation_manage")) {
+                settings.add(new NavLink("LMS Federation", "/district/settings/lms-federation"));
+            }
             settings.add(new NavLink("Consortium Console", "/consortium"));
             district.add(new NavModule(
                     "consortium", "Consortium Console", "District", "/consortium", "account_balance",
@@ -973,19 +982,35 @@ public class ShellNavigation {
                     List.copyOf(settings),
                     List.of()));
         } else if (a.any("district.backups_manage")) {
+            List<NavLink> settings = new ArrayList<>();
+            settings.add(new NavLink("Backups & DR Ops", "/district/operations/backups"));
+            if (a.any("integrations.lms_federation_manage")) {
+                settings.add(new NavLink("LMS Federation", "/district/settings/lms-federation"));
+            }
             district.add(new NavModule(
                     "district_backups", "Backups & DR Ops", "District", "/district/operations/backups", "restore",
                     List.of(),
                     List.of(),
                     List.of(),
-                    List.of(new NavLink("Backups & DR Ops", "/district/operations/backups")),
+                    List.copyOf(settings),
+                    List.of()));
+        } else if (a.any("integrations.lms_federation_manage")) {
+            district.add(new NavModule(
+                    "lms_federation", "LMS Federation", "District", "/district/settings/lms-federation", "sync_alt",
+                    List.of(),
+                    List.of(),
+                    List.of(),
+                    List.of(new NavLink("LMS Federation", "/district/settings/lms-federation")),
                     List.of()));
         }
 
-        if (a.any("roles.edit", "district.settings", "staff.manage", "security.passkeys_manage")) {
+        if (a.any("roles.edit", "district.settings", "staff.manage", "security.passkeys_manage", "district.impersonate_users")) {
             List<NavLink> settings = new ArrayList<>();
             if (a.any("security.passkeys_manage")) {
                 settings.add(new NavLink("District Passkeys", "/district/security/passkeys"));
+            }
+            if (a.any("district.impersonate_users")) {
+                settings.add(new NavLink("View As (Impersonate)", "/district/impersonate"));
             }
             if (a.any("roles.edit") && !a.any("district.settings")) {
                 settings.add(new NavLink("Appearance & Display", "/ui/appearance"));

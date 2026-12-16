@@ -17,6 +17,7 @@ import java.util.logging.Logger;
 import javax.sql.DataSource;
 import org.hydrogen.db.ops.OpsDataSourceProvider;
 import org.hydrogen.domain.auth.AuthUser;
+import org.hydrogen.domain.auth.ImpersonationState;
 import org.hydrogen.domain.auth.PendingSignIn;
 import org.hydrogen.web.dataworkspace.ConditionalOnDataWorkspaceRole;
 import org.hydrogen.web.session.JsonSessionAttributeCodec;
@@ -87,7 +88,9 @@ public class HydrogenSessionConfig {
     @Bean
     @Qualifier("springSessionConversionService")
     ConversionService springSessionConversionService() {
-        return new JsonSessionAttributeCodec(AuthUser.class, PendingSignIn.class, SubPassSession.class).asConversionService();
+        return new JsonSessionAttributeCodec(
+                        AuthUser.class, PendingSignIn.class, SubPassSession.class, ImpersonationState.class)
+                .asConversionService();
     }
 
     /**

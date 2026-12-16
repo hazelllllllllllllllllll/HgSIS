@@ -12,6 +12,7 @@
 <!DOCTYPE html>
 <html lang="en">
 !{var currentUser = org.hydrogen.web.security.TemplateSecurity.currentUser();
+  var impersonation = org.hydrogen.web.security.TemplateSecurity.impersonation();
   var cspNonce = org.hydrogen.web.security.TemplateSecurity.cspNonce();
   var accentClass = org.hydrogen.web.ui.shell.UiShellContext.accentBodyClass();
   var effectiveDistrictName = org.hydrogen.web.ui.shell.UiShellContext.resolveDistrictName(districtName);
@@ -26,6 +27,7 @@
     <link rel="preload" href="/css/fonts/segoe-ui-symbol-icons.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="stylesheet" href="/css/b3c.css">
     <link rel="stylesheet" href="/css/portals.css?v=12">
+    <link rel="stylesheet" href="/css/impersonation.css">
     @if (extraCss != null && !extraCss.isBlank())
         <link rel="stylesheet" href="${extraCss}">
     @endif
@@ -33,6 +35,9 @@
 <body class="frame ${accentClass} pt-body${privacyBlurred ? " is-privacy-blurred" : ""}">
 <a class="skip-link b3c-skip" href="#main-content">Skip to main content</a>
 <div class="pt-shell${privacyBlurred ? " is-privacy-blurred" : ""}" data-b3c-shell>
+    @if (impersonation != null)
+        @template.ui.impersonation_strip(state = impersonation)
+    @endif
     <header class="frame-bar pt-bar">
         <div class="pt-bar__left">
             <a class="pt-bar__brand" href="/portal">${effectiveDistrictName}</a>
@@ -108,5 +113,8 @@
     </main>
 </div>
 <script src="/js/hydrogen_shell.js" defer nonce="${cspNonce}"></script>
+@if (impersonation != null)
+<script src="/js/impersonation_shortcut.js" defer nonce="${cspNonce}"></script>
+@endif
 </body>
 </html>

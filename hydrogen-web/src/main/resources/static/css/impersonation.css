@@ -1,0 +1,227 @@
+/* Orbit Flat UI: Admin Impersonation ("View As") persistent strip and workspace screen.
+   Strict flat geometry (0px corners, zero shadows, zero gradients) using design tokens only. */
+
+.imp-strip {
+  position: sticky;
+  top: 0;
+  z-index: 45;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  background: var(--ui-warning);
+  color: var(--ui-ink);
+  border-bottom: 2px solid var(--ui-ink);
+  border-radius: 0;
+  font-size: var(--type-body);
+  line-height: 1.35;
+}
+
+.imp-strip__body {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  flex: 1 1 20rem;
+}
+
+.imp-strip__icon {
+  display: inline-flex;
+  align-items: center;
+  color: var(--ui-ink);
+  flex: none;
+}
+
+.imp-strip__icon .icon {
+  font-size: var(--icon-18);
+}
+
+.imp-strip__text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--ui-ink);
+}
+
+.imp-strip__sep {
+  margin: 0 var(--space-1);
+  color: var(--ui-ink);
+}
+
+.imp-strip__form {
+  margin: 0;
+  flex: none;
+}
+
+.imp-strip__stop {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  min-height: var(--control-height);
+  padding: 0 var(--space-3);
+  background: var(--ui-ink);
+  color: var(--ui-on-color);
+  border: 2px solid var(--ui-ink);
+  border-radius: 0;
+  font-family: inherit;
+  font-size: var(--type-body);
+  font-weight: var(--type-semibold);
+  cursor: pointer;
+}
+
+.imp-strip__stop .icon {
+  font-size: var(--icon-16);
+}
+
+.imp-strip__stop:hover {
+  background: var(--ui-black);
+  border-color: var(--ui-black);
+}
+
+.imp-strip__stop:focus-visible {
+  outline: 2px solid var(--ui-ink);
+  outline-offset: 2px;
+}
+
+/* Impersonation admin page (/district/impersonate) */
+
+.imp-active-card {
+  border-left: 4px solid var(--ui-orange-dark);
+  border-radius: 0;
+}
+
+.imp-active-card__summary {
+  margin: 0 0 var(--space-3) 0;
+  color: var(--ui-text);
+}
+
+.imp-search {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-2);
+  margin-bottom: var(--space-3);
+}
+
+.imp-search__field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  flex: 1 1 18rem;
+  min-width: 0;
+}
+
+.imp-search__field label,
+.imp-reason label {
+  font-size: var(--type-small);
+  font-weight: var(--type-semibold);
+  color: var(--ui-strong);
+}
+
+.imp-search__field input,
+.imp-reason input {
+  min-height: var(--control-height);
+  padding: 0 var(--space-2);
+  background: var(--ui-control-face);
+  color: var(--ui-strong);
+  border: 1px solid var(--ui-control-border);
+  border-radius: 0;
+  font-family: inherit;
+  font-size: var(--type-body);
+}
+
+.imp-search__actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.imp-start-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.imp-reason {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.imp-users-table__select {
+  width: 3rem;
+  text-align: center;
+}
+
+.imp-user-radio {
+  width: 1rem;
+  height: 1rem;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.imp-user-label {
+  cursor: pointer;
+  font-weight: var(--type-semibold);
+  color: var(--ui-strong);
+}
+
+.imp-roles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+.imp-start-form__actions {
+  display: flex;
+  justify-content: flex-start;
+  padding-top: var(--space-1);
+}
+
+.imp-actor-name {
+  display: block;
+  font-weight: var(--type-semibold);
+  color: var(--ui-strong);
+}
+
+.imp-actor-email {
+  display: block;
+  font-size: var(--type-small);
+  color: var(--ui-quiet);
+}
+
+.imp-status {
+  display: inline-block;
+  padding: 0.125rem var(--space-2);
+  border-radius: 0;
+  font-size: var(--type-small);
+  font-weight: var(--type-semibold);
+}
+
+.imp-status--warn {
+  background: var(--ui-orange-surface);
+  color: var(--ui-orange-text);
+}
+
+.imp-status--ok {
+  background: var(--ui-green-surface);
+  color: var(--ui-green-text);
+}
+
+.imp-status--muted {
+  background: var(--ui-page-alt);
+  color: var(--ui-quiet);
+}
+
+@media (max-width: 599px) {
+  .imp-strip {
+    padding: var(--space-2);
+  }
+
+  .imp-strip__stop {
+    min-height: 44px;
+    width: 100%;
+    justify-content: center;
+  }
+}

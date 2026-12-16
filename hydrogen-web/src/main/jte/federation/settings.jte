@@ -1,0 +1,206 @@
+@import java.util.List
+@import org.hydrogen.domain.federation.LmsFederationModels.FederationSettingsView
+@import org.hydrogen.domain.federation.LmsFederationModels.RecentPassbackRow
+@import org.hydrogen.web.federation.LmsFederationSettingsController
+@param String districtName
+@param boolean privacyBlurred
+@param String currentPath
+@param String extraCss
+@param FederationSettingsView settings
+@param List<RecentPassbackRow> passbacks
+@param String errorMessage = null
+@param String notice = null
+
+@template.layout.b3c_shell(
+    pageTitle = "LMS Federation",
+    districtName = districtName,
+    schoolName = "District-wide",
+    privacyBlurred = privacyBlurred,
+    currentPath = currentPath,
+    activeModule = "District Settings",
+    heading = "LMS Federation",
+    extraCss = extraCss,
+    stepper = @``,
+    pivots = @`@template.district.settings_pivots(activeTab = "federation")`,
+    headerActions = @`
+        <a class="app-button app-button--standard" href="/district/settings">@template.layout.icon(name = "settings")District Settings</a>
+    `,
+    main = @`
+    <div class="ds-stack">
+        @if (notice != null && !notice.isBlank())
+            <div class="ds-banner ds-banner--ok" role="status">
+                @template.layout.icon(name = "check")
+                <span>${notice}</span>
+            </div>
+        @endif
+
+        @if (errorMessage != null && !errorMessage.isBlank())
+            <div class="ds-banner ds-banner--error" role="alert">
+                @template.layout.icon(name = "warning")
+                <span>${errorMessage}</span>
+            </div>
+        @endif
+
+        <dl class="b3c-figures">
+            <div>
+                <dt>Unified Suite Mode</dt>
+                <dd>${settings.enabled() ? "Enabled" : "Disabled"}</dd>
+            </div>
+            <div>
+                <dt>HMAC Shared Secret</dt>
+                <dd>${settings.hasSharedSecret() ? "Configured" : "Not configured"}</dd>
+            </div>
+            <div>
+                <dt>Coursework Tab</dt>
+                <dd>${settings.courseworkTabEnabled() ? "Visible" : "Hidden"}</dd>
+            </div>
+            <div>
+                <dt>Gradebook Passback</dt>
+                <dd>${settings.gradePassbackEnabled() ? "Auto-apply on" : "Log only"}</dd>
+            </div>
+        </dl>
+
+        <section class="b3c-box">
+            <div class="b3c-box__head">
+                <h2 class="b3c-box__title">Hydrogen LMS Unified Suite Mode</h2>
+                <span class="b3c-box__meta">Shared Orbit navigation, Coursework class tab, and HMAC-signed grade passback</span>
+            </div>
+            <div class="b3c-box__body">
+                <form method="post" action="/district/settings/lms-federation" class="ds-stack">
+                    @template.layout.csrf()
+
+                    <div class="ds-form-grid">
+                        <label class="ds-field ds-form-grid--full">
+                            <span class="ds-field__label">Hydrogen LMS base URL</span>
+                            <input class="ds-input"
+                                   type="url"
+                                   name="lmsBaseUrl"
+                                   value="${settings.lmsBaseUrl() != null ? settings.lmsBaseUrl() : ""}"
+                                   maxlength="500"
+                                   placeholder="https://lms.example.k12.mi.us">
+                            <span class="ds-field__hint">Must use https:// (or http://localhost for local testing). Trailing slashes are removed automatically.</span>
+                        </label>
+
+                        <label class="ds-field ds-form-grid--full">
+                            <span class="ds-field__label">Shared HMAC-SHA256 secret</span>
+                            <input class="ds-input"
+                                   type="password"
+                                   name="sharedSecret"
+                                   value=""
+                                   maxlength="512"
+                                   autocomplete="new-password"
+                                   placeholder="${settings.hasSharedSecret() ? "Secret stored (leave blank to keep existing secret)" : "Enter a strong shared secret for HMAC-SHA256 signing"}">
+                            <span class="ds-field__hint">Encrypted at rest with district AES-256-GCM envelope keys. Raw secrets are never displayed or written to audit logs.</span>
+                        </label>
+
+                        <label class="ds-field">
+                            <span class="ds-field__label">
+                                <input type="checkbox" name="enabled" value="true" checked="${settings.enabled()}">
+                                Enable Unified Suite Mode
+                            </span>
+                            <span class="ds-field__hint">Activates HMAC federation endpoints and links Hydrogen SIS and Hydrogen LMS into one unified workspace.</span>
+                        </label>
+
+                        <label class="ds-field">
+                            <span class="ds-field__label">
+                                <input type="checkbox" name="courseworkTabEnabled" value="true" checked="${settings.courseworkTabEnabled()}">
+                                Show Coursework tab in Class Workspace
+                            </span>
+                            <span class="ds-field__hint">Adds a direct Coursework pivot right after Gradebook on every section header when federation is enabled.</span>
+                        </label>
+
+                        <label class="ds-field">
+                            <span class="ds-field__label">
+                                <input type="checkbox" name="gradePassbackEnabled" value="true" checked="${settings.gradePassbackEnabled()}">
+                                Apply LMS grade passbacks directly to SIS Gradebook
+                            </span>
+                            <span class="ds-field__hint">Upserts matching assignments and scores in the section's active open grading period when passbacks arrive.</span>
+                        </label>
+
+                        <label class="ds-field">
+                            <span class="ds-field__label">
+                                <input type="checkbox" name="clearSecret" value="true">
+                                Clear stored shared secret
+                            </span>
+                            <span class="ds-field__hint">Removes the stored HMAC secret (Unified Suite Mode must be disabled to clear the secret).</span>
+                        </label>
+                    </div>
+
+                    <div class="ds-actions">
+                        <button type="submit" class="app-button app-button--main">@template.layout.icon(name = "save")Save federation settings</button>
+                        <span class="ds-field__hint">Last updated: ${LmsFederationSettingsController.formatTimestamp(settings.updatedAt())}</span>
+                    </div>
+                </form>
+            </div>
+        </section>
+
+        <section class="b3c-box b3c-box--flush">
+            <div class="b3c-box__head">
+                <h2 class="b3c-box__title">Recent LMS Grade Passbacks</h2>
+                <span class="b3c-box__meta">Latest ${passbacks.size()} idempotent grade passback record(s)</span>
+            </div>
+            <div class="b3c-box__scroll">
+                <table class="b3c-table-wide">
+                    <caption class="b3c-sr-only">Recent LMS grade passbacks</caption>
+                    <thead>
+                        <tr>
+                            <th scope="col">Received</th>
+                            <th scope="col">Section</th>
+                            <th scope="col">Student</th>
+                            <th scope="col">Assignment</th>
+                            <th scope="col">Score</th>
+                            <th scope="col">Status</th>
+                            <th scope="col">Gradebook Link</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @if (passbacks.isEmpty())
+                            <tr>
+                                <td colspan="7">No LMS grade passbacks have been received yet.</td>
+                            </tr>
+                        @else
+                            @for (var row : passbacks)
+                                <tr>
+                                    <td class="b3c-num">${LmsFederationSettingsController.formatTimestamp(row.receivedAt())}</td>
+                                    <td>${row.sectionLabel()}</td>
+                                    <td data-pii-blur>${row.studentDisplayName()}</td>
+                                    <td>
+                                        <strong>${row.assignmentTitle()}</strong>
+                                        @if (row.categoryName() != null && !row.categoryName().isBlank())
+                                            <span class="ds-field__hint"> · ${row.categoryName()}</span>
+                                        @endif
+                                    </td>
+                                    <td class="b3c-num">
+                                        @if (row.pointsEarned() != null)
+                                            ${row.pointsEarned().toPlainString()} / ${row.pointsPossible().toPlainString()}
+                                        @else
+                                            &mdash; / ${row.pointsPossible().toPlainString()}
+                                        @endif
+                                        @if (row.letterGrade() != null && !row.letterGrade().isBlank())
+                                            (${row.letterGrade()})
+                                        @endif
+                                    </td>
+                                    <td>
+                                        @if ("scored".equals(row.status()))
+                                            <span class="ds-pill ds-pill--active">Scored</span>
+                                        @else
+                                            <span class="ds-pill ds-pill--inactive">${row.status()}</span>
+                                        @endif
+                                    </td>
+                                    <td class="b3c-num">
+                                        @if (row.appliedScoreId() != null)
+                                            <span class="ds-pill ds-pill--active">Applied (#${row.appliedScoreId()})</span>
+                                        @else
+                                            <span class="ds-pill ds-pill--inactive">Recorded only</span>
+                                        @endif
+                                    </td>
+                                </tr>
+                            @endfor
+                        @endif
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    </div>
+    `
+)

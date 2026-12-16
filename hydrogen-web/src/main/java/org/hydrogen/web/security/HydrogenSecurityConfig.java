@@ -10,6 +10,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import org.hydrogen.core.tenant.TenantContext;
+import org.hydrogen.core.tenant.TenantDescriptor;
 import org.hydrogen.web.dataworkspace.ConditionalOnDataWorkspaceRole;
 import org.hydrogen.db.tenancy.TenantPoolManager;
 import org.hydrogen.domain.auth.AuthIdentityRepository;
@@ -17,6 +19,8 @@ import org.hydrogen.domain.auth.AuthSecrets;
 import org.hydrogen.domain.auth.BreakGlassAuthService;
 import org.hydrogen.domain.auth.DistrictOidcConfigRepository;
 import org.hydrogen.domain.auth.EmailOtpService;
+import org.hydrogen.domain.auth.ImpersonationService;
+import org.hydrogen.domain.auth.ImpersonationState;
 import org.hydrogen.domain.auth.OtpDelivery;
 import org.hydrogen.domain.auth.TotpService;
 import org.hydrogen.domain.auth.webauthn.PasskeyService;
@@ -92,7 +96,7 @@ import org.springframework.http.HttpStatus;
 @Configuration(proxyBeanMethods = false)
 @ConditionalOnDataWorkspaceRole
 @EnableWebSecurity
-@Import({AuthIdentityRepository.class, DistrictOidcConfigRepository.class})
+@Import({AuthIdentityRepository.class, DistrictOidcConfigRepository.class, ImpersonationService.class})
 public class HydrogenSecurityConfig {
 
     private static final Logger log = LoggerFactory.getLogger(HydrogenSecurityConfig.class);
@@ -109,8 +113,10 @@ public class HydrogenSecurityConfig {
             Clock hydrogenAuthClock,
             ObjectProvider<SubstituteDayPassService> substitutePasses,
             ObjectProvider<SubstituteAccessService> substituteAccess,
+            ObjectProvider<ImpersonationService> impersonationServices,
             @Value("${hydrogen.setup.enabled:false}") boolean setupEnabled) throws Exception {
         boolean conformance = environment.acceptsProfiles(Profiles.of("conformance"));
+        ImpersonationService impersonationService = impersonationServices.getIfAvailable();
         http
                 .securityContext(c -> c.securityContextRepository(contexts))
                 .requestCache(c -> c.requestCache(new NullRequestCache()))
@@ -171,12 +177,33 @@ public class HydrogenSecurityConfig {
                 .logout(l -> l
                         .logoutUrl("/sign-out")
                         .logoutSuccessUrl("/sign-in")
+                        .addLogoutHandler((req, res, auth) -> {
+                            if (impersonationService == null) {
+                                return;
+                            }
+                            Optional<ImpersonationState> active = AuthUserSecurityContextRepository.peekImpersonation(req);
+                            Optional<TenantDescriptor> tenant = TenantContext.current();
+                            if (active.isPresent() && tenant.isPresent()) {
+                                try {
+                                    impersonationService.endImpersonation(
+                                            pools.primaryFor(tenant.get()),
+                                            active.get().sessionRowId(),
+                                            "signed_out",
+                                            active.get().realUserId());
+                                } catch (RuntimeException e) {
+                                    log.warn("Could not stamp impersonation session {} as signed_out",
+                                            active.get().sessionRowId(), e);
+                                }
+                            }
+                        })
                         .invalidateHttpSession(true)
                         .deleteCookies(HydrogenSessionConfig.COOKIE_NAME))
                 .exceptionHandling(e -> e.authenticationEntryPoint(entryPoint()))
                 .addFilterBefore(new PublicOriginFilter(trustedProxies), DisableEncodeUrlFilter.class)
                 .addFilterBefore(new CspNonceFilter(), HeaderWriterFilter.class)
-                .addFilterAfter(new AuthenticatedUserAttributeFilter(), AnonymousAuthenticationFilter.class);
+                .addFilterAfter(
+                        new AuthenticatedUserAttributeFilter(pools, impersonationService),
+                        AnonymousAuthenticationFilter.class);
         SubstituteDayPassService passes = substitutePasses.getIfAvailable();
         SubstituteAccessService accessService = substituteAccess.getIfAvailable();
         if (passes != null && accessService != null) {

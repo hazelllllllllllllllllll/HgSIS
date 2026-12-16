@@ -35,6 +35,10 @@ public class AccessLogInterceptor implements HandlerInterceptor {
     /** Request attribute the sign-in layer sets to the signed-in user's id. */
     public static final String USER_ID_ATTRIBUTE = AccessLogInterceptor.class.getName() + ".USER_ID";
 
+    /** Request attribute set to the real administrator's user id when a request runs under impersonation. */
+    public static final String IMPERSONATED_BY_USER_ID_ATTRIBUTE =
+            AccessLogInterceptor.class.getName() + ".IMPERSONATED_BY_USER_ID";
+
     private static final String PENDING_ATTRIBUTE = AccessLogInterceptor.class.getName() + ".PENDING";
     private static final Logger log = LoggerFactory.getLogger(AccessLogInterceptor.class);
 
@@ -83,7 +87,13 @@ public class AccessLogInterceptor implements HandlerInterceptor {
         try {
             repository.record(
                     pools.primaryFor(pending.tenant()),
-                    new AccessLogEntry(userIdOf(request), pending.tenant().slug(), pending.action(), path, status));
+                    new AccessLogEntry(
+                            userIdOf(request),
+                            pending.tenant().slug(),
+                            pending.action(),
+                            path,
+                            status,
+                            impersonatedByUserIdOf(request)));
         } catch (RuntimeException e) {
             log.error("FERPA access log row NOT written: district={} action={} path={} status={}",
                     pending.tenant().slug(), pending.action(), path, status, e);
@@ -92,6 +102,10 @@ public class AccessLogInterceptor implements HandlerInterceptor {
 
     private static Long userIdOf(HttpServletRequest request) {
         return request.getAttribute(USER_ID_ATTRIBUTE) instanceof Number id ? id.longValue() : null;
+    }
+
+    private static Long impersonatedByUserIdOf(HttpServletRequest request) {
+        return request.getAttribute(IMPERSONATED_BY_USER_ID_ATTRIBUTE) instanceof Number id ? id.longValue() : null;
     }
 
     /** The request URI without path parameters such as {@code ;jsessionid=...}, and without the query. */

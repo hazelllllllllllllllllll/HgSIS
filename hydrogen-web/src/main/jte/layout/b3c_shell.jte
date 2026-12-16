@@ -25,6 +25,8 @@
   var accentClass = org.hydrogen.web.ui.shell.UiShellContext.accentBodyClass();
   var effectiveDistrictName = org.hydrogen.web.ui.shell.UiShellContext.resolveDistrictName(districtName);
   var currentUser = org.hydrogen.web.security.TemplateSecurity.currentUser();
+  var impersonation = org.hydrogen.web.security.TemplateSecurity.impersonation();
+  var canImpersonate = org.hydrogen.web.security.TemplateSecurity.canImpersonate();
   var cspNonce = org.hydrogen.web.security.TemplateSecurity.cspNonce();}
 <head>
     <meta charset="utf-8">
@@ -34,6 +36,7 @@
     <link rel="preload" href="/css/fonts/segoe-ui-symbol-icons.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="stylesheet" href="/css/b3c.css">
     <link rel="stylesheet" href="/css/unified_search.css">
+    <link rel="stylesheet" href="/css/impersonation.css">
     @for (var cssHref : org.hydrogen.web.ui.shell.UiShellContext.extraStylesheets(extraCss))
         <link rel="stylesheet" href="${cssHref}">
     @endfor
@@ -43,6 +46,9 @@
 <a class="skip-link b3c-skip" href="#main-content">Skip to main content</a>
 <div class="hn-progress" data-hn-progress aria-hidden="true"></div>
 <div class="b3c-shell ${shell.bodyClass()}${privacyBlurred ? " is-privacy-blurred" : ""}" data-b3c-shell data-ui-shell="${shell.id()}">
+    @if (impersonation != null)
+        @template.ui.impersonation_strip(state = impersonation)
+    @endif
     @if ("hydrogen".equals(shell.id()))
         @template.layout.skins.hydrogen_chrome(
             pageTitle = pageTitle,
@@ -95,6 +101,9 @@
 <script src="/js/unified_search.js" defer nonce="${cspNonce}"></script>
 @if (shell.scriptPath() != null)
 <script src="${shell.scriptPath()}" defer nonce="${cspNonce}"></script>
+@endif
+@if (canImpersonate || impersonation != null)
+<script src="/js/impersonation_shortcut.js" defer nonce="${cspNonce}"></script>
 @endif
 </body>
 </html>

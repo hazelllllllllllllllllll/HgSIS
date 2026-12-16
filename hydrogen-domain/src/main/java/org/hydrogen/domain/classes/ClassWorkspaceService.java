@@ -29,7 +29,10 @@ import org.hydrogen.domain.classes.ClassWorkspaceModels.ClassMessagingView;
 import org.hydrogen.domain.classes.ClassWorkspaceModels.ClassRosterStudent;
 import org.hydrogen.domain.classes.ClassWorkspaceModels.ClassSubBinderView;
 import org.hydrogen.domain.classes.ClassWorkspaceModels.SwitchableClass;
+import org.hydrogen.domain.federation.LmsFederationService;
 import org.hydrogen.domain.scheduling.SchedulingClock;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.UncategorizedSQLException;
 import org.springframework.jdbc.core.SqlParameterValue;
@@ -109,7 +112,20 @@ public class ClassWorkspaceService {
                        OR sura.school_id = s.host_school_id)
             )""";
 
-    public ClassWorkspaceService() {}
+    private final LmsFederationService lmsFederationService;
+
+    public ClassWorkspaceService() {
+        this((LmsFederationService) null);
+    }
+
+    @Autowired
+    public ClassWorkspaceService(ObjectProvider<LmsFederationService> lmsFederationServiceProvider) {
+        this(lmsFederationServiceProvider != null ? lmsFederationServiceProvider.getIfAvailable() : null);
+    }
+
+    public ClassWorkspaceService(LmsFederationService lmsFederationService) {
+        this.lmsFederationService = lmsFederationService;
+    }
 
     /** Whether an active section row exists in {@code dbo.sections}. */
     public boolean sectionExists(DataSource ds, long sectionId) {
@@ -395,6 +411,15 @@ public class ClassWorkspaceService {
 
         List<SwitchableClass> accessible = listAccessibleClasses(ds, actorUserId);
 
+        String lmsCourseworkUrl = null;
+        if (lmsFederationService != null) {
+            try {
+                lmsCourseworkUrl = lmsFederationService.resolveCourseworkUrl(ds, sectionId);
+            } catch (RuntimeException ignored) {
+                // Degrade cleanly if federation settings are unavailable.
+            }
+        }
+
         return Optional.of(new ClassHeaderContext(
                 meta.sectionId(),
                 meta.courseCode(),
@@ -413,7 +438,8 @@ public class ClassWorkspaceService {
                 missingCount,
                 standardsEnabled,
                 iepCount,
-                accessible));
+                accessible,
+                lmsCourseworkUrl));
     }
 
     /**

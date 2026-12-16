@@ -28,6 +28,13 @@
         <span class="cls-pivot__badge cls-pivot__badge--warn b3c-num">${header.missingAssignmentCount()} Missing</span>
     @endif
 </a>
+@if (header.lmsCourseworkUrl() != null && !header.lmsCourseworkUrl().isBlank())
+    <a class="app-pivot cls-pivot"
+       href="${header.lmsCourseworkUrl()}"
+       aria-current="${"coursework".equals(tab) ? "page" : null}">
+        <span>Coursework</span>
+    </a>
+@endif
 @if (header.standardsEnabled())
     <a class="app-pivot cls-pivot"
        href="/standards/sections/${header.sectionId()}"

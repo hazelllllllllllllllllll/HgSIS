@@ -257,6 +257,24 @@ public class OAuthController {
                     "Read course sections you are allowed to see";
             case OAuthPkceService.SCOPE_ENROLLMENTS_READ ->
                     "Read enrollments for the students you are allowed to see";
+            case OAuthPkceService.SCOPE_ME_READ ->
+                    "View your profile, roles, and linked students";
+            case OAuthPkceService.SCOPE_SCHEDULE_READ ->
+                    "View student class schedules";
+            case OAuthPkceService.SCOPE_GRADES_READ ->
+                    "View student grades and assignments";
+            case OAuthPkceService.SCOPE_ATTENDANCE_READ ->
+                    "View student attendance records";
+            case OAuthPkceService.SCOPE_ATTENDANCE_WRITE ->
+                    "Submit section attendance as a teacher";
+            case OAuthPkceService.SCOPE_MESSAGES_READ ->
+                    "Read school and family message threads";
+            case OAuthPkceService.SCOPE_MESSAGES_WRITE ->
+                    "Send replies in your message threads";
+            case OAuthPkceService.SCOPE_ANNOUNCEMENTS_READ ->
+                    "View school and district announcements";
+            case OAuthPkceService.SCOPE_STUDENT_SERVICES_READ ->
+                    "View transportation, cafeteria balance, and fee summaries";
             default -> "Access granted by this scope";
         });
     }
