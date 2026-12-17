@@ -531,7 +531,7 @@ public class ShellNavigation {
                     List.of(),
                     List.of(),
                     List.of());
-            NavArea supportArea = new NavArea("support", "Support", "support", List.of(stabilityMod));
+            NavArea supportArea = new NavArea("support", "Support", "support_agent", List.of(stabilityMod));
             List<WorkspaceItem> liaisonWorkspaces = List.of(
                     new WorkspaceItem("stability", "Stability Liaison", "/special-programs/stability", "lock"));
             return new NavigationView(
@@ -893,7 +893,7 @@ public class ShellNavigation {
                     List.of(), List.of(), List.of(), List.of()));
         }
 
-        addArea(areas, allModules, "support", "Support", "support", support);
+        addArea(areas, allModules, "support", "Support", "support_agent", support);
 
         // ---- 6. Special Ed ----
         List<NavModule> sped = new ArrayList<>();
@@ -945,11 +945,11 @@ public class ShellNavigation {
                     ? feats.getFirst().href()
                     : (!settings.isEmpty() ? settings.getFirst().href() : "/sped");
             sped.add(new NavModule(
-                    "sped", "Special Ed", "Special Ed", primaryHref, "accessibility_new",
+                    "sped", "Special Ed", "Special Ed", primaryHref, "assignment_ind",
                     List.copyOf(feats), List.copyOf(reports), List.of(), List.copyOf(settings), List.of()));
         }
 
-        addArea(areas, allModules, "sped", "Special Ed", "accessibility_new", sped);
+        addArea(areas, allModules, "sped", "Special Ed", "assignment_ind", sped);
 
         // ---- 7. Cafeteria ----
         List<NavModule> cafeteria = new ArrayList<>();
@@ -1212,7 +1212,7 @@ public class ShellNavigation {
                     List.of(new NavLink("Substitute Day-Pass Sign-In", "/sub/pass"))));
         }
 
-        addArea(areas, allModules, "kiosks", "Kiosks", "devices", kiosksArea);
+        addArea(areas, allModules, "kiosks", "Kiosks", "qr_code_scanner", kiosksArea);
 
         // ---- Workspaces popover items ----
         List<WorkspaceItem> workspaces = new ArrayList<>();
