@@ -29,7 +29,6 @@
 !{boolean atModuleRoot = moduleHref != null && currentPath != null && (currentPath.equals(moduleHref) || currentPath.startsWith(moduleHref + "?"));}
 !{boolean moduleCrumb = activeModule != null && !activeModule.isEmpty() && !activeModule.equals(heading) && !atModuleRoot;}
 !{var activeAreaId = nav.activeAreaId(activeModule);}
-!{var activeWorkspaceId = nav.activeWorkspaceId(currentPath, activeModule);}
 !{var deck2Breadcrumb = UiShellContext.breadcrumbHeading(activeModule, heading, pageTitle);}
 !{var safePath = UiShellContext.normalizePathForFavorite(currentPath);}
 !{var scopeNextPath = UiShellContext.safeLocalPath(currentPath);}
@@ -176,21 +175,9 @@
                         title="Favorites">
                     @template.layout.icon(name = "grade")
                 </button>
-                <button type="button" class="orbit-sq orbit-sq--workspaces"
-                        data-orbit-popover-trigger="workspaces"
-                        data-tooltip="Switch Portal"
-                        aria-expanded="false"
-                        aria-controls="orbit-workspaces-popover"
-                        aria-label="Switch Portal"
-                        title="Switch Portal">
-                    @template.layout.icon(name = "view_module")
-                </button>
             </div>
 
             <div class="orbit-deck2__identity">
-                <a class="orbit-home-link" href="/home" aria-label="Home" title="Home">
-                    @template.layout.icon(name = "apps")
-                </a>
                 <button type="button" class="orbit-crumb-btn" data-orbit-open-area="${activeAreaId}" title="Open ${activeModule != null ? activeModule : "Administrative Portal"} menu">
                     ${deck2Breadcrumb}
                 </button>
@@ -418,28 +405,6 @@
                 </ul>
             @endif
         </div>
-
-        <div id="orbit-workspaces-popover" class="orbit-popover orbit-popover--workspaces" data-orbit-popover="workspaces" role="region" aria-label="Switch Portal" hidden>
-            <div class="orbit-popover__head">Switch Portal</div>
-            <ul class="orbit-popover__list">
-                @for (var ws : nav.workspaces())
-                    !{boolean isCurrentWs = ws.id().equals(activeWorkspaceId);}
-                    <li class="orbit-popover__item">
-                        @if (isCurrentWs)
-                            <a class="orbit-popover__ws-link is-current" href="${ws.href()}" aria-current="page">
-                                @template.layout.icon(name = ws.icon())
-                                <span>${ws.label()}</span>
-                            </a>
-                        @else
-                            <a class="orbit-popover__ws-link" href="${ws.href()}">
-                                @template.layout.icon(name = ws.icon())
-                                <span>${ws.label()}</span>
-                            </a>
-                        @endif
-                    </li>
-                @endfor
-            </ul>
-        </div>
     </header>
 @endif
 
@@ -506,20 +471,6 @@
                 <ul class="frame-group">
                     @for (var fav : favorites)
                         <li><a class="frame-menu-item" href="${fav.href()}">${fav.label()}</a></li>
-                    @endfor
-                </ul>
-            </div>
-        @endif
-        @if (nav.workspaces().size() > 1)
-            <div class="frame-phone-menu__section" data-phone-workspaces>
-                <p class="b3c-nav-group__label">Switch Portal</p>
-                <ul class="frame-group">
-                    @for (var ws : nav.workspaces())
-                        @if (ws.id().equals(activeWorkspaceId))
-                            <li><a class="frame-menu-item is-active" href="${ws.href()}" aria-current="page">${ws.label()}</a></li>
-                        @else
-                            <li><a class="frame-menu-item" href="${ws.href()}">${ws.label()}</a></li>
-                        @endif
                     @endfor
                 </ul>
             </div>

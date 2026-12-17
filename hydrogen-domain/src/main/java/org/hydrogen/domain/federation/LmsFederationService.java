@@ -318,6 +318,25 @@ public class LmsFederationService {
     // ---- 1b. SIS -> LMS Single Sign-On Launch Handoff --------------------------------------------------
 
     /**
+     * Returns {@code true} when LMS federation is enabled and fully configured (base URL and shared secret
+     * present) for the given district database. Safe to call during sign-in routing; returns {@code false}
+     * if settings are absent or incomplete.
+     */
+    public boolean isFederationActive(DataSource ds) {
+        if (ds == null) {
+            return false;
+        }
+        Optional<RawSettingsRow> settingsOpt = loadRawSettings(JdbcClient.create(ds));
+        if (settingsOpt.isEmpty()) {
+            return false;
+        }
+        RawSettingsRow settings = settingsOpt.get();
+        return settings.enabled()
+                && settings.lmsBaseUrl() != null && !settings.lmsBaseUrl().isBlank()
+                && settings.sharedSecretCiphertext() != null && !settings.sharedSecretCiphertext().isBlank();
+    }
+
+    /**
      * Mints a short-lived (60s) HMAC-SHA256-signed SSO launch redirect URL for an active SIS user
      * transitioning into Hydrogen LMS.
      *
@@ -351,7 +370,10 @@ public class LmsFederationService {
             return Optional.empty();
         }
 
-        String lmsRole = mapSisRolesToLmsRole(loadActiveRoleKeys(jdbc, actorUserId));
+        List<String> activeRoleKeys = loadActiveRoleKeys(jdbc, actorUserId);
+        String lmsRole = activeRoleKeys.isEmpty()
+                ? resolvePortalFallbackLmsRole(jdbc, actorUserId)
+                : mapSisRolesToLmsRole(activeRoleKeys);
         String nextPath = sanitizeLmsNextPath(requestedNextPath);
         String dbSlug = resolveDistrictSlug(jdbc);
         String effectiveSlug = (districtSlug != null && !districtSlug.isBlank())
@@ -467,6 +489,36 @@ public class LmsFederationService {
             }
         }
         return bestRole != null ? bestRole : "mentor";
+    }
+
+    /**
+     * Resolves an LMS role for accounts without staff {@code dbo.user_role_assignments} rows:
+     * guardians map to {@code guardian}, student portal accounts map to {@code student}, and any
+     * remaining active directory users fall back to {@code mentor}.
+     */
+    private static String resolvePortalFallbackLmsRole(JdbcClient jdbc, long actorUserId) {
+        Integer isGuardian = jdbc.sql(
+                        "SELECT CASE WHEN EXISTS (SELECT 1 FROM dbo.guardians WHERE user_id = ?) THEN 1 ELSE 0 END")
+                .param(actorUserId)
+                .query(Integer.class)
+                .single();
+        if (isGuardian != null && isGuardian == 1) {
+            return "guardian";
+        }
+        Integer isStudent = jdbc.sql("""
+                        SELECT CASE WHEN EXISTS (
+                            SELECT 1 FROM dbo.students
+                            WHERE status = N'active'
+                              AND TRY_CAST(JSON_VALUE(custom_fields_json, N'$.portalUserId') AS BIGINT) = ?
+                        ) THEN 1 ELSE 0 END
+                        """)
+                .param(actorUserId)
+                .query(Integer.class)
+                .single();
+        if (isStudent != null && isStudent == 1) {
+            return "student";
+        }
+        return "mentor";
     }
 
     // ---- 2. Constant-Time HMAC-SHA256 Verification -----------------------------------------------------

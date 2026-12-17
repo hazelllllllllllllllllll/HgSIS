@@ -22,12 +22,14 @@ import org.hydrogen.domain.auth.PendingSignIn;
 import org.hydrogen.domain.auth.webauthn.PasskeyService;
 import org.hydrogen.domain.auth.webauthn.WebAuthnException;
 import org.hydrogen.domain.auth.webauthn.WebAuthnVerifier;
+import org.hydrogen.domain.federation.LmsFederationService;
 import org.hydrogen.domain.home.HomeReach;
 import org.hydrogen.domain.home.HomeReachService;
 import org.hydrogen.domain.portals.PortalAccessService;
 import org.hydrogen.web.audit.NonStudentEndpoint;
 import org.hydrogen.web.dataworkspace.ConditionalOnDataWorkspaceRole;
 import org.hydrogen.web.tenancy.TrustedProxyMatcher;
+import org.hydrogen.web.ui.RootController;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.env.Environment;
@@ -79,7 +81,24 @@ public class PasskeyAuthController {
     private final WebAuthnOriginResolver originResolver;
     private final HomeReachService homeReaches;
     private final PortalAccessService portalAccess;
+    private final LmsFederationService federationService;
     private final boolean webRoleEnabled;
+
+    public PasskeyAuthController(
+            TenantPoolManager pools,
+            PasskeyService passkeys,
+            AuthIdentityRepository identities,
+            SignInSessions sessions,
+            SignInRateLimiter limiter,
+            SignInRateLimiter.Limit signInAttemptLimit,
+            TrustedProxyMatcher trustedProxies,
+            WebAuthnOriginResolver originResolver,
+            ObjectProvider<HomeReachService> homeReaches,
+            ObjectProvider<PortalAccessService> portalAccess,
+            Environment environment) {
+        this(pools, passkeys, identities, sessions, limiter, signInAttemptLimit, trustedProxies, originResolver,
+                homeReaches, portalAccess, null, environment);
+    }
 
     @Autowired
     public PasskeyAuthController(
@@ -93,6 +112,7 @@ public class PasskeyAuthController {
             WebAuthnOriginResolver originResolver,
             ObjectProvider<HomeReachService> homeReaches,
             ObjectProvider<PortalAccessService> portalAccess,
+            ObjectProvider<LmsFederationService> federationServiceProvider,
             Environment environment) {
         this.pools = Objects.requireNonNull(pools, "pools");
         this.passkeys = Objects.requireNonNull(passkeys, "passkeys");
@@ -104,6 +124,7 @@ public class PasskeyAuthController {
         this.originResolver = Objects.requireNonNull(originResolver, "originResolver");
         this.homeReaches = homeReaches == null ? null : homeReaches.getIfAvailable();
         this.portalAccess = portalAccess == null ? null : portalAccess.getIfAvailable();
+        this.federationService = federationServiceProvider == null ? null : federationServiceProvider.getIfAvailable();
         this.webRoleEnabled = HydrogenRoleProperties.from(environment).isEnabled(HydrogenRole.WEB);
     }
 
@@ -324,6 +345,9 @@ public class PasskeyAuthController {
     private String resolveLandingUrl(DataSource ds, long userId) {
         if (!webRoleEnabled) {
             return "/data";
+        }
+        if (federationService != null && federationService.isFederationActive(ds)) {
+            return RootController.LMS_PORTAL_LAUNCH_PATH;
         }
         if (portalAccess != null && homeReaches != null) {
             HomeReach reach = homeReaches.reachOf(ds, userId);

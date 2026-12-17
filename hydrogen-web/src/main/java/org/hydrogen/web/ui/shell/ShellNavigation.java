@@ -546,6 +546,16 @@ public class ShellNavigation {
                 List.of(),
                 List.of()));
 
+        if (a.hasLmsFederation()) {
+            daily.add(new NavModule(
+                    "lms", "Hydrogen LMS", "Daily", "/federation/lms-launch?next=/lms/", "menu_book",
+                    List.of(new NavLink("Hydrogen LMS", "/federation/lms-launch?next=/lms/")),
+                    List.of(),
+                    List.of(),
+                    List.of(),
+                    List.of()));
+        }
+
         if (a.isTeaching() || a.any("gradebook.cover", "sections.view_any", "attendance.desk")) {
             daily.add(new NavModule(
                     "classes", "My Classes", "Daily", "/classes", "school",

@@ -15,12 +15,15 @@ import org.hydrogen.domain.auth.AuthMethod;
 import org.hydrogen.domain.auth.AuthUser;
 import org.hydrogen.domain.auth.DirectoryUser;
 import org.hydrogen.domain.auth.EmailOtpService;
+import org.hydrogen.domain.federation.LmsFederationService;
 import org.hydrogen.web.audit.NonStudentEndpoint;
 import org.hydrogen.web.dataworkspace.ConditionalOnDataWorkspaceRole;
 import org.hydrogen.web.security.DevSignInOptionsProvider;
 import org.hydrogen.web.security.SignInPage;
 import org.hydrogen.web.security.SignInSessions;
 import org.hydrogen.web.ui.RootController;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Profile;
 import org.springframework.core.env.Environment;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -119,6 +122,7 @@ class ConformanceDevSignInController implements DevSignInOptionsProvider {
     private final TenantPoolManager pools;
     private final AuthIdentityRepository identities;
     private final SignInSessions sessions;
+    private final LmsFederationService federationService;
 
     private final String landingPath;
 
@@ -127,9 +131,20 @@ class ConformanceDevSignInController implements DevSignInOptionsProvider {
             AuthIdentityRepository identities,
             SignInSessions sessions,
             Environment environment) {
+        this(pools, identities, sessions, environment, null);
+    }
+
+    @Autowired
+    ConformanceDevSignInController(
+            TenantPoolManager pools,
+            AuthIdentityRepository identities,
+            SignInSessions sessions,
+            Environment environment,
+            ObjectProvider<LmsFederationService> federationServiceProvider) {
         this.pools = Objects.requireNonNull(pools, "pools");
         this.identities = Objects.requireNonNull(identities, "identities");
         this.sessions = Objects.requireNonNull(sessions, "sessions");
+        this.federationService = federationServiceProvider == null ? null : federationServiceProvider.getIfAvailable();
         // Smart Home on a web node; the Data Workspace on a node that runs only the reporting role.
         this.landingPath = RootController.landingPathFor(HydrogenRoleProperties.from(environment));
     }
@@ -160,6 +175,7 @@ class ConformanceDevSignInController implements DevSignInOptionsProvider {
     @PostMapping(POST_PATH)
     String signIn(
             @RequestParam(name = "email", defaultValue = "") String email,
+            @RequestParam(name = "stay", required = false) String stay,
             HttpServletRequest request,
             HttpServletResponse response) {
         String address = EmailOtpService.normalize(email);
@@ -185,6 +201,12 @@ class ConformanceDevSignInController implements DevSignInOptionsProvider {
                         AuthMethod.EMAIL_OTP,
                         false,
                         sessions.clock().instant()));
+        if ("/home".equals(landingPath)
+                && !"sis".equalsIgnoreCase(stay)
+                && federationService != null
+                && federationService.isFederationActive(ds)) {
+            return "redirect:" + RootController.LMS_PORTAL_LAUNCH_PATH;
+        }
         boolean hasStaffRole = JdbcClient.create(ds)
                 .sql("SELECT COUNT(*) FROM dbo.user_role_assignments WHERE user_id = ? AND active = 1 AND ended_at IS NULL")
                 .param(user.id())

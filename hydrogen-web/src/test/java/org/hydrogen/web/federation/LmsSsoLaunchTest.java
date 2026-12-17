@@ -50,6 +50,7 @@ import org.hydrogen.web.tenancy.DistrictRoutingFilter;
 import org.hydrogen.web.tenancy.TrustedProxyMatcher;
 import org.hydrogen.web.ui.PrivacyBlurController;
 import org.hydrogen.web.ui.PrivacyBlurFilter;
+import org.hydrogen.web.ui.RootController;
 import org.hydrogen.web.ui.shell.ShellNavigation;
 import org.hydrogen.web.ui.shell.UiShellFilter;
 import org.hydrogen.web.ui.shell.UiShellRegistry;
@@ -294,16 +295,38 @@ class LmsSsoLaunchTest {
         assertThat(claims.path("districtSlug").asString()).isEqualTo(SLUG);
         assertThat(claims.path("next").asString()).isEqualTo("/lms/classes/7/coursework");
 
-        // ShellNavigation exposes Hydrogen LMS workspace pointing to /federation/lms-launch?next=/lms/ when enabled.
+        // 2b. Signed-in root "/" automatically redirects to LMS portal when federation is enabled,
+        // while "/?stay=sis" stays on SIS Home.
+        HttpResponse<String> autoLmsRoot = teacher.get("/");
+        assertThat(autoLmsRoot.statusCode()).isEqualTo(302);
+        assertThat(autoLmsRoot.headers().firstValue("Location").orElse(""))
+                .endsWith("/federation/lms-launch?next=/lms/");
+
+        HttpResponse<String> staySisRoot = teacher.get("/?stay=sis");
+        assertThat(staySisRoot.statusCode()).isEqualTo(302);
+        assertThat(staySisRoot.headers().firstValue("Location").orElse(""))
+                .endsWith("/home");
+
+        // ShellNavigation exposes Hydrogen LMS workspace & Daily menu link pointing to /federation/lms-launch?next=/lms/ when enabled.
         ShellNavigation.NavigationView enabledNav = shellNavigation.forUser(districtDs, teacherUserId);
         assertThat(enabledNav.workspaces())
                 .anySatisfy(ws -> {
                     assertThat(ws.label()).isEqualTo("Hydrogen LMS");
                     assertThat(ws.href()).isEqualTo("/federation/lms-launch?next=/lms/");
                 });
+        assertThat(enabledNav.allModules())
+                .anySatisfy(mod -> {
+                    assertThat(mod.label()).isEqualTo("Hydrogen LMS");
+                    assertThat(mod.href()).isEqualTo("/federation/lms-launch?next=/lms/");
+                });
 
-        // 3. When federation is disabled -> 303 fallback to /home and workspace omitted.
+        // 3. When federation is disabled -> 303 fallback to /home, root "/" goes to /home, and workspace omitted.
         disableFederation();
+        HttpResponse<String> disabledRoot = teacher.get("/");
+        assertThat(disabledRoot.statusCode()).isEqualTo(302);
+        assertThat(disabledRoot.headers().firstValue("Location").orElse(""))
+                .endsWith("/home");
+
         HttpResponse<String> disabledResp = teacher.get("/federation/lms-launch?next=/lms/");
         assertThat(disabledResp.statusCode()).isEqualTo(303);
         assertThat(disabledResp.headers().firstValue("Location")).hasValue("/home");
@@ -496,6 +519,7 @@ class LmsSsoLaunchTest {
         HydrogenSecurityConfig.class,
         HydrogenSessionConfig.class,
         SignInController.class,
+        RootController.class,
         StudentScopeService.class,
         HomeReachService.class,
         UiShellRegistry.class,

@@ -168,12 +168,14 @@ class UiShellArchitectureTest {
                 .contains("src=\"/js/skins/orbit.js\"")
                 .contains("id=\"orbit-megamenu\"")
                 .contains("id=\"orbit-favorites-popover\"")
-                .contains("id=\"orbit-workspaces-popover\"")
                 .contains("orbit-sq--menu")
                 .contains("data-tooltip=\"Menu (Alt+M)\"")
                 .contains("data-tooltip=\"Favorites\"")
-                .contains("data-tooltip=\"Switch Portal\"")
                 .contains("Administrative Portal")
+                .doesNotContain("id=\"orbit-workspaces-popover\"")
+                .doesNotContain("orbit-sq--workspaces")
+                .doesNotContain("data-tooltip=\"Switch Portal\"")
+                .doesNotContain("orbit-home-link")
                 .doesNotContain("Administrative Access")
                 .doesNotContain("orbit-deck3")
                 .doesNotContain("data-orbit-tabstrip");
@@ -287,7 +289,7 @@ class UiShellArchitectureTest {
         assertThat(pinned.headers().firstValue("Location")).hasValue("/test-shell/normal");
 
         String afterPin = admin.get("/test-shell/normal").body();
-        String favPopover = sliceBetween(afterPin, "id=\"orbit-favorites-popover\"", "id=\"orbit-workspaces-popover\"");
+        String favPopover = sliceBetween(afterPin, "id=\"orbit-favorites-popover\"", "</header>");
         assertThat(favPopover).contains("Students Directory").contains("href=\"/students\"");
         assertThat(count(db, "SELECT COUNT(*) FROM dbo.record_changes WHERE table_name = N'user_favorites' AND operation = 'INSERT'"))
                 .isGreaterThan(0);
@@ -301,7 +303,7 @@ class UiShellArchitectureTest {
                 "next", "/test-shell/normal"));
         assertThat(unpinned.statusCode()).isEqualTo(303);
         String afterUnpin = admin.get("/test-shell/normal").body();
-        String favPopoverEmpty = sliceBetween(afterUnpin, "id=\"orbit-favorites-popover\"", "id=\"orbit-workspaces-popover\"");
+        String favPopoverEmpty = sliceBetween(afterUnpin, "id=\"orbit-favorites-popover\"", "</header>");
         assertThat(favPopoverEmpty).contains("Click the star beside any screen title to pin it here.");
 
         // Non-local href is never stored in dbo.user_favorites.
