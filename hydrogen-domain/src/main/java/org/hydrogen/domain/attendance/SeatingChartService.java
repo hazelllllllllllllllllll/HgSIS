@@ -23,7 +23,7 @@ import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 /**
  * Domain service for Track 2C Visual Classroom Seating Chart &amp; Visual Roll Call.
  *
- * <p><b>Smart-Board-Safe Privacy Invariant:</b>
+ * <p><b>Projection-Safe Privacy Invariant:</b>
  * <ul>
  *   <li>Default mode ({@code requestedDeskMode == false}) and any request with Privacy Blur active
  *       ({@code privacyBlurred == true}) set {@code deskModeActive = false} and run <b>zero</b> queries against

@@ -27,7 +27,7 @@ import org.springframework.jdbc.datasource.DriverManagerDataSource;
 /**
  * Real SQL Server integration tests for {@link SeatingChartService}:
  * grid resize &amp; out-of-bounds cleanup, atomic seat assign/swap without unique-key violations,
- * alphabetical auto-fill, visual roll-call submission preserving clerk locks, and the Smart-Board-Safe
+ * alphabetical auto-fill, visual roll-call submission preserving clerk locks, and the Projection-Safe
  * Privacy Invariant (default view &amp; Privacy Blur active never load Tier-1 flags; opt-in Private Desk Mode
  * loads ONLY authorized Tier-1 Health/IEP/EL indicators).
  */
@@ -130,7 +130,7 @@ class SeatingChartServiceTest {
     }
 
     @Test
-    void smartBoardSafeDefaultAndPrivacyBlurHideTier1IndicatorsWhileOptInDeskModeShowsThem() {
+    void projectionSafeDefaultAndPrivacyBlurHideTier1IndicatorsWhileOptInDeskModeShowsThem() {
         seating.autoFillAlphabetically(ds, teacherA, sectionA, DAY);
 
         // 1. Default view (requestedDeskMode = false): ZERO Tier-1 indicators loaded

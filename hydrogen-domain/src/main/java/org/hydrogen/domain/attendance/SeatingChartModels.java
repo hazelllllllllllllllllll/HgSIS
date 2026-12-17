@@ -39,7 +39,7 @@ public final class SeatingChartModels {
 
     /**
      * One cell on the classroom seating grid.
-     * {@code deskIndicators} is ALWAYS {@code null} in Smart-Board-Safe Default mode and when Privacy Blur is on.
+     * {@code deskIndicators} is ALWAYS {@code null} in Projection-Safe Default mode and when Privacy Blur is on.
      */
     public record SeatCellView(
             int row,

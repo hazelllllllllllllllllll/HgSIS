@@ -41,7 +41,7 @@ import org.springframework.web.servlet.ModelAndView;
  * Track 2C Visual Classroom Seating Chart &amp; Roll-Call web controller
  * ({@code /attendance/sections/{sectionId}/seating}).
  *
- * <p>Enforces the Smart-Board-Safe Privacy Invariant: default mode loads zero health/IEP/504/EL badges;
+ * <p>Enforces the Projection-Safe Privacy Invariant: default mode loads zero health/IEP/504/EL badges;
  * opt-in Private Desk Mode ({@code ?deskMode=1}) is server-side forced OFF whenever
  * {@link PrivacyBlurFilter#isBlurred(HttpServletRequest)} is {@code true}.
  */

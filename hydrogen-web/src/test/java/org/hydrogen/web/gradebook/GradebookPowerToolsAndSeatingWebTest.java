@@ -72,7 +72,7 @@ import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandl
  *       zero banned copy, and zero Tier-3 confidential compartment hue tokens.</li>
  *   <li>Attachment download sets {@code Content-Disposition: attachment}, {@code X-Content-Type-Options: nosniff},
  *       {@code Cache-Control: private, no-store}, and {@code Content-Security-Policy: default-src 'none'; sandbox}.</li>
- *   <li>Seating chart Smart-Board Privacy Invariant: default view and {@code ?deskMode=1} with Privacy Blur cookie
+ *   <li>Seating chart Projection-Safe Privacy Invariant: default view and {@code ?deskMode=1} with Privacy Blur cookie
  *       NEVER render Tier-1 badges ({@code EpiPen}, {@code IEP}, {@code EL}); opt-in {@code ?deskMode=1} without blur
  *       renders Tier-1 badges + projection warning banner.</li>
  * </ul>
@@ -167,7 +167,7 @@ class GradebookPowerToolsAndSeatingWebTest {
         jdbc.sql("INSERT INTO dbo.gradebook_scores (assignment_id, student_id, status_code, recorded_by_user_id) VALUES (?, ?, N'missing', ?)")
                 .params(assignment1, student1, teacherA).update();
 
-        // Seed Tier-1 indicators on student1 for seating chart Smart-Board Privacy tests
+        // Seed Tier-1 indicators on student1 for seating chart Projection-Safe Privacy tests
         jdbc.sql("""
                 INSERT INTO dbo.health_alerts
                     (student_id, school_id, alert_category, severity, chip_label, compact_chip_label, action_summary, active)
@@ -235,14 +235,14 @@ class GradebookPowerToolsAndSeatingWebTest {
     }
 
     @Test
-    void seatingChartEnforcesSmartBoardSafePrivacyAndPureCssGrid() throws Exception {
+    void seatingChartEnforcesProjectionSafePrivacyAndPureCssGrid() throws Exception {
         // Auto-fill seats first so Maya is seated on the grid
         HttpResponse<String> fillResp = postForm(
                 "/attendance/sections/" + sectionA + "/seating/auto-fill",
                 "date=" + DAY, teacherA);
         assertThat(fillResp.statusCode()).isEqualTo(303);
 
-        // 1. Default view: Smart-Board-Safe — deterministic CSS grid class, ZERO inline style, ZERO Tier-1 badges
+        // 1. Default view: Projection-Safe — deterministic CSS grid class, ZERO inline style, ZERO Tier-1 badges
         HttpResponse<String> safeResp = get("/attendance/sections/" + sectionA + "/seating?date=" + DAY, teacherA, null);
         assertThat(safeResp.statusCode()).isEqualTo(200);
         assertThat(safeResp.headers().firstValue("Cache-Control")).hasValue("private, no-store");

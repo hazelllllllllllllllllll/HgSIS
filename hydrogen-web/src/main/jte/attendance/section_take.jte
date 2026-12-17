@@ -18,7 +18,7 @@
 !{var buildingName = sec.hostSchoolName() != null ? sec.hostSchoolName() : sec.schoolName();}
 !{var defaultCode = codeOptions.stream().filter(CodeOption::defaultPresent).map(CodeOption::code).findFirst().orElse(codeOptions.isEmpty() ? "" : codeOptions.get(0).code());}
 !{var withKeys = codeOptions.stream().filter(o -> o.shortcut() != null).toList();}
-<%-- This sheet may be shown on a classroom smart board, so the class can see it. It carries roll-call for this class
+<%-- This sheet may be shown on a classroom display, so the class can see it. It carries roll-call for this class
      only: no marks from the student's other periods, no desk codes or their labels, no comments or excuse reasons, no
      links into student records, and SIS IDs only when the user turned them on and privacy blur is off. A row the
      Attendance Desk locked or set shows only that the desk did. --%>

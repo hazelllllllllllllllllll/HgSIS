@@ -45,7 +45,7 @@ import org.springframework.web.servlet.ModelAndView;
  * {@code Cache-Control: private, no-store}. A teacher may submit for today and the 7 days before it, never a future
  * date; the Attendance Desk may submit any date.
  *
- * <p>The sheet may be on a classroom smart board, so it shows roll-call only: no marks from other periods, no desk
+ * <p>The sheet may be on a classroom display, so it shows roll-call only: no marks from other periods, no desk
  * codes, no comments, no links into student records, and SIS IDs only when the user has turned them on and privacy
  * blur is off.
  */

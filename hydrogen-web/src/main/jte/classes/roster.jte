@@ -13,7 +13,7 @@
     String safeRosterUrl = "/classes/" + header.sectionId() + "/roster";
 }
 <%-- Roster & Support Tab (/classes/{sectionId}/roster):
-     Smart-Board-Safe Default mode hides all individual confidential support flags (IEP, 504, Health Alert, EL).
+     Projection-Safe Default mode hides all individual confidential support flags (IEP, 504, Health Alert, EL).
      Private Desk Mode (?deskMode=1) is server-side locked OFF whenever Privacy Mode (Privacy Blur) is active. --%>
 @template.layout.b3c_shell(
     pageTitle = "Roster & Support · " + header.courseCode() + " §" + header.sectionNumber(),
@@ -53,8 +53,8 @@
                     <div class="cls-banner__body">
                         @template.layout.icon(name = "warning")
                         <div>
-                            <p class="cls-banner__title">Private Desk Mode is active — hide before projecting to a smart board.</p>
-                            <p class="cls-banner__text">Showing authorized student support flags and classroom accommodations only. Switch back to Smart-Board Safe mode before sharing your screen.</p>
+                            <p class="cls-banner__title">Private Desk Mode is active — hide before projecting or sharing your screen.</p>
+                            <p class="cls-banner__text">Showing authorized student support flags and classroom accommodations only. Switch back to Projection-Safe mode before sharing your screen.</p>
                         </div>
                     </div>
                     <div class="cls-banner__actions">
@@ -71,7 +71,7 @@
                     <div class="cls-info-bar__text">
                         @template.layout.icon(name = "verified")
                         <span>
-                            <strong>Smart-Board Safe view active.</strong>
+                            <strong>Projection-Safe view active.</strong>
                             Individual IEP, 504, Health, and EL indicators are hidden from this roster table.
                             @if (privacyBlurred)
                                 Privacy Mode is on, so Private Desk Mode stays locked.

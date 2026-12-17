@@ -45,7 +45,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * Domain service for the Unified Class Workspace ({@code /classes/**}), shared {@code Class Name} switcher context,
  * Roster &amp; Support view, per-section Digital Sub Binder, and Messages &amp; Reports summary.
  *
- * <p><b>Smart-Board-Safe Privacy Invariant:</b>
+ * <p><b>Projection-Safe Privacy Invariant:</b>
  * <ul>
  *   <li>{@link #loadRosterAndSupport} executes <b>zero</b> queries against {@code dbo.support_plans},
  *       {@code dbo.plan_accommodations}, {@code dbo.health_alerts}, or {@code dbo.student_el_profiles} unless
@@ -513,7 +513,7 @@ public class ClassWorkspaceService {
         Map<Long, GradeSnapshot> gradesByStudent = loadCurrentGrades(jdbc, sectionId, idsJson);
         Map<Long, String> guardianSummaries = loadPrimaryGuardianSummaries(jdbc, idsJson);
 
-        // Hard server-side Smart-Board-Safe gate: ZERO support/health/EL queries when deskMode is off or blurred.
+        // Hard server-side Projection-Safe gate: ZERO support/health/EL queries when deskMode is off or blurred.
         boolean revealSupport = deskMode && !privacyBlurred;
         Map<Long, SupportFlags> supportByStudent = revealSupport
                 ? loadSupportFlags(jdbc, actorUserId, sectionId, idsJson)

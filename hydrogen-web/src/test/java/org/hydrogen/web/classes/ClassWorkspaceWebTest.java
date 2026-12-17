@@ -239,11 +239,11 @@ class ClassWorkspaceWebTest {
     }
 
     @Test
-    void rosterEnforcesSmartBoardSafePrivacyDeskModeAndPrivacyBlurLock() throws Exception {
+    void rosterEnforcesProjectionSafePrivacyDeskModeAndPrivacyBlurLock() throws Exception {
         Browser teacher = new Browser("198.51.100.12");
         teacher.signInWithOtp("teacher-a@clsu3.test");
 
-        // 1. Default Smart-Board Safe view: hides individual IEP/504/Health/EL support flags
+        // 1. Default Projection-Safe view: hides individual IEP/504/Health/EL support flags
         HttpResponse<String> safeResp = teacher.get("/classes/" + section1 + "/roster");
         assertThat(safeResp.statusCode()).isEqualTo(200);
         assertNoStoreHeaders(safeResp);
@@ -251,7 +251,7 @@ class ClassWorkspaceWebTest {
         assertSingleH1("/classes/{id}/roster default", safeHtml);
         assertThat(safeHtml).contains("data-cls-picker")
                 .contains("/classes/switch?sectionId=" + section2 + "&amp;tab=roster")
-                .contains("Smart-Board Safe: ON")
+                .contains("Projection-Safe: ON")
                 .contains("Maya Quillfeather")
                 .contains("CLS-1001")
                 .contains("9900112233")

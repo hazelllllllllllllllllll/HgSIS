@@ -18,7 +18,7 @@
 !{var deskModeToggleHref = chart.deskModeActive() ? cleanSeatingUrl : deskModeUrl;}
 !{var defaultCode = codeOptions.stream().filter(CodeOption::defaultPresent).map(CodeOption::code).findFirst().orElse(codeOptions.isEmpty() ? "" : codeOptions.get(0).code());}
 <%-- Visual Classroom Seating Chart & Roll Call:
-     Smart-Board-Safe Default mode renders ONLY seat coordinates, display names, and attendance controls.
+     Projection-Safe Default mode renders ONLY seat coordinates, display names, and attendance controls.
      Opt-in Private Desk Mode (?deskMode=1) is server-side forced OFF when Privacy Blur is active and
      renders ONLY Tier-1 teacher-authorized indicators (zero Tier-3 clinical notes or custody details). --%>
 @template.layout.b3c_shell(
@@ -113,7 +113,7 @@
 
                 @if (!chart.deskModeActive())
                     <span class="b3c-chip b3c-chip--ok" data-gbs-safe-mode-chip>
-                        @template.layout.icon(name = "verified")Smart-board safe · Confidential flags hidden
+                        @template.layout.icon(name = "verified")Projection-safe · Confidential flags hidden
                     </span>
                 @endif
 
@@ -137,7 +137,7 @@
                     <div class="gbs-banner__body">
                         @template.layout.icon(name = "warning")
                         <div>
-                            <p class="gbs-banner__title">Private Desk Mode is active — hide before projecting to a smart board.</p>
+                            <p class="gbs-banner__title">Private Desk Mode is active — hide before projecting or sharing your screen.</p>
                             <p class="gbs-banner__text">Showing authorized Tier-1 indicators only. Clinical notes and custody details are never shown here.</p>
                         </div>
                     </div>

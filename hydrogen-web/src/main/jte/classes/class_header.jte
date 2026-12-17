@@ -88,7 +88,7 @@
                     @if (deskMode)
                         @template.layout.icon(name = "visibility")Private Desk Mode: ON
                     @else
-                        @template.layout.icon(name = "verified")Smart-Board Safe: ON
+                        @template.layout.icon(name = "verified")Projection-Safe: ON
                     @endif
                 </a>
             @endif

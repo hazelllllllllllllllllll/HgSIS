@@ -48,7 +48,7 @@ import org.springframework.web.servlet.View;
  *   <li>{@code GET /classes} — "My Classes" card hub</li>
  *   <li>{@code GET /classes/{sectionId}} — 303 redirect to Attendance tab</li>
  *   <li>{@code GET /classes/switch} — class dropdown switcher preserving active tab &amp; optional date</li>
- *   <li>{@code GET /classes/{sectionId}/roster} — Smart-Board-Safe Roster &amp; Support tab</li>
+ *   <li>{@code GET /classes/{sectionId}/roster} — Projection-Safe Roster &amp; Support tab</li>
  *   <li>{@code GET/POST /classes/{sectionId}/sub-binder} — per-section Digital Sub Binder</li>
  *   <li>{@code GET /classes/{sectionId}/messages} — 1-click Family Messaging &amp; Printable Sheets</li>
  *   <li>{@code GET /classes/{sectionId}/print/roster} &amp; {@code /print/blank-roll} — clean print sheets</li>
@@ -284,7 +284,7 @@ public class ClassWorkspaceController {
         DataSource ds = pools.primaryFor(tenant);
 
         ClassHeaderContext header = loadRequiredHeader(ds, actor, sectionId);
-        // Print sheets NEVER load confidential support flags (always Smart-Board-Safe).
+        // Print sheets NEVER load confidential support flags (always Projection-Safe).
         List<ClassRosterStudent> roster = workspaceService
                 .loadRosterAndSupport(ds, actor, sectionId, false, false)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.FORBIDDEN));
