@@ -46,6 +46,7 @@ import org.hydrogen.web.audit.AccessLogWebConfig;
 import org.hydrogen.web.security.HydrogenSecurityConfig;
 import org.hydrogen.web.security.HydrogenSessionConfig;
 import org.hydrogen.web.security.SignInController;
+import org.hydrogen.web.security.TrackSelectionController;
 import org.hydrogen.web.tenancy.DistrictRoutingFilter;
 import org.hydrogen.web.tenancy.TrustedProxyMatcher;
 import org.hydrogen.web.ui.PrivacyBlurController;
@@ -295,12 +296,52 @@ class LmsSsoLaunchTest {
         assertThat(claims.path("districtSlug").asString()).isEqualTo(SLUG);
         assertThat(claims.path("next").asString()).isEqualTo("/lms/classes/7/coursework");
 
-        // 2b. Signed-in root "/" automatically redirects to LMS portal when federation is enabled,
+        // 2b. Signed-in root "/" lands on "/choose-track" when federation is enabled and no track is remembered,
         // while "/?stay=sis" stays on SIS Home.
-        HttpResponse<String> autoLmsRoot = teacher.get("/");
-        assertThat(autoLmsRoot.statusCode()).isEqualTo(302);
-        assertThat(autoLmsRoot.headers().firstValue("Location").orElse(""))
+        HttpResponse<String> chooseTrackRoot = teacher.get("/");
+        assertThat(chooseTrackRoot.statusCode()).isEqualTo(302);
+        assertThat(chooseTrackRoot.headers().firstValue("Location").orElse(""))
+                .endsWith("/choose-track");
+
+        HttpResponse<String> choosePage = teacher.get("/choose-track");
+        assertThat(choosePage.statusCode()).isEqualTo(200);
+        assertThat(choosePage.body())
+                .contains("Select track to sign in")
+                .contains("action=\"/choose-track\"")
+                .contains("value=\"lms\"")
+                .contains("value=\"sis\"");
+        String trackCsrf = teacher.csrfFrom(choosePage.body());
+
+        // Choosing LMS with remember=true sets the cookie and redirects 303 to LMS SSO launch.
+        HttpResponse<String> pickLms = teacher.post(
+                "/choose-track",
+                "_csrf=" + URLEncoder.encode(trackCsrf, StandardCharsets.UTF_8) + "&track=lms&remember=true");
+        assertThat(pickLms.statusCode()).isEqualTo(303);
+        assertThat(pickLms.headers().firstValue("Location").orElse(""))
                 .endsWith("/federation/lms-launch?next=/lms/");
+
+        // Subsequent GET / skips straight to remembered LMS track.
+        HttpResponse<String> rememberedRoot = teacher.get("/");
+        assertThat(rememberedRoot.statusCode()).isEqualTo(302);
+        assertThat(rememberedRoot.headers().firstValue("Location").orElse(""))
+                .endsWith("/federation/lms-launch?next=/lms/");
+
+        // Reset clears the remembered cookie and returns to the track picker.
+        HttpResponse<String> resetPage = teacher.get("/choose-track?reset=1");
+        assertThat(resetPage.statusCode()).isEqualTo(200);
+        HttpResponse<String> afterResetRoot = teacher.get("/");
+        assertThat(afterResetRoot.statusCode()).isEqualTo(302);
+        assertThat(afterResetRoot.headers().firstValue("Location").orElse(""))
+                .endsWith("/choose-track");
+
+        // Choosing SIS redirects 303 to /home.
+        String sisCsrf = teacher.csrfFrom(resetPage.body());
+        HttpResponse<String> pickSis = teacher.post(
+                "/choose-track",
+                "_csrf=" + URLEncoder.encode(sisCsrf, StandardCharsets.UTF_8) + "&track=sis");
+        assertThat(pickSis.statusCode()).isEqualTo(303);
+        assertThat(pickSis.headers().firstValue("Location").orElse(""))
+                .endsWith("/home");
 
         HttpResponse<String> staySisRoot = teacher.get("/?stay=sis");
         assertThat(staySisRoot.statusCode()).isEqualTo(302);
@@ -468,7 +509,7 @@ class LmsSsoLaunchTest {
             return resp;
         }
 
-        private String csrfFrom(String html) {
+        String csrfFrom(String html) {
             Matcher m = CSRF.matcher(html);
             assertThat(m.find()).as("CSRF hidden input").isTrue();
             return m.group(1);
@@ -542,6 +583,7 @@ class LmsSsoLaunchTest {
         HydrogenSecurityConfig.class,
         HydrogenSessionConfig.class,
         SignInController.class,
+        TrackSelectionController.class,
         RootController.class,
         StudentScopeService.class,
         HomeReachService.class,

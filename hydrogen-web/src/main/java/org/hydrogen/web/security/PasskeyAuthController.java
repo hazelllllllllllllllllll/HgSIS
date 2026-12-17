@@ -232,7 +232,7 @@ public class PasskeyAuthController {
                     AuthMethod.PASSKEY,
                     result.secondFactorVerified(),
                     sessions.clock().instant()));
-            String landing = resolveLandingUrl(ds, result.user().id());
+            String landing = resolveLandingUrl(request, ds, result.user().id());
             return ResponseEntity.ok(Map.of("status", "authenticated", "redirectUrl", landing));
         } catch (WebAuthnException e) {
             if (e.reason() == WebAuthnException.Reason.CLONE_DETECTED) {
@@ -332,7 +332,7 @@ public class PasskeyAuthController {
                 identities.recordSignIn(ds, pending.userId(), pending.method(), null, null, pending.email());
             }
             sessions.complete(request, response, pending.complete(sessions.clock().instant()));
-            String landing = resolveLandingUrl(ds, pending.userId());
+            String landing = resolveLandingUrl(request, ds, pending.userId());
             return ResponseEntity.ok(Map.of("status", "authenticated", "redirectUrl", landing));
         } catch (WebAuthnException e) {
             if (e.reason() == WebAuthnException.Reason.CLONE_DETECTED) {
@@ -342,12 +342,13 @@ public class PasskeyAuthController {
         }
     }
 
-    private String resolveLandingUrl(DataSource ds, long userId) {
+    private String resolveLandingUrl(HttpServletRequest request, DataSource ds, long userId) {
         if (!webRoleEnabled) {
             return "/data";
         }
-        if (federationService != null && federationService.isFederationActive(ds)) {
-            return RootController.LMS_PORTAL_LAUNCH_PATH;
+        String unifiedLanding = TrackSelectionController.resolveUnifiedLanding(request, ds, federationService, null);
+        if (unifiedLanding != null) {
+            return unifiedLanding;
         }
         if (portalAccess != null && homeReaches != null) {
             HomeReach reach = homeReaches.reachOf(ds, userId);

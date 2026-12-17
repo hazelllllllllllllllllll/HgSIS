@@ -59,7 +59,8 @@
                 safePath = safePath,
                 allowUserOverride = allowUserOverride,
                 focusMode = focusMode,
-                currentUser = currentUser
+                currentUser = currentUser,
+                hasLmsFederation = nav.hasLmsFederation()
             )
         </details>
     </div>

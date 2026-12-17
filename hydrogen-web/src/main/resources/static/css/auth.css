@@ -1217,3 +1217,492 @@ body.a11y-contrast.h-auth-page .h-auth-passkey__btn {
   background: var(--a11y-contrast-bg) !important;
   color: var(--a11y-contrast-accent) !important;
 }
+
+/* ---- Track selection (auth/choose_track.jte): signed-in rail block ---- */
+
+.h-auth-signed-in {
+  position: relative;
+  z-index: 2;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  width: 100%;
+  max-width: 440px;
+  color: var(--ui-on-color);
+}
+
+.h-auth-signed-in__who {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  min-width: 0;
+  padding: 0 4px 20px;
+}
+
+.h-auth-signed-in__label {
+  margin: 0 0 4px;
+  color: var(--ui-on-color);
+  font-size: 11px;
+  font-weight: var(--type-semibold);
+  letter-spacing: 0.14em;
+  line-height: 1.3;
+  text-transform: uppercase;
+}
+
+.h-auth-signed-in__name {
+  max-width: 100%;
+  margin: 0;
+  color: var(--ui-on-color);
+  font-size: 30px;
+  font-weight: var(--type-light);
+  line-height: 1.12;
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+}
+
+.h-auth-signed-in__email {
+  max-width: 100%;
+  margin: 0;
+  color: var(--ui-on-color);
+  font-size: 14px;
+  font-weight: var(--type-regular);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.h-auth-signed-in__role {
+  margin: 8px 0 0;
+  padding: 3px 8px;
+  border: 1px solid var(--ui-on-color-line);
+  color: var(--ui-on-color);
+  font-size: 11px;
+  font-weight: var(--type-semibold);
+  letter-spacing: 0.08em;
+  line-height: 1.3;
+  text-transform: uppercase;
+}
+
+.h-auth-signed-in__note {
+  margin: 0;
+  padding: 14px 4px;
+  border-top: 1px solid rgba(255, 255, 255, 0.24);
+  color: var(--ui-on-color);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.h-auth-signed-in__out {
+  margin: 0;
+  border-top: 1px solid rgba(255, 255, 255, 0.24);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.24);
+}
+
+.h-auth-signed-in__signout {
+  font-family: var(--type-family);
+  text-align: left;
+}
+
+/* ---- Track selection: heading, two flat track cards & the remember row ---- */
+
+.h-auth-panel__inner--track {
+  max-width: 680px;
+}
+
+.h-track-head .h-auth-title {
+  margin-bottom: 12px;
+  text-wrap: balance;
+}
+
+.h-track-head .h-auth-notice {
+  margin-bottom: 24px;
+}
+
+.h-track-form {
+  margin: 0;
+  container-type: inline-size;
+}
+
+.h-track-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+
+.h-track-card {
+  appearance: none;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto 1fr auto;
+  row-gap: 10px;
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+  padding: 16px 16px 0;
+  border: 2px solid var(--ui-control-border);
+  border-left-width: 6px;
+  border-radius: 0;
+  background: var(--ui-control-face);
+  color: var(--ui-text);
+  font-family: var(--type-family);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    border-color 160ms var(--motion-ease-enter),
+    background-color 160ms var(--motion-ease-enter);
+}
+
+.h-track-card--lms {
+  border-left-color: var(--accent);
+}
+
+.h-track-card--sis {
+  border-left-color: var(--ui-strong);
+}
+
+.h-track-card:hover {
+  border-color: var(--accent);
+  background: var(--accent-hover);
+}
+
+.h-track-card:active {
+  background: var(--accent-selected);
+}
+
+.h-track-card:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.h-track-card__head {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 14px;
+  min-width: 0;
+}
+
+.h-track-card__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border-radius: 0;
+  background: var(--accent);
+  color: var(--ui-on-color);
+}
+
+.h-track-card--sis .h-track-card__icon {
+  background: var(--ui-ink);
+}
+
+.h-track-card__icon .icon {
+  font-size: var(--icon-24);
+}
+
+.h-track-card__heading {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.h-track-card__eyebrow {
+  color: var(--ui-quiet);
+  font-size: 11px;
+  font-weight: var(--type-semibold);
+  letter-spacing: 0.12em;
+  line-height: 1.35;
+  text-transform: uppercase;
+}
+
+.h-track-card__title {
+  color: var(--ui-strong);
+  font-size: 18px;
+  font-weight: var(--type-semibold);
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.h-track-card__saved {
+  padding: 2px 6px;
+  border: 1px solid currentColor;
+  color: var(--accent-text);
+  font-size: 11px;
+  font-weight: var(--type-semibold);
+  letter-spacing: 0.06em;
+  line-height: 1.3;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.h-track-card__desc {
+  color: var(--ui-text);
+  font-size: 13px;
+  font-weight: var(--type-regular);
+  line-height: 1.45;
+}
+
+.h-track-card__cta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 42px;
+  margin-top: 2px;
+  border-top: 1px solid var(--ui-line);
+  color: var(--ui-strong);
+  font-size: 13px;
+  font-weight: var(--type-semibold);
+}
+
+.h-track-card--lms .h-track-card__cta {
+  color: var(--accent-text);
+}
+
+.h-track-card__cta .h-auth-arrow {
+  font-size: 16px;
+}
+
+.h-track-card:hover .h-auth-arrow--forward {
+  transform: translateX(5px) rotate(180deg);
+}
+
+.h-track-remember {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 14px 0 0;
+  padding: 10px 0;
+  color: var(--ui-strong);
+  font-size: 14px;
+  line-height: 1.4;
+  cursor: pointer;
+}
+
+.h-track-remember input {
+  appearance: none;
+  position: relative;
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  padding: 0;
+  border: 2px solid var(--ui-control-border);
+  border-radius: 0;
+  background-color: var(--ui-control-face);
+  cursor: pointer;
+}
+
+.h-track-remember input:hover {
+  border-color: var(--accent);
+}
+
+.h-track-remember input:checked {
+  border-color: var(--accent);
+  background-color: var(--accent);
+}
+
+.h-track-remember input:checked::after {
+  content: "";
+  position: absolute;
+  top: 1px;
+  left: 5px;
+  width: 6px;
+  height: 11px;
+  border: solid var(--ui-on-color);
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+
+.h-track-remember input:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.h-track-remember small {
+  display: block;
+  margin-top: 2px;
+  color: var(--ui-quiet);
+  font-size: 12px;
+  font-weight: var(--type-regular);
+}
+
+/* Side by side once the form itself has room for two readable cards (large desktop monitors). */
+@container (min-width: 640px) {
+  .h-track-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .h-track-card {
+    padding-top: 18px;
+  }
+
+  .h-track-card__head {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .h-track-card__heading {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+
+  .h-track-card__saved {
+    grid-column: 2;
+    grid-row: 1;
+  }
+}
+
+/* ---- Track selection: dark mode ---- */
+
+body.dark-mode.h-auth-page .h-track-card--lms {
+  border-left-color: var(--accent-light);
+}
+
+body.dark-mode.h-auth-page .h-track-card:hover {
+  border-color: var(--accent-light);
+}
+
+body.dark-mode.h-auth-page .h-track-card--sis .h-track-card__icon {
+  background: var(--ui-on-color);
+  color: var(--ui-ink);
+}
+
+body.dark-mode.h-auth-page .h-track-remember input:hover,
+body.dark-mode.h-auth-page .h-track-remember input:checked {
+  border-color: var(--accent-light);
+}
+
+/* ---- Track selection: High Contrast mode ---- */
+
+body.a11y-contrast.h-auth-page .h-auth-signed-in__role,
+body.a11y-contrast.h-auth-page .h-auth-signed-in__note,
+body.a11y-contrast.h-auth-page .h-auth-signed-in__out {
+  border-color: var(--a11y-contrast-fg);
+}
+
+body.a11y-contrast.h-auth-page .h-track-card {
+  border-color: var(--a11y-contrast-accent) !important;
+  background: var(--a11y-contrast-bg) !important;
+  color: var(--a11y-contrast-fg) !important;
+}
+
+body.a11y-contrast.h-auth-page .h-track-card:hover .h-track-card__title {
+  text-decoration: underline;
+}
+
+body.a11y-contrast.h-auth-page .h-track-card__icon {
+  background: var(--a11y-contrast-accent) !important;
+  color: var(--a11y-contrast-bg) !important;
+}
+
+body.a11y-contrast.h-auth-page .h-track-card__cta {
+  border-top-color: var(--a11y-contrast-fg);
+  color: var(--a11y-contrast-accent) !important;
+}
+
+body.a11y-contrast.h-auth-page .h-track-remember input:checked {
+  border-color: var(--a11y-contrast-accent) !important;
+  background-color: var(--a11y-contrast-accent) !important;
+}
+
+body.a11y-contrast.h-auth-page .h-track-remember input:checked::after {
+  border-color: var(--a11y-contrast-bg);
+}
+
+/* ---- Track selection: tablet & mobile ---- */
+
+@media (max-width: 960px) {
+  .h-auth-hero:has(> .h-auth-signed-in) {
+    min-height: 0;
+    padding: 20px 22px 18px;
+  }
+
+  .h-auth-signed-in {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      "who out"
+      "note note";
+    align-items: start;
+    column-gap: 16px;
+    max-width: none;
+  }
+
+  .h-auth-signed-in__who {
+    grid-area: who;
+    padding: 0 0 14px;
+  }
+
+  .h-auth-signed-in__name {
+    font-size: 24px;
+  }
+
+  .h-auth-signed-in__note {
+    grid-area: note;
+    padding: 12px 0 0;
+  }
+
+  .h-auth-signed-in__out {
+    grid-area: out;
+    border: 1px solid var(--ui-on-color-line);
+  }
+
+  .h-auth-signed-in__signout,
+  .h-auth-signed-in__signout:hover {
+    gap: 10px;
+    padding: 0 12px;
+  }
+
+  .h-auth-signed-in__signout .h-auth-rail__title {
+    font-size: 14px;
+    font-weight: var(--type-semibold);
+    white-space: nowrap;
+  }
+
+  .h-auth-signed-in__signout .h-auth-rail__sub {
+    display: none;
+  }
+
+  .h-auth-signed-in__signout .h-auth-arrow {
+    font-size: 14px;
+  }
+
+  .h-auth-panel__inner--track {
+    max-width: none;
+  }
+}
+
+@media (max-width: 599px) {
+  .h-auth-signed-in__name {
+    font-size: 21px;
+  }
+
+  .h-track-card {
+    padding: 14px 14px 0;
+  }
+
+  .h-track-card__head {
+    gap: 12px;
+  }
+
+  .h-track-card__cta {
+    min-height: 44px;
+  }
+}
+
+/* ---- Track selection: reduced motion ---- */
+
+@media (prefers-reduced-motion: reduce) {
+  .h-track-card {
+    transition: none;
+  }
+
+  .h-track-card:hover .h-auth-arrow--forward {
+    transform: rotate(180deg);
+  }
+}
+
+body.a11y-reduced-motion .h-track-card:hover .h-auth-arrow--forward {
+  transform: rotate(180deg);
+}

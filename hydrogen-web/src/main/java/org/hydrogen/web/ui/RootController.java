@@ -12,6 +12,7 @@ import org.hydrogen.web.audit.AccessLogInterceptor;
 import org.hydrogen.web.audit.NonStudentEndpoint;
 import org.hydrogen.web.dataworkspace.ConditionalOnDataWorkspaceRole;
 import org.hydrogen.web.security.TemplateSecurity;
+import org.hydrogen.web.security.TrackSelectionController;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.env.Environment;
@@ -72,12 +73,15 @@ public class RootController {
             return "redirect:/sign-in";
         }
         if ("/home".equals(landingPath)
-                && !"sis".equalsIgnoreCase(stay)
                 && pools != null
                 && federationService != null) {
             Optional<TenantDescriptor> tenant = TenantContext.current();
-            if (tenant.isPresent() && federationService.isFederationActive(pools.primaryFor(tenant.get()))) {
-                return "redirect:" + LMS_PORTAL_LAUNCH_PATH;
+            if (tenant.isPresent()) {
+                String unifiedLanding = TrackSelectionController.resolveUnifiedLanding(
+                        request, pools.primaryFor(tenant.get()), federationService, stay);
+                if (unifiedLanding != null) {
+                    return "redirect:" + unifiedLanding;
+                }
             }
         }
         return "redirect:" + landingPath;

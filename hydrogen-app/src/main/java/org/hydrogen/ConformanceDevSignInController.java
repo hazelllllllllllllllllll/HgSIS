@@ -21,6 +21,7 @@ import org.hydrogen.web.dataworkspace.ConditionalOnDataWorkspaceRole;
 import org.hydrogen.web.security.DevSignInOptionsProvider;
 import org.hydrogen.web.security.SignInPage;
 import org.hydrogen.web.security.SignInSessions;
+import org.hydrogen.web.security.TrackSelectionController;
 import org.hydrogen.web.ui.RootController;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -201,11 +202,12 @@ class ConformanceDevSignInController implements DevSignInOptionsProvider {
                         AuthMethod.EMAIL_OTP,
                         false,
                         sessions.clock().instant()));
-        if ("/home".equals(landingPath)
-                && !"sis".equalsIgnoreCase(stay)
-                && federationService != null
-                && federationService.isFederationActive(ds)) {
-            return "redirect:" + RootController.LMS_PORTAL_LAUNCH_PATH;
+        if ("/home".equals(landingPath)) {
+            String unifiedLanding = TrackSelectionController.resolveUnifiedLanding(
+                    request, ds, federationService, stay);
+            if (unifiedLanding != null) {
+                return "redirect:" + unifiedLanding;
+            }
         }
         boolean hasStaffRole = JdbcClient.create(ds)
                 .sql("SELECT COUNT(*) FROM dbo.user_role_assignments WHERE user_id = ? AND active = 1 AND ended_at IS NULL")

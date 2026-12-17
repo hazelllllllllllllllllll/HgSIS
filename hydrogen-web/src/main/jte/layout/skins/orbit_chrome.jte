@@ -63,7 +63,8 @@
                     safePath = safePath,
                     allowUserOverride = allowUserOverride,
                     focusMode = true,
-                    currentUser = currentUser
+                    currentUser = currentUser,
+                    hasLmsFederation = nav.hasLmsFederation()
                 )
             </details>
         </div>
@@ -152,7 +153,8 @@
                         safePath = safePath,
                         allowUserOverride = allowUserOverride,
                         focusMode = false,
-                        currentUser = currentUser
+                        currentUser = currentUser,
+                        hasLmsFederation = nav.hasLmsFederation()
                     )
                 </details>
             </div>
@@ -500,6 +502,9 @@
                 </form>
             </li>
             @if (currentUser != null)
+                @if (nav.hasLmsFederation())
+                    <li><a class="frame-phone-menu__item" href="/choose-track?reset=1" data-no-boost="true">@template.layout.icon(name = "sync")Change sign-in track</a></li>
+                @endif
                 <li><a class="frame-phone-menu__item" href="/account/settings">@template.layout.icon(name = "settings")Account settings</a></li>
                 <li>
                     <form method="post" action="/sign-out">
