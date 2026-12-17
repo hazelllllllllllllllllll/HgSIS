@@ -182,7 +182,7 @@
                                         <td class="b3c-num" data-label="Annual review due">${plan.annualReviewDueOn() != null ? plan.annualReviewDueOn().toString() : "—"}</td>
                                         <td class="b3c-num" data-label="Re-eval due">${plan.reevalDueOn() != null ? plan.reevalDueOn().toString() : "—"}</td>
                                         <td data-label="Case manager">${plan.caseManagerName() != null ? plan.caseManagerName() : "Unassigned"}</td>
-                                        <td class="b3c-num" data-label="Counts">${plan.activeAccommodationCount()} acc · ${plan.activeGoalCount()} goals · ${plan.activeServiceCount()} svc</td>
+                                        <td class="b3c-num" data-label="Counts">${plan.activeAccommodationCount()} acc · ${plan.activeGoalCount()} ${plan.activeGoalCount() == 1 ? "goal" : "goals"} · ${plan.activeServiceCount()} svc</td>
                                     </tr>
                                 @endfor
                             </tbody>

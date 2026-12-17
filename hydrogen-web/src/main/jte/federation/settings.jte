@@ -92,37 +92,41 @@
                                    placeholder="${settings.hasSharedSecret() ? "Secret stored (leave blank to keep existing secret)" : "Enter a strong shared secret for HMAC-SHA256 signing"}">
                             <span class="ds-field__hint">Encrypted at rest with district AES-256-GCM envelope keys. Raw secrets are never displayed or written to audit logs.</span>
                         </label>
+                    </div>
 
-                        <label class="ds-field">
-                            <span class="ds-field__label">
-                                <input type="checkbox" name="enabled" value="true" checked="${settings.enabled()}">
-                                Enable Unified Suite Mode
+                    <div class="ds-check-group" role="group" aria-labelledby="fed-options-heading">
+                        <div class="ds-check-group__title" id="fed-options-heading">Suite options</div>
+
+                        <label class="ds-check">
+                            <input type="checkbox" class="app-check__input" name="enabled" value="true" checked="${settings.enabled()}">
+                            <span class="ds-check__text">
+                                <span class="ds-field__label">Enable Unified Suite Mode</span>
+                                <span class="ds-field__hint">Activates HMAC federation endpoints and links Hydrogen SIS and Hydrogen LMS into one unified workspace.</span>
                             </span>
-                            <span class="ds-field__hint">Activates HMAC federation endpoints and links Hydrogen SIS and Hydrogen LMS into one unified workspace.</span>
                         </label>
 
-                        <label class="ds-field">
-                            <span class="ds-field__label">
-                                <input type="checkbox" name="courseworkTabEnabled" value="true" checked="${settings.courseworkTabEnabled()}">
-                                Show Coursework tab in Class Workspace
+                        <label class="ds-check">
+                            <input type="checkbox" class="app-check__input" name="courseworkTabEnabled" value="true" checked="${settings.courseworkTabEnabled()}">
+                            <span class="ds-check__text">
+                                <span class="ds-field__label">Show Coursework tab in Class Workspace</span>
+                                <span class="ds-field__hint">Adds a direct Coursework pivot right after Gradebook on every section header when federation is enabled.</span>
                             </span>
-                            <span class="ds-field__hint">Adds a direct Coursework pivot right after Gradebook on every section header when federation is enabled.</span>
                         </label>
 
-                        <label class="ds-field">
-                            <span class="ds-field__label">
-                                <input type="checkbox" name="gradePassbackEnabled" value="true" checked="${settings.gradePassbackEnabled()}">
-                                Apply LMS grade passbacks directly to SIS Gradebook
+                        <label class="ds-check">
+                            <input type="checkbox" class="app-check__input" name="gradePassbackEnabled" value="true" checked="${settings.gradePassbackEnabled()}">
+                            <span class="ds-check__text">
+                                <span class="ds-field__label">Apply LMS grade passbacks directly to SIS Gradebook</span>
+                                <span class="ds-field__hint">Upserts matching assignments and scores in the section's active open grading period when passbacks arrive.</span>
                             </span>
-                            <span class="ds-field__hint">Upserts matching assignments and scores in the section's active open grading period when passbacks arrive.</span>
                         </label>
 
-                        <label class="ds-field">
-                            <span class="ds-field__label">
-                                <input type="checkbox" name="clearSecret" value="true">
-                                Clear stored shared secret
+                        <label class="ds-check">
+                            <input type="checkbox" class="app-check__input" name="clearSecret" value="true">
+                            <span class="ds-check__text">
+                                <span class="ds-field__label">Clear stored shared secret</span>
+                                <span class="ds-field__hint">Removes the stored HMAC secret (Unified Suite Mode must be disabled to clear the secret).</span>
                             </span>
-                            <span class="ds-field__hint">Removes the stored HMAC secret (Unified Suite Mode must be disabled to clear the secret).</span>
                         </label>
                     </div>
 
@@ -137,10 +141,10 @@
         <section class="b3c-box b3c-box--flush">
             <div class="b3c-box__head">
                 <h2 class="b3c-box__title">Recent LMS Grade Passbacks</h2>
-                <span class="b3c-box__meta">Latest ${passbacks.size()} idempotent grade passback record(s)</span>
+                <span class="b3c-box__meta b3c-num">@if (passbacks.isEmpty())None received yet@elseif (passbacks.size() == 1)Latest passback record@else Latest ${passbacks.size()} passback records@endif</span>
             </div>
             <div class="b3c-box__scroll">
-                <table class="b3c-table-wide">
+                <table class="b3c-table-wide" data-no-row-select>
                     <caption class="b3c-sr-only">Recent LMS grade passbacks</caption>
                     <thead>
                         <tr>
@@ -156,7 +160,7 @@
                     <tbody>
                         @if (passbacks.isEmpty())
                             <tr>
-                                <td colspan="7">No LMS grade passbacks have been received yet.</td>
+                                <td colspan="7" class="b3c-quiet">No LMS grade passbacks have been received yet.</td>
                             </tr>
                         @else
                             @for (var row : passbacks)

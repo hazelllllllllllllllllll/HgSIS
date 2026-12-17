@@ -39,7 +39,7 @@
     main = @`
         <section class="b3c-box" aria-labelledby="smoke-summary-title">
         <div class="b3c-box__head"><h2 class="b3c-box__title" id="smoke-summary-title">Student Summary</h2><span class="b3c-box__meta">From the ${districtName} record</span></div>
-        <table class="b3c-table">
+        <table class="b3c-table b3c-table--facts">
             <caption class="b3c-sr-only">Student summary</caption>
             <tbody>
                 <tr><th scope="row">School</th><td>${student.schoolName()}</td></tr>
@@ -51,7 +51,7 @@
                 <tr><th scope="row">Guardian phone</th><td class="b3c-num"><span data-pii-blur>Not on file</span></td></tr>
             </tbody>
         </table>
-        <p class="b3c-note">The other record sections arrive in later milestones.</p>
+        <p class="b3c-note">This summary lists the core identifiers on file for this student.</p>
         </section>
     `
 )

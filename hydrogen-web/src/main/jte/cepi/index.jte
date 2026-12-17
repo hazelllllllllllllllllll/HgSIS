@@ -132,7 +132,7 @@
             <section class="b3c-box b3c-box--flush" aria-labelledby="cepi-inspector-title">
                 <div class="b3c-box__head">
                     <h2 class="b3c-box__title" id="cepi-inspector-title">Run #${selectedRun.id()} · ${selectedRun.collectionLabel() != null && !selectedRun.collectionLabel().isBlank() ? selectedRun.collectionLabel() : selectedRun.collectionType()}</h2>
-                    <span class="b3c-box__meta b3c-num">${selectedRun.recordCount()} records · ${selectedRun.openErrorCount()} open errors · ${selectedRun.openWarningCount()} open warnings</span>
+                    <span class="b3c-box__meta b3c-num">${selectedRun.recordCount()} ${selectedRun.recordCount() == 1 ? "record" : "records"} · ${selectedRun.openErrorCount()} open ${selectedRun.openErrorCount() == 1 ? "error" : "errors"} · ${selectedRun.openWarningCount()} open ${selectedRun.openWarningCount() == 1 ? "warning" : "warnings"}</span>
                 </div>
 
                 <div class="cepi-inspector-bar">
@@ -218,13 +218,13 @@
                                     }
                                     <tr>
                                         <td>
-                                            <span class="b3c-chip ${sevChipClass}">@template.layout.icon(name = sevIcon)${issue.severity()}</span>
+                                            <span class="b3c-chip ${sevChipClass}">@template.layout.icon(name = sevIcon)${isError ? "Error" : "Warning"}</span>
                                         </td>
                                         <td><code class="cepi-code">${issue.ruleCode()}</code></td>
                                         <th scope="row">
                                             <div class="cepi-cell-stack">
                                                 <span class="cepi-cell-primary" data-pii-blur>${issue.entityLabel() != null && !issue.entityLabel().isBlank() ? issue.entityLabel() : "Record"}</span>
-                                                <span class="cepi-cell-meta">${issue.entityKind() != null ? issue.entityKind() : "record"}</span>
+                                                <span class="cepi-cell-meta cepi-cell-meta--kind">${issue.entityKind() != null ? issue.entityKind() : "record"}</span>
                                             </div>
                                         </th>
                                         <td>
@@ -283,7 +283,8 @@
         <section class="b3c-box b3c-box--flush" aria-labelledby="cepi-history-title">
             <div class="b3c-box__head">
                 <h2 class="b3c-box__title" id="cepi-history-title">Submission History</h2>
-                <span class="b3c-box__meta b3c-num">${snapshot.recentRuns() != null ? snapshot.recentRuns().size() : 0} runs</span>
+                !{int historyCount = snapshot.recentRuns() != null ? snapshot.recentRuns().size() : 0;}
+                <span class="b3c-box__meta b3c-num">${historyCount} ${historyCount == 1 ? "run" : "runs"}</span>
             </div>
 
             @if (snapshot.recentRuns() == null || snapshot.recentRuns().isEmpty())
@@ -318,17 +319,14 @@
                                     <td>
                                         <div class="cepi-cell-stack">
                                             <span class="cepi-cell-primary">${run.collectionLabel() != null && !run.collectionLabel().isBlank() ? run.collectionLabel() : run.collectionType()}</span>
-                                            <span class="cepi-cell-meta">
-                                                <code class="cepi-code">${run.collectionType()}</code>
-                                                @if (run.notes() != null && !run.notes().isBlank())
-                                                    <span>${run.notes()}</span>
-                                                @endif
-                                            </span>
+                                            @if (run.notes() != null && !run.notes().isBlank())
+                                                <span class="cepi-cell-meta">${run.notes()}</span>
+                                            @endif
                                         </div>
                                     </td>
                                     <td class="b3c-num">${run.schoolYearName() != null ? run.schoolYearName() : "—"}</td>
                                     <td class="b3c-num">${run.recordCount()}</td>
-                                    <td class="b3c-num">${run.openErrorCount()} errors · ${run.openWarningCount()} warnings</td>
+                                    <td class="b3c-num">${run.openErrorCount()} ${run.openErrorCount() == 1 ? "error" : "errors"} · ${run.openWarningCount()} ${run.openWarningCount() == 1 ? "warning" : "warnings"}</td>
                                     <td>
                                         <span class="b3c-chip ${rowChip}">${CepiWorkbenchController.formatStatusLabel(run.status())}</span>
                                     </td>

@@ -1889,19 +1889,30 @@ p.b3c-flag {
   margin: 0 0 var(--space-3);
 }
 
-/* The permissions of a role: one flat box per area, each permission a 36px row with its check box. */
+/* The permissions of a role: one flat box per area, each permission a 32px row with its check box. The areas run in
+   newspaper columns, not grid rows: a short area (Scheduling, 3 rows) no longer sits in a cell stretched to the
+   height of the longest area beside it (To-Dos, 30+ rows), so the page is about half as long. */
 .b3c-perms {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(20rem, 100%), 1fr));
-  gap: var(--space-3);
-  margin: 0 0 var(--space-3);
+  columns: 20rem;
+  column-gap: var(--space-3);
+  margin: 0;
 }
 
 .b3c-perms fieldset {
   min-width: 0;
-  margin: 0;
+  margin: 0 0 var(--space-3);
   padding: var(--space-2) var(--space-3) var(--space-3);
   border: 1px solid var(--ui-line);
+  break-inside: avoid;
+}
+
+/* One rhythm for every row, with or without the .app-check wrapper. */
+.b3c-perms .app-check {
+  min-height: 0;
+}
+
+.b3c-perms .app-check + .app-check {
+  margin-top: 0;
 }
 
 .b3c-perms legend {
@@ -1916,7 +1927,7 @@ p.b3c-flag {
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-1) var(--space-2);
-  min-height: 2.25rem;
+  min-height: var(--control-height);
   color: var(--ui-text);
   font-size: var(--type-body);
 }
@@ -1986,6 +1997,14 @@ p.b3c-flag {
 
 .b3c-table td {
   color: var(--ui-strong);
+}
+
+/* A label-and-value summary on a wide sheet: a fixed label column keeps each value beside its label instead of
+   38% of the page away from it. */
+@media (min-width: 900px) {
+  .b3c-table.b3c-table--facts th[scope="row"] {
+    width: 16rem;
+  }
 }
 
 .b3c-note {

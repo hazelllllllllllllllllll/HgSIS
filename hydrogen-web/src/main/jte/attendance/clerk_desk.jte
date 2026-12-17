@@ -23,7 +23,9 @@
 @param String error
 !{long absentToday = dailyRows.stream().filter(r -> r.dailyStatus().startsWith("absent")).count();
   String schoolAmp = schoolFilter != null ? "&schoolId=" + schoolFilter : "";
-  String schoolOnly = schoolFilter != null ? "?schoolId=" + schoolFilter : "";}
+  String schoolOnly = schoolFilter != null ? "?schoolId=" + schoolFilter : "";
+  var dayFmt = java.time.format.DateTimeFormatter.ofPattern("MMM d, yyyy", java.util.Locale.US);
+  String dateLabel = dayFmt.format(date);}
 <%-- The Attendance Desk. The clerk's question is "who has not taken attendance, and who is out?", so the figures and
      the list of classes that have not submitted come first, then the scan and mark forms, then the excuses and the
      rollup. One filled button on the page (Review excuses, when any are waiting); every other button is the
@@ -36,7 +38,7 @@
     currentPath = currentPath,
     activeModule = "Attendance",
     heading = "Daily attendance",
-    stepper = @`<span class="b3c-list-meta">Date <b class="b3c-num">${date.toString()}</b></span>`,
+    stepper = @`<span class="b3c-list-meta">Date <b class="b3c-num">${dateLabel}</b></span>`,
     headerActions = @`
         @if (pendingExcuses.isEmpty())
             <a class="app-button app-button--standard" href="/attendance/excuses${schoolOnly}">Absence excuses</a>
@@ -88,12 +90,12 @@
             </dl>
 
             <section class="b3c-box b3c-box--flush" id="unsubmitted-sections" aria-labelledby="unsubmitted-title">
-                <div class="b3c-box__head"><h2 class="b3c-box__title" id="unsubmitted-title">Missing attendance</h2><span class="b3c-box__meta"><span class="b3c-num">${unsubmitted.size()}</span> ${unsubmitted.size() == 1 ? "class" : "classes"} not yet submitted for <span class="b3c-num">${date.toString()}</span></span></div>
+                <div class="b3c-box__head"><h2 class="b3c-box__title" id="unsubmitted-title">Missing attendance</h2><span class="b3c-box__meta"><span class="b3c-num">${unsubmitted.size()}</span> ${unsubmitted.size() == 1 ? "class" : "classes"} not yet submitted for <span class="b3c-num">${dateLabel}</span></span></div>
                 @if (unsubmitted.isEmpty())
-                    <p class="b3c-box__empty">All scheduled sections have submitted attendance for ${date.toString()}.</p>
+                    <p class="b3c-box__empty">All scheduled sections have submitted attendance for ${dateLabel}.</p>
                 @else
                     <div class="b3c-box__scroll">
-                        <table class="b3c-table-wide">
+                        <table class="b3c-table-wide" data-no-row-select>
                             <caption class="b3c-sr-only">Unsubmitted sections</caption>
                             <thead>
                                 <tr>
@@ -248,7 +250,7 @@
                     <p class="b3c-box__empty">No pending absence excuses in your school scope.</p>
                 @else
                     <div class="b3c-box__scroll">
-                        <table class="b3c-table-wide">
+                        <table class="b3c-table-wide" data-no-row-select>
                             <caption class="b3c-sr-only">Pending absence excuses</caption>
                             <thead>
                                 <tr>
@@ -266,7 +268,7 @@
                                             <a href="/students/${ex.studentId()}/attendance" data-pii-blur>${ex.studentName()}</a>
                                             <span class="b3c-num b3c-quiet" data-pii-blur>${ex.sisId()}</span>
                                         </td>
-                                        <td class="b3c-num">${ex.startDate().toString()}@if (!ex.startDate().equals(ex.endDate())) – ${ex.endDate().toString()}@endif</td>
+                                        <td class="b3c-num">${dayFmt.format(ex.startDate())}@if (!ex.startDate().equals(ex.endDate())) – ${dayFmt.format(ex.endDate())}@endif</td>
                                         <td>${ex.reasonCategoryLabel()}</td>
                                         <td>
                                             @if (ex.batchSize() > 1)
@@ -309,9 +311,9 @@
             </section>
 
             <section class="b3c-box b3c-box--flush" id="daily-rollup" aria-labelledby="rollup-title">
-                <div class="b3c-box__head"><h2 class="b3c-box__title" id="rollup-title">Daily attendance summary</h2><span class="b3c-box__meta"><span class="b3c-num">${dailyRows.size()}</span> ${dailyRows.size() == 1 ? "student" : "students"} on <span class="b3c-num">${date.toString()}</span></span></div>
+                <div class="b3c-box__head"><h2 class="b3c-box__title" id="rollup-title">Daily attendance summary</h2><span class="b3c-box__meta"><span class="b3c-num">${dailyRows.size()}</span> ${dailyRows.size() == 1 ? "student" : "students"} on <span class="b3c-num">${dateLabel}</span></span></div>
                 @if (dailyRows.isEmpty())
-                    <p class="b3c-box__empty">No daily attendance summary recorded yet for ${date.toString()}.</p>
+                    <p class="b3c-box__empty">No daily attendance summary recorded yet for ${dateLabel}.</p>
                 @else
                     <div class="b3c-box__scroll">
                         <table class="b3c-table-wide">

@@ -96,6 +96,13 @@
   margin: 0;
 }
 
+/* In the command strip a field holds a real width (a flex-basis is not counted when the form is sized to its
+   contents), so each form is wide enough to keep its button on the same line as its fields. */
+.cda-toolbar .cda-inline-form .cda-field--compact {
+  flex: 0 0 auto;
+  width: min(13rem, 100%);
+}
+
 /* Integrated filter strip inside .b3c-box--flush */
 .b3c-box--flush > .b3c-filter.cda-filter {
   margin: 0;
@@ -444,6 +451,21 @@ body.a11y-contrast .cda-cert-statement {
   border: 2px solid var(--a11y-contrast-fg);
   background: var(--a11y-contrast-bg);
   color: var(--a11y-contrast-fg);
+}
+
+/* A district audit lists every enrolled student twice (the determinations table, then one review drawer each).
+   On screen both scroll inside their box, under a pinned column head, so the page stays a few screens long
+   instead of several thousand rows of pixels. Print keeps the full list. */
+@media screen and (min-width: 600px) {
+  .b3c-box--flush > .cda-table-scroll,
+  .cda-drawer-list {
+    max-height: min(72vh, 46rem);
+    overflow-y: auto;
+  }
+
+  .cda-drawer-list {
+    scroll-padding-block: var(--space-3);
+  }
 }
 
 /* Responsive breakpoints */

@@ -33,6 +33,7 @@
                 + (!activeStatus.isEmpty() ? "&status=" + activeStatus : "")
                 + (schoolIdFilter != null ? "&schoolId=" + schoolIdFilter : "")
             : "/attendance/count-day";
+    var dayFmt = java.time.format.DateTimeFormatter.ofPattern("MMM d, yyyy", java.util.Locale.US);
 }
 @template.layout.b3c_shell(
     pageTitle = "Count Day Audit Workbench",
@@ -111,7 +112,7 @@
                         <select class="cda-select" name="auditId">
                             @for (CountDayAuditSummary audit : snapshot.audits())
                                 !{String shortCycle = "spring_february".equalsIgnoreCase(audit.cycleKind()) ? "Spring" : ("fall_october".equalsIgnoreCase(audit.cycleKind()) ? "Fall" : audit.cycleLabel());}
-                                <option value="${audit.id()}" selected="${selected != null && selected.id() == audit.id()}">${shortCycle} · ${audit.countDate().toString()}</option>
+                                <option value="${audit.id()}" selected="${selected != null && selected.id() == audit.id()}">${shortCycle} · ${dayFmt.format(audit.countDate())}</option>
                             @endfor
                         </select>
                     </label>
@@ -148,7 +149,7 @@
                 <div class="b3c-box__head">
                     <h2 class="b3c-box__title" id="cda-det-title">@template.layout.icon(name = "groups")Student FTE Determinations · ${selected.cycleLabel()}</h2>
                     <span class="b3c-box__meta b3c-num">
-                        ${snapshot.determinations().size()} shown · Count Date ${selected.countDate().toString()}
+                        ${snapshot.determinations().size()} shown · Count Date ${dayFmt.format(selected.countDate())}
                         @if (isLocked && selected.lockedByName() != null)
                             · Locked by ${selected.lockedByName()} (${CountDayAuditController.formatTimestamp(selected.lockedAt())})
                         @elseif (selected.refreshedAt() != null)
@@ -233,16 +234,16 @@
                                             <div class="cda-cell-stack">
                                                 <span class="cda-cell-meta"><code class="cda-code">${det.countDayCode() != null && !det.countDayCode().isBlank() ? det.countDayCode() : "—"}</code></span>
                                                 @if (det.returnDate() != null)
-                                                    <span class="cda-cell-meta b3c-num">Returned ${det.returnDate().toString()}</span>
+                                                    <span class="cda-cell-meta b3c-num">Returned ${dayFmt.format(det.returnDate())}</span>
                                                 @endif
                                             </div>
                                         </td>
                                         <td class="b3c-num">
                                             @if (det.deadlineDate() != null)
                                                 <div class="cda-cell-stack">
-                                                    <span>${det.deadlineDate().toString()}</span>
+                                                    <span>${dayFmt.format(det.deadlineDate())}</span>
                                                     @if (det.daysRemaining() != null)
-                                                        <span class="cda-cell-meta">${det.daysRemaining()} day(s) left</span>
+                                                        <span class="cda-cell-meta">@if (det.daysRemaining() < 0)${-det.daysRemaining()} ${det.daysRemaining() == -1 ? "day" : "days"} overdue@elseif (det.daysRemaining() == 0)Due today@else${det.daysRemaining()} ${det.daysRemaining() == 1 ? "day" : "days"} left@endif</span>
                                                     @endif
                                                 </div>
                                             @else

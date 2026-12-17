@@ -86,7 +86,7 @@
                         </div>
 
                         <div class="b3c-box__scroll">
-                            <table class="b3c-table-wide imp-users-table">
+                            <table class="b3c-table-wide imp-users-table" data-no-row-select>
                                 <caption class="b3c-sr-only">Eligible users for View As impersonation</caption>
                                 <thead>
                                     <tr>
@@ -103,7 +103,7 @@
                                         <tr>
                                             <td class="imp-users-table__select">
                                                 <input id="${radioId}"
-                                                       class="imp-user-radio"
+                                                       class="app-check__input imp-user-radio"
                                                        type="radio"
                                                        name="targetUserId"
                                                        value="${user.userId()}"
@@ -151,7 +151,7 @@
                 <p class="b3c-box__empty">No impersonation sessions have been recorded in this district yet.</p>
             @else
                 <div class="b3c-box__scroll">
-                    <table class="b3c-table-wide">
+                    <table class="b3c-table-wide" data-no-row-select>
                         <caption class="b3c-sr-only">Recent impersonation sessions audit log</caption>
                         <thead>
                             <tr>

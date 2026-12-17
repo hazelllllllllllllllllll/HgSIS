@@ -129,7 +129,7 @@
             @if ("all".equals(page.activeTab()))
                 @if (!page.connectedCards().isEmpty())
                     <section class="int-section" data-int-section aria-labelledby="int-sec-connected">
-                        <h2 class="b3c-sec-head" id="int-sec-connected">Connected services (<span class="b3c-num">${page.connectedCards().size()}</span>)</h2>
+                        <h2 class="b3c-sec-head" id="int-sec-connected"><span>Connected services</span><span class="b3c-sec-meta b3c-num">${page.connectedCards().size()} connected</span></h2>
                         <div class="int-card-grid">
                             @for (var card : page.connectedCards())
                                 <article class="int-card ${card.brandClass()}"
@@ -174,7 +174,7 @@
 
                 @if (!page.availableCards().isEmpty())
                     <section class="int-section" data-int-section aria-labelledby="int-sec-available">
-                        <h2 class="b3c-sec-head" id="int-sec-available">Available to connect (<span class="b3c-num">${page.availableCards().size()}</span>)</h2>
+                        <h2 class="b3c-sec-head" id="int-sec-available"><span>Available to connect</span><span class="b3c-sec-meta b3c-num">${page.availableCards().size()} available</span></h2>
                         <div class="int-card-grid">
                             @for (var card : page.availableCards())
                                 <article class="int-card ${card.brandClass()} int-card--available"

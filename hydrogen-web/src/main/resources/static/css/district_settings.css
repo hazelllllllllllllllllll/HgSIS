@@ -85,6 +85,11 @@
   color: var(--ui-strong);
 }
 
+/* The help line under the legend needs air before the swatch row, or it reads as touching the first tiles. */
+.ds-swatch-fieldset > .ds-field__hint {
+  margin-bottom: var(--space-2);
+}
+
 .ds-swatch-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(156px, 1fr));

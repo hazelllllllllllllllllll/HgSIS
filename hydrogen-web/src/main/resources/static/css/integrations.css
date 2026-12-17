@@ -395,17 +395,25 @@
   min-width: 0;
 }
 
+/* Name, then category, then posture: one fixed order, so a long vendor name never pushes its status chip onto a
+   stray line and every card in a row keeps its metrics panel on the same line. */
 .int-card__identity {
+  display: flex;
   flex: 1 1 auto;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
   min-width: 0;
 }
 
 .int-card__title-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-1) var(--space-2);
+  display: contents;
+}
+
+.int-card__title-row > .b3c-chip {
+  order: 1;
+  margin-top: var(--space-1);
+  white-space: nowrap;
 }
 
 .int-card__title {
@@ -426,7 +434,7 @@
 }
 
 .int-card__meta {
-  margin: 2px 0 0;
+  margin: 0;
   color: var(--ui-quiet);
   font-size: var(--type-small);
 }
@@ -1016,6 +1024,12 @@ body.skin--orbit .int-section > .b3c-sec-head {
   font-weight: 700;
   letter-spacing: 0.03em;
   text-transform: uppercase;
+}
+
+/* The count at the end of a card-grid heading reads like a box meta: sentence case, regular weight. */
+.int-section > .b3c-sec-head > .b3c-sec-meta {
+  letter-spacing: 0;
+  text-transform: none;
 }
 
 /* Service cards: preserve 3px top vendor brand stripe and available hover/focus reveal. */

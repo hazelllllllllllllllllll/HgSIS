@@ -66,7 +66,7 @@
                         <fieldset>
                             <legend>${area.getKey()}</legend>
                             @for (PermissionDef permission : area.getValue())
-                                <label><input type="checkbox" name="permissions" value="${permission.key()}" checked="${chosenPermissions.contains(permission.key())}" disabled="${!mayEdit}"> ${permission.label()}@if (permission.sensitive()) <span class="b3c-chip b3c-chip--warn">Sensitive</span>@endif@if (districtAdminRole && lockedKeys.contains(permission.key())) <span class="b3c-chip">Always on</span>@endif</label>
+                                <label><input type="checkbox" class="app-check__input" name="permissions" value="${permission.key()}" checked="${chosenPermissions.contains(permission.key())}" disabled="${!mayEdit}"> ${permission.label()}@if (permission.sensitive()) <span class="b3c-chip b3c-chip--warn">Sensitive</span>@endif@if (districtAdminRole && lockedKeys.contains(permission.key())) <span class="b3c-chip">Always on</span>@endif</label>
                             @endfor
                         </fieldset>
                     @endfor

@@ -157,7 +157,7 @@
                     <p class="b3c-box__empty">You have no classes today.</p>
                 @else
                     <div class="b3c-box__scroll">
-                    <table class="b3c-table-wide">
+                    <table class="b3c-table-wide" data-no-row-select>
                         <caption class="b3c-sr-only">My classes today</caption>
                         <thead>
                             <tr><th scope="col">Class</th><th scope="col">Period</th><th scope="col">Time</th><th scope="col">Status</th><th scope="col" class="b3c-table-wide__num">Students</th><th scope="col">Attendance</th><th scope="col"><span class="b3c-sr-only">Action</span></th></tr>
@@ -189,7 +189,7 @@
             <section class="b3c-box b3c-box--flush" aria-labelledby="unsubmitted-title">
                 <div class="b3c-box__head"><h2 class="b3c-box__title" id="unsubmitted-title">Classes that have not submitted attendance</h2><span class="b3c-box__meta b3c-num">${staff.classesSubmitted()} of ${staff.classesExpected()} classes have submitted</span></div>
                 <div class="b3c-box__scroll">
-                <table class="b3c-table-wide">
+                <table class="b3c-table-wide" data-no-row-select>
                     <caption class="b3c-sr-only">Classes that have not submitted attendance</caption>
                     <thead>
                         <tr><th scope="col">Class</th><th scope="col">Period</th><th scope="col">Teacher</th><th scope="col"><span class="b3c-sr-only">Action</span></th></tr>

@@ -268,12 +268,22 @@
   text-decoration: underline;
 }
 
+/* Record kinds arrive as lowercase words (student, staff, district): show them as labels, not codes. */
+.cepi-cell-meta--kind {
+  text-transform: capitalize;
+}
+
+/* Row buttons stay on one line beside each other: a shrink-to-fit actions cell must not stack them. */
 .cepi-row-actions {
   display: inline-flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
   justify-content: flex-end;
   gap: var(--space-1-5);
+}
+
+.cepi-row-actions .app-button {
+  white-space: nowrap;
 }
 
 .cepi-inline-form {
@@ -571,5 +581,9 @@ body.a11y-contrast .cepi-actions__menu {
   .cepi-form-actions__group .app-button {
     flex: 1 1 auto;
     justify-content: center;
+  }
+
+  .cepi-row-actions {
+    flex-wrap: wrap;
   }
 }
