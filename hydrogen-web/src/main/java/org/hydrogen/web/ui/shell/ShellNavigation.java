@@ -490,7 +490,9 @@ public class ShellNavigation {
                 "cafeteria.desk", "cafeteria.pos_operate", "cafeteria.accounts_view", "cafeteria.claims_and_gl",
                 "cafeteria.eligibility_view_confidential", "cafeteria.eligibility_manage", "cafeteria.cep_audit",
                 "cafeteria.settings_manage", "cafeteria.menus_manage", "cafeteria.pos_void_adjust",
-                "fees.desk", "integrations.hub", "integrations.lms_federation_manage", "roles.edit", "district.settings", "staff.manage",
+                "fees.desk", "integrations.hub", "integrations.lms_federation_manage",
+                "integrations.midatahub_manage", "integrations.midatahub_snackpack_view",
+                "roles.edit", "district.settings", "staff.manage",
                 "calendar.view", "calendar.manage", "academics.grading_setup", "academics.attendance_codes",
                 "staff.directory_view", "staff.credentials_manage", "portals.invitations_manage",
                 "portals.student_accounts_manage", "attendance.bulk_entry", "attendance.truancy_manage",
@@ -930,14 +932,25 @@ public class ShellNavigation {
                     List.copyOf(feats), List.of(), List.of(), List.of(), List.of()));
         }
 
-        if (a.any("integrations.hub", "integrations.manage", "integrations.oauth_apps", "integrations.webhooks")) {
+        if (a.any("integrations.hub", "integrations.manage", "integrations.oauth_apps", "integrations.webhooks",
+                "integrations.midatahub_manage", "integrations.midatahub_snackpack_view")) {
+            List<NavLink> feats = new ArrayList<>();
+            if (a.any("integrations.hub", "integrations.manage", "integrations.oauth_apps", "integrations.webhooks")) {
+                feats.add(new NavLink("Integration Hub", "/integrations"));
+            }
+            if (a.any("integrations.midatahub_manage")) {
+                feats.add(new NavLink("MiDataHub Ed-Fi Sync", "/admin/midatahub"));
+            }
+            if (a.any("integrations.midatahub_snackpack_view")) {
+                feats.add(new NavLink("MiDataHub Snack-Pack", "/midatahub/snackpack"));
+            }
             List<NavLink> settings = a.any("comms.view", "comms.manage")
                     ? List.of(new NavLink("Email & Text Delivery", "/district/communications"))
                     : List.of();
+            String primaryHref = !feats.isEmpty() ? feats.getFirst().href() : "/integrations";
             stateData.add(new NavModule(
-                    "integrations", "Integrations", "State & Data", "/integrations", "sync_alt",
-                    List.of(new NavLink("Integration Hub", "/integrations")),
-                    List.of(), List.of(), settings, List.of()));
+                    "integrations", "Integrations", "State & Data", primaryHref, "sync_alt",
+                    List.copyOf(feats), List.of(), List.of(), settings, List.of()));
         }
 
         addArea(areas, allModules, "state_data", "State & Data", "analytics", stateData);
