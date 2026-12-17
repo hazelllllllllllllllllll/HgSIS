@@ -407,3 +407,232 @@ body.a11y-reduced-motion .app-stat__strip {
 body.a11y-reduced-motion :is([data-tile], .app-tile):active {
   filter: brightness(0.9);
 }
+
+/* ---- Start-screen choreography -------------------------------------------------------------------------
+   The quick, flat motion of a tile start screen: things leave the gate fast and glide to rest, tiles
+   arrive one after another, a pane slides in beside the one it replaces, and a pressed tile tips toward
+   the corner under the finger. hydrogen_shell.js adds the press classes and nothing else; all of it is
+   classes, so the strict content policy needs no inline style. Everything here joins the reduced-motion
+   block at the end of this section. */
+
+:root {
+  --motion-ease-launch: cubic-bezier(0.1, 0.9, 0.2, 1); /* fast away, then a long glide to rest */
+  --motion-ease-leave: cubic-bezier(0.7, 0, 1, 0.5); /* slow to go, then gone */
+  --motion-ease-spring: cubic-bezier(0.2, 1.5, 0.4, 1); /* lands a hair past rest and settles: a released tile */
+  --motion-glide: 220ms; /* a page or a block arriving from the side */
+  --motion-cascade: 240ms; /* one tile rising into place */
+  --motion-cascade-step: 35ms; /* between one tile and the next */
+  --motion-pane: 160ms; /* a pane taking another's place */
+  --motion-pop: 220ms; /* a badge, a toast's mark, a pin landing */
+  --motion-press-in: 70ms; /* a tile going down under the pointer */
+  --motion-press-out: 180ms; /* and coming back up */
+}
+
+/* The keyframes name only where a thing starts, so it lands on whatever transform it has at rest. */
+@keyframes motion-glide-in {
+  from {
+    opacity: 0;
+    transform: translateX(20px);
+  }
+}
+
+@keyframes motion-glide-in-back {
+  from {
+    opacity: 0;
+    transform: translateX(-20px);
+  }
+}
+
+@keyframes motion-glide-out {
+  to {
+    opacity: 0;
+    transform: translateX(-20px);
+  }
+}
+
+@keyframes motion-tile-cascade {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.985);
+  }
+}
+
+@keyframes motion-pane-slide {
+  from {
+    opacity: 0;
+    transform: translateX(14px);
+  }
+}
+
+@keyframes motion-pop {
+  0% { transform: scale(0.92); }
+  60% { transform: scale(1.03); }
+  100% { transform: scale(1); }
+}
+
+/* Any element can ask for one of these by class. backwards, never forwards: nothing keeps a transform
+   once it has landed, so a menu inside still opens over its neighbours. */
+.motion-glide-in {
+  animation: motion-glide-in var(--motion-glide) var(--motion-ease-launch) backwards;
+}
+
+.motion-glide-in-back {
+  animation: motion-glide-in-back var(--motion-glide) var(--motion-ease-launch) backwards;
+}
+
+/* The one that holds its last frame: whoever adds it takes the element away when it ends. */
+.motion-glide-out {
+  animation: motion-glide-out var(--motion-exit) var(--motion-ease-leave) forwards;
+  pointer-events: none;
+}
+
+.motion-pane-slide {
+  animation: motion-pane-slide var(--motion-pane) var(--motion-ease-launch) backwards;
+}
+
+.motion-pop {
+  animation: motion-pop var(--motion-pop) var(--motion-ease-launch) backwards;
+}
+
+/* A tab's panel, or anything marked data-motion-pane, slides in each time it is shown: an element that
+   was not drawn starts its animation again when [hidden] comes off, without a script. No specificity,
+   so a page's own rule wins. */
+:where([role="tabpanel"], [data-motion-pane]) {
+  animation: motion-pane-slide var(--motion-pane) var(--motion-ease-launch) backwards;
+}
+
+/* Tiles arrive in a cascade, 35ms apart up to the twelfth, as the page comes in (motion-entering, from
+   hydrogen_shell.js, which holds the class until the twelfth has landed). A tile inside a page piece
+   rises while its piece slides. A page outside the frame has no script to say when it arrived, so there
+   its tiles cascade as they are first drawn; that rule has no specificity, and a page's own wins. */
+html.motion-entering :is(.ht-tile, .b3c-kpi, .b3c-tile, .sis-today-stat, .h-track-card, [data-motion-tile]),
+:where(body:not(.frame)) :where(.ht-tile, .b3c-kpi, .b3c-tile, .sis-today-stat, .h-track-card, [data-motion-tile]) {
+  animation: motion-tile-cascade var(--motion-cascade) var(--motion-ease-launch) var(--motion-tile-delay, 0ms) backwards;
+}
+
+:where(.ht-tile, .b3c-kpi, .b3c-tile, .sis-today-stat, .h-track-card, [data-motion-tile]):nth-child(2) { --motion-tile-delay: calc(var(--motion-cascade-step) * 1); }
+:where(.ht-tile, .b3c-kpi, .b3c-tile, .sis-today-stat, .h-track-card, [data-motion-tile]):nth-child(3) { --motion-tile-delay: calc(var(--motion-cascade-step) * 2); }
+:where(.ht-tile, .b3c-kpi, .b3c-tile, .sis-today-stat, .h-track-card, [data-motion-tile]):nth-child(4) { --motion-tile-delay: calc(var(--motion-cascade-step) * 3); }
+:where(.ht-tile, .b3c-kpi, .b3c-tile, .sis-today-stat, .h-track-card, [data-motion-tile]):nth-child(5) { --motion-tile-delay: calc(var(--motion-cascade-step) * 4); }
+:where(.ht-tile, .b3c-kpi, .b3c-tile, .sis-today-stat, .h-track-card, [data-motion-tile]):nth-child(6) { --motion-tile-delay: calc(var(--motion-cascade-step) * 5); }
+:where(.ht-tile, .b3c-kpi, .b3c-tile, .sis-today-stat, .h-track-card, [data-motion-tile]):nth-child(7) { --motion-tile-delay: calc(var(--motion-cascade-step) * 6); }
+:where(.ht-tile, .b3c-kpi, .b3c-tile, .sis-today-stat, .h-track-card, [data-motion-tile]):nth-child(8) { --motion-tile-delay: calc(var(--motion-cascade-step) * 7); }
+:where(.ht-tile, .b3c-kpi, .b3c-tile, .sis-today-stat, .h-track-card, [data-motion-tile]):nth-child(9) { --motion-tile-delay: calc(var(--motion-cascade-step) * 8); }
+:where(.ht-tile, .b3c-kpi, .b3c-tile, .sis-today-stat, .h-track-card, [data-motion-tile]):nth-child(10) { --motion-tile-delay: calc(var(--motion-cascade-step) * 9); }
+:where(.ht-tile, .b3c-kpi, .b3c-tile, .sis-today-stat, .h-track-card, [data-motion-tile]):nth-child(11) { --motion-tile-delay: calc(var(--motion-cascade-step) * 10); }
+:where(.ht-tile, .b3c-kpi, .b3c-tile, .sis-today-stat, .h-track-card, [data-motion-tile]):nth-child(n + 12) { --motion-tile-delay: calc(var(--motion-cascade-step) * 11); }
+
+/* The tile press. hydrogen_shell.js puts one of five classes on the tile under the pointer: a corner
+   tips away from the finger, and the middle goes straight down. The tile drops in 70ms and springs
+   back over 180ms (motion-press-release, which the script holds until the tile is level). These are
+   !important because the press has to win over a tile's own hover lift, its entrance and whatever
+   transition list its stylesheet set; the colour transitions are named again so they keep running. */
+.motion-press-tl,
+.motion-press-tr,
+.motion-press-bl,
+.motion-press-br,
+.motion-press-c {
+  transition:
+    transform var(--motion-press-in) ease-out,
+    background-color 160ms var(--motion-ease-launch),
+    border-color 160ms var(--motion-ease-launch),
+    color 160ms var(--motion-ease-launch) !important;
+}
+
+.motion-press-tl { transform: perspective(700px) rotateX(4deg) rotateY(-4deg) scale(0.978) !important; }
+.motion-press-tr { transform: perspective(700px) rotateX(4deg) rotateY(4deg) scale(0.978) !important; }
+.motion-press-bl { transform: perspective(700px) rotateX(-4deg) rotateY(-4deg) scale(0.978) !important; }
+.motion-press-br { transform: perspective(700px) rotateX(-4deg) rotateY(4deg) scale(0.978) !important; }
+.motion-press-c { transform: perspective(700px) translateZ(-12px) scale(0.972) !important; }
+
+.motion-press-release {
+  transition:
+    transform var(--motion-press-out) var(--motion-ease-spring),
+    background-color 160ms var(--motion-ease-launch),
+    border-color 160ms var(--motion-ease-launch),
+    color 160ms var(--motion-ease-launch) !important;
+}
+
+/* Hover energy. A tile's mark lifts and its forward arrow glides 4px as the pointer comes over it, and
+   tiles and hero buttons change colour over 110ms instead of snapping. These move with translate, not
+   transform, so an arrow a stylesheet already turned keeps its turn; and none of it has any specificity,
+   so the stylesheet that owns the tile always wins. Mark a new mark data-motion-nudge and a new arrow
+   data-motion-arrow. */
+:where(.sis-hero-btn, .sis-today-stat--link, .b3c-kpi, .b3c-tile, [data-motion-tile]) {
+  transition:
+    background-color 110ms ease-out,
+    border-color 110ms ease-out,
+    color 110ms ease-out,
+    outline-color 110ms ease-out;
+}
+
+:where(.ht-tile__icon, .b3c-tile__icon, .b3c-kpi__icon, [data-motion-nudge], .ht-tile__open > .icon, .b3c-tile__arrow, [data-motion-arrow]) {
+  transition: translate var(--motion-press-out) var(--motion-ease-launch);
+}
+
+:where(.ht-tile, .b3c-kpi, .b3c-tile, .sis-today-stat--link, [data-motion-tile]):where(:hover, :focus-within) :where(.ht-tile__icon, .b3c-tile__icon, .b3c-kpi__icon, [data-motion-nudge]) {
+  translate: 0 -2px;
+}
+
+:where(.ht-tile, .b3c-kpi, .b3c-tile, .sis-today-stat--link, .sis-hero-btn, [data-motion-tile]):where(:hover, :focus-within) :where(.ht-tile__open > .icon, .b3c-tile__arrow, [data-motion-arrow]) {
+  translate: 4px 0;
+}
+
+/* Reduced motion and printing: no cascade, no glide, no pop, no tilt and no nudge. The script doesn't
+   add the press classes either; a pressed tile darkens a little instead, as tiles do above. */
+@media (prefers-reduced-motion: reduce), print {
+  html.motion-entering :is(.ht-tile, .b3c-kpi, .b3c-tile, .sis-today-stat, .h-track-card, [data-motion-tile]),
+  :where(.ht-tile, .b3c-kpi, .b3c-tile, .sis-today-stat, .h-track-card, [data-motion-tile]),
+  :where([role="tabpanel"], [data-motion-pane]),
+  .motion-glide-in,
+  .motion-glide-in-back,
+  .motion-glide-out,
+  .motion-pane-slide,
+  .motion-pop {
+    animation: none !important;
+  }
+
+  .motion-press-tl,
+  .motion-press-tr,
+  .motion-press-bl,
+  .motion-press-br,
+  .motion-press-c,
+  .motion-press-release {
+    transform: none !important;
+    transition: none !important;
+  }
+
+  :where(.sis-hero-btn, .sis-today-stat--link, .b3c-kpi, .b3c-tile, [data-motion-tile]),
+  :where(.ht-tile__icon, .b3c-tile__icon, .b3c-kpi__icon, [data-motion-nudge], .ht-tile__open > .icon, .b3c-tile__arrow, [data-motion-arrow]) {
+    translate: none !important;
+    transition: none !important;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :where(.sis-today-stat--link, .b3c-kpi, .b3c-tile, .h-track-card, .sis-hero-btn, [data-motion-tile]):active {
+    filter: brightness(0.92);
+  }
+}
+
+html.motion-entering body.a11y-reduced-motion :is(.ht-tile, .b3c-kpi, .b3c-tile, .sis-today-stat, .h-track-card, [data-motion-tile]),
+body.a11y-reduced-motion :where(.ht-tile, .b3c-kpi, .b3c-tile, .sis-today-stat, .h-track-card, [data-motion-tile]),
+body.a11y-reduced-motion :where([role="tabpanel"], [data-motion-pane]),
+body.a11y-reduced-motion :is(.motion-glide-in, .motion-glide-in-back, .motion-glide-out, .motion-pane-slide, .motion-pop) {
+  animation: none !important;
+}
+
+body.a11y-reduced-motion :is(.motion-press-tl, .motion-press-tr, .motion-press-bl, .motion-press-br, .motion-press-c, .motion-press-release) {
+  transform: none !important;
+  transition: none !important;
+}
+
+body.a11y-reduced-motion :where(.sis-hero-btn, .sis-today-stat--link, .b3c-kpi, .b3c-tile, [data-motion-tile]),
+body.a11y-reduced-motion :where(.ht-tile__icon, .b3c-tile__icon, .b3c-kpi__icon, [data-motion-nudge], .ht-tile__open > .icon, .b3c-tile__arrow, [data-motion-arrow]) {
+  translate: none !important;
+  transition: none !important;
+}
+
+body.a11y-reduced-motion :where(.sis-today-stat--link, .b3c-kpi, .b3c-tile, .h-track-card, .sis-hero-btn, [data-motion-tile]):active {
+  filter: brightness(0.92);
+}

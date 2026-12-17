@@ -1808,7 +1808,12 @@ p.b3c-flag {
   width: 100%;
 }
 
-/* The figures under a desk's header: full-color flat tiles with tabular figures and clear contrast. */
+/* The figures under a desk's header: a strip of full-color flat tiles, each a label over a big tabular figure in
+   white. A tile with no meaning of its own takes its hue from its place in the strip (--sis-tile, the tile
+   grammar at the end of ui/sis.css), so a row of plain counts reads as a colorful strip and not one block. A
+   tile that says a status is named by its page (.xx-fig--ok and the like, 0,2,0, in the module's stylesheet) or
+   by the shared names below, and keeps that color wherever it sits. In every mode the fill is the same solid
+   hue; only the high-contrast theme and paper take it away (the end of this file). */
 .b3c-figures {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
@@ -1822,9 +1827,16 @@ p.b3c-flag {
 .b3c-figures div {
   min-width: 0;
   padding: 12px 16px 14px;
-  background: var(--accent);
+  border-radius: 0;
+  background: var(--sis-tile, var(--accent));
   color: var(--ui-on-color);
 }
+
+/* The shared status names: green is fine, amber wants a look, dark red is urgent, blue-grey is for reference. */
+.b3c-figures > .b3c-fig--ok      { background: var(--ui-green); }
+.b3c-figures > .b3c-fig--warn    { background: var(--ui-orange); }
+.b3c-figures > .b3c-fig--danger  { background: var(--ui-red-dark); }
+.b3c-figures > .b3c-fig--neutral { background: var(--ui-blue-grey); }
 
 .b3c-figures dt {
   color: var(--ui-on-color);
@@ -1837,11 +1849,54 @@ p.b3c-flag {
   color: var(--ui-on-color);
   font-size: var(--type-hub);
   font-weight: var(--type-light);
+  font-variant-numeric: tabular-nums;
   line-height: 1.2;
+  overflow-wrap: break-word;
+}
+
+/* The figure itself: 28px, so the number is the first thing read in the strip. A second line stays 23px. */
+.b3c-figures dt + dd {
+  font-size: var(--type-number-small);
+  line-height: 1.15;
 }
 
 .b3c-figures dd small {
   color: var(--ui-on-color);
+  font-size: var(--type-small);
+  font-weight: var(--type-regular);
+}
+
+.b3c-figures a {
+  color: var(--ui-on-color);
+}
+
+/* A tile that holds a link is one to press: its fill deepens under the pointer or the keyboard, and it gives 2%
+   under the press. The deeper fill is a black layer at 14% between the tile's color and its words, so it works
+   on whichever color the tile's page gave it, and the white words keep their full strength. */
+.b3c-figures > div:has(a[href], button:enabled) {
+  position: relative;
+  isolation: isolate;
+  transition: transform 75ms var(--motion-ease-exit);
+}
+
+.b3c-figures > div:has(a[href], button:enabled)::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: var(--ui-black);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 120ms var(--motion-ease-exit);
+}
+
+.b3c-figures > div:has(a[href], button:enabled):is(:hover, :focus-within)::before {
+  opacity: 0.14;
+}
+
+.b3c-figures > div:has(:is(a[href], button:enabled):active) {
+  transform: scale(0.98);
 }
 
 /* Side-by-side boxes of fields (the desk's scan and mark forms); each wraps to its own row when narrow. */
@@ -2688,29 +2743,22 @@ html.is-navigating .b3c-nav-progress {
   animation: motion-popup-in 150ms var(--motion-ease-enter) backwards;
 }
 
-/* Subtle panel entrance for non-view-transition navigations when hydrogen_shell.js sets motion-entering. */
-html.motion-entering #page-content .b3c-figures > div {
-  animation: b3c-tile-pop 190ms var(--motion-ease-enter) backwards;
-}
-
-html.motion-entering #page-content .b3c-figures > div:nth-child(2) { animation-delay: 25ms; }
-html.motion-entering #page-content .b3c-figures > div:nth-child(3) { animation-delay: 50ms; }
-html.motion-entering #page-content .b3c-figures > div:nth-child(4) { animation-delay: 75ms; }
-
-@keyframes b3c-tile-pop {
-  from {
-    opacity: 0;
-    transform: translateY(8px);
-  }
-}
+/* The figure tiles rise in one after another while the page arrives (hydrogen_shell.js sets motion-entering):
+   sis-tile-rise and its stagger, for these and every other tile row, are in the tile grammar at the end of
+   ui/sis.css. The blocks below turn that rise, the hover layer and the press off for reduced motion and paper. */
 
 @media (prefers-reduced-motion: reduce), print {
   .b3c-nav-progress,
   html.is-navigating .b3c-nav-progress,
   .b3c-account[open] > .b3c-account__panel,
-  html.motion-entering #page-content .b3c-figures > div {
+  html.motion-entering #page-content .b3c-figures > div,
+  .b3c-figures > div,
+  .b3c-figures > div::before {
     animation: none !important;
     transition: none !important;
+  }
+  .b3c-figures > div {
+    transform: none !important;
   }
   .frame-group a,
   .app-pivots a,
@@ -2731,15 +2779,52 @@ html.motion-entering #page-content .b3c-figures > div:nth-child(4) { animation-d
 
 body.a11y-reduced-motion .b3c-nav-progress,
 body.a11y-reduced-motion .b3c-account[open] > .b3c-account__panel,
-html.motion-entering body.a11y-reduced-motion #page-content .b3c-figures > div {
+html.motion-entering body.a11y-reduced-motion #page-content .b3c-figures > div,
+body.a11y-reduced-motion .b3c-figures > div,
+body.a11y-reduced-motion .b3c-figures > div::before {
   animation: none !important;
   transition: none !important;
 }
 
 body.a11y-reduced-motion .app-button:active,
 body.a11y-reduced-motion .sx-button:active,
-body.a11y-reduced-motion .pt-tile:active {
+body.a11y-reduced-motion .pt-tile:active,
+body.a11y-reduced-motion .b3c-figures > div {
   transform: none !important;
+}
+
+/* The high-contrast reading theme: a figure tile is black with a white edge and white words, whatever color its
+   page gave it, and the hover layer is gone. Its label says its status; no hue carries meaning here. A page's
+   own tile rule can be 0,3,0, so these are marked important, as the theme's own rules are (ui/accessibility.css). */
+body.a11y-contrast .b3c-figures > div {
+  border: 2px solid var(--a11y-contrast-fg) !important;
+  background: var(--a11y-contrast-bg) !important;
+  color: var(--a11y-contrast-fg) !important;
+}
+
+body.a11y-contrast .b3c-figures > div::before {
+  content: none;
+}
+
+body.a11y-contrast .b3c-figures > div:has(a[href], button:enabled):is(:hover, :focus-within) {
+  border-color: var(--a11y-contrast-accent) !important;
+}
+
+/* Paper has no fills, and white words on no fill can't be read: a printed figure is a ruled box with dark words. */
+@media print {
+  .b3c-figures > div {
+    border: 1px solid var(--ui-ink) !important;
+    background: transparent !important;
+    color: var(--ui-ink) !important;
+  }
+
+  .b3c-figures > div::before {
+    content: none;
+  }
+
+  .b3c-figures :is(dt, dd, small, span, strong, a) {
+    color: var(--ui-ink) !important;
+  }
 }
 
 /* ---- Zero-reload navigation top progress bar (.hn-progress) --------------------------------------------- */

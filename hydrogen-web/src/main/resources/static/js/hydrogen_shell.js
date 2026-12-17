@@ -319,17 +319,36 @@
       (document.body && document.body.classList.contains('a11y-reduced-motion'));
   }
 
+  /* motion-entering stays on until the twelfth tile of a cascade has landed (ui/motion.css: eleven steps
+     of 35ms, then 240ms to rise), so no tile is cut off part-way. One timer, so a second arrival never
+     ends the first one's entrance early. */
+  var ENTRANCE_MS = 720;
+  var entranceTimer = null;
+
+  function endEntrance() {
+    entranceTimer = null;
+    root.classList.remove('motion-entering', 'motion-back');
+  }
+
   function clearEntranceClasses() {
+    if (entranceTimer) {
+      window.clearTimeout(entranceTimer);
+      entranceTimer = null;
+    }
     root.classList.remove('motion-entering', 'motion-changing', 'motion-back');
+  }
+
+  /* The old page's picture is gone; the new page's pieces and tiles are still arriving. */
+  function endPageChange() {
+    root.classList.remove('motion-changing');
   }
 
   function triggerEntrance(isBack) {
     if (isReducedMotion() || !document.getElementById('page-content')) { return; }
     root.classList.toggle('motion-back', Boolean(isBack));
     root.classList.add('motion-entering');
-    window.setTimeout(function () {
-      root.classList.remove('motion-entering', 'motion-back');
-    }, 420);
+    if (entranceTimer) { window.clearTimeout(entranceTimer); }
+    entranceTimer = window.setTimeout(endEntrance, ENTRANCE_MS);
   }
 
   /* Cross-document View Transition hooks (Chrome / Edge / Safari 18.2+). */
@@ -353,7 +372,7 @@
       root.classList.add('motion-changing');
       var navType = window.navigation && window.navigation.activation && window.navigation.activation.navigationType;
       triggerEntrance(navType === 'traverse');
-      event.viewTransition.finished.finally(clearEntranceClasses);
+      event.viewTransition.finished.finally(endPageChange);
     } else {
       triggerEntrance(false);
     }
@@ -363,6 +382,225 @@
   if (!('onpagereveal' in window)) {
     triggerEntrance(false);
   }
+
+  /* A page changed without a reload arrives the same way. hydrogen_nav.js puts the new <main> in the old
+     one's place; the observer hears of it before the next paint, so the new page never shows at rest
+     first. The same page drawn again (a filter, a sort, a saved form) stays still, and Back or Forward
+     brings the page in from the other side. */
+  var BACK_WINDOW_MS = 10000;
+  var entrancePath = window.location.pathname;
+  var backAt = 0;
+  var mainObserver = null;
+  var mainParent = null;
+
+  window.addEventListener('popstate', function () {
+    backAt = Date.now();
+  });
+
+  function onMainSwapped(records) {
+    var swapped = false;
+    for (var i = 0; i < records.length && !swapped; i++) {
+      var added = records[i].addedNodes;
+      for (var j = 0; j < added.length; j++) {
+        if (added[j].id === 'main-content') {
+          swapped = true;
+          break;
+        }
+      }
+    }
+    if (!swapped) { return; }
+    var path = window.location.pathname;
+    var samePage = path === entrancePath;
+    var isBack = backAt !== 0 && (Date.now() - backAt) < BACK_WINDOW_MS;
+    entrancePath = path;
+    backAt = 0;
+    if (!samePage) {
+      triggerEntrance(isBack);
+    }
+  }
+
+  function watchMainSwaps() {
+    if (typeof window.MutationObserver !== 'function') { return; }
+    var main = document.getElementById('main-content');
+    var parent = main ? main.parentNode : null;
+    if (!parent || parent === mainParent) { return; }
+    if (mainObserver) {
+      mainObserver.disconnect();
+    } else {
+      mainObserver = new window.MutationObserver(onMainSwapped);
+    }
+    mainParent = parent;
+    mainObserver.observe(parent, { childList: true });
+  }
+
+  /* ---- Tile press: a pressed tile tips toward the corner under the pointer, and goes straight down in
+     its middle (ui/motion.css, .motion-press-*). One class goes on at pointerdown and comes off at
+     pointerup, pointercancel or pointerleave; nothing is written to a style attribute. One listener of
+     each kind serves every tile, and no handler makes a function or a list as it runs. Reduced motion,
+     from the system setting or the reading tool, turns it off before anything is measured. ---- */
+
+  var PRESS_TILES = '.ht-tile, .sis-today-stat--link, .b3c-kpi, .b3c-tile, .h-track-card, .sis-hero-btn, [data-motion-tile]';
+  var PRESS_ACTIONS = 'a[href], button, [role="button"], [role="link"], summary';
+  var PRESS_OWN_CONTROLS = 'button, input, select, textarea, summary, label';
+  var PRESS_RELEASE = 'motion-press-release';
+  var PRESS_RELEASE_MS = 220;
+  var PRESS_LISTEN = { capture: true, passive: true };
+  var pressedTile = null;
+  var pressedClass = '';
+  var releasingTile = null;
+  var releaseTimer = null;
+
+  /* The middle two fifths each way are the centre; everything else belongs to its nearest corner. */
+  function pressZone(tile, x, y) {
+    var box = tile.getBoundingClientRect();
+    if (!(box.width > 0) || !(box.height > 0)) { return 'motion-press-c'; }
+    var across = (x - box.left) / box.width;
+    var down = (y - box.top) / box.height;
+    if (across > 0.3 && across < 0.7 && down > 0.3 && down < 0.7) { return 'motion-press-c'; }
+    if (down < 0.5) { return across < 0.5 ? 'motion-press-tl' : 'motion-press-tr'; }
+    return across < 0.5 ? 'motion-press-bl' : 'motion-press-br';
+  }
+
+  /* The tile to press for something pressed inside it, or null. A tile tips only when the press will do
+     something: it is a link or a button, or the press landed on one. A button or a field of the tile's
+     own (a pin, a size control) answers for itself and leaves the tile level. */
+  function pressTileFor(target) {
+    if (!target || !target.closest) { return null; }
+    var tile = target.closest(PRESS_TILES);
+    if (!tile || tile.disabled || tile.getAttribute('aria-disabled') === 'true') { return null; }
+    var own = target.closest(PRESS_OWN_CONTROLS);
+    if (own && own !== tile && tile.contains(own)) { return null; }
+    if (!tile.hasAttribute('data-motion-tile') && !target.closest(PRESS_ACTIONS)) { return null; }
+    return tile;
+  }
+
+  function settleRelease() {
+    if (releaseTimer) {
+      window.clearTimeout(releaseTimer);
+      releaseTimer = null;
+    }
+    if (releasingTile) {
+      releasingTile.classList.remove(PRESS_RELEASE);
+      releasingTile = null;
+    }
+  }
+
+  function endPress() {
+    var tile = pressedTile;
+    if (!tile) { return; }
+    tile.removeEventListener('pointerleave', endPress);
+    tile.classList.remove(pressedClass);
+    pressedTile = null;
+    pressedClass = '';
+    settleRelease();
+    /* The release class carries the slower, springy way back up until the tile is level. */
+    releasingTile = tile;
+    tile.classList.add(PRESS_RELEASE);
+    releaseTimer = window.setTimeout(settleRelease, PRESS_RELEASE_MS);
+  }
+
+  function startPress(tile, zoneClass) {
+    endPress();
+    settleRelease();
+    pressedTile = tile;
+    pressedClass = zoneClass;
+    tile.classList.add(zoneClass);
+    tile.addEventListener('pointerleave', endPress);
+  }
+
+  function onPressDown(event) {
+    if (event.isPrimary === false || (event.pointerType === 'mouse' && event.button !== 0)) { return; }
+    if (isReducedMotion()) { return; }
+    var tile = pressTileFor(event.target);
+    if (tile) {
+      startPress(tile, pressZone(tile, event.clientX, event.clientY));
+    }
+  }
+
+  /* Enter, or Space on a button, presses the tile's middle, so the keyboard feels it too. */
+  function onPressKeyDown(event) {
+    if (event.repeat || (event.key !== 'Enter' && event.key !== ' ')) { return; }
+    if (isReducedMotion()) { return; }
+    var target = event.target;
+    if (event.key === ' ' && !(target && target.matches && target.matches('button, [role="button"]'))) { return; }
+    var tile = pressTileFor(target);
+    if (tile) {
+      startPress(tile, 'motion-press-c');
+    }
+  }
+
+  if (window.PointerEvent) {
+    document.addEventListener('pointerdown', onPressDown, PRESS_LISTEN);
+    document.addEventListener('pointerup', endPress, PRESS_LISTEN);
+    document.addEventListener('pointercancel', endPress, PRESS_LISTEN);
+    document.addEventListener('dragstart', endPress, PRESS_LISTEN);
+    document.addEventListener('keydown', onPressKeyDown, PRESS_LISTEN);
+    document.addEventListener('keyup', endPress, PRESS_LISTEN);
+    window.addEventListener('blur', endPress);
+  }
+
+  /* ---- Pin pop: the star swells as a pin lands and dips as one comes off, and the Favorites square
+     answers (skins/orbit.css, .is-just-pinned and .is-just-unpinned). The skin's script changes the star
+     when the server answers; this watches that one star from the moment its form is sent, so the pop
+     marks a pin that really landed and a page that loads already pinned stays still. ---- */
+
+  var PIN_FORMS = '[data-orbit-fav-form], [data-orbit-fav-toggle], form.orbit-fav-toggle';
+  var PIN_FLASH_MS = 460;
+  var PIN_GIVE_UP_MS = 8000;
+  var pinObserver = null;
+  var pinStar = null;
+  var pinWas = false;
+  var pinGiveUp = null;
+
+  function isPinned(star) {
+    return star.classList.contains('is-pinned') || star.getAttribute('aria-pressed') === 'true';
+  }
+
+  function flashClass(element, className, ms) {
+    element.classList.remove(className);
+    void element.offsetWidth; /* a class that was still on starts its animation over */
+    element.classList.add(className);
+    window.setTimeout(function () {
+      element.classList.remove(className);
+    }, ms);
+  }
+
+  function stopPinWatch() {
+    if (pinObserver) { pinObserver.disconnect(); }
+    if (pinGiveUp) {
+      window.clearTimeout(pinGiveUp);
+      pinGiveUp = null;
+    }
+    pinStar = null;
+  }
+
+  function onPinChanged() {
+    var star = pinStar;
+    if (!star) { return; }
+    var pinned = isPinned(star);
+    if (pinned === pinWas) { return; }
+    stopPinWatch();
+    star.classList.remove('is-just-pinned', 'is-just-unpinned'); /* a pin taken straight back off shows only the dip */
+    if (isReducedMotion()) { return; }
+    flashClass(star, pinned ? 'is-just-pinned' : 'is-just-unpinned', PIN_FLASH_MS);
+    if (pinned) {
+      var square = document.querySelector('[data-orbit-popover-trigger="favorites"]');
+      if (square) { flashClass(square, 'is-just-pinned', PIN_FLASH_MS); }
+    }
+  }
+
+  document.addEventListener('submit', function (event) {
+    if (typeof window.MutationObserver !== 'function') { return; }
+    var form = event.target && event.target.closest ? event.target.closest(PIN_FORMS) : null;
+    var star = form ? form.querySelector('.orbit-fav-star, button[type="submit"], button') : null;
+    if (!star) { return; }
+    stopPinWatch();
+    if (!pinObserver) { pinObserver = new window.MutationObserver(onPinChanged); }
+    pinStar = star;
+    pinWas = isPinned(star);
+    pinObserver.observe(star, { attributes: true, attributeFilter: ['class', 'aria-pressed'] });
+    pinGiveUp = window.setTimeout(stopPinWatch, PIN_GIVE_UP_MS);
+  }, true);
 
   /* ---- Inline Table Editing: instant in-place row & attached-panel editing without page reload.
      Every trigger still has a server-rendered href fallback (or native form) when script is unavailable. ---- */
@@ -579,6 +817,7 @@
   }
 
   document.addEventListener('click', function (event) {
+    backAt = 0; /* a click starts a page going forward, whatever Back did a moment ago */
     if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
       return;
     }
@@ -641,6 +880,7 @@
     applyDensityPreference(safeStorageGet(STORAGE_DENSITY) === '1' ? 'compact' : 'standard', false);
     syncQuickJumpHint();
     ensureNavProgressBar();
+    watchMainSwaps();
     if (isSoftNav) {
       clearNavFeedback();
       closePhoneMenuImmediate();

@@ -2613,3 +2613,287 @@ body.skin--orbit.a11y-contrast .orbit-toast {
     max-width: none;
   }
 }
+
+/* ---- 17. Chrome Choreography (flat start-screen motion: reveals, pane glides, pin pops & tactile presses) -- */
+
+/* Every rule below moves or fades and nothing else: no radius, shadow or fill changes, so the chrome stays
+   flat and square. Curves and durations are the ui/motion.css tokens, and the keyframes live there or here.
+   A panel that was [hidden] is not drawn, so a transition never ran when it opened; an animation does.
+   Everything in this section joins the reduced-motion rules at its end. */
+
+/* The mega-menu slides out from the left edge under its square, and its areas follow 22ms apart. */
+body.skin--orbit .orbit-megamenu.is-open {
+  animation: orbit-menu-reveal 190ms var(--motion-ease-launch) backwards;
+}
+
+@keyframes orbit-menu-reveal {
+  from {
+    opacity: 0;
+    transform: translateX(-18px);
+  }
+}
+
+body.skin--orbit .orbit-megamenu.is-open .orbit-mm-area {
+  animation: orbit-item-in 200ms var(--motion-ease-launch) var(--orbit-item-delay, 0ms) backwards;
+}
+
+@keyframes orbit-item-in {
+  from {
+    opacity: 0;
+    transform: translateX(-10px);
+  }
+}
+
+body.skin--orbit :is(.orbit-mm-area, .orbit-popover__item):nth-child(2) { --orbit-item-delay: 22ms; }
+body.skin--orbit :is(.orbit-mm-area, .orbit-popover__item):nth-child(3) { --orbit-item-delay: 44ms; }
+body.skin--orbit :is(.orbit-mm-area, .orbit-popover__item):nth-child(4) { --orbit-item-delay: 66ms; }
+body.skin--orbit :is(.orbit-mm-area, .orbit-popover__item):nth-child(5) { --orbit-item-delay: 88ms; }
+body.skin--orbit :is(.orbit-mm-area, .orbit-popover__item):nth-child(6) { --orbit-item-delay: 110ms; }
+body.skin--orbit :is(.orbit-mm-area, .orbit-popover__item):nth-child(7) { --orbit-item-delay: 132ms; }
+body.skin--orbit :is(.orbit-mm-area, .orbit-popover__item):nth-child(n + 8) { --orbit-item-delay: 154ms; }
+
+/* Moving down the areas brings each one's pane in from the right, its far column a beat behind. The pane
+   that was [hidden] starts over each time it is shown, so hovering down the list keeps the panes moving. */
+body.skin--orbit .orbit-mm-pane:not([hidden]) {
+  animation: motion-pane-slide var(--motion-pane) var(--motion-ease-launch) backwards;
+}
+
+body.skin--orbit .orbit-mm-pane:not([hidden]) > .orbit-mm-col3 {
+  animation: motion-pane-slide 200ms var(--motion-ease-launch) 40ms backwards;
+}
+
+/* An area's arrow glides forward and its mark steps toward the label under the pointer; the open area
+   keeps its arrow forward. translate, so a glyph that is turned stays turned. */
+body.skin--orbit .orbit-mm-area {
+  position: relative;
+  transition: background-color 110ms ease-out, color 110ms ease-out;
+}
+
+body.skin--orbit .orbit-mm-area__arrow,
+body.skin--orbit .orbit-mm-area__icon {
+  transition: translate 180ms var(--motion-ease-launch), color 110ms ease-out;
+}
+
+body.skin--orbit .orbit-mm-area:hover .orbit-mm-area__arrow,
+body.skin--orbit .orbit-mm-area.is-active .orbit-mm-area__arrow {
+  translate: 4px 0;
+  color: var(--accent-text);
+}
+
+body.skin--orbit .orbit-mm-area:hover .orbit-mm-area__icon {
+  translate: 2px 0;
+}
+
+/* The open area's accent bar grows out from its middle. The 4px border keeps the bar's room (and stays
+   the bar where colours are forced); the bar itself is drawn over it so it can grow. */
+body.skin--orbit .orbit-mm-area.is-active {
+  border-inline-start-color: transparent;
+}
+
+body.skin--orbit .orbit-mm-area.is-active::before {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: -4px;
+  width: 4px;
+  background: var(--accent);
+  animation: orbit-bar-grow 180ms var(--motion-ease-launch) backwards;
+}
+
+@keyframes orbit-bar-grow {
+  from {
+    transform: scaleY(0);
+  }
+}
+
+/* A menu row's link steps 2px toward its pop-out mark, which fades in instead of snapping. */
+body.skin--orbit .orbit-mm-link {
+  transition: translate 140ms var(--motion-ease-launch);
+}
+
+body.skin--orbit .orbit-mm-row:hover .orbit-mm-link {
+  translate: 2px 0;
+}
+
+body.skin--orbit .orbit-mm-popout {
+  transition: opacity 110ms ease-out;
+}
+
+/* Favorites and Workspaces drop 10px into place with their rows behind them; the School picker, the
+   Reports menu and an account menu drop the same way as they open. */
+body.skin--orbit .orbit-popover.is-open,
+body.skin--orbit .orbit-account-menu:not([hidden]),
+body.skin--orbit [data-orbit-scope-picker][open] > :not(summary),
+body.skin--orbit [data-orbit-reports][open] > :not(summary) {
+  animation: orbit-drop-in 170ms var(--motion-ease-launch) backwards;
+}
+
+@keyframes orbit-drop-in {
+  from {
+    opacity: 0;
+    transform: translateY(-10px);
+  }
+}
+
+body.skin--orbit .orbit-popover.is-open .orbit-popover__item {
+  animation: orbit-item-in 200ms var(--motion-ease-launch) var(--orbit-item-delay, 0ms) backwards;
+}
+
+/* A pin landing: the star swells, turns level and settles, and the Favorites square answers with a pop
+   to show where the page went. Taking a pin off lets the star dip. hydrogen_shell.js puts is-just-pinned
+   and is-just-unpinned on for the moment the server's answer changes the star, so a page that loads
+   already pinned stays still. */
+body.skin--orbit .orbit-fav-star.is-just-pinned .icon {
+  animation: orbit-star-land 360ms var(--motion-ease-launch) backwards;
+}
+
+body.skin--orbit .orbit-fav-star.is-just-unpinned .icon {
+  animation: orbit-star-dip 200ms var(--motion-ease-launch) backwards;
+}
+
+body.skin--orbit .orbit-sq.is-just-pinned .icon {
+  animation: motion-pop 280ms var(--motion-ease-launch) 90ms backwards;
+}
+
+@keyframes orbit-star-land {
+  0% { transform: scale(0.6) rotate(-24deg); }
+  55% { transform: scale(1.28) rotate(6deg); }
+  100% { transform: scale(1) rotate(0deg); }
+}
+
+@keyframes orbit-star-dip {
+  from {
+    transform: scale(0.78);
+  }
+}
+
+/* Tactile presses. A Deck 2 square's glyph and a utility button sink under the pointer in 70ms and
+   come back over 180ms; Deck 1's brand, links and pickers do the same. */
+body.skin--orbit .orbit-sq .icon {
+  transition: transform var(--motion-press-out) var(--motion-ease-launch);
+}
+
+body.skin--orbit .orbit-sq:active .icon {
+  transform: scale(0.84);
+  transition-duration: var(--motion-press-in);
+}
+
+body.skin--orbit :is(.orbit-util-btn, .orbit-crumb-btn, .orbit-home-link, .orbit-brand, .orbit-deck1__link, .orbit-fav-star, .orbit-megamenu__close, .orbit-popover__unpin),
+body.skin--orbit :is([data-orbit-scope-picker], [data-orbit-reports]) > summary {
+  transition:
+    background-color 90ms ease-out,
+    color 90ms ease-out,
+    transform var(--motion-press-out) var(--motion-ease-launch);
+}
+
+body.skin--orbit :is(.orbit-util-btn, .orbit-crumb-btn, .orbit-home-link, .orbit-brand, .orbit-deck1__link, .orbit-megamenu__close, .orbit-popover__unpin):active,
+body.skin--orbit :is([data-orbit-scope-picker], [data-orbit-reports]) > summary:active {
+  transform: scale(0.96);
+  transition-duration: 90ms, 90ms, var(--motion-press-in);
+}
+
+body.skin--orbit .orbit-fav-star:active {
+  transform: scale(0.88);
+  transition-duration: 90ms, 90ms, var(--motion-press-in);
+}
+
+/* The selection bar's commands rise in one after another as the bar comes up, and a pressed command's
+   ring sinks. */
+body.skin--orbit .app-bar.is-open .app-bar__command {
+  animation: orbit-command-rise 220ms var(--motion-ease-launch) var(--orbit-command-delay, 60ms) backwards;
+}
+
+body.skin--orbit .app-bar__command:nth-child(2) { --orbit-command-delay: 90ms; }
+body.skin--orbit .app-bar__command:nth-child(3) { --orbit-command-delay: 120ms; }
+body.skin--orbit .app-bar__command:nth-child(4) { --orbit-command-delay: 150ms; }
+body.skin--orbit .app-bar__command:nth-child(n + 5) { --orbit-command-delay: 180ms; }
+
+@keyframes orbit-command-rise {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+}
+
+body.skin--orbit .app-bar__ring {
+  transition:
+    background-color 110ms ease,
+    color 110ms ease,
+    border-color 110ms ease,
+    transform var(--motion-press-out) var(--motion-ease-launch);
+}
+
+body.skin--orbit .app-bar__command:active:not(:disabled) .app-bar__ring {
+  transform: scale(0.88);
+  transition-duration: 110ms, 110ms, 110ms, var(--motion-press-in);
+}
+
+/* A toast comes in from the right edge and its mark pops once it has landed. It still leaves by the
+   transition above: the entrance keeps nothing once it ends. */
+body.skin--orbit .orbit-toast {
+  animation: orbit-toast-in 240ms var(--motion-ease-launch) backwards;
+}
+
+body.skin--orbit .orbit-toast__icon {
+  animation: motion-pop 260ms var(--motion-ease-launch) 140ms backwards;
+}
+
+@keyframes orbit-toast-in {
+  from {
+    opacity: 0;
+    transform: translateX(28px);
+  }
+}
+
+/* Reduced motion, from the system setting or the reading tool, and printing: none of the above. */
+@media (prefers-reduced-motion: reduce), print {
+  body.skin--orbit .orbit-megamenu.is-open .orbit-mm-area,
+  body.skin--orbit .orbit-mm-area.is-active::before,
+  body.skin--orbit .orbit-mm-pane:not([hidden]),
+  body.skin--orbit .orbit-mm-pane:not([hidden]) > .orbit-mm-col3,
+  body.skin--orbit .orbit-account-menu:not([hidden]),
+  body.skin--orbit [data-orbit-scope-picker][open] > :not(summary),
+  body.skin--orbit [data-orbit-reports][open] > :not(summary),
+  body.skin--orbit .orbit-popover.is-open .orbit-popover__item,
+  body.skin--orbit :is(.orbit-fav-star, .orbit-sq) .icon,
+  body.skin--orbit .app-bar.is-open .app-bar__command,
+  body.skin--orbit .orbit-toast,
+  body.skin--orbit .orbit-toast__icon {
+    animation: none !important;
+  }
+
+  body.skin--orbit :is(.orbit-mm-area, .orbit-mm-area__arrow, .orbit-mm-area__icon, .orbit-mm-link, .orbit-mm-popout),
+  body.skin--orbit :is(.orbit-util-btn, .orbit-crumb-btn, .orbit-home-link, .orbit-brand, .orbit-deck1__link, .orbit-fav-star, .orbit-megamenu__close, .orbit-popover__unpin),
+  body.skin--orbit :is([data-orbit-scope-picker], [data-orbit-reports]) > summary,
+  body.skin--orbit .orbit-sq .icon,
+  body.skin--orbit .app-bar__ring {
+    transition: none !important;
+    transform: none !important;
+    translate: none !important;
+  }
+}
+
+body.skin--orbit.a11y-reduced-motion .orbit-megamenu.is-open .orbit-mm-area,
+body.skin--orbit.a11y-reduced-motion .orbit-mm-area.is-active::before,
+body.skin--orbit.a11y-reduced-motion .orbit-mm-pane:not([hidden]),
+body.skin--orbit.a11y-reduced-motion .orbit-mm-pane:not([hidden]) > .orbit-mm-col3,
+body.skin--orbit.a11y-reduced-motion .orbit-account-menu:not([hidden]),
+body.skin--orbit.a11y-reduced-motion [data-orbit-scope-picker][open] > :not(summary),
+body.skin--orbit.a11y-reduced-motion [data-orbit-reports][open] > :not(summary),
+body.skin--orbit.a11y-reduced-motion .orbit-popover.is-open .orbit-popover__item,
+body.skin--orbit.a11y-reduced-motion :is(.orbit-fav-star, .orbit-sq) .icon,
+body.skin--orbit.a11y-reduced-motion .app-bar.is-open .app-bar__command,
+body.skin--orbit.a11y-reduced-motion .orbit-toast,
+body.skin--orbit.a11y-reduced-motion .orbit-toast__icon {
+  animation: none !important;
+}
+
+body.skin--orbit.a11y-reduced-motion :is(.orbit-mm-area, .orbit-mm-area__arrow, .orbit-mm-area__icon, .orbit-mm-link, .orbit-mm-popout),
+body.skin--orbit.a11y-reduced-motion :is(.orbit-util-btn, .orbit-crumb-btn, .orbit-home-link, .orbit-brand, .orbit-deck1__link, .orbit-fav-star, .orbit-megamenu__close, .orbit-popover__unpin),
+body.skin--orbit.a11y-reduced-motion :is([data-orbit-scope-picker], [data-orbit-reports]) > summary,
+body.skin--orbit.a11y-reduced-motion .orbit-sq .icon,
+body.skin--orbit.a11y-reduced-motion .app-bar__ring {
+  transition: none !important;
+  transform: none !important;
+  translate: none !important;
+}

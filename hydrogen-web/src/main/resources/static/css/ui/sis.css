@@ -49,13 +49,29 @@
 }
 
 .frame .sis-queue-link:hover {
+  border-color: var(--accent);
   background: var(--accent-hover);
 }
 
+.frame .sis-queue-link:active {
+  transform: scale(0.98);
+}
+
+/* The queue being shown is a full-color tile: the accent with white words and a white count. */
 .frame .sis-queue-link[aria-current="page"] {
   border-color: var(--accent);
-  background: var(--accent-selected);
-  color: var(--ui-strong);
+  background: var(--accent);
+  color: var(--ui-on-color);
+  font-weight: var(--type-semibold);
+}
+
+.frame .sis-queue-link[aria-current="page"]:hover {
+  border-color: var(--accent-dark);
+  background: var(--accent-dark);
+}
+
+.frame .sis-queue-link[aria-current="page"] :is(.sis-queue-count, .sis-queue-count--urgent, .b3c-num, .icon) {
+  color: var(--ui-on-color);
 }
 
 .frame .sis-queue-count {
@@ -214,21 +230,36 @@
   list-style: none;
 }
 
+/* A hub link is a full-color flat tile: white words on its hue (--sis-tile, set by position in the tile grammar
+   at the end of this file), a deeper fill on hover, and its end mark sliding toward where the link goes. */
 .frame .sis-hub-links__item {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: var(--space-2);
+  box-sizing: border-box;
+  min-height: 2.75rem;
   padding: var(--space-2) var(--space-3);
-  border: 1px solid var(--ui-box-border);
-  background: var(--ui-box);
-  color: var(--ui-strong);
+  border: 0;
+  border-radius: 0;
+  background: var(--sis-tile, var(--accent));
+  color: var(--ui-on-color);
   font-size: var(--type-subheading);
+  font-weight: var(--type-semibold);
   text-decoration: none;
 }
 
+.frame .sis-hub-links__item :is(span, strong, small, .icon) {
+  color: var(--ui-on-color);
+}
+
 .frame .sis-hub-links__item:hover {
-  border-color: var(--accent);
-  background: var(--accent-hover);
+  background: color-mix(in srgb, var(--ui-black) 14%, var(--sis-tile, var(--accent)));
+}
+
+.frame .sis-hub-links__item:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
 }
 
 .frame .sis-section-meta {
@@ -1413,49 +1444,52 @@
   margin-bottom: var(--space-3);
 }
 
+/* A count tile is a full-color flat tile: a big tabular figure and white words on its hue (--sis-tile, set by
+   position in the tile grammar at the end of this file). The count being shown wears a white inner frame. */
 .frame .sis-att-count-kpi {
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
-  padding: var(--space-2) var(--space-3);
-  border: 1px solid var(--ui-box-border);
+  min-width: 0;
+  padding: var(--space-2-5) var(--space-3) var(--space-3);
+  border: 0;
   border-radius: 0;
-  background: var(--ui-box);
-  color: var(--ui-text);
+  background: var(--sis-tile, var(--accent));
+  color: var(--ui-on-color);
   text-decoration: none;
 }
 
-.frame .sis-att-count-kpi:hover {
-  border-color: var(--accent);
-  background: var(--accent-hover);
+.frame a.sis-att-count-kpi:hover {
+  background: color-mix(in srgb, var(--ui-black) 14%, var(--sis-tile, var(--accent)));
 }
 
 .frame .sis-att-count-kpi[aria-current="page"] {
-  border-color: var(--accent);
-  background: var(--accent-selected);
+  background: color-mix(in srgb, var(--ui-black) 14%, var(--sis-tile, var(--accent)));
+  outline: 2px solid var(--ui-on-color);
+  outline-offset: -6px;
 }
 
 .frame .sis-att-count-kpi:focus-visible {
   outline: 2px solid var(--focus);
-  outline-offset: -2px;
+  outline-offset: 2px;
 }
 
 .frame .sis-att-count-kpi__value {
-  color: var(--ui-strong);
-  font-size: var(--type-heading);
+  color: var(--ui-on-color);
+  font-size: var(--type-number-small);
   font-weight: var(--type-light);
   font-variant-numeric: tabular-nums;
-  line-height: 1.2;
+  line-height: 1.1;
 }
 
 .frame .sis-att-count-kpi__label {
-  color: var(--ui-strong);
+  color: var(--ui-on-color);
   font-size: var(--type-body);
   font-weight: var(--type-semibold);
 }
 
 .frame .sis-att-count-kpi__detail {
-  color: var(--ui-quiet);
+  color: var(--ui-on-color);
   font-size: var(--type-small);
 }
 
@@ -1677,8 +1711,9 @@
   text-decoration: none;
 }
 
+/* A stat that is a link deepens on hover, as every full-color tile does; the white words stay 7:1 or better. */
 .frame .sis-today-stat--link:hover {
-  outline: 1px solid var(--ui-on-color-line);
+  background: color-mix(in srgb, var(--ui-black) 14%, var(--accent-dark));
 }
 
 .frame .sis-today-stat--link:focus-visible {
@@ -5031,4 +5066,149 @@ body.a11y-contrast.frame .sis-portal-grade-tile__missing {
   block-size: 1em;
   vertical-align: -0.125em;
   fill: currentColor;
+}
+
+/* ---- Full-color flat tile grammar ------------------------------------------------------------------------
+   Summary figures, count tiles, hub links, class cards and class actions are flat full-color tiles: white words and tabular
+   figures on one solid hue, a deeper fill on hover, a 2% press, and a staggered rise when the page arrives.
+   Tables, forms, grids and editors stay light surfaces.
+
+   --sis-tile is a tile's hue. A tile with no meaning of its own takes one by its place in the row, in an order
+   that keeps the accent and blue apart. Green, the oranges and red say a status, so the row never hands them
+   out; nor does it hand out the hue kept for sealed records. Every hue here is 4.5:1 or better under white.
+
+   --sis-tile-deep is the same hue's dark shade, for a chip or a band on the tile. --sis-tile-step is a tile's
+   place in the stagger. All three are set at zero specificity, so a module's own rule for a tile always wins.
+   Serving-line and seating grids are left out of the stagger on purpose: they must be ready to press the
+   moment they show. */
+:where(.sis-hub-links, .sis-att-count-summary, .b3c-figures, .cls-kpi-grid, .cls-card-grid, .cls-action-cards) > :where(:nth-child(6n + 1)) { --sis-tile: var(--accent); --sis-tile-deep: var(--accent-dark); }
+:where(.sis-hub-links, .sis-att-count-summary, .b3c-figures, .cls-kpi-grid, .cls-card-grid, .cls-action-cards) > :where(:nth-child(6n + 2)) { --sis-tile: var(--ui-indigo); --sis-tile-deep: var(--ui-indigo-dark); }
+:where(.sis-hub-links, .sis-att-count-summary, .b3c-figures, .cls-kpi-grid, .cls-card-grid, .cls-action-cards) > :where(:nth-child(6n + 3)) { --sis-tile: var(--ui-purple); --sis-tile-deep: var(--ui-purple-dark); }
+:where(.sis-hub-links, .sis-att-count-summary, .b3c-figures, .cls-kpi-grid, .cls-card-grid, .cls-action-cards) > :where(:nth-child(6n + 4)) { --sis-tile: var(--ui-blue-grey); --sis-tile-deep: var(--ui-blue-grey-dark); }
+:where(.sis-hub-links, .sis-att-count-summary, .b3c-figures, .cls-kpi-grid, .cls-card-grid, .cls-action-cards) > :where(:nth-child(6n + 5)) { --sis-tile: var(--ui-blue); --sis-tile-deep: var(--ui-blue-dark); }
+:where(.sis-hub-links, .sis-att-count-summary, .b3c-figures, .cls-kpi-grid, .cls-card-grid, .cls-action-cards) > :where(:nth-child(6n + 6)) { --sis-tile: var(--ui-deep-purple); --sis-tile-deep: var(--ui-deep-purple-dark); }
+
+:where(.sis-hub-links, .sis-att-count-summary, .b3c-figures, .cls-kpi-grid, .cls-card-grid, .cls-action-cards) > :where(:nth-child(2)) { --sis-tile-step: 1; }
+:where(.sis-hub-links, .sis-att-count-summary, .b3c-figures, .cls-kpi-grid, .cls-card-grid, .cls-action-cards) > :where(:nth-child(3)) { --sis-tile-step: 2; }
+:where(.sis-hub-links, .sis-att-count-summary, .b3c-figures, .cls-kpi-grid, .cls-card-grid, .cls-action-cards) > :where(:nth-child(4)) { --sis-tile-step: 3; }
+:where(.sis-hub-links, .sis-att-count-summary, .b3c-figures, .cls-kpi-grid, .cls-card-grid, .cls-action-cards) > :where(:nth-child(5)) { --sis-tile-step: 4; }
+:where(.sis-hub-links, .sis-att-count-summary, .b3c-figures, .cls-kpi-grid, .cls-card-grid, .cls-action-cards) > :where(:nth-child(6)) { --sis-tile-step: 5; }
+:where(.sis-hub-links, .sis-att-count-summary, .b3c-figures, .cls-kpi-grid, .cls-card-grid, .cls-action-cards) > :where(:nth-child(7)) { --sis-tile-step: 6; }
+:where(.sis-hub-links, .sis-att-count-summary, .b3c-figures, .cls-kpi-grid, .cls-card-grid, .cls-action-cards) > :where(:nth-child(n + 8)) { --sis-tile-step: 7; }
+
+/* The rise: each tile comes up 14px and out of 98.5%, a step after the one before it. It is the tile cascade of
+   ui/motion.css, for the tile rows that file doesn't name, and reads that file's timings (240ms a tile, 35ms a
+   step) so every tile in the product arrives the same way; the fallbacks are for a page without them. It runs
+   only while the page is arriving (motion-entering, which the shell holds until a cascade has landed), so a
+   tile shown later, in a tab or a refreshed list, never replays it. Only the start is a keyframe, so a tile
+   ends on its own resting style. #page-content puts this above the page-piece slide in motion.css, so a tile
+   row that is itself a page piece rises too, and nothing animates twice. The Today stats are not in this list:
+   motion.css names them itself, and the shell gives them their press. */
+@keyframes sis-tile-rise {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.985);
+  }
+}
+
+html.motion-entering #page-content :is(.sis-hub-links, .sis-att-count-summary, .b3c-figures, .cls-kpi-grid, .cls-card-grid, .cls-action-cards) > * {
+  animation: sis-tile-rise var(--motion-cascade, 220ms) var(--motion-ease-launch, var(--motion-ease-enter)) backwards;
+  animation-delay: calc(var(--sis-tile-step, 0) * var(--motion-cascade-step, 26ms));
+}
+
+/* Hover, press and the end mark's slide. Colors ease over 120ms; the press lands in 75ms so it feels struck. */
+.frame :is(.sis-hub-links__item, .sis-att-count-kpi, .sis-queue-link) {
+  transition:
+    background-color 120ms var(--motion-ease-exit),
+    border-color 120ms var(--motion-ease-exit),
+    transform 75ms var(--motion-ease-exit);
+}
+
+.frame .sis-today-stat--link {
+  transition: background-color 120ms var(--motion-ease-exit);
+}
+
+.frame :is(.sis-hub-links__item, a.sis-att-count-kpi):active {
+  transform: scale(0.98);
+}
+
+.frame .sis-hub-links__item > :last-child:not(:first-child) {
+  transition: transform 180ms var(--motion-ease-enter);
+}
+
+.frame .sis-hub-links__item:hover > :last-child:not(:first-child) {
+  transform: translateX(4px);
+}
+
+[dir="rtl"] .frame .sis-hub-links__item:hover > :last-child:not(:first-child),
+.frame[dir="rtl"] .sis-hub-links__item:hover > :last-child:not(:first-child) {
+  transform: translateX(-4px);
+}
+
+/* The high-contrast reading theme: a tile is black with a white edge and white words; one that is a link takes
+   the yellow edge links have, and the tile being shown a thick yellow one. No hue carries meaning here. */
+body.a11y-contrast.frame :is(.sis-hub-links__item, .sis-att-count-kpi, .sis-today-stat) {
+  border: 2px solid var(--a11y-contrast-fg);
+  background: var(--a11y-contrast-bg);
+  color: var(--a11y-contrast-fg);
+}
+
+body.a11y-contrast.frame :is(.sis-hub-links__item, a.sis-att-count-kpi, .sis-today-stat--link),
+body.a11y-contrast.frame :is(.sis-hub-links__item, a.sis-att-count-kpi, .sis-today-stat--link):hover {
+  border-color: var(--a11y-contrast-accent);
+  background: var(--a11y-contrast-bg);
+}
+
+body.a11y-contrast.frame .sis-att-count-kpi[aria-current="page"] {
+  border: 4px solid var(--a11y-contrast-accent);
+  background: var(--a11y-contrast-bg);
+  outline: 0;
+}
+
+body.a11y-contrast.frame .sis-queue-link[aria-current="page"],
+body.a11y-contrast.frame .sis-queue-link[aria-current="page"]:hover {
+  border: 2px solid var(--a11y-contrast-accent);
+  background: var(--a11y-contrast-bg);
+}
+
+body.a11y-contrast.frame :is(.sis-hub-links__item, .sis-att-count-kpi, .sis-today-stat--link):focus-visible {
+  outline: 3px solid var(--a11y-contrast-accent);
+  outline-offset: 2px;
+}
+
+/* Reduced motion, from the system setting or the reading tool, and paper: nothing rises, slides or presses. */
+@media (prefers-reduced-motion: reduce), print {
+  :is(.sis-hub-links, .sis-att-count-summary, .b3c-figures, .cls-kpi-grid, .cls-card-grid, .cls-action-cards) > * {
+    animation: none !important;
+  }
+
+  .frame :is(.sis-hub-links__item, .sis-att-count-kpi, .sis-today-stat--link, .sis-queue-link),
+  .frame .sis-hub-links__item > :last-child:not(:first-child) {
+    transition: none !important;
+    transform: none !important;
+  }
+}
+
+body.a11y-reduced-motion :is(.sis-hub-links, .sis-att-count-summary, .b3c-figures, .cls-kpi-grid, .cls-card-grid, .cls-action-cards) > * {
+  animation: none !important;
+}
+
+body.a11y-reduced-motion.frame :is(.sis-hub-links__item, .sis-att-count-kpi, .sis-today-stat--link, .sis-queue-link),
+body.a11y-reduced-motion.frame .sis-hub-links__item > :last-child:not(:first-child) {
+  transition: none !important;
+  transform: none !important;
+}
+
+/* Paper has no fills, and white words on no fill can't be read: a printed tile is a ruled box with dark words. */
+@media print {
+  .frame :is(.sis-hub-links__item, .sis-att-count-kpi, .sis-today-stat, .sis-queue-link[aria-current="page"]) {
+    border: 1px solid var(--ui-ink);
+    background: transparent;
+    color: var(--ui-ink);
+    outline: 0;
+  }
+
+  .frame :is(.sis-hub-links__item, .sis-att-count-kpi, .sis-today-stat, .sis-queue-link[aria-current="page"]) :is(span, strong, small, .icon) {
+    color: var(--ui-ink);
+  }
 }

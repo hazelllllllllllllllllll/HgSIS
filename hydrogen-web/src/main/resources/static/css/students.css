@@ -485,3 +485,113 @@ body.skin--orbit .sx-event-when {
   border: 1px solid var(--orbit-card-border, var(--ui-line));
   background: var(--ui-page-alt);
 }
+
+/* ---- Attendance marks: full-color flat tiles a teacher taps once per student -------------------------------- */
+
+/* Each mark on the sheet is a 44px tile (b3c.css sizes it). An unchosen mark is the quiet gray button; the
+   chosen one is a full-color tile, so a finished row is read by color down the sheet: Present green, Tardy
+   amber, Absent dark red, the Home tiles' status colors, each 4.5:1 or better under the white letter. A
+   district names its own marks, so only those three labels, matched whole, take a status color; any other
+   chosen mark stays the accent, never a guessed status. The letter on the tile always says which mark it is.
+   A tile gives 6% under the finger in 60ms: on a classroom touch board that is the answer that the tap took. */
+[data-attendance-sheet] label.sx-button[data-code-option] {
+  font-size: var(--type-subheading);
+  font-variant-numeric: tabular-nums;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    background-color 90ms var(--motion-ease-exit),
+    border-color 90ms var(--motion-ease-exit),
+    color 90ms var(--motion-ease-exit),
+    transform 60ms var(--motion-ease-exit);
+}
+
+[data-attendance-sheet] label.sx-button[data-code-option]:active {
+  transform: scale(0.94);
+}
+
+[data-attendance-sheet] label.sx-button[data-code-option]:has(input:focus-visible) {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+[data-attendance-sheet] label.sx-button[data-code-label="Present" i]:not(.sx-button-quiet) {
+  border-color: var(--ui-green-dark);
+  background: var(--ui-green);
+  color: var(--ui-on-color);
+}
+
+[data-attendance-sheet] label.sx-button[data-code-label="Present" i]:not(.sx-button-quiet):hover {
+  background: var(--ui-green-dark);
+}
+
+[data-attendance-sheet] label.sx-button[data-code-label="Tardy" i]:not(.sx-button-quiet) {
+  border-color: var(--ui-orange-dark);
+  background: var(--ui-orange);
+  color: var(--ui-on-color);
+}
+
+[data-attendance-sheet] label.sx-button[data-code-label="Tardy" i]:not(.sx-button-quiet):hover {
+  background: var(--ui-orange-dark);
+}
+
+[data-attendance-sheet] label.sx-button[data-code-label="Absent" i]:not(.sx-button-quiet) {
+  border-color: var(--ui-red-dark);
+  background: var(--ui-red-dark);
+  color: var(--ui-on-color);
+}
+
+[data-attendance-sheet] label.sx-button[data-code-label="Absent" i]:not(.sx-button-quiet):hover {
+  border-color: color-mix(in srgb, var(--ui-red-dark) 84%, var(--ui-black));
+  background: color-mix(in srgb, var(--ui-red-dark) 84%, var(--ui-black));
+}
+
+/* High contrast: the chosen mark is the theme's filled button, yellow with a black letter, whichever mark it is;
+   an unchosen one is black with a white edge. The letter says the mark; no hue carries meaning here. */
+body.a11y-contrast [data-attendance-sheet] label.sx-button[data-code-option] {
+  border: 2px solid var(--a11y-contrast-fg);
+  background: var(--a11y-contrast-bg);
+  color: var(--a11y-contrast-fg) !important;
+}
+
+body.a11y-contrast [data-attendance-sheet] label.sx-button[data-code-option]:not(.sx-button-quiet),
+body.a11y-contrast [data-attendance-sheet] label.sx-button[data-code-option]:not(.sx-button-quiet):hover {
+  border-color: var(--a11y-contrast-accent);
+  background: var(--a11y-contrast-accent);
+  color: var(--a11y-contrast-bg) !important;
+}
+
+body.a11y-contrast [data-attendance-sheet] label.sx-button[data-code-option]:has(input:focus-visible) {
+  outline: 3px solid var(--a11y-contrast-accent);
+  outline-offset: 2px;
+}
+
+/* Reduced motion, from the system setting or the reading tool: the mark changes color at once and nothing gives. */
+@media (prefers-reduced-motion: reduce) {
+  [data-attendance-sheet] label.sx-button[data-code-option] {
+    transition: none !important;
+    transform: none !important;
+  }
+}
+
+body.a11y-reduced-motion [data-attendance-sheet] label.sx-button[data-code-option] {
+  transition: none !important;
+  transform: none !important;
+}
+
+/* Paper has no fills: the chosen mark prints as a thick ruled box with a bold dark letter, the others thin. */
+@media print {
+  [data-attendance-sheet] label.sx-button[data-code-option] {
+    border: 1px solid var(--ui-control-border);
+    background: transparent;
+    color: var(--ui-ink);
+    transition: none;
+    transform: none;
+  }
+
+  [data-attendance-sheet] label.sx-button[data-code-option]:not(.sx-button-quiet) {
+    border: 2px solid var(--ui-ink);
+    font-weight: var(--type-semibold);
+  }
+}

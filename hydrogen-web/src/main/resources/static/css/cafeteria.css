@@ -15,11 +15,19 @@
   margin-bottom: 0;
 }
 
-/* KPI tiles reuse .b3c-figures. Specificity 0,2,0 beats .b3c-figures div. */
+/* KPI tiles reuse .b3c-figures. Specificity 0,2,0 beats .b3c-figures div. Meal counts, claims and balances with
+   no status take a hue by their place in the strip (the tile grammar at the end of ui/sis.css). A status keeps
+   its own color wherever it sits, the same three as the Home tiles: green is fine, amber wants a look, dark red
+   is urgent; each is 4.5:1 or better under the white figure. */
 .b3c-figures > .caf-fig--ok     { background: var(--ui-green); }
-.b3c-figures > .caf-fig--warn   { background: var(--ui-deep-orange); }
-.b3c-figures > .caf-fig--danger { background: var(--ui-red); }
+.b3c-figures > .caf-fig--warn   { background: var(--ui-orange); }
+.b3c-figures > .caf-fig--danger { background: var(--ui-red-dark); }
 .b3c-figures > .caf-fig--teal   { background: var(--ui-blue-grey); }
+
+/* Money and counts line up digit under digit down a strip of tiles. */
+.caf-page .b3c-figures dd {
+  font-variant-numeric: tabular-nums;
+}
 
 /* One full-color flat banner per page, at most. */
 .caf-banner {
@@ -182,29 +190,95 @@
   grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr));
   gap: var(--space-2);
 }
+/* A menu item is a full-color flat tile a cashier presses hundreds of times a lunch: the name and the price in
+   white on a solid hue. The hue says what the item is, so the grid is found by color before it is read: a
+   reimbursable meal is the accent, an item sold a la carte is indigo. The press is the feedback: the tile takes
+   its dark shade and gives 4% in 60ms, then springs back. Nothing here rises or staggers; a tile is ready the
+   moment it shows. The deeper fill under a pointer is only for a pointer that can hover, so on a touch screen
+   a tile doesn't stay dark after the finger leaves. */
 .caf-item-btn {
+  --caf-tile: var(--accent);
+  --caf-tile-deep: var(--accent-dark);
   position: relative;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
   align-items: flex-start;
   gap: var(--space-2);
-  min-height: 4.5rem;
-  padding: var(--space-2) var(--space-3);
-  border: 1px solid var(--ui-control-border);
+  min-height: 5rem;
+  padding: var(--space-2-5) var(--space-3);
+  border: 2px solid var(--caf-tile);
   border-radius: 0;
-  background: var(--ui-box);
-  color: var(--ui-strong);
+  background: var(--caf-tile);
+  color: var(--ui-on-color);
   font: inherit;
   text-align: start;
   cursor: pointer;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    background-color 90ms var(--motion-ease-exit),
+    border-color 90ms var(--motion-ease-exit),
+    transform 60ms var(--motion-ease-exit);
 }
-.caf-item-btn:hover { background: var(--accent-hover); border-color: var(--accent); }
+.caf-item-btn[data-caf-item-reimbursable="false"] {
+  --caf-tile: var(--ui-indigo);
+  --caf-tile-deep: var(--ui-indigo-dark);
+}
+@media (hover: hover) {
+  .caf-item-btn:hover { border-color: var(--caf-tile-deep); background: var(--caf-tile-deep); }
+}
+.caf-item-btn:active {
+  border-color: var(--caf-tile-deep);
+  background: var(--caf-tile-deep);
+  transform: scale(0.96);
+}
 .caf-item-btn:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
-.caf-item-btn__name { font-weight: var(--type-semibold); font-size: var(--type-body); }
-.caf-item-btn__price { font-size: var(--type-heading); font-weight: var(--type-light); color: var(--ui-strong); }
-.caf-item-btn--allergen { border: 2px solid var(--ui-red); }
-.caf-item-btn--allergen[aria-disabled="true"] { background: var(--ui-red-surface); color: var(--ui-red-text); }
+.caf-item-btn__name { font-weight: var(--type-semibold); font-size: var(--type-subheading); color: var(--ui-on-color); }
+.caf-item-btn__price { font-size: var(--type-hub); font-weight: var(--type-light); font-variant-numeric: tabular-nums; line-height: 1.1; color: var(--ui-on-color); }
+
+/* An item this student is allergic to. The script refuses it until the tray is confirmed safe, and until then
+   it is not a tile to press at all: a pale red box with a red edge and red words, which neither darkens nor
+   gives. The item stays marked aria-disabled afterwards, so what shows that it can now be pressed is the
+   confirmation itself (the tray's "checked safe" box, which the script ticks): then it is a dark red tile with
+   a white Allergen badge, and it presses like any other. */
+.caf-item-btn--allergen {
+  --caf-tile: var(--ui-red-dark);
+  --caf-tile-deep: color-mix(in srgb, var(--ui-red-dark) 84%, var(--ui-black));
+}
+.caf-item-btn--allergen .caf-allergen-tag { background: var(--ui-on-color); color: var(--ui-red-dark); }
+.caf-item-btn--allergen[aria-disabled="true"],
+.caf-item-btn--allergen[aria-disabled="true"]:hover,
+.caf-item-btn--allergen[aria-disabled="true"]:active {
+  border-color: var(--ui-red);
+  background: var(--ui-red-surface);
+  color: var(--ui-red-text);
+  cursor: not-allowed;
+  transform: none;
+}
+.caf-item-btn--allergen[aria-disabled="true"] :is(.caf-item-btn__name, .caf-item-btn__price) { color: var(--ui-red-text); }
+.caf-item-btn--allergen[aria-disabled="true"] .caf-allergen-tag { background: var(--ui-red); color: var(--ui-on-color); }
+
+.caf-pos:has([data-caf-allergy-checkbox]:checked) .caf-item-btn--allergen[aria-disabled="true"] {
+  border-color: var(--caf-tile);
+  background: var(--caf-tile);
+  color: var(--ui-on-color);
+  cursor: pointer;
+}
+.caf-pos:has([data-caf-allergy-checkbox]:checked) .caf-item-btn--allergen[aria-disabled="true"] :is(.caf-item-btn__name, .caf-item-btn__price) { color: var(--ui-on-color); }
+.caf-pos:has([data-caf-allergy-checkbox]:checked) .caf-item-btn--allergen[aria-disabled="true"] .caf-allergen-tag { background: var(--ui-on-color); color: var(--ui-red-dark); }
+@media (hover: hover) {
+  .caf-pos:has([data-caf-allergy-checkbox]:checked) .caf-item-btn--allergen[aria-disabled="true"]:hover {
+    border-color: var(--caf-tile-deep);
+    background: var(--caf-tile-deep);
+  }
+}
+.caf-pos:has([data-caf-allergy-checkbox]:checked) .caf-item-btn--allergen[aria-disabled="true"]:active {
+  border-color: var(--caf-tile-deep);
+  background: var(--caf-tile-deep);
+  transform: scale(0.96);
+}
 .caf-allergen-tag {
   display: inline-block;
   padding: 2px 6px;
@@ -220,27 +294,80 @@
   gap: var(--space-2);
   max-width: 22rem;
 }
-.caf-keypad .app-button { min-height: 4rem; font-size: var(--type-heading); }
+/* The PIN pad: every key a full-color flat tile, blue-grey with a 28px white digit, and Enter the accent. The
+   design system draws a button from the --control variables (ui/controls.css), so the keys are still its
+   buttons, in these colors. A key takes its dark shade and gives 4% under the finger. */
+.caf-keypad {
+  --control-edge: var(--ui-blue-grey);
+  --control-face: var(--ui-blue-grey);
+  --control-words: var(--ui-on-color);
+  --control-hover-edge: var(--ui-blue-grey-dark);
+  --control-hover-face: var(--ui-blue-grey-dark);
+  --control-pressed-face: var(--ui-blue-grey-dark);
+}
+.caf-keypad .app-button {
+  min-height: 4rem;
+  font-size: var(--type-number-small);
+  font-weight: var(--type-light);
+  font-variant-numeric: tabular-nums;
+}
+.caf-keypad .app-button--main { font-size: var(--type-heading); font-weight: var(--type-semibold); }
+
+/* Every big serving-line button answers the finger the same way: 4% in, in 60ms, and back. */
+.caf-keypad .app-button,
+.caf-touch-btn,
+.caf-tray-actions .app-button {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    background-color 90ms var(--motion-ease-exit),
+    border-color 90ms var(--motion-ease-exit),
+    transform 60ms var(--motion-ease-exit);
+}
+.caf-keypad .app-button:active:not(:disabled),
+.caf-touch-btn:active:not(:disabled),
+.caf-tray-actions .app-button:active:not(:disabled) {
+  transform: scale(0.96);
+}
 
 .caf-roster-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(10.5rem, 1fr));
   gap: var(--space-2);
 }
+/* A student in the homeroom grid or the matches: a full-color flat tile in the accent, the initials in a white
+   square, the name in white. It presses like a menu item: its dark shade and 4% in. */
 .caf-roster-tile {
   display: flex;
   align-items: center;
-  gap: var(--space-2);
+  gap: var(--space-2-5);
   min-height: 4.5rem;
   padding: var(--space-2);
-  border: 1px solid var(--ui-box-border);
-  background: var(--ui-box);
-  color: var(--ui-strong);
+  border: 2px solid var(--accent);
+  border-radius: 0;
+  background: var(--accent);
+  color: var(--ui-on-color);
   text-align: start;
   text-decoration: none;
   cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    background-color 90ms var(--motion-ease-exit),
+    border-color 90ms var(--motion-ease-exit),
+    transform 60ms var(--motion-ease-exit);
 }
-.caf-roster-tile:hover { background: var(--accent-hover); border-color: var(--accent); }
+.caf-roster-tile :is(strong, span, .b3c-quiet, .b3c-num) { color: var(--ui-on-color); }
+@media (hover: hover) {
+  .caf-roster-tile:hover { border-color: var(--accent-dark); background: var(--accent-dark); }
+}
+.caf-roster-tile:active {
+  border-color: var(--accent-dark);
+  background: var(--accent-dark);
+  transform: scale(0.96);
+}
+.caf-roster-tile:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.caf-roster-tile .caf-monogram { background: var(--ui-on-color); color: var(--accent-dark); }
 .caf-monogram {
   display: inline-flex;
   align-items: center;
@@ -370,24 +497,8 @@ body.skin--orbit #page-content .app-field .caf-scan-input {
   font-size: var(--type-heading);
 }
 
-body.skin--orbit .caf-item-btn:not([aria-disabled="true"]):hover {
-  background-color: var(--accent-surface);
-  border-color: var(--accent);
-}
-
-body.skin--orbit .caf-item-btn--allergen {
-  border: 2px solid var(--ui-red);
-}
-
-body.skin--orbit .caf-item-btn--allergen[aria-disabled="true"] {
-  background-color: var(--ui-red-surface);
-  color: var(--ui-red-text);
-}
-
-body.skin--orbit .caf-roster-tile:hover {
-  background-color: var(--accent-surface);
-  border-color: var(--accent);
-}
+/* The menu, roster and PIN pad tiles are the same full-color tiles in this skin: it changes only their corner
+   (skins/orbit.css), so their fills, hover and press need no rule here. */
 
 body.skin--orbit .caf-student-head {
   padding: var(--space-3);
@@ -407,5 +518,92 @@ body.skin--orbit .caf-claim-preview__head {
     margin: 0 0 var(--space-3);
     padding: 0 0 var(--space-3);
     background-color: transparent;
+  }
+}
+
+/* ---- The full-color serving-line tiles in the reading themes and on paper ---------------------------------- */
+
+/* High contrast: a tile is black with a yellow edge, as the theme draws anything that can be pressed, and white
+   words; a press draws a second yellow line inside the edge and changes no hue. An allergen item has a white
+   edge in place of the yellow one and keeps its Allergen badge, in words, whether or not the tray has been
+   confirmed. The PIN pad's keys go back to the theme's own buttons (ui/accessibility.css). The tile rules
+   above reach 0,5,0, so these are marked important, as the theme's own rules are. */
+body.a11y-contrast :is(.caf-item-btn, .caf-roster-tile) {
+  border-color: var(--a11y-contrast-accent) !important;
+  background: var(--a11y-contrast-bg) !important;
+  color: var(--a11y-contrast-fg) !important;
+}
+
+body.a11y-contrast :is(.caf-item-btn, .caf-roster-tile):active {
+  outline: 2px solid var(--a11y-contrast-accent);
+  outline-offset: -6px;
+}
+
+body.a11y-contrast .caf-item-btn--allergen {
+  border-color: var(--a11y-contrast-fg) !important;
+}
+
+body.a11y-contrast .caf-item-btn :is(.caf-item-btn__name, .caf-item-btn__price) {
+  color: var(--a11y-contrast-fg) !important;
+}
+
+body.a11y-contrast .caf-item-btn .caf-allergen-tag,
+body.a11y-contrast .caf-roster-tile .caf-monogram {
+  border: 1px solid var(--a11y-contrast-fg);
+  background: var(--a11y-contrast-bg) !important;
+  color: var(--a11y-contrast-fg) !important;
+}
+
+body.a11y-contrast .caf-keypad {
+  --control-edge: initial;
+  --control-face: initial;
+  --control-words: initial;
+  --control-hover-edge: initial;
+  --control-hover-face: initial;
+  --control-pressed-face: initial;
+}
+
+/* Reduced motion, from the system setting or the reading tool: a pressed tile still changes shade at once, but
+   nothing gives or eases. */
+@media (prefers-reduced-motion: reduce) {
+  .caf-item-btn,
+  .caf-roster-tile,
+  .caf-keypad .app-button,
+  .caf-touch-btn,
+  .caf-tray-actions .app-button {
+    transition: none !important;
+    transform: none !important;
+  }
+}
+
+body.a11y-reduced-motion .caf-item-btn,
+body.a11y-reduced-motion .caf-roster-tile,
+body.a11y-reduced-motion .caf-keypad .app-button,
+body.a11y-reduced-motion .caf-touch-btn,
+body.a11y-reduced-motion .caf-tray-actions .app-button {
+  transition: none !important;
+  transform: none !important;
+}
+
+/* Paper has no fills, and white words on no fill can't be read: a printed tile is a ruled box with dark words. */
+@media print {
+  .caf-item-btn,
+  .caf-roster-tile {
+    border: 1px solid var(--ui-ink);
+    background: transparent;
+    color: var(--ui-ink);
+    transition: none;
+    transform: none;
+  }
+
+  .caf-item-btn :is(.caf-item-btn__name, .caf-item-btn__price),
+  .caf-roster-tile :is(strong, span, .b3c-quiet, .b3c-num) {
+    color: var(--ui-ink);
+  }
+
+  .caf-roster-tile .caf-monogram {
+    border: 1px solid var(--ui-ink);
+    background: transparent;
+    color: var(--ui-ink);
   }
 }

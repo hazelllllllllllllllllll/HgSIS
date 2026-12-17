@@ -549,9 +549,25 @@
   margin-bottom: 0;
 }
 
+/* Compliance tiles, read at a glance: green is on track, amber is due soon, dark red is overdue. These are the
+   Home tiles' status colors, and each is 4.5:1 or better under the white figure. A total with no status keeps
+   the hue the strip gives it by its place (indigo, purple, blue-grey and blue beside the accent: the tile
+   grammar at the end of ui/sis.css), which never hands out a status color or the sealed-compartment hue. */
 .b3c-figures > .sped-fig--ok     { background: var(--ui-green); }
-.b3c-figures > .sped-fig--warn   { background: var(--ui-deep-orange); }
-.b3c-figures > .sped-fig--danger { background: var(--ui-red); }
+.b3c-figures > .sped-fig--warn   { background: var(--ui-orange); }
+.b3c-figures > .sped-fig--danger { background: var(--ui-red-dark); }
+
+/* A status tile's figure is semibold where a plain total's is light, so a tile that reports on compliance
+   differs by weight as well as by color; an overdue tile's label is also set in capitals, so it is the one
+   found first without reading the hues at all. */
+.b3c-figures > :is(.sped-fig--ok, .sped-fig--warn, .sped-fig--danger) dt + dd {
+  font-weight: var(--type-semibold);
+}
+
+.b3c-figures > .sped-fig--danger dt {
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
 
 /* ---- Single full-color flat page banner (<= 1 per page; --teal is Tier-3 confidential compartments ONLY) -------- */
 

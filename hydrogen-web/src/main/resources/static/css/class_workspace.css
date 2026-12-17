@@ -377,60 +377,125 @@
   gap: var(--space-3);
 }
 
+/* A class card is a full-color flat tile over a light body. The tile is the card's head: the course name and
+   its section in white on the card's hue (--sis-tile, by the card's place in the grid: the tile grammar at the
+   end of ui/sis.css), and all of it opens the class, since the name's link is stretched over it. Under the
+   pointer the tile takes the hue's dark shade and its chevron slides toward the class. The chips and the
+   buttons to each tool stay on the light body below, where they read as controls. */
 .cls-card {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2-5);
-  padding: var(--space-3);
   border: 1px solid var(--ui-box-border);
   border-radius: 0;
   background: var(--ui-box);
   min-width: 0;
+  transition: transform 75ms var(--motion-ease-exit);
+}
+
+.cls-card:has(.cls-card__title:active) {
+  transform: scale(0.985);
 }
 
 .cls-card__head {
+  position: relative;
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
   gap: var(--space-2);
+  min-height: 4.5rem;
+  margin: -1px -1px 0;
+  padding: var(--space-3);
+  background: var(--sis-tile, var(--accent));
+  color: var(--ui-on-color);
+  transition: background-color 120ms var(--motion-ease-exit);
+}
+
+.cls-card__head:has(.cls-card__title:is(:hover, :focus-visible)) {
+  background: var(--sis-tile-deep, var(--accent-dark));
+}
+
+/* The chevron: the icon font's own glyph, with no words for a screen reader. */
+.cls-card__head::after {
+  content: "\E0E3" / "";
+  flex: none;
+  align-self: center;
+  color: var(--ui-on-color);
+  font-family: "L24 Icons", "Segoe UI Symbol L24";
+  font-size: var(--icon-20);
+  line-height: 1;
+  transition: transform 180ms var(--motion-ease-enter);
+}
+
+.cls-card__head:has(.cls-card__title:is(:hover, :focus-visible))::after {
+  transform: translateX(4px);
 }
 
 .cls-card__title-wrap {
+  flex: 1 1 auto;
   min-width: 0;
 }
 
 .cls-card__title {
   display: block;
-  color: var(--ui-strong);
+  color: var(--ui-on-color);
   font-size: var(--type-heading);
   font-weight: var(--type-semibold);
   line-height: 1.25;
   text-decoration: none;
 }
 
+.cls-card__title::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
 .cls-card__title:hover {
-  color: var(--accent-link);
-  text-decoration: underline;
+  color: var(--ui-on-color);
+  text-decoration: none;
+}
+
+.cls-card__title:focus-visible {
+  outline: 0;
+}
+
+.cls-card__title:focus-visible::after {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
 }
 
 .cls-card__sub {
   margin: var(--space-1) 0 0;
-  color: var(--ui-quiet);
+  color: var(--ui-on-color);
   font-size: var(--type-small);
+}
+
+.cls-card__sub strong {
+  color: var(--ui-on-color);
+}
+
+/* The period chip on the tile: a white badge with dark words, which reads on every hue and on its dark shade. */
+.cls-card__head > .b3c-chip {
+  flex: none;
+  border-color: var(--ui-on-color);
+  background: var(--ui-on-color);
+  color: var(--ui-ink);
+  font-weight: var(--type-semibold);
 }
 
 .cls-card__meta {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-1-5);
+  padding: var(--space-2-5) var(--space-3);
 }
 
 .cls-card__links {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-1-5);
-  margin-top: auto;
-  padding-top: var(--space-2);
+  margin: auto var(--space-3) 0;
+  padding: var(--space-2) 0 var(--space-3);
   border-top: 1px solid var(--ui-line);
 }
 
@@ -609,13 +674,19 @@ body.is-privacy-blurred .cls-desk-banner {
   gap: var(--space-3);
 }
 
+/* A class figure is a full-color flat tile: a 48px tabular number in white over its label. A plain count takes
+   its hue from its place in the row (--sis-tile, the tile grammar at the end of ui/sis.css); a status keeps its
+   own color wherever it sits: green is fine, amber wants a look, dark red is urgent. */
 .cls-kpi {
   display: flex;
   flex-direction: column;
+  justify-content: flex-end;
   gap: var(--space-1);
+  min-width: 0;
+  min-height: 6.5rem;
   padding: var(--space-3);
   border-radius: 0;
-  background: var(--accent);
+  background: var(--sis-tile, var(--accent));
   color: var(--ui-on-color);
 }
 
@@ -624,20 +695,23 @@ body.is-privacy-blurred .cls-desk-banner {
 }
 
 .cls-kpi--warn {
-  background: var(--ui-deep-orange);
+  background: var(--ui-orange);
 }
 
 .cls-kpi--alert {
-  background: var(--ui-red);
+  background: var(--ui-red-dark);
 }
 
 .cls-kpi__value {
-  font-size: var(--type-number-small);
+  color: var(--ui-on-color);
+  font-size: var(--type-number);
   font-weight: var(--type-light);
-  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
 }
 
 .cls-kpi__label {
+  color: var(--ui-on-color);
   font-size: var(--type-small);
   font-weight: var(--type-semibold);
 }
@@ -655,16 +729,58 @@ body.is-privacy-blurred .cls-desk-banner {
   gap: var(--space-2-5);
 }
 
+/* An action is a full-color flat tile: what it does in white on its hue (--sis-tile, by its place in the list),
+   and its button as the design system draws one on any colored surface (ui/controls.css reads the --control
+   variables set here): the main action a white face with accent words, the others a white outline. While the
+   button is under the pointer or has focus the whole tile takes the hue's dark shade and the button's icon
+   moves toward its words; the button gives 3% under the press. */
 .cls-action-card {
+  --control-edge: var(--ui-on-color);
+  --control-face: transparent;
+  --control-words: var(--ui-on-color);
+  --control-hover-edge: var(--ui-on-color);
+  --control-hover-face: var(--ui-on-color-fill);
+  --control-pressed-face: var(--ui-on-color-fill);
+  --control-link-words: var(--ui-on-color);
+  --control-main-face: var(--ui-on-color);
+  --control-main-words: var(--accent-dark);
+  --control-main-hover-face: var(--ui-on-color);
+  --control-main-hover-words: var(--accent-dark);
+  --control-focus-edge: var(--ui-on-color);
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2) var(--space-3);
   padding: var(--space-2-5) var(--space-3);
-  border: 1px solid var(--ui-line);
+  border: 0;
   border-radius: 0;
-  background: var(--ui-page-alt);
+  background: var(--sis-tile, var(--accent));
+  color: var(--ui-on-color);
+  transition: background-color 120ms var(--motion-ease-exit);
+}
+
+.cls-action-card:has(.app-button:is(:hover, :focus-visible)) {
+  background: var(--sis-tile-deep, var(--accent-dark));
+}
+
+.cls-action-card .app-button {
+  transition:
+    background-color 120ms var(--motion-ease-exit),
+    border-color 120ms var(--motion-ease-exit),
+    transform 75ms var(--motion-ease-exit);
+}
+
+.cls-action-card .app-button:active {
+  transform: scale(0.97);
+}
+
+.cls-action-card .app-button .icon {
+  transition: transform 180ms var(--motion-ease-enter);
+}
+
+.cls-action-card .app-button:is(:hover, :focus-visible) .icon {
+  transform: translateX(2px);
 }
 
 .cls-action-card__body {
@@ -674,14 +790,14 @@ body.is-privacy-blurred .cls-desk-banner {
 
 .cls-action-card__title {
   margin: 0;
-  color: var(--ui-strong);
-  font-size: var(--type-body);
+  color: var(--ui-on-color);
+  font-size: var(--type-subheading);
   font-weight: var(--type-semibold);
 }
 
 .cls-action-card__desc {
   margin: var(--space-1) 0 0;
-  color: var(--ui-quiet);
+  color: var(--ui-on-color);
   font-size: var(--type-small);
   line-height: 1.4;
 }
@@ -843,6 +959,75 @@ body.a11y-contrast .cls-banner .app-button--standard {
   color: var(--a11y-contrast-accent);
 }
 
+/* The full-color tiles in high contrast: black with a white edge, under the pointer too. A tile's label says
+   its status; no hue carries meaning here. The class tile's chip turns from a white badge to a ruled one, and
+   an action's buttons go back to the theme's own (ui/accessibility.css). */
+body.a11y-contrast .cls-card__head,
+body.a11y-contrast .cls-card__head:has(.cls-card__title:is(:hover, :focus-visible)) {
+  margin: 0;
+  border-bottom: 2px solid var(--a11y-contrast-fg);
+  background: var(--a11y-contrast-bg);
+  color: var(--a11y-contrast-fg);
+}
+
+body.a11y-contrast .cls-card__head > .b3c-chip {
+  border-color: var(--a11y-contrast-fg);
+  background: var(--a11y-contrast-bg);
+  color: var(--a11y-contrast-fg);
+}
+
+body.a11y-contrast .cls-card__head::after {
+  color: var(--a11y-contrast-accent);
+}
+
+body.a11y-contrast .cls-card__title:focus-visible::after {
+  outline: 3px solid var(--a11y-contrast-accent);
+}
+
+body.a11y-contrast .cls-action-card,
+body.a11y-contrast .cls-action-card:has(.app-button:is(:hover, :focus-visible)) {
+  --control-edge: initial;
+  --control-face: initial;
+  --control-words: initial;
+  --control-hover-edge: initial;
+  --control-hover-face: initial;
+  --control-pressed-face: initial;
+  --control-link-words: initial;
+  --control-main-face: initial;
+  --control-main-words: initial;
+  --control-main-hover-face: initial;
+  --control-main-hover-words: initial;
+  --control-focus-edge: initial;
+  border: 2px solid var(--a11y-contrast-fg);
+  background: var(--a11y-contrast-bg);
+  color: var(--a11y-contrast-fg);
+}
+
+/* ---- Reduced Motion (the system setting, the reading tool) --------------------------------------------- */
+
+/* Nothing slides or presses; the tiles' rise is turned off beside its keyframes (ui/sis.css). */
+@media (prefers-reduced-motion: reduce) {
+  .cls-card,
+  .cls-card__head,
+  .cls-card__head::after,
+  .cls-action-card,
+  .cls-action-card .app-button,
+  .cls-action-card .app-button .icon {
+    transition: none !important;
+    transform: none !important;
+  }
+}
+
+body.a11y-reduced-motion .cls-card,
+body.a11y-reduced-motion .cls-card__head,
+body.a11y-reduced-motion .cls-card__head::after,
+body.a11y-reduced-motion .cls-action-card,
+body.a11y-reduced-motion .cls-action-card .app-button,
+body.a11y-reduced-motion .cls-action-card .app-button .icon {
+  transition: none !important;
+  transform: none !important;
+}
+
 /* ---- Responsive Breakpoints ---------------------------------------------------------------------------- */
 
 @media (max-width: 960px) {
@@ -921,6 +1106,33 @@ body.a11y-contrast .cls-banner .app-button--standard {
 /* ---- Print Stylesheet ---------------------------------------------------------------------------------- */
 
 @media print {
+  /* Paper has no fills, and white words on no fill can't be read: a printed tile is a ruled box with dark
+     words, and nothing on it moves. */
+  .cls-kpi,
+  .cls-card__head,
+  .cls-action-card {
+    border: 1px solid var(--ui-ink);
+    background: transparent;
+    color: var(--ui-ink);
+    transition: none;
+    transform: none;
+  }
+  .cls-card__head {
+    margin: 0;
+    border-width: 0 0 1px;
+  }
+  .cls-card__head::after {
+    content: none;
+  }
+  .cls-kpi__value,
+  .cls-kpi__label,
+  .cls-card__title,
+  .cls-card__sub,
+  .cls-card__sub strong,
+  .cls-action-card__title,
+  .cls-action-card__desc {
+    color: var(--ui-ink);
+  }
   .cls-print-toolbar {
     display: none;
   }

@@ -11,7 +11,7 @@
     !{int cardCount = schoolCount + (page.showAllSchoolsOption() ? 1 : 0);}
     !{boolean allUnified = page.federationActive() && page.anySchoolHasLms();}
     !{boolean allSaved = "all".equals(page.rememberedTrack());}
-    !{String schoolCta = page.portalOnly() ? "Open school portal" : "Open school home";}
+    !{String allDescribedBy = allSaved ? "track-all-eyebrow track-all-saved" : "track-all-eyebrow";}
     <title>Select your track to sign in · ${hasDistrict ? effectiveDistrict : "Hydrogen SIS"}</title>
     <link rel="stylesheet" href="/css/b3c.css">
     <link rel="stylesheet" href="/css/auth.css">
@@ -99,34 +99,24 @@
                         <div class="h-track-grid${cardCount == 1 ? " h-track-grid--single" : ""}" role="group" aria-label="School tracks">
                             @if(page.showAllSchoolsOption())
                                 <button type="submit" name="track" value="all" class="h-track-card h-track-card--wide ${allUnified ? "h-track-card--lms" : "h-track-card--sis"}"
-                                        aria-labelledby="track-all-title track-all-mode track-all-cta"
-                                        aria-describedby="${allSaved ? "track-all-desc track-all-saved" : "track-all-desc"}">
-                                    <span class="h-track-card__head">
-                                        <span class="h-track-card__icon">@template.layout.icon(name = "language")</span>
-                                        <span class="h-track-card__heading">
-                                            <span class="h-track-card__eyebrow">${schoolCount} ${schoolCount == 1 ? "school" : "schools"}</span>
-                                            <span class="h-track-card__title" id="track-all-title">All Schools (District-wide)</span>
-                                        </span>
-                                        <span class="h-track-card__chips">
-                                            @if(allUnified)
-                                                <span class="h-track-chip h-track-chip--lms" id="track-all-mode">SIS + LMS</span>
-                                            @else
-                                                <span class="h-track-chip h-track-chip--sis" id="track-all-mode">SIS</span>
-                                            @endif
-                                            @if(allSaved)
-                                                <span class="h-track-chip h-track-chip--saved" id="track-all-saved">Saved default</span>
-                                            @endif
-                                        </span>
+                                        aria-labelledby="track-all-title track-all-mode"
+                                        aria-describedby="${allDescribedBy}">
+                                    <span class="h-track-card__icon">@template.layout.icon(name = "language")</span>
+                                    <span class="h-track-card__heading">
+                                        <span class="h-track-card__eyebrow" id="track-all-eyebrow">${schoolCount} ${schoolCount == 1 ? "school" : "schools"}</span>
+                                        <span class="h-track-card__title" id="track-all-title">All Schools (District-wide)</span>
                                     </span>
-                                    @if(allUnified)
-                                        <span class="h-track-card__desc" id="track-all-desc">One district-wide home across every school you can reach, with Learning tools wherever a school has LMS enabled.</span>
-                                    @else
-                                        <span class="h-track-card__desc" id="track-all-desc">One district-wide home across every school you can reach.</span>
-                                    @endif
-                                    <span class="h-track-card__cta">
-                                        <span id="track-all-cta">${page.portalOnly() ? "Open district-wide portal" : "Open district-wide home"}</span>
-                                        <span class="h-auth-arrow h-auth-arrow--forward" aria-hidden="true"></span>
+                                    <span class="h-track-card__chips">
+                                        @if(allUnified)
+                                            <span class="h-track-chip h-track-chip--lms" id="track-all-mode">SIS + LMS</span>
+                                        @else
+                                            <span class="h-track-chip h-track-chip--sis" id="track-all-mode">SIS</span>
+                                        @endif
+                                        @if(allSaved)
+                                            <span class="h-track-chip h-track-chip--saved" id="track-all-saved">Saved default</span>
+                                        @endif
                                     </span>
+                                    <span class="h-auth-arrow h-auth-arrow--forward" aria-hidden="true"></span>
                                 </button>
                             @endif
                             @for(var track : page.tracks())
@@ -137,39 +127,31 @@
                                 !{String trackEyebrow = track.trackLabel() != null && !track.trackLabel().isBlank()
                                         ? track.trackLabel()
                                         : (track.schoolCode() != null ? track.schoolCode() : "");}
-                                !{boolean trackHasDesc = track.summaryLine() != null && !track.summaryLine().isBlank();}
-                                !{String trackDescribedBy = trackHasDesc
-                                        ? (trackSaved ? trackDom + "-desc " + trackDom + "-saved" : trackDom + "-desc")
+                                !{boolean trackHasEyebrow = !trackEyebrow.isBlank();}
+                                !{String trackDescribedBy = trackHasEyebrow
+                                        ? (trackSaved ? trackDom + "-eyebrow " + trackDom + "-saved" : trackDom + "-eyebrow")
                                         : (trackSaved ? trackDom + "-saved" : null);}
                                 <button type="submit" name="track" value="${trackValue}" class="h-track-card ${trackUnified ? "h-track-card--lms" : "h-track-card--sis"}"
-                                        aria-labelledby="${trackDom}-title ${trackDom}-mode ${trackDom}-cta"
+                                        aria-labelledby="${trackDom}-title ${trackDom}-mode"
                                         aria-describedby="${trackDescribedBy}">
-                                    <span class="h-track-card__head">
-                                        <span class="h-track-card__icon">@template.layout.icon(name = trackUnified ? "menu_book" : "school")</span>
-                                        <span class="h-track-card__heading">
-                                            @if(!trackEyebrow.isBlank())
-                                                <span class="h-track-card__eyebrow">${trackEyebrow}</span>
-                                            @endif
-                                            <span class="h-track-card__title" id="${trackDom}-title">${track.schoolName()}</span>
-                                        </span>
-                                        <span class="h-track-card__chips">
-                                            @if(trackUnified)
-                                                <span class="h-track-chip h-track-chip--lms" id="${trackDom}-mode">SIS + LMS</span>
-                                            @else
-                                                <span class="h-track-chip h-track-chip--sis" id="${trackDom}-mode">SIS</span>
-                                            @endif
-                                            @if(trackSaved)
-                                                <span class="h-track-chip h-track-chip--saved" id="${trackDom}-saved">Saved default</span>
-                                            @endif
-                                        </span>
+                                    <span class="h-track-card__icon">@template.layout.icon(name = trackUnified ? "menu_book" : "school")</span>
+                                    <span class="h-track-card__heading">
+                                        @if(trackHasEyebrow)
+                                            <span class="h-track-card__eyebrow" id="${trackDom}-eyebrow">${trackEyebrow}</span>
+                                        @endif
+                                        <span class="h-track-card__title" id="${trackDom}-title">${track.schoolName()}</span>
                                     </span>
-                                    @if(trackHasDesc)
-                                        <span class="h-track-card__desc" id="${trackDom}-desc">${track.summaryLine()}</span>
-                                    @endif
-                                    <span class="h-track-card__cta">
-                                        <span id="${trackDom}-cta">${schoolCta}</span>
-                                        <span class="h-auth-arrow h-auth-arrow--forward" aria-hidden="true"></span>
+                                    <span class="h-track-card__chips">
+                                        @if(trackUnified)
+                                            <span class="h-track-chip h-track-chip--lms" id="${trackDom}-mode">SIS + LMS</span>
+                                        @else
+                                            <span class="h-track-chip h-track-chip--sis" id="${trackDom}-mode">SIS</span>
+                                        @endif
+                                        @if(trackSaved)
+                                            <span class="h-track-chip h-track-chip--saved" id="${trackDom}-saved">Saved default</span>
+                                        @endif
                                     </span>
+                                    <span class="h-auth-arrow h-auth-arrow--forward" aria-hidden="true"></span>
                                 </button>
                             @endfor
                         </div>

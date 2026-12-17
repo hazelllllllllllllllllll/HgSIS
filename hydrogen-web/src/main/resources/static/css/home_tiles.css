@@ -382,35 +382,96 @@
   }
 }
 
+/* A live tile is one flat block of solid colour with white words, in light and dark mode alike.
+   --ht-fill is the tile's colour, --ht-fill-hover its darker shade and --ht-well a darkened fill behind
+   the badge and the foot. White on every fill below is 4.5:1 or better, so no words are dimmed with
+   opacity, and the badge and foot darken the fill instead of lightening it to stay above 4.5:1.
+   --accent-link is white inside a tile: dark mode colours every link with it (ui/app.css), and a link on
+   a solid fill has to stay white there too. */
 .frame .ht-tile {
+  --ht-fill: var(--ui-blue-grey);
+  --ht-fill-hover: var(--ui-blue-grey-dark);
+  --ht-well: color-mix(in srgb, var(--ui-black) 14%, transparent);
+  --accent-link: var(--ui-on-color);
   display: flex;
   flex-direction: column;
   min-width: 0;
-  border: 1px solid var(--ui-box-border);
-  border-top: 3px solid var(--ui-blue-grey);
+  border: 0;
   border-radius: 0;
-  background: var(--ui-box);
+  background: var(--ht-fill);
   box-shadow: none;
+  color: var(--ui-on-color);
+  transition: background-color 160ms var(--motion-ease-enter);
+}
+
+/* Status tiles take a cool hue by their place on the board, so a row of them is easy to scan. Green,
+   orange and red are kept for Healthy, Attention and Urgent, and teal is left out for sitting too close
+   to the Healthy green. */
+.frame .ht-tile--tone-neutral:nth-child(5n + 1) {
+  --ht-fill: var(--ui-blue);
+  --ht-fill-hover: var(--ui-blue-dark);
+}
+
+.frame .ht-tile--tone-neutral:nth-child(5n + 2) {
+  --ht-fill: var(--ui-indigo);
+  --ht-fill-hover: var(--ui-indigo-dark);
+}
+
+.frame .ht-tile--tone-neutral:nth-child(5n + 3) {
+  --ht-fill: var(--ui-deep-purple);
+  --ht-fill-hover: var(--ui-deep-purple-dark);
+}
+
+.frame .ht-tile--tone-neutral:nth-child(5n + 4) {
+  --ht-fill: var(--ui-blue-grey);
+  --ht-fill-hover: var(--ui-blue-grey-dark);
+}
+
+.frame .ht-tile--tone-neutral:nth-child(5n) {
+  --ht-fill: var(--ui-purple);
+  --ht-fill-hover: var(--ui-purple-dark);
+}
+
+/* The four Learning tiles each keep one hue of their own while their status is neutral. */
+.frame .ht-tile--tone-neutral[data-lms-tile="grading"] {
+  --ht-fill: var(--ui-indigo);
+  --ht-fill-hover: var(--ui-indigo-dark);
+}
+
+.frame .ht-tile--tone-neutral[data-lms-tile="triage"] {
+  --ht-fill: var(--ui-deep-purple);
+  --ht-fill-hover: var(--ui-deep-purple-dark);
+}
+
+.frame .ht-tile--tone-neutral[data-lms-tile="live"] {
+  --ht-fill: var(--ui-blue);
+  --ht-fill-hover: var(--ui-blue-dark);
+}
+
+.frame .ht-tile--tone-neutral[data-lms-tile="courses"] {
+  --ht-fill: var(--ui-purple);
+  --ht-fill-hover: var(--ui-purple-dark);
 }
 
 .frame .ht-tile--tone-ok {
-  border-top-color: var(--ui-green);
+  --ht-fill: var(--ui-green);
+  --ht-fill-hover: var(--ui-green-dark);
 }
 
 .frame .ht-tile--tone-warn {
-  border-top-color: var(--ui-orange);
+  --ht-fill: var(--ui-orange);
+  --ht-fill-hover: var(--ui-orange-dark);
 }
 
+/* Urgent is the dark red (6.6:1 under white), a clear step away from the Attention orange. */
 .frame .ht-tile--tone-alert {
-  border-top-color: var(--ui-red);
+  --ht-fill: var(--ui-red-dark);
+  --ht-fill-hover: color-mix(in srgb, var(--ui-red-dark) 84%, var(--ui-black));
 }
 
-.frame .ht-tile--tone-neutral {
-  border-top-color: var(--ui-blue-grey);
-}
-
-.frame .ht-tile:hover {
-  border-color: var(--accent);
+.frame .ht-tile:hover,
+.frame .ht-tile:focus-within {
+  background: var(--ht-fill-hover);
 }
 
 .frame .ht-tile__top {
@@ -418,56 +479,51 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2);
-  padding: var(--space-2) var(--space-2-5) 0;
+  padding: var(--space-2-5) var(--space-2-5) 0;
 }
 
 .frame .ht-tile__kicker {
   display: inline-flex;
   align-items: center;
-  gap: var(--space-1);
-  color: var(--ui-quiet);
+  gap: var(--space-1-5);
+  min-width: 0;
+  color: var(--ui-on-color);
   font-size: var(--type-caps);
-  font-weight: var(--type-semibold);
-  letter-spacing: 0.05em;
+  font-weight: var(--type-regular);
+  letter-spacing: 0.08em;
   text-transform: uppercase;
 }
 
 .frame .ht-tile__icon {
-  font-size: 0.95rem;
+  font-size: 1rem;
 }
 
+/* Flat chip on the fill. Attention and Urgent turn it white, so the tiles that need someone stand out
+   on a board where every tile is a solid colour. */
 .frame .ht-tile__badge {
   flex: none;
   padding: 1px var(--space-1-5);
-  border: 1px solid transparent;
+  border: 1px solid var(--ui-on-color-line);
   border-radius: 0;
+  background: var(--ht-well);
+  color: var(--ui-on-color);
   font-size: var(--type-caps);
   font-weight: var(--type-semibold);
+  letter-spacing: 0.04em;
   line-height: 1.35;
-}
-
-.frame .ht-tile__badge--ok {
-  border-color: var(--ui-green);
-  background: var(--ui-green-surface);
-  color: var(--ui-green-text);
+  text-transform: uppercase;
 }
 
 .frame .ht-tile__badge--warn {
-  border-color: var(--ui-orange);
-  background: var(--ui-orange-surface);
-  color: var(--ui-orange-text);
+  border-color: var(--ui-on-color);
+  background: var(--ui-on-color);
+  color: var(--ui-orange-dark);
 }
 
 .frame .ht-tile__badge--alert {
-  border-color: var(--ui-red);
-  background: var(--ui-red-surface);
-  color: var(--ui-red-text);
-}
-
-.frame .ht-tile__badge--neutral {
-  border-color: var(--ui-blue-grey);
-  background: var(--ui-blue-grey-surface);
-  color: var(--ui-blue-grey-text);
+  border-color: var(--ui-on-color);
+  background: var(--ui-on-color);
+  color: var(--ui-red-dark);
 }
 
 .frame .ht-tile__body {
@@ -476,18 +532,18 @@
   gap: var(--space-1);
   flex: 1 1 auto;
   padding: var(--space-2) var(--space-2-5) var(--space-2-5);
-  color: inherit;
+  color: var(--ui-on-color);
   text-decoration: none;
 }
 
 .frame .ht-tile__body:focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: -2px;
+  outline: 2px solid var(--ui-on-color);
+  outline-offset: -4px;
 }
 
 .frame .ht-tile__title {
   margin: 0;
-  color: var(--ui-strong);
+  color: var(--ui-on-color);
   font-size: var(--type-subheading);
   font-weight: var(--type-semibold);
   line-height: 1.25;
@@ -495,42 +551,39 @@
 
 .frame .ht-tile__value {
   margin: var(--space-1) 0 0;
-  color: var(--ui-strong);
-  font-size: var(--type-hub);
+  color: var(--ui-on-color);
+  font-size: 1.75rem;
   font-weight: var(--type-semibold);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
   line-height: 1.1;
-}
-
-.frame .ht-tile--tone-alert .ht-tile__value {
-  color: var(--ui-red-text);
-}
-
-.frame .ht-tile--tone-warn .ht-tile__value {
-  color: var(--ui-orange-text);
+  overflow-wrap: anywhere;
 }
 
 .frame .ht-tile__detail {
   margin: 0;
-  color: var(--ui-quiet);
+  color: var(--ui-on-color);
   font-size: var(--type-small);
   line-height: 1.35;
 }
 
+/* The foot is a darker band of the same fill along the bottom edge. */
 .frame .ht-tile__foot {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2);
-  padding: var(--space-1-5) var(--space-2-5);
-  border-top: 1px solid var(--ui-line);
-  background: var(--ui-page);
+  min-height: 2.25rem;
+  padding: var(--space-1) var(--space-2-5);
+  border-top: 1px solid var(--ui-on-color-line);
+  background: var(--ht-well);
 }
 
 .frame .ht-tile__open {
   display: inline-flex;
   align-items: center;
   gap: 2px;
-  color: var(--accent-link);
+  color: var(--ui-on-color);
   font-size: var(--type-small);
   font-weight: var(--type-semibold);
   text-decoration: none;
@@ -545,7 +598,7 @@
 }
 
 .frame .ht-tile__open:focus-visible {
-  outline: 2px solid var(--focus);
+  outline: 2px solid var(--ui-on-color);
   outline-offset: 2px;
 }
 
@@ -553,12 +606,6 @@
   display: inline-flex;
   align-items: center;
   gap: 2px;
-  opacity: 0.72;
-}
-
-.frame .ht-tile:hover .ht-tile__controls,
-.frame .ht-tile:focus-within .ht-tile__controls {
-  opacity: 1;
 }
 
 .frame .ht-ctrl-btn {
@@ -571,7 +618,7 @@
   border: 1px solid transparent;
   border-radius: 0;
   background: transparent;
-  color: var(--ui-quiet);
+  color: var(--ui-on-color);
   cursor: pointer;
 }
 
@@ -580,20 +627,21 @@
 }
 
 .frame .ht-ctrl-btn:hover {
-  border-color: var(--ui-box-border);
-  background: var(--accent-hover);
-  color: var(--ui-strong);
+  border-color: var(--ui-on-color-line);
+  background: var(--ui-on-color-fill);
+  color: var(--ui-on-color);
 }
 
+/* Remove turns white with a red mark under the pointer: the one control that takes a tile away. */
 .frame .ht-ctrl-btn--remove:hover {
-  border-color: var(--ui-red);
-  background: var(--ui-red-surface);
-  color: var(--ui-red-text);
+  border-color: var(--ui-on-color);
+  background: var(--ui-on-color);
+  color: var(--ui-red-dark);
 }
 
 .frame .ht-ctrl-btn:focus-visible,
 .frame .ht-ctrl-pin:focus-visible {
-  outline: 2px solid var(--focus);
+  outline: 2px solid var(--ui-on-color);
   outline-offset: 1px;
 }
 
@@ -603,10 +651,10 @@
   gap: var(--space-1);
   min-height: 1.625rem;
   padding: 0 var(--space-1-5);
-  border: 1px solid var(--ui-box-border);
+  border: 1px solid var(--ui-on-color-line);
   border-radius: 0;
-  background: var(--ui-box);
-  color: var(--ui-text);
+  background: transparent;
+  color: var(--ui-on-color);
   font-family: inherit;
   font-size: var(--type-caps);
   font-weight: var(--type-semibold);
@@ -618,9 +666,9 @@
 }
 
 .frame .ht-ctrl-pin:hover {
-  border-color: var(--accent);
-  background: var(--accent-hover);
-  color: var(--ui-strong);
+  border-color: var(--ui-on-color);
+  background: var(--ui-on-color);
+  color: var(--ui-ink);
 }
 
 /* ---- 3b. Learning & Coursework tiles on Unified Home (the school track has Hydrogen LMS on) ----
@@ -670,14 +718,14 @@
   }
 }
 
-/* A second, quieter link in a tile's foot (Course Authoring beside Open). */
+/* A second link in a tile's foot (Course Authoring beside Open). */
 .frame .ht-tile__aux {
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
-  color: var(--ui-text);
+  color: var(--ui-on-color);
   font-size: var(--type-small);
-  font-weight: var(--type-semibold);
+  font-weight: var(--type-regular);
   text-decoration: none;
   white-space: nowrap;
 }
@@ -687,12 +735,12 @@
 }
 
 .frame .ht-tile__aux:hover {
-  color: var(--ui-strong);
+  color: var(--ui-on-color);
   text-decoration: underline;
 }
 
 .frame .ht-tile__aux:focus-visible {
-  outline: 2px solid var(--focus);
+  outline: 2px solid var(--ui-on-color);
   outline-offset: 2px;
 }
 
@@ -741,4 +789,66 @@
 .frame .ht-slot-action:focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: 2px;
+}
+
+/* ---- 5. Live tiles: High Contrast & reduced motion ----
+   High Contrast drops the fills: black tiles with a white edge, white words and accent links. Attention
+   and Urgent take the accent edge and an accent badge, so they still stand apart without colour. */
+
+body.a11y-contrast .frame .ht-tile {
+  border: 2px solid var(--a11y-contrast-fg) !important;
+  background: var(--a11y-contrast-bg) !important;
+  color: var(--a11y-contrast-fg) !important;
+}
+
+body.a11y-contrast .frame .ht-tile--tone-warn,
+body.a11y-contrast .frame .ht-tile--tone-alert {
+  border-color: var(--a11y-contrast-accent) !important;
+}
+
+body.a11y-contrast .frame .ht-tile__badge {
+  border-color: var(--a11y-contrast-fg) !important;
+  background: var(--a11y-contrast-bg) !important;
+  color: var(--a11y-contrast-fg) !important;
+}
+
+body.a11y-contrast .frame .ht-tile__badge--warn,
+body.a11y-contrast .frame .ht-tile__badge--alert {
+  border-color: var(--a11y-contrast-accent) !important;
+  background: var(--a11y-contrast-accent) !important;
+  color: var(--a11y-contrast-bg) !important;
+}
+
+body.a11y-contrast .frame .ht-tile__foot {
+  border-top-color: var(--a11y-contrast-fg);
+  background: var(--a11y-contrast-bg) !important;
+}
+
+body.a11y-contrast .frame .ht-ctrl-btn,
+body.a11y-contrast .frame .ht-ctrl-pin {
+  background: var(--a11y-contrast-bg) !important;
+  color: var(--a11y-contrast-accent) !important;
+}
+
+body.a11y-contrast .frame .ht-ctrl-pin,
+body.a11y-contrast .frame .ht-ctrl-btn:hover {
+  border-color: var(--a11y-contrast-accent) !important;
+}
+
+body.a11y-contrast .frame .ht-tile__body:focus-visible,
+body.a11y-contrast .frame .ht-tile__open:focus-visible,
+body.a11y-contrast .frame .ht-tile__aux:focus-visible,
+body.a11y-contrast .frame .ht-ctrl-btn:focus-visible,
+body.a11y-contrast .frame .ht-ctrl-pin:focus-visible {
+  outline-color: var(--a11y-contrast-accent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .frame .ht-tile {
+    transition: none;
+  }
+}
+
+body.a11y-reduced-motion .frame .ht-tile {
+  transition: none;
 }
