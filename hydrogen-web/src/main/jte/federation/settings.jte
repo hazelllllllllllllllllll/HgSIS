@@ -10,6 +10,9 @@
 @param List<RecentPassbackRow> passbacks
 @param String errorMessage = null
 @param String notice = null
+@param java.util.List<org.hydrogen.domain.federation.LmsFederationModels.SchoolLmsTrackView> schoolTracks = java.util.List.of()
+!{int trackTotal = schoolTracks == null ? 0 : schoolTracks.size();}
+!{int trackLmsOn = schoolTracks == null ? 0 : (int) schoolTracks.stream().filter(t -> t.lmsEnabled()).count();}
 
 @template.layout.b3c_shell(
     pageTitle = "LMS Federation",
@@ -136,6 +139,63 @@
                     </div>
                 </form>
             </div>
+        </section>
+
+        <section class="b3c-box b3c-box--flush" id="school-tracks" aria-labelledby="school-tracks-title">
+            <div class="b3c-box__head">
+                <h2 class="b3c-box__title" id="school-tracks-title">School Tracks &amp; LMS Access</h2>
+                <span class="b3c-box__meta b3c-num">@if (trackTotal == 0)No active schools@elseif (trackTotal == 1)${trackLmsOn} of 1 school opens Hydrogen LMS@else${trackLmsOn} of ${trackTotal} schools open Hydrogen LMS@endif</span>
+            </div>
+            @if (trackTotal == 0)
+                <p class="b3c-box__empty">No active schools yet. Add a school in District Settings, then choose here whether it opens Hydrogen LMS.</p>
+            @else
+                <form method="post" action="/district/settings/lms-federation/schools" class="ds-track-form">
+                    @template.layout.csrf()
+                    <p class="ds-track-note">A school with Hydrogen LMS on opens the unified SIS + Learning home. A school with it off stays on Hydrogen SIS only. The track label is the small line shown above the school's name on the sign-in track picker.@if (!settings.enabled()) <strong>Unified Suite Mode is off, so these choices take effect once it is on.</strong>@endif</p>
+                    <div class="b3c-box__scroll">
+                        <table class="b3c-table-wide ds-track-table" data-no-row-select>
+                            <caption class="b3c-sr-only">School tracks and LMS access</caption>
+                            <thead>
+                                <tr>
+                                    <th scope="col">School</th>
+                                    <th scope="col">Code</th>
+                                    <th scope="col">Hydrogen LMS</th>
+                                    <th scope="col">Track label (optional)</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @for (var track : schoolTracks)
+                                    <tr>
+                                        <th scope="row">${track.schoolName()}</th>
+                                        <td class="ds-code">${track.schoolCode() != null ? track.schoolCode() : ""}</td>
+                                        <td>
+                                            <label class="ds-check ds-track-check">
+                                                <input type="checkbox" class="app-check__input" name="enabledSchoolIds" value="${track.schoolId()}" checked="${track.lmsEnabled()}">
+                                                <span class="ds-track-check__text">Enable Hydrogen LMS on this school track<span class="b3c-sr-only">: ${track.schoolName()}</span></span>
+                                            </label>
+                                        </td>
+                                        <td>
+                                            <label class="b3c-sr-only" for="trackLabel_${track.schoolId()}">Track label for ${track.schoolName()}</label>
+                                            <input class="ds-input ds-track-input"
+                                                   type="text"
+                                                   id="trackLabel_${track.schoolId()}"
+                                                   name="trackLabel_${track.schoolId()}"
+                                                   value="${track.trackLabel() != null ? track.trackLabel() : ""}"
+                                                   maxlength="80"
+                                                   autocomplete="off"
+                                                   placeholder="e.g. Virtual / Hybrid, Credit Recovery, Elementary">
+                                        </td>
+                                    </tr>
+                                @endfor
+                            </tbody>
+                        </table>
+                    </div>
+                    <div class="ds-track-actions">
+                        <button type="submit" class="app-button app-button--main">@template.layout.icon(name = "save")Save school track settings</button>
+                        <span class="ds-field__hint">Changes apply the next time someone opens Home or the track picker.</span>
+                    </div>
+                </form>
+            @endif
         </section>
 
         <section class="b3c-box b3c-box--flush">

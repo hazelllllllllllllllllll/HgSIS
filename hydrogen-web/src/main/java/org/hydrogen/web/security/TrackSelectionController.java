@@ -3,7 +3,11 @@ package org.hydrogen.web.security;
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.HttpSession;
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
 import javax.sql.DataSource;
@@ -13,13 +17,14 @@ import org.hydrogen.core.tenant.TenantContext;
 import org.hydrogen.core.tenant.TenantDescriptor;
 import org.hydrogen.db.tenancy.TenantPoolManager;
 import org.hydrogen.domain.auth.AuthUser;
+import org.hydrogen.domain.federation.LmsFederationModels.SchoolLmsTrackView;
 import org.hydrogen.domain.federation.LmsFederationService;
 import org.hydrogen.domain.home.HomeReach;
 import org.hydrogen.domain.home.HomeReachService;
 import org.hydrogen.domain.portals.PortalAccessService;
 import org.hydrogen.web.audit.AccessLogInterceptor;
 import org.hydrogen.web.audit.NonStudentEndpoint;
-import org.hydrogen.web.ui.RootController;
+import org.hydrogen.web.ui.shell.UiShellContext;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
@@ -34,30 +39,38 @@ import org.springframework.web.servlet.View;
 import org.springframework.web.servlet.view.RedirectView;
 
 /**
- * Post-sign-in "Select track to sign in" screen ({@code GET /choose-track} and {@code POST /choose-track})
- * shown when Unified Suite LMS federation is enabled for the district and the user has not saved a default
- * track on this device.
+ * Post-sign-in School Track Picker ({@code GET /choose-track} and {@code POST /choose-track})
+ * shown when Unified Suite LMS federation is enabled for the district and the user has not saved a
+ * default school track on this device.
  *
- * <p>Users can pick either:
- * <ul>
- *   <li><b>Learning &amp; Coursework (LMS):</b> launches {@code /federation/lms-launch?next=/lms/}</li>
- *   <li><b>School Administration / Portal (SIS):</b> navigates to {@code /home} (or {@code /portal} for
- *       portal-only students and guardians)</li>
- * </ul>
- * with an optional 30-day {@code hydrogen_default_track} device cookie that can be reset anytime via
- * {@code GET /choose-track?reset=1}.
+ * <p>Users pick one of their accessible school tracks ({@code school:<id>}) — or {@code all} for
+ * district-wide role holders in multi-school districts — with an optional 30-day
+ * {@code hydrogen_default_track} device cookie that can be reset anytime via
+ * {@code GET /choose-track?reset=1}. Choosing a school track binds
+ * {@link UiShellContext#ACTIVE_SCHOOL_SESSION_ATTR} and lands on {@code /home} (or {@code /portal} for
+ * portal-only students and guardians), where Unified SIS + LMS Home renders automatically when the
+ * selected school has {@code lms_enabled = 1}.
  */
 @Controller
 @ConditionalOnHydrogenRole(HydrogenRole.WEB)
-@NonStudentEndpoint("Post-sign-in track selection between Hydrogen LMS and Hydrogen SIS")
+@NonStudentEndpoint("Post-sign-in school track selection for Unified Suite Mode")
 public class TrackSelectionController {
 
     public static final String CHOOSE_TRACK_PATH = "/choose-track";
     public static final String TRACK_COOKIE_NAME = "hydrogen_default_track";
-    public static final String TRACK_LMS = "lms";
-    public static final String TRACK_SIS = "sis";
+    public static final String TRACK_ALL = "all";
+    public static final String TRACK_SCHOOL_PREFIX = "school:";
 
     private static final Duration REMEMBER_MAX_AGE = Duration.ofDays(30);
+
+    private static final String SUMMARY_UNIFIED_STAFF =
+            "Unified Home with SIS operations, Attendance, Gradebook, Courses, Live Classroom, Grading Studio & Student Action Center.";
+    private static final String SUMMARY_UNIFIED_PORTAL =
+            "Unified Learning & Family Portal with Courses, Lessons, Attendance, Grades & Messages.";
+    private static final String SUMMARY_SIS_STAFF =
+            "SIS Home with Attendance Desk, Gradebook, Student Records, Scheduling & School Operations.";
+    private static final String SUMMARY_SIS_PORTAL =
+            "Student & Family Portal with Attendance, Report Cards, Schedule & School Forms.";
 
     private final TenantPoolManager pools;
     private final LmsFederationService federationService;
@@ -76,15 +89,21 @@ public class TrackSelectionController {
         this.portalAccess = portalAccessProvider == null ? null : portalAccessProvider.getIfAvailable();
     }
 
+    /** Formats a school ID as the canonical school track value ({@code "school:<id>"}). */
+    public static String schoolTrackValue(long schoolId) {
+        return TRACK_SCHOOL_PREFIX + schoolId;
+    }
+
     /**
      * Resolves the post-sign-in landing path for a web-role node:
      * <ul>
-     *   <li>When {@code stay=sis} is requested, returns {@code /home}.</li>
+     *   <li>When {@code stay=sis} is requested, returns {@code null} (stay on {@code /home}).</li>
      *   <li>When LMS federation is disabled or unconfigured, returns {@code null} so callers keep their
      *       standard SIS landing ({@code /home} or {@code /portal}).</li>
      *   <li>When LMS federation is active and the device has a remembered {@code hydrogen_default_track}
-     *       cookie, jumps straight to {@code /federation/lms-launch?next=/lms/} or {@code /home}.</li>
-     *   <li>Otherwise returns {@code /choose-track} so the user picks their track.</li>
+     *       cookie ({@code all} or {@code school:<id>}), synchronizes
+     *       {@link UiShellContext#ACTIVE_SCHOOL_SESSION_ATTR} and jumps straight to {@code /home}.</li>
+     *   <li>Otherwise returns {@code /choose-track} so the user picks their school track.</li>
      * </ul>
      */
     public static String resolveUnifiedLanding(
@@ -99,16 +118,29 @@ public class TrackSelectionController {
             return null;
         }
         String remembered = resolveRememberedTrack(request);
-        if (TRACK_LMS.equals(remembered)) {
-            return RootController.LMS_PORTAL_LAUNCH_PATH;
+        if (TRACK_ALL.equals(remembered)) {
+            if (request != null) {
+                HttpSession session = request.getSession(false);
+                if (session != null) {
+                    session.removeAttribute(UiShellContext.ACTIVE_SCHOOL_SESSION_ATTR);
+                }
+            }
+            return "/home";
         }
-        if (TRACK_SIS.equals(remembered)) {
+        Long schoolId = parseSchoolTrackId(remembered, false);
+        if (schoolId != null) {
+            if (request != null) {
+                request.getSession(true).setAttribute(UiShellContext.ACTIVE_SCHOOL_SESSION_ATTR, schoolId);
+            }
             return "/home";
         }
         return CHOOSE_TRACK_PATH;
     }
 
-    /** Reads the {@code hydrogen_default_track} cookie if present and valid ({@code lms} or {@code sis}). */
+    /**
+     * Reads the {@code hydrogen_default_track} cookie if present and valid ({@code all} or
+     * {@code school:<positiveId>}).
+     */
     public static String resolveRememberedTrack(HttpServletRequest request) {
         if (request == null || request.getCookies() == null) {
             return null;
@@ -116,11 +148,16 @@ public class TrackSelectionController {
         for (Cookie cookie : request.getCookies()) {
             if (cookie != null && TRACK_COOKIE_NAME.equals(cookie.getName())) {
                 String value = cookie.getValue();
-                if (TRACK_LMS.equalsIgnoreCase(value)) {
-                    return TRACK_LMS;
+                if (value == null || value.isBlank()) {
+                    continue;
                 }
-                if (TRACK_SIS.equalsIgnoreCase(value)) {
-                    return TRACK_SIS;
+                String trimmed = value.trim();
+                if (TRACK_ALL.equalsIgnoreCase(trimmed)) {
+                    return TRACK_ALL;
+                }
+                Long schoolId = parseSchoolTrackId(trimmed, false);
+                if (schoolId != null) {
+                    return schoolTrackValue(schoolId);
                 }
             }
         }
@@ -144,9 +181,7 @@ public class TrackSelectionController {
         }
         TenantDescriptor tenant = tenantOpt.get();
         DataSource ds = pools.primaryFor(tenant);
-        if (!federationService.isFederationActive(ds)) {
-            return "redirect:/home";
-        }
+        boolean federationActive = federationService.isFederationActive(ds);
 
         String remembered = resolveRememberedTrack(request);
         if (reset) {
@@ -162,14 +197,27 @@ public class TrackSelectionController {
         String email = currentUser != null && currentUser.email() != null ? currentUser.email() : "";
         String roleLabel = portalOnly ? "Student & Family Account" : "Staff Account";
 
-        String lmsTitle = portalOnly ? "Learning & Coursework" : "Learning Workspace (LMS)";
-        String lmsDesc = portalOnly
-                ? "Courses, lessons, quizzes, daily route, adaptive warm-ups, and messages with your mentor."
-                : "Courses, live classroom grid, focus triage, grading studio, authoring, and Student Action Center.";
-        String sisTitle = portalOnly ? "Student & Family Portal" : "School Administration (SIS)";
-        String sisDesc = portalOnly
-                ? "Attendance history, report cards, schedules, transcripts, bus & cafeteria details, and school forms."
-                : "Attendance desk, gradebook, student records, scheduling, special education, reports, and district tools.";
+        List<SchoolLmsTrackView> accessibleTracks = federationService.listAccessibleSchoolTracks(ds, userId);
+        boolean showAllSchoolsOption = federationService.hasDistrictWideScope(ds, userId);
+
+        List<TrackSelectionPage.SchoolTrackOption> options = new ArrayList<>(accessibleTracks.size());
+        boolean anySchoolHasLms = false;
+        for (SchoolLmsTrackView track : accessibleTracks) {
+            boolean effectiveLms = federationActive && track.lmsEnabled();
+            if (effectiveLms) {
+                anySchoolHasLms = true;
+            }
+            String summaryLine = effectiveLms
+                    ? (portalOnly ? SUMMARY_UNIFIED_PORTAL : SUMMARY_UNIFIED_STAFF)
+                    : (portalOnly ? SUMMARY_SIS_PORTAL : SUMMARY_SIS_STAFF);
+            options.add(new TrackSelectionPage.SchoolTrackOption(
+                    track.schoolId(),
+                    track.schoolName(),
+                    track.schoolCode(),
+                    track.trackLabel(),
+                    effectiveLms,
+                    summaryLine));
+        }
 
         model.addAttribute("page", new TrackSelectionPage(
                 tenant.displayName(),
@@ -177,10 +225,10 @@ public class TrackSelectionController {
                 email,
                 roleLabel,
                 portalOnly,
-                lmsTitle,
-                lmsDesc,
-                sisTitle,
-                sisDesc,
+                federationActive,
+                showAllSchoolsOption,
+                anySchoolHasLms,
+                options,
                 remembered,
                 TemplateSecurity.csrf(),
                 TemplateSecurity.cspNonce()));
@@ -204,27 +252,65 @@ public class TrackSelectionController {
         }
         DataSource ds = pools.primaryFor(tenantOpt.get());
 
-        String normalized = track == null ? "" : track.trim().toLowerCase(java.util.Locale.ROOT);
-        if (TRACK_LMS.equals(normalized)) {
-            if (!federationService.isFederationActive(ds)) {
-                return seeOther("/home");
+        String normalized = track == null ? "" : track.trim().toLowerCase(Locale.ROOT);
+        if (TRACK_ALL.equals(normalized)) {
+            if (!federationService.hasDistrictWideScope(ds, userId)) {
+                return seeOther(CHOOSE_TRACK_PATH);
+            }
+            HttpSession session = request.getSession(false);
+            if (session != null) {
+                session.removeAttribute(UiShellContext.ACTIVE_SCHOOL_SESSION_ATTR);
             }
             if (remember) {
-                writeTrackCookie(request, response, TRACK_LMS, REMEMBER_MAX_AGE);
-            } else {
-                writeTrackCookie(request, response, "", Duration.ZERO);
-            }
-            return seeOther(RootController.LMS_PORTAL_LAUNCH_PATH);
-        }
-        if (TRACK_SIS.equals(normalized)) {
-            if (remember) {
-                writeTrackCookie(request, response, TRACK_SIS, REMEMBER_MAX_AGE);
+                writeTrackCookie(request, response, TRACK_ALL, REMEMBER_MAX_AGE);
             } else {
                 writeTrackCookie(request, response, "", Duration.ZERO);
             }
             return seeOther(isPortalOnlyUser(ds, userId) ? "/portal" : "/home");
         }
+
+        Long schoolId = parseSchoolTrackId(normalized, true);
+        if (schoolId != null) {
+            List<SchoolLmsTrackView> accessible = federationService.listAccessibleSchoolTracks(ds, userId);
+            boolean allowed = accessible.stream().anyMatch(s -> s.schoolId() == schoolId.longValue());
+            if (!allowed) {
+                return seeOther(CHOOSE_TRACK_PATH);
+            }
+            request.getSession(true).setAttribute(UiShellContext.ACTIVE_SCHOOL_SESSION_ATTR, schoolId);
+            if (remember) {
+                writeTrackCookie(request, response, schoolTrackValue(schoolId), REMEMBER_MAX_AGE);
+            } else {
+                writeTrackCookie(request, response, "", Duration.ZERO);
+            }
+            return seeOther(isPortalOnlyUser(ds, userId) ? "/portal" : "/home");
+        }
+
         return seeOther(CHOOSE_TRACK_PATH);
+    }
+
+    private static Long parseSchoolTrackId(String raw, boolean allowBareNumeric) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        String trimmed = raw.trim();
+        String lower = trimmed.toLowerCase(Locale.ROOT);
+        String digits;
+        if (lower.startsWith(TRACK_SCHOOL_PREFIX)) {
+            digits = trimmed.substring(TRACK_SCHOOL_PREFIX.length()).trim();
+        } else if (allowBareNumeric) {
+            digits = trimmed;
+        } else {
+            return null;
+        }
+        if (digits.isEmpty()) {
+            return null;
+        }
+        try {
+            long id = Long.parseLong(digits);
+            return id > 0 ? id : null;
+        } catch (NumberFormatException ignored) {
+            return null;
+        }
     }
 
     private boolean isPortalOnlyUser(DataSource ds, long userId) {

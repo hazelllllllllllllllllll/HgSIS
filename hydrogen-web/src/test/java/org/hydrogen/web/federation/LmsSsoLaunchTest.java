@@ -111,6 +111,7 @@ class LmsSsoLaunchTest {
     private static DriverManagerDataSource districtDs;
     private static JdbcClient jdbc;
 
+    private static long schoolId;
     private static long adminUserId;
     private static long teacherUserId;
     private static long studentUserId;
@@ -151,7 +152,7 @@ class LmsSsoLaunchTest {
         jdbc = JdbcClient.create(districtDs);
 
         long distId = insert("INSERT INTO dbo.districts (slug, name) VALUES (N'sso-l9a', N'Aurora Unified Schools')");
-        long schoolId = insert("INSERT INTO dbo.schools (district_id, name) VALUES (" + distId + ", N'Aurora High')");
+        schoolId = insert("INSERT INTO dbo.schools (district_id, name) VALUES (" + distId + ", N'Aurora High')");
 
         jdbc.sql("""
                 IF NOT EXISTS (SELECT 1 FROM dbo.roles WHERE role_key = N'student')
@@ -303,30 +304,34 @@ class LmsSsoLaunchTest {
         assertThat(chooseTrackRoot.headers().firstValue("Location").orElse(""))
                 .endsWith("/choose-track");
 
+        String schoolTrackValue = "school:" + schoolId;
         HttpResponse<String> choosePage = teacher.get("/choose-track");
         assertThat(choosePage.statusCode()).isEqualTo(200);
         assertThat(choosePage.body())
-                .contains("Select track to sign in")
+                .contains("Select your track to sign in")
                 .contains("action=\"/choose-track\"")
-                .contains("value=\"lms\"")
-                .contains("value=\"sis\"");
+                .contains(schoolTrackValue);
         String trackCsrf = teacher.csrfFrom(choosePage.body());
 
-        // Choosing LMS with remember=true sets the cookie and redirects 303 to LMS SSO launch.
-        HttpResponse<String> pickLms = teacher.post(
+        // Choosing a school track with remember=true sets the session school scope + cookie and redirects 303 to /home.
+        HttpResponse<String> pickSchool = teacher.post(
                 "/choose-track",
-                "_csrf=" + URLEncoder.encode(trackCsrf, StandardCharsets.UTF_8) + "&track=lms&remember=true");
-        assertThat(pickLms.statusCode()).isEqualTo(303);
-        assertThat(pickLms.headers().firstValue("Location").orElse(""))
-                .endsWith("/federation/lms-launch?next=/lms/");
+                "_csrf=" + URLEncoder.encode(trackCsrf, StandardCharsets.UTF_8)
+                        + "&track=" + URLEncoder.encode(schoolTrackValue, StandardCharsets.UTF_8)
+                        + "&remember=true");
+        assertThat(pickSchool.statusCode()).isEqualTo(303);
+        assertThat(pickSchool.headers().firstValue("Location").orElse(""))
+                .endsWith("/home");
+        assertThat(pickSchool.headers().allValues("Set-Cookie"))
+                .anySatisfy(c -> assertThat(c).contains("hydrogen_default_track=" + schoolTrackValue));
 
-        // Subsequent GET / skips straight to remembered LMS track.
+        // Subsequent GET / skips straight to /home using the remembered school track cookie.
         HttpResponse<String> rememberedRoot = teacher.get("/");
         assertThat(rememberedRoot.statusCode()).isEqualTo(302);
         assertThat(rememberedRoot.headers().firstValue("Location").orElse(""))
-                .endsWith("/federation/lms-launch?next=/lms/");
+                .endsWith("/home");
 
-        // Reset clears the remembered cookie and returns to the track picker.
+        // Reset clears the remembered cookie so GET / returns to the school track picker.
         HttpResponse<String> resetPage = teacher.get("/choose-track?reset=1");
         assertThat(resetPage.statusCode()).isEqualTo(200);
         HttpResponse<String> afterResetRoot = teacher.get("/");
@@ -334,19 +339,36 @@ class LmsSsoLaunchTest {
         assertThat(afterResetRoot.headers().firstValue("Location").orElse(""))
                 .endsWith("/choose-track");
 
-        // Choosing SIS redirects 303 to /home.
-        String sisCsrf = teacher.csrfFrom(resetPage.body());
-        HttpResponse<String> pickSis = teacher.post(
+        // Choosing the school track without remember=true still redirects 303 to /home.
+        String nonRememberCsrf = teacher.csrfFrom(resetPage.body());
+        HttpResponse<String> pickWithoutRemember = teacher.post(
                 "/choose-track",
-                "_csrf=" + URLEncoder.encode(sisCsrf, StandardCharsets.UTF_8) + "&track=sis");
-        assertThat(pickSis.statusCode()).isEqualTo(303);
-        assertThat(pickSis.headers().firstValue("Location").orElse(""))
+                "_csrf=" + URLEncoder.encode(nonRememberCsrf, StandardCharsets.UTF_8)
+                        + "&track=" + URLEncoder.encode(schoolTrackValue, StandardCharsets.UTF_8));
+        assertThat(pickWithoutRemember.statusCode()).isEqualTo(303);
+        assertThat(pickWithoutRemember.headers().firstValue("Location").orElse(""))
                 .endsWith("/home");
 
         HttpResponse<String> staySisRoot = teacher.get("/?stay=sis");
         assertThat(staySisRoot.statusCode()).isEqualTo(302);
         assertThat(staySisRoot.headers().firstValue("Location").orElse(""))
                 .endsWith("/home");
+
+        // Per-school LMS toggle (V078): enabled by default (1), returns false when toggled to 0.
+        assertThat(federationService.isLmsEnabledForScope(districtDs, schoolId)).isTrue();
+        federationService.saveSchoolLmsTracks(
+                districtDs,
+                new ActorContext(adminUserId, "admin@ssol9a.test"),
+                Map.of(schoolId, false),
+                Map.of(schoolId, "Traditional SIS Track"));
+        assertThat(federationService.isLmsEnabledForScope(districtDs, schoolId)).isFalse();
+        assertThat(federationService.isLmsEnabledForScope(districtDs, null)).isFalse();
+        federationService.saveSchoolLmsTracks(
+                districtDs,
+                new ActorContext(adminUserId, "admin@ssol9a.test"),
+                Map.of(schoolId, true),
+                Map.of(schoolId, ""));
+        assertThat(federationService.isLmsEnabledForScope(districtDs, schoolId)).isTrue();
 
         // ShellNavigation exposes Hydrogen LMS workspace, Learning area & Daily menu links when enabled.
         ShellNavigation.NavigationView enabledNav = shellNavigation.forUser(districtDs, teacherUserId);

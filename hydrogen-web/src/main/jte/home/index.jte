@@ -1,11 +1,42 @@
 @import org.hydrogen.domain.home.HomeLiveTileModels.LiveTileBoard
+@import org.hydrogen.domain.home.HomeLiveTileModels.StatusTone
+@import org.hydrogen.domain.home.TodoSeverity
 @import org.hydrogen.web.home.HomeLabels
 @import org.hydrogen.web.home.HomePage
 @param HomePage page
 @param LiveTileBoard liveTiles = null
+@param boolean lmsTrackActive = false
+@param String activeSchoolName = "My schools"
+@param org.hydrogen.domain.federation.LmsFederationModels.LmsHomeSummary lmsHome = null
 !{var teacher = page.teacher();}
 !{var staff = page.staff();}
 !{var focus = teacher == null ? null : teacher.focus();}
+!{String shellSchoolName = activeSchoolName != null && !activeSchoolName.isBlank() ? activeSchoolName : "My schools";}
+<%-- Unified Home: when the active school track has Hydrogen LMS on (lmsTrackActive), Learning joins this page as
+     three more hero actions, one more row of live tiles and up to four To do rows. Every Learning link goes through
+     /federation/lms-launch with data-no-boost, so the sign-on hand-off is a full page load. lmsLive is false when
+     the LMS did not answer: the tiles then show their plain "open" wording and Learning adds no To do rows. With
+     lmsTrackActive false none of it is printed. --%>
+!{boolean lmsLive = lmsTrackActive && lmsHome != null && lmsHome.reachable();}
+!{int lmsHelp = lmsLive ? lmsHome.openHelpRequestsCount() : 0;}
+!{int lmsGrading = lmsLive ? lmsHome.pendingGradingCount() : 0;}
+!{int lmsAlerts = lmsLive ? lmsHome.openAlertsCount() : 0;}
+!{int lmsTwoWay = lmsLive ? lmsHome.missingTwoWayCount() : 0;}
+!{int lmsOnline = lmsLive ? lmsHome.activeStudentsOnline() : 0;}
+!{int lmsOnSite = lmsLive ? lmsHome.onSiteTodayCount() : 0;}
+!{int lmsStudents = lmsLive ? lmsHome.totalStudentsCount() : 0;}
+!{int lmsCourses = lmsLive ? lmsHome.activeCoursesCount() : 0;}
+!{int lmsEnrollments = lmsLive ? lmsHome.activeEnrollmentsCount() : 0;}
+!{int lmsPinOnly = lmsLive ? lmsHome.pinOnlyStudentsCount() : 0;}
+!{int lmsAttention = lmsHelp + lmsAlerts;}
+!{int lmsTodoCount = (lmsHelp > 0 ? 1 : 0) + (lmsGrading > 0 ? 1 : 0) + (lmsAlerts > 0 ? 1 : 0) + (lmsTwoWay > 0 ? 1 : 0);}
+!{long todoOpenCount = page.todos().openCount() + lmsTodoCount;}
+!{String lmsCritical = TodoSeverity.CRITICAL.label();}
+!{String lmsWarning = TodoSeverity.WARNING.label();}
+!{StatusTone lmsGradingTone = !lmsLive ? StatusTone.NEUTRAL : (lmsGrading >= 10 ? StatusTone.ALERT : (lmsGrading > 0 ? StatusTone.WARN : StatusTone.OK));}
+!{StatusTone lmsTriageTone = !lmsLive ? StatusTone.NEUTRAL : (lmsHelp > 0 ? StatusTone.ALERT : (lmsAlerts > 0 ? StatusTone.WARN : StatusTone.OK));}
+!{StatusTone lmsLiveTone = lmsLive && (lmsOnline > 0 || lmsOnSite > 0) ? StatusTone.OK : StatusTone.NEUTRAL;}
+!{StatusTone lmsCoursesTone = StatusTone.NEUTRAL;}
 <%-- Smart Home on the design system's Home rules (ui/sis.css): the one filled card + live tiles beside the
      burnt-orange To do panel. Teachers get the Happening now card (the class, its room and roster, and the
      take-attendance button), staff get the Today card (a sentence, four linked figures, two actions). The page prints
@@ -13,11 +44,11 @@
 @template.layout.b3c_shell(
     pageTitle = "Home",
     districtName = page.districtName(),
-    schoolName = "My schools",
+    schoolName = shellSchoolName,
     privacyBlurred = page.privacyBlurred(),
     currentPath = page.showDismissed() ? "/home?showDismissed=true" : "/home",
     activeModule = "Home",
-    stepper = @`<span class="b3c-list-meta"><b class="b3c-num">${page.todos().openCount()}</b> to do</span>`,
+    stepper = @`<span class="b3c-list-meta"><b class="b3c-num">${todoOpenCount}</b> to do</span>`,
     extraCss = "/css/students.css,/css/home_tiles.css",
     main = @`
         <div class="sis-home ht-home">
@@ -49,6 +80,11 @@
                             @endif
                             <a class="sis-hero-btn sis-hero-btn--ghost" href="/attendance/sections/${focus.sectionId()}/seating">Seating</a>
                             <a class="sis-hero-btn sis-hero-btn--ghost" href="/gradebook/sections/${focus.sectionId()}">Gradebook</a>
+                            @if(lmsTrackActive)
+                                <a class="sis-hero-btn sis-hero-btn--ghost" href="/federation/lms-launch?next=/lms/live" data-no-boost="true">Live Classroom</a>
+                                <a class="sis-hero-btn sis-hero-btn--ghost" href="/federation/lms-launch?next=/lms/grading" data-no-boost="true">Grading Studio</a>
+                                <a class="sis-hero-btn sis-hero-btn--ghost" href="/federation/lms-launch?next=/lms/students/action-center" data-no-boost="true">Student Action Center</a>
+                            @endif
                         </div>
                     </section>
                 @else
@@ -74,12 +110,148 @@
                     <div class="sis-hero__actions">
                         <a class="sis-hero-btn sis-hero-btn--primary" href="/attendance/clerk">Open the attendance desk</a>
                         @if(staff.pendingExcuses() > 0)<a class="sis-hero-btn sis-hero-btn--ghost" href="/attendance/excuses">Review excuses</a>@endif
+                        @if(lmsTrackActive)
+                            <a class="sis-hero-btn sis-hero-btn--ghost" href="/federation/lms-launch?next=/lms/live" data-no-boost="true">Live Classroom</a>
+                            <a class="sis-hero-btn sis-hero-btn--ghost" href="/federation/lms-launch?next=/lms/grading" data-no-boost="true">Grading Studio</a>
+                            <a class="sis-hero-btn sis-hero-btn--ghost" href="/federation/lms-launch?next=/lms/students/action-center" data-no-boost="true">Student Action Center</a>
+                        @endif
                     </div>
                 </section>
             @else
                 <section class="sis-hero sis-hero--calm" aria-label="Today">
                     <p class="sis-hero__kicker">Today</p>
                     <h2 class="sis-hero__title">Welcome to Hydrogen</h2>
+                </section>
+            @endif
+            @if(lmsTrackActive)
+                <section id="home-lms-tiles" class="ht-section" aria-labelledby="ht-lms-title">
+                    <div class="ht-head">
+                        <div class="ht-head__title-group">
+                            <h2 id="ht-lms-title" class="ht-heading">
+                                <span class="icon ht-heading__icon" data-icon="menu_book" aria-hidden="true"></span>
+                                <span>Learning &amp; Coursework</span>
+                            </h2>
+                            <span class="ht-head__count b3c-num">4 tiles</span>
+                        </div>
+                        <div class="ht-head__actions">
+                            <a class="ht-head__link" href="/federation/lms-launch?next=/lms/" data-no-boost="true">
+                                <span>Open Full Learning Workspace</span>
+                                <span class="icon" data-icon="arrow_forward" aria-hidden="true"></span>
+                            </a>
+                        </div>
+                    </div>
+                    @if(!lmsLive)
+                        <p class="ht-section__note" role="status">Live Learning counts are not available right now. Each tile still opens its workspace.</p>
+                    @endif
+                    <div class="ht-grid ht-grid--pair">
+                        <article class="ht-tile ht-tile--tone-${lmsGradingTone.cssKey()}" data-lms-tile="grading">
+                            <div class="ht-tile__top">
+                                <span class="ht-tile__kicker">
+                                    <span class="icon ht-tile__icon" data-icon="grading" aria-hidden="true"></span>
+                                    <span>Learning</span>
+                                </span>
+                                <span class="ht-tile__badge ht-tile__badge--${lmsGradingTone.cssKey()}">${lmsGradingTone.label()}</span>
+                            </div>
+                            <a class="ht-tile__body" href="/federation/lms-launch?next=/lms/grading" data-no-boost="true">
+                                <h3 class="ht-tile__title">Grading Queue</h3>
+                                @if(lmsLive)
+                                    <p class="ht-tile__value b3c-num">${lmsGrading} pending</p>
+                                    <p class="ht-tile__detail">${lmsGrading == 0 ? "All caught up right now" : "Submitted work waiting for review"}</p>
+                                @else
+                                    <p class="ht-tile__value">Open queue</p>
+                                    <p class="ht-tile__detail">Review submitted quizzes and rubric work</p>
+                                @endif
+                            </a>
+                            <div class="ht-tile__foot">
+                                <a class="ht-tile__open" href="/federation/lms-launch?next=/lms/grading" data-no-boost="true" aria-label="Open Grading Queue">
+                                    <span>Open</span>
+                                    <span class="icon" data-icon="chevron_right" aria-hidden="true"></span>
+                                </a>
+                            </div>
+                        </article>
+
+                        <article class="ht-tile ht-tile--tone-${lmsTriageTone.cssKey()}" data-lms-tile="triage">
+                            <div class="ht-tile__top">
+                                <span class="ht-tile__kicker">
+                                    <span class="icon ht-tile__icon" data-icon="warning" aria-hidden="true"></span>
+                                    <span>Learning</span>
+                                </span>
+                                <span class="ht-tile__badge ht-tile__badge--${lmsTriageTone.cssKey()}">${lmsTriageTone.label()}</span>
+                            </div>
+                            <a class="ht-tile__body" href="/federation/lms-launch?next=/lms/alerts/triage" data-no-boost="true">
+                                <h3 class="ht-tile__title">Focus Triage &amp; Help</h3>
+                                @if(lmsLive)
+                                    <p class="ht-tile__value b3c-num">${lmsAttention} open</p>
+                                    <p class="ht-tile__detail b3c-num">${lmsHelp} help · ${lmsAlerts} ${lmsAlerts == 1 ? "alert" : "alerts"} · ${lmsTwoWay} missing 2-way</p>
+                                @else
+                                    <p class="ht-tile__value">Open triage</p>
+                                    <p class="ht-tile__detail">Monitor student help requests and alerts</p>
+                                @endif
+                            </a>
+                            <div class="ht-tile__foot">
+                                <a class="ht-tile__open" href="/federation/lms-launch?next=/lms/alerts/triage" data-no-boost="true" aria-label="Open Focus Triage and Help">
+                                    <span>Open</span>
+                                    <span class="icon" data-icon="chevron_right" aria-hidden="true"></span>
+                                </a>
+                            </div>
+                        </article>
+
+                        <article class="ht-tile ht-tile--tone-${lmsLiveTone.cssKey()}" data-lms-tile="live">
+                            <div class="ht-tile__top">
+                                <span class="ht-tile__kicker">
+                                    <span class="icon ht-tile__icon" data-icon="school" aria-hidden="true"></span>
+                                    <span>Learning</span>
+                                </span>
+                                <span class="ht-tile__badge ht-tile__badge--${lmsLiveTone.cssKey()}">${lmsLiveTone.label()}</span>
+                            </div>
+                            <a class="ht-tile__body" href="/federation/lms-launch?next=/lms/live" data-no-boost="true">
+                                <h3 class="ht-tile__title">Live Classroom &amp; On-Site</h3>
+                                @if(lmsLive)
+                                    <p class="ht-tile__value b3c-num">${lmsOnline} online</p>
+                                    <p class="ht-tile__detail b3c-num">${lmsOnSite} checked in on-site today · ${lmsStudents} active ${lmsStudents == 1 ? "student" : "students"}</p>
+                                @else
+                                    <p class="ht-tile__value">Open live grid</p>
+                                    <p class="ht-tile__detail">Watch active learners and on-site check-ins</p>
+                                @endif
+                            </a>
+                            <div class="ht-tile__foot">
+                                <a class="ht-tile__open" href="/federation/lms-launch?next=/lms/live" data-no-boost="true" aria-label="Open Live Classroom and On-Site">
+                                    <span>Open</span>
+                                    <span class="icon" data-icon="chevron_right" aria-hidden="true"></span>
+                                </a>
+                            </div>
+                        </article>
+
+                        <article class="ht-tile ht-tile--tone-${lmsCoursesTone.cssKey()}" data-lms-tile="courses">
+                            <div class="ht-tile__top">
+                                <span class="ht-tile__kicker">
+                                    <span class="icon ht-tile__icon" data-icon="menu_book" aria-hidden="true"></span>
+                                    <span>Learning</span>
+                                </span>
+                                <span class="ht-tile__badge ht-tile__badge--${lmsCoursesTone.cssKey()}">${lmsCoursesTone.label()}</span>
+                            </div>
+                            <a class="ht-tile__body" href="/federation/lms-launch?next=/lms/students/action-center" data-no-boost="true">
+                                <h3 class="ht-tile__title">Courses &amp; Action Center</h3>
+                                @if(lmsLive)
+                                    <p class="ht-tile__value b3c-num">${lmsCourses} ${lmsCourses == 1 ? "course" : "courses"}</p>
+                                    <p class="ht-tile__detail b3c-num">${lmsEnrollments} active ${lmsEnrollments == 1 ? "enrollment" : "enrollments"} · ${lmsPinOnly} PIN-only ${lmsPinOnly == 1 ? "student" : "students"}</p>
+                                @else
+                                    <p class="ht-tile__value">Action Center</p>
+                                    <p class="ht-tile__detail">Run plain-English bulk actions, PINs &amp; enrollments</p>
+                                @endif
+                            </a>
+                            <div class="ht-tile__foot">
+                                <a class="ht-tile__open" href="/federation/lms-launch?next=/lms/students/action-center" data-no-boost="true" aria-label="Open Courses and Action Center">
+                                    <span>Open</span>
+                                    <span class="icon" data-icon="chevron_right" aria-hidden="true"></span>
+                                </a>
+                                <a class="ht-tile__aux" href="/federation/lms-launch?next=/lms/authoring/courses" data-no-boost="true">
+                                    <span class="icon" data-icon="edit_note" aria-hidden="true"></span>
+                                    <span>Course Authoring</span>
+                                </a>
+                            </div>
+                        </article>
+                    </div>
                 </section>
             @endif
             @if(liveTiles != null)
@@ -90,13 +262,61 @@
             <section id="todos" class="sis-todo-panel ht-todo-panel" aria-labelledby="todos-title">
                 <div class="sis-todo-panel__head">
                     <h2 class="sis-todo-panel__heading" id="todos-title">To do</h2>
-                    <div class="sis-todo-panel__meta"><span class="sis-todo-panel__count b3c-num">${page.todos().openCount()} open</span>@if(page.todos().dismissedCount() > 0 && !page.showDismissed())<a class="sis-todo-panel__toggle b3c-num" href="/home?showDismissed=true">Show ${page.todos().dismissedCount()} hidden</a>@endif@if(page.showDismissed())<a class="sis-todo-panel__toggle" href="/home">Hide dismissed</a>@endif</div>
+                    <div class="sis-todo-panel__meta"><span class="sis-todo-panel__count b3c-num">${todoOpenCount} open</span>@if(page.todos().dismissedCount() > 0 && !page.showDismissed())<a class="sis-todo-panel__toggle b3c-num" href="/home?showDismissed=true">Show ${page.todos().dismissedCount()} hidden</a>@endif@if(page.showDismissed())<a class="sis-todo-panel__toggle" href="/home">Hide dismissed</a>@endif</div>
                 </div>
                 <div class="sis-todo-panel__body">
-                    @if(!page.hasTodos())
+                    @if(!page.hasTodos() && lmsTodoCount == 0)
                         <p class="sis-todo-empty">Nothing needs your attention right now.</p>
                     @else
                         <ul class="sis-todo-list">
+                            @if(lmsHelp > 0)
+                                <li class="sis-todo-row sis-todo-row--learning" data-count="${lmsHelp}">
+                                    <div class="sis-todo-row__main">
+                                        <span class="sis-todo-marker sis-todo-marker--due b3c-num" role="img" aria-label="${lmsCritical}: ${lmsHelp}">${lmsHelp}</span>
+                                        <div class="sis-todo-row__text">
+                                            <strong class="sis-todo-row__title">Student help requests waiting</strong>
+                                            <span class="sis-todo-row__subtitle"><span class="sis-todo-row__severity">${lmsCritical}</span> · ${shellSchoolName} · Learning workspace</span>
+                                        </div>
+                                        <a class="sis-todo-go sis-todo-go--solid" href="/federation/lms-launch?next=/lms/alerts/triage" data-no-boost="true" aria-label="Open student help requests">Open</a>
+                                    </div>
+                                </li>
+                            @endif
+                            @if(lmsGrading > 0)
+                                <li class="sis-todo-row sis-todo-row--learning" data-count="${lmsGrading}">
+                                    <div class="sis-todo-row__main">
+                                        <span class="sis-todo-marker sis-todo-marker--due b3c-num" role="img" aria-label="${lmsWarning}: ${lmsGrading}">${lmsGrading}</span>
+                                        <div class="sis-todo-row__text">
+                                            <strong class="sis-todo-row__title">Submissions waiting to be graded</strong>
+                                            <span class="sis-todo-row__subtitle"><span class="sis-todo-row__severity">${lmsWarning}</span> · ${shellSchoolName} · Grading studio</span>
+                                        </div>
+                                        <a class="sis-todo-go ${lmsHelp == 0 ? "sis-todo-go--solid" : "sis-todo-go--outlined"}" href="/federation/lms-launch?next=/lms/grading" data-no-boost="true" aria-label="Open submissions waiting to be graded">Open</a>
+                                    </div>
+                                </li>
+                            @endif
+                            @if(lmsAlerts > 0)
+                                <li class="sis-todo-row sis-todo-row--learning" data-count="${lmsAlerts}">
+                                    <div class="sis-todo-row__main">
+                                        <span class="sis-todo-marker sis-todo-marker--due b3c-num" role="img" aria-label="${lmsWarning}: ${lmsAlerts}">${lmsAlerts}</span>
+                                        <div class="sis-todo-row__text">
+                                            <strong class="sis-todo-row__title">Learning focus alerts open</strong>
+                                            <span class="sis-todo-row__subtitle"><span class="sis-todo-row__severity">${lmsWarning}</span> · ${shellSchoolName} · Focus triage</span>
+                                        </div>
+                                        <a class="sis-todo-go ${lmsHelp == 0 && lmsGrading == 0 ? "sis-todo-go--solid" : "sis-todo-go--outlined"}" href="/federation/lms-launch?next=/lms/alerts/triage" data-no-boost="true" aria-label="Open learning focus alerts">Open</a>
+                                    </div>
+                                </li>
+                            @endif
+                            @if(lmsTwoWay > 0)
+                                <li class="sis-todo-row sis-todo-row--learning" data-count="${lmsTwoWay}">
+                                    <div class="sis-todo-row__main">
+                                        <span class="sis-todo-marker sis-todo-marker--due b3c-num" role="img" aria-label="${lmsWarning}: ${lmsTwoWay}">${lmsTwoWay}</span>
+                                        <div class="sis-todo-row__text">
+                                            <strong class="sis-todo-row__title">Students missing weekly two-way interaction</strong>
+                                            <span class="sis-todo-row__subtitle"><span class="sis-todo-row__severity">${lmsWarning}</span> · ${shellSchoolName} · Virtual compliance</span>
+                                        </div>
+                                        <a class="sis-todo-go ${lmsHelp == 0 && lmsGrading == 0 && lmsAlerts == 0 ? "sis-todo-go--solid" : "sis-todo-go--outlined"}" href="/federation/lms-launch?next=/lms/reports/two-way" data-no-boost="true" aria-label="Open students missing weekly two-way interaction">Open</a>
+                                    </div>
+                                </li>
+                            @endif
                             @for (var item : page.todos().items())
                                 <li class="sis-todo-row${item.dismissed() ? " sis-todo-row--hidden" : ""}" data-count="${item.count()}">
                                     <div class="sis-todo-row__main">
@@ -106,7 +326,7 @@
                                             <span class="sis-todo-row__subtitle"><span class="sis-todo-row__severity">${item.severity().label()}</span> · ${item.schoolName()}@if(!item.description().isEmpty()) · ${item.description()}@endif@if(item.dismissed()) · <strong>@if(item.snoozedUntil() != null)Snoozed until ${HomeLabels.snoozedUntil(item.snoozedUntil(), page.timeZone())}@else Hidden@endif</strong>@endif</span>
                                         </div>
                                         @if(!item.dismissed() && item.href() != null)
-                                            <a class="sis-todo-go ${item == page.todos().items().get(0) ? "sis-todo-go--solid" : "sis-todo-go--outlined"}" href="${item.href()}">Open</a>
+                                            <a class="sis-todo-go ${lmsTodoCount == 0 && item == page.todos().items().get(0) ? "sis-todo-go--solid" : "sis-todo-go--outlined"}" href="${item.href()}">Open</a>
                                         @endif
                                     </div>
                                     <div class="sis-todo-row__foot">

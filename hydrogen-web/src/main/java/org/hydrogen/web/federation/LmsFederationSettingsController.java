@@ -5,9 +5,13 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import javax.sql.DataSource;
 import org.hydrogen.core.role.ConditionalOnHydrogenRole;
 import org.hydrogen.core.role.HydrogenRole;
@@ -20,6 +24,7 @@ import org.hydrogen.domain.federation.LmsFederationModels.ActorContext;
 import org.hydrogen.domain.federation.LmsFederationModels.FederationSettingsView;
 import org.hydrogen.domain.federation.LmsFederationModels.RecentPassbackRow;
 import org.hydrogen.domain.federation.LmsFederationModels.SaveFederationSettingsRequest;
+import org.hydrogen.domain.federation.LmsFederationModels.SchoolLmsTrackView;
 import org.hydrogen.domain.federation.LmsFederationService;
 import org.hydrogen.web.audit.AccessLogInterceptor;
 import org.hydrogen.web.audit.NonStudentEndpoint;
@@ -125,6 +130,44 @@ public class LmsFederationSettingsController {
         return seeOther("/district/settings/lms-federation?notice=saved");
     }
 
+    @PostMapping("/district/settings/lms-federation/schools")
+    public View saveSchoolTracks(
+            @RequestParam(name = "enabledSchoolIds", required = false) List<Long> enabledSchoolIds,
+            HttpServletRequest request,
+            HttpServletResponse response) {
+        Context ctx = authorize(request, response);
+        List<SchoolLmsTrackView> currentSchools = federationService.listSchoolLmsTracks(ctx.ds());
+        Set<Long> enabledSet = new HashSet<>();
+        if (enabledSchoolIds != null) {
+            for (Long id : enabledSchoolIds) {
+                if (id != null && id > 0) {
+                    enabledSet.add(id);
+                }
+            }
+        }
+        Map<String, String[]> paramMap = request.getParameterMap();
+        Map<Long, Boolean> enabledBySchoolId = new LinkedHashMap<>();
+        Map<Long, String> trackLabelsBySchoolId = new LinkedHashMap<>();
+        for (SchoolLmsTrackView school : currentSchools) {
+            long schoolId = school.schoolId();
+            enabledBySchoolId.put(schoolId, enabledSet.contains(schoolId));
+            String labelParam = "trackLabel_" + schoolId;
+            if (paramMap.containsKey(labelParam)) {
+                String[] vals = paramMap.get(labelParam);
+                trackLabelsBySchoolId.put(schoolId, (vals != null && vals.length > 0) ? vals[0] : "");
+            }
+        }
+        federationService.saveSchoolLmsTracks(
+                ctx.ds(),
+                new ActorContext(ctx.userId(), ctx.email()),
+                enabledBySchoolId,
+                trackLabelsBySchoolId);
+        if (shellCache != null && ctx.tenant() != null) {
+            shellCache.evictDistrict(ctx.tenant().slug());
+        }
+        return seeOther("/district/settings/lms-federation?notice=schools_saved");
+    }
+
     /** Formats a UTC timestamp in district time for the settings summary and passback audit table. */
     public static String formatTimestamp(Instant instant) {
         if (instant == null) {
@@ -146,6 +189,7 @@ public class LmsFederationSettingsController {
         model.addAttribute("currentPath", "/district/settings/lms-federation");
         model.addAttribute("extraCss", EXTRA_CSS);
         model.addAttribute("settings", settings);
+        model.addAttribute("schoolTracks", federationService.listSchoolLmsTracks(ctx.ds()));
         model.addAttribute("passbacks", passbacks);
         model.addAttribute("errorMessage", errorMessage);
         model.addAttribute("notice", notice);
@@ -180,6 +224,9 @@ public class LmsFederationSettingsController {
     private static String noticeMessage(String code) {
         if ("saved".equals(code)) {
             return "LMS federation settings saved. Unified Suite Mode changes take effect immediately.";
+        }
+        if ("schools_saved".equals(code)) {
+            return "Per-school LMS tracks saved. Track availability changes take effect immediately.";
         }
         return null;
     }

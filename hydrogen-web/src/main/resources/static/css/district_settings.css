@@ -298,6 +298,57 @@
   min-width: 0;
 }
 
+/* School Tracks & LMS Access (LMS Federation): one row per active school inside a flush box, each with its
+   Hydrogen LMS checkbox and an optional track label, then one Save for the whole table. */
+.ds-track-form {
+  margin: 0;
+}
+
+.ds-track-note {
+  margin: 0;
+  padding: var(--space-2-5) var(--space-3);
+  border-bottom: 1px solid var(--ui-line);
+  color: var(--ui-text);
+  font-size: var(--type-small);
+  line-height: 1.45;
+}
+
+.ds-track-note strong {
+  color: var(--ui-strong);
+  font-weight: var(--type-semibold);
+}
+
+.frame .b3c-table-wide.ds-track-table td {
+  padding-block: var(--space-1-5);
+}
+
+.ds-track-check {
+  align-items: center;
+}
+
+.ds-track-check > input {
+  margin-top: 0;
+}
+
+.ds-track-check__text {
+  color: var(--ui-strong);
+  font-size: var(--type-body);
+}
+
+.ds-track-input {
+  box-sizing: border-box;
+  min-width: 18rem;
+}
+
+.ds-track-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2-5) var(--space-3);
+  border-top: 1px solid var(--ui-box-border);
+}
+
 /* Record facts: a flat bordered grid for names, dates and other text values that do not suit number tiles. */
 .ds-facts {
   display: grid;

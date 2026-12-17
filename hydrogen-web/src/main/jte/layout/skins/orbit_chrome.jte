@@ -76,7 +76,7 @@
                 <button type="button" class="frame-menu-button" aria-expanded="false" aria-controls="frame-phone-menu" aria-label="Menu" data-frame-menu-button>
                     @template.layout.icon(name = "menu")
                 </button>
-                <a class="frame-bar__name b3c-brand orbit-brand" href="${nav.hasLmsFederation() ? "/federation/lms-launch?next=/lms/" : "/home"}" data-no-boost="${nav.hasLmsFederation() ? "true" : null}" title="${scope}">
+                <a class="frame-bar__name b3c-brand orbit-brand" href="/home" title="${scope}">
                     <span class="orbit-emblem" aria-hidden="true"></span>
                     <span class="orbit-brand__text">
                         <span class="orbit-brand__district">${districtName}</span>

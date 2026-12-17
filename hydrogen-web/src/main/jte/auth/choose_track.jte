@@ -7,9 +7,12 @@
     <meta name="referrer" content="same-origin">
     !{var effectiveDistrict = org.hydrogen.web.ui.shell.UiShellContext.resolveDistrictName(page.districtName());}
     !{boolean hasDistrict = effectiveDistrict != null && !effectiveDistrict.isBlank();}
-    !{boolean lmsSaved = "lms".equals(page.rememberedTrack());}
-    !{boolean sisSaved = "sis".equals(page.rememberedTrack());}
-    <title>Select track to sign in · ${hasDistrict ? effectiveDistrict : "Hydrogen SIS"}</title>
+    !{int schoolCount = page.tracks().size();}
+    !{int cardCount = schoolCount + (page.showAllSchoolsOption() ? 1 : 0);}
+    !{boolean allUnified = page.federationActive() && page.anySchoolHasLms();}
+    !{boolean allSaved = "all".equals(page.rememberedTrack());}
+    !{String schoolCta = page.portalOnly() ? "Open school portal" : "Open school home";}
+    <title>Select your track to sign in · ${hasDistrict ? effectiveDistrict : "Hydrogen SIS"}</title>
     <link rel="stylesheet" href="/css/b3c.css">
     <link rel="stylesheet" href="/css/auth.css">
     <script src="/js/auth.js" defer nonce="${page.nonce()}"></script>
@@ -35,10 +38,10 @@
                     <p class="h-auth-signed-in__role">${page.roleLabel()}</p>
                 @endif
             </div>
-            @if(page.portalOnly())
-                <p class="h-auth-signed-in__note">Both tracks share one login and one navigation menu. You can switch between Learning and the Student &amp; Family Portal anytime from the top menu.</p>
+            @if(allUnified)
+                <p class="h-auth-signed-in__note">Schools with LMS enabled open your unified SIS + Learning home. You can switch schools anytime from the top bar.</p>
             @else
-                <p class="h-auth-signed-in__note">Both tracks share one login and one navigation menu. You can switch between Learning and School Administration anytime from the top menu.</p>
+                <p class="h-auth-signed-in__note">Each school opens its own home. You can switch schools anytime from the top bar.</p>
             @endif
             <form class="h-auth-signed-in__out" method="post" action="/sign-out">
                 @if(page.csrf() != null)<input type="hidden" name="${page.csrf().parameterName()}" value="${page.csrf().token()}">@endif
@@ -68,56 +71,109 @@
                 @endif
 
                 <div class="h-track-head">
-                    <h1 class="h-auth-title">Select track to sign in</h1>
-                    <p class="h-auth-notice">Choose where you'd like to start your session.</p>
+                    <h1 class="h-auth-title">Select your track to sign in</h1>
+                    @if(cardCount == 0)
+                        <p class="h-auth-notice">No school is linked to your account yet.</p>
+                    @elseif(cardCount == 1)
+                        <p class="h-auth-notice">Your account opens one school. Select it to continue.</p>
+                    @else
+                        <p class="h-auth-notice">Choose the school you want to open. Each card shows what that school includes.</p>
+                    @endif
                 </div>
 
-                <form method="post" action="/choose-track" class="h-track-form" data-auth-form>
+                <form class="h-track-form" method="post" action="/choose-track" data-auth-form>
                     @if(page.csrf() != null)<input type="hidden" name="${page.csrf().parameterName()}" value="${page.csrf().token()}">@endif
-                    <div class="h-track-grid">
-                        <button type="submit" name="track" value="lms" class="h-track-card h-track-card--lms"
-                                aria-labelledby="track-lms-title track-lms-cta"
-                                aria-describedby="${lmsSaved ? "track-lms-desc track-lms-saved" : "track-lms-desc"}">
-                            <span class="h-track-card__head">
-                                <span class="h-track-card__icon">@template.layout.icon(name = "menu_book")</span>
-                                <span class="h-track-card__heading">
-                                    <span class="h-track-card__eyebrow">Coursework &amp; instruction</span>
-                                    <span class="h-track-card__title" id="track-lms-title">${page.lmsTrackTitle()}</span>
-                                </span>
-                                @if(lmsSaved)
-                                    <span class="h-track-card__saved" id="track-lms-saved">Saved default</span>
-                                @endif
-                            </span>
-                            <span class="h-track-card__desc" id="track-lms-desc">${page.lmsTrackDescription()}</span>
-                            <span class="h-track-card__cta">
-                                <span id="track-lms-cta">Continue to Learning</span>
+                    @if(cardCount == 0)
+                        <div class="h-track-empty">
+                            <p class="h-track-empty__text">Ask your school's front desk to link your account to a school, then sign in again.</p>
+                            <a class="h-track-empty__link" href="${page.portalOnly() ? "/portal" : "/home"}">
+                                <span>${page.portalOnly() ? "Continue to the portal" : "Continue to Home"}</span>
                                 <span class="h-auth-arrow h-auth-arrow--forward" aria-hidden="true"></span>
-                            </span>
-                        </button>
-                        <button type="submit" name="track" value="sis" class="h-track-card h-track-card--sis"
-                                aria-labelledby="track-sis-title track-sis-cta"
-                                aria-describedby="${sisSaved ? "track-sis-desc track-sis-saved" : "track-sis-desc"}">
-                            <span class="h-track-card__head">
-                                <span class="h-track-card__icon">@template.layout.icon(name = "school")</span>
-                                <span class="h-track-card__heading">
-                                    <span class="h-track-card__eyebrow">${page.portalOnly() ? "Records & family" : "Operations & records"}</span>
-                                    <span class="h-track-card__title" id="track-sis-title">${page.sisTrackTitle()}</span>
-                                </span>
-                                @if(sisSaved)
-                                    <span class="h-track-card__saved" id="track-sis-saved">Saved default</span>
-                                @endif
-                            </span>
-                            <span class="h-track-card__desc" id="track-sis-desc">${page.sisTrackDescription()}</span>
-                            <span class="h-track-card__cta">
-                                <span id="track-sis-cta">${page.portalOnly() ? "Continue to Portal" : "Continue to SIS"}</span>
-                                <span class="h-auth-arrow h-auth-arrow--forward" aria-hidden="true"></span>
-                            </span>
-                        </button>
-                    </div>
-                    <label class="h-track-remember">
-                        <input type="checkbox" name="remember" value="true" checked="${page.rememberedTrack() != null}">
-                        <span>Remember my track on this device <small>(you can change it anytime from your account menu)</small></span>
-                    </label>
+                            </a>
+                        </div>
+                    @else
+                        <label class="h-track-remember">
+                            <input type="checkbox" name="remember" value="true" checked="${page.rememberedTrack() != null}">
+                            <span>Remember my track on this device <small>Tick this first, then select a school. You can change it anytime from your account menu.</small></span>
+                        </label>
+                        <div class="h-track-grid${cardCount == 1 ? " h-track-grid--single" : ""}" role="group" aria-label="School tracks">
+                            @if(page.showAllSchoolsOption())
+                                <button type="submit" name="track" value="all" class="h-track-card h-track-card--wide ${allUnified ? "h-track-card--lms" : "h-track-card--sis"}"
+                                        aria-labelledby="track-all-title track-all-mode track-all-cta"
+                                        aria-describedby="${allSaved ? "track-all-desc track-all-saved" : "track-all-desc"}">
+                                    <span class="h-track-card__head">
+                                        <span class="h-track-card__icon">@template.layout.icon(name = "language")</span>
+                                        <span class="h-track-card__heading">
+                                            <span class="h-track-card__eyebrow">${schoolCount} ${schoolCount == 1 ? "school" : "schools"}</span>
+                                            <span class="h-track-card__title" id="track-all-title">All Schools (District-wide)</span>
+                                        </span>
+                                        <span class="h-track-card__chips">
+                                            @if(allUnified)
+                                                <span class="h-track-chip h-track-chip--lms" id="track-all-mode">SIS + LMS</span>
+                                            @else
+                                                <span class="h-track-chip h-track-chip--sis" id="track-all-mode">SIS</span>
+                                            @endif
+                                            @if(allSaved)
+                                                <span class="h-track-chip h-track-chip--saved" id="track-all-saved">Saved default</span>
+                                            @endif
+                                        </span>
+                                    </span>
+                                    @if(allUnified)
+                                        <span class="h-track-card__desc" id="track-all-desc">One district-wide home across every school you can reach, with Learning tools wherever a school has LMS enabled.</span>
+                                    @else
+                                        <span class="h-track-card__desc" id="track-all-desc">One district-wide home across every school you can reach.</span>
+                                    @endif
+                                    <span class="h-track-card__cta">
+                                        <span id="track-all-cta">${page.portalOnly() ? "Open district-wide portal" : "Open district-wide home"}</span>
+                                        <span class="h-auth-arrow h-auth-arrow--forward" aria-hidden="true"></span>
+                                    </span>
+                                </button>
+                            @endif
+                            @for(var track : page.tracks())
+                                !{boolean trackUnified = page.federationActive() && track.lmsEnabled();}
+                                !{String trackValue = "school:" + track.schoolId();}
+                                !{boolean trackSaved = trackValue.equals(page.rememberedTrack());}
+                                !{String trackDom = "track-" + track.schoolId();}
+                                !{String trackEyebrow = track.trackLabel() != null && !track.trackLabel().isBlank()
+                                        ? track.trackLabel()
+                                        : (track.schoolCode() != null ? track.schoolCode() : "");}
+                                !{boolean trackHasDesc = track.summaryLine() != null && !track.summaryLine().isBlank();}
+                                !{String trackDescribedBy = trackHasDesc
+                                        ? (trackSaved ? trackDom + "-desc " + trackDom + "-saved" : trackDom + "-desc")
+                                        : (trackSaved ? trackDom + "-saved" : null);}
+                                <button type="submit" name="track" value="${trackValue}" class="h-track-card ${trackUnified ? "h-track-card--lms" : "h-track-card--sis"}"
+                                        aria-labelledby="${trackDom}-title ${trackDom}-mode ${trackDom}-cta"
+                                        aria-describedby="${trackDescribedBy}">
+                                    <span class="h-track-card__head">
+                                        <span class="h-track-card__icon">@template.layout.icon(name = trackUnified ? "menu_book" : "school")</span>
+                                        <span class="h-track-card__heading">
+                                            @if(!trackEyebrow.isBlank())
+                                                <span class="h-track-card__eyebrow">${trackEyebrow}</span>
+                                            @endif
+                                            <span class="h-track-card__title" id="${trackDom}-title">${track.schoolName()}</span>
+                                        </span>
+                                        <span class="h-track-card__chips">
+                                            @if(trackUnified)
+                                                <span class="h-track-chip h-track-chip--lms" id="${trackDom}-mode">SIS + LMS</span>
+                                            @else
+                                                <span class="h-track-chip h-track-chip--sis" id="${trackDom}-mode">SIS</span>
+                                            @endif
+                                            @if(trackSaved)
+                                                <span class="h-track-chip h-track-chip--saved" id="${trackDom}-saved">Saved default</span>
+                                            @endif
+                                        </span>
+                                    </span>
+                                    @if(trackHasDesc)
+                                        <span class="h-track-card__desc" id="${trackDom}-desc">${track.summaryLine()}</span>
+                                    @endif
+                                    <span class="h-track-card__cta">
+                                        <span id="${trackDom}-cta">${schoolCta}</span>
+                                        <span class="h-auth-arrow h-auth-arrow--forward" aria-hidden="true"></span>
+                                    </span>
+                                </button>
+                            @endfor
+                        </div>
+                    @endif
                 </form>
             </div>
 

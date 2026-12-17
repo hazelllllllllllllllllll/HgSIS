@@ -4,6 +4,9 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.net.URI;
 import java.net.URLEncoder;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -17,6 +20,7 @@ import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.sql.Types;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -26,8 +30,10 @@ import java.time.format.DateTimeParseException;
 import java.time.temporal.ChronoUnit;
 import java.util.Base64;
 import java.util.HexFormat;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -44,8 +50,10 @@ import org.hydrogen.domain.federation.LmsFederationModels.ActorContext;
 import org.hydrogen.domain.federation.LmsFederationModels.FederationSettingsView;
 import org.hydrogen.domain.federation.LmsFederationModels.GradePassbackReceipt;
 import org.hydrogen.domain.federation.LmsFederationModels.GradePassbackRequest;
+import org.hydrogen.domain.federation.LmsFederationModels.LmsHomeSummary;
 import org.hydrogen.domain.federation.LmsFederationModels.RecentPassbackRow;
 import org.hydrogen.domain.federation.LmsFederationModels.SaveFederationSettingsRequest;
+import org.hydrogen.domain.federation.LmsFederationModels.SchoolLmsTrackView;
 import org.hydrogen.domain.federation.LmsFederationModels.SsoLaunchRedirect;
 import org.hydrogen.dr.crypto.DistrictEnvelopeCipher;
 import org.hydrogen.dr.crypto.EnvelopeCryptoException;
@@ -57,6 +65,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.env.Environment;
 import org.springframework.core.env.Profiles;
 import org.springframework.dao.DataAccessException;
@@ -93,6 +102,11 @@ public class LmsFederationService {
     private static final int MAX_LMS_URL_LENGTH = 500;
     private static final int MAX_SECRET_LENGTH = 512;
     private static final int MAX_LMS_NEXT_PATH_LENGTH = 2048;
+    private static final int MAX_TRACK_LABEL_LENGTH = 80;
+    private static final byte[] EMPTY_BODY = new byte[0];
+    private static final String LMS_HOME_SUMMARY_PATH = "/api/federation/home-summary";
+    private static final Duration LMS_CONNECT_TIMEOUT = Duration.ofMillis(1500);
+    private static final Duration LMS_READ_TIMEOUT = Duration.ofMillis(2000);
     private static final Set<String> ADMIN_ROLE_KEYS = Set.of(
             "district_admin", "school_admin", "principal", "superintendent", "registrar");
     private static final Set<String> GUARDIAN_ROLE_KEYS = Set.of("guardian", "parent");
@@ -105,23 +119,40 @@ public class LmsFederationService {
 
     private static final Logger log = LoggerFactory.getLogger(LmsFederationService.class);
     private static final JsonMapper JSON = JsonMapper.builder().build();
+    private static final HttpClient HTTP_CLIENT = HttpClient.newBuilder()
+            .connectTimeout(LMS_CONNECT_TIMEOUT)
+            .followRedirects(HttpClient.Redirect.NEVER)
+            .build();
 
     private final DistrictEnvelopeCipher cipher;
     private final Clock clock;
+    private final String lmsInternalUrl;
     private final ConcurrentHashMap<String, WrappedDek> dekCache = new ConcurrentHashMap<>();
 
     @Autowired
+    public LmsFederationService(
+            ObjectProvider<KeyRing> customKeyRing,
+            Environment environment,
+            @Value("${hydrogen.sis.lms-internal-url:}") String lmsInternalUrl) {
+        this(buildCipher(environment, customKeyRing), Clock.systemUTC(), lmsInternalUrl);
+    }
+
     public LmsFederationService(ObjectProvider<KeyRing> customKeyRing, Environment environment) {
-        this(buildCipher(environment, customKeyRing), Clock.systemUTC());
+        this(buildCipher(environment, customKeyRing), Clock.systemUTC(), null);
     }
 
     public LmsFederationService(DistrictEnvelopeCipher cipher, Clock clock) {
+        this(cipher, clock, null);
+    }
+
+    public LmsFederationService(DistrictEnvelopeCipher cipher, Clock clock, String lmsInternalUrl) {
         this.cipher = Objects.requireNonNull(cipher, "cipher");
         this.clock = clock != null ? clock : Clock.systemUTC();
+        this.lmsInternalUrl = normalizeInternalUrl(lmsInternalUrl);
     }
 
     public LmsFederationService(KeyRing keyRing, Clock clock) {
-        this(new DistrictEnvelopeCipher(Objects.requireNonNull(keyRing, "keyRing")), clock);
+        this(new DistrictEnvelopeCipher(Objects.requireNonNull(keyRing, "keyRing")), clock, null);
     }
 
     // ---- 1. Permission & Settings Management -----------------------------------------------------------
@@ -334,6 +365,440 @@ public class LmsFederationService {
         return settings.enabled()
                 && settings.lmsBaseUrl() != null && !settings.lmsBaseUrl().isBlank()
                 && settings.sharedSecretCiphertext() != null && !settings.sharedSecretCiphertext().isBlank();
+    }
+
+    // ---- 1c. Per-School LMS Tracks & Unified Home Summary (V078) ---------------------------------------
+
+    /** Lists all active schools in the district with their per-school LMS toggle and track label. */
+    public List<SchoolLmsTrackView> listSchoolLmsTracks(DataSource ds) {
+        Objects.requireNonNull(ds, "ds");
+        JdbcClient jdbc = JdbcClient.create(ds);
+        try {
+            return jdbc.sql("""
+                            SELECT id, name, state_school_code, track_label, lms_enabled
+                            FROM dbo.schools
+                            WHERE active = 1
+                            ORDER BY name ASC, id ASC
+                            """)
+                    .query((rs, n) -> new SchoolLmsTrackView(
+                            rs.getLong("id"),
+                            safeStr(rs.getString("name")),
+                            trimToNull(rs.getString("state_school_code"), 20),
+                            trimToNull(rs.getString("track_label"), MAX_TRACK_LABEL_LENGTH),
+                            rs.getBoolean("lms_enabled")))
+                    .list();
+        } catch (DataAccessException ex) {
+            if (isMissingObjectOrColumn(ex)) {
+                return jdbc.sql("""
+                                SELECT id, name, state_school_code
+                                FROM dbo.schools
+                                WHERE active = 1
+                                ORDER BY name ASC, id ASC
+                                """)
+                        .query((rs, n) -> new SchoolLmsTrackView(
+                                rs.getLong("id"),
+                                safeStr(rs.getString("name")),
+                                trimToNull(rs.getString("state_school_code"), 20),
+                                null,
+                                true))
+                        .list();
+            }
+            throw ex;
+        }
+    }
+
+    /**
+     * Lists active schools accessible to {@code userId}:
+     * <ul>
+     *   <li>District-wide role holders ({@code school_id IS NULL}) see all active schools;</li>
+     *   <li>School-scoped role holders see their assigned active schools;</li>
+     *   <li>Portal-only guardians and student portal accounts see their linked active student(s)' schools.</li>
+     * </ul>
+     */
+    public List<SchoolLmsTrackView> listAccessibleSchoolTracks(DataSource ds, long userId) {
+        if (ds == null || userId <= 0) {
+            return List.of();
+        }
+        JdbcClient jdbc = JdbcClient.create(ds);
+        try {
+            return jdbc.sql("""
+                            SELECT s.id,
+                                   s.name,
+                                   s.state_school_code,
+                                   s.track_label,
+                                   s.lms_enabled
+                            FROM dbo.schools AS s
+                            WHERE s.active = 1
+                              AND EXISTS (
+                                  SELECT 1
+                                  FROM dbo.users AS u
+                                  WHERE u.id = ?
+                                    AND u.status = N'active'
+                              )
+                              AND (
+                                  EXISTS (
+                                      SELECT 1
+                                      FROM dbo.user_role_assignments AS ura
+                                      WHERE ura.user_id = ?
+                                        AND ura.active = 1
+                                        AND (ura.ended_at IS NULL OR ura.ended_at > SYSUTCDATETIME())
+                                        AND (ura.school_id IS NULL OR ura.school_id = s.id)
+                                  )
+                                  OR EXISTS (
+                                      SELECT 1
+                                      FROM dbo.guardians AS g
+                                      JOIN dbo.student_guardians AS sg ON sg.guardian_id = g.id AND sg.ended_at IS NULL
+                                      JOIN dbo.students AS st ON st.id = sg.student_id
+                                      WHERE g.user_id = ?
+                                        AND st.status = N'active'
+                                        AND st.school_id = s.id
+                                  )
+                                  OR EXISTS (
+                                      SELECT 1
+                                      FROM dbo.students AS st
+                                      JOIN dbo.users AS su ON su.id = ? AND su.status = N'active'
+                                      WHERE st.status = N'active'
+                                        AND st.school_id = s.id
+                                        AND (
+                                            TRY_CAST(JSON_VALUE(st.custom_fields_json, N'$.portalUserId') AS BIGINT) = su.id
+                                            OR (st.edlink_id IS NOT NULL
+                                                AND su.edlink_id IS NOT NULL
+                                                AND st.edlink_id COLLATE DATABASE_DEFAULT = su.edlink_id COLLATE DATABASE_DEFAULT)
+                                            OR EXISTS (
+                                                SELECT 1
+                                                FROM dbo.student_portal_accounts AS spa
+                                                WHERE spa.student_id = st.id
+                                                  AND spa.user_id = su.id
+                                                  AND spa.enabled = 1
+                                            )
+                                        )
+                                  )
+                              )
+                            ORDER BY s.name ASC, s.id ASC
+                            """)
+                    .params(userId, userId, userId, userId)
+                    .query((rs, n) -> new SchoolLmsTrackView(
+                            rs.getLong("id"),
+                            safeStr(rs.getString("name")),
+                            trimToNull(rs.getString("state_school_code"), 20),
+                            trimToNull(rs.getString("track_label"), MAX_TRACK_LABEL_LENGTH),
+                            rs.getBoolean("lms_enabled")))
+                    .list();
+        } catch (DataAccessException ex) {
+            if (isMissingObjectOrColumn(ex)) {
+                return jdbc.sql("""
+                                SELECT s.id,
+                                       s.name,
+                                       s.state_school_code
+                                FROM dbo.schools AS s
+                                WHERE s.active = 1
+                                  AND EXISTS (
+                                      SELECT 1
+                                      FROM dbo.user_role_assignments AS ura
+                                      JOIN dbo.users AS u ON u.id = ura.user_id
+                                      WHERE ura.user_id = ?
+                                        AND ura.active = 1
+                                        AND (ura.ended_at IS NULL OR ura.ended_at > SYSUTCDATETIME())
+                                        AND u.status = N'active'
+                                        AND (ura.school_id IS NULL OR ura.school_id = s.id)
+                                  )
+                                ORDER BY s.name ASC, s.id ASC
+                                """)
+                        .param(userId)
+                        .query((rs, n) -> new SchoolLmsTrackView(
+                                rs.getLong("id"),
+                                safeStr(rs.getString("name")),
+                                trimToNull(rs.getString("state_school_code"), 20),
+                                null,
+                                true))
+                        .list();
+            }
+            throw ex;
+        }
+    }
+
+    /**
+     * Returns {@code true} when {@code userId} holds an active district-wide role ({@code school_id IS NULL})
+     * and the district has more than one active school.
+     */
+    public boolean hasDistrictWideScope(DataSource ds, long userId) {
+        if (ds == null || userId <= 0) {
+            return false;
+        }
+        try {
+            Integer result = JdbcClient.create(ds).sql("""
+                            SELECT CASE
+                                WHEN EXISTS (
+                                    SELECT 1
+                                    FROM dbo.user_role_assignments AS ura
+                                    JOIN dbo.users AS u ON u.id = ura.user_id
+                                    WHERE ura.user_id = ?
+                                      AND ura.active = 1
+                                      AND (ura.ended_at IS NULL OR ura.ended_at > SYSUTCDATETIME())
+                                      AND ura.school_id IS NULL
+                                      AND u.status = N'active'
+                                )
+                                AND (SELECT COUNT(*) FROM dbo.schools WHERE active = 1) > 1
+                                THEN 1 ELSE 0
+                            END
+                            """)
+                    .param(userId)
+                    .query(Integer.class)
+                    .single();
+            return result != null && result == 1;
+        } catch (DataAccessException ex) {
+            if (isMissingObjectOrColumn(ex)) {
+                return false;
+            }
+            throw ex;
+        }
+    }
+
+    /**
+     * Persists per-school {@code lms_enabled} flags and optional {@code track_label} values on
+     * {@code dbo.schools} inside {@link ActorContextConnection} audit attribution.
+     * Requires {@code integrations.lms_federation_manage}.
+     */
+    public void saveSchoolLmsTracks(
+            DataSource ds,
+            ActorContext actor,
+            Map<Long, Boolean> enabledBySchoolId,
+            Map<Long, String> trackLabelsBySchoolId) {
+        Objects.requireNonNull(ds, "ds");
+        if (actor == null || actor.userId() <= 0 || !hasManagePermission(ds, actor.userId())) {
+            throw new SecurityException("Missing required permission: " + LmsFederationModels.PERM_MANAGE);
+        }
+        Set<Long> schoolIds = new LinkedHashSet<>();
+        if (enabledBySchoolId != null) {
+            for (Long id : enabledBySchoolId.keySet()) {
+                if (id != null && id > 0) {
+                    schoolIds.add(id);
+                }
+            }
+        }
+        if (trackLabelsBySchoolId != null) {
+            for (Long id : trackLabelsBySchoolId.keySet()) {
+                if (id != null && id > 0) {
+                    schoolIds.add(id);
+                }
+            }
+        }
+        if (schoolIds.isEmpty()) {
+            return;
+        }
+
+        try {
+            new ActorContextConnection(ds).callAs(actor.userId(), conn -> {
+                boolean originalAutoCommit = conn.getAutoCommit();
+                conn.setAutoCommit(false);
+                try {
+                    try (PreparedStatement updBoth = conn.prepareStatement("""
+                                    UPDATE dbo.schools
+                                    SET lms_enabled = ?,
+                                        track_label = ?,
+                                        updated_at = SYSUTCDATETIME()
+                                    WHERE id = ? AND active = 1
+                                    """);
+                            PreparedStatement updEnabledOnly = conn.prepareStatement("""
+                                    UPDATE dbo.schools
+                                    SET lms_enabled = ?,
+                                        updated_at = SYSUTCDATETIME()
+                                    WHERE id = ? AND active = 1
+                                    """);
+                            PreparedStatement updLabelOnly = conn.prepareStatement("""
+                                    UPDATE dbo.schools
+                                    SET track_label = ?,
+                                        updated_at = SYSUTCDATETIME()
+                                    WHERE id = ? AND active = 1
+                                    """)) {
+                        for (Long schoolId : schoolIds) {
+                            boolean hasEnabled = enabledBySchoolId != null && enabledBySchoolId.containsKey(schoolId);
+                            boolean hasLabel = trackLabelsBySchoolId != null && trackLabelsBySchoolId.containsKey(schoolId);
+                            if (hasEnabled && hasLabel) {
+                                updBoth.setBoolean(1, Boolean.TRUE.equals(enabledBySchoolId.get(schoolId)));
+                                setNullableString(updBoth, 2, trimToNull(trackLabelsBySchoolId.get(schoolId), MAX_TRACK_LABEL_LENGTH));
+                                updBoth.setLong(3, schoolId);
+                                updBoth.executeUpdate();
+                            } else if (hasEnabled) {
+                                updEnabledOnly.setBoolean(1, Boolean.TRUE.equals(enabledBySchoolId.get(schoolId)));
+                                updEnabledOnly.setLong(2, schoolId);
+                                updEnabledOnly.executeUpdate();
+                            } else if (hasLabel) {
+                                setNullableString(updLabelOnly, 1, trimToNull(trackLabelsBySchoolId.get(schoolId), MAX_TRACK_LABEL_LENGTH));
+                                updLabelOnly.setLong(2, schoolId);
+                                updLabelOnly.executeUpdate();
+                            }
+                        }
+                    }
+                    conn.commit();
+                    return null;
+                } catch (SQLException | RuntimeException ex) {
+                    try {
+                        conn.rollback();
+                    } catch (SQLException suppressed) {
+                        ex.addSuppressed(suppressed);
+                    }
+                    if (ex instanceof RuntimeException rt) {
+                        throw rt;
+                    }
+                    throw ex;
+                } finally {
+                    try {
+                        conn.setAutoCommit(originalAutoCommit);
+                    } catch (SQLException ignored) {
+                        // Best-effort cleanup.
+                    }
+                }
+            });
+        } catch (SQLException ex) {
+            throw new IllegalStateException("Failed to save per-school LMS track settings", ex);
+        }
+    }
+
+    /**
+     * Returns {@code true} when LMS federation is active for the district AND:
+     * <ul>
+     *   <li>for district-wide scope ({@code activeSchoolId == null}), at least one active school has {@code lms_enabled = 1};</li>
+     *   <li>for a single active school ({@code activeSchoolId != null}), that school has {@code lms_enabled = 1}.</li>
+     * </ul>
+     */
+    public boolean isLmsEnabledForScope(DataSource ds, Long activeSchoolId) {
+        if (!isFederationActive(ds)) {
+            return false;
+        }
+        if (activeSchoolId != null && activeSchoolId <= 0) {
+            return false;
+        }
+        JdbcClient jdbc = JdbcClient.create(ds);
+        try {
+            Integer result;
+            if (activeSchoolId == null) {
+                result = jdbc.sql("""
+                                SELECT CASE WHEN EXISTS (
+                                    SELECT 1 FROM dbo.schools WHERE active = 1 AND lms_enabled = 1
+                                ) THEN 1 ELSE 0 END
+                                """)
+                        .query(Integer.class)
+                        .single();
+            } else {
+                result = jdbc.sql("""
+                                SELECT CASE WHEN EXISTS (
+                                    SELECT 1 FROM dbo.schools WHERE id = ? AND active = 1 AND lms_enabled = 1
+                                ) THEN 1 ELSE 0 END
+                                """)
+                        .param(activeSchoolId)
+                        .query(Integer.class)
+                        .single();
+            }
+            return result != null && result == 1;
+        } catch (DataAccessException ex) {
+            if (isMissingObjectOrColumn(ex)) {
+                return true;
+            }
+            throw ex;
+        }
+    }
+
+    /**
+     * Fetches a compact live LMS home summary from Hydrogen LMS over HMAC-SHA256-signed
+     * {@code GET /api/federation/home-summary?actorEmail=...} with tight 1.5s connect / 2s read timeouts.
+     * Strictly fail-open: returns {@link LmsHomeSummary#unavailable(String)} on any network, timeout,
+     * configuration, or non-200 error so SIS {@code /home} never slows down or fails.
+     */
+    public LmsHomeSummary fetchLmsHomeSummary(DataSource ds, String actorEmail, String fallbackSchoolName) {
+        if (!isFederationActive(ds)) {
+            return LmsHomeSummary.unavailable(fallbackSchoolName);
+        }
+        JdbcClient jdbc = JdbcClient.create(ds);
+        Optional<RawSettingsRow> settingsOpt = loadRawSettings(jdbc);
+        if (settingsOpt.isEmpty()) {
+            return LmsHomeSummary.unavailable(fallbackSchoolName);
+        }
+        RawSettingsRow settings = settingsOpt.get();
+        if (!settings.enabled()
+                || settings.lmsBaseUrl() == null || settings.lmsBaseUrl().isBlank()
+                || settings.sharedSecretCiphertext() == null || settings.sharedSecretCiphertext().isBlank()) {
+            return LmsHomeSummary.unavailable(fallbackSchoolName);
+        }
+
+        String effectiveBase = (lmsInternalUrl != null && !lmsInternalUrl.isBlank())
+                ? lmsInternalUrl
+                : stripTrailingSlashes(settings.lmsBaseUrl().trim());
+        String slug = resolveDistrictSlug(jdbc);
+
+        byte[] secretBytes;
+        try {
+            secretBytes = decryptValueBytes(
+                    settings.sharedSecretCiphertext(),
+                    slug,
+                    CRYPTO_PURPOSE_SHARED_SECRET,
+                    sharedSecretAadContext(slug));
+        } catch (RuntimeException ex) {
+            log.debug("Failed to decrypt LMS federation shared secret for home summary in district {}: {}", slug, ex.getMessage());
+            return LmsHomeSummary.unavailable(fallbackSchoolName);
+        }
+        if (secretBytes == null || isBlankUtf8(secretBytes)) {
+            KeyMaterialZeroizer.wipe(secretBytes);
+            return LmsHomeSummary.unavailable(fallbackSchoolName);
+        }
+
+        String ts = String.valueOf(clock.instant().getEpochSecond());
+        byte[] canonical = canonicalSigningInput(ts, "GET", LMS_HOME_SUMMARY_PATH, EMPTY_BODY);
+        String signatureHeader;
+        try {
+            byte[] digest = hmacSha256(secretBytes, canonical);
+            signatureHeader = "sha256=" + HexFormat.of().formatHex(digest);
+        } finally {
+            KeyMaterialZeroizer.wipe(secretBytes);
+        }
+
+        String encodedEmail = URLEncoder.encode(actorEmail == null ? "" : actorEmail.trim(), StandardCharsets.UTF_8);
+        try {
+            URI uri = URI.create(effectiveBase + LMS_HOME_SUMMARY_PATH + "?actorEmail=" + encodedEmail);
+            HttpRequest request = HttpRequest.newBuilder(uri)
+                    .timeout(LMS_READ_TIMEOUT)
+                    .header("X-Hydrogen-Timestamp", ts)
+                    .header("X-Hydrogen-Signature", signatureHeader)
+                    .header("Accept", "application/json")
+                    .GET()
+                    .build();
+            HttpResponse<String> response = HTTP_CLIENT.send(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+            if (response.statusCode() != 200) {
+                log.debug("LMS home summary returned HTTP {} for district {}", response.statusCode(), slug);
+                return LmsHomeSummary.unavailable(fallbackSchoolName);
+            }
+            JsonNode root = JSON.readTree(response.body());
+            if (root == null || !root.isObject()) {
+                return LmsHomeSummary.unavailable(fallbackSchoolName);
+            }
+            String schoolName = root.path("schoolName").asString("");
+            if (schoolName.isBlank()) {
+                schoolName = fallbackSchoolName == null ? "" : fallbackSchoolName;
+            }
+            String actorRole = root.path("actorRole").asString("");
+            return new LmsHomeSummary(
+                    true,
+                    schoolName,
+                    actorRole,
+                    root.path("pendingGradingCount").asInt(0),
+                    root.path("openAlertsCount").asInt(0),
+                    root.path("openHelpRequestsCount").asInt(0),
+                    root.path("activeStudentsOnline").asInt(0),
+                    root.path("onSiteTodayCount").asInt(0),
+                    root.path("missingTwoWayCount").asInt(0),
+                    root.path("activeCoursesCount").asInt(0),
+                    root.path("activeEnrollmentsCount").asInt(0),
+                    root.path("totalStudentsCount").asInt(0),
+                    root.path("pinOnlyStudentsCount").asInt(0),
+                    root.path("actionCenterRunsToday").asInt(0));
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            log.debug("Interrupted fetching LMS home summary for district {}: {}", slug, ex.getMessage());
+            return LmsHomeSummary.unavailable(fallbackSchoolName);
+        } catch (Exception ex) {
+            log.debug("LMS home summary unavailable for district {}: {}", slug, ex.getMessage());
+            return LmsHomeSummary.unavailable(fallbackSchoolName);
+        }
     }
 
     /**
@@ -1436,6 +1901,13 @@ public class LmsFederationService {
             end--;
         }
         return value.substring(0, end);
+    }
+
+    private static String normalizeInternalUrl(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        return stripTrailingSlashes(raw.trim());
     }
 
     private static Instant readUtcInstant(ResultSet rs, String col) throws SQLException {

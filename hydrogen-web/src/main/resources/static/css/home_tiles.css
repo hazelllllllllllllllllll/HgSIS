@@ -623,6 +623,86 @@
   color: var(--ui-strong);
 }
 
+/* ---- 3b. Learning & Coursework tiles on Unified Home (the school track has Hydrogen LMS on) ----
+   The same section, grid and tile as the live tiles above. These four are fixed, so the section head carries one
+   link to the whole Learning workspace instead of the Add tile picker, and the grid stays two by two. */
+
+.frame .ht-head__link {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: 1.875rem;
+  padding: 0 var(--space-2);
+  border: 1px solid var(--ui-box-border);
+  border-radius: 0;
+  background: var(--ui-box);
+  color: var(--accent-text);
+  font-size: var(--type-small);
+  font-weight: var(--type-semibold);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.frame .ht-head__link .icon {
+  font-size: 0.95rem;
+}
+
+.frame .ht-head__link:hover {
+  border-color: var(--accent);
+  background: var(--accent-hover);
+}
+
+.frame .ht-head__link:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.frame .ht-section__note {
+  margin: 0;
+  color: var(--ui-quiet);
+  font-size: var(--type-small);
+  line-height: 1.35;
+}
+
+@media (min-width: 1380px) {
+  .frame .ht-grid.ht-grid--pair {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* A second, quieter link in a tile's foot (Course Authoring beside Open). */
+.frame .ht-tile__aux {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--ui-text);
+  font-size: var(--type-small);
+  font-weight: var(--type-semibold);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.frame .ht-tile__aux .icon {
+  font-size: 0.9rem;
+}
+
+.frame .ht-tile__aux:hover {
+  color: var(--ui-strong);
+  text-decoration: underline;
+}
+
+.frame .ht-tile__aux:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+@media (max-width: 420px) {
+  .frame .ht-head__link {
+    white-space: normal;
+    padding-block: var(--space-1);
+  }
+}
+
 /* ---- 4. Teacher Quick Links in "My classes today" ---- */
 
 .frame .ht-slot-actions {

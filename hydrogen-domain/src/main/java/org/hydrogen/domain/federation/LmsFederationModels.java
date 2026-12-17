@@ -38,6 +38,44 @@ public final class LmsFederationModels {
             String lmsRole,
             String nextPath) {}
 
+    /** Per-school LMS track configuration row ({@code dbo.schools.lms_enabled} &amp; {@code track_label}, {@code V078}). */
+    public record SchoolLmsTrackView(
+            long schoolId,
+            String schoolName,
+            String schoolCode,
+            String trackLabel,
+            boolean lmsEnabled) {}
+
+    /**
+     * Compact live LMS operations summary fetched over HMAC-signed {@code GET /api/federation/home-summary}
+     * for Unified SIS + LMS Home ({@code /home}). Degrades gracefully via {@link #unavailable(String)} when
+     * Hydrogen LMS is unreachable or federation is inactive.
+     */
+    public record LmsHomeSummary(
+            boolean reachable,
+            String schoolName,
+            String actorRole,
+            int pendingGradingCount,
+            int openAlertsCount,
+            int openHelpRequestsCount,
+            int activeStudentsOnline,
+            int onSiteTodayCount,
+            int missingTwoWayCount,
+            int activeCoursesCount,
+            int activeEnrollmentsCount,
+            int totalStudentsCount,
+            int pinOnlyStudentsCount,
+            int actionCenterRunsToday) {
+
+        public static LmsHomeSummary unavailable(String schoolName) {
+            return new LmsHomeSummary(
+                    false,
+                    schoolName == null ? "" : schoolName,
+                    "",
+                    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+        }
+    }
+
     /**
      * Write-only view of district LMS federation settings ({@code dbo.lms_federation_settings}).
      * NEVER exposes raw or encrypted shared secrets — only {@code hasSharedSecret}.

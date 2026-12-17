@@ -2,8 +2,10 @@ package org.hydrogen.web.home;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.HttpSession;
 import java.net.URI;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
 import javax.sql.DataSource;
@@ -12,6 +14,8 @@ import org.hydrogen.core.role.HydrogenRole;
 import org.hydrogen.core.tenant.TenantContext;
 import org.hydrogen.core.tenant.TenantDescriptor;
 import org.hydrogen.db.tenancy.TenantPoolManager;
+import org.hydrogen.domain.federation.LmsFederationModels.LmsHomeSummary;
+import org.hydrogen.domain.federation.LmsFederationService;
 import org.hydrogen.domain.home.HomeLiveTileModels.LiveTileBoard;
 import org.hydrogen.domain.home.HomeLiveTileService;
 import org.hydrogen.domain.home.HomeReach;
@@ -25,6 +29,7 @@ import org.hydrogen.web.audit.AccessLogInterceptor;
 import org.hydrogen.web.audit.AuditsStudentAccess;
 import org.hydrogen.web.security.TemplateSecurity;
 import org.hydrogen.web.ui.PrivacyBlurFilter;
+import org.hydrogen.web.ui.shell.UiShellContext;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
@@ -59,23 +64,32 @@ public class HomeController {
     private final TodoEngine todos;
     private final PortalAccessService portalAccess;
     private final HomeLiveTileService liveTiles;
+    private final LmsFederationService federationService;
 
     public HomeController(TenantPoolManager pools, HomeReachService reaches, TeacherNowService teacherNow,
             StaffTodayService staffToday, TodoEngine todos) {
-        this(pools, reaches, teacherNow, staffToday, todos, null, null);
+        this(pools, reaches, teacherNow, staffToday, todos, null, null, null);
     }
 
     public HomeController(TenantPoolManager pools, HomeReachService reaches, TeacherNowService teacherNow,
             StaffTodayService staffToday, TodoEngine todos,
             ObjectProvider<PortalAccessService> portalAccessProvider) {
-        this(pools, reaches, teacherNow, staffToday, todos, portalAccessProvider, null);
+        this(pools, reaches, teacherNow, staffToday, todos, portalAccessProvider, null, null);
+    }
+
+    public HomeController(TenantPoolManager pools, HomeReachService reaches, TeacherNowService teacherNow,
+            StaffTodayService staffToday, TodoEngine todos,
+            ObjectProvider<PortalAccessService> portalAccessProvider,
+            ObjectProvider<HomeLiveTileService> liveTilesProvider) {
+        this(pools, reaches, teacherNow, staffToday, todos, portalAccessProvider, liveTilesProvider, null);
     }
 
     @Autowired
     public HomeController(TenantPoolManager pools, HomeReachService reaches, TeacherNowService teacherNow,
             StaffTodayService staffToday, TodoEngine todos,
             ObjectProvider<PortalAccessService> portalAccessProvider,
-            ObjectProvider<HomeLiveTileService> liveTilesProvider) {
+            ObjectProvider<HomeLiveTileService> liveTilesProvider,
+            ObjectProvider<LmsFederationService> federationServiceProvider) {
         this.pools = pools;
         this.reaches = reaches;
         this.teacherNow = teacherNow;
@@ -83,6 +97,7 @@ public class HomeController {
         this.todos = todos;
         this.portalAccess = portalAccessProvider != null ? portalAccessProvider.getIfAvailable() : null;
         this.liveTiles = liveTilesProvider != null ? liveTilesProvider.getIfAvailable() : null;
+        this.federationService = federationServiceProvider != null ? federationServiceProvider.getIfAvailable() : null;
     }
 
     @GetMapping("/home")
@@ -117,6 +132,30 @@ public class HomeController {
         model.put("page", page);
         if (tileBoard != null) {
             model.put("liveTiles", tileBoard);
+        }
+
+        Long activeSchoolId = UiShellContext.activeSchoolId();
+        if (activeSchoolId == null) {
+            HttpSession session = request.getSession(false);
+            if (session != null
+                    && session.getAttribute(UiShellContext.ACTIVE_SCHOOL_SESSION_ATTR) instanceof Number n
+                    && n.longValue() > 0) {
+                activeSchoolId = n.longValue();
+            }
+        }
+        List<UiShellContext.ScopeSchool> accessibleSchools = UiShellContext.accessibleSchools();
+        if (activeSchoolId == null && accessibleSchools.size() == 1) {
+            activeSchoolId = accessibleSchools.getFirst().id();
+        }
+        String activeSchoolName = resolveActiveSchoolName(activeSchoolId, accessibleSchools);
+        boolean lmsTrackActive = federationService != null
+                && federationService.isLmsEnabledForScope(ds, activeSchoolId);
+        model.put("lmsTrackActive", lmsTrackActive);
+        model.put("activeSchoolName", activeSchoolName);
+        if (lmsTrackActive) {
+            LmsHomeSummary lmsHome = federationService.fetchLmsHomeSummary(
+                    ds, user != null ? user.email() : "", activeSchoolName);
+            model.put("lmsHome", lmsHome);
         }
         return new ModelAndView("home/index", model);
     }
@@ -153,6 +192,21 @@ public class HomeController {
     }
 
     // ---- small steps --------------------------------------------------------------------------------------
+
+    private static String resolveActiveSchoolName(
+            Long activeSchoolId, List<UiShellContext.ScopeSchool> accessibleSchools) {
+        if (activeSchoolId != null && accessibleSchools != null) {
+            for (UiShellContext.ScopeSchool school : accessibleSchools) {
+                if (school.id() == activeSchoolId.longValue()
+                        && school.name() != null
+                        && !school.name().isBlank()) {
+                    return school.name();
+                }
+            }
+        }
+        String label = UiShellContext.activeSchoolLabel();
+        return (label != null && !label.isBlank()) ? label : "My schools";
+    }
 
     private static void noStore(HttpServletResponse response) {
         response.setHeader(HttpHeaders.CACHE_CONTROL, "private, no-store");
