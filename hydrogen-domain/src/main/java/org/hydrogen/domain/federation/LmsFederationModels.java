@@ -108,6 +108,20 @@ public final class LmsFederationModels {
     /** One accessible school selectable in the Deck 1 scope switcher. */
     public record SchoolSummaryPayload(long id, String name) {}
 
+    /** One pinned navigation favorite shortcut in the federated Orbit Shell Manifest. */
+    public record ShellFavoritePayload(String label, String href, String area) {}
+
+    /** Inbound request payload for {@code POST /api/federation/favorites/toggle}. */
+    public record FavoriteToggleRequest(String actorEmail, String label, String href, String area) {}
+
+    /** Response payload returned by {@code POST /api/federation/favorites/toggle}. */
+    public record FavoriteToggleResponse(boolean pinned, List<ShellFavoritePayload> favorites) {
+
+        public FavoriteToggleResponse {
+            favorites = favorites == null ? List.of() : List.copyOf(favorites);
+        }
+    }
+
     /** Federated Orbit Shell Manifest returned by {@code GET /api/federation/shell-manifest}. */
     public record ShellManifestPayload(
             String districtSlug,
@@ -123,12 +137,47 @@ public final class LmsFederationModels {
             boolean canViewReports,
             boolean canViewOutreach,
             boolean canManageDistrictSettings,
-            Instant generatedAt) {
+            Instant generatedAt,
+            List<ShellFavoritePayload> favorites) {
 
         public ShellManifestPayload {
             areas = areas == null ? List.of() : List.copyOf(areas);
             workspaces = workspaces == null ? List.of() : List.copyOf(workspaces);
             accessibleSchools = accessibleSchools == null ? List.of() : List.copyOf(accessibleSchools);
+            favorites = favorites == null ? List.of() : List.copyOf(favorites);
+        }
+
+        public ShellManifestPayload(
+                String districtSlug,
+                String districtName,
+                String accentColor,
+                String sisBaseUrl,
+                long actorUserId,
+                String actorEmail,
+                String actorDisplayName,
+                List<ShellNavAreaPayload> areas,
+                List<ShellWorkspacePayload> workspaces,
+                List<SchoolSummaryPayload> accessibleSchools,
+                boolean canViewReports,
+                boolean canViewOutreach,
+                boolean canManageDistrictSettings,
+                Instant generatedAt) {
+            this(
+                    districtSlug,
+                    districtName,
+                    accentColor,
+                    sisBaseUrl,
+                    actorUserId,
+                    actorEmail,
+                    actorDisplayName,
+                    areas,
+                    workspaces,
+                    accessibleSchools,
+                    canViewReports,
+                    canViewOutreach,
+                    canManageDistrictSettings,
+                    generatedAt,
+                    List.of());
         }
     }
 

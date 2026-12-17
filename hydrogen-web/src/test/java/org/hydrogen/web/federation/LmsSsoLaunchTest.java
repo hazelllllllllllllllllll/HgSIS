@@ -307,8 +307,9 @@ class LmsSsoLaunchTest {
         assertThat(staySisRoot.headers().firstValue("Location").orElse(""))
                 .endsWith("/home");
 
-        // ShellNavigation exposes Hydrogen LMS workspace & Daily menu link pointing to /federation/lms-launch?next=/lms/ when enabled.
+        // ShellNavigation exposes Hydrogen LMS workspace, Learning area & Daily menu links when enabled.
         ShellNavigation.NavigationView enabledNav = shellNavigation.forUser(districtDs, teacherUserId);
+        assertThat(enabledNav.hasLmsFederation()).isTrue();
         assertThat(enabledNav.workspaces())
                 .anySatisfy(ws -> {
                     assertThat(ws.label()).isEqualTo("Hydrogen LMS");
@@ -319,8 +320,26 @@ class LmsSsoLaunchTest {
                     assertThat(mod.label()).isEqualTo("Hydrogen LMS");
                     assertThat(mod.href()).isEqualTo("/federation/lms-launch?next=/lms/");
                 });
+        assertThat(enabledNav.areas())
+                .extracting(ShellNavigation.NavArea::id)
+                .containsSubsequence("daily", "learning", "academics");
+        assertThat(enabledNav.areas().stream()
+                .filter(a -> "learning".equals(a.id()))
+                .findFirst()
+                .orElseThrow()
+                .features())
+                .extracting(ShellNavigation.NavLink::href)
+                .contains(
+                        "/federation/lms-launch?next=/lms/courses",
+                        "/federation/lms-launch?next=/lms/grading");
 
-        // 3. When federation is disabled -> 303 fallback to /home, root "/" goes to /home, and workspace omitted.
+        ShellNavigation.NavigationView adminEnabledNav = shellNavigation.forUser(districtDs, adminUserId);
+        assertThat(adminEnabledNav.hasLmsFederation()).isTrue();
+        assertThat(adminEnabledNav.allModules())
+                .extracting(ShellNavigation.NavModule::id)
+                .contains("lms", "lms_action_center", "lms_messages", "courses", "grading_studio", "lms_admin");
+
+        // 3. When federation is disabled -> 303 fallback to /home, root "/" goes to /home, and LMS area/workspace omitted.
         disableFederation();
         HttpResponse<String> disabledRoot = teacher.get("/");
         assertThat(disabledRoot.statusCode()).isEqualTo(302);
@@ -333,6 +352,10 @@ class LmsSsoLaunchTest {
         assertSecurityHeaders(disabledResp);
 
         ShellNavigation.NavigationView disabledNav = shellNavigation.forUser(districtDs, teacherUserId);
+        assertThat(disabledNav.hasLmsFederation()).isFalse();
+        assertThat(disabledNav.areas())
+                .extracting(ShellNavigation.NavArea::id)
+                .doesNotContain("learning");
         assertThat(disabledNav.workspaces())
                 .extracting(ShellNavigation.WorkspaceItem::href)
                 .doesNotContain("/federation/lms-launch?next=/lms/");

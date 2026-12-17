@@ -208,7 +208,7 @@ public class HydrogenSecurityConfig {
                             }
                         })
                         .invalidateHttpSession(true)
-                        .deleteCookies(HydrogenSessionConfig.COOKIE_NAME))
+                        .deleteCookies(HydrogenSessionConfig.COOKIE_NAME, "LMS_JSESSIONID"))
                 .exceptionHandling(e -> e.authenticationEntryPoint(entryPoint()))
                 .addFilterBefore(new PublicOriginFilter(trustedProxies), DisableEncodeUrlFilter.class)
                 .addFilterBefore(new CspNonceFilter(), HeaderWriterFilter.class)

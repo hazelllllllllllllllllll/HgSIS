@@ -34,6 +34,7 @@ import org.hydrogen.domain.audit.AccessLogRepository;
 import org.hydrogen.domain.auth.OtpDelivery;
 import org.hydrogen.domain.classes.ClassWorkspaceService;
 import org.hydrogen.domain.federation.LmsFederationModels.ActorContext;
+import org.hydrogen.domain.federation.LmsFederationModels.FavoriteToggleRequest;
 import org.hydrogen.domain.federation.LmsFederationModels.GradePassbackRequest;
 import org.hydrogen.domain.federation.LmsFederationModels.SaveFederationSettingsRequest;
 import org.hydrogen.domain.federation.LmsFederationService;
@@ -121,6 +122,9 @@ class LmsFederationWebTest {
 
     @Autowired
     LmsFederationService federationService;
+
+    @Autowired
+    ShellNavigation shellNavigation;
 
     @DynamicPropertySource
     static void properties(DynamicPropertyRegistry registry) {
@@ -309,13 +313,122 @@ class LmsFederationWebTest {
                 .doesNotContain(SHARED_SECRET);
     }
 
+    @Test
+    void unifiedNavigationAndFederatedFavoritesToggleRoundTripWithValidation() throws Exception {
+        // 1. ShellNavigation includes "learning" area & hasLmsFederation == true when enabled, and omits it when disabled.
+        disableFederation();
+        ShellNavigation.NavigationView disabledNav = shellNavigation.forUser(districtDs, teacherUserId);
+        assertThat(disabledNav.hasLmsFederation()).isFalse();
+        assertThat(disabledNav.areas())
+                .extracting(ShellNavigation.NavArea::id)
+                .doesNotContain("learning");
+
+        enableFederation();
+        ShellNavigation.NavigationView enabledNav = shellNavigation.forUser(districtDs, teacherUserId);
+        assertThat(enabledNav.hasLmsFederation()).isTrue();
+        assertThat(enabledNav.areas())
+                .extracting(ShellNavigation.NavArea::id)
+                .containsSubsequence("daily", "learning");
+        assertThat(enabledNav.areas().stream()
+                .filter(a -> "learning".equals(a.id()))
+                .findFirst()
+                .orElseThrow()
+                .features())
+                .extracting(ShellNavigation.NavLink::href)
+                .contains(
+                        "/federation/lms-launch?next=/lms/courses",
+                        "/federation/lms-launch?next=/lms/grading");
+
+        // 2. POST /api/federation/favorites/toggle — missing/bad HMAC -> 401
+        String togglePath = "/api/federation/favorites/toggle";
+        FavoriteToggleRequest pinReq = new FavoriteToggleRequest(
+                "teacher@fedl1b.test", "Grading Studio", "/lms/grading", "Learning");
+        byte[] pinBody = JSON.writeValueAsBytes(pinReq);
+
+        HttpResponse<String> missingHmac = unsignedPost(togglePath, pinBody);
+        assertThat(missingHmac.statusCode()).isEqualTo(401);
+
+        HttpResponse<String> badHmac = signedPost(togglePath, pinBody, "wrong-secret");
+        assertThat(badHmac.statusCode()).isEqualTo(401);
+
+        // 3. External href rejected with 422
+        FavoriteToggleRequest evilReq = new FavoriteToggleRequest(
+                "teacher@fedl1b.test", "Evil", "https://evil.example", "Learning");
+        HttpResponse<String> evilResp = signedPost(togglePath, JSON.writeValueAsBytes(evilReq), SHARED_SECRET);
+        assertThat(evilResp.statusCode()).isEqualTo(422);
+
+        // 4. Valid HMAC pins /lms/grading in dbo.user_favorites and surfaces it in both toggle response and shell-manifest
+        HttpResponse<String> pinResp = signedPost(togglePath, pinBody, SHARED_SECRET);
+        assertThat(pinResp.statusCode()).isEqualTo(200);
+        assertThat(pinResp.headers().firstValue("Cache-Control"))
+                .hasValueSatisfying(v -> assertThat(v).contains("no-store"));
+        assertThat(pinResp.headers().firstValue("X-Content-Type-Options")).hasValue("nosniff");
+        JsonNode pinJson = JSON.readTree(pinResp.body());
+        assertThat(pinJson.path("pinned").asBoolean()).isTrue();
+        assertThat(containsFavoriteHref(pinJson.path("favorites"), "/lms/grading", "Grading Studio", "Learning")).isTrue();
+        assertThat(jdbc.sql("SELECT COUNT(*) FROM dbo.user_favorites WHERE user_id = ? AND href = N'/lms/grading'")
+                .param(teacherUserId).query(Integer.class).single()).isEqualTo(1);
+
+        HttpResponse<String> manifestAfterPin = signedGet(
+                "/api/federation/shell-manifest", "actorEmail=teacher@fedl1b.test", SHARED_SECRET);
+        assertThat(manifestAfterPin.statusCode()).isEqualTo(200);
+        JsonNode manifestPinJson = JSON.readTree(manifestAfterPin.body());
+        assertThat(containsFavoriteHref(manifestPinJson.path("favorites"), "/lms/grading", "Grading Studio", "Learning")).isTrue();
+
+        // 5. Second toggle unpins /lms/grading in dbo.user_favorites and removes it from both responses
+        HttpResponse<String> unpinResp = signedPost(togglePath, pinBody, SHARED_SECRET);
+        assertThat(unpinResp.statusCode()).isEqualTo(200);
+        JsonNode unpinJson = JSON.readTree(unpinResp.body());
+        assertThat(unpinJson.path("pinned").asBoolean()).isFalse();
+        assertThat(containsFavoriteHref(unpinJson.path("favorites"), "/lms/grading", "Grading Studio", "Learning")).isFalse();
+        assertThat(jdbc.sql("SELECT COUNT(*) FROM dbo.user_favorites WHERE user_id = ? AND href = N'/lms/grading'")
+                .param(teacherUserId).query(Integer.class).single()).isEqualTo(0);
+
+        HttpResponse<String> manifestAfterUnpin = signedGet(
+                "/api/federation/shell-manifest", "actorEmail=teacher@fedl1b.test", SHARED_SECRET);
+        assertThat(manifestAfterUnpin.statusCode()).isEqualTo(200);
+        JsonNode manifestUnpinJson = JSON.readTree(manifestAfterUnpin.body());
+        assertThat(containsFavoriteHref(manifestUnpinJson.path("favorites"), "/lms/grading", "Grading Studio", "Learning")).isFalse();
+    }
+
     // ---- Helpers ---------------------------------------------------------------------------------------
+
+    private static boolean containsFavoriteHref(JsonNode favoritesArray, String href, String label, String area) {
+        if (favoritesArray == null || !favoritesArray.isArray()) {
+            return false;
+        }
+        for (int i = 0; i < favoritesArray.size(); i++) {
+            JsonNode item = favoritesArray.get(i);
+            if (href.equals(item.path("href").asString())
+                    && label.equals(item.path("label").asString())
+                    && area.equals(item.path("area").asString())) {
+                return true;
+            }
+        }
+        return false;
+    }
 
     private void enableFederation() {
         federationService.saveSettings(
                 districtDs,
                 new ActorContext(adminUserId, "admin@fedl1b.test"),
                 new SaveFederationSettingsRequest(true, LMS_BASE_URL, SHARED_SECRET, false, true, true));
+    }
+
+    private void disableFederation() {
+        federationService.saveSettings(
+                districtDs,
+                new ActorContext(adminUserId, "admin@fedl1b.test"),
+                new SaveFederationSettingsRequest(false, LMS_BASE_URL, null, false, true, true));
+    }
+
+    private HttpResponse<String> unsignedPost(String path, byte[] body) throws Exception {
+        HttpRequest req = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path))
+                .header("X-Forwarded-Host", HOST)
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofByteArray(body))
+                .build();
+        return HttpClient.newHttpClient().send(req, HttpResponse.BodyHandlers.ofString());
     }
 
     private HttpResponse<String> signedGet(String path, String query, String secret) throws Exception {

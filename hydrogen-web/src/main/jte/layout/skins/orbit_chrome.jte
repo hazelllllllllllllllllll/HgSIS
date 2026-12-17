@@ -75,7 +75,7 @@
                 <button type="button" class="frame-menu-button" aria-expanded="false" aria-controls="frame-phone-menu" aria-label="Menu" data-frame-menu-button>
                     @template.layout.icon(name = "menu")
                 </button>
-                <a class="frame-bar__name b3c-brand orbit-brand" href="/home" title="${scope}">
+                <a class="frame-bar__name b3c-brand orbit-brand" href="${nav.hasLmsFederation() ? "/federation/lms-launch?next=/lms/" : "/home"}" data-no-boost="${nav.hasLmsFederation() ? "true" : null}" title="${scope}">
                     <span class="orbit-emblem" aria-hidden="true"></span>
                     <span class="orbit-brand__text">
                         <span class="orbit-brand__district">${districtName}</span>
@@ -133,6 +133,10 @@
                     <button type="button" class="b3c-quick-close" data-quick-jump-close aria-label="Close search">@template.layout.icon(name = "close")</button>
                 </div>
                 <a class="frame-suite__item b3c-quick-open" href="/students" data-quick-jump-open aria-label="Search students, classes, or pages">@template.layout.icon(name = "search")</a>
+                @if (nav.hasLmsFederation())
+                    <a class="frame-suite__item orbit-deck1__link" href="/federation/lms-launch?next=/lms/messages" data-no-boost="true" title="Messages and Announcements" aria-label="Messages and Announcements">@template.layout.icon(name = "mail")</a>
+                    <a class="frame-suite__item orbit-deck1__link" href="/federation/lms-launch?next=/lms/settings/reading" data-no-boost="true" title="Reading Tools and Display" aria-label="Reading Tools and Display">@template.layout.icon(name = "accessibility_new")</a>
+                @endif
                 @if (nav.canViewOutreach())
                     <a class="frame-suite__item orbit-deck1__link" href="/outreach" title="Family Messaging &amp; Alerts" aria-label="Family Messaging &amp; Alerts">@template.layout.icon(name = "notifications")</a>
                 @endif
@@ -255,7 +259,7 @@
 
         <div id="orbit-megamenu" class="orbit-megamenu" data-orbit-popover="megamenu" data-orbit-active-area="${activeAreaId}" role="region" aria-label="Administrative menu" hidden>
             <div class="orbit-megamenu__bar">
-                <span class="orbit-megamenu__title">Administrative Portal</span>
+                <span class="orbit-megamenu__title">${nav.hasLmsFederation() ? districtName : "Administrative Portal"}</span>
                 <button type="button" class="orbit-megamenu__close" data-orbit-popover-close aria-label="Close menu">
                     @template.layout.icon(name = "close")
                 </button>

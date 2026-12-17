@@ -19,9 +19,12 @@ import org.hydrogen.domain.classes.ClassWorkspaceService;
 import org.hydrogen.domain.federation.LmsFederationModels.ActiveUserRef;
 import org.hydrogen.domain.federation.LmsFederationModels.ClassHeaderPayload;
 import org.hydrogen.domain.federation.LmsFederationModels.ClassSwitchOptionPayload;
+import org.hydrogen.domain.federation.LmsFederationModels.FavoriteToggleRequest;
+import org.hydrogen.domain.federation.LmsFederationModels.FavoriteToggleResponse;
 import org.hydrogen.domain.federation.LmsFederationModels.GradePassbackReceipt;
 import org.hydrogen.domain.federation.LmsFederationModels.GradePassbackRequest;
 import org.hydrogen.domain.federation.LmsFederationModels.SchoolSummaryPayload;
+import org.hydrogen.domain.federation.LmsFederationModels.ShellFavoritePayload;
 import org.hydrogen.domain.federation.LmsFederationModels.ShellManifestPayload;
 import org.hydrogen.domain.federation.LmsFederationModels.ShellNavAreaPayload;
 import org.hydrogen.domain.federation.LmsFederationModels.ShellNavLinkPayload;
@@ -54,7 +57,8 @@ import tools.jackson.databind.json.JsonMapper;
  * HMAC-SHA256-authenticated server-to-server federation API for Hydrogen LMS Unified Suite Mode:
  * <ul>
  *   <li>{@code GET /api/federation/shell-manifest?actorEmail=...} — actor's real permission-filtered
- *       Orbit {@link ShellNavigation} areas, workspaces, schools, and district branding;</li>
+ *       Orbit {@link ShellNavigation} areas, workspaces, schools, shared favorites, and district branding;</li>
+ *   <li>{@code POST /api/federation/favorites/toggle} — shared Orbit shell favorite shortcut pin/unpin;</li>
  *   <li>{@code GET /api/federation/classes/{sectionId}/header?actorEmail=...} — shared Unified Class
  *       Workspace Header ({@link ClassWorkspaceService#loadHeaderContext});</li>
  *   <li>{@code POST /api/federation/gradebook/passback} — idempotent LMS &rarr; SIS gradebook passback.</li>
@@ -73,6 +77,9 @@ public class LmsFederationController {
     public static final String HEADER_SIGNATURE = "X-Hydrogen-Signature";
 
     private static final byte[] EMPTY_BODY = new byte[0];
+    private static final int MAX_FAVORITE_HREF_LENGTH = 200;
+    private static final int MAX_FAVORITE_LABEL_LENGTH = 80;
+    private static final int MAX_FAVORITE_AREA_LENGTH = 40;
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
     private final TenantPoolManager pools;
@@ -161,6 +168,7 @@ public class LmsFederationController {
                 .toList();
 
         List<SchoolSummaryPayload> schools = loadAccessibleSchools(ds, user.userId());
+        List<ShellFavoritePayload> favorites = loadFavorites(ds, user.userId());
 
         ShellManifestPayload payload = new ShellManifestPayload(
                 tenant.slug(),
@@ -176,8 +184,75 @@ public class LmsFederationController {
                 nav.canViewReports(),
                 nav.canViewOutreach(),
                 nav.canManageDistrictSettings(),
-                Instant.now());
+                Instant.now(),
+                favorites);
         return ResponseEntity.ok(payload);
+    }
+
+    @PostMapping(
+            value = "/favorites/toggle",
+            consumes = MediaType.APPLICATION_JSON_VALUE,
+            produces = MediaType.APPLICATION_JSON_VALUE)
+    @NonStudentEndpoint("Federated Orbit shell favorites toggle; stores user navigation shortcuts only")
+    public ResponseEntity<?> toggleFavorite(
+            @RequestHeader(name = HEADER_TIMESTAMP, required = false) String timestampHeader,
+            @RequestHeader(name = HEADER_SIGNATURE, required = false) String signatureHeader,
+            @RequestBody(required = false) byte[] rawBody,
+            HttpServletRequest request,
+            HttpServletResponse response) {
+        applySecurityHeaders(response);
+        Optional<TenantDescriptor> tenantOpt = TenantContext.current();
+        if (tenantOpt.isEmpty()) {
+            return error(HttpStatus.NOT_FOUND, "tenant_not_found", "No active district resolved for request.");
+        }
+        DataSource ds = pools.primaryFor(tenantOpt.get());
+
+        byte[] bodyBytes = rawBody == null ? EMPTY_BODY : rawBody;
+        if (!federationService.verifyHmacSignature(
+                ds, timestampHeader, signatureHeader, request.getMethod(), request.getRequestURI(), bodyBytes)) {
+            return error(HttpStatus.UNAUTHORIZED, "unauthorized", "Invalid or missing federation HMAC signature.");
+        }
+        if (bodyBytes.length == 0) {
+            return error(HttpStatus.BAD_REQUEST, "empty_body", "JSON favorite toggle payload is required.");
+        }
+
+        FavoriteToggleRequest toggleReq;
+        try {
+            toggleReq = JSON.readValue(bodyBytes, FavoriteToggleRequest.class);
+        } catch (RuntimeException ex) {
+            return error(HttpStatus.BAD_REQUEST, "invalid_json", "Malformed JSON favorite toggle payload.");
+        }
+        if (toggleReq == null) {
+            return error(HttpStatus.BAD_REQUEST, "empty_body", "JSON favorite toggle payload is required.");
+        }
+        if (toggleReq.actorEmail() == null || toggleReq.actorEmail().isBlank()) {
+            return error(HttpStatus.BAD_REQUEST, "missing_actor_email", "Field actorEmail is required.");
+        }
+
+        Optional<ActiveUserRef> userOpt = federationService.findActiveUserByEmail(ds, toggleReq.actorEmail());
+        if (userOpt.isEmpty()) {
+            return error(HttpStatus.NOT_FOUND, "actor_not_found", "No active SIS user found for actorEmail.");
+        }
+        ActiveUserRef user = userOpt.get();
+
+        if (!isSafeFavoriteHref(toggleReq.href())) {
+            return error(HttpStatus.UNPROCESSABLE_ENTITY, "invalid_href",
+                    "Favorite href must be a safe local path starting with '/'.");
+        }
+        String cleanHref = toggleReq.href().trim();
+
+        String rawLabel = toggleReq.label() == null ? "" : toggleReq.label().trim();
+        if (rawLabel.isEmpty()) {
+            return error(HttpStatus.UNPROCESSABLE_ENTITY, "invalid_label", "Favorite label must not be blank.");
+        }
+        String cleanLabel = truncate(rawLabel, MAX_FAVORITE_LABEL_LENGTH);
+
+        String rawArea = toggleReq.area() == null ? "" : toggleReq.area().trim();
+        String cleanArea = rawArea.isEmpty() ? null : truncate(rawArea, MAX_FAVORITE_AREA_LENGTH);
+
+        boolean pinned = uiShellRepository.toggleFavorite(ds, user.userId(), cleanLabel, cleanHref, cleanArea);
+        List<ShellFavoritePayload> updated = loadFavorites(ds, user.userId());
+        return ResponseEntity.ok(new FavoriteToggleResponse(pinned, updated));
     }
 
     @GetMapping(value = "/classes/{sectionId}/header", produces = MediaType.APPLICATION_JSON_VALUE)
@@ -308,6 +383,36 @@ public class LmsFederationController {
     }
 
     // ---- Helpers ---------------------------------------------------------------------------------------
+
+    private List<ShellFavoritePayload> loadFavorites(DataSource ds, long userId) {
+        return uiShellRepository.listFavorites(ds, userId).stream()
+                .map(f -> new ShellFavoritePayload(f.label(), f.href(), f.area()))
+                .toList();
+    }
+
+    private static boolean isSafeFavoriteHref(String href) {
+        if (href == null || href.isEmpty()) {
+            return false;
+        }
+        for (int i = 0; i < href.length(); i++) {
+            char c = href.charAt(i);
+            if (c == '\\' || c < 0x20 || c == 0x7f) {
+                return false;
+            }
+        }
+        String trimmed = href.trim();
+        if (trimmed.isEmpty() || trimmed.length() > MAX_FAVORITE_HREF_LENGTH) {
+            return false;
+        }
+        if (!trimmed.startsWith("/") || trimmed.startsWith("//")) {
+            return false;
+        }
+        return !trimmed.contains("://");
+    }
+
+    private static String truncate(String value, int maxLen) {
+        return value.length() <= maxLen ? value : value.substring(0, maxLen);
+    }
 
     private static List<ShellNavLinkPayload> mapLinks(List<ShellNavigation.NavLink> links) {
         if (links == null || links.isEmpty()) {
