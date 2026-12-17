@@ -54,6 +54,15 @@
 }
 
 @font-face {
+  font-family: "L24 Icons";
+  font-style: normal;
+  font-weight: 400;
+  font-display: block;
+  src: url("../fonts/l24-icons-extra.ttf") format("truetype");
+  unicode-range: U+E90E;
+}
+
+@font-face {
   font-family: "Segoe UI Symbol L24";
   font-style: normal;
   font-weight: 400;

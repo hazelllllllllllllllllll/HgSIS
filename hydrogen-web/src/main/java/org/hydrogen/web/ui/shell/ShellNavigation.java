@@ -531,7 +531,7 @@ public class ShellNavigation {
                     List.of(),
                     List.of(),
                     List.of());
-            NavArea supportArea = new NavArea("support", "Support", "support_agent", List.of(stabilityMod));
+            NavArea supportArea = new NavArea("support", "Support", "support", List.of(stabilityMod));
             List<WorkspaceItem> liaisonWorkspaces = List.of(
                     new WorkspaceItem("stability", "Stability Liaison", "/special-programs/stability", "lock"));
             return new NavigationView(
@@ -893,7 +893,7 @@ public class ShellNavigation {
                     List.of(), List.of(), List.of(), List.of()));
         }
 
-        addArea(areas, allModules, "support", "Support", "support_agent", support);
+        addArea(areas, allModules, "support", "Support", "support", support);
 
         // ---- 6. Special Ed ----
         List<NavModule> sped = new ArrayList<>();

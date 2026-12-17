@@ -164,7 +164,7 @@
 [data-icon="speed"]::before { content: "\E90C" / ""; }
 [data-icon="stop"]::before { content: "\E15B" / ""; }
 [data-icon="supervisor_account"]::before { content: "\E125" / ""; }
-[data-icon="support"]::before { content: "\E11B" / ""; }
+[data-icon="support"]::before { content: "\E90E" / ""; }
 [data-icon="support_agent"]::before { content: "\1F3A7\FE0E" / ""; }
 [data-icon="support_chat"]::before { content: "\1F3A7\FE0E" / ""; }
 [data-icon="swap_vert"]::before { content: "\E174" / ""; }
