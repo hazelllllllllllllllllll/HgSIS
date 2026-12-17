@@ -281,7 +281,7 @@ public class SignInController {
     private String signInPage(Model model, String step, String email, String error) {
         TenantDescriptor tenant = TenantContext.requireCurrent();
         List<SignInPage.Provider> providers = registrations.currentDistrictProviders().stream()
-                .map(c -> new SignInPage.Provider(c.displayName(), "/oauth2/authorization/" + c.registrationId()))
+                .map(c -> new SignInPage.Provider(c.displayName(), c.signInPath()))
                 .toList();
         String devPath = devSignInOptions == null ? null : devSignInOptions.postPath();
         List<SignInPage.DevOption> devOptions = devSignInOptions == null

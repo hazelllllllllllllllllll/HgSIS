@@ -21,6 +21,7 @@ import org.hydrogen.domain.auth.DistrictOidcConfigRepository;
 import org.hydrogen.domain.auth.EmailOtpService;
 import org.hydrogen.domain.auth.ImpersonationService;
 import org.hydrogen.domain.auth.ImpersonationState;
+import org.hydrogen.domain.auth.K12SsoProviderService;
 import org.hydrogen.domain.auth.OtpDelivery;
 import org.hydrogen.domain.auth.TotpService;
 import org.hydrogen.domain.auth.webauthn.PasskeyService;
@@ -96,7 +97,7 @@ import org.springframework.http.HttpStatus;
 @Configuration(proxyBeanMethods = false)
 @ConditionalOnDataWorkspaceRole
 @EnableWebSecurity
-@Import({AuthIdentityRepository.class, DistrictOidcConfigRepository.class, ImpersonationService.class})
+@Import({AuthIdentityRepository.class, DistrictOidcConfigRepository.class, ImpersonationService.class, K12SsoProviderService.class})
 public class HydrogenSecurityConfig {
 
     private static final Logger log = LoggerFactory.getLogger(HydrogenSecurityConfig.class);
@@ -155,7 +156,7 @@ public class HydrogenSecurityConfig {
                     a.dispatcherTypeMatchers(DispatcherType.ASYNC, DispatcherType.ERROR).permitAll();
                     a.requestMatchers("/", "/sign-in", "/sign-in/**", "/portal/activate", "/css/**", "/js/**", "/img/**", "/healthz", "/favicon.ico", "/error")
                             .permitAll();
-                    a.requestMatchers(HttpMethod.GET, "/federation/lms-launch").permitAll();
+                    a.requestMatchers(HttpMethod.GET, "/federation/lms-launch", "/auth/k12/*/start", "/auth/k12/*/callback").permitAll();
                     a.requestMatchers(HttpMethod.POST,
                                     "/api/webhooks/fees/**",
                                     "/webhooks/substitutes/imports/*",

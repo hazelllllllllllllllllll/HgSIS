@@ -504,7 +504,7 @@ public class ShellNavigation {
                 "cafeteria.settings_manage", "cafeteria.menus_manage", "cafeteria.pos_void_adjust",
                 "fees.desk", "integrations.hub", "integrations.lms_federation_manage",
                 "integrations.midatahub_manage", "integrations.midatahub_snackpack_view",
-                "roles.edit", "district.settings", "staff.manage",
+                "roles.edit", "district.settings", "staff.manage", "security.sso_providers_manage",
                 "calendar.view", "calendar.manage", "academics.grading_setup", "academics.attendance_codes",
                 "staff.directory_view", "staff.credentials_manage", "portals.invitations_manage",
                 "portals.student_accounts_manage", "attendance.bulk_entry", "attendance.truancy_manage",
@@ -1087,6 +1087,9 @@ public class ShellNavigation {
             if (a.any("integrations.lms_federation_manage")) {
                 settings.add(new NavLink("LMS Federation", "/district/settings/lms-federation"));
             }
+            if (a.any("security.sso_providers_manage", "district.settings", "roles.edit")) {
+                settings.add(new NavLink("Identity Providers (SSO)", "/district/security/sso"));
+            }
             settings.add(new NavLink("Appearance & Display", "/ui/appearance"));
             settings.add(new NavLink("District Onboarding", "/district/onboarding"));
             settings.add(new NavLink("Consortium Console", "/consortium"));
@@ -1153,10 +1156,14 @@ public class ShellNavigation {
                     List.of()));
         }
 
-        if (a.any("roles.edit", "district.settings", "staff.manage", "security.passkeys_manage", "district.impersonate_users")) {
+        if (a.any("roles.edit", "district.settings", "staff.manage", "security.passkeys_manage",
+                "security.sso_providers_manage", "district.impersonate_users")) {
             List<NavLink> settings = new ArrayList<>();
             if (a.any("security.passkeys_manage")) {
                 settings.add(new NavLink("District Passkeys", "/district/security/passkeys"));
+            }
+            if (a.any("security.sso_providers_manage", "district.settings", "roles.edit") && !a.any("district.settings")) {
+                settings.add(new NavLink("Identity Providers (SSO)", "/district/security/sso"));
             }
             if (a.any("district.impersonate_users")) {
                 settings.add(new NavLink("View As (Impersonate)", "/district/impersonate"));

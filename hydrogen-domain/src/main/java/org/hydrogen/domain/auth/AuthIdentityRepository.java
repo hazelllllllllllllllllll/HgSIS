@@ -68,6 +68,129 @@ public class AuthIdentityRepository {
                 .optional();
     }
 
+    /**
+     * Finds an active user by district SIS identifier for K-12 SSO matching (students without email, or
+     * staff matched by employee number / PIC):
+     * <ol>
+     *   <li>Active student linked via enabled {@code dbo.student_portal_accounts} matching
+     *       {@code dbo.students.sis_id} or {@code dbo.students.state_student_id};</li>
+     *   <li>Active staff linked via {@code dbo.staff_profiles} matching {@code employee_number} or {@code pic};</li>
+     *   <li>Direct {@code dbo.users} match on {@code state_staff_id} or {@code edlink_id}.</li>
+     * </ol>
+     */
+    public Optional<DirectoryUser> findActiveUserBySisId(DataSource ds, String sisId) {
+        Objects.requireNonNull(ds, "ds");
+        if (sisId == null || sisId.isBlank()) {
+            return Optional.empty();
+        }
+        String trimmed = sisId.trim();
+        JdbcClient db = JdbcClient.create(ds);
+
+        Integer hasStudentPortal = db.sql("""
+                        SELECT CASE WHEN OBJECT_ID(N'dbo.student_portal_accounts', N'U') IS NOT NULL
+                                    THEN 1 ELSE 0 END
+                        """)
+                .query(Integer.class)
+                .single();
+        if (hasStudentPortal != null && hasStudentPortal == 1) {
+            Optional<DirectoryUser> studentUser = db.sql("""
+                            SELECT TOP 1 u.id, u.email, u.display_name
+                              FROM dbo.student_portal_accounts AS spa
+                              JOIN dbo.students AS s ON s.id = spa.student_id
+                              JOIN dbo.users AS u ON u.id = spa.user_id
+                             WHERE spa.enabled = 1
+                               AND s.status = N'active'
+                               AND u.status = N'active'
+                               AND (s.sis_id = ? OR s.state_student_id = ?)
+                             ORDER BY u.id ASC
+                            """)
+                    .params(trimmed, trimmed)
+                    .query(AuthIdentityRepository::user)
+                    .optional();
+            if (studentUser.isPresent()) {
+                return studentUser;
+            }
+        }
+
+        Integer hasStaffProfiles = db.sql("""
+                        SELECT CASE WHEN OBJECT_ID(N'dbo.staff_profiles', N'U') IS NOT NULL
+                                    THEN 1 ELSE 0 END
+                        """)
+                .query(Integer.class)
+                .single();
+        if (hasStaffProfiles != null && hasStaffProfiles == 1) {
+            Optional<DirectoryUser> staffUser = db.sql("""
+                            SELECT TOP 1 u.id, u.email, u.display_name
+                              FROM dbo.staff_profiles AS sp
+                              JOIN dbo.users AS u ON u.id = sp.user_id
+                             WHERE u.status = N'active'
+                               AND sp.employment_status IN (N'active', N'contracted')
+                               AND (sp.employee_number = ? OR sp.pic = ?)
+                             ORDER BY u.id ASC
+                            """)
+                    .params(trimmed, trimmed)
+                    .query(AuthIdentityRepository::user)
+                    .optional();
+            if (staffUser.isPresent()) {
+                return staffUser;
+            }
+        }
+
+        return db.sql("""
+                        SELECT TOP 1 u.id, u.email, u.display_name
+                          FROM dbo.users AS u
+                         WHERE u.status = N'active'
+                           AND (u.state_staff_id = ? OR u.edlink_id = ?)
+                         ORDER BY u.id ASC
+                        """)
+                .params(trimmed, trimmed)
+                .query(AuthIdentityRepository::user)
+                .optional();
+    }
+
+    /**
+     * Returns {@code true} when {@code userId} is linked to an enabled {@code dbo.student_portal_accounts} row
+     * and holds no active staff role assignment.
+     */
+    public boolean isStudentPortalOnlyUser(DataSource ds, long userId) {
+        Objects.requireNonNull(ds, "ds");
+        if (userId <= 0) {
+            return false;
+        }
+        JdbcClient db = JdbcClient.create(ds);
+        Integer hasStudentPortal = db.sql("""
+                        SELECT CASE WHEN OBJECT_ID(N'dbo.student_portal_accounts', N'U') IS NOT NULL
+                                    THEN 1 ELSE 0 END
+                        """)
+                .query(Integer.class)
+                .single();
+        if (hasStudentPortal == null || hasStudentPortal == 0) {
+            return false;
+        }
+        Integer linkedStudent = db.sql("""
+                        SELECT COUNT(*)
+                          FROM dbo.student_portal_accounts
+                         WHERE user_id = ? AND enabled = 1
+                        """)
+                .param(userId)
+                .query(Integer.class)
+                .single();
+        if (linkedStudent == null || linkedStudent == 0) {
+            return false;
+        }
+        Integer staffRoles = db.sql("""
+                        SELECT COUNT(*)
+                          FROM dbo.user_role_assignments
+                         WHERE user_id = ?
+                           AND active = 1
+                           AND (ended_at IS NULL OR ended_at > SYSUTCDATETIME())
+                        """)
+                .param(userId)
+                .query(Integer.class)
+                .single();
+        return staffRoles == null || staffRoles == 0;
+    }
+
     /** Whether the user has a {@code local} identity row, which marks a break-glass account. */
     public boolean hasLocalIdentity(DataSource ds, long userId) {
         return JdbcClient.create(ds)

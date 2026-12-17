@@ -87,6 +87,9 @@ public final class TenantClientRegistrationRepository implements ClientRegistrat
             return null;
         }
         DistrictOidcConfig row = config.get();
+        if (row.isOAuth2PortalFlow()) {
+            return null;
+        }
         CacheKey key = new CacheKey(tenant.get().slug(), row.id(), row.issuerUri(), row.clientId(),
                 Arrays.hashCode(row.clientSecretCiphertext()), row.scopes(), row.displayName());
         Cached cached = cache.get(key);

@@ -75,7 +75,9 @@ public final class OidcSignInHandler implements AuthenticationSuccessHandler, Au
         String issuer = oidc.getIssuer().toString();
         String subject = oidc.getSubject();
         String email = oidc.getEmail();
-        if (!OidcSignInPolicy.emailDomainAllowed(config.get(), email)) {
+        boolean allowMissingEmailForSisId = (email == null || email.isBlank())
+                && config.get().sisIdClaim() != null && !config.get().sisIdClaim().isBlank();
+        if (!allowMissingEmailForSisId && !OidcSignInPolicy.emailDomainAllowed(config.get(), email)) {
             refuse(request, response, tenant, "email domain not allowed");
             return;
         }
@@ -87,12 +89,28 @@ public final class OidcSignInHandler implements AuthenticationSuccessHandler, Au
                 user = identities.findActiveUserByOidcSubject(ds, issuer, subject);
             }
         }
+        if (user.isEmpty() && config.get().sisIdClaim() != null && !config.get().sisIdClaim().isBlank()) {
+            String claimVal = claimAsString(oidc, config.get().sisIdClaim().trim());
+            if (claimVal != null && !claimVal.isBlank()) {
+                Optional<DirectoryUser> bySisId = identities.findActiveUserBySisId(ds, claimVal);
+                if (bySisId.isPresent()) {
+                    String linkEmail = (email != null && !email.isBlank()) ? email : bySisId.get().email();
+                    identities.linkOidcSubject(ds, bySisId.get().id(), issuer, subject, linkEmail);
+                    user = identities.findActiveUserByOidcSubject(ds, issuer, subject);
+                }
+            }
+        }
         if (user.isEmpty()) {
             refuse(request, response, tenant, "no active user for this identity");
             return;
         }
+        if (!config.get().allowStudentPortalSso() && identities.isStudentPortalOnlyUser(ds, user.get().id())) {
+            refuse(request, response, tenant, "student portal SSO disabled for this provider");
+            return;
+        }
         DirectoryUser found = user.get();
-        identities.recordSignIn(ds, found.id(), AuthMethod.OIDC, issuer, subject, email);
+        identities.recordSignIn(ds, found.id(), AuthMethod.OIDC, issuer, subject,
+                (email != null && !email.isBlank()) ? email : found.email());
         List<String> amr = oidc.getClaimAsStringList("amr");
         boolean multiFactor = OidcSignInPolicy.amrShowsMultiFactor(amr);
         if (config.get().requireMfaAmr() && !multiFactor) {
@@ -113,6 +131,15 @@ public final class OidcSignInHandler implements AuthenticationSuccessHandler, Au
         log.info("OIDC sign-in failed in district {}: {}",
                 TenantContext.current().map(TenantDescriptor::slug).orElse("?"), exception.getMessage());
         response.sendRedirect(FAILURE_URL);
+    }
+
+    private static String claimAsString(OidcUser oidc, String claimName) {
+        Object raw = oidc.getClaims().get(claimName);
+        if (raw == null) {
+            return null;
+        }
+        String text = String.valueOf(raw).trim();
+        return text.isEmpty() ? null : text;
     }
 
     private void refuse(HttpServletRequest request, HttpServletResponse response, TenantDescriptor tenant, String reason)

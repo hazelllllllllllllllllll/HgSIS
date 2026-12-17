@@ -406,3 +406,458 @@
     flex-basis: 100%;
   }
 }
+
+/* ---- Identity Providers & K-12 SSO (V077) ---------------------------------------------------------------------
+ * Flat Orbit grammar: square corners, token-only colors, no elevation. Light, dark and
+ * high-contrast themes all resolve through tokens.css. */
+
+/* KPI tiles: two count tiles, then two reference tiles whose value is words, not a number. */
+.b3c-figures > .sso-fig--ok {
+  background: var(--ui-green);
+}
+
+.b3c-figures > .sso-fig--warn {
+  background: var(--ui-deep-orange);
+}
+
+.b3c-figures > .sso-fig--ref {
+  background: var(--ui-blue-grey);
+}
+
+.sso-figures dd + dd {
+  margin-top: var(--space-1);
+  font-size: var(--type-small);
+  font-weight: var(--type-regular);
+  line-height: 1.3;
+}
+
+.sso-figures .sso-fig--ref dd:first-of-type,
+body.skin--orbit #page-content .b3c-figures.sso-figures .sso-fig--ref dd:first-of-type {
+  font-size: var(--type-subheading);
+  font-weight: var(--type-semibold);
+  line-height: 1.3;
+}
+
+/* Connection test result: the shared banner, with the resolved endpoints listed under the summary. */
+.sso-test__title {
+  display: block;
+  font-size: var(--type-subheading);
+  font-weight: var(--type-semibold);
+}
+
+.sso-test__summary {
+  margin: var(--space-1) 0 0;
+}
+
+.sso-test__endpoints {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: var(--space-1) var(--space-2-5);
+  margin: var(--space-2) 0 0;
+  font-size: var(--type-small);
+}
+
+.sso-test__endpoints dt {
+  font-weight: var(--type-semibold);
+}
+
+.sso-test__endpoints dd {
+  margin: 0;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  overflow-wrap: anywhere;
+}
+
+/* Quick-start presets: three portal cards, each keyed by a top stripe, then a compact row for the rest. */
+.sso-presets {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-2-5);
+}
+
+.sso-preset {
+  --sso-key: var(--accent);
+  --sso-key-edge: var(--sso-key);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+  min-width: 0;
+  margin: 0;
+  padding: var(--space-2-5) var(--space-3) var(--space-3);
+  border: 1px solid var(--ui-box-border);
+  border-top: 4px solid var(--sso-key-edge);
+  border-radius: 0;
+  background: var(--ui-box);
+  color: var(--ui-text);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.sso-preset--rapididentity {
+  --sso-key: var(--ui-indigo);
+}
+
+.sso-preset--classlink {
+  --sso-key: var(--ui-blue);
+}
+
+.sso-preset--clever {
+  --sso-key: var(--ui-deep-purple);
+}
+
+.sso-preset:hover {
+  border-color: var(--sso-key-edge);
+  background: color-mix(in srgb, var(--sso-key) 6%, var(--ui-box));
+}
+
+.sso-preset[aria-pressed="true"] {
+  border-color: var(--sso-key-edge);
+  background: color-mix(in srgb, var(--sso-key) 12%, var(--ui-box));
+}
+
+.sso-preset:focus-visible,
+.sso-preset-compact:focus-visible,
+.sso-copy:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.sso-preset__head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  min-width: 0;
+}
+
+.sso-preset__mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 2rem;
+  height: 2rem;
+  background: var(--sso-key);
+  color: var(--ui-on-color);
+}
+
+.sso-preset__mark .icon {
+  font-size: var(--icon-20);
+}
+
+.sso-preset__name {
+  min-width: 0;
+  color: var(--ui-strong);
+  font-size: var(--type-subheading);
+  font-weight: var(--type-semibold);
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.sso-preset__summary {
+  font-size: var(--type-small);
+  line-height: 1.45;
+}
+
+.sso-preset__cta {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin-top: auto;
+  padding-top: var(--space-1);
+  color: var(--accent-link);
+  font-size: var(--type-body);
+  font-weight: var(--type-semibold);
+}
+
+.sso-preset__cta .icon {
+  font-size: var(--icon-16);
+}
+
+.sso-preset[aria-pressed="true"] .sso-preset__cta {
+  color: var(--ui-strong);
+}
+
+.sso-presets-more {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  padding-top: var(--space-2-5);
+  border-top: 1px solid var(--ui-line);
+}
+
+.sso-presets-more__label {
+  margin-inline-end: var(--space-1);
+  color: var(--ui-quiet);
+  font-size: var(--type-small);
+  font-weight: var(--type-semibold);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.sso-preset-compact[aria-pressed="true"] {
+  --control-edge: var(--accent);
+  --control-face: var(--accent-surface);
+  --control-words: var(--accent-text);
+  font-weight: var(--type-semibold);
+}
+
+/* Configured providers: one flat card each, keyed green while it is offered on the sign-in page. */
+.sso-providers {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2-5);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sso-provider {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2-5);
+  min-width: 0;
+  padding: var(--space-2-5) var(--space-3);
+  border: 1px solid var(--ui-box-border);
+  border-inline-start: 4px solid var(--ui-blue-grey);
+  background: var(--ui-box);
+}
+
+.sso-provider.is-active {
+  border-inline-start-color: var(--ui-green);
+}
+
+.sso-provider.is-editing {
+  background: color-mix(in srgb, var(--accent) 5%, var(--ui-box));
+}
+
+.sso-provider__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-1-5) var(--space-3);
+}
+
+.sso-provider__title {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+  min-width: 0;
+}
+
+.sso-provider__name {
+  margin: 0;
+  color: var(--ui-strong);
+  font-size: var(--type-subheading);
+  font-weight: var(--type-semibold);
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.sso-provider__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+.sso-provider__updated {
+  color: var(--ui-quiet);
+  font-size: var(--type-small);
+  white-space: nowrap;
+}
+
+.sso-urls {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-2-5);
+  border: 1px solid var(--ui-line);
+  background: var(--ui-page-alt);
+}
+
+.sso-urls__title {
+  color: var(--ui-quiet);
+  font-size: var(--type-small);
+  font-weight: var(--type-semibold);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.sso-urls__hint {
+  margin: 0;
+  color: var(--ui-quiet);
+  font-size: var(--type-small);
+}
+
+.sso-url {
+  display: grid;
+  grid-template-columns: 11rem minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.sso-url__label {
+  color: var(--ui-strong);
+  font-size: var(--type-small);
+  font-weight: var(--type-semibold);
+}
+
+.sso-url__value {
+  display: block;
+  min-width: 0;
+  padding: var(--space-1-5) var(--space-2);
+  border: 1px solid var(--ui-box-border);
+  background: var(--ui-box);
+  color: var(--ui-strong);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: var(--type-small);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
+.sso-copy {
+  min-width: 5.75rem;
+}
+
+.sso-copy[data-copied="true"] {
+  --control-edge: var(--ui-green);
+  --control-words: var(--ui-green-text);
+  font-weight: var(--type-semibold);
+}
+
+.sso-provider__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1-5);
+  padding-top: var(--space-2-5);
+  border-top: 1px solid var(--ui-line);
+}
+
+.sso-provider__danger {
+  margin-inline-start: auto;
+}
+
+.sso-empty {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2-5);
+  padding: var(--space-3);
+  border: 1px dashed var(--ui-control-border);
+  background: var(--ui-page-alt);
+}
+
+.sso-empty > .icon {
+  color: var(--ui-quiet);
+  font-size: var(--icon-32);
+}
+
+.sso-empty__title {
+  margin: 0;
+  color: var(--ui-strong);
+  font-size: var(--type-subheading);
+  font-weight: var(--type-semibold);
+}
+
+.sso-empty__text {
+  max-width: 44rem;
+  margin: var(--space-1) 0 0;
+  color: var(--ui-text);
+  font-size: var(--type-body);
+  line-height: 1.45;
+}
+
+/* Provider form: Edit links land on it under the sticky header; the advanced panel sits flush in the stack. */
+.sso-form-section {
+  scroll-margin-top: calc(var(--frame-bar-height, 74px) + var(--space-3));
+}
+
+.b3c-details.sso-advanced {
+  margin: 0;
+}
+
+/* Dark theme: the key stripes lift toward the text color so they still separate from the box. */
+.dark-mode .sso-preset {
+  --sso-key-edge: color-mix(in srgb, var(--sso-key) 55%, var(--ui-strong));
+}
+
+.dark-mode .sso-provider:not(.is-active) {
+  border-inline-start-color: color-mix(in srgb, var(--ui-blue-grey) 55%, var(--ui-strong));
+}
+
+/* High-contrast reading theme: every surface is fg on bg with a full-strength edge; state is never color alone. */
+body.a11y-contrast :is(.sso-preset, .sso-provider, .sso-urls, .sso-url__value, .sso-empty) {
+  border: 2px solid var(--a11y-contrast-fg);
+  background: var(--a11y-contrast-bg);
+  color: var(--a11y-contrast-fg);
+}
+
+body.a11y-contrast :is(
+  .sso-preset__name,
+  .sso-preset__summary,
+  .sso-preset__cta,
+  .sso-presets-more__label,
+  .sso-provider__name,
+  .sso-provider__updated,
+  .sso-urls__title,
+  .sso-urls__hint,
+  .sso-url__label,
+  .sso-empty > .icon,
+  .sso-empty__title,
+  .sso-empty__text
+) {
+  color: var(--a11y-contrast-fg);
+}
+
+body.a11y-contrast .sso-preset__mark {
+  background: var(--a11y-contrast-fg);
+  color: var(--a11y-contrast-bg);
+}
+
+body.a11y-contrast .sso-preset:hover,
+body.a11y-contrast .sso-preset[aria-pressed="true"] {
+  border-color: var(--a11y-contrast-accent);
+  background: var(--a11y-contrast-bg);
+}
+
+body.a11y-contrast .sso-preset[aria-pressed="true"],
+body.a11y-contrast .sso-preset-compact[aria-pressed="true"] {
+  outline: 2px solid var(--a11y-contrast-accent);
+  outline-offset: 2px;
+}
+
+body.a11y-contrast .sso-preset[aria-pressed="true"] .sso-preset__cta {
+  color: var(--a11y-contrast-accent);
+}
+
+body.a11y-contrast .sso-provider.is-active {
+  border-inline-start-width: 6px;
+}
+
+@media (max-width: 900px) {
+  .sso-presets {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 720px) {
+  .sso-url {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .sso-url__label {
+    grid-column: 1 / -1;
+  }
+  .sso-provider__danger {
+    margin-inline-start: 0;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .sso-preset,
+  .sso-copy {
+    transition: background-color 120ms ease-out, border-color 120ms ease-out;
+  }
+}
