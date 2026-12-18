@@ -466,7 +466,7 @@
      own (a pin, a size control) answers for itself and leaves the tile level. */
   function pressTileFor(target) {
     if (!target || !target.closest) { return null; }
-    if (launchTimer) { return null; } /* a board that is leaving doesn't tip: the press would hold a tile flat */
+    if (launchActive) { return null; } /* a board that is leaving doesn't tip: the press would hold a tile flat */
     var tile = target.closest(PRESS_TILES);
     if (!tile || tile.disabled || tile.getAttribute('aria-disabled') === 'true') { return null; }
     var own = target.closest(PRESS_OWN_CONTROLS);
@@ -541,53 +541,86 @@
   }
 
   /* ---- Tile launch: a tile that opens a page takes its board with it (ui/motion.css, .motion-flyout-*).
-     Every other tile swings off on its left edge, a few milliseconds apart from the top of the board down;
-     the chosen tile lifts, waits and swings off last; then the link is followed, 310ms after the press.
-     The press itself is held back and the same link is pressed again when the board has gone, so whatever
-     would have opened the page still does: hydrogen_nav.js changes the page without a reload, a link
-     marked data-no-boost loads in full, and the progress bar starts at the first press either way.
+     Beat one, at the press: every other tile swings off on its left edge, a few milliseconds apart from
+     the top of the board down, and the chosen tile lifts and holds where it is. The press itself is never
+     held back, so the page is asked for in that same instant and the tile's wait is the page's own
+     loading time, however long that is. Beat two, when the page is ready: the chosen tile swings off in
+     180ms and the page takes its place.
+
+     Who says "ready" depends on what follows the link. hydrogen_nav.js changes most pages without a
+     reload: it takes the launch as its own (claim), fetches as it always does, and calls finish() once
+     the page and its stylesheets are in hand, swapping the page when finish() settles; it calls cancel()
+     when the fetch comes to nothing. A link that loads in full (data-no-boost, another site, a page
+     hydrogen_nav.js passes over) is left to the browser, which is never asked twice: it keeps this page
+     on screen until the next one answers, so the tile is still holding when the page is replaced.
+
      Classes only, and one listener for every board. Reduced motion, a modifier key, a new tab, a download,
-     a link to this same page (a filter, a sort) and a tile's own buttons all leave the press alone. ---- */
+     a link to this same page (a filter, a sort) and a tile's own buttons all leave the press alone.
+     window.HydrogenTileLaunch gives the same launch to any other script. ---- */
 
   var LAUNCH_BOARDS = '.ht-grid, .sis-today-stats, .b3c-figures, .sis-hub-links, .cls-card-grid, [data-motion-launch]';
   var LAUNCH_OWN_CONTROLS = 'button, input, select, textarea, summary, label, [role="button"]';
   var LAUNCH_SCRIPTED = '[data-quick-jump-open], [data-inline-edit-toggle], [data-orbit-open-area]';
-  var LAUNCH_ELSEWHERE = 'a[href], button, summary, input, select, textarea, label, [role="button"], [role="link"]';
   var LAUNCH_BOARD = 'motion-launching';
   var LAUNCH_SIBLING = 'motion-flyout-sibling';
+  var LAUNCH_HOLDING = 'motion-flyout-holding';
   var LAUNCH_CHOSEN = 'motion-flyout-chosen';
-  var LAUNCH_MARKED = '.motion-launching, .motion-flyout-sibling, .motion-flyout-chosen';
+  var LAUNCH_MARKED = '.motion-launching, .motion-flyout-sibling, .motion-flyout-holding, .motion-flyout-chosen';
+  var LAUNCH_SWING = 'motion-tile-chosen-flyout'; /* the keyframes whose end is the end of the launch */
   var LAUNCH_PLACES = 12; /* motion-flyout-s0 to -s11, one --motion-flyout-step apart */
   var LAUNCH_PLACE_GAP = 4; /* neighbours sit four places apart until the board is too big for that */
   var LAUNCH_ROW = 16; /* tiles whose tops are this close share a row of the wave */
-  var LAUNCH_MS = 310; /* the chosen tile is nearly off its hinge: follow the link */
-  var LAUNCH_RECOVER_MS = 4000; /* still here: the link opened nothing, so give the tiles back */
+  var LAUNCH_CLEAR_MS = 170; /* the others get this long to clear the board before the chosen tile may go */
+  var LAUNCH_SWING_MS = 230; /* the swing is 180ms; should its end never be heard, the page comes anyway */
+  var LAUNCH_FAILSAFE_MS = 8000; /* still here and still holding: nothing opened, so give the tiles back */
   var launchPlaces = [];
-  var launchTimer = null;
-  var launchRecover = null;
+  var launchActive = false;
+  var launchSoft = false; /* a script has taken the launch, and will call finish() or cancel() */
+  var launchChosen = null;
   var launchLink = null;
-  var launchReplaying = false;
+  var launchStartedAt = 0;
+  var launchTimer = null; /* the rest of LAUNCH_CLEAR_MS, then the swing's own deadline */
+  var launchFailsafe = null;
+  var launchPromise = null; /* what finish() gave out, the same to everyone who asks */
+  var launchSettle = null;
 
   for (var launchPlace = 0; launchPlace < LAUNCH_PLACES; launchPlace++) {
     launchPlaces.push('motion-flyout-s' + launchPlace);
   }
 
-  /* Every tile back on its board and every board answering again. */
+  function launchNow() {
+    return window.performance && typeof window.performance.now === 'function' ? window.performance.now() : Date.now();
+  }
+
+  /* Every tile back on its board and every board answering again; and whoever is waiting on finish()
+     hears that the wait is over. This is cancel(), and it is also how a launch ends when it goes well:
+     hydrogen_nav.js swaps the page in the same turn, before the board could be drawn at rest again. */
   function resetLaunch() {
     if (launchTimer) {
       window.clearTimeout(launchTimer);
       launchTimer = null;
     }
-    if (launchRecover) {
-      window.clearTimeout(launchRecover);
-      launchRecover = null;
+    if (launchFailsafe) {
+      window.clearTimeout(launchFailsafe);
+      launchFailsafe = null;
     }
+    if (launchChosen) {
+      launchChosen.removeEventListener('animationend', onLaunchSwingEnd);
+    }
+    launchActive = false;
+    launchSoft = false;
+    launchChosen = null;
     launchLink = null;
+    launchStartedAt = 0;
     var marked = document.querySelectorAll(LAUNCH_MARKED);
     for (var i = 0; i < marked.length; i++) {
-      marked[i].classList.remove(LAUNCH_BOARD, LAUNCH_SIBLING, LAUNCH_CHOSEN);
+      marked[i].classList.remove(LAUNCH_BOARD, LAUNCH_SIBLING, LAUNCH_HOLDING, LAUNCH_CHOSEN);
       marked[i].classList.remove.apply(marked[i].classList, launchPlaces);
     }
+    var settle = launchSettle;
+    launchPromise = null;
+    launchSettle = null;
+    if (settle) { settle(); }
   }
 
   /* The link a press would follow off this page, when it sits in a tile on a board; or null. */
@@ -620,11 +653,15 @@
     return (a.row - b.row) || (a.left - b.left);
   }
 
-  /* Every board on the page leaves as one. All the measuring is done before the first class goes on,
-     so the page is laid out once. Tiles on screen take their places in the wave by row, then from the
-     left; tiles out of sight go with the first, and anything not drawn is left alone. */
-  function startLaunch(link, chosen) {
-    var boards = document.querySelectorAll(LAUNCH_BOARDS);
+  /* Beat one. Every board on the page leaves as one (and with them a board of the caller's own that the
+     list above doesn't name). All the measuring is done before the first class goes on, so the page is
+     laid out once. Tiles on screen take their places in the wave by row, then from the left; tiles out
+     of sight go with the first, and anything not drawn is left alone. The chosen tile holds. Answers
+     whether a launch began: one at a time, and none with reduced motion. */
+  function startLaunch(chosen, board, isSoftNav) {
+    if (launchActive || !chosen || !chosen.classList || !chosen.isConnected || isReducedMotion()) { return false; }
+    var boards = Array.prototype.slice.call(document.querySelectorAll(LAUNCH_BOARDS));
+    if (board && board.classList && boards.indexOf(board) === -1) { boards.push(board); }
     var viewHeight = window.innerHeight || root.clientHeight;
     var seen = [];
     var unseen = [];
@@ -659,52 +696,84 @@
     for (i = 0; i < unseen.length; i++) {
       unseen[i].classList.add(LAUNCH_SIBLING, launchPlaces[0]);
     }
-    chosen.classList.add(LAUNCH_CHOSEN);
+    chosen.classList.add(LAUNCH_HOLDING);
 
-    launchLink = link;
-    launchTimer = window.setTimeout(finishLaunch, LAUNCH_MS);
-    startNavFeedback();
+    launchActive = true;
+    launchSoft = Boolean(isSoftNav);
+    launchChosen = chosen;
+    launchStartedAt = launchNow();
+    launchFailsafe = window.setTimeout(onLaunchFailsafe, LAUNCH_FAILSAFE_MS);
+    return true;
   }
 
-  /* The board has gone: press the link again, and this time let the press through. Should nothing open
-     (a script kept the press for itself, or the answer was a file to save), the tiles come back. A link
-     that has left the page meanwhile belonged to a page already replaced, and is not followed. */
-  function finishLaunch() {
-    var link = launchLink;
+  /* Eight seconds on and the page is still this one: a file to save, an answer with nothing in it, or a
+     server that is very slow. The tiles come back so the board can be used; a page still on its way
+     arrives as any page does. */
+  function onLaunchFailsafe() {
+    launchFailsafe = null;
+    resetLaunch();
+    clearNavFeedback();
+  }
+
+  /* hydrogen_nav.js, on taking a press for itself: true when that press is the one holding a tile, and
+     from then on the launch is its to finish or to cancel. */
+  function claimLaunch(link) {
+    if (!launchActive || (link && link !== launchLink)) { return false; }
+    launchSoft = true;
+    return true;
+  }
+
+  function onLaunchSwingEnd(event) {
+    if (event.target === launchChosen && event.animationName === LAUNCH_SWING) {
+      resetLaunch();
+    }
+  }
+
+  /* Beat two itself. A tile that has left the page, or a reader who has since asked for less motion,
+     gets no swing: the wait just ends. */
+  function swingLaunch() {
     launchTimer = null;
-    launchLink = null;
-    if (!link || !link.isConnected) {
+    var chosen = launchChosen;
+    if (!chosen || !chosen.isConnected || isReducedMotion()) {
       resetLaunch();
       return;
     }
-    launchRecover = window.setTimeout(resetLaunch, LAUNCH_RECOVER_MS);
-    launchReplaying = true;
-    try {
-      link.click();
-    } finally {
-      launchReplaying = false;
+    chosen.addEventListener('animationend', onLaunchSwingEnd);
+    chosen.classList.remove(LAUNCH_HOLDING);
+    chosen.classList.add(LAUNCH_CHOSEN);
+    launchTimer = window.setTimeout(resetLaunch, LAUNCH_SWING_MS);
+  }
+
+  /* The page is ready. The promise settles when the chosen tile has swung off and the launch classes
+     are back off the board, and never fails; with no launch under way it has settled already. A page
+     that was on hand at once (cached, or fetched as the pointer went down) still waits out the rest of
+     the 170ms, so the others are always seen to leave first. cancel(), Back and the failsafe settle it
+     early. */
+  function finishLaunch() {
+    if (!launchActive) { return Promise.resolve(); }
+    if (launchPromise) { return launchPromise; }
+    var promise = new Promise(function (resolve) { launchSettle = resolve; });
+    launchPromise = promise;
+    var wait = LAUNCH_CLEAR_MS - (launchNow() - launchStartedAt);
+    if (wait > 0) {
+      launchTimer = window.setTimeout(swingLaunch, wait);
+    } else {
+      swingLaunch();
     }
+    return promise;
   }
 
   function onLaunchClick(event) {
-    if (launchReplaying) { return; }
     var target = event.target;
-    if (launchTimer || launchRecover) {
-      /* One launch at a time. A press on a board that is leaving, or has left, changes nothing. */
+    if (launchActive) {
+      /* One launch at a time. A press on a board that is leaving changes nothing: the page it is leaving
+         for is already on its way. A press anywhere else goes ahead as it would on any page that is
+         loading; if it opens another page, hydrogen_nav.js calls this launch off as it starts. */
       if (target && target.closest && target.closest('.' + LAUNCH_BOARD)) {
         event.preventDefault();
         event.stopImmediatePropagation();
-        return;
       }
-      if (launchTimer) {
-        /* A press on some other control before the link is followed is a change of mind: the launch is
-           called off and that press goes ahead. A press on nothing at all is let pass. */
-        if (target && target.closest && target.closest(LAUNCH_ELSEWHERE)) {
-          resetLaunch();
-          clearNavFeedback();
-        }
-        return;
-      }
+      return;
     }
     if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
       return;
@@ -712,27 +781,48 @@
     if (isReducedMotion()) { return; }
     var link = launchLinkFor(event);
     var chosen = link ? launchTileFor(link) : null;
-    if (!chosen) { return; }
-    event.preventDefault();
-    event.stopImmediatePropagation();
-    startLaunch(link, chosen);
+    if (!chosen || !startLaunch(chosen, null, false)) { return; }
+    launchLink = link;
+    /* The press goes on to everyone else untouched. Once they have all had it: a press some script kept
+       for itself, and hydrogen_nav.js did not take, opens no page, so the tiles come straight back. */
+    window.setTimeout(function () {
+      if (launchActive && launchChosen === chosen && !launchSoft && event.defaultPrevented) {
+        resetLaunch();
+      }
+    }, 0);
   }
 
   /* Capture, at the document: ahead of hydrogen_nav.js and of the progress bar below, which both listen
-     as the press comes back up, so neither sees a press that is being held. */
+     as the press comes back up. The launch has begun by the time hydrogen_nav.js asks for the page, and
+     a second press on a leaving board reaches neither of them. */
   document.addEventListener('click', onLaunchClick, true);
 
-  /* Back or Forward while a board is leaving: the launch is off. */
+  /* Back or Forward while a tile is holding: the launch is off. */
   window.addEventListener('popstate', resetLaunch);
 
   /* A page brought back by Back or Forward is the one that was left: take every launch class off before
-     it is seen, so no tile is missing. A first showing has nothing to put back, and must not undo a
-     launch started while the page was still loading. */
+     it is seen, so no tile is missing or still holding. A first showing has nothing to put back, and
+     must not undo a launch started while the page was still loading. */
   window.addEventListener('pageshow', function (event) {
-    if ((event && event.persisted) || (!launchTimer && !launchRecover)) {
+    if ((event && event.persisted) || !launchActive) {
       resetLaunch();
     }
   });
+
+  /* start(tile, board, isSoftNav): beat one for any tile; board is the tile's own board when it is not
+       one of the boards this file knows, and isSoftNav says the caller will call finish() or cancel()
+       itself. Answers false when no launch began (one is under way, or motion is reduced).
+     claim(link): hydrogen_nav.js taking the launch this file began for that link.
+     finish(): the page is ready; a promise for the chosen tile having gone.
+     cancel(): every tile back, at once.
+     isActive(): a tile is holding or swinging. */
+  window.HydrogenTileLaunch = {
+    start: startLaunch,
+    claim: claimLaunch,
+    finish: finishLaunch,
+    cancel: resetLaunch,
+    isActive: function () { return launchActive; }
+  };
 
   /* ---- Pin pop: the star swells as a pin lands and dips as one comes off, and the Favorites square
      answers (skins/orbit.css, .is-just-pinned and .is-just-unpinned). The skin's script changes the star
@@ -1077,9 +1167,9 @@
     ensureNavProgressBar();
     watchMainSwaps();
     if (isSoftNav) {
-      /* The page a board left for has arrived. A launch still waiting on its timer is some other board's,
-         started after this page was asked for, and is left to finish. */
-      if (!launchTimer) { resetLaunch(); }
+      /* The page a board left for has arrived, and its launch ended as the page went in. A tile holding on
+         the page now shown belongs to a launch started since, and is left to finish. */
+      if (!launchActive || !launchChosen || !launchChosen.isConnected) { resetLaunch(); }
       clearNavFeedback();
       closePhoneMenuImmediate();
       if (document.body && document.body.classList.contains('is-quick-open')) {

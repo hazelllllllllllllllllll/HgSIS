@@ -411,7 +411,8 @@ body.a11y-reduced-motion :is([data-tile], .app-tile):active {
 /* ---- Start-screen choreography -------------------------------------------------------------------------
    The quick, flat motion of a tile start screen: things leave the gate fast and glide to rest, tiles
    arrive one after another, a pane slides in beside the one it replaces, and a pressed tile tips toward
-   the corner under the finger, and a tile that opens a page sends the rest of its board off ahead of it.
+   the corner under the finger, and a tile that opens a page sends the rest of its board off ahead of it,
+   holds where it is while that page loads, and leaves the moment the page is ready.
    hydrogen_shell.js adds the press classes and the launch classes and nothing else; all of it is
    classes, so the strict content policy needs no inline style. Everything here joins the reduced-motion
    block at the end of this section. */
@@ -430,7 +431,10 @@ body.a11y-reduced-motion :is([data-tile], .app-tile):active {
   --motion-ease-flyout: cubic-bezier(0.7, 0, 0.9, 0.4); /* gathers, then whips off its hinge */
   --motion-flyout: 210ms; /* one tile swinging off the board */
   --motion-flyout-step: 6ms; /* between one place in the wave and the next: twelve places, 66ms in all */
-  --motion-flyout-hold: 115ms; /* how long the chosen tile waits for the others */
+  --motion-flyout-lift: 115ms; /* the chosen tile rising a hair as it is picked */
+  --motion-flyout-final: 180ms; /* the chosen tile swinging off, once its page is ready */
+  --motion-hold-sweep: 1200ms; /* one pass of the loading stripe along a tile that is holding */
+  --motion-hold-sweep-delay: 150ms; /* a page that answers sooner than this never shows the stripe */
 }
 
 /* The keyframes name only where a thing starts, so it lands on whatever transform it has at rest. */
@@ -583,19 +587,21 @@ html.motion-entering :is(.ht-tile, .b3c-kpi, .b3c-tile, .sis-today-stat, .h-trac
   translate: 4px 0;
 }
 
-/* The launch. A tile that opens a page takes its board with it, in two beats. First every other tile
-   swings off on its left edge like a turnstile door, a few milliseconds apart from the top of the board
-   down (motion-flyout-sibling, with its place in the wave in motion-flyout-s0 to -s11). The chosen tile
-   lifts a hair the moment it is picked, waits for the others, and swings off last, just as the next page
-   is asked for (motion-flyout-chosen). hydrogen_shell.js hands the classes out on a page in the frame and
-   auth.js on the track list; both take them back when the page is shown again, so a page brought back by
-   Back never has a tile missing.
+/* The launch. A tile that opens a page takes its board with it, in two beats with a wait between them.
+   First every other tile swings off on its left edge like a turnstile door, a few milliseconds apart
+   from the top of the board down (motion-flyout-sibling, with its place in the wave in motion-flyout-s0
+   to -s11). The chosen tile lifts a hair the moment it is picked and then holds, level and in place, for
+   as long as its page takes to load (motion-flyout-holding); a thin stripe in the tile's own text colour
+   sweeps along its foot while it waits, so a slow page reads as loading and not as stuck. When
+   the page is ready the tile swings off in 180ms (motion-flyout-chosen) and the page takes its place.
+   hydrogen_shell.js hands the classes out on a page in the frame and auth.js on the track list; both
+   take them back when the page is shown again, so a page brought back by Back never has a tile missing.
 
    Each tile carries its own perspective in its transform, so it swings the same wherever its grid sits
    and the grid needs none of its own (the two would multiply). The far edge turns away from the reader:
    a tile only ever gets smaller, so a wide one never swells past the page's edge and brings up a
-   scrollbar. The lift grows 1% each way for the same reason. Both classes hold their last frame: a tile
-   that has left stays gone until its class comes off.
+   scrollbar. The lift grows 0.75% each way for the same reason. The classes hold their last frame: a
+   tile that has left stays gone until its class comes off.
 
    !important, as for the press: a launch has to win over a tile's entrance, which names the page by id. */
 @keyframes motion-tile-flyout {
@@ -610,7 +616,7 @@ html.motion-entering :is(.ht-tile, .b3c-kpi, .b3c-tile, .sis-today-stat, .h-trac
   }
 }
 
-@keyframes motion-tile-chosen-lift {
+@keyframes motion-tile-holding-lift {
   from {
     filter: brightness(1);
     transform: perspective(900px) rotateY(0deg) translateX(0) translateZ(0) scale(1);
@@ -618,16 +624,32 @@ html.motion-entering :is(.ht-tile, .b3c-kpi, .b3c-tile, .sis-today-stat, .h-trac
 
   to {
     filter: brightness(1.06);
-    transform: perspective(900px) rotateY(0deg) translateX(-1%) translateZ(0) scale(1.02);
+    transform: perspective(900px) rotateY(0deg) translateX(-0.75%) translateZ(0) scale(1.015);
   }
 }
 
-/* Starts where the lift ended, so the two read as one move. */
+/* The stripe fills from the tile's left edge, then drains off its right one. Its right end never
+   passes the tile's, so nothing needs clipping. */
+@keyframes motion-tile-holding-sweep {
+  0% {
+    transform: translateX(0) scaleX(0);
+  }
+
+  55% {
+    transform: translateX(0) scaleX(1);
+  }
+
+  100% {
+    transform: translateX(100%) scaleX(0);
+  }
+}
+
+/* Starts where the lift ended, so the hold and the swing read as one move. */
 @keyframes motion-tile-chosen-flyout {
   from {
     opacity: 1;
     filter: brightness(1.06);
-    transform: perspective(900px) rotateY(0deg) translateX(-1%) translateZ(0) scale(1.02);
+    transform: perspective(900px) rotateY(0deg) translateX(-0.75%) translateZ(0) scale(1.015);
   }
 
   to {
@@ -644,11 +666,12 @@ html.motion-entering :is(.ht-tile, .b3c-kpi, .b3c-tile, .sis-today-stat, .h-trac
   pointer-events: none;
 }
 
-.motion-launching .motion-flyout-chosen {
+.motion-launching :is(.motion-flyout-holding, .motion-flyout-chosen) {
   pointer-events: auto;
 }
 
 .motion-flyout-sibling,
+.motion-flyout-holding,
 .motion-flyout-chosen {
   transform-origin: left center !important;
 }
@@ -657,15 +680,45 @@ html.motion-entering :is(.ht-tile, .b3c-kpi, .b3c-tile, .sis-today-stat, .h-trac
   animation: motion-tile-flyout var(--motion-flyout) var(--motion-ease-flyout) var(--motion-flyout-delay, 0ms) both !important;
 }
 
-/* The lift runs through the wait; the swing takes over from it when the wait ends. */
+/* The lift, and then nothing: the tile stays as it landed until the script hears its page is ready. */
+.motion-flyout-holding {
+  animation: motion-tile-holding-lift var(--motion-flyout-lift) var(--motion-ease-launch) both !important;
+}
+
+/* The loading stripe: one flat bar, 3px, square, in the colour of the tile's own words (white on a
+   colour tile, ink on a pale one). It runs 3px above the tile's bottom edge, so the tile's own colour
+   shows beneath it and it reads as a line on the tile, not as a bite out of it on a pale page. The
+   lift's transform makes the tile the box it is measured from. It waits out the first 150ms at no
+   width, so a page that was already on hand never flashes it. */
+.motion-flyout-holding::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 3px;
+  z-index: 1;
+  height: 3px;
+  border-radius: 0;
+  background: currentColor;
+  transform-origin: left center;
+  pointer-events: none;
+  animation: motion-tile-holding-sweep var(--motion-hold-sweep) cubic-bezier(0.4, 0, 0.2, 1) var(--motion-hold-sweep-delay) infinite backwards;
+}
+
+@media (forced-colors: active) {
+  .motion-flyout-holding::after {
+    background: CanvasText;
+    forced-color-adjust: none;
+  }
+}
+
+/* The swing, at once: the script puts this on only when the page is ready and the others have had
+   their 170ms to clear. */
 .motion-flyout-chosen {
-  animation:
-    motion-tile-chosen-lift var(--motion-flyout-hold) var(--motion-ease-launch) both,
-    motion-tile-chosen-flyout var(--motion-flyout) var(--motion-ease-flyout) var(--motion-flyout-hold) forwards !important;
+  animation: motion-tile-chosen-flyout var(--motion-flyout-final) var(--motion-ease-flyout) both !important;
 }
 
 /* A tile's place in the wave. The script spreads a board over the twelve: neighbours on a small board sit
-   four places apart (24ms), and a big board closes up so its last tile still leaves before the chosen one. */
+   four places apart (24ms), and a big board closes up so its last tile has gone (276ms at most) before
+   the chosen one, which never starts sooner than 170ms after the press, has finished its swing. */
 .motion-flyout-s0 { --motion-flyout-delay: 0ms; }
 .motion-flyout-s1 { --motion-flyout-delay: calc(var(--motion-flyout-step) * 1); }
 .motion-flyout-s2 { --motion-flyout-delay: calc(var(--motion-flyout-step) * 2); }
@@ -682,7 +735,7 @@ html.motion-entering :is(.ht-tile, .b3c-kpi, .b3c-tile, .sis-today-stat, .h-trac
 /* Reduced motion and printing: no cascade, no glide, no pop, no tilt, no nudge and no launch. The script
    doesn't add the press classes or the launch classes either, so a tile opens its page at once; a
    pressed tile darkens a little instead, as tiles do above. Should a launch class be on a tile all the
-   same, the tile stays where it is and its board answers the pointer. */
+   same, the tile stays where it is, shows no stripe, and its board answers the pointer. */
 @media (prefers-reduced-motion: reduce), print {
   html.motion-entering :is(.ht-tile, .b3c-kpi, .b3c-tile, .sis-today-stat, .h-track-card, [data-motion-tile]),
   :where(.ht-tile, .b3c-kpi, .b3c-tile, .sis-today-stat, .h-track-card, [data-motion-tile]),
@@ -693,8 +746,14 @@ html.motion-entering :is(.ht-tile, .b3c-kpi, .b3c-tile, .sis-today-stat, .h-trac
   .motion-pane-slide,
   .motion-pop,
   .motion-flyout-sibling,
+  .motion-flyout-holding,
   .motion-flyout-chosen {
     animation: none !important;
+  }
+
+  .motion-flyout-holding::after {
+    display: none;
+    animation: none;
   }
 
   .motion-launching {
@@ -727,8 +786,13 @@ html.motion-entering :is(.ht-tile, .b3c-kpi, .b3c-tile, .sis-today-stat, .h-trac
 html.motion-entering body.a11y-reduced-motion :is(.ht-tile, .b3c-kpi, .b3c-tile, .sis-today-stat, .h-track-card, [data-motion-tile]),
 body.a11y-reduced-motion :where(.ht-tile, .b3c-kpi, .b3c-tile, .sis-today-stat, .h-track-card, [data-motion-tile]),
 body.a11y-reduced-motion :where([role="tabpanel"], [data-motion-pane]),
-body.a11y-reduced-motion :is(.motion-glide-in, .motion-glide-in-back, .motion-glide-out, .motion-pane-slide, .motion-pop, .motion-flyout-sibling, .motion-flyout-chosen) {
+body.a11y-reduced-motion :is(.motion-glide-in, .motion-glide-in-back, .motion-glide-out, .motion-pane-slide, .motion-pop, .motion-flyout-sibling, .motion-flyout-holding, .motion-flyout-chosen) {
   animation: none !important;
+}
+
+body.a11y-reduced-motion .motion-flyout-holding::after {
+  display: none;
+  animation: none;
 }
 
 body.a11y-reduced-motion .motion-launching {

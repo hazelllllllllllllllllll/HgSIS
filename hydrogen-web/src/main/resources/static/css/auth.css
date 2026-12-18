@@ -1511,16 +1511,25 @@ body.school-color--deep_purple .h-track-card--lms:nth-child(5n) {
   transform: translateX(5px) rotate(180deg);
 }
 
-/* The launch. Selecting a track sends the other tiles off on their left edges first, top to bottom, and
-   the selected tile last, as the school opens (ui/motion.css, .motion-flyout-*; auth.js hands the classes
-   out and takes them back). While it waits the selected tile keeps its deeper shade and its arrow stays
-   out, pointer or keyboard, so the eye is left on the school that was picked. */
-.h-track-card.motion-flyout-chosen {
+/* The launch. Selecting a track sends the other tiles off on their left edges first, top to bottom. The
+   selected tile holds where it is while the school is opened (motion-flyout-holding), and swings off
+   only when the school's home has answered (motion-flyout-chosen; ui/motion.css has the moves, auth.js
+   hands the classes out and takes them back). Through the hold and the swing the tile keeps its deeper
+   shade and its arrow stays out, pointer or keyboard, so the eye is left on the school that was picked. */
+.h-track-card:is(.motion-flyout-holding, .motion-flyout-chosen) {
   background: var(--track-fill-hover);
 }
 
-.h-track-card.motion-flyout-chosen > .h-auth-arrow--forward {
+.h-track-card:is(.motion-flyout-holding, .motion-flyout-chosen) > .h-auth-arrow--forward {
   transform: translateX(5px) rotate(180deg);
+}
+
+/* The loading stripe along the foot of the holding tile, in the tile's own white. The tile has a 2px
+   clear border that its fill runs under: the stripe steps out over it at the sides to reach the fill's
+   edges, and sits 1px up, so that with the border it has the same 3px of fill beneath it as any tile. */
+.h-track-card.motion-flyout-holding::after {
+  inset: auto -2px 1px;
+  background: var(--ui-on-color);
 }
 
 .h-track-remember {
@@ -1698,6 +1707,12 @@ body.a11y-contrast.h-auth-page .h-track-card > .h-auth-arrow {
   color: var(--a11y-contrast-accent) !important;
 }
 
+/* The loading stripe sits inside the accent edge, in the colour of the words, so the two read apart. */
+body.a11y-contrast.h-auth-page .h-track-card.motion-flyout-holding::after {
+  inset: auto 0 3px;
+  background: var(--a11y-contrast-fg);
+}
+
 body.a11y-contrast.h-auth-page .h-track-chip {
   border-color: var(--a11y-contrast-fg) !important;
   background: var(--a11y-contrast-bg) !important;
@@ -1814,14 +1829,19 @@ body.a11y-contrast.h-auth-page .h-track-remember input:checked::after {
   }
 
   .h-track-card:hover > .h-auth-arrow--forward,
-  .h-track-card.motion-flyout-chosen > .h-auth-arrow--forward {
+  .h-track-card:is(.motion-flyout-holding, .motion-flyout-chosen) > .h-auth-arrow--forward {
     transform: rotate(180deg);
   }
 
-  /* No launch: auth.js sends the form at once. Should a launch class be on a tile all the same, the tile
-     stays where it is. */
-  .h-track-card:is(.motion-flyout-sibling, .motion-flyout-chosen) {
+  /* No launch and no hold: auth.js sends the form at once. Should a launch class be on a tile all the
+     same, the tile stays where it is and shows no stripe. */
+  .h-track-card:is(.motion-flyout-sibling, .motion-flyout-holding, .motion-flyout-chosen) {
     animation: none !important;
+  }
+
+  .h-track-card.motion-flyout-holding::after {
+    display: none;
+    animation: none;
   }
 }
 
@@ -1830,10 +1850,15 @@ body.a11y-reduced-motion .h-track-card {
 }
 
 body.a11y-reduced-motion .h-track-card:hover > .h-auth-arrow--forward,
-body.a11y-reduced-motion .h-track-card.motion-flyout-chosen > .h-auth-arrow--forward {
+body.a11y-reduced-motion .h-track-card:is(.motion-flyout-holding, .motion-flyout-chosen) > .h-auth-arrow--forward {
   transform: rotate(180deg);
 }
 
-body.a11y-reduced-motion .h-track-card:is(.motion-flyout-sibling, .motion-flyout-chosen) {
+body.a11y-reduced-motion .h-track-card:is(.motion-flyout-sibling, .motion-flyout-holding, .motion-flyout-chosen) {
   animation: none !important;
+}
+
+body.a11y-reduced-motion .h-track-card.motion-flyout-holding::after {
+  display: none;
+  animation: none;
 }

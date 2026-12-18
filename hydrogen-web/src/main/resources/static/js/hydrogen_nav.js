@@ -896,8 +896,66 @@
     }
   }
 
+  /* ---- Tile launch (hydrogen_shell.js, window.HydrogenTileLaunch) ----
+     A pressed tile sends the rest of its board off and holds where it is while its page loads. This
+     file is what knows when the page has loaded: it takes the launch as its own at the press, fetches
+     the page once as it always does, and has the tile swing off just before the new <main> goes in. A
+     navigation that takes the place of the one a tile is holding for calls the launch off. */
+
+  function tileLaunch() {
+    var launch = window.HydrogenTileLaunch;
+    return launch && typeof launch.isActive === 'function' ? launch : null;
+  }
+
+  /* True when the press on this link is the one holding a tile: the navigation it starts owns the launch. */
+  function claimTileLaunch(link) {
+    var launch = tileLaunch();
+    try {
+      return Boolean(launch && launch.isActive() && typeof launch.claim === 'function' && launch.claim(link));
+    } catch (_err) {
+      return false;
+    }
+  }
+
+  function cancelTileLaunch() {
+    var launch = tileLaunch();
+    try {
+      if (launch && launch.isActive()) {
+        launch.cancel();
+      }
+    } catch (_err) { /* ignore */ }
+  }
+
+  /* The navigation that owns a launch came to nothing (a failed fetch, an answer that is no page): the
+     tiles go back. A navigation that has been overtaken leaves the launch alone, since the one that
+     overtook it has already dealt with it and may by now own a launch of its own. */
+  function dropTileLaunch(opts, seq) {
+    if (opts && opts.tileLaunch && seq === navSeq) {
+      cancelTileLaunch();
+    }
+  }
+
+  /* The page is fetched, parsed and styled: let the held tile swing off. Settles when it has gone, at
+     once when this navigation holds no tile, and never fails. */
+  function finishTileLaunch(opts, seq) {
+    var launch = tileLaunch();
+    if (!opts || !opts.tileLaunch || seq !== navSeq || !launch) {
+      return Promise.resolve();
+    }
+    try {
+      if (!launch.isActive()) {
+        return Promise.resolve();
+      }
+      return Promise.resolve(launch.finish()).catch(function () { /* the page goes in all the same */ });
+    } catch (_err) {
+      return Promise.resolve();
+    }
+  }
+
   function applyDocument(doc, targetUrl, opts, seq) {
     if (!canSwapDocument(doc)) {
+      /* The browser loads this page in full. A held tile goes on holding: this page stays on screen
+         until that one answers, and hydrogen_shell.js gives the tiles back should it never come. */
       finishProgress();
       window.location.assign(targetUrl);
       return Promise.resolve(false);
@@ -906,6 +964,10 @@
     var incomingScripts = collectIncomingScripts(doc);
 
     return syncNewStylesheets(doc).then(function (desiredPaths) {
+      return finishTileLaunch(opts, seq).then(function () {
+        return desiredPaths;
+      });
+    }).then(function (desiredPaths) {
       if (seq !== navSeq) {
         return false;
       }
@@ -993,8 +1055,14 @@
       savedScrollX: savedScrollX,
       savedScrollY: savedScrollY,
       restoreFocusName: options.restoreFocusName || '',
-      isPostMutation: Boolean(options.isPostMutation)
+      isPostMutation: Boolean(options.isPostMutation),
+      tileLaunch: Boolean(options.tileLaunch)
     };
+
+    /* Back, a filter, some other link: this page takes the place of the one a tile was holding for. */
+    if (!effectiveOpts.tileLaunch) {
+      cancelTileLaunch();
+    }
 
     startProgress();
 
@@ -1020,6 +1088,8 @@
         finalUrl = finalUrl + parsed.hash;
       }
       if ((result.contentType || '').toLowerCase().indexOf('text/html') === -1) {
+        /* A file, not a page: this page stays, so its tiles come back. */
+        dropTileLaunch(effectiveOpts, seq);
         finishProgress();
         window.location.assign(finalUrl);
         return false;
@@ -1027,6 +1097,7 @@
       var doc = new window.DOMParser().parseFromString(result.html, 'text/html');
       return applyDocument(doc, finalUrl, effectiveOpts, seq);
     }).catch(function (err) {
+      dropTileLaunch(effectiveOpts, seq);
       if (err && err.name === 'AbortError') {
         return false;
       }
@@ -1122,6 +1193,7 @@
     }
 
     prefetchCache.clear();
+    cancelTileLaunch();
 
     if (activeController) {
       try {
@@ -1296,7 +1368,7 @@
       return;
     }
     event.preventDefault();
-    navigate(parsed.href, { pushState: true, preserveScroll: false });
+    navigate(parsed.href, { pushState: true, preserveScroll: false, tileLaunch: claimTileLaunch(link) });
   });
 
   document.addEventListener('submit', function (event) {
