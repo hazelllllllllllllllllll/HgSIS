@@ -276,8 +276,21 @@ a.b3c-step {
   text-decoration: none;
 }
 
-.sx-table-wrap {
+.sx-page {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.sx-table-wrap,
+.sx-page .b3c-box__scroll,
+.sx-page .admin-list__scroll {
+  max-width: 100%;
   overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-x: contain;
+}
+
+.sx-table-wrap {
   margin-bottom: var(--space-3);
 }
 
@@ -352,6 +365,122 @@ details.sx-details > summary {
   margin-top: var(--space-3);
 }
 
+.sx-button,
+a.sx-button,
+.sx-help summary,
+details.sx-details > summary,
+.sx-pager a {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+[data-attendance-sheet] .b3c-filter select,
+[data-attendance-sheet] .b3c-filter input {
+  min-width: 0;
+  max-width: 100%;
+}
+
+/* Tablet (<= 900px) & touch devices (iPad 768/1024, phones): 44px tap targets on attendance marks,
+   excuse approve/deny buttons, filter controls, and Student Directory row checkboxes. */
+@media (pointer: coarse), (max-width: 900px) {
+  [data-attendance-sheet] label.sx-button[data-code-option] {
+    min-width: 44px;
+    min-height: 44px;
+    height: auto;
+    padding: 0 var(--space-2-5);
+    touch-action: manipulation;
+  }
+
+  [data-attendance-sheet] .b3c-inline-actions {
+    gap: var(--space-2);
+    flex-wrap: wrap;
+  }
+
+  .sx-page .sx-button,
+  .sx-page a.sx-button,
+  .sx-page .app-button,
+  .sx-page .sis-queue-link,
+  .sx-page .sx-pager a,
+  .sx-page .b3c-table-wide__actions :is(a, button, .app-button, .sx-button) {
+    min-height: 44px;
+    min-width: 44px;
+    height: auto;
+    touch-action: manipulation;
+  }
+
+  .sx-page .b3c-table-wide__actions a:not(.app-button):not(.sx-button) {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding-inline: var(--space-2);
+  }
+
+  .sx-page .b3c-table-wide__actions {
+    padding-block: var(--space-1-5);
+  }
+
+  .sx-page .b3c-table-wide__actions .sx-inline + .sx-inline {
+    margin-inline-start: var(--space-1-5);
+  }
+
+  .sx-page .sx-field input:not([type="checkbox"], [type="radio"]),
+  .sx-page .sx-field select,
+  .sx-page .sx-search input,
+  .sx-page .b3c-filter :is(input:not([type="checkbox"], [type="radio"]), select) {
+    min-height: 44px;
+    height: 2.75rem;
+    touch-action: manipulation;
+  }
+
+  .sx-page .sx-field textarea {
+    min-height: 5.5rem;
+  }
+
+  .sx-page details.sx-details > summary,
+  .sx-page .sx-help summary {
+    min-height: 44px;
+    display: flex;
+    align-items: center;
+  }
+
+  .sx-page .sx-pager a {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0 var(--space-3);
+  }
+
+  /* Comfortable >= 44px touch cell hit area for Student Directory row selection checkboxes on iPad & touch. */
+  body.skin--orbit #page-content .sx-page .b3c-list table[data-sac-directory-table] :is(th, td).orbit-tick-col {
+    width: 48px;
+    min-width: 48px;
+    max-width: 48px;
+    height: 44px;
+    padding: 0;
+    text-align: center;
+  }
+
+  body.skin--orbit #page-content .sx-page .b3c-list table[data-sac-directory-table] .orbit-tick__input {
+    width: 20px;
+    height: 20px;
+    touch-action: manipulation;
+  }
+
+  body.skin--orbit #page-content .sx-page .b3c-list table[data-sac-directory-table] .orbit-tick__input:checked::after {
+    top: 2px;
+    left: 6px;
+    width: 5px;
+    height: 10px;
+  }
+
+  body.skin--orbit #page-content .sx-page .b3c-list table[data-sac-directory-table] .orbit-tick__input:indeterminate::after {
+    top: 7px;
+    left: 3px;
+    width: 11px;
+    height: 2px;
+  }
+}
+
 /* Phones: 44px fields and buttons, bigger words. */
 @media (max-width: 599px) {
   .sx-form {
@@ -371,6 +500,58 @@ details.sx-details > summary {
   .sx-actions .sx-button,
   .sx-actions a.sx-button {
     flex: 1 1 auto;
+  }
+
+  [data-attendance-sheet] .b3c-filter,
+  [data-attendance-sheet] .b3c-filter .sx-actions {
+    width: 100%;
+  }
+
+  [data-attendance-sheet] .b3c-filter :is(input, select) {
+    flex: 1 1 100%;
+    max-width: 100%;
+  }
+
+  .sx-page .b3c-filter :is(.app-button, .sx-button) {
+    flex: 1 1 auto;
+    justify-content: center;
+  }
+
+  .sx-page .sis-search-form {
+    flex: 1 1 100%;
+  }
+
+  .sx-page .sis-search-form .app-button {
+    width: 100%;
+    justify-content: center;
+  }
+
+  /* Keep Student Directory row selection checkboxes accessible (44x44 tap target) on phone without overflowing rows. */
+  body.skin--orbit #page-content .sx-page .b3c-list table[data-sac-directory-table] tbody tr.student-result {
+    align-items: center;
+  }
+
+  body.skin--orbit #page-content .sx-page .b3c-list table[data-sac-directory-table] tbody tr.student-result > td.orbit-tick-col {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 44px;
+    width: 44px;
+    min-width: 44px;
+    max-width: 44px;
+    min-height: 44px;
+    padding: 0;
+    margin-inline-start: calc(var(--space-2) * -1);
+  }
+
+  body.skin--orbit #page-content .sx-page .b3c-list table[data-sac-directory-table] tbody tr.student-result:has(> td.orbit-tick-col) > .admin-list__name {
+    flex: 1 1 calc(100% - 44px);
+    min-width: 0;
+  }
+
+  body.skin--orbit #page-content .sx-page .b3c-list table[data-sac-directory-table] tbody tr.student-result > .admin-list__name a {
+    min-width: 0;
+    overflow-wrap: anywhere;
   }
 
   details.sx-details > summary,

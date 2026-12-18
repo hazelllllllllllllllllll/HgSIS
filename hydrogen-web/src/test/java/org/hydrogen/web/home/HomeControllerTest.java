@@ -149,6 +149,8 @@ class HomeControllerTest {
                 INSERT INTO dbo.user_role_assignments (user_id, role_id, school_id)
                     SELECT u.id, r.id, s.id FROM dbo.users u, dbo.roles r, dbo.schools s
                     WHERE u.email = N'teacher@a.test' AND r.role_key = N'teacher' AND s.name = N'Alder High';
+                -- Allow email OTP sign-in for privileged test fixtures (V063 defaults require_mfa_for_privileged = 1).
+                UPDATE dbo.district_passkey_policies SET require_mfa_for_privileged = 0 WHERE id = 1;
                 """);
         schoolA = queryLong("SELECT id FROM dbo.schools WHERE name = N'Alder High'");
         schoolB = queryLong("SELECT id FROM dbo.schools WHERE name = N'Birch Middle'");

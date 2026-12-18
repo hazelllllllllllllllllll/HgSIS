@@ -1265,6 +1265,13 @@ node docs/verify-docs.mjs                         <span class="c"># verifies anc
           <li><b>Remember my track on this device:</b> Tick <b>Remember my track on this device</b> before choosing a card to store a 30-day <code>HttpOnly</code>, <code>SameSite=Lax</code> <code>hydrogen_default_track</code> cookie so future logins skip directly to <code>/home</code> (or <code>/portal</code> for portal-only student and family accounts). Reset the saved choice anytime from your account menu or by visiting <code>GET /choose-track?reset=1</code>.</li>
           <li><b>Switch schools anytime:</b> Once signed in, staff can switch active school scope immediately from the top bar school switcher without signing out. Appending <code>?stay=sis</code> to sign-in keeps staff directly on <code>/home</code>.</li>
         </ul>
+        <figure class="doc-shot" data-shot-id="track-picker-desktop" data-viewport="1440x900">
+          <div class="shot-frame">
+            <img src="screenshots/track-picker-desktop.png" alt="School Track Picker at 1440x900 with slim full-color school track cards and SIS + LMS badges" loading="lazy" width="1440" height="900">
+            <div class="shot-placeholder" aria-hidden="true"><strong>Screenshot pending capture</strong><span><code>screenshots/track-picker-desktop.png</code> · 1440×900</span></div>
+          </div>
+          <figcaption><span><b>School Track Picker (desktop).</b></span><span>/choose-track · 1440×900 · admin</span></figcaption>
+        </figure>
       </section>
 
       <section class="sub" id="per-school-lms-toggle" data-persona="admin dev">
@@ -1319,6 +1326,13 @@ node docs/verify-docs.mjs                         <span class="c"># verifies anc
           <li><b>Live Smart Groups on <code>/students/action-center</code>:</b> Click any live-count tile scoped to your RBAC reach and active school: <b>All active students</b> (<code>all_active</code>), <b>No counselor assigned</b> (<code>no_counselor</code>), <b>Missing guardian email</b> (<code>missing_guardian_email</code>), <b>High school (Grades 9-12)</b> (<code>grade_9_12</code>), or <b>Recently withdrawn</b> (<code>withdrawn</code>).</li>
           <li><b>Saved Custom Groups &amp; Student Picker:</b> Filter the in-page <b>Student Picker</b> by name, local ID, grade, or counselor, check students, and click <b>Save Group</b> (<code>POST /students/action-center/groups</code>) to build reusable cohorts (for example, <i>Credit Recovery Cohort</i>). Load or delete saved groups anytime (deleting a group never alters student records).</li>
         </ul>
+        <figure class="doc-shot" data-shot-id="sis-action-center-desktop" data-viewport="1440x900">
+          <div class="shot-frame">
+            <img src="screenshots/sis-action-center-desktop.png" alt="Hydrogen SIS Student Action Center at 1440x900 with full-color Smart Groups and plain-English action composer" loading="lazy" width="1440" height="900">
+            <div class="shot-placeholder" aria-hidden="true"><strong>Screenshot pending capture</strong><span><code>screenshots/sis-action-center-desktop.png</code> · 1440×900</span></div>
+          </div>
+          <figcaption><span><b>SIS Student Action Center (desktop).</b></span><span>/students/action-center · 1440×900 · admin</span></figcaption>
+        </figure>
       </section>
 
       <section class="sub" id="sac-plain-english" data-persona="admin registrar teacher">
@@ -1376,6 +1390,13 @@ node docs/verify-docs.mjs                         <span class="c"># verifies anc
           <li><b>Connection Test (<code>POST /admin/midatahub/test</code>):</b> Verifies Ed-Fi discovery metadata and OAuth2 client-credentials authentication without sending student records, displaying resolved API version, supported data models, and round-trip latency.</li>
           <li><b>Dry-Run Pre-Flight &amp; Publishing (<code>POST /admin/midatahub/publish</code>):</b> Run a zero-write pre-flight check (<code>dryRun=true</code>) to catch missing LEA codes or roster warnings before executing a live publish run (<code>dryRun=false</code>). Every test, dry-run, and publish run records aggregate counts (schools, students, staff, sections, enrollments, attendance, grades), warnings, errors, and duration in <code>dbo.midatahub_publish_runs</code>.</li>
         </ul>
+        <figure class="doc-shot" data-shot-id="sis-midatahub-desktop" data-viewport="1440x900">
+          <div class="shot-frame">
+            <img src="screenshots/sis-midatahub-desktop.png" alt="MiDataHub Ed-Fi ODS v7.x Cockpit at 1440x900 with Sandbox Simulator and connection controls" loading="lazy" width="1440" height="900">
+            <div class="shot-placeholder" aria-hidden="true"><strong>Screenshot pending capture</strong><span><code>screenshots/sis-midatahub-desktop.png</code> · 1440×900</span></div>
+          </div>
+          <figcaption><span><b>MiDataHub Ed-Fi v7.x Cockpit (desktop).</b></span><span>/admin/midatahub · 1440×900 · admin</span></figcaption>
+        </figure>
       </section>
 
       <section class="sub" id="midatahub-snackpack" data-persona="registrar admin">
@@ -1403,6 +1424,13 @@ node docs/verify-docs.mjs                         <span class="c"># verifies anc
           <li><b>SIS ID claim matching &amp; Student Portal SSO:</b> Set <code>sisIdClaim</code> and enable <b>Allow Student Portal SSO</b> (<code>allowStudentPortalSso</code>) on any provider so K-12 students without district email mailboxes match cleanly to their SIS record and land straight in their portal or unified track.</li>
           <li><b>Encrypted secrets &amp; live testing:</b> Client secrets are write-only and encrypted at rest with AES-256-GCM. Use per-provider <b>Test</b> (<code>POST /district/security/sso/{id}/test</code>), <b>Enable / Disable</b> (<code>/{id}/toggle</code>), and <b>Delete</b> (<code>/{id}/delete</code>) actions to validate discovery and endpoint URLs before exposing a button on <code>/sign-in</code>.</li>
         </ul>
+        <figure class="doc-shot" data-shot-id="sis-sso-desktop" data-viewport="1440x900">
+          <div class="shot-frame">
+            <img src="screenshots/sis-sso-desktop.png" alt="K-12 Identity Providers & Portal SSO at 1440x900 showing RapidIdentity, ClassLink, and Clever presets" loading="lazy" width="1440" height="900">
+            <div class="shot-placeholder" aria-hidden="true"><strong>Screenshot pending capture</strong><span><code>screenshots/sis-sso-desktop.png</code> · 1440×900</span></div>
+          </div>
+          <figcaption><span><b>K-12 Identity Providers &amp; Portal SSO (desktop).</b></span><span>/district/security/sso · 1440×900 · admin</span></figcaption>
+        </figure>
       </section>
     </article>
 
@@ -1429,6 +1457,13 @@ node docs/verify-docs.mjs                         <span class="c"># verifies anc
             <tr><td><b>UNIFIED</b><br><i>Federated SIS + LMS Chrome</i></td><td>Districts running Hydrogen SIS + Hydrogen LMS together (<code>V074</code> + <code>V078</code>)</td><td>Enter the write-only <b>Federation Shared Secret</b> from your Hydrogen SIS administrator. Enables shared Orbit navigation, per-school <code>SIS + LMS</code> tracks on <code>/choose-track</code>, merged Home live tiles, Class Workspace <code>Coursework</code> tabs, shared Favorites, and live HMAC-signed grade passback.</td></tr>
           </tbody>
         </table></div>
+        <figure class="doc-shot" data-shot-id="lms-admin-settings-desktop" data-viewport="1440x900">
+          <div class="shot-frame">
+            <img src="screenshots/lms-admin-settings-desktop.png" alt="Hydrogen LMS School and Federation Settings at 1440x900 showing branding, deployment mode, and External SIS button label" loading="lazy" width="1440" height="900">
+            <div class="shot-placeholder" aria-hidden="true"><strong>Screenshot pending capture</strong><span><code>screenshots/lms-admin-settings-desktop.png</code> · 1440×900</span></div>
+          </div>
+          <figcaption><span><b>Hydrogen LMS School &amp; Federation Settings (desktop).</b></span><span>/admin/settings · 1440×900 · admin</span></figcaption>
+        </figure>
         <div class="callout note" data-product="lms"><span class="callout-title">Standalone Mode checklist</span>After clicking <b>Save School Settings</b>, reload any page and confirm your custom <b>Open &lt;District SIS&gt;</b> shortcut appears in the top bar and opens your external district SIS cleanly in a new tab.</div>
       </section>
 
@@ -1578,6 +1613,13 @@ node docs/verify-docs.mjs                         <span class="c"># verifies anc
           <li><b>Student sign-in:</b> Student taps their tile (or <i>Not You? Choose Another Name</i> / <kbd>Esc</kbd>), then either taps <b>Tap to Sign In with Security Key</b> + touches the gold disc, or taps their 4–6 digit PIN and presses <b>Sign In</b> (<kbd>Enter</kbd>).</li>
           <li><b>Between students &amp; end of day:</b> Student clicks <b>Sign Out</b> (station stays unlocked—tap <b>Classroom Station</b> on <code>/sign-in</code> for the next learner). Tap <b>Lock Station</b> to lock one device, or click <b>Revoke</b> on <code>/kiosks</code> to lock the entire room immediately.</li>
         </ol>
+        <figure class="doc-shot" data-shot-id="lms-coc-station-desktop" data-viewport="1440x900">
+          <div class="shot-frame">
+            <img src="screenshots/lms-coc-station-desktop.png" alt="Hydrogen LMS Classroom Station lock screen at 1440x900 prompting for today's 6-digit mentor code" loading="lazy" width="1440" height="900">
+            <div class="shot-placeholder" aria-hidden="true"><strong>Screenshot pending capture</strong><span><code>screenshots/lms-coc-station-desktop.png</code> · 1440×900</span></div>
+          </div>
+          <figcaption><span><b>COC Classroom Station (desktop).</b></span><span>/quick-sign-in · 1440×900 · classroom station</span></figcaption>
+        </figure>
       </section>
 
       <section class="sub" id="lms-kiosk-troubleshooting" data-persona="teacher admin registrar">
@@ -1620,6 +1662,13 @@ node docs/verify-docs.mjs                         <span class="c"># verifies anc
           </tbody>
         </table></div>
         <p>Scroll below the six tiles to <b>Active Caseload Enrollments</b> to check lesson progress bars (<code>X of Y lessons</code>) and <b>Pace Status</b> badges, or jump directly into coursework.</p>
+        <figure class="doc-shot" data-shot-id="lms-mentor-home-desktop" data-viewport="1440x900">
+          <div class="shot-frame">
+            <img src="screenshots/lms-mentor-home-desktop.png" alt="Hydrogen LMS Mentor Board at 1440x900 with 6 full-color live tiles and Active Caseload Enrollments" loading="lazy" width="1440" height="900">
+            <div class="shot-placeholder" aria-hidden="true"><strong>Screenshot pending capture</strong><span><code>screenshots/lms-mentor-home-desktop.png</code> · 1440×900</span></div>
+          </div>
+          <figcaption><span><b>Hydrogen LMS Mentor Board (desktop).</b></span><span>/ · 1440×900 · mentor</span></figcaption>
+        </figure>
       </section>
 
       <section class="sub" id="lms-live-classroom" data-persona="teacher admin registrar">
@@ -1669,6 +1718,13 @@ node docs/verify-docs.mjs                         <span class="c"># verifies anc
           <li><b>Modules &amp; Lesson Types (<code>/authoring/courses/{courseId}</code>):</b> Add/reorder modules, enable <b>Module Pretest</b> + threshold (%) for Fast Mode test-out, and author <i>Text Lesson</i>, <i>Interactive Video</i>, <i>External Link</i>, <i>Mastery Quiz / Test</i>, or <i>Review Quiz</i> lessons in Markdown with live <b>Preview Lesson</b>.</li>
           <li><b>Video Uploads, WebVTT Subtitles &amp; Check-Ins:</b> Upload <b>MP4</b> or <b>WebM</b> videos (up to <b>250 MB</b>) and <b>WebVTT (<code>.vtt</code>)</b> caption tracks (which automatically power the student's <b>Searchable Transcript</b>). Add timestamped <b>Video Chapters</b> and 2–4 option <b>Inline Video Check-Ins</b>, and enforce <b>Video Completion Rules</b>: <i>None</i>, <i>Pass All Check-Ins</i> (blocks scrubbing past unanswered check-ins), or <i>Full Watch</i> (all check-ins passed + &ge;90% watched).</li>
         </ul>
+        <figure class="doc-shot" data-shot-id="lms-course-studio-desktop" data-viewport="1440x900">
+          <div class="shot-frame">
+            <img src="screenshots/lms-course-studio-desktop.png" alt="Hydrogen LMS Course Studio at 1440x900 with starter templates and course authoring cards" loading="lazy" width="1440" height="900">
+            <div class="shot-placeholder" aria-hidden="true"><strong>Screenshot pending capture</strong><span><code>screenshots/lms-course-studio-desktop.png</code> · 1440×900</span></div>
+          </div>
+          <figcaption><span><b>Hydrogen LMS Course Studio (desktop).</b></span><span>/authoring/courses · 1440×900 · admin</span></figcaption>
+        </figure>
       </section>
 
       <section class="sub" id="lms-quizzes-importers" data-persona="teacher admin">
@@ -1713,6 +1769,13 @@ node docs/verify-docs.mjs                         <span class="c"># verifies anc
           <li><b>Strict Privacy Firewall:</b> Private staff notes, AI tutor conversations, IEP/504 support plans, focus alerts, and student badges are strictly excluded from the Family Portal and Guardian X-Ray.</li>
           <li><b>Age-18 FERPA Gate (<code>/family-manager</code>):</b> Under-18 students with a recorded Date of Birth grant linked guardians <b>Can View</b> access automatically. On a student's 18th birthday—or whenever <b>Date of Birth</b> is missing—access fails closed to <b>Blocked</b>. Adult students (18+) can opt in or revoke per guardian anytime under <b>Messages &amp; Announcements</b> (<code>/messages</code>) → <b>Family Portal Sharing</b> (<i>Share Family Portal</i> / <i>Stop Sharing</i>).</li>
         </ul>
+        <figure class="doc-shot" data-shot-id="lms-guardian-home-desktop" data-viewport="1440x900">
+          <div class="shot-frame">
+            <img src="screenshots/lms-guardian-home-desktop.png" alt="Hydrogen LMS Family Portal Overview at 1440x900 with 4 full-color overview tiles and FERPA badge" loading="lazy" width="1440" height="900">
+            <div class="shot-placeholder" aria-hidden="true"><strong>Screenshot pending capture</strong><span><code>screenshots/lms-guardian-home-desktop.png</code> · 1440×900</span></div>
+          </div>
+          <figcaption><span><b>Hydrogen LMS Family Portal Overview (desktop).</b></span><span>/ · 1440×900 · guardian</span></figcaption>
+        </figure>
       </section>
 
       <section class="sub" id="lms-comms-breaks" data-persona="admin teacher registrar">
@@ -1754,6 +1817,13 @@ node docs/verify-docs.mjs                         <span class="c"># verifies anc
           <li><b>6 Live Smart Groups on <code>/students/action-center</code>:</b> <i>All Active Students</i>, <i>My Assigned Caseload</i>, <i>Students with IEP / 504 Support Plan</i>, <i>PIN-Only Classroom Students</i>, <i>Quick-PIN Enabled Students</i>, and <i>Enrolled in &lt;Course Title&gt;</i>.</li>
           <li><b>Saved Student Groups &amp; Individual Picker:</b> Combine any Smart Group or Saved Group (e.g., <code>COC Morning</code>, <code>Credit Recovery</code>) with individual checkboxes (duplicates merge automatically). Delete a group label anytime without altering student records.</li>
         </ul>
+        <figure class="doc-shot" data-shot-id="lms-action-center-desktop" data-viewport="1440x900">
+          <div class="shot-frame">
+            <img src="screenshots/lms-action-center-desktop.png" alt="Hydrogen LMS Student Action Center at 1440x900 with 6 live Smart Groups and plain-English composer" loading="lazy" width="1440" height="900">
+            <div class="shot-placeholder" aria-hidden="true"><strong>Screenshot pending capture</strong><span><code>screenshots/lms-action-center-desktop.png</code> · 1440×900</span></div>
+          </div>
+          <figcaption><span><b>Hydrogen LMS Student Action Center (desktop).</b></span><span>/students/action-center · 1440×900 · admin</span></figcaption>
+        </figure>
       </section>
 
       <section class="sub" id="lms-sac-actions" data-persona="admin registrar teacher">

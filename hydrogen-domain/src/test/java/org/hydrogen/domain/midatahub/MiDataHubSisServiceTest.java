@@ -323,9 +323,9 @@ class MiDataHubSisServiceTest {
 
     @Test
     void snackPackLookupWorksAgainstLiveEdFiMockAndSandboxWithFerpaAudit() {
-        // Invalid UIC rejected.
+        // Invalid UIC rejected with MiDataHubSisException.
         assertThatThrownBy(() -> service.lookupSnackPackByUic(ds, DISTRICT_SLUG, registrarUserId, "12345"))
-                .isInstanceOf(IllegalArgumentException.class)
+                .isInstanceOf(MiDataHubSisException.class)
                 .hasMessageContaining("10 numeric digits");
 
         // Teacher lacks integrations.midatahub_snackpack_view -> SecurityException.

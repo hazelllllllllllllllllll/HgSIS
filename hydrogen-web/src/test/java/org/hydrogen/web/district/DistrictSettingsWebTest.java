@@ -129,6 +129,8 @@ class DistrictSettingsWebTest {
 
         seedUser(db, "admin@oak.test", "Dana Admin", "district_admin", null);
         seedUser(db, "teacher@oak.test", "Morgan Teacher", "teacher", schoolId);
+        // Allow email OTP sign-in for privileged test fixtures (V063 defaults require_mfa_for_privileged = 1).
+        db.sql("UPDATE dbo.district_passkey_policies SET require_mfa_for_privileged = 0 WHERE id = 1").update();
     }
 
     private static void seedUser(JdbcClient db, String email, String name, String roleKey, Long schoolId) {

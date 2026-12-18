@@ -76,6 +76,7 @@
 }
 
 .frame .ht-head {
+  position: relative;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -476,9 +477,10 @@
 
 .frame .ht-tile__top {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: var(--space-2);
+  gap: var(--space-1-5) var(--space-2);
   padding: var(--space-2-5) var(--space-2-5) 0;
 }
 
@@ -531,9 +533,13 @@
   flex-direction: column;
   gap: var(--space-1);
   flex: 1 1 auto;
+  min-width: 0;
+  min-height: 44px;
   padding: var(--space-2) var(--space-2-5) var(--space-2-5);
   color: var(--ui-on-color);
   text-decoration: none;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
 }
 
 .frame .ht-tile__body:focus-visible {
@@ -570,9 +576,10 @@
 /* The foot is a darker band of the same fill along the bottom edge. */
 .frame .ht-tile__foot {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: var(--space-2);
+  gap: var(--space-1-5) var(--space-2);
   min-height: 2.25rem;
   padding: var(--space-1) var(--space-2-5);
   border-top: 1px solid var(--ui-on-color-line);
@@ -789,6 +796,166 @@
 .frame .ht-slot-action:focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: 2px;
+}
+
+/* ---- 4b. Tablet (768px / 1024px) & Phone (390px) Touch UX Polish ---- */
+
+.frame .sis-home.ht-home .sis-hero-btn,
+.frame .sis-home.ht-home .sis-today-stat--link,
+.frame .ht-ai-btn,
+.frame .ht-picker__trigger,
+.frame .ht-picker__add-btn,
+.frame .ht-picker__ai-link,
+.frame .ht-head__link,
+.frame .ht-tile__open,
+.frame .ht-tile__aux,
+.frame .ht-ctrl-btn,
+.frame .ht-ctrl-pin,
+.frame .ht-slot-action {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.frame .sis-home.ht-home .sis-today-stat {
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+
+.frame .sis-home.ht-home .sis-today-stat__value {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.frame .ht-tile__title,
+.frame .ht-tile__detail {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: break-word;
+}
+
+.frame .sis-home.ht-home .b3c-box__scroll {
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-x: contain;
+}
+
+@media (max-width: 1024px), (pointer: coarse) {
+  .frame .sis-home.ht-home .sis-hero-btn,
+  .frame .sis-home.ht-home .sis-today-stat--link,
+  .frame .ht-ai-btn,
+  .frame .ht-picker__trigger,
+  .frame .ht-picker__add-btn,
+  .frame .ht-picker__ai-link,
+  .frame .ht-head__link,
+  .frame .ht-tile__open,
+  .frame .ht-tile__aux,
+  .frame .ht-ctrl-pin,
+  .frame .ht-slot-action,
+  .frame .sis-home.ht-home .sis-todo-go,
+  .frame .sis-home.ht-home .sis-todo-control,
+  .frame .sis-home.ht-home .sis-todo-panel__toggle {
+    min-height: 44px;
+  }
+
+  .frame .ht-ctrl-btn {
+    width: 2.75rem;
+    height: 2.75rem;
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  .frame .ht-picker__add-btn,
+  .frame .ht-ctrl-pin,
+  .frame .ht-tile__open {
+    min-width: 44px;
+  }
+
+  .frame .ht-tile__foot {
+    padding: var(--space-1) var(--space-2);
+  }
+
+  .frame .ht-slot-action {
+    padding: 0 var(--space-2-5);
+  }
+}
+
+@media (min-width: 600px) and (max-width: 959px) {
+  .frame .ht-grid,
+  .frame .ht-grid.ht-grid--pair {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .frame .sis-home.ht-home .sis-today-stats {
+    grid-template-columns: repeat(auto-fit, minmax(min(9.5rem, 100%), 1fr));
+  }
+}
+
+@media (max-width: 599px) {
+  .frame .ht-grid,
+  .frame .ht-grid.ht-grid--pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .frame .ht-tile--wide {
+    grid-column: auto;
+  }
+
+  .frame .sis-home.ht-home .ht-home-primary > .sis-hero {
+    padding: var(--space-3);
+  }
+
+  .frame .sis-home.ht-home .sis-today-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .frame .sis-home.ht-home .sis-today-stat {
+    padding: var(--space-2);
+  }
+
+  .frame .sis-home.ht-home .sis-today-stat__value {
+    font-size: var(--type-heading);
+  }
+
+  .frame .sis-home.ht-home .sis-hero__actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .frame .sis-home.ht-home .sis-hero-btn {
+    min-width: 0;
+    padding: var(--space-2);
+    line-height: 1.25;
+    text-align: center;
+    white-space: normal;
+  }
+
+  .frame .ht-tile__value {
+    font-size: clamp(1.375rem, 6vw, 1.75rem);
+  }
+
+  .frame .ht-head__actions {
+    width: 100%;
+  }
+
+  .frame .ht-picker {
+    position: static;
+  }
+
+  .frame .ht-picker__menu {
+    left: 0;
+    right: 0;
+    width: 100%;
+    max-width: 100%;
+  }
+
+  .frame .ht-picker__item {
+    flex-wrap: wrap;
+  }
+
+  .frame .ht-tile__aux {
+    white-space: normal;
+  }
 }
 
 /* ---- 5. Live tiles: High Contrast & reduced motion ----

@@ -15,6 +15,8 @@ body.h-auth-page {
   grid-template-columns: minmax(460px, 1.32fr) minmax(390px, 1fr);
   min-height: 100vh;
   width: 100%;
+  max-width: 100%;
+  overflow-x: clip;
 }
 
 /* ---- Authentic Segoe UI Symbol L24 directional glyph (\E112) & error glyph (\E171) ---- */
@@ -1319,6 +1321,8 @@ body.a11y-contrast.h-auth-page .h-auth-passkey__btn {
 
 .h-track-form {
   margin: 0;
+  min-width: 0;
+  max-width: 100%;
   container-type: inline-size;
 }
 
@@ -1327,6 +1331,7 @@ body.a11y-contrast.h-auth-page .h-auth-passkey__btn {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 8px;
+  min-width: 0;
 }
 
 /* A tile is one flat band of solid colour: icon, eyebrow over the school's name, chips, arrow.
@@ -1356,6 +1361,8 @@ body.a11y-contrast.h-auth-page .h-auth-passkey__btn {
   font-family: var(--type-family);
   text-align: left;
   cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
   transition: background-color 160ms var(--motion-ease-enter);
 }
 
@@ -1536,6 +1543,7 @@ body.school-color--deep_purple .h-track-card--lms:nth-child(5n) {
   display: flex;
   align-items: flex-start;
   gap: 10px;
+  min-height: 44px;
   margin: 0 0 12px;
   padding: 10px 0;
   border-top: 1px solid var(--ui-line);
@@ -1544,6 +1552,8 @@ body.school-color--deep_purple .h-track-card--lms:nth-child(5n) {
   font-size: 14px;
   line-height: 1.4;
   cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
 }
 
 .h-track-remember input {
@@ -1650,8 +1660,8 @@ body.school-color--deep_purple .h-track-card--lms:nth-child(5n) {
   }
 }
 
-/* A very narrow tile moves its chips under the name, so the name keeps the width. */
-@container (max-width: 359px) {
+/* Narrow tiles move chips under the school name so chips wrap cleanly instead of crushing school names. */
+@container (max-width: 459px) {
   .h-track-card {
     grid-template-columns: auto minmax(0, 1fr) auto;
     grid-template-areas:
@@ -1663,7 +1673,13 @@ body.school-color--deep_purple .h-track-card--lms:nth-child(5n) {
     flex-direction: row;
     flex-wrap: wrap;
     align-items: center;
+    justify-content: flex-start;
     gap: 6px;
+  }
+
+  .h-track-chip {
+    max-width: 100%;
+    white-space: normal;
   }
 }
 
@@ -1748,7 +1764,77 @@ body.a11y-contrast.h-auth-page .h-track-remember input:checked::after {
   border-color: var(--a11y-contrast-bg);
 }
 
-/* ---- Track selection: tablet & mobile ---- */
+/* ---- Track selection & Sign-In: tablet (768px / 1024px) & mobile (390px) touch ergonomics ---- */
+
+.h-auth-rail__row,
+.h-auth-back,
+.h-auth-sso,
+.h-auth-btn,
+.h-auth-more__summary,
+.dev-sign-in__role,
+.dev-sign-in__go,
+.h-auth-util,
+.h-track-empty__link {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+@media (min-width: 961px) and (max-width: 1120px) {
+  .h-auth-shell {
+    grid-template-columns: minmax(360px, 1.05fr) minmax(420px, 1fr);
+  }
+
+  .h-auth-hero {
+    padding: 40px 36px 36px;
+  }
+
+  .h-auth-panel {
+    padding: 36px 36px 32px;
+  }
+}
+
+@media (max-width: 960px), (pointer: coarse) {
+  .h-track-card {
+    min-height: 64px;
+    padding: 12px 16px 12px 12px;
+  }
+
+  .h-track-remember {
+    min-height: 44px;
+    padding: 12px 4px;
+    gap: 12px;
+  }
+
+  .h-track-remember input {
+    width: 24px;
+    height: 24px;
+  }
+
+  .h-track-remember input:checked::after {
+    top: 2px;
+    left: 7px;
+    width: 7px;
+    height: 13px;
+  }
+
+  .h-auth-back {
+    width: 44px;
+    height: 44px;
+  }
+
+  .h-auth-more__summary,
+  .h-auth-util,
+  .h-auth-secondary .h-auth-link,
+  .h-auth-enrol-link .h-auth-link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+
+  .h-auth-signed-in__signout {
+    min-height: 44px;
+  }
+}
 
 @media (max-width: 960px) {
   .h-auth-hero:has(> .h-auth-signed-in) {
@@ -1811,13 +1897,34 @@ body.a11y-contrast.h-auth-page .h-track-remember input:checked::after {
 }
 
 @media (max-width: 599px) {
+  .h-auth-panel {
+    padding: 22px 16px 20px;
+  }
+
+  .h-auth-hero:has(> .h-auth-signed-in) {
+    padding: 18px 16px 16px;
+  }
+
   .h-auth-signed-in__name {
     font-size: 21px;
   }
 
   .h-track-card {
+    min-height: 64px;
     column-gap: 10px;
-    padding: 8px 12px 8px 10px;
+    padding: 12px 12px 12px 10px;
+  }
+
+  .h-auth-otp-grid {
+    gap: 6px;
+  }
+
+  .dev-sign-in__email {
+    flex-wrap: wrap;
+  }
+
+  .dev-sign-in__go {
+    min-width: 44px;
   }
 }
 

@@ -4,6 +4,7 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 
 /**
@@ -100,7 +101,9 @@ public final class MiDataHubSisModels {
             long durationMs) {
 
         public ConnectionTestResult {
-            dataModels = dataModels == null ? List.of() : List.copyOf(dataModels);
+            dataModels = dataModels == null
+                    ? List.of()
+                    : dataModels.stream().filter(Objects::nonNull).toList();
         }
     }
 
@@ -122,8 +125,53 @@ public final class MiDataHubSisModels {
             long durationMs) {
 
         public PublishRunResult {
-            warnings = warnings == null ? List.of() : List.copyOf(warnings);
-            errors = errors == null ? List.of() : List.copyOf(errors);
+            warnings = warnings == null
+                    ? List.of()
+                    : warnings.stream().filter(Objects::nonNull).toList();
+            errors = errors == null
+                    ? List.of()
+                    : errors.stream().filter(Objects::nonNull).toList();
+        }
+    }
+
+    /**
+     * Deterministic offline pre-flight validation report produced by
+     * {@link MiDataHubEdFiPayloadValidator} prior to dry-run or live Ed-Fi ODS/API v7.x publish.
+     */
+    public record PreflightValidationReport(
+            List<String> warnings,
+            List<String> blockingErrors,
+            int warningCount,
+            int blockingErrorCount) {
+
+        public PreflightValidationReport {
+            warnings = warnings == null
+                    ? List.of()
+                    : warnings.stream().filter(Objects::nonNull).toList();
+            blockingErrors = blockingErrors == null
+                    ? List.of()
+                    : blockingErrors.stream().filter(Objects::nonNull).toList();
+            warningCount = warnings.size();
+            blockingErrorCount = blockingErrors.size();
+        }
+
+        /** Convenience constructor deriving counts directly from the warning and blocking error lists. */
+        public PreflightValidationReport(List<String> warnings, List<String> blockingErrors) {
+            this(
+                    warnings,
+                    blockingErrors,
+                    warnings == null ? 0 : (int) warnings.stream().filter(Objects::nonNull).count(),
+                    blockingErrors == null ? 0 : (int) blockingErrors.stream().filter(Objects::nonNull).count());
+        }
+
+        /** Returns {@code true} when no blocking Ed-Fi v7.x payload errors were found. */
+        public boolean publishable() {
+            return blockingErrorCount == 0;
+        }
+
+        /** Returns {@code true} when neither warnings nor blocking errors were found. */
+        public boolean clean() {
+            return warningCount == 0 && blockingErrorCount == 0;
         }
     }
 
@@ -178,7 +226,9 @@ public final class MiDataHubSisModels {
             Instant retrievedAt) {
 
         public SnackPackProfile {
-            recentCourses = recentCourses == null ? List.of() : List.copyOf(recentCourses);
+            recentCourses = recentCourses == null
+                    ? List.of()
+                    : recentCourses.stream().filter(Objects::nonNull).toList();
         }
     }
 

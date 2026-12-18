@@ -899,6 +899,13 @@ body.a11y-contrast .sso-provider.is-active {
 }
 
 @media (max-width: 720px) {
+  .ds-check-group {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ds-edit-panel {
+    min-width: 0;
+    width: 100%;
+  }
   .sso-url {
     grid-template-columns: minmax(0, 1fr) auto;
   }
@@ -907,6 +914,20 @@ body.a11y-contrast .sso-provider.is-active {
   }
   .sso-provider__danger {
     margin-inline-start: 0;
+  }
+}
+
+@media (max-width: 900px), (pointer: coarse) {
+  :is(.sso-preset, .sso-copy, .ds-check, .ds-edit-details > summary, .ds-row-actions button, .ds-row-actions a) {
+    touch-action: manipulation;
+  }
+
+  :is(.sso-copy, .ds-check, .ds-row-actions button, .ds-row-actions a) {
+    min-height: 44px;
+  }
+
+  .ds-check {
+    align-items: center;
   }
 }
 

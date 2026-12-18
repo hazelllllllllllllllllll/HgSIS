@@ -1,6 +1,7 @@
 package org.hydrogen.domain.midatahub;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -19,6 +20,7 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.HashMap;
+import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -31,12 +33,22 @@ import javax.sql.DataSource;
 import org.hydrogen.core.tenant.TenantContext;
 import org.hydrogen.core.tenant.TenantDescriptor;
 import org.hydrogen.db.audit.ActorContextConnection;
+import org.hydrogen.domain.midatahub.MiDataHubEdFiPayloadValidator.AttendanceInput;
+import org.hydrogen.domain.midatahub.MiDataHubEdFiPayloadValidator.CourseInput;
+import org.hydrogen.domain.midatahub.MiDataHubEdFiPayloadValidator.PublishPreflightSnapshot;
+import org.hydrogen.domain.midatahub.MiDataHubEdFiPayloadValidator.SchoolInput;
+import org.hydrogen.domain.midatahub.MiDataHubEdFiPayloadValidator.SectionInput;
+import org.hydrogen.domain.midatahub.MiDataHubEdFiPayloadValidator.StudentInput;
+import org.hydrogen.domain.midatahub.MiDataHubEdFiPayloadValidator.TermGradeInput;
+import org.hydrogen.domain.midatahub.MiDataHubEdFiPayloadValidator.ValidationOutcome;
 import org.hydrogen.domain.midatahub.MiDataHubSisModels.ConnectionTestResult;
 import org.hydrogen.domain.midatahub.MiDataHubSisModels.MiDataHubSisException;
+import org.hydrogen.domain.midatahub.MiDataHubSisModels.PreflightValidationReport;
 import org.hydrogen.domain.midatahub.MiDataHubSisModels.PublishRunResult;
 import org.hydrogen.domain.midatahub.MiDataHubSisModels.PublishRunView;
 import org.hydrogen.domain.midatahub.MiDataHubSisModels.SaveSettingsRequest;
 import org.hydrogen.domain.midatahub.MiDataHubSisModels.SettingsView;
+import org.hydrogen.domain.midatahub.MiDataHubSisModels.SnackPackCourseRecord;
 import org.hydrogen.domain.midatahub.MiDataHubSisModels.SnackPackImportView;
 import org.hydrogen.domain.midatahub.MiDataHubSisModels.SnackPackProfile;
 import org.hydrogen.dr.crypto.DistrictEnvelopeCipher;
@@ -92,8 +104,6 @@ public class MiDataHubSisService {
     private static final int SQL_INVALID_COLUMN_NAME = 207;
     private static final int SQL_INVALID_OBJECT_NAME = 208;
     private static final String CONFORMANCE_KEK_LABEL = "hydrogen-conformance-only-midatahub-kek";
-    private static final Pattern TEN_DIGIT_UIC = Pattern.compile("^[0-9]{10}$");
-    private static final Pattern FIVE_DIGIT_CODE = Pattern.compile("^[0-9]{5}$");
     private static final Pattern SIX_DIGIT_PIC = Pattern.compile("^[0-9]{6}$");
 
     private static final Logger log = LoggerFactory.getLogger(MiDataHubSisService.class);
@@ -424,6 +434,31 @@ public class MiDataHubSisService {
     // ---- 4. Ed-Fi ODS/API v7.x Publisher (Dry-Run & Live) ----------------------------------------------
 
     /**
+     * Runs offline Michigan CEPI / Ed-Fi ODS/API v7.x pre-flight validation against the current
+     * district database without making any outbound network calls or modifying publish history.
+     */
+    public PreflightValidationReport runPreflightValidation(DataSource ds) {
+        Objects.requireNonNull(ds, "ds");
+        JdbcClient jdbc = JdbcClient.create(ds);
+        RawSettingsRow settings = loadRawSettings(jdbc).orElse(null);
+        int schoolYear = settings != null ? settings.schoolYear() : SettingsView.DISABLED_DEFAULT.schoolYear();
+        boolean includeRosters = settings == null || settings.publishRosters();
+        boolean includeAttendance = settings == null || settings.publishAttendance();
+        boolean includeGrades = settings != null && settings.publishGrades();
+
+        String leaCode = resolveDistrictLeaCode(jdbc, settings != null ? settings.leaCode() : null);
+        List<SchoolRow> schools = loadActiveSchools(jdbc);
+        List<CourseRow> courses = includeRosters ? loadActiveCourses(jdbc) : List.of();
+        List<SectionRow> sections = includeRosters ? loadActiveSections(jdbc) : List.of();
+        List<StudentRow> students = loadActiveStudents(jdbc);
+        List<AttendanceRow> attendanceRows = includeAttendance ? loadAttendanceRecords(jdbc) : List.of();
+        List<TermGradeRow> gradeRows = includeGrades ? loadPostedTermMarks(jdbc) : List.of();
+
+        return evaluatePreflight(
+                leaCode, schoolYear, schools, courses, sections, students, attendanceRows, gradeRows).report();
+    }
+
+    /**
      * Reads real SIS district data, validates Michigan 10-digit UICs and Ed-Fi v7.x payloads in
      * dependency order, and either previews counts/warnings ({@code dryRun = true}) or pushes to
      * MiDataHub Ed-Fi ODS/API v7.x / Sandbox ({@code dryRun = false}) while logging an immutable run
@@ -480,8 +515,29 @@ public class MiDataHubSisService {
             }
         }
 
-        List<String> warnings = new ArrayList<>();
-        List<String> errors = new ArrayList<>();
+        String leaCode = resolveDistrictLeaCode(jdbc, settings.leaCode());
+        int leaId = parsePositiveIntOrDefault(leaCode, 99999);
+        List<SchoolRow> schools = loadActiveSchools(jdbc);
+        List<CourseRow> courses = settings.publishRosters() ? loadActiveCourses(jdbc) : List.of();
+        List<SectionRow> sections = settings.publishRosters() ? loadActiveSections(jdbc) : List.of();
+        List<StudentRow> allActiveStudents = loadActiveStudents(jdbc);
+        List<AttendanceRow> attendanceRows = settings.publishAttendance() ? loadAttendanceRecords(jdbc) : List.of();
+        List<TermGradeRow> gradeRows = settings.publishGrades() ? loadPostedTermMarks(jdbc) : List.of();
+
+        ValidationOutcome preflight = evaluatePreflight(
+                leaCode,
+                settings.schoolYear(),
+                schools,
+                courses,
+                sections,
+                allActiveStudents,
+                attendanceRows,
+                gradeRows);
+        PreflightValidationReport preflightReport = preflight.report();
+        boolean schoolYearValid = MiDataHubEdFiPayloadValidator.isValidSchoolYear(settings.schoolYear());
+
+        List<String> warnings = new ArrayList<>(preflightReport.warnings());
+        List<String> errors = new ArrayList<>(preflightReport.blockingErrors());
 
         int schoolsPushed = 0;
         int coursesPushed = 0;
@@ -492,20 +548,13 @@ public class MiDataHubSisService {
         int attendancePushed = 0;
         int gradesPushed = 0;
 
-        String leaCode = resolveDistrictLeaCode(jdbc, settings.leaCode());
-        int leaId = parsePositiveIntOrDefault(leaCode, 99999);
-        if (leaCode == null || !FIVE_DIGIT_CODE.matcher(leaCode).matches()) {
-            warnings.add("District LEA code is missing or not a 5-digit Michigan EEM code; using fallback LEA ID " + leaId + ".");
-        }
-
         // 1. Schools (always required root education organizations)
-        List<SchoolRow> schools = loadActiveSchools(jdbc);
         Map<Long, Integer> schoolIdToEdFiId = new HashMap<>();
         for (SchoolRow school : schools) {
             int edFiSchoolId = resolveEdFiSchoolId(school, leaId);
             schoolIdToEdFiId.put(school.id(), edFiSchoolId);
-            if (school.stateSchoolCode() == null || !FIVE_DIGIT_CODE.matcher(school.stateSchoolCode()).matches()) {
-                warnings.add("School '" + school.name() + "' is missing a 5-digit Michigan EEM building code; using derived schoolId " + edFiSchoolId + ".");
+            if (!schoolYearValid) {
+                continue;
             }
             ObjectNode payload = buildSchoolPayload(edFiSchoolId, leaId, school);
             if (pushLive) {
@@ -523,9 +572,11 @@ public class MiDataHubSisService {
 
         // 2. Courses, Sections, and Staff (before student-section associations)
         Map<Long, SectionMeta> sectionMetaById = new HashMap<>();
-        if (settings.publishRosters()) {
-            List<CourseRow> courses = loadActiveCourses(jdbc);
+        if (settings.publishRosters() && schoolYearValid) {
             for (CourseRow course : courses) {
+                if (preflight.invalidCourseIds().contains(course.id())) {
+                    continue;
+                }
                 int orgId = course.schoolId() != null
                         ? schoolIdToEdFiId.getOrDefault(course.schoolId(), defaultSchoolEdFiId)
                         : leaId;
@@ -542,8 +593,10 @@ public class MiDataHubSisService {
                 }
             }
 
-            List<SectionRow> sections = loadActiveSections(jdbc);
             for (SectionRow sec : sections) {
+                if (preflight.invalidSectionIds().contains(sec.id())) {
+                    continue;
+                }
                 int edFiSchoolId = schoolIdToEdFiId.getOrDefault(sec.schoolId(), defaultSchoolEdFiId);
                 String sessionName = (sec.termName() != null && !sec.termName().isBlank())
                         ? sec.termName()
@@ -585,20 +638,31 @@ public class MiDataHubSisService {
             }
         }
 
-        // 3. Students & Demographics (validate 10-digit Michigan UIC for every active student)
-        List<StudentRow> allActiveStudents = loadActiveStudents(jdbc);
+        // 3. Students & Demographics (unique, normalized 10-digit Michigan UICs validated by preflight)
         Map<Long, StudentRow> validStudentsById = new HashMap<>();
         for (StudentRow student : allActiveStudents) {
-            if (student.uic() == null || !TEN_DIGIT_UIC.matcher(student.uic()).matches()) {
-                warnings.add("Student " + student.sisId() + " (" + student.lastName() + ", " + student.firstName()
-                        + ") is missing a valid 10-digit Michigan UIC and was skipped.");
+            String normalizedUic = preflight.validNormalizedUicByStudentId().get(student.id());
+            if (normalizedUic == null) {
                 continue;
             }
-            validStudentsById.put(student.id(), student);
-            if (settings.publishDemographics()) {
-                int edFiSchoolId = schoolIdToEdFiId.getOrDefault(student.schoolId(), defaultSchoolEdFiId);
-                ObjectNode studentPayload = buildStudentPayload(student);
-                ObjectNode edOrgAssocPayload = buildStudentEdOrgAssocPayload(student, edFiSchoolId);
+            StudentRow normalizedStudent = normalizedUic.equals(student.uic())
+                    ? student
+                    : new StudentRow(
+                            student.id(),
+                            student.schoolId(),
+                            student.sisId(),
+                            normalizedUic,
+                            student.firstName(),
+                            student.middleName(),
+                            student.lastName(),
+                            student.birthDate(),
+                            student.gender(),
+                            student.gradeLevel());
+            validStudentsById.put(student.id(), normalizedStudent);
+            if (settings.publishDemographics() && schoolYearValid) {
+                int edFiSchoolId = schoolIdToEdFiId.getOrDefault(normalizedStudent.schoolId(), defaultSchoolEdFiId);
+                ObjectNode studentPayload = buildStudentPayload(normalizedStudent);
+                ObjectNode edOrgAssocPayload = buildStudentEdOrgAssocPayload(normalizedStudent, edFiSchoolId);
                 if (pushLive) {
                     try {
                         client.postEdFiResource(settings.apiBaseUrl(), bearerToken, "students", studentPayload);
@@ -609,7 +673,7 @@ public class MiDataHubSisService {
                                 edOrgAssocPayload);
                         studentsPushed++;
                     } catch (MiDataHubSisException ex) {
-                        errors.add("students[" + student.uic() + "]: " + ex.getMessage());
+                        errors.add("students[" + normalizedStudent.uic() + "]: " + ex.getMessage());
                     }
                 } else {
                     studentsPushed++;
@@ -618,7 +682,7 @@ public class MiDataHubSisService {
         }
 
         // 4. School Enrollments (studentSchoolAssociations)
-        if (settings.publishDemographics() || settings.publishRosters()) {
+        if ((settings.publishDemographics() || settings.publishRosters()) && schoolYearValid) {
             List<EnrollmentRow> enrollments = loadActiveEnrollments(jdbc);
             for (EnrollmentRow enr : enrollments) {
                 StudentRow student = validStudentsById.get(enr.studentId());
@@ -642,11 +706,14 @@ public class MiDataHubSisService {
 
         // 5. Section Enrollments (studentSectionAssociations)
         Map<String, LocalDate> scheduleBeginDates = new HashMap<>();
-        if (settings.publishRosters()) {
+        if (settings.publishRosters() && schoolYearValid) {
             List<ScheduleRow> schedules = loadActiveSchedules(jdbc);
             for (ScheduleRow sched : schedules) {
                 StudentRow student = validStudentsById.get(sched.studentId());
-                if (student == null) {
+                if (student == null
+                        || preflight.invalidSectionIds().contains(sched.sectionId())
+                        || sched.courseCode() == null
+                        || sched.courseCode().isBlank()) {
                     continue;
                 }
                 SectionMeta meta = sectionMetaById.get(sched.sectionId());
@@ -678,11 +745,10 @@ public class MiDataHubSisService {
         }
 
         // 6. Attendance Events (studentSchoolAttendanceEvents)
-        if (settings.publishAttendance()) {
-            List<AttendanceRow> attendanceRows = loadAttendanceRecords(jdbc);
+        if (settings.publishAttendance() && schoolYearValid) {
             for (AttendanceRow att : attendanceRows) {
                 StudentRow student = validStudentsById.get(att.studentId());
-                if (student == null) {
+                if (student == null || preflight.invalidAttendanceIds().contains(att.id())) {
                     continue;
                 }
                 int edFiSchoolId = schoolIdToEdFiId.getOrDefault(att.schoolId(), defaultSchoolEdFiId);
@@ -702,11 +768,10 @@ public class MiDataHubSisService {
         }
 
         // 7. Posted / Approved Term Grades (grades)
-        if (settings.publishGrades()) {
-            List<TermGradeRow> gradeRows = loadPostedTermMarks(jdbc);
+        if (settings.publishGrades() && schoolYearValid) {
             for (TermGradeRow gr : gradeRows) {
                 StudentRow student = validStudentsById.get(gr.studentId());
-                if (student == null) {
+                if (student == null || preflight.invalidGradeIds().contains(gr.id())) {
                     continue;
                 }
                 int edFiSchoolId = schoolIdToEdFiId.getOrDefault(gr.schoolId(), defaultSchoolEdFiId);
@@ -749,6 +814,8 @@ public class MiDataHubSisService {
         summary.put("enrollmentsPushed", enrollmentsPushed);
         summary.put("attendancePushed", attendancePushed);
         summary.put("gradesPushed", gradesPushed);
+        summary.put("preflightWarningCount", preflightReport.warningCount());
+        summary.put("preflightBlockingErrorCount", preflightReport.blockingErrorCount());
         summary.put("warnings", warnings);
         summary.put("errors", errors);
         String summaryJson = JSON.writeValueAsString(summary);
@@ -794,13 +861,143 @@ public class MiDataHubSisService {
                 durationMs);
     }
 
+    private static ValidationOutcome evaluatePreflight(
+            String leaCode,
+            int schoolYear,
+            List<SchoolRow> schools,
+            List<CourseRow> courses,
+            List<SectionRow> sections,
+            List<StudentRow> students,
+            List<AttendanceRow> attendanceRows,
+            List<TermGradeRow> gradeRows) {
+        List<SchoolInput> schoolInputs = new ArrayList<>(schools.size());
+        for (SchoolRow school : schools) {
+            schoolInputs.add(new SchoolInput(school.id(), school.name(), school.stateSchoolCode()));
+        }
+        List<CourseInput> courseInputs = new ArrayList<>(courses.size());
+        for (CourseRow course : courses) {
+            courseInputs.add(new CourseInput(course.id(), course.schoolId(), course.courseCode(), course.title()));
+        }
+        List<SectionInput> sectionInputs = new ArrayList<>(sections.size());
+        for (SectionRow sec : sections) {
+            sectionInputs.add(new SectionInput(sec.id(), sec.schoolId(), sec.courseCode(), sec.sectionNumber()));
+        }
+        List<StudentInput> studentInputs = new ArrayList<>(students.size());
+        for (StudentRow student : students) {
+            studentInputs.add(new StudentInput(
+                    student.id(), student.sisId(), student.uic(), student.firstName(), student.lastName()));
+        }
+        List<AttendanceInput> attendanceInputs = new ArrayList<>(attendanceRows.size());
+        for (AttendanceRow att : attendanceRows) {
+            String descriptorUri = mapAttendanceCategoryDescriptor(att.attendanceCategory(), att.countsAsPresent());
+            attendanceInputs.add(new AttendanceInput(
+                    att.id(), att.studentId(), att.schoolId(), att.attendanceDate(), descriptorUri));
+        }
+        List<TermGradeInput> gradeInputs = new ArrayList<>(gradeRows.size());
+        for (TermGradeRow gr : gradeRows) {
+            gradeInputs.add(new TermGradeInput(
+                    gr.id(), gr.studentId(), gr.sectionId(), gr.courseCode(), gr.percentage(), gr.letterGrade()));
+        }
+        return MiDataHubEdFiPayloadValidator.evaluate(new PublishPreflightSnapshot(
+                leaCode,
+                schoolYear,
+                schoolInputs,
+                courseInputs,
+                sectionInputs,
+                studentInputs,
+                attendanceInputs,
+                gradeInputs));
+    }
+
     // ---- 5. Michigan Snack-Pack Transfer Intake --------------------------------------------------------
+
+    /**
+     * Normalizes an incoming Michigan 10-digit UIC (trimming whitespace and stripping internal spaces
+     * and hyphens) and rejects malformed values with {@link MiDataHubSisException}.
+     */
+    public static String normalizeSnackPackUic(String rawUic) {
+        return MiDataHubEdFiPayloadValidator.requireValidMichiganUic(rawUic);
+    }
+
+    /**
+     * Sanitizes optional or blank transfer fields on a {@link SnackPackProfile} so audit persistence
+     * and callers never encounter {@link NullPointerException} on sparse sending-district payloads.
+     */
+    public static SnackPackProfile sanitizeSnackPackProfile(
+            SnackPackProfile raw,
+            String normalizedUic,
+            String fallbackApiMode,
+            Instant fallbackRetrievedAt) {
+        if (raw == null) {
+            throw new MiDataHubSisException(
+                    "MiDataHub returned an empty Snack-Pack profile for UIC " + normalizedUic + ".");
+        }
+        String uic = MiDataHubEdFiPayloadValidator.requireValidMichiganUic(
+                raw.uic() != null && !raw.uic().isBlank() ? raw.uic() : normalizedUic);
+        String firstName = raw.firstName() != null ? raw.firstName().trim() : "";
+        String lastName = raw.lastName() != null ? raw.lastName().trim() : "";
+        String gradeLevel = trimToNull(raw.gradeLevel(), 20);
+        String sourceLeaCode = trimToNull(raw.sourceLeaCode(), 32);
+        String sourceDistrictName = trimToNull(raw.sourceDistrictName(), 200);
+        String sourceSchoolName = trimToNull(raw.sourceSchoolName(), 200);
+        BigDecimal attendanceRatePct = raw.attendanceRatePct() != null
+                ? raw.attendanceRatePct().setScale(2, RoundingMode.HALF_UP)
+                : null;
+
+        List<SnackPackCourseRecord> cleanCourses = new ArrayList<>();
+        if (raw.recentCourses() != null) {
+            for (SnackPackCourseRecord course : raw.recentCourses()) {
+                if (course == null) {
+                    continue;
+                }
+                String code = course.courseCode() != null ? course.courseCode().trim() : "";
+                String title = course.courseTitle() != null ? course.courseTitle().trim() : "";
+                if (code.isEmpty() && title.isEmpty()) {
+                    continue;
+                }
+                String term = course.termName() != null ? course.termName().trim() : "";
+                String letter = course.letterGrade() != null ? course.letterGrade().trim() : "";
+                BigDecimal credits = course.creditsEarned() != null
+                        ? course.creditsEarned().setScale(2, RoundingMode.HALF_UP)
+                        : BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+                cleanCourses.add(new SnackPackCourseRecord(code, title, term, letter, credits));
+            }
+        }
+
+        String effectiveApiMode = (raw.apiMode() != null && !raw.apiMode().isBlank())
+                ? raw.apiMode().trim()
+                : fallbackApiMode;
+        Instant effectiveRetrievedAt = raw.retrievedAt() != null
+                ? raw.retrievedAt()
+                : (fallbackRetrievedAt != null ? fallbackRetrievedAt : Instant.now());
+
+        return new SnackPackProfile(
+                uic,
+                firstName,
+                lastName,
+                raw.birthDate(),
+                gradeLevel,
+                sourceLeaCode,
+                sourceDistrictName,
+                sourceSchoolName,
+                attendanceRatePct,
+                raw.hasIepIndicator(),
+                raw.hasElIndicator(),
+                raw.hasStabilityIndicator(),
+                cleanCourses,
+                effectiveApiMode,
+                effectiveRetrievedAt);
+    }
 
     /**
      * Looks up a transferring student's Michigan Snack-Pack profile by 10-digit UIC via MiDataHub
      * (Ed-Fi v7.x or Sandbox), records a FERPA-audited row in {@code dbo.midatahub_snackpack_imports}
      * via {@link ActorContextConnection}, and returns the summary profile (boolean indicators only;
      * never clinical IEP text).
+     *
+     * <p>Repeatable lookups for the same UIC + API mode + canonical payload refresh the existing
+     * import row timestamp cleanly without producing duplicate import state, while still recording
+     * each lookup attempt in {@code dbo.midatahub_publish_runs}.
      */
     public SnackPackProfile lookupSnackPackByUic(
             DataSource ds, String districtSlug, long actorUserId, String rawUic) {
@@ -809,7 +1006,7 @@ public class MiDataHubSisService {
             throw new SecurityException("Missing required permission: " + MiDataHubSisModels.PERM_SNACKPACK_VIEW);
         }
 
-        String uic = SisEdFiOdsPublisherClient.validateMichiganUic(rawUic);
+        String uic = normalizeSnackPackUic(rawUic);
         JdbcClient jdbc = JdbcClient.create(ds);
         RawSettingsRow settings = loadRawSettings(jdbc)
                 .orElseThrow(() -> new IllegalStateException("MiDataHub settings require district migration V076."));
@@ -822,7 +1019,7 @@ public class MiDataHubSisService {
         String effectiveSlug = resolveEffectiveSlug(jdbc, districtSlug);
         String apiMode = settings.apiMode();
 
-        SnackPackProfile profile;
+        SnackPackProfile rawProfile;
         byte[] secretBytes = null;
         try {
             String clientSecret = null;
@@ -845,7 +1042,7 @@ public class MiDataHubSisService {
                 clientSecret = new String(secretBytes, StandardCharsets.UTF_8);
             }
 
-            profile = client.lookupSnackPack(
+            rawProfile = client.lookupSnackPack(
                     apiMode,
                     settings.apiBaseUrl(),
                     settings.oauthTokenUrl(),
@@ -856,23 +1053,51 @@ public class MiDataHubSisService {
             KeyMaterialZeroizer.wipe(secretBytes);
         }
 
+        SnackPackProfile profile = sanitizeSnackPackProfile(rawProfile, uic, apiMode, clock.instant());
         Long localStudentId = findLocalStudentIdByUic(jdbc, uic);
-        Map<String, Object> summary = new LinkedHashMap<>();
-        summary.put("uic", profile.uic());
-        summary.put("gradeLevel", profile.gradeLevel());
-        summary.put("sourceLeaCode", profile.sourceLeaCode());
-        summary.put("sourceDistrictName", profile.sourceDistrictName());
-        summary.put("sourceSchoolName", profile.sourceSchoolName());
-        summary.put("attendanceRatePct", profile.attendanceRatePct());
-        summary.put("hasIepIndicator", profile.hasIepIndicator());
-        summary.put("hasElIndicator", profile.hasElIndicator());
-        summary.put("hasStabilityIndicator", profile.hasStabilityIndicator());
-        summary.put("courseCount", profile.recentCourses().size());
-        summary.put("apiMode", profile.apiMode());
+        Map<String, Object> summary = buildSnackPackPayloadSummary(profile);
         String payloadSummaryJson = JSON.writeValueAsString(summary);
 
+        boolean deduplicated;
         try {
-            new ActorContextConnection(ds).callAs(actorUserId, conn -> {
+            deduplicated = Boolean.TRUE.equals(new ActorContextConnection(ds).callAs(actorUserId, conn -> {
+                Long matchingExistingId = null;
+                try (PreparedStatement check = conn.prepareStatement("""
+                        SELECT TOP (1) id, payload_summary_json
+                        FROM dbo.midatahub_snackpack_imports
+                        WHERE uic = ?
+                          AND api_mode = ?
+                        ORDER BY imported_at DESC, id DESC
+                        """)) {
+                    check.setString(1, uic);
+                    check.setString(2, apiMode);
+                    try (ResultSet rs = check.executeQuery()) {
+                        if (rs.next()) {
+                            long existingId = rs.getLong("id");
+                            String existingJson = rs.getString("payload_summary_json");
+                            if (Objects.equals(existingJson, payloadSummaryJson)) {
+                                matchingExistingId = existingId;
+                            }
+                        }
+                    }
+                }
+
+                if (matchingExistingId != null) {
+                    try (PreparedStatement upd = conn.prepareStatement("""
+                            UPDATE dbo.midatahub_snackpack_imports
+                            SET student_id = ?,
+                                imported_by_user_id = ?,
+                                imported_at = SYSUTCDATETIME()
+                            WHERE id = ?
+                            """)) {
+                        setNullableLong(upd, 1, localStudentId);
+                        upd.setLong(2, actorUserId);
+                        upd.setLong(3, matchingExistingId);
+                        upd.executeUpdate();
+                    }
+                    return Boolean.TRUE;
+                }
+
                 try (PreparedStatement ps = conn.prepareStatement("""
                         INSERT INTO dbo.midatahub_snackpack_imports (
                             uic, student_id, source_lea_code, source_district_name, source_school_name,
@@ -891,11 +1116,15 @@ public class MiDataHubSisService {
                     ps.setLong(8, actorUserId);
                     readInsertedId(ps);
                 }
-                return null;
-            });
+                return Boolean.FALSE;
+            }));
         } catch (SQLException ex) {
             throw new IllegalStateException("Failed to record FERPA-audited Snack-Pack import.", ex);
         }
+
+        Map<String, Object> runSummary = new LinkedHashMap<>(summary);
+        runSummary.put("deduplicated", deduplicated);
+        String runSummaryJson = JSON.writeValueAsString(runSummary);
 
         long durationMs = elapsedMs(startNanos);
         insertPublishRun(
@@ -906,11 +1135,57 @@ public class MiDataHubSisService {
                 "ok",
                 0, 0, 0, 0, 0, 0, 0,
                 0, 0,
-                payloadSummaryJson,
+                runSummaryJson,
                 null,
                 durationMs);
 
         return profile;
+    }
+
+    private static Map<String, Object> buildSnackPackPayloadSummary(SnackPackProfile profile) {
+        List<Map<String, Object>> courseFingerprints = new ArrayList<>(profile.recentCourses().size());
+        for (SnackPackCourseRecord c : profile.recentCourses()) {
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("courseCode", c.courseCode());
+            item.put("courseTitle", c.courseTitle());
+            item.put("termName", c.termName());
+            item.put("letterGrade", c.letterGrade());
+            item.put("creditsEarned", c.creditsEarned() != null ? c.creditsEarned().toPlainString() : "0.00");
+            courseFingerprints.add(item);
+        }
+
+        Map<String, Object> digestInput = new LinkedHashMap<>();
+        digestInput.put("uic", profile.uic());
+        digestInput.put("firstName", profile.firstName());
+        digestInput.put("lastName", profile.lastName());
+        digestInput.put("birthDate", profile.birthDate() != null ? profile.birthDate().toString() : null);
+        digestInput.put("gradeLevel", profile.gradeLevel());
+        digestInput.put("sourceLeaCode", profile.sourceLeaCode());
+        digestInput.put("sourceDistrictName", profile.sourceDistrictName());
+        digestInput.put("sourceSchoolName", profile.sourceSchoolName());
+        digestInput.put("attendanceRatePct",
+                profile.attendanceRatePct() != null ? profile.attendanceRatePct().toPlainString() : null);
+        digestInput.put("hasIepIndicator", profile.hasIepIndicator());
+        digestInput.put("hasElIndicator", profile.hasElIndicator());
+        digestInput.put("hasStabilityIndicator", profile.hasStabilityIndicator());
+        digestInput.put("recentCourses", courseFingerprints);
+        digestInput.put("apiMode", profile.apiMode());
+        String payloadSha256 = HexFormat.of().formatHex(sha256(JSON.writeValueAsString(digestInput)));
+
+        Map<String, Object> summary = new LinkedHashMap<>();
+        summary.put("uic", profile.uic());
+        summary.put("gradeLevel", profile.gradeLevel());
+        summary.put("sourceLeaCode", profile.sourceLeaCode());
+        summary.put("sourceDistrictName", profile.sourceDistrictName());
+        summary.put("sourceSchoolName", profile.sourceSchoolName());
+        summary.put("attendanceRatePct", profile.attendanceRatePct());
+        summary.put("hasIepIndicator", profile.hasIepIndicator());
+        summary.put("hasElIndicator", profile.hasElIndicator());
+        summary.put("hasStabilityIndicator", profile.hasStabilityIndicator());
+        summary.put("courseCount", profile.recentCourses().size());
+        summary.put("apiMode", profile.apiMode());
+        summary.put("payloadSha256", payloadSha256);
+        return summary;
     }
 
     // ---- 6. History Listing ----------------------------------------------------------------------------
@@ -1588,8 +1863,8 @@ public class MiDataHubSisService {
         return jdbc.sql("""
                         SELECT TOP (1) id
                         FROM dbo.students
-                        WHERE state_student_id = ?
-                           OR uic = ?
+                        WHERE REPLACE(REPLACE(LTRIM(RTRIM(COALESCE(state_student_id, N''))), N'-', N''), N' ', N'') = ?
+                           OR REPLACE(REPLACE(LTRIM(RTRIM(COALESCE(uic, N''))), N'-', N''), N' ', N'') = ?
                         ORDER BY id ASC
                         """)
                 .params(uic, uic)
