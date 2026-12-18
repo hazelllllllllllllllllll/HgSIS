@@ -742,8 +742,11 @@ public class LmsFederationService {
             return LmsHomeSummary.unavailable(fallbackSchoolName);
         }
 
+        String encodedEmail = URLEncoder.encode(actorEmail == null ? "" : actorEmail.trim(), StandardCharsets.UTF_8);
+        String signedTarget = LMS_HOME_SUMMARY_PATH + "?actorEmail=" + encodedEmail;
         String ts = String.valueOf(clock.instant().getEpochSecond());
-        byte[] canonical = canonicalSigningInput(ts, "GET", LMS_HOME_SUMMARY_PATH, EMPTY_BODY);
+        String nonce = java.util.UUID.randomUUID().toString();
+        byte[] canonical = canonicalSigningInput(ts, "GET", signedTarget, EMPTY_BODY);
         String signatureHeader;
         try {
             byte[] digest = hmacSha256(secretBytes, canonical);
@@ -752,13 +755,13 @@ public class LmsFederationService {
             KeyMaterialZeroizer.wipe(secretBytes);
         }
 
-        String encodedEmail = URLEncoder.encode(actorEmail == null ? "" : actorEmail.trim(), StandardCharsets.UTF_8);
         try {
-            URI uri = URI.create(effectiveBase + LMS_HOME_SUMMARY_PATH + "?actorEmail=" + encodedEmail);
+            URI uri = URI.create(effectiveBase + signedTarget);
             HttpRequest request = HttpRequest.newBuilder(uri)
                     .timeout(LMS_READ_TIMEOUT)
                     .header("X-Hydrogen-Timestamp", ts)
                     .header("X-Hydrogen-Signature", signatureHeader)
+                    .header("X-Hydrogen-Nonce", nonce)
                     .header("Accept", "application/json")
                     .GET()
                     .build();

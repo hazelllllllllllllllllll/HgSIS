@@ -196,7 +196,7 @@
         <ul>
           <li data-product="lms unified"><a href="#lms-course-authoring">Studio Hub &amp; Split-Pane Designer</a></li>
           <li data-product="lms unified"><a href="#lms-quizzes-importers">Zero-JSON Quiz Builder &amp; QTI 1.2–3.0</a></li>
-          <li data-product="lms unified"><a href="#lms-scene-studio">Interactive Scene Studio (5 packs)</a></li>
+          <li data-product="lms unified"><a href="#lms-scene-studio">Interactive Scene Studio (6 packs)</a></li>
           <li data-product="lms unified"><a href="#lms-doc-to-lesson">Document-to-Lesson &amp; .24 archives</a></li>
         </ul>
       </li>
@@ -231,7 +231,7 @@
           <div class="card"><h4><a href="#lms-pilot-guides">L1 · Pilot Setup, Enrollment &amp; V017 Security</a></h4><p>Brand your school in <code>STANDALONE</code> mode, enroll single students or cohorts, wire SMTP email, K-12 SSO with mandatory tenant IDs, IEP/504 locks, caseload privacy, and hardened Azure hosting.</p></div>
           <div class="card"><h4><a href="#lms-coc-kiosks">L2 · COC Stations &amp; Security Keys</a></h4><p>Enroll touch-only USB-C/NFC FIDO2 security keys and 4–6 digit Quick-PINs, unlock shared Chromebooks and iPads with daily 8-character unambiguous room codes, and resolve hiccups in seconds.</p></div>
           <div class="card"><h4><a href="#lms-credit-recovery">L3 · Mentor Command, Student UX &amp; Grading</a></h4><p>Use expandable <code>/students</code> rows for 1-click Quiz Reset, <code>+1 Attempt</code>, and Live Question Follow-Along, view calm Student Today's Plan &amp; touch-first quizzes, and grade fast with rubrics and Code Replay.</p></div>
-          <div class="card"><h4><a href="#lms-course-studio">L4–L6 · Course Studio, Scene Studio &amp; Compliance</a></h4><p>Build with Split-Pane Course Designer, Zero-JSON Visual Quiz Builder (QTI 1.2/2.1/3.0), and 5 Interactive Scene Studio packs; stay audit-ready for Michigan PAM 5-O-D, Family Portal, and 12 bulk actions.</p></div>
+          <div class="card"><h4><a href="#lms-course-studio">L4–L6 · Course Studio, Scene Studio &amp; Compliance</a></h4><p>Build with 4 one-click starter courses, Split-Pane Course Designer, Zero-JSON Visual Quiz Builder (QTI 1.2/2.1/3.0), and 6 Interactive Scene Studio packs; stay audit-ready for Michigan PAM 5-O-D, Family Portal, and 12 bulk actions.</p></div>
         </div>
       </div>
     </div>
@@ -1565,6 +1565,12 @@ node docs/verify-docs.mjs                         <span class="c"># verifies anc
             <tr><td><b>First-Admin Bootstrap &amp; Least-Privilege SQL</b></td><td>Cloud deployments bootstrap the initial administrator via <code>-BootstrapAdminEmail</code>, run the web app on the least-privilege <code>hlms_app</code> Azure SQL login (never <code>dbo</code>/server admin), and restrict the Azure SQL firewall to App Service outbound IPs.</td></tr>
           </tbody>
         </table></div>
+        <ul>
+          <li><b>Answer Key Audit &amp; Draft Course Privacy (<code>L-2</code>):</b> Printable Answer Key views are logged to the immutable FERPA Access Log, and draft courses are restricted to their author or Administrators.</li>
+          <li><b>Slip-Only Plaintext Quick-PINs (<code>L-8</code>):</b> Generated Classroom Station Quick-PINs are printed on one-time classroom slips only and are never emailed in plaintext or persisted in plaintext in the database.</li>
+          <li><b>Daily Upload Quota &amp; Archive Cap (<code>L-9</code>):</b> Enforces a <b>100 MB/day</b> per-student daily upload quota and a <b>50 MB</b> <code>.24</code> course archive size limit.</li>
+          <li><b>Pinned Production Origin &amp; Google <code>hd</code> Check (<code>L-10</code>):</b> Optional <code>HYDROGEN_LMS_PUBLIC_ORIGIN</code> pins the canonical HTTPS origin for production WebAuthn and OIDC callbacks, paired with strict Google Workspace <code>hd</code> hosted-domain verification.</li>
+        </ul>
       </section>
 
       <section class="sub" id="lms-azure-hosting" data-persona="admin dev">
@@ -1631,7 +1637,7 @@ node docs/verify-docs.mjs                         <span class="c"># verifies anc
         <h3>L2.3 Quick-PINs &amp; PIN-Only Login (Single &amp; Bulk)</h3>
         <ul>
           <li><b>Single student (<code>/students/{id}</code>):</b> Under <b>In-Person 4–6 Digit Quick-PIN Backup</b>, check <b>Enable Classroom Quick-PIN</b>, enter a 4–6 digit PIN (digits <code>0</code>–<code>9</code>, avoid <code>0000</code>/<code>1234</code>), and click <b>Save Quick-PIN</b>. PINs are stored as one-way hashes (never shown again), and saving immediately clears any failed-attempt lockout.</li>
-          <li><b>Whole class + PIN-only + printable slips (<code>/students/action-center</code>):</b> Select students or a Smart/Saved Group, enter <code>Set to only use PIN login and assign random 4-digit PIN</code> (add <code>and email the PIN to them</code> or <code>to parents</code> if desired), click <b>Preview Action Plan</b> → <b>Confirm &amp; Run</b>, then click <b>Print PIN Slips</b> before dismissing the one-time receipt (<a href="#lms-action-center">L6</a>).</li>
+          <li><b>Whole class + PIN-only + printable slips (<code>/students/action-center</code>):</b> Select students or a Smart/Saved Group, enter <code>Set to only use PIN login and assign random 4-digit PIN</code>, click <b>Preview Action Plan</b> → <b>Confirm &amp; Run</b>, then click <b>Print PIN Slips</b> before dismissing the one-time receipt (<a href="#lms-action-center">L6</a>). Plaintext Quick-PINs appear on one-time printable slips only and are never emailed in plaintext (<code>L-8</code>).</li>
         </ul>
       </section>
 
@@ -1777,18 +1783,20 @@ node docs/verify-docs.mjs                         <span class="c"># verifies anc
         <span class="badge badge-shipped">Shipped — Hydrogen LMS</span>
         <span class="personas">Teachers &amp; Mentors · Administrators</span>
       </header>
-      <p class="lede">Build Credit Recovery and COC courses fast from 1-click starter templates in the Authoring Studio Hub, craft lessons in the Split-Pane Course Designer with Video Studio, build quizzes without writing JSON in the Visual Quiz Builder (with QTI 1.2/2.1/3.0 import &amp; QTI 2.1 export), author interactive life-skills and math manipulatives in the Interactive Scene Studio, convert PDF/Word handouts, and share portable <code>.24</code> archives.</p>
+      <p class="lede">Build Credit Recovery, COC, Math Lab, and English Lab courses fast from 4 one-click starter templates in the Authoring Studio Hub, craft lessons in the Split-Pane Course Designer with Video Studio, build quizzes without writing JSON in the Visual Quiz Builder (with QTI 1.2/2.1/3.0 import &amp; QTI 2.1 export), author interactive life-skills, math, and literacy manipulatives across 6 Interactive Scene Studio packs, convert PDF/Word handouts, and share portable <code>.24</code> archives.</p>
 
       <section class="sub" id="lms-course-authoring" data-persona="teacher admin">
         <h3>L4.1 Authoring Studio Hub &amp; Split-Pane Course Designer (<code>/authoring/courses</code>, <code>/authoring/courses/{id}</code>)</h3>
-        <p>Mentors with <b>Can Create Courses</b> create drafts, edit lessons and quizzes, clone locked courses, and export <code>.24</code> archives; a school administrator performs the final publish step.</p>
+        <p>Mentors with <b>Can Create Courses</b> create drafts (visible only to their author or Administrators under <code>L-2</code>), edit lessons and quizzes, clone locked courses, and export <code>.24</code> archives; a school administrator performs the final publish step. Studio Hub Quick Start includes <b>4 one-click starter courses</b>:</p>
         <div class="cards">
-          <div class="card"><h4>COC Starter: Life Skills &amp; Functional Math</h4><p>1-click draft on <code>/authoring/courses</code> with Read-Aloud friendly short lessons, visual questions (multiple choice, numeric, matching, shade-the-grid, interactive scenes), <b>70%</b> passing score, and <b>5</b> attempts per mastery check.</p></div>
-          <div class="card"><h4>Credit Recovery Starter: Algebra I (Fast Mode)</h4><p>1-click draft with module pretests at an <b>85%</b> mastery test-out threshold, concise review lessons, <b>80%</b> passing score, and <b>3</b> attempts per check.</p></div>
+          <div class="card"><h4>COC Life Skills</h4><p>1-click draft on <code>/authoring/courses</code> with Read-Aloud friendly short lessons, visual questions (multiple choice, numeric, matching, shade-the-grid, interactive scenes), <b>70%</b> passing score, and <b>5</b> attempts per mastery check.</p></div>
+          <div class="card"><h4>Credit Recovery Algebra</h4><p>1-click draft with module pretests at an <b>85%</b> mastery test-out threshold, concise review lessons, <b>80%</b> passing score, and <b>3</b> attempts per check.</p></div>
+          <div class="card"><h4>Math Lab: Daily Practice (Weeks 1–2)</h4><p>1-click draft with <b>10 daily warm-ups</b> and <b>50 questions</b> spanning US coin comparison, base-10 even/odd blocks, shaded fractions, analog clock reading, and everyday number sense.</p></div>
+          <div class="card"><h4>English Lab: Sight Words (List D)</h4><p>1-click draft with <b>7 lessons</b> and <b>44 questions</b> pairing Read-Aloud sight-word practice with interactive Pack 6 letter-shape boxes.</p></div>
         </div>
         <figure class="doc-shot doc-shot-live">
-          <img src="images/lms/lms-studio-hub.png" alt="Hydrogen LMS Authoring Studio Hub showing 1-click COC Life Skills and Credit Recovery Algebra starters plus .24 archive export and import" loading="lazy" width="1440" height="960">
-          <figcaption><span><b>Authoring Studio Hub.</b></span><span>/authoring/courses · 1-click starters &amp; .24 course archive exchange</span></figcaption>
+          <img src="images/lms/lms-studio-hub.png" alt="Hydrogen LMS Authoring Studio Hub showing 4 one-click starter courses (COC Life Skills, Credit Recovery Algebra, Math Lab, English Lab) plus .24 archive export and import" loading="lazy" width="1440" height="960">
+          <figcaption><span><b>Authoring Studio Hub.</b></span><span>/authoring/courses · 4 one-click starter courses &amp; .24 course archive exchange</span></figcaption>
         </figure>
         <ul>
           <li><b>Split-Pane Course &amp; Lesson Designer (<code>/authoring/courses/{id}</code>):</b> Keep the module/lesson outline on the left and edit <i>Text Lesson</i>, <i>Interactive Video</i>, <i>External Link</i>, <i>Mastery Quiz / Test</i>, or <i>Review Quiz</i> items on the right with side-by-side live Markdown preview, a built-in <b>Asset Picker</b> for reusable images/media, and per-module <b>Module Pretest</b> thresholds (%) for Credit Recovery Fast Mode test-out.</li>
@@ -1824,15 +1832,16 @@ node docs/verify-docs.mjs                         <span class="c"># verifies anc
 
       <section class="sub" id="lms-scene-studio" data-persona="teacher admin">
         <h3>L4.3 Interactive Scene Studio (<code>interactive_scene</code> · <code>/authoring/quizzes/{id}/scene-studio</code>)</h3>
-        <p>Build hands-on life-skills, special education, and STEM manipulative questions by describing a <code>scene:</code> and a <code>goal:</code> in plain English. The natural-language compiler generates a complete interactive stage immediately (with optional <b>Zero-PII AI refinement</b> when enabled), and every student submission is graded with <b>100% deterministic server-side grading</b> across five curated packs:</p>
+        <p>Build hands-on life-skills, special education, literacy, and STEM manipulative questions by describing a <code>scene:</code> and a <code>goal:</code> in plain English. The natural-language compiler generates a complete interactive stage immediately (with optional <b>Zero-PII AI refinement</b> when enabled), and every student submission is graded with <b>100% deterministic server-side grading</b> across <b>6 curated packs</b>:</p>
         <div class="table-wrap"><table>
           <thead><tr><th>Curated Scene Pack</th><th>Interactive Objects &amp; Modes</th><th>Typical Classroom Goals</th></tr></thead>
           <tbody>
-            <tr><td><b>1. US Money &amp; Making Change</b></td><td>Real minted US coins (penny, nickel, dime, quarter, half-dollar) + BEP currency bills + <b>Large-Print Accessible</b> toggle</td><td>Count exact totals, make change from a bill, or pay with the fewest coins</td></tr>
+            <tr><td><b>1. US Money &amp; Making Change</b></td><td>Real minted US coins (penny, nickel, dime, quarter, half-dollar) + BEP currency bills + <b>Large-Print Accessible</b> toggle + <b>Coin Comparison (<code>&lt;</code>, <code>=</code>, <code>&gt;</code>)</b> side-by-side real coin trays</td><td>Count exact totals, compare two coin trays with <code>&lt;</code>, <code>=</code>, or <code>&gt;</code>, make change from a bill, or pay with the fewest coins</td></tr>
             <tr><td><b>2. Modular Kitchen Safety</b></td><td>Clean kitchen base scene + <b>6 toggleable zero-seam hazard overlays</b></td><td>Spot and tap active safety hazards (unattended stove, spill, knife edge, electrical hazard)</td></tr>
             <tr><td><b>3. Grocery Store Budgeting</b></td><td><b>12 shelf items</b> with live price tags and nutrition/health attributes</td><td>Fill a basket within a fixed budget while meeting balanced-meal or healthy-choice rules</td></tr>
             <tr><td><b>4. Pouring &amp; Liquid Capacity (Special Ed)</b></td><td>Water pitcher, gallon milk jug, cartons, glasses, bowls, and measuring spoons — <b>Pour &amp; Serve</b> mode + <b>Capacity Comparison</b> mode</td><td>Pour safe serving amounts without spilling, match full/half/empty targets, or compare which container holds more</td></tr>
-            <tr><td><b>5. Math &amp; Measure Lab</b></td><td><b>7 interactive instruments:</b> measuring cup, analog clock, ruler, thermometer, number line, coordinate plane, and algebra tiles</td><td>Set exact times, measure lengths/temperatures, plot points, or model linear expressions</td></tr>
+            <tr><td><b>5. Math &amp; Measure Lab (9 tools)</b></td><td><b>9 interactive tools:</b> measuring cup, analog clock (with <b>Read Analog Clock</b> mode), ruler, thermometer, number line, coordinate plane, algebra tiles, <b>Base-10 Blocks (Even/Odd)</b>, and <b>Shaded Fraction Identification</b></td><td>Read or set exact times, classify even/odd with base-10 blocks, identify shaded fractions, measure lengths/temperatures, plot points, or model linear expressions</td></tr>
+            <tr><td><b>6. Sight Words &amp; Literacy (Reading Lab)</b></td><td>Interactive Elkonin tall/short/tail letter-shape boxes — <b>Match Word to Boxes</b> (with per-word Read Aloud) + <b>Build Boxes for a Word</b></td><td>Match spoken or printed sight words to letter-height shapes or assemble tall/short/tail box patterns for target words</td></tr>
           </tbody>
         </table></div>
         <figure class="doc-shot doc-shot-live">
@@ -1840,8 +1849,16 @@ node docs/verify-docs.mjs                         <span class="c"># verifies anc
           <figcaption><span><b>Interactive Scene Studio — US Money &amp; Making Change.</b></span><span>/authoring/quizzes/{id}/scene-studio · real minted coins, bills &amp; Large-Print toggle</span></figcaption>
         </figure>
         <figure class="doc-shot doc-shot-live">
+          <img src="images/lms/lms-scene-coin-compare.png" alt="US Money Coin Comparison (&lt;, =, &gt;) with real minted US coins" loading="lazy" width="1440" height="960">
+          <figcaption><span><b>Interactive Scene Studio — US Money Coin Comparison.</b></span><span>US Money Coin Comparison (&lt;, =, &gt;) with real minted US coins</span></figcaption>
+        </figure>
+        <figure class="doc-shot doc-shot-live">
           <img src="images/lms/lms-scene-studio-pouring.png" alt="Interactive Scene Studio showing Special Ed Pouring and Liquid Capacity pack with water pitcher, gallon milk jug, cartons, glasses, and bowls" loading="lazy" width="1440" height="960">
           <figcaption><span><b>Interactive Scene Studio — Pouring &amp; Liquid Capacity (Special Ed).</b></span><span>/authoring/quizzes/{id}/scene-studio · Pour &amp; Serve + Capacity Comparison modes</span></figcaption>
+        </figure>
+        <figure class="doc-shot doc-shot-live">
+          <img src="images/lms/lms-scene-word-boxes.png" alt="Pack 6: Sight Words &amp; Literacy — Interactive letter-shape boxes with per-word Read Aloud" loading="lazy" width="1440" height="960">
+          <figcaption><span><b>Interactive Scene Studio — Pack 6: Sight Words &amp; Literacy.</b></span><span>Pack 6: Sight Words &amp; Literacy — Interactive letter-shape boxes with per-word Read Aloud</span></figcaption>
         </figure>
       </section>
 
@@ -1849,7 +1866,7 @@ node docs/verify-docs.mjs                         <span class="c"># verifies anc
         <h3>L4.4 Document-to-Lesson Converter &amp; <code>.24</code> Course Archives</h3>
         <ul>
           <li><b>PDF / Word Document-to-Lesson Converter (<code>/authoring/courses/{courseId}/import-document</code>):</b> Select target module, <b>Audience Profile</b> (<i>COC Plain Language &amp; Read-Aloud Friendly</i>, <i>Credit Recovery Concise &amp; Mastery-Focused</i>, or <i>General K-12</i>), <b>Output Mode</b> (lesson + quiz, lesson only, or quiz only), and 1–15 target questions. Upload <code>.pdf</code>, Word (<code>.docx</code>), <code>.txt</code>, <code>.md</code>, or <code>.html</code> curriculum content (never upload student PII), generate a staged preview (via AI when enabled or the built-in <b>Offline Local Structurer</b>), edit title/Markdown/questions, and click <b>Save Into Draft Module</b>.</li>
-          <li><b>Publish &amp; Lock + <code>.24</code> Archives:</b> Clear any items under <b>Items to Fix Before Publishing</b> until <b>Ready to Publish</b>, then have an administrator click <b>Publish &amp; Lock Course</b> (use <b>Clone to Draft</b> for safe revisions without breaking live enrollments). Share courses across schools with 1-click <b>Export .24</b> and <b>Import as Draft</b> on <code>/authoring/courses</code>.</li>
+          <li><b>Publish &amp; Lock + <code>.24</code> Archives (50 MB cap):</b> Clear any items under <b>Items to Fix Before Publishing</b> until <b>Ready to Publish</b>, then have an administrator click <b>Publish &amp; Lock Course</b> (use <b>Clone to Draft</b> for safe revisions without breaking live enrollments). Share courses across schools with 1-click <b>Export .24</b> and <b>Import as Draft</b> on <code>/authoring/courses</code> (enforcing a <b>50 MB</b> archive size limit under <code>L-9</code>).</li>
         </ul>
       </section>
     </article>
@@ -1937,14 +1954,14 @@ node docs/verify-docs.mjs                         <span class="c"># verifies anc
 
       <section class="sub" id="lms-sac-actions" data-persona="admin registrar teacher">
         <h3>L6.2 All 12 Plain-English LMS Actions &amp; Copy-Paste Recipes</h3>
-        <p>Join multiple changes with commas, semicolons, or <code>and</code>—the planner automatically orders dependent steps (e.g., generating a random PIN before emailing it). Neither the Local Rule Planner nor optional AI phrasing mode ever sends student names, emails, or personal records externally.</p>
+        <p>Join multiple changes with commas, semicolons, or <code>and</code>—the planner automatically orders dependent steps. Neither the Local Rule Planner nor optional AI phrasing mode ever sends student names, emails, or personal records externally. Plaintext Quick-PINs are printed on one-time classroom slips only and are never emailed in plaintext (<code>L-8</code>).</p>
         <div class="table-wrap"><table>
           <thead><tr><th>#</th><th>LMS Action</th><th>Who can run</th><th>Copy-paste plain-English example</th></tr></thead>
           <tbody>
             <tr><td class="num">1</td><td><b>PIN-Only Sign-In</b></td><td>Admin, Mentor, Case Mgr, Student-Access Mgr</td><td><code>Set to only use PIN login</code> / <code>Disable PIN-only login</code></td></tr>
             <tr><td class="num">2</td><td><b>Quick-PIN</b></td><td>Admin, Mentor, Case Mgr, Student-Access Mgr</td><td><code>Enable Quick-PIN</code> / <code>Disable Quick-PIN</code></td></tr>
-            <tr><td class="num">3</td><td><b>New Random PIN</b></td><td>Admin, Mentor, Case Mgr, Student-Access Mgr</td><td><code>Assign random 4-digit PIN</code> (supports 4, 5, or 6 digits; produces printable slips)</td></tr>
-            <tr><td class="num">4</td><td><b>Email the PIN</b></td><td>Admin, Mentor, Case Mgr, Student-Access Mgr</td><td><code>Assign random 4-digit PIN, and email the PIN to them</code> (or <code>to parents</code> / <code>to students and parents</code>; must pair with New Random PIN)</td></tr>
+            <tr><td class="num">3</td><td><b>New Random PIN</b></td><td>Admin, Mentor, Case Mgr, Student-Access Mgr</td><td><code>Assign random 4-digit PIN</code> (supports 4, 5, or 6 digits; produces one-time printable slips only)</td></tr>
+            <tr><td class="num">4</td><td><b>PIN Update Notice</b></td><td>Admin, Mentor, Case Mgr, Student-Access Mgr</td><td>Notifies students or guardians that a new Quick-PIN is ready for pickup—<b>plaintext PINs are never emailed</b> (<code>L-8</code>); hand out printed classroom slips only</td></tr>
             <tr><td class="num">5</td><td><b>Course Enrollment</b></td><td>Admin, Mentor</td><td><code>Enroll in Algebra I with fast mode enabled</code> (matches code or title; supports <code>fast mode</code>/<code>pretest</code>/<code>test-out</code>)</td></tr>
             <tr><td class="num">6</td><td><b>Mentor Assignment</b></td><td>Administrator only</td><td><code>Assign Elena Vance as mentor</code> (add <code>secondary mentor</code> or <code>co-mentor</code> for secondary)</td></tr>
             <tr><td class="num">7</td><td><b>Accommodations</b></td><td>Admin or Case Manager</td><td><code>Turn on Read Aloud, One Question at a Time, and 1.5x extended time</code> (additive &amp; locked; supports all 8 visual supports, <code>1.25x</code>–<code>3x</code> time, extra quiz attempts)</td></tr>
@@ -1955,8 +1972,8 @@ node docs/verify-docs.mjs                         <span class="c"># verifies anc
             <tr><td class="num">12</td><td><b>Account Status</b></td><td>Administrator only</td><td><code>Deactivate student accounts</code> (<b>Destructive Step</b>) / <code>Reactivate student accounts</code></td></tr>
           </tbody>
         </table></div>
-        <div class="codeblock"><div class="codeblock-head">Copy-paste multi-step recipes · LMS Student Action Center</div><pre><span class="c"># 1. New COC classroom cohort (PIN-only + random 4-digit PIN + printable PIN slips + parent email + group):</span>
-Set to only use PIN login, assign random 4-digit PIN, email the PIN to parents, and add them to the COC Morning group
+        <div class="codeblock"><div class="codeblock-head">Copy-paste multi-step recipes · LMS Student Action Center</div><pre><span class="c"># 1. New COC classroom cohort (PIN-only + random 4-digit PIN + one-time printable PIN slips + group):</span>
+Set to only use PIN login, assign random 4-digit PIN, and add them to the COC Morning group
 
 <span class="c"># 2. Credit Recovery cohort onboarding (Administrator):</span>
 Enroll in Algebra I with fast mode enabled, assign Elena Vance as mentor, and add to group Credit Recovery
@@ -1969,8 +1986,8 @@ Turn on Read Aloud, One Question at a Time, and double time; send a message: You
         <h3>L6.3 Preview → Confirm Safety Gate, Printable PIN Slips &amp; 15-Run Audit Log</h3>
         <ul>
           <li><b>Read-only Preview first:</b> Clicking <b>Preview Action Plan</b> never modifies records. Inspect <b>Show all N students</b>, amber warning banners (such as turning on PIN-only without a Quick-PIN or Security Key), and per-step <b>Permitted</b> / <b>Blocked</b> / <b>Destructive Step</b> chips. Editing the selection or command requires re-previewing before <b>Confirm &amp; Run Plan on N Students</b> activates.</li>
-          <li><b>One-Time Printable Classroom PIN Slips:</b> Runs that generate random PINs show cut-along-dashed-line slips with each student's name, new PIN, station instructions, and email delivery badge (<i>Emailed to Student</i>, <i>Emailed to Guardian</i>, <i>Not Emailed · Slip Only</i>, or <i>Email Not Delivered</i>). Click <b>Print PIN Slips</b>—navigation and audit tables hide automatically. Plaintext PINs exist only in memory for that single receipt and are permanently cleared when you click <b>Dismiss Receipt</b> or preview another plan.</li>
-          <li><b>15-Run Audit Log &amp; quick fixes:</b> Scroll to <b>Recent Action Center Runs</b> for the 15 most recent confirmed runs (timestamp, staff member, command, planner mode, targets, outcome counts, status; zero plaintext PINs). If emailing PINs skips a student, confirm <code>assign random 4-digit PIN</code> was in the same command (existing hashed PINs cannot be read back) and print their slip right away; to undo PIN-only mode later, select the <b>PIN-Only Classroom Students</b> Smart Group and run <code>Disable PIN-only login</code>.</li>
+          <li><b>One-Time Printable Classroom PIN Slips (<code>L-8</code>):</b> Runs that generate random PINs show cut-along-dashed-line slips with each student's name, new PIN, and station instructions. Click <b>Print PIN Slips</b>—navigation and audit tables hide automatically. Plaintext PINs appear <b>only</b> on these one-time printable slips (never sent in plaintext emails, and never persisted in SQL Server), and clear permanently when you click <b>Dismiss Receipt</b> or preview another plan.</li>
+          <li><b>15-Run Audit Log &amp; quick fixes:</b> Scroll to <b>Recent Action Center Runs</b> for the 15 most recent confirmed runs (timestamp, staff member, command, planner mode, targets, outcome counts, status; zero plaintext PINs). If a slip was dismissed before printing, re-run <code>Assign random 4-digit PIN</code> to issue fresh printable slips; to undo PIN-only mode later, select the <b>PIN-Only Classroom Students</b> Smart Group and run <code>Disable PIN-only login</code>.</li>
         </ul>
       </section>
     </article>
