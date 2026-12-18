@@ -13,7 +13,7 @@
 }
 
 .pe-kpi--warn {
-    background: var(--ui-deep-orange);
+    background: var(--ui-orange);
     color: var(--ui-on-color);
 }
 
@@ -65,12 +65,12 @@
 }
 
 .pe-banner--warn {
-    background: var(--ui-deep-orange);
+    background: var(--ui-orange);
     color: var(--ui-on-color);
 }
 
 .pe-banner--danger {
-    background: var(--ui-red);
+    background: var(--ui-red-dark);
     color: var(--ui-on-color);
 }
 
@@ -321,4 +321,23 @@ body.skin--orbit .pe-dl dd:last-of-type {
 body.skin--orbit .pe-actions-bar {
     border: 1px solid var(--orbit-card-border, var(--ui-box-border));
     background: var(--ui-box);
+}
+
+/* High-contrast & print guards for custom full-color KPI tiles and banners */
+body.a11y-contrast :is(.pe-kpi, .pe-banner) {
+    border: 2px solid var(--a11y-contrast-fg);
+    background: var(--a11y-contrast-bg);
+    color: var(--a11y-contrast-fg);
+}
+
+@media print {
+    :is(.pe-kpi, .pe-banner) {
+        border: 1px solid var(--ui-ink);
+        background: transparent;
+        color: var(--ui-ink);
+    }
+
+    :is(.pe-kpi, .pe-banner) :is(.pe-kpi__label, .pe-kpi__value, a, p, strong, span) {
+        color: var(--ui-ink);
+    }
 }

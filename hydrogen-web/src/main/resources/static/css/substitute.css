@@ -14,8 +14,8 @@
 
 /* ---- KPI tile semantic modifiers (reuses .b3c-figures from b3c.css) ---- */
 .b3c-figures > .sub-fig--ok     { background: var(--ui-green); }
-.b3c-figures > .sub-fig--warn   { background: var(--ui-deep-orange); }
-.b3c-figures > .sub-fig--danger { background: var(--ui-red); }
+.b3c-figures > .sub-fig--warn   { background: var(--ui-orange); }
+.b3c-figures > .sub-fig--danger { background: var(--ui-red-dark); }
 
 .b3c-filter .sub-filter-field {
   flex: 0 1 16rem;
@@ -53,8 +53,8 @@
   border-radius: 0;
   box-shadow: none;
 }
-.sub-banner--red    { background: var(--ui-red); }
-.sub-banner--orange { background: var(--ui-deep-orange); }
+.sub-banner--red    { background: var(--ui-red-dark); }
+.sub-banner--orange { background: var(--ui-orange); }
 .sub-banner--green  { background: var(--ui-green); }
 .sub-banner p { margin: 0 0 6px; color: var(--ui-on-color); }
 .sub-banner__title { font-weight: var(--type-semibold); }
@@ -217,8 +217,8 @@
 .sub-accom summary { cursor: pointer; font-weight: var(--type-semibold); }
 .sub-chip p,
 .sub-accom ul { margin: 6px 0 0; }
-.sub-chip--life_threatening { background: var(--ui-red); color: var(--ui-on-color); }
-.sub-chip--high { background: var(--ui-deep-orange); color: var(--ui-on-color); }
+.sub-chip--life_threatening { background: var(--ui-red-dark); color: var(--ui-on-color); }
+.sub-chip--high { background: var(--ui-orange); color: var(--ui-on-color); }
 .sub-chip--standard { background: var(--accent); color: var(--ui-on-color); }
 .sub-chip p { color: var(--ui-on-color); }
 .sub-accom { background: var(--ui-page-alt); color: var(--ui-strong); border: 1px solid var(--ui-line); }
@@ -425,8 +425,8 @@ body.skin--orbit .sub-band .app-button.app-button--standard:active {
 }
 
 body.skin--orbit .sub-headsup-box {
-  border: 1px solid color-mix(in srgb, var(--ui-deep-orange) 35%, var(--orbit-card-border, var(--ui-box-border)));
-  border-inline-start: 4px solid var(--ui-deep-orange);
+  border: 1px solid color-mix(in srgb, var(--ui-orange) 35%, var(--orbit-card-border, var(--ui-box-border)));
+  border-inline-start: 4px solid var(--ui-orange);
   background: color-mix(in srgb, var(--ui-orange-surface) 55%, var(--ui-box));
 }
 

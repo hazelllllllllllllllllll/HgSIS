@@ -54,8 +54,8 @@
 
 /* ---- KPI tiles (.b3c-figures semantic modifiers; specificity 0,2,0 beats `.b3c-figures div`) ---- */
 .b3c-figures > .int-fig--ok     { background: var(--ui-green); }
-.b3c-figures > .int-fig--warn   { background: var(--ui-deep-orange); }
-.b3c-figures > .int-fig--danger { background: var(--ui-red); }
+.b3c-figures > .int-fig--warn   { background: var(--ui-orange); }
+.b3c-figures > .int-fig--danger { background: var(--ui-red-dark); }
 
 .int-fig__link {
   color: var(--ui-on-color);
@@ -86,8 +86,8 @@
 }
 
 .int-banner--ok     { background: var(--ui-green); }
-.int-banner--warn   { background: var(--ui-deep-orange); }
-.int-banner--danger { background: var(--ui-red); }
+.int-banner--warn   { background: var(--ui-orange); }
+.int-banner--danger { background: var(--ui-red-dark); }
 
 .int-banner__title {
   margin: 0;
@@ -265,7 +265,7 @@
   outline-offset: 2px;
 }
 
-/* ---- Hub Active Needs Attention panel (burnt-orange --ui-deep-orange header; --ui-green when 0) ---- */
+/* ---- Hub Active Needs Attention panel (--ui-orange header; --ui-green when 0) ---- */
 .int-attention__head {
   display: flex;
   flex-wrap: wrap;
@@ -273,7 +273,7 @@
   justify-content: space-between;
   gap: var(--space-2);
   padding: 10px 18px;
-  background: var(--ui-deep-orange);
+  background: var(--ui-orange);
   color: var(--ui-on-color);
 }
 

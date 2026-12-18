@@ -16,7 +16,7 @@
 /* Semantic KPI tile modifiers */
 .b3c-figures > .prt-fig--accent { background: var(--accent); }
 .b3c-figures > .prt-fig--ok     { background: var(--ui-green); }
-.b3c-figures > .prt-fig--warn   { background: var(--ui-deep-orange); }
+.b3c-figures > .prt-fig--warn   { background: var(--ui-orange); }
 
 /* Flat solid status / warning banner */
 .prt-banner {
@@ -31,8 +31,8 @@
   color: var(--ui-on-color);
 }
 
-.prt-banner--warn   { background: var(--ui-deep-orange); }
-.prt-banner--danger { background: var(--ui-red); }
+.prt-banner--warn   { background: var(--ui-orange); }
+.prt-banner--danger { background: var(--ui-red-dark); }
 .prt-banner--ok     { background: var(--ui-green); }
 
 .prt-banner__body {

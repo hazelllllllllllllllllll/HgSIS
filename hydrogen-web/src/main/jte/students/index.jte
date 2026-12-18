@@ -1,5 +1,6 @@
 @import org.hydrogen.domain.enrollment.SearchPage
 @import org.hydrogen.domain.enrollment.SearchQuery
+@import org.hydrogen.web.security.TemplateSecurity
 @import org.hydrogen.web.ui.shell.UiShellContext
 @param String districtName
 @param boolean privacyBlurred
@@ -20,10 +21,11 @@
     privacyBlurred = privacyBlurred,
     currentPath = q.isEmpty() ? "/students" : "/students?q=" + qParam,
     activeModule = "Students",
-    extraCss = "/css/students.css",
+    extraCss = "/css/students.css,/css/action_center.css",
     stepper = @`<span class="b3c-list-meta"><b class="b3c-num">${results.total()}</b> students</span>`,
     heading = "Students",
     headerActions = @`
+        <a class="app-button app-button--standard" href="/students/action-center">@template.layout.icon(name = "bolt")Student Action Center</a>
         <a class="app-button app-button--standard" href="/printing">@template.layout.icon(name = "article")Bulk Print Center</a>
         @if(canEdit)
             <a class="app-button app-button--main" href="/students/new">@template.layout.icon(name = "person_add")New student</a>
@@ -64,12 +66,22 @@
         @if(!q.isEmpty())
             <p class="admin-list__help" role="status" aria-live="polite">Students matching “${q}”.</p>
         @endif
+        <div class="sac-dir-bar" data-sac-directory-bar role="region" aria-label="Selected students actions" aria-live="polite" hidden>
+            <div class="sac-dir-bar__info">
+                @template.layout.icon(name = "bolt")
+                <span class="sac-dir-bar__count b3c-num" data-sac-directory-count>0 students selected</span>
+            </div>
+            <div class="sac-dir-bar__actions">
+                <a class="app-button sac-dir-bar__cta" href="/students/action-center" data-sac-directory-open>@template.layout.icon(name = "bolt")Open in Student Action Center</a>
+                <button type="button" class="app-button sac-dir-bar__clear" data-sac-directory-clear>@template.layout.icon(name = "clear")Clear</button>
+            </div>
+        </div>
         <div class="admin-list b3c-list b3c-box b3c-box--flush">
         @if(results.rows().isEmpty())
             <p class="admin-list__empty b3c-note">No students match. Try fewer words, or <a class="sx-link" href="/students?q=status%3Dall">include students who have left</a>.</p>
         @else
             <div class="admin-list__scroll">
-            <table class="admin-list__table b3c-table-wide">
+            <table class="admin-list__table b3c-table-wide" data-sac-directory-table>
                 <caption class="visually-hidden">Students</caption>
                 <thead>
                     <tr><th scope="col">Name</th><th scope="col">Grade</th><th scope="col">${terms.buildingSingular()}</th><th scope="col">${terms.localIdLabel()}</th><th scope="col">${terms.stateIdLabel()}</th><th scope="col">Status</th></tr>
@@ -77,7 +89,7 @@
                 <tbody>
                     @for (var row : results.rows())
                         !{String statusDisplay = row.status() == null || row.status().isBlank() ? "" : Character.toUpperCase(row.status().charAt(0)) + row.status().substring(1).replace('_', ' ');}
-                        <tr class="student-result">
+                        <tr class="student-result" data-student-id="${row.id()}">
                             <td class="admin-list__name" data-head="Name"><a href="/students/${row.id()}/record${q.isEmpty() ? "" : "?q=" + qParam}"><span data-pii-blur>${row.displayName()}</span></a></td>
                             <td class="b3c-num" data-head="Grade">@if(row.gradeLevel() != null)${row.gradeLevel()}@else<span class="b3c-quiet">Not on file</span>@endif</td>
                             <td data-head="${terms.buildingSingular()}">${row.schoolName()}</td>
@@ -98,6 +110,7 @@
                 @if(pageNo < pageCount)<a href="/students?q=${qParam}&amp;page=${pageNo + 1}" rel="next">Next page ›</a>@endif
             </nav>
         @endif
+        <script src="/js/student_action_center.js" defer nonce="${TemplateSecurity.cspNonce()}"></script>
         </div>
     `
 )

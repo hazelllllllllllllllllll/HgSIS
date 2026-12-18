@@ -21,8 +21,8 @@
 
 /* Semantic KPI tile modifiers (approved non-compartment tokens only) */
 .b3c-figures > .abt-fig--ok     { background: var(--ui-green); }
-.b3c-figures > .abt-fig--warn   { background: var(--ui-deep-orange); }
-.b3c-figures > .abt-fig--danger { background: var(--ui-red); }
+.b3c-figures > .abt-fig--warn   { background: var(--ui-orange); }
+.b3c-figures > .abt-fig--danger { background: var(--ui-red-dark); }
 
 /* Flat solid status banner (<= 1 per page; zero left/right border strips) */
 .abt-banner {
@@ -37,8 +37,8 @@
   color: var(--ui-on-color);
 }
 .abt-banner--ok     { background: var(--ui-green); }
-.abt-banner--warn   { background: var(--ui-deep-orange); }
-.abt-banner--danger { background: var(--ui-red); }
+.abt-banner--warn   { background: var(--ui-orange); }
+.abt-banner--danger { background: var(--ui-red-dark); }
 .abt-banner__body {
   display: flex;
   align-items: flex-start;

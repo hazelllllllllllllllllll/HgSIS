@@ -22,8 +22,8 @@
 
 /* Semantic KPI tile modifiers (0,2,0 beats .b3c-figures div) */
 .b3c-figures > .cms-fig--ok     { background: var(--ui-green); }
-.b3c-figures > .cms-fig--warn   { background: var(--ui-deep-orange); }
-.b3c-figures > .cms-fig--danger { background: var(--ui-red); }
+.b3c-figures > .cms-fig--warn   { background: var(--ui-orange); }
+.b3c-figures > .cms-fig--danger { background: var(--ui-red-dark); }
 
 /* Flat status banner (at most 1 per page) */
 .cms-banner {
@@ -38,8 +38,8 @@
   color: var(--ui-on-color);
 }
 .cms-banner--ok     { background: var(--ui-green); }
-.cms-banner--warn   { background: var(--ui-deep-orange); }
-.cms-banner--danger { background: var(--ui-red); }
+.cms-banner--warn   { background: var(--ui-orange); }
+.cms-banner--danger { background: var(--ui-red-dark); }
 .cms-banner__title {
   margin: 0;
   font-size: var(--type-body);

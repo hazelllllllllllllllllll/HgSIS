@@ -41,7 +41,7 @@
 }
 
 .tx-figures .tx-fig--warn {
-  background: var(--ui-deep-orange);
+  background: var(--ui-orange);
   color: var(--ui-on-color);
 }
 

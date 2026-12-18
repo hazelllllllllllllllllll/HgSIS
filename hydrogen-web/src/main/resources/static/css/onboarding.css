@@ -17,8 +17,8 @@
 /* Semantic KPI tile fills */
 .b3c-figures > .onb-fig--accent  { background: var(--accent); }
 .b3c-figures > .onb-fig--ok      { background: var(--ui-green); }
-.b3c-figures > .onb-fig--warn    { background: var(--ui-deep-orange); }
-.b3c-figures > .onb-fig--danger  { background: var(--ui-red); }
+.b3c-figures > .onb-fig--warn    { background: var(--ui-orange); }
+.b3c-figures > .onb-fig--danger  { background: var(--ui-red-dark); }
 .b3c-figures > .onb-fig--neutral { background: var(--ui-blue-grey); }
 
 /* Flat solid status & alert banners */
@@ -35,8 +35,8 @@
 }
 
 .onb-banner--ok     { background: var(--ui-green); }
-.onb-banner--warn   { background: var(--ui-deep-orange); }
-.onb-banner--danger { background: var(--ui-red); }
+.onb-banner--warn   { background: var(--ui-orange); }
+.onb-banner--danger { background: var(--ui-red-dark); }
 .onb-banner--info   { background: var(--accent); }
 
 .onb-banner__body {
@@ -136,9 +136,9 @@
 }
 
 .onb-sandbox--active {
-  border-color: var(--ui-deep-orange);
-  border-inline-start: 4px solid var(--ui-deep-orange);
-  background: var(--ui-deep-orange-surface);
+  border-color: var(--ui-orange);
+  border-inline-start: 4px solid var(--ui-orange);
+  background: var(--ui-orange-surface);
 }
 
 .onb-sandbox__copy {
@@ -157,7 +157,7 @@
 }
 
 .onb-sandbox--active .onb-sandbox__title {
-  color: var(--ui-deep-orange-text);
+  color: var(--ui-orange-text);
 }
 
 .onb-sandbox__text {

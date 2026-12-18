@@ -234,7 +234,7 @@
 }
 
 .ds-banner--error {
-  background: var(--ui-red);
+  background: var(--ui-red-dark);
   color: var(--ui-on-color);
 }
 
@@ -468,7 +468,7 @@
 }
 
 .b3c-figures > .sso-fig--warn {
-  background: var(--ui-deep-orange);
+  background: var(--ui-orange);
 }
 
 .b3c-figures > .sso-fig--ref {
@@ -518,7 +518,10 @@ body.skin--orbit #page-content .b3c-figures.sso-figures .sso-fig--ref dd:first-o
   overflow-wrap: anywhere;
 }
 
-/* Quick-start presets: three portal cards, each keyed by a top stripe, then a compact row for the rest. */
+/* Quick-start presets: three full-color flat tiles, each in its portal's key hue, then a compact row for the
+   rest. A tile shows the portal's mark in a white square, then its name, what it sets up and the action, all
+   in white. It deepens under the pointer; the one chosen stays deep and wears a white inner frame. Each key
+   hue is 4.5:1 or better under white. */
 .sso-presets {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -527,7 +530,7 @@ body.skin--orbit #page-content .b3c-figures.sso-figures .sso-fig--ref dd:first-o
 
 .sso-preset {
   --sso-key: var(--accent);
-  --sso-key-edge: var(--sso-key);
+  --sso-key-deep: color-mix(in srgb, var(--ui-black) 14%, var(--sso-key));
   display: flex;
   flex-direction: column;
   align-items: flex-start;
@@ -535,12 +538,11 @@ body.skin--orbit #page-content .b3c-figures.sso-figures .sso-fig--ref dd:first-o
   min-width: 0;
   margin: 0;
   padding: var(--space-2-5) var(--space-3) var(--space-3);
-  border: 1px solid var(--ui-box-border);
-  border-top: 4px solid var(--sso-key-edge);
-  border-radius: 0;
-  background: var(--ui-box);
-  color: var(--ui-text);
+  border: 0;
+  background: var(--sso-key);
+  color: var(--ui-on-color);
   font: inherit;
+  appearance: none;
   text-align: start;
   cursor: pointer;
 }
@@ -558,13 +560,13 @@ body.skin--orbit #page-content .b3c-figures.sso-figures .sso-fig--ref dd:first-o
 }
 
 .sso-preset:hover {
-  border-color: var(--sso-key-edge);
-  background: color-mix(in srgb, var(--sso-key) 6%, var(--ui-box));
+  background: var(--sso-key-deep);
 }
 
 .sso-preset[aria-pressed="true"] {
-  border-color: var(--sso-key-edge);
-  background: color-mix(in srgb, var(--sso-key) 12%, var(--ui-box));
+  background: var(--sso-key-deep);
+  outline: 2px solid var(--ui-on-color);
+  outline-offset: -6px;
 }
 
 .sso-preset:focus-visible,
@@ -589,8 +591,8 @@ body.skin--orbit #page-content .b3c-figures.sso-figures .sso-fig--ref dd:first-o
   flex: none;
   width: 2rem;
   height: 2rem;
-  background: var(--sso-key);
-  color: var(--ui-on-color);
+  background: var(--ui-on-color);
+  color: var(--sso-key);
 }
 
 .sso-preset__mark .icon {
@@ -599,7 +601,7 @@ body.skin--orbit #page-content .b3c-figures.sso-figures .sso-fig--ref dd:first-o
 
 .sso-preset__name {
   min-width: 0;
-  color: var(--ui-strong);
+  color: var(--ui-on-color);
   font-size: var(--type-subheading);
   font-weight: var(--type-semibold);
   line-height: 1.25;
@@ -607,6 +609,7 @@ body.skin--orbit #page-content .b3c-figures.sso-figures .sso-fig--ref dd:first-o
 }
 
 .sso-preset__summary {
+  color: var(--ui-on-color);
   font-size: var(--type-small);
   line-height: 1.45;
 }
@@ -617,7 +620,7 @@ body.skin--orbit #page-content .b3c-figures.sso-figures .sso-fig--ref dd:first-o
   gap: var(--space-1);
   margin-top: auto;
   padding-top: var(--space-1);
-  color: var(--accent-link);
+  color: var(--ui-on-color);
   font-size: var(--type-body);
   font-weight: var(--type-semibold);
 }
@@ -627,7 +630,7 @@ body.skin--orbit #page-content .b3c-figures.sso-figures .sso-fig--ref dd:first-o
 }
 
 .sso-preset[aria-pressed="true"] .sso-preset__cta {
-  color: var(--ui-strong);
+  color: var(--ui-on-color);
 }
 
 .sso-presets-more {
@@ -830,9 +833,10 @@ body.skin--orbit #page-content .b3c-figures.sso-figures .sso-fig--ref dd:first-o
   margin: 0;
 }
 
-/* Dark theme: the key stripes lift toward the text color so they still separate from the box. */
-.dark-mode .sso-preset {
-  --sso-key-edge: color-mix(in srgb, var(--sso-key) 55%, var(--ui-strong));
+/* Dark theme: a preset tile keeps its solid key hue, and the link color the theme hands out is set back to
+   white on it. A provider's key stripe lifts toward the text color so it still separates from the box. */
+body.dark-mode .sso-preset {
+  --accent-link: var(--ui-on-color);
 }
 
 .dark-mode .sso-provider:not(.is-active) {
@@ -840,7 +844,7 @@ body.skin--orbit #page-content .b3c-figures.sso-figures .sso-fig--ref dd:first-o
 }
 
 /* High-contrast reading theme: every surface is fg on bg with a full-strength edge; state is never color alone. */
-body.a11y-contrast :is(.sso-preset, .sso-provider, .sso-urls, .sso-url__value, .sso-empty) {
+body.a11y-contrast :is(.ds-banner, .sso-preset, .sso-provider, .sso-urls, .sso-url__value, .sso-empty) {
   border: 2px solid var(--a11y-contrast-fg);
   background: var(--a11y-contrast-bg);
   color: var(--a11y-contrast-fg);
@@ -909,6 +913,34 @@ body.a11y-contrast .sso-provider.is-active {
 @media (prefers-reduced-motion: no-preference) {
   .sso-preset,
   .sso-copy {
-    transition: background-color 120ms ease-out, border-color 120ms ease-out;
+    transition: background-color 120ms ease-out, border-color 120ms ease-out, transform 75ms ease-out;
+  }
+
+  .sso-preset:active {
+    transform: scale(0.98);
+  }
+}
+
+body.a11y-reduced-motion :is(.sso-preset, .sso-copy) {
+  transition: none !important;
+  transform: none !important;
+}
+
+@media print {
+  :is(.sso-preset, .ds-banner) {
+    border: 1px solid var(--ui-ink);
+    background: transparent;
+    color: var(--ui-ink);
+    outline: 0;
+  }
+
+  :is(.sso-preset__name, .sso-preset__summary, .sso-preset__cta, .ds-banner a) {
+    color: var(--ui-ink);
+  }
+
+  .sso-preset__mark {
+    border: 1px solid var(--ui-ink);
+    background: transparent;
+    color: var(--ui-ink);
   }
 }

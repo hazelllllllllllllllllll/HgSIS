@@ -27,11 +27,11 @@
 }
 
 .b3c-figures > .cal-fig--warn {
-  background: var(--ui-deep-orange);
+  background: var(--ui-orange);
 }
 
 .b3c-figures > .cal-fig--danger {
-  background: var(--ui-red);
+  background: var(--ui-red-dark);
 }
 
 /* Flat status banner (<= 1 per page; --standard buttons stay crisp white face with dark ink) */
@@ -52,11 +52,11 @@
 }
 
 .cal-banner--warn {
-  background: var(--ui-deep-orange);
+  background: var(--ui-orange);
 }
 
 .cal-banner--danger {
-  background: var(--ui-red);
+  background: var(--ui-red-dark);
 }
 
 .cal-banner__title {
@@ -334,11 +334,11 @@
 }
 
 .cal-progress--warn {
-  --progress-fill: var(--ui-deep-orange);
+  --progress-fill: var(--ui-orange);
 }
 
 .cal-progress--danger {
-  --progress-fill: var(--ui-red);
+  --progress-fill: var(--ui-red-dark);
 }
 
 /* 2-column stacked form grid inside .b3c-box */

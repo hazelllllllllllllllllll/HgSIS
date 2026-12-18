@@ -23,8 +23,8 @@
 
 /* ---- KPI tile semantic modifiers (reuses .b3c-figures from b3c.css) ---- */
 .b3c-figures > .std-fig--ok     { background: var(--ui-green); }
-.b3c-figures > .std-fig--warn   { background: var(--ui-deep-orange); }
-.b3c-figures > .std-fig--danger { background: var(--ui-red); }
+.b3c-figures > .std-fig--warn   { background: var(--ui-orange); }
+.b3c-figures > .std-fig--danger { background: var(--ui-red-dark); }
 .b3c-figures dd.std-fig__compact {
   font-size: var(--type-subheading);
   font-weight: var(--type-semibold);
@@ -82,8 +82,8 @@
   justify-content: space-between;
 }
 .std-banner--ok     { background: var(--ui-green); }
-.std-banner--warn   { background: var(--ui-deep-orange); }
-.std-banner--danger { background: var(--ui-red); }
+.std-banner--warn   { background: var(--ui-orange); }
+.std-banner--danger { background: var(--ui-red-dark); }
 .std-banner__title {
   margin: 0;
   font-weight: var(--type-semibold);
@@ -246,9 +246,9 @@
   align-items: center;
 }
 .std-cell--override select {
-  background: var(--ui-deep-orange);
+  background: var(--ui-orange);
   color: var(--ui-on-color);
-  border-color: var(--ui-deep-orange);
+  border-color: var(--ui-orange);
 }
 .std-cell--override select option {
   background: var(--ui-box);
@@ -324,8 +324,8 @@
    Flat l24-ui: 0px corners, zero shadows, zero gradients, zero inline styles, zero teal. */
 
 .b3c-figures > .sbg-fig--ok     { background: var(--ui-green); }
-.b3c-figures > .sbg-fig--warn   { background: var(--ui-deep-orange); }
-.b3c-figures > .sbg-fig--danger { background: var(--ui-red); }
+.b3c-figures > .sbg-fig--warn   { background: var(--ui-orange); }
+.b3c-figures > .sbg-fig--danger { background: var(--ui-red-dark); }
 
 .sbg-banner {
   display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
@@ -334,8 +334,8 @@
   background: var(--accent); color: var(--ui-on-color);
 }
 .sbg-banner--ok     { background: var(--ui-green); }
-.sbg-banner--warn   { background: var(--ui-deep-orange); }
-.sbg-banner--danger { background: var(--ui-red); }
+.sbg-banner--warn   { background: var(--ui-orange); }
+.sbg-banner--danger { background: var(--ui-red-dark); }
 .sbg-banner__title  { margin: 0; font-weight: var(--type-semibold); color: var(--ui-on-color); }
 .sbg-banner__text   { margin: 2px 0 0; font-size: var(--type-small); color: var(--ui-on-color); }
 .sbg-banner a       { color: var(--ui-on-color); }
@@ -418,8 +418,8 @@
 .sbg-bar-svg { display: block; width: 100%; height: 10px; background: var(--ui-page-alt); margin: 0 0 var(--space-2); }
 .sbg-seg--4  { fill: var(--ui-green); }
 .sbg-seg--3  { fill: var(--accent); }
-.sbg-seg--2  { fill: var(--ui-deep-orange); }
-.sbg-seg--1  { fill: var(--ui-red); }
+.sbg-seg--2  { fill: var(--ui-orange); }
+.sbg-seg--1  { fill: var(--ui-red-dark); }
 .sbg-seg--na { fill: var(--ui-line); }
 
 .sbg-domain-counts { margin: 0; font-size: var(--type-small); color: var(--ui-text); font-variant-numeric: tabular-nums; }

@@ -66,7 +66,7 @@
 }
 
 .outreach-kpis .is-bad {
-  background: var(--ui-red);
+  background: var(--ui-red-dark);
 }
 
 .outreach-kpis .is-bad dd {
@@ -200,8 +200,8 @@
 
 /* The emergency box: full-color red flat tile with high-contrast white words. */
 .outreach-emergency {
-  border-color: var(--ui-red);
-  background: var(--ui-red);
+  border-color: var(--ui-red-dark);
+  background: var(--ui-red-dark);
   color: var(--ui-on-color);
 }
 
@@ -362,7 +362,26 @@ body.skin--orbit .outreach-sendbar {
   background: var(--orbit-card-head-bg, var(--ui-page-alt));
 }
 
-body.skin--orbit.a11y-contrast .outreach-kpis div,
+body.a11y-contrast .outreach-kpis div,
+body.a11y-contrast .b3c-box.outreach-emergency,
 body.skin--orbit.a11y-contrast #page-content .b3c-box.outreach-emergency {
   border: 2px solid var(--a11y-contrast-fg);
+  background: var(--a11y-contrast-bg);
+  color: var(--a11y-contrast-fg);
+}
+
+@media print {
+  .outreach-kpis div,
+  .b3c-box.outreach-emergency,
+  body.skin--orbit #page-content .b3c-box.outreach-emergency {
+    border: 1px solid var(--ui-ink);
+    background: transparent;
+    color: var(--ui-ink);
+  }
+
+  .outreach-kpis :is(dt, dd),
+  .outreach-emergency :is(.b3c-box__title, p, a),
+  body.skin--orbit #page-content .b3c-box.outreach-emergency .b3c-box__title {
+    color: var(--ui-ink);
+  }
 }

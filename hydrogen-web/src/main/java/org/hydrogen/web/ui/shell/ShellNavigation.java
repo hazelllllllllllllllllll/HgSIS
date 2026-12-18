@@ -488,7 +488,7 @@ public class ShellNavigation {
         boolean hasStabilityLiaison = !a.isBaseline()
                 && a.any("special_programs.mckinney_vento_liaison", "special_programs.foster_care_liaison");
         boolean hasNonLiaisonWork = a.isTeaching() || a.any(
-                "students.edit_details", "attendance.desk", "attendance.desk_school_wide",
+                "students.edit_details", "students.action_center", "attendance.desk", "attendance.desk_school_wide",
                 "gradebook.cover", "sections.view_any", "standards.grade_cover",
                 "report_cards.desk", "report_cards.publish", "transcripts.desk",
                 "substitutes.desk", "scheduling.view", "scheduling.edit_master",
@@ -589,6 +589,16 @@ public class ShellNavigation {
                         List.of(),
                         List.of()));
             }
+        }
+
+        if (a.any("students.action_center")) {
+            daily.add(new NavModule(
+                    "student_action_center", "Student Action Center", "Daily", "/students/action-center", "bolt",
+                    List.of(new NavLink("Student Action Center", "/students/action-center")),
+                    List.of(),
+                    List.of(),
+                    List.of(),
+                    List.of()));
         }
 
         if (a.isTeaching() || a.any("gradebook.cover", "sections.view_any", "attendance.desk")) {
@@ -750,9 +760,12 @@ public class ShellNavigation {
 
         // ---- 3. Enrollment ----
         List<NavModule> enrollment = new ArrayList<>();
-        if (a.any("students.menu", "students.edit_details", "printing.mail_merge") || a.hasOfficeAccess()) {
+        if (a.any("students.menu", "students.edit_details", "students.action_center", "printing.mail_merge") || a.hasOfficeAccess()) {
             List<NavLink> feats = new ArrayList<>();
             feats.add(new NavLink("Student Directory", "/students"));
+            if (a.any("students.action_center")) {
+                feats.add(new NavLink("Student Action Center", "/students/action-center"));
+            }
             if (a.any("students.edit_details")) {
                 feats.add(new NavLink("Enroll New Student", "/students/new"));
             }

@@ -18,8 +18,8 @@
 
 /* ---- KPI tile semantic modifiers (reuses .b3c-figures from b3c.css; specificity 0,2,0 beats `.b3c-figures div`) ---- */
 .b3c-figures > .hlth-fig--ok     { background: var(--ui-green); }
-.b3c-figures > .hlth-fig--warn   { background: var(--ui-deep-orange); }
-.b3c-figures > .hlth-fig--danger { background: var(--ui-red); }
+.b3c-figures > .hlth-fig--warn   { background: var(--ui-orange); }
+.b3c-figures > .hlth-fig--danger { background: var(--ui-red-dark); }
 /* Sub-caption inside a KPI tile: full-opacity white for WCAG AA contrast on red and deep orange. */
 .b3c-figures .hlth-fig__sub {
   margin: var(--space-1) 0 0;
@@ -44,8 +44,8 @@
   color: var(--ui-on-color);
 }
 .hlth-banner--ok     { background: var(--ui-green); }
-.hlth-banner--warn   { background: var(--ui-deep-orange); }
-.hlth-banner--danger { background: var(--ui-red); }
+.hlth-banner--warn   { background: var(--ui-orange); }
+.hlth-banner--danger { background: var(--ui-red-dark); }
 .hlth-banner--teal   { background: var(--ui-teal); color: var(--ui-on-color); } /* Tier-3 encrypted nurse notes ONLY */
 .hlth-banner--spaced { margin-bottom: var(--space-3); }
 .hlth-banner__title {
@@ -90,10 +90,10 @@
   flex-direction: column;
   gap: var(--space-2);
   padding: var(--space-3);
-  background: var(--ui-red);
+  background: var(--ui-red-dark);
   color: var(--ui-on-color);
 }
-.hlth-alert-tile--high     { background: var(--ui-deep-orange); }
+.hlth-alert-tile--high     { background: var(--ui-orange); }
 .hlth-alert-tile--standard { background: var(--accent); }
 .hlth-alert-tile__head {
   display: flex;

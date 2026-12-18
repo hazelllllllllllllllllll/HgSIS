@@ -1,7 +1,7 @@
 /* Flat l24-ui styling for Master Schedule Builder (full-color flat KPI tiles & banners, white content boxes). */
 .b3c-figures > .sb-fig--ok     { background: var(--ui-green); }
-.b3c-figures > .sb-fig--warn   { background: var(--ui-deep-orange); }
-.b3c-figures > .sb-fig--danger { background: var(--ui-red); }
+.b3c-figures > .sb-fig--warn   { background: var(--ui-orange); }
+.b3c-figures > .sb-fig--danger { background: var(--ui-red-dark); }
 
 .sb-kpi-row {
     display: grid;
@@ -16,8 +16,8 @@
     padding: 12px 16px 14px;
 }
 
-.sb-kpi--warn { background: var(--ui-deep-orange); color: var(--ui-on-color); }
-.sb-kpi--danger { background: var(--ui-red); color: var(--ui-on-color); }
+.sb-kpi--warn { background: var(--ui-orange); color: var(--ui-on-color); }
+.sb-kpi--danger { background: var(--ui-red-dark); color: var(--ui-on-color); }
 .sb-kpi--ok { background: var(--ui-green); color: var(--ui-on-color); }
 
 .sb-kpi__label {
@@ -60,8 +60,8 @@
     margin-bottom: var(--space-3);
 }
 .sb-banner--ok { background: var(--ui-green); color: var(--ui-on-color); }
-.sb-banner--danger { background: var(--ui-red); color: var(--ui-on-color); }
-.sb-banner--warn { background: var(--ui-deep-orange); color: var(--ui-on-color); }
+.sb-banner--danger { background: var(--ui-red-dark); color: var(--ui-on-color); }
+.sb-banner--warn { background: var(--ui-orange); color: var(--ui-on-color); }
 .sb-banner a { color: var(--ui-on-color); text-decoration: underline; }
 .sb-banner__list { margin: 6px 0 0 18px; padding: 0; }
 
@@ -162,4 +162,23 @@ body.skin--orbit .b3c-box__body > :is(.sb-form-grid, .sb-actions) {
 body.skin--orbit .sb-grid-2 > .b3c-box {
     display: flex;
     flex-direction: column;
+}
+
+/* High-contrast & print guards for custom full-color KPI tiles and banners */
+body.a11y-contrast :is(.sb-kpi, .sb-banner) {
+    border: 2px solid var(--a11y-contrast-fg);
+    background: var(--a11y-contrast-bg);
+    color: var(--a11y-contrast-fg);
+}
+
+@media print {
+    :is(.sb-kpi, .sb-banner) {
+        border: 1px solid var(--ui-ink);
+        background: transparent;
+        color: var(--ui-ink);
+    }
+
+    :is(.sb-kpi, .sb-banner) :is(.sb-kpi__label, .sb-kpi__value, a, p, li, strong, span) {
+        color: var(--ui-ink);
+    }
 }

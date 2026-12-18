@@ -321,7 +321,7 @@ a.pt-switcher__item[aria-current="page"] {
   min-width: 1.25rem;
   height: 1.25rem;
   padding: 0 5px;
-  background: var(--ui-deep-orange);
+  background: var(--ui-orange);
   color: var(--ui-on-color);
   font-size: var(--type-caps);
   font-weight: var(--type-semibold);
@@ -413,22 +413,48 @@ a.pt-switcher__item[aria-current="page"] {
   list-style: none;
 }
 
+/* The status tiles and the class tiles are full-color flat tiles. One with no status of its own takes a hue by
+   its place in the row, in the order every tile row in the product uses (the tile grammar at the end of
+   ui/sis.css), so a row of plain tiles reads as a colorful strip and not one block. Green, amber and red say
+   a status, so the row never hands them out; nor does it hand out the hue kept for sealed records. Every hue
+   here is 4.5:1 or better under white. Both are set at zero specificity, so a status rule always wins. */
+:where(.pt-kpi-grid, .pt-tiles) > :where(:nth-child(6n + 1)) { --sis-tile: var(--accent); --sis-tile-deep: var(--accent-dark); }
+:where(.pt-kpi-grid, .pt-tiles) > :where(:nth-child(6n + 2)) { --sis-tile: var(--ui-indigo); --sis-tile-deep: var(--ui-indigo-dark); }
+:where(.pt-kpi-grid, .pt-tiles) > :where(:nth-child(6n + 3)) { --sis-tile: var(--ui-purple); --sis-tile-deep: var(--ui-purple-dark); }
+:where(.pt-kpi-grid, .pt-tiles) > :where(:nth-child(6n + 4)) { --sis-tile: var(--ui-blue-grey); --sis-tile-deep: var(--ui-blue-grey-dark); }
+:where(.pt-kpi-grid, .pt-tiles) > :where(:nth-child(6n + 5)) { --sis-tile: var(--ui-blue); --sis-tile-deep: var(--ui-blue-dark); }
+:where(.pt-kpi-grid, .pt-tiles) > :where(:nth-child(6n + 6)) { --sis-tile: var(--ui-deep-purple); --sis-tile-deep: var(--ui-deep-purple-dark); }
+
+/* A status tile: a label, a big tabular figure and a line of detail in white on its hue. A status keeps its own
+   color wherever the tile sits: green is fine, amber wants a look, dark red is urgent. Under the pointer the
+   fill deepens and the white words keep their full strength. */
 .pt-kpi {
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
   padding: 14px 16px;
-  background: var(--accent);
+  border: 0;
+  background: var(--sis-tile, var(--accent));
   color: var(--ui-on-color);
   text-decoration: none;
+  transition: background-color 120ms var(--motion-ease-exit), transform 75ms var(--motion-ease-exit);
 }
 
 .pt-kpi:hover {
-  background: var(--accent-dark);
+  background: color-mix(in srgb, var(--ui-black) 14%, var(--sis-tile, var(--accent)));
+}
+
+.pt-kpi:active {
+  transform: scale(0.98);
+}
+
+.pt-kpi:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
 }
 
 .pt-kpi--ok {
-  background: var(--ui-green);
+  --sis-tile: var(--ui-green);
 }
 
 .pt-kpi--ok:hover {
@@ -436,19 +462,15 @@ a.pt-switcher__item[aria-current="page"] {
 }
 
 .pt-kpi--warn {
-  background: var(--ui-deep-orange);
+  --sis-tile: var(--ui-orange);
 }
 
 .pt-kpi--warn:hover {
-  background: var(--ui-deep-orange-dark);
+  background: var(--ui-orange-dark);
 }
 
 .pt-kpi--danger {
-  background: var(--ui-red);
-}
-
-.pt-kpi--danger:hover {
-  background: var(--ui-red-dark);
+  --sis-tile: var(--ui-red-dark);
 }
 
 .pt-kpi__label {
@@ -503,7 +525,7 @@ a.pt-switcher__item[aria-current="page"] {
 
 .pt-attention-item__text .icon {
   font-size: var(--icon-18);
-  color: var(--ui-deep-orange);
+  color: var(--ui-orange);
 }
 
 /* ---- Overview & Academics: Class Tiles & Course Picker --------------------------------------------------- */
@@ -517,6 +539,10 @@ a.pt-switcher__item[aria-current="page"] {
   list-style: none;
 }
 
+/* A class is a full-color flat tile: the course, who teaches it and the current grade in white on the hue the
+   tile takes from its place in the grid. It deepens under the pointer and gives under the press (the press
+   and its timing are in b3c.css). The class being shown wears a white inner frame. The chip in the foot keeps
+   its own pale surface, so "missing" and "up to date" still read by color, by icon and in words. */
 .pt-tile {
   display: flex;
   flex-direction: column;
@@ -524,20 +550,25 @@ a.pt-switcher__item[aria-current="page"] {
   box-sizing: border-box;
   min-height: 7rem;
   padding: 14px 18px 16px;
-  border: 1px solid var(--ui-box-border);
-  background: var(--ui-box);
-  color: var(--ui-strong);
+  border: 0;
+  background: var(--sis-tile, var(--accent));
+  color: var(--ui-on-color);
   text-decoration: none;
 }
 
 .pt-tile:hover {
-  border-color: var(--accent-light);
-  background: var(--accent-hover);
+  background: color-mix(in srgb, var(--ui-black) 14%, var(--sis-tile, var(--accent)));
+}
+
+.pt-tile:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
 }
 
 .pt-tile[aria-current="true"] {
-  border-color: var(--accent);
-  border-top: 4px solid var(--accent);
+  background: color-mix(in srgb, var(--ui-black) 14%, var(--sis-tile, var(--accent)));
+  outline: 2px solid var(--ui-on-color);
+  outline-offset: -6px;
 }
 
 .pt-tile__foot {
@@ -549,13 +580,13 @@ a.pt-switcher__item[aria-current="page"] {
 }
 
 .pt-tile__course {
-  color: var(--ui-strong);
+  color: var(--ui-on-color);
   font-size: var(--type-body);
   font-weight: var(--type-semibold);
 }
 
 .pt-tile__meta {
-  color: var(--ui-quiet);
+  color: var(--ui-on-color);
   font-size: var(--type-small);
 }
 
@@ -568,20 +599,20 @@ a.pt-switcher__item[aria-current="page"] {
 }
 
 .pt-tile__letter {
-  color: var(--ui-strong);
+  color: var(--ui-on-color);
   font-size: var(--type-title);
   font-weight: var(--type-light);
   line-height: 1;
 }
 
 .pt-tile__pct {
-  color: var(--ui-text);
+  color: var(--ui-on-color);
   font-size: var(--type-subheading);
   font-variant-numeric: tabular-nums;
 }
 
 .pt-tile__none {
-  color: var(--ui-quiet);
+  color: var(--ui-on-color);
   font-size: var(--type-body);
 }
 
@@ -596,7 +627,7 @@ a.pt-switcher__item[aria-current="page"] {
 .pt-band {
   margin: 0;
   padding: 10px 14px;
-  background: var(--ui-deep-orange);
+  background: var(--ui-orange);
   color: var(--ui-on-color);
   font-size: var(--type-body);
 }
@@ -625,7 +656,7 @@ a.pt-switcher__item[aria-current="page"] {
 }
 
 .pt-compare .is-whatif {
-  background: var(--ui-deep-orange);
+  background: var(--ui-orange);
 }
 
 .pt-compare dt {
@@ -657,12 +688,12 @@ a.pt-switcher__item[aria-current="page"] {
 }
 
 .pt-page .b3c-figures .pt-fig--warn {
-  background: var(--ui-deep-orange);
+  background: var(--ui-orange);
   color: var(--ui-on-color);
 }
 
 .pt-page .b3c-figures .pt-fig--danger {
-  background: var(--ui-red);
+  background: var(--ui-red-dark);
   color: var(--ui-on-color);
 }
 
@@ -820,8 +851,8 @@ a.pt-switcher__item[aria-current="page"] {
 }
 
 .pt-card--blocked {
-  border-color: var(--ui-deep-orange);
-  background: var(--ui-deep-orange);
+  border-color: var(--ui-orange);
+  background: var(--ui-orange);
   color: var(--ui-on-color);
 }
 
@@ -1024,5 +1055,60 @@ a.pt-switcher__item[aria-current="page"] {
   .frame .pt-stack .b3c-table-wide__actions .app-button {
     width: 100%;
     justify-content: center;
+  }
+}
+
+/* ---- High-Contrast, Reduced Motion & Print Guards -------------------------------------------------------- */
+
+body.a11y-contrast :is(.pt-kpi, .pt-tile, .pt-compare div, .pt-band, .pt-card--blocked, .pt-tab__badge) {
+  border: 2px solid var(--a11y-contrast-fg);
+  background: var(--a11y-contrast-bg);
+  color: var(--a11y-contrast-fg);
+}
+
+body.a11y-contrast :is(.pt-kpi, .pt-tile):is(:hover, :focus-visible) {
+  border-color: var(--a11y-contrast-accent);
+  background: var(--a11y-contrast-bg);
+}
+
+body.a11y-contrast .pt-tile[aria-current="true"] {
+  border: 4px solid var(--a11y-contrast-accent);
+  background: var(--a11y-contrast-bg);
+  outline: 0;
+}
+
+body.a11y-contrast :is(.pt-kpi, .pt-tile):focus-visible {
+  outline: 3px solid var(--a11y-contrast-accent);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce), print {
+  .pt-kpi {
+    transition: none !important;
+  }
+
+  .pt-kpi:active {
+    transform: none !important;
+  }
+}
+
+body.a11y-reduced-motion .pt-kpi {
+  transition: none !important;
+}
+
+body.a11y-reduced-motion .pt-kpi:active {
+  transform: none !important;
+}
+
+@media print {
+  :is(.pt-kpi, .pt-tile, .pt-compare div, .pt-band, .pt-card--blocked) {
+    border: 1px solid var(--ui-ink);
+    background: transparent;
+    color: var(--ui-ink);
+    outline: 0;
+  }
+
+  :is(.pt-kpi, .pt-tile, .pt-compare div, .pt-band, .pt-card--blocked) :is(span, strong, small, dt, dd, p, a, h2, .icon) {
+    color: var(--ui-ink);
   }
 }

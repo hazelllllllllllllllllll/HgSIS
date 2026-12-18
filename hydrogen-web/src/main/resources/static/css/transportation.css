@@ -16,8 +16,8 @@
 
 /* ---- KPI tile semantic modifiers (reuses .b3c-figures from b3c.css) ---- */
 .b3c-figures > .trn-fig--ok     { background: var(--ui-green); }
-.b3c-figures > .trn-fig--warn   { background: var(--ui-deep-orange); }
-.b3c-figures > .trn-fig--danger { background: var(--ui-red); }
+.b3c-figures > .trn-fig--warn   { background: var(--ui-orange); }
+.b3c-figures > .trn-fig--danger { background: var(--ui-red-dark); }
 .b3c-figures .trn-fig__sub {
   margin: var(--space-1) 0 0;
   font-size: var(--type-small);
@@ -52,8 +52,8 @@
   --control-link-words: var(--ui-on-color);
 }
 .trn-banner--ok     { background: var(--ui-green); }
-.trn-banner--warn   { background: var(--ui-deep-orange); }
-.trn-banner--danger { background: var(--ui-red); }
+.trn-banner--warn   { background: var(--ui-orange); }
+.trn-banner--danger { background: var(--ui-red-dark); }
 .trn-banner--teal   { background: var(--ui-teal); } /* Tier-3 McKinney-Vento & Foster Care ONLY */
 .trn-banner--spaced { margin-bottom: var(--space-3); }
 .trn-banner__title {
@@ -223,7 +223,7 @@
 }
 .trn-driver-safety-strip {
   padding: 12px 16px;
-  background: var(--ui-red);
+  background: var(--ui-red-dark);
   color: var(--ui-on-color);
   font-weight: var(--type-semibold);
   text-align: center;

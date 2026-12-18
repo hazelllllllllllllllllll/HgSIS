@@ -18,8 +18,8 @@
 /* Semantic flat KPI tile fills */
 .b3c-figures > .rg-fig--accent  { background: var(--school-color); }
 .b3c-figures > .rg-fig--ok      { background: var(--ui-green); }
-.b3c-figures > .rg-fig--warn    { background: var(--ui-deep-orange); }
-.b3c-figures > .rg-fig--danger  { background: var(--ui-red); }
+.b3c-figures > .rg-fig--warn    { background: var(--ui-orange); }
+.b3c-figures > .rg-fig--danger  { background: var(--ui-red-dark); }
 .b3c-figures > .rg-fig--indigo  { background: var(--ui-indigo); }
 .b3c-figures > .rg-fig--neutral { background: var(--ui-blue-grey); }
 
@@ -37,8 +37,8 @@
 }
 
 .rg-banner--ok     { background: var(--ui-green); }
-.rg-banner--warn   { background: var(--ui-deep-orange); }
-.rg-banner--danger { background: var(--ui-red); }
+.rg-banner--warn   { background: var(--ui-orange); }
+.rg-banner--danger { background: var(--ui-red-dark); }
 .rg-banner--info   { background: var(--ui-indigo); }
 
 .rg-banner__body {
@@ -709,7 +709,7 @@
 }
 
 .rg-clearance-card--ok     { border-inline-start-color: var(--ui-green); }
-.rg-clearance-card--warn   { border-inline-start-color: var(--ui-deep-orange); }
+.rg-clearance-card--warn   { border-inline-start-color: var(--ui-orange); }
 .rg-clearance-card--danger { border-inline-start-color: var(--ui-red); }
 .rg-clearance-card--indigo { border-inline-start-color: var(--ui-indigo); }
 

@@ -8,8 +8,8 @@
 
 /* Semantic KPI tile modifiers (0,2,0 beats .b3c-figures div; approved non-compartment tokens only) */
 .b3c-figures > .stf-fig--ok     { background: var(--ui-green); }
-.b3c-figures > .stf-fig--warn   { background: var(--ui-deep-orange); }
-.b3c-figures > .stf-fig--danger { background: var(--ui-red); }
+.b3c-figures > .stf-fig--warn   { background: var(--ui-orange); }
+.b3c-figures > .stf-fig--danger { background: var(--ui-red-dark); }
 
 /* Flat status banner (<= 1 per page; --standard buttons stay crisp white face with dark ink) */
 .stf-banner {
@@ -18,8 +18,8 @@
   background: var(--accent); color: var(--ui-on-color);
 }
 .stf-banner--ok     { background: var(--ui-green); }
-.stf-banner--warn   { background: var(--ui-deep-orange); }
-.stf-banner--danger { background: var(--ui-red); }
+.stf-banner--warn   { background: var(--ui-orange); }
+.stf-banner--danger { background: var(--ui-red-dark); }
 .stf-banner__title  { margin: 0; font-size: var(--type-body); font-weight: var(--type-semibold); color: var(--ui-on-color); }
 .stf-banner__text   { margin: 2px 0 0; font-size: var(--type-small); color: var(--ui-on-color); }
 .stf-banner .app-button--standard {

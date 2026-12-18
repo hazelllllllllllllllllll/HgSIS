@@ -13,8 +13,8 @@
 
 /* ---- KPI tile semantic modifiers (reuses .b3c-figures from b3c.css) ---- */
 .b3c-figures > .vis-fig--ok     { background: var(--ui-green); }
-.b3c-figures > .vis-fig--warn   { background: var(--ui-deep-orange); }
-.b3c-figures > .vis-fig--danger { background: var(--ui-red); }
+.b3c-figures > .vis-fig--warn   { background: var(--ui-orange); }
+.b3c-figures > .vis-fig--danger { background: var(--ui-red-dark); }
 
 /* ---- Alert banners & flagged review cards ---- */
 .vis-banner {
@@ -25,8 +25,8 @@
   border: 0;
   border-radius: 0;
 }
-.vis-banner--red    { background: var(--ui-red); }
-.vis-banner--orange { background: var(--ui-deep-orange); }
+.vis-banner--red    { background: var(--ui-red-dark); }
+.vis-banner--orange { background: var(--ui-orange); }
 .vis-banner p {
   margin: 0;
   color: var(--ui-on-color);
@@ -53,7 +53,7 @@
 }
 .vis-alert-card__head {
   padding: 12px 16px;
-  background: var(--ui-red);
+  background: var(--ui-red-dark);
   color: var(--ui-on-color);
   --control-link-words: var(--ui-on-color);
 }

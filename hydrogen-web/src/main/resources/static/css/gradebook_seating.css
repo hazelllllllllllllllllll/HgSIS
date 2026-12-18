@@ -9,8 +9,8 @@
 
 /* Semantic KPI tile modifiers (approved non-compartment tokens only) */
 .b3c-figures > .gbs-fig--ok     { background: var(--ui-green); }
-.b3c-figures > .gbs-fig--warn   { background: var(--ui-deep-orange); }
-.b3c-figures > .gbs-fig--danger { background: var(--ui-red); }
+.b3c-figures > .gbs-fig--warn   { background: var(--ui-orange); }
+.b3c-figures > .gbs-fig--danger { background: var(--ui-red-dark); }
 
 /* Flat solid status banner (<= 1 per page; zero left-border strips) */
 .gbs-banner {
@@ -19,8 +19,8 @@
   background: var(--accent); color: var(--ui-on-color);
 }
 .gbs-banner--ok     { background: var(--ui-green); }
-.gbs-banner--warn   { background: var(--ui-deep-orange); }
-.gbs-banner--danger { background: var(--ui-red); }
+.gbs-banner--warn   { background: var(--ui-orange); }
+.gbs-banner--danger { background: var(--ui-red-dark); }
 .gbs-banner__body   { display: flex; align-items: flex-start; gap: var(--space-2); min-width: 0; flex: 1 1 16rem; }
 .gbs-banner__body > .icon { flex: none; font-size: var(--icon-18); margin-top: 1px; }
 .gbs-banner__title  { margin: 0; font-size: var(--type-body); font-weight: var(--type-semibold); color: var(--ui-on-color); }
@@ -152,8 +152,8 @@
 .gbs-mark-btn:has(input:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; }
 .gbs-mark-btn:has(input:checked) { border-color: var(--accent); background: var(--accent); color: var(--ui-on-color); }
 .gbs-mark-btn--present:has(input:checked) { border-color: var(--ui-green); background: var(--ui-green); color: var(--ui-on-color); }
-.gbs-mark-btn--tardy:has(input:checked)   { border-color: var(--ui-deep-orange); background: var(--ui-deep-orange); color: var(--ui-on-color); }
-.gbs-mark-btn--absent:has(input:checked)  { border-color: var(--ui-red); background: var(--ui-red); color: var(--ui-on-color); }
+.gbs-mark-btn--tardy:has(input:checked)   { border-color: var(--ui-orange); background: var(--ui-orange); color: var(--ui-on-color); }
+.gbs-mark-btn--absent:has(input:checked)  { border-color: var(--ui-red-dark); background: var(--ui-red-dark); color: var(--ui-on-color); }
 
 /* Opt-in Private Desk Mode Tier-1 non-clinical badges (zero confidential compartment hue; forced hidden under Privacy Blur) */
 .gbs-desk-flags { display: flex; flex-wrap: wrap; gap: var(--space-1); }

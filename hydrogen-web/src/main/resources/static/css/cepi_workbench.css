@@ -17,8 +17,8 @@
 /* Semantic KPI tile fills */
 .b3c-figures > .cepi-fig--accent  { background: var(--accent); }
 .b3c-figures > .cepi-fig--ok      { background: var(--ui-green); }
-.b3c-figures > .cepi-fig--warn    { background: var(--ui-deep-orange); }
-.b3c-figures > .cepi-fig--danger  { background: var(--ui-red); }
+.b3c-figures > .cepi-fig--warn    { background: var(--ui-orange); }
+.b3c-figures > .cepi-fig--danger  { background: var(--ui-red-dark); }
 .b3c-figures > .cepi-fig--neutral { background: var(--ui-blue-grey); }
 .b3c-figures > .cepi-fig--indigo  { background: var(--ui-indigo); }
 
@@ -36,8 +36,8 @@
 }
 
 .cepi-banner--ok     { background: var(--ui-green); }
-.cepi-banner--warn   { background: var(--ui-deep-orange); }
-.cepi-banner--danger { background: var(--ui-red); }
+.cepi-banner--warn   { background: var(--ui-orange); }
+.cepi-banner--danger { background: var(--ui-red-dark); }
 .cepi-banner--info   { background: var(--accent); }
 
 .cepi-banner__body {

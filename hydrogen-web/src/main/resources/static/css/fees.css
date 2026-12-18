@@ -16,8 +16,8 @@
 
 /* KPI tiles reuse .b3c-figures. Specificity 0,2,0 beats .b3c-figures div. */
 .b3c-figures > .fee-fig--ok     { background: var(--ui-green); }
-.b3c-figures > .fee-fig--warn   { background: var(--ui-deep-orange); }
-.b3c-figures > .fee-fig--danger { background: var(--ui-red); }
+.b3c-figures > .fee-fig--warn   { background: var(--ui-orange); }
+.b3c-figures > .fee-fig--danger { background: var(--ui-red-dark); }
 .b3c-figures > .fee-fig--teal   { background: var(--ui-blue-grey); }
 
 /* One full-color flat banner per page, at most. */
@@ -34,8 +34,8 @@
   --control-link-words: var(--ui-on-color);
 }
 .fee-banner--ok     { background: var(--ui-green); }
-.fee-banner--warn   { background: var(--ui-deep-orange); }
-.fee-banner--danger { background: var(--ui-red); }
+.fee-banner--warn   { background: var(--ui-orange); }
+.fee-banner--danger { background: var(--ui-red-dark); }
 .fee-banner--teal   { background: var(--ui-teal); }
 .fee-banner__title  { margin: 0; font-weight: var(--type-semibold); color: var(--ui-on-color); }
 .fee-banner__text   { margin: 2px 0 0; font-size: var(--type-small); color: var(--ui-on-color); }

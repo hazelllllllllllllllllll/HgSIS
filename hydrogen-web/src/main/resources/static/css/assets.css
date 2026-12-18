@@ -16,8 +16,8 @@
 
 /* KPI tiles reuse .b3c-figures (grid, 300-weight figures). Specificity 0,2,0 beats .b3c-figures div. */
 .b3c-figures > .ast-fig--ok     { background: var(--ui-green); }
-.b3c-figures > .ast-fig--warn   { background: var(--ui-deep-orange); }
-.b3c-figures > .ast-fig--danger { background: var(--ui-red); }
+.b3c-figures > .ast-fig--warn   { background: var(--ui-orange); }
+.b3c-figures > .ast-fig--danger { background: var(--ui-red-dark); }
 .b3c-figures .ast-fig__sub {
   margin: var(--space-1) 0 0;
   font-size: var(--type-small);
@@ -46,8 +46,8 @@
   display: none;
 }
 .ast-banner--ok     { background: var(--ui-green); }
-.ast-banner--warn   { background: var(--ui-deep-orange); }
-.ast-banner--danger { background: var(--ui-red); }
+.ast-banner--warn   { background: var(--ui-orange); }
+.ast-banner--danger { background: var(--ui-red-dark); }
 .ast-banner__title {
   margin: 0;
   font-weight: var(--type-semibold);
