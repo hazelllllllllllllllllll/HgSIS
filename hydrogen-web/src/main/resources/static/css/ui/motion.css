@@ -411,7 +411,8 @@ body.a11y-reduced-motion :is([data-tile], .app-tile):active {
 /* ---- Start-screen choreography -------------------------------------------------------------------------
    The quick, flat motion of a tile start screen: things leave the gate fast and glide to rest, tiles
    arrive one after another, a pane slides in beside the one it replaces, and a pressed tile tips toward
-   the corner under the finger. hydrogen_shell.js adds the press classes and nothing else; all of it is
+   the corner under the finger, and a tile that opens a page sends the rest of its board off ahead of it.
+   hydrogen_shell.js adds the press classes and the launch classes and nothing else; all of it is
    classes, so the strict content policy needs no inline style. Everything here joins the reduced-motion
    block at the end of this section. */
 
@@ -426,6 +427,10 @@ body.a11y-reduced-motion :is([data-tile], .app-tile):active {
   --motion-pop: 220ms; /* a badge, a toast's mark, a pin landing */
   --motion-press-in: 70ms; /* a tile going down under the pointer */
   --motion-press-out: 180ms; /* and coming back up */
+  --motion-ease-flyout: cubic-bezier(0.7, 0, 0.9, 0.4); /* gathers, then whips off its hinge */
+  --motion-flyout: 210ms; /* one tile swinging off the board */
+  --motion-flyout-step: 6ms; /* between one place in the wave and the next: twelve places, 66ms in all */
+  --motion-flyout-hold: 115ms; /* how long the chosen tile waits for the others */
 }
 
 /* The keyframes name only where a thing starts, so it lands on whatever transform it has at rest. */
@@ -578,8 +583,106 @@ html.motion-entering :is(.ht-tile, .b3c-kpi, .b3c-tile, .sis-today-stat, .h-trac
   translate: 4px 0;
 }
 
-/* Reduced motion and printing: no cascade, no glide, no pop, no tilt and no nudge. The script doesn't
-   add the press classes either; a pressed tile darkens a little instead, as tiles do above. */
+/* The launch. A tile that opens a page takes its board with it, in two beats. First every other tile
+   swings off on its left edge like a turnstile door, a few milliseconds apart from the top of the board
+   down (motion-flyout-sibling, with its place in the wave in motion-flyout-s0 to -s11). The chosen tile
+   lifts a hair the moment it is picked, waits for the others, and swings off last, just as the next page
+   is asked for (motion-flyout-chosen). hydrogen_shell.js hands the classes out on a page in the frame and
+   auth.js on the track list; both take them back when the page is shown again, so a page brought back by
+   Back never has a tile missing.
+
+   Each tile carries its own perspective in its transform, so it swings the same wherever its grid sits
+   and the grid needs none of its own (the two would multiply). The far edge turns away from the reader:
+   a tile only ever gets smaller, so a wide one never swells past the page's edge and brings up a
+   scrollbar. The lift grows 1% each way for the same reason. Both classes hold their last frame: a tile
+   that has left stays gone until its class comes off.
+
+   !important, as for the press: a launch has to win over a tile's entrance, which names the page by id. */
+@keyframes motion-tile-flyout {
+  from {
+    opacity: 1;
+    transform: perspective(900px) rotateY(0deg) translateX(0) translateZ(0);
+  }
+
+  to {
+    opacity: 0;
+    transform: perspective(900px) rotateY(68deg) translateX(-56px) translateZ(-90px);
+  }
+}
+
+@keyframes motion-tile-chosen-lift {
+  from {
+    filter: brightness(1);
+    transform: perspective(900px) rotateY(0deg) translateX(0) translateZ(0) scale(1);
+  }
+
+  to {
+    filter: brightness(1.06);
+    transform: perspective(900px) rotateY(0deg) translateX(-1%) translateZ(0) scale(1.02);
+  }
+}
+
+/* Starts where the lift ended, so the two read as one move. */
+@keyframes motion-tile-chosen-flyout {
+  from {
+    opacity: 1;
+    filter: brightness(1.06);
+    transform: perspective(900px) rotateY(0deg) translateX(-1%) translateZ(0) scale(1.02);
+  }
+
+  to {
+    opacity: 0;
+    filter: brightness(1);
+    transform: perspective(900px) rotateY(76deg) translateX(-72px) translateZ(-60px) scale(1);
+  }
+}
+
+/* The board being left answers no pointer, so a second press can't start a second launch. The chosen
+   tile keeps its pointer, and with it the hover shade it was pressed in; the script turns away any
+   press that still lands on it. */
+.motion-launching {
+  pointer-events: none;
+}
+
+.motion-launching .motion-flyout-chosen {
+  pointer-events: auto;
+}
+
+.motion-flyout-sibling,
+.motion-flyout-chosen {
+  transform-origin: left center !important;
+}
+
+.motion-flyout-sibling {
+  animation: motion-tile-flyout var(--motion-flyout) var(--motion-ease-flyout) var(--motion-flyout-delay, 0ms) both !important;
+}
+
+/* The lift runs through the wait; the swing takes over from it when the wait ends. */
+.motion-flyout-chosen {
+  animation:
+    motion-tile-chosen-lift var(--motion-flyout-hold) var(--motion-ease-launch) both,
+    motion-tile-chosen-flyout var(--motion-flyout) var(--motion-ease-flyout) var(--motion-flyout-hold) forwards !important;
+}
+
+/* A tile's place in the wave. The script spreads a board over the twelve: neighbours on a small board sit
+   four places apart (24ms), and a big board closes up so its last tile still leaves before the chosen one. */
+.motion-flyout-s0 { --motion-flyout-delay: 0ms; }
+.motion-flyout-s1 { --motion-flyout-delay: calc(var(--motion-flyout-step) * 1); }
+.motion-flyout-s2 { --motion-flyout-delay: calc(var(--motion-flyout-step) * 2); }
+.motion-flyout-s3 { --motion-flyout-delay: calc(var(--motion-flyout-step) * 3); }
+.motion-flyout-s4 { --motion-flyout-delay: calc(var(--motion-flyout-step) * 4); }
+.motion-flyout-s5 { --motion-flyout-delay: calc(var(--motion-flyout-step) * 5); }
+.motion-flyout-s6 { --motion-flyout-delay: calc(var(--motion-flyout-step) * 6); }
+.motion-flyout-s7 { --motion-flyout-delay: calc(var(--motion-flyout-step) * 7); }
+.motion-flyout-s8 { --motion-flyout-delay: calc(var(--motion-flyout-step) * 8); }
+.motion-flyout-s9 { --motion-flyout-delay: calc(var(--motion-flyout-step) * 9); }
+.motion-flyout-s10 { --motion-flyout-delay: calc(var(--motion-flyout-step) * 10); }
+.motion-flyout-s11 { --motion-flyout-delay: calc(var(--motion-flyout-step) * 11); }
+
+/* Reduced motion and printing: no cascade, no glide, no pop, no tilt, no nudge and no launch. The script
+   doesn't add the press classes or the launch classes either, so a tile opens its page at once; a
+   pressed tile darkens a little instead, as tiles do above. Should a launch class be on a tile all the
+   same, the tile stays where it is and its board answers the pointer. */
 @media (prefers-reduced-motion: reduce), print {
   html.motion-entering :is(.ht-tile, .b3c-kpi, .b3c-tile, .sis-today-stat, .h-track-card, [data-motion-tile]),
   :where(.ht-tile, .b3c-kpi, .b3c-tile, .sis-today-stat, .h-track-card, [data-motion-tile]),
@@ -588,8 +691,14 @@ html.motion-entering :is(.ht-tile, .b3c-kpi, .b3c-tile, .sis-today-stat, .h-trac
   .motion-glide-in-back,
   .motion-glide-out,
   .motion-pane-slide,
-  .motion-pop {
+  .motion-pop,
+  .motion-flyout-sibling,
+  .motion-flyout-chosen {
     animation: none !important;
+  }
+
+  .motion-launching {
+    pointer-events: auto;
   }
 
   .motion-press-tl,
@@ -618,8 +727,12 @@ html.motion-entering :is(.ht-tile, .b3c-kpi, .b3c-tile, .sis-today-stat, .h-trac
 html.motion-entering body.a11y-reduced-motion :is(.ht-tile, .b3c-kpi, .b3c-tile, .sis-today-stat, .h-track-card, [data-motion-tile]),
 body.a11y-reduced-motion :where(.ht-tile, .b3c-kpi, .b3c-tile, .sis-today-stat, .h-track-card, [data-motion-tile]),
 body.a11y-reduced-motion :where([role="tabpanel"], [data-motion-pane]),
-body.a11y-reduced-motion :is(.motion-glide-in, .motion-glide-in-back, .motion-glide-out, .motion-pane-slide, .motion-pop) {
+body.a11y-reduced-motion :is(.motion-glide-in, .motion-glide-in-back, .motion-glide-out, .motion-pane-slide, .motion-pop, .motion-flyout-sibling, .motion-flyout-chosen) {
   animation: none !important;
+}
+
+body.a11y-reduced-motion .motion-launching {
+  pointer-events: auto;
 }
 
 body.a11y-reduced-motion :is(.motion-press-tl, .motion-press-tr, .motion-press-bl, .motion-press-br, .motion-press-c, .motion-press-release) {

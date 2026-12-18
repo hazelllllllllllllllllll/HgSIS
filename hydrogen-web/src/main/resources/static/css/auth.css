@@ -1352,7 +1352,6 @@ body.a11y-contrast.h-auth-page .h-auth-passkey__btn {
   border: 2px solid transparent;
   border-radius: 0;
   background: var(--track-fill);
-  box-shadow: none;
   color: var(--ui-on-color);
   font-family: var(--type-family);
   text-align: left;
@@ -1509,6 +1508,18 @@ body.school-color--deep_purple .h-track-card--lms:nth-child(5n) {
 }
 
 .h-track-card:hover > .h-auth-arrow--forward {
+  transform: translateX(5px) rotate(180deg);
+}
+
+/* The launch. Selecting a track sends the other tiles off on their left edges first, top to bottom, and
+   the selected tile last, as the school opens (ui/motion.css, .motion-flyout-*; auth.js hands the classes
+   out and takes them back). While it waits the selected tile keeps its deeper shade and its arrow stays
+   out, pointer or keyboard, so the eye is left on the school that was picked. */
+.h-track-card.motion-flyout-chosen {
+  background: var(--track-fill-hover);
+}
+
+.h-track-card.motion-flyout-chosen > .h-auth-arrow--forward {
   transform: translateX(5px) rotate(180deg);
 }
 
@@ -1802,8 +1813,15 @@ body.a11y-contrast.h-auth-page .h-track-remember input:checked::after {
     transition: none;
   }
 
-  .h-track-card:hover > .h-auth-arrow--forward {
+  .h-track-card:hover > .h-auth-arrow--forward,
+  .h-track-card.motion-flyout-chosen > .h-auth-arrow--forward {
     transform: rotate(180deg);
+  }
+
+  /* No launch: auth.js sends the form at once. Should a launch class be on a tile all the same, the tile
+     stays where it is. */
+  .h-track-card:is(.motion-flyout-sibling, .motion-flyout-chosen) {
+    animation: none !important;
   }
 }
 
@@ -1811,6 +1829,11 @@ body.a11y-reduced-motion .h-track-card {
   transition: none;
 }
 
-body.a11y-reduced-motion .h-track-card:hover > .h-auth-arrow--forward {
+body.a11y-reduced-motion .h-track-card:hover > .h-auth-arrow--forward,
+body.a11y-reduced-motion .h-track-card.motion-flyout-chosen > .h-auth-arrow--forward {
   transform: rotate(180deg);
+}
+
+body.a11y-reduced-motion .h-track-card:is(.motion-flyout-sibling, .motion-flyout-chosen) {
+  animation: none !important;
 }

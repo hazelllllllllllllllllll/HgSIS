@@ -466,6 +466,7 @@
      own (a pin, a size control) answers for itself and leaves the tile level. */
   function pressTileFor(target) {
     if (!target || !target.closest) { return null; }
+    if (launchTimer) { return null; } /* a board that is leaving doesn't tip: the press would hold a tile flat */
     var tile = target.closest(PRESS_TILES);
     if (!tile || tile.disabled || tile.getAttribute('aria-disabled') === 'true') { return null; }
     var own = target.closest(PRESS_OWN_CONTROLS);
@@ -538,6 +539,200 @@
     document.addEventListener('keyup', endPress, PRESS_LISTEN);
     window.addEventListener('blur', endPress);
   }
+
+  /* ---- Tile launch: a tile that opens a page takes its board with it (ui/motion.css, .motion-flyout-*).
+     Every other tile swings off on its left edge, a few milliseconds apart from the top of the board down;
+     the chosen tile lifts, waits and swings off last; then the link is followed, 310ms after the press.
+     The press itself is held back and the same link is pressed again when the board has gone, so whatever
+     would have opened the page still does: hydrogen_nav.js changes the page without a reload, a link
+     marked data-no-boost loads in full, and the progress bar starts at the first press either way.
+     Classes only, and one listener for every board. Reduced motion, a modifier key, a new tab, a download,
+     a link to this same page (a filter, a sort) and a tile's own buttons all leave the press alone. ---- */
+
+  var LAUNCH_BOARDS = '.ht-grid, .sis-today-stats, .b3c-figures, .sis-hub-links, .cls-card-grid, [data-motion-launch]';
+  var LAUNCH_OWN_CONTROLS = 'button, input, select, textarea, summary, label, [role="button"]';
+  var LAUNCH_SCRIPTED = '[data-quick-jump-open], [data-inline-edit-toggle], [data-orbit-open-area]';
+  var LAUNCH_ELSEWHERE = 'a[href], button, summary, input, select, textarea, label, [role="button"], [role="link"]';
+  var LAUNCH_BOARD = 'motion-launching';
+  var LAUNCH_SIBLING = 'motion-flyout-sibling';
+  var LAUNCH_CHOSEN = 'motion-flyout-chosen';
+  var LAUNCH_MARKED = '.motion-launching, .motion-flyout-sibling, .motion-flyout-chosen';
+  var LAUNCH_PLACES = 12; /* motion-flyout-s0 to -s11, one --motion-flyout-step apart */
+  var LAUNCH_PLACE_GAP = 4; /* neighbours sit four places apart until the board is too big for that */
+  var LAUNCH_ROW = 16; /* tiles whose tops are this close share a row of the wave */
+  var LAUNCH_MS = 310; /* the chosen tile is nearly off its hinge: follow the link */
+  var LAUNCH_RECOVER_MS = 4000; /* still here: the link opened nothing, so give the tiles back */
+  var launchPlaces = [];
+  var launchTimer = null;
+  var launchRecover = null;
+  var launchLink = null;
+  var launchReplaying = false;
+
+  for (var launchPlace = 0; launchPlace < LAUNCH_PLACES; launchPlace++) {
+    launchPlaces.push('motion-flyout-s' + launchPlace);
+  }
+
+  /* Every tile back on its board and every board answering again. */
+  function resetLaunch() {
+    if (launchTimer) {
+      window.clearTimeout(launchTimer);
+      launchTimer = null;
+    }
+    if (launchRecover) {
+      window.clearTimeout(launchRecover);
+      launchRecover = null;
+    }
+    launchLink = null;
+    var marked = document.querySelectorAll(LAUNCH_MARKED);
+    for (var i = 0; i < marked.length; i++) {
+      marked[i].classList.remove(LAUNCH_BOARD, LAUNCH_SIBLING, LAUNCH_CHOSEN);
+      marked[i].classList.remove.apply(marked[i].classList, launchPlaces);
+    }
+  }
+
+  /* The link a press would follow off this page, when it sits in a tile on a board; or null. */
+  function launchLinkFor(event) {
+    var target = event.target;
+    var link = target && target.closest ? target.closest('a[href]') : null;
+    var board = link ? link.closest(LAUNCH_BOARDS) : null;
+    if (!board) { return null; }
+    var own = target.closest(LAUNCH_OWN_CONTROLS);
+    if (own && board.contains(own)) { return null; }
+    if (link.hasAttribute('download') || (link.target && link.target !== '_self')) { return null; }
+    if (link.getAttribute('aria-disabled') === 'true' || link.matches(LAUNCH_SCRIPTED)) { return null; }
+    var href = (link.getAttribute('href') || '').trim();
+    if (!href || href.charAt(0) === '#') { return null; }
+    if (link.protocol !== 'http:' && link.protocol !== 'https:') { return null; }
+    /* The same page drawn again keeps its tiles: they would only fly off and come straight back. */
+    if (link.origin === window.location.origin && link.pathname === window.location.pathname) { return null; }
+    return link;
+  }
+
+  /* The board's own child that holds the link: the tile. */
+  function launchTileFor(link) {
+    var board = link.closest(LAUNCH_BOARDS);
+    var tile = link;
+    while (tile && tile.parentNode !== board) { tile = tile.parentNode; }
+    return tile;
+  }
+
+  function byLaunchOrder(a, b) {
+    return (a.row - b.row) || (a.left - b.left);
+  }
+
+  /* Every board on the page leaves as one. All the measuring is done before the first class goes on,
+     so the page is laid out once. Tiles on screen take their places in the wave by row, then from the
+     left; tiles out of sight go with the first, and anything not drawn is left alone. */
+  function startLaunch(link, chosen) {
+    var boards = document.querySelectorAll(LAUNCH_BOARDS);
+    var viewHeight = window.innerHeight || root.clientHeight;
+    var seen = [];
+    var unseen = [];
+    var i;
+    for (i = 0; i < boards.length; i++) {
+      var tiles = boards[i].children;
+      for (var j = 0; j < tiles.length; j++) {
+        var tile = tiles[j];
+        if (tile === chosen || tile.contains(chosen) || chosen.contains(tile)) { continue; }
+        var box = tile.getBoundingClientRect();
+        if (!(box.width > 0) || !(box.height > 0)) { continue; }
+        if (box.bottom > 0 && box.top < viewHeight) {
+          seen.push({ tile: tile, row: Math.round(box.top / LAUNCH_ROW), left: box.left });
+        } else {
+          unseen.push(tile);
+        }
+      }
+    }
+    seen.sort(byLaunchOrder);
+
+    /* A press class is !important and would hold the chosen tile flat through its swing. */
+    endPress();
+    settleRelease();
+
+    var gap = seen.length > 1 ? Math.min(LAUNCH_PLACE_GAP, (LAUNCH_PLACES - 1) / (seen.length - 1)) : 0;
+    for (i = 0; i < boards.length; i++) {
+      boards[i].classList.add(LAUNCH_BOARD);
+    }
+    for (i = 0; i < seen.length; i++) {
+      seen[i].tile.classList.add(LAUNCH_SIBLING, launchPlaces[Math.round(i * gap)]);
+    }
+    for (i = 0; i < unseen.length; i++) {
+      unseen[i].classList.add(LAUNCH_SIBLING, launchPlaces[0]);
+    }
+    chosen.classList.add(LAUNCH_CHOSEN);
+
+    launchLink = link;
+    launchTimer = window.setTimeout(finishLaunch, LAUNCH_MS);
+    startNavFeedback();
+  }
+
+  /* The board has gone: press the link again, and this time let the press through. Should nothing open
+     (a script kept the press for itself, or the answer was a file to save), the tiles come back. A link
+     that has left the page meanwhile belonged to a page already replaced, and is not followed. */
+  function finishLaunch() {
+    var link = launchLink;
+    launchTimer = null;
+    launchLink = null;
+    if (!link || !link.isConnected) {
+      resetLaunch();
+      return;
+    }
+    launchRecover = window.setTimeout(resetLaunch, LAUNCH_RECOVER_MS);
+    launchReplaying = true;
+    try {
+      link.click();
+    } finally {
+      launchReplaying = false;
+    }
+  }
+
+  function onLaunchClick(event) {
+    if (launchReplaying) { return; }
+    var target = event.target;
+    if (launchTimer || launchRecover) {
+      /* One launch at a time. A press on a board that is leaving, or has left, changes nothing. */
+      if (target && target.closest && target.closest('.' + LAUNCH_BOARD)) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        return;
+      }
+      if (launchTimer) {
+        /* A press on some other control before the link is followed is a change of mind: the launch is
+           called off and that press goes ahead. A press on nothing at all is let pass. */
+        if (target && target.closest && target.closest(LAUNCH_ELSEWHERE)) {
+          resetLaunch();
+          clearNavFeedback();
+        }
+        return;
+      }
+    }
+    if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+      return;
+    }
+    if (isReducedMotion()) { return; }
+    var link = launchLinkFor(event);
+    var chosen = link ? launchTileFor(link) : null;
+    if (!chosen) { return; }
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    startLaunch(link, chosen);
+  }
+
+  /* Capture, at the document: ahead of hydrogen_nav.js and of the progress bar below, which both listen
+     as the press comes back up, so neither sees a press that is being held. */
+  document.addEventListener('click', onLaunchClick, true);
+
+  /* Back or Forward while a board is leaving: the launch is off. */
+  window.addEventListener('popstate', resetLaunch);
+
+  /* A page brought back by Back or Forward is the one that was left: take every launch class off before
+     it is seen, so no tile is missing. A first showing has nothing to put back, and must not undo a
+     launch started while the page was still loading. */
+  window.addEventListener('pageshow', function (event) {
+    if ((event && event.persisted) || (!launchTimer && !launchRecover)) {
+      resetLaunch();
+    }
+  });
 
   /* ---- Pin pop: the star swells as a pin lands and dips as one comes off, and the Favorites square
      answers (skins/orbit.css, .is-just-pinned and .is-just-unpinned). The skin's script changes the star
@@ -882,6 +1077,9 @@
     ensureNavProgressBar();
     watchMainSwaps();
     if (isSoftNav) {
+      /* The page a board left for has arrived. A launch still waiting on its timer is some other board's,
+         started after this page was asked for, and is left to finish. */
+      if (!launchTimer) { resetLaunch(); }
       clearNavFeedback();
       closePhoneMenuImmediate();
       if (document.body && document.body.classList.contains('is-quick-open')) {

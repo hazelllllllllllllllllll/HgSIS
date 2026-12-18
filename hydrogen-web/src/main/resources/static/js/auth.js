@@ -220,4 +220,147 @@
       });
     });
   }
+
+  /* ---- 5. Track launch: the other tiles swing off first, then the selected one, then the form goes ----
+     Classes only (ui/motion.css, .motion-flyout-*). With reduced motion nothing here runs and the button
+     sends the form at once, as it does with JavaScript disabled. */
+
+  var trackForm = document.querySelector('form.h-track-form');
+  var trackGrid = trackForm ? trackForm.querySelector('.h-track-grid') : null;
+  var TRACK_CARD = 'button.h-track-card[name="track"]';
+  var TRACK_STAGE = 'motion-launching';
+  var TRACK_SIBLING = 'motion-flyout-sibling';
+  var TRACK_CHOSEN = 'motion-flyout-chosen';
+  var TRACK_PLACES = 12; /* motion-flyout-s0 to -s11, one --motion-flyout-step apart */
+  var TRACK_PLACE_GAP = 4; /* neighbours sit four places apart until the list is too long for that */
+  var TRACK_LAUNCH_MS = 310; /* the selected tile is nearly off its hinge: send the form */
+  var TRACK_RECOVER_MS = 6000; /* still here: the form never went, so give the tiles back */
+  var trackPlaces = [];
+  var trackLaunching = false;
+  var trackTimer = null;
+  var trackRecover = null;
+  var trackCarrier = null;
+
+  for (var place = 0; place < TRACK_PLACES; place += 1) {
+    trackPlaces.push('motion-flyout-s' + place);
+  }
+
+  function clearTrackTimers() {
+    if (trackTimer !== null) {
+      window.clearTimeout(trackTimer);
+      trackTimer = null;
+    }
+    if (trackRecover !== null) {
+      window.clearTimeout(trackRecover);
+      trackRecover = null;
+    }
+  }
+
+  /* Every tile back on the list and the list answering again. */
+  function resetTrackLaunch() {
+    clearTrackTimers();
+    trackLaunching = false;
+    if (trackCarrier && trackCarrier.parentNode) {
+      trackCarrier.parentNode.removeChild(trackCarrier);
+    }
+    trackCarrier = null;
+    if (!trackGrid) {
+      return;
+    }
+    trackGrid.classList.remove(TRACK_STAGE);
+    Array.prototype.forEach.call(trackGrid.querySelectorAll('.h-track-card'), function (card) {
+      card.classList.remove(TRACK_SIBLING, TRACK_CHOSEN);
+      card.classList.remove.apply(card.classList, trackPlaces);
+    });
+  }
+
+  /* Sends exactly what the button would have: its own track value, the remember box and the token. */
+  function submitTrack(card) {
+    trackTimer = null;
+    trackRecover = window.setTimeout(function () {
+      trackRecover = null;
+      resetTrackLaunch();
+      if (loader) {
+        loader.classList.remove('is-active');
+      }
+    }, TRACK_RECOVER_MS);
+    if (typeof trackForm.requestSubmit === 'function') {
+      try {
+        trackForm.requestSubmit(card);
+        return;
+      } catch (_err) {
+        /* Fall through to the hidden field. */
+      }
+    }
+    trackCarrier = document.createElement('input');
+    trackCarrier.type = 'hidden';
+    trackCarrier.name = card.name;
+    trackCarrier.value = card.value;
+    trackForm.appendChild(trackCarrier);
+    window.HTMLFormElement.prototype.submit.call(trackForm);
+  }
+
+  function launchTrack(chosen) {
+    var cards = trackGrid.querySelectorAll('.h-track-card');
+    var others = [];
+    for (var i = 0; i < cards.length; i += 1) {
+      if (cards[i] !== chosen) {
+        others.push(cards[i]);
+      }
+    }
+    /* The list is one column, so the order on the page is the order of the wave. */
+    var gap = others.length > 1 ? Math.min(TRACK_PLACE_GAP, (TRACK_PLACES - 1) / (others.length - 1)) : 0;
+    trackLaunching = true;
+    trackGrid.classList.add(TRACK_STAGE);
+    for (var j = 0; j < others.length; j += 1) {
+      others[j].classList.add(TRACK_SIBLING, trackPlaces[Math.round(j * gap)]);
+    }
+    chosen.classList.add(TRACK_CHOSEN);
+    if (loader) {
+      loader.classList.add('is-active');
+    }
+    trackTimer = window.setTimeout(function () {
+      submitTrack(chosen);
+    }, TRACK_LAUNCH_MS);
+  }
+
+  if (trackForm && trackGrid) {
+    trackForm.addEventListener('click', function (event) {
+      var target = event.target;
+      var card = target && target.closest ? target.closest(TRACK_CARD) : null;
+      if (!card || !trackGrid.contains(card)) {
+        return;
+      }
+      if (trackLaunching) {
+        /* One launch at a time: a second press, or Enter held down, changes nothing. */
+        event.preventDefault();
+        return;
+      }
+      if (event.defaultPrevented || card.disabled) {
+        return;
+      }
+      /* A press with a modifier key belongs to the browser (a new tab, a new view). */
+      if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+        return;
+      }
+      if (prefersReducedMotion()) {
+        return;
+      }
+      event.preventDefault();
+      launchTrack(card);
+    });
+  }
+
+  /* A page brought back by Back or Forward is the one that was left: take every launch class off before
+     it is seen, so no tile is missing, and stop the loader. A first showing has nothing to put back, and
+     must not undo a launch started while the page was still loading. */
+  window.addEventListener('pageshow', function (event) {
+    if (!(event && event.persisted) && trackLaunching) {
+      return;
+    }
+    resetTrackLaunch();
+    if (loader && event && event.persisted) {
+      loader.classList.remove('is-active');
+    }
+  });
 })();
