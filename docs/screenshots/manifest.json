@@ -491,7 +491,7 @@
     {
       "id": "lms-coc-station-desktop",
       "title": "COC Classroom Station lock screen (desktop)",
-      "caption": "Hydrogen LMS Classroom Station at 1440x900 showing daily 6-digit mentor unlock gate for shared Chromebooks and iPads.",
+      "caption": "Hydrogen LMS Classroom Station at 1440x900 showing daily 8-character mentor unlock gate for shared Chromebooks and iPads.",
       "route": "/quick-sign-in",
       "host": "district-a.localtest.me",
       "viewport": { "width": 1440, "height": 900 },

@@ -161,12 +161,14 @@
           <li data-product="sis unified"><a href="#k12-sso-providers">K-12 SSO providers</a></li>
         </ul>
       </li>
-      <li data-product="lms unified"><a href="#lms-pilot-guides"><span class="tree-num">L1</span> LMS Setup &amp; Pilot Launch</a>
+      <li data-product="lms unified"><a href="#lms-pilot-guides"><span class="tree-num">L1</span> LMS Setup, Enrollment &amp; Security</a>
         <ul>
           <li data-product="lms unified"><a href="#lms-standalone-unified">Standalone vs. Unified &amp; SIS button</a></li>
           <li data-product="lms unified"><a href="#lms-email-sso">Email delivery &amp; sign-in methods</a></li>
           <li data-product="lms unified"><a href="#lms-roster-sync">Roster sync &amp; final grade CSV</a></li>
+          <li data-product="lms unified"><a href="#lms-enroll-students">Enrolling students (single &amp; bulk)</a></li>
           <li data-product="lms unified"><a href="#lms-people-iep-ai">People, IEP/504 &amp; AI switches</a></li>
+          <li data-product="lms unified"><a href="#lms-security-hardening">V017 security &amp; caseload privacy</a></li>
           <li data-product="lms unified"><a href="#lms-azure-hosting">Azure pilot hosting (~$35/mo)</a></li>
           <li data-product="lms unified"><a href="#lms-setup-troubleshooting">Pilot setup troubleshooting</a></li>
         </ul>
@@ -180,18 +182,21 @@
           <li data-product="lms unified"><a href="#lms-kiosk-troubleshooting">Station &amp; key troubleshooting</a></li>
         </ul>
       </li>
-      <li data-product="lms unified"><a href="#lms-credit-recovery"><span class="tree-num">L3</span> Mentor Workflow &amp; Grading Studio</a>
+      <li data-product="lms unified"><a href="#lms-credit-recovery"><span class="tree-num">L3</span> Mentor Command, Student UX &amp; Grading</a>
         <ul>
           <li data-product="lms unified"><a href="#lms-mentor-board">Mentor Board 6 live tiles</a></li>
-          <li data-product="lms unified"><a href="#lms-live-classroom">Live Classroom, Follow-Along &amp; On-Site</a></li>
+          <li data-product="lms unified"><a href="#lms-mentor-command">Mentor Command &amp; Follow-Along</a></li>
+          <li data-product="lms unified"><a href="#lms-live-classroom">Live Classroom &amp; On-Site check-in</a></li>
           <li data-product="lms unified"><a href="#lms-focus-triage">Focus Triage &amp; Tutor Concerns</a></li>
           <li data-product="lms unified"><a href="#lms-grading-studio">Grading Studio, Code Replay &amp; Passback</a></li>
+          <li data-product="lms unified"><a href="#lms-student-ux">Student Today's Plan &amp; Quizzes</a></li>
         </ul>
       </li>
-      <li data-product="lms unified"><a href="#lms-course-studio"><span class="tree-num">L4</span> Course Studio &amp; Quiz Importers</a>
+      <li data-product="lms unified"><a href="#lms-course-studio"><span class="tree-num">L4</span> Course Studio, Quiz Builder &amp; Scene Studio</a>
         <ul>
-          <li data-product="lms unified"><a href="#lms-course-authoring">Starter courses, video &amp; check-ins</a></li>
-          <li data-product="lms unified"><a href="#lms-quizzes-importers">13 question kinds, CSV &amp; QTI import</a></li>
+          <li data-product="lms unified"><a href="#lms-course-authoring">Studio Hub &amp; Split-Pane Designer</a></li>
+          <li data-product="lms unified"><a href="#lms-quizzes-importers">Zero-JSON Quiz Builder &amp; QTI 1.2–3.0</a></li>
+          <li data-product="lms unified"><a href="#lms-scene-studio">Interactive Scene Studio (5 packs)</a></li>
           <li data-product="lms unified"><a href="#lms-doc-to-lesson">Document-to-Lesson &amp; .24 archives</a></li>
         </ul>
       </li>
@@ -223,10 +228,10 @@
         <h2>Standalone Hydrogen LMS Quickstart</h2>
         <p>Running Hydrogen LMS alongside an external district SIS (such as a ~20-student Semester 2 pilot, Credit Recovery academy, or in-person Certificate of Completion lab)? Every guide below covers browser-based administration and daily staff workflows with zero command-line setup required.</p>
         <div class="cards">
-          <div class="card"><h4><a href="#lms-pilot-guides">L1 · Pilot Setup &amp; External SIS Link</a></h4><p>Brand your school in <code>STANDALONE</code> mode, customize the top-bar <code>Open &lt;District SIS&gt;</code> button, wire SMTP email, SSO, CSV / OneRoster 1.1 roster sync, IEP/504 locks, and privacy-first AI controls.</p></div>
-          <div class="card"><h4><a href="#lms-coc-kiosks">L2 · COC Stations &amp; Security Keys</a></h4><p>Enroll touch-only USB-C/NFC FIDO2 security keys and 4–6 digit Quick-PINs, unlock shared Chromebooks and iPads with daily 6-digit codes, and resolve hiccups in seconds.</p></div>
-          <div class="card"><h4><a href="#lms-credit-recovery">L3 · Mentor Workflow &amp; Grading</a></h4><p>Run mornings from the 6-tile Mentor Board, monitor Live Classroom Grid &amp; transparent 70s Follow-Along, clear Focus Triage, and grade fast with <code>j</code>/<code>k</code>, rubrics, and Code Replay.</p></div>
-          <div class="card"><h4><a href="#lms-course-studio">L4–L6 · Courses, Compliance &amp; Bulk Actions</a></h4><p>Launch 1-click starter courses, import CSV/QTI/PDF/Word lessons, stay audit-ready for Michigan PAM 5-O-D &amp; Count Day, manage Family Portal X-Ray, and run 12 plain-English bulk actions.</p></div>
+          <div class="card"><h4><a href="#lms-pilot-guides">L1 · Pilot Setup, Enrollment &amp; V017 Security</a></h4><p>Brand your school in <code>STANDALONE</code> mode, enroll single students or cohorts, wire SMTP email, K-12 SSO with mandatory tenant IDs, IEP/504 locks, caseload privacy, and hardened Azure hosting.</p></div>
+          <div class="card"><h4><a href="#lms-coc-kiosks">L2 · COC Stations &amp; Security Keys</a></h4><p>Enroll touch-only USB-C/NFC FIDO2 security keys and 4–6 digit Quick-PINs, unlock shared Chromebooks and iPads with daily 8-character unambiguous room codes, and resolve hiccups in seconds.</p></div>
+          <div class="card"><h4><a href="#lms-credit-recovery">L3 · Mentor Command, Student UX &amp; Grading</a></h4><p>Use expandable <code>/students</code> rows for 1-click Quiz Reset, <code>+1 Attempt</code>, and Live Question Follow-Along, view calm Student Today's Plan &amp; touch-first quizzes, and grade fast with rubrics and Code Replay.</p></div>
+          <div class="card"><h4><a href="#lms-course-studio">L4–L6 · Course Studio, Scene Studio &amp; Compliance</a></h4><p>Build with Split-Pane Course Designer, Zero-JSON Visual Quiz Builder (QTI 1.2/2.1/3.0), and 5 Interactive Scene Studio packs; stay audit-ready for Michigan PAM 5-O-D, Family Portal, and 12 bulk actions.</p></div>
         </div>
       </div>
     </div>
@@ -1226,7 +1231,7 @@ hydrogen-cli verify-plugins --dir ./plugins [--json] (--sha256 &lt;hex&gt; | --t
             <tr><td>M4</td><td>Two-pane <code>/data</code> SQL workspace on <code>sis_query</code> + <code>roles=reporting</code> split, separable ZDR Ask AI (<code>mode=none</code>, <code>sis_ai_mode=1</code>, physical JAR omission), Unified Block Reports + count-only <code>n&lt;10</code> scheduled emails, zero-DDL <code>JSON_VALUE</code> custom fields</td><td><span class="badge badge-shipped">Shipped</span></td></tr>
             <tr><td>M5 &amp; UI-3</td><td>Family Outreach broadcasts &amp; attendance callouts + TCPA <code>STOP</code> &amp; quiet hours, 3-Tier Special Ed IDEA/FERPA boundary + <code>hydrogen-dr</code> AES-256-GCM clinical notes &amp; IEP PDFs, PII-free County Hub + signed <code>n&lt;10</code> snapshot worker, Fable 5.2 <code>l24-ui</code> workstation redesign</td><td><span class="badge badge-shipped">Shipped</span></td></tr>
             <tr><td>M6</td><td>50,000-student / 20-district 8 a.m. attendance-rush load gate (<code>hydrogen-loadtest</code>), automated <code>.bak</code> + Shamir escrow DR rehearsal gate, full WCAG 2.1 AA audit &amp; CI tamper gates</td><td><span class="badge badge-planned">Planned (M6–M7)</span></td></tr>
-            <tr><td>M7+</td><td>Legacy SIS migration importers (<code>hydrogen-migrate</code>), year-end rollover, statutory CEPI/EMIS XML exports (<code>hydrogen-cepi-mi</code>, <code>hydrogen-state-oh</code>) and LMS/rostering connectors (<code>hydrogen-lms-canvas</code>, <code>hydrogen-feeds-wayne</code>)</td><td><span class="badge badge-planned">Planned (M6–M7)</span></td></tr>
+            <tr><td>M7+</td><td>Legacy SIS migration importers (<code>hydrogen-migrate</code>), year-end rollover, statutory CEPI/EMIS XML exports (<code>hydrogen-cepi-mi</code>, <code>hydrogen-state-oh</code>) and LMS/rostering connectors (<code>hydrogen-lms-connectors</code>, <code>hydrogen-feeds-wayne</code>)</td><td><span class="badge badge-planned">Planned (M6–M7)</span></td></tr>
           </tbody>
         </table></div>
       </section>
@@ -1437,11 +1442,11 @@ node docs/verify-docs.mjs                         <span class="c"># verifies anc
     <!-- ============================================================ L1. LMS SETUP & PILOT LAUNCH -->
     <article class="doc-section" id="lms-pilot-guides" data-product="lms unified" data-persona="admin registrar teacher dev" aria-labelledby="lms-pilot-guides-h">
       <header>
-        <h2 id="lms-pilot-guides-h"><span class="section-num">L1</span>Hydrogen LMS Setup &amp; Pilot Launch</h2>
-        <span class="badge badge-shipped">Shipped — Hydrogen LMS</span>
+        <h2 id="lms-pilot-guides-h"><span class="section-num">L1</span>Hydrogen LMS Setup, Enrollment &amp; V017 Security</h2>
+        <span class="badge badge-shipped">Shipped — Hydrogen LMS · V017</span>
         <span class="personas">Administrators &amp; IT · Registrars · Mentors</span>
       </header>
-      <p class="lede">Take a freshly deployed Hydrogen LMS site from first login to Day 1—covering school branding, Standalone vs. Unified mode, the customizable External SIS top-bar button, SMTP email, Google Workspace &amp; K-12 SSO, roster sync, IEP/504 support plans, privacy-first AI switches, and Azure pilot hosting.</p>
+      <p class="lede">Take a freshly deployed Hydrogen LMS site from first login to Day 1—covering school branding, Standalone vs. Unified mode, the customizable External SIS top-bar button, SMTP email, Google Workspace &amp; K-12 SSO, roster sync, single &amp; bulk course enrollment, IEP/504 support plans, privacy-first AI switches, V017 caseload/impersonation hardening, and Azure pilot hosting.</p>
 
       <section class="sub" id="lms-standalone-unified" data-persona="admin teacher">
         <h3>L1.1 School Branding, Standalone vs. Unified Mode &amp; External SIS Button (<code>/admin/settings</code>)</h3>
@@ -1481,8 +1486,8 @@ node docs/verify-docs.mjs                         <span class="c"># verifies anc
           <thead><tr><th>Sign-In Method</th><th>Where to configure</th><th>How it works</th></tr></thead>
           <tbody>
             <tr><td><b>Google Workspace</b><br><i>Credit Recovery &amp; Staff</i></td><td><code>/admin/settings</code> → <i>Google Workspace Sign-In</i></td><td>Copy the exact Redirect URI (<code>https://&lt;your-host&gt;/auth/google/callback</code>) into Google Cloud OAuth 2.0, enter Client ID, write-only Client Secret, and comma-separated <b>Allowed Google Workspace Domains</b> (blocks personal email accounts). Users must already exist in Hydrogen LMS.</td></tr>
-            <tr><td><b>K-12 SSO Portals</b><br><i>RapidIdentity, ClassLink, Clever, Entra ID, OIDC</i></td><td><code>/admin/sso</code></td><td>Pick a <b>Quick-Start Portal Preset</b> to pre-fill endpoints, scopes, and <b>SIS ID Claim</b> (matches students without email addresses). Save with <i>Show on sign-in page</i> off, copy the <b>Redirect / Callback URI</b> and <b>Portal Tile Launch URL</b>, click <b>Test Connection</b> until <b>Connection Verified</b>, then click <b>Enable</b>.</td></tr>
-            <tr><td><b>Email Sign-In Codes</b><br><i>Staff &amp; Guardians</i></td><td>Automatic once SMTP is active</td><td>Any active non-PIN-only user requests a single-use <b>6-digit code</b> on <code>/sign-in</code> (expires after <b>10 minutes</b> or <b>5 wrong tries</b>).</td></tr>
+            <tr><td><b>K-12 SSO Portals</b><br><i>RapidIdentity, ClassLink, Clever, Entra ID, OIDC</i></td><td><code>/admin/sso</code></td><td>Pick a <b>Quick-Start Portal Preset</b> to pre-fill endpoints, scopes, and <b>SIS ID Claim</b> (matches students without email addresses). <b>External District / Tenant ID is mandatory</b> for Clever, ClassLink, and RapidIdentity to pin login claims strictly to your district. Save with <i>Show on sign-in page</i> off, copy the <b>Redirect / Callback URI</b> and <b>Portal Tile Launch URL</b>, click <b>Test Connection</b> until <b>Connection Verified</b>, then click <b>Enable</b>.</td></tr>
+            <tr><td><b>Email Sign-In Codes</b><br><i>Staff &amp; Guardians</i></td><td>Automatic once SMTP is active</td><td>Any active non-PIN-only user requests a single-use <b>6-digit email code</b> on <code>/sign-in</code> (expires after <b>10 minutes</b>, with resend cooldown and cross-code failed-attempt lockout across issued codes).</td></tr>
             <tr><td><b>Classroom Stations</b><br><i>In-Person COC</i></td><td><code>/kiosks</code> &amp; <code>/quick-sign-in</code></td><td>Mentors unlock shared Chromebooks/iPads so students sign in with a touch-only Security Key or 4–6 digit Quick-PIN (<a href="#lms-coc-kiosks">L2</a>).</td></tr>
           </tbody>
         </table></div>
@@ -1504,8 +1509,24 @@ node docs/verify-docs.mjs                         <span class="c"># verifies anc
         <div class="callout ok" data-product="lms"><span class="callout-title">Standalone final grade export to your external district SIS</span>Once mentors record final course results in <code>/grading</code>, open <code>/admin/roster-sync</code>, confirm the <b>External SIS Grade CSV Export</b> chip reads <b>Pre-Export Ready</b> (resolve any <i>Missing SIS ID</i> or <i>Missing Course Code</i> warnings first), and click <b>Download External SIS Grade CSV</b> (<code>/admin/roster-sync/grades.csv</code>).</div>
       </section>
 
+      <section class="sub" id="lms-enroll-students" data-persona="admin registrar teacher">
+        <h3>L1.4 Enrolling Students in Courses (Single &amp; Bulk Workflows)</h3>
+        <p>Both Administrators and Mentors can enroll students into any <b>Published</b> course directly from a student's profile or across an entire cohort in one step:</p>
+        <div class="cards">
+          <div class="card">
+            <h4>Single-Student Enrollment (<code>/students/{id}</code>)</h4>
+            <p>Open <b>Students Directory</b> (<code>/students</code>), click the student's name to open <code>/students/{id}</code>, locate the <b>Enrollments</b> panel, pick a published course (optionally enabling <b>Fast Mode</b> or setting a <b>Finish-By Date</b>), and click <b>Enroll</b>.</p>
+          </div>
+          <div class="card">
+            <h4>Bulk Cohort Enrollment (<code>/students/action-center</code>)</h4>
+            <p>On <code>/students</code>, check the students to enroll and click <b>Open Selected in Action Center</b> (or pick a Smart / Saved Group). Type <code>Enroll in Algebra I</code> (add <code>with fast mode enabled</code> for credit-recovery pretests), click <b>Preview Action Plan</b>, review every row, and click <b>Confirm &amp; Run</b>.</p>
+          </div>
+        </div>
+        <div class="callout note"><span class="callout-title">Published courses only</span>Only courses in <b>Published &amp; Locked</b> status appear in enrollment pickers. If a new or cloned course is missing from the dropdown, open <b>Course Authoring Studio</b> (<code>/authoring/courses</code>), resolve any readiness checklist items, and have a school administrator click <b>Publish &amp; Lock Course</b>.</div>
+      </section>
+
       <section class="sub" id="lms-people-iep-ai" data-persona="admin registrar teacher">
-        <h3>L1.4 People, IEP/504 Support Plans &amp; Privacy-First AI Controls</h3>
+        <h3>L1.5 People, IEP/504 Support Plans &amp; Privacy-First AI Controls</h3>
         <h4>Accounts, staff capabilities &amp; invitations (<code>/admin/people</code>)</h4>
         <ul>
           <li>Filter directory by name, email, SIS ID, role (<i>Students</i>, <i>Mentors</i>, <i>Administrators</i>, <i>Guardians</i>), or <b>Include Inactive Accounts</b>. Edit accounts to manage <b>Account Active</b>, <b>FERPA Legal Hold</b>, Date of Birth, and five delegated <b>Staff Capability Flags</b>: <i>Can Create Courses</i>, <i>Can Case Manage (IEP / 504)</i>, <i>Can Manage Equipment</i>, <i>Can Manage Student Access</i>, and <i>Can Manage Family Access</i>.</li>
@@ -1530,14 +1551,30 @@ node docs/verify-docs.mjs                         <span class="c"># verifies anc
         <p>Before any prompt leaves Hydrogen LMS, names, emails, and SIS IDs are replaced with role tokens (<code>Student A</code>, <code>Mentor A</code>, <code>Guardian A</code>); IEP/504 plans, IEP goals, private staff notes, and student reading preferences never enter AI requests. Default fail-closed caps: <b>100%</b> school monthly cap (set to <code>0%</code> to pause all AI spend immediately), <b>25%</b> per-staff cap, <b>10%</b> per-student cap, and <b>30</b> daily student hint turns per UTC day.</p>
       </section>
 
+      <section class="sub" id="lms-security-hardening" data-persona="admin dev teacher">
+        <h3>L1.6 V017 Security, Caseload Privacy &amp; Impersonation Hardening</h3>
+        <p>Release <code>V017</code> tightens school-wide FERPA boundaries, login abuse controls, and cloud database isolation by default:</p>
+        <div class="table-wrap"><table>
+          <thead><tr><th>Hardening Control</th><th>Enforcement &amp; Behavior</th></tr></thead>
+          <tbody>
+            <tr><td><b>Strict Caseload Isolation</b></td><td>Mentors see and manage only students assigned to their caseload or active case-managed plans—enforced consistently across <code>/students</code>, Security Key and Quick-PIN actions, 1-click quiz controls, Live Follow-Along, and progress sheets.</td></tr>
+            <tr><td><b>Read-Only Admin Impersonation</b></td><td><b>Preview as Student</b> and administrator impersonation run in strict read-only mode so staff can inspect exact student views, accommodations, and lesson layouts without submitting quizzes, altering progress, or writing data on a student's behalf.</td></tr>
+            <tr><td><b>8-Character Unambiguous Room Codes</b></td><td>Classroom Stations (<code>/kiosks</code> → <code>/quick-sign-in</code>) issue time-limited <b>8-character unambiguous alphanumeric room codes</b> (hyphens and spaces ignored on entry) that automatically lock after repeated wrong code attempts.</td></tr>
+            <tr><td><b>Email OTP Cooldown &amp; Cross-Code Lockout</b></td><td>6-digit email sign-in codes enforce a resend cooldown between requests and track failed guesses across newly issued codes to block brute-force retries.</td></tr>
+            <tr><td><b>Mandatory K-12 SSO Tenant ID</b></td><td>Clever, ClassLink, and RapidIdentity providers require a configured <b>External District / Tenant ID</b> before enabling sign-in, ensuring tokens from other districts are rejected.</td></tr>
+            <tr><td><b>First-Admin Bootstrap &amp; Least-Privilege SQL</b></td><td>Cloud deployments bootstrap the initial administrator via <code>-BootstrapAdminEmail</code>, run the web app on the least-privilege <code>hlms_app</code> Azure SQL login (never <code>dbo</code>/server admin), and restrict the Azure SQL firewall to App Service outbound IPs.</td></tr>
+          </tbody>
+        </table></div>
+      </section>
+
       <section class="sub" id="lms-azure-hosting" data-persona="admin dev">
-        <h3>L1.5 Azure Pilot Hosting Overview (<code>~$35/mo</code>)</h3>
-        <p>District IT can deploy a hardened Standalone pilot in ~15 minutes using the bundled Bicep template (<code>deploy/azure/main.bicep</code>) and PowerShell script (<code>deploy/azure/deploy-pilot.ps1</code>):</p>
+        <h3>L1.7 Azure Pilot Hosting Overview (<code>~$35/mo</code>)</h3>
+        <p>District IT can deploy a hardened Standalone pilot in ~15 minutes using the bundled Bicep template (<code>deploy/azure/main.bicep</code>) and PowerShell script (<code>deploy/azure/deploy-pilot.ps1 -BootstrapAdminEmail &lt;admin@district.org&gt;</code>):</p>
         <div class="table-wrap"><table>
           <thead><tr><th>Azure Resource</th><th>Pilot Default SKU</th><th class="num">Est. Monthly</th><th>Hardening built in</th></tr></thead>
           <tbody>
-            <tr><td><b>Linux App Service + Web App</b></td><td><code>B1</code> (1 vCPU, 1.75 GB RAM, Always On)</td><td class="num">~$13</td><td>HTTPS-only, TLS 1.2+, FTPS disabled, non-root container (<code>UID 1001</code>), demo sign-in disabled</td></tr>
-            <tr><td><b>Azure SQL Database</b></td><td><code>S0</code> (10 DTU, 250 GB, 14-day PITR, TDE)</td><td class="num">~$15</td><td>Transparent Data Encryption, SQL auditing, 14-day Point-in-Time Restore</td></tr>
+            <tr><td><b>Linux App Service + Web App</b></td><td><code>B1</code> (1 vCPU, 1.75 GB RAM, Always On)</td><td class="num">~$13</td><td>HTTPS-only, TLS 1.2+, FTPS disabled, non-root container (<code>UID 1001</code>), demo sign-in disabled, first-admin bootstrap via <code>-BootstrapAdminEmail</code></td></tr>
+            <tr><td><b>Azure SQL Database</b></td><td><code>S0</code> (10 DTU, 250 GB, 14-day PITR, TDE)</td><td class="num">~$15</td><td>Least-privilege <code>hlms_app</code> runtime login, outbound-IP firewall lockdown to App Service, Transparent Data Encryption, SQL auditing, 14-day PITR</td></tr>
             <tr><td><b>Azure Container Registry</b></td><td><code>Basic</code> (private)</td><td class="num">~$5</td><td>System-Assigned Managed Identity image pulls</td></tr>
             <tr><td><b>Storage Account &amp; Key Vault</b></td><td><code>Standard_LRS</code> Blob + Key Vault RBAC</td><td class="num">~$2–$3</td><td>Zero public blob access; SQL password, AES-256-GCM KEK &amp; OAuth secrets resolved from Key Vault</td></tr>
             <tr><td><b>Estimated Pilot Total</b></td><td><code>B1</code> + <code>S0</code> (scale to <code>B2</code> + <code>S1</code> at ~$55–$65/mo)</td><td class="num"><b>~$35/mo</b></td><td>Automated <code>/sign-in</code> smoke test confirms demo routes are blocked</td></tr>
@@ -1546,7 +1583,7 @@ node docs/verify-docs.mjs                         <span class="c"># verifies anc
       </section>
 
       <section class="sub" id="lms-setup-troubleshooting" data-persona="admin registrar">
-        <h3>L1.6 Pilot Setup Troubleshooting</h3>
+        <h3>L1.8 Pilot Setup Troubleshooting</h3>
         <div class="table-wrap"><table>
           <thead><tr><th>Symptom</th><th>Cause &amp; fast fix</th></tr></thead>
           <tbody>
@@ -1567,7 +1604,7 @@ node docs/verify-docs.mjs                         <span class="c"># verifies anc
         <span class="badge badge-shipped">Shipped — Hydrogen LMS</span>
         <span class="personas">Mentors &amp; Paraprofessionals · Administrators · Lab Staff</span>
       </header>
-      <p class="lede">Zero-password sign-in on shared classroom Chromebooks and iPads for developmental-support and Certificate of Completion (COC) learners using touch-only USB-C/NFC FIDO2 Security Keys, 4–6 digit Quick-PINs, and daily 6-digit station unlock codes.</p>
+      <p class="lede">Zero-password sign-in on shared classroom Chromebooks and iPads for developmental-support and Certificate of Completion (COC) learners using touch-only USB-C/NFC FIDO2 Security Keys, 4–6 digit Quick-PINs, and daily 8-character unambiguous room codes.</p>
 
       <section class="sub" id="lms-key-vs-pin" data-persona="teacher admin registrar">
         <h3>L2.1 Choosing Security Keys vs. Quick-PINs (Set Up Both)</h3>
@@ -1575,7 +1612,7 @@ node docs/verify-docs.mjs                         <span class="c"># verifies anc
         <ul>
           <li><b>Touch-Only USB-C / NFC FIDO2 Security Key:</b> Best for daily use. The student taps their name tile, plugs a hardware FIDO2 key (such as a Yubico Security Key C NFC on a lanyard) into USB-C or taps an NFC-capable reader, and touches the gold disc once—zero hardware PIN prompt.</li>
           <li><b>4–6 Digit Quick-PIN &amp; Optional PIN-Only Mode:</b> Large on-screen number keypad for backup or preference. Enabling <b>PIN-Only Sign-In</b> prevents students from getting stuck in Google Sign-In, K-12 SSO, or Email Code screens.</li>
-          <li><b>Who can manage them:</b> Administrators, Mentors, and Case Managers can enroll keys, save Quick-PINs, and run Action Center PIN plans; Administrators and Mentors can unlock and revoke stations on <code>/kiosks</code>.</li>
+          <li><b>Who can manage them (caseload-scoped):</b> Administrators can manage all active students; Mentors and Case Managers can enroll/revoke keys, set or reset Quick-PINs, and run Action Center PIN plans strictly for students in their assigned caseload (or active case-managed plans). Administrators and Mentors can unlock and revoke stations on <code>/kiosks</code>.</li>
         </ul>
       </section>
 
@@ -1600,22 +1637,22 @@ node docs/verify-docs.mjs                         <span class="c"># verifies anc
 
       <section class="sub" id="lms-station-unlock" data-persona="teacher admin registrar">
         <h3>L2.4 Morning Station Unlock (<code>/kiosks</code>) &amp; Student Tap-or-PIN Flow (<code>/quick-sign-in</code>)</h3>
-        <h4>Step 1: Issue today's 6-digit classroom code (<code>/kiosks</code>)</h4>
+        <h4>Step 1: Issue today's 8-character unambiguous room code (<code>/kiosks</code>)</h4>
         <ol>
           <li>Open <b>Menu</b> → <b>Classroom Tools</b> → <b>Tablet Kiosks</b> (<code>/kiosks</code>).</li>
           <li>Enter your <b>Classroom / Lab Label</b> (e.g., <code>COC Lab Room 104</code>), select <b>Unlock Duration</b> (<code>1</code>, <code>2</code>, <code>4</code> default, <code>6</code>, <code>8</code> Full School Day, or <code>10</code> Hours max), and choose whether to unlock the current browser too (always sign out of your staff account before handing a device to a student).</li>
-          <li>Click <b>Unlock Classroom Station</b> and note the <b>6-digit classroom code</b>. One code unlocks every Chromebook and iPad in the room.</li>
+          <li>Click <b>Unlock Classroom Station</b> and note the <b>8-character unambiguous room code</b> (alphanumeric without look-alike characters; hyphens and spaces are ignored when typing, and repeated wrong guesses auto-lock unlock attempts). One code unlocks every Chromebook and iPad in the room.</li>
         </ol>
         <h4>Step 2: Unlock each student device &amp; sign students in (<code>/quick-sign-in</code>)</h4>
         <ol>
-          <li>Open <code>/quick-sign-in</code> (or tap <b>Classroom Station</b> on <code>/sign-in</code>), enter the 6-digit code, and tap <b>Unlock Station</b>. The screen switches to <b>Tap Your Name to Sign In</b> with the <b>Station Active</b> badge.</li>
+          <li>Open <code>/quick-sign-in</code> (or tap <b>Classroom Station</b> on <code>/sign-in</code>), enter the 8-character room code, and tap <b>Unlock Station</b>. The screen switches to <b>Tap Your Name to Sign In</b> with the <b>Station Active</b> badge.</li>
           <li><b>Privacy-safe tiles:</b> Tiles display only preferred name or first name + last initial (e.g., <code>Jordan R.</code>)—never full last names or emails—plus status chips (<i>Security Key</i>, <i>Quick-PIN</i>, <i>PIN Locked</i>).</li>
           <li><b>Student sign-in:</b> Student taps their tile (or <i>Not You? Choose Another Name</i> / <kbd>Esc</kbd>), then either taps <b>Tap to Sign In with Security Key</b> + touches the gold disc, or taps their 4–6 digit PIN and presses <b>Sign In</b> (<kbd>Enter</kbd>).</li>
           <li><b>Between students &amp; end of day:</b> Student clicks <b>Sign Out</b> (station stays unlocked—tap <b>Classroom Station</b> on <code>/sign-in</code> for the next learner). Tap <b>Lock Station</b> to lock one device, or click <b>Revoke</b> on <code>/kiosks</code> to lock the entire room immediately.</li>
         </ol>
         <figure class="doc-shot" data-shot-id="lms-coc-station-desktop" data-viewport="1440x900">
           <div class="shot-frame">
-            <img src="screenshots/lms-coc-station-desktop.png" alt="Hydrogen LMS Classroom Station lock screen at 1440x900 prompting for today's 6-digit mentor code" loading="lazy" width="1440" height="900">
+            <img src="screenshots/lms-coc-station-desktop.png" alt="Hydrogen LMS Classroom Station lock screen at 1440x900 prompting for today's 8-character unambiguous room code" loading="lazy" width="1440" height="900">
             <div class="shot-placeholder" aria-hidden="true"><strong>Screenshot pending capture</strong><span><code>screenshots/lms-coc-station-desktop.png</code> · 1440×900</span></div>
           </div>
           <figcaption><span><b>COC Classroom Station (desktop).</b></span><span>/quick-sign-in · 1440×900 · classroom station</span></figcaption>
@@ -1630,7 +1667,7 @@ node docs/verify-docs.mjs                         <span class="c"># verifies anc
             <tr><td>Student taps a Security Key on an iPad and nothing happens</td><td>Most Apple iPads lack built-in NFC—plug directly into the iPad's <b>USB-C port</b>. On NFC-capable devices, hold flat against the <b>top-edge NFC antenna</b> (remove thick/metallic cases). Confirm the URL starts with <code>https://</code> (hardware keys require HTTPS or localhost), ensure the student tapped <b>Tap to Sign In with Security Key</b> <i>before</i> touching the gold disc, and verify the key is <b>Active</b> on the right student's profile.</td></tr>
             <tr><td>Browser asks for a FIDO2 PIN when registering or using a key</td><td>Hydrogen LMS enrolls touch-only keys with zero PIN prompt; a prompt means that physical key already had a FIDO2 PIN set elsewhere. Swap in a fresh key or ask IT to reset its FIDO2 application.</td></tr>
             <tr><td>Tile shows <i>PIN Locked</i> after wrong PINs</td><td><b>5</b> wrong Quick-PIN attempts trigger a <b>15-minute lockout</b>. Workarounds: (1) student can still tap their <b>Security Key</b> immediately, or (2) mentor opens <code>/students/{id}</code> → <b>In-Person 4–6 Digit Quick-PIN Backup</b> and clicks <b>Save Quick-PIN</b> (leave PIN blank to unlock existing PIN immediately, or enter a new 4–6 digit PIN).</td></tr>
-            <tr><td>Device shows <i>This Classroom Station Is Locked</i></td><td>The 1–10 hour timer expired, someone tapped <b>Lock Station</b>, staff clicked <b>Revoke</b> on <code>/kiosks</code>, or guest-mode cleared cookies. Re-enter today's active 6-digit code or issue a fresh 8-hour session on <code>/kiosks</code>.</td></tr>
+            <tr><td>Device shows <i>This Classroom Station Is Locked</i></td><td>The 1–10 hour timer expired, someone tapped <b>Lock Station</b>, staff clicked <b>Revoke</b> on <code>/kiosks</code>, repeated wrong codes triggered auto-lock, or guest-mode cleared cookies. Re-enter today's active 8-character room code (hyphens/spaces ignored) or issue a fresh 8-hour session on <code>/kiosks</code>.</td></tr>
             <tr><td>Student name missing from unlocked station</td><td>Only active students with at least one <b>Active Security Key</b> or <b>Enable Classroom Quick-PIN</b> + saved PIN appear on <code>/quick-sign-in</code>. Configure on <code>/students/{id}</code> and refresh.</td></tr>
             <tr><td><i>This hardware security key is already enrolled…</i></td><td>Each key binds to one active enrollment per school. Revoke the key on the previous student's profile (or have IT reset its FIDO2 credential) before re-enrolling.</td></tr>
           </tbody>
@@ -1641,11 +1678,11 @@ node docs/verify-docs.mjs                         <span class="c"># verifies anc
     <!-- ============================================================ L3. MENTOR WORKFLOW & GRADING STUDIO -->
     <article class="doc-section" id="lms-credit-recovery" data-product="lms unified" data-persona="teacher admin registrar" aria-labelledby="lms-credit-recovery-h">
       <header>
-        <h2 id="lms-credit-recovery-h"><span class="section-num">L3</span>Mentor Daily Workflow, Live Classroom &amp; Grading Studio</h2>
+        <h2 id="lms-credit-recovery-h"><span class="section-num">L3</span>Mentor Command, Live Classroom, Grading &amp; Student UX</h2>
         <span class="badge badge-shipped">Shipped — Hydrogen LMS</span>
         <span class="personas">Teachers &amp; Mentors · Administrators</span>
       </header>
-      <p class="lede">The daily classroom and credit-recovery rhythm: starting from the 6-tile Mentor Board, watching Live Classroom Grid &amp; transparent 70-second Follow-Along, clearing Focus Triage, and grading fast with keyboard shortcuts, rubrics, and Code Replay.</p>
+      <p class="lede">The daily classroom and credit-recovery rhythm: starting from the 6-tile Mentor Board, acting directly from the expandable Mentor Command roster, coaching with Live Question-Level Follow-Along, clearing Focus Triage, grading fast with Code Replay, and supporting students on their calm Today's Plan and touch-first quizzes.</p>
 
       <section class="sub" id="lms-mentor-board" data-persona="teacher admin">
         <h3>L3.1 Morning Check-In on the Mentor Board (<code>/</code>)</h3>
@@ -1671,8 +1708,25 @@ node docs/verify-docs.mjs                         <span class="c"># verifies anc
         </figure>
       </section>
 
+      <section class="sub" id="lms-mentor-command" data-persona="teacher admin registrar">
+        <h3>L3.2 Mentor Command &amp; Live Question Follow-Along (<code>/students</code>)</h3>
+        <p>The expandable <b>Students Directory</b> (<code>/students</code>) brings every high-frequency coaching action into one caseload-scoped command workspace—no bouncing across tabs:</p>
+        <ul>
+          <li><b>Expandable Roster Progress:</b> Click any student row to expand per-course unit and lesson progress, active quiz attempts, and recent activity inline.</li>
+          <li><b>1-Click Quiz &amp; Outreach Controls:</b> Right inside the expanded row, run 1-click <b>Reset Quiz</b>, <b>Grant +1 Attempt</b>, <b>Unlock Retake</b>, or log a <b>Quick 2-Way Log</b> entry for Michigan PAM 5-O-D compliance.</li>
+          <li><b>Slide-Out Live Question-Level Follow-Along Drawer:</b> Open the slide-out drawer on any student to view the exact active question and server-derived live student work in real time alongside a collapsed <b>Mentor Answer Key</b> (expand only when needed). The student sees a transparent mentor-viewing indicator, and every session writes to the immutable access log.</li>
+          <li><b>Read-Only Preview as Student:</b> Inspect the exact student workspace, course layout, and locked IEP/504 accommodations in strict read-only mode so staff can never accidentally alter student answers or grades.</li>
+          <li><b>Printable Paper Quiz + Answer Key (<code>/authoring/quizzes/{id}/print</code>):</b> Generate a clean paper copy of any quiz alongside a separate teacher answer key for offline accommodations or backup testing.</li>
+          <li><b>1-Page Printable IEP Progress Sheet (<code>/students/{id}/progress-sheet</code>):</b> Print a single-page summary of active courses, unit mastery, accommodations, quiz attempts, and two-way contact status ready for IEP and parent meetings.</li>
+        </ul>
+        <figure class="doc-shot doc-shot-live">
+          <img src="images/lms/lms-mentor-students-command.png" alt="Expandable /students roster with Mentor Command controls, 1-click Quiz Reset, +1 Attempt, and Live Question-Level Follow-Along drawer" loading="lazy" width="1440" height="960">
+          <figcaption><span><b>Mentor Command &amp; Expandable Roster.</b></span><span>/students · 1-click quiz controls, Quick 2-Way Log &amp; Live Follow-Along</span></figcaption>
+        </figure>
+      </section>
+
       <section class="sub" id="lms-live-classroom" data-persona="teacher admin registrar">
-        <h3>L3.2 Live Classroom Grid (<code>/live</code>), Transparent 70s Follow-Along &amp; On-Site Check-In</h3>
+        <h3>L3.3 Live Classroom Grid (<code>/live</code>), Transparent 70s Follow-Along &amp; On-Site Check-In</h3>
         <ul>
           <li><b>Live Classroom Grid (<code>/live</code>):</b> Toggle <b>My Caseload</b> (<code>?scope=caseload</code>) or <b>All School</b> (<code>?scope=all</code>). Four live summary tiles track <b>Active Now</b> (&lt;5 min), <b>Possibly Stuck</b> (open hand-raise or long screen dwell), <b>Idle / Offline</b> (5–15 min idle / &gt;15 min offline), and <b>Open Help Requests</b>. Student cards show Current Course, Current Lesson, active minutes today, open help badges, and a <b>Watched Live</b> badge if another staff member is already coaching them.</li>
           <li><b>Transparent 70-Second Follow-Along (<code>/follow-along/{studentId}</code>):</b> Coach a learner in real time without taking over their screen. While open, the student sees a clear mentor-viewing banner backed by a <b>70-second auto-expiring mark</b> that refreshes automatically while you stay on the page, and every session writes to the immutable student access log. Inspect (1) Current Lesson &amp; Video Position (timestamp, furthest watched second, % watched), (2) Open Help Requests with 1-click <b>Mark Answered</b>, (3) Live In-Progress Quiz Drafts, and (4) Recent Activity Timeline via live SSE updates.</li>
@@ -1681,13 +1735,13 @@ node docs/verify-docs.mjs                         <span class="c"># verifies anc
       </section>
 
       <section class="sub" id="lms-focus-triage" data-persona="teacher admin">
-        <h3>L3.3 Focus Triage Inbox (<code>/alerts/triage</code>) &amp; Tutor Concern Pinning</h3>
+        <h3>L3.4 Focus Triage Inbox (<code>/alerts/triage</code>) &amp; Tutor Concern Pinning</h3>
         <p><b>Focus Triage Inbox</b> unifies student hand-raises and automated alerts in a split-pane queue with four counters: <b>Tutor Concerns</b> (pinned top priority), <b>Active Alerts</b>, <b>Open Help Requests</b>, and <b>Snoozed Alerts</b>. Click <b>Open</b> on the left pane, inspect lesson context (or jump to <b>Open Live Follow-Along</b>), and act from the right pane: <b>Mark Help Request Answered</b> for hand-raises, or <b>Mark Acted</b>, <b>Resolve</b>, <b>Snooze 24h</b>, or <b>Dismiss</b> for standard alerts.</p>
         <div class="callout alert"><span class="callout-title">Tutor Concern pinning policy</span>Safety escalations appear in a red top banner and stay pinned at the very top of <b>Focus Triage Inbox</b>. They <b>never auto-close</b> and <b>cannot be snoozed or dismissed</b>—complete direct human outreach and close only via <b>Mark Acted</b> or <b>Resolve</b>.</div>
       </section>
 
       <section class="sub" id="lms-grading-studio" data-persona="teacher admin">
-        <h3>L3.4 Grading Studio (<code>/grading</code>), Rubrics, Code Replay &amp; SIS Passback</h3>
+        <h3>L3.5 Grading Studio (<code>/grading</code>), Rubrics, Code Replay &amp; SIS Passback</h3>
         <ul>
           <li><b>Attempt View vs. By-Question Batching:</b> Review one student's complete submission in <b>Grade Attempt</b> (<code>/grading/attempts/{attemptId}</code>), or score the same prompt across your whole cohort in <b>Batch by Question</b> (<code>/grading/questions/{questionId}</code>) for faster, consistent grading.</li>
           <li><b>Speed controls:</b> Navigate with <kbd>j</kbd>/<kbd>k</kbd>, save with <kbd>Ctrl</kbd>+<kbd>Enter</kbd> (<i>Save Grade</i> / <i>Save &amp; Next</i>), click <b>Analytic Rubric</b> cells to auto-sum points, enter <code>0.25</code>-point increments or click <b>0</b> / <b>Half</b> / <b>Full</b>, drop reusable <b>Saved Quick Comments</b> (up to 500 chars), and optionally review &amp; apply <b>AI Draft Suggestions</b> (badged <i>Started from an AI suggestion</i>; mentor always saves final score).</li>
@@ -1696,48 +1750,103 @@ node docs/verify-docs.mjs                         <span class="c"># verifies anc
           <li><b>Final Course Result &amp; SIS Grade Passback:</b> Select <i>Completed (Use Grade So Far)</i>, <i>Ended (Count Missing Quizzes as 0)</i>, <i>Incomplete</i>, or <i>Withdrawn</i> and click <b>Record Final Grade &amp; Passback</b>—immediately pushing grades to Hydrogen SIS in <b>Unified</b> mode, or sealing results for CSV export (<code>/admin/roster-sync/grades.csv</code>) in <b>Standalone</b> mode.</li>
         </ul>
       </section>
+
+      <section class="sub" id="lms-student-ux" data-persona="teacher admin registrar">
+        <h3>L3.6 Student Today's Plan, Course Progress &amp; Touch-First Quizzes (<code>/</code>, <code>/courses/{id}</code>)</h3>
+        <p>Students work in a calm, distraction-free workspace using plain school language—<b>Today's Plan</b>, <b>Course Progress</b>, <b>units</b>, and <b>lessons</b>—designed for both Chromebooks and classroom touchscreens:</p>
+        <ul>
+          <li><b>Today's Plan Home (<code>/</code>):</b> Opens with a single <b>Up Next</b> hero card pointing directly to the next lesson or mastery check, followed by <b>4 full-color summary tiles</b> and clean horizontal lesson progress bars.</li>
+          <li><b>Course Progress (<code>/courses/{id}</code>):</b> Organizes every course into clear horizontal unit progress tracks showing completed lessons, active mastery checks, and Credit Recovery <b>Test-Out</b> badges whenever a student passes a Fast Mode unit pretest.</li>
+          <li><b>Touch-First Quizzes &amp; Built-In Supports:</b> Quiz answer choices use large <b>64px+</b> touch targets with clear selection states, a built-in <b>Read Aloud</b> bar for every prompt and choice, locked IEP/504 visual accommodations, and a compact header <b>Ask Mentor for Help</b> button that opens an instant help request in Focus Triage.</li>
+        </ul>
+        <figure class="doc-shot doc-shot-live">
+          <img src="images/lms/lms-student-home.png" alt="Student Today's Plan home screen with Up Next hero card, 4 full-color summary tiles, and horizontal lesson progress" loading="lazy" width="1440" height="960">
+          <figcaption><span><b>Student Today's Plan.</b></span><span>/ · Up Next hero, 4 full-color summary tiles &amp; horizontal lesson progress</span></figcaption>
+        </figure>
+        <figure class="doc-shot doc-shot-live">
+          <img src="images/lms/lms-student-course-progress.png" alt="Student Course Progress screen showing horizontal unit progress tracks, lesson checkmarks, and Credit Recovery Test-Out badges" loading="lazy" width="1440" height="960">
+          <figcaption><span><b>Student Course Progress.</b></span><span>/courses/{id} · unit progress tracks &amp; Test-Out badges</span></figcaption>
+        </figure>
+      </section>
     </article>
 
     <!-- ============================================================ L4. COURSE STUDIO & QUIZ IMPORTERS -->
     <article class="doc-section" id="lms-course-studio" data-product="lms unified" data-persona="teacher admin" aria-labelledby="lms-course-studio-h">
       <header>
-        <h2 id="lms-course-studio-h"><span class="section-num">L4</span>Course Studio, Video Check-Ins &amp; Quiz Importers</h2>
+        <h2 id="lms-course-studio-h"><span class="section-num">L4</span>Course Authoring Studio, Visual Quiz Builder &amp; Interactive Scene Studio</h2>
         <span class="badge badge-shipped">Shipped — Hydrogen LMS</span>
         <span class="personas">Teachers &amp; Mentors · Administrators</span>
       </header>
-      <p class="lede">Build Credit Recovery and COC courses fast from 1-click starter templates, upload videos with searchable WebVTT captions and inline check-ins, author or bulk-import 13 question types (CSV &amp; QTI 1.2/2.1), convert PDF/Word handouts into lessons, and exchange portable <code>.24</code> course archives.</p>
+      <p class="lede">Build Credit Recovery and COC courses fast from 1-click starter templates in the Authoring Studio Hub, craft lessons in the Split-Pane Course Designer with Video Studio, build quizzes without writing JSON in the Visual Quiz Builder (with QTI 1.2/2.1/3.0 import &amp; QTI 2.1 export), author interactive life-skills and math manipulatives in the Interactive Scene Studio, convert PDF/Word handouts, and share portable <code>.24</code> archives.</p>
 
       <section class="sub" id="lms-course-authoring" data-persona="teacher admin">
-        <h3>L4.1 1-Click Starter Templates, Lessons, Video Uploads &amp; Inline Check-Ins (<code>/authoring/courses</code>)</h3>
-        <p>Mentors with <b>Can Create Courses</b> create drafts, edit content, clone locked courses, and export <code>.24</code> archives; a school administrator performs the final publish step.</p>
+        <h3>L4.1 Authoring Studio Hub &amp; Split-Pane Course Designer (<code>/authoring/courses</code>, <code>/authoring/courses/{id}</code>)</h3>
+        <p>Mentors with <b>Can Create Courses</b> create drafts, edit lessons and quizzes, clone locked courses, and export <code>.24</code> archives; a school administrator performs the final publish step.</p>
         <div class="cards">
-          <div class="card"><h4>COC Starter: Life Skills &amp; Functional Math</h4><p>1-click draft with Read-Aloud friendly short lessons, visual questions (multiple choice, numeric, matching, shade-the-grid), <b>70%</b> passing score, and <b>5</b> attempts per mastery check.</p></div>
+          <div class="card"><h4>COC Starter: Life Skills &amp; Functional Math</h4><p>1-click draft on <code>/authoring/courses</code> with Read-Aloud friendly short lessons, visual questions (multiple choice, numeric, matching, shade-the-grid, interactive scenes), <b>70%</b> passing score, and <b>5</b> attempts per mastery check.</p></div>
           <div class="card"><h4>Credit Recovery Starter: Algebra I (Fast Mode)</h4><p>1-click draft with module pretests at an <b>85%</b> mastery test-out threshold, concise review lessons, <b>80%</b> passing score, and <b>3</b> attempts per check.</p></div>
         </div>
+        <figure class="doc-shot doc-shot-live">
+          <img src="images/lms/lms-studio-hub.png" alt="Hydrogen LMS Authoring Studio Hub showing 1-click COC Life Skills and Credit Recovery Algebra starters plus .24 archive export and import" loading="lazy" width="1440" height="960">
+          <figcaption><span><b>Authoring Studio Hub.</b></span><span>/authoring/courses · 1-click starters &amp; .24 course archive exchange</span></figcaption>
+        </figure>
         <ul>
-          <li><b>Modules &amp; Lesson Types (<code>/authoring/courses/{courseId}</code>):</b> Add/reorder modules, enable <b>Module Pretest</b> + threshold (%) for Fast Mode test-out, and author <i>Text Lesson</i>, <i>Interactive Video</i>, <i>External Link</i>, <i>Mastery Quiz / Test</i>, or <i>Review Quiz</i> lessons in Markdown with live <b>Preview Lesson</b>.</li>
-          <li><b>Video Uploads, WebVTT Subtitles &amp; Check-Ins:</b> Upload <b>MP4</b> or <b>WebM</b> videos (up to <b>250 MB</b>) and <b>WebVTT (<code>.vtt</code>)</b> caption tracks (which automatically power the student's <b>Searchable Transcript</b>). Add timestamped <b>Video Chapters</b> and 2–4 option <b>Inline Video Check-Ins</b>, and enforce <b>Video Completion Rules</b>: <i>None</i>, <i>Pass All Check-Ins</i> (blocks scrubbing past unanswered check-ins), or <i>Full Watch</i> (all check-ins passed + &ge;90% watched).</li>
+          <li><b>Split-Pane Course &amp; Lesson Designer (<code>/authoring/courses/{id}</code>):</b> Keep the module/lesson outline on the left and edit <i>Text Lesson</i>, <i>Interactive Video</i>, <i>External Link</i>, <i>Mastery Quiz / Test</i>, or <i>Review Quiz</i> items on the right with side-by-side live Markdown preview, a built-in <b>Asset Picker</b> for reusable images/media, and per-module <b>Module Pretest</b> thresholds (%) for Credit Recovery Fast Mode test-out.</li>
+          <li><b>Video Studio (Uploads, WebVTT Subtitles &amp; Inline Check-Ins):</b> Upload <b>MP4</b> or <b>WebM</b> videos (up to <b>250 MB</b>) and <b>WebVTT (<code>.vtt</code>)</b> caption tracks (which automatically power the student's <b>Searchable Transcript</b>). Add timestamped <b>Video Chapters</b> and 2–4 option <b>Inline Video Check-Ins</b>, and enforce <b>Video Completion Rules</b>: <i>None</i>, <i>Pass All Check-Ins</i> (blocks scrubbing past unanswered check-ins), or <i>Full Watch</i> (all check-ins passed + &ge;90% watched).</li>
         </ul>
+        <figure class="doc-shot doc-shot-live">
+          <img src="images/lms/lms-course-designer.png" alt="Split-Pane Course and Lesson Designer showing module outline, live Markdown preview, asset picker, and Video Studio controls" loading="lazy" width="1440" height="960">
+          <figcaption><span><b>Split-Pane Course &amp; Lesson Designer.</b></span><span>/authoring/courses/{id} · live Markdown preview, asset picker &amp; Video Studio</span></figcaption>
+        </figure>
         <figure class="doc-shot" data-shot-id="lms-course-studio-desktop" data-viewport="1440x900">
           <div class="shot-frame">
-            <img src="screenshots/lms-course-studio-desktop.png" alt="Hydrogen LMS Course Studio at 1440x900 with starter templates and course authoring cards" loading="lazy" width="1440" height="900">
+            <img src="screenshots/lms-course-studio-desktop.png" alt="Hydrogen LMS Course Studio overview at 1440x900 with starter templates and course authoring cards" loading="lazy" width="1440" height="900">
             <div class="shot-placeholder" aria-hidden="true"><strong>Screenshot pending capture</strong><span><code>screenshots/lms-course-studio-desktop.png</code> · 1440×900</span></div>
           </div>
-          <figcaption><span><b>Hydrogen LMS Course Studio (desktop).</b></span><span>/authoring/courses · 1440×900 · admin</span></figcaption>
+          <figcaption><span><b>Hydrogen LMS Course Studio (conformance capture).</b></span><span>/authoring/courses · 1440×900 · admin</span></figcaption>
         </figure>
       </section>
 
       <section class="sub" id="lms-quizzes-importers" data-persona="teacher admin">
-        <h3>L4.2 Quiz Builder (13 Question Kinds) &amp; CSV / QTI Bulk Import (<code>/authoring/quizzes/{quizId}</code>)</h3>
+        <h3>L4.2 Zero-JSON Visual Quiz Builder &amp; QTI 1.2/2.1/3.0 (<code>/authoring/quizzes/{id}</code>)</h3>
+        <p>Teachers build rich assessments visually without ever editing raw JSON, while verifying every item in the live student preview pane:</p>
         <ul>
-          <li><b>13 Question Types with live student preview:</b> Configure <b>Passing Score (%)</b>, <b>Max Attempts</b> (1–20), and <b>Review Policy</b> (<i>Off</i>, <i>Suggest Review</i>, or <i>Require Review Before Retry</i>). Author <code>Multiple Choice</code>, <code>Text Response</code>, <code>Numeric Answer</code>, <code>Ordering</code>, <code>Matching</code>, <code>Fill in the Blanks</code>, <code>Equation</code>, <code>File Upload</code>, <code>Audio Recording</code>, <code>Shading</code>, <code>Code</code>, <code>Code Lines</code>, and <code>Code Output</code> while previewing the live <b>What Students See</b> pane.</li>
-          <li><b>CSV Spreadsheet Import:</b> Download the sample CSV, upload UTF-8 <code>.csv</code> files (up to <b>5 MB</b>), and inspect the validated <b>Bulk Import Summary</b> (valid items import cleanly even if individual rows emit warnings).</li>
-          <li><b>QTI 1.2 &amp; 2.1 Package Import:</b> Upload IMS QTI 1.2 or 2.1 <code>.xml</code>, <code>.zip</code>, or <code>.imscc</code> files directly into any quiz.</li>
+          <li><b>7-Tile Question Type Strip &amp; Visual Editors:</b> Pick from the top 7 visual question tiles (plus specialized code/audio/equation/shading types) and fill in clean visual controls for choices, answer keys, tolerance, matching pairs, or rubrics—with live <b>What Students See</b> preview updating on every keystroke.</li>
+          <li><b>Quiz Settings &amp; Printable Paper Packet:</b> Set <b>Passing Score (%)</b>, <b>Max Attempts</b> (1–20), and <b>Review Policy</b> (<i>Off</i>, <i>Suggest Review</i>, or <i>Require Review Before Retry</i>). Click <b>Print Paper Quiz + Key</b> (<code>/authoring/quizzes/{id}/print</code>) anytime for a clean printable test and answer key.</li>
+          <li><b>QTI 1.2 / 2.1 / 3.0 ZIP Import &amp; QTI 2.1 ZIP Export:</b> Import existing publisher or teacher question banks from IMS QTI <b>1.2</b>, <b>2.1</b>, or <b>3.0</b> <code>.xml</code>, <code>.zip</code>, or <code>.imscc</code> packages, and export any Hydrogen LMS quiz as a standard <b>QTI 2.1 ZIP</b> package for cross-system portability.</li>
+          <li><b>CSV Spreadsheet Import:</b> Download the sample CSV, upload UTF-8 <code>.csv</code> files (up to <b>5 MB</b>), and review the validated <b>Bulk Import Summary</b> (valid items import cleanly even if individual rows emit warnings).</li>
         </ul>
+        <figure class="doc-shot doc-shot-live">
+          <img src="images/lms/lms-quiz-builder.png" alt="Zero-JSON Visual Quiz Builder with 7-tile question type strip, visual answer editor, live student preview, and QTI import/export" loading="lazy" width="1440" height="960">
+          <figcaption><span><b>Zero-JSON Visual Quiz Builder.</b></span><span>/authoring/quizzes/{id} · 7-tile question strip, live preview &amp; QTI 1.2/2.1/3.0</span></figcaption>
+        </figure>
+      </section>
+
+      <section class="sub" id="lms-scene-studio" data-persona="teacher admin">
+        <h3>L4.3 Interactive Scene Studio (<code>interactive_scene</code> · <code>/authoring/quizzes/{id}/scene-studio</code>)</h3>
+        <p>Build hands-on life-skills, special education, and STEM manipulative questions by describing a <code>scene:</code> and a <code>goal:</code> in plain English. The natural-language compiler generates a complete interactive stage immediately (with optional <b>Zero-PII AI refinement</b> when enabled), and every student submission is graded with <b>100% deterministic server-side grading</b> across five curated packs:</p>
+        <div class="table-wrap"><table>
+          <thead><tr><th>Curated Scene Pack</th><th>Interactive Objects &amp; Modes</th><th>Typical Classroom Goals</th></tr></thead>
+          <tbody>
+            <tr><td><b>1. US Money &amp; Making Change</b></td><td>Real minted US coins (penny, nickel, dime, quarter, half-dollar) + BEP currency bills + <b>Large-Print Accessible</b> toggle</td><td>Count exact totals, make change from a bill, or pay with the fewest coins</td></tr>
+            <tr><td><b>2. Modular Kitchen Safety</b></td><td>Clean kitchen base scene + <b>6 toggleable zero-seam hazard overlays</b></td><td>Spot and tap active safety hazards (unattended stove, spill, knife edge, electrical hazard)</td></tr>
+            <tr><td><b>3. Grocery Store Budgeting</b></td><td><b>12 shelf items</b> with live price tags and nutrition/health attributes</td><td>Fill a basket within a fixed budget while meeting balanced-meal or healthy-choice rules</td></tr>
+            <tr><td><b>4. Pouring &amp; Liquid Capacity (Special Ed)</b></td><td>Water pitcher, gallon milk jug, cartons, glasses, bowls, and measuring spoons — <b>Pour &amp; Serve</b> mode + <b>Capacity Comparison</b> mode</td><td>Pour safe serving amounts without spilling, match full/half/empty targets, or compare which container holds more</td></tr>
+            <tr><td><b>5. Math &amp; Measure Lab</b></td><td><b>7 interactive instruments:</b> measuring cup, analog clock, ruler, thermometer, number line, coordinate plane, and algebra tiles</td><td>Set exact times, measure lengths/temperatures, plot points, or model linear expressions</td></tr>
+          </tbody>
+        </table></div>
+        <figure class="doc-shot doc-shot-live">
+          <img src="images/lms/lms-scene-studio-coins.png" alt="Interactive Scene Studio showing US Money and Making Change pack with real minted US coins, currency bills, and Large-Print Accessible toggle" loading="lazy" width="1440" height="960">
+          <figcaption><span><b>Interactive Scene Studio — US Money &amp; Making Change.</b></span><span>/authoring/quizzes/{id}/scene-studio · real minted coins, bills &amp; Large-Print toggle</span></figcaption>
+        </figure>
+        <figure class="doc-shot doc-shot-live">
+          <img src="images/lms/lms-scene-studio-pouring.png" alt="Interactive Scene Studio showing Special Ed Pouring and Liquid Capacity pack with water pitcher, gallon milk jug, cartons, glasses, and bowls" loading="lazy" width="1440" height="960">
+          <figcaption><span><b>Interactive Scene Studio — Pouring &amp; Liquid Capacity (Special Ed).</b></span><span>/authoring/quizzes/{id}/scene-studio · Pour &amp; Serve + Capacity Comparison modes</span></figcaption>
+        </figure>
       </section>
 
       <section class="sub" id="lms-doc-to-lesson" data-persona="teacher admin">
-        <h3>L4.3 Document-to-Lesson Converter &amp; <code>.24</code> Course Archives</h3>
+        <h3>L4.4 Document-to-Lesson Converter &amp; <code>.24</code> Course Archives</h3>
         <ul>
           <li><b>PDF / Word Document-to-Lesson Converter (<code>/authoring/courses/{courseId}/import-document</code>):</b> Select target module, <b>Audience Profile</b> (<i>COC Plain Language &amp; Read-Aloud Friendly</i>, <i>Credit Recovery Concise &amp; Mastery-Focused</i>, or <i>General K-12</i>), <b>Output Mode</b> (lesson + quiz, lesson only, or quiz only), and 1–15 target questions. Upload <code>.pdf</code>, Word (<code>.docx</code>), <code>.txt</code>, <code>.md</code>, or <code>.html</code> curriculum content (never upload student PII), generate a staged preview (via AI when enabled or the built-in <b>Offline Local Structurer</b>), edit title/Markdown/questions, and click <b>Save Into Draft Module</b>.</li>
           <li><b>Publish &amp; Lock + <code>.24</code> Archives:</b> Clear any items under <b>Items to Fix Before Publishing</b> until <b>Ready to Publish</b>, then have an administrator click <b>Publish &amp; Lock Course</b> (use <b>Clone to Draft</b> for safe revisions without breaking live enrollments). Share courses across schools with 1-click <b>Export .24</b> and <b>Import as Draft</b> on <code>/authoring/courses</code>.</li>
@@ -1889,10 +1998,10 @@ Turn on Read Aloud, One Question at a Time, and double time; send a message: You
       <dt data-product="sis unified">Dev profile</dt><dd data-product="sis unified"><code>--spring.profiles.active=conformance</code></dd>
       <dt data-product="lms unified">LMS Setup &amp; Mail</dt><dd data-product="lms unified"><code>/admin/settings</code> · <code>/admin/email-settings</code></dd>
       <dt data-product="lms unified">LMS Roster &amp; SSO</dt><dd data-product="lms unified"><code>/admin/roster-sync</code> · <code>/admin/sso</code> · <code>/admin/midatahub</code></dd>
-      <dt data-product="lms unified">COC Stations</dt><dd data-product="lms unified"><code>/kiosks</code> · <code>/quick-sign-in</code></dd>
-      <dt data-product="lms unified">Mentor &amp; Grading</dt><dd data-product="lms unified"><code>/</code> · <code>/live</code> · <code>/alerts/triage</code> · <code>/grading</code></dd>
-      <dt data-product="lms unified">Courses &amp; Audits</dt><dd data-product="lms unified"><code>/authoring/courses</code> · <code>/reports/two-way</code> · <code>/reports/count-day</code></dd>
-      <dt data-product="lms unified">Family &amp; Action</dt><dd data-product="lms unified"><code>/family-manager</code> · <code>/students/action-center</code></dd>
+      <dt data-product="lms unified">COC Stations</dt><dd data-product="lms unified"><code>/kiosks</code> · <code>/quick-sign-in</code> (8-char code)</dd>
+      <dt data-product="lms unified">Mentor Command</dt><dd data-product="lms unified"><code>/</code> · <code>/students</code> · <code>/students/{id}/progress-sheet</code> · <code>/live</code> · <code>/grading</code></dd>
+      <dt data-product="lms unified">Authoring &amp; Scenes</dt><dd data-product="lms unified"><code>/authoring/courses</code> · <code>/authoring/quizzes/{id}</code> · <code>/authoring/quizzes/{id}/scene-studio</code> · <code>/print</code></dd>
+      <dt data-product="lms unified">Compliance &amp; Family</dt><dd data-product="lms unified"><code>/reports/two-way</code> · <code>/reports/count-day</code> · <code>/family-manager</code> · <code>/students/action-center</code></dd>
       <dt data-product="lms unified">AI Controls</dt><dd data-product="lms unified"><code>/ai/settings</code> (all 4 default OFF)</dd>
       <dt data-product="sis lms unified">Shortcuts</dt><dd data-product="sis lms unified"><kbd>/</kbd> or <kbd>Ctrl</kbd>+<kbd>K</kbd> search · <code>?mode=sis|unified|lms</code></dd>
     </dl>

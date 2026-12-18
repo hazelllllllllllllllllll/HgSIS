@@ -10,9 +10,10 @@ It has no build step and loads zero assets from the network. Open `docs/index.ht
 
 | File | Purpose |
 |---|---|
-| `index.html` | Unified Hydrogen SIS (M0a–M5c + `V074`–`V079`) and Hydrogen LMS (6-part Pilot, COC Stations, Mentor/Grading, Course Studio, Michigan Compliance & Family Portal, and 12-action Student Action Center) documentation tagged with `data-product` and `data-persona`. |
+| `index.html` | Unified Hydrogen SIS (M0a–M5c + `V074`–`V079`) and Hydrogen LMS (Pilot Setup & `V017` Security Hardening, COC Stations with 8-character room codes, Mentor Command & Live Follow-Along, Student Today's Plan, Split-Pane Course Designer, Zero-JSON Visual Quiz Builder, Interactive Scene Studio, Michigan Compliance & Family Portal, and 12-action Student Action Center) documentation tagged with `data-product` and `data-persona`. |
 | `docs.css` | Flat `l24-ui` design tokens matching `hydrogen-web`'s `css/ui/tokens.css`: local Selawik weights, light (`300`) titles, `tabular-nums`, square corners, zero gradients and zero drop shadows. |
 | `fonts/` | Selawik `300`, `400` and `600` (`woff2`) plus `Selawik-LICENSE.txt` (SIL Open Font License 1.1). |
+| `images/lms/` | 8 live `1440×960` Hydrogen LMS screenshots embedded in `index.html` (Authoring Studio Hub, Split-Pane Course Designer, Zero-JSON Visual Quiz Builder, Interactive Scene Studio US Money & Pouring packs, Mentor Command `/students`, Student Today's Plan, and Student Course Progress). |
 | `docs.js` | Plain script (no ES modules, works over `file://`): `SIS Only` / `Unified` / `LMS Only` switcher (`?mode=` + `localStorage` + deep-link auto-reveal), instant search (`/` or `Ctrl+K`), persona tabs, code copy buttons, screenshot placeholders and zoom lightbox, and active-section rail. |
 | `screenshots/manifest.json` | 34 screenshot specs (desktop `1440x900` and mobile `390x844`) spanning all 9 live modules plus `/setup` and `/county`. |
 | `screenshots/capture.mjs` | Playwright capture runner using the 1-click **Development sign-in** buttons on `/sign-in` under the `conformance` profile (with email/OTP fallback). |

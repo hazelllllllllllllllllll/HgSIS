@@ -1030,6 +1030,41 @@ mark {
   color: var(--ink);
 }
 
+.doc-shot-live {
+  margin: 12px 0 16px;
+  border: 1px solid var(--line);
+  border-radius: 0;
+  background: var(--surface);
+}
+
+.doc-shot-live img {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  border-radius: 0;
+}
+
+.doc-shot-live.is-captured img {
+  cursor: zoom-in;
+}
+
+.doc-shot-live figcaption {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  justify-content: space-between;
+  padding: 6px 10px;
+  border-top: 1px solid var(--line);
+  background: var(--surface-head);
+  color: var(--ink-muted);
+  font-size: 12px;
+}
+
+.doc-shot-live figcaption b {
+  color: var(--ink-strong);
+}
+
 .lightbox {
   position: fixed;
   inset: 0;
@@ -1240,6 +1275,11 @@ mark {
   table,
   .doc-shot {
     break-inside: avoid;
+  }
+
+  .doc-shot-live img {
+    max-width: 100%;
+    height: auto;
   }
 
   pre {
