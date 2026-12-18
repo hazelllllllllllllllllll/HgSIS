@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="description" content="Hydrogen SIS offline documentation: M0a-M5c modules, Fable 5.2 UI, deployment, FERPA security, user guides, plugins, offline CLI and troubleshooting.">
-<title>Hydrogen SIS Documentation</title>
+<meta name="description" content="Hydrogen unified offline documentation portal for Hydrogen SIS, Unified Suite, and Standalone Hydrogen LMS with SIS Only, Unified, and LMS Only mode switching.">
+<title>Hydrogen Documentation · SIS, Unified Suite &amp; LMS</title>
 <link rel="stylesheet" href="docs.css">
 </head>
 <body>
@@ -12,10 +12,15 @@
 
 <header class="cmdbar">
   <div class="cmdbar-row">
-    <p class="cmdbar-title"><a href="#top">Hydrogen SIS</a> <small>Documentation · M0a–M5c</small></p>
+    <p class="cmdbar-title"><a href="#top">Hydrogen</a> <small>Documentation · SIS &amp; LMS</small></p>
+    <div class="mode-switch" role="group" aria-label="Documentation mode">
+      <button class="mode-btn" type="button" data-product-switch="sis" aria-pressed="false">SIS Only</button>
+      <button class="mode-btn" type="button" data-product-switch="unified" aria-pressed="true">Unified</button>
+      <button class="mode-btn" type="button" data-product-switch="lms" aria-pressed="false">LMS Only</button>
+    </div>
     <div class="search" role="search">
       <label class="sr-only" for="doc-search">Search the documentation</label>
-      <input id="doc-search" type="search" placeholder="Search docs: flags, routes, views, errors…" autocomplete="off" spellcheck="false" aria-describedby="search-help">
+      <input id="doc-search" type="search" placeholder="Search docs: routes, flags, keys, actions, errors…" autocomplete="off" spellcheck="false" aria-describedby="search-help">
       <kbd aria-hidden="true">/ or Ctrl K</kbd>
       <span id="search-help" class="sr-only">Press slash or Control K to focus search. Escape clears it.</span>
     </div>
@@ -27,7 +32,7 @@
     <button class="persona-tab" type="button" data-persona-filter="all" aria-pressed="true">All</button>
     <button class="persona-tab" type="button" data-persona-filter="admin" aria-pressed="false">Administrators &amp; IT</button>
     <button class="persona-tab" type="button" data-persona-filter="registrar" aria-pressed="false">Registrars &amp; Front Desk</button>
-    <button class="persona-tab" type="button" data-persona-filter="teacher" aria-pressed="false">Teachers &amp; Staff</button>
+    <button class="persona-tab" type="button" data-persona-filter="teacher" aria-pressed="false">Teachers &amp; Mentors</button>
     <button class="persona-tab" type="button" data-persona-filter="dev" aria-pressed="false">Developers &amp; DBAs</button>
     <span id="search-status" class="search-status" role="status" aria-live="polite"></span>
   </nav>
@@ -37,100 +42,172 @@
   <nav class="tree" id="doc-tree" aria-label="Documentation contents">
     <h2>Contents</h2>
     <ul>
-      <li><a href="#overview"><span class="tree-num">1</span> Overview &amp; Architecture</a>
+      <li data-product="sis unified"><a href="#overview"><span class="tree-num">1</span> Overview &amp; Architecture</a>
         <ul>
-          <li><a href="#vision">9-module workstation</a></li>
-          <li><a href="#fable-ui">Fable 5.2 &amp; l24-ui icons</a></li>
-          <li><a href="#tenancy">Tenancy modes</a></li>
-          <li><a href="#roles-scaling">Server roles &amp; scaling</a></li>
-          <li><a href="#modules">Module map</a></li>
-          <li><a href="#budgets">Speed budgets</a></li>
+          <li data-product="sis unified"><a href="#vision">9-module workstation</a></li>
+          <li data-product="sis unified"><a href="#fable-ui">Fable 5.2 &amp; l24-ui icons</a></li>
+          <li data-product="sis unified"><a href="#tenancy">Tenancy modes</a></li>
+          <li data-product="sis unified"><a href="#roles-scaling">Server roles &amp; scaling</a></li>
+          <li data-product="sis unified"><a href="#modules">Module map</a></li>
+          <li data-product="sis unified"><a href="#budgets">Speed budgets</a></li>
         </ul>
       </li>
-      <li><a href="#install"><span class="tree-num">2</span> Operations &amp; Local Dev</a>
+      <li data-product="sis unified"><a href="#install"><span class="tree-num">2</span> Operations &amp; Local Dev</a>
         <ul>
-          <li><a href="#msi">Server .msi installer</a></li>
-          <li><a href="#silent-install">Silent install</a></li>
-          <li><a href="#service">WinSW service &amp; logs</a></li>
-          <li><a href="#upgrade">Upgrades</a></li>
-          <li><a href="#setup-wizard">First-run /setup</a></li>
-          <li><a href="#config-reference">Configuration reference</a></li>
-          <li><a href="#iis">IIS ARR reverse proxy</a></li>
-          <li><a href="#tls">Native TLS &amp; container</a></li>
-          <li><a href="#local-dev">Dev Sign-In &amp; run-tests.ps1</a></li>
+          <li data-product="sis unified"><a href="#msi">Server .msi installer</a></li>
+          <li data-product="sis unified"><a href="#silent-install">Silent install</a></li>
+          <li data-product="sis unified"><a href="#service">WinSW service &amp; logs</a></li>
+          <li data-product="sis unified"><a href="#upgrade">Upgrades</a></li>
+          <li data-product="sis unified"><a href="#setup-wizard">First-run /setup</a></li>
+          <li data-product="sis unified"><a href="#config-reference">Configuration reference</a></li>
+          <li data-product="sis unified"><a href="#iis">IIS ARR reverse proxy</a></li>
+          <li data-product="sis unified"><a href="#tls">Native TLS &amp; container</a></li>
+          <li data-product="sis unified"><a href="#local-dev">Dev Sign-In &amp; run-tests.ps1</a></li>
         </ul>
       </li>
-      <li><a href="#security"><span class="tree-num">3</span> Security, FERPA &amp; Tenancy</a>
+      <li data-product="sis unified"><a href="#security"><span class="tree-num">3</span> Security, FERPA &amp; Tenancy</a>
         <ul>
-          <li><a href="#tenant-routing">Tenant routing</a></li>
-          <li><a href="#tenant-context">TenantContext &amp; pools</a></li>
-          <li><a href="#sql-isolation">SQL isolation &amp; sis_query</a></li>
-          <li><a href="#auth">Authentication</a></li>
-          <li><a href="#sessions">Sessions &amp; headers</a></li>
-          <li><a href="#privacy-blur">Privacy Blur</a></li>
-          <li><a href="#audit">Audit &amp; hydrogen-dr crypto</a></li>
+          <li data-product="sis unified"><a href="#tenant-routing">Tenant routing</a></li>
+          <li data-product="sis unified"><a href="#tenant-context">TenantContext &amp; pools</a></li>
+          <li data-product="sis unified"><a href="#sql-isolation">SQL isolation &amp; sis_query</a></li>
+          <li data-product="sis unified"><a href="#auth">Authentication</a></li>
+          <li data-product="sis unified"><a href="#sessions">Sessions &amp; headers</a></li>
+          <li data-product="sis unified"><a href="#privacy-blur">Privacy Blur</a></li>
+          <li data-product="sis unified"><a href="#audit">Audit &amp; hydrogen-dr crypto</a></li>
         </ul>
       </li>
-      <li><a href="#registrar"><span class="tree-num">4</span> M1 Students &amp; Roles</a>
+      <li data-product="sis unified"><a href="#registrar"><span class="tree-num">4</span> M1 Students &amp; Roles</a>
         <ul>
-          <li><a href="#sign-in">Signing in</a></li>
-          <li><a href="#privacy-blur-toggle">Privacy Blur toggle</a></li>
-          <li><a href="#quick-jump">Quick Jump</a></li>
-          <li><a href="#student-search">Student search</a></li>
-          <li><a href="#student-profile">Student profile &amp; pivots</a></li>
-          <li><a href="#family-contacts">Family &amp; Contacts</a></li>
-          <li><a href="#enrollments-fte">Enrollment &amp; FTE</a></li>
-          <li><a href="#change-history">Change History &amp; dupes</a></li>
-          <li><a href="#role-editor">Role Editor &amp; scope</a></li>
+          <li data-product="sis unified"><a href="#sign-in">Signing in</a></li>
+          <li data-product="sis unified"><a href="#privacy-blur-toggle">Privacy Blur toggle</a></li>
+          <li data-product="sis unified"><a href="#quick-jump">Quick Jump</a></li>
+          <li data-product="sis unified"><a href="#student-search">Student search</a></li>
+          <li data-product="sis unified"><a href="#student-profile">Student profile &amp; pivots</a></li>
+          <li data-product="sis unified"><a href="#family-contacts">Family &amp; Contacts</a></li>
+          <li data-product="sis unified"><a href="#enrollments-fte">Enrollment &amp; FTE</a></li>
+          <li data-product="sis unified"><a href="#change-history">Change History &amp; dupes</a></li>
+          <li data-product="sis unified"><a href="#role-editor">Role Editor &amp; scope</a></li>
         </ul>
       </li>
-      <li><a href="#m2"><span class="tree-num">5</span> M2 Scheduling, Attendance &amp; Home</a>
+      <li data-product="sis unified"><a href="#m2"><span class="tree-num">5</span> M2 Scheduling, Attendance &amp; Home</a>
         <ul>
-          <li><a href="#bell-schedules">Bell schedules &amp; host schools</a></li>
-          <li><a href="#attendance-taking">1-tap, keyboard &amp; barcode</a></li>
-          <li><a href="#clerk-lock">Clerk locks, excuses &amp; rollup</a></li>
-          <li><a href="#smart-home">Smart Home</a></li>
-          <li><a href="#todos">V004 To-Dos</a></li>
+          <li data-product="sis unified"><a href="#bell-schedules">Bell schedules &amp; host schools</a></li>
+          <li data-product="sis unified"><a href="#attendance-taking">1-tap, keyboard &amp; barcode</a></li>
+          <li data-product="sis unified"><a href="#clerk-lock">Clerk locks, excuses &amp; rollup</a></li>
+          <li data-product="sis unified"><a href="#smart-home">Smart Home</a></li>
+          <li data-product="sis unified"><a href="#todos">V004 To-Dos</a></li>
         </ul>
       </li>
-      <li><a href="#m3"><span class="tree-num">6</span> M3 Gradebook, Transcripts &amp; API</a>
+      <li data-product="sis unified"><a href="#m3"><span class="tree-num">6</span> M3 Gradebook, Transcripts &amp; API</a>
         <ul>
-          <li><a href="#gradebook">BigDecimal Gradebook grid</a></li>
-          <li><a href="#transcripts">Transcripts, MMC &amp; PDFs</a></li>
-          <li><a href="#portals">Portals, What-If &amp; Age-18</a></li>
-          <li><a href="#oauth-webhooks">OAuth2 PKCE &amp; Webhooks</a></li>
+          <li data-product="sis unified"><a href="#gradebook">BigDecimal Gradebook grid</a></li>
+          <li data-product="sis unified"><a href="#transcripts">Transcripts, MMC &amp; PDFs</a></li>
+          <li data-product="sis unified"><a href="#portals">Portals, What-If &amp; Age-18</a></li>
+          <li data-product="sis unified"><a href="#oauth-webhooks">OAuth2 PKCE &amp; Webhooks</a></li>
         </ul>
       </li>
-      <li><a href="#m4"><span class="tree-num">7</span> M4 Data, Ask AI &amp; Reports</a>
+      <li data-product="sis unified"><a href="#m4"><span class="tree-num">7</span> M4 Data, Ask AI &amp; Reports</a>
         <ul>
-          <li><a href="#data-workspace">/data SQL workspace</a></li>
-          <li><a href="#ask-ai">Ask AI ZDR &amp; JAR omission</a></li>
-          <li><a href="#block-reports">Block Reports &amp; n&lt;10 emails</a></li>
-          <li><a href="#custom-fields">JSON_VALUE custom fields</a></li>
+          <li data-product="sis unified"><a href="#data-workspace">/data SQL workspace</a></li>
+          <li data-product="sis unified"><a href="#ask-ai">Ask AI ZDR &amp; JAR omission</a></li>
+          <li data-product="sis unified"><a href="#block-reports">Block Reports &amp; n&lt;10 emails</a></li>
+          <li data-product="sis unified"><a href="#custom-fields">JSON_VALUE custom fields</a></li>
         </ul>
       </li>
-      <li><a href="#m5"><span class="tree-num">8</span> M5 Outreach, SpEd &amp; County Hub</a>
+      <li data-product="sis unified"><a href="#m5"><span class="tree-num">8</span> M5 Outreach, SpEd &amp; County Hub</a>
         <ul>
-          <li><a href="#outreach">Outreach, STOP &amp; quiet hours</a></li>
-          <li><a href="#special-ed">3-Tier SpEd &amp; Clinical Notes</a></li>
-          <li><a href="#county-hub">PII-free County Hub</a></li>
+          <li data-product="sis unified"><a href="#outreach">Outreach, STOP &amp; quiet hours</a></li>
+          <li data-product="sis unified"><a href="#special-ed">3-Tier SpEd &amp; Clinical Notes</a></li>
+          <li data-product="sis unified"><a href="#county-hub">PII-free County Hub</a></li>
         </ul>
       </li>
-      <li><a href="#plugins"><span class="tree-num">9</span> Plugins, State Packs &amp; CLI</a>
+      <li data-product="sis unified"><a href="#plugins"><span class="tree-num">9</span> Plugins, State Packs &amp; CLI</a>
         <ul>
-          <li><a href="#spi">hydrogen-spi &amp; signed loader</a></li>
-          <li><a href="#state-packs">Michigan state packs</a></li>
-          <li><a href="#modules-reference">Separable JARs</a></li>
-          <li><a href="#cli">Offline hydrogen-cli</a></li>
-          <li><a href="#isolation-script">Isolation check &amp; backups</a></li>
+          <li data-product="sis unified"><a href="#spi">hydrogen-spi &amp; signed loader</a></li>
+          <li data-product="sis unified"><a href="#state-packs">Michigan state packs</a></li>
+          <li data-product="sis unified"><a href="#modules-reference">Separable JARs</a></li>
+          <li data-product="sis unified"><a href="#cli">Offline hydrogen-cli</a></li>
+          <li data-product="sis unified"><a href="#isolation-script">Isolation check &amp; backups</a></li>
         </ul>
       </li>
-      <li><a href="#troubleshooting"><span class="tree-num">10</span> Troubleshooting &amp; Roadmap</a>
+      <li data-product="sis unified"><a href="#troubleshooting"><span class="tree-num">10</span> Troubleshooting &amp; Roadmap</a>
         <ul>
-          <li><a href="#boot-errors">Startup &amp; IIS errors</a></li>
-          <li><a href="#http-errors">HTTP status codes &amp; FAQ</a></li>
-          <li><a href="#milestones">M0a–M7+ milestones</a></li>
-          <li><a href="#screenshots-guide">Multi-module capture.mjs</a></li>
+          <li data-product="sis unified"><a href="#boot-errors">Startup &amp; IIS errors</a></li>
+          <li data-product="sis unified"><a href="#http-errors">HTTP status codes &amp; FAQ</a></li>
+          <li data-product="sis unified"><a href="#milestones">M0a–M7+ milestones</a></li>
+          <li data-product="sis unified"><a href="#screenshots-guide">Multi-module capture.mjs</a></li>
+        </ul>
+      </li>
+      <li data-product="unified"><a href="#unified-suite"><span class="tree-num">11</span> Unified Suite &amp; School Tracks</a>
+        <ul>
+          <li data-product="unified"><a href="#school-track-picker">School Track Picker</a></li>
+          <li data-product="unified"><a href="#per-school-lms-toggle">Per-school LMS toggle</a></li>
+          <li data-product="unified"><a href="#unified-home-tiles">Unified SIS + LMS Home</a></li>
+          <li data-product="unified"><a href="#single-ui-accessibility">Navigation &amp; accessibility</a></li>
+        </ul>
+      </li>
+      <li data-product="sis unified"><a href="#student-action-center"><span class="tree-num">12</span> SIS Student Action Center</a>
+        <ul>
+          <li data-product="sis unified"><a href="#sac-selection-groups">Selection &amp; smart groups</a></li>
+          <li data-product="sis unified"><a href="#sac-plain-english">Plain-English SIS actions</a></li>
+          <li data-product="sis unified"><a href="#sac-safety-audit">Preview, slips &amp; audit log</a></li>
+          <li data-product="unified"><a href="#sac-lms-extension">Hydrogen LMS extensions</a></li>
+        </ul>
+      </li>
+      <li data-product="sis unified"><a href="#midatahub-and-sso"><span class="tree-num">13</span> MiDataHub &amp; K-12 SSO</a>
+        <ul>
+          <li data-product="sis unified"><a href="#midatahub-cockpit">Ed-Fi ODS v7.x cockpit</a></li>
+          <li data-product="sis unified"><a href="#midatahub-snackpack">Snack-Pack transfer intake</a></li>
+          <li data-product="sis unified"><a href="#k12-sso-providers">K-12 SSO providers</a></li>
+        </ul>
+      </li>
+      <li data-product="lms unified"><a href="#lms-pilot-guides"><span class="tree-num">L1</span> LMS Setup &amp; Pilot Launch</a>
+        <ul>
+          <li data-product="lms unified"><a href="#lms-standalone-unified">Standalone vs. Unified &amp; SIS button</a></li>
+          <li data-product="lms unified"><a href="#lms-email-sso">Email delivery &amp; sign-in methods</a></li>
+          <li data-product="lms unified"><a href="#lms-roster-sync">Roster sync &amp; final grade CSV</a></li>
+          <li data-product="lms unified"><a href="#lms-people-iep-ai">People, IEP/504 &amp; AI switches</a></li>
+          <li data-product="lms unified"><a href="#lms-azure-hosting">Azure pilot hosting (~$35/mo)</a></li>
+          <li data-product="lms unified"><a href="#lms-setup-troubleshooting">Pilot setup troubleshooting</a></li>
+        </ul>
+      </li>
+      <li data-product="lms unified"><a href="#lms-coc-kiosks"><span class="tree-num">L2</span> Classroom Stations &amp; Security Keys</a>
+        <ul>
+          <li data-product="lms unified"><a href="#lms-key-vs-pin">Security keys vs. Quick-PINs</a></li>
+          <li data-product="lms unified"><a href="#lms-register-keys">Key registration &amp; revocation</a></li>
+          <li data-product="lms unified"><a href="#lms-quick-pins">Quick-PINs &amp; PIN-only login</a></li>
+          <li data-product="lms unified"><a href="#lms-station-unlock">Morning unlock &amp; student sign-in</a></li>
+          <li data-product="lms unified"><a href="#lms-kiosk-troubleshooting">Station &amp; key troubleshooting</a></li>
+        </ul>
+      </li>
+      <li data-product="lms unified"><a href="#lms-credit-recovery"><span class="tree-num">L3</span> Mentor Workflow &amp; Grading Studio</a>
+        <ul>
+          <li data-product="lms unified"><a href="#lms-mentor-board">Mentor Board 6 live tiles</a></li>
+          <li data-product="lms unified"><a href="#lms-live-classroom">Live Classroom, Follow-Along &amp; On-Site</a></li>
+          <li data-product="lms unified"><a href="#lms-focus-triage">Focus Triage &amp; Tutor Concerns</a></li>
+          <li data-product="lms unified"><a href="#lms-grading-studio">Grading Studio, Code Replay &amp; Passback</a></li>
+        </ul>
+      </li>
+      <li data-product="lms unified"><a href="#lms-course-studio"><span class="tree-num">L4</span> Course Studio &amp; Quiz Importers</a>
+        <ul>
+          <li data-product="lms unified"><a href="#lms-course-authoring">Starter courses, video &amp; check-ins</a></li>
+          <li data-product="lms unified"><a href="#lms-quizzes-importers">13 question kinds, CSV &amp; QTI import</a></li>
+          <li data-product="lms unified"><a href="#lms-doc-to-lesson">Document-to-Lesson &amp; .24 archives</a></li>
+        </ul>
+      </li>
+      <li data-product="lms unified"><a href="#lms-compliance-family"><span class="tree-num">L5</span> Michigan Compliance &amp; Family Portal</a>
+        <ul>
+          <li data-product="lms unified"><a href="#lms-mi-compliance">PAM 5-O-D two-way &amp; Count Day</a></li>
+          <li data-product="lms unified"><a href="#lms-family-portal">Family Manager, X-Ray &amp; Age-18 gate</a></li>
+          <li data-product="lms unified"><a href="#lms-comms-breaks">Break pauses &amp; Communication Hub</a></li>
+          <li data-product="lms unified"><a href="#lms-workflow-troubleshooting">Classroom &amp; compliance fixes</a></li>
+        </ul>
+      </li>
+      <li data-product="lms unified"><a href="#lms-action-center"><span class="tree-num">L6</span> LMS Student Action Center</a>
+        <ul>
+          <li data-product="lms unified"><a href="#lms-sac-selection">Selection, smart &amp; saved groups</a></li>
+          <li data-product="lms unified"><a href="#lms-sac-actions">All 12 plain-English LMS actions</a></li>
+          <li data-product="lms unified"><a href="#lms-sac-preview-audit">Preview, PIN slips, audit &amp; fixes</a></li>
         </ul>
       </li>
     </ul>
@@ -138,14 +215,25 @@
 
   <main class="content" id="main" tabindex="-1">
     <div class="doc-hero">
-      <h1>Hydrogen SIS Documentation</h1>
-      <p>Hydrogen is a high-density student information system for a single school district or a regional service agency hosting many. It runs as a Java 25 / Spring Boot 4 application via a signed x64 <code>.msi</code> service (with optional IIS ARR front end) or a Linux OCI container, isolates every district in its own SQL Server 2022+ database, and enforces FERPA/IDEA boundaries inside SQL Server ownership-chained views and envelope cryptography.</p>
-      <p>Every route, permission, view, flag and error code on this page reflects the codebase through milestone <b>M5c</b> and the <b>Fable 5.2 (<code>l24-ui</code>)</b> workstation redesign. Status badges indicate readiness: <span class="badge badge-shipped">Shipped</span> is live in the current build, and <span class="badge badge-planned">Planned (M6–M7)</span> is scheduled for scale-out and switchover gates.</p>
+      <div class="mode-banner"><span id="mode-pill" class="mode-pill" role="status" aria-live="polite">Unified Suite: Hydrogen SIS + Hydrogen LMS</span></div>
+      <h1>Hydrogen Documentation</h1>
+      <p data-product="sis lms unified">One offline documentation portal for <b>Hydrogen SIS</b> and <b>Hydrogen LMS</b>. Use the <b>SIS Only | Unified | LMS Only</b> switch in the top bar (or append <code>?mode=sis</code>, <code>?mode=unified</code>, or <code>?mode=lms</code> to the address) to focus the navigation rail, search results, and quick reference on your deployment.</p>
+      <p data-product="sis unified">Hydrogen SIS is a high-density student information system for a single school district or a regional service agency hosting many. It runs as a Java 25 / Spring Boot 4 application via a signed x64 <code>.msi</code> service (with optional IIS ARR front end) or a Linux OCI container, isolates every district in its own SQL Server 2022+ database, and enforces FERPA/IDEA boundaries inside SQL Server ownership-chained views and envelope cryptography. Every route, permission, view, flag and error code reflects milestone <b>M5c</b>, the <b>Fable 5.2 (<code>l24-ui</code>)</b> workstation redesign, and the <code>V074</code>–<code>V079</code> Unified Suite modules. Status badges: <span class="badge badge-shipped">Shipped</span> is live in the current build, and <span class="badge badge-planned">Planned (M6–M7)</span> is scheduled for scale-out and switchover gates.</p>
+      <div class="lms-quickstart" data-product="lms">
+        <h2>Standalone Hydrogen LMS Quickstart</h2>
+        <p>Running Hydrogen LMS alongside an external district SIS (such as a ~20-student Semester 2 pilot, Credit Recovery academy, or in-person Certificate of Completion lab)? Every guide below covers browser-based administration and daily staff workflows with zero command-line setup required.</p>
+        <div class="cards">
+          <div class="card"><h4><a href="#lms-pilot-guides">L1 · Pilot Setup &amp; External SIS Link</a></h4><p>Brand your school in <code>STANDALONE</code> mode, customize the top-bar <code>Open &lt;District SIS&gt;</code> button, wire SMTP email, SSO, CSV / OneRoster 1.1 roster sync, IEP/504 locks, and privacy-first AI controls.</p></div>
+          <div class="card"><h4><a href="#lms-coc-kiosks">L2 · COC Stations &amp; Security Keys</a></h4><p>Enroll touch-only USB-C/NFC FIDO2 security keys and 4–6 digit Quick-PINs, unlock shared Chromebooks and iPads with daily 6-digit codes, and resolve hiccups in seconds.</p></div>
+          <div class="card"><h4><a href="#lms-credit-recovery">L3 · Mentor Workflow &amp; Grading</a></h4><p>Run mornings from the 6-tile Mentor Board, monitor Live Classroom Grid &amp; transparent 70s Follow-Along, clear Focus Triage, and grade fast with <code>j</code>/<code>k</code>, rubrics, and Code Replay.</p></div>
+          <div class="card"><h4><a href="#lms-course-studio">L4–L6 · Courses, Compliance &amp; Bulk Actions</a></h4><p>Launch 1-click starter courses, import CSV/QTI/PDF/Word lessons, stay audit-ready for Michigan PAM 5-O-D &amp; Count Day, manage Family Portal X-Ray, and run 12 plain-English bulk actions.</p></div>
+        </div>
+      </div>
     </div>
-    <p id="no-results" class="no-results" hidden>Nothing matches. Try fewer words, or choose <b>All</b> above.</p>
+    <p id="no-results" class="no-results" hidden>Nothing matches. Try fewer words, choose <b>All</b> above, or switch to <b>Unified</b> mode.</p>
 
     <!-- ============================================================ 1. OVERVIEW -->
-    <article class="doc-section" id="overview" data-persona="admin registrar teacher dev" aria-labelledby="overview-h">
+    <article class="doc-section" id="overview" data-product="sis unified" data-persona="admin registrar teacher dev" aria-labelledby="overview-h">
       <header>
         <h2 id="overview-h"><span class="section-num">1</span>Overview, Architecture &amp; Fable 5.2 UI</h2>
         <span class="badge badge-shipped">Shipped — M0a–M5c</span>
@@ -313,7 +401,7 @@
     </article>
 
     <!-- ============================================================ 2. OPERATIONS & LOCAL DEV -->
-    <article class="doc-section" id="install" data-persona="admin dev" aria-labelledby="install-h">
+    <article class="doc-section" id="install" data-product="sis unified" data-persona="admin dev" aria-labelledby="install-h">
       <header>
         <h2 id="install-h"><span class="section-num">2</span>Operations, Deployment &amp; Local Development</h2>
         <span class="badge badge-shipped">Shipped</span>
@@ -448,7 +536,7 @@ java -jar hydrogen-app/build/libs/hydrogen-app-0.1.0-SNAPSHOT.jar --spring.profi
     </article>
 
     <!-- ============================================================ 3. SECURITY -->
-    <article class="doc-section" id="security" data-persona="admin dev" aria-labelledby="security-h">
+    <article class="doc-section" id="security" data-product="sis unified" data-persona="admin dev" aria-labelledby="security-h">
       <header>
         <h2 id="security-h"><span class="section-num">3</span>Security, FERPA &amp; Multi-Tenancy Reference</h2>
         <span class="badge badge-shipped">Shipped</span>
@@ -520,7 +608,7 @@ SELECT … OPTION (MAXDOP 1);</pre></div>
     </article>
 
     <!-- ============================================================ 4. M1 STUDENTS & ROLES -->
-    <article class="doc-section" id="registrar" data-persona="registrar admin teacher" aria-labelledby="registrar-h">
+    <article class="doc-section" id="registrar" data-product="sis unified" data-persona="registrar admin teacher" aria-labelledby="registrar-h">
       <header>
         <h2 id="registrar-h"><span class="section-num">4</span>M1: Students, Enrollment &amp; Roles Guide</h2>
         <span class="badge badge-shipped">Shipped — M1</span>
@@ -667,7 +755,7 @@ SELECT … OPTION (MAXDOP 1);</pre></div>
     </article>
 
     <!-- ============================================================ 5. M2 SCHEDULING, ATTENDANCE & HOME -->
-    <article class="doc-section" id="m2" data-persona="teacher registrar admin" aria-labelledby="m2-h">
+    <article class="doc-section" id="m2" data-product="sis unified" data-persona="teacher registrar admin" aria-labelledby="m2-h">
       <header>
         <h2 id="m2-h"><span class="section-num">5</span>M2: Scheduling, Attendance &amp; Smart Home</h2>
         <span class="badge badge-shipped">Shipped — M2</span>
@@ -783,7 +871,7 @@ SELECT … OPTION (MAXDOP 1);</pre></div>
     </article>
 
     <!-- ============================================================ 6. M3 GRADEBOOK, TRANSCRIPTS, PORTALS & API -->
-    <article class="doc-section" id="m3" data-persona="teacher registrar admin dev" aria-labelledby="m3-h">
+    <article class="doc-section" id="m3" data-product="sis unified" data-persona="teacher registrar admin dev" aria-labelledby="m3-h">
       <header>
         <h2 id="m3-h"><span class="section-num">6</span>M3: Gradebook, Transcripts, Portals &amp; API</h2>
         <span class="badge badge-shipped">Shipped — M3</span>
@@ -868,7 +956,7 @@ SELECT … OPTION (MAXDOP 1);</pre></div>
     </article>
 
     <!-- ============================================================ 7. M4 DATA, ASK AI, REPORTS & CUSTOM FIELDS -->
-    <article class="doc-section" id="m4" data-persona="admin dev registrar teacher" aria-labelledby="m4-h">
+    <article class="doc-section" id="m4" data-product="sis unified" data-persona="admin dev registrar teacher" aria-labelledby="m4-h">
       <header>
         <h2 id="m4-h"><span class="section-num">7</span>M4: Data Workspace, Ask AI, Reports &amp; Custom Fields</h2>
         <span class="badge badge-shipped">Shipped — M4</span>
@@ -943,7 +1031,7 @@ SELECT … OPTION (MAXDOP 1);</pre></div>
     </article>
 
     <!-- ============================================================ 8. M5 OUTREACH, SPECIAL ED & COUNTY HUB -->
-    <article class="doc-section" id="m5" data-persona="admin registrar teacher dev" aria-labelledby="m5-h">
+    <article class="doc-section" id="m5" data-product="sis unified" data-persona="admin registrar teacher dev" aria-labelledby="m5-h">
       <header>
         <h2 id="m5-h"><span class="section-num">8</span>M5: Family Outreach, Special Ed &amp; County Hub</h2>
         <span class="badge badge-shipped">Shipped — M5</span>
@@ -1040,7 +1128,7 @@ SELECT … OPTION (MAXDOP 1);</pre></div>
     </article>
 
     <!-- ============================================================ 9. PLUGINS, STATE PACKS & CLI -->
-    <article class="doc-section" id="plugins" data-persona="dev admin" aria-labelledby="plugins-h">
+    <article class="doc-section" id="plugins" data-product="sis unified" data-persona="dev admin" aria-labelledby="plugins-h">
       <header>
         <h2 id="plugins-h"><span class="section-num">9</span>Plugins, State Packs &amp; Offline CLI</h2>
         <span class="badge badge-shipped">Shipped</span>
@@ -1090,7 +1178,7 @@ hydrogen-cli verify-plugins --dir ./plugins [--json] (--sha256 &lt;hex&gt; | --t
     </article>
 
     <!-- ============================================================ 10. TROUBLESHOOTING & ROADMAP -->
-    <article class="doc-section" id="troubleshooting" data-persona="admin dev registrar teacher" aria-labelledby="troubleshooting-h">
+    <article class="doc-section" id="troubleshooting" data-product="sis unified" data-persona="admin dev registrar teacher" aria-labelledby="troubleshooting-h">
       <header>
         <h2 id="troubleshooting-h"><span class="section-num">10</span>Troubleshooting, Roadmap &amp; Screenshot Capture</h2>
         <span class="personas">For everyone</span>
@@ -1160,8 +1248,556 @@ node docs/verify-docs.mjs                         <span class="c"># verifies anc
       </section>
     </article>
 
+    <!-- ============================================================ 11. UNIFIED SUITE & SCHOOL TRACKS -->
+    <article class="doc-section" id="unified-suite" data-product="unified" data-persona="admin registrar teacher dev" aria-labelledby="unified-suite-h">
+      <header>
+        <h2 id="unified-suite-h"><span class="section-num">11</span>Unified Suite, School Track Picker &amp; Full-Color Live Tiles</h2>
+        <span class="badge badge-shipped">Shipped — V074 · V078</span>
+        <span class="personas">For everyone</span>
+      </header>
+      <p class="lede">Federate Hydrogen SIS and Hydrogen LMS into one unified school workstation: post-sign-in school tracks, per-school LMS activation, merged Learning &amp; Coursework live tiles on Home, shared mega-menu navigation, and built-in visual accessibility.</p>
+
+      <section class="sub" id="school-track-picker" data-persona="admin registrar teacher">
+        <h3>11.1 School Track Picker (<code>/choose-track</code>)</h3>
+        <p>When Unified Suite LMS federation is active for a district and the current browser has not saved a default school track, signing in opens the <b>Select your track to sign in</b> screen (<code>GET</code>/<code>POST /choose-track</code>):</p>
+        <ul>
+          <li><b>All Schools vs. individual school tracks:</b> Staff with district-wide scope see an <b>All Schools (District-wide)</b> card (<code>track=all</code>) alongside one card per accessible school (<code>track=school:&lt;id&gt;</code>). Each card displays its optional custom track eyebrow and a clear mode badge: <b>SIS + LMS</b> when Hydrogen LMS is enabled for that school, or <b>SIS</b> for SIS-only buildings.</li>
+          <li><b>Remember my track on this device:</b> Tick <b>Remember my track on this device</b> before choosing a card to store a 30-day <code>HttpOnly</code>, <code>SameSite=Lax</code> <code>hydrogen_default_track</code> cookie so future logins skip directly to <code>/home</code> (or <code>/portal</code> for portal-only student and family accounts). Reset the saved choice anytime from your account menu or by visiting <code>GET /choose-track?reset=1</code>.</li>
+          <li><b>Switch schools anytime:</b> Once signed in, staff can switch active school scope immediately from the top bar school switcher without signing out. Appending <code>?stay=sis</code> to sign-in keeps staff directly on <code>/home</code>.</li>
+        </ul>
+      </section>
+
+      <section class="sub" id="per-school-lms-toggle" data-persona="admin dev">
+        <h3>11.2 Per-School LMS Toggle (<code>/district/settings/lms-federation</code>)</h3>
+        <p>District administrators holding <code>integrations.lms_federation_manage</code> configure Unified Suite Mode and per-school LMS availability at <code>GET</code>/<code>POST /district/settings/lms-federation</code>:</p>
+        <div class="table-wrap"><table>
+          <thead><tr><th>Setting area</th><th>Route &amp; controls</th><th>Behavior</th></tr></thead>
+          <tbody>
+            <tr><td><b>District LMS Federation (<code>V074</code>)</b></td><td><code>POST /district/settings/lms-federation</code></td><td>Sets the Hydrogen LMS base URL (<code>https://…</code>), write-only AES-256-GCM encrypted HMAC-SHA256 shared secret, <b>Enable Unified Suite Mode</b>, <b>Show Coursework tab in Class Workspace</b>, and <b>Apply LMS grade passbacks directly to SIS Gradebook</b> (with a recent idempotent passback audit log).</td></tr>
+            <tr><td><b>School Tracks &amp; LMS Access (<code>V078</code>)</b></td><td><code>POST /district/settings/lms-federation/schools</code></td><td>Toggles Hydrogen LMS on or off individually per school (<code>dbo.schools.lms_enabled</code>) and assigns an optional custom <b>school track label</b> (<code>track_label</code>, for example <i>Credit Recovery</i> or <i>COC Academy</i>). Saving evicts the district shell cache so track badges and Unified Home update immediately.</td></tr>
+          </tbody>
+        </table></div>
+      </section>
+
+      <section class="sub" id="unified-home-tiles" data-persona="admin registrar teacher">
+        <h3>11.3 Unified SIS + LMS Home (<code>/home</code>) &amp; Learning Live Tiles</h3>
+        <p>When a staff member works inside an LMS-enabled school track (or district-wide when at least one school has LMS enabled), <code>GET /home</code> fetches a live HMAC-signed operations summary (<code>GET /api/federation/home-summary</code>) and merges a 4-tile <b>Learning &amp; Coursework</b> band and live Learning To-Dos directly into Hydrogen SIS Home. Selecting a pure <b>SIS</b> school track keeps Home focused strictly on SIS operations.</p>
+        <div class="cards">
+          <div class="card"><h4>1. Grading Queue</h4><p>Launches <code>/lms/grading</code> via signed SSO handoff (<code>/federation/lms-launch</code>) showing pending submitted quizzes and rubric work awaiting teacher review.</p></div>
+          <div class="card"><h4>2. Focus Triage &amp; Help</h4><p>Opens <code>/lms/alerts/triage</code> with live counts of open student help requests, focus alerts, and missing Michigan two-way interactions.</p></div>
+          <div class="card"><h4>3. Live Classroom &amp; On-Site</h4><p>Opens <code>/lms/live</code> displaying active learners online right now, students checked in on-site today, and active school enrollment count.</p></div>
+          <div class="card"><h4>4. Courses &amp; Action Center</h4><p>Opens <code>/lms/students/action-center</code> (with a quick <b>Course Authoring</b> link to <code>/lms/authoring/courses</code>), surfacing active courses, enrollments, and PIN-only learners.</p></div>
+        </div>
+        <div class="callout note"><span class="callout-title">Graceful offline degradation</span>If Hydrogen LMS is temporarily unreachable during maintenance, <code>/home</code> still loads within its speed budget and displays a calm status notice while keeping every Learning &amp; Coursework tile clickable.</div>
+      </section>
+
+      <section class="sub" id="single-ui-accessibility" data-persona="admin registrar teacher dev">
+        <h3>11.4 Single-UI Navigation, Tile Status Grammar &amp; Accessibility</h3>
+        <ul>
+          <li><b>Unified navigation &amp; shared Favorites:</b> Hydrogen SIS and Hydrogen LMS share one 3-column mega-menu backed by the federated Orbit Shell Manifest (<code>GET /api/federation/shell-manifest</code>), universal <kbd>Ctrl</kbd>+<kbd>K</kbd> Quick-Jump, and pinned <b>Favorites</b> synchronized across both apps via <code>POST /api/federation/favorites/toggle</code>.</li>
+          <li><b>Full-color live tile status grammar:</b> Every Home live tile communicates operational urgency at a glance using three consistent semantic tones: <b>Green = Healthy</b> (on track / caught up), <b>Amber = Attention</b> (items queued or approaching threshold), and <b>Dark Red = Urgent</b> (overdue attendance, high-priority triage, or immediate action needed).</li>
+          <li><b>Hold-while-loading tile launch motion:</b> Activating a federated tile holds crisp pressed/loading feedback until the destination view responds so staff always know a cross-app launch is underway.</li>
+          <li><b>Built-in visual accessibility:</b> <b>Dark Mode</b>, <b>High Contrast</b>, and <b>Reduced Motion</b> preferences work seamlessly across SIS, the School Track Picker footer, and federated LMS workspaces without breaking flat square geometry or WCAG 2.1 AA contrast.</li>
+        </ul>
+      </section>
+    </article>
+
+    <!-- ============================================================ 12. STUDENT ACTION CENTER -->
+    <article class="doc-section" id="student-action-center" data-product="sis unified" data-persona="admin registrar teacher" aria-labelledby="student-action-center-h">
+      <header>
+        <h2 id="student-action-center-h"><span class="section-num">12</span>Student Action Center (<code>V079</code>)</h2>
+        <span class="badge badge-shipped">Shipped — V079</span>
+        <span class="personas">Administrators · Registrars &amp; Front Desk · Teachers &amp; Counselors</span>
+      </header>
+      <p class="lede">Select any group of students, write plain-English compound instructions, inspect a read-only Preview plan before anything changes, print classroom handout slips, and retain an append-only FERPA audit ledger.</p>
+
+      <section class="sub" id="sac-selection-groups" data-persona="admin registrar teacher">
+        <h3>12.1 Selecting Students, Smart Groups &amp; Saved Custom Groups</h3>
+        <p>Staff holding the <code>students.action_center</code> permission can launch bulk actions from two entry points:</p>
+        <ul>
+          <li><b>From the Student Directory (<code>/students</code>):</b> Check individual student row checkboxes to reveal the contextual accent selection bar at the top of the directory, then click <b>Open in Student Action Center</b>. Selected IDs pass straight into <code>/students/action-center?ids=…</code>.</li>
+          <li><b>Live Smart Groups on <code>/students/action-center</code>:</b> Click any live-count tile scoped to your RBAC reach and active school: <b>All active students</b> (<code>all_active</code>), <b>No counselor assigned</b> (<code>no_counselor</code>), <b>Missing guardian email</b> (<code>missing_guardian_email</code>), <b>High school (Grades 9-12)</b> (<code>grade_9_12</code>), or <b>Recently withdrawn</b> (<code>withdrawn</code>).</li>
+          <li><b>Saved Custom Groups &amp; Student Picker:</b> Filter the in-page <b>Student Picker</b> by name, local ID, grade, or counselor, check students, and click <b>Save Group</b> (<code>POST /students/action-center/groups</code>) to build reusable cohorts (for example, <i>Credit Recovery Cohort</i>). Load or delete saved groups anytime (deleting a group never alters student records).</li>
+        </ul>
+      </section>
+
+      <section class="sub" id="sac-plain-english" data-persona="admin registrar teacher">
+        <h3>12.2 Plain-English Instructions &amp; All 6 Supported SIS Actions</h3>
+        <p>Type one action or chain multiple actions separated by commas, semicolons, or <code>and</code>/<code>then</code>—or click a 1-click <b>Quick Starter</b> card. Instructions are parsed locally by the deterministic planner (<code>PlainEnglishSisActionPlanner</code>), so <b>zero student PII is sent to external AI services</b>.</p>
+        <div class="table-wrap"><table>
+          <thead><tr><th>SIS Action</th><th>Action key</th><th>Risk &amp; mode</th><th>Copy-paste plain-English example</th></tr></thead>
+          <tbody>
+            <tr><td><b>Add to Saved Group</b></td><td><code>add_to_group</code></td><td>Low · Reversible</td><td><code>Add to group Credit Recovery</code> (creates the saved group automatically if it does not yet exist)</td></tr>
+            <tr><td><b>Remove from Saved Group</b></td><td><code>remove_from_group</code></td><td>Low · Reversible</td><td><code>Remove from group Credit Recovery</code></td></tr>
+            <tr><td><b>Assign Counselor</b></td><td><code>assign_counselor</code></td><td>Medium · Reversible</td><td><code>Assign counselor Jordan Alvarez</code></td></tr>
+            <tr><td><b>Log Counselor Check-In Note</b></td><td><code>log_counselor_note</code></td><td>Medium · Audited Log</td><td><code>Flag for counselor check-in: Mid-term academic progress review</code></td></tr>
+            <tr><td><b>Queue Family Outreach Notice</b></td><td><code>queue_family_notice</code></td><td>Medium · Audited Log</td><td><code>Email guardians: Your student is scheduled for a brief counselor check-in this week.</code></td></tr>
+            <tr><td><b>Generate Printable Portal Handout Slips</b></td><td><code>generate_portal_slips</code></td><td>Low · Reversible</td><td><code>Generate student portal login slips</code> (or <code>Print portal slips</code>)</td></tr>
+          </tbody>
+        </table></div>
+        <div class="codeblock"><div class="codeblock-head">Plain-English compound instruction · copy-paste example</div><pre>Add to group Credit Recovery, assign counselor Jordan Alvarez, flag for counselor check-in: Mid-term credit review, and print portal slips</pre></div>
+      </section>
+
+      <section class="sub" id="sac-safety-audit" data-persona="admin registrar teacher">
+        <h3>12.3 Read-Only Preview → Confirm Gate, Printable Slips &amp; Audit Log</h3>
+        <ul>
+          <li><b>Read-only Preview first (<code>POST /students/action-center/preview</code>):</b> Clicking <b>Preview Action Plan</b> never modifies the database. The <b>Review &amp; Confirm Action Plan</b> card lists every matched step in order, its risk level (<i>Low Risk</i>, <i>Medium Risk</i>, <i>High Risk</i>), whether it is reversible or an audited log write, target student count, counselor lookup warnings, and any unrecognized fragments that will be skipped. Changing the selected students or prompt marks the staged preview stale until re-previewed.</li>
+          <li><b>Confirm &amp; Execute (<code>POST /students/action-center/execute</code>):</b> Verified by a single-use constant-time session <code>previewToken</code> and explicit confirmation. Execution enforces the actor's live RBAC school reach per student and reports exact counts of <b>Succeeded</b>, <b>Skipped</b>, and <b>Failed</b> outcomes alongside a per-student results table. Click <b>Cancel</b> (<code>POST /students/action-center/cancel</code>) to clear a staged plan safely.</li>
+          <li><b>Printable Classroom Handout Slips:</b> When a run includes <code>generate_portal_slips</code>, the results panel renders cut-along-dashed-line handout cards with each student's name, grade, local ID, portal link/code, and sign-in instructions. Click <b>Print Slips</b> to print cleanly with page chrome hidden.</li>
+          <li><b>Append-only audit log:</b> Every executed run writes an immutable record to <code>dbo.student_action_center_runs</code> (attributed via <code>ActorContextConnection</code>) and appears under <b>Recent Audited Runs</b> with timestamp, staff member, prompt text, target count, outcome breakdown, and run status (<code>Completed</code>, <code>Partial</code>, or <code>Failed</code>).</li>
+        </ul>
+      </section>
+
+      <section class="sub" id="sac-lms-extension" data-product="unified" data-persona="admin registrar teacher">
+        <h3>12.4 Hydrogen LMS Action Center Extensions</h3>
+        <p>When a school runs Hydrogen LMS in Unified Mode (or standalone), the companion LMS Student Action Center (<a href="#lms-action-center">L6 · LMS Student Action Center</a>, route <code>/lms/students/action-center</code>) extends the exact same select → plain-English → Preview → Confirm workflow to 12 learning operations:</p>
+        <ul>
+          <li>Generate or rotate 4–6 digit <b>Quick-PINs</b> and print classroom login cards in one batch.</li>
+          <li>Enable or disable <b>PIN-only classroom login</b> for elementary, COC lab, or accommodation cohorts.</li>
+          <li>Bulk-enroll or unenroll cohorts into Credit Recovery and core courses, and apply classroom LMS <b>accommodations</b>.</li>
+        </ul>
+      </section>
+    </article>
+
+    <!-- ============================================================ 13. MIDATAHUB & K-12 SSO -->
+    <article class="doc-section" id="midatahub-and-sso" data-product="sis unified" data-persona="admin registrar dev" aria-labelledby="midatahub-and-sso-h">
+      <header>
+        <h2 id="midatahub-and-sso-h"><span class="section-num">13</span>Michigan Data Hub (MiDataHub) &amp; K-12 SSO</h2>
+        <span class="badge badge-shipped">Shipped — V076 · V077</span>
+        <span class="personas">Administrators &amp; IT · Registrars &amp; Front Desk · Developers</span>
+      </header>
+      <p class="lede">Native Michigan Data Hub Ed-Fi ODS/API v7.x publishing, FERPA-audited Michigan Snack-Pack student transfer intake, and turnkey K-12 Identity Provider presets for RapidIdentity, ClassLink, Clever, and Google Workspace.</p>
+
+      <section class="sub" id="midatahub-cockpit" data-persona="admin dev">
+        <h3>13.1 MiDataHub Ed-Fi ODS/API v7.x Cockpit (<code>/admin/midatahub</code>)</h3>
+        <p>District administrators holding <code>integrations.midatahub_manage</code> configure and run Michigan Data Hub synchronization from <code>GET /admin/midatahub</code> (<code>V076</code>):</p>
+        <ul>
+          <li><b>Live Ed-Fi v7.x &amp; Built-in Sandbox Simulator:</b> Save settings at <code>POST /admin/midatahub/settings</code> in either <b>Ed-Fi ODS/API v7.x</b> (<code>edfi_v7</code>) mode or the credential-free <b>Built-in Sandbox Simulator</b> (<code>sandbox</code>) for training and pre-flight validation. Configure API base URL, OAuth2 token URL, 4-digit school year, Michigan LEA code, OAuth2 Client ID, a write-only encrypted Client Secret (never echoed back to browsers), and independent publish toggles for demographics, rosters, attendance, grades, and Snack-Pack intake.</li>
+          <li><b>Connection Test (<code>POST /admin/midatahub/test</code>):</b> Verifies Ed-Fi discovery metadata and OAuth2 client-credentials authentication without sending student records, displaying resolved API version, supported data models, and round-trip latency.</li>
+          <li><b>Dry-Run Pre-Flight &amp; Publishing (<code>POST /admin/midatahub/publish</code>):</b> Run a zero-write pre-flight check (<code>dryRun=true</code>) to catch missing LEA codes or roster warnings before executing a live publish run (<code>dryRun=false</code>). Every test, dry-run, and publish run records aggregate counts (schools, students, staff, sections, enrollments, attendance, grades), warnings, errors, and duration in <code>dbo.midatahub_publish_runs</code>.</li>
+        </ul>
+      </section>
+
+      <section class="sub" id="midatahub-snackpack" data-persona="registrar admin">
+        <h3>13.2 Michigan Snack-Pack Transfer Intake (<code>/midatahub/snackpack</code>)</h3>
+        <p>Registrars and authorized intake staff holding <code>integrations.midatahub_snackpack_view</code> open <code>GET /midatahub/snackpack</code> to accelerate mid-year student enrollment across Michigan districts:</p>
+        <ul>
+          <li><b>UIC Transfer Lookup (<code>POST /midatahub/snackpack/lookup</code>):</b> Enter a transferring student's 10-digit Michigan UIC to retrieve a read-only transfer mobility summary showing source district and school, grade level, attendance rate, recent course transcript records (course code, term, letter grade, credits earned), and boolean program indicators (IEP, EL, stability).</li>
+          <li><b>Strict FERPA audit &amp; Tier 3 clinical boundary:</b> Both Snack-Pack endpoints carry <code>@AuditsStudentAccess</code> and log every lookup permanently in <code>dbo.midatahub_snackpack_imports</code> with actor attribution and timestamp. Snack-Pack surfaces boolean program indicators only—never raw Tier 3 IEP clinical notes or confidential counseling narratives.</li>
+        </ul>
+      </section>
+
+      <section class="sub" id="k12-sso-providers" data-persona="admin dev">
+        <h3>13.3 K-12 Identity Providers &amp; Portal SSO (<code>/district/security/sso</code>)</h3>
+        <p>District IT administrators holding <code>security.sso_providers_manage</code> configure staff and student single sign-on at <code>GET</code>/<code>POST /district/security/sso</code> (<code>V077</code>) without editing YAML files:</p>
+        <div class="table-wrap"><table>
+          <thead><tr><th>Identity Provider</th><th>Preset &amp; protocol</th><th>Typical K-12 matching &amp; notes</th></tr></thead>
+          <tbody>
+            <tr><td><b>RapidIdentity</b></td><td>OIDC preset</td><td>Pre-fills RapidIdentity discovery template and scopes; supports staff and student portal launchpad sign-in.</td></tr>
+            <tr><td><b>ClassLink LaunchPad</b></td><td>OAuth2 / OIDC preset</td><td>Provides copyable callback and tile launch URLs with tenant <code>externalDistrictId</code> scoping and SIS ID matching.</td></tr>
+            <tr><td><b>Clever Instant Login</b></td><td>OAuth2 preset</td><td>Supports district Clever ID binding, Instant Login tiles, and student portal matching even without student email addresses.</td></tr>
+            <tr><td><b>Google Workspace, Microsoft Entra ID &amp; Generic OIDC</b></td><td>OIDC presets</td><td>Supports domain allowlists (<code>allowedEmailDomains</code>), optional MFA <code>amr</code> enforcement (<code>requireMfaAmr</code>), and custom OIDC endpoints.</td></tr>
+          </tbody>
+        </table></div>
+        <ul>
+          <li><b>SIS ID claim matching &amp; Student Portal SSO:</b> Set <code>sisIdClaim</code> and enable <b>Allow Student Portal SSO</b> (<code>allowStudentPortalSso</code>) on any provider so K-12 students without district email mailboxes match cleanly to their SIS record and land straight in their portal or unified track.</li>
+          <li><b>Encrypted secrets &amp; live testing:</b> Client secrets are write-only and encrypted at rest with AES-256-GCM. Use per-provider <b>Test</b> (<code>POST /district/security/sso/{id}/test</code>), <b>Enable / Disable</b> (<code>/{id}/toggle</code>), and <b>Delete</b> (<code>/{id}/delete</code>) actions to validate discovery and endpoint URLs before exposing a button on <code>/sign-in</code>.</li>
+        </ul>
+      </section>
+    </article>
+
+    <!-- ============================================================ L1. LMS SETUP & PILOT LAUNCH -->
+    <article class="doc-section" id="lms-pilot-guides" data-product="lms unified" data-persona="admin registrar teacher dev" aria-labelledby="lms-pilot-guides-h">
+      <header>
+        <h2 id="lms-pilot-guides-h"><span class="section-num">L1</span>Hydrogen LMS Setup &amp; Pilot Launch</h2>
+        <span class="badge badge-shipped">Shipped — Hydrogen LMS</span>
+        <span class="personas">Administrators &amp; IT · Registrars · Mentors</span>
+      </header>
+      <p class="lede">Take a freshly deployed Hydrogen LMS site from first login to Day 1—covering school branding, Standalone vs. Unified mode, the customizable External SIS top-bar button, SMTP email, Google Workspace &amp; K-12 SSO, roster sync, IEP/504 support plans, privacy-first AI switches, and Azure pilot hosting.</p>
+
+      <section class="sub" id="lms-standalone-unified" data-persona="admin teacher">
+        <h3>L1.1 School Branding, Standalone vs. Unified Mode &amp; External SIS Button (<code>/admin/settings</code>)</h3>
+        <p>Open <b>Menu</b> (<kbd>Alt</kbd>+<kbd>M</kbd>) → <b>Administration</b> → <b>School &amp; Federation Settings</b> (<code>/admin/settings</code>) to brand your school and pick your deployment mode:</p>
+        <ul>
+          <li><b>School Branding &amp; Orbit Layout:</b> Set your <b>School Display Name</b>, pick one of the 12 <b>School Accent Colors</b> (defaults to Blue <code>#0072C6</code>), and choose <b>Pinned Right Sidebar (Side Layout)</b> (default) or <b>Top Bar Only</b>.</li>
+          <li><b>Deployment Mode &amp; SIS Link:</b> Set <b>External / Connected SIS Base URL</b> (<code>https://…</code>) and choose the matching mode below, then click <b>Save School Settings</b>.</li>
+        </ul>
+        <div class="table-wrap"><table>
+          <thead><tr><th>Deployment mode</th><th>Best fit</th><th>Navigation &amp; SIS integration</th></tr></thead>
+          <tbody>
+            <tr><td><b>STANDALONE</b><br><i>Independent LMS Chrome</i></td><td>Pilot schools (~20-student Semester 2 pilot), Credit Recovery academies, or in-person COC labs running alongside an external district SIS</td><td>Enter an <b>External SIS Button Label</b> (up to 60 characters, e.g., <code>District SIS</code> or <code>Student Portal</code>). Hydrogen LMS displays <b>Open &lt;name&gt;</b> in the top bar (or <b>Open SIS</b> if blank) opening your district SIS in a new tab. Leave <b>Federation Shared Secret</b> blank.</td></tr>
+            <tr><td><b>UNIFIED</b><br><i>Federated SIS + LMS Chrome</i></td><td>Districts running Hydrogen SIS + Hydrogen LMS together (<code>V074</code> + <code>V078</code>)</td><td>Enter the write-only <b>Federation Shared Secret</b> from your Hydrogen SIS administrator. Enables shared Orbit navigation, per-school <code>SIS + LMS</code> tracks on <code>/choose-track</code>, merged Home live tiles, Class Workspace <code>Coursework</code> tabs, shared Favorites, and live HMAC-signed grade passback.</td></tr>
+          </tbody>
+        </table></div>
+        <div class="callout note" data-product="lms"><span class="callout-title">Standalone Mode checklist</span>After clicking <b>Save School Settings</b>, reload any page and confirm your custom <b>Open &lt;District SIS&gt;</b> shortcut appears in the top bar and opens your external district SIS cleanly in a new tab.</div>
+      </section>
+
+      <section class="sub" id="lms-email-sso" data-persona="admin dev">
+        <h3>L1.2 Email Delivery (<code>/admin/email-settings</code>) &amp; Sign-In Methods (<code>/sign-in</code>, <code>/admin/sso</code>)</h3>
+        <h4>Turn on outbound email &amp; verify delivery</h4>
+        <p>New schools start in <b>Console Log</b> mode (local dry runs only) until SMTP is configured at <code>/admin/email-settings</code>:</p>
+        <ol>
+          <li>Choose <b>School SMTP Relay</b> under <b>Delivery Mode</b> (<i>Disabled</i> suppresses all mail; <i>Amazon SES API</i> runs in configuration dry-run mode).</li>
+          <li>Set <b>TLS Security Mode</b> to <b>STARTTLS (Required)</b> for port <code>587</code> (default) or <b>TLS (Implicit SMTPS)</b> for port <code>465</code>, enter <b>From Display Name</b>, <b>From Email Address</b>, optional <b>Reply-To</b>, <b>SMTP Host</b>, <b>Username</b>, and write-only encrypted <b>SMTP Password</b>, then click <b>Save Email Settings</b>.</li>
+          <li>Click <b>Send Test Email</b> under <b>Send Verification Test Email</b> and confirm status <b>Sent</b> in the 30-row <b>Recent Outbound Email Delivery Log</b>.</li>
+        </ol>
+        <h4>Combine passwordless sign-in methods</h4>
+        <div class="table-wrap"><table>
+          <thead><tr><th>Sign-In Method</th><th>Where to configure</th><th>How it works</th></tr></thead>
+          <tbody>
+            <tr><td><b>Google Workspace</b><br><i>Credit Recovery &amp; Staff</i></td><td><code>/admin/settings</code> → <i>Google Workspace Sign-In</i></td><td>Copy the exact Redirect URI (<code>https://&lt;your-host&gt;/auth/google/callback</code>) into Google Cloud OAuth 2.0, enter Client ID, write-only Client Secret, and comma-separated <b>Allowed Google Workspace Domains</b> (blocks personal email accounts). Users must already exist in Hydrogen LMS.</td></tr>
+            <tr><td><b>K-12 SSO Portals</b><br><i>RapidIdentity, ClassLink, Clever, Entra ID, OIDC</i></td><td><code>/admin/sso</code></td><td>Pick a <b>Quick-Start Portal Preset</b> to pre-fill endpoints, scopes, and <b>SIS ID Claim</b> (matches students without email addresses). Save with <i>Show on sign-in page</i> off, copy the <b>Redirect / Callback URI</b> and <b>Portal Tile Launch URL</b>, click <b>Test Connection</b> until <b>Connection Verified</b>, then click <b>Enable</b>.</td></tr>
+            <tr><td><b>Email Sign-In Codes</b><br><i>Staff &amp; Guardians</i></td><td>Automatic once SMTP is active</td><td>Any active non-PIN-only user requests a single-use <b>6-digit code</b> on <code>/sign-in</code> (expires after <b>10 minutes</b> or <b>5 wrong tries</b>).</td></tr>
+            <tr><td><b>Classroom Stations</b><br><i>In-Person COC</i></td><td><code>/kiosks</code> &amp; <code>/quick-sign-in</code></td><td>Mentors unlock shared Chromebooks/iPads so students sign in with a touch-only Security Key or 4–6 digit Quick-PIN (<a href="#lms-coc-kiosks">L2</a>).</td></tr>
+          </tbody>
+        </table></div>
+      </section>
+
+      <section class="sub" id="lms-roster-sync" data-persona="admin registrar">
+        <h3>L1.3 Roster Sync &amp; Final Grade CSV Export (<code>/admin/roster-sync</code>, <code>/admin/midatahub</code>)</h3>
+        <p>Every roster import runs as an audited transaction, preserves local administrator overrides, and never hard-deletes existing user accounts:</p>
+        <div class="table-wrap"><table>
+          <thead><tr><th>Rostering path</th><th>Route &amp; workflow</th><th>Key limits &amp; safety checks</th></tr></thead>
+          <tbody>
+            <tr><td><b>Spreadsheet CSV Import</b></td><td><code>/admin/roster-sync</code> → <b>Download Sample CSV</b> → <b>Import Roster CSV</b></td><td>Fastest for a ~20-student pilot. UTF-8 <code>.csv</code> up to <b>10 MB</b> (<code>sis_id</code>, names, <code>email</code>, <code>role</code>, <code>course_code</code>, <code>mentor_email</code>, guardian columns, <code>fast_mode</code>). Separate multiple courses with semicolons (<code>ALG-101;CS-101</code>).</td></tr>
+            <tr><td><b>OneRoster 1.1 ZIP Archive</b></td><td><code>/admin/roster-sync</code> → <b>Step 1 · Preview 3-Way Roster Diff</b> → <b>Step 2 · Apply OneRoster 1.1 ZIP</b></td><td>Up to <b>50 MB</b> compressed / <b>500 MB</b> uncompressed / <b>20</b> files. Inspect Additions, Updates, Override Conflicts, and Proposed Removals before applying; optional checkbox imports Family Portal guardians &amp; DOB for Age-18 FERPA gating.</td></tr>
+            <tr><td><b>Clever Secure Sync v3.0</b></td><td><code>/admin/sso</code> → Edit Clever card → paste write-only <b>Roster API Bearer Token</b> → <b>Preview Live Clever Sync</b> (or Sandbox) → <b>Apply Clever Roster</b></td><td>Nothing changes during preview; select Academic Term before applying.</td></tr>
+            <tr><td><b>MiDataHub Live Sync</b></td><td><code>/admin/midatahub</code> (Ed-Fi ODS/API v7.x, OneRoster 1.1 REST, or Sandbox) → <b>Test Connection</b> → <b>Preview 3-Way Roster Diff</b> → <b>Sync Roster Now</b></td><td>Optional Ed-Fi Change Queries, Guardians &amp; DOB, <b>Enable Grade Passback</b> (<b>Dry-Run Grade Check</b> verifies 10-digit UICs before <b>Push Grades Now</b>), and <b>Nightly 2:15 AM ET Auto-Sync</b>.</td></tr>
+          </tbody>
+        </table></div>
+        <div class="callout warn"><span class="callout-title">Mass-removal safety gate (&gt;25%)</span>Across OneRoster 1.1 ZIP, Clever Secure Sync, and MiDataHub, if more than <b>25%</b> of previously synced students are absent from a new sync, Hydrogen LMS pauses with <b>Mass-Removal Safety Gate Triggered</b> so an incomplete export cannot wipe a roster. Inspect the diff and check <b>Confirm mass removal</b> only when departures are intentional.</div>
+        <div class="callout ok" data-product="lms"><span class="callout-title">Standalone final grade export to your external district SIS</span>Once mentors record final course results in <code>/grading</code>, open <code>/admin/roster-sync</code>, confirm the <b>External SIS Grade CSV Export</b> chip reads <b>Pre-Export Ready</b> (resolve any <i>Missing SIS ID</i> or <i>Missing Course Code</i> warnings first), and click <b>Download External SIS Grade CSV</b> (<code>/admin/roster-sync/grades.csv</code>).</div>
+      </section>
+
+      <section class="sub" id="lms-people-iep-ai" data-persona="admin registrar teacher">
+        <h3>L1.4 People, IEP/504 Support Plans &amp; Privacy-First AI Controls</h3>
+        <h4>Accounts, staff capabilities &amp; invitations (<code>/admin/people</code>)</h4>
+        <ul>
+          <li>Filter directory by name, email, SIS ID, role (<i>Students</i>, <i>Mentors</i>, <i>Administrators</i>, <i>Guardians</i>), or <b>Include Inactive Accounts</b>. Edit accounts to manage <b>Account Active</b>, <b>FERPA Legal Hold</b>, Date of Birth, and five delegated <b>Staff Capability Flags</b>: <i>Can Create Courses</i>, <i>Can Case Manage (IEP / 504)</i>, <i>Can Manage Equipment</i>, <i>Can Manage Student Access</i>, and <i>Can Manage Family Access</i>.</li>
+          <li>Click <b>Invite</b> on any staff or guardian row to generate a <b>7-day one-time sign-in link</b> displayed once at the top of the page.</li>
+        </ul>
+        <h4>Mentor caseloads, guardians &amp; locked IEP/504 accommodations (<code>/students/{id}</code>)</h4>
+        <ul>
+          <li>Assign courses, optional <b>Finish-By Date</b>, and <b>Fast Mode</b> (unlocks credit-recovery module pretests); set a <b>Primary Mentor</b>; link guardians and preview their view anytime via <b>Guardian X-Ray</b>.</li>
+          <li>Administrators and staff with <b>Can Case Manage (IEP / 504)</b> manage <b>Plan Kind</b> (<i>IEP</i>, <i>Section 504 Plan</i>, or <i>Support Plan</i>), <b>Extended Due-Date Multiplier</b> (<code>1.00</code>–<code>5.00</code>), <b>Extra Quiz Attempts</b> (<code>0</code>–<code>20</code>), and eight lockable accessibility accommodations: <i>Atkinson Hyperlegible Font</i>, <i>OpenDyslexic Font</i>, <i>Extra Line &amp; Letter Spacing</i>, <i>High Contrast Theme (7:1)</i>, <i>Reading Ruler</i>, <i>Local Read Aloud Bar</i>, <i>One Question at a Time</i>, and <i>Reduced Distraction Mode</i>.</li>
+        </ul>
+        <h4>Privacy-first AI switches (<code>/ai/settings</code> — all 4 default OFF)</h4>
+        <p>Hydrogen LMS ships fail-closed with all four AI switches turned <b>OFF</b> until an Administrator explicitly enables them:</p>
+        <div class="table-wrap"><table>
+          <thead><tr><th>AI Switch (default OFF)</th><th>Scope &amp; safety guardrail</th></tr></thead>
+          <tbody>
+            <tr><td><b>Authoring Assistant</b></td><td>Helps staff draft Markdown lessons aligned to objectives (uses zero student data).</td></tr>
+            <tr><td><b>Grading Suggestions</b></td><td>Produces mentor-reviewed grading drafts from pseudonymized text; staff always make the final score decision.</td></tr>
+            <tr><td><b>Quiz-Guarded Student Hint Tutor</b></td><td>Gives Socratic hints only after student notice acceptance, blocks answer-key leakage, and triggers <b>911 / 988</b> crisis helpline escalation plus a pinned staff alert on safety concerns.</td></tr>
+            <tr><td><b>Staff AI Chat</b></td><td>Assistant for mentors and administrators with automatic roster pseudonymization.</td></tr>
+          </tbody>
+        </table></div>
+        <p>Before any prompt leaves Hydrogen LMS, names, emails, and SIS IDs are replaced with role tokens (<code>Student A</code>, <code>Mentor A</code>, <code>Guardian A</code>); IEP/504 plans, IEP goals, private staff notes, and student reading preferences never enter AI requests. Default fail-closed caps: <b>100%</b> school monthly cap (set to <code>0%</code> to pause all AI spend immediately), <b>25%</b> per-staff cap, <b>10%</b> per-student cap, and <b>30</b> daily student hint turns per UTC day.</p>
+      </section>
+
+      <section class="sub" id="lms-azure-hosting" data-persona="admin dev">
+        <h3>L1.5 Azure Pilot Hosting Overview (<code>~$35/mo</code>)</h3>
+        <p>District IT can deploy a hardened Standalone pilot in ~15 minutes using the bundled Bicep template (<code>deploy/azure/main.bicep</code>) and PowerShell script (<code>deploy/azure/deploy-pilot.ps1</code>):</p>
+        <div class="table-wrap"><table>
+          <thead><tr><th>Azure Resource</th><th>Pilot Default SKU</th><th class="num">Est. Monthly</th><th>Hardening built in</th></tr></thead>
+          <tbody>
+            <tr><td><b>Linux App Service + Web App</b></td><td><code>B1</code> (1 vCPU, 1.75 GB RAM, Always On)</td><td class="num">~$13</td><td>HTTPS-only, TLS 1.2+, FTPS disabled, non-root container (<code>UID 1001</code>), demo sign-in disabled</td></tr>
+            <tr><td><b>Azure SQL Database</b></td><td><code>S0</code> (10 DTU, 250 GB, 14-day PITR, TDE)</td><td class="num">~$15</td><td>Transparent Data Encryption, SQL auditing, 14-day Point-in-Time Restore</td></tr>
+            <tr><td><b>Azure Container Registry</b></td><td><code>Basic</code> (private)</td><td class="num">~$5</td><td>System-Assigned Managed Identity image pulls</td></tr>
+            <tr><td><b>Storage Account &amp; Key Vault</b></td><td><code>Standard_LRS</code> Blob + Key Vault RBAC</td><td class="num">~$2–$3</td><td>Zero public blob access; SQL password, AES-256-GCM KEK &amp; OAuth secrets resolved from Key Vault</td></tr>
+            <tr><td><b>Estimated Pilot Total</b></td><td><code>B1</code> + <code>S0</code> (scale to <code>B2</code> + <code>S1</code> at ~$55–$65/mo)</td><td class="num"><b>~$35/mo</b></td><td>Automated <code>/sign-in</code> smoke test confirms demo routes are blocked</td></tr>
+          </tbody>
+        </table></div>
+      </section>
+
+      <section class="sub" id="lms-setup-troubleshooting" data-persona="admin registrar">
+        <h3>L1.6 Pilot Setup Troubleshooting</h3>
+        <div class="table-wrap"><table>
+          <thead><tr><th>Symptom</th><th>Cause &amp; fast fix</th></tr></thead>
+          <tbody>
+            <tr><td>Email sign-in codes or test emails do not arrive</td><td>Confirm <b>Delivery Mode</b> is <b>School SMTP Relay</b> (not <i>Console Log</i> or <i>Disabled</i>) on <code>/admin/email-settings</code>, inspect <b>Diagnostic Detail</b> in the 30-row delivery log (<code>587</code>+STARTTLS vs <code>465</code>+TLS), and verify the user exists and is <b>Account Active</b> on <code>/admin/people</code>.</td></tr>
+            <tr><td>External SIS button missing from top bar</td><td>Button appears only in <b>STANDALONE</b> mode when <b>External / Connected SIS Base URL</b> begins with <code>https://</code> or <code>http://</code>. Save and refresh; blank label defaults to <b>Open SIS</b>.</td></tr>
+            <tr><td>Student blocked from Google / SSO / Email OTP with PIN-only message</td><td>Account has <b>PIN-Only Sign-In</b> active. Either sign in at <code>/quick-sign-in</code> or open <code>/students/action-center</code>, select the student, and run <code>Turn off PIN-only sign-in</code>.</td></tr>
+            <tr><td>Google Workspace sign-in fails</td><td>Confirm the student exists in <code>/admin/people</code> with their exact district Google email, their domain is listed in <b>Allowed Google Workspace Domains</b>, and Google Cloud OAuth lists <code>https://&lt;your-host&gt;/auth/google/callback</code>.</td></tr>
+            <tr><td><i>Mass-Removal Safety Gate Triggered</i></td><td>&gt;25% of previously synced students are missing from the new file/feed. Check the diff preview first; check <b>Confirm mass removal</b> only if departures are intentional.</td></tr>
+          </tbody>
+        </table></div>
+      </section>
+    </article>
+
+    <!-- ============================================================ L2. CLASSROOM STATIONS & SECURITY KEYS -->
+    <article class="doc-section" id="lms-coc-kiosks" data-product="lms unified" data-persona="admin registrar teacher" aria-labelledby="lms-coc-kiosks-h">
+      <header>
+        <h2 id="lms-coc-kiosks-h"><span class="section-num">L2</span>In-Person Classroom Stations &amp; Hardware Security Keys</h2>
+        <span class="badge badge-shipped">Shipped — Hydrogen LMS</span>
+        <span class="personas">Mentors &amp; Paraprofessionals · Administrators · Lab Staff</span>
+      </header>
+      <p class="lede">Zero-password sign-in on shared classroom Chromebooks and iPads for developmental-support and Certificate of Completion (COC) learners using touch-only USB-C/NFC FIDO2 Security Keys, 4–6 digit Quick-PINs, and daily 6-digit station unlock codes.</p>
+
+      <section class="sub" id="lms-key-vs-pin" data-persona="teacher admin registrar">
+        <h3>L2.1 Choosing Security Keys vs. Quick-PINs (Set Up Both)</h3>
+        <p>Every unlocked Classroom Station (<code>/quick-sign-in</code>) supports both sign-in methods side by side. Configure <b>both</b> for every student so their Quick-PIN works immediately if a lanyard key is left at home:</p>
+        <ul>
+          <li><b>Touch-Only USB-C / NFC FIDO2 Security Key:</b> Best for daily use. The student taps their name tile, plugs a hardware FIDO2 key (such as a Yubico Security Key C NFC on a lanyard) into USB-C or taps an NFC-capable reader, and touches the gold disc once—zero hardware PIN prompt.</li>
+          <li><b>4–6 Digit Quick-PIN &amp; Optional PIN-Only Mode:</b> Large on-screen number keypad for backup or preference. Enabling <b>PIN-Only Sign-In</b> prevents students from getting stuck in Google Sign-In, K-12 SSO, or Email Code screens.</li>
+          <li><b>Who can manage them:</b> Administrators, Mentors, and Case Managers can enroll keys, save Quick-PINs, and run Action Center PIN plans; Administrators and Mentors can unlock and revoke stations on <code>/kiosks</code>.</li>
+        </ul>
+      </section>
+
+      <section class="sub" id="lms-register-keys" data-persona="teacher admin registrar">
+        <h3>L2.2 One-Time Security Key Registration &amp; Instant Revocation (<code>/students/{id}</code>)</h3>
+        <ol>
+          <li>Sign in as staff, open <b>Students Directory</b> (<code>/students</code>), and open the student's profile (<code>/students/{id}</code>).</li>
+          <li>Scroll to <b>COC Classroom Sign-In: Security Key C NFC &amp; Quick-PIN</b>, enter a recognizable <b>Key Label</b> (up to 120 characters, e.g., <code>Blue Lanyard Key</code> or <code>Desk Spare Key</code>), and click <b>Plug In &amp; Touch Security Key</b> (5-minute enrollment timer).</li>
+          <li>Plug the key into the <b>USB-C port</b> on Chromebooks and USB-C iPads (or hold flat against the top-edge NFC antenna on NFC-capable devices), then have the student touch the <b>gold disc</b> once.</li>
+          <li>Wait for <i>"Security key enrolled! Refreshing page..."</i> and confirm status <b>Active</b>. You may enroll multiple keys per student (lanyard + desk spare), while each physical key can belong to only one active student per school.</li>
+        </ol>
+        <div class="callout alert"><span class="callout-title">Lost or damaged key: 10-second revocation</span>Open <code>/students/{id}</code> → <b>COC Classroom Sign-In</b> → click <b>Revoke</b> beside the missing key label. Access is blocked immediately while the row stays recorded as <b>Revoked</b> for audit history; enroll a replacement key or let the student use their Quick-PIN right away.</div>
+      </section>
+
+      <section class="sub" id="lms-quick-pins" data-persona="teacher admin registrar">
+        <h3>L2.3 Quick-PINs &amp; PIN-Only Login (Single &amp; Bulk)</h3>
+        <ul>
+          <li><b>Single student (<code>/students/{id}</code>):</b> Under <b>In-Person 4–6 Digit Quick-PIN Backup</b>, check <b>Enable Classroom Quick-PIN</b>, enter a 4–6 digit PIN (digits <code>0</code>–<code>9</code>, avoid <code>0000</code>/<code>1234</code>), and click <b>Save Quick-PIN</b>. PINs are stored as one-way hashes (never shown again), and saving immediately clears any failed-attempt lockout.</li>
+          <li><b>Whole class + PIN-only + printable slips (<code>/students/action-center</code>):</b> Select students or a Smart/Saved Group, enter <code>Set to only use PIN login and assign random 4-digit PIN</code> (add <code>and email the PIN to them</code> or <code>to parents</code> if desired), click <b>Preview Action Plan</b> → <b>Confirm &amp; Run</b>, then click <b>Print PIN Slips</b> before dismissing the one-time receipt (<a href="#lms-action-center">L6</a>).</li>
+        </ul>
+      </section>
+
+      <section class="sub" id="lms-station-unlock" data-persona="teacher admin registrar">
+        <h3>L2.4 Morning Station Unlock (<code>/kiosks</code>) &amp; Student Tap-or-PIN Flow (<code>/quick-sign-in</code>)</h3>
+        <h4>Step 1: Issue today's 6-digit classroom code (<code>/kiosks</code>)</h4>
+        <ol>
+          <li>Open <b>Menu</b> → <b>Classroom Tools</b> → <b>Tablet Kiosks</b> (<code>/kiosks</code>).</li>
+          <li>Enter your <b>Classroom / Lab Label</b> (e.g., <code>COC Lab Room 104</code>), select <b>Unlock Duration</b> (<code>1</code>, <code>2</code>, <code>4</code> default, <code>6</code>, <code>8</code> Full School Day, or <code>10</code> Hours max), and choose whether to unlock the current browser too (always sign out of your staff account before handing a device to a student).</li>
+          <li>Click <b>Unlock Classroom Station</b> and note the <b>6-digit classroom code</b>. One code unlocks every Chromebook and iPad in the room.</li>
+        </ol>
+        <h4>Step 2: Unlock each student device &amp; sign students in (<code>/quick-sign-in</code>)</h4>
+        <ol>
+          <li>Open <code>/quick-sign-in</code> (or tap <b>Classroom Station</b> on <code>/sign-in</code>), enter the 6-digit code, and tap <b>Unlock Station</b>. The screen switches to <b>Tap Your Name to Sign In</b> with the <b>Station Active</b> badge.</li>
+          <li><b>Privacy-safe tiles:</b> Tiles display only preferred name or first name + last initial (e.g., <code>Jordan R.</code>)—never full last names or emails—plus status chips (<i>Security Key</i>, <i>Quick-PIN</i>, <i>PIN Locked</i>).</li>
+          <li><b>Student sign-in:</b> Student taps their tile (or <i>Not You? Choose Another Name</i> / <kbd>Esc</kbd>), then either taps <b>Tap to Sign In with Security Key</b> + touches the gold disc, or taps their 4–6 digit PIN and presses <b>Sign In</b> (<kbd>Enter</kbd>).</li>
+          <li><b>Between students &amp; end of day:</b> Student clicks <b>Sign Out</b> (station stays unlocked—tap <b>Classroom Station</b> on <code>/sign-in</code> for the next learner). Tap <b>Lock Station</b> to lock one device, or click <b>Revoke</b> on <code>/kiosks</code> to lock the entire room immediately.</li>
+        </ol>
+      </section>
+
+      <section class="sub" id="lms-kiosk-troubleshooting" data-persona="teacher admin registrar">
+        <h3>L2.5 Classroom Station &amp; Security Key Troubleshooting</h3>
+        <div class="table-wrap"><table>
+          <thead><tr><th>Symptom</th><th>Cause &amp; resolution</th></tr></thead>
+          <tbody>
+            <tr><td>Student taps a Security Key on an iPad and nothing happens</td><td>Most Apple iPads lack built-in NFC—plug directly into the iPad's <b>USB-C port</b>. On NFC-capable devices, hold flat against the <b>top-edge NFC antenna</b> (remove thick/metallic cases). Confirm the URL starts with <code>https://</code> (hardware keys require HTTPS or localhost), ensure the student tapped <b>Tap to Sign In with Security Key</b> <i>before</i> touching the gold disc, and verify the key is <b>Active</b> on the right student's profile.</td></tr>
+            <tr><td>Browser asks for a FIDO2 PIN when registering or using a key</td><td>Hydrogen LMS enrolls touch-only keys with zero PIN prompt; a prompt means that physical key already had a FIDO2 PIN set elsewhere. Swap in a fresh key or ask IT to reset its FIDO2 application.</td></tr>
+            <tr><td>Tile shows <i>PIN Locked</i> after wrong PINs</td><td><b>5</b> wrong Quick-PIN attempts trigger a <b>15-minute lockout</b>. Workarounds: (1) student can still tap their <b>Security Key</b> immediately, or (2) mentor opens <code>/students/{id}</code> → <b>In-Person 4–6 Digit Quick-PIN Backup</b> and clicks <b>Save Quick-PIN</b> (leave PIN blank to unlock existing PIN immediately, or enter a new 4–6 digit PIN).</td></tr>
+            <tr><td>Device shows <i>This Classroom Station Is Locked</i></td><td>The 1–10 hour timer expired, someone tapped <b>Lock Station</b>, staff clicked <b>Revoke</b> on <code>/kiosks</code>, or guest-mode cleared cookies. Re-enter today's active 6-digit code or issue a fresh 8-hour session on <code>/kiosks</code>.</td></tr>
+            <tr><td>Student name missing from unlocked station</td><td>Only active students with at least one <b>Active Security Key</b> or <b>Enable Classroom Quick-PIN</b> + saved PIN appear on <code>/quick-sign-in</code>. Configure on <code>/students/{id}</code> and refresh.</td></tr>
+            <tr><td><i>This hardware security key is already enrolled…</i></td><td>Each key binds to one active enrollment per school. Revoke the key on the previous student's profile (or have IT reset its FIDO2 credential) before re-enrolling.</td></tr>
+          </tbody>
+        </table></div>
+      </section>
+    </article>
+
+    <!-- ============================================================ L3. MENTOR WORKFLOW & GRADING STUDIO -->
+    <article class="doc-section" id="lms-credit-recovery" data-product="lms unified" data-persona="teacher admin registrar" aria-labelledby="lms-credit-recovery-h">
+      <header>
+        <h2 id="lms-credit-recovery-h"><span class="section-num">L3</span>Mentor Daily Workflow, Live Classroom &amp; Grading Studio</h2>
+        <span class="badge badge-shipped">Shipped — Hydrogen LMS</span>
+        <span class="personas">Teachers &amp; Mentors · Administrators</span>
+      </header>
+      <p class="lede">The daily classroom and credit-recovery rhythm: starting from the 6-tile Mentor Board, watching Live Classroom Grid &amp; transparent 70-second Follow-Along, clearing Focus Triage, and grading fast with keyboard shortcuts, rubrics, and Code Replay.</p>
+
+      <section class="sub" id="lms-mentor-board" data-persona="teacher admin">
+        <h3>L3.1 Morning Check-In on the Mentor Board (<code>/</code>)</h3>
+        <p>Start every morning on the <b>Mentor Board</b> (<code>/</code>). The top caseload strip displays live totals for <b>students on caseload</b>, <b>working right now</b>, and <b>active support plans</b>, alongside shortcuts to <b>Student Action Center</b> (<code>/students/action-center</code>), <b>Live Classroom</b> (<code>/live</code>), and <b>Courses</b> (<code>/courses</code>). Press <kbd>Alt</kbd>+<kbd>M</kbd> for the menu or <kbd>Ctrl</kbd>+<kbd>K</kbd> to jump to any student.</p>
+        <div class="table-wrap"><table>
+          <thead><tr><th>Live Tile</th><th>What it tracks</th><th>Opens</th><th>Morning action</th></tr></thead>
+          <tbody>
+            <tr><td><b>Need Help</b></td><td>Open student hand-raises awaiting a mentor response</td><td><code>/alerts/triage</code></td><td>Unblock active student questions first.</td></tr>
+            <tr><td><b>Grading Waiting</b></td><td>Submitted quiz answers and held code reviews awaiting grading</td><td><code>/grading</code></td><td>Clear manual responses oldest-first to keep momentum high.</td></tr>
+            <tr><td><b>Missing Two-Way</b></td><td>Caseload students without a logged two-way contact in the current Wed–Tue week</td><td><code>/reports/two-way</code></td><td>Complete outreach before Tuesday closes the count week.</td></tr>
+            <tr><td><b>Open Alerts</b></td><td>Active Tutor Concerns and engagement/pacing alerts</td><td><code>/alerts/triage</code></td><td>Handle pinned Tutor Concerns first, then work down the queue.</td></tr>
+            <tr><td><b>Working Right Now</b></td><td>Caseload students active in the last 5 minutes</td><td><code>/live</code></td><td>Check who is moving smoothly through lessons.</td></tr>
+            <tr><td><b>On Site</b></td><td>Caseload students currently checked in at your learning center today</td><td><code>/live</code></td><td>Verify in-person lab presence matches the room.</td></tr>
+          </tbody>
+        </table></div>
+        <p>Scroll below the six tiles to <b>Active Caseload Enrollments</b> to check lesson progress bars (<code>X of Y lessons</code>) and <b>Pace Status</b> badges, or jump directly into coursework.</p>
+      </section>
+
+      <section class="sub" id="lms-live-classroom" data-persona="teacher admin registrar">
+        <h3>L3.2 Live Classroom Grid (<code>/live</code>), Transparent 70s Follow-Along &amp; On-Site Check-In</h3>
+        <ul>
+          <li><b>Live Classroom Grid (<code>/live</code>):</b> Toggle <b>My Caseload</b> (<code>?scope=caseload</code>) or <b>All School</b> (<code>?scope=all</code>). Four live summary tiles track <b>Active Now</b> (&lt;5 min), <b>Possibly Stuck</b> (open hand-raise or long screen dwell), <b>Idle / Offline</b> (5–15 min idle / &gt;15 min offline), and <b>Open Help Requests</b>. Student cards show Current Course, Current Lesson, active minutes today, open help badges, and a <b>Watched Live</b> badge if another staff member is already coaching them.</li>
+          <li><b>Transparent 70-Second Follow-Along (<code>/follow-along/{studentId}</code>):</b> Coach a learner in real time without taking over their screen. While open, the student sees a clear mentor-viewing banner backed by a <b>70-second auto-expiring mark</b> that refreshes automatically while you stay on the page, and every session writes to the immutable student access log. Inspect (1) Current Lesson &amp; Video Position (timestamp, furthest watched second, % watched), (2) Open Help Requests with 1-click <b>Mark Answered</b>, (3) Live In-Progress Quiz Drafts, and (4) Recent Activity Timeline via live SSE updates.</li>
+          <li><b>On-Site Check-In/Out &amp; Credit Recovery Fast Mode (<code>/students</code> &amp; <code>/students/{id}</code>):</b> Check students in/out with optional room notes from their profile or 1-click roster buttons so the <b>On Site</b> tile stays accurate. On <code>/students/{id}</code>, enable <b>Fast Mode</b> (plus an optional <b>Finish-By Date</b>) on any credit-recovery enrollment to unlock module pretests for mastery test-out.</li>
+        </ul>
+      </section>
+
+      <section class="sub" id="lms-focus-triage" data-persona="teacher admin">
+        <h3>L3.3 Focus Triage Inbox (<code>/alerts/triage</code>) &amp; Tutor Concern Pinning</h3>
+        <p><b>Focus Triage Inbox</b> unifies student hand-raises and automated alerts in a split-pane queue with four counters: <b>Tutor Concerns</b> (pinned top priority), <b>Active Alerts</b>, <b>Open Help Requests</b>, and <b>Snoozed Alerts</b>. Click <b>Open</b> on the left pane, inspect lesson context (or jump to <b>Open Live Follow-Along</b>), and act from the right pane: <b>Mark Help Request Answered</b> for hand-raises, or <b>Mark Acted</b>, <b>Resolve</b>, <b>Snooze 24h</b>, or <b>Dismiss</b> for standard alerts.</p>
+        <div class="callout alert"><span class="callout-title">Tutor Concern pinning policy</span>Safety escalations appear in a red top banner and stay pinned at the very top of <b>Focus Triage Inbox</b>. They <b>never auto-close</b> and <b>cannot be snoozed or dismissed</b>—complete direct human outreach and close only via <b>Mark Acted</b> or <b>Resolve</b>.</div>
+      </section>
+
+      <section class="sub" id="lms-grading-studio" data-persona="teacher admin">
+        <h3>L3.4 Grading Studio (<code>/grading</code>), Rubrics, Code Replay &amp; SIS Passback</h3>
+        <ul>
+          <li><b>Attempt View vs. By-Question Batching:</b> Review one student's complete submission in <b>Grade Attempt</b> (<code>/grading/attempts/{attemptId}</code>), or score the same prompt across your whole cohort in <b>Batch by Question</b> (<code>/grading/questions/{questionId}</code>) for faster, consistent grading.</li>
+          <li><b>Speed controls:</b> Navigate with <kbd>j</kbd>/<kbd>k</kbd>, save with <kbd>Ctrl</kbd>+<kbd>Enter</kbd> (<i>Save Grade</i> / <i>Save &amp; Next</i>), click <b>Analytic Rubric</b> cells to auto-sum points, enter <code>0.25</code>-point increments or click <b>0</b> / <b>Half</b> / <b>Full</b>, drop reusable <b>Saved Quick Comments</b> (up to 500 chars), and optionally review &amp; apply <b>AI Draft Suggestions</b> (badged <i>Started from an AI suggestion</i>; mentor always saves final score).</li>
+          <li><b>Audited Quiz Score Override:</b> At the bottom of Attempt View, apply an <b>Exact Percent Override</b> (<code>0</code>–<code>100</code>) or <b>Excused</b> with a structured reason (<i>Accommodation</i>, <i>Technical Problem</i>, <i>Grading Mistake</i>, <i>Academic Integrity</i>, <i>Other</i>) and concise audit note.</li>
+          <li><b>Code Replay (<code>1×</code> / <code>4×</code> / <code>16×</code>):</b> Flagged coding submissions display <b>code review held</b> and pause points pending review. Open <b>Code Replay</b> (<code>/grading/attempts/{attemptId}/questions/{questionId}/replay</code>) to inspect four provenance tiles (<i>Typed in Editor</i>, <i>Starter &amp; Own Edits</i>, <i>From Outside Editor</i>, <i>Recorded Events</i>), jump via <b>Factual Timeline Notes</b>, scrub or play keystrokes at <b>1×</b>, <b>4×</b>, or <b>16×</b>, review outside-pasted excerpts, and click <b>Count the points</b> once verified.</li>
+          <li><b>Final Course Result &amp; SIS Grade Passback:</b> Select <i>Completed (Use Grade So Far)</i>, <i>Ended (Count Missing Quizzes as 0)</i>, <i>Incomplete</i>, or <i>Withdrawn</i> and click <b>Record Final Grade &amp; Passback</b>—immediately pushing grades to Hydrogen SIS in <b>Unified</b> mode, or sealing results for CSV export (<code>/admin/roster-sync/grades.csv</code>) in <b>Standalone</b> mode.</li>
+        </ul>
+      </section>
+    </article>
+
+    <!-- ============================================================ L4. COURSE STUDIO & QUIZ IMPORTERS -->
+    <article class="doc-section" id="lms-course-studio" data-product="lms unified" data-persona="teacher admin" aria-labelledby="lms-course-studio-h">
+      <header>
+        <h2 id="lms-course-studio-h"><span class="section-num">L4</span>Course Studio, Video Check-Ins &amp; Quiz Importers</h2>
+        <span class="badge badge-shipped">Shipped — Hydrogen LMS</span>
+        <span class="personas">Teachers &amp; Mentors · Administrators</span>
+      </header>
+      <p class="lede">Build Credit Recovery and COC courses fast from 1-click starter templates, upload videos with searchable WebVTT captions and inline check-ins, author or bulk-import 13 question types (CSV &amp; QTI 1.2/2.1), convert PDF/Word handouts into lessons, and exchange portable <code>.24</code> course archives.</p>
+
+      <section class="sub" id="lms-course-authoring" data-persona="teacher admin">
+        <h3>L4.1 1-Click Starter Templates, Lessons, Video Uploads &amp; Inline Check-Ins (<code>/authoring/courses</code>)</h3>
+        <p>Mentors with <b>Can Create Courses</b> create drafts, edit content, clone locked courses, and export <code>.24</code> archives; a school administrator performs the final publish step.</p>
+        <div class="cards">
+          <div class="card"><h4>COC Starter: Life Skills &amp; Functional Math</h4><p>1-click draft with Read-Aloud friendly short lessons, visual questions (multiple choice, numeric, matching, shade-the-grid), <b>70%</b> passing score, and <b>5</b> attempts per mastery check.</p></div>
+          <div class="card"><h4>Credit Recovery Starter: Algebra I (Fast Mode)</h4><p>1-click draft with module pretests at an <b>85%</b> mastery test-out threshold, concise review lessons, <b>80%</b> passing score, and <b>3</b> attempts per check.</p></div>
+        </div>
+        <ul>
+          <li><b>Modules &amp; Lesson Types (<code>/authoring/courses/{courseId}</code>):</b> Add/reorder modules, enable <b>Module Pretest</b> + threshold (%) for Fast Mode test-out, and author <i>Text Lesson</i>, <i>Interactive Video</i>, <i>External Link</i>, <i>Mastery Quiz / Test</i>, or <i>Review Quiz</i> lessons in Markdown with live <b>Preview Lesson</b>.</li>
+          <li><b>Video Uploads, WebVTT Subtitles &amp; Check-Ins:</b> Upload <b>MP4</b> or <b>WebM</b> videos (up to <b>250 MB</b>) and <b>WebVTT (<code>.vtt</code>)</b> caption tracks (which automatically power the student's <b>Searchable Transcript</b>). Add timestamped <b>Video Chapters</b> and 2–4 option <b>Inline Video Check-Ins</b>, and enforce <b>Video Completion Rules</b>: <i>None</i>, <i>Pass All Check-Ins</i> (blocks scrubbing past unanswered check-ins), or <i>Full Watch</i> (all check-ins passed + &ge;90% watched).</li>
+        </ul>
+      </section>
+
+      <section class="sub" id="lms-quizzes-importers" data-persona="teacher admin">
+        <h3>L4.2 Quiz Builder (13 Question Kinds) &amp; CSV / QTI Bulk Import (<code>/authoring/quizzes/{quizId}</code>)</h3>
+        <ul>
+          <li><b>13 Question Types with live student preview:</b> Configure <b>Passing Score (%)</b>, <b>Max Attempts</b> (1–20), and <b>Review Policy</b> (<i>Off</i>, <i>Suggest Review</i>, or <i>Require Review Before Retry</i>). Author <code>Multiple Choice</code>, <code>Text Response</code>, <code>Numeric Answer</code>, <code>Ordering</code>, <code>Matching</code>, <code>Fill in the Blanks</code>, <code>Equation</code>, <code>File Upload</code>, <code>Audio Recording</code>, <code>Shading</code>, <code>Code</code>, <code>Code Lines</code>, and <code>Code Output</code> while previewing the live <b>What Students See</b> pane.</li>
+          <li><b>CSV Spreadsheet Import:</b> Download the sample CSV, upload UTF-8 <code>.csv</code> files (up to <b>5 MB</b>), and inspect the validated <b>Bulk Import Summary</b> (valid items import cleanly even if individual rows emit warnings).</li>
+          <li><b>QTI 1.2 &amp; 2.1 Package Import:</b> Upload IMS QTI 1.2 or 2.1 <code>.xml</code>, <code>.zip</code>, or <code>.imscc</code> files directly into any quiz.</li>
+        </ul>
+      </section>
+
+      <section class="sub" id="lms-doc-to-lesson" data-persona="teacher admin">
+        <h3>L4.3 Document-to-Lesson Converter &amp; <code>.24</code> Course Archives</h3>
+        <ul>
+          <li><b>PDF / Word Document-to-Lesson Converter (<code>/authoring/courses/{courseId}/import-document</code>):</b> Select target module, <b>Audience Profile</b> (<i>COC Plain Language &amp; Read-Aloud Friendly</i>, <i>Credit Recovery Concise &amp; Mastery-Focused</i>, or <i>General K-12</i>), <b>Output Mode</b> (lesson + quiz, lesson only, or quiz only), and 1–15 target questions. Upload <code>.pdf</code>, Word (<code>.docx</code>), <code>.txt</code>, <code>.md</code>, or <code>.html</code> curriculum content (never upload student PII), generate a staged preview (via AI when enabled or the built-in <b>Offline Local Structurer</b>), edit title/Markdown/questions, and click <b>Save Into Draft Module</b>.</li>
+          <li><b>Publish &amp; Lock + <code>.24</code> Archives:</b> Clear any items under <b>Items to Fix Before Publishing</b> until <b>Ready to Publish</b>, then have an administrator click <b>Publish &amp; Lock Course</b> (use <b>Clone to Draft</b> for safe revisions without breaking live enrollments). Share courses across schools with 1-click <b>Export .24</b> and <b>Import as Draft</b> on <code>/authoring/courses</code>.</li>
+        </ul>
+      </section>
+    </article>
+
+    <!-- ============================================================ L5. MICHIGAN COMPLIANCE & FAMILY PORTAL -->
+    <article class="doc-section" id="lms-compliance-family" data-product="lms unified" data-persona="teacher admin registrar" aria-labelledby="lms-compliance-family-h">
+      <header>
+        <h2 id="lms-compliance-family-h"><span class="section-num">L5</span>Michigan Virtual Compliance &amp; Family Portal</h2>
+        <span class="badge badge-shipped">Shipped — Hydrogen LMS</span>
+        <span class="personas">Mentors · Administrators · Registrars &amp; Family Managers</span>
+      </header>
+      <p class="lede">Audit-ready Michigan PAM 5-O-D Wed–Tue two-way interaction tracking, immutable 45-day Count Day snapshots and 2026 PA 25 consents, Guardian Home full-color tiles, Guardian X-Ray privacy previews, the Age-18 FERPA Gate, break pauses, and safe family messaging.</p>
+
+      <section class="sub" id="lms-mi-compliance" data-persona="teacher admin registrar">
+        <h3>L5.1 Michigan PAM 5-O-D Two-Way Interactions &amp; Immutable Count Day Snapshots</h3>
+        <ul>
+          <li><b>4-Week Wed–Tue Two-Way Matrix (<code>/reports/two-way</code>):</b> Pick your <b>Count Day Anchor Date</b> and click <b>Load 4-Week Matrix</b>—the four statutory Wednesday–Tuesday weeks snap automatically to the Wednesday on or before Count Day, flagging red <b>Missing</b> vs. green <b>X logged</b> cells and <b>4 of 4 · Compliant</b> status. Log verified contacts across five channels (<i>Two-Way Message</i>, <i>Mentor Conference</i>, <i>Phone Call</i>, <i>Video Session</i>, <i>In-Person Check-In</i>) with optional Mentor PIC, or auto-log automatically when marking a Family Contact outcome <i>Reached</i>. Export a SHA-256 fingerprinted compliance report via <b>Download Audited CSV</b> (<code>/reports/two-way.csv</code>).</li>
+          <li><b>Immutable 45-Day Count Day Snapshots &amp; 2026 PA 25 Consents (<code>/reports/count-day</code>):</b> Administrators seal append-only, SHA-256 fingerprinted Fall (October) or Supplemental (February) snapshots freezing each student's Active Minutes, Lessons Done, Quizzes, Two-Way Weeks, and 10-/30-/45-day participation evidence. All staff can record <b>2026 PA 25 Parental Virtual Course Consents</b> with capture method (<i>Family Portal Confirmation</i>, <i>Signed Written Form</i>, or <i>Recorded Verbal Verification</i>).</li>
+        </ul>
+      </section>
+
+      <section class="sub" id="lms-family-portal" data-persona="admin teacher registrar">
+        <h3>L5.2 Family Portal Manager, Guardian Home Tiles, Guardian X-Ray &amp; Age-18 FERPA Gate</h3>
+        <ul>
+          <li><b>Guardian Home &amp; Guardian X-Ray (<code>/family-manager/xray/{studentId}</code>):</b> Linked guardians sign in to full-color status tiles summarizing <b>Active Courses</b>, <b>Weekly Active Learning Time</b>, <b>Primary Mentor</b>, and <b>Course Progress &amp; Milestones</b> (progress bar, pace band, current grade, next milestone). Staff with Family Portal access click <b>Guardian X-Ray</b> from <code>/family-manager</code> or any student profile to see the exact read-only mirror a guardian sees.</li>
+          <li><b>Strict Privacy Firewall:</b> Private staff notes, AI tutor conversations, IEP/504 support plans, focus alerts, and student badges are strictly excluded from the Family Portal and Guardian X-Ray.</li>
+          <li><b>Age-18 FERPA Gate (<code>/family-manager</code>):</b> Under-18 students with a recorded Date of Birth grant linked guardians <b>Can View</b> access automatically. On a student's 18th birthday—or whenever <b>Date of Birth</b> is missing—access fails closed to <b>Blocked</b>. Adult students (18+) can opt in or revoke per guardian anytime under <b>Messages &amp; Announcements</b> (<code>/messages</code>) → <b>Family Portal Sharing</b> (<i>Share Family Portal</i> / <i>Stop Sharing</i>).</li>
+        </ul>
+      </section>
+
+      <section class="sub" id="lms-comms-breaks" data-persona="admin teacher registrar">
+        <h3>L5.3 Break Pauses, 7:00 AM Dry-Run Simulator &amp; Communication Hub (<code>/comms</code>)</h3>
+        <ul>
+          <li><b>Break Pauses &amp; 7:00 AM ET Dry-Run Simulator (<code>/family-manager</code>):</b> Before school breaks or approved absences, run <b>Simulate 7:00 AM Notices</b> for a target date, add a school-wide or per-student hold under <b>Break Pauses &amp; Student Holds</b> (inclusive end date + reason), and re-simulate to confirm notices show <b>Paused until …</b>. Tune per-guardian digests at <code>/comms/preferences</code>.</li>
+          <li><b>Communication Hub (<code>/comms</code> &amp; <code>/messages</code>):</b> Send <b>Private Broadcasts</b> (1-to-many outreach delivered as individual private 1-on-1 threads so families never see each other), publish <b>Targeted Announcements</b> with per-recipient read receipts and 1-click withdraw, and record <b>Family Contact Logs</b> (<code>/comms/contacts/{studentId}</code>) with language code, <b>Interpreter Used</b> flag, and optional PAM 5-O-D auto-logging.</li>
+        </ul>
+      </section>
+
+      <section class="sub" id="lms-workflow-troubleshooting" data-persona="teacher admin">
+        <h3>L5.4 Classroom, Video, Course &amp; Compliance Troubleshooting</h3>
+        <div class="table-wrap"><table>
+          <thead><tr><th>Symptom</th><th>Cause &amp; resolution</th></tr></thead>
+          <tbody>
+            <tr><td>Video lesson will not let student mark complete</td><td>Lesson enforces <b>Pass All Check-Ins</b> (answer every inline check-in card until <b>Passed</b>) or <b>Full Watch</b> (all check-ins passed + &ge;90% watched without skipping). Verify live position in <code>/follow-along/{studentId}</code>.</td></tr>
+            <tr><td>Guardian cannot see 18-year-old student's progress</td><td>Age-18 FERPA Gate automatically blocks access at 18 (or if DOB is missing). Verify DOB on <code>/family-manager</code>, or have the 18+ student click <b>Share Family Portal</b> on <code>/messages</code>.</td></tr>
+            <tr><td>Course edits are not showing to students</td><td>Published courses stay <b>Published &amp; Locked</b>. Confirm whether edits are in a <b>Draft</b> copy on <code>/authoring/courses</code>, clear publish-readiness items, have an admin click <b>Publish &amp; Lock Course</b>, and update enrollments if needed.</td></tr>
+            <tr><td>Coding quiz score is not counting yet</td><td>Submission is in <b>Held for Mentor Review</b>. Open <b>Code Replay</b> from <code>/grading</code>, inspect provenance and timeline notes, and click <b>Count the points</b>.</td></tr>
+            <tr><td>Cannot snooze or dismiss a Focus Triage alert</td><td><b>Tutor Concern</b> safety escalations are pinned by policy and cannot be snoozed, dismissed, or auto-closed; complete outreach and click <b>Mark Acted</b> or <b>Resolve</b>.</td></tr>
+          </tbody>
+        </table></div>
+      </section>
+    </article>
+
+    <!-- ============================================================ L6. LMS STUDENT ACTION CENTER -->
+    <article class="doc-section" id="lms-action-center" data-product="lms unified" data-persona="admin registrar teacher" aria-labelledby="lms-action-center-h">
+      <header>
+        <h2 id="lms-action-center-h"><span class="section-num">L6</span>LMS Student Action Center (<code>/students/action-center</code>)</h2>
+        <span class="badge badge-shipped">Shipped — Hydrogen LMS</span>
+        <span class="personas">Administrators · Mentors · Case Managers</span>
+      </header>
+      <p class="lede">Update entire cohorts in plain English—configuring PIN-only classroom login, generating and printing one-time PIN slips, enrolling Fast Mode courses, locking IEP/504 accommodations, managing groups, and sending messages—always gated by a read-only Preview and a 15-run audit ledger.</p>
+
+      <section class="sub" id="lms-sac-selection" data-persona="admin registrar teacher">
+        <h3>L6.1 Selecting Students, 6 Smart Groups &amp; Saved Student Groups</h3>
+        <ul>
+          <li><b>From Students Directory (<code>/students</code>):</b> Filter by name, email, or SIS ID (check <b>Include Inactive Students</b> to reactivate accounts), select rows, and click <b>Open Selected in Action Center</b>.</li>
+          <li><b>6 Live Smart Groups on <code>/students/action-center</code>:</b> <i>All Active Students</i>, <i>My Assigned Caseload</i>, <i>Students with IEP / 504 Support Plan</i>, <i>PIN-Only Classroom Students</i>, <i>Quick-PIN Enabled Students</i>, and <i>Enrolled in &lt;Course Title&gt;</i>.</li>
+          <li><b>Saved Student Groups &amp; Individual Picker:</b> Combine any Smart Group or Saved Group (e.g., <code>COC Morning</code>, <code>Credit Recovery</code>) with individual checkboxes (duplicates merge automatically). Delete a group label anytime without altering student records.</li>
+        </ul>
+      </section>
+
+      <section class="sub" id="lms-sac-actions" data-persona="admin registrar teacher">
+        <h3>L6.2 All 12 Plain-English LMS Actions &amp; Copy-Paste Recipes</h3>
+        <p>Join multiple changes with commas, semicolons, or <code>and</code>—the planner automatically orders dependent steps (e.g., generating a random PIN before emailing it). Neither the Local Rule Planner nor optional AI phrasing mode ever sends student names, emails, or personal records externally.</p>
+        <div class="table-wrap"><table>
+          <thead><tr><th>#</th><th>LMS Action</th><th>Who can run</th><th>Copy-paste plain-English example</th></tr></thead>
+          <tbody>
+            <tr><td class="num">1</td><td><b>PIN-Only Sign-In</b></td><td>Admin, Mentor, Case Mgr, Student-Access Mgr</td><td><code>Set to only use PIN login</code> / <code>Disable PIN-only login</code></td></tr>
+            <tr><td class="num">2</td><td><b>Quick-PIN</b></td><td>Admin, Mentor, Case Mgr, Student-Access Mgr</td><td><code>Enable Quick-PIN</code> / <code>Disable Quick-PIN</code></td></tr>
+            <tr><td class="num">3</td><td><b>New Random PIN</b></td><td>Admin, Mentor, Case Mgr, Student-Access Mgr</td><td><code>Assign random 4-digit PIN</code> (supports 4, 5, or 6 digits; produces printable slips)</td></tr>
+            <tr><td class="num">4</td><td><b>Email the PIN</b></td><td>Admin, Mentor, Case Mgr, Student-Access Mgr</td><td><code>Assign random 4-digit PIN, and email the PIN to them</code> (or <code>to parents</code> / <code>to students and parents</code>; must pair with New Random PIN)</td></tr>
+            <tr><td class="num">5</td><td><b>Course Enrollment</b></td><td>Admin, Mentor</td><td><code>Enroll in Algebra I with fast mode enabled</code> (matches code or title; supports <code>fast mode</code>/<code>pretest</code>/<code>test-out</code>)</td></tr>
+            <tr><td class="num">6</td><td><b>Mentor Assignment</b></td><td>Administrator only</td><td><code>Assign Elena Vance as mentor</code> (add <code>secondary mentor</code> or <code>co-mentor</code> for secondary)</td></tr>
+            <tr><td class="num">7</td><td><b>Accommodations</b></td><td>Admin or Case Manager</td><td><code>Turn on Read Aloud, One Question at a Time, and 1.5x extended time</code> (additive &amp; locked; supports all 8 visual supports, <code>1.25x</code>–<code>3x</code> time, extra quiz attempts)</td></tr>
+            <tr><td class="num">8</td><td><b>Add to Group</b></td><td>Admin, Mentor</td><td><code>Add them to the COC Morning group</code> (auto-creates group if new)</td></tr>
+            <tr><td class="num">9</td><td><b>Remove from Group</b></td><td>Admin, Mentor</td><td><code>Remove them from the COC Morning group</code></td></tr>
+            <tr><td class="num">10</td><td><b>Direct Message</b></td><td>Admin, Mentor</td><td><code>Send a message: Reminder that Count Day check-in is Wednesday at 9 AM</code> (batched in groups of 50)</td></tr>
+            <tr><td class="num">11</td><td><b>Security Keys</b></td><td>Admin, Mentor, Case Mgr, Student-Access Mgr</td><td><code>Revoke all security keys</code> (flagged <b>Destructive Step</b>)</td></tr>
+            <tr><td class="num">12</td><td><b>Account Status</b></td><td>Administrator only</td><td><code>Deactivate student accounts</code> (<b>Destructive Step</b>) / <code>Reactivate student accounts</code></td></tr>
+          </tbody>
+        </table></div>
+        <div class="codeblock"><div class="codeblock-head">Copy-paste multi-step recipes · LMS Student Action Center</div><pre><span class="c"># 1. New COC classroom cohort (PIN-only + random 4-digit PIN + printable PIN slips + parent email + group):</span>
+Set to only use PIN login, assign random 4-digit PIN, email the PIN to parents, and add them to the COC Morning group
+
+<span class="c"># 2. Credit Recovery cohort onboarding (Administrator):</span>
+Enroll in Algebra I with fast mode enabled, assign Elena Vance as mentor, and add to group Credit Recovery
+
+<span class="c"># 3. Testing accommodations + direct student notice (Administrator or Case Manager):</span>
+Turn on Read Aloud, One Question at a Time, and double time; send a message: Your reading supports are active for this week's unit check.</pre></div>
+      </section>
+
+      <section class="sub" id="lms-sac-preview-audit" data-persona="admin registrar teacher">
+        <h3>L6.3 Preview → Confirm Safety Gate, Printable PIN Slips &amp; 15-Run Audit Log</h3>
+        <ul>
+          <li><b>Read-only Preview first:</b> Clicking <b>Preview Action Plan</b> never modifies records. Inspect <b>Show all N students</b>, amber warning banners (such as turning on PIN-only without a Quick-PIN or Security Key), and per-step <b>Permitted</b> / <b>Blocked</b> / <b>Destructive Step</b> chips. Editing the selection or command requires re-previewing before <b>Confirm &amp; Run Plan on N Students</b> activates.</li>
+          <li><b>One-Time Printable Classroom PIN Slips:</b> Runs that generate random PINs show cut-along-dashed-line slips with each student's name, new PIN, station instructions, and email delivery badge (<i>Emailed to Student</i>, <i>Emailed to Guardian</i>, <i>Not Emailed · Slip Only</i>, or <i>Email Not Delivered</i>). Click <b>Print PIN Slips</b>—navigation and audit tables hide automatically. Plaintext PINs exist only in memory for that single receipt and are permanently cleared when you click <b>Dismiss Receipt</b> or preview another plan.</li>
+          <li><b>15-Run Audit Log &amp; quick fixes:</b> Scroll to <b>Recent Action Center Runs</b> for the 15 most recent confirmed runs (timestamp, staff member, command, planner mode, targets, outcome counts, status; zero plaintext PINs). If emailing PINs skips a student, confirm <code>assign random 4-digit PIN</code> was in the same command (existing hashed PINs cannot be read back) and print their slip right away; to undo PIN-only mode later, select the <b>PIN-Only Classroom Students</b> Smart Group and run <code>Disable PIN-only login</code>.</li>
+        </ul>
+      </section>
+    </article>
+
     <footer class="site-footer">
-      <p>Hydrogen SIS offline documentation portal (M0a–M5c · Fable 5.2 <code>l24-ui</code>). Zero network assets: open <code>docs/index.html</code> over <code>file://</code> or serve <code>docs/</code> from IIS or nginx. Verify with <code>node docs/verify-docs.mjs</code>.</p>
+      <p>Hydrogen offline documentation portal — <b>Hydrogen SIS</b> (M0a–M5c · <code>V074</code>–<code>V079</code> · Fable 5.2 <code>l24-ui</code>) and <b>Hydrogen LMS</b> (Standalone &amp; Unified Suite). Zero network assets: open <code>docs/index.html</code> over <code>file://</code> or serve <code>docs/</code> from IIS or nginx. Verify with <code>node docs/verify-docs.mjs</code>.</p>
     </footer>
   </main>
 
@@ -1171,14 +1807,24 @@ node docs/verify-docs.mjs                         <span class="c"># verifies anc
     <ul id="rail-list"></ul>
     <h2>Quick reference</h2>
     <dl class="quickref">
-      <dt>Service</dt><dd><code>HydrogenSisService</code></dd>
-      <dt>Config</dt><dd><code>C:\ProgramData\HydrogenSIS\config\</code></dd>
-      <dt>Logs</dt><dd><code>C:\ProgramData\HydrogenSIS\logs\</code></dd>
-      <dt>Setup token</dt><dd><code>…\HydrogenSIS\setup-token.txt</code></dd>
-      <dt>Server roles</dt><dd><code>web,worker,reporting,voice,hub</code></dd>
-      <dt>Liveness</dt><dd><code>GET /healthz</code> → 200 OK</dd>
-      <dt>Dev profile</dt><dd><code>--spring.profiles.active=conformance</code></dd>
-      <dt>Shortcuts</dt><dd><kbd>/</kbd> or <kbd>Ctrl</kbd>+<kbd>K</kbd> search</dd>
+      <dt data-product="sis unified">Service</dt><dd data-product="sis unified"><code>HydrogenSisService</code></dd>
+      <dt data-product="sis unified">Config</dt><dd data-product="sis unified"><code>C:\ProgramData\HydrogenSIS\config\</code></dd>
+      <dt data-product="sis unified">Logs</dt><dd data-product="sis unified"><code>C:\ProgramData\HydrogenSIS\logs\</code></dd>
+      <dt data-product="sis unified">Setup token</dt><dd data-product="sis unified"><code>…\HydrogenSIS\setup-token.txt</code></dd>
+      <dt data-product="sis unified">Server roles</dt><dd data-product="sis unified"><code>web,worker,reporting,voice,hub</code></dd>
+      <dt data-product="sis unified">Liveness</dt><dd data-product="sis unified"><code>GET /healthz</code> → 200 OK</dd>
+      <dt data-product="unified">Track picker</dt><dd data-product="unified"><code>/choose-track</code> · <code>/district/settings/lms-federation</code></dd>
+      <dt data-product="sis unified">SIS Action Center</dt><dd data-product="sis unified"><code>/students/action-center</code></dd>
+      <dt data-product="sis unified">SIS MiDataHub / SSO</dt><dd data-product="sis unified"><code>/admin/midatahub</code> · <code>/district/security/sso</code></dd>
+      <dt data-product="sis unified">Dev profile</dt><dd data-product="sis unified"><code>--spring.profiles.active=conformance</code></dd>
+      <dt data-product="lms unified">LMS Setup &amp; Mail</dt><dd data-product="lms unified"><code>/admin/settings</code> · <code>/admin/email-settings</code></dd>
+      <dt data-product="lms unified">LMS Roster &amp; SSO</dt><dd data-product="lms unified"><code>/admin/roster-sync</code> · <code>/admin/sso</code> · <code>/admin/midatahub</code></dd>
+      <dt data-product="lms unified">COC Stations</dt><dd data-product="lms unified"><code>/kiosks</code> · <code>/quick-sign-in</code></dd>
+      <dt data-product="lms unified">Mentor &amp; Grading</dt><dd data-product="lms unified"><code>/</code> · <code>/live</code> · <code>/alerts/triage</code> · <code>/grading</code></dd>
+      <dt data-product="lms unified">Courses &amp; Audits</dt><dd data-product="lms unified"><code>/authoring/courses</code> · <code>/reports/two-way</code> · <code>/reports/count-day</code></dd>
+      <dt data-product="lms unified">Family &amp; Action</dt><dd data-product="lms unified"><code>/family-manager</code> · <code>/students/action-center</code></dd>
+      <dt data-product="lms unified">AI Controls</dt><dd data-product="lms unified"><code>/ai/settings</code> (all 4 default OFF)</dd>
+      <dt data-product="sis lms unified">Shortcuts</dt><dd data-product="sis lms unified"><kbd>/</kbd> or <kbd>Ctrl</kbd>+<kbd>K</kbd> search · <code>?mode=sis|unified|lms</code></dd>
     </dl>
   </aside>
 </div>

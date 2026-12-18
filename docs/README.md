@@ -1,15 +1,19 @@
-# Hydrogen SIS documentation portal
+# Hydrogen documentation portal
 
-`docs/index.html` is the self-contained offline documentation portal for Hydrogen SIS through milestone **M5c** and the **Fable 5.2 (`l24-ui`)** workstation redesign: architecture and server roles, `.msi` / WinSW / IIS ARR / container operations, local Quick Dev Sign-In and `run-tests.ps1`, FERPA/IDEA SQL Server isolation (`sis_query`, `sis_ai_mode=1`, `hydrogen-dr` AES-256-GCM clinical notes), all 9 live modules (`Home`, `Students`, `Attendance`, `Gradebook`, `Scheduling`, `Special Ed`, `Outreach`, `Data`, `Roles`), portals, OAuth2 PKCE `/api/v1`, SSRF-safe HMAC webhooks, County Hub, `hydrogen-spi` plugins, and `hydrogen-cli`.
+`docs/index.html` is the single self-contained offline documentation portal for both **Hydrogen SIS** (through milestone **M5c**, the **Fable 5.2 (`l24-ui`)** workstation redesign, and `V074`–`V079`) and **Hydrogen LMS** (Standalone and Unified Suite).
+
+Use the top-bar **`SIS Only` | `Unified` | `LMS Only`** switcher (or open `index.html?mode=sis`, `?mode=unified`, or `?mode=lms`) to focus the left navigation rail, sections, Quick Reference routes, and instant search on your deployment. The switcher persists in `localStorage`, composes with the role tabs and search filter, and automatically switches to `Unified` when following a deep-link `#anchor` belonging to another mode.
+
+For a dedicated SIS staff walkthrough of plain-English bulk actions, smart groups, and printable slips, see [guides/student-action-center.md](guides/student-action-center.md).
 
 It has no build step and loads zero assets from the network. Open `docs/index.html` directly over `file://`, or serve `docs/` from IIS or nginx.
 
 | File | Purpose |
 |---|---|
-| `index.html` | Full M0a–M5c documentation. Every section and topic carries `data-persona` for role filtering. |
+| `index.html` | Unified Hydrogen SIS (M0a–M5c + `V074`–`V079`) and Hydrogen LMS (6-part Pilot, COC Stations, Mentor/Grading, Course Studio, Michigan Compliance & Family Portal, and 12-action Student Action Center) documentation tagged with `data-product` and `data-persona`. |
 | `docs.css` | Flat `l24-ui` design tokens matching `hydrogen-web`'s `css/ui/tokens.css`: local Selawik weights, light (`300`) titles, `tabular-nums`, square corners, zero gradients and zero drop shadows. |
 | `fonts/` | Selawik `300`, `400` and `600` (`woff2`) plus `Selawik-LICENSE.txt` (SIL Open Font License 1.1). |
-| `docs.js` | Plain script (no ES modules, works over `file://`): instant search (`/` or `Ctrl+K`), persona tabs, code copy buttons, screenshot placeholders and zoom lightbox, and active-section rail. |
+| `docs.js` | Plain script (no ES modules, works over `file://`): `SIS Only` / `Unified` / `LMS Only` switcher (`?mode=` + `localStorage` + deep-link auto-reveal), instant search (`/` or `Ctrl+K`), persona tabs, code copy buttons, screenshot placeholders and zoom lightbox, and active-section rail. |
 | `screenshots/manifest.json` | 34 screenshot specs (desktop `1440x900` and mobile `390x844`) spanning all 9 live modules plus `/setup` and `/county`. |
 | `screenshots/capture.mjs` | Playwright capture runner using the 1-click **Development sign-in** buttons on `/sign-in` under the `conformance` profile (with email/OTP fallback). |
 | `verify-docs.mjs` | Zero-dependency Node.js verifier checking anchors, manifest/figure parity, required 9-module route coverage, offline rules, all 10 banned words, WCAG 2.1 AA contrast, and flat styling. |

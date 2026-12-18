@@ -1,5 +1,5 @@
-/* Hydrogen SIS documentation portal, in the design system the product uses (the Rails SIS's l24-ui look): the
-   Selawik type (fonts/, SIL Open Font License 1.1), the light token values from hydrogen-web's css/ui/tokens.css,
+/* Hydrogen documentation portal (Hydrogen SIS + Hydrogen LMS Unified Suite), in the flat l24-ui design system:
+   the Selawik type (fonts/, SIL Open Font License 1.1), the light token values from hydrogen-web's css/ui/tokens.css,
    light titles, flat white boxes on a light gray page, square corners, no gradients and no drop shadows. Every
    colour is a token in :root, and every text/background pair is checked for WCAG 2.1 AA (4.5:1) by verify-docs.mjs. */
 
@@ -200,10 +200,44 @@ a:hover {
   color: var(--on-brand);
 }
 
+.mode-switch {
+  display: inline-flex;
+  align-items: stretch;
+  flex-shrink: 0;
+  border: 1px solid var(--on-brand-soft);
+}
+
+.mode-btn {
+  min-height: 30px;
+  padding: 2px 10px;
+  border: 0;
+  border-right: 1px solid var(--on-brand-soft);
+  background: var(--brand-deep);
+  color: var(--on-brand);
+  font-size: 13px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.mode-btn:last-child {
+  border-right: 0;
+}
+
+.mode-btn:hover {
+  background: var(--brand-tint);
+  color: var(--brand-ink);
+}
+
+.mode-btn[aria-pressed="true"] {
+  background: var(--surface);
+  color: var(--brand-ink);
+  font-weight: 600;
+}
+
 .search {
   position: relative;
-  flex: 1 1 320px;
-  max-width: 560px;
+  flex: 1 1 220px;
+  max-width: 460px;
   margin-left: auto;
 }
 
@@ -370,7 +404,7 @@ a:hover {
 }
 
 .tree .tree-num {
-  min-width: 18px;
+  min-width: 22px;
   color: var(--ink-muted);
   font-weight: normal;
 }
@@ -454,6 +488,20 @@ a:hover {
   padding: 8px 0 0;
 }
 
+.mode-banner {
+  margin: 0 0 10px;
+}
+
+.mode-pill {
+  display: inline-block;
+  padding: 3px 10px;
+  border: 1px solid var(--brand-edge);
+  background: var(--brand-tint);
+  color: var(--brand-ink);
+  font-size: 13px;
+  font-weight: 600;
+}
+
 .doc-hero h1 {
   margin: 0 0 12px;
   font-size: 31px;
@@ -464,6 +512,29 @@ a:hover {
 .doc-hero p {
   margin: 0 0 8px;
   max-width: 80ch;
+}
+
+.lms-quickstart {
+  margin: 14px 0 4px;
+  padding: 12px 16px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.lms-quickstart h2 {
+  margin: 0 0 6px;
+  font-size: 19px;
+  font-weight: 300;
+}
+
+.lms-quickstart > p {
+  margin: 0 0 10px;
+  color: var(--ink-muted);
+  max-width: 88ch;
+}
+
+.lms-quickstart .cards {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
 .doc-section {
@@ -993,7 +1064,11 @@ mark {
   cursor: pointer;
 }
 
-/* ---- Search and persona filtering -------------------------------------------------------------- */
+/* ---- Search, product mode and persona filtering ------------------------------------------------ */
+
+[hidden] {
+  display: none !important;
+}
 
 .is-filtered-out {
   display: none !important;
@@ -1048,8 +1123,13 @@ mark {
   }
 
   .search input,
-  .cmd-button {
+  .cmd-button,
+  .mode-btn {
     min-height: 44px;
+  }
+
+  .mode-switch {
+    order: 2;
   }
 
   .nav-toggle {
@@ -1105,7 +1185,8 @@ mark {
     flex-basis: 100%;
   }
 
-  .shot-pair {
+  .shot-pair,
+  .lms-quickstart .cards {
     grid-template-columns: minmax(0, 1fr);
   }
 }

@@ -1,6 +1,7 @@
-/* Hydrogen SIS documentation portal behaviour. Plain script (no modules, no network), so the page works
-   when opened straight from disk over file:// as well as from IIS or nginx. Without JavaScript every
-   section still shows; this adds search, persona filters, copy buttons, screenshots and navigation. */
+/* Hydrogen documentation portal behaviour (Hydrogen SIS + Hydrogen LMS Unified Suite). Plain script (no modules,
+   no network), so the page works when opened straight from disk over file:// as well as from IIS or nginx. Without
+   JavaScript every section still shows; this adds product-mode switching (SIS Only / Unified / LMS Only), search,
+   persona filters, copy buttons, screenshots and navigation. */
 (function () {
   'use strict';
 
@@ -8,10 +9,19 @@
   var searchInput = doc.getElementById('doc-search');
   var statusEl = doc.getElementById('search-status');
   var noResults = doc.getElementById('no-results');
+  var modePill = doc.getElementById('mode-pill');
   var sections = Array.prototype.slice.call(doc.querySelectorAll('.doc-section'));
   var personaTabs = Array.prototype.slice.call(doc.querySelectorAll('.persona-tab'));
+  var productButtons = Array.prototype.slice.call(doc.querySelectorAll('[data-product-switch]'));
   var treeLinks = Array.prototype.slice.call(doc.querySelectorAll('.tree a[href^="#"]'));
   var railList = doc.getElementById('rail-list');
+  var PRODUCT_STORAGE_KEY = 'hydrogen_docs_product';
+  var MODE_LABELS = {
+    unified: 'Unified Suite: Hydrogen SIS + Hydrogen LMS',
+    sis: 'SIS Only: Hydrogen SIS',
+    lms: 'LMS Only: Standalone Hydrogen LMS'
+  };
+  var activeProduct = 'unified';
   var activePersona = 'all';
   var lastQuery = '';
 
@@ -83,7 +93,39 @@
     });
   }
 
-  /* ---- Search + persona filter ---- */
+  /* ---- Search + product mode + persona filter ---- */
+  function normalizeProductMode(mode) {
+    var clean = String(mode || '').trim().toLowerCase();
+    return clean === 'sis' || clean === 'lms' || clean === 'unified' ? clean : 'unified';
+  }
+
+  function readInitialProductMode() {
+    var match = /[?&]mode=([^&#]+)/i.exec(window.location.search || '');
+    if (match) {
+      try {
+        var fromQuery = decodeURIComponent(match[1]).trim().toLowerCase();
+        if (fromQuery === 'sis' || fromQuery === 'lms' || fromQuery === 'unified') return fromQuery;
+      } catch (e) {
+        // Ignore malformed query encoding and fall back to storage/default.
+      }
+    }
+    try {
+      var saved = window.localStorage && window.localStorage.getItem(PRODUCT_STORAGE_KEY);
+      if (saved === 'sis' || saved === 'lms' || saved === 'unified') return saved;
+    } catch (e) {
+      // Ignore storage access errors in restricted file:// or private browsing contexts.
+    }
+    return 'unified';
+  }
+
+  function productMatches(el) {
+    if (!el) return true;
+    var attr = el.getAttribute('data-product');
+    if (!attr) return true;
+    var list = attr.trim().split(/\s+/);
+    return list.indexOf(activeProduct) !== -1;
+  }
+
   function personaMatches(el) {
     if (activePersona === 'all') return true;
     var list = (el.getAttribute('data-persona') || '').split(/\s+/);
@@ -99,6 +141,35 @@
     return true;
   }
 
+  function syncStandaloneProductNodes() {
+    var nodes = doc.querySelectorAll('[data-product]');
+    for (var i = 0; i < nodes.length; i++) {
+      var el = nodes[i];
+      if (el.classList.contains('doc-section') || el.classList.contains('sub')) continue;
+      if (el.tagName === 'LI' && el.closest('#doc-tree')) continue;
+      el.hidden = !productMatches(el);
+    }
+  }
+
+  function setProductMode(mode, persist) {
+    activeProduct = normalizeProductMode(mode);
+    doc.documentElement.dataset.productMode = activeProduct;
+    productButtons.forEach(function (btn) {
+      var on = btn.getAttribute('data-product-switch') === activeProduct;
+      btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+    if (modePill) modePill.textContent = MODE_LABELS[activeProduct];
+    if (persist !== false) {
+      try {
+        if (window.localStorage) window.localStorage.setItem(PRODUCT_STORAGE_KEY, activeProduct);
+      } catch (e) {
+        // Ignore storage write errors in restricted contexts.
+      }
+    }
+    syncStandaloneProductNodes();
+    applyFilters();
+  }
+
   function applyFilters() {
     var query = searchInput ? searchInput.value.trim().toLowerCase() : '';
     var terms = query.split(/\s+/).filter(function (t) { return t.length > 0; });
@@ -108,14 +179,33 @@
     sections.forEach(function (section) {
       clearMarks(section);
       var subs = Array.prototype.slice.call(section.querySelectorAll('.sub'));
+      var sectionProduct = productMatches(section);
+      section.hidden = !sectionProduct;
+      if (!sectionProduct) {
+        section.classList.remove('is-filtered-out');
+        subs.forEach(function (sub) {
+          sub.hidden = true;
+          sub.classList.remove('is-filtered-out');
+        });
+        return;
+      }
+
       var sectionPersona = personaMatches(section);
       var header = section.querySelector('header');
       var lede = section.querySelector('.lede');
       var headText = (header ? header.textContent : '') + ' ' + (lede ? lede.textContent : '');
       var headHit = terms.length > 0 && terms.every(function (t) { return headText.toLowerCase().indexOf(t) !== -1; });
       var anySub = false;
+      var productSubs = 0;
 
       subs.forEach(function (sub) {
+        var subProduct = productMatches(sub);
+        sub.hidden = !subProduct;
+        if (!subProduct) {
+          sub.classList.remove('is-filtered-out');
+          return;
+        }
+        productSubs++;
         var show = sectionPersona && personaMatches(sub) && (headHit || textMatches(sub, terms));
         sub.classList.toggle('is-filtered-out', !show);
         if (show) {
@@ -124,7 +214,7 @@
         }
       });
 
-      var showSection = sectionPersona && (anySub || (subs.length === 0 && textMatches(section, terms)) || headHit);
+      var showSection = sectionPersona && (anySub || (productSubs === 0 && textMatches(section, terms)) || headHit);
       section.classList.toggle('is-filtered-out', !showSection);
       if (showSection) {
         shownSections++;
@@ -133,10 +223,15 @@
     });
 
     treeLinks.forEach(function (link) {
+      var li = link.parentNode;
       var target = doc.getElementById(link.getAttribute('href').slice(1));
-      var hidden = !target || target.classList.contains('is-filtered-out') ||
-        (target.closest('.doc-section') && target.closest('.doc-section').classList.contains('is-filtered-out'));
-      link.parentNode.classList.toggle('is-filtered-out', hidden);
+      var targetSection = target ? target.closest('.doc-section') : null;
+      var hiddenByProduct = !productMatches(li) || !target || target.hidden ||
+        (targetSection && targetSection.hidden);
+      li.hidden = hiddenByProduct;
+      var hiddenByFilter = !hiddenByProduct && (target.classList.contains('is-filtered-out') ||
+        (targetSection && targetSection.classList.contains('is-filtered-out')));
+      li.classList.toggle('is-filtered-out', hiddenByFilter);
     });
 
     if (noResults) noResults.hidden = shownSections > 0;
@@ -146,11 +241,18 @@
         shownSubs + (shownSubs === 1 ? ' topic matches' : ' topics match');
     }
     if (query !== lastQuery && terms.length) {
-      var firstHit = doc.querySelector('.doc-section:not(.is-filtered-out) mark.hit');
+      var firstHit = doc.querySelector('.doc-section:not([hidden]):not(.is-filtered-out) mark.hit');
       if (firstHit && firstHit.scrollIntoView) firstHit.scrollIntoView({ block: 'center' });
     }
     lastQuery = query;
-    buildRail();
+
+    var current = currentSectionId ? doc.getElementById(currentSectionId) : null;
+    if (!current || current.hidden || current.classList.contains('is-filtered-out')) {
+      var firstVisible = doc.querySelector('.doc-section:not([hidden]):not(.is-filtered-out)');
+      setActive(firstVisible ? firstVisible.id : null);
+    } else {
+      buildRail();
+    }
   }
 
   var searchTimer = null;
@@ -166,7 +268,7 @@
       } else if (event.key === 'Enter') {
         event.preventDefault();
         applyFilters();
-        var first = doc.querySelector('.doc-section:not(.is-filtered-out) .sub:not(.is-filtered-out) h3, .doc-section:not(.is-filtered-out) h2');
+        var first = doc.querySelector('.doc-section:not([hidden]):not(.is-filtered-out) .sub:not([hidden]):not(.is-filtered-out) h3, .doc-section:not([hidden]):not(.is-filtered-out) h2');
         if (first) {
           first.setAttribute('tabindex', '-1');
           first.focus();
@@ -180,6 +282,12 @@
       activePersona = tab.getAttribute('data-persona-filter') || 'all';
       personaTabs.forEach(function (t) { t.setAttribute('aria-pressed', t === tab ? 'true' : 'false'); });
       applyFilters();
+    });
+  });
+
+  productButtons.forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      setProductMode(btn.getAttribute('data-product-switch') || 'unified', true);
     });
   });
 
@@ -212,10 +320,15 @@
   var currentSectionId = null;
   function buildRail() {
     if (!railList) return;
-    var section = currentSectionId ? doc.getElementById(currentSectionId) : sections[0];
-    if (!section) return;
+    var section = currentSectionId ? doc.getElementById(currentSectionId) :
+      doc.querySelector('.doc-section:not([hidden]):not(.is-filtered-out)');
     railList.innerHTML = '';
-    var heads = section.querySelectorAll('.sub:not(.is-filtered-out) > h3[id], .sub:not(.is-filtered-out)[id] > h3');
+    var railTitle = doc.getElementById('rail-section');
+    if (!section || section.hidden || section.classList.contains('is-filtered-out')) {
+      if (railTitle) railTitle.textContent = 'Current section';
+      return;
+    }
+    var heads = section.querySelectorAll('.sub:not([hidden]):not(.is-filtered-out) > h3[id], .sub:not([hidden]):not(.is-filtered-out)[id] > h3');
     Array.prototype.forEach.call(heads, function (h) {
       var id = h.id || h.parentNode.id;
       var li = doc.createElement('li');
@@ -225,16 +338,18 @@
       li.appendChild(a);
       railList.appendChild(li);
     });
-    var railTitle = doc.getElementById('rail-section');
     var h2 = section.querySelector('h2');
     if (railTitle && h2) railTitle.textContent = h2.textContent.replace(/\s+/g, ' ').trim();
   }
 
   function setActive(id) {
-    if (id === currentSectionId) return;
+    if (id === currentSectionId) {
+      buildRail();
+      return;
+    }
     currentSectionId = id;
     treeLinks.forEach(function (link) {
-      var on = link.getAttribute('href') === '#' + id;
+      var on = !!id && link.getAttribute('href') === '#' + id;
       link.classList.toggle('is-active', on);
       if (on) {
         link.setAttribute('aria-current', 'true');
@@ -252,7 +367,9 @@
 
   if ('IntersectionObserver' in window) {
     var observer = new IntersectionObserver(function (entries) {
-      var visible = entries.filter(function (e) { return e.isIntersecting; });
+      var visible = entries.filter(function (e) {
+        return e.isIntersecting && !e.target.hidden && !e.target.classList.contains('is-filtered-out');
+      });
       if (visible.length) {
         visible.sort(function (a, b) { return a.boundingClientRect.top - b.boundingClientRect.top; });
         setActive(visible[0].target.id);
@@ -260,7 +377,6 @@
     }, { rootMargin: '-110px 0px -60% 0px', threshold: 0 });
     sections.forEach(function (s) { observer.observe(s); });
   }
-  if (sections[0]) setActive(sections[0].id);
 
   /* ---- Copy buttons on every code block ---- */
   function copyText(text, done) {
@@ -397,18 +513,54 @@
     });
   }
 
-  /* ---- Deep link: open a filtered-out target if someone follows a link to it ---- */
-  window.addEventListener('hashchange', function () {
-    var target = doc.getElementById(location.hash.slice(1));
-    if (target && (target.classList.contains('is-filtered-out') ||
-        (target.closest('.is-filtered-out')))) {
+  /* ---- Deep link: auto-reveal targets hidden by mode, persona or search ---- */
+  function revealHashTarget(hash, forceScroll) {
+    var id = String(hash || '').replace(/^#/, '');
+    if (!id) return;
+    var target = doc.getElementById(id);
+    if (!target) return;
+
+    var hiddenByProduct = target.hidden || !!target.closest('[hidden]');
+    var hiddenByFilter = target.classList.contains('is-filtered-out') || !!target.closest('.is-filtered-out');
+
+    if (hiddenByProduct && activeProduct !== 'unified') {
+      setProductMode('unified', false);
+      hiddenByFilter = target.classList.contains('is-filtered-out') || !!target.closest('.is-filtered-out');
+    }
+    if (hiddenByFilter) {
       if (searchInput) searchInput.value = '';
       activePersona = 'all';
       personaTabs.forEach(function (t) {
         t.setAttribute('aria-pressed', t.getAttribute('data-persona-filter') === 'all' ? 'true' : 'false');
       });
       applyFilters();
-      target.scrollIntoView();
     }
+    if (hiddenByProduct || hiddenByFilter || forceScroll) {
+      var parentSection = target.closest('.doc-section');
+      if (parentSection) setActive(parentSection.id);
+      if (target.scrollIntoView) {
+        target.scrollIntoView({ block: 'start' });
+      }
+    }
+  }
+
+  window.addEventListener('hashchange', function () {
+    revealHashTarget(location.hash, false);
   });
+
+  doc.addEventListener('click', function (event) {
+    var link = event.target.closest('a[href^="#"]');
+    if (!link) return;
+    var href = link.getAttribute('href');
+    if (href && href.length > 1) revealHashTarget(href, false);
+  });
+
+  /* ---- Initialize active product mode and honor initial deep-link anchor ---- */
+  setProductMode(readInitialProductMode(), false);
+  if (location.hash) {
+    revealHashTarget(location.hash, true);
+    window.addEventListener('load', function () {
+      revealHashTarget(location.hash, true);
+    });
+  }
 }());
