@@ -10,6 +10,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
+import jakarta.servlet.http.HttpSession;
 import org.hydrogen.core.tenant.TenantContext;
 import org.hydrogen.core.tenant.TenantDescriptor;
 import org.hydrogen.web.dataworkspace.ConditionalOnDataWorkspaceRole;
@@ -24,12 +26,18 @@ import org.hydrogen.domain.auth.ImpersonationState;
 import org.hydrogen.domain.auth.K12SsoProviderService;
 import org.hydrogen.domain.auth.OtpDelivery;
 import org.hydrogen.domain.auth.TotpService;
+import org.hydrogen.domain.auth.saml.SamlIdpConfigService;
+import org.hydrogen.domain.auth.saml.SamlIdpModels.SamlIdpView;
 import org.hydrogen.domain.auth.webauthn.PasskeyService;
 import org.hydrogen.domain.auth.webauthn.WebAuthnVerifier;
 import org.hydrogen.domain.substitute.SubstituteAccessService;
 import org.hydrogen.domain.substitute.SubstituteDayPassService;
+import org.hydrogen.web.security.saml.SamlSignInHandler;
+import org.hydrogen.web.security.saml.TenantRelyingPartyRegistrationRepository;
 import org.hydrogen.web.setup.SetupTokenService;
 import org.hydrogen.web.tenancy.TrustedProxyMatcher;
+import org.opensaml.saml.saml2.core.Assertion;
+import org.opensaml.saml.saml2.core.Response;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
@@ -43,6 +51,8 @@ import org.springframework.core.env.Environment;
 import org.springframework.core.env.Profiles;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
+import org.springframework.security.authentication.ProviderManager;
+import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.annotation.web.configurers.AuthorizeHttpRequestsConfigurer;
@@ -57,6 +67,14 @@ import org.springframework.security.oauth2.client.web.OAuth2AuthorizationRequest
 import org.springframework.security.oauth2.client.web.OAuth2AuthorizationRequestResolver;
 import org.springframework.security.oauth2.client.web.OAuth2AuthorizedClientRepository;
 import org.springframework.security.oauth2.core.endpoint.OAuth2AuthorizationRequest;
+import org.springframework.security.saml2.core.Saml2Error;
+import org.springframework.security.saml2.core.Saml2ErrorCodes;
+import org.springframework.security.saml2.core.Saml2ResponseValidatorResult;
+import org.springframework.security.saml2.provider.service.authentication.AbstractSaml2AuthenticationRequest;
+import org.springframework.security.saml2.provider.service.authentication.DefaultSaml2AuthenticatedPrincipal;
+import org.springframework.security.saml2.provider.service.authentication.OpenSaml5AuthenticationProvider;
+import org.springframework.security.saml2.provider.service.authentication.Saml2Authentication;
+import org.springframework.security.saml2.provider.service.web.Saml2AuthenticationRequestRepository;
 import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.AnonymousAuthenticationFilter;
@@ -115,6 +133,9 @@ public class HydrogenSecurityConfig {
             ObjectProvider<SubstituteDayPassService> substitutePasses,
             ObjectProvider<SubstituteAccessService> substituteAccess,
             ObjectProvider<ImpersonationService> impersonationServices,
+            ObjectProvider<SamlIdpConfigService> samlConfigs,
+            TenantRelyingPartyRegistrationRepository samlRegistrations,
+            SamlSignInHandler samlHandler,
             @Value("${hydrogen.setup.enabled:false}") boolean setupEnabled) throws Exception {
         boolean conformance = environment.acceptsProfiles(Profiles.of("conformance"));
         ImpersonationService impersonationService = impersonationServices.getIfAvailable();
@@ -128,7 +149,8 @@ public class HydrogenSecurityConfig {
                             "/webhooks/substitutes/imports/*",
                             "/webhooks/twilio/sms-inbound",
                             "/webhooks/twilio/status",
-                            "/webhooks/transport/scans/*");
+                            "/webhooks/transport/scans/*",
+                            "/login/saml2/sso/**");
                     if (setupEnabled) {
                         // First-run setup runs before any district or session database exists and is gated by
                         // SetupTokenService's 256-bit POST body token.
@@ -156,13 +178,21 @@ public class HydrogenSecurityConfig {
                     a.dispatcherTypeMatchers(DispatcherType.ASYNC, DispatcherType.ERROR).permitAll();
                     a.requestMatchers("/", "/sign-in", "/sign-in/**", "/portal/activate", "/css/**", "/js/**", "/img/**", "/healthz", "/favicon.ico", "/error")
                             .permitAll();
-                    a.requestMatchers(HttpMethod.GET, "/federation/lms-launch", "/auth/k12/*/start", "/auth/k12/*/callback").permitAll();
+                    a.requestMatchers(HttpMethod.GET,
+                                    "/federation/lms-launch",
+                                    "/auth/k12/*/start",
+                                    "/auth/k12/*/callback",
+                                    "/saml2/service-provider-metadata/**",
+                                    "/saml2/metadata/**",
+                                    "/saml2/authenticate/**")
+                            .permitAll();
                     a.requestMatchers(HttpMethod.POST,
                                     "/api/webhooks/fees/**",
                                     "/webhooks/substitutes/imports/*",
                                     "/webhooks/twilio/sms-inbound",
                                     "/webhooks/twilio/status",
-                                    "/webhooks/transport/scans/*")
+                                    "/webhooks/transport/scans/*",
+                                    "/login/saml2/sso/**")
                             .permitAll();
                     if (setupEnabled) {
                         a.requestMatchers("/setup", "/setup/**").permitAll();
@@ -216,6 +246,17 @@ public class HydrogenSecurityConfig {
                 .addFilterAfter(
                         new AuthenticatedUserAttributeFilter(pools, impersonationService),
                         AnonymousAuthenticationFilter.class);
+        if (samlConfigs.getIfAvailable() != null) {
+            OpenSaml5AuthenticationProvider samlProvider = buildSamlAuthenticationProvider(samlRegistrations);
+            http
+                    .saml2Login(s -> s
+                            .loginPage("/sign-in")
+                            .relyingPartyRegistrationRepository(samlRegistrations)
+                            .authenticationManager(new ProviderManager(samlProvider))
+                            .successHandler(samlHandler)
+                            .failureHandler(samlHandler))
+                    .saml2Metadata(Customizer.withDefaults());
+        }
         SubstituteDayPassService passes = substitutePasses.getIfAvailable();
         SubstituteAccessService accessService = substituteAccess.getIfAvailable();
         if (passes != null && accessService != null) {
@@ -353,6 +394,74 @@ public class HydrogenSecurityConfig {
         return new OidcSignInHandler(pools, registrations, identities, totp, sessions);
     }
 
+    @Bean
+    TenantRelyingPartyRegistrationRepository tenantRelyingPartyRegistrationRepository(
+            TenantPoolManager pools,
+            ObjectProvider<SamlIdpConfigService> samlConfigs,
+            Clock hydrogenAuthClock,
+            @Value("${hydrogen.auth.saml.cache-ttl:15m}") Duration ttl) {
+        return new TenantRelyingPartyRegistrationRepository(
+                pools, samlConfigs.getIfAvailable(), ttl, hydrogenAuthClock);
+    }
+
+    @Bean
+    SamlSignInHandler samlSignInHandler(
+            TenantPoolManager pools,
+            TenantRelyingPartyRegistrationRepository samlRegistrations,
+            AuthIdentityRepository identities,
+            SignInSessions sessions) {
+        return new SamlSignInHandler(pools, samlRegistrations, identities, sessions);
+    }
+
+    @Bean
+    Saml2AuthenticationRequestRepository<AbstractSaml2AuthenticationRequest> saml2AuthenticationRequestRepository(
+            Clock hydrogenAuthClock) {
+        return new TenantSaml2AuthenticationRequestRepository(hydrogenAuthClock);
+    }
+
+    private static OpenSaml5AuthenticationProvider buildSamlAuthenticationProvider(
+            TenantRelyingPartyRegistrationRepository samlRegistrations) {
+        OpenSaml5AuthenticationProvider provider = new OpenSaml5AuthenticationProvider();
+        provider.setResponseValidator(OpenSaml5AuthenticationProvider.ResponseValidator.withDefaults(responseToken -> {
+            Response samlResponse = responseToken.getResponse();
+            String regId = responseToken.getToken().getRelyingPartyRegistration().getRegistrationId();
+            Optional<SamlIdpView> viewOpt = samlRegistrations.currentDistrictProvider(regId);
+            if (viewOpt.isEmpty()) {
+                return Saml2ResponseValidatorResult.failure(new Saml2Error(
+                        Saml2ErrorCodes.RELYING_PARTY_REGISTRATION_NOT_FOUND,
+                        "SAML identity provider is unavailable for this district."));
+            }
+            SamlIdpView view = viewOpt.get();
+            if (view.requireSignedResponses() && !samlResponse.isSigned()) {
+                return Saml2ResponseValidatorResult.failure(new Saml2Error(
+                        Saml2ErrorCodes.INVALID_SIGNATURE,
+                        "SAML Response must be signed."));
+            }
+            if (view.wantAssertionsSigned()) {
+                List<Assertion> assertions = samlResponse.getAssertions();
+                if (assertions == null || assertions.isEmpty() || assertions.stream().anyMatch(a -> !a.isSigned())) {
+                    return Saml2ResponseValidatorResult.failure(new Saml2Error(
+                            Saml2ErrorCodes.INVALID_SIGNATURE,
+                            "SAML Assertion must be signed."));
+                }
+            }
+            return Saml2ResponseValidatorResult.success();
+        }));
+        var defaultConverter = OpenSaml5AuthenticationProvider.createDefaultResponseAuthenticationConverter();
+        provider.setResponseAuthenticationConverter(responseToken -> {
+            Saml2Authentication auth = defaultConverter.convert(responseToken);
+            if (auth != null
+                    && auth.getPrincipal() instanceof DefaultSaml2AuthenticatedPrincipal principal
+                    && (principal.getRelyingPartyRegistrationId() == null
+                            || principal.getRelyingPartyRegistrationId().isBlank())) {
+                principal.setRelyingPartyRegistrationId(
+                        responseToken.getToken().getRelyingPartyRegistration().getRegistrationId());
+            }
+            return auth;
+        });
+        return provider;
+    }
+
     /** {@code district|email} to hash. Only Argon2 and BCrypt hashes are accepted, so a typo cannot store a password in the clear. */
     static Map<String, String> breakGlassHashes(Environment environment) {
         List<BreakGlassAccount> accounts = Binder.get(environment)
@@ -427,5 +536,136 @@ public class HydrogenSecurityConfig {
         @Override
         public void removeAuthorizedClient(String clientRegistrationId, Authentication principal, HttpServletRequest request,
                 HttpServletResponse response) {}
+    }
+
+    /**
+     * Tenant-isolated, one-time-use SAML 2.0 AuthnRequest repository stored in bounded memory rather than Java
+     * session serialization, staying strictly compatible with {@code JsonSessionAttributeCodec} and cross-site
+     * {@code SameSite=Lax} IdP POST callbacks.
+     */
+    static final class TenantSaml2AuthenticationRequestRepository
+            implements Saml2AuthenticationRequestRepository<AbstractSaml2AuthenticationRequest> {
+
+        private static final String SESSION_KEY_ATTR = "hydrogen.saml2.authnRequestKey";
+        private static final Duration REQUEST_TTL = Duration.ofMinutes(10);
+        private static final int MAX_ENTRIES = 4096;
+
+        private record StoredRequest(AbstractSaml2AuthenticationRequest request, java.time.Instant createdAt) {}
+
+        private final Clock clock;
+        private final Map<String, StoredRequest> entries = new ConcurrentHashMap<>();
+
+        TenantSaml2AuthenticationRequestRepository(Clock clock) {
+            this.clock = clock;
+        }
+
+        @Override
+        public AbstractSaml2AuthenticationRequest loadAuthenticationRequest(HttpServletRequest request) {
+            String slug = currentTenantSlug();
+            if (slug == null) {
+                return null;
+            }
+            String relayKey = relayStateKey(slug, request);
+            if (relayKey != null) {
+                AbstractSaml2AuthenticationRequest found = lookupFresh(relayKey, false);
+                if (found != null) {
+                    return found;
+                }
+            }
+            String sessionKey = sessionKey(slug, request);
+            if (sessionKey != null) {
+                return lookupFresh(sessionKey, false);
+            }
+            return null;
+        }
+
+        @Override
+        public void saveAuthenticationRequest(
+                AbstractSaml2AuthenticationRequest authenticationRequest,
+                HttpServletRequest request,
+                HttpServletResponse response) {
+            String slug = currentTenantSlug();
+            if (slug == null) {
+                return;
+            }
+            if (authenticationRequest == null) {
+                removeAuthenticationRequest(request, response);
+                return;
+            }
+            java.time.Instant now = clock.instant();
+            if (entries.size() >= MAX_ENTRIES) {
+                entries.entrySet().removeIf(e -> !now.isBefore(e.getValue().createdAt().plus(REQUEST_TTL)));
+            }
+            StoredRequest stored = new StoredRequest(authenticationRequest, now);
+            String relayState = authenticationRequest.getRelayState();
+            if (relayState != null && !relayState.isBlank()) {
+                entries.put(slug + "|rs|" + relayState, stored);
+            }
+            String idKey = slug + "|id|" + authenticationRequest.getId();
+            entries.put(idKey, stored);
+            request.getSession(true).setAttribute(SESSION_KEY_ATTR, idKey);
+        }
+
+        @Override
+        public AbstractSaml2AuthenticationRequest removeAuthenticationRequest(
+                HttpServletRequest request, HttpServletResponse response) {
+            String slug = currentTenantSlug();
+            if (slug == null) {
+                return null;
+            }
+            AbstractSaml2AuthenticationRequest removed = null;
+            String relayKey = relayStateKey(slug, request);
+            if (relayKey != null) {
+                removed = lookupFresh(relayKey, true);
+            }
+            HttpSession session = request.getSession(false);
+            if (session != null) {
+                Object raw = session.getAttribute(SESSION_KEY_ATTR);
+                session.removeAttribute(SESSION_KEY_ATTR);
+                if (raw instanceof String key && key.startsWith(slug + "|")) {
+                    AbstractSaml2AuthenticationRequest bySession = lookupFresh(key, true);
+                    if (removed == null) {
+                        removed = bySession;
+                    }
+                }
+            }
+            if (removed != null && removed.getId() != null) {
+                entries.remove(slug + "|id|" + removed.getId());
+            }
+            if (removed != null && removed.getRelayState() != null && !removed.getRelayState().isBlank()) {
+                entries.remove(slug + "|rs|" + removed.getRelayState());
+            }
+            return removed;
+        }
+
+        private AbstractSaml2AuthenticationRequest lookupFresh(String key, boolean remove) {
+            StoredRequest entry = remove ? entries.remove(key) : entries.get(key);
+            if (entry == null) {
+                return null;
+            }
+            if (!clock.instant().isBefore(entry.createdAt().plus(REQUEST_TTL))) {
+                entries.remove(key);
+                return null;
+            }
+            return entry.request();
+        }
+
+        private static String relayStateKey(String slug, HttpServletRequest request) {
+            String relayState = request.getParameter("RelayState");
+            return (relayState != null && !relayState.isBlank()) ? slug + "|rs|" + relayState : null;
+        }
+
+        private static String sessionKey(String slug, HttpServletRequest request) {
+            HttpSession session = request.getSession(false);
+            if (session == null) {
+                return null;
+            }
+            Object raw = session.getAttribute(SESSION_KEY_ATTR);
+            return (raw instanceof String key && key.startsWith(slug + "|")) ? key : null;
+        }
+
+        private static String currentTenantSlug() {
+            return TenantContext.current().map(TenantDescriptor::slug).orElse(null);
+        }
     }
 }

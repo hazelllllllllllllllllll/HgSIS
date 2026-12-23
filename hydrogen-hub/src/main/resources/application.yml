@@ -1,0 +1,40 @@
+spring:
+  application:
+    name: hydrogen-hub
+  threads:
+    virtual:
+      enabled: true
+  autoconfigure:
+    # County hub manages its own dedicated countyDataSource and Flyway migrator (db/migration/county).
+    exclude:
+      - org.springframework.boot.jdbc.autoconfigure.DataSourceAutoConfiguration
+      - org.springframework.boot.flyway.autoconfigure.FlywayAutoConfiguration
+
+server:
+  port: 8081
+  compression:
+    enabled: true
+    min-response-size: 1024
+    mime-types: text/html,text/plain,text/css,application/json
+  servlet:
+    session:
+      tracking-modes: cookie
+
+gg:
+  jte:
+    use-precompiled-templates: true
+
+hydrogen:
+  roles: hub
+  hub:
+    suppression-threshold: 10
+    db:
+      max-pool-size: 8
+      migrate-on-startup: true
+      # Provide connection details via /etc/hydrogen-hub/application.yml or environment variables:
+      # jdbc-url: jdbc:sqlserver://db.internal:1433;databaseName=hydrogen_county;encrypt=true
+      # username: hydrogen_hub
+      # password: ${HYDROGEN_HUB_DB_PASSWORD}
+    # ingest:
+    #   secrets:
+    #     sample-district: ${HYDROGEN_HUB_SECRET_SAMPLE_DISTRICT}

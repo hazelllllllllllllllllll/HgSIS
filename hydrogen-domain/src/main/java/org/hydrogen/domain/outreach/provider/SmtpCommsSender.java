@@ -24,6 +24,7 @@ import org.hydrogen.domain.reports.ReportEmailSender;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.jdbc.core.simple.JdbcClient;
 
 /**
  * Production SMTP sender backing {@link EmailOutreachSender}, {@link ReportEmailSender},
@@ -129,11 +130,22 @@ public class SmtpCommsSender implements EmailOutreachSender, ReportEmailSender {
     public void send(CountOnlyReportEmail email) {
         Objects.requireNonNull(email, "email");
         ResolvedTenant resolved = resolveCurrentTenant(email.districtSlug());
-        sendReportEmail(resolved.ds(), email);
+        sendReportEmail(resolved.ds(), resolved.displayName(), email);
     }
 
     /** Direct overload for sending a count-only scheduled report summary email. */
     public SmtpSendOutcome sendReportEmail(DataSource ds, CountOnlyReportEmail email) {
+        Objects.requireNonNull(email, "email");
+        return sendReportEmail(ds, resolveReportDistrictLabel(ds, email.districtSlug(), null), email);
+    }
+
+    /**
+     * Direct overload for sending a count-only scheduled report summary email with an explicit
+     * district display name included in the RFC 5322 subject and body, RFC 3834 loop-prevention
+     * headers, and structured retryable vs. permanent error tracking in {@code dbo.comms_delivery_events}.
+     */
+    public SmtpSendOutcome sendReportEmail(
+            DataSource ds, String districtDisplayName, CountOnlyReportEmail email) {
         Objects.requireNonNull(email, "email");
         Optional<SmtpRuntimeConfig> cfgOpt = configService.resolveEffectiveSmtpConfig(ds, email.districtSlug());
         if (cfgOpt.isEmpty()) {
@@ -145,14 +157,18 @@ public class SmtpCommsSender implements EmailOutreachSender, ReportEmailSender {
                     email.recipientEmail(),
                     null,
                     "email_provider_unavailable",
-                    "SMTP relay is not enabled for scheduled report delivery."));
+                    "SMTP relay is not enabled for scheduled report delivery [permanent]."));
             throw new IllegalStateException("SMTP relay is not configured for district " + email.districtSlug());
         }
         SmtpRuntimeConfig cfg = cfgOpt.get();
-        String subject = "Scheduled report summary: " + email.reportTitle();
-        String body = formatCountOnlyReportBody(email);
-        SmtpSendOutcome outcome = dispatchSafely(cfg, new SmtpMessage(
+        String label = resolveReportDistrictLabel(ds, email.districtSlug(), districtDisplayName);
+        String subject = label + " - Scheduled report summary: " + email.reportTitle();
+        String body = formatCountOnlyReportBody(label, email);
+        SmtpSendOutcome outcome = dispatchSafely(cfg, SmtpMessage.automatedReport(
                 cfg.fromAddress(), cfg.fromName(), email.recipientEmail(), subject, body));
+        String errorSummary = outcome.ok()
+                ? outcome.errorSummary()
+                : formatFailureSummary(outcome);
         recordIfPossible(ds, new CommsDeliveryEventCommand(
                 CommsProviderModels.CHANNEL_EMAIL_REPORT,
                 cfg.providerSource(),
@@ -161,9 +177,19 @@ public class SmtpCommsSender implements EmailOutreachSender, ReportEmailSender {
                 email.recipientEmail(),
                 outcome.smtpCode() > 0 ? outcome.smtpCode() : null,
                 outcome.errorCode(),
-                outcome.errorSummary()));
+                errorSummary));
         if (!outcome.ok()) {
-            throw new IllegalStateException("Scheduled report SMTP dispatch failed: " + outcome.errorCode());
+            log.warn(
+                    "Scheduled report SMTP dispatch failed: district={} scheduleId={} reportId={} errorCode={} retryable={}",
+                    email.districtSlug(),
+                    email.scheduleId(),
+                    email.reportId(),
+                    outcome.errorCode(),
+                    outcome.retryable());
+            throw new IllegalStateException(
+                    "Scheduled report SMTP dispatch failed ("
+                            + (outcome.retryable() ? "retryable" : "permanent")
+                            + "): " + outcome.errorCode());
         }
         return outcome;
     }
@@ -319,8 +345,60 @@ public class SmtpCommsSender implements EmailOutreachSender, ReportEmailSender {
         return new ResolvedTenant(null, null, null);
     }
 
-    private static String formatCountOnlyReportBody(CountOnlyReportEmail email) {
+    private String resolveReportDistrictLabel(DataSource ds, String districtSlug, String explicitDisplayName) {
+        if (explicitDisplayName != null && !explicitDisplayName.isBlank()) {
+            return explicitDisplayName.trim();
+        }
+        Optional<TenantDescriptor> bound = TenantContext.current();
+        if (bound.isPresent()
+                && (districtSlug == null || districtSlug.isBlank()
+                        || bound.get().slug().equalsIgnoreCase(districtSlug))
+                && bound.get().displayName() != null
+                && !bound.get().displayName().isBlank()) {
+            return bound.get().displayName().trim();
+        }
+        if (districtSlug != null && !districtSlug.isBlank()) {
+            TenantRegistry registry = registryProvider == null ? null : registryProvider.getIfAvailable();
+            if (registry != null) {
+                Optional<String> fromRegistry = registry.findBySlug(districtSlug)
+                        .map(TenantDescriptor::displayName)
+                        .filter(name -> name != null && !name.isBlank());
+                if (fromRegistry.isPresent()) {
+                    return fromRegistry.get().trim();
+                }
+            }
+            if (ds != null) {
+                try {
+                    Optional<String> fromDb = JdbcClient.create(ds)
+                            .sql("SELECT TOP (1) name FROM dbo.districts WHERE slug = ?")
+                            .param(districtSlug)
+                            .query(String.class)
+                            .optional();
+                    if (fromDb.isPresent() && !fromDb.get().isBlank()) {
+                        return fromDb.get().trim();
+                    }
+                } catch (RuntimeException ignored) {
+                    // Fall back to district slug if lookup is unavailable
+                }
+            }
+            return districtSlug.trim();
+        }
+        return "Hydrogen SIS";
+    }
+
+    private static String formatFailureSummary(SmtpSendOutcome outcome) {
+        String base = (outcome.errorSummary() == null || outcome.errorSummary().isBlank())
+                ? "SMTP dispatch failed"
+                : outcome.errorSummary().trim();
+        String classification = outcome.retryable() ? "[retryable]" : "[permanent]";
+        return base.contains(classification) ? base : (base + " " + classification);
+    }
+
+    private static String formatCountOnlyReportBody(String districtDisplayName, CountOnlyReportEmail email) {
         StringBuilder sb = new StringBuilder();
+        if (districtDisplayName != null && !districtDisplayName.isBlank()) {
+            sb.append(districtDisplayName.trim()).append('\n');
+        }
         sb.append(email.reportTitle()).append('\n');
         sb.append("Generated (UTC): ").append(email.generatedAt()).append("\n\n");
         for (CountOnlyReportEmail.BlockSummary block : email.blockSummaries()) {

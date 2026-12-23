@@ -517,7 +517,9 @@ public class ShellNavigation {
                 "registrar.rollover", "registrar.records_transfer", "registrar.residency_review",
                 "registrar.merge", "students.photos_manage",
                 "assessments.view", "assessments.manage",
-                "academics.honor_roll", "academics.graduation_audit", "academics.course_requests_portal");
+                "academics.honor_roll", "academics.graduation_audit", "academics.course_requests_portal",
+                "hallpass.issue", "hallpass.monitor", "hallpass.manage_destinations",
+                "hallpass.encounter_guards", "hallpass.freeze_campus");
         boolean stabilityLiaisonOnly = hasStabilityLiaison && !hasNonLiaisonWork;
         if (stabilityLiaisonOnly) {
             NavModule stabilityMod = new NavModule(
@@ -652,6 +654,30 @@ public class ShellNavigation {
             daily.add(new NavModule(
                     "substitutes", "Substitutes", "Daily", "/substitutes", "supervisor_account",
                     List.copyOf(feats), List.copyOf(reports), List.of(), List.of(), List.copyOf(utilities)));
+        }
+
+        if (a.any("hallpass.issue", "hallpass.monitor", "hallpass.manage_destinations",
+                "hallpass.encounter_guards", "hallpass.freeze_campus")) {
+            List<NavLink> feats = new ArrayList<>();
+            if (a.any("hallpass.issue", "hallpass.monitor", "hallpass.freeze_campus")) {
+                feats.add(new NavLink("Hall Pass", "/hall-pass"));
+            }
+            List<NavLink> settings = new ArrayList<>();
+            if (a.any("hallpass.manage_destinations")) {
+                settings.add(new NavLink("Hall Pass Destinations", "/hall-pass/destinations"));
+            }
+            if (a.any("hallpass.encounter_guards")) {
+                settings.add(new NavLink("Encounter Guards", "/hall-pass/guards"));
+            }
+            List<NavLink> kiosks = a.any("hallpass.issue", "hallpass.monitor")
+                    ? List.of(new NavLink("Hall Pass Kiosk", "/hall-pass/kiosk"))
+                    : List.of();
+            String primaryHref = !feats.isEmpty()
+                    ? feats.getFirst().href()
+                    : (!settings.isEmpty() ? settings.getFirst().href() : "/hall-pass");
+            daily.add(new NavModule(
+                    "hall_pass", "Hall Pass", "Daily", primaryHref, "badge",
+                    List.copyOf(feats), List.of(), List.of(), List.copyOf(settings), List.of(), kiosks));
         }
 
         addArea(areas, allModules, "daily", "Daily", "apps", daily);
@@ -1223,6 +1249,12 @@ public class ShellNavigation {
                     "kiosk_sub_pass", "Substitute Day-Pass Sign-In", "Kiosks", "/sub/pass", "supervisor_account",
                     List.of(), List.of(), List.of(), List.of(), List.of(),
                     List.of(new NavLink("Substitute Day-Pass Sign-In", "/sub/pass"))));
+        }
+        if (!a.isBaseline() && a.any("hallpass.issue", "hallpass.monitor")) {
+            kiosksArea.add(new NavModule(
+                    "kiosk_hall_pass", "Hall Pass Kiosk", "Kiosks", "/hall-pass/kiosk", "timer",
+                    List.of(), List.of(), List.of(), List.of(), List.of(),
+                    List.of(new NavLink("Hall Pass Kiosk", "/hall-pass/kiosk"))));
         }
 
         addArea(areas, allModules, "kiosks", "Kiosks", "qr_code_scanner", kiosksArea);

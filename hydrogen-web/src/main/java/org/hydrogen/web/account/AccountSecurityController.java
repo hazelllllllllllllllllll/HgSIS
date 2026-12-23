@@ -494,6 +494,7 @@ public class AccountSecurityController {
         return switch (method) {
             case PASSKEY -> "Passkey or security key";
             case OIDC -> "District single sign-on (OIDC)";
+            case SAML -> "District single sign-on (SAML 2.0)";
             case EMAIL_OTP -> "Email sign-in code";
             case BREAK_GLASS -> "Emergency administrator password";
         };

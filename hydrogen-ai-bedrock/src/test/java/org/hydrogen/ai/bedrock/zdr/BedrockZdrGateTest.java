@@ -14,6 +14,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.concurrent.atomic.AtomicReference;
+import org.hydrogen.ai.bedrock.transport.AwsCredentials;
 import org.hydrogen.spi.AiProvider.ZdrStatus;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -151,6 +152,7 @@ class BedrockZdrGateTest {
     }
 
     @Test
+    @SuppressWarnings("deprecation")
     void httpProbeReadsDataRetentionEndpointAndFailsClosedOnErrors() throws IOException {
         AtomicReference<Integer> statusCode = new AtomicReference<>(200);
         AtomicReference<String> body = new AtomicReference<>("{\"mode\":\"none\"}");
@@ -184,6 +186,36 @@ class BedrockZdrGateTest {
             statusCode.set(200);
             body.set("not-json");
             assertThat(gate.verify().status()).isEqualTo(ZdrStatus.UNKNOWN);
+        } finally {
+            server.stop(0);
+        }
+    }
+
+    @Test
+    void gateVerifiesAgainstSigV4LoggingConfigurationProbe() throws IOException {
+        AtomicReference<String> body = new AtomicReference<>("{}");
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/logging/modelinvocations", exchange -> {
+            byte[] bytes = body.get().getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().add("Content-Type", "application/json");
+            exchange.sendResponseHeaders(200, bytes.length);
+            exchange.getResponseBody().write(bytes);
+            exchange.close();
+        });
+        server.start();
+        try {
+            URI baseUri = URI.create("http://127.0.0.1:" + server.getAddress().getPort());
+            AwsCredentials creds = new AwsCredentials("AKIA_ZDR_TEST", "SECRET_ZDR_TEST", null);
+            HttpZdrPostureProbe probe = new HttpZdrPostureProbe(
+                    "us-east-1", baseUri, creds, new ObjectMapper(), FIXED_CLOCK);
+            BedrockZdrGate gate = new BedrockZdrGate("us-east-1", probe, FIXED_CLOCK);
+
+            assertThat(gate.verify().status()).isEqualTo(ZdrStatus.VERIFIED);
+            assertThatCode(() -> gate.enforce(true)).doesNotThrowAnyException();
+
+            body.set("{\"loggingConfig\":{\"cloudWatchConfig\":{\"logGroupName\":\"/aws/bedrock\"}}}");
+            assertThat(gate.verify().status()).isEqualTo(ZdrStatus.NOT_VERIFIED);
+            assertThatThrownBy(() -> gate.enforce(true)).isInstanceOf(ZdrGateBlockedException.class);
         } finally {
             server.stop(0);
         }

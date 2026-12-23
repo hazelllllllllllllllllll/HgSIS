@@ -17,6 +17,9 @@ dependencies {
     // The enrollment services read and write the JSON columns (state_fields_json) and the Edlink roster file.
     implementation("tools.jackson.core:jackson-databind")
 
+    // Pure-Java SSH/SFTP client with mandatory SHA256 host-key pinning for contractor transportation sync.
+    implementation("org.apache.sshd:sshd-sftp:2.14.0")
+
     testImplementation(testFixtures(project(":hydrogen-db")))
     testImplementation("org.springframework.boot:spring-boot-starter-jdbc-test")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")

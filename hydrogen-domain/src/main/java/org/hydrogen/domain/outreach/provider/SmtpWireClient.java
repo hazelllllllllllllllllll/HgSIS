@@ -42,6 +42,10 @@ public class SmtpWireClient {
 
     public static final int DEFAULT_CONNECT_TIMEOUT_MS = 10_000;
     public static final int DEFAULT_READ_TIMEOUT_MS = 15_000;
+    /** RFC 3834 loop-prevention header value for automated count-only scheduled reports. */
+    public static final String AUTO_SUBMITTED_GENERATED = "auto-generated";
+    /** Bulk precedence value preventing out-of-desk auto-responder loops on automated digests. */
+    public static final String PRECEDENCE_BULK = "bulk";
 
     private static final String EHLO_DOMAIN = "hydrogen-sis.local";
 
@@ -50,7 +54,39 @@ public class SmtpWireClient {
             String fromName,
             String toAddress,
             String subject,
-            String body) {}
+            String body,
+            String autoSubmitted,
+            String precedence) {
+
+        public SmtpMessage(
+                String fromAddress,
+                String fromName,
+                String toAddress,
+                String subject,
+                String body) {
+            this(fromAddress, fromName, toAddress, subject, body, null, null);
+        }
+
+        /**
+         * Builds an automated message carrying RFC 3834 {@code Auto-Submitted: auto-generated} and
+         * {@code Precedence: bulk} headers to prevent auto-responder loops.
+         */
+        public static SmtpMessage automatedReport(
+                String fromAddress,
+                String fromName,
+                String toAddress,
+                String subject,
+                String body) {
+            return new SmtpMessage(
+                    fromAddress,
+                    fromName,
+                    toAddress,
+                    subject,
+                    body,
+                    AUTO_SUBMITTED_GENERATED,
+                    PRECEDENCE_BULK);
+        }
+    }
 
     public record SmtpSendOutcome(
             boolean ok,
@@ -107,6 +143,8 @@ public class SmtpWireClient {
         validateNoCrLf(message.fromName(), "From display name");
         validateNoCrLf(message.toAddress(), "Recipient address");
         validateNoCrLf(message.subject(), "Email subject");
+        validateNoCrLf(message.autoSubmitted(), "Auto-Submitted header");
+        validateNoCrLf(message.precedence(), "Precedence header");
 
         if (message.fromAddress() == null || message.fromAddress().isBlank()) {
             throw new IllegalArgumentException("From address is required");
@@ -275,6 +313,12 @@ public class SmtpWireClient {
         writer.write("From: " + fromHeader + "\r\n");
         writer.write("To: <" + message.toAddress().trim() + ">\r\n");
         writer.write("Subject: " + subject + "\r\n");
+        if (message.autoSubmitted() != null && !message.autoSubmitted().isBlank()) {
+            writer.write("Auto-Submitted: " + message.autoSubmitted().trim() + "\r\n");
+        }
+        if (message.precedence() != null && !message.precedence().isBlank()) {
+            writer.write("Precedence: " + message.precedence().trim() + "\r\n");
+        }
         writer.write("MIME-Version: 1.0\r\n");
         writer.write("Content-Type: text/plain; charset=UTF-8\r\n");
         writer.write("Content-Transfer-Encoding: 8bit\r\n");

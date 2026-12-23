@@ -2,6 +2,14 @@ plugins {
     id("gg.jte.gradle") version "3.2.5"
 }
 
+repositories {
+    mavenCentral()
+    // OpenSAML 5 transitive artifacts for spring-security-saml2-service-provider are published by Shibboleth.
+    maven {
+        url = uri("https://build.shibboleth.net/maven/releases/")
+    }
+}
+
 dependencies {
     api(project(":hydrogen-core"))
     api(project(":hydrogen-domain"))
@@ -12,11 +20,12 @@ dependencies {
     implementation(project(":hydrogen-spi"))
     implementation(project(":hydrogen-documents"))
     implementation("tools.jackson.core:jackson-databind")
-    // Sign-in: Spring Security (form posts, CSRF, headers), per-district OIDC login, and HTTP sessions in
-    // SQL Server through Spring Session JDBC. Boot's own security and session auto-configuration is
+    // Sign-in: Spring Security (form posts, CSRF, headers), per-district OIDC & SAML 2.0 SP login, and HTTP
+    // sessions in SQL Server through Spring Session JDBC. Boot's own security and session auto-configuration is
     // replaced by HydrogenSecurityConfig and HydrogenSessionConfig, which tests import explicitly.
     implementation("org.springframework.boot:spring-boot-starter-security")
     implementation("org.springframework.boot:spring-boot-starter-security-oauth2-client")
+    implementation("org.springframework.security:spring-security-saml2-service-provider")
     implementation("org.springframework.boot:spring-boot-starter-session-jdbc")
     // Argon2id password hashing for break-glass accounts (Spring Security's Argon2PasswordEncoder).
     implementation("org.bouncycastle:bcprov-jdk18on:1.79")

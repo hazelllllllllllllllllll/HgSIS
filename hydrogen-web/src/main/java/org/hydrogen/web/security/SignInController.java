@@ -2,6 +2,7 @@ package org.hydrogen.web.security;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -17,6 +18,7 @@ import org.hydrogen.domain.auth.DirectoryUser;
 import org.hydrogen.domain.auth.EmailOtpService;
 import org.hydrogen.domain.auth.PendingSignIn;
 import org.hydrogen.domain.auth.TotpService;
+import org.hydrogen.domain.auth.saml.SamlIdpConfigService;
 import org.hydrogen.domain.auth.webauthn.PasskeyService;
 import org.hydrogen.web.audit.NonStudentEndpoint;
 import org.hydrogen.web.tenancy.TrustedProxyMatcher;
@@ -70,6 +72,7 @@ public class SignInController {
     private final TrustedProxyMatcher trustedProxies;
     private final DevSignInOptionsProvider devSignInOptions;
     private final PasskeyService passkeys;
+    private final SamlIdpConfigService samlConfigs;
 
     public SignInController(TenantPoolManager pools, TenantClientRegistrationRepository registrations,
             EmailOtpService emailCodes, BreakGlassAuthService breakGlass, TotpService totp,
@@ -77,7 +80,17 @@ public class SignInController {
             SignInRateLimiter.Limit signInAttemptLimit, TrustedProxyMatcher trustedProxies,
             ObjectProvider<DevSignInOptionsProvider> devSignInOptions) {
         this(pools, registrations, emailCodes, breakGlass, totp, identities, sessions, limiter, signInAttemptLimit,
-                trustedProxies, devSignInOptions, null);
+                trustedProxies, devSignInOptions, null, null);
+    }
+
+    public SignInController(TenantPoolManager pools, TenantClientRegistrationRepository registrations,
+            EmailOtpService emailCodes, BreakGlassAuthService breakGlass, TotpService totp,
+            org.hydrogen.domain.auth.AuthIdentityRepository identities, SignInSessions sessions, SignInRateLimiter limiter,
+            SignInRateLimiter.Limit signInAttemptLimit, TrustedProxyMatcher trustedProxies,
+            ObjectProvider<DevSignInOptionsProvider> devSignInOptions,
+            ObjectProvider<PasskeyService> passkeys) {
+        this(pools, registrations, emailCodes, breakGlass, totp, identities, sessions, limiter, signInAttemptLimit,
+                trustedProxies, devSignInOptions, passkeys, null);
     }
 
     @Autowired
@@ -86,7 +99,8 @@ public class SignInController {
             org.hydrogen.domain.auth.AuthIdentityRepository identities, SignInSessions sessions, SignInRateLimiter limiter,
             SignInRateLimiter.Limit signInAttemptLimit, TrustedProxyMatcher trustedProxies,
             ObjectProvider<DevSignInOptionsProvider> devSignInOptions,
-            ObjectProvider<PasskeyService> passkeys) {
+            ObjectProvider<PasskeyService> passkeys,
+            ObjectProvider<SamlIdpConfigService> samlConfigs) {
         this.pools = Objects.requireNonNull(pools, "pools");
         this.registrations = Objects.requireNonNull(registrations, "registrations");
         this.emailCodes = Objects.requireNonNull(emailCodes, "emailCodes");
@@ -99,6 +113,7 @@ public class SignInController {
         this.trustedProxies = Objects.requireNonNull(trustedProxies, "trustedProxies");
         this.devSignInOptions = devSignInOptions == null ? null : devSignInOptions.getIfAvailable();
         this.passkeys = passkeys == null ? null : passkeys.getIfAvailable();
+        this.samlConfigs = samlConfigs == null ? null : samlConfigs.getIfAvailable();
     }
 
     @GetMapping("/sign-in")
@@ -280,9 +295,15 @@ public class SignInController {
 
     private String signInPage(Model model, String step, String email, String error) {
         TenantDescriptor tenant = TenantContext.requireCurrent();
-        List<SignInPage.Provider> providers = registrations.currentDistrictProviders().stream()
+        List<SignInPage.Provider> providers = new ArrayList<>();
+        registrations.currentDistrictProviders().stream()
                 .map(c -> new SignInPage.Provider(c.displayName(), c.signInPath()))
-                .toList();
+                .forEach(providers::add);
+        if (samlConfigs != null) {
+            samlConfigs.listEnabledProviders(district(tenant)).stream()
+                    .map(p -> new SignInPage.Provider(p.displayName(), p.signInPath()))
+                    .forEach(providers::add);
+        }
         String devPath = devSignInOptions == null ? null : devSignInOptions.postPath();
         List<SignInPage.DevOption> devOptions = devSignInOptions == null
                 ? List.of()

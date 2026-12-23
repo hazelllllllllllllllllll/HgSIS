@@ -1,6 +1,7 @@
 package org.hydrogen.domain.auth;
 
 import java.sql.SQLException;
+import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -64,6 +65,22 @@ public class AuthIdentityRepository {
                 .sql("SELECT " + USER_COLUMNS + " FROM dbo.auth_identities i JOIN dbo.users u ON u.id = i.user_id "
                         + "WHERE i.provider = N'oidc' AND i.issuer = ? AND i.subject = ? AND u.status = N'active'")
                 .params(issuer, subject)
+                .query(AuthIdentityRepository::user)
+                .optional();
+    }
+
+    /**
+     * The user a SAML 2.0 identity provider's {@code (idpEntityId, nameId)} pair was linked to, compared
+     * case-sensitively.
+     */
+    public Optional<DirectoryUser> findActiveUserBySamlSubject(DataSource ds, String idpEntityId, String nameId) {
+        if (idpEntityId == null || idpEntityId.isBlank() || nameId == null || nameId.isBlank()) {
+            return Optional.empty();
+        }
+        return JdbcClient.create(ds)
+                .sql("SELECT " + USER_COLUMNS + " FROM dbo.auth_identities i JOIN dbo.users u ON u.id = i.user_id "
+                        + "WHERE i.provider = N'saml' AND i.issuer = ? AND i.subject = ? AND u.status = N'active'")
+                .params(idpEntityId, nameId)
                 .query(AuthIdentityRepository::user)
                 .optional();
     }
@@ -201,15 +218,15 @@ public class AuthIdentityRepository {
     }
 
     /**
-     * Whether the user is bound to OIDC or local break-glass authentication, or holds an active staff role
-     * in a district that has OIDC enabled, or uses an email domain managed by an enabled OIDC provider.
-     * Such accounts must never bypass OIDC/MFA or break-glass passwords via passwordless email OTP.
+     * Whether the user is bound to OIDC, SAML, or local break-glass authentication, or holds an active staff role
+     * in a district that has OIDC or SAML enabled, or uses an email domain managed by an enabled OIDC or SAML
+     * provider. Such accounts must never bypass SSO/MFA or break-glass passwords via passwordless email OTP.
      */
     public boolean isEmailOtpForbidden(DataSource ds, long userId, String normalizedEmail) {
         JdbcClient db = JdbcClient.create(ds);
         Integer boundIdentity = db.sql("""
                         SELECT COUNT(*) FROM dbo.auth_identities
-                         WHERE user_id = ? AND provider IN (N'oidc', N'local')
+                         WHERE user_id = ? AND provider IN (N'oidc', N'saml', N'local')
                         """)
                 .param(userId)
                 .query(Integer.class)
@@ -217,12 +234,25 @@ public class AuthIdentityRepository {
         if (boundIdentity != null && boundIdentity > 0) {
             return true;
         }
-        java.util.List<String> oidcDomainLists = db.sql("""
+        List<String> managedDomainLists = new ArrayList<>(db.sql("""
                         SELECT allowed_email_domains FROM dbo.district_oidc_configs WHERE enabled = 1
                         """)
                 .query((row, n) -> row.getString(1))
-                .list();
-        if (oidcDomainLists.isEmpty()) {
+                .list());
+        Integer hasSamlTable = db.sql("""
+                        SELECT CASE WHEN OBJECT_ID(N'dbo.saml_identity_providers', N'U') IS NOT NULL
+                                    THEN 1 ELSE 0 END
+                        """)
+                .query(Integer.class)
+                .single();
+        if (hasSamlTable != null && hasSamlTable == 1) {
+            managedDomainLists.addAll(db.sql("""
+                            SELECT allowed_email_domains FROM dbo.saml_identity_providers WHERE enabled = 1
+                            """)
+                    .query((row, n) -> row.getString(1))
+                    .list());
+        }
+        if (managedDomainLists.isEmpty()) {
             return false;
         }
         Integer staffRoles = db.sql("""
@@ -235,10 +265,10 @@ public class AuthIdentityRepository {
         if (staffRoles != null && staffRoles > 0) {
             return true;
         }
-        int at = normalizedEmail.lastIndexOf('@');
+        int at = normalizedEmail == null ? -1 : normalizedEmail.lastIndexOf('@');
         if (at > 0) {
             String domain = normalizedEmail.substring(at + 1).trim().toLowerCase(Locale.ROOT);
-            for (String domains : oidcDomainLists) {
+            for (String domains : managedDomainLists) {
                 if (domains == null || domains.isBlank()) {
                     continue;
                 }
@@ -370,12 +400,34 @@ public class AuthIdentityRepository {
         }
     }
 
+    /**
+     * Links a SAML 2.0 {@code (idpEntityId, nameId)} pair to the user. A concurrent sign-in that linked the same
+     * pair first is not an error (unique index {@code ux_auth_identities_subject}).
+     */
+    public void linkSamlSubject(DataSource ds, long userId, String idpEntityId, String nameId, String email) {
+        Objects.requireNonNull(idpEntityId, "idpEntityId");
+        Objects.requireNonNull(nameId, "nameId");
+        try {
+            JdbcClient.create(ds)
+                    .sql("INSERT INTO dbo.auth_identities (user_id, provider, issuer, subject, email, last_sign_in_at) "
+                            + "VALUES (?, N'saml', ?, ?, ?, SYSUTCDATETIME())")
+                    .params(userId, idpEntityId, nameId, email)
+                    .update();
+        } catch (DuplicateKeyException alreadyLinked) {
+            // Another request linked it a moment ago; the caller looks the pair up again.
+        }
+    }
+
     /** Stamps {@code last_sign_in_at} on the identity used; an email-code sign-in creates its row the first time. */
     public void recordSignIn(DataSource ds, long userId, AuthMethod method, String issuer, String subject, String email) {
         JdbcClient db = JdbcClient.create(ds);
         switch (method) {
             case OIDC -> db.sql("UPDATE dbo.auth_identities SET last_sign_in_at = SYSUTCDATETIME(), updated_at = SYSUTCDATETIME() "
                             + "WHERE provider = N'oidc' AND issuer = ? AND subject = ?")
+                    .params(issuer, subject)
+                    .update();
+            case SAML -> db.sql("UPDATE dbo.auth_identities SET last_sign_in_at = SYSUTCDATETIME(), updated_at = SYSUTCDATETIME() "
+                            + "WHERE provider = N'saml' AND issuer = ? AND subject = ?")
                     .params(issuer, subject)
                     .update();
             case BREAK_GLASS -> db.sql("UPDATE dbo.auth_identities SET last_sign_in_at = SYSUTCDATETIME(), updated_at = SYSUTCDATETIME() "

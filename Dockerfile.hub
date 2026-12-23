@@ -1,0 +1,54 @@
+# syntax=docker/dockerfile:1
+#
+# Hydrogen SIS County Superintendent DMZ Hub (hydrogen-hub), Linux OCI image.
+#
+#   docker build -f Dockerfile.hub -t hydrogen-hub .
+#   docker run -p 8081:8081 -v /srv/hydrogen-hub/config:/etc/hydrogen-hub hydrogen-hub
+#
+# Configuration: mount /etc/hydrogen-hub (application.yml / application.properties) or pass
+# environment variables (HYDROGEN_HUB_DB_JDBC_URL, HYDROGEN_HUB_DB_USERNAME,
+# HYDROGEN_HUB_DB_PASSWORD, HYDROGEN_HUB_INGEST_SECRETS_*, SERVER_PORT). Put database credentials
+# and district HMAC signing secrets in mounted config or orchestrator secrets, never in the image.
+
+# ---- build ----------------------------------------------------------------------------------------
+FROM eclipse-temurin:25-jdk AS build
+WORKDIR /src
+
+COPY gradlew settings.gradle.kts build.gradle.kts ./
+COPY gradle ./gradle
+COPY hydrogen-core/build.gradle.kts hydrogen-core/
+COPY hydrogen-hub/build.gradle.kts hydrogen-hub/
+RUN chmod +x gradlew && ./gradlew --no-daemon --version
+
+COPY . .
+RUN ./gradlew :hydrogen-hub:bootJar --no-daemon -x test \
+ && BOOT_JAR="$(find hydrogen-hub/build/libs -maxdepth 1 -type f -name 'hydrogen-hub-*.jar' ! -name '*-plain.jar' | head -n 1)" \
+ && test -n "$BOOT_JAR" \
+ && cp "$BOOT_JAR" /hydrogen-hub.jar
+
+# ---- runtime --------------------------------------------------------------------------------------
+FROM eclipse-temurin:25-jre
+
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends curl ca-certificates \
+ && rm -rf /var/lib/apt/lists/* \
+ && groupadd --system --gid 10001 hydrogen \
+ && useradd --system --uid 10001 --gid hydrogen --home-dir /app --shell /usr/sbin/nologin hydrogen \
+ && mkdir -p /app /etc/hydrogen-hub \
+ && chown -R hydrogen:hydrogen /etc/hydrogen-hub \
+ && chmod 700 /etc/hydrogen-hub
+
+COPY --from=build --chown=root:root /hydrogen-hub.jar /app/hydrogen-hub.jar
+
+USER hydrogen
+WORKDIR /app
+
+ENV JAVA_TOOL_OPTIONS="-XX:MaxRAMPercentage=60 -XX:+ExitOnOutOfMemoryError -Dfile.encoding=UTF-8"
+
+VOLUME ["/etc/hydrogen-hub"]
+EXPOSE 8081
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 \
+  CMD curl -fsS -o /dev/null "http://127.0.0.1:${SERVER_PORT:-8081}/healthz" || exit 1
+
+ENTRYPOINT ["java", "-jar", "/app/hydrogen-hub.jar", "--spring.config.additional-location=optional:file:/etc/hydrogen-hub/"]

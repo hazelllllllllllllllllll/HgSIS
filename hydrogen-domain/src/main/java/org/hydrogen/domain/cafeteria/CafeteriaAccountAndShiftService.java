@@ -4,6 +4,9 @@ import static org.hydrogen.domain.cafeteria.CafeteriaPhase2Models.centsToDollars
 import static org.hydrogen.domain.cafeteria.CafeteriaPhase2Models.formatUsd;
 
 import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
+import java.security.GeneralSecurityException;
+import java.security.MessageDigest;
 import java.sql.Date;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
@@ -19,7 +22,9 @@ import java.time.LocalTime;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.HashMap;
+import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -28,15 +33,25 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.UUID;
 import javax.sql.DataSource;
 import org.hydrogen.db.audit.ActorContextConnection;
 import org.hydrogen.db.lock.AppLockService;
+import org.hydrogen.domain.auth.AuthSecrets;
 import org.hydrogen.domain.cafeteria.CafeteriaAccessService.DeskAccess;
 import org.hydrogen.domain.cafeteria.CafeteriaPhase2Models.*;
 import org.hydrogen.domain.portals.PortalAccessService;
 import org.hydrogen.domain.portals.PortalAccessService.AccessDecision;
+import org.hydrogen.spi.payments.PaymentGatewayProvider;
+import org.hydrogen.spi.payments.PaymentGatewayProvider.CheckoutRequest;
+import org.hydrogen.spi.payments.PaymentGatewayProvider.CheckoutSession;
+import org.hydrogen.spi.payments.PaymentGatewayProvider.ConnectionCheckResult;
+import org.hydrogen.spi.payments.PaymentGatewayProvider.LineAllocation;
+import org.hydrogen.spi.payments.PaymentGatewayProvider.VerifiedWebhookEvent;
+import org.springframework.jdbc.core.SqlParameterValue;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
@@ -58,7 +73,12 @@ import tools.jackson.databind.json.JsonMapper;
  */
 public class CafeteriaAccountAndShiftService {
 
+    public static final int MAX_WEBHOOK_BYTES = 256 * 1024;
+    private static final Set<String> VALID_GATEWAY_MODES = Set.of("sandbox", "live");
+    private static final Set<String> VALID_FEE_PAID_BY = Set.of("guardian", "district");
     private static final JsonMapper JSON = JsonMapper.builder().build();
+    private static final TypeReference<Map<String, String>> STR_MAP = new TypeReference<>() {};
+    private static final TypeReference<List<Map<String, Object>>> ALLOC_LIST = new TypeReference<>() {};
     private static final int LOCK_TIMEOUT_SECONDS = 10;
 
     private final CafeteriaAccessService access;
@@ -66,13 +86,16 @@ public class CafeteriaAccountAndShiftService {
     private final PortalAccessService portalAccess;
     private final Clock clock;
     private final ZoneId districtZone;
+    private final AuthSecrets authSecrets;
+    private final Map<String, PaymentGatewayProvider> spiProviders;
 
     public CafeteriaAccountAndShiftService(
             CafeteriaAccessService access,
             AppLockService locks,
             PortalAccessService portalAccess) {
         this(access, locks, portalAccess,
-                Clock.system(PortalAccessService.DISTRICT_ZONE), PortalAccessService.DISTRICT_ZONE);
+                Clock.system(PortalAccessService.DISTRICT_ZONE), PortalAccessService.DISTRICT_ZONE,
+                null, List.of());
     }
 
     public CafeteriaAccountAndShiftService(
@@ -81,11 +104,89 @@ public class CafeteriaAccountAndShiftService {
             PortalAccessService portalAccess,
             Clock clock,
             ZoneId districtZone) {
+        this(access, locks, portalAccess, clock, districtZone, null, List.of());
+    }
+
+    public CafeteriaAccountAndShiftService(
+            CafeteriaAccessService access,
+            AppLockService locks,
+            PortalAccessService portalAccess,
+            Clock clock,
+            ZoneId districtZone,
+            AuthSecrets authSecrets,
+            List<PaymentGatewayProvider> paymentGatewayProviders) {
         this.access = Objects.requireNonNull(access, "access");
         this.locks = Objects.requireNonNull(locks, "locks");
         this.portalAccess = Objects.requireNonNull(portalAccess, "portalAccess");
         this.clock = Objects.requireNonNull(clock, "clock");
         this.districtZone = Objects.requireNonNull(districtZone, "districtZone");
+        this.authSecrets = authSecrets;
+        Map<String, PaymentGatewayProvider> index = new LinkedHashMap<>();
+        if (paymentGatewayProviders != null) {
+            for (PaymentGatewayProvider provider : paymentGatewayProviders) {
+                if (provider != null && provider.providerKey() != null && !provider.providerKey().isBlank()) {
+                    index.put(provider.providerKey().trim().toLowerCase(Locale.ROOT), provider);
+                }
+            }
+        }
+        this.spiProviders = Map.copyOf(index);
+    }
+
+    /** Request to create or update a district cafeteria online payment gateway profile. */
+    public record SaveCafeteriaGatewayRequest(
+            String providerKey,
+            String displayName,
+            String mode,
+            Map<String, String> credentials,
+            int convenienceFeeFlatCents,
+            int convenienceFeeBps,
+            String feePaidBy,
+            int minDepositCents,
+            int maxDepositCents,
+            boolean active) {
+
+        public SaveCafeteriaGatewayRequest {
+            credentials = credentials == null ? Map.of() : Map.copyOf(credentials);
+        }
+    }
+
+    /** Sanitized view of a cafeteria payment gateway profile (write-only credentials never returned). */
+    public record CafeteriaGatewayView(
+            long id,
+            String providerKey,
+            String displayName,
+            String mode,
+            boolean hasCredentials,
+            boolean spiAdapterInstalled,
+            int convenienceFeeFlatCents,
+            int convenienceFeeBps,
+            String feePaidBy,
+            int minDepositCents,
+            int maxDepositCents,
+            boolean active,
+            Instant updatedAt) {}
+
+    /** Outcome of handling an inbound signed cafeteria payment webhook. */
+    public record CafeteriaWebhookResult(
+            boolean accepted,
+            boolean duplicateIgnored,
+            String providerKey,
+            String providerEventId,
+            String eventType,
+            String intentUuid,
+            Long intentId,
+            int creditedCents,
+            String message) {}
+
+    public static String credentialsAad(String districtSlug, long gatewayId) {
+        return "cafeteria_payment_gateways|" + normalizeSlug(districtSlug) + "|" + gatewayId;
+    }
+
+    public Optional<PaymentGatewayProvider> findSpiProvider(String providerKey) {
+        if (providerKey == null || providerKey.isBlank()) {
+            return Optional.empty();
+        }
+        return Optional.ofNullable(spiProviders.get(providerKey.trim().toLowerCase(Locale.ROOT)));
     }
 
     // ---- 1. Student Meal Accounts, Deposits & Thresholds -----------------------------------------------
@@ -1085,13 +1186,191 @@ public class CafeteriaAccountAndShiftService {
     }
 
     /**
+     * Creates or updates a cafeteria payment gateway profile ({@code dbo.cafeteria_payment_gateways})
+     * with write-only AES-256-GCM encrypted credentials bound to AAD
+     * {@code cafeteria_payment_gateways|<districtSlug>|<gatewayId>}.
+     */
+    public CafeteriaGatewayView saveCafeteriaGateway(
+            DataSource ds, String districtSlug, long actorUserId, SaveCafeteriaGatewayRequest req) {
+        Objects.requireNonNull(ds, "ds");
+        Objects.requireNonNull(req, "req");
+        DeskAccess desk = access.deskAccessFor(ds, actorUserId);
+        if (!desk.moduleEnabled() || !desk.canManageSettings()) {
+            throw new SecurityException("Not authorized to manage cafeteria payment gateways.");
+        }
+        if (authSecrets == null) {
+            throw new IllegalStateException("AuthSecrets is required to encrypt cafeteria payment gateway credentials.");
+        }
+        String providerKey = requireNonBlankLower(req.providerKey(), "Provider key", 40);
+        String displayName = requireNonBlank(req.displayName(), "Display name", 100);
+        String mode = requireAllowed(req.mode(), VALID_GATEWAY_MODES, "Gateway mode");
+        String feePaidBy = requireAllowed(req.feePaidBy(), VALID_FEE_PAID_BY, "Convenience fee payer");
+        if (req.convenienceFeeFlatCents() < 0) {
+            throw new IllegalArgumentException("Flat convenience fee must not be negative.");
+        }
+        if (req.convenienceFeeBps() < 0 || req.convenienceFeeBps() > 1500) {
+            throw new IllegalArgumentException("Convenience fee basis points must be between 0 and 1500.");
+        }
+        if (req.minDepositCents() < 100 || req.maxDepositCents() < req.minDepositCents()) {
+            throw new IllegalArgumentException(
+                    "Minimum deposit must be at least $1.00 and not exceed maximum deposit.");
+        }
+
+        Map<String, String> cleanCreds = sanitizeCredentials(req.credentials());
+        String slug = normalizeSlug(districtSlug);
+        LocalDateTime nowUtc = LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
+
+        long savedId = locks.withTransactionLock(ds, "cafeteria:gateway-config", LOCK_TIMEOUT_SECONDS, jdbc -> {
+            try {
+                return new ActorContextConnection(ds).callAs(actorUserId, conn -> {
+                    if (req.active()) {
+                        try (PreparedStatement deact = conn.prepareStatement("""
+                                UPDATE dbo.cafeteria_payment_gateways
+                                SET active = 0, updated_at = ?
+                                WHERE active = 1 AND provider_key <> ?
+                                """)) {
+                            deact.setObject(1, nowUtc);
+                            deact.setString(2, providerKey);
+                            deact.executeUpdate();
+                        }
+                    }
+
+                    record ExistingGw(long id, String ciphertext) {}
+                    Optional<ExistingGw> existing = jdbc.sql("""
+                                    SELECT id, credentials_ciphertext
+                                    FROM dbo.cafeteria_payment_gateways
+                                    WHERE provider_key = ?
+                                    """)
+                            .param(providerKey)
+                            .query((rs, n) -> new ExistingGw(
+                                    rs.getLong("id"), rs.getString("credentials_ciphertext")))
+                            .optional();
+
+                    if (existing.isEmpty()) {
+                        if (cleanCreds.isEmpty()) {
+                            throw new IllegalArgumentException(
+                                    "Gateway credentials are required when creating a cafeteria payment gateway.");
+                        }
+                        long insertedId;
+                        try (PreparedStatement ins = conn.prepareStatement("""
+                                INSERT INTO dbo.cafeteria_payment_gateways (
+                                    provider_key, display_name, mode, credentials_ciphertext,
+                                    convenience_fee_flat_cents, convenience_fee_bps, fee_paid_by,
+                                    min_deposit_cents, max_deposit_cents, active, updated_at
+                                ) VALUES (?, ?, ?, N'__PENDING__', ?, ?, ?, ?, ?, ?, ?)
+                                """, Statement.RETURN_GENERATED_KEYS)) {
+                            ins.setString(1, providerKey);
+                            ins.setString(2, displayName);
+                            ins.setString(3, mode);
+                            ins.setInt(4, req.convenienceFeeFlatCents());
+                            ins.setInt(5, req.convenienceFeeBps());
+                            ins.setString(6, feePaidBy);
+                            ins.setInt(7, req.minDepositCents());
+                            ins.setInt(8, req.maxDepositCents());
+                            ins.setBoolean(9, req.active());
+                            ins.setObject(10, nowUtc);
+                            ins.executeUpdate();
+                            try (ResultSet keys = ins.getGeneratedKeys()) {
+                                keys.next();
+                                insertedId = keys.getLong(1);
+                            }
+                        }
+                        String encrypted = encryptGatewayCredentials(slug, insertedId, cleanCreds);
+                        try (PreparedStatement upd = conn.prepareStatement("""
+                                UPDATE dbo.cafeteria_payment_gateways
+                                SET credentials_ciphertext = ?, updated_at = ?
+                                WHERE id = ?
+                                """)) {
+                            upd.setString(1, encrypted);
+                            upd.setObject(2, nowUtc);
+                            upd.setLong(3, insertedId);
+                            upd.executeUpdate();
+                        }
+                        return insertedId;
+                    } else {
+                        long gwId = existing.get().id();
+                        String nextCiphertext;
+                        if (cleanCreds.isEmpty()) {
+                            nextCiphertext = existing.get().ciphertext();
+                        } else {
+                            Map<String, String> merged = new LinkedHashMap<>();
+                            try {
+                                merged.putAll(decryptGatewayCredentialsFromCiphertext(
+                                        slug, gwId, existing.get().ciphertext()));
+                            } catch (RuntimeException ignored) {
+                                // Replace entirely if prior ciphertext was simulator placeholder or unreadable
+                            }
+                            merged.putAll(cleanCreds);
+                            nextCiphertext = encryptGatewayCredentials(slug, gwId, merged);
+                        }
+                        try (PreparedStatement upd = conn.prepareStatement("""
+                                UPDATE dbo.cafeteria_payment_gateways
+                                SET display_name = ?,
+                                    mode = ?,
+                                    credentials_ciphertext = ?,
+                                    convenience_fee_flat_cents = ?,
+                                    convenience_fee_bps = ?,
+                                    fee_paid_by = ?,
+                                    min_deposit_cents = ?,
+                                    max_deposit_cents = ?,
+                                    active = ?,
+                                    updated_at = ?
+                                WHERE id = ?
+                                """)) {
+                            upd.setString(1, displayName);
+                            upd.setString(2, mode);
+                            upd.setString(3, nextCiphertext);
+                            upd.setInt(4, req.convenienceFeeFlatCents());
+                            upd.setInt(5, req.convenienceFeeBps());
+                            upd.setString(6, feePaidBy);
+                            upd.setInt(7, req.minDepositCents());
+                            upd.setInt(8, req.maxDepositCents());
+                            upd.setBoolean(9, req.active());
+                            upd.setObject(10, nowUtc);
+                            upd.setLong(11, gwId);
+                            upd.executeUpdate();
+                        }
+                        return gwId;
+                    }
+                });
+            } catch (SQLException e) {
+                throw new IllegalStateException("Failed to save cafeteria payment gateway.", e);
+            }
+        });
+
+        return loadCafeteriaGatewayView(JdbcClient.create(ds), savedId)
+                .orElseThrow(() -> new IllegalStateException("Saved cafeteria payment gateway could not be reloaded."));
+    }
+
+    /** Runs a non-mutating credential and connectivity check for a configured cafeteria payment gateway. */
+    public ConnectionCheckResult testCafeteriaGatewayConnection(
+            DataSource ds, String districtSlug, long actorUserId, long gatewayId) {
+        Objects.requireNonNull(ds, "ds");
+        DeskAccess desk = access.deskAccessFor(ds, actorUserId);
+        if (!desk.moduleEnabled() || !desk.canManageSettings()) {
+            throw new SecurityException("Not authorized to test cafeteria payment gateways.");
+        }
+        CafeteriaGatewayView gw = loadCafeteriaGatewayView(JdbcClient.create(ds), gatewayId)
+                .orElseThrow(() -> new IllegalArgumentException("Cafeteria payment gateway not found: " + gatewayId));
+        Map<String, String> creds = decryptGatewayCredentials(ds, districtSlug, gatewayId);
+        Optional<PaymentGatewayProvider> spi = findSpiProvider(gw.providerKey());
+        if (spi.isPresent()) {
+            return spi.get().testConnection(creds);
+        }
+        return new ConnectionCheckResult(
+                true,
+                gw.mode(),
+                "Built-in simulator verified (" + gw.displayName() + " · " + gw.mode() + ")");
+    }
+
+    /**
      * Initiates a Parent Portal online meal deposit for a FERPA-authorized student.
      *
-     * <p>When an active hosted gateway is configured with a {@code checkoutBaseUrl} in its settings,
-     * creates a {@code pending} payment intent and returns the hosted checkout redirect URL.
-     * Otherwise runs in zero-PCI simulator mode, settling the intent immediately into append-only
-     * {@code dbo.cafeteria_ledger_transactions} ({@code deposit_online}) and returning a same-origin
-     * receipt path for {@code 303 See Other}.
+     * <p>When an active {@code dbo.cafeteria_payment_gateways} row matches a registered
+     * {@link PaymentGatewayProvider} SPI bean (such as {@code stripe-checkout}), decrypts gateway
+     * credentials, creates a hosted checkout session ({@link PaymentGatewayProvider#MODULE_CAFETERIA}),
+     * stores {@code status = 'pending'} + {@code provider_session_id}, and returns the provider's hosted
+     * checkout URL for {@code 303 See Other} redirect. Otherwise falls back to the zero-PCI simulator.
      */
     public PortalPrepayOutcome initiatePortalPrepay(
             DataSource ds,
@@ -1099,6 +1378,20 @@ public class CafeteriaAccountAndShiftService {
             long actorUserId,
             long studentId,
             int amountCents) {
+        return initiatePortalPrepay(ds, districtSlug, actorUserId, studentId, amountCents, "");
+    }
+
+    /**
+     * Initiates a Parent Portal online meal deposit with an explicit request origin for hosted
+     * checkout return URLs.
+     */
+    public PortalPrepayOutcome initiatePortalPrepay(
+            DataSource ds,
+            String districtSlug,
+            long actorUserId,
+            long studentId,
+            int amountCents,
+            String baseOrigin) {
         Objects.requireNonNull(ds, "ds");
         if (!access.isModuleEnabled(ds) || !access.isPosEnabled(ds)) {
             throw new IllegalStateException("Online meal prepayment is not enabled for this district.");
@@ -1126,10 +1419,116 @@ public class CafeteriaAccountAndShiftService {
                 : 0;
         int totalChargedCents = Math.addExact(amountCents, feeCents);
         String intentUuid = UUID.randomUUID().toString();
-        boolean hostedRedirect = "live".equalsIgnoreCase(gw.mode()) && gw.hostedUrl() != null;
 
         Instant now = clock.instant();
         LocalDateTime nowUtc = LocalDateTime.ofInstant(now, ZoneOffset.UTC);
+
+        Optional<PaymentGatewayProvider> spiOpt = findSpiProvider(gw.providerKey());
+        if (spiOpt.isPresent() && gw.id() > 0 && authSecrets != null) {
+            long accountId = CafeteriaPosService.ensureStudentAccount(ds, actorUserId, studentId, schoolId);
+            String allocationsJson = JSON.writeValueAsString(List.of(Map.of(
+                    "studentId", studentId,
+                    "accountId", accountId,
+                    "amountCents", amountCents)));
+
+            long intentId;
+            try {
+                intentId = new ActorContextConnection(ds).callAs(actorUserId, conn -> {
+                    try (PreparedStatement ps = conn.prepareStatement("""
+                            INSERT INTO dbo.cafeteria_payment_intents (
+                                intent_uuid, gateway_id, payer_user_id, provider_session_id,
+                                allocations_json, subtotal_cents, convenience_fee_cents,
+                                total_charged_cents, total_charged_dollars, status, settled_at,
+                                created_at, updated_at
+                            ) VALUES (?, ?, ?, NULL, ?, ?, ?, ?, ?, N'pending', NULL, ?, ?)
+                            """, Statement.RETURN_GENERATED_KEYS)) {
+                        ps.setString(1, intentUuid);
+                        ps.setLong(2, gw.id());
+                        ps.setLong(3, actorUserId);
+                        ps.setString(4, allocationsJson);
+                        ps.setInt(5, amountCents);
+                        ps.setInt(6, feeCents);
+                        ps.setInt(7, totalChargedCents);
+                        ps.setBigDecimal(8, centsToDollars(totalChargedCents));
+                        ps.setObject(9, nowUtc);
+                        ps.setObject(10, nowUtc);
+                        ps.executeUpdate();
+                        try (ResultSet keys = ps.getGeneratedKeys()) {
+                            keys.next();
+                            return keys.getLong(1);
+                        }
+                    }
+                });
+            } catch (SQLException e) {
+                throw new IllegalStateException("Failed to create cafeteria online payment intent.", e);
+            }
+
+            String payerEmail = outer.sql("SELECT email FROM dbo.users WHERE id = ?")
+                    .param(actorUserId)
+                    .query(String.class)
+                    .optional()
+                    .orElse("");
+            String cleanSlug = normalizeSlug(districtSlug);
+            String origin = (baseOrigin == null || baseOrigin.isBlank())
+                    ? "https://" + cleanSlug + ".example"
+                    : baseOrigin.trim().replaceAll("/+$", "");
+            String successUrl = origin + "/portal/cafeteria/students/" + studentId
+                    + "?prepay=returned&intent=" + intentUuid;
+            String cancelUrl = origin + "/portal/cafeteria/students/" + studentId
+                    + "?prepay=cancelled&intent=" + intentUuid;
+
+            Map<String, String> creds = decryptGatewayCredentials(ds, cleanSlug, gw.id());
+            CheckoutSession session;
+            try {
+                session = spiOpt.get().createCheckoutSession(
+                        new CheckoutRequest(
+                                PaymentGatewayProvider.MODULE_CAFETERIA,
+                                intentUuid,
+                                cleanSlug,
+                                actorUserId,
+                                payerEmail,
+                                "USD",
+                                List.of(new LineAllocation(
+                                        "cafeteria_account", accountId, "Meal Account Prepayment", amountCents)),
+                                feeCents,
+                                successUrl,
+                                cancelUrl,
+                                Map.of("gatewayId", Long.toString(gw.id()))),
+                        creds);
+            } catch (RuntimeException ex) {
+                LocalDateTime failUtc = LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
+                outer.sql("""
+                                UPDATE dbo.cafeteria_payment_intents
+                                SET status = N'failed', updated_at = ?
+                                WHERE id = ? AND status = N'pending'
+                                """)
+                        .params(failUtc, intentId)
+                        .update();
+                throw ex;
+            }
+
+            LocalDateTime updUtc = LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
+            outer.sql("""
+                            UPDATE dbo.cafeteria_payment_intents
+                            SET provider_session_id = ?, updated_at = ?
+                            WHERE id = ?
+                            """)
+                    .params(truncate(session.providerSessionId(), 160), updUtc, intentId)
+                    .update();
+
+            return new PortalPrepayOutcome(
+                    intentUuid,
+                    intentId,
+                    amountCents,
+                    feeCents,
+                    totalChargedCents,
+                    centsToDollars(totalChargedCents),
+                    session.checkoutUrl(),
+                    false,
+                    session.providerSessionId());
+        }
+
+        boolean hostedRedirect = "live".equalsIgnoreCase(gw.mode()) && gw.hostedUrl() != null;
 
         return locks.withTransactionLock(ds, "cafeteria:student:" + studentId, LOCK_TIMEOUT_SECONDS, jdbc -> {
             long accountId = CafeteriaPosService.ensureStudentAccount(ds, actorUserId, studentId, schoolId);
@@ -1237,6 +1636,158 @@ public class CafeteriaAccountAndShiftService {
             } catch (SQLException e) {
                 throw new IllegalStateException("Failed to initiate online meal prepayment.", e);
             }
+        });
+    }
+
+    /**
+     * Verifies an inbound signed payment gateway webhook and idempotently settles, expires,
+     * refunds, or disputes the corresponding {@code dbo.cafeteria_payment_intents} record and
+     * append-only {@code dbo.cafeteria_ledger_transactions}.
+     */
+    public CafeteriaWebhookResult handleCafeteriaWebhook(
+            DataSource ds,
+            String districtSlug,
+            String providerKey,
+            Map<String, String> headers,
+            byte[] rawBody) {
+        Objects.requireNonNull(ds, "ds");
+        if (!access.isModuleEnabled(ds) || !access.isPosEnabled(ds)) {
+            throw new SecurityException("Cafeteria online payment webhooks are disabled.");
+        }
+        if (rawBody == null || rawBody.length == 0) {
+            throw new IllegalArgumentException("Webhook body is empty.");
+        }
+        if (rawBody.length > MAX_WEBHOOK_BYTES) {
+            throw new IllegalArgumentException("Webhook payload exceeds maximum allowed size (256 KB).");
+        }
+        String cleanProvider = requireNonBlankLower(providerKey, "Payment provider", 40);
+
+        JdbcClient readJdbc = JdbcClient.create(ds);
+        GatewayRow gw = findActiveGatewayByProvider(readJdbc, cleanProvider)
+                .orElseThrow(() -> new SecurityException(
+                        "No active cafeteria payment gateway is configured for provider '" + cleanProvider + "'."));
+
+        PaymentGatewayProvider spi = findSpiProvider(cleanProvider)
+                .orElseThrow(() -> new SecurityException(
+                        "No payment gateway adapter is installed for provider '" + cleanProvider + "'."));
+
+        Map<String, String> creds = decryptGatewayCredentials(ds, normalizeSlug(districtSlug), gw.id());
+        VerifiedWebhookEvent event = spi.verifyWebhook(headers, rawBody, creds);
+        if (event == null) {
+            throw new SecurityException("Webhook signature verification failed.");
+        }
+
+        String payloadHash = sha256Hex(rawBody);
+        String lockKey = "cafeteria:webhook:" + gw.id() + ":" + truncate(event.providerEventId(), 120);
+
+        return locks.withTransactionLock(ds, lockKey, LOCK_TIMEOUT_SECONDS, jdbc -> {
+            Optional<Long> existingEvent = jdbc.sql("""
+                            SELECT id FROM dbo.cafeteria_webhook_events
+                            WHERE gateway_id = ? AND provider_event_id = ?
+                            """)
+                    .params(gw.id(), event.providerEventId())
+                    .query(Long.class)
+                    .optional();
+            if (existingEvent.isPresent()) {
+                return new CafeteriaWebhookResult(
+                        true, true, cleanProvider, event.providerEventId(), event.eventType(),
+                        event.intentUuid(), null, 0, "Duplicate webhook event ignored idempotently.");
+            }
+
+            Optional<CafeteriaIntentDbRow> intentOpt = findCafeteriaIntent(
+                    jdbc, gw.id(), event.intentUuid(), event.providerSessionId());
+            Long intentId = intentOpt.map(CafeteriaIntentDbRow::id).orElse(null);
+            LocalDateTime processedUtc = LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
+
+            jdbc.sql("""
+                            INSERT INTO dbo.cafeteria_webhook_events (
+                                gateway_id, intent_id, provider_event_id, event_type, payload_sha256, processed_at
+                            ) VALUES (?, ?, ?, ?, ?, ?)
+                            """)
+                    .params(
+                            gw.id(),
+                            new SqlParameterValue(Types.BIGINT, intentId),
+                            truncate(event.providerEventId(), 160),
+                            truncate(event.eventType(), 80),
+                            payloadHash,
+                            processedUtc)
+                    .update();
+
+            if (intentOpt.isEmpty()) {
+                return new CafeteriaWebhookResult(
+                        true, false, cleanProvider, event.providerEventId(), event.eventType(),
+                        event.intentUuid(), null, 0, "Webhook recorded; no matching cafeteria payment intent found.");
+            }
+
+            CafeteriaIntentDbRow intent = intentOpt.get();
+            String eventType = event.eventType();
+
+            if (PaymentGatewayProvider.EVENT_CHECKOUT_COMPLETED.equals(eventType)) {
+                if ("succeeded".equals(intent.status())) {
+                    return new CafeteriaWebhookResult(
+                            true, true, cleanProvider, event.providerEventId(), eventType,
+                            intent.intentUuid(), intent.id(), 0,
+                            "Cafeteria payment intent already settled; duplicate ignored.");
+                }
+                int credited = settleCafeteriaIntent(jdbc, gw, intent, event, processedUtc);
+                return new CafeteriaWebhookResult(
+                        true, false, cleanProvider, event.providerEventId(), eventType,
+                        intent.intentUuid(), intent.id(), credited,
+                        "Cafeteria meal account prepayment settled.");
+            }
+
+            if (PaymentGatewayProvider.EVENT_CHECKOUT_EXPIRED.equals(eventType)) {
+                jdbc.sql("""
+                                UPDATE dbo.cafeteria_payment_intents
+                                SET status = N'expired', updated_at = ?
+                                WHERE id = ? AND status = N'pending'
+                                """)
+                        .params(processedUtc, intent.id())
+                        .update();
+                return new CafeteriaWebhookResult(
+                        true, false, cleanProvider, event.providerEventId(), eventType,
+                        intent.intentUuid(), intent.id(), 0,
+                        "Cafeteria payment intent marked expired.");
+            }
+
+            if (PaymentGatewayProvider.EVENT_REFUND_SUCCEEDED.equals(eventType)) {
+                if ("succeeded".equals(intent.status())) {
+                    reverseCafeteriaIntent(jdbc, gw, intent, event, "refund_issued", processedUtc);
+                }
+                jdbc.sql("""
+                                UPDATE dbo.cafeteria_payment_intents
+                                SET status = N'refunded', updated_at = ?
+                                WHERE id = ?
+                                """)
+                        .params(processedUtc, intent.id())
+                        .update();
+                return new CafeteriaWebhookResult(
+                        true, false, cleanProvider, event.providerEventId(), eventType,
+                        intent.intentUuid(), intent.id(), 0,
+                        "Cafeteria payment intent marked refunded.");
+            }
+
+            if (PaymentGatewayProvider.EVENT_DISPUTE_CREATED.equals(eventType)) {
+                if ("succeeded".equals(intent.status())) {
+                    reverseCafeteriaIntent(jdbc, gw, intent, event, "chargeback", processedUtc);
+                }
+                jdbc.sql("""
+                                UPDATE dbo.cafeteria_payment_intents
+                                SET status = N'disputed', updated_at = ?
+                                WHERE id = ?
+                                """)
+                        .params(processedUtc, intent.id())
+                        .update();
+                return new CafeteriaWebhookResult(
+                        true, false, cleanProvider, event.providerEventId(), eventType,
+                        intent.intentUuid(), intent.id(), 0,
+                        "Cafeteria payment intent marked disputed.");
+            }
+
+            return new CafeteriaWebhookResult(
+                    true, false, cleanProvider, event.providerEventId(), eventType,
+                    intent.intentUuid(), intent.id(), 0,
+                    "Cafeteria webhook event acknowledged.");
         });
     }
 
@@ -1444,6 +1995,367 @@ public class CafeteriaAccountAndShiftService {
         if (taught == null || taught <= 0) {
             throw new SecurityException("Not authorized for classroom lunch counts at this school.");
         }
+    }
+
+    private record CafeteriaIntentDbRow(
+            long id,
+            String intentUuid,
+            long gatewayId,
+            long payerUserId,
+            String allocationsJson,
+            int subtotalCents,
+            String status) {}
+
+    private record CafeteriaAllocationItem(long studentId, long accountId, int amountCents) {}
+
+    private Optional<CafeteriaGatewayView> loadCafeteriaGatewayView(JdbcClient jdbc, long gatewayId) {
+        return jdbc.sql("""
+                        SELECT id, provider_key, display_name, mode,
+                               CASE WHEN credentials_ciphertext IS NOT NULL AND LEN(credentials_ciphertext) > 0
+                                    THEN 1 ELSE 0 END AS has_creds,
+                               convenience_fee_flat_cents, convenience_fee_bps, fee_paid_by,
+                               min_deposit_cents, max_deposit_cents, active, updated_at
+                        FROM dbo.cafeteria_payment_gateways
+                        WHERE id = ?
+                        """)
+                .param(gatewayId)
+                .query((rs, n) -> {
+                    String key = rs.getString("provider_key");
+                    LocalDateTime upd = rs.getObject("updated_at", LocalDateTime.class);
+                    return new CafeteriaGatewayView(
+                            rs.getLong("id"),
+                            key,
+                            rs.getString("display_name"),
+                            rs.getString("mode"),
+                            rs.getInt("has_creds") == 1,
+                            findSpiProvider(key).isPresent(),
+                            rs.getInt("convenience_fee_flat_cents"),
+                            rs.getInt("convenience_fee_bps"),
+                            rs.getString("fee_paid_by"),
+                            rs.getInt("min_deposit_cents"),
+                            rs.getInt("max_deposit_cents"),
+                            rs.getBoolean("active"),
+                            upd == null ? clock.instant() : upd.toInstant(ZoneOffset.UTC));
+                })
+                .optional();
+    }
+
+    private static Optional<GatewayRow> findActiveGatewayByProvider(JdbcClient jdbc, String providerKey) {
+        return jdbc.sql("""
+                        SELECT TOP (1) id, provider_key, display_name, mode,
+                               convenience_fee_flat_cents, convenience_fee_bps, fee_paid_by,
+                               min_deposit_cents, max_deposit_cents, credentials_ciphertext
+                        FROM dbo.cafeteria_payment_gateways
+                        WHERE provider_key = ? AND active = 1
+                        ORDER BY id ASC
+                        """)
+                .param(providerKey)
+                .query((rs, n) -> new GatewayRow(
+                        rs.getLong("id"),
+                        rs.getString("provider_key"),
+                        rs.getString("display_name"),
+                        rs.getString("mode"),
+                        rs.getInt("convenience_fee_flat_cents"),
+                        rs.getInt("convenience_fee_bps"),
+                        rs.getString("fee_paid_by"),
+                        rs.getInt("min_deposit_cents"),
+                        rs.getInt("max_deposit_cents"),
+                        extractHostedUrl(rs.getString("credentials_ciphertext"))))
+                .optional();
+    }
+
+    private static Optional<CafeteriaIntentDbRow> findCafeteriaIntent(
+            JdbcClient jdbc, long gatewayId, String intentUuid, String providerSessionId) {
+        if (intentUuid != null && !intentUuid.isBlank()) {
+            Optional<CafeteriaIntentDbRow> byUuid = jdbc.sql("""
+                            SELECT id, intent_uuid, gateway_id, payer_user_id, allocations_json,
+                                   subtotal_cents, status
+                            FROM dbo.cafeteria_payment_intents
+                            WHERE gateway_id = ? AND intent_uuid = ?
+                            """)
+                    .params(gatewayId, intentUuid.trim())
+                    .query((rs, n) -> new CafeteriaIntentDbRow(
+                            rs.getLong("id"),
+                            rs.getString("intent_uuid"),
+                            rs.getLong("gateway_id"),
+                            rs.getLong("payer_user_id"),
+                            rs.getString("allocations_json"),
+                            rs.getInt("subtotal_cents"),
+                            rs.getString("status")))
+                    .optional();
+            if (byUuid.isPresent()) {
+                return byUuid;
+            }
+        }
+        if (providerSessionId != null && !providerSessionId.isBlank()) {
+            return jdbc.sql("""
+                            SELECT id, intent_uuid, gateway_id, payer_user_id, allocations_json,
+                                   subtotal_cents, status
+                            FROM dbo.cafeteria_payment_intents
+                            WHERE gateway_id = ? AND provider_session_id = ?
+                            """)
+                    .params(gatewayId, providerSessionId.trim())
+                    .query((rs, n) -> new CafeteriaIntentDbRow(
+                            rs.getLong("id"),
+                            rs.getString("intent_uuid"),
+                            rs.getLong("gateway_id"),
+                            rs.getLong("payer_user_id"),
+                            rs.getString("allocations_json"),
+                            rs.getInt("subtotal_cents"),
+                            rs.getString("status")))
+                    .optional();
+        }
+        return Optional.empty();
+    }
+
+    private int settleCafeteriaIntent(
+            JdbcClient jdbc,
+            GatewayRow gw,
+            CafeteriaIntentDbRow intent,
+            VerifiedWebhookEvent event,
+            LocalDateTime settledUtc) {
+        List<CafeteriaAllocationItem> allocations = parseCafeteriaAllocations(intent.allocationsJson());
+        Map<Long, List<CafeteriaAllocationItem>> byStudent = new TreeMap<>();
+        for (CafeteriaAllocationItem item : allocations) {
+            byStudent.computeIfAbsent(item.studentId(), k -> new ArrayList<>()).add(item);
+        }
+        for (Long studentId : byStudent.keySet()) {
+            acquireInlineTransactionLock(jdbc, "cafeteria:student:" + studentId);
+        }
+
+        String extRef = truncate(
+                event.providerPaymentRef() != null && !event.providerPaymentRef().isBlank()
+                        ? event.providerPaymentRef()
+                        : event.providerEventId(),
+                100);
+        String memo = truncate("Online prepayment (" + gw.displayName() + ")", 300);
+        int totalCredited = 0;
+
+        for (List<CafeteriaAllocationItem> studentItems : byStudent.values()) {
+            for (CafeteriaAllocationItem item : studentItems) {
+                long currentBal = jdbc.sql("SELECT balance_cents FROM dbo.cafeteria_accounts WHERE id = ?")
+                        .param(item.accountId())
+                        .query(Long.class)
+                        .single();
+                long newBal = currentBal + item.amountCents();
+                jdbc.sql("""
+                                UPDATE dbo.cafeteria_accounts
+                                SET balance_cents = ?, balance_dollars = ?, updated_at = ?
+                                WHERE id = ?
+                                """)
+                        .params(newBal, centsToDollars(newBal), settledUtc, item.accountId())
+                        .update();
+                jdbc.sql("""
+                                INSERT INTO dbo.cafeteria_ledger_transactions (
+                                    account_id, entry_type, amount_cents, amount_dollars,
+                                    balance_after_cents, balance_after_dollars,
+                                    payment_intent_id, external_ref, memo, created_by_user_id, created_at
+                                ) VALUES (?, N'deposit_online', ?, ?, ?, ?, ?, ?, ?, NULL, ?)
+                                """)
+                        .params(
+                                item.accountId(),
+                                (long) item.amountCents(),
+                                centsToDollars(item.amountCents()),
+                                newBal,
+                                centsToDollars(newBal),
+                                intent.id(),
+                                extRef,
+                                memo,
+                                settledUtc)
+                        .update();
+                totalCredited += item.amountCents();
+            }
+        }
+
+        jdbc.sql("""
+                        UPDATE dbo.cafeteria_payment_intents
+                        SET status = N'succeeded', settled_at = ?, updated_at = ?
+                        WHERE id = ?
+                        """)
+                .params(settledUtc, settledUtc, intent.id())
+                .update();
+        return totalCredited;
+    }
+
+    private void reverseCafeteriaIntent(
+            JdbcClient jdbc,
+            GatewayRow gw,
+            CafeteriaIntentDbRow intent,
+            VerifiedWebhookEvent event,
+            String entryType,
+            LocalDateTime processedUtc) {
+        List<CafeteriaAllocationItem> allocations = parseCafeteriaAllocations(intent.allocationsJson());
+        Map<Long, List<CafeteriaAllocationItem>> byStudent = new TreeMap<>();
+        for (CafeteriaAllocationItem item : allocations) {
+            byStudent.computeIfAbsent(item.studentId(), k -> new ArrayList<>()).add(item);
+        }
+        for (Long studentId : byStudent.keySet()) {
+            acquireInlineTransactionLock(jdbc, "cafeteria:student:" + studentId);
+        }
+
+        String extRef = truncate(
+                event.providerPaymentRef() != null && !event.providerPaymentRef().isBlank()
+                        ? event.providerPaymentRef()
+                        : event.providerEventId(),
+                100);
+        String label = "chargeback".equals(entryType) ? "Online chargeback" : "Online refund";
+        String memo = truncate(label + " (" + gw.displayName() + ")", 300);
+
+        for (List<CafeteriaAllocationItem> studentItems : byStudent.values()) {
+            for (CafeteriaAllocationItem item : studentItems) {
+                long currentBal = jdbc.sql("SELECT balance_cents FROM dbo.cafeteria_accounts WHERE id = ?")
+                        .param(item.accountId())
+                        .query(Long.class)
+                        .single();
+                long debit = -((long) item.amountCents());
+                long newBal = currentBal + debit;
+                jdbc.sql("""
+                                UPDATE dbo.cafeteria_accounts
+                                SET balance_cents = ?, balance_dollars = ?, updated_at = ?
+                                WHERE id = ?
+                                """)
+                        .params(newBal, centsToDollars(newBal), processedUtc, item.accountId())
+                        .update();
+                jdbc.sql("""
+                                INSERT INTO dbo.cafeteria_ledger_transactions (
+                                    account_id, entry_type, amount_cents, amount_dollars,
+                                    balance_after_cents, balance_after_dollars,
+                                    payment_intent_id, external_ref, memo, created_by_user_id, created_at
+                                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?)
+                                """)
+                        .params(
+                                item.accountId(),
+                                entryType,
+                                debit,
+                                centsToDollars(debit),
+                                newBal,
+                                centsToDollars(newBal),
+                                intent.id(),
+                                extRef,
+                                memo,
+                                processedUtc)
+                        .update();
+            }
+        }
+    }
+
+    private static List<CafeteriaAllocationItem> parseCafeteriaAllocations(String allocationsJson) {
+        List<Map<String, Object>> parsed = JSON.readValue(allocationsJson, ALLOC_LIST);
+        List<CafeteriaAllocationItem> items = new ArrayList<>(parsed.size());
+        for (Map<String, Object> m : parsed) {
+            long studentId = ((Number) m.get("studentId")).longValue();
+            long accountId = ((Number) m.get("accountId")).longValue();
+            int amountCents = ((Number) m.get("amountCents")).intValue();
+            if (amountCents > 0) {
+                items.add(new CafeteriaAllocationItem(studentId, accountId, amountCents));
+            }
+        }
+        return items;
+    }
+
+    private static void acquireInlineTransactionLock(JdbcClient jdbc, String resourceKey) {
+        Integer rc = jdbc.sql("""
+                        SET NOCOUNT ON;
+                        DECLARE @rc INT;
+                        EXEC @rc = sys.sp_getapplock @Resource = ?, @LockMode = 'Exclusive',
+                             @LockOwner = 'Transaction', @LockTimeout = 10000;
+                        SELECT @rc;
+                        """)
+                .param(resourceKey)
+                .query(Integer.class)
+                .single();
+        if (rc == null || rc < 0) {
+            throw new IllegalStateException(
+                    "Could not acquire transaction lock '" + resourceKey + "' (rc=" + rc + ").");
+        }
+    }
+
+    private String encryptGatewayCredentials(String slug, long gatewayId, Map<String, String> creds) {
+        String json = JSON.writeValueAsString(creds);
+        byte[] encrypted = authSecrets.encrypt(json.getBytes(StandardCharsets.UTF_8), credentialsAad(slug, gatewayId));
+        return Base64.getEncoder().encodeToString(encrypted);
+    }
+
+    private Map<String, String> decryptGatewayCredentials(DataSource ds, String districtSlug, long gatewayId) {
+        if (authSecrets == null) {
+            throw new IllegalStateException("AuthSecrets is required to decrypt cafeteria payment gateway credentials.");
+        }
+        String raw = JdbcClient.create(ds)
+                .sql("SELECT credentials_ciphertext FROM dbo.cafeteria_payment_gateways WHERE id = ?")
+                .param(gatewayId)
+                .query(String.class)
+                .optional()
+                .orElseThrow(() -> new IllegalArgumentException("Cafeteria payment gateway not found: " + gatewayId));
+        return decryptGatewayCredentialsFromCiphertext(normalizeSlug(districtSlug), gatewayId, raw);
+    }
+
+    private Map<String, String> decryptGatewayCredentialsFromCiphertext(
+            String slug, long gatewayId, String base64Ciphertext) {
+        if (base64Ciphertext == null || base64Ciphertext.isBlank()) {
+            return Map.of();
+        }
+        byte[] raw = Base64.getDecoder().decode(base64Ciphertext.trim());
+        byte[] plain = authSecrets.decrypt(raw, credentialsAad(slug, gatewayId));
+        return JSON.readValue(new String(plain, StandardCharsets.UTF_8), STR_MAP);
+    }
+
+    private static Map<String, String> sanitizeCredentials(Map<String, String> raw) {
+        Map<String, String> out = new LinkedHashMap<>();
+        if (raw == null) {
+            return out;
+        }
+        for (var e : raw.entrySet()) {
+            if (e.getKey() != null && !e.getKey().isBlank() && e.getValue() != null && !e.getValue().isBlank()) {
+                out.put(e.getKey().trim(), e.getValue().trim());
+            }
+        }
+        return out;
+    }
+
+    private static String normalizeSlug(String slug) {
+        if (slug == null || slug.isBlank()) {
+            throw new IllegalArgumentException("District slug is required.");
+        }
+        return slug.trim().toLowerCase(Locale.ROOT);
+    }
+
+    private static String requireNonBlank(String value, String label, int maxLen) {
+        if (value == null || value.isBlank()) {
+            throw new IllegalArgumentException(label + " is required.");
+        }
+        String trimmed = value.trim();
+        if (trimmed.length() > maxLen) {
+            throw new IllegalArgumentException(label + " must be at most " + maxLen + " characters.");
+        }
+        return trimmed;
+    }
+
+    private static String requireNonBlankLower(String value, String label, int maxLen) {
+        return requireNonBlank(value, label, maxLen).toLowerCase(Locale.ROOT);
+    }
+
+    private static String requireAllowed(String value, Set<String> allowed, String label) {
+        String clean = value == null ? "" : value.trim().toLowerCase(Locale.ROOT);
+        if (!allowed.contains(clean)) {
+            throw new IllegalArgumentException("Unsupported " + label + ": " + value);
+        }
+        return clean;
+    }
+
+    private static String sha256Hex(byte[] bytes) {
+        try {
+            byte[] digest = MessageDigest.getInstance("SHA-256").digest(bytes);
+            return HexFormat.of().formatHex(digest);
+        } catch (GeneralSecurityException e) {
+            throw new IllegalStateException("SHA-256 unavailable.", e);
+        }
+    }
+
+    private static String truncate(String value, int maxLen) {
+        if (value == null) {
+            return null;
+        }
+        return value.length() <= maxLen ? value : value.substring(0, maxLen);
     }
 
     private static String normalizeShiftMealPeriod(String mealPeriod) {

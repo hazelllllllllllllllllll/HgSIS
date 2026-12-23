@@ -1,6 +1,6 @@
 {
-  "updatedAt": "2026-12-23T04:24:00-08:00",
-  "migrationLevel": "V083",
+  "updatedAt": "2026-12-23T05:08:00-08:00",
+  "migrationLevel": "V085",
   "features": [
     {
       "area": "Core + Security",
@@ -784,6 +784,69 @@
       "name": "Form DS-4061 + Worksheets A & B",
       "description": "Compute 4-decimal Gen-Ed and SpEd Count Day FTE worksheets with certification and printable PDF/CSV packets.",
       "migration": "V083",
+      "status": "shipped"
+    },
+    {
+      "area": "Core + Security",
+      "name": "SAML 2.0 Service Provider (SSO)",
+      "description": "Authenticate staff and students via multi-tenant SAML 2.0 IdPs with sealed RSA-2048 SP keystores and metadata XML.",
+      "migration": "V084",
+      "status": "shipped"
+    },
+    {
+      "area": "Grading + Transcripts",
+      "name": "PESC eTranscript XML + Parchment",
+      "description": "Generate PESC High School Transcript XML v1.6.0 and Parchment ZIP bundles with automatic FERPA disclosure logging.",
+      "migration": "V084",
+      "status": "shipped"
+    },
+    {
+      "area": "Scheduling + Attendance",
+      "name": "Digital Hall Pass + Occupancy Caps",
+      "description": "Issue timed hall passes with transactional room occupancy limits, silent encounter guards, and instant campus freeze.",
+      "migration": "V085",
+      "status": "shipped"
+    },
+    {
+      "area": "Health, SPED + Interventions",
+      "name": "Clinic E-Pass Handoff Queue",
+      "description": "Send students to the health room with live expected-arrivals queues while strictly isolating Tier-3 clinical notes.",
+      "migration": "V085",
+      "status": "shipped"
+    },
+    {
+      "area": "Family + Student Portals",
+      "name": "Student Portal Self-Service Hall Pass",
+      "description": "Let students request allowed self-service passes with live timers while enforcing campus freeze and silent guard rules.",
+      "migration": "V085",
+      "status": "shipped"
+    },
+    {
+      "area": "Operations, Meals + Fees",
+      "name": "Stripe Checkout Gateway (Fees + Meals)",
+      "description": "Accept hosted Stripe Checkout fee and cafeteria payments with signed webhooks and idempotent ledger reconciliation.",
+      "migration": "Wave 3",
+      "status": "shipped"
+    },
+    {
+      "area": "Integrations + Rostering",
+      "name": "Bootable County Hub + Pinned SFTP",
+      "description": "Run the standalone county analytics hub container and transfer district feeds over SHA-256 pinned MINA SSHD SFTP.",
+      "migration": "Wave 3",
+      "status": "shipped"
+    },
+    {
+      "area": "Communications + Outreach",
+      "name": "DB SMS Opt-Out + Twilio Relay",
+      "description": "Enforce persistent TCPA SMS opt-outs across nodes and stream multilingual Twilio ConversationRelay voice bridges.",
+      "migration": "Wave 3",
+      "status": "shipped"
+    },
+    {
+      "area": "Data, AI + Platform",
+      "name": "Async Rollover + Live SMTP + ZDR Probe",
+      "description": "Execute background year-end rollover jobs, live SMTP report deliveries, and AWS SigV4 Bedrock ZDR health probes.",
+      "migration": "Wave 3",
       "status": "shipped"
     }
   ]

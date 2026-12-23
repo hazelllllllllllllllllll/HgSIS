@@ -9,8 +9,10 @@ import java.security.MessageDigest;
 import java.time.Clock;
 import java.time.ZoneId;
 import java.util.Base64;
+import java.util.List;
 import org.hydrogen.db.lock.AppLockService;
 import org.hydrogen.documents.PdfDocumentRenderer;
+import org.hydrogen.domain.auth.AuthSecrets;
 import org.hydrogen.domain.portals.PortalAccessService;
 import org.hydrogen.domain.roles.StudentScopeService;
 import org.hydrogen.dr.crypto.DistrictEnvelopeCipher;
@@ -18,6 +20,7 @@ import org.hydrogen.dr.crypto.KeyEncryptionKey;
 import org.hydrogen.dr.crypto.KeyMaterialZeroizer;
 import org.hydrogen.dr.crypto.KeyRing;
 import org.hydrogen.spi.cafeteria.ChildNutritionCompliancePack;
+import org.hydrogen.spi.payments.PaymentGatewayProvider;
 import org.hydrogen.state.mi.cafeteria.MichiganChildNutritionPack;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -99,11 +102,17 @@ public class CafeteriaDomainConfig {
             CafeteriaAccessService access,
             ObjectProvider<AppLockService> locksProvider,
             ObjectProvider<PortalAccessService> portalAccessProvider,
+            ObjectProvider<AuthSecrets> authSecretsProvider,
+            ObjectProvider<PaymentGatewayProvider> paymentGatewayProviders,
+            Environment environment,
             @Value("${hydrogen.district-time-zone:America/Detroit}") String timeZone) {
         AppLockService locks = locksProvider.getIfAvailable(AppLockService::new);
         PortalAccessService portalAccess = portalAccessProvider.getIfAvailable(PortalAccessService::new);
+        AuthSecrets authSecrets = authSecretsProvider.getIfAvailable(() -> resolveFallbackAuthSecrets(environment));
+        List<PaymentGatewayProvider> providers = paymentGatewayProviders.orderedStream().toList();
         ZoneId zone = ZoneId.of(timeZone);
-        return new CafeteriaAccountAndShiftService(access, locks, portalAccess, Clock.system(zone), zone);
+        return new CafeteriaAccountAndShiftService(
+                access, locks, portalAccess, Clock.system(zone), zone, authSecrets, providers);
     }
 
     @Bean
@@ -186,6 +195,18 @@ public class CafeteriaDomainConfig {
             tokenFile = Path.of(System.getProperty("java.io.tmpdir"), "hydrogen-setup", "setup-token.txt").toAbsolutePath();
         }
         return !Files.exists(tokenFile.resolveSibling("setup.lock"));
+    }
+
+    private static AuthSecrets resolveFallbackAuthSecrets(Environment environment) {
+        String configuredAuth = environment.getProperty("hydrogen.auth.secret-key", "");
+        if (configuredAuth != null && !configuredAuth.isBlank()) {
+            return AuthSecrets.fromBase64(configuredAuth);
+        }
+        String cafeteriaKek = environment.getProperty(PROP_KEK, "");
+        if (cafeteriaKek != null && !cafeteriaKek.isBlank()) {
+            return new AuthSecrets(sha256("hydrogen-cafeteria-gateway-fallback:" + cafeteriaKek.trim()));
+        }
+        return new AuthSecrets(sha256("hydrogen-conformance-only-cafeteria-gateway-key"));
     }
 
     private static byte[] sha256(String text) {

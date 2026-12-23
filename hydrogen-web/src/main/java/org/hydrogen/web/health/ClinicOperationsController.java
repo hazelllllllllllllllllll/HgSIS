@@ -6,6 +6,8 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeParseException;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -18,6 +20,8 @@ import org.hydrogen.core.tenant.TenantDescriptor;
 import org.hydrogen.db.tenancy.TenantPoolManager;
 import org.hydrogen.domain.enrollment.SchoolDirectory;
 import org.hydrogen.domain.enrollment.SchoolOption;
+import org.hydrogen.domain.hallpass.ClinicEPassHandoffService;
+import org.hydrogen.domain.hallpass.HallPassModels.PendingClinicArrivalRow;
 import org.hydrogen.domain.health.HealthAccessService;
 import org.hydrogen.domain.health.HealthPhase2Models.*;
 import org.hydrogen.domain.health.HealthPhase2Service;
@@ -25,6 +29,8 @@ import org.hydrogen.web.audit.AccessLogInterceptor;
 import org.hydrogen.web.audit.AuditsStudentAccess;
 import org.hydrogen.web.security.TemplateSecurity;
 import org.hydrogen.web.ui.PrivacyBlurFilter;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Controller;
@@ -53,6 +59,7 @@ public class ClinicOperationsController {
     private final HealthAccessService access;
     private final HealthPhase2Service clinic;
     private final SchoolDirectory schools;
+    private ClinicEPassHandoffService clinicEPassHandoff;
 
     public ClinicOperationsController(
             TenantPoolManager pools,
@@ -63,6 +70,11 @@ public class ClinicOperationsController {
         this.access = Objects.requireNonNull(access, "access");
         this.clinic = Objects.requireNonNull(clinic, "clinic");
         this.schools = Objects.requireNonNull(schools, "schools");
+    }
+
+    @Autowired(required = false)
+    public void setClinicEPassHandoffService(ObjectProvider<ClinicEPassHandoffService> provider) {
+        this.clinicEPassHandoff = provider != null ? provider.getIfAvailable() : null;
     }
 
     // ---- Daily Clinic Log -----------------------------------------------------------------------------------
@@ -97,11 +109,13 @@ public class ClinicOperationsController {
         }
 
         List<SchoolOption> visible = visibleSchools(ds, desk);
+        List<PendingClinicArrivalRow> expectedClinicArrivals = loadExpectedClinicArrivals(ds, actor, schoolId, visible);
         model.addAttribute("districtName", tenant.displayName());
         model.addAttribute("schoolName", schoolHeaderName(visible, schoolId, desk.districtWide()));
         model.addAttribute("privacyBlurred", PrivacyBlurFilter.isBlurred(request));
         model.addAttribute("currentPath", requestPath(request));
         model.addAttribute("dashboard", dashboard);
+        model.addAttribute("expectedClinicArrivals", expectedClinicArrivals);
         model.addAttribute("pickupContacts", contacts);
         model.addAttribute("schools", visible);
         model.addAttribute("selectedSchoolId", schoolId);
@@ -151,6 +165,7 @@ public class ClinicOperationsController {
             @RequestParam(name = "pickupGuardianId", required = false) Long pickupGuardianId,
             @RequestParam(name = "pickupPersonName", required = false) String pickupPersonName,
             @RequestParam(name = "pickupIdVerified", defaultValue = "false") boolean pickupIdVerified,
+            @RequestParam(name = "epassId", required = false) Long epassId,
             HttpServletRequest request,
             HttpServletResponse response,
             RedirectAttributes redirect) {
@@ -161,6 +176,13 @@ public class ClinicOperationsController {
         try {
             CheckOutResult result = clinic.checkOutVisit(ds, actor, new CheckOutRequest(
                     visitId, status, actionTaken, pickupGuardianId, pickupPersonName, pickupIdVerified));
+            if (epassId != null && epassId > 0 && clinicEPassHandoff != null) {
+                try {
+                    clinicEPassHandoff.returnFromClinic(ds, actor, epassId);
+                } catch (IllegalArgumentException ignored) {
+                    // Linked E-Pass was already returned or closed.
+                }
+            }
             redirect.addAttribute("notice", switch (result.attendanceHandoffStatus()) {
                 case "pending_clerk" -> "Student checked out. Attendance dismissal is waiting on the attendance clerk.";
                 case "posted_direct" -> "Student checked out. Excused absence posted to attendance.";
@@ -393,6 +415,29 @@ public class ClinicOperationsController {
     }
 
     // ---- Helpers ---------------------------------------------------------------------------------------
+
+    private List<PendingClinicArrivalRow> loadExpectedClinicArrivals(
+            DataSource ds, long actor, Long selectedSchoolId, List<SchoolOption> visible) {
+        if (clinicEPassHandoff == null) {
+            return List.of();
+        }
+        try {
+            if (selectedSchoolId != null && selectedSchoolId > 0) {
+                return clinicEPassHandoff.listExpectedClinicArrivals(ds, actor, selectedSchoolId);
+            }
+            List<PendingClinicArrivalRow> combined = new ArrayList<>();
+            for (SchoolOption school : visible) {
+                combined.addAll(clinicEPassHandoff.listExpectedClinicArrivals(ds, actor, school.id()));
+            }
+            combined.sort(Comparator
+                    .comparing((PendingClinicArrivalRow r) -> !"pending_clinic".equals(r.clinicArrivalStatus()))
+                    .thenComparing(PendingClinicArrivalRow::issuedAt, Comparator.nullsLast(Comparator.naturalOrder()))
+                    .thenComparingLong(PendingClinicArrivalRow::passId));
+            return List.copyOf(combined);
+        } catch (SecurityException ignored) {
+            return List.of();
+        }
+    }
 
     private long resolveStudent(DataSource ds, long actor, Long studentId, String sisId) {
         if (studentId != null && studentId > 0) {

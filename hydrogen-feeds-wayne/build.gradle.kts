@@ -4,6 +4,7 @@
 dependencies {
     api(project(":hydrogen-spi"))
     implementation("tools.jackson.core:jackson-databind")
+    implementation("org.apache.sshd:sshd-sftp:2.14.0")
 
     testImplementation("org.junit.jupiter:junit-jupiter")
     testImplementation("org.assertj:assertj-core")

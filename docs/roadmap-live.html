@@ -368,7 +368,7 @@
   <header class="topbar">
     <div>
       <h1 class="topbar__title">Hydrogen SIS — Live Roadmap + Feature Catalog</h1>
-      <p class="topbar__sub">Shipped V080 (commit 479f1b0) · Wave 2 building 3 features simultaneously (V081 + V082 + V083 · 10 subagents)</p>
+      <p class="topbar__sub">Shipped V085 (Tier 1 100% complete · 121 features) · Wave 4 launching 3 features simultaneously (V086 + V087 + V088 · 12 subagents)</p>
     </div>
     <div class="topbar__actions">
       <button class="btn" id="open-catalog-sheet" type="button">Full Catalog Sheet (.md)</button>
@@ -381,19 +381,19 @@
     <main class="wrap">
       <section class="kpi-grid" aria-label="Roadmap summary">
         <div class="kpi kpi--green">
-          <div class="kpi__num">1 / 18</div>
+          <div class="kpi__num">7 / 18</div>
           <div class="kpi__label">Roadmap tracks shipped</div>
-          <div class="kpi__meta">T1-01 (V080) pushed @ 479f1b0</div>
+          <div class="kpi__meta">Tier 1 100% done (V080–V085)</div>
         </div>
         <div class="kpi kpi--blue">
           <div class="kpi__num">3 active</div>
-          <div class="kpi__label">Wave 2 building in parallel</div>
-          <div class="kpi__meta">10 subagents (V081 + V082 + V083)</div>
+          <div class="kpi__label">Wave 4 building in parallel</div>
+          <div class="kpi__meta">12 subagents (V086 + V087 + V088)</div>
         </div>
         <div class="kpi kpi--navy">
-          <div class="kpi__num" id="kpi-shipped-count">104</div>
+          <div class="kpi__num" id="kpi-shipped-count">121</div>
           <div class="kpi__label">Shipped SIS features</div>
-          <div class="kpi__meta">Audited across V001–V080</div>
+          <div class="kpi__meta">Audited across V001–V085</div>
         </div>
         <div class="kpi kpi--purple">
           <div class="kpi__num">18 / 18</div>
@@ -404,57 +404,29 @@
 
       <section class="active-banner" aria-label="Currently active wave">
         <div class="active-banner__head">
-          <h2 class="active-banner__title">Active Now (Wave 2 · 3 Features · 10 Parallel Subagents): T1-02 (V081) + T1-03 (V082) + T1-04 (V083)</h2>
-          <span class="active-banner__meta">Updated: 2026-12-23 03:56 PT · All 10 tracks strictly file-disjoint</span>
+          <h2 class="active-banner__title">Active Now (Wave 4 · 3 Features · 12 Parallel Subagents): T2-02 (V086) + T2-03 (V087) + T2-04 (V088)</h2>
+          <span class="active-banner__meta">Updated: 2026-12-23 05:08 PT · All 12 tracks strictly file-disjoint</span>
         </div>
         <div class="subagent-grid">
-          <div class="subagent-card">
-            <div class="subagent-card__name"><span>T1-02 · 2A V081 Schema + Domain</span><span class="chip chip--done">Done</span></div>
-            <div class="subagent-card__scope">Public OLR campaigns, annual data confirmations, PublicOlrService &amp; AnnualDataConfirmationService.</div>
-          </div>
-          <div class="subagent-card">
-            <div class="subagent-card__name"><span>T1-02 · 2B Public /register Portal</span><span class="chip chip--done">Done</span></div>
-            <div class="subagent-card__scope">OlrSecurityConfig (@Order 4), multilingual /register &amp; /register/resume, /pre-enrollment/olr-settings.</div>
-          </div>
-          <div class="subagent-card">
-            <div class="subagent-card__name"><span>T1-02 · 2C Portal /confirm + Gate</span><span class="chip chip--done">Done</span></div>
-            <div class="subagent-card__scope">Family Portal /portal/confirm 4-step e-sign wizard + optional schedule-gate toggle.</div>
-          </div>
-          <div class="subagent-card">
-            <div class="subagent-card__name"><span>T1-03 · 3A V082 + Encrypted Docs</span><span class="chip chip--done">Done</span></div>
-            <div class="subagent-card__scope">AES-256-GCM envelope v2 blobs, magic-byte validator, 3-tier confidentiality &amp; legal-hold block.</div>
-          </div>
-          <div class="subagent-card">
-            <div class="subagent-card__name"><span>T1-03 · 3B Cum Folder Tab + Preview</span><span class="chip chip--done">Done</span></div>
-            <div class="subagent-card__scope">/students/{id}/documents tab, sandboxed preview/download headers, StudentFrame &amp; pivots.</div>
-          </div>
-          <div class="subagent-card">
-            <div class="subagent-card__name"><span>T1-03 · 3C Cross-Module Linking</span><span class="chip chip--done">Done</span></div>
-            <div class="subagent-card__scope">Pre-enrollment promotion transfer + Health, SPED &amp; Custody document badges + tests.</div>
-          </div>
-          <div class="subagent-card">
-            <div class="subagent-card__name"><span>T1-04 · 4A V083 + GAD Cohorts</span><span class="chip chip--done">Done</span></div>
-            <div class="subagent-card__scope">cepi_uic_requests, cepi_gad_cohorts, count_day_worksheets + Early Roster/GAD workbench wiring.</div>
-          </div>
-          <div class="subagent-card">
-            <div class="subagent-card__name"><span>T1-04 · 4B SY 26-27 Full XSDs</span><span class="chip chip--done">Done</span></div>
-            <div class="subagent-card__scope">7 SY 2026-27 XSDs, Early Roster + GAD XML writers, XXE verifier &amp; MSDS consolidation.</div>
-          </div>
-          <div class="subagent-card">
-            <div class="subagent-card__name"><span>T1-04 · 4C UIC XML + Form 4061</span><span class="chip chip--done">Done</span></div>
-            <div class="subagent-card__scope">RequestForUIC XML batch/response engine + DS-4061 / Worksheet A &amp; B PDF/CSV packet renderer.</div>
-          </div>
-          <div class="subagent-card">
-            <div class="subagent-card__name"><span>T1-04 · 4D CEPI Workbench UI</span><span class="chip chip--done">Done</span></div>
-            <div class="subagent-card__scope">/state-reporting/cepi GAD, UIC XML batch &amp; Form 4061 certification pages + web tests.</div>
-          </div>
+          <div class="subagent-card"><div class="subagent-card__name"><span>T2-02 · 8A V086 + Conference Engine</span><span class="chip chip--active">Building</span></div><div class="subagent-card__scope">V086 schema, AppLock conflict guard, EL interpreter queue, Outreach reminders &amp; .ics exporter.</div></div>
+          <div class="subagent-card"><div class="subagent-card__name"><span>T2-02 · 8B Staff Slot Builder + Interpreters</span><span class="chip chip--active">Building</span></div><div class="subagent-card__scope">/conferences slot generator, break exclusions, live check-in &amp; interpreter queue UI.</div></div>
+          <div class="subagent-card"><div class="subagent-card__name"><span>T2-02 · 8C Family Sibling Scheduler</span><span class="chip chip--active">Building</span></div><div class="subagent-card__scope">/portal/conferences conflict-free multi-child booking grid, EL toggle &amp; .ics downloads.</div></div>
+          <div class="subagent-card"><div class="subagent-card__name"><span>T2-02 · 8D Conference SQL Server Tests</span><span class="chip chip--active">Building</span></div><div class="subagent-card__scope">Concurrent slot contention, sibling overlap, FERPA privacy &amp; .ics integration tests.</div></div>
+          <div class="subagent-card"><div class="subagent-card__name"><span>T2-03 · 9A V087 + Lockers/Parking Domain</span><span class="chip chip--active">Building</span></div><div class="subagent-card__scope">V087 schema, homeroom mass assign, combo rotation, lot caps &amp; FeesParkingFeeBridge.</div></div>
+          <div class="subagent-card"><div class="subagent-card__name"><span>T2-03 · 9B Lockers UI + Wave 4 Nav</span><span class="chip chip--active">Building</span></div><div class="subagent-card__scope">/lockers mass-assign, rotation &amp; lookup UI + Wave 4 ShellNavigation entries.</div></div>
+          <div class="subagent-card"><div class="subagent-card__name"><span>T2-03 · 9C Parking UI + Profile/Portal</span><span class="chip chip--active">Building</span></div><div class="subagent-card__scope">/parking lots &amp; permits console + read-only Student Profile &amp; Portal cards.</div></div>
+          <div class="subagent-card"><div class="subagent-card__name"><span>T2-03 · 9D Lockers/Parking SQL Tests</span><span class="chip chip--active">Building</span></div><div class="subagent-card__scope">V087 migration, mass assign, lot cap concurrency, fee bridge &amp; RBAC/FERPA tests.</div></div>
+          <div class="subagent-card"><div class="subagent-card__name"><span>T2-04 · 10A V088 + Briefing/Roll-Call</span><span class="chip chip--active">Building</span></div><div class="subagent-card__scope">V088 schema, PrincipalBriefingService, ElementaryRollCallService &amp; V026 cafeteria sync.</div></div>
+          <div class="subagent-card"><div class="subagent-card__name"><span>T2-04 · 10B Principal Morning Briefing UI</span><span class="chip chip--active">Building</span></div><div class="subagent-card__scope">/home/briefing 8:30 AM command center, 1-click teacher nudge &amp; Staff Today CTA.</div></div>
+          <div class="subagent-card"><div class="subagent-card__name"><span>T2-04 · 10C Elementary Roll-Call + Kitchen</span><span class="chip chip--active">Building</span></div><div class="subagent-card__scope">/attendance/elementary/{id} AM/PM + 1-click lunch chips &amp; /cafeteria/kitchen-rollup.</div></div>
+          <div class="subagent-card"><div class="subagent-card__name"><span>T2-04 · 10D Briefing + Roll-Call Tests</span><span class="chip chip--active">Building</span></div><div class="subagent-card__scope">V088 migration, school-scope/Tier-3 privacy, AM/PM rollup &amp; cafeteria bridge tests.</div></div>
         </div>
       </section>
 
       <section class="tier">
         <div class="tier__head">
-          <h2 class="tier__title">Tier 1 — Critical Cutover &amp; RFP Disqualifiers (1 / 6 shipped)</h2>
-          <span class="tier__sub">Wave 1 shipped · Wave 2 active (3 features) · Wave 3 next</span>
+          <h2 class="tier__title">Tier 1 — Critical Cutover &amp; RFP Disqualifiers (6 / 6 shipped — 100% Complete)</h2>
+          <span class="tier__sub">All 6 Tier 1 tracks verified on live SQL Server &amp; pushed to main</span>
         </div>
         <div class="cards">
           <article class="card card--done">
@@ -469,81 +441,83 @@
             <div class="progress-bar"><div class="progress-bar__fill" style="width: 100%"></div></div>
           </article>
 
-          <article class="card card--active">
+          <article class="card card--done">
             <div class="card__top">
               <h3 class="card__title">T1-02 · Public Parent Online Registration (OLR) + Annual Data Confirmation</h3>
-              <span class="chip chip--active">Built · Pending test</span>
+              <span class="chip chip--done">Shipped</span>
             </div>
             <p class="card__desc">Public mobile-first /register OLR wizard (en/es/ar/bn, save-and-resume, sibling flow) writing into pre_enrollment_packets + returning-family /portal/confirm Annual Data Confirmation with optional schedule-gate toggle.</p>
             <div class="card__foot">
-              <div class="chips"><span class="chip chip--size">V081</span><span class="chip chip--size">3 / 3 tracks done</span></div>
+              <div class="chips"><span class="chip chip--size">V081</span><span class="chip chip--size">Commit bcd360e</span></div>
               <button class="btn-plan" data-plan="T1-02" type="button">View plan →</button>
             </div>
-            <div class="progress-bar"><div class="progress-bar__fill" style="width: 80%"></div></div>
+            <div class="progress-bar"><div class="progress-bar__fill" style="width: 100%"></div></div>
           </article>
 
-          <article class="card card--active">
+          <article class="card card--done">
             <div class="card__top">
               <h3 class="card__title">T1-03 · Student Document Imaging / Cumulative Folder Repository</h3>
-              <span class="chip chip--active">Built · Pending test</span>
+              <span class="chip chip--done">Shipped</span>
             </div>
             <p class="card__desc">AES-256-GCM envelope-encrypted binary storage for birth certs, custody orders, residency proofs, sports physicals, and signed IEP consents with Tier-1/2/3 compartment gates &amp; cross-module links.</p>
             <div class="card__foot">
-              <div class="chips"><span class="chip chip--size">V082</span><span class="chip chip--size">3 / 3 tracks done</span></div>
+              <div class="chips"><span class="chip chip--size">V082</span><span class="chip chip--size">Commit bcd360e</span></div>
               <button class="btn-plan" data-plan="T1-03" type="button">View plan →</button>
             </div>
-            <div class="progress-bar"><div class="progress-bar__fill" style="width: 80%"></div></div>
+            <div class="progress-bar"><div class="progress-bar__fill" style="width: 100%"></div></div>
           </article>
 
-          <article class="card card--active">
+          <article class="card card--done">
             <div class="card__top">
               <h3 class="card__title">T1-04 · Michigan CEPI Completeness + Official Full XSDs</h3>
-              <span class="chip chip--active">Testing now</span>
+              <span class="chip chip--done">Shipped</span>
             </div>
             <p class="card__desc">SY 2026–27 full XSDs, Early Roster, GAD Graduation/Dropout, Request-for-UIC XML batch/response, MI Form 4061 / Worksheet A&amp;B packets, and consolidated MSDS XML writers.</p>
             <div class="card__foot">
-              <div class="chips"><span class="chip chip--size">V083</span><span class="chip chip--size">4 / 4 tracks done</span></div>
+              <div class="chips"><span class="chip chip--size">V083</span><span class="chip chip--size">Commit bcd360e</span></div>
               <button class="btn-plan" data-plan="T1-04" type="button">View plan →</button>
             </div>
-            <div class="progress-bar"><div class="progress-bar__fill" style="width: 85%"></div></div>
+            <div class="progress-bar"><div class="progress-bar__fill" style="width: 100%"></div></div>
           </article>
 
-          <article class="card card--planned">
+          <article class="card card--done">
             <div class="card__top">
               <h3 class="card__title">T1-05 · Production Packaging + Live Connector Wiring</h3>
-              <span class="chip chip--planned">Queued · Wave 3</span>
+              <span class="chip chip--done">Shipped</span>
             </div>
             <p class="card__desc">Bootable hydrogen-hub main(), SMTP report worker, DB-backed SmsOptOutStore + Twilio ConversationRelay, Apache MINA SSHD pinned SFTP, AWS SigV4 Bedrock ZDR probe, Stripe gateway, async Rollover worker.</p>
             <div class="card__foot">
-              <div class="chips"><span class="chip chip--size">Hardening</span><span class="chip chip--size">4 tracks</span></div>
+              <div class="chips"><span class="chip chip--size">Hardening</span><span class="chip chip--size">Wave 3</span></div>
               <button class="btn-plan" data-plan="T1-05" type="button">View plan →</button>
             </div>
+            <div class="progress-bar"><div class="progress-bar__fill" style="width: 100%"></div></div>
           </article>
 
-          <article class="card card--planned">
+          <article class="card card--done">
             <div class="card__top">
               <h3 class="card__title">T1-06 · SAML 2.0 SP + PESC eTranscript XML / Parchment</h3>
-              <span class="chip chip--planned">Queued · Wave 3</span>
+              <span class="chip chip--done">Shipped</span>
             </div>
             <p class="card__desc">Multi-tenant Spring Security SAML 2.0 Service Provider alongside OIDC/K-12 SSO + PESC High School Transcript XML v1.6.0 / Parchment ZIP exporter with automatic FERPA disclosure logging.</p>
             <div class="card__foot">
-              <div class="chips"><span class="chip chip--size">V084</span><span class="chip chip--size">4 tracks</span></div>
+              <div class="chips"><span class="chip chip--size">V084</span><span class="chip chip--size">Wave 3</span></div>
               <button class="btn-plan" data-plan="T1-06" type="button">View plan →</button>
             </div>
+            <div class="progress-bar"><div class="progress-bar__fill" style="width: 100%"></div></div>
           </article>
         </div>
       </section>
 
       <section class="tier">
         <div class="tier__head">
-          <h2 class="tier__title">Tier 2 — High-Impact Daily School &amp; Family Features (9 tracks)</h2>
-          <span class="tier__sub">All 9 planned &amp; queued across Waves 3–6</span>
+          <h2 class="tier__title">Tier 2 — High-Impact Daily School &amp; Family Features (1 / 9 shipped)</h2>
+          <span class="tier__sub">T2-01 shipped · T2-02..T2-04 building in Wave 4 · T2-05..T2-09 queued for Waves 5–6</span>
         </div>
         <div class="cards">
-          <article class="card card--planned"><div class="card__top"><h3 class="card__title">T2-01 · Digital Hall Pass + Clinic E-Pass</h3><span class="chip chip--planned">Queued · Wave 3</span></div><p class="card__desc">Room/restroom occupancy caps, silent co-pass encounter guards, timers, Tier-3-isolated clinic handoff, and instant campus lockdown freeze.</p><div class="card__foot"><div class="chips"><span class="chip chip--size">V085</span><span class="chip chip--size">4 tracks</span></div><button class="btn-plan" data-plan="T2-01" type="button">View plan →</button></div></article>
-          <article class="card card--planned"><div class="card__top"><h3 class="card__title">T2-02 · Parent-Teacher Conference Self-Scheduler</h3><span class="chip chip--planned">Queued · Wave 4</span></div><p class="card__desc">Teacher slot builder, conflict-free Family Portal sibling booking, EL interpreter queue, virtual links, .ics export, and reminders.</p><div class="card__foot"><div class="chips"><span class="chip chip--size">V086</span><span class="chip chip--size">4 tracks</span></div><button class="btn-plan" data-plan="T2-02" type="button">View plan →</button></div></article>
-          <article class="card card--planned"><div class="card__top"><h3 class="card__title">T2-03 · Lockers + Parking Permits</h3><span class="chip chip--planned">Queued · Wave 4</span></div><p class="card__desc">Homeroom/grade mass locker assignment, combo rotation, lot-capped vehicle permits with optional fee ledger charge, and Student Portal cards.</p><div class="card__foot"><div class="chips"><span class="chip chip--size">V087</span><span class="chip chip--size">4 tracks</span></div><button class="btn-plan" data-plan="T2-03" type="button">View plan →</button></div></article>
-          <article class="card card--planned"><div class="card__top"><h3 class="card__title">T2-04 · Principal Morning Briefing + Elementary Roll-Call &amp; Lunch</h3><span class="chip chip--planned">Queued · Wave 4</span></div><p class="card__desc">8:30 AM command view (unsubmitted roll-calls + nudge, sub gaps, chronic movers) + AM/PM elementary roll-call with 1-click lunch counts.</p><div class="card__foot"><div class="chips"><span class="chip chip--size">V088</span><span class="chip chip--size">4 tracks</span></div><button class="btn-plan" data-plan="T2-04" type="button">View plan →</button></div></article>
+          <article class="card card--done"><div class="card__top"><h3 class="card__title">T2-01 · Digital Hall Pass + Clinic E-Pass</h3><span class="chip chip--done">Shipped</span></div><p class="card__desc">Room/restroom occupancy caps, silent co-pass encounter guards, timers, Tier-3-isolated clinic handoff, and instant campus lockdown freeze.</p><div class="card__foot"><div class="chips"><span class="chip chip--size">V085</span><span class="chip chip--size">Wave 3</span></div><button class="btn-plan" data-plan="T2-01" type="button">View plan →</button></div><div class="progress-bar"><div class="progress-bar__fill" style="width: 100%"></div></div></article>
+          <article class="card card--active"><div class="card__top"><h3 class="card__title">T2-02 · Parent-Teacher Conference Self-Scheduler</h3><span class="chip chip--active">Building · Wave 4</span></div><p class="card__desc">Teacher slot builder, conflict-free Family Portal sibling booking, EL interpreter queue, virtual links, .ics export, and reminders.</p><div class="card__foot"><div class="chips"><span class="chip chip--size">V086</span><span class="chip chip--size">4 subagents</span></div><button class="btn-plan" data-plan="T2-02" type="button">View plan →</button></div><div class="progress-bar"><div class="progress-bar__fill" style="width: 25%"></div></div></article>
+          <article class="card card--active"><div class="card__top"><h3 class="card__title">T2-03 · Lockers + Parking Permits</h3><span class="chip chip--active">Building · Wave 4</span></div><p class="card__desc">Homeroom/grade mass locker assignment, combo rotation, lot-capped vehicle permits with optional fee ledger charge, and Student Portal cards.</p><div class="card__foot"><div class="chips"><span class="chip chip--size">V087</span><span class="chip chip--size">4 subagents</span></div><button class="btn-plan" data-plan="T2-03" type="button">View plan →</button></div><div class="progress-bar"><div class="progress-bar__fill" style="width: 25%"></div></div></article>
+          <article class="card card--active"><div class="card__top"><h3 class="card__title">T2-04 · Principal Morning Briefing + Elementary Roll-Call &amp; Lunch</h3><span class="chip chip--active">Building · Wave 4</span></div><p class="card__desc">8:30 AM command view (unsubmitted roll-calls + nudge, sub gaps, chronic movers) + AM/PM elementary roll-call with 1-click lunch counts.</p><div class="card__foot"><div class="chips"><span class="chip chip--size">V088</span><span class="chip chip--size">4 subagents</span></div><button class="btn-plan" data-plan="T2-04" type="button">View plan →</button></div><div class="progress-bar"><div class="progress-bar__fill" style="width: 25%"></div></div></article>
           <article class="card card--planned"><div class="card__top"><h3 class="card__title">T2-05 · Two-Way Teacher–Family Messaging + Weekly Digests</h3><span class="chip chip--planned">Queued · Wave 5</span></div><p class="card__desc">Threaded teacher–guardian messaging respecting custody/no-contact/Age-18/quiet-hours + en/es/ar/bn translation + Friday automated digests.</p><div class="card__foot"><div class="chips"><span class="chip chip--size">V089</span><span class="chip chip--size">4 tracks</span></div><button class="btn-plan" data-plan="T2-05" type="button">View plan →</button></div></article>
           <article class="card card--planned"><div class="card__top"><h3 class="card__title">T2-06 · Digital Forms, Field-Trip Slips + E-Signatures</h3><span class="chip chip--planned">Queued · Wave 5</span></div><p class="card__desc">Reusable handbook/photo/field-trip/AUP form builder pushed to Family/Student Portal with immutable SHA-256 signed snapshots &amp; PDFs.</p><div class="card__foot"><div class="chips"><span class="chip chip--size">V090</span><span class="chip chip--size">4 tracks</span></div><button class="btn-plan" data-plan="T2-06" type="button">View plan →</button></div></article>
           <article class="card card--planned"><div class="card__top"><h3 class="card__title">T2-07 · PBIS Points &amp; Store + Biennial CRDC Report Pack</h3><span class="chip chip--planned">Queued · Wave 5</span></div><p class="card__desc">School-wide PBIS expectations, 1-tap points, store redemptions, CICO tracker, equity ratios + turnkey OCR CRDC cross-tabulation pack.</p><div class="card__foot"><div class="chips"><span class="chip chip--size">V091</span><span class="chip chip--size">4 tracks</span></div><button class="btn-plan" data-plan="T2-07" type="button">View plan →</button></div></article>
@@ -567,7 +541,9 @@
       <section class="log" aria-label="Live activity log">
         <h2>Live Activity Log</h2>
         <ul>
-          <li><strong>03:56 PT</strong> — Audited all <strong>104 existing SIS features</strong> into <code>docs/sis-feature-catalog.md</code> + live sidebar <code>docs/sis-feature-catalog.json</code>, and launched <strong>Wave 2 (3 features · 10 parallel subagents)</strong>: T1-02 (<code>V081</code>), T1-03 (<code>V082</code>), and T1-04 (<code>V083</code>).</li>
+          <li><strong>05:08 PT</strong> — <strong>Shipped Wave 3 (Tier 1 100% Complete!)</strong> — <code>T1-05</code> Production Packaging + Live Connectors (Hub bootJar, SMTP, DB SMS opt-out/Twilio Relay, pinned MINA SSHD SFTP, Bedrock SigV4 probe, Stripe Checkout SPI, async Rollover worker), <code>V084</code> Multi-Tenant SAML 2.0 SP + PESC v1.6.0 eTranscript XML/Parchment, and <code>V085</code> Digital Hall Pass + Clinic E-Pass; 100% live SQL Server tests green, catalog at <strong>121 features</strong>. Launching <strong>Wave 4 (3 features · 12 subagents)</strong>: <code>T2-02</code> (<code>V086</code>), <code>T2-03</code> (<code>V087</code>), and <code>T2-04</code> (<code>V088</code>).</li>
+          <li><strong>04:25 PT</strong> — <strong>Shipped Wave 2 @ <code>bcd360e</code></strong> (<code>V081</code> OLR + Data Confirmation, <code>V082</code> Student Document Imaging, <code>V083</code> Michigan CEPI SY 26-27 Completeness; 99 files, 100% live SQL Server tests green, catalog now at <strong>112 features</strong>) and launched <strong>Wave 3 (3 features · 12 parallel subagents)</strong>: T1-05, T1-06 (<code>V084</code>), and T2-01 (<code>V085</code>).</li>
+          <li><strong>03:56 PT</strong> — Audited all 104 baseline SIS features into <code>docs/sis-feature-catalog.md</code> + live sidebar <code>docs/sis-feature-catalog.json</code>, and launched Wave 2.</li>
           <li><strong>03:54 PT</strong> — <strong>Shipped T1-01 (V080) @ <code>479f1b0</code></strong> — all live SQL Server tests passed across <code>hydrogen-db</code>, <code>hydrogen-domain</code>, <code>hydrogen-worker</code>, and <code>hydrogen-web</code>, and pushed to <code>origin/main</code>.</li>
           <li><strong>03:49 PT</strong> — Completed all 16 feature-planning subagents; every roadmap track now has a saved plan in <code>docs/plans/*.md</code>.</li>
           <li><strong>03:38 PT</strong> — Dispatched Wave 1 (2 parallel subagents) on <strong>T1-01</strong>.</li>

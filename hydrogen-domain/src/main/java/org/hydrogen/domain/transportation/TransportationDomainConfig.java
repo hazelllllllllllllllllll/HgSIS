@@ -1,5 +1,6 @@
 package org.hydrogen.domain.transportation;
 
+import java.net.InetAddress;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -12,6 +13,8 @@ import java.util.Locale;
 import org.hydrogen.documents.PdfDocumentRenderer;
 import org.hydrogen.domain.portals.PortalAccessService;
 import org.hydrogen.domain.roles.StudentScopeService;
+import org.hydrogen.domain.transportation.TransportSftpSyncService.HostKeyPinnedSftpClient;
+import org.hydrogen.domain.transportation.TransportSftpSyncService.SftpTransferClient;
 import org.hydrogen.dr.crypto.DistrictEnvelopeCipher;
 import org.hydrogen.dr.crypto.KeyEncryptionKey;
 import org.hydrogen.dr.crypto.KeyMaterialZeroizer;
@@ -22,6 +25,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.env.Environment;
@@ -93,6 +97,13 @@ public class TransportationDomainConfig {
     TransportationTodoProvider transportationTodoProvider(
             @Value("${hydrogen.district-time-zone:America/Detroit}") String timeZone) {
         return new TransportationTodoProvider(timeZone);
+    }
+
+    @Bean
+    @ConditionalOnMissingBean(SftpTransferClient.class)
+    SftpTransferClient sftpTransferClient() {
+        return new HostKeyPinnedSftpClient(
+                new MinaSshdHostKeyVerifiedTransport(), false, InetAddress::getAllByName);
     }
 
     private static DistrictEnvelopeCipher buildCipher(

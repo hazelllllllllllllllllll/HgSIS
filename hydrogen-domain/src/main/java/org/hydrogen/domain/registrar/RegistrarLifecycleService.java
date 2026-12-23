@@ -10,6 +10,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -72,8 +73,11 @@ import org.hydrogen.spi.grading.GraduationAuditInput;
 import org.hydrogen.spi.grading.GraduationAuditInput.CurriculumOverride;
 import org.hydrogen.spi.grading.TranscriptEntry;
 import org.hydrogen.state.mi.grading.MichiganMmcAudit;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.SqlParameterValue;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
@@ -94,8 +98,10 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Service
 public class RegistrarLifecycleService {
 
+    private static final Logger log = LoggerFactory.getLogger(RegistrarLifecycleService.class);
     private static final ZoneId DEFAULT_ZONE = ZoneId.of("America/Detroit");
-    private static final int ROLLOVER_LOCK_SECONDS = 30;
+    public static final int DEFAULT_ROLLOVER_LOCK_SECONDS = 300;
+    public static final int ROLLOVER_BATCH_SIZE = 500;
     private static final int WITHDRAW_LOCK_SECONDS = 15;
     private static final int STATUTORY_RECORDS_DAYS = 14;
     private static final int MISSING_CHILD_REMOVAL_DAYS = 7;
@@ -108,29 +114,51 @@ public class RegistrarLifecycleService {
     private final AssetWithdrawalGuardService assetGuard;
     private final MichiganCa60PacketRenderer ca60Renderer;
     private final Clock clock;
+    private final int rolloverLockSeconds;
 
     @Autowired
     public RegistrarLifecycleService(
             StudentScopeService studentScopeService,
             ObjectProvider<AppLockService> appLockServiceProvider,
-            ObjectProvider<AssetWithdrawalGuardService> assetGuardProvider) {
+            ObjectProvider<AssetWithdrawalGuardService> assetGuardProvider,
+            @Value("${hydrogen.registrar.rollover.lock-seconds:300}") int rolloverLockSeconds) {
         this(
                 studentScopeService != null ? studentScopeService : new StudentScopeService(),
                 appLockServiceProvider != null ? appLockServiceProvider.getIfAvailable(AppLockService::new) : new AppLockService(),
                 assetGuardProvider != null ? assetGuardProvider.getIfAvailable() : null,
                 new MichiganCa60PacketRenderer(),
-                Clock.system(DEFAULT_ZONE));
+                Clock.system(DEFAULT_ZONE),
+                rolloverLockSeconds);
+    }
+
+    public RegistrarLifecycleService(
+            StudentScopeService studentScopeService,
+            ObjectProvider<AppLockService> appLockServiceProvider,
+            ObjectProvider<AssetWithdrawalGuardService> assetGuardProvider) {
+        this(studentScopeService, appLockServiceProvider, assetGuardProvider, DEFAULT_ROLLOVER_LOCK_SECONDS);
     }
 
     public RegistrarLifecycleService() {
-        this(new StudentScopeService(), new AppLockService(), null, new MichiganCa60PacketRenderer(), Clock.system(DEFAULT_ZONE));
+        this(
+                new StudentScopeService(),
+                new AppLockService(),
+                null,
+                new MichiganCa60PacketRenderer(),
+                Clock.system(DEFAULT_ZONE),
+                DEFAULT_ROLLOVER_LOCK_SECONDS);
     }
 
     public RegistrarLifecycleService(
             StudentScopeService studentScopeService,
             AppLockService appLockService,
             AssetWithdrawalGuardService assetGuard) {
-        this(studentScopeService, appLockService, assetGuard, new MichiganCa60PacketRenderer(), Clock.system(DEFAULT_ZONE));
+        this(
+                studentScopeService,
+                appLockService,
+                assetGuard,
+                new MichiganCa60PacketRenderer(),
+                Clock.system(DEFAULT_ZONE),
+                DEFAULT_ROLLOVER_LOCK_SECONDS);
     }
 
     RegistrarLifecycleService(
@@ -139,11 +167,32 @@ public class RegistrarLifecycleService {
             AssetWithdrawalGuardService assetGuard,
             MichiganCa60PacketRenderer ca60Renderer,
             Clock clock) {
+        this(
+                studentScopeService,
+                appLockService,
+                assetGuard,
+                ca60Renderer,
+                clock,
+                DEFAULT_ROLLOVER_LOCK_SECONDS);
+    }
+
+    RegistrarLifecycleService(
+            StudentScopeService studentScopeService,
+            AppLockService appLockService,
+            AssetWithdrawalGuardService assetGuard,
+            MichiganCa60PacketRenderer ca60Renderer,
+            Clock clock,
+            int rolloverLockSeconds) {
+        if (rolloverLockSeconds <= 0) {
+            throw new IllegalArgumentException(
+                    "rolloverLockSeconds must be positive, got " + rolloverLockSeconds);
+        }
         this.studentScopeService = Objects.requireNonNull(studentScopeService, "studentScopeService");
         this.appLockService = Objects.requireNonNull(appLockService, "appLockService");
         this.assetGuard = assetGuard;
         this.ca60Renderer = Objects.requireNonNull(ca60Renderer, "ca60Renderer");
         this.clock = Objects.requireNonNull(clock, "clock");
+        this.rolloverLockSeconds = rolloverLockSeconds;
     }
 
     // ---- Permission Checks ------------------------------------------------------------------------------
@@ -531,12 +580,88 @@ public class RegistrarLifecycleService {
         });
     }
 
+    /**
+     * Validates that {@code actorUserId} holds {@code registrar.rollover} permission covering every
+     * student school in {@code runId} and that the run is in the required pre-state ({@code preview}
+     * for {@code execute}; {@code executed} for {@code rollback}) before enqueuing an async job.
+     */
+    public RolloverRunSummary validateRolloverActionAllowed(
+            DataSource ds, long actorUserId, long runId, String operation) {
+        Objects.requireNonNull(ds, "ds");
+        String normOp = operation == null ? "" : operation.strip().toLowerCase(Locale.ROOT);
+        boolean isExecute;
+        if (RolloverAsyncDispatcher.OPERATION_EXECUTE.equals(normOp)) {
+            isExecute = true;
+        } else if (RolloverAsyncDispatcher.OPERATION_ROLLBACK.equals(normOp)) {
+            isExecute = false;
+        } else {
+            throw new IllegalArgumentException("Unsupported rollover operation: " + operation);
+        }
+
+        PermissionScope scope = requireScope(
+                ds,
+                actorUserId,
+                RegistrarLifecycleModels.PERM_ROLLOVER,
+                isExecute
+                        ? "You are not authorized to execute a Year-End Rollover."
+                        : "You are not authorized to roll back a Year-End Rollover.");
+
+        JdbcClient jdbc = JdbcClient.create(ds);
+        String status = jdbc.sql("SELECT status FROM dbo.rollover_runs WHERE id = ?")
+                .param(runId)
+                .query(String.class)
+                .optional()
+                .orElseThrow(() -> new IllegalArgumentException("Rollover run not found."));
+
+        if (isExecute && !RolloverRunStatus.PREVIEW.dbValue().equalsIgnoreCase(status)) {
+            throw new IllegalStateException("Only a preview rollover run can be executed.");
+        }
+        if (!isExecute && !RolloverRunStatus.EXECUTED.dbValue().equalsIgnoreCase(status)) {
+            throw new IllegalStateException("Only an executed rollover run can be rolled back.");
+        }
+
+        if (!scope.districtWide()) {
+            List<Long> runSchools = jdbc.sql("""
+                    SELECT DISTINCT from_school_id
+                    FROM dbo.rollover_student_decisions
+                    WHERE rollover_run_id = ?
+                    """)
+                    .param(runId)
+                    .query(Long.class)
+                    .list();
+            for (Long schoolId : runSchools) {
+                if (schoolId != null && !scope.allowsSchool(schoolId)) {
+                    throw new RegistrarAccessDeniedException(
+                            "Rollover run includes students outside your school scope.");
+                }
+            }
+        }
+
+        return loadRunSummaryById(jdbc, runId, scope);
+    }
+
+    /**
+     * Checks whether {@code runId} currently has {@code expectedStatus} (used by background worker
+     * retry handlers to recognize an already-committed run as an idempotent no-op).
+     */
+    public boolean isRolloverRunInStatus(DataSource ds, long runId, RolloverRunStatus expectedStatus) {
+        Objects.requireNonNull(ds, "ds");
+        Objects.requireNonNull(expectedStatus, "expectedStatus");
+        return JdbcClient.create(ds)
+                .sql("SELECT status FROM dbo.rollover_runs WHERE id = ?")
+                .param(runId)
+                .query(String.class)
+                .optional()
+                .map(s -> expectedStatus.dbValue().equalsIgnoreCase(s))
+                .orElse(false);
+    }
+
     public RolloverRunSummary executeRolloverRun(DataSource ds, long actorUserId, long runId) {
         Objects.requireNonNull(ds, "ds");
         PermissionScope scope = requireScope(ds, actorUserId, RegistrarLifecycleModels.PERM_ROLLOVER,
                 "You are not authorized to execute a Year-End Rollover.");
 
-        return runLockedAuditedTransaction(ds, actorUserId, "registrar:rollover:" + runId, ROLLOVER_LOCK_SECONDS, jdbc -> {
+        return runLockedAuditedTransaction(ds, actorUserId, "registrar:rollover:" + runId, rolloverLockSeconds, jdbc -> {
             record RunMeta(long sourceYearId, long targetYearId, String status) {}
             RunMeta run = jdbc.sql("""
                     SELECT source_school_year_id, target_school_year_id, status
@@ -562,9 +687,9 @@ public class RegistrarLifecycleService {
                     .orElseThrow(() -> new IllegalStateException("Target school year not found."));
 
             record DecisionWork(long id, long studentId, long fromSchoolId, String fromGrade, String action,
-                                Long targetSchoolId, String targetGrade) {}
+                                Long targetSchoolId, String targetGrade, boolean applied) {}
             List<DecisionWork> decisions = jdbc.sql("""
-                    SELECT id, student_id, from_school_id, from_grade, action, target_school_id, target_grade
+                    SELECT id, student_id, from_school_id, from_grade, action, target_school_id, target_grade, applied
                     FROM dbo.rollover_student_decisions
                     WHERE rollover_run_id = ?
                     ORDER BY id
@@ -580,113 +705,138 @@ public class RegistrarLifecycleService {
                                 rs.getString("from_grade"),
                                 rs.getString("action"),
                                 tgtNull ? null : tgtSchool,
-                                rs.getString("target_grade"));
+                                rs.getString("target_grade"),
+                                rs.getBoolean("applied"));
                     })
                     .list();
 
-            for (DecisionWork dec : decisions) {
-                if (!scope.allowsSchool(dec.fromSchoolId())) {
-                    throw new RegistrarAccessDeniedException("Rollover run includes students outside your school scope.");
-                }
+            int totalDecisions = decisions.size();
+            int totalChunks = totalDecisions == 0 ? 0 : ((totalDecisions + ROLLOVER_BATCH_SIZE - 1) / ROLLOVER_BATCH_SIZE);
+            int appliedCount = 0;
 
-                record StudentSnapshot(long schoolId, String gradeLevel, String status) {}
-                StudentSnapshot prev = jdbc.sql("""
-                        SELECT school_id, grade_level, status
-                        FROM dbo.students
-                        WHERE id = ?
-                        """)
-                        .param(dec.studentId())
-                        .query((rs, n) -> new StudentSnapshot(
-                                rs.getLong("school_id"),
-                                rs.getString("grade_level"),
-                                rs.getString("status")))
-                        .single();
+            for (int offset = 0, chunkIdx = 1; offset < totalDecisions; offset += ROLLOVER_BATCH_SIZE, chunkIdx++) {
+                int end = Math.min(offset + ROLLOVER_BATCH_SIZE, totalDecisions);
+                List<DecisionWork> chunk = decisions.subList(offset, end);
+                int chunkApplied = 0;
 
-                RolloverAction action = RolloverAction.fromDbValue(dec.action());
-                Long createdEnrollmentId = null;
+                for (DecisionWork dec : chunk) {
+                    if (!scope.allowsSchool(dec.fromSchoolId())) {
+                        throw new RegistrarAccessDeniedException("Rollover run includes students outside your school scope.");
+                    }
+                    if (dec.applied()) {
+                        continue;
+                    }
 
-                switch (action) {
-                    case PROMOTE, RETAIN -> {
-                        long tgtSchoolId = dec.targetSchoolId() != null ? dec.targetSchoolId() : dec.fromSchoolId();
-                        String tgtGrade = (dec.targetGrade() != null && !dec.targetGrade().isBlank())
-                                ? dec.targetGrade()
-                                : dec.fromGrade();
+                    record StudentSnapshot(long schoolId, String gradeLevel, String status) {}
+                    StudentSnapshot prev = jdbc.sql("""
+                            SELECT school_id, grade_level, status
+                            FROM dbo.students
+                            WHERE id = ?
+                            """)
+                            .param(dec.studentId())
+                            .query((rs, n) -> new StudentSnapshot(
+                                    rs.getLong("school_id"),
+                                    rs.getString("grade_level"),
+                                    rs.getString("status")))
+                            .single();
 
-                        long existingTargetOpen = jdbc.sql("""
-                                SELECT COUNT(*)
-                                FROM dbo.enrollments
-                                WHERE student_id = ?
-                                  AND school_year_id = ?
-                                  AND is_primary = 1
-                                  AND end_date IS NULL
-                                """)
-                                .params(dec.studentId(), run.targetYearId())
-                                .query(Long.class)
-                                .single();
-                        if (existingTargetOpen > 0) {
-                            throw new IllegalStateException(
-                                    "Student " + dec.studentId() + " already has an open primary enrollment in the target school year.");
+                    RolloverAction action = RolloverAction.fromDbValue(dec.action());
+                    Long createdEnrollmentId = null;
+
+                    switch (action) {
+                        case PROMOTE, RETAIN -> {
+                            long tgtSchoolId = dec.targetSchoolId() != null ? dec.targetSchoolId() : dec.fromSchoolId();
+                            String tgtGrade = (dec.targetGrade() != null && !dec.targetGrade().isBlank())
+                                    ? dec.targetGrade()
+                                    : dec.fromGrade();
+
+                            long existingTargetOpen = jdbc.sql("""
+                                    SELECT COUNT(*)
+                                    FROM dbo.enrollments
+                                    WHERE student_id = ?
+                                      AND school_year_id = ?
+                                      AND is_primary = 1
+                                      AND end_date IS NULL
+                                    """)
+                                    .params(dec.studentId(), run.targetYearId())
+                                    .query(Long.class)
+                                    .single();
+                            if (existingTargetOpen > 0) {
+                                throw new IllegalStateException(
+                                        "Student " + dec.studentId() + " already has an open primary enrollment in the target school year.");
+                            }
+
+                            createdEnrollmentId = jdbc.sql("""
+                                    INSERT INTO dbo.enrollments
+                                        (student_id, school_id, school_year_id, grade_level, start_date, end_date,
+                                         status, is_primary, enrollment_role, fte)
+                                    VALUES (?, ?, ?, ?, ?, NULL, N'active', 1, N'home', 1.00);
+                                    SELECT CAST(SCOPE_IDENTITY() AS BIGINT)
+                                    """)
+                                    .params(dec.studentId(), tgtSchoolId, run.targetYearId(), tgtGrade, Date.valueOf(targetStartDate))
+                                    .query(Long.class)
+                                    .single();
+
+                            jdbc.sql("""
+                                    UPDATE dbo.students
+                                    SET school_id = ?,
+                                        grade_level = ?,
+                                        updated_at = SYSUTCDATETIME()
+                                    WHERE id = ?
+                                    """)
+                                    .params(tgtSchoolId, tgtGrade, dec.studentId())
+                                    .update();
                         }
-
-                        createdEnrollmentId = jdbc.sql("""
-                                INSERT INTO dbo.enrollments
-                                    (student_id, school_id, school_year_id, grade_level, start_date, end_date,
-                                     status, is_primary, enrollment_role, fte)
-                                VALUES (?, ?, ?, ?, ?, NULL, N'active', 1, N'home', 1.00);
-                                SELECT CAST(SCOPE_IDENTITY() AS BIGINT)
-                                """)
-                                .params(dec.studentId(), tgtSchoolId, run.targetYearId(), tgtGrade, Date.valueOf(targetStartDate))
-                                .query(Long.class)
-                                .single();
-
-                        jdbc.sql("""
+                        case GRADUATE -> jdbc.sql("""
                                 UPDATE dbo.students
-                                SET school_id = ?,
-                                    grade_level = ?,
+                                SET status = N'graduated',
                                     updated_at = SYSUTCDATETIME()
                                 WHERE id = ?
                                 """)
-                                .params(tgtSchoolId, tgtGrade, dec.studentId())
+                                .param(dec.studentId())
                                 .update();
+                        case TRANSFER_OUT -> jdbc.sql("""
+                                UPDATE dbo.students
+                                SET status = N'inactive',
+                                    updated_at = SYSUTCDATETIME()
+                                WHERE id = ?
+                                """)
+                                .param(dec.studentId())
+                                .update();
+                        case SUMMER_HOLD -> {
+                            // Student record intentionally left untouched during summer hold.
+                        }
                     }
-                    case GRADUATE -> jdbc.sql("""
-                            UPDATE dbo.students
-                            SET status = N'graduated',
+
+                    jdbc.sql("""
+                            UPDATE dbo.rollover_student_decisions
+                            SET created_enrollment_id = ?,
+                                previous_student_school_id = ?,
+                                previous_student_grade = ?,
+                                previous_student_status = ?,
+                                applied = 1,
                                 updated_at = SYSUTCDATETIME()
                             WHERE id = ?
                             """)
-                            .param(dec.studentId())
+                            .params(
+                                    nullableBigint(createdEnrollmentId),
+                                    prev.schoolId(),
+                                    nullableText(prev.gradeLevel()),
+                                    nullableText(prev.status()),
+                                    dec.id())
                             .update();
-                    case TRANSFER_OUT -> jdbc.sql("""
-                            UPDATE dbo.students
-                            SET status = N'inactive',
-                                updated_at = SYSUTCDATETIME()
-                            WHERE id = ?
-                            """)
-                            .param(dec.studentId())
-                            .update();
-                    case SUMMER_HOLD -> {
-                        // Student record intentionally left untouched during summer hold.
-                    }
+                    chunkApplied++;
+                    appliedCount++;
                 }
 
-                jdbc.sql("""
-                        UPDATE dbo.rollover_student_decisions
-                        SET created_enrollment_id = ?,
-                            previous_student_school_id = ?,
-                            previous_student_grade = ?,
-                            previous_student_status = ?,
-                            applied = 1,
-                            updated_at = SYSUTCDATETIME()
-                        WHERE id = ?
-                        """)
-                        .params(
-                                nullableBigint(createdEnrollmentId),
-                                prev.schoolId(),
-                                nullableText(prev.gradeLevel()),
-                                nullableText(prev.status()),
-                                dec.id())
-                        .update();
+                log.info(
+                        "Rollover execute runId={} chunk {}/{}: applied={} cumulative={}/{}",
+                        runId,
+                        chunkIdx,
+                        totalChunks,
+                        chunkApplied,
+                        appliedCount,
+                        totalDecisions);
             }
 
             jdbc.sql("""
@@ -700,6 +850,7 @@ public class RegistrarLifecycleService {
                     .params(actorUserId, runId)
                     .update();
 
+            log.info("Rollover execute completed runId={} totalApplied={}", runId, appliedCount);
             return loadRunSummaryById(jdbc, runId, scope);
         });
     }
@@ -709,7 +860,7 @@ public class RegistrarLifecycleService {
         PermissionScope scope = requireScope(ds, actorUserId, RegistrarLifecycleModels.PERM_ROLLOVER,
                 "You are not authorized to roll back a Year-End Rollover.");
 
-        return runLockedAuditedTransaction(ds, actorUserId, "registrar:rollover:" + runId, ROLLOVER_LOCK_SECONDS, jdbc -> {
+        return runLockedAuditedTransaction(ds, actorUserId, "registrar:rollover:" + runId, rolloverLockSeconds, jdbc -> {
             String status = jdbc.sql("SELECT status FROM dbo.rollover_runs WHERE id = ?")
                     .param(runId)
                     .query(String.class)
@@ -746,48 +897,69 @@ public class RegistrarLifecycleService {
                     })
                     .list();
 
-            for (AppliedDec dec : applied) {
-                if (!scope.allowsSchool(dec.fromSchoolId())) {
-                    throw new RegistrarAccessDeniedException("Rollover run includes students outside your school scope.");
-                }
-                if (dec.createdEnrollmentId() != null) {
+            int totalApplied = applied.size();
+            int totalChunks = totalApplied == 0 ? 0 : ((totalApplied + ROLLOVER_BATCH_SIZE - 1) / ROLLOVER_BATCH_SIZE);
+            int revertedCount = 0;
+
+            for (int offset = 0, chunkIdx = 1; offset < totalApplied; offset += ROLLOVER_BATCH_SIZE, chunkIdx++) {
+                int end = Math.min(offset + ROLLOVER_BATCH_SIZE, totalApplied);
+                List<AppliedDec> chunk = applied.subList(offset, end);
+                int chunkReverted = 0;
+
+                for (AppliedDec dec : chunk) {
+                    if (!scope.allowsSchool(dec.fromSchoolId())) {
+                        throw new RegistrarAccessDeniedException("Rollover run includes students outside your school scope.");
+                    }
+                    if (dec.createdEnrollmentId() != null) {
+                        jdbc.sql("""
+                                UPDATE dbo.enrollments
+                                SET status = N'cancelled',
+                                    end_date = start_date,
+                                    is_primary = 0,
+                                    updated_at = SYSUTCDATETIME()
+                                WHERE id = ?
+                                """)
+                                .param(dec.createdEnrollmentId())
+                                .update();
+                    }
+
+                    if (dec.prevSchoolId() != null || dec.prevStatus() != null) {
+                        jdbc.sql("""
+                                UPDATE dbo.students
+                                SET school_id = COALESCE(?, school_id),
+                                    grade_level = ?,
+                                    status = COALESCE(?, status),
+                                    updated_at = SYSUTCDATETIME()
+                                WHERE id = ?
+                                """)
+                                .params(
+                                        nullableBigint(dec.prevSchoolId()),
+                                        nullableText(dec.prevGrade()),
+                                        nullableText(dec.prevStatus()),
+                                        dec.studentId())
+                                .update();
+                    }
+
                     jdbc.sql("""
-                            UPDATE dbo.enrollments
-                            SET status = N'cancelled',
-                                end_date = start_date,
-                                is_primary = 0,
+                            UPDATE dbo.rollover_student_decisions
+                            SET applied = 0,
                                 updated_at = SYSUTCDATETIME()
                             WHERE id = ?
                             """)
-                            .param(dec.createdEnrollmentId())
+                            .param(dec.id())
                             .update();
+                    chunkReverted++;
+                    revertedCount++;
                 }
 
-                if (dec.prevSchoolId() != null || dec.prevStatus() != null) {
-                    jdbc.sql("""
-                            UPDATE dbo.students
-                            SET school_id = COALESCE(?, school_id),
-                                grade_level = ?,
-                                status = COALESCE(?, status),
-                                updated_at = SYSUTCDATETIME()
-                            WHERE id = ?
-                            """)
-                            .params(
-                                    nullableBigint(dec.prevSchoolId()),
-                                    nullableText(dec.prevGrade()),
-                                    nullableText(dec.prevStatus()),
-                                    dec.studentId())
-                            .update();
-                }
-
-                jdbc.sql("""
-                        UPDATE dbo.rollover_student_decisions
-                        SET applied = 0,
-                            updated_at = SYSUTCDATETIME()
-                        WHERE id = ?
-                        """)
-                        .param(dec.id())
-                        .update();
+                log.info(
+                        "Rollover rollback runId={} chunk {}/{}: reverted={} cumulative={}/{}",
+                        runId,
+                        chunkIdx,
+                        totalChunks,
+                        chunkReverted,
+                        revertedCount,
+                        totalApplied);
             }
 
             jdbc.sql("""
@@ -801,6 +973,7 @@ public class RegistrarLifecycleService {
                     .params(actorUserId, runId)
                     .update();
 
+            log.info("Rollover rollback completed runId={} totalReverted={}", runId, revertedCount);
             return loadRunSummaryById(jdbc, runId, scope);
         });
     }
@@ -2623,9 +2796,9 @@ public class RegistrarLifecycleService {
                 rs.getInt("graduate_count"),
                 rs.getInt("hold_count"),
                 rs.getInt("transfer_out_count"),
-                created == null ? null : created.toInstant(),
-                executed == null ? null : executed.toInstant(),
-                rolledBack == null ? null : rolledBack.toInstant());
+                created == null ? null : created.toLocalDateTime().toInstant(ZoneOffset.UTC),
+                executed == null ? null : executed.toLocalDateTime().toInstant(ZoneOffset.UTC),
+                rolledBack == null ? null : rolledBack.toLocalDateTime().toInstant(ZoneOffset.UTC));
     }
 
     private List<RolloverDecisionRow> loadDecisionsForRun(

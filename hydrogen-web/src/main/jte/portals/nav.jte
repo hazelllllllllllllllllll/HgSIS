@@ -10,11 +10,13 @@
 @param boolean showAttendance = true
 @param boolean showHousehold = true
 @param boolean showSupport = true
+@param boolean showHallPass = false
 @param int supportBadge = 0
 !{boolean academicsVisible = portalChrome != null ? portalChrome.showAcademics() : showAcademics;
   boolean attendanceVisible = portalChrome != null ? portalChrome.showAttendance() : showAttendance;
   boolean householdVisible = portalChrome != null ? portalChrome.showHousehold() : showHousehold;
   boolean supportVisible = portalChrome != null ? portalChrome.showSupport() : showSupport;
+  boolean hallPassVisible = showHallPass || (portalChrome != null && portalChrome.studentViewer());
   int effectiveBadge = supportBadge > 0 ? supportBadge : (portalChrome != null ? portalChrome.pendingActionCount() : 0);}
 <div class="pt-context">
     <div class="pt-context__identity">
@@ -54,6 +56,11 @@
             @if (effectiveBadge > 0)
                 <span class="pt-tab__badge">${effectiveBadge}</span>
             @endif
+        </a>
+    @endif
+    @if (hallPassVisible)
+        <a class="pt-tab" href="/portal/students/${studentId}/hall-pass" aria-current="${"hall_pass".equals(activeTab) ? "page" : null}">
+            @template.layout.icon(name = "badge")Hall Pass
         </a>
     @endif
 </nav>

@@ -1,0 +1,582 @@
+/* Digital Hall Pass & Classroom Kiosk: flat l24-ui styling on the calm grey canvas (--ui-page-alt),
+   crisp white .b3c-box panels, full-color flat .b3c-figures KPI tiles, and occupancy meters.
+   Zero rounded corners, zero drop shadows, zero side strips, zero inline styles, zero gradients. */
+
+.hp-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.hp-page > .b3c-box,
+.hp-page > .b3c-filter,
+.hp-page > .b3c-figures,
+.hp-page > .hp-banner,
+.hp-page > .hp-freeze-banner {
+  margin-bottom: 0;
+}
+
+/* ---- KPI tile semantic modifiers (reuses .b3c-figures from b3c.css) ---- */
+.b3c-figures > .hp-fig--ok     { background: var(--ui-green); }
+.b3c-figures > .hp-fig--warn   { background: var(--ui-orange); }
+.b3c-figures > .hp-fig--danger { background: var(--ui-red-dark); }
+.b3c-figures > .hp-fig--accent { background: var(--accent); }
+
+.b3c-figures .hp-fig__sub {
+  margin: var(--space-1) 0 0;
+  font-size: var(--type-small);
+  font-weight: var(--type-regular);
+  line-height: 1.3;
+  color: var(--ui-on-color);
+}
+
+/* ---- Status & persistent campus freeze banners ---- */
+.hp-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+  padding: 14px 18px;
+  background: var(--accent);
+  color: var(--ui-on-color);
+  border: 0;
+  border-radius: 0;
+}
+
+.hp-banner--ok      { background: var(--ui-green); }
+.hp-banner--warn    { background: var(--ui-orange); }
+.hp-banner--danger  { background: var(--ui-red-dark); }
+.hp-banner--neutral { background: var(--ui-blue-grey-dark); }
+
+.hp-banner__body {
+  flex: 1 1 18rem;
+  min-width: 0;
+}
+
+.hp-banner__title {
+  margin: 0;
+  font-size: var(--type-subheading);
+  font-weight: var(--type-semibold);
+  color: var(--ui-on-color);
+}
+
+.hp-banner__text {
+  margin: 4px 0 0;
+  font-size: var(--type-body);
+  color: var(--ui-on-color);
+}
+
+.hp-banner a {
+  color: var(--ui-on-color);
+  text-decoration: underline;
+}
+
+.hp-freeze-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: 16px 20px;
+  background: var(--ui-red-dark);
+  color: var(--ui-on-color);
+  border: 0;
+  border-radius: 0;
+}
+
+.hp-freeze-banner__body {
+  flex: 1 1 20rem;
+  min-width: 0;
+}
+
+.hp-freeze-banner__eyebrow {
+  margin: 0 0 2px;
+  font-size: var(--type-small);
+  font-weight: var(--type-semibold);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--ui-on-color);
+}
+
+.hp-freeze-banner__title {
+  margin: 0;
+  font-size: var(--type-heading);
+  font-weight: var(--type-semibold);
+  color: var(--ui-on-color);
+}
+
+.hp-freeze-banner__meta {
+  margin: 4px 0 0;
+  font-size: var(--type-body);
+  color: var(--ui-on-color);
+}
+
+.hp-freeze-banner__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.hp-freeze-banner .app-button--standard {
+  background: var(--ui-on-color);
+  color: var(--ui-red-dark);
+  border-color: var(--ui-on-color);
+  font-weight: var(--type-semibold);
+}
+
+/* ---- Filter bar ---- */
+.hp-page .b3c-filter > .app-field {
+  margin-top: 0;
+}
+
+.hp-filter-field {
+  flex: 0 1 16rem;
+  min-width: 12rem;
+}
+
+.hp-filter-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-left: auto;
+}
+
+/* ---- Two-column console layout ---- */
+.hp-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  gap: var(--space-3);
+  align-items: start;
+}
+
+.hp-columns > .b3c-box {
+  margin-bottom: 0;
+}
+
+/* ---- Form grids ---- */
+.hp-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+  align-items: start;
+}
+
+.hp-form-grid--three {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.hp-form-grid > .app-field {
+  margin-top: 0;
+  min-width: 0;
+}
+
+.hp-form-grid__full {
+  grid-column: 1 / -1;
+}
+
+.hp-form-actions {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.hp-check-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.hp-inline-form {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1-5);
+  margin: 0;
+}
+
+.hp-inline-input {
+  width: 11rem;
+  max-width: 100%;
+}
+
+/* ---- Live destination occupancy meters ---- */
+.hp-dest-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(15rem, 100%), 1fr));
+  gap: var(--space-2-5);
+}
+
+.hp-dest-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-2-5) var(--space-3);
+  border: 1px solid var(--ui-box-border);
+  background: var(--ui-page-alt);
+  min-width: 0;
+}
+
+.hp-dest-card--full {
+  background: var(--ui-red-surface);
+  border-color: var(--ui-red-dark);
+}
+
+.hp-dest-card--warn {
+  background: var(--ui-orange-surface);
+  border-color: var(--ui-orange-dark);
+}
+
+.hp-dest-card__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.hp-dest-card__name {
+  margin: 0;
+  font-size: var(--type-subheading);
+  font-weight: var(--type-semibold);
+  color: var(--ui-strong);
+}
+
+.hp-dest-card__count {
+  font-size: var(--type-body);
+  font-weight: var(--type-semibold);
+  color: var(--ui-strong);
+  white-space: nowrap;
+}
+
+.hp-dest-card__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1-5);
+  font-size: var(--type-small);
+  color: var(--ui-quiet);
+}
+
+.hp-meter {
+  width: 100%;
+  height: 8px;
+  background: var(--ui-line);
+  overflow: hidden;
+}
+
+.hp-meter__fill {
+  height: 100%;
+  background: var(--ui-green);
+}
+
+.hp-meter--warn .hp-meter__fill {
+  background: var(--ui-orange);
+}
+
+.hp-meter--full .hp-meter__fill {
+  background: var(--ui-red-dark);
+}
+
+/* Discrete percentage buckets so occupancy bars need zero inline style attributes. */
+.hp-pct--0   { width: 0%; }
+.hp-pct--5   { width: 5%; }
+.hp-pct--10  { width: 10%; }
+.hp-pct--15  { width: 15%; }
+.hp-pct--20  { width: 20%; }
+.hp-pct--25  { width: 25%; }
+.hp-pct--30  { width: 30%; }
+.hp-pct--35  { width: 35%; }
+.hp-pct--40  { width: 40%; }
+.hp-pct--45  { width: 45%; }
+.hp-pct--50  { width: 50%; }
+.hp-pct--55  { width: 55%; }
+.hp-pct--60  { width: 60%; }
+.hp-pct--65  { width: 65%; }
+.hp-pct--70  { width: 70%; }
+.hp-pct--75  { width: 75%; }
+.hp-pct--80  { width: 80%; }
+.hp-pct--85  { width: 85%; }
+.hp-pct--90  { width: 90%; }
+.hp-pct--95  { width: 95%; }
+.hp-pct--100 { width: 100%; }
+
+/* ---- Live countdown / overdue timer badges ---- */
+.hp-timer {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 2px 8px;
+  font-size: var(--type-small);
+  font-weight: var(--type-semibold);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  background: var(--ui-green-surface);
+  color: var(--ui-green-text);
+}
+
+.hp-timer--ok {
+  background: var(--ui-green-surface);
+  color: var(--ui-green-text);
+}
+
+.hp-timer--warn {
+  background: var(--ui-orange-surface);
+  color: var(--ui-orange-text);
+}
+
+.hp-timer--overdue {
+  background: var(--ui-red-dark);
+  color: var(--ui-on-color);
+}
+
+.hp-row--overdue {
+  background: var(--ui-red-surface);
+}
+
+.hp-row--frozen {
+  background: var(--ui-orange-surface);
+}
+
+/* ---- Neutral clinic movement badge ---- */
+.hp-clinic-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  font-size: var(--type-small);
+  font-weight: var(--type-semibold);
+  background: var(--ui-indigo-surface);
+  color: var(--ui-indigo-text);
+  white-space: nowrap;
+}
+
+.hp-clinic-tag--arrived {
+  background: var(--ui-blue-surface);
+  color: var(--ui-blue-text);
+}
+
+/* ---- Quick-issue 1-tap destination selector buttons ---- */
+.hp-quick-dests {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(13rem, 100%), 1fr));
+  gap: var(--space-2);
+}
+
+.hp-quick-dest {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-1);
+  min-height: 4.75rem;
+  padding: var(--space-2-5) var(--space-3);
+  border: 2px solid var(--accent);
+  background: var(--ui-box);
+  color: var(--ui-strong);
+  text-align: left;
+  cursor: pointer;
+  border-radius: 0;
+}
+
+.hp-quick-dest:hover:not(:disabled),
+.hp-quick-dest:focus-visible:not(:disabled) {
+  background: var(--accent);
+  color: var(--ui-on-color);
+}
+
+.hp-quick-dest:hover:not(:disabled) .hp-quick-dest__meta,
+.hp-quick-dest:focus-visible:not(:disabled) .hp-quick-dest__meta {
+  color: var(--ui-on-color);
+}
+
+.hp-quick-dest--full,
+.hp-quick-dest:disabled {
+  border-color: var(--control-disabled-border);
+  background: var(--control-disabled-face);
+  color: var(--control-disabled-text);
+  cursor: not-allowed;
+}
+
+.hp-quick-dest__name {
+  font-size: var(--type-subheading);
+  font-weight: var(--type-semibold);
+}
+
+.hp-quick-dest__meta {
+  font-size: var(--type-small);
+  color: var(--ui-quiet);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---- Classroom Kiosk touch layout ---- */
+.hp-kiosk-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  gap: var(--space-3);
+  align-items: start;
+}
+
+.hp-kiosk-grid > .b3c-box {
+  margin-bottom: 0;
+}
+
+.hp-kiosk-dests {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(14rem, 100%), 1fr));
+  gap: var(--space-2-5);
+}
+
+.hp-kiosk-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-1-5);
+  min-height: 6rem;
+  padding: var(--space-3);
+  border: 0;
+  border-radius: 0;
+  background: var(--accent);
+  color: var(--ui-on-color);
+  text-align: left;
+  cursor: pointer;
+}
+
+.hp-kiosk-tile:hover:not(:disabled) {
+  background: var(--accent-dark);
+}
+
+.hp-kiosk-tile--clinic {
+  background: var(--ui-indigo);
+}
+
+.hp-kiosk-tile--clinic:hover:not(:disabled) {
+  background: var(--ui-indigo-dark);
+}
+
+.hp-kiosk-tile--full,
+.hp-kiosk-tile:disabled {
+  background: var(--ui-blue-grey-dark);
+  color: var(--ui-on-color);
+  opacity: 0.72;
+  cursor: not-allowed;
+}
+
+.hp-kiosk-tile__title {
+  font-size: var(--type-heading);
+  font-weight: var(--type-semibold);
+  color: var(--ui-on-color);
+}
+
+.hp-kiosk-tile__meta {
+  font-size: var(--type-small);
+  color: var(--ui-on-color);
+  font-variant-numeric: tabular-nums;
+}
+
+.hp-kiosk-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.hp-kiosk-pass {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-2-5) var(--space-3);
+  border: 1px solid var(--ui-box-border);
+  background: var(--ui-box);
+}
+
+.hp-kiosk-pass--overdue {
+  border-color: var(--ui-red-dark);
+  background: var(--ui-red-surface);
+}
+
+.hp-kiosk-pass__info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.hp-kiosk-pass__name {
+  font-size: var(--type-subheading);
+  font-weight: var(--type-semibold);
+  color: var(--ui-strong);
+}
+
+.hp-kiosk-pass__meta {
+  font-size: var(--type-small);
+  color: var(--ui-quiet);
+}
+
+.hp-kiosk-return-btn {
+  min-height: 44px;
+  min-width: 8.5rem;
+}
+
+/* ---- Campus freeze control strip ---- */
+.hp-freeze-panel {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-3);
+  align-items: end;
+}
+
+.hp-freeze-panel > .app-field {
+  margin-top: 0;
+  min-width: 0;
+}
+
+/* ---- Confidential Encounter Guard privacy notice ---- */
+.hp-guard-notice {
+  padding: 12px 16px;
+  background: var(--ui-deep-purple);
+  color: var(--ui-on-color);
+  font-size: var(--type-body);
+}
+
+.hp-guard-notice p {
+  margin: 0;
+  color: var(--ui-on-color);
+}
+
+.hp-guard-notice strong {
+  color: var(--ui-on-color);
+}
+
+/* ---- Responsive breakpoints ---- */
+@media (max-width: 960px) {
+  .hp-columns,
+  .hp-kiosk-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .hp-freeze-panel,
+  .hp-form-grid--three {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 599px) {
+  .hp-form-grid,
+  .hp-form-grid--three,
+  .hp-freeze-panel {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .hp-kiosk-tile,
+  .hp-quick-dest,
+  .hp-kiosk-return-btn {
+    min-height: 44px;
+  }
+}

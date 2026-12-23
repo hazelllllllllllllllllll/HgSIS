@@ -1,5 +1,16 @@
 plugins {
+    id("org.springframework.boot")
     id("gg.jte.gradle") version "3.2.5"
+}
+
+tasks.named<org.springframework.boot.gradle.tasks.bundling.BootJar>("bootJar") {
+    enabled = true
+    mainClass.set("org.hydrogen.hub.CountyHubApplication")
+}
+
+tasks.named<Jar>("jar") {
+    enabled = true
+    archiveClassifier.set("plain")
 }
 
 dependencies {

@@ -6,6 +6,7 @@
 @import org.hydrogen.domain.registrar.RegistrarLifecycleModels.RolloverRunSummary
 @import org.hydrogen.domain.registrar.RegistrarLifecycleModels.SchoolOption
 @import org.hydrogen.domain.registrar.RegistrarLifecycleModels.SchoolYearOption
+@import org.hydrogen.domain.registrar.RolloverAsyncDispatcher.RolloverJobStatus
 @import org.hydrogen.web.registrar.RegistrarLifecycleController
 @import org.hydrogen.web.security.TemplateSecurity
 @param String districtName
@@ -14,6 +15,7 @@
 @param String currentPath
 @param String extraCss
 @param RolloverDashboard dashboard
+@param RolloverJobStatus pendingJob = null
 @param Long filterSchoolId = null
 @param String filterGrade = ""
 @param String filterAction = ""
@@ -25,7 +27,8 @@
     RolloverRunSummary selected = dashboard.selectedRun();
     boolean isPreview = selected != null && "preview".equalsIgnoreCase(selected.status());
     boolean isExecuted = selected != null && "executed".equalsIgnoreCase(selected.status());
-    boolean canEditRun = isPreview && dashboard.canManageRollover();
+    boolean hasPendingJob = pendingJob != null;
+    boolean canEditRun = isPreview && dashboard.canManageRollover() && !hasPendingJob;
     int totalStudents = selected != null ? selected.totalStudents() : 0;
     int promoteCount = selected != null ? selected.promoteCount() : 0;
     int graduateCount = selected != null ? selected.graduateCount() : 0;
@@ -82,12 +85,12 @@
             @if (isPreview && dashboard.canManageRollover())
                 <form method="post" action="/registrar/rollover/${selected.id()}/execute" class="rg-inline-form">
                     @template.layout.csrf()
-                    <button type="submit" class="app-button app-button--main">@template.layout.icon(name = "play_arrow")Execute Rollover</button>
+                    <button type="submit" class="app-button app-button--main" disabled="${hasPendingJob}" aria-disabled="${hasPendingJob ? "true" : null}">@template.layout.icon(name = "play_arrow")${hasPendingJob ? "Rollover Queued" : "Execute Rollover"}</button>
                 </form>
             @elseif (isExecuted && dashboard.canManageRollover())
                 <form method="post" action="/registrar/rollover/${selected.id()}/rollback" class="rg-inline-form">
                     @template.layout.csrf()
-                    <button type="submit" class="app-button app-button--standard">@template.layout.icon(name = "restore")Roll Back Run</button>
+                    <button type="submit" class="app-button app-button--standard" disabled="${hasPendingJob}" aria-disabled="${hasPendingJob ? "true" : null}">@template.layout.icon(name = "restore")${hasPendingJob ? "Rollback Queued" : "Roll Back Run"}</button>
                 </form>
             @endif
         @endif
@@ -113,6 +116,39 @@
                         <p class="rg-banner__title">${error}</p>
                     </div>
                 </div>
+            </div>
+        @endif
+
+        @if (pendingJob != null)
+            !{
+                boolean jobRetrying = "retrying".equalsIgnoreCase(pendingJob.state());
+                String jobBannerClass = jobRetrying ? "rg-banner--warn" : "rg-banner--info";
+            }
+            <div class="rg-banner ${jobBannerClass}" role="status" data-rollover-job-status="${pendingJob.state()}">
+                <div class="rg-banner__body">
+                    @if (jobRetrying)
+                        @template.layout.icon(name = "warning")
+                    @else
+                        @template.layout.icon(name = "schedule")
+                    @endif
+                    <div>
+                        <p class="rg-banner__title">${RegistrarLifecycleController.rolloverJobOperationLabel(pendingJob.operation())} · ${RegistrarLifecycleController.rolloverJobStateLabel(pendingJob.state())}</p>
+                        <p class="rg-banner__text">
+                            Scheduled for ${RegistrarLifecycleController.formatTimestamp(pendingJob.scheduledAt())} in the background worker queue.
+                            @if (pendingJob.consecutiveFailures() > 0)
+                                Consecutive failures: ${pendingJob.consecutiveFailures()}.
+                            @endif
+                            @if (pendingJob.lastFailureSummary() != null && !pendingJob.lastFailureSummary().isBlank())
+                                ${pendingJob.lastFailureSummary()}
+                            @endif
+                        </p>
+                    </div>
+                </div>
+                @if (selected != null)
+                    <div class="rg-banner__actions">
+                        <a class="app-button app-button--standard" href="/registrar/rollover?runId=${selected.id()}">@template.layout.icon(name = "sync")Refresh Status</a>
+                    </div>
+                @endif
             </div>
         @endif
 

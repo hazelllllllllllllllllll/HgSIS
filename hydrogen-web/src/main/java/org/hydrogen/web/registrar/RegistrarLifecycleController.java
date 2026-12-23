@@ -49,12 +49,16 @@ import org.hydrogen.domain.registrar.RegistrarLifecycleModels.RolloverRunStatus;
 import org.hydrogen.domain.registrar.RegistrarLifecycleModels.RolloverRunSummary;
 import org.hydrogen.domain.registrar.RegistrarLifecycleModels.WithdrawWizardSnapshot;
 import org.hydrogen.domain.registrar.RegistrarLifecycleService;
+import org.hydrogen.domain.registrar.RolloverAsyncDispatcher;
+import org.hydrogen.domain.registrar.RolloverAsyncDispatcher.RolloverJobStatus;
 import org.hydrogen.domain.roles.StudentScopeService;
 import org.hydrogen.domain.roles.StudentScopeService.ScopeFilter;
 import org.hydrogen.web.audit.AccessLogInterceptor;
 import org.hydrogen.web.audit.AuditsStudentAccess;
 import org.hydrogen.web.ui.PrivacyBlurFilter;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -101,18 +105,33 @@ public class RegistrarLifecycleController {
             String gradeLevel,
             String status) {}
 
+    public static final int DEFAULT_ASYNC_THRESHOLD = 500;
+
     private final RegistrarLifecycleService lifecycleService;
     private final TenantPoolManager pools;
     private final StudentScopeService studentScopes;
+    private final ObjectProvider<RolloverAsyncDispatcher> rolloverAsyncDispatcherProvider;
+    private final int asyncThreshold;
 
     @Autowired
     public RegistrarLifecycleController(
             RegistrarLifecycleService lifecycleService,
             TenantPoolManager pools,
-            StudentScopeService studentScopes) {
+            StudentScopeService studentScopes,
+            ObjectProvider<RolloverAsyncDispatcher> rolloverAsyncDispatcherProvider,
+            @Value("${hydrogen.registrar.rollover.async-threshold:500}") int asyncThreshold) {
         this.lifecycleService = Objects.requireNonNull(lifecycleService, "lifecycleService");
         this.pools = Objects.requireNonNull(pools, "pools");
         this.studentScopes = Objects.requireNonNull(studentScopes, "studentScopes");
+        this.rolloverAsyncDispatcherProvider = rolloverAsyncDispatcherProvider;
+        this.asyncThreshold = Math.max(1, asyncThreshold);
+    }
+
+    public RegistrarLifecycleController(
+            RegistrarLifecycleService lifecycleService,
+            TenantPoolManager pools,
+            StudentScopeService studentScopes) {
+        this(lifecycleService, pools, studentScopes, null, DEFAULT_ASYNC_THRESHOLD);
     }
 
     @ExceptionHandler(RegistrarAccessDeniedException.class)
@@ -161,6 +180,13 @@ public class RegistrarLifecycleController {
 
         RolloverDashboard dashboard = lifecycleService.loadRolloverDashboard(
                 ctx.ds(), ctx.actor(), runId, schoolId, filterGrade, filterAction);
+        RolloverJobStatus pendingJob = null;
+        RolloverAsyncDispatcher dispatcher = resolveAsyncDispatcher();
+        if (dispatcher != null && dashboard.selectedRun() != null) {
+            pendingJob = dispatcher
+                    .findPendingJob(ctx.tenant().slug(), dashboard.selectedRun().id())
+                    .orElse(null);
+        }
 
         model.addAttribute("districtName", ctx.tenant().displayName());
         model.addAttribute("schoolName", "Registrar Operations");
@@ -168,6 +194,7 @@ public class RegistrarLifecycleController {
         model.addAttribute("currentPath", "/registrar/rollover");
         model.addAttribute("extraCss", EXTRA_CSS);
         model.addAttribute("dashboard", dashboard);
+        model.addAttribute("pendingJob", pendingJob);
         model.addAttribute("filterSchoolId", schoolId);
         model.addAttribute("filterGrade", filterGrade == null ? "" : filterGrade);
         model.addAttribute("filterAction", filterAction == null ? "" : filterAction);
@@ -268,10 +295,20 @@ public class RegistrarLifecycleController {
     @PostMapping("/registrar/rollover/{runId}/execute")
     public View executeRolloverRun(
             @PathVariable("runId") long runId,
+            @RequestParam(name = "async", defaultValue = "false") boolean forceAsync,
             HttpServletRequest request,
             HttpServletResponse response) {
         Context ctx = resolveContext(request, response);
         try {
+            RolloverAsyncDispatcher dispatcher = resolveAsyncDispatcher();
+            if (dispatcher != null) {
+                RolloverRunSummary validated = lifecycleService.validateRolloverActionAllowed(
+                        ctx.ds(), ctx.actor(), runId, RolloverAsyncDispatcher.OPERATION_EXECUTE);
+                if (forceAsync || validated.totalStudents() >= asyncThreshold) {
+                    dispatcher.enqueueExecute(ctx.tenant().slug(), runId, ctx.actor());
+                    return seeOther(rolloverRedirect(runId, "rollover_queued", null));
+                }
+            }
             lifecycleService.executeRolloverRun(ctx.ds(), ctx.actor(), runId);
             return seeOther(rolloverRedirect(runId, "rollover_executed", null));
         } catch (RegistrarAccessDeniedException denied) {
@@ -284,10 +321,20 @@ public class RegistrarLifecycleController {
     @PostMapping("/registrar/rollover/{runId}/rollback")
     public View rollbackRolloverRun(
             @PathVariable("runId") long runId,
+            @RequestParam(name = "async", defaultValue = "false") boolean forceAsync,
             HttpServletRequest request,
             HttpServletResponse response) {
         Context ctx = resolveContext(request, response);
         try {
+            RolloverAsyncDispatcher dispatcher = resolveAsyncDispatcher();
+            if (dispatcher != null) {
+                RolloverRunSummary validated = lifecycleService.validateRolloverActionAllowed(
+                        ctx.ds(), ctx.actor(), runId, RolloverAsyncDispatcher.OPERATION_ROLLBACK);
+                if (forceAsync || validated.totalStudents() >= asyncThreshold) {
+                    dispatcher.enqueueRollback(ctx.tenant().slug(), runId, ctx.actor());
+                    return seeOther(rolloverRedirect(runId, "rollback_queued", null));
+                }
+            }
             lifecycleService.rollbackRolloverRun(ctx.ds(), ctx.actor(), runId);
             return seeOther(rolloverRedirect(runId, "rollover_rolled_back", null));
         } catch (RegistrarAccessDeniedException denied) {
@@ -906,7 +953,34 @@ public class RegistrarLifecycleController {
         return row.overdueThirtyDay() ? "b3c-chip--warn" : "b3c-chip--info";
     }
 
+    public static String rolloverJobStateLabel(String state) {
+        if (state == null || state.isBlank()) {
+            return "Queued";
+        }
+        return switch (state.trim().toLowerCase(Locale.ROOT)) {
+            case "running" -> "Running";
+            case "retrying" -> "Retrying";
+            case "queued" -> "Queued";
+            default -> state.trim();
+        };
+    }
+
+    public static String rolloverJobOperationLabel(String operation) {
+        if (RolloverAsyncDispatcher.OPERATION_ROLLBACK.equalsIgnoreCase(operation == null ? "" : operation.trim())) {
+            return "Year-End Rollover Rollback";
+        }
+        return "Year-End Rollover Execution";
+    }
+
     // ---- Internal Helpers ------------------------------------------------------------------------------
+
+    private RolloverAsyncDispatcher resolveAsyncDispatcher() {
+        if (rolloverAsyncDispatcherProvider == null) {
+            return null;
+        }
+        RolloverAsyncDispatcher dispatcher = rolloverAsyncDispatcherProvider.getIfAvailable();
+        return (dispatcher != null && dispatcher.isAvailable()) ? dispatcher : null;
+    }
 
     private Context resolveContext(HttpServletRequest request, HttpServletResponse response) {
         noStore(response);
@@ -1175,7 +1249,9 @@ public class RegistrarLifecycleController {
             case "preview_created" -> "Year-end rollover preview generated. Review and override decisions before executing.";
             case "overrides_saved" -> "Student rollover overrides saved.";
             case "rollover_executed" -> "Year-end rollover executed and target-year enrollments created.";
+            case "rollover_queued" -> "Year-end rollover queued for background execution. Refresh this page to check progress.";
             case "rollover_rolled_back" -> "Year-end rollover run rolled back cleanly.";
+            case "rollback_queued" -> "Year-end rollover rollback queued for background execution. Refresh this page to check progress.";
             case "records_request_created" -> "MCL 380.1135 14-day records transfer request created.";
             case "records_request_updated" -> "Records transfer request status updated.";
             case "missing_child_flagged" -> "MCL 380.1134 missing-child hold placed. Outbound transfers and CA-60 PDF exports are blocked.";

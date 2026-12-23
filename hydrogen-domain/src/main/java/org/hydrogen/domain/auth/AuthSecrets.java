@@ -14,8 +14,8 @@ import javax.crypto.spec.SecretKeySpec;
 
 /**
  * The one server secret behind sign-in, and what is derived from it: AES-256-GCM for secrets Hydrogen must read
- * back (TOTP seeds, OIDC client secrets), and HMAC-SHA-256 keyed hashes for codes it only has to recognise
- * (email codes, recovery codes).
+ * back (TOTP seeds, OIDC client secrets, SAML SP private keys), and HMAC-SHA-256 keyed hashes for codes it only
+ * has to recognise (email codes, recovery codes).
  *
  * <p>The master key is 32 random bytes, configured as {@code hydrogen.auth.secret-key} in base64. It is never used
  * directly: the cipher key and each hash key are HMACs of it with a fixed label, so a hash can never be mistaken for
@@ -23,8 +23,8 @@ import javax.crypto.spec.SecretKeySpec;
  *
  * <p>Ciphertext is {@code 0x01 || 12-byte IV || ciphertext || 16-byte tag}. Each value is encrypted with a
  * <em>context</em> as GCM additional data, naming the district and the row it belongs to (see
- * {@link #totpSecretContext} and {@link #oidcClientSecretContext}). A ciphertext copied to another user, client or
- * district then fails to decrypt instead of quietly working there.
+ * {@link #totpSecretContext}, {@link #oidcClientSecretContext}, and {@link #samlSpPrivateKeyContext}). A ciphertext
+ * copied to another user, client, provider or district then fails to decrypt instead of quietly working there.
  */
 public final class AuthSecrets {
 
@@ -69,6 +69,11 @@ public final class AuthSecrets {
     /** The context an OIDC client secret in {@code district_oidc_configs} is encrypted under. */
     public static String oidcClientSecretContext(String districtSlug, String issuerUri, String clientId) {
         return "district_oidc_configs|" + districtSlug + "|" + issuerUri + "|" + clientId;
+    }
+
+    /** The context a SAML 2.0 SP private key in {@code saml_identity_providers} is encrypted under. */
+    public static String samlSpPrivateKeyContext(String districtSlug, String registrationSlug) {
+        return "saml_identity_providers|" + districtSlug + "|" + registrationSlug;
     }
 
     public byte[] encrypt(byte[] plaintext, String context) {

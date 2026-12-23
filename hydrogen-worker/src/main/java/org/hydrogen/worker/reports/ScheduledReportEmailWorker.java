@@ -7,6 +7,7 @@ import com.github.kagkarlsson.scheduler.task.schedule.Schedules;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.Objects;
 import javax.sql.DataSource;
 import org.hydrogen.core.role.ConditionalOnHydrogenRole;
@@ -15,6 +16,7 @@ import org.hydrogen.core.tenant.TenantContext;
 import org.hydrogen.core.tenant.TenantDescriptor;
 import org.hydrogen.db.tenancy.TenantPoolManager;
 import org.hydrogen.db.tenancy.TenantRegistry;
+import org.hydrogen.domain.outreach.provider.SmtpCommsSender;
 import org.hydrogen.domain.reports.CountOnlyReportEmail;
 import org.hydrogen.domain.reports.ReportEmailSender;
 import org.hydrogen.domain.reports.ScheduledReportEmailService;
@@ -22,6 +24,7 @@ import org.hydrogen.worker.DistrictTaskPayload;
 import org.hydrogen.worker.DistrictTaskRunner;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.NoUniqueBeanDefinitionException;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.convert.DurationStyle;
@@ -62,7 +65,7 @@ public class ScheduledReportEmailWorker {
                 pools,
                 registry,
                 scheduleService,
-                emailSenders.getIfAvailable(UnconfiguredEmailSender::new),
+                selectSender(emailSenders),
                 Clock.systemUTC());
     }
 
@@ -77,6 +80,49 @@ public class ScheduledReportEmailWorker {
         this.scheduleService = Objects.requireNonNull(scheduleService, "scheduleService");
         this.sender = Objects.requireNonNull(sender, "sender");
         this.clock = Objects.requireNonNull(clock, "clock");
+        if (this.sender instanceof UnconfiguredEmailSender) {
+            log.warn(
+                    "ScheduledReportEmailWorker initialized with UnconfiguredEmailSender fallback; "
+                            + "due report schedules will remain unclaimed until SMTP is configured");
+        } else {
+            log.info(
+                    "ScheduledReportEmailWorker initialized with ReportEmailSender={}",
+                    this.sender.getClass().getName());
+        }
+    }
+
+    /**
+     * Deterministically selects the active {@link ReportEmailSender} bean without silent stubbing:
+     * uses a single or {@code @Primary} bean directly, prefers an explicit custom override over the
+     * default {@link SmtpCommsSender} when both exist (e.g. in tests), and falls back to
+     * {@link UnconfiguredEmailSender} only when no {@link ReportEmailSender} bean is registered.
+     */
+    static ReportEmailSender selectSender(ObjectProvider<ReportEmailSender> emailSenders) {
+        if (emailSenders == null) {
+            return new UnconfiguredEmailSender();
+        }
+        try {
+            ReportEmailSender singleOrPrimary = emailSenders.getIfAvailable();
+            return singleOrPrimary != null ? singleOrPrimary : new UnconfiguredEmailSender();
+        } catch (NoUniqueBeanDefinitionException ambiguous) {
+            List<ReportEmailSender> candidates = emailSenders.orderedStream().toList();
+            for (ReportEmailSender candidate : candidates) {
+                if (!(candidate instanceof SmtpCommsSender) && !(candidate instanceof UnconfiguredEmailSender)) {
+                    return candidate;
+                }
+            }
+            for (ReportEmailSender candidate : candidates) {
+                if (candidate instanceof SmtpCommsSender) {
+                    return candidate;
+                }
+            }
+            return candidates.isEmpty() ? new UnconfiguredEmailSender() : candidates.getFirst();
+        }
+    }
+
+    /** Returns the bound {@link ReportEmailSender} implementation for diagnostics and verification. */
+    public ReportEmailSender activeSender() {
+        return sender;
     }
 
     /**

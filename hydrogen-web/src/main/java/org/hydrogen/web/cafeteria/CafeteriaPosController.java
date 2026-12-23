@@ -17,6 +17,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import javax.sql.DataSource;
 import org.hydrogen.core.role.ConditionalOnHydrogenRole;
 import org.hydrogen.core.role.HydrogenRole;
@@ -26,6 +27,7 @@ import org.hydrogen.db.tenancy.TenantPoolManager;
 import org.hydrogen.domain.cafeteria.CafeteriaAccessService;
 import org.hydrogen.domain.cafeteria.CafeteriaAccessService.DeskAccess;
 import org.hydrogen.domain.cafeteria.CafeteriaAccountAndShiftService;
+import org.hydrogen.domain.cafeteria.CafeteriaAccountAndShiftService.CafeteriaWebhookResult;
 import org.hydrogen.domain.cafeteria.CafeteriaClaimPdfService;
 import org.hydrogen.domain.cafeteria.CafeteriaPhase2Models.*;
 import org.hydrogen.domain.cafeteria.CafeteriaPosService;
@@ -49,7 +51,9 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseBody;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 import tools.jackson.core.type.TypeReference;
@@ -880,7 +884,8 @@ public class CafeteriaPosController {
         PortalPrepayOutcome outcome;
         try {
             int cents = parseDollarsToCents(amountDollars);
-            outcome = accountShiftService.initiatePortalPrepay(ds, tenant.slug(), actor, studentId, cents);
+            outcome = accountShiftService.initiatePortalPrepay(
+                    ds, tenant.slug(), actor, studentId, cents, originOf(request));
         } catch (SecurityException e) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, e.getMessage(), e);
         } catch (IllegalArgumentException e) {
@@ -908,6 +913,49 @@ public class CafeteriaPosController {
                 .header(HttpHeaders.VARY, "Cookie")
                 .location(URI.create(outcome.redirectUrl()))
                 .build();
+    }
+
+    // ---- 7. Stateless Signed Inbound Payment Webhook (/api/webhooks/cafeteria/{providerKey}) -----------
+
+    @PostMapping(value = "/api/webhooks/cafeteria/{providerKey}", produces = MediaType.APPLICATION_JSON_VALUE)
+    @ResponseBody
+    @NonStudentEndpoint(reason = "Stateless HMAC-verified cafeteria online payment gateway webhook settlement callback")
+    public ResponseEntity<Map<String, Object>> receiveCafeteriaWebhook(
+            @PathVariable("providerKey") String providerKey,
+            @RequestHeader Map<String, String> headers,
+            @RequestBody(required = false) byte[] rawBody,
+            HttpServletResponse response) {
+        noStore(response);
+        TenantDescriptor tenant = TenantContext.requireCurrent();
+        DataSource ds = pools.primaryFor(tenant);
+        try {
+            CafeteriaWebhookResult res = accountShiftService.handleCafeteriaWebhook(
+                    ds, tenant.slug(), providerKey, headers, rawBody);
+            Map<String, Object> body = new LinkedHashMap<>();
+            body.put("accepted", res.accepted());
+            body.put("duplicateIgnored", res.duplicateIgnored());
+            body.put("providerKey", res.providerKey());
+            body.put("providerEventId", res.providerEventId());
+            body.put("eventType", res.eventType());
+            body.put("intentUuid", res.intentUuid());
+            body.put("intentId", res.intentId());
+            body.put("creditedCents", res.creditedCents());
+            body.put("message", res.message());
+            return ResponseEntity.ok()
+                    .header(HttpHeaders.CACHE_CONTROL, "private, no-store")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(body);
+        } catch (SecurityException e) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                    .header(HttpHeaders.CACHE_CONTROL, "private, no-store")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(Map.of("accepted", false, "error", "unauthorized", "message", e.getMessage()));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                    .header(HttpHeaders.CACHE_CONTROL, "private, no-store")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(Map.of("accepted", false, "error", "bad_request", "message", e.getMessage()));
+        }
     }
 
     // ---- Internal Helpers ------------------------------------------------------------------------------
@@ -1018,6 +1066,19 @@ public class CafeteriaPosController {
             return current.userId();
         }
         throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Sign-in required.");
+    }
+
+    private static String originOf(HttpServletRequest request) {
+        String proto = Optional.ofNullable(request.getHeader("X-Forwarded-Proto"))
+                .filter(s -> !s.isBlank())
+                .orElse(request.getScheme());
+        String host = Optional.ofNullable(request.getHeader("X-Forwarded-Host"))
+                .filter(s -> !s.isBlank())
+                .orElse(request.getServerName()
+                        + ((request.getServerPort() == 80 || request.getServerPort() == 443)
+                                ? ""
+                                : ":" + request.getServerPort()));
+        return proto + "://" + host;
     }
 
     private static void noStore(HttpServletResponse response) {

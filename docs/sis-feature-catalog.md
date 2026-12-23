@@ -1,9 +1,9 @@
 # Hydrogen SIS — Feature Catalog
 
-Complete catalog of features currently built in Hydrogen SIS through migration **V080** (**104 features** across **11 functional areas**).
+Complete catalog of features currently built and verified in Hydrogen SIS through migration **V085** (**121 shipped features** across **11 functional areas**).
 
-- **Shipped (`V001`–`V079`):** 101 features
-- **Verifying (`V080`):** 3 outbound rostering and scheduled sync features (marked with `[Verifying]` below)
+- **Baseline (`V001`–`V079`):** 101 features
+- **Roadmap Waves 1–3 (`V080`–`V085` + Production Packaging):** 20 shipped features (Tier 1 100% complete + Digital Hall Pass & Clinic E-Pass)
 
 ---
 
@@ -24,6 +24,7 @@ Complete catalog of features currently built in Hydrogen SIS through migration *
 | FERPA Rights, PPRA + Legal Holds | Manage record inspections, amendments, PPRA consents, retention schedules, legal holds, and DPAs. |
 | Safe Addresses + Sealed Compartments | Protect ACP safe addresses and isolate Title IX, threat, and juvenile records. |
 | Privacy Blur Mode | Mask student names and sensitive details on screen during shoulder-surfing desk work. |
+| SAML 2.0 Service Provider (SSO) | Authenticate staff and students via multi-tenant SAML 2.0 IdPs with sealed RSA-2048 SP keystores and metadata XML. |
 
 ## Students + Enrollment
 
@@ -153,6 +154,7 @@ Complete catalog of features currently built in Hydrogen SIS through migration *
 | District OAuth2 + Public REST API | Issue PKCE OAuth2 tokens for scoped third-party integrations against the v1 REST API. |
 | Signed Outbound Webhooks | Deliver HMAC-signed real-time event webhooks with SSRF egress checks and retry backoff. |
 | Local Feeds + SFTP Host Pinning | Export library, nutrition, and visitor CSV feeds with pinned SFTP host-key verification. |
+| Bootable County Hub + Pinned SFTP | Run the standalone county analytics hub container and transfer district feeds over SHA-256 pinned MINA SSHD SFTP. |
 
 ## Data, AI + Platform
 
@@ -169,3 +171,10 @@ Complete catalog of features currently built in Hydrogen SIS through migration *
 | Personalized Shell + Live Home Tiles | Pin favorite screens and arrange live KPI metric tiles on staff home dashboards. |
 | Real-Time SSE Event Stream | Push live UI updates for attendance, dismissal, and job progress over server-sent events. |
 | First-Run Setup + Cutover CLI | Initialize fresh servers via setup wizard, plan legacy cutovers, and simulate transcripts offline. |
+| Async Rollover + Live SMTP + ZDR Probe | Execute background year-end rollover jobs, live SMTP report deliveries, and AWS SigV4 Bedrock ZDR health probes. |
+| PESC eTranscript XML + Parchment | Generate PESC High School Transcript XML v1.6.0 and Parchment ZIP bundles with automatic FERPA disclosure logging. |
+| Digital Hall Pass + Occupancy Caps | Issue timed hall passes with transactional room occupancy limits, silent encounter guards, and instant campus freeze. |
+| Clinic E-Pass Handoff Queue | Send students to the health room with live expected-arrivals queues while strictly isolating Tier-3 clinical notes. |
+| Student Portal Self-Service Hall Pass | Let students request allowed self-service passes with live timers while enforcing campus freeze and silent guard rules. |
+| Stripe Checkout Gateway (Fees + Meals) | Accept hosted Stripe Checkout fee and cafeteria payments with signed webhooks and idempotent ledger reconciliation. |
+| DB SMS Opt-Out + Twilio Relay | Enforce persistent TCPA SMS opt-outs across nodes and stream multilingual Twilio ConversationRelay voice bridges. |

@@ -1,6 +1,10 @@
+@import java.time.ZoneId
+@import java.time.format.DateTimeFormatter
+@import java.util.HashMap
 @import java.util.List
 @import java.util.Map
 @import org.hydrogen.domain.enrollment.SchoolOption
+@import org.hydrogen.domain.hallpass.HallPassModels.PendingClinicArrivalRow
 @import org.hydrogen.domain.health.HealthPhase2Models.ClinicDashboardView
 @import org.hydrogen.domain.health.HealthPhase2Models.PickupContact
 @param String districtName
@@ -11,11 +15,23 @@
 @param Map<Long, List<PickupContact>> pickupContacts
 @param List<SchoolOption> schools
 @param Long selectedSchoolId
+@param List<PendingClinicArrivalRow> expectedClinicArrivals = List.of()
 @param boolean canManageScreenings = false
 @param String notice = null
 @param String error = null
-!{var kpis = dashboard.kpis();}
-!{boolean directMode = "direct_excused".equals(dashboard.attendanceDismissalMode()) || "direct_post".equals(dashboard.attendanceDismissalMode());}
+!{var kpis = dashboard.kpis();
+  boolean directMode = "direct_excused".equals(dashboard.attendanceDismissalMode()) || "direct_post".equals(dashboard.attendanceDismissalMode());
+  List<PendingClinicArrivalRow> clinicArrivals = expectedClinicArrivals != null ? expectedClinicArrivals : List.of();
+  DateTimeFormatter clinicTimeFmt = DateTimeFormatter.ofPattern("HH:mm").withZone(ZoneId.of("America/Detroit"));
+  Map<Long, Long> epassByVisitId = new HashMap<>();
+  long pendingArrivalCount = clinicArrivals.stream()
+      .filter(arrival -> "pending_clinic".equals(arrival.clinicArrivalStatus()))
+      .count();
+  for (var arrival : clinicArrivals) {
+      if (arrival.clinicVisitId() != null) {
+          epassByVisitId.put(arrival.clinicVisitId(), arrival.passId());
+      }
+  }}
 @template.layout.b3c_shell(
     pageTitle = "School Health · Daily Clinic Log",
     districtName = districtName,
@@ -75,6 +91,73 @@
                 </div>
                 <button type="submit" class="app-button app-button--standard">Apply</button>
             </form>
+
+            <section class="b3c-box b3c-box--flush" aria-labelledby="clinic-epass-title">
+                <div class="b3c-box__head">
+                    <h2 class="b3c-box__title" id="clinic-epass-title">Expected Clinic Arrivals</h2>
+                    <span class="b3c-box__meta b3c-num">${pendingArrivalCount} en route · ${clinicArrivals.size()} active E-Pass${clinicArrivals.size() == 1 ? "" : "es"}</span>
+                </div>
+                @if (clinicArrivals.isEmpty())
+                    <p class="b3c-box__empty">No students are currently en route to the Health Room via Clinic E-Pass.</p>
+                @else
+                    <div class="b3c-box__scroll" tabindex="0" role="region" aria-label="Expected Clinic Arrivals">
+                        <table class="b3c-table-wide hlth-stack">
+                            <caption class="b3c-sr-only">Students with active Clinic E-Passes</caption>
+                            <thead>
+                                <tr>
+                                    <th scope="col">Student</th>
+                                    <th scope="col">Student ID</th>
+                                    <th scope="col">Origin room</th>
+                                    <th scope="col">Issued</th>
+                                    <th scope="col">Status</th>
+                                    <th scope="col" class="b3c-table-wide__actions">Action</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @for (var arrival : clinicArrivals)
+                                    !{boolean isPendingArrival = "pending_clinic".equals(arrival.clinicArrivalStatus());}
+                                    <tr>
+                                        <td class="admin-list__name" data-label="Student">
+                                            <a href="/students/${arrival.studentId()}/health" data-pii-blur="true">${arrival.studentName()}</a>
+                                        </td>
+                                        <td class="b3c-num" data-label="Student ID"><span data-pii-blur="true">${arrival.studentSisId()}</span></td>
+                                        <td data-label="Origin room">${arrival.originRoom() != null && !arrival.originRoom().isBlank() ? arrival.originRoom() : "—"}</td>
+                                        <td class="b3c-num" data-label="Issued">${arrival.issuedAt() != null ? clinicTimeFmt.format(arrival.issuedAt()) : "—"}</td>
+                                        <td data-label="Status">
+                                            @if (isPendingArrival)
+                                                <span class="b3c-chip b3c-chip--warn">En route to Health Room</span>
+                                            @else
+                                                <span class="b3c-chip b3c-chip--ok">Checked in at Health Room</span>
+                                            @endif
+                                        </td>
+                                        <td class="b3c-table-wide__actions" data-label="Action">
+                                            @if (isPendingArrival)
+                                                <form class="hlth-inline-form" method="post" action="/health/clinic/epass/${arrival.passId()}/receive">
+                                                    @template.layout.csrf()
+                                                    @if (selectedSchoolId != null && selectedSchoolId > 0)
+                                                        <input type="hidden" name="schoolId" value="${selectedSchoolId}">
+                                                    @endif
+                                                    <input type="hidden" name="date" value="${dashboard.visitDate().toString()}">
+                                                    <button type="submit" class="app-button app-button--main">Receive in Clinic</button>
+                                                </form>
+                                            @else
+                                                <form class="hlth-inline-form" method="post" action="/health/clinic/epass/${arrival.passId()}/return">
+                                                    @template.layout.csrf()
+                                                    @if (selectedSchoolId != null && selectedSchoolId > 0)
+                                                        <input type="hidden" name="schoolId" value="${selectedSchoolId}">
+                                                    @endif
+                                                    <input type="hidden" name="date" value="${dashboard.visitDate().toString()}">
+                                                    <button type="submit" class="app-button app-button--main">Return to Class</button>
+                                                </form>
+                                            @endif
+                                        </td>
+                                    </tr>
+                                @endfor
+                            </tbody>
+                        </table>
+                    </div>
+                @endif
+            </section>
 
             <section class="b3c-box" aria-labelledby="clinic-checkin-title">
                 <div class="b3c-box__head">
@@ -180,6 +263,10 @@
                                 @endif
                                 <form class="hlth-form-grid" method="post" action="/health/clinic/${v.visitId()}/check-out">
                                     @template.layout.csrf()
+                                    !{Long linkedEPassId = epassByVisitId.get(v.visitId());}
+                                    @if (linkedEPassId != null)
+                                        <input type="hidden" name="epassId" value="${linkedEPassId}">
+                                    @endif
                                     <div class="app-field">
                                         <label class="app-field__label" for="co-status-${v.visitId()}">Disposition</label>
                                         <select class="app-field__select" id="co-status-${v.visitId()}" name="status" required>

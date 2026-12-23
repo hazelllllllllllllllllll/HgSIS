@@ -17,6 +17,7 @@ include(
     "hydrogen-ai-bedrock",
     "hydrogen-lms-canvas",
     "hydrogen-feeds-wayne",
+    "hydrogen-payments-stripe",
     "hydrogen-app",
     "hydrogen-cli",
     "hydrogen-installer",
